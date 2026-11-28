@@ -50,3 +50,13 @@ it("is_relay_supported_requires_indexeddb_and_subtle_crypto", () => {
   vi.stubGlobal("crypto", {});
   expect(isRelaySupported()).toBe(false);
 });
+
+it("get_relay_controller_installs_the_browser_random_source", async () => {
+  const { installRandomSource, randomBytes } = await import("@smind/relay-client/src/random");
+  installRandomSource(null);
+  setRelayControllerForTests(null);
+  vi.stubGlobal("indexedDB", new IDBFactory());
+  const real = await getRelayController();
+  expect(randomBytes(32)).toHaveLength(32);
+  await real.close();
+});

@@ -46,6 +46,7 @@ beforeEach(async () => {
   relay = await import("@/lib/relay-web/controller");
   relay.setRelayControllerForTests(controller as unknown as RelayController);
   vi.spyOn(relay, "isRelaySupported").mockReturnValue(true);
+  vi.spyOn(relay, "relayCapable").mockResolvedValue(true);
   ({ HostedApp } = await import("./hosted-app"));
 });
 
@@ -141,5 +142,12 @@ it("hosted_app_unsupported_browser_shows_the_unsupported_notice", () => {
   render(<HostedApp />);
   expect(screen.getByTestId("pair-unsupported")).toBeInTheDocument();
   expect(controller.resume).not.toHaveBeenCalled();
+  expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
+});
+
+it("hosted_app_a_browser_without_ed25519_shows_the_unsupported_notice", async () => {
+  vi.mocked(relay.relayCapable).mockResolvedValue(false);
+  render(<HostedApp />);
+  expect(await screen.findByTestId("pair-unsupported")).toBeInTheDocument();
   expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
 });

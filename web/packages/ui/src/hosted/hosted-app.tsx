@@ -5,7 +5,7 @@ import { App } from "@/App";
 import { PairScreen } from "@/components/pair/pair-screen";
 import { RelayStatusCard } from "@/components/pair/relay-status-card";
 import { useRelayState } from "@/components/pair/use-relay-state";
-import { defaultDeviceLabel, getRelayController, isRelaySupported } from "@/lib/relay-web/controller";
+import { defaultDeviceLabel, getRelayController, isRelaySupported, relayCapable } from "@/lib/relay-web/controller";
 import { connectHosted } from "./connect";
 
 // Scrubbing the address is destructive: preserve the result across StrictMode
@@ -18,11 +18,20 @@ function consumePageOffer(): string | null {
 
 export function HostedApp() {
   const [offer] = useState(consumePageOffer);
-  const [supported] = useState(isRelaySupported);
+  const [supported, setSupported] = useState(isRelaySupported);
   const [controller, setController] = useState<RelayController | null>(null);
   const state = useRelayState(controller);
   const everConnected = useRef(false);
   if (state.kind === "connected") everConnected.current = true;
+
+  // The Ed25519 probe: a browser with IndexedDB and subtle crypto may still lack Ed25519 (Chrome before 137).
+  useEffect(() => {
+    let active = true;
+    void relayCapable().then((ok) => {
+      if (active && !ok) setSupported(false);
+    });
+    return () => { active = false; };
+  }, []);
 
   useEffect(() => {
     if (!supported) return;

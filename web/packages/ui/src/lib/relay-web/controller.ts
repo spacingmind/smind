@@ -1,12 +1,13 @@
-import { openRelayStore, RelayController } from "@smind/relay-web";
+import { installWebRandomSource, openRelayStore, RelayController, webCryptoSupportsEd25519 } from "@smind/relay-web";
 
 let controller: Promise<RelayController> | null = null;
 
 export function getRelayController(): Promise<RelayController> {
-  controller ??= (async () => new RelayController({
-    store: await openRelayStore(),
-    label: defaultDeviceLabel(),
-  }))();
+  controller ??= (async () => {
+    // The shared relay client has no default CSPRNG (fail-closed); the browser entry installs crypto.getRandomValues once.
+    installWebRandomSource();
+    return new RelayController({ store: await openRelayStore(), label: defaultDeviceLabel() });
+  })();
   return controller;
 }
 
@@ -30,4 +31,9 @@ export function defaultDeviceLabel(nav: { userAgent: string } = navigator): stri
 
 export function isRelaySupported(): boolean {
   return typeof indexedDB !== "undefined" && typeof crypto !== "undefined" && !!crypto.subtle;
+}
+
+/** isRelaySupported plus the async probe for WebCrypto Ed25519 (Chrome 137+, Firefox 129+, Safari 17+): no weaker fallback exists. */
+export async function relayCapable(): Promise<boolean> {
+  return isRelaySupported() && (await webCryptoSupportsEd25519());
 }
