@@ -186,3 +186,17 @@ it("hosted_app_a_failed_controller_creation_shows_the_unsupported_notice", async
   render(<HostedApp />);
   expect(await screen.findByTestId("pair-unsupported")).toBeInTheDocument();
 });
+
+it("hosted_app_a_batched_revoke_then_repair_never_mounts_the_old_app", async () => {
+  controller.state = { kind: "connected" };
+  render(<HostedApp />);
+  expect(await screen.findByTestId("app-stub")).toBeInTheDocument();
+  // all three emissions inside one act: React renders once, with the final state only
+  act(() => {
+    controller.emit({ kind: "revoked" });
+    controller.emit({ kind: "unpaired" });
+    controller.emit({ kind: "connecting" });
+  });
+  expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
+  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your smind");
+});

@@ -23,8 +23,17 @@ export function HostedApp() {
   const state = useRelayState(controller);
   const everConnected = useRef(false);
   if (state.kind === "connected") everConnected.current = true;
+
   // A new pairing starts from scratch: the app of the previous pairing must not mount while the next one connects.
-  else if (state.kind === "unpaired" || state.kind === "needs-repair" || state.kind === "revoked") everConnected.current = false;
+  // Tracked on every emitted state, not on render: React may batch revoked -> unpaired -> connecting into one render and
+  // never see the state that should reset the flag.
+  useEffect(() => {
+    if (!controller) return;
+    return controller.onState((s) => {
+      if (s.kind === "connected") everConnected.current = true;
+      else if (s.kind === "unpaired" || s.kind === "needs-repair" || s.kind === "revoked") everConnected.current = false;
+    });
+  }, [controller]);
 
   // A pairing link pasted into the address of an open tab changes only the fragment (no reload): scrub it and offer it.
   useEffect(() => {
