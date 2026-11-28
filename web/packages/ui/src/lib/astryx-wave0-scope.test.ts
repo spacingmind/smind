@@ -73,6 +73,8 @@ describe("astryx wave 0 scope", () => {
         ...WRAPPERS.flatMap((w) => [`${UI}/components/ui/${w}.tsx`, `${UI}/components/ui/${w}.test.tsx`]),
         // The shared sheet (the 390px sidebar drawer) must not dismiss itself when an Astryx dialog opens above it.
         `${UI}/components/ui/sheet.tsx`,
+        `${UI}/components/ui/checkbox.tsx`,
+        `${UI}/components/ui/checkbox.test.tsx`,
       ],
     );
 

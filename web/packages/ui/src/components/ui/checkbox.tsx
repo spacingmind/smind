@@ -1,35 +1,92 @@
 import * as React from "react"
 import { Checkbox as CheckboxPrimitive } from "radix-ui"
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput"
 
 import { Icons } from "@/lib/icons"
 import { cn } from "@/lib/utils"
 
-/**
- * The themed checkbox: native ones paint in the OS accent color. A checked
- * and disabled box keeps its primary fill (just dimmed) so an always-on,
- * locked option reads as "on", not as an empty grey box; `hint` says why it is locked.
- */
+// Astryx is controlled and requires a rendered label. Keep Radix's props,
+// track uncontrolled state, and use a blank hidden label so the caller's
+// aria-label or associated <label> remains the only name.
+// The control is now a native input, rather than Radix's button. Attributes
+// queried by callers stay together on that input; className styles its box.
 function Checkbox({
   className,
   hint,
   disabled,
+  checked,
+  defaultChecked,
+  onCheckedChange,
+  name,
+  value,
+  required,
+  ref,
   ...props
 }: React.ComponentProps<typeof CheckboxPrimitive.Root> & { hint?: string }) {
+  const [inner, setInner] = React.useState<boolean | "indeterminate">(defaultChecked ?? false)
+  const controlled = checked !== undefined
+  const current = controlled ? checked : inner
+  const state = current === "indeterminate" ? "indeterminate" : current ? "checked" : "unchecked"
+  const rootRef = React.useRef<HTMLSpanElement>(null)
+  const inputRef = React.useRef<HTMLInputElement>(null)
+  const setRef = React.useCallback((node: HTMLInputElement | null) => {
+    inputRef.current = node
+    // Preserve the public Radix ref type, as in the Switch wrapper.
+    if (typeof ref === "function") ref(node as unknown as HTMLButtonElement)
+    else if (ref) (ref as React.RefObject<unknown>).current = node
+  }, [ref])
+
+  React.useLayoutEffect(() => {
+    const input = inputRef.current
+    if (input) {
+      input.disabled = !!disabled // Astryx otherwise uses only aria-disabled.
+      input.name = name ?? ""
+      input.value = String(value ?? "on") // Astryx's value prop represents checked state.
+    }
+    // Even idle Astryx indicators may contain live announcements. Radix's
+    // hideOthers leaves any ancestor of a live region visible behind a modal.
+    rootRef.current?.querySelectorAll('[aria-live], [role="status"]').forEach((node) => {
+      node.removeAttribute("aria-live")
+      if (node.getAttribute("role") === "status") node.setAttribute("role", "presentation")
+    })
+  })
+
   return (
-    <CheckboxPrimitive.Root
-      data-slot="checkbox"
-      disabled={disabled}
-      title={disabled ? hint : undefined}
+    <span
+      ref={rootRef}
+      data-state={state}
+      data-disabled={disabled ? "" : undefined}
       className={cn(
-        "peer inline-flex size-4 shrink-0 items-center justify-center rounded-md border border-input-border bg-background text-primary-foreground transition-colors outline-none hover:border-input-border-hover focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
+        // Utilities outrank Astryx layers. Draw our 16px box and Icons.check,
+        // hiding Astryx's indicator (including its pointer focus ring).
+        "peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-md border border-input-border bg-background text-primary-foreground transition-colors outline-none hover:border-input-border-hover has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
         className
       )}
-      {...props}
     >
-      <CheckboxPrimitive.Indicator className="flex items-center justify-center">
-        <Icons.check aria-hidden className="size-3" />
-      </CheckboxPrimitive.Indicator>
-    </CheckboxPrimitive.Root>
+      <CheckboxInput
+        {...(props as object)}
+        ref={setRef}
+        data-slot="checkbox"
+        data-state={state}
+        role="checkbox"
+        aria-checked={current === "indeterminate" ? "mixed" : current}
+        {...({ title: disabled ? hint : props.title } as object)}
+        label={"\u00a0"}
+        isLabelHidden
+        size="sm"
+        value={current}
+        isDisabled={disabled}
+        isRequired={required}
+        htmlName={name}
+        className="absolute inset-0 [&>div]:size-full [&>div>div:first-child]:size-full [&_input]:inset-0 [&_input]:m-0 [&_input]:size-full [&_input]:min-h-0 [&_input]:min-w-0 [&_input]:translate-x-0 [&_input]:translate-y-0 [&_input]:opacity-0 [&_input+span]:hidden"
+        onChange={(next) => {
+          if (disabled) return
+          if (!controlled) setInner(next)
+          onCheckedChange?.(next)
+        }}
+      />
+      {current !== false && <Icons.check aria-hidden className="pointer-events-none size-3" />}
+    </span>
   )
 }
 
