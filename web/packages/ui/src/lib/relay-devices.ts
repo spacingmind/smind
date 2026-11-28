@@ -37,6 +37,13 @@ export function shortDeviceId(id: string): string {
 }
 
 /** The label as a person reads it, or "Unnamed device" when it is empty or whitespace. */
+/** The hosted web client names its device `Web · <browser> on <os>` (ADR-0052 D7); the list shows a "Web" chip for it. */
+export const WEB_DEVICE_LABEL_PREFIX = "Web · ";
+
+export function isWebDevice(d: Pick<RelayDevice, "label">): boolean {
+  return d.label.trim().startsWith(WEB_DEVICE_LABEL_PREFIX);
+}
+
 export function deviceName(d: Pick<RelayDevice, "label">): string {
   const label = d.label.trim();
   return label === "" ? "Unnamed device" : label;
