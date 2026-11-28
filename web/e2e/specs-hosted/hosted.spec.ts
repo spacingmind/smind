@@ -30,8 +30,7 @@ async function connected(page: Page) {
 }
 async function pair(page: Page, info: TestInfo, frames = false) {
   await openOffer(page)
-  // Admission needs an open pairing window: a closed one leaves the browser on "Connecting".
-  await harness.cmd('window 1')
+  // No pairing window is open (windowMax 0), so the daemon holds the new device as pending until approved.
   await page.getByTestId('pair-submit').click()
   await expect(page.getByTestId('relay-status')).toBeVisible()
   const command = page.getByTestId('relay-pending-command')
