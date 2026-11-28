@@ -14,6 +14,9 @@ const PLACEMENT = { top: "above", bottom: "below", left: "start", right: "end" }
 interface TooltipProviderValue {
   delayDuration: number
 }
+// Only one tooltip is open at a time (Radix's Provider did this): opening one closes the other.
+let closeActiveTooltip: (() => void) | null = null
+
 const ProviderContext = React.createContext<TooltipProviderValue>({ delayDuration: 0 })
 
 interface TooltipContextValue {
@@ -73,10 +76,25 @@ function Tooltip({ open: openProp, defaultOpen = false, onOpenChange, delayDurat
   const latest = React.useRef({ open, controlled, onOpenChange })
   latest.current = { open, controlled, onOpenChange }
   const contentId = React.useId()
+  const closeSelf = React.useRef<(() => void) | null>(null)
+  React.useEffect(
+    () => () => {
+      if (closeActiveTooltip === closeSelf.current) closeActiveTooltip = null
+    },
+    []
+  )
 
   const setOpen = React.useCallback((next: boolean) => {
     const cur = latest.current
     if (next === cur.open) return
+    const self = (closeSelf.current ??= () => setOpen(false))
+    if (next) {
+      const prev = closeActiveTooltip
+      closeActiveTooltip = self
+      if (prev && prev !== self) prev()
+    } else if (closeActiveTooltip === self) {
+      closeActiveTooltip = null
+    }
     if (!cur.controlled) setInner(next)
     cur.onOpenChange?.(next)
   }, [])
@@ -261,7 +279,8 @@ function TooltipContent({
   ...props
 }: TooltipContentProps) {
   const { open, setOpen, triggerRef, contentId } = useTooltipContext("TooltipContent")
-  if (!open) return null
+  // SidebarMenuButton passes `hidden` to turn the tooltip off (expanded sidebar).
+  if (!open || (props as { hidden?: boolean }).hidden) return null
   return (
     <AstryxTooltip
       anchorRef={triggerRef as React.RefObject<HTMLElement | null>}
