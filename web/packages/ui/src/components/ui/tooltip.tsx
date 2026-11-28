@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { createPortal } from "react-dom"
 import { Slot } from "radix-ui"
 import { Tooltip as AstryxTooltip } from "@astryxdesign/core/Tooltip"
 
@@ -244,7 +245,7 @@ function useMenuTooltip() {
 }
 
 const SURFACE_CLASSES =
-  "z-50 pointer-events-auto inline-flex w-fit max-w-xs items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-ui-sm leading-[1.5]! text-background has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2"
+  "z-50 pointer-events-none inline-flex w-fit max-w-xs items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-ui-sm leading-[1.5]! text-background has-data-[slot=kbd]:pr-1.5 **:data-[slot=kbd]:relative **:data-[slot=kbd]:isolate **:data-[slot=kbd]:z-50 **:data-[slot=kbd]:rounded-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2"
 
 type TooltipContentProps = Omit<React.ComponentProps<"div">, "ref"> & {
   side?: Side
@@ -281,11 +282,14 @@ function TooltipContent({
   const { open, setOpen, triggerRef, contentId } = useTooltipContext("TooltipContent")
   // SidebarMenuButton passes `hidden` to turn the tooltip off (expanded sidebar).
   if (!open || (props as { hidden?: boolean }).hidden) return null
-  return (
+  // Portaled to <body> like the Radix content was: Astryx renders its layer in place, and a
+  // layer mounted inside the transcript changes its DOM on every hover (autoscroll and
+  // hover groups there then flip the pointer on and off the trigger, a render loop).
+  return createPortal(
     <AstryxTooltip
       anchorRef={triggerRef as React.RefObject<HTMLElement | null>}
       content={
-        <SurfaceMarker id={contentId} side={side} className={cn(SURFACE_CLASSES, className)} extra={props}>
+        <SurfaceMarker id={contentId} anchor={triggerRef.current} side={side} className={cn(SURFACE_CLASSES, className)} extra={props}>
           {children}
         </SurfaceMarker>
       }
@@ -296,18 +300,29 @@ function TooltipContent({
       onOpenChange={(next) => {
         if (!next) setOpen(false)
       }}
-    />
+    />,
+    document.body
   )
+}
+
+function inScrollContainer(el: HTMLElement | null): boolean {
+  for (let n = el?.parentElement; n && n !== document.body; n = n.parentElement) {
+    const cs = getComputedStyle(n)
+    if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX)) return true
+  }
+  return false
 }
 
 function SurfaceMarker({
   id,
+  anchor,
   side,
   className,
   extra,
   children,
 }: {
   id: string
+  anchor: HTMLElement | null
   side: Side
   className: string
   extra: Record<string, unknown>
@@ -331,6 +346,10 @@ function SurfaceMarker({
     // The Astryx content box paints its own padding and width: let the
     // surface's classes lay the content out instead.
     if (inner.parentElement && inner.parentElement !== surface) inner.parentElement.style.display = "contents"
+    // Chromium 131 (the e2e browser) crashes the renderer when a popover anchored to an element
+    // inside a scroll container re-evaluates its try-fallbacks while that container scrolls
+    // (a message action button in the transcript). Such anchors keep their placement fixed.
+    if (inScrollContainer(anchor)) surface.style.setProperty("position-try-fallbacks", "none")
     if (style) Object.assign(surface.style, style)
     for (const [k, v] of Object.entries(attrs)) {
       if (typeof v === "string" || typeof v === "number") surface.setAttribute(k, String(v))
