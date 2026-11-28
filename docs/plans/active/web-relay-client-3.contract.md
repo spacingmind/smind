@@ -5,10 +5,10 @@ base: origin/develop
 planRef: docs/plans/active/web-relay-client.md
 acs:
   - id: AC9
-    text: "Pair screen: pasted link or QR, fingerprint, relay host and the trust disclosure before connecting; the fragment leaves the address."
+    text: "Pair screen: pasted link or QR, fingerprint, relay host and the trust disclosure before connecting; the fragment leaves the address. QR means the phone camera opens the web link: an in-browser scanner is not part of PR 3."
     covers: { tests: [pair_screen_accepts_link_and_qr, pair_screen_shows_fingerprint_relay_and_disclosure, pair_screen_rejects_bad_links_and_unsupported, HW-01, HW-02, HW-03, HW-04], frames: [] }
   - id: AC10
-    text: "Every state (pairing, pending, connected, reconnecting, revoked, re-pair after eviction) works in a real browser against the real relay, with frames light and dark at 1280 and 390."
+    text: "Pairing, pending, connected, relay restart (in-place recovery), revoked and re-pair after eviction work in a real browser against the real relay (frames light and dark at 1280 and 390 are the Lead's); the reconnecting card is unit-level (a frame of it is taken when catchable)."
     covers: { tests: [HW-05, HW-06, HW-07, HW-08, status_card_renders_every_state, hosted_app_shows_status_card_for_blocked_states, hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting], frames: [] }
   - id: AC11
     text: "smind relay offer prints the web link and leaves the deep link unchanged; the devices list shows the Web chip."
