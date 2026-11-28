@@ -29,6 +29,7 @@ function Checkbox({
   const state = current === "indeterminate" ? "indeterminate" : current ? "checked" : "unchecked"
   const rootRef = React.useRef<HTMLSpanElement>(null)
   const inputRef = React.useRef<HTMLInputElement>(null)
+  const previousAria = React.useRef<string[]>([])
   const setRef = React.useCallback((node: HTMLInputElement | null) => {
     inputRef.current = node
     // Preserve the public Radix ref type, as in the Switch wrapper.
@@ -42,6 +43,19 @@ function Checkbox({
       input.disabled = !!disabled // Astryx otherwise uses only aria-disabled.
       input.name = name ?? ""
       input.value = String(value ?? "on") // Astryx's value prop represents checked state.
+      // Astryx derives some aria attributes itself; caller-provided metadata
+      // keeps Radix's pass-through semantics (checked always reflects state).
+      for (const key of previousAria.current) {
+        if (!(key in props)) input.removeAttribute(key)
+      }
+      previousAria.current = []
+      for (const [key, val] of Object.entries(props)) {
+        if (key.startsWith("aria-") && key !== "aria-checked") {
+          previousAria.current.push(key)
+          if (val == null) input.removeAttribute(key)
+          else input.setAttribute(key, String(val))
+        }
+      }
     }
     // Even idle Astryx indicators may contain live announcements. Radix's
     // hideOthers leaves any ancestor of a live region visible behind a modal.
@@ -78,11 +92,14 @@ function Checkbox({
         isDisabled={disabled}
         isRequired={required}
         htmlName={name}
-        className="absolute inset-0 [&>div]:size-full [&>div>div:first-child]:size-full [&_input]:inset-0 [&_input]:m-0 [&_input]:size-full [&_input]:min-h-0 [&_input]:min-w-0 [&_input]:translate-x-0 [&_input]:translate-y-0 [&_input]:opacity-0 [&_input+span]:hidden"
-        onChange={(next) => {
+        className="absolute inset-0 [&>div]:size-full [&>div>div:first-child]:size-full [&_input]:inset-0 [&_input]:m-0 [&_input]:size-full [&_input]:min-h-0 [&_input]:min-w-0 [&_input]:transform-none [&_input]:opacity-0 [&_input+span]:hidden"
+        onChange={(next, event) => {
           if (disabled) return
           if (!controlled) setInner(next)
           onCheckedChange?.(next)
+          // A native click clears mixed immediately. Controlled callers may
+          // keep mixed; restore it until their next checked prop commits.
+          if (controlled) event.currentTarget.indeterminate = current === "indeterminate"
         }}
       />
       {current !== false && <Icons.check aria-hidden className="pointer-events-none size-3" />}

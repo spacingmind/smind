@@ -139,9 +139,14 @@ describe("checkbox", () => {
     fireEvent.click(box);
     expect(onCheckedChange).toHaveBeenCalledWith(true);
     expect(box).toHaveAttribute("aria-checked", "false");
-    rerender(<Checkbox aria-label="Form" checked="indeterminate" />);
+    rerender(<Checkbox aria-label="Form" checked="indeterminate" aria-invalid="true" />);
     expect(box).toHaveAttribute("aria-checked", "mixed");
+    expect(box).toHaveAttribute("aria-invalid", "true");
+    fireEvent.click(box);
+    expect(box).toHaveAttribute("aria-checked", "mixed");
+    expect((box as HTMLInputElement).indeterminate).toBe(true);
     rerender(<Checkbox aria-label="Form" checked />);
+    expect(box).not.toHaveAttribute("aria-invalid");
     expect(box).toHaveAttribute("aria-checked", "true");
     expect(box).toHaveAttribute("data-state", "checked");
   });
