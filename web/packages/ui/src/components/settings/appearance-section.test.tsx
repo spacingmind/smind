@@ -1,7 +1,9 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { AppearanceSection } from "@/components/settings/appearance-section";
+import { readCelebrateFinishedWork } from "@/hooks/use-celebrate-finished-work";
+import { reloadAllPreferenceStores } from "@/stores/create-preference-store";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 
 /** Extracts the one `text-ui-*` font-size utility present in a className string, if any. */
@@ -11,6 +13,7 @@ function textUiSize(className: string): string | undefined {
 
 afterEach(() => {
   window.localStorage.clear();
+  reloadAllPreferenceStores();
   document.documentElement.className = "";
   document.documentElement.style.cssText = "";
 });
@@ -56,5 +59,16 @@ describe("AppearanceSection StepGroup", () => {
       expect(sizes.every((s) => s !== undefined)).toBe(true);
       expect(new Set(sizes).size).toBe(1);
     }
+  });
+});
+
+describe("AppearanceSection celebrate switch", () => {
+  it("appearance_has_the_celebrate_switch_off_by_default", () => {
+    render(<AppearanceSection />);
+    const sw = screen.getByRole("switch", { name: "Celebrate finished work" });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(sw);
+    expect(screen.getByRole("switch", { name: "Celebrate finished work" })).toHaveAttribute("aria-checked", "true");
+    expect(readCelebrateFinishedWork()).toBe(true);
   });
 });
