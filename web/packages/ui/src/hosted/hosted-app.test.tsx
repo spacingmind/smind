@@ -151,3 +151,38 @@ it("hosted_app_a_browser_without_ed25519_shows_the_unsupported_notice", async ()
   expect(await screen.findByTestId("pair-unsupported")).toBeInTheDocument();
   expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
 });
+
+it("hosted_app_scrubs_an_offer_pasted_into_an_open_tab_and_forgets_it_after_pairing", async () => {
+  controller.resume.mockRejectedValueOnce(new Error("not paired"));
+  render(<HostedApp />);
+  expect(await screen.findByTestId("pair-link")).toHaveValue("");
+  // the fragment changes in the open tab (no reload)
+  window.history.replaceState(null, "", LINK);
+  await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); });
+  expect(window.location.hash).toBe("");
+  expect(screen.getByTestId("pair-link")).toHaveValue(LINK);
+  // after a successful pair the spent offer is dropped: the next pair screen starts empty
+  await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Pair" })); });
+  expect(controller.pair).toHaveBeenCalledOnce();
+  act(() => controller.emit({ kind: "revoked" }));
+  await act(async () => { fireEvent.click(screen.getByText("Pair again")); });
+  expect(await screen.findByTestId("pair-link")).toHaveValue("");
+});
+
+it("hosted_app_does_not_mount_the_app_for_a_new_pairing_after_a_revoked_one", async () => {
+  controller.state = { kind: "connected" };
+  render(<HostedApp />);
+  expect(await screen.findByTestId("app-stub")).toBeInTheDocument();
+  act(() => controller.emit({ kind: "revoked" }));
+  act(() => controller.emit({ kind: "unpaired" }));
+  act(() => controller.emit({ kind: "connecting" }));
+  expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
+  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your smind");
+});
+
+it("hosted_app_a_failed_controller_creation_shows_the_unsupported_notice", async () => {
+  relay.setRelayControllerForTests(null);
+  vi.spyOn(relay, "getRelayController").mockRejectedValue(new Error("storage blocked"));
+  render(<HostedApp />);
+  expect(await screen.findByTestId("pair-unsupported")).toBeInTheDocument();
+});

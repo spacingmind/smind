@@ -6,8 +6,12 @@ export function getRelayController(): Promise<RelayController> {
   controller ??= (async () => {
     // The shared relay client has no default CSPRNG (fail-closed); the browser entry installs crypto.getRandomValues once.
     installWebRandomSource();
-    return new RelayController({ store: await openRelayStore(), label: defaultDeviceLabel() });
+    // no `label` option: the name typed on the pair screen is the one sent (the default only pre-fills that field)
+    return new RelayController({ store: await openRelayStore() });
   })();
+  controller.catch(() => {
+    controller = null; // a failed creation may be retried
+  });
   return controller;
 }
 

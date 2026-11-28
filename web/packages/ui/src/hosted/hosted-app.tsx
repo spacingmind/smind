@@ -17,12 +17,27 @@ function consumePageOffer(): string | null {
 }
 
 export function HostedApp() {
-  const [offer] = useState(consumePageOffer);
+  const [offer, setOffer] = useState(consumePageOffer);
   const [supported, setSupported] = useState(isRelaySupported);
   const [controller, setController] = useState<RelayController | null>(null);
   const state = useRelayState(controller);
   const everConnected = useRef(false);
   if (state.kind === "connected") everConnected.current = true;
+  // A new pairing starts from scratch: the app of the previous pairing must not mount while the next one connects.
+  else if (state.kind === "unpaired" || state.kind === "needs-repair" || state.kind === "revoked") everConnected.current = false;
+
+  // A pairing link pasted into the address of an open tab changes only the fragment (no reload): scrub it and offer it.
+  useEffect(() => {
+    const onHash = () => {
+      const next = consumeOfferFromLocation(window);
+      if (next) {
+        pageOffer = next;
+        setOffer(next);
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
 
   // The Ed25519 probe: a browser with IndexedDB and subtle crypto may still lack Ed25519 (Chrome before 137).
   useEffect(() => {
@@ -36,11 +51,17 @@ export function HostedApp() {
   useEffect(() => {
     if (!supported) return;
     let active = true;
-    void getRelayController().then((c) => {
-      if (!active) return;
-      setController(c);
-      void c.resume().catch(() => {});
-    });
+    getRelayController().then(
+      (c) => {
+        if (!active) return;
+        setController(c);
+        void c.resume().catch(() => {});
+      },
+      // storage blocked or no CSPRNG: fail closed with the unsupported notice instead of a blank page
+      () => {
+        if (active) setSupported(false);
+      },
+    );
     return () => { active = false; };
   }, [supported]);
 
@@ -52,9 +73,14 @@ export function HostedApp() {
   switch (state.kind) {
     case "unpaired":
     case "needs-repair":
-      return <PairScreen supported defaultLabel={defaultDeviceLabel()}
+      return <PairScreen key={offer ?? ""} supported defaultLabel={defaultDeviceLabel()}
         initialLink={offer ?? undefined} needsRepair={state.kind === "needs-repair"}
-        onPair={(link, label) => controller.pair(link, label)} />;
+        onPair={async (link, label) => {
+          await controller.pair(link, label);
+          // the spent offer (it carries the admission secret) must not refill the form later
+          pageOffer = null;
+          setOffer(null);
+        }} />;
     case "connected":
       return <App connect={connectHosted} />;
     case "connecting":

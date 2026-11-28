@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { bundleHash } from "./hosted-bundle-hash.mjs";
-import { cspDirectives, readMetaCsp } from "./hosted-csp.mjs";
+import { cspDirectives, cspString, headersFile, inlineScriptHashes, readMetaCsp } from "./hosted-csp.mjs";
 
 /** The connect-src the hosted meta must carry exactly, kept in sync with hosted-csp.mjs. */
 const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k]) => k === "connect-src")[1];
@@ -73,10 +73,16 @@ export function checkHostedBuild(dir, { budget = sizeBudgetBytes(), forbidden = 
   else {
     const connect = /(?:^|;\s*)connect-src ([^;]*)/.exec(meta)?.[1] ?? "";
     if (connect !== HOSTED_CONNECT_SRC) problems.push(`CSP connect-src must be exactly ${HOSTED_CONNECT_SRC} (got "${connect || "missing"}")`);
+    // the whole policy, not only connect-src: any widened or dropped directive (script-src, default-src, ...) is a failure
+    const expected = cspString(inlineScriptHashes(html), { frameAncestors: false });
+    if (meta !== expected) problems.push("the CSP <meta> is not exactly the policy hosted-csp.mjs generates for this build's inline scripts");
   }
 
   // 3. the deploy pair the security plugin writes, and the hash pinning the deployed bytes
   if (!existsSync(path.join(dir, "_headers"))) problems.push("_headers is missing");
+  else if (readFileSync(path.join(dir, "_headers"), "utf8") !== headersFile(inlineScriptHashes(html))) {
+    problems.push("_headers is not exactly the file hosted-csp.mjs generates for this build");
+  }
   const hashFile = path.join(dir, "bundle-sha256.txt");
   if (!existsSync(hashFile)) problems.push("bundle-sha256.txt is missing");
   else {

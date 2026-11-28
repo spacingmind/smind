@@ -116,3 +116,21 @@ test("check_hosted_build_flags_an_oversize_bundle", () => {
     delete process.env.HOSTED_SIZE_BUDGET_BYTES;
   }
 });
+
+test("check_hosted_build_flags_a_widened_policy_and_a_mismatched_headers_file", () => {
+  // script-src widened while connect-src stays right: the old connect-src-only check missed this
+  const good = makeDist();
+  const html = readFileSync(path.join(good, "index.html"), "utf8");
+  rmSync(good, { recursive: true, force: true });
+  const widened = html.replace("script-src 'self'", "script-src 'self' 'unsafe-inline'");
+  assert.notEqual(widened, html);
+  withDist({ "index.html": widened }, (dir) => {
+    const problems = checkHostedBuild(dir);
+    assert.ok(problems.some((p) => p.includes("not exactly the policy")), problems.join("\n"));
+  });
+  // a deployed _headers that differs from the generated one (hash still consistent: the hash does not cover it)
+  withDist({ "_headers": "/*\n  Content-Security-Policy: default-src *\n" }, (dir) => {
+    const problems = checkHostedBuild(dir);
+    assert.ok(problems.some((p) => p.includes("_headers is not exactly")), problems.join("\n"));
+  });
+});
