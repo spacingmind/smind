@@ -27,9 +27,11 @@ export async function startHarness(origin: string, windowMax = 0) {
     try {
       if (proc && proc.exitCode === null && proc.signalCode === null) {
         const exited = new Promise<void>((resolve) => proc!.once('exit', () => resolve()))
-        proc.kill('SIGTERM')
-        const timer = setTimeout(() => proc?.kill('SIGKILL'), 5000)
-        try { await exited } finally { clearTimeout(timer) }
+        // `quit` makes the harness exit normally and remove its relay and data temp dirs (a SIGTERM would skip its defers)
+        try { proc.stdin?.write('quit\n') } catch { /* already gone */ }
+        const term = setTimeout(() => proc?.kill('SIGTERM'), 4000)
+        const timer = setTimeout(() => proc?.kill('SIGKILL'), 9000)
+        try { await exited } finally { clearTimeout(term); clearTimeout(timer) }
       }
     } finally {
       rmSync(dir, { recursive: true, force: true })

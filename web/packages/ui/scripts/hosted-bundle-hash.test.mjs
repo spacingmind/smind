@@ -1,6 +1,6 @@
 // bundleHash: stable across file write order, sensitive to content and path, blind to its own output and _headers.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -33,6 +33,10 @@ test("bundle_hash_is_stable_and_order_independent", () => {
   const nested = makeDir({ "z/deep/file.txt": "t", "assets/b.js": "b", "index.html": "<html></html>", "assets/a.js": "a", "assets/a.css": "c" });
   try {
     assert.equal(bundleHash(a), bundleHash(b));
+    // the directory listing order (readdir order is filesystem-dependent) must not matter: feed it reversed and shuffled
+    const walk = (d) => readdirSync(d, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).map((e) => path.join(e.parentPath, e.name));
+    assert.equal(bundleHash(a, (d) => walk(d).reverse()), bundleHash(a));
+    assert.equal(bundleHash(a, (d) => walk(d).sort(() => 0.5 - Math.random())), bundleHash(a));
     assert.match(bundleHash(a), /^[0-9a-f]{64}$/);
     // a different bundle hashes differently
     assert.notEqual(bundleHash(a), bundleHash(nested));

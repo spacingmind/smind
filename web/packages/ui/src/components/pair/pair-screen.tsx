@@ -27,6 +27,7 @@ export function PairScreen({
   needsRepair = false,
   defaultLabel,
   buildId,
+  host = "app.spacingmind.com",
   onPair,
   scanQr,
 }: {
@@ -38,6 +39,8 @@ export function PairScreen({
   needsRepair?: boolean;
   defaultLabel: string;
   buildId?: string;
+  /** Where this page's code is served from (the disclosure names it): a self-hosted bundle names its own host. */
+  host?: string;
   onPair: (link: string, label: string) => Promise<void>;
   /** Returns the link read from a QR code, or null when cancelled. */
   scanQr?: () => Promise<string | null>;
@@ -181,7 +184,7 @@ export function PairScreen({
           </Button>
         </div>
         <p data-testid="pair-disclosure" className="text-ui-sm text-muted-foreground">
-          You are using the hosted web client. Its code is served from app.spacingmind.com
+          You are using the hosted web client. Its code is served from {host}
           {buildId ? ` (build ${buildId})` : ""}; whoever controls that site could change it, so pair only if
           you trust it, or self-host the app.
         </p>

@@ -161,3 +161,10 @@ describe("PairScreen", () => {
     expect(screen.getByTestId("pair-link")).toBeInTheDocument();
   });
 });
+
+it("pair_screen_disclosure_names_the_host_it_is_served_from", () => {
+  const { rerender } = render(<PairScreen supported defaultLabel="d" onPair={async () => {}} />);
+  expect(screen.getByTestId("pair-disclosure")).toHaveTextContent("served from app.spacingmind.com");
+  rerender(<PairScreen supported defaultLabel="d" host="pair.example.org" buildId="abc123" onPair={async () => {}} />);
+  expect(screen.getByTestId("pair-disclosure")).toHaveTextContent("served from pair.example.org (build abc123)");
+});

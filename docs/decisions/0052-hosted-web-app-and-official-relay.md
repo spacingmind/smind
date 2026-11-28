@@ -193,17 +193,17 @@ None of these is decided by this ADR. Where a "Lead's lean" is given it is input
 - **H1. Do we want a hosted web app that connects to real daemons at all**, or stop at the demo (ADR-0051) plus daemon-served UI and the native apps (Option D)? *Lead's lean: decide after H3 and H4; the hosted relay is worth doing on its own.*
 - **H2. Which transports**: A (relay only), B (direct only), C (both), D (none)? If B, which browsers must be supported (Safari included)? *Lead's lean: if any, A first; B only after real-browser testing of mixed content and Local Network Access.*
 - **H3. Sequencing against the hosted-relay hosting decision** (ADR-0031 decision 12): must ADR-0052 wait for it, or may a web relay client be built against a self-hosted relay first?
-- **H4. Trust posture for hosted JS**: which of mitigations 1–9 are **required before** a hosted origin may reach real daemons (immutable versioned builds? a signed, reproducible published hash? self-hosting as a first-class documented path? a kill switch?), and what user-facing disclosure wording is acceptable.
+- **H4. (decided 2026-11-29: immutable versioned builds, bundle hash published in the release, a one-line disclosure at pairing) Trust posture for hosted JS**: which of mitigations 1–9 are **required before** a hosted origin may reach real daemons (immutable versioned builds? a signed, reproducible published hash? self-hosting as a first-class documented path? a kill switch?), and what user-facing disclosure wording is acceptable.
 - **H5. Capability tiers**: should a hosted-web device get a narrower default scope than a phone/desktop (read + prompt + permissions, no terminal/file-write unless the owner enables it)? This needs a device-class field in the pairing grant (a protocol and policy change, ADR-0047 interplay).
 - **H6. Browser key storage**: non-extractable IndexedDB device key (re-pair after eviction), per-session ephemeral only (re-pair every visit), or an optional passphrase-wrapped key?
 - **H7. What `app.spacingmind.com` is**: the demo only, the real app only (demo moves to `/demo` or `demo.spacingmind.com`), or both from one bundle (`?demo`)?
 - **H8. Daemon-side origin policy for Option B**: `server.allowedOrigins` empty by default and opt-in per origin (smind's own hosted origin included), or allowed by default as a reference workbench does for `app.reference.example`? Also whether to add built-in TLS (ADR-0031 decision 10) to make `wss://` practical.
 - **H9. Self-hosters**: do we publish the web bundle as a release asset and/or container so anyone can serve it from a name they control, and may that bundle connect to other daemons (as the daemon-served UI could)?
-- **H10. Relay `Origin` policy** for browser clients: keep permissive (admission is the gate), or allowlist `app.spacingmind.com` plus operator-configured origins?
+- **H10. (decided 2026-11-29: allowlist `app.spacingmind.com` plus operator-configured origins) Relay `Origin` policy** for browser clients: keep permissive (admission is the gate), or allowlist `app.spacingmind.com` plus operator-configured origins?
 - **H11. Operator and legal**: who operates `relay.`/`app.` (the entity named in the terms), who writes and owns the ToS and privacy notice, the retention period for relay logs (D32), and the jurisdiction question for IP addresses.
 - **H12. Uptime and support posture**: confirm "best effort, no SLA, no accounts", a public status page, who is on call, and the monthly spend ceiling at which the relay is throttled or paused (D11 decision 27).
 - **H13. Abuse limits**: confirm the D11 defaults (enrolment, hosts, devices per host, bandwidth, per-IP) and whether a browser tab/leader policy (one relay connection per browser) is required in v1.
-- **H14. Analytics on the hosted app**: none (default of ADR-0051), or privacy-preserving aggregate only (a CSP and privacy-notice change).
+- **H14. (decided 2026-11-29: none) Analytics on the hosted app**: none (default of ADR-0051), or privacy-preserving aggregate only (a CSP and privacy-notice change).
 
 ## Consequences (if the Human proceeds)
 

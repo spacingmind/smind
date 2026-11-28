@@ -73,7 +73,7 @@ export function HostedApp() {
   switch (state.kind) {
     case "unpaired":
     case "needs-repair":
-      return <PairScreen key={offer ?? ""} supported defaultLabel={defaultDeviceLabel()}
+      return <PairScreen key={offer ?? ""} supported host={window.location.host} defaultLabel={defaultDeviceLabel()}
         initialLink={offer ?? undefined} needsRepair={state.kind === "needs-repair"}
         onPair={async (link, label) => {
           await controller.pair(link, label);

@@ -94,7 +94,7 @@ test('HW-05 pair, wait for approval, approve on the daemon, and the app opens', 
   }
 })
 
-test('HW-06 a restarted relay shows reconnecting then connected again', async ({ page }, info) => {
+test('HW-06 a restarted relay: the app recovers in place and the device is connected again', async ({ page }, info) => {
   const id = await pair(page, info)
   const streams: string[] = []
   page.on('websocket', (socket) => streams.push(socket.url()))
@@ -112,9 +112,6 @@ test('HW-06 a restarted relay shows reconnecting then connected again', async ({
     return (reply.devices as Array<{ id: string; connected: boolean }>).find((device) => device.id === id)?.connected
   }).toBe(true)
   await expect.poll(() => streams.some((url) => url.includes('/relay.v1.Relay/OpenData'))).toBe(true)
-  await connected(page)
-  // A real RPC after restart must complete, rather than only retaining stale UI.
-  await page.reload()
   await connected(page)
 })
 

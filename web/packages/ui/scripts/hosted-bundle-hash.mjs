@@ -21,8 +21,8 @@ function listFiles(dir) {
  * sha256 over every file under dir except `bundle-sha256.txt` and `_headers`, files sorted by their posix relative
  * path, hashing `<path>\0<sha256 of content>\n` lines. Returns lowercase hex.
  */
-export function bundleHash(dir) {
-  const files = listFiles(dir)
+export function bundleHash(dir, lister = listFiles) {
+  const files = lister(dir)
     .filter((f) => !SKIPPED.has(path.relative(dir, f).split(path.sep).join("/")))
     .map((f) => path.relative(dir, f).split(path.sep).join("/"))
     .sort();
