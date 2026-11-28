@@ -150,4 +150,18 @@ describe("checkbox", () => {
     expect(box).toHaveAttribute("aria-checked", "true");
     expect(box).toHaveAttribute("data-state", "checked");
   });
+
+  it("checkbox_indeterminate_draws_a_dash_on_the_primary_fill", () => {
+    const { container } = render(<Checkbox checked="indeterminate" aria-label="Mixed" />)
+    const box = container.querySelector('span[data-state="indeterminate"]') as HTMLElement
+    expect(box).not.toBeNull()
+    // The primary fill is applied for the mixed state, as for checked.
+    expect(box.className).toContain("data-[state=indeterminate]:bg-primary")
+    expect(box.className).toContain("data-[state=indeterminate]:border-primary")
+    // A dash (the minus icon), not the check mark, is drawn inside it.
+    const icon = box.querySelector("svg.pointer-events-none")
+    expect(icon).not.toBeNull()
+    expect(icon!.getAttribute("class")).toContain("lucide-minus")
+    expect(box.querySelector("svg.pointer-events-none.lucide-check")).toBeNull()
+  });
 });

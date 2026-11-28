@@ -73,7 +73,7 @@ function Checkbox({
       className={cn(
         // Utilities outrank Astryx layers. Draw our 16px box and Icons.check,
         // hiding Astryx's indicator, focus ring and transient press overlay.
-        "peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-md border border-input-border bg-background text-primary-foreground transition-colors outline-none hover:border-input-border-hover has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
+        "peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-md border border-input-border bg-background text-primary-foreground transition-colors outline-none hover:border-input-border-hover has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary data-[state=indeterminate]:border-primary data-[state=indeterminate]:bg-primary",
         className
       )}
     >
@@ -102,7 +102,13 @@ function Checkbox({
           if (controlled) event.currentTarget.indeterminate = current === "indeterminate"
         }}
       />
-      {current !== false && <Icons.check aria-hidden className="pointer-events-none size-3" />}
+      {/* A mixed box shows a dash on the primary fill, like a checked one shows its check (before this, an indeterminate box was drawn
+          with the check in the primary-foreground colour on the page background: invisible). */}
+      {current === "indeterminate" ? (
+        <Icons.dash aria-hidden className="pointer-events-none size-3" />
+      ) : (
+        current !== false && <Icons.check aria-hidden className="pointer-events-none size-3" />
+      )}
     </span>
   )
 }
