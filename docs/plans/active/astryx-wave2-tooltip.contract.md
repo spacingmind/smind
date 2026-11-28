@@ -6,7 +6,7 @@ planRef: docs/plans/active/astryx-wave2.md
 acs:
   - id: AC1
     text: "Hover and keyboard focus open the tooltip; blur and Escape close it; an asChild trigger keeps the child element."
-    covers: { tests: [tooltip_opens_on_focus_and_closes_on_blur_and_escape, tooltip_aschild_trigger_keeps_the_child_element], frames: [] }
+    covers: { tests: [tooltip_opens_on_focus_and_closes_on_blur_and_escape, tooltip_aschild_trigger_keeps_the_child_element, tooltip_click_right_after_hover_closes_it_before_react_has_rendered, W2-02-tooltip-click-closes], frames: [] }
   - id: AC2
     text: "Controlled open works and useMenuTooltip still drops a tooltip requested within 400 ms after a menu closed."
     covers: { tests: [tooltip_controlled_open_and_use_menu_tooltip_grace], frames: [] }
@@ -23,6 +23,8 @@ tests:
   - { name: tooltip_opens_on_focus_and_closes_on_blur_and_escape, run: "cd web/packages/ui && bunx vitest run src/components/ui/tooltip.test.tsx -t tooltip_opens_on_focus_and_closes_on_blur_and_escape", timeoutSec: 900 }
   - { name: tooltip_aschild_trigger_keeps_the_child_element, run: "cd web/packages/ui && bunx vitest run src/components/ui/tooltip.test.tsx -t tooltip_aschild_trigger_keeps_the_child_element", timeoutSec: 900 }
   - { name: tooltip_controlled_open_and_use_menu_tooltip_grace, run: "cd web/packages/ui && bunx vitest run src/components/ui/tooltip.test.tsx -t tooltip_controlled_open_and_use_menu_tooltip_grace", timeoutSec: 900 }
+  - { name: tooltip_click_right_after_hover_closes_it_before_react_has_rendered, run: "cd web/packages/ui && bunx vitest run src/components/ui/tooltip.test.tsx -t tooltip_click_right_after_hover_closes_it_before_react_has_rendered", timeoutSec: 900 }
+  - { name: W2-02-tooltip-click-closes, run: "cd web/packages/ui && bun run build && cd ../../.. && go build -o bin/smind ./cmd/smind && cd web/e2e && E2E_FULL=1 PW_CHROMIUM_PATH=$HOME/Library/Caches/ms-playwright/chromium-1148/chrome-mac/Chromium.app/Contents/MacOS/Chromium bunx playwright test specs/astryx-w2-tooltip.spec.ts -g W2-02", timeoutSec: 1200 }
   - { name: tooltip_surface_keeps_the_old_classes, run: "cd web/packages/ui && bunx vitest run src/components/ui/tooltip.test.tsx -t tooltip_surface_keeps_the_old_classes", timeoutSec: 900 }
   - { name: tooltip_leaves_no_live_region_that_defeats_aria_hidden, run: "cd web/packages/ui && bunx vitest run src/components/ui/tooltip.test.tsx -t tooltip_leaves_no_live_region_that_defeats_aria_hidden", timeoutSec: 900 }
   - { name: W2-01-tooltip-surface, run: "cd web/packages/ui && bun run build && cd ../../.. && go build -o bin/smind ./cmd/smind && cd web/e2e && E2E_FULL=1 PW_CHROMIUM_PATH=$HOME/Library/Caches/ms-playwright/chromium-1148/chrome-mac/Chromium.app/Contents/MacOS/Chromium bunx playwright test specs/astryx-w2-tooltip.spec.ts", timeoutSec: 1200 }
@@ -30,6 +32,7 @@ mutations:
   - { id: M1, file: web/packages/ui/src/components/ui/tooltip.tsx, change: "the live-region cleanup is removed", expectFail: [tooltip_leaves_no_live_region_that_defeats_aria_hidden] }
   - { id: M2, file: web/packages/ui/src/components/ui/tooltip.tsx, change: "bg-foreground and text-background are removed from the surface className", expectFail: [tooltip_surface_keeps_the_old_classes, W2-01-tooltip-surface] }
   - { id: M3, file: web/packages/ui/src/components/ui/tooltip.tsx, change: "the 400 ms menu-close grace in useMenuTooltip is removed", expectFail: [tooltip_controlled_open_and_use_menu_tooltip_grace] }
+  - { id: M4, file: web/packages/ui/src/components/ui/tooltip.tsx, change: "setOpen no longer updates the latest-open ref synchronously (cur.open = next removed)", expectFail: [tooltip_click_right_after_hover_closes_it_before_react_has_rendered] }
 frames: []
 commands:
   - { id: C1, run: "cd web/packages/ui && bunx tsc -b", timeoutSec: 900 }

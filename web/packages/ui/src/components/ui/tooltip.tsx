@@ -96,6 +96,10 @@ function Tooltip({ open: openProp, defaultOpen = false, onOpenChange, delayDurat
     } else if (closeActiveTooltip === self) {
       closeActiveTooltip = null
     }
+    // Updated now, not at the next render: a pointerdown that follows a pointerenter in the same tick (a click right
+    // after a hover, which is what a test or a fast user does) must see the tooltip as open, or its close is skipped
+    // and the tooltip stays open over the screen the click just opened.
+    cur.open = next
     if (!cur.controlled) setInner(next)
     cur.onOpenChange?.(next)
   }, [])

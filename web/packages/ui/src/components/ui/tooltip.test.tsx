@@ -140,4 +140,26 @@ describe("tooltip", () => {
     expect(document.querySelectorAll("[aria-live]")).toHaveLength(0);
     expect(document.querySelectorAll('[role="status"]')).toHaveLength(0);
   });
+
+  it("tooltip_click_right_after_hover_closes_it_before_react_has_rendered", () => {
+    render(
+      <Tooltip>
+        <TooltipTrigger>Hover me</TooltipTrigger>
+        <TooltipContent>Tip</TooltipContent>
+      </Tooltip>
+    );
+    const trigger = screen.getByRole("button");
+    // One batch: the hover, the press and the click arrive before React renders in between (a click right after a
+    // move, as a fast user or a test does). The close must not be skipped because `open` is still the old value.
+    act(() => {
+      fireEvent.pointerEnter(trigger);
+      fireEvent.pointerDown(trigger);
+      fireEvent.click(trigger);
+    });
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
+    // It stays closed while the pointer stays, and opens again after the pointer left and came back.
+    act(() => void fireEvent.pointerEnter(trigger));
+    act(() => void fireEvent.pointerLeave(trigger));
+    expect(document.querySelector('[data-slot="tooltip-content"]')).toBeNull();
+  });
 });

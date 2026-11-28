@@ -55,3 +55,18 @@ test('W2-01 the tooltip surface equals the pre-migration surface, light and dark
   await page.mouse.move(0, 0)
   await expect(tip).toHaveCount(0)
 })
+
+// A click leaves the pointer over its trigger. Radix closed the tooltip on the press and kept it closed until the pointer left;
+// the Astryx-backed wrapper once skipped that close when the click followed the hover in the same tick (a stale `open`), so the
+// tooltip stayed open over the screen the click opened. An open top-layer tooltip also makes an axe scan about ten times slower,
+// which timed out the Inbox contrast scan on the slower CI runner.
+test('W2-02 a click on a trigger closes its tooltip and it stays closed while the pointer stays', async ({ app }) => {
+  const { page } = app
+  await app.openApp()
+  await app.openDrawer()
+  await page.getByTestId('sidebar-footer-inbox').click()
+  await expect(page.getByTestId('inbox-screen')).toBeVisible()
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveCount(0)
+  // Not a one-off: still closed after the page settled.
+  await expect.poll(() => page.locator('[data-slot="tooltip-content"]').count(), { intervals: [100, 200, 400], timeout: 1200 }).toBe(0)
+})
