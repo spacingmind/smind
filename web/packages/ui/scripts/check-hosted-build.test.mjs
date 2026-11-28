@@ -49,7 +49,7 @@ test("check_hosted_build_passes_a_good_dist", () => {
   withDist({}, (dir) => assert.deepEqual(checkHostedBuild(dir), []));
   // the documented exemptions (namespace URLs, loopback hosts) stay allowed
   withDist(
-    { "assets/index-a.js": `var ns='http://www.w3.org/2000/svg',x=xmlns="http://www.w3.org/1999/xhtml",a="http://localhost:8080",b="http://127.0.0.1:4648";` },
+    { "assets/index-a.js": `var ns='http://www.w3.org/2000/svg',x=xmlns="http://www.w3.org/1999/xhtml",a="http://localhost:8080",b="http://127.0.0.1:4648",c=x.startsWith("http://");` },
     (dir) => assert.deepEqual(checkHostedBuild(dir), []),
   );
 });

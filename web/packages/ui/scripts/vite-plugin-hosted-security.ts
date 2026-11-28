@@ -31,8 +31,14 @@ export function hostedSecurityPlugin(): Plugin {
       writeFileSync(path.join(outDir, "_headers"), headersFile(hashes));
       // public/pdf-viewer.html is the PDF preview's page; the hosted client has no file preview, so it must not ship.
       rmSync(path.join(outDir, "pdf-viewer.html"), { force: true });
-      // computed after the other files are written: the hash covers the bundle as it ships, minus the hash file itself
-      writeFileSync(path.join(outDir, "bundle-sha256.txt"), `${bundleHash(outDir)}\n`);
+    },
+    // closeBundle, not writeBundle: Vite copies public/ into the output after writeBundle, and the hash must cover the
+    // bundle exactly as it ships (minus the hash file and _headers themselves).
+    closeBundle: {
+      order: "post",
+      handler() {
+        writeFileSync(path.join(outDir, "bundle-sha256.txt"), `${bundleHash(outDir)}\n`);
+      },
     },
   };
 }

@@ -24,7 +24,7 @@ export const FORBIDDEN = [
   {
     name: "http:// URL to a non-loopback host",
     // xmlns/w3.org namespace URLs, localhost and 127.0.0.1 are ignored (see `pre`).
-    re: /http:\/\/(?!(?:localhost|127\.0\.0\.1|www\.w3\.org)(?![\w.-]))/,
+    re: /http:\/\/(?!(?:localhost|127\.0\.0\.1|\[::1\]|www\.w3\.org)(?![\w.-]))[a-z0-9-]+\.[a-z]/i,
     pre: (text) => text.replace(/\sxmlns(?::[\w-]+)?\s*=\s*(?:"[^"]*"|'[^']*')/gi, ""),
   },
 ];
