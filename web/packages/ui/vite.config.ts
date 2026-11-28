@@ -1,15 +1,50 @@
+import { createHash } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { astryxStylex } from "@astryxdesign/build/vite";
 import { demoSecurityPlugin } from "./scripts/vite-plugin-demo-security";
+import { stylexTransformCache } from "./scripts/stylex-cache.mjs";
+
+const workspaceRoot = path.resolve(__dirname, "../..");
+
+// Versions of every package whose output ends up in a cached StyleX transform result.
+function packageVersions(): Record<string, string> {
+  const out: Record<string, string> = {};
+  const read = (dir: string, name: string) => {
+    try {
+      out[name] = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version;
+    } catch {
+      out[name] = "unknown";
+    }
+  };
+  const astryxDir = path.join(workspaceRoot, "node_modules/@astryxdesign");
+  if (fs.existsSync(astryxDir)) {
+    for (const name of fs.readdirSync(astryxDir).filter((n) => !n.startsWith(".")).sort()) read(path.join(astryxDir, name), `@astryxdesign/${name}`);
+  }
+  for (const name of ["stylex", "babel-plugin", "unplugin"]) read(path.join(workspaceRoot, "node_modules/@stylexjs", name), `@stylexjs/${name}`);
+  return out;
+}
 
 // `vite build --mode demo` (ADR-0051) builds the real UI against the scripted in-browser daemon in
 // src/demo/. __SMIND_DEMO__ is a build-time constant: every other mode (the daemon-embedded and the
 // desktop build) drops src/demo/**, and the demo build drops the daemon connect code.
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ mode, command }) => {
   const demo = mode === "demo";
+  const astryxOptions = { rootDir: workspaceRoot };
+  const stylexCache = stylexTransformCache({
+    cacheDir: path.join(workspaceRoot, "node_modules/.cache/smind-stylex"),
+    rootDir: workspaceRoot,
+    keyParts: {
+      versions: packageVersions(),
+      node: process.versions.node.split(".")[0],
+      options: createHash("sha256").update(JSON.stringify({ ...astryxOptions, rootDir: path.relative(workspaceRoot, astryxOptions.rootDir) })).digest("hex"),
+      mode,
+      command,
+    },
+  });
   return {
     plugins: [
       // Astryx source build (ADR-0064). rootDir is the workspace root: the packages are hoisted into web/node_modules,
@@ -19,7 +54,12 @@ export default defineConfig(({ mode }) => {
       // (plugin "astryx-css-layer-order"). The first declaration of a layer name wins, so that would put Tailwind's
       // preflight (`base`) above `astryx-base` and every Astryx style used without Tailwind utilities on top would
       // lose to it. index.html declares the full order itself, first; drop the plugin's statement.
-      ...astryxStylex({ rootDir: path.resolve(__dirname, "../..") }).filter((plugin) => plugin.name !== "astryx-css-layer-order"),
+      //
+      // The StyleX transform of node_modules/@astryxdesign/** is cached on disk (scripts/stylex-cache.mjs): the
+      // `pre` plugin must come before the StyleX plugin, the `post` plugin after it. SMIND_STYLEX_CACHE=0 disables it.
+      stylexCache.pre,
+      ...astryxStylex(astryxOptions).filter((plugin) => plugin.name !== "astryx-css-layer-order"),
+      stylexCache.post,
       react(),
       tailwindcss(), ...(demo ? [demoSecurityPlugin()] : []),
     ],
