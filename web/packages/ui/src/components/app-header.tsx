@@ -16,7 +16,7 @@ import { useWindowState } from "@/hooks/use-window-state";
 import type { AppUpdateState } from "@/lib/app-update";
 import { desktopOS, isDesktop } from "@/lib/platform";
 import type { ConnectionStatus } from "@/lib/reconnect";
-import type { Task } from "@/lib/types";
+import type { RunStatusValue, Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { HEADER_BASE_PADDING_PX, headerLeftInsetPx } from "@/lib/window-chrome";
 import type { WsClient } from "@/lib/ws-client";
@@ -59,11 +59,13 @@ function HeaderIconButton({
 /** The selected task's title + ⋯ menu; follows the task's own update events so the hover card never shows a stale status. */
 function HeaderTask({
   task,
+  runState,
   client,
   events,
   localPathActions,
 }: {
   task: Task;
+  runState?: RunStatusValue;
   client: WsClient | null;
   events: DaemonEvents | null;
   localPathActions: ReturnType<typeof useLocalPathActions>;
@@ -71,7 +73,7 @@ function HeaderTask({
   const { task: live } = useLiveTask(task, events);
   return (
     <div data-testid="app-header-task" className="flex min-w-0 items-center gap-0.5">
-      <HeaderTaskTitle task={live} />
+      <HeaderTaskTitle task={live} runState={runState} />
       <HeaderTaskMenu task={live} client={client} localPathActions={localPathActions} />
       <TaskBudgetControl task={live} client={client} />
     </div>
@@ -104,6 +106,7 @@ export function AppHeader({
   showUpdateBadge = showSidebarToggle,
   windowToggle = false,
   task = null,
+  runState,
   client = null,
   events = null,
   onOpenTerminal,
@@ -124,6 +127,8 @@ export function AppHeader({
   /** The desktop shell's window-level sidebar toggle floats over this header's left edge (`WindowSidebarToggle`): clear its zone. */
   windowToggle?: boolean;
   task?: Task | null;
+  /** The selected task's latest run state (the opt-in done feedback reacts to it going to done). */
+  runState?: RunStatusValue;
   client?: WsClient | null;
   events?: DaemonEvents | null;
   /** Opens (or focuses) the selected task's terminal tab. */
@@ -159,7 +164,7 @@ export function AppHeader({
       >
         {showSidebarToggle && <SidebarTrigger className={cn(ICON_BUTTON, "max-sm:min-h-9 max-sm:min-w-9")} />}
         {showUpdateBadge && onOpenUpdate && <UpdateBadge state={updateState} onOpen={onOpenUpdate} />}
-        {task && <HeaderTask task={task} client={client} events={events} localPathActions={localPathActions} />}
+        {task && <HeaderTask task={task} runState={runState} client={client} events={events} localPathActions={localPathActions} />}
         {/* Quiet while connected (sr-only keeps the live status for assistive tech); a pill only when something is wrong. */}
         <span
           role="status"

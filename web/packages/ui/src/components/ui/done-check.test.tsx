@@ -22,7 +22,7 @@ describe("DoneCheck", () => {
     expect(rule, "base rule").not.toBeNull();
     const m = rule![1]!.match(/animation:\s*([^;]+);/);
     expect(m, "animation").not.toBeNull();
-    expect(m![1]!.trim()).toBe("smind-done-check-draw 500ms cubic-bezier(0.22, 1, 0.36, 1) both");
+    expect(m![1]!.trim()).toBe("smind-done-check-draw 500ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both");
     const kf = block(css.indexOf("@keyframes smind-done-check-draw"));
     expect(kf).toMatch(/from\s*\{\s*stroke-dashoffset:\s*1;\s*\}/);
     expect(kf).toMatch(/to\s*\{\s*stroke-dashoffset:\s*0;\s*\}/);

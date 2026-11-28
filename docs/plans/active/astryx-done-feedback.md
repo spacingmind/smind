@@ -33,7 +33,7 @@ A calm check mark that draws itself in about 500 ms when a task finishes success
 | `done_check_is_static_under_reduced_motion` | same (parses the CSS) | AC4 |
 | `finished_feedback_fires_once_on_done_when_on` | `web/packages/ui/src/hooks/use-finished-feedback.test.tsx` | AC5 |
 | `finished_feedback_is_silent_when_off_or_reduced_motion` | same | AC4, AC5 |
-| `W2-01 the done check draws and the reduced-motion run shows none` | `web/e2e/specs/astryx-done-feedback.spec.ts` | AC5, AC6 |
+| `W2-01 the done check draws once when the run finishes (preference on)`, `W2-02 no done check when the preference is off or the system reduces motion`, `W2-03 the preference on and reduced motion on: no done check, the run still finishes` | `web/e2e/specs/astryx-done-feedback.spec.ts` | AC5, AC6 |
 
 ## Steps and staffing
 
@@ -41,8 +41,10 @@ A (Codex): preference store, hook, Settings switch. B (GLM): `DoneCheck`, its CS
 
 ## Progress
 
-(filled as steps land)
+- Step A (preference store, hook, Settings switch) and step B (`DoneCheck` and its CSS): `peer-sonnet`. Codex returned `plan_window_exhausted` (reset unknown) on both tasks and GLM was rate-limited until 06:46, so both providers were unavailable; both runs are in the run records. The Lead changed the timing curve to ease-out-quad (`cubic-bezier(0.25, 0.46, 0.45, 0.94)`): the first curve was so front-loaded that the check was drawn by half time.
+- Step C (trigger hook, header wiring, e2e and frames): the Lead. The Wave 0 scope test's diff check is retired (each later wave changes files on purpose); its export guard stays.
+- Frames: `/tmp/astryx-wave1/done-frames` (WEB-HARNESS, Chromium, four projects): `done-check-{0,25,50,75,100}`, `off`, `reduced-motion`.
 
 ## Validation
 
-(filled at the end)
+Unit suite 555 files / 6,028 tests; full Chromium e2e, four projects: 539 passed, 113 skipped, 0 failed (12 of them are the three new specs). Frames opened pair by pair: nothing at 0 percent, a partial stroke at 25, nearly drawn at 50, a clean check at 75 and 100, in light and dark and at 390; no check with the preference off; no check with reduced motion. REAL-WINDOW frames are parked (screen locked).
