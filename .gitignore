@@ -9,6 +9,7 @@ web/node_modules/
 web/packages/*/node_modules/
 web/packages/*/*.tsbuildinfo
 web/packages/*/dist-demo/
+web/packages/*/dist-hosted/
 
 internal/server/dist/*
 !internal/server/dist/.gitkeep
