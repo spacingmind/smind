@@ -72,7 +72,7 @@ function Checkbox({
       data-disabled={disabled ? "" : undefined}
       className={cn(
         // Utilities outrank Astryx layers. Draw our 16px box and Icons.check,
-        // hiding Astryx's indicator (including its pointer focus ring).
+        // hiding Astryx's indicator, focus ring and transient press overlay.
         "peer relative inline-flex size-4 shrink-0 items-center justify-center rounded-md border border-input-border bg-background text-primary-foreground transition-colors outline-none hover:border-input-border-hover has-[:focus-visible]:ring-3 has-[:focus-visible]:ring-ring/50 data-[disabled]:cursor-not-allowed data-[disabled]:opacity-50 data-[state=checked]:border-primary data-[state=checked]:bg-primary",
         className
       )}
@@ -92,7 +92,7 @@ function Checkbox({
         isDisabled={disabled}
         isRequired={required}
         htmlName={name}
-        className="absolute inset-0 [&>div]:size-full [&>div>div:first-child]:size-full [&_input]:inset-0 [&_input]:m-0 [&_input]:size-full [&_input]:min-h-0 [&_input]:min-w-0 [&_input]:transform-none [&_input]:opacity-0 [&_input+span]:hidden"
+        className="absolute inset-0 [&>div]:size-full [&>div>div:first-child]:size-full [&>div>div:first-child]:after:hidden [&_input]:inset-0 [&_input]:m-0 [&_input]:size-full [&_input]:min-h-0 [&_input]:min-w-0 [&_input]:transform-none [&_input]:opacity-0 [&_input+span]:hidden"
         onChange={(next, event) => {
           if (disabled) return
           if (!controlled) setInner(next)
