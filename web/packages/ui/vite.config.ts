@@ -14,7 +14,12 @@ export default defineConfig(({ mode }) => {
     plugins: [
       // Astryx source build (ADR-0064). rootDir is the workspace root: the packages are hoisted into web/node_modules,
       // and the plugin resolves and class-prefixes @astryxdesign/* from <rootDir>/node_modules/@astryxdesign.
-      ...astryxStylex({ rootDir: path.resolve(__dirname, "../..") }),
+      //
+      // The plugin also injects `@layer reset, astryx-base, astryx-theme, product;` as the first style in <head>
+      // (plugin "astryx-css-layer-order"). The first declaration of a layer name wins, so that would put Tailwind's
+      // preflight (`base`) above `astryx-base` and every Astryx style used without Tailwind utilities on top would
+      // lose to it. index.html declares the full order itself, first; drop the plugin's statement.
+      ...astryxStylex({ rootDir: path.resolve(__dirname, "../..") }).filter((plugin) => plugin.name !== "astryx-css-layer-order"),
       react(),
       tailwindcss(), ...(demo ? [demoSecurityPlugin()] : []),
     ],

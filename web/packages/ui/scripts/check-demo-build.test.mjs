@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { BUDGET, FINAL_BUDGET, checkDemoBuild, checkProductionBuild } from "./check-demo-build.mjs";
+import { BUDGET, FINAL_BUDGET, LAYER_ORDER, checkDemoBuild, checkProductionBuild, layerOrderErrors } from "./check-demo-build.mjs";
 import { cspMetaTag, headersFile, inlineScriptHashes } from "./demo-csp.mjs";
 
 const BOOT = "(function(){var x=1;})();";
@@ -13,7 +13,7 @@ const BOOT = "(function(){var x=1;})();";
 function makeDist(over = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "demo-dist-"));
   mkdirSync(path.join(dir, "assets"));
-  const bareHtml = `<!doctype html><html><head></head><body><script>${BOOT}</script><script type="module" crossorigin src="./assets/index-a.js"></script><link rel="stylesheet" href="./assets/index-a.css"></body></html>`;
+  const bareHtml = `<!doctype html><html><head><style>${LAYER_ORDER}</style></head><body><script>${BOOT}</script><script type="module" crossorigin src="./assets/index-a.js"></script><link rel="stylesheet" href="./assets/index-a.css"></body></html>`;
   const hashes = inlineScriptHashes(bareHtml);
   const html = bareHtml.replace("<head>", `<head>${cspMetaTag(hashes)}`);
   const files = {
@@ -179,4 +179,16 @@ test("size_gate_is_a_ratchet_between_wave0_and_the_old_limits", () => {
   assert.deepEqual(FINAL_BUDGET, { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 });
   assert.ok(BUDGET.initialJsGzip <= 1_290_000 && BUDGET.initialJsGzip >= FINAL_BUDGET.initialJsGzip);
   assert.ok(BUDGET.initialCssGzip <= 54 * 1024 && BUDGET.initialCssGzip >= FINAL_BUDGET.initialCssGzip);
+});
+
+test("layer_order_must_be_the_first_layer_statement_in_the_built_index_html", () => {
+  assert.deepEqual(layerOrderErrors(`<head><style>${LAYER_ORDER}</style></head>`), []);
+  // The Astryx plugin's own statement before ours reorders the layers: refused.
+  assert.equal(layerOrderErrors(`<head><style>@layer reset, astryx-base, astryx-theme, product;</style><style>${LAYER_ORDER}</style></head>`).length, 1);
+  assert.equal(layerOrderErrors("<head></head>").length, 1);
+  assert.equal(layerOrderErrors(`<!-- @layer a, b; --><head><style>${LAYER_ORDER}</style></head>`).length, 0);
+  withDist({}, (dir) => assert.deepEqual(checkDemoBuild(dir).errors.filter((e) => e.includes("@layer")), []));
+  withDist({ "index.html": "<html><head><style>@layer reset, astryx-base, astryx-theme, product;</style></head><body></body></html>" }, (dir) => {
+    assert.ok(checkProductionBuild(dir).errors.some((e) => e.includes("first @layer statement")));
+  });
 });
