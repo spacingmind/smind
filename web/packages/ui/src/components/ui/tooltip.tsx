@@ -93,6 +93,16 @@ function Tooltip({ open: openProp, defaultOpen = false, onOpenChange, delayDurat
     }, delay)
   }, [cancelOpen, delay, setOpen])
   React.useEffect(() => cancelOpen, [cancelOpen])
+  // Escape closes it (Astryx also handles this as the top-most layer; this
+  // covers environments without the layer stack and keeps the Radix contract).
+  React.useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false)
+    }
+    document.addEventListener("keydown", onKey)
+    return () => document.removeEventListener("keydown", onKey)
+  }, [open, setOpen])
   const setTrigger = React.useCallback((node: HTMLElement | null) => {
     triggerRef.current = node
   }, [])
