@@ -6,7 +6,7 @@ planRef: docs/plans/active/astryx-wave1.md
 acs:
   - id: AC1
     text: "Toggling, data-state and aria-checked (mixed for indeterminate) hold on the queried element."
-    covers: { tests: [checkbox_toggles_and_keeps_data_state_and_aria_checked, checkbox_indeterminate_reports_mixed], frames: [] }
+    covers: { tests: [checkbox_toggles_and_keeps_data_state_and_aria_checked, checkbox_indeterminate_reports_mixed, checkbox_indeterminate_draws_a_dash_on_the_primary_fill], frames: [] }
   - id: AC2
     text: "Disabled blocks the toggle and shows the hint as the title."
     covers: { tests: [checkbox_disabled_blocks_and_shows_the_hint_as_title], frames: [] }
@@ -19,6 +19,7 @@ acs:
 tests:
   - { name: checkbox_toggles_and_keeps_data_state_and_aria_checked, run: "cd web/packages/ui && bunx vitest run src/components/ui/checkbox.test.tsx -t checkbox_toggles_and_keeps_data_state_and_aria_checked", timeoutSec: 900 }
   - { name: checkbox_indeterminate_reports_mixed, run: "cd web/packages/ui && bunx vitest run src/components/ui/checkbox.test.tsx -t checkbox_indeterminate_reports_mixed", timeoutSec: 900 }
+  - { name: checkbox_indeterminate_draws_a_dash_on_the_primary_fill, run: "cd web/packages/ui && bunx vitest run src/components/ui/checkbox.test.tsx -t checkbox_indeterminate_draws_a_dash_on_the_primary_fill", timeoutSec: 900 }
   - { name: checkbox_disabled_blocks_and_shows_the_hint_as_title, run: "cd web/packages/ui && bunx vitest run src/components/ui/checkbox.test.tsx -t checkbox_disabled_blocks_and_shows_the_hint_as_title", timeoutSec: 900 }
   - { name: checkbox_leaves_no_live_region_that_defeats_aria_hidden, run: "cd web/packages/ui && bunx vitest run src/components/ui/checkbox.test.tsx -t checkbox_leaves_no_live_region_that_defeats_aria_hidden", timeoutSec: 900 }
   - { name: checkbox_label_text_is_rendered_once, run: "cd web/packages/ui && bunx vitest run src/components/ui/checkbox.test.tsx -t checkbox_label_text_is_rendered_once", timeoutSec: 900 }
@@ -26,6 +27,7 @@ tests:
 mutations:
   - { id: M1, file: web/packages/ui/src/components/ui/checkbox.tsx, change: "the live-region cleanup in the layout effect is removed", expectFail: [checkbox_leaves_no_live_region_that_defeats_aria_hidden] }
   - { id: M2, file: web/packages/ui/src/components/ui/checkbox.tsx, change: "data-state is no longer set on the wrapper span and the input", expectFail: [checkbox_toggles_and_keeps_data_state_and_aria_checked] }
+  - { id: M3, file: web/packages/ui/src/components/ui/checkbox.tsx, change: "the indeterminate state draws Icons.check instead of Icons.dash", expectFail: [checkbox_indeterminate_draws_a_dash_on_the_primary_fill] }
 frames: []
 commands:
   - { id: C1, run: "cd web/packages/ui && bunx tsc -b", timeoutSec: 900 }
