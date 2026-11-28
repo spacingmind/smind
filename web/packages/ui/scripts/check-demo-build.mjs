@@ -59,6 +59,22 @@ export const FORBIDDEN = [
   { name: "sendBeacon(", re: /sendBeacon\(/ },
 ];
 
+/**
+ * The cascade layer order (ADR-0064): the first `@layer` statement in the built index.html must be the full order. The first declaration
+ * of a layer name wins, so any other statement before it (the Astryx plugin injects its own) reorders the layers and puts Tailwind's
+ * preflight above Astryx's styles.
+ */
+export const LAYER_ORDER = "@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;";
+
+export function layerOrderErrors(html) {
+  const statements = [...html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/@layer\s+[A-Za-z0-9_, -]+;/g)].map((m) => m[0].replace(/\s+/g, " "));
+  if (statements.length === 0) return ["index.html declares no cascade layer order"];
+  if (statements[0] !== LAYER_ORDER) {
+    return [`the first @layer statement in index.html is "${statements[0]}", not "${LAYER_ORDER}": the first declaration of a layer name wins`];
+  }
+  return [];
+}
+
 /** The marker only the scripted daemon contains (its refusal code), used to find its chunk. */
 const DEMO_CHUNK_MARKER = "demo_unsupported";
 /**
@@ -122,6 +138,7 @@ export function checkDemoBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN, ba
 
   // 2. CSP: meta and headers, with the hash of the inline bootstrap script
   const html = readFileSync(path.join(dir, "index.html"), "utf8");
+  errors.push(...layerOrderErrors(html));
   const meta = readMetaCsp(html);
   if (!meta) errors.push("index.html has no Content-Security-Policy <meta>");
   else {
@@ -187,6 +204,7 @@ export function checkDemoBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN, ba
 export function checkProductionBuild(dir) {
   const errors = [];
   if (!existsSync(dir) || !statSync(dir).isDirectory()) return { errors: [`${dir} is not a directory`] };
+  if (existsSync(path.join(dir, "index.html"))) errors.push(...layerOrderErrors(readFileSync(path.join(dir, "index.html"), "utf8")));
   for (const f of listFiles(dir)) {
     if (![".js", ".html", ".css"].includes(path.extname(f))) continue;
     const text = readFileSync(f, "utf8");
