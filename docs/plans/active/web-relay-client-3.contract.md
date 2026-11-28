@@ -61,7 +61,7 @@ tests:
 mutations:
   - { id: M1, file: web/packages/ui/src/lib/relay-devices.ts, change: "isWebDevice always returns false", expectFail: [web_chip_for_web_labels, relay_devices_list_shows_the_web_chip_for_web_labels] }
   - { id: M2, file: web/packages/ui/scripts/hosted-csp.mjs, change: "connect-src also lists http:", expectFail: [hosted_csp_allows_only_https_and_wss_connections] }
-  - { id: M3, file: web/packages/ui/src/lib/daemon.ts, change: "remove __SMIND_HOSTED__ from the fetchToken guard so /api/token stays in the hosted bundle", expectFail: [hosted_build_passes_its_gate] }
+  - { id: M3, file: web/packages/ui/src/lib/daemon.ts, change: "remove __SMIND_HOSTED__ from both lib/daemon.ts guards so /api/token stays in the hosted bundle", expectFail: [hosted_build_passes_its_gate] }
   - { id: M4, file: web/packages/ui/src/hosted/hosted-app.tsx, change: "render the App for the revoked state", expectFail: [hosted_app_shows_status_card_for_blocked_states, HW-07] }
   - { id: M5, file: web/packages/ui/src/components/pair/pair-screen.tsx, change: "show the offer secret in the summary", expectFail: [pair_screen_shows_fingerprint_relay_and_disclosure] }
   - { id: M6, file: web/packages/ui/scripts/vite-plugin-hosted-security.ts, change: "write the hash with writeBundle again (before public files are copied)", expectFail: [hosted_build_passes_its_gate] }

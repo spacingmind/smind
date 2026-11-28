@@ -97,6 +97,8 @@ describe("PairScreen", () => {
     const summary = screen.getByTestId("pair-summary");
     expect(summary).toHaveTextContent("relay.example:7400");
     expect(summary).toHaveTextContent("AABB CCDD EEFF 0011");
+    // The summary shows exactly the relay and the fingerprint: any other field (the secret in any encoding) would change this.
+    expect(summary.textContent).toBe("Relayrelay.example:7400Relay fingerprintAABB CCDD EEFF 0011");
 
     const disclosure = screen.getByTestId("pair-disclosure");
     expect(disclosure).toHaveTextContent("app.spacingmind.com");
