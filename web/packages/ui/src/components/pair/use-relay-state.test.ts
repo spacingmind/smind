@@ -19,8 +19,8 @@ it("use_relay_state_follows_the_controller", () => {
   }
 
   const { result, rerender, unmount } = renderHook(
-    ({ source }: { source: typeof controller | null }) => useRelayState(source),
-    { initialProps: { source: null } },
+    ({ source }: { source: Pick<RelayController, "state" | "onState"> | null }) => useRelayState(source),
+    { initialProps: { source: null as Pick<RelayController, "state" | "onState"> | null } },
   );
   const unpaired = result.current;
   rerender({ source: null });
