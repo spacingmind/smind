@@ -954,7 +954,7 @@ func cmdTaskSend(args []string) int {
 	}
 	err = client.Call(ctx, "run.start", params, &start)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "task send: %v\n", err)
+		fmt.Fprint(os.Stderr, taskSendErrorLine(err))
 		return 1
 	}
 	fmt.Fprint(os.Stderr, unpinnedModelNote(provider, model, start.Model))
