@@ -106,7 +106,11 @@ func newTestWorkspaceManager(t *testing.T) (*workspace.Manager, *store.Store) {
 // branch from.
 func newTestRepo(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
+	// Workspace paths are canonical, including macOS /tmp symlinks.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	runGitT(t, dir, "init")
 	runGitT(t, dir, "config", "core.autocrlf", "false")

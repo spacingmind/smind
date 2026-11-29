@@ -186,10 +186,9 @@ func (m *Manager) SetMaxDepth(n int) {
 	m.maxTaskDepth = n
 }
 
-// CreateWorkspace validates that path is an absolute path to an existing git
-// repository (a directory containing a .git entry, either a directory for a
-// normal checkout or a file for a worktree/submodule), creates the Workspace
-// row, and adds each of accountIDs to its candidate account pool.
+// CreateWorkspace resolves an absolute path to an existing folder, checks
+// that it is safe to use as a workspace, creates the Workspace row, and adds
+// each of accountIDs to its candidate account pool.
 //
 // store exposes no transactions (adding that is out of scope here), so if
 // an AddWorkspaceAccount call fails partway through accountIDs, there's no
@@ -199,18 +198,15 @@ func (m *Manager) SetMaxDepth(n int) {
 // naming which account failed and how many succeeded, so the caller can see
 // exactly what happened and retry or clean up explicitly.
 func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs []int64) (store.Workspace, error) {
-	if err := validateGitRepoPath(path); err != nil {
+	real, vcs, err := resolveWorkspaceFolder(path)
+	if err != nil {
 		return store.Workspace{}, err
 	}
 	if strings.TrimSpace(title) == "" {
 		title = filepath.Base(path)
 	}
 
-	w, err := m.store.CreateWorkspace(store.Workspace{
-		Path:          path,
-		Title:         title,
-		RoutingPolicy: routingPolicy,
-	})
+	w, err := m.store.CreateWorkspaceWithVcs(real, title, routingPolicy, vcs)
 	if err != nil {
 		return store.Workspace{}, fmt.Errorf("create workspace: %w", err)
 	}
@@ -240,30 +236,40 @@ func (e *FolderRefusedError) Error() string {
 	return fmt.Sprintf("workspace path %q is refused: %s", e.Path, e.Reason)
 }
 
-func validateGitRepoPath(path string) error {
+func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 	if !filepath.IsAbs(path) {
-		return fmt.Errorf("workspace path %q must be absolute", path)
+		return "", "", fmt.Errorf("workspace path %q must be absolute", path)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("workspace path %q: %w", path, err)
+		return "", "", fmt.Errorf("workspace path %q: %w", path, err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("workspace path %q is not a directory", path)
+		return "", "", fmt.Errorf("workspace path %q is not a directory", path)
 	}
-	if _, err := os.Stat(filepath.Join(path, ".git")); err != nil {
-		// Deliberately doesn't wrap the underlying os.Stat error (%w) --
-		// that's a raw "stat .../.git: no such file or directory" a UI
-		// user has no way to act on. This message is written to be read
-		// as-is: FormError (web/packages/ui/src/components/crud-dialogs.tsx)
-		// passes the daemon's message straight through, verbatim.
-		return fmt.Errorf(
-			"workspace path %q is not a git repository -- smind workspaces must point at an existing repo "+
-				"(tasks are created as git worktrees branched off it); run \"git init\" there first, or pick a different folder",
-			path,
-		)
+	real, err = filepath.EvalSymlinks(path)
+	if err != nil {
+		return "", "", fmt.Errorf("workspace path %q: %w", path, err)
 	}
-	return nil
+	if real == filepath.Dir(real) {
+		return "", "", &FolderRefusedError{Path: real, Reason: "the filesystem root"}
+	}
+	if home, homeErr := os.UserHomeDir(); homeErr == nil {
+		if resolvedHome, resolveErr := filepath.EvalSymlinks(home); resolveErr == nil && real == resolvedHome {
+			return "", "", &FolderRefusedError{Path: real, Reason: "your home folder itself"}
+		}
+	}
+	if data, resolveErr := filepath.EvalSymlinks(config.Dir()); resolveErr == nil {
+		// Rel checks path components, so a sibling such as .smind-project is allowed.
+		if rel, relErr := filepath.Rel(data, real); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return "", "", &FolderRefusedError{Path: real, Reason: "sMind's own data folder"}
+		}
+	}
+	vcs = store.VcsNone
+	if _, statErr := os.Lstat(filepath.Join(real, ".git")); statErr == nil {
+		vcs = store.VcsGit
+	}
+	return real, vcs, nil
 }
 
 // GetWorkspace returns the workspace with the given id.
