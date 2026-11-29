@@ -1,6 +1,6 @@
 # ADR-0063 slice 1: open a folder without git
 
-Status: active (plan and contract only; implementation waits for the Steward's go). Size L. **High-risk** (the daemon, deletion safety, a new process-spawn rule): validation contract, a validator on the exact head, two fresh reviewers, the Lead's own mutations on committed code. Decisions are [ADR-0063](../../decisions/0063-workspaces-without-a-git-worktree.md) (Accepted 2026-11-28, all ten answers); this plan only turns slice 1 of it into code and tests. Nothing here re-opens a decision.
+Status: implemented on `feat/non-git-workspaces-s1`; in review. Size L. **High-risk** (the daemon, deletion safety, a new process-spawn rule): validation contract, a validator on the exact head, two fresh reviewers, the Lead's own mutations on committed code. Decisions are [ADR-0063](../../decisions/0063-workspaces-without-a-git-worktree.md) (Accepted 2026-11-28, all ten answers); this plan only turns slice 1 of it into code and tests. Nothing here re-opens a decision.
 
 ## Scope (ADR-0063, slice 1)
 
@@ -64,7 +64,10 @@ Go code by Codex (profile 10) and GLM (profile 8) in parallel on independent ste
 
 ## Progress
 
-- Plan and contract written (this commit). No code.
+- Plan and contract first (each step then written tests-first). Built by peers: store (Codex), create rules (Codex), in-place task and the never-delete guards (Codex), folder lock and the vcs re-check (Codex), the no-git gates (Codex), the UI (Codex), the e2e and frames (Codex then peer-sonnet), review fixes (peer-sonnet; Codex credits and GLM's window ran out, logged in the PR). The Lead reviewed every diff, merged, and ran mutations M1-M9.
+- A first deletion guard ("every removal must lie strictly inside the worktree root") broke legitimate task worktrees and was replaced by the workspace-protecting one in D4.
+- Mobile: the two wire fields are not added to the mobile app in this slice (it never declares the types); mobile still shows git controls for an in-place task until a later slice.
+- Known and accepted: two chats of ONE in-place task may write the folder at once (as for git tasks); the folder wait message is recognised by text in the web app (a coded `folder_busy` error is a follow-up); on narrow screens the in-place notice lives in the task card, not the header.
 
 ## Validation
 
