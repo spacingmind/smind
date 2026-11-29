@@ -35,4 +35,28 @@ describe("Select on Astryx", () => {
     expect(screen.getByRole("combobox", { hidden: true })).toHaveTextContent("Choose")
     view.unmount()
   })
+  it("select_trigger_aria_and_live_region_parity", () => {
+    const change = vi.fn()
+    render(<Select defaultValue="a" onValueChange={change}><SelectTrigger aria-label="Choice"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="a">Alpha</SelectItem><SelectItem value="c">Charlie</SelectItem></SelectContent></Select>)
+    const trigger = screen.getByRole("combobox")
+    // Combobox semantics the Radix trigger kept: haspopup always, expanded with the open state.
+    expect(trigger).toHaveAttribute("aria-haspopup", "listbox")
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    const list = screen.getByRole("listbox")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    // aria-controls names the element that holds the surface, as Radix's did.
+    const controlled = document.getElementById(trigger.getAttribute("aria-controls") ?? "")
+    expect(controlled).not.toBeNull()
+    expect(controlled!.contains(list)).toBe(true)
+    // No live region is left on the layer: Radix's Select announced nothing either,
+    // and a live node would keep the page visible behind a modal (ADR-0064 W0 finding 5).
+    expect(document.querySelectorAll('[aria-live], [role="status"]')).toHaveLength(0)
+    fireEvent.keyDown(document.activeElement!, { key: "ArrowDown" })
+    fireEvent.keyDown(document.activeElement!, { key: "Enter" })
+    expect(change).toHaveBeenCalledWith("c")
+    expect(trigger).toHaveTextContent("Charlie")
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger.getAttribute("aria-controls")).toBeNull()
+  })
 })

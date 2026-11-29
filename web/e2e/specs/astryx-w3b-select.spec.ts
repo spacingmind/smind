@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
+import { type Page } from '@playwright/test'
 import { expect, test } from '../fixtures/test'
 
 const frames = process.env.ASTRYX_3B_FRAMES_DIR
@@ -12,10 +13,12 @@ test('W3B-01 Select listbox supports keyboard, pointer, focus return and theme s
   await expect(trigger).toBeVisible()
   await page.mouse.move(page.viewportSize()!.width / 2, 5)
   await trigger.focus()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('ArrowDown')
   const list = page.getByRole('listbox')
   await expect(list).toBeVisible()
   await expect(trigger).toHaveAttribute('aria-haspopup', 'listbox')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
   const id = await trigger.getAttribute('aria-controls')
   await expect(list).toHaveAttribute('id', id!)
   await expect(list).toHaveCSS('border-top-width', '1px')
@@ -37,6 +40,7 @@ test('W3B-01 Select listbox supports keyboard, pointer, focus return and theme s
   await page.keyboard.press('Escape')
   await expect(list).toHaveCount(0)
   await expect(trigger).toBeFocused()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
   await trigger.click()
   await expect(list).toBeVisible()
   await list.getByRole('option').first().click()
@@ -49,6 +53,128 @@ test('W3B-01 Select listbox supports keyboard, pointer, focus return and theme s
     await page.screenshot({ path: path.join(frames, `WEB-HARNESS-select-min-${info.project.name}.png`) })
     await page.keyboard.press('Escape')
   }
+})
+
+// The usage account picker (Settings -> Usage) is the only Select that lives in a
+// full-bleed sheet (any window at or below 860px wide, the 390px projects here)
+// and only exists with more than one account. Every account.usage request is
+// answered locally with two accounts; nothing else is touched, so no vendor is
+// ever called (the ambient-quota spec's stub pattern).
+const twoAccountUsage = (start: number) => ({
+  enabled: true,
+  ttlSeconds: 300,
+  reports: [1, 2].map((n) => ({
+    accountId: n,
+    key: `anthropic-${n}`,
+    provider: 'anthropic',
+    displayName: n === 1 ? 'main' : 'second',
+    credentialType: 'oauth',
+    stale: false,
+    nextRefreshAt: null,
+    refreshBlocked: null,
+    inFlight: false,
+    lastError: null,
+    report: {
+      v: 2,
+      status: 'available',
+      planLabel: 'Max',
+      fetchedAt: new Date(start - 60_000).toISOString(),
+      windows: [
+        {
+          id: 'five_hour',
+          label: '5-hour',
+          usedPct: 20 * n,
+          remainingPct: 100 - 20 * n,
+          resetsAt: new Date(start + 2 * 3600_000).toISOString(),
+          durationSeconds: 18000,
+        },
+      ],
+    },
+  })),
+})
+
+async function stubUsageAccounts(page: Page) {
+  const start = Date.now()
+  await page.routeWebSocket(/\/ws/, (ws) => {
+    const server = ws.connectToServer()
+    ws.onMessage((m) => {
+      let msg: { id?: string | number; method?: string }
+      try {
+        msg = JSON.parse(String(m))
+      } catch {
+        return server.send(m)
+      }
+      if (msg.method === 'account.usage') return ws.send(JSON.stringify({ id: msg.id, result: twoAccountUsage(start) }))
+      server.send(m)
+    })
+    server.onMessage((m) => ws.send(m))
+  })
+}
+
+test('W3B-04 usage account picker in the settings sheet: hit target, selection and focus', async ({ app }, info) => {
+  const { page } = app
+  await stubUsageAccounts(page)
+  await app.openApp()
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('smind:open-settings', { detail: { sectionId: 'usage' } })))
+  const dialog = page.getByTestId('settings-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(page.getByTestId('usage-report-1')).toBeVisible()
+  await expect(page.getByTestId('usage-report-2')).toBeVisible()
+  // At or below 860px wide the modal is a full-bleed sheet, the 390px audit case.
+  if (page.viewportSize()!.width <= 860) {
+    const size = page.viewportSize()!
+    expect(await dialog.boundingBox()).toMatchObject({ x: 0, y: 0, width: size.width, height: size.height })
+  }
+  const trigger = page.getByTestId('usage-account-filter-trigger')
+  await expect(trigger).toBeVisible()
+  await expect(trigger).toHaveAttribute('aria-haspopup', 'listbox')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await trigger.focus()
+  await page.keyboard.press('ArrowDown')
+  const list = page.getByRole('listbox')
+  await expect(list).toBeVisible()
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true')
+  await expect(list).toHaveAttribute('id', (await trigger.getAttribute('aria-controls'))!)
+  const second = list.getByTestId('usage-account-filter-item-anthropic-2')
+  await expect(second).toBeVisible()
+  // The hit target: the option is on top of the sheet, at least a 24px row.
+  expect(
+    await second.evaluate((el) => {
+      const r = el.getBoundingClientRect()
+      return r.height >= 24 && el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))
+    }),
+  ).toBe(true)
+  if (frames) {
+    mkdirSync(frames, { recursive: true })
+    await expect(list).toHaveCSS('opacity', '1')
+    await page.screenshot({ path: path.join(frames, `WEB-HARNESS-usage-select-${info.project.name}.png`) })
+  }
+  // Keyboard selection: All accounts is focused first, then the second account.
+  await expect(list.getByTestId('usage-account-filter-item-all')).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('ArrowDown')
+  await expect(second).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(list).toHaveCount(0)
+  await expect(trigger).toContainText('second')
+  await expect(trigger).toHaveAttribute('aria-expanded', 'false')
+  await expect(trigger).toBeFocused()
+  // The filter took effect: only the second account's card is left.
+  await expect(page.getByTestId('usage-report-1')).toHaveCount(0)
+  await expect(page.getByTestId('usage-report-2')).toBeVisible()
+  // Escape closes the list, keeps the sheet open and returns focus to the trigger.
+  await page.keyboard.press('ArrowDown')
+  await expect(list).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(list).toHaveCount(0)
+  await expect(dialog).toBeVisible()
+  await expect(trigger).toBeFocused()
+  // All accounts brings both cards back.
+  await trigger.click()
+  await list.getByTestId('usage-account-filter-item-all').click()
+  await expect(list).toHaveCount(0)
+  await expect(page.getByTestId('usage-report-1')).toBeVisible()
+  await expect(page.getByTestId('usage-report-2')).toBeVisible()
 })
 
 test('W3B-02 Settings Select stays above its native modal and Escape leaves the modal open', async ({ app }, info) => {

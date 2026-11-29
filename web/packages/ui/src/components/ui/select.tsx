@@ -49,6 +49,9 @@ function Select({ children, value: valueProp, defaultValue = "", onValueChange, 
       if (valueProp === undefined) setInnerValue(next)
       if (next !== value) onValueChange?.(next)
       setOpen(false)
+      // Radix returned focus to the trigger when a selection closed the list
+      // (Astryx leaves it on the unmounting option; jsdom cannot see either).
+      if (open) trigger.current?.focus()
     },
   }}>
     <Popover role="listbox" open={open} onOpenChange={setOpen}>
