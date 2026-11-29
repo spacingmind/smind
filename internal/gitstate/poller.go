@@ -479,7 +479,7 @@ func (p *Poller) collect(extra ...int64) map[int64][]tracked {
 	out := map[int64][]tracked{}
 	for _, id := range order {
 		t, err := p.o.Source.GetTask(id)
-		if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" || t.WorktreePath == nil || *t.WorktreePath == "" {
+		if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" || t.WorktreePath == nil || *t.WorktreePath == "" || sourceTaskGitless(p.o.Source, t) {
 			continue
 		}
 		out[t.WorkspaceID] = append(out[t.WorkspaceID], tracked{t: t, focused: focused[id]})

@@ -8,7 +8,7 @@ import type { ProviderInfo, Workspace } from "@/lib/types";
 import { useGetStartedDismissedStore } from "@/stores/get-started-store";
 
 function ws(ID: number, Title: string): Workspace {
-  return { ID, Title, Path: `/repos/${Title.toLowerCase()}`, RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+  return { vcs: "git", ID, Title, Path: `/repos/${Title.toLowerCase()}`, RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
 }
 
 const PROVIDERS: ProviderInfo[] = [

@@ -15,7 +15,7 @@ export type FolderStatus = (
   | { kind: "relative" }
   | { kind: "checking" }
   | { kind: "git" }
-  | { kind: "not-git" }
+  | { kind: "not-git" } // Informational: a valid folder that runs tasks in place.
   | { kind: "missing" }
   | { kind: "unknown" }
   | { kind: "duplicate"; workspace: Workspace }

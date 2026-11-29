@@ -18,7 +18,7 @@ import type { Chat, RunLogsResult, RunSummary, Task } from "@/lib/types";
  * rows all keep working together.
  */
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

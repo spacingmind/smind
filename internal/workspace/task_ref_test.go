@@ -32,7 +32,8 @@ func newTaskRefEnv(t *testing.T) (m *Manager, workspaceID int64, repo, bare, bas
 	if err != nil {
 		t.Fatalf("CreateWorkspace() error = %v", err)
 	}
-	return m, w.ID, repo, bare, baseSHA, headSHA
+	// CREATE stores the resolved path, including macOS /tmp symlinks.
+	return m, w.ID, w.Path, bare, baseSHA, headSHA
 }
 
 // worktreeHead returns the worktree's current HEAD commit.

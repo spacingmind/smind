@@ -9,7 +9,7 @@ import {
 } from "@/lib/workspace-tree";
 import type { Space, Task, Workspace } from "@/lib/types";
 
-const WS_1: Workspace = {
+const WS_1: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/one",
   Title: "One",
@@ -30,7 +30,7 @@ const SPACE: Space = {
 };
 
 function task(id: number, over: Partial<Task> = {}): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

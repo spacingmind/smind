@@ -466,7 +466,7 @@ describe("InboxBadge", () => {
 describe("InboxScreen automation chip", () => {
   it("marks a row whose task an automation started, from the cached tree, without a fetch", async () => {
     const queryClient = createQueryClient();
-    const task = (ID: number, extra: object = {}) => ({ ID, WorkspaceID: 1, SpaceID: null, Title: "t", Status: "active", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null, ...extra });
+    const task = (ID: number, extra: object = {}) => ({ inPlace: false, ID, WorkspaceID: 1, SpaceID: null, Title: "t", Status: "active", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null, ...extra });
     queryClient.setQueryData(queryKeys.workspaceTree(), [
       { ID: 1, spaces: [], ungroupedTasks: [task(8, { automationId: 2, automationName: "Nightly" })] },
     ] as unknown as WorkspaceWithTree[]);

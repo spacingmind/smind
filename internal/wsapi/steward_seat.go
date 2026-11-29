@@ -166,6 +166,9 @@ type reviewResult struct {
 func (h *stewardHost) startReview(ctx context.Context, p reviewParams) (reviewResult, error) {
 	const m = "steward.review"
 	lead, err := h.db.GetTask(p.TaskID)
+	if err == nil && taskHasNoVCS(h.db, lead) {
+		return reviewResult{}, workspace.ErrNoVCS
+	}
 	if err != nil || lead.WorktreePath == nil {
 		return reviewResult{}, &rpcCodeError{code: codeNotFound, msg: fmt.Sprintf("%s: task %d has no worktree", m, p.TaskID)}
 	}
@@ -286,6 +289,9 @@ func (h *stewardHost) startReview(ctx context.Context, p reviewParams) (reviewRe
 // more. A head that moves, a review that ends, or six hours of pending CI
 // end it. It stops with h.ctx.
 func (h *stewardHost) recheck(id, taskID int64, lead store.Task, prof store.AgentProfile, sha string) {
+	if taskHasNoVCS(h.db, lead) {
+		return
+	}
 	t := time.NewTicker(h.recheckPeriod)
 	defer t.Stop()
 	started := time.Now()
@@ -348,6 +354,9 @@ func (h *stewardHost) recheck(id, taskID int64, lead store.Task, prof store.Agen
 // reg.Start so the permission floor and the MCP env hook exist the moment
 // the run asks for its first permission.
 func (h *stewardHost) startSeat(id int64, lead store.Task, prof store.AgentProfile, d steward.Digest, dsha, sha string) (reviewResult, error) {
+	if taskHasNoVCS(h.db, lead) {
+		return reviewResult{}, workspace.ErrNoVCS
+	}
 	res := reviewResult{ReviewID: id, TaskID: lead.ID, CommitSHA: sha, Status: "running"}
 	fail := func(err error) (reviewResult, error) {
 		_ = h.svc.WriteBlocked(id, "crashed", "the steward seat could not be started", 0)

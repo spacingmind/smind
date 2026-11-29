@@ -49,8 +49,8 @@ export function StackBaseControl({
 }
 
 /** The default base's `baseRef` (`origin/<name>` when only the remote has it, as `startFromParams` maps a picked branch) and display name. */
-export function useStackDefaultBase(workspaceId: number): { defaultBase: { name: string; ref: string } } {
-  const data = useWorkspaceBranches({ workspaceId }).data;
+export function useStackDefaultBase(workspaceId: number, enabled = true): { defaultBase: { name: string; ref: string } } {
+  const data = useWorkspaceBranches({ workspaceId, enabled }).data;
   const name = data?.defaultBase ?? "";
   const originOnly = !!data?.branches.some((b) => b.name === name && b.remote === "origin") && !data?.branches.some((b) => b.name === name && b.remote === "local");
   return { defaultBase: { name, ref: originOnly ? `origin/${name}` : name } };

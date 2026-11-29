@@ -14,7 +14,11 @@ import (
 // so worktree creation has a commit to branch from.
 func newTestRepo(t *testing.T) string {
 	t.Helper()
-	dir := t.TempDir()
+	// Workspace paths are canonical, including macOS /tmp symlinks.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	runGitT(t, dir, "init")
 	runGitT(t, dir, "config", "core.autocrlf", "false")
@@ -130,14 +134,11 @@ func TestManager_CreateWorkspace(t *testing.T) {
 		}
 	})
 
-	t.Run("rejects non-git directory", func(t *testing.T) {
+	t.Run("accepts non-git directory", func(t *testing.T) {
 		t.Parallel()
 		m := newTestManager(t)
 
-		_, err := m.CreateWorkspace(t.TempDir(), "t", "hard", nil)
-		if err == nil {
-			t.Fatalf("CreateWorkspace() error = nil, want error")
-		}
+		assertCreatedFolder(t, m, t.TempDir(), store.VcsNone)
 	})
 
 	t.Run("rejects relative path", func(t *testing.T) {

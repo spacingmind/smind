@@ -19,7 +19,7 @@ const EDITORS: EditorInfo[] = [
   { id: "zed", label: "Zed", kind: "editor" },
 ];
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 42,
   WorkspaceID: 1,
   SpaceID: null,

@@ -1,3 +1,4 @@
+import { taskHasGit } from "@/lib/vcs";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Icons } from "@/lib/icons";
@@ -191,8 +192,8 @@ export function TaskDetailPane({
   // The composer's chips (diff stat, PR, conflicts) read the task's shared git state (ADR-0039); the Diff
   // pane keeps its own task.diff query. This is the one place the daemon is asked to keep the open task's
   // git state fresh (task.gitFocus): TaskDetail is mounted exactly while a task is open.
-  const git = useTaskGit(task.ID);
-  useTaskGitFocus(task.ID);
+  const git = useTaskGit(task);
+  useTaskGitFocus(taskHasGit(task) ? task.ID : null);
 
   // Every run currently holding an unanswered permission request or agent
   // question (ADR-0055) -- in practice at most one (a task has one active

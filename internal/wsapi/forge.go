@@ -7,6 +7,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/ghctx"
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -65,12 +66,19 @@ func handleForgeSearch(wm *workspace.Manager, h *githubHolder) handlerFunc {
 			if dir, err = taskWorktreePath(wm, *p.TaskID); err != nil {
 				return nil, fmt.Errorf("forge.search: %w", err)
 			}
+			// A folder without git has no repository for gh to read.
+			if t, terr := wm.GetTask(*p.TaskID); terr == nil && taskHasNoVCS(wm, t) {
+				return nil, workspace.ErrNoVCS
+			}
 		} else {
 			// New Task dialog: no task exists yet, so the repo is the
 			// workspace checkout's origin.
 			w, err := wm.GetWorkspace(*p.WorkspaceID)
 			if err != nil {
 				return nil, fmt.Errorf("forge.search: %w", err)
+			}
+			if w.Vcs == store.VcsNone {
+				return nil, workspace.ErrNoVCS
 			}
 			dir = w.Path
 		}

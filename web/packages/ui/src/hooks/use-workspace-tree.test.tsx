@@ -7,7 +7,7 @@ import { FakeWsClient } from "@/test/fake-ws-client";
 import { renderHookWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
-const WORKSPACE = { ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+const WORKSPACE = { vcs: "git", ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
 
 async function flush() {
   await act(async () => {

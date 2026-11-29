@@ -160,7 +160,7 @@ function fakeEvents(): DaemonEvents & { emit(topic: string, payload: unknown): v
   };
 }
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,
@@ -370,6 +370,37 @@ describe("Composer", () => {
     rerender({ runningRunId: "run-7", connected: true });
     expect(screen.getByTestId("chat-stop-button")).toBeEnabled();
     expect(screen.getByTestId("composer-working-chip")).toHaveTextContent("Working…");
+  });
+
+  it("waiting_for_the_folder_is_visible", async () => {
+    const title = "<Build & check>";
+    const message = `Waiting for ${title}, which is using this folder.`;
+    const queued = queueItem({ ID: 7, waitingFor: { taskId: 42, title } });
+    const onSubmit = vi.fn().mockRejectedValue(new Error(message));
+    const { rerender } = renderComposer({ queuedItems: [queued], onSubmit });
+    expect(screen.getByTestId("queue-waiting-for")).toHaveTextContent(message);
+    expect(screen.getByTestId("queue-waiting-for").querySelector("build")).toBeNull();
+    rerender({ queuedItems: [{ ...queued, waitingFor: undefined }] });
+    expect(screen.queryByTestId("queue-waiting-for")).toBeNull();
+
+    fireEvent.change(textarea(), { target: { value: "do the thing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await flush();
+    expect(screen.getByTestId("queue-waiting-for")).toHaveTextContent(message);
+    expect(screen.getByTestId("queue-waiting-for")).toHaveAttribute("role", "status");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(textarea()).toHaveValue("do the thing");
+
+    onSubmit.mockResolvedValueOnce({ kind: "started", runId: "run-test" });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await flush();
+    expect(screen.queryByTestId("queue-waiting-for")).toBeNull();
+
+    onSubmit.mockRejectedValueOnce(new Error("daemon said no"));
+    fireEvent.change(textarea(), { target: { value: "try again" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await flush();
+    expect(screen.getByRole("alert")).toHaveTextContent("daemon said no");
   });
 
   it("does not lose the text when the submit fails", async () => {

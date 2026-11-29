@@ -15,7 +15,7 @@ import type { AttachmentLimits, Task } from "@/lib/types";
 // reference and the selected lines as file_ref context chips, sized at
 // open time, gated on the daemon's file_ref support and a focused chat.
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

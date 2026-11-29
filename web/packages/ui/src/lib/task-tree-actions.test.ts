@@ -62,7 +62,7 @@ describe("treeActionAvailability (PR-H11)", () => {
 });
 
 function treeTask(id: number, parent: number | null, title = `Task ${id}`): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

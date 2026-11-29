@@ -9,7 +9,7 @@ import { FakeWsClient } from "@/test/fake-ws-client";
 import { RpcError } from "@/lib/ws-client";
 import type { FileStatResult, Task } from "@/lib/types";
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 7,
   WorkspaceID: 1,
   SpaceID: null,
