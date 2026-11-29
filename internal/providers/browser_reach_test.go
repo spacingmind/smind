@@ -218,7 +218,7 @@ func TestBrowserDocsNameEveryNoProvider(t *testing.T) {
 // is written out here, so widening or narrowing it is a deliberate test edit.
 func TestReachTableNeverWidensTheOldRule(t *testing.T) {
 	t.Parallel()
-	want := map[string]bool{IDClaudeNative: true, IDGLM: true, IDKimi: true, IDOpenCode: true, IDCopilot: true, IDCline: true, IDGoose: true, IDCursor: true}
+	want := map[string]bool{IDClaudeNative: true, IDGLM: true, IDKimi: true, IDOpenCode: true, IDCopilot: true, IDCline: true, IDGoose: true, IDCursor: true, IDAntigravity: true}
 	reg := New()
 	got := map[string]bool{}
 	for _, s := range reg.List() {

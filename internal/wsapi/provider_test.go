@@ -61,6 +61,7 @@ func TestServer_ProviderList_RoundTrip(t *testing.T) {
 		"cline":         {label: "Cline", kind: taskrunner.ProviderKindCLI},
 		"goose":         {label: "Goose", kind: taskrunner.ProviderKindCLI},
 		"cursor":        {label: "Cursor", kind: taskrunner.ProviderKindCLI},
+		"antigravity":   {label: "Antigravity", kind: taskrunner.ProviderKindCLI},
 	}
 	if len(result.Providers) != len(want) {
 		t.Fatalf("provider.list returned %d providers, want %d: %+v", len(result.Providers), len(want), result.Providers)
@@ -343,7 +344,7 @@ func TestProviderList_ImagesField(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{"claude-native": "yes", "codex-native": "yes", "glm": "no", "kimi": "unknown",
-		"opencode": "yes", "copilot": "unknown", "cline": "unknown", "goose": "unknown", "cursor": "unknown"}
+		"opencode": "yes", "copilot": "unknown", "cline": "unknown", "goose": "unknown", "cursor": "unknown", "antigravity": "unknown"}
 	if len(raw.Providers) != len(want) {
 		t.Fatalf("providers = %+v", raw.Providers)
 	}
