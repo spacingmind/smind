@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"fmt"
 	"log"
 	"sync"
 
@@ -33,4 +34,15 @@ func (reg *Registry) chatHeldForHuman(chatID int64) (runID string, held bool) {
 		return r.ID, true
 	}
 	return "", false
+}
+
+// HeldError is StartWhenBusy refusing a non-human send to a chat that waits
+// for a person (its last run was interrupted and may have changed things).
+type HeldError struct {
+	ChatID int64
+	RunID  string
+}
+
+func (e *HeldError) Error() string {
+	return fmt.Sprintf("runs: start: chat %d waits for a human: its last run (%s) was interrupted by a restart and may have changed things; ask a human to review the task and continue it", e.ChatID, e.RunID)
 }

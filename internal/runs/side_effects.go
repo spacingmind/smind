@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/spacingmind/smind/internal/store"
@@ -31,8 +32,10 @@ func isReadOnlyTool(name string) bool {
 	if n == "" {
 		return false
 	}
-	if i := strings.LastIndex(n, "__"); i >= 0 { // mcp__server__tool
-		n = n[i+2:]
+	if strings.HasPrefix(n, "mcp__") { // only the built-in browser server is trusted
+		rest := strings.TrimPrefix(n, "mcp__")
+		server, tool, ok := strings.Cut(rest, "__")
+		return ok && server == "smind-browser" && browserReadTools[tool]
 	}
 	return readOnlyTools[n] || browserReadTools[n]
 }
@@ -48,12 +51,15 @@ func classifyRunSideEffects(rows []store.RunEvent) string {
 	var order []string
 	for i, row := range rows {
 		e, err := decodeEvent(row.EventData)
-		if err != nil || e.Type != taskrunner.EventTypeToolCall {
+		if err != nil {
+			return store.SideEffectsSome // an unreadable row may hide a tool call
+		}
+		if e.Type != taskrunner.EventTypeToolCall {
 			continue
 		}
 		id := e.ToolCallID
 		if id == "" { // no id to merge by: each event stands alone
-			id = "\x00anon" + string(rune(i))
+			id = "\x00anon" + strconv.Itoa(i)
 		}
 		c := calls[id]
 		if c == nil {

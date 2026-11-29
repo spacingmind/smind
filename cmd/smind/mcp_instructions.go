@@ -29,9 +29,9 @@ The loop:
      A stopNote on any other done run says it may be incomplete too.
    - interrupted: the daemon restarted while the run was going; the run is
      NOT finished. sideEffects "some" means it may have changed things (it
-     ran commands or used the browser): check the task before sending a
-     follow-up such as "continue" with task_send; "none"/absent: just
-     continue it with task_send.
+     ran commands or used the browser): do not continue it yourself, tell the
+     human; task_send to that task is refused until a human has started a
+     new run. "none"/absent: just continue it with task_send.
    - timed_out: still running -- a timeout is not a failure; re-issue
      task_wait. task_status is the non-blocking check.
    A failed run carries failureKind, an action {kind, target, label} and a

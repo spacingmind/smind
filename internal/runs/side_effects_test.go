@@ -116,3 +116,23 @@ func Test_interrupted_run_with_no_tool_calls_has_none(t *testing.T) {
 		t.Fatalf("SideEffects = %q, want none", got)
 	}
 }
+
+func Test_an_mcp_tool_named_like_a_read_tool_is_not_read_only(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"mcp__other__read", "mcp__other__search", "mcp__smind-browser__read", "mcp__x__browser_snapshot"} {
+		if got := classifyRunSideEffects(eventRows(t, toolEv("1", name, "success", `{}`))); got != store.SideEffectsSome {
+			t.Errorf("%s = %q, want some", name, got)
+		}
+	}
+	if got := classifyRunSideEffects(eventRows(t, toolEv("1", "mcp__smind-browser__browser_snapshot", "success", `{}`))); got != store.SideEffectsNone {
+		t.Errorf("the built-in browser snapshot = %q, want none", got)
+	}
+}
+
+func Test_an_unreadable_event_row_counts_as_side_effects(t *testing.T) {
+	t.Parallel()
+	rows := append(eventRows(t, toolEv("1", "Read", "success", `{}`)), store.RunEvent{Seq: 9, EventData: "{not json"})
+	if got := classifyRunSideEffects(rows); got != store.SideEffectsSome {
+		t.Errorf("got %q, want some", got)
+	}
+}

@@ -25,6 +25,7 @@ Status: active. Size M. **High-risk** (daemon behaviour after a crash or restart
 - AC3 Today's behaviour is kept where nothing changed: after an interrupted run with `none`, queued items still start; with no interruption queue delivery is unchanged; an interrupted run is still never retried.
 - AC4 A person starting a new run on the held chat ends the hold; the queue then follows the normal rules.
 - AC5 `sideEffects` is on the wire, in the run footer and on held queue items; the parent notification says it.
+- AC8 (added after review) A non-human send (agent, orchestrator, plugin, paired host) to a held chat is refused with `HeldError`; the human's own send starts a run and ends the hold. `Test_a_non_human_send_to_a_held_chat_is_refused`, `Test_a_human_send_to_a_held_chat_starts_a_run`. Classifier hardening: MCP tools are read-only only for the built-in `smind-browser` server; an undecodable event row counts as `some`.
 - AC6 `task_wait` (MCP and CLI) returns for an interrupted run.
 - AC7 Migration is safe: existing databases get the column with an empty default and nothing else changes.
 
@@ -45,6 +46,8 @@ Go by Codex or GLM (Codex has no credits at the moment of writing; GLM resets so
 
 ## Progress
 - Plan and contract first.
+- S7a classifier+store (GLM), S7b hold gate, S7c task_wait, S7d UI (peer-sonnet; GLM rate-limited until 12:17, Codex out of credits). Lead fixed the sideEffects wire (rehydrated runs dropped it), removed a committed binary, and after two fresh reviews added the non-human send refusal, the MCP read-name hole, the undecodable-row case.
+- Known limit: runs interrupted before this migration have side_effects '' and are not held; the hold is per chat, not per task.
 
 ## Validation
 - Pending.

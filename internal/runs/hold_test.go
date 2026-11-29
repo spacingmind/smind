@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -203,4 +204,35 @@ func Test_parent_notification_says_the_child_may_have_changed_things(t *testing.
 	if f.SideEffects != store.SideEffectsSome {
 		t.Fatalf("childEventFacts.SideEffects = %q, want some", f.SideEffects)
 	}
+}
+
+func Test_a_non_human_send_to_a_held_chat_is_refused(t *testing.T) {
+	t.Parallel()
+	e := newQueuedTestEnv(t, "")
+	_, chatID := e.enqueueHeld(t, "queued", nil)
+	reg2, _ := e.seedInterrupted(t, "r-int", shellCall)
+	for _, src := range []string{store.ChatQueueSourceAgent, store.ChatQueueSourceRemote} {
+		for _, wb := range []WhenBusy{WhenBusyReject, WhenBusyQueue} {
+			_, err := reg2.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "continue", taskrunner.PermissionSettings{}, "", wb, src, 0, 0)
+			var held *HeldError
+			if !errors.As(err, &held) {
+				t.Fatalf("source %s whenBusy %s: err = %v, want HeldError", src, wb, err)
+			}
+		}
+	}
+	if n := e.runCount(t, chatID); n != 1 {
+		t.Fatalf("runs on the chat = %d, want only the interrupted one", n)
+	}
+}
+
+func Test_a_human_send_to_a_held_chat_starts_a_run(t *testing.T) {
+	t.Parallel()
+	e := newQueuedTestEnv(t, "")
+	_, chatID := e.enqueueHeld(t, "queued", nil)
+	reg2, _ := e.seedInterrupted(t, "r-int", shellCall)
+	out, err := reg2.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "continue", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceHuman, 0, 0)
+	if err != nil {
+		t.Fatalf("human send = %v", err)
+	}
+	waitForStatus(t, reg2, out.RunID, StatusDone, 5*time.Second)
 }
