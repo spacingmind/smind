@@ -1,5 +1,5 @@
 // Build guard of the hosted bundle: the CSP meta with the hosted connect-src, the `_headers`/`bundle-sha256.txt`
-// pair the security plugin writes, no demo-only code, and the size budget. Mirrors scripts/check-demo-build.mjs.
+// pair the security plugin writes, no demo-only code, and the size budget.
 //
 //   node scripts/check-hosted-build.mjs [dist-dir]                  (default dist-hosted)
 //   node scripts/check-hosted-build.mjs --production <dist>         (a non-hosted build contains no hosted code)
@@ -17,8 +17,7 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
 /**
  * ADR-0064 size gate. The old limits (initial JS 1,150,000 B, initial CSS 35 KB) are kept below as FINAL_BUDGET. While radix and
  * Astryx coexist during the migration, BUDGET is raised TEMPORARILY to Wave 0's measured numbers plus a small margin (measured on
- * the Wave 0 head: initial JS 1,259,426 B, initial CSS 51,057 B gzip — the same ceiling as check-demo-build.mjs, the two bundles
- * are the same app). It is a ratchet: each later wave keeps or lowers these numbers (edit them down in the same PR), never up.
+ * the Wave 0 head: initial JS 1,259,426 B, initial CSS 51,057 B gzip — the ceiling the former demo size gate used, which this gate replaced). It is a ratchet: each later wave keeps or lowers these numbers (edit them down in the same PR), never up.
  * The final wave (radix and cva removed) must set BUDGET back to FINAL_BUDGET, or justify an exception in ADR-0064.
  */
 export const FINAL_BUDGET = { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 };

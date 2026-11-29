@@ -8,6 +8,8 @@ import { test } from "node:test";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../../..");
 const SELF = fileURLToPath(import.meta.url);
+// Its job is to assert the demo workflows are gone, so it names them.
+const NAMES_THE_WORKFLOWS = path.join(path.dirname(SELF), "deploy-workflows.test.mjs");
 
 const GONE = [
   "web/packages/ui/src/demo",
@@ -44,7 +46,7 @@ function walk(dir, out = []) {
 test("no_demo_code_remains", () => {
   for (const rel of GONE) assert.ok(!existsSync(path.join(ROOT, rel)), `${rel} must not exist`);
 
-  const files = [...SCANNED_DIRS.flatMap((d) => walk(path.join(ROOT, d))), ...SCANNED_FILES.map((f) => path.join(ROOT, f)).filter(existsSync)].filter((f) => f !== SELF);
+  const files = [...SCANNED_DIRS.flatMap((d) => walk(path.join(ROOT, d))), ...SCANNED_FILES.map((f) => path.join(ROOT, f)).filter(existsSync)].filter((f) => f !== SELF && f !== NAMES_THE_WORKFLOWS);
   assert.ok(files.length > 50, "the scan really looks at the tree");
   const hits = [];
   for (const f of files) {
