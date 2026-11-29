@@ -86,7 +86,7 @@ it.each<[ControllerState, string]>([
   [{ kind: "revoked" }, "This browser was removed"],
   [{ kind: "failed", message: "Relay unavailable" }, "Can't connect"],
   [{ kind: "pending", deviceId: "browser-1", label: "My browser" }, "Waiting for approval"],
-  [{ kind: "password", reason: "required" }, "Sign in to smind"],
+  [{ kind: "password", reason: "required" }, "Sign in to sMind"],
 ])("hosted_app_shows_status_card_for_blocked_states: $kind", async (state, text) => {
   controller.state = state;
   render(<HostedApp />);
@@ -113,7 +113,7 @@ it.each<[ControllerState, string]>([
 it("hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting", async () => {
   controller.state = { kind: "connecting" };
   const view = render(<HostedApp />);
-  expect(await screen.findByTestId("relay-status")).toHaveTextContent("Connecting to your smind");
+  expect(await screen.findByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
   act(() => controller.emit({ kind: "reconnecting", attempt: 1 }));
   expect(screen.getByTestId("relay-status")).toHaveTextContent("Reconnecting");
   act(() => controller.emit({ kind: "connected" }));
@@ -177,7 +177,7 @@ it("hosted_app_does_not_mount_the_app_for_a_new_pairing_after_a_revoked_one", as
   act(() => controller.emit({ kind: "unpaired" }));
   act(() => controller.emit({ kind: "connecting" }));
   expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
-  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your smind");
+  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
 });
 
 it("hosted_app_a_failed_controller_creation_shows_the_unsupported_notice", async () => {
@@ -198,5 +198,5 @@ it("hosted_app_a_batched_revoke_then_repair_never_mounts_the_old_app", async () 
     controller.emit({ kind: "connecting" });
   });
   expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
-  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your smind");
+  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
 });

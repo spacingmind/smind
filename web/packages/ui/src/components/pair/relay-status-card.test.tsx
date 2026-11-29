@@ -11,7 +11,7 @@ function callbacks() {
 it.each<[ControllerState, string | null]>([
   [{ kind: "unpaired" }, null],
   [{ kind: "needs-repair" }, "Pairing key missing"],
-  [{ kind: "connecting" }, "Connecting to your smind…"],
+  [{ kind: "connecting" }, "Connecting to your sMind…"],
   [{ kind: "connected" }, null],
   [{ kind: "reconnecting", attempt: 3 }, "Connection lost. Reconnecting… (attempt 3)"],
   [{ kind: "pending", deviceId: "device-1", label: "Web · Firefox on Linux" }, "Waiting for approval"],
@@ -75,12 +75,12 @@ it("status_card_failed_offers_retry_and_unpair", () => {
   const handlers = callbacks();
   const { rerender } = render(<RelayStatusCard state={{ kind: "failed", message: "Connection failed" }} {...handlers} />);
   expect(screen.getByRole("alert").textContent).toBe("Connection failed");
-  expect(screen.queryByText("Update smind on your machine or reload this page.")).not.toBeInTheDocument();
+  expect(screen.queryByText("Update sMind on your machine or reload this page.")).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Try again" }));
   fireEvent.click(screen.getByRole("button", { name: "Remove pairing" }));
   expect(handlers.onRetry).toHaveBeenCalledTimes(1);
   expect(handlers.onUnpair).toHaveBeenCalledTimes(1);
   rerender(<RelayStatusCard state={{ kind: "failed", message: "Incompatible version", versionMismatch: true }} {...handlers} />);
   expect(screen.getByRole("alert").textContent).toBe("Incompatible version");
-  expect(screen.getByText("Update smind on your machine or reload this page.")).toBeInTheDocument();
+  expect(screen.getByText("Update sMind on your machine or reload this page.")).toBeInTheDocument();
 });

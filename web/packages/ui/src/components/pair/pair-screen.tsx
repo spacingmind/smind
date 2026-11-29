@@ -57,9 +57,9 @@ export function PairScreen({
         className="flex min-h-svh items-center justify-center bg-background p-6 text-foreground"
       >
         <div className="flex w-full max-w-sm flex-col gap-1">
-          <h1 className="text-ui-lg font-medium">Pair this browser with your smind</h1>
+          <h1 className="text-ui-lg font-medium">Pair this browser with your sMind</h1>
           <p data-testid="pair-unsupported" className="text-ui-base text-muted-foreground">
-            This browser cannot pair: it lacks the secure key storage smind needs. Use a current Chrome, Edge,
+            This browser cannot pair: it lacks the secure key storage sMind needs. Use a current Chrome, Edge,
             Firefox or Safari.
           </p>
         </div>
@@ -105,7 +105,7 @@ export function PairScreen({
     >
       <form onSubmit={submit} className="flex w-full max-w-sm flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1">
-          <h1 className="text-ui-lg font-medium">Pair this browser with your smind</h1>
+          <h1 className="text-ui-lg font-medium">Pair this browser with your sMind</h1>
           <p className="text-ui-base text-muted-foreground">
             Run `smind relay offer --web` on your machine and paste the link it prints.
           </p>

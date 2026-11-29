@@ -34,7 +34,7 @@ export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, o
     case "unpaired":
       return null;
     case "connecting":
-      content = <InlineSpinner label="Connecting to your smind…" />;
+      content = <InlineSpinner label="Connecting to your sMind…" />;
       break;
     case "reconnecting":
       content = <InlineSpinner label={`Connection lost. Reconnecting… (attempt ${state.attempt})`} />;
@@ -52,7 +52,7 @@ export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, o
     case "password":
       content = <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1">
-          <h1 className="text-ui-lg font-medium">Sign in to smind</h1>
+          <h1 className="text-ui-lg font-medium">Sign in to sMind</h1>
           <p id={noticeId} role={state.reason === "incorrect" ? "alert" : undefined}
             className="text-ui-base text-muted-foreground">
             {state.reason === "incorrect" ? "Wrong password" : "This daemon requires a password"}
@@ -84,7 +84,7 @@ export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, o
         <h1 className="text-ui-lg font-medium">Can't connect</h1>
         <p role="alert" className="text-ui-base text-muted-foreground">{state.message}</p>
         {state.versionMismatch && <p className="text-ui-base text-muted-foreground">
-          Update smind on your machine or reload this page.
+          Update sMind on your machine or reload this page.
         </p>}
         <Button onClick={onRetry}>Try again</Button>
         <Button onClick={onUnpair}>Remove pairing</Button>
