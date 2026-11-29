@@ -89,11 +89,17 @@ test('NG-01 a folder without git can be added and a task opens in it', async ({ 
     const task = response.result as { ID: number; WorktreePath: string }
     expect(fs.realpathSync(task.WorktreePath)).toBe(fs.realpathSync(dir))
     await expect(page.getByTestId('app-header-title')).toHaveText(title)
-    await expect(page.getByTestId('in-place-notice')).toBeVisible()
-    await expect(page.getByTestId('in-place-notice')).toHaveText("Runs directly in your folder. Changes can't be undone yet.")
+    const NOTICE = "Runs directly in your folder. Changes can't be undone yet."
+    // Wide screens show the notice in the header; narrow ones keep it in the task card (the header has no room).
+    const wide = (page.viewportSize()?.width ?? 0) >= 768
+    if (wide) {
+      await expect(page.getByTestId('in-place-notice')).toBeVisible()
+      await expect(page.getByTestId('in-place-notice')).toHaveText(NOTICE)
+    }
     await expect(page.getByTestId('workspace-tab-chat')).toBeVisible()
     // Branch metadata lives in the hover card: mount it before asserting absence.
     await page.getByTestId('app-header-title').hover()
+    await expect(page.getByTestId('in-place-notice-card')).toHaveText(NOTICE)
     await expect(page.getByTestId('app-header-task-card')).toBeVisible()
     for (const id of ['app-header-task-branch', 'pr-chip', 'commit-bar', 'commit-button', 'workspace-tab-diff', 'composer-diff-stat']) {
       await expect(page.getByTestId(id)).toHaveCount(0)

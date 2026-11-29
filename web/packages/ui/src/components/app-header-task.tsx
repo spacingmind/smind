@@ -65,6 +65,11 @@ export function HeaderTaskTitle({ task }: { task: Task }) {
             />
           )}
           {git && <GitTokens git={git} />}
+          {!taskHasGit(task) && (
+            <p data-testid="in-place-notice-card" className="text-ui-sm text-foreground-muted">
+              Runs directly in your folder. Changes can't be undone yet.
+            </p>
+          )}
           {task.WorktreePath && (
             <p data-testid="app-header-task-worktree" className="truncate font-mono text-ui-xs text-muted-foreground" title={task.WorktreePath}>
               {task.WorktreePath}
@@ -82,7 +87,11 @@ export function HeaderTaskTitle({ task }: { task: Task }) {
           </div>
         </HoverCardContent>
       </HoverCard>
-      {!taskHasGit(task) && <p data-testid="in-place-notice" className="text-ui-sm text-foreground-muted">Runs directly in your folder. Changes can't be undone yet.</p>}
+      {!taskHasGit(task) && (
+        <p data-testid="in-place-notice" className="hidden min-w-0 truncate text-ui-sm text-foreground-muted md:block">
+          Runs directly in your folder. Changes can't be undone yet.
+        </p>
+      )}
       <AutomationChip task={task} />
       {git?.pr && <PrChip pr={git.pr} collapseInHeader />}
     </>
