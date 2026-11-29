@@ -134,3 +134,55 @@ no `preventDefault` uses today); `DropdownMenuSubMenu` is **one** component
 (row + flyout), not the Radix `Sub`/`SubTrigger`/`SubContent` trio, and its
 flyout renders inline (native popover), not portalled
 (`DropdownMenuSubMenu.tsx:29-44, 1325, 1403-1440`).
+
+## 3. Throwaway render check (jsdom, vitest)
+
+A temp test (`src/components/ui/spike-astryx-dropdown.test.tsx`, deleted
+afterwards, never committed) rendered
+`@astryxdesign/core/DropdownMenu` with `renderTrigger={props => <Button …{…props}/>}`
+(our Button) and data items: one with a JSX label body, one plain, one
+`isDisabled`, one with nested `items`. Verbatim observations
+(full log: `/tmp/astryx-wave2/menu-spike/step3-observations.txt`):
+
+- **Opens on click.** `[2] trigger aria-expanded after click: true
+  aria-haspopup: menu aria-controls: _r_0_ resolves: yes`. Our Button works
+  as the trigger through `renderTrigger` (props spread: ref/id/press/keys/
+  ARIA all landed on it).
+- **Roles/attributes.** Menu: `<div id=_r_0_ role="menu" tabindex="-1"
+  aria-labelledby=<trigger id> data-astryx-menu-press
+  class="astryx-dropdown-menu" data-presentation="popover">`. Items:
+  `<div tabindex="-1" role="menuitem">` (a real div, no button wrapper).
+  Disabled item: `aria-disabled="true"` — the same convention our
+  reachable-disabled items use. Submenu row: `aria-haspopup="menu"
+  aria-expanded="false"`. Description renders as a second line inside the
+  row.
+- **Live region: none.** `[2] live regions after open: 0 []` (and 0 before).
+  Our Button wrapper's live-region strip holds under the menu too.
+- **Keyboard.** ArrowDown on the trigger → focus on the first item; a second
+  ArrowDown → the next item. Enter on the first item → `jsxSelect calls after
+  Enter on first item: 1`, `trigger aria-expanded: false` (selected +
+  closed). Escape → `menus after Escape: 2, active: button[spike-trigger]`,
+  `trigger after close: false` — focus returned to the trigger. ArrowRight on
+  the submenu row → `row aria-expanded: true`, and the sub child row is
+  `display: block` inside the flyout's own `role="menu"`. Click on the sub
+  child → handler called, whole menu closed.
+- **Controlled open.** `isMenuOpen` false→true renders the menu (1
+  `role="menu"`), calls `onOpenChange` once, and a code-open focuses the
+  first item.
+- **Compound mode works too.** Children (`DropdownMenuItem` /
+  `DropdownMenuSubMenu`) render the same surface (`aria-label="Compound"`).
+- **DOM placement: inline, not portalled.** The chain from the menu to body
+  is `div < div#_r_2_[popover=auto] < div < div#_r_0_` with
+  `body children: 1` (the test container): the popover layer renders beside
+  the trigger, and the layer wrapper carries `popover="auto"` (jsdom has no
+  `showPopover`; Astryx falls back to display toggling and open/close still
+  worked).
+- **The DOM stays mounted while closed.** `menus after Escape: 2` (the root
+  menu and the sub flyout remain in the DOM, hidden), and 2 `role="menu"`
+  elements exist even before the first open. Our e2e asserts
+  `[role="menu"]` `toHaveCount(0)` after close/choice (5 places:
+  `tabs-overflow.spec.ts:25,34,42`, `tabs-reorder.spec.ts:24`,
+  `task-window-desktop-mode.spec.ts:153`, plus CM-01) and
+  `composer-attach-menu.test.tsx:53` asserts `queryByRole("menu")` is null —
+  those break unless the wrapper mounts the Astryx surface only while open
+  (exactly the Wave 2.2 Popover wrapper's pattern).
