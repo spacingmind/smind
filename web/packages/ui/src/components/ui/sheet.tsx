@@ -69,7 +69,11 @@ function SheetContent({
         // opens from it. A Radix Dialog above the sheet never did. Interactions inside our dialog are not outside.
         onInteractOutside={(event) => {
           const target = event.target as Element | null
-          if (target?.closest?.('dialog[data-slot="dialog-content"]')) {
+          if (
+            target?.closest?.(
+              'dialog[data-slot="dialog-content"], [data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-sub-content"]'
+            )
+          ) {
             event.preventDefault()
             return
           }
