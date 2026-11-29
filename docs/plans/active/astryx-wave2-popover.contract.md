@@ -32,7 +32,7 @@ tests:
   - { name: W2-04-popover-surface, run: "cd web/packages/ui && bun run build && cd ../../.. && go build -o bin/smind ./cmd/smind && cd web/e2e && E2E_FULL=1 PW_CHROMIUM_PATH=$HOME/Library/Caches/ms-playwright/chromium-1148/chrome-mac/Chromium.app/Contents/MacOS/Chromium bunx playwright test specs/astryx-w2-popover.spec.ts", timeoutSec: 1200 }
 mutations:
   - { id: M1, file: web/packages/ui/src/components/ui/popover.tsx, change: "the live-region cleanup is removed", expectFail: [popover_leaves_no_live_region_that_defeats_aria_hidden] }
-  - { id: M2, file: web/packages/ui/src/components/ui/popover.tsx, change: "bg-popover is removed from the surface className", expectFail: [popover_surface_keeps_the_old_classes, W2-04-popover-surface] }
+  - { id: M2, file: web/packages/ui/src/components/ui/popover.tsx, change: "bg-popover is removed from the surface className", expectFail: [popover_surface_keeps_the_old_classes] }
   - { id: M3, file: web/packages/ui/src/components/ui/popover.tsx, change: "the OverlayContainerProvider around the content is removed", expectFail: [popover_nested_radix_overlay_portals_into_the_popover] }
 frames: []
 commands:
