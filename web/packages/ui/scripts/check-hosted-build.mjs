@@ -1,7 +1,8 @@
 // Build guard of the hosted bundle: the CSP meta with the hosted connect-src, the `_headers`/`bundle-sha256.txt`
 // pair the security plugin writes, no demo-only code, and the size budget. Mirrors scripts/check-demo-build.mjs.
 //
-//   node scripts/check-hosted-build.mjs [dist-dir]   (default dist-hosted)
+//   node scripts/check-hosted-build.mjs [dist-dir]                  (default dist-hosted)
+//   node scripts/check-hosted-build.mjs --production <dist>         (a non-hosted build contains no hosted code)
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -120,14 +121,43 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
   return problems;
 }
 
+/**
+ * Markers that exist only when hosted code is in the bundle: the pair screen's and the status card's data-testids
+ * (src/hosted/hosted-app.tsx is the only route to them), the hash file only the hosted security plugin publishes,
+ * and `installWebRandomSource` from src/lib/relay-web/controller.ts (hosted-only). Minification renames the
+ * function away, but the data-testid strings survive it, so a hosted bundle always trips at least one marker.
+ */
+const HOSTED_ONLY_MARKERS = [
+  { name: "pair-disclosure", text: "pair-disclosure" },
+  { name: "relay-pending-command", text: "relay-pending-command" },
+  { name: "pair-unsupported", text: "pair-unsupported" },
+  { name: "bundle-sha256.txt", text: "bundle-sha256.txt" },
+  { name: "installWebRandomSource", text: "installWebRandomSource" },
+];
+
+/** A build that is not the hosted client (the daemon-embedded or the desktop UI) contains no hosted code. */
+export function checkProductionBuild(dir) {
+  if (!existsSync(path.join(dir, "index.html"))) return [`${dir}/index.html is missing: no build to check`];
+  const problems = [];
+  for (const f of listFiles(dir)) {
+    if (!SCANNED_EXT.has(path.extname(f))) continue;
+    const text = readFileSync(f, "utf8");
+    for (const { name, text: needle } of HOSTED_ONLY_MARKERS) {
+      if (text.includes(needle)) problems.push(`${path.relative(dir, f).split(path.sep).join("/")} contains ${name}`);
+    }
+  }
+  return problems;
+}
+
 function main(argv) {
-  const dir = path.resolve(argv[0] ?? "dist-hosted");
-  const problems = checkHostedBuild(dir);
+  const production = argv[0] === "--production";
+  const dir = path.resolve((production ? argv[1] : argv[0]) ?? "dist-hosted");
+  const problems = production ? checkProductionBuild(dir) : checkHostedBuild(dir);
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-hosted-build: ${p}`);
     process.exit(1);
   }
-  console.log("check-hosted-build: ok");
+  console.log(production ? "check-hosted-build: the build contains no hosted code" : "check-hosted-build: ok");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

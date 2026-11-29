@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { BUDGET, FINAL_BUDGET, checkHostedBuild } from "./check-hosted-build.mjs";
+import { BUDGET, FINAL_BUDGET, checkHostedBuild, checkProductionBuild } from "./check-hosted-build.mjs";
 import { bundleHash } from "./hosted-bundle-hash.mjs";
 import { cspMetaTag, headersFile, inlineScriptHashes } from "./hosted-csp.mjs";
 
@@ -119,6 +119,39 @@ test("check_hosted_build_flags_an_oversize_initial_bundle", () => {
   assert.equal(BUDGET.initialJsGzip, 1_290_000);
   assert.equal(BUDGET.initialCssGzip, 54 * 1024);
   assert.deepEqual(FINAL_BUDGET, { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 });
+});
+
+test("check_hosted_build_production_mode_flags_hosted_code", () => {
+  /** A minimal non-hosted dist: index.html plus one JS chunk, no CSP/hash machinery needed. */
+  const makeProd = (js = "console.log('app');") => {
+    const dir = mkdtempSync(path.join(tmpdir(), "prod-dist-"));
+    writeFileSync(path.join(dir, "index.html"), `<!doctype html><html><body><script type="module" src="./app.js"></script></body></html>`);
+    writeFileSync(path.join(dir, "app.js"), js);
+    return dir;
+  };
+  const clean = makeProd();
+  try {
+    assert.deepEqual(checkProductionBuild(clean), []);
+  } finally {
+    rmSync(clean, { recursive: true, force: true });
+  }
+  // each hosted marker in turn is flagged, naming the marker and the file
+  for (const marker of ["pair-disclosure", "relay-pending-command", "pair-unsupported", "bundle-sha256.txt", "installWebRandomSource"]) {
+    const dir = makeProd(`var m='${marker}';`);
+    try {
+      const problems = checkProductionBuild(dir);
+      assert.ok(problems.includes(`app.js contains ${marker}`), `${marker}: ${problems.join(" | ")}`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+  // no index.html: there is no build to check, which is itself a problem
+  const empty = mkdtempSync(path.join(tmpdir(), "prod-empty-"));
+  try {
+    assert.deepEqual(checkProductionBuild(empty), [`${empty}/index.html is missing: no build to check`]);
+  } finally {
+    rmSync(empty, { recursive: true, force: true });
+  }
 });
 
 test("check_hosted_build_flags_a_widened_policy_and_a_mismatched_headers_file", () => {
