@@ -1,12 +1,13 @@
 // checkHostedBuild over tiny synthetic dists: a good dist passes; a missing/weak CSP, a forbidden string, a stale
-// hash and an oversize bundle are each flagged.
+// hash and an oversize initial bundle are each flagged.
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { SIZE_BUDGET_BYTES, checkHostedBuild } from "./check-hosted-build.mjs";
+import { BUDGET, FINAL_BUDGET, checkHostedBuild } from "./check-hosted-build.mjs";
 import { bundleHash } from "./hosted-bundle-hash.mjs";
 import { cspMetaTag, headersFile, inlineScriptHashes } from "./hosted-csp.mjs";
 
@@ -98,23 +99,26 @@ test("check_hosted_build_flags_a_forbidden_string_and_a_stale_hash", () => {
   });
 });
 
-test("check_hosted_build_flags_an_oversize_bundle", () => {
-  const noise = () => Array.from({ length: 4000 }, (_, i) => `v${i}=${Math.random()};`).join("");
-  withDist({ "assets/index-a.js": noise() }, (dir) => {
-    const problems = checkHostedBuild(dir, { budget: 100 });
-    assert.ok(problems.some((p) => p.startsWith("JS+CSS is") && p.includes("over the budget")), problems.join(" | "));
-    assert.deepEqual(checkHostedBuild(dir, { budget: SIZE_BUDGET_BYTES }), []);
+test("check_hosted_build_flags_an_oversize_initial_bundle", () => {
+  // random bytes written as base64: incompressible, so gzip cannot sneak it under a small budget
+  const noise = () => randomBytes(4096).toString("base64");
+  withDist({ "assets/index-a.js": `console.log('entry');${noise()}` }, (dir) => {
+    const problems = checkHostedBuild(dir, { budget: { initialJsGzip: 100, initialCssGzip: 100 } });
+    assert.ok(problems.some((p) => p.startsWith("initial JS is") && p.includes("over the budget")), problems.join(" | "));
+    // the same dist, only a few KB, is fine under the real ratchet budget
+    assert.deepEqual(checkHostedBuild(dir), []);
   });
-  // the budget honors HOSTED_SIZE_BUDGET_BYTES when set
-  process.env.HOSTED_SIZE_BUDGET_BYTES = "100";
-  try {
-    withDist({ "assets/index-a.js": noise() }, (dir) => {
-      assert.ok(checkHostedBuild(dir).some((p) => p.startsWith("JS+CSS is")), "the env budget must apply");
-    });
-    withDist({}, (dir) => assert.deepEqual(checkHostedBuild(dir), []));
-  } finally {
-    delete process.env.HOSTED_SIZE_BUDGET_BYTES;
-  }
+  // a lazy chunk index.html never references does not count toward the initial budget
+  withDist({ "assets/lazy-b.js": noise() }, (dir) => {
+    assert.deepEqual(checkHostedBuild(dir, { budget: { initialJsGzip: 100, initialCssGzip: 100 } }), []);
+  });
+  // ADR-0064 ratchet pin: BUDGET may only go down, and the numbers are pinned exactly. Lower BUDGET in the same
+  // change as this pin; raising either fails here.
+  assert.ok(BUDGET.initialJsGzip >= FINAL_BUDGET.initialJsGzip);
+  assert.ok(BUDGET.initialCssGzip >= FINAL_BUDGET.initialCssGzip);
+  assert.equal(BUDGET.initialJsGzip, 1_290_000);
+  assert.equal(BUDGET.initialCssGzip, 54 * 1024);
+  assert.deepEqual(FINAL_BUDGET, { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 });
 });
 
 test("check_hosted_build_flags_a_widened_policy_and_a_mismatched_headers_file", () => {
