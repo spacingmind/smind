@@ -239,7 +239,7 @@ export function CreateTaskDialog({
           title={parent ? "New sub-task" : "New task"}
           // Anchored to the top: the Start-from step changes the body's height, and a centred dialog would jump with it.
           contentClassName="top-[12vh] translate-y-0"
-          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : `A task in ${workspace.Title || workspace.Path}.`}
+          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : workspaceHasGit(workspace) ? `A task worktree in ${workspace.Title || workspace.Path}.` : `A task in ${workspace.Title || workspace.Path}, run directly in the folder.`}
           submitLabel="Create task"
           onOpenChange={onOpenChange}
           submitTestId="dialog-new-task-submit"
