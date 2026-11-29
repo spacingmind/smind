@@ -659,6 +659,12 @@ type FolderBusyError struct {
 	Title  string
 }
 
+func (e *FolderBusyError) RPCCode() string { return "folder_busy" }
+
+func (e *FolderBusyError) RPCData() any {
+	return map[string]any{"taskId": e.TaskID, "title": e.Title}
+}
+
 func (e *FolderBusyError) Error() string {
 	return fmt.Sprintf("Waiting for %s, which is using this folder.", e.Title)
 }

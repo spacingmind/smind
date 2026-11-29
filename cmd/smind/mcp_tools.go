@@ -41,6 +41,9 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 // "task_list: <daemon rejection>" rather than an unlabeled string.
 func callWS(ctx context.Context, client *wsclient.Client, tool, method string, params, out any) error {
 	if err := client.Call(ctx, method, params, out); err != nil {
+		if prefix := folderBusyPrefix(err); prefix != "" {
+			return fmt.Errorf("%s: %s%w", tool, prefix, err)
+		}
 		return fmt.Errorf("%s: %w", tool, err)
 	}
 	return nil
