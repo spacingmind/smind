@@ -16,3 +16,8 @@ export function queueStartsLabel(notBefore: string | null | undefined, now: numb
   if (secs < 60) return `starts in ${secs}s`;
   return `starts ${new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false })}`;
 }
+
+/** The line under a queued prompt the daemon holds because the chat's last run was interrupted and may have changed things. */
+export function queueHeldMessage(): string {
+  return "On hold: the previous run was interrupted and may have changed things. Send a message to continue, or remove this prompt.";
+}
