@@ -1,3 +1,4 @@
+import { taskHasGit, workspaceHasGit, isNotTracked } from "@/lib/vcs";
 import { useEffect, useReducer, useState, type Dispatch, type ReactNode } from "react";
 
 import { draftStorageKey } from "@/components/composer/use-composer-draft";
@@ -216,11 +217,11 @@ export function CreateTaskDialog({
   const [error, setError] = useState<string | null>(null);
   const [startFrom, dispatchStartFrom] = useReducer(startFromReducer, INITIAL_START_FROM);
   const [stackBase, setStackBase] = useState<StackBase>("parent");
-  const { defaultBase } = useStackDefaultBase(workspace.ID);
+  const { defaultBase } = useStackDefaultBase(workspace.ID, open && workspaceHasGit(workspace));
 
   // Both options send `baseRef` explicitly; a parent without a branch sends only `parentTaskId`.
   const subTaskParams = (p: Task) => {
-    const parentBranch = parentBranchOf(p);
+    const parentBranch = workspaceHasGit(workspace) && taskHasGit(p) ? parentBranchOf(p) : "";
     const ref = parentBranch && stackBase === "parent" ? parentBranch : defaultBase.ref;
     return { parentTaskId: p.ID, ...(parentBranch && ref ? { baseRef: ref } : {}) };
   };
@@ -238,7 +239,7 @@ export function CreateTaskDialog({
           title={parent ? "New sub-task" : "New task"}
           // Anchored to the top: the Start-from step changes the body's height, and a centred dialog would jump with it.
           contentClassName="top-[12vh] translate-y-0"
-          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : `A task worktree in ${workspace.Title || workspace.Path}.`}
+          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : `A task in ${workspace.Title || workspace.Path}.`}
           submitLabel="Create task"
           onOpenChange={onOpenChange}
           submitTestId="dialog-new-task-submit"
@@ -248,7 +249,7 @@ export function CreateTaskDialog({
               setError("Title is required.");
               return false;
             }
-            const missing = parent ? null : startFromMissing(startFrom);
+            const missing = parent || !workspaceHasGit(workspace) ? null : startFromMissing(startFrom);
             if (missing) {
               setError(missing);
               return false;
@@ -258,10 +259,10 @@ export function CreateTaskDialog({
                 workspaceId: workspace.ID,
                 ...(spaceId !== "none" ? { spaceId: Number(spaceId) } : {}),
                 title: title.trim(),
-                ...(parent ? subTaskParams(parent) : startFromParams(startFrom)),
+                ...(parent ? subTaskParams(parent) : workspaceHasGit(workspace) ? startFromParams(startFrom) : {}),
               });
               // The issue rides into the new task's first prompt as composer draft text: the attachment drafts are keyed by chat id, which does not exist yet.
-              if (!parent && startFrom.mode === "issue" && startFrom.issue) seedIssueDraft(task.ID, startFrom.issue);
+              if (workspaceHasGit(workspace) && !parent && startFrom.mode === "issue" && startFrom.issue) seedIssueDraft(task.ID, startFrom.issue);
               onCreated(task);
               setTitle("");
               return true;
@@ -283,11 +284,11 @@ export function CreateTaskDialog({
               autoFocus
             />
           </div>
-          {parent ? (
+          {workspaceHasGit(workspace) && (parent ? (
             <StackBaseControl workspaceId={workspace.ID} parent={parent} value={stackBase} onChange={setStackBase} />
           ) : (
             <StartFrom workspaceId={workspace.ID} state={startFrom} dispatch={dispatchPick} />
-          )}
+          ))}
           {fixedSpaceId === null && (
             <div className="grid gap-2">
               <label htmlFor="task-space" className="text-ui-base font-medium">
@@ -481,17 +482,17 @@ export function ArchiveTaskDialog({
   onArchived,
 }: {
   client: WsClient | null;
-  task: Pick<Task, "ID" | "WorkspaceID" | "Title"> | null;
+  task: (Pick<Task, "ID" | "WorkspaceID" | "Title"> & Partial<Pick<Task, "inPlace">>) | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onArchived: () => void;
 }) {
   const archive = useArchiveTask();
-  const preview = useArchivePreview(task?.ID ?? null, open).data;
+  const preview = useArchivePreview(task?.ID ?? null, open && !!task && taskHasGit(task)).data;
   // The user's choice; `null` = untouched, so the daemon's `deleteBranchDefault` applies once the preview lands.
   const [deleteChoice, setDeleteChoice] = useState<boolean | null>(null);
-  const deleteBranch = deleteChoice ?? preview?.deleteBranchDefault ?? false;
-  const error = archive.error ? describeArchiveError(archive.error, "archive").message : null;
+  const deleteBranch = !!task && taskHasGit(task) && (deleteChoice ?? preview?.deleteBranchDefault ?? false);
+  const error = archive.error && !isNotTracked(archive.error) ? describeArchiveError(archive.error, "archive").message : null;
   const { reset: resetArchive } = archive;
   useEffect(() => {
     if (!open) {
@@ -549,8 +550,8 @@ export function ArchiveTaskDialog({
       description={
         <>
           <span className="font-medium text-foreground">{shown?.Title}</span>
-          <p className="mt-2">Uncommitted work is checkpointed to the task branch before the worktree is removed.</p>
-          {preview && (
+          <p className="mt-2">{shown && taskHasGit(shown) ? "Uncommitted work is checkpointed to the task branch before the worktree is removed." : "Your folder and its files stay in place."}</p>
+          {task && taskHasGit(task) && preview && (
             <div className="mt-3">
               <ArchiveRisks preview={preview} />
             </div>
@@ -580,7 +581,7 @@ export function ArchiveTaskDialog({
         );
       }}
     >
-      {preview && (
+      {task && taskHasGit(task) && preview && (
         <DeleteBranchOption preview={preview} checked={deleteBranch} disabled={archive.isPending} onChange={setDeleteChoice} />
       )}
     </ConfirmDialog>
