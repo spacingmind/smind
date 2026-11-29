@@ -356,7 +356,7 @@ func builtins() []Spec {
 						AutoApproves: true,
 					},
 					NativeMode: "default",
-					Default:    true,
+					Default:    false,
 				},
 			},
 		},

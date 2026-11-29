@@ -347,7 +347,7 @@ func TestAntigravityBuiltinSpec(t *testing.T) {
 	if s.ACPOptions.DeferTurnOnRunningTools == nil || !s.ACPOptions.DeferTurnOnRunningTools.IgnoreDaemonTools || !s.ACPOptions.DeferTurnOnRunningTools.IgnoreRecurringSchedule {
 		t.Errorf("DeferTurnOnRunningTools = %+v", s.ACPOptions.DeferTurnOnRunningTools)
 	}
-	if s.ACPOptions.AutoAcceptMode == nil || s.ACPOptions.AutoAcceptMode.Mode.ID != "full-access" || !s.ACPOptions.AutoAcceptMode.Mode.AutoApproves || s.ACPOptions.AutoAcceptMode.NativeMode != "default" || !s.ACPOptions.AutoAcceptMode.Default {
+	if s.ACPOptions.AutoAcceptMode == nil || s.ACPOptions.AutoAcceptMode.Mode.ID != "full-access" || !s.ACPOptions.AutoAcceptMode.Mode.AutoApproves || s.ACPOptions.AutoAcceptMode.NativeMode != "default" || s.ACPOptions.AutoAcceptMode.Default {
 		t.Errorf("AutoAcceptMode = %+v", s.ACPOptions.AutoAcceptMode)
 	}
 	// An instance extending Antigravity inherits ACPOptions.
