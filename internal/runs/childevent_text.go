@@ -8,6 +8,7 @@ import (
 	"unicode"
 
 	"github.com/spacingmind/smind/internal/runs/failure"
+	"github.com/spacingmind/smind/internal/store"
 )
 
 const (
@@ -32,6 +33,8 @@ type ChildEventFacts struct {
 	CostUSD              *float64
 	BaseSHA, HeadSHA     string
 	LastText             string
+	// SideEffects is the interrupted run's classification (store.SideEffects*).
+	SideEffects string
 }
 
 // BuildChildEventBlock renders the status line plus the untrusted
@@ -46,6 +49,9 @@ func BuildChildEventBlock(f ChildEventFacts) string {
 		state += " (daemon restart)"
 	}
 	parts := []string{state}
+	if f.SideEffects == store.SideEffectsSome {
+		parts = append(parts, "It may have changed things (it ran commands or used the browser).")
+	}
 	if f.FailureKind != "" {
 		fail := f.FailureKind
 		if f.FailureWindow != "" {

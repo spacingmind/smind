@@ -367,7 +367,11 @@ func New(st *store.Store) (*Registry, error) {
 	if err := closeOrphanQuestions(st); err != nil {
 		return nil, fmt.Errorf("runs: close orphan questions: %w", err)
 	}
-	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }); err != nil {
+	sideEffects, err := interruptedSideEffects(st)
+	if err != nil {
+		return nil, fmt.Errorf("runs: classify interrupted runs: %w", err)
+	}
+	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }, func(id string) string { return sideEffects[id] }); err != nil {
 		return nil, fmt.Errorf("runs: reconcile interrupted runs: %w", err)
 	}
 
@@ -458,6 +462,7 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 		status:               Status(row.Status),
 		finishedAt:           row.FinishedAt,
 		stopReason:           row.StopReason,
+		sideEffects:          row.SideEffects,
 		errMsg:               row.ErrMsg,
 		failureKind:          row.FailureKind,
 		failureWindow:        row.FailureWindow,
@@ -613,10 +618,12 @@ type run struct {
 	// internal/terminal.Registry.Close already gives its own callers.
 	closedCh chan struct{}
 
-	mu            sync.Mutex
-	status        Status
-	finishedAt    *time.Time
-	stopReason    string
+	mu         sync.Mutex
+	status     Status
+	finishedAt *time.Time
+	stopReason string
+	// sideEffects is the persisted classification of an interrupted run.
+	sideEffects   string
 	errMsg        string
 	stopRequested bool
 
@@ -714,15 +721,16 @@ func rowPurpose(p string) string {
 
 func (r *run) statusLocked() RunStatus {
 	rs := RunStatus{
-		ID:         r.id,
-		TaskID:     r.taskID,
-		ChatID:     r.chatID,
-		Provider:   r.provider,
-		Prompt:     r.prompt,
-		Status:     r.status,
-		StartedAt:  r.startedAt,
-		FinishedAt: r.finishedAt,
-		StopReason: r.stopReason,
+		ID:          r.id,
+		TaskID:      r.taskID,
+		ChatID:      r.chatID,
+		Provider:    r.provider,
+		Prompt:      r.prompt,
+		Status:      r.status,
+		StartedAt:   r.startedAt,
+		FinishedAt:  r.finishedAt,
+		StopReason:  r.stopReason,
+		SideEffects: r.sideEffects,
 		Disposition: DispositionOf(DispositionFacts{
 			Status: r.status, StopReason: r.stopReason, FailureKind: r.failureKind,
 			FailureResetAt: r.failureResetAt, HasSession: r.hasSession, Now: time.Now(),

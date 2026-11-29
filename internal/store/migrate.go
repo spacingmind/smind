@@ -454,6 +454,13 @@ var migrations = []migration{
 		},
 	},
 	{
+		// What a restart-interrupted run may have changed ('' = unknown).
+		name: "run_side_effects",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "runs", "side_effects", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
+	{
 		// ADR-0026 section 6: learned_skill_offers / learned_skill_loads are
 		// new tables, so schema.sql's CREATE TABLE IF NOT EXISTS already
 		// creates them on every Open; this entry is the explicit marker and

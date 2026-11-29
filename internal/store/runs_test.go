@@ -178,7 +178,7 @@ func TestStore_MarkRunningRunsInterrupted(t *testing.T) {
 		t.Fatalf("CreateRun(done-1) error = %v", err)
 	}
 
-	n, err := s.MarkRunningRunsInterrupted("interrupted", nil)
+	n, err := s.MarkRunningRunsInterrupted("interrupted", nil, nil)
 	if err != nil {
 		t.Fatalf("MarkRunningRunsInterrupted() error = %v", err)
 	}
@@ -204,7 +204,7 @@ func TestStore_MarkRunningRunsInterrupted(t *testing.T) {
 	}
 
 	// Idempotent: nothing left "running" to mark a second time.
-	n2, err := s.MarkRunningRunsInterrupted("interrupted", nil)
+	n2, err := s.MarkRunningRunsInterrupted("interrupted", nil, nil)
 	if err != nil {
 		t.Fatalf("MarkRunningRunsInterrupted() second call error = %v", err)
 	}
@@ -422,7 +422,7 @@ func TestStore_MarkRunningRunsInterrupted_RecordsAStopReasonPerChat(t *testing.T
 			return "resumable"
 		}
 		return "fresh"
-	}); err != nil {
+	}, nil); err != nil {
 		t.Fatalf("MarkRunningRunsInterrupted() error = %v", err)
 	}
 	for id, want := range map[string]string{"chat-a": "resumable", "chat-b": "fresh"} {
