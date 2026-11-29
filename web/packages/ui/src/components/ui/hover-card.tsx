@@ -1,6 +1,7 @@
 import * as React from "react"
 import { HoverCard as HoverCardPrimitive } from "radix-ui"
 
+import { useOverlayContainer } from "@/components/ui/overlay-container"
 import { cn } from "@/lib/utils"
 
 function HoverCard({
@@ -22,7 +23,7 @@ function HoverCardContent({
   ...props
 }: React.ComponentProps<typeof HoverCardPrimitive.Content>) {
   return (
-    <HoverCardPrimitive.Portal data-slot="hover-card-portal">
+    <HoverCardPrimitive.Portal data-slot="hover-card-portal" container={useOverlayContainer()}>
       <HoverCardPrimitive.Content
         data-slot="hover-card-content"
         align={align}
