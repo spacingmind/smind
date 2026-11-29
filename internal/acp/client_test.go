@@ -1236,3 +1236,93 @@ func TestClientPrompt_DeferTurnIgnoresRecurringSchedule(t *testing.T) {
 		t.Fatal("expected tc-cron tool_call update")
 	}
 }
+
+func TestClientPrompt_DeferTurnCancelExitsImmediately(t *testing.T) {
+	t.Parallel()
+	c, cwd := newTestClient(t, WithEnv("FAKEAGENT_DEFER_SCENARIO=hang"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+
+	promptCtx, cancelPrompt := context.WithCancel(ctx)
+	updates := make(chan SessionUpdate, 16)
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := c.Prompt(promptCtx, sessionID, "hang tool", updates, WithDeferTurnOnRunningTools(DeferTurnConfig{
+			SettleDelay:   50 * time.Millisecond,
+			QuietLimit:    10 * time.Second,
+			KeepsTurnOpen: AntigravityKeepsTurnOpen,
+		}))
+		errCh <- err
+	}()
+
+	// Wait until the open tool_call arrives so we know the prompt is in or entering deferred wait.
+	sawOpen := false
+	for u := range updates {
+		if u.ToolCallID == "tc-hang" && !sawOpen {
+			sawOpen = true
+			go func() {
+				time.Sleep(40 * time.Millisecond)
+				cancelPrompt()
+			}()
+		}
+	}
+	err = <-errCh
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Prompt(canceled during defer) err = %v, want context.Canceled", err)
+	}
+	if !sawOpen {
+		t.Fatal("expected tc-hang tool_call before cancel")
+	}
+}
+
+func TestClientPrompt_DeferTurnQuietLimit(t *testing.T) {
+	t.Parallel()
+	c, cwd := newTestClient(t, WithEnv("FAKEAGENT_DEFER_SCENARIO=quiet_limit"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+
+	updates := make(chan SessionUpdate, 16)
+	type promptRes struct {
+		stop string
+		err  error
+	}
+	resCh := make(chan promptRes, 1)
+	start := time.Now()
+	go func() {
+		stop, err := c.Prompt(ctx, sessionID, "quiet tool", updates, WithDeferTurnOnRunningTools(DeferTurnConfig{
+			SettleDelay:   50 * time.Millisecond,
+			QuietLimit:    120 * time.Millisecond,
+			KeepsTurnOpen: AntigravityKeepsTurnOpen,
+		}))
+		resCh <- promptRes{stop, err}
+	}()
+
+	var gotCompleted bool
+	for u := range updates {
+		if u.Type == SessionUpdateToolCallUpdate && u.ToolCallID == "tc-quiet" && u.Status == "completed" {
+			gotCompleted = true
+		}
+	}
+
+	res := <-resCh
+	elapsed := time.Since(start)
+	if res.err != nil || res.stop != "end_turn" {
+		t.Fatalf("Prompt() = (%q, %v), want (end_turn, nil)", res.stop, res.err)
+	}
+	if !gotCompleted {
+		t.Fatal("expected tc-quiet completed update before QuietLimit settled")
+	}
+	if elapsed < 100*time.Millisecond || elapsed > 2*time.Second {
+		t.Fatalf("Prompt() elapsed = %v, want ~160ms (40ms tool + 120ms QuietLimit)", elapsed)
+	}
+}

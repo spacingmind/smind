@@ -23,6 +23,7 @@ func handleSetConfigOption(msg message) {
 		Value     string `json:"value"`
 	}
 	_ = json.Unmarshal(msg.Params, &req)
+	logMethod("session/set_config_option:" + req.ConfigID + "=" + req.Value)
 	if req.ConfigID == "no-such-option" {
 		writeMessage(message{
 			JSONRPC: "2.0",

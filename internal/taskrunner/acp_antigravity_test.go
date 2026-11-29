@@ -106,6 +106,19 @@ func TestAntigravity_PerModelThinkingOptions_OrchestratorHasNone(t *testing.T) {
 		t.Errorf("orchestrator Efforts = %+v, DefaultEffort = %q, want empty", orch.Efforts, orch.DefaultEffort)
 	}
 
+	probeLog, err := os.ReadFile(methodLog)
+	if err != nil {
+		t.Fatalf("read probe method log: %v", err)
+	}
+	for _, want := range []string{
+		"session/set_config_option:model=orchestrator",
+		"session/set_config_option:model=gemini-4-neon",
+	} {
+		if !strings.Contains(string(probeLog), want) {
+			t.Fatalf("probe method log = %q, want %q", string(probeLog), want)
+		}
+	}
+
 	// Clear log before running a prompt with explicit thinkingLevel="high".
 	if err := os.WriteFile(methodLog, nil, 0o600); err != nil {
 		t.Fatal(err)
@@ -123,17 +136,18 @@ func TestAntigravity_PerModelThinkingOptions_OrchestratorHasNone(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read method log: %v", err)
 	}
-	if !strings.Contains(string(rawLog), "session/set_config_option") {
-		t.Fatalf("method log = %q, want session/set_config_option for thinkingLevel=high", string(rawLog))
+	if !strings.Contains(string(rawLog), "session/set_config_option:thought-level=high") {
+		t.Fatalf("method log = %q, want session/set_config_option:thought-level=high", string(rawLog))
 	}
 }
 
 func TestAntigravity_ResolveLevel_PerModelAndOrchestrator(t *testing.T) {
 	t.Parallel()
 	catalog := ProviderInfo{
-		ID:               providerAntigravity,
-		Runner:           string(providers.RunnerACP),
-		ModelsDiscovered: true,
+		ID:                      providerAntigravity,
+		Runner:                  string(providers.RunnerACP),
+		PerModelThinkingOptions: true,
+		ModelsDiscovered:        true,
 		Models: []ModelInfo{
 			{
 				ID:            "gemini-4-neon",
@@ -348,9 +362,17 @@ func TestAntigravity_DefaultModeRaisesPermissionCard(t *testing.T) {
 }
 
 func TestAntigravity_FullAccessMapsToNativeDefault(t *testing.T) {
-	t.Parallel()
-	wm, task := newTestTask(t, "permission")
-	r := New(wm, WithACPCommand(providerAntigravity, []string{fakeACPAgentPath, "modes:session"}))
+	bin := buildACPPkgFakeAgent(t)
+	methodLog := filepath.Join(t.TempDir(), "methods.log")
+	// Start the fake agent in a NON-default mode ("plan") so we can prove the
+	// wire actually receives session/set_mode with modeId="default" for full-access.
+	t.Setenv("FAKEAGENT_INITIAL_MODE", "plan")
+	t.Setenv("FAKEAGENT_DEFER_SCENARIO", "none")
+	t.Setenv("FAKEAGENT_METHOD_LOG", methodLog)
+
+	_, wm, _ := newTestStoreAndManager(t)
+	task := newTestTaskUnder(t, wm)
+	r := New(wm, WithACPCommand(providerAntigravity, []string{bin}))
 
 	cat, ok := r.ProviderCatalogFor(providerAntigravity)
 	if !ok {
@@ -370,24 +392,24 @@ func TestAntigravity_FullAccessMapsToNativeDefault(t *testing.T) {
 		t.Fatalf("ModeAutoApproves(full-access) = false, want true")
 	}
 
-	decider := &agyCountingDecider{optionID: "deny-1"}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
 	events := make(chan Event)
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- r.RunPrompt(ctx, task.ID, task.ID, providerAntigravity, "hi", decider, PermissionSettings{Mode: "full-access"}, "", "", events)
+		errCh <- r.RunPrompt(ctx, task.ID, task.ID, providerAntigravity, "hi", nil, PermissionSettings{Mode: "full-access"}, "", "", events)
 	}()
 	got := drainEvents(events)
 	if err := <-errCh; err != nil {
 		t.Fatalf("RunPrompt(full-access) error = %v", err)
 	}
-	if decider.calls.Load() != 0 {
-		t.Fatalf("decider was called %d times under full-access, want 0 (auto-approved)", decider.calls.Load())
+	rawLog, err := os.ReadFile(methodLog)
+	if err != nil {
+		t.Fatalf("read method log: %v", err)
 	}
-	if texts := eventTexts(got); len(texts) != 1 || texts[0] != "chose:allow-1" {
-		t.Fatalf("got texts %v, want [chose:allow-1]", texts)
+	if !strings.Contains(string(rawLog), "session/set_mode:default") {
+		t.Fatalf("method log = %q, want wire session/set_mode:default for full-access", string(rawLog))
 	}
 	sawInitialFullAccess := false
 	for _, e := range got {
@@ -399,9 +421,28 @@ func TestAntigravity_FullAccessMapsToNativeDefault(t *testing.T) {
 		t.Fatalf("missing initial EventTypePermissionModeChanged=full-access in %+v", got)
 	}
 
+	// When a decider IS installed (all real runs via internal/runs), full-access
+	// must NOT bypass the decider so live switches, seat floor, and audit pairs
+	// stay active.
+	wm2, task2 := newTestTask(t, "permission")
+	r2 := New(wm2, WithACPCommand(providerAntigravity, []string{fakeACPAgentPath, "modes:session"}))
+	decider := &agyCountingDecider{optionID: "allow-1"}
+	events2 := make(chan Event)
+	errCh2 := make(chan error, 1)
+	go func() {
+		errCh2 <- r2.RunPrompt(ctx, task2.ID, task2.ID, providerAntigravity, "hi", decider, PermissionSettings{Mode: "full-access"}, "", "", events2)
+	}()
+	drainEvents(events2)
+	if err := <-errCh2; err != nil {
+		t.Fatalf("RunPrompt(full-access with decider) error = %v", err)
+	}
+	if decider.calls.Load() != 1 {
+		t.Fatalf("decider was called %d times under full-access, want 1 (decider stays in the loop)", decider.calls.Load())
+	}
+
 	// After the run recorded the agent's advertised modes, full-access must
 	// still be present in the catalog while defaultMode remains "default".
-	catAfter, _ := r.ProviderCatalogFor(providerAntigravity)
+	catAfter, _ := r2.ProviderCatalogFor(providerAntigravity)
 	if !catAfter.ModesDiscovered {
 		t.Fatalf("ModesDiscovered = false after run")
 	}
@@ -416,5 +457,101 @@ func TestAntigravity_FullAccessMapsToNativeDefault(t *testing.T) {
 	}
 	if !hasFull {
 		t.Fatalf("full-access missing after discovery: %+v", catAfter.Modes)
+	}
+}
+
+func TestAntigravity_CurrentModeUpdateDuringFullAccessDoesNotDesync(t *testing.T) {
+	bin := buildACPPkgFakeAgent(t)
+	t.Setenv("FAKEAGENT_DEFER_SCENARIO", "mode_updates")
+	t.Setenv("FAKEAGENT_MODE_UPDATES", "default,plan")
+
+	_, wm, _ := newTestStoreAndManager(t)
+	task := newTestTaskUnder(t, wm)
+	r := New(wm, WithACPCommand(providerAntigravity, []string{bin}))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	events := make(chan Event)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- r.RunPrompt(ctx, task.ID, task.ID, providerAntigravity, "hi", nil, PermissionSettings{Mode: "full-access"}, "", "", events)
+	}()
+	got := drainEvents(events)
+	if err := <-errCh; err != nil {
+		t.Fatalf("RunPrompt() error = %v", err)
+	}
+	var modes []string
+	for _, e := range got {
+		if e.Type == EventTypePermissionModeChanged {
+			modes = append(modes, e.Text)
+		}
+	}
+	// Initial "full-access", then wire "default" mapped back to "full-access",
+	// then genuine agent switch to "plan".
+	want := "full-access,full-access,plan"
+	if strings.Join(modes, ",") != want {
+		t.Fatalf("permission mode events = %v, want [%s]", modes, want)
+	}
+}
+
+func TestACP_OtherProviderIgnoresThinkingLevelWhenFlagOff(t *testing.T) {
+	// An opencode/GLM-like ACP provider has PerModelThinkingOptions=false.
+	// Even with ModelsDiscovered=true, an explicit thinking level must produce
+	// the historical "ignored" note (never a hard error) and send no
+	// session/set_config_option for thought_level.
+	catalog := ProviderInfo{
+		ID:                      Provider(providers.IDOpenCode),
+		Runner:                  string(providers.RunnerACP),
+		PerModelThinkingOptions: false,
+		ModelsDiscovered:        true,
+		Models: []ModelInfo{
+			{ID: "default-model", Label: "Default", Default: true},
+		},
+	}
+	got, note, err := ResolveLevel(catalog, providers.RunnerACP, "default-model", "high", true)
+	if err != nil {
+		t.Fatalf("ResolveLevel(opencode, explicit high) err = %v, want nil (ignored with note)", err)
+	}
+	if got != "" || !strings.Contains(note, "ignored") {
+		t.Fatalf("ResolveLevel(opencode, explicit high) = (%q, %q), want (\"\", ignored note)", got, note)
+	}
+
+	bin := buildACPPkgFakeAgent(t)
+	methodLog := filepath.Join(t.TempDir(), "methods.log")
+	t.Setenv("FAKEAGENT_DEFER_SCENARIO", "none")
+	t.Setenv("FAKEAGENT_METHOD_LOG", methodLog)
+
+	_, wm, _ := newTestStoreAndManager(t)
+	task := newTestTaskUnder(t, wm)
+	r := New(wm, WithACPCommand(Provider(providers.IDOpenCode), []string{bin, "agy-models"}))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+
+	events := make(chan Event)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- r.RunPrompt(ctx, task.ID, task.ID, Provider(providers.IDOpenCode), "hi", nil, PermissionSettings{}, "high", "", events)
+	}()
+	evts := drainEvents(events)
+	if err := <-errCh; err != nil {
+		t.Fatalf("RunPrompt(opencode, thinking=high) error = %v", err)
+	}
+	sawNote := false
+	for _, e := range evts {
+		if e.Type == EventTypeSessionNote && strings.Contains(e.Text, "ignored") {
+			sawNote = true
+		}
+	}
+	if !sawNote {
+		t.Fatalf("expected session note ignoring reasoning level on opencode, got events: %+v", evts)
+	}
+	rawLog, err := os.ReadFile(methodLog)
+	if err != nil {
+		t.Fatalf("read method log: %v", err)
+	}
+	if strings.Contains(string(rawLog), "session/set_config_option:thought-level=") {
+		t.Fatalf("opencode sent thought_level set_config_option when PerModelThinkingOptions=false: %q", string(rawLog))
 	}
 }

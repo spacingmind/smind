@@ -247,14 +247,19 @@ func handle(msg message, sessionCwd *string) {
 		if agyModelsMode {
 			configOptions = agyConfigOptions()
 		}
+		initialMode := os.Getenv("FAKEAGENT_INITIAL_MODE")
+		if initialMode == "" {
+			initialMode = "default"
+		}
 		respond(msg.ID, map[string]any{
 			"sessionId": sessionID,
 			// Mirrors GLM's user-reported advertised modes (ADR-0019).
 			"modes": map[string]any{
-				"currentModeId": "default",
+				"currentModeId": initialMode,
 				"availableModes": []map[string]any{
 					{"id": "default", "name": "Default"},
 					{"id": "accept_edits", "name": "Accept Edits", "description": "Edits run without prompting"},
+					{"id": "plan", "name": "Plan"},
 					{"id": "bypass_permissions", "name": "Bypass Permissions"},
 				},
 			},
@@ -340,8 +345,9 @@ func handle(msg message, sessionCwd *string) {
 			ModeID    string `json:"modeId"`
 		}
 		_ = json.Unmarshal(msg.Params, &params)
+		logMethod("session/set_mode:" + params.ModeID)
 		switch params.ModeID {
-		case "default", "accept_edits", "bypass_permissions":
+		case "default", "accept_edits", "plan", "bypass_permissions":
 			respond(msg.ID, map[string]any{})
 		default:
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32602, Message: "unknown mode: " + params.ModeID}})
@@ -563,6 +569,42 @@ func runDeferScenario(promptMsg message, scenario string) {
 			"status":        "in_progress",
 			"rawInput":      map[string]any{"CronExpression": "*/5 * * * *", "Prompt": "ping"},
 		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	case "quiet_limit":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-quiet",
+			"title":         "run_command",
+			"kind":          "execute",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CommandLine": "sleep"},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+		time.Sleep(40 * time.Millisecond)
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call_update",
+			"toolCallId":    "tc-quiet",
+			"status":        "completed",
+		})
+	case "hang":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-hang",
+			"title":         "run_command",
+			"kind":          "execute",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CommandLine": "sleep 999"},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	case "mode_updates":
+		for _, m := range strings.Split(os.Getenv("FAKEAGENT_MODE_UPDATES"), ",") {
+			if m = strings.TrimSpace(m); m != "" {
+				sessionUpdate(map[string]any{
+					"sessionUpdate": "current_mode_update",
+					"currentModeId": m,
+				})
+			}
+		}
 		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
 	default:
 		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})

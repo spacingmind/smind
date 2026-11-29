@@ -1396,6 +1396,28 @@ func (d runPermissionDecider) DecideDetailedWithReason(ctx context.Context, summ
 	return d.decide(ctx, summary, detail, options, true)
 }
 
+// autoAcceptActive reports whether this run should auto-approve the current
+// permission request: either the explicit AutoAccept toggle is on, or the run's
+// live permission mode is the provider's synthetic auto-accept mode (e.g.
+// Antigravity's "full-access"). Read per request so live SetPermissionMode
+// switches take effect immediately.
+func (d runPermissionDecider) autoAcceptActive() bool {
+	perm := d.r.getPerm()
+	if perm.AutoAccept {
+		return true
+	}
+	var (
+		spec providers.Spec
+		ok   bool
+	)
+	if d.r.runner != nil {
+		spec, ok = d.r.runner.ProviderSpecFor(d.r.provider)
+	} else {
+		spec, ok = providers.Default().Get(string(d.r.provider))
+	}
+	return ok && taskrunner.IsSyntheticAutoAcceptMode(spec, perm.Mode)
+}
+
 func (d runPermissionDecider) decide(ctx context.Context, summary string, detail *taskrunner.PermissionDetail, options []taskrunner.PermissionOption, carriesReason bool) (string, string, error) {
 	requestID, err := newRunID()
 	if err != nil {
@@ -1451,7 +1473,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 	// A remote run (ADR-0048) never takes this shortcut: the callee's
 	// policy floor and standing rules must see every request, defence in
 	// depth on top of StartWhenBusy forcing AutoAccept off.
-	if !d.browser && d.r.getPerm().AutoAccept && d.r.origin != store.ChatQueueSourceRemote {
+	if !d.browser && d.autoAcceptActive() && d.r.origin != store.ChatQueueSourceRemote {
 		if optionID, ok := firstOptionByKind(options, "allow_once", "allow_always"); ok {
 			d.reg.record(d.r, taskrunner.Event{
 				Type:                taskrunner.EventTypePermissionRequest,

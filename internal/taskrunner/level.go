@@ -40,6 +40,9 @@ func levelChoices(catalog ProviderInfo, kind providers.Runner, model string) (ch
 		}
 		return nil, false
 	case providers.RunnerACP:
+		if !catalog.PerModelThinkingOptions {
+			return nil, true
+		}
 		if model == "" {
 			for _, m := range catalog.Models {
 				if m.Default {
@@ -104,7 +107,7 @@ func ResolveLevel(catalog ProviderInfo, kind providers.Runner, model string, lev
 	if name == "" {
 		name = "the default model"
 	}
-	if kind == providers.RunnerACP {
+	if kind == providers.RunnerACP && catalog.PerModelThinkingOptions {
 		if !catalog.ModelsDiscovered && len(choices) == 0 {
 			return "", fmt.Sprintf("reasoning level %q ignored: %s runs take no reasoning level", level, catalog.ID), nil
 		}

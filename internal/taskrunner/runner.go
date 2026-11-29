@@ -542,11 +542,9 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 
 	var opts []acp.Option
 	switch {
-	case syntheticAutoApprove:
-		opts = append(opts, acp.WithPermissionPolicy(acp.AutoApprovePolicy{}))
 	case decider != nil:
 		opts = append(opts, acp.WithPermissionPolicy(acpDeciderAdapter{decider: decider, cwd: worktreePath}))
-	case perm.AutoAccept:
+	case perm.AutoAccept || syntheticAutoApprove:
 		opts = append(opts, acp.WithPermissionPolicy(acp.AutoApprovePolicy{}))
 	case r.acpPermissionPolicy != nil:
 		opts = append(opts, acp.WithPermissionPolicy(r.acpPermissionPolicy))
@@ -658,15 +656,24 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	if err != nil {
 		return fmt.Errorf("taskrunner: %s set model %q: %w", provider, model, scrubError(err, secrets))
 	}
-	updated, err = applyACPThinkingLevel(ctx, client, sessionID, updated, thinkingLevel)
-	if err != nil {
-		return fmt.Errorf("taskrunner: %s set thinking level %q: %w", provider, thinkingLevel, scrubError(err, secrets))
+	if haveSpec && spec.ACPOptions.PerModelThinkingOptions {
+		var thinkingNote string
+		updated, thinkingNote, err = applyACPThinkingLevel(ctx, client, sessionID, updated, thinkingLevel)
+		if err != nil {
+			return fmt.Errorf("taskrunner: %s set thinking level %q: %w", provider, thinkingLevel, scrubError(err, secrets))
+		}
+		if thinkingNote != "" {
+			r.sendSessionNote(ctx, events, thinkingNote)
+		}
 	}
 	// Published only once the start mode is applied: until then a
 	// SetPermissionMode can't reach the session (it fails as "no live
 	// session"), so a quick mid-run switch can never land first and then
 	// be overwritten by the start-up switch.
 	r.trackACPSession(chatID, sessionID, client, updated)
+	if syntheticAutoApprove {
+		r.setACPSessionSyntheticMode(chatID, sessionID, spec.ACPOptions.AutoAcceptMode.Mode.ID)
+	}
 	defer r.endACPTurn(chatID)
 	if syntheticAutoApprove {
 		select {
@@ -701,8 +708,13 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 			if u.Type == acp.SessionUpdateCurrentModeUpdate {
 				// acp.Client has already applied it to SessionModes.
 				if mode, ok := currentACPMode(client, sessionID, nil); ok {
+					synth := r.acpSessionSyntheticMode(chatID, sessionID)
+					reported, keepSynth := mapReportedACPMode(spec, haveSpec, synth, mode)
+					if synth != "" && !keepSynth {
+						r.setACPSessionSyntheticMode(chatID, sessionID, "")
+					}
 					select {
-					case events <- Event{Type: EventTypePermissionModeChanged, Text: mode}:
+					case events <- Event{Type: EventTypePermissionModeChanged, Text: reported}:
 					case <-ctx.Done():
 					}
 				}

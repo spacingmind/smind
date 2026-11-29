@@ -105,14 +105,13 @@ func configCurrentValue(raw json.RawMessage) string {
 // provider. A session that advertised nothing leaves any earlier catalog
 // in place.
 func (r *Runner) recordACPModes(provider Provider, modes *acp.SessionModeState, options []acp.ConfigOption) {
+	spec, haveSpec := r.providerRegistry().Get(string(provider))
 	c, modesOK := deriveACPModes(modes, options)
-	if modesOK {
-		if spec, ok := r.providerRegistry().Get(string(provider)); ok && spec.ACPOptions.AutoAcceptMode != nil {
-			c.modes, c.defaultMode = appendAutoAcceptMode(c.modes, c.defaultMode, spec.ACPOptions.AutoAcceptMode)
-		}
+	if modesOK && haveSpec && spec.ACPOptions.AutoAcceptMode != nil {
+		c.modes, c.defaultMode = appendAutoAcceptMode(c.modes, c.defaultMode, spec.ACPOptions.AutoAcceptMode)
 	}
 	m, modelsOK := deriveACPModels(options)
-	if modelsOK {
+	if modelsOK && haveSpec && spec.ACPOptions.PerModelThinkingOptions {
 		if _, efforts, defEffort, ok := deriveACPThinkingOptions(options); ok {
 			for i := range m.models {
 				if m.models[i].ID == m.current {
@@ -133,7 +132,7 @@ func (r *Runner) recordACPModes(provider Provider, modes *acp.SessionModeState, 
 		e.catalog = &c
 	}
 	if modelsOK {
-		if e.models != nil {
+		if haveSpec && spec.ACPOptions.PerModelThinkingOptions && e.models != nil {
 			prevByID := make(map[string]ModelInfo, len(e.models.models))
 			for _, pm := range e.models.models {
 				prevByID[pm.ID] = pm

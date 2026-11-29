@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/spacingmind/smind/internal/acp"
+	"github.com/spacingmind/smind/internal/providers"
 )
 
 // claudeAllowBypassFlag is Claude Code's --allow-dangerously-skip-permissions
@@ -69,12 +70,17 @@ func (r *Runner) SetPermissionMode(ctx context.Context, chatID int64, provider P
 			return fmt.Errorf("taskrunner: set permission mode: no live ACP session for chat %d", chatID)
 		}
 		spec, haveSpec := r.providerRegistry().Get(string(provider))
-		wireMode, _ := resolveACPAutoAcceptMode(spec, haveSpec, mode)
+		wireMode, synthetic := resolveACPAutoAcceptMode(spec, haveSpec, mode)
 		updated, err := applyACPMode(ctx, client, sessionID, options, wireMode)
 		if err != nil {
 			return fmt.Errorf("taskrunner: set permission mode on chat %d: %w", chatID, err)
 		}
 		r.updateACPSessionOptions(chatID, sessionID, updated)
+		if synthetic {
+			r.setACPSessionSyntheticMode(chatID, sessionID, spec.ACPOptions.AutoAcceptMode.Mode.ID)
+		} else {
+			r.setACPSessionSyntheticMode(chatID, sessionID, "")
+		}
 		return nil
 	default:
 		return fmt.Errorf("taskrunner: set permission mode: %s: %w", provider, ErrModeSwitchNotSupported)
@@ -156,6 +162,19 @@ func currentACPMode(client acpBackend, sessionID string, options []acp.ConfigOpt
 	return "", false
 }
 
+// mapReportedACPMode translates a wire mode reported by the agent back to the
+// active synthetic auto-accept mode when the wire mode still matches the
+// synthetic mode's NativeMode, preventing a current_mode_update from
+// desynchronizing the UI from the live auto-approve policy. If the agent
+// switched to a different wire mode (e.g. "plan"), keepSynthetic is false so
+// both UI and policy follow the agent's new mode.
+func mapReportedACPMode(spec providers.Spec, haveSpec bool, syntheticMode, wireMode string) (reported string, keepSynthetic bool) {
+	if syntheticMode != "" && haveSpec && spec.ACPOptions.AutoAcceptMode != nil && wireMode == spec.ACPOptions.AutoAcceptMode.NativeMode {
+		return syntheticMode, true
+	}
+	return wireMode, false
+}
+
 // mergeConfigOptions overlays an agent's set_config_option response onto
 // the tracked option list. ACP says the response is the full list, but
 // agents in the wild echo only the changed option, sometimes without its
@@ -226,18 +245,34 @@ func applyACPModel(ctx context.Context, client acpBackend, sessionID string, opt
 }
 
 // applyACPThinkingLevel sets the session's thought_level config option when
-// level is non-empty and the session advertises a thought_level selector.
-func applyACPThinkingLevel(ctx context.Context, client acpBackend, sessionID string, options []acp.ConfigOption, level ThinkingLevel) ([]acp.ConfigOption, error) {
+// level is non-empty and the current session's own thought_level options list
+// includes level. If the current session advertises no thought_level option or
+// does not list level, it sends nothing and returns a human-readable drop note
+// so an inherited level never fails a run.
+func applyACPThinkingLevel(ctx context.Context, client acpBackend, sessionID string, options []acp.ConfigOption, level ThinkingLevel) ([]acp.ConfigOption, string, error) {
 	if level == "" {
-		return options, nil
+		return options, "", nil
 	}
-	configID, _, current, ok := deriveACPThinkingOptions(options)
-	if !ok || current == string(level) {
-		return options, nil
+	configID, efforts, current, ok := deriveACPThinkingOptions(options)
+	if !ok {
+		return options, fmt.Sprintf("reasoning level %q is not supported by this session; using the provider default", level), nil
+	}
+	supported := false
+	for _, e := range efforts {
+		if e.ID == string(level) {
+			supported = true
+			break
+		}
+	}
+	if !supported {
+		return options, fmt.Sprintf("reasoning level %q is not supported by this session; using the provider default", level), nil
+	}
+	if current == string(level) {
+		return options, "", nil
 	}
 	returned, err := client.SetSessionConfigOption(ctx, sessionID, configID, string(level))
 	if err != nil {
-		return options, err
+		return options, "", err
 	}
-	return mergeConfigOptions(options, returned), nil
+	return mergeConfigOptions(options, returned), "", nil
 }

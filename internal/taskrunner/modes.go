@@ -181,6 +181,13 @@ func resolveACPAutoAcceptMode(spec providers.Spec, haveSpec bool, mode string) (
 	return mode, false
 }
 
+// IsSyntheticAutoAcceptMode reports whether mode is spec's configured
+// synthetic auto-accept mode (e.g. Antigravity's "full-access").
+func IsSyntheticAutoAcceptMode(spec providers.Spec, mode string) bool {
+	_, autoApprove := resolveACPAutoAcceptMode(spec, true, mode)
+	return autoApprove
+}
+
 // PermissionSettings is a run's provider-native permission configuration
 // (ADR-0019): Mode is one of the provider's own ModeInfo ids ("" means
 // the provider's default), and AutoAccept -- ACP providers only --
