@@ -3,7 +3,7 @@
 Size: L (7) — scope 2, PRs 3+, risk 1, decisions 1, verification 2 (frames, computed styles)
 Decision record: [ADR-0064](../../decisions/0064-migrate-web-and-desktop-ui-to-astryx.md). All Wave PRs target `wave/astryx`.
 
-Wave 2 puts the overlay primitives in `components/ui` on Astryx behind the SAME wrappers (same exported names and props, so call sites do not change unless a wrapper truly cannot absorb a difference). Order, one PR per coherent step: **2.1 Tooltip** (18 call sites), **2.2 Popover and HoverCard** (7 and 2), **2.3 DropdownMenu and ContextMenu with the menu entry model** (20 and 1; the largest and riskiest), then Select moves with the last step if it fits. A separate small item: the build-time cache.
+Wave 2 puts the overlay primitives in `components/ui` on Astryx behind the SAME wrappers (same exported names and props, so call sites do not change unless a wrapper truly cannot absorb a difference). Order, one PR per coherent step: **2.1 Tooltip** (18 call sites), **2.2 Popover and HoverCard** (7 and 2), **2.3 DropdownMenu and ContextMenu with the menu entry model** (20 and 1; the largest and riskiest), then Select moves with the last step if it fits. A separate small item: the build-time cache (done, #1015).
 
 ## Rules learned in Waves 0 and 1 (binding for every step)
 
@@ -41,8 +41,24 @@ Warm `vite build` went from 3.8 s to about 6.7 s: 2.2 s of it is the StyleX Babe
 
 ## Progress
 
-(filled as steps land)
+- 2.1 Tooltip: #1016. Build cache: #1015. Overlays inside dialogs (found in Wave 2): #1018. 2.2 Popover and HoverCard: this PR. Staffing: Codex out of credits, GLM at its 5-hour window, so `peer-sonnet` for 2.1, the cache and 2.2 (GLM wrote the first Popover commit before its 429); the quotes are in each PR body.
 
 ## Validation
 
 (filled per PR)
+
+## Finding during Wave 2 (2026-11-29): overlays inside a dialog
+
+Wave 0's `Dialog` is a native `<dialog>` shown with `showModal()`, so it lives in the browser's top layer, which paints above everything outside it whatever the z-index. A Radix overlay (select, dropdown menu, context menu, popover, hover card) portals to `<body>` by default, so every one opened from inside a dialog opened **behind** it: in the DOM, invisible. No unit test or Playwright visibility check sees it; a hit test at the overlay's centre does. PR #1018 fixes it: `DialogContent` renders an `overlay-root` node and provides it through `components/ui/overlay-container.tsx`, and the Radix portals take it as their `container`. The rule for every step below: **any surface that is itself a top-layer element must provide the same container to what opens from inside it**, and every overlay wrapper needs a hit-test e2e (the point at its centre belongs to it), not only a computed-style check. The Tooltip is exempt: it is a top-layer popover opened after the dialog, so it stacks above.
+
+## 2.2 Popover and HoverCard
+
+`popover.tsx` (`Popover`, `PopoverTrigger`, `PopoverAnchor`, `PopoverContent`) and `hover-card.tsx` (`HoverCard`, `HoverCardTrigger`, `HoverCardContent`) render the Astryx `Popover` and `HoverCard` behind the same exports and the props the call sites use (7 and 2 files). Same design as the Tooltip: the wrapper owns the open state and the behaviour (Escape and outside press close, focus moves into the content and returns to the trigger, `onOpenAutoFocus` and `onCloseAutoFocus` keep working; the hover card opens after `openDelay` and stays open while the pointer is on the card) and mounts the Astryx surface only while open.
+
+**Acceptance criteria**: AC1 open, close and focus return, the old surface classes (`bg-popover border shadow-md rounded-md p-3 w-72`); AC2 no live region; AC3 a Radix overlay opened from inside the popover portals into it; AC4 the hover card's delay and stay-open behaviour; AC5 computed background, border, radius, padding, shadow and width equal the pre-migration build's, light and dark, plus a hit test at the surface; AC6 no regression.
+
+**Named tests**: `popover_opens_closes_and_returns_focus_to_the_trigger`, `popover_surface_keeps_the_old_classes`, `popover_leaves_no_live_region_that_defeats_aria_hidden`, `popover_nested_radix_overlay_portals_into_the_popover`, `hover_card_opens_after_the_delay_and_stays_open_on_the_card`, `hover_card_surface_keeps_the_old_classes`, and the e2e `W2-04 the popover and hover card surfaces equal the pre-migration surface, light and dark` (`web/e2e/specs/astryx-w2-popover.spec.ts`). Contract: validation contract 95 (milestone "Wave 2.2").
+
+## 2.3 DropdownMenu and ContextMenu (next)
+
+20 and 1 call sites; `menu-entries.tsx` and `menu-item-body.tsx` hold our own menu entry model, so the wrapper keeps the compound Radix-style API and renders the entries on the Astryx `DropdownMenu` / `ContextMenu` surface, again with the wrapper owning behaviour (arrow keys, typeahead, Escape, focus return, sub menus, checkbox and radio items, disabled items that stay reachable, `useMenuTooltip` interplay). Biggest risk: keyboard behaviour and sub menus; measure computed styles of the surface and an item (hover, focus, disabled, destructive) against the pre-migration build; hit test at the centre of the open menu inside a dialog; `Select` follows if the model absorbs it.
