@@ -3,6 +3,7 @@ import { createPortal } from "react-dom"
 import { Dialog as SheetPrimitive } from "radix-ui"
 import { Dialog as AstryxDialog } from "@astryxdesign/core/Dialog"
 
+import { OverlayContainerProvider } from "@/components/ui/overlay-container"
 import { cn } from "@/lib/utils"
 import { Icons } from "@/lib/icons";
 
@@ -109,6 +110,8 @@ function DialogContent({
 }) {
   const { open, setOpen } = React.useContext(DialogOpenContext)
   const innerRef = React.useRef<HTMLDialogElement | null>(null)
+  // A node inside the dialog for the Radix overlays opened from its content (see overlay-container.tsx).
+  const [overlayRoot, setOverlayRoot] = React.useState<HTMLElement | null>(null)
   const beforeRef = React.useRef<HTMLElement | null>(null)
   if (open && !beforeRef.current) beforeRef.current = document.activeElement as HTMLElement | null
   if (!open) beforeRef.current = null
@@ -218,9 +221,15 @@ function DialogContent({
       // `body { pointer-events: none }` and each Radix content restores `auto` on itself. A native
       // <dialog> in the top layer inherits `none` from the body, so every click inside it would land on
       // <html>. Restoring `auto` here is the Radix DialogContent behaviour this wrapper replaces.
-      className={cn("pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl sm:max-w-lg", className, sheetResets(className))}
+      // border bg-background shadow-md: the surface the Radix DialogContent had. Astryx paints its own (a whiter fill, no
+      // border, its own shadow), which made every dialog lighter than the page it opens over and left our own
+      // controls (their fill is the page background) looking grey inside it.
+      className={cn("pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl border bg-background text-foreground shadow-md sm:max-w-lg", className, sheetResets(className))}
     >
-      <div className={cn("grid gap-4 p-6", childLayoutClasses(className))}>{children}</div>
+      <OverlayContainerProvider value={overlayRoot}>
+        <div className={cn("grid gap-4 p-6", childLayoutClasses(className))}>{children}</div>
+      </OverlayContainerProvider>
+      <div ref={setOverlayRoot} data-slot="overlay-root" />
       {showCloseButton && (
         <SheetPrimitive.Close
           data-slot="dialog-close"
