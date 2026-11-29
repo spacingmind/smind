@@ -83,7 +83,9 @@ func Test_git_init_by_the_agent_flips_the_workspace_at_the_next_run(t *testing.T
 			dotgit := filepath.Join(path, ".git")
 			switch entry {
 			case "directory":
-				err = os.Mkdir(dotgit, 0700)
+				if err = os.Mkdir(dotgit, 0700); err == nil {
+					err = os.WriteFile(filepath.Join(dotgit, "HEAD"), []byte("ref: refs/heads/main\n"), 0600)
+				}
 			case "file":
 				err = os.WriteFile(dotgit, []byte("gitdir: elsewhere"), 0600)
 			case "dangling-symlink":
@@ -97,7 +99,8 @@ func Test_git_init_by_the_agent_flips_the_workspace_at_the_next_run(t *testing.T
 			}
 			got, err := m.GetWorkspace(w.ID)
 			want := store.VcsGit
-			if entry == "absent" {
+			// A dangling symlink is not a repository (the stricter rule).
+			if entry == "absent" || entry == "dangling-symlink" {
 				want = store.VcsNone
 			}
 			if err != nil || got.Vcs != want {
@@ -110,5 +113,49 @@ func Test_git_init_by_the_agent_flips_the_workspace_at_the_next_run(t *testing.T
 	}
 	if err := m.RecheckVcs(-1); err == nil {
 		t.Fatal("missing workspace should report a load error")
+	}
+}
+
+func Test_recheck_flips_only_for_a_real_git_entry(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		setup func(dotGit string) error
+		want  string
+	}{
+		{"empty dir", func(p string) error { return os.Mkdir(p, 0o700) }, store.VcsNone},
+		{"dir without HEAD", func(p string) error {
+			if err := os.Mkdir(p, 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(p, "config"), nil, 0o600)
+		}, store.VcsNone},
+		{"empty file", func(p string) error { return os.WriteFile(p, nil, 0o600) }, store.VcsNone},
+		{"junk file", func(p string) error { return os.WriteFile(p, []byte("hello\n"), 0o600) }, store.VcsNone},
+		{"dir with HEAD", func(p string) error {
+			if err := os.Mkdir(p, 0o700); err != nil {
+				return err
+			}
+			return os.WriteFile(filepath.Join(p, "HEAD"), []byte("ref: refs/heads/main\n"), 0o600)
+		}, store.VcsGit},
+		{"gitdir file", func(p string) error { return os.WriteFile(p, []byte("gitdir: /x/.git/worktrees/y\n"), 0o600) }, store.VcsGit},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newTestManager(t)
+			dir := t.TempDir()
+			ws, err := m.store.CreateWorkspaceWithVcs(dir, "F", "hard", store.VcsNone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := tc.setup(filepath.Join(dir, ".git")); err != nil {
+				t.Fatal(err)
+			}
+			if err := m.RecheckVcs(ws.ID); err != nil {
+				t.Fatal(err)
+			}
+			got, _ := m.GetWorkspace(ws.ID)
+			if got.Vcs != tc.want {
+				t.Fatalf("vcs = %q, want %q", got.Vcs, tc.want)
+			}
+		})
 	}
 }

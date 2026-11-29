@@ -43,11 +43,6 @@ func resolveRemovalPath(path string) (string, error) {
 	return filepath.Join(resolved, trimmed[split+1:]), nil
 }
 
-func pathContains(parent, child string) bool {
-	rel, err := filepath.Rel(parent, child)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) && !filepath.IsAbs(rel)
-}
-
 // assertRemovablePath protects workspace folders and system/data directories.
 // It does not depend on task flags or the store; protectedPaths are workspace
 // paths. Resolving both sides also protects folders reached through symlinks.
@@ -61,7 +56,7 @@ func assertRemovablePath(path string, protectedPaths []string) error {
 		if err != nil {
 			return fmt.Errorf("refuse removal of %q: resolve workspace %q: %w", path, protected, err)
 		}
-		if pathContains(resolved, workspacePath) || pathContains(workspacePath, resolved) {
+		if sameFolderOrWithin(resolved, workspacePath) || sameFolderOrWithin(workspacePath, resolved) {
 			return fmt.Errorf("refuse removal of %q: overlaps workspace %q", path, protected)
 		}
 	}
@@ -73,7 +68,7 @@ func assertRemovablePath(path string, protectedPaths []string) error {
 	if err != nil {
 		return fmt.Errorf("refuse removal of %q: resolve home: %w", path, err)
 	}
-	if pathContains(resolved, home) || filepath.Dir(resolved) == resolved {
+	if sameFolderOrWithin(resolved, home) || filepath.Dir(resolved) == resolved {
 		return fmt.Errorf("refuse removal of %q: root, home, or ancestor", path)
 	}
 	data, err := resolveRemovalPath(config.Dir())
@@ -82,15 +77,15 @@ func assertRemovablePath(path string, protectedPaths []string) error {
 	}
 	// The worktree exception can never exempt the data folder itself or
 	// its ancestors, even if worktrees is a symlink pointing above data.
-	if pathContains(resolved, data) {
+	if sameFolderOrWithin(resolved, data) {
 		return fmt.Errorf("refuse removal of %q: protected data directory", path)
 	}
-	if pathContains(data, resolved) {
+	if sameFolderOrWithin(data, resolved) {
 		worktrees, err := resolveRemovalPath(filepath.Join(config.Dir(), "worktrees"))
 		if err != nil {
 			return fmt.Errorf("refuse removal of %q: resolve worktree root: %w", path, err)
 		}
-		if resolved == worktrees || !pathContains(worktrees, resolved) {
+		if sameFolderOrWithin(resolved, worktrees) && sameFolderOrWithin(worktrees, resolved) || !sameFolderOrWithin(worktrees, resolved) {
 			return fmt.Errorf("refuse removal of %q: protected data directory", path)
 		}
 	}

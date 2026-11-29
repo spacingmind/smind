@@ -202,6 +202,17 @@ func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs 
 	if err != nil {
 		return store.Workspace{}, err
 	}
+	if vcs == store.VcsNone {
+		existing, listErr := m.store.ListWorkspaces()
+		if listErr != nil {
+			return store.Workspace{}, fmt.Errorf("create workspace: list workspaces: %w", listErr)
+		}
+		for _, ws := range existing {
+			if sameFolderOrWithin(ws.Path, real) || sameFolderOrWithin(real, ws.Path) {
+				return store.Workspace{}, &FolderRefusedError{Path: real, Reason: "this folder is already a project, or is inside or contains another project"}
+			}
+		}
+	}
 	if strings.TrimSpace(title) == "" {
 		title = filepath.Base(path)
 	}
@@ -254,16 +265,26 @@ func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 	if real == filepath.Dir(real) {
 		return "", "", &FolderRefusedError{Path: real, Reason: "the filesystem root"}
 	}
-	if home, homeErr := os.UserHomeDir(); homeErr == nil {
-		if resolvedHome, resolveErr := filepath.EvalSymlinks(home); resolveErr == nil && real == resolvedHome {
-			return "", "", &FolderRefusedError{Path: real, Reason: "your home folder itself"}
-		}
+	home, homeErr := os.UserHomeDir()
+	if homeErr != nil || home == "" {
+		return "", "", &FolderRefusedError{Path: real, Reason: "could not check your home folder"}
 	}
-	if data, resolveErr := filepath.EvalSymlinks(config.Dir()); resolveErr == nil {
-		// Rel checks path components, so a sibling such as .smind-project is allowed.
-		if rel, relErr := filepath.Rel(data, real); relErr == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return "", "", &FolderRefusedError{Path: real, Reason: "sMind's own data folder"}
-		}
+	resolvedHome, resolveErr := filepath.EvalSymlinks(home)
+	if resolveErr != nil {
+		return "", "", &FolderRefusedError{Path: real, Reason: "could not check your home folder"}
+	}
+	// The folder is home, or contains it (home lies inside the folder).
+	if sameFolderOrWithin(real, resolvedHome) {
+		return "", "", &FolderRefusedError{Path: real, Reason: "your home folder itself or a folder that contains it"}
+	}
+	data, resolveErr := filepath.EvalSymlinks(config.Dir())
+	if resolveErr != nil {
+		return "", "", &FolderRefusedError{Path: real, Reason: "could not check sMind's data folder"}
+	}
+	// The data folder itself or an ancestor of it (by identity); folders
+	// inside it are fine, as are siblings such as .smind-project.
+	if sameFolderOrWithin(real, data) {
+		return "", "", &FolderRefusedError{Path: real, Reason: "sMind's own data folder"}
 	}
 	vcs = store.VcsNone
 	if _, statErr := os.Lstat(filepath.Join(real, ".git")); statErr == nil {
