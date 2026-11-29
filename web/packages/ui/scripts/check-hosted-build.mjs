@@ -66,6 +66,22 @@ export const FORBIDDEN = [
 ];
 
 /**
+ * The cascade layer order (ADR-0064): the first `@layer` statement in the built index.html must be the full order. The first declaration
+ * of a layer name wins, so any other statement before it (the Astryx plugin injects its own) reorders the layers and puts Tailwind's
+ * preflight above Astryx's styles.
+ */
+export const LAYER_ORDER = "@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;";
+
+export function layerOrderErrors(html) {
+  const statements = [...html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/@layer\s+[A-Za-z0-9_, -]+;/g)].map((m) => m[0].replace(/\s+/g, " "));
+  if (statements.length === 0) return ["index.html declares no cascade layer order"];
+  if (statements[0] !== LAYER_ORDER) {
+    return [`the first @layer statement in index.html is "${statements[0]}", not "${LAYER_ORDER}": the first declaration of a layer name wins`];
+  }
+  return [];
+}
+
+/**
  * Checks a built hosted directory. Returns the list of problems; empty means the build passes. `budget` and
  * `forbidden` are injectable for tests.
  */
@@ -85,8 +101,11 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
     }
   }
 
-  // 2. the CSP meta, with exactly the hosted connect-src
+  // 2. the cascade layer order, before any other statement can reorder it
   const html = readFileSync(path.join(dir, "index.html"), "utf8");
+  problems.push(...layerOrderErrors(html));
+
+  // 3. the CSP meta, with exactly the hosted connect-src
   const meta = readMetaCsp(html);
   if (!meta) problems.push("index.html has no Content-Security-Policy <meta>");
   else {
@@ -97,7 +116,7 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
     if (meta !== expected) problems.push("the CSP <meta> is not exactly the policy hosted-csp.mjs generates for this build's inline scripts");
   }
 
-  // 3. the deploy pair the security plugin writes, and the hash pinning the deployed bytes
+  // 4. the deploy pair the security plugin writes, and the hash pinning the deployed bytes
   if (!existsSync(path.join(dir, "_headers"))) problems.push("_headers is missing");
   else if (readFileSync(path.join(dir, "_headers"), "utf8") !== headersFile(inlineScriptHashes(html))) {
     problems.push("_headers is not exactly the file hosted-csp.mjs generates for this build");
@@ -109,7 +128,7 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
     if (recorded !== bundleHash(dir)) problems.push(`bundle-sha256.txt (${recorded}) does not match the bundle's hash (${bundleHash(dir)})`);
   }
 
-  // 4. the size gate: what index.html loads up front (the entry chunk, its modulepreloads, the stylesheets), gzipped at level 9
+  // 5. the size gate: what index.html loads up front (the entry chunk, its modulepreloads, the stylesheets), gzipped at level 9
   const assets = initialAssets(html);
   const gz = (p) => gzipSync(readFileSync(path.join(dir, p)), { level: 9 }).length;
   const initialJsGzip = assets.js.reduce((n, p) => n + gz(p), 0);
@@ -137,7 +156,7 @@ const HOSTED_ONLY_MARKERS = [
 /** A build that is not the hosted client (the daemon-embedded or the desktop UI) contains no hosted code. */
 export function checkProductionBuild(dir) {
   if (!existsSync(path.join(dir, "index.html"))) return [`${dir}/index.html is missing: no build to check`];
-  const problems = [];
+  const problems = [...layerOrderErrors(readFileSync(path.join(dir, "index.html"), "utf8"))];
   for (const f of listFiles(dir)) {
     if (!SCANNED_EXT.has(path.extname(f))) continue;
     const text = readFileSync(f, "utf8");

@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { BUDGET, FINAL_BUDGET, checkHostedBuild, checkProductionBuild } from "./check-hosted-build.mjs";
+import { BUDGET, FINAL_BUDGET, LAYER_ORDER, checkHostedBuild, checkProductionBuild, layerOrderErrors } from "./check-hosted-build.mjs";
 import { bundleHash } from "./hosted-bundle-hash.mjs";
 import { cspMetaTag, headersFile, inlineScriptHashes } from "./hosted-csp.mjs";
 
@@ -16,7 +16,7 @@ const BOOT = "(function(){var x=1;})();";
 /** Writes a minimal but valid hosted dist into a temp dir; `over` replaces files by relative path. */
 function makeDist(over = {}) {
   const dir = mkdtempSync(path.join(tmpdir(), "hosted-dist-"));
-  const bareHtml = `<!doctype html><html><head></head><body><script>${BOOT}</script><script type="module" crossorigin src="./assets/index-a.js"></script><link rel="stylesheet" href="./assets/index-a.css"></body></html>`;
+  const bareHtml = `<!doctype html><html><head><style>${LAYER_ORDER}</style></head><body><script>${BOOT}</script><script type="module" crossorigin src="./assets/index-a.js"></script><link rel="stylesheet" href="./assets/index-a.css"></body></html>`;
   const hashes = inlineScriptHashes(bareHtml);
   const html = bareHtml.replace("<head>", `<head>${cspMetaTag(hashes)}`);
   const files = {
@@ -125,7 +125,7 @@ test("check_hosted_build_production_mode_flags_hosted_code", () => {
   /** A minimal non-hosted dist: index.html plus one JS chunk, no CSP/hash machinery needed. */
   const makeProd = (js = "console.log('app');") => {
     const dir = mkdtempSync(path.join(tmpdir(), "prod-dist-"));
-    writeFileSync(path.join(dir, "index.html"), `<!doctype html><html><body><script type="module" src="./app.js"></script></body></html>`);
+    writeFileSync(path.join(dir, "index.html"), `<!doctype html><html><head><style>${LAYER_ORDER}</style></head><body><script type="module" src="./app.js"></script></body></html>`);
     writeFileSync(path.join(dir, "app.js"), js);
     return dir;
   };
@@ -169,5 +169,31 @@ test("check_hosted_build_flags_a_widened_policy_and_a_mismatched_headers_file", 
   withDist({ "_headers": "/*\n  Content-Security-Policy: default-src *\n" }, (dir) => {
     const problems = checkHostedBuild(dir);
     assert.ok(problems.some((p) => p.includes("_headers is not exactly")), problems.join("\n"));
+  });
+});
+
+test("layer_order_must_be_the_first_layer_statement_in_the_built_index_html", () => {
+  assert.deepEqual(layerOrderErrors(`<head><style>${LAYER_ORDER}</style></head>`), []);
+  // The Astryx plugin's own statement before ours reorders the layers: refused.
+  assert.equal(layerOrderErrors(`<head><style>@layer reset, astryx-base, astryx-theme, product;</style><style>${LAYER_ORDER}</style></head>`).length, 1);
+  assert.equal(layerOrderErrors("<head></head>").length, 1);
+  assert.equal(layerOrderErrors(`<!-- @layer a, b; --><head><style>${LAYER_ORDER}</style></head>`).length, 0);
+  withDist({}, (dir) => assert.deepEqual(checkHostedBuild(dir).filter((p) => p.includes("@layer")), []));
+  withDist({}, (dir) => {
+    const reordered = readFileSync(path.join(dir, "index.html"), "utf8").replace("<style>", '<style>@layer reset, astryx-base, astryx-theme, product;</style><style>');
+    writeFileSync(path.join(dir, "index.html"), reordered);
+    writeFileSync(path.join(dir, "bundle-sha256.txt"), `${bundleHash(dir)}\n`);
+    const problems = checkHostedBuild(dir);
+    assert.ok(problems.some((p) => p.includes("first @layer statement")), problems.join("\n"));
+  });
+  withDist({}, (dir) => {
+    const stripped = readFileSync(path.join(dir, "index.html"), "utf8").replace(`<style>${LAYER_ORDER}</style>`, "");
+    writeFileSync(path.join(dir, "index.html"), stripped);
+    writeFileSync(path.join(dir, "bundle-sha256.txt"), `${bundleHash(dir)}\n`);
+    assert.ok(checkHostedBuild(dir).includes("index.html declares no cascade layer order"));
+  });
+  // a production (daemon-embedded) build with the wrong first layer statement is refused too
+  withDist({ "index.html": "<html><head><style>@layer reset, astryx-base, astryx-theme, product;</style></head><body></body></html>" }, (dir) => {
+    assert.ok(checkProductionBuild(dir).some((p) => p.includes("first @layer statement")));
   });
 });
