@@ -107,6 +107,10 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		return store.Task{}, fmt.Errorf("create task: %w", err)
 	}
 
+	if ws.Vcs == store.VcsNone {
+		return m.createInPlaceTask(ws, spaceID, title, p)
+	}
+
 	if p.parentTaskID != nil {
 		if err := m.validateParentDepth(workspaceID, *p.parentTaskID); err != nil {
 			return store.Task{}, err
@@ -277,6 +281,30 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 
 	if runSetup {
 		m.startSetup(t, ws)
+	}
+	return t, nil
+}
+
+// createInPlaceTask records a task without touching the user's folder.
+func (m *Manager) createInPlaceTask(ws store.Workspace, spaceID *int64, title string, p createTaskParams) (store.Task, error) {
+	if p.baseRef != "" || p.branch != "" || p.prSupplied {
+		return store.Task{}, fmt.Errorf("create task: refs require a git workspace")
+	}
+	if p.parentTaskID != nil {
+		if err := m.validateParentDepth(ws.ID, *p.parentTaskID); err != nil {
+			return store.Task{}, err
+		}
+	}
+	t, err := m.store.CreateTask(store.Task{WorkspaceID: ws.ID, SpaceID: spaceID, ParentTaskID: p.parentTaskID, Title: title, Status: "created", WorktreePath: &ws.Path, InPlace: true})
+	if err != nil {
+		return store.Task{}, fmt.Errorf("create task: %w", err)
+	}
+	if n := m.getNotifier(); n != nil {
+		n.NotifyTaskCreated(t)
+	}
+	m.notifyTask(t)
+	if _, err := m.createDefaultChat(t.ID); err != nil {
+		return store.Task{}, fmt.Errorf("create task %d: %w", t.ID, err)
 	}
 	return t, nil
 }
