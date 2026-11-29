@@ -230,6 +230,16 @@ func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs 
 	return w, nil
 }
 
+// FolderRefusedError identifies a folder that cannot be used as a workspace.
+type FolderRefusedError struct {
+	Path   string
+	Reason string
+}
+
+func (e *FolderRefusedError) Error() string {
+	return fmt.Sprintf("workspace path %q is refused: %s", e.Path, e.Reason)
+}
+
 func validateGitRepoPath(path string) error {
 	if !filepath.IsAbs(path) {
 		return fmt.Errorf("workspace path %q must be absolute", path)
