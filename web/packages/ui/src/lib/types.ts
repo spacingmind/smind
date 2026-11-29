@@ -596,6 +596,8 @@ export type RunStartResult = { runId: string } | { queued: true; queueItemId: nu
 // convention as Chat above. Status covers the item's whole lifecycle;
 // RunID is set once delivered, CancelReason/CancelKind once cancelled.
 export interface ChatQueueItem {
+  /** The active task currently holding this folder, computed by the daemon. */
+  waitingFor?: { taskId: number; title: string };
   ID: number;
   ChatID: number;
   Prompt: string;

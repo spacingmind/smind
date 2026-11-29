@@ -1,3 +1,4 @@
+import { folderWaitingMessage } from "@/lib/folder-wait";
 import { Icons } from "@/lib/icons";
 
 import { AttachmentChip } from "@/components/timeline/attachment-chip";
@@ -54,7 +55,7 @@ export function QueuedPrompts({
           <li
             key={item.ID}
             data-testid="composer-queued-item"
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface px-2 py-1 text-ui-sm text-foreground-muted sm:flex-nowrap"
+            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface px-2 py-1 text-ui-sm text-foreground-muted"
           >
             <span className="shrink-0 uppercase">{item.Priority > 0 ? "Next" : "Queued"}</span>
             {item.Source === CHILD_EVENT_SOURCE ? (
@@ -73,6 +74,11 @@ export function QueuedPrompts({
                 {item.attachments.map((a) => (
                   <AttachmentChip key={a.id} attachment={a} compact />
                 ))}
+              </span>
+            )}
+            {item.waitingFor && (
+              <span data-testid="queue-waiting-for" role="status" className="order-last w-full whitespace-normal">
+                {folderWaitingMessage(item.waitingFor)}
               </span>
             )}
             <Button
