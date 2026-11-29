@@ -136,6 +136,10 @@ type PolicyInfo struct {
 // toolCall (raw ToolCallUpdate JSON). It returns nil when the call is not an
 // edit/execute or cannot be parsed.
 func BuildPermissionDetail(worktree string, toolCall json.RawMessage) *PermissionDetail {
+	return buildPermissionDetailForTask(worktree, toolCall, false)
+}
+
+func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, gitless bool) *PermissionDetail {
 	var tc struct {
 		Title     string `json:"title"`
 		Kind      string `json:"kind"`
@@ -156,7 +160,7 @@ func BuildPermissionDetail(worktree string, toolCall json.RawMessage) *Permissio
 		d := &PermissionDetail{Kind: "execute"}
 		if cmd, ok := str("command"); ok {
 			d.setExecuteCommand(cmd)
-			d.GitRule = gitRuleInfo(worktree, cmd)
+			d.GitRule = gitRuleInfoForTask(worktree, cmd, gitless)
 		}
 		return d
 	case "edit":

@@ -6,7 +6,7 @@ import { inheritedUpTo, useForkSource } from "@/hooks/use-fork-source";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { Chat, RunSummary, Task } from "@/lib/types";
 
-const TASK: Task = { ID: 1, WorkspaceID: 1, SpaceID: null, Title: "T", Status: "active", WorktreePath: "/tmp/a", Branch: "t", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null };
+const TASK: Task = { inPlace: false, ID: 1, WorkspaceID: 1, SpaceID: null, Title: "T", Status: "active", WorktreePath: "/tmp/a", Branch: "t", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null };
 const PARENT: Chat = { ID: 9, TaskID: 1, Title: "Original chat", Provider: null, AgentSession: null, CreatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null };
 
 function forked(overrides: Partial<NonNullable<Chat["fork"]>>): Chat {

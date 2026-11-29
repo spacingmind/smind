@@ -37,8 +37,14 @@ func (m *Manager) checkpointAndRemoveWorktree(t store.Task) error {
 	// ADR-0024 §4: a still-running setup script is killed first so it can't
 	// keep writing into a worktree that is about to be checkpointed.
 	m.cancelSetup(t.ID)
+	if t.InPlace {
+		return nil
+	}
 	if t.WorktreePath == nil || !dirExists(*t.WorktreePath) {
 		return nil
+	}
+	if err := m.assertRemovable(*t.WorktreePath); err != nil {
+		return err
 	}
 	if err := gitWorktreeCheckpoint(*t.WorktreePath); err != nil {
 		return fmt.Errorf("checkpoint task %d worktree: %w", t.ID, err)
@@ -51,7 +57,7 @@ func (m *Manager) checkpointAndRemoveWorktree(t store.Task) error {
 	// Teardown runs after the checkpoint (user work is already safe) and
 	// before removal (the worktree is still there to clean up), best effort.
 	m.runTeardown(t, ws)
-	if err := gitWorktreeRemove(ws.Path, *t.WorktreePath); err != nil {
+	if err := gitWorktreeRemove(ws.Path, *t.WorktreePath, m.assertRemovable); err != nil {
 		return fmt.Errorf("checkpoint task %d worktree: %w", t.ID, err)
 	}
 	return nil

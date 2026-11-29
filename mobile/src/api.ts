@@ -12,6 +12,7 @@ import type { QuestionAnswer } from './questionAnswer';
 import { RelayConnection } from './relay/RelayConnection';
 
 export interface Workspace {
+  vcs?: 'git' | 'none';
   ID: number;
   Path: string;
   Title: string;
@@ -28,6 +29,7 @@ export interface Space {
 }
 
 export interface Task {
+  inPlace?: boolean;
   ID: number;
   WorkspaceID: number;
   SpaceID: number | null;
@@ -129,6 +131,11 @@ export async function fetchRunAttachment(
 /** workspace.list: every workspace this daemon tracks. */
 export async function listWorkspaces(conn: RelayConnection): Promise<Workspace[]> {
   return (await conn.call('workspace.list')) as Workspace[];
+}
+
+/** task.get: the daemon takes the task id as `id`. */
+export async function getTask(conn: RelayConnection, taskId: number): Promise<Task> {
+  return (await conn.call('task.get', { id: taskId })) as Task;
 }
 
 /** The spaces and tasks of one workspace, in one call each. */
@@ -415,9 +422,9 @@ export function startModeParams(start: StartMode): { baseRef?: string; branch?: 
 /** task.create; only the documented fields go out. */
 export async function createTask(
   conn: RelayConnection,
-  p: { workspaceId: number; spaceId?: number | null; title: string; start?: StartMode },
+  p: { workspaceId: number; spaceId?: number | null; title: string; start?: StartMode; vcs?: 'git' | 'none' },
 ): Promise<Task> {
-  const params: Record<string, unknown> = { workspaceId: p.workspaceId, title: p.title, ...startModeParams(p.start ?? { kind: 'head' }) };
+  const params: Record<string, unknown> = { workspaceId: p.workspaceId, title: p.title, ...(p.vcs === 'none' ? {} : startModeParams(p.start ?? { kind: 'head' })) };
   if (p.spaceId !== null && p.spaceId !== undefined) params.spaceId = p.spaceId;
   return (await conn.call('task.create', params)) as Task;
 }

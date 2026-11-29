@@ -114,6 +114,9 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		return nil, &rpcCodeError{code: codeInvalid, msg: m + ": taskId is required"}
 	}
 	lead, err := s.db.GetTask(p.TaskID)
+	if err == nil && taskHasNoVCS(s.db, lead) {
+		return nil, workspace.ErrNoVCS
+	}
 	if err != nil || lead.WorktreePath == nil {
 		return nil, &rpcCodeError{code: codeNotFound, msg: fmt.Sprintf("%s: task %d has no worktree", m, p.TaskID)}
 	}

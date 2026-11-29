@@ -4,6 +4,7 @@ name: e2e
 # merge queue (the queue runs only `ci`); the nightly runs the full matrix.
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - "web/**"
       - "cmd/**"

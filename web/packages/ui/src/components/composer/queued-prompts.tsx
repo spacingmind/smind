@@ -1,9 +1,10 @@
+import { folderWaitingMessage } from "@/lib/folder-wait";
 import { Icons } from "@/lib/icons";
 
 import { AttachmentChip } from "@/components/timeline/attachment-chip";
 import { Button } from "@/components/ui/button";
 import { useNow } from "@/hooks/use-now";
-import { CHILD_EVENT_SOURCE, CHILD_UPDATES_LABEL, queueStartsLabel } from "@/lib/queue-hold";
+import { CHILD_EVENT_SOURCE, CHILD_UPDATES_LABEL, queueHeldMessage, queueStartsLabel } from "@/lib/queue-hold";
 import type { ChatQueueItem } from "@/lib/types";
 
 /** "starts HH:MM" / "starts in 18s" for a held item; ticks each second only while mounted (held items only). */
@@ -54,7 +55,7 @@ export function QueuedPrompts({
           <li
             key={item.ID}
             data-testid="composer-queued-item"
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface px-2 py-1 text-ui-sm text-foreground-muted sm:flex-nowrap"
+            className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface px-2 py-1 text-ui-sm text-foreground-muted${item.heldFor || item.waitingFor ? "" : " sm:flex-nowrap"}`}
           >
             <span className="shrink-0 uppercase">{item.Priority > 0 ? "Next" : "Queued"}</span>
             {item.Source === CHILD_EVENT_SOURCE ? (
@@ -73,6 +74,16 @@ export function QueuedPrompts({
                 {item.attachments.map((a) => (
                   <AttachmentChip key={a.id} attachment={a} compact />
                 ))}
+              </span>
+            )}
+            {item.heldFor && (
+              <span data-testid="queue-held-for" role="status" className="order-last w-full whitespace-normal">
+                {queueHeldMessage()}
+              </span>
+            )}
+            {!item.heldFor && item.waitingFor && (
+              <span data-testid="queue-waiting-for" role="status" className="order-last w-full whitespace-normal">
+                {folderWaitingMessage(item.waitingFor)}
               </span>
             )}
             <Button

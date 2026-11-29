@@ -6,7 +6,7 @@ interface ImportMetaEnv {
 }
 
 /**
- * ADR-0051: true only in `vite build --mode demo` (replaced by `define` at build time, so the branches it guards are
- * removed from every other bundle). In vitest it is a plain global, set to false in src/test/setup.ts.
+ * ADR-0052: true only in `vite build --mode hosted` (the hosted web client over the relay; replaced by `define`, so the
+ * branches it guards are removed from every other bundle). A plain global under vitest, false in src/test/setup.ts.
  */
-declare const __SMIND_DEMO__: boolean;
+declare const __SMIND_HOSTED__: boolean;

@@ -15,9 +15,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 const sessionID = "fake-session-1"
@@ -73,6 +75,19 @@ var (
 	// session/new|load|resume carried, served back on
 	// "_test/last_mcp_servers" so tests can assert the exact wire shape.
 	lastMcpServers = []byte("[]")
+
+	// logMu serializes appends to FAKEAGENT_METHOD_LOG across goroutines.
+	logMu sync.Mutex
+
+	// agyModelsMode is enabled via the "agy-models" os.Args entry or
+	// FAKEAGENT_PER_MODEL_THINKING=1. When enabled, session/new and
+	// session/set_config_option advertise per-model thought_level options
+	// where "gemini-4-neon" supports low/medium/high and "orchestrator"
+	// has no thought_level option.
+	agyModelsMode bool
+	agyMu         sync.Mutex
+	agyModel      = "gemini-4-neon"
+	agyThoughtLvl = "medium"
 )
 
 func writeMessage(msg message) {
@@ -131,7 +146,12 @@ func main() {
 			mcpCaps = strings.Split(v, ",")
 		} else if v, ok := strings.CutPrefix(a, "elicit="); ok {
 			elicitMode = v
+		} else if a == "agy-models" {
+			agyModelsMode = true
 		}
+	}
+	if os.Getenv("FAKEAGENT_PER_MODEL_THINKING") == "1" {
+		agyModelsMode = true
 	}
 
 	reader := bufio.NewReaderSize(os.Stdin, 1<<20)
@@ -202,40 +222,62 @@ func handle(msg message, sessionCwd *string) {
 		// like GLM's real thinking-level tiers) and a boolean-kind option
 		// (no choices at all) -- proving Client.NewSession decodes both
 		// shapes, including a select's Options list, intact and in order.
+		configOptions := []map[string]any{
+			{
+				"configId":     "thinking-level",
+				"name":         "Thinking Level",
+				"description":  "How much the model reasons before responding",
+				"category":     "thought_level",
+				"type":         "select",
+				"currentValue": "medium",
+				"options": []map[string]any{
+					{"value": "minimal", "name": "Minimal"},
+					{"value": "low", "name": "Low"},
+					{"value": "medium", "name": "Medium"},
+					{"value": "high", "name": "High", "description": "Reasons the longest"},
+				},
+			},
+			{
+				"configId":     "web-search",
+				"name":         "Web Search",
+				"type":         "boolean",
+				"currentValue": true,
+			},
+		}
+		if agyModelsMode {
+			configOptions = agyConfigOptions()
+		}
+		initialMode := os.Getenv("FAKEAGENT_INITIAL_MODE")
+		if initialMode == "" {
+			initialMode = "default"
+		}
 		respond(msg.ID, map[string]any{
 			"sessionId": sessionID,
 			// Mirrors GLM's user-reported advertised modes (ADR-0019).
 			"modes": map[string]any{
-				"currentModeId": "default",
+				"currentModeId": initialMode,
 				"availableModes": []map[string]any{
 					{"id": "default", "name": "Default"},
 					{"id": "accept_edits", "name": "Accept Edits", "description": "Edits run without prompting"},
 					{"id": "bypass_permissions", "name": "Bypass Permissions"},
 				},
 			},
-			"configOptions": []map[string]any{
-				{
-					"configId":     "thinking-level",
-					"name":         "Thinking Level",
-					"description":  "How much the model reasons before responding",
-					"category":     "thought_level",
-					"type":         "select",
-					"currentValue": "medium",
-					"options": []map[string]any{
-						{"value": "minimal", "name": "Minimal"},
-						{"value": "low", "name": "Low"},
-						{"value": "medium", "name": "Medium"},
-						{"value": "high", "name": "High", "description": "Reasons the longest"},
-					},
-				},
-				{
-					"configId":     "web-search",
-					"name":         "Web Search",
-					"type":         "boolean",
-					"currentValue": true,
-				},
-			},
+			"configOptions": configOptions,
 		})
+		if rawMS := os.Getenv("FAKEAGENT_LATE_COMMANDS_MS"); rawMS != "" {
+			if ms, err := strconv.Atoi(rawMS); err == nil && ms >= 0 {
+				go func(delay time.Duration) {
+					time.Sleep(delay)
+					logMethod("sent:available_commands_update")
+					sessionUpdate(map[string]any{
+						"sessionUpdate": "available_commands_update",
+						"availableCommands": []map[string]any{
+							{"name": "help", "description": "Show help"},
+						},
+					})
+				}(time.Duration(ms) * time.Millisecond)
+			}
+		}
 	case msg.Method == "session/load" || msg.Method == "session/resume":
 		var params struct {
 			SessionID  string          `json:"sessionId"`
@@ -280,6 +322,20 @@ func handle(msg message, sessionCwd *string) {
 				"currentValue": "medium",
 			}},
 		})
+		if msg.Method == "session/load" {
+			if lateFile := os.Getenv("FAKEAGENT_LATE_REPLAY"); lateFile != "" {
+				var delay time.Duration
+				if rawMS := os.Getenv("FAKEAGENT_LATE_REPLAY_MS"); rawMS != "" {
+					if ms, err := strconv.Atoi(rawMS); err == nil && ms >= 0 {
+						delay = time.Duration(ms) * time.Millisecond
+					}
+				}
+				go func(path string, d time.Duration) {
+					time.Sleep(d)
+					replayFile(path)
+				}(lateFile, delay)
+			}
+		}
 	case msg.Method == "session/set_config_option":
 		handleSetConfigOption(msg)
 	case msg.Method == "session/set_mode":
@@ -288,8 +344,9 @@ func handle(msg message, sessionCwd *string) {
 			ModeID    string `json:"modeId"`
 		}
 		_ = json.Unmarshal(msg.Params, &params)
+		logMethod("session/set_mode:" + params.ModeID)
 		switch params.ModeID {
-		case "default", "accept_edits", "bypass_permissions":
+		case "default", "accept_edits", "plan", "bypass_permissions":
 			respond(msg.ID, map[string]any{})
 		default:
 			writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{Code: -32602, Message: "unknown mode: " + params.ModeID}})
@@ -331,14 +388,18 @@ func replaySession() {
 	if p == "" {
 		return
 	}
+	replayFile(p)
+}
+
+func replayFile(p string) {
 	data, err := os.ReadFile(p)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "fakeagent: FAKEAGENT_REPLAY:", err)
+		fmt.Fprintln(os.Stderr, "fakeagent: replay:", err)
 		return
 	}
 	var updates []map[string]any
 	if err := json.Unmarshal(data, &updates); err != nil {
-		fmt.Fprintln(os.Stderr, "fakeagent: FAKEAGENT_REPLAY is not a JSON array:", err)
+		fmt.Fprintln(os.Stderr, "fakeagent: replay is not a JSON array:", err)
 		return
 	}
 	for _, u := range updates {
@@ -355,6 +416,8 @@ func logMethod(method string) {
 	if p == "" || method == "" {
 		return
 	}
+	logMu.Lock()
+	defer logMu.Unlock()
 	f, err := os.OpenFile(p, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
@@ -410,6 +473,11 @@ func elicitParams() any {
 }
 
 func runPromptScript(promptMsg message, cwd string) {
+	if scenario := os.Getenv("FAKEAGENT_DEFER_SCENARIO"); scenario != "" {
+		runDeferScenario(promptMsg, scenario)
+		return
+	}
+
 	sessionUpdate(textChunk("Hello, "))
 
 	<-releaseCh
@@ -455,4 +523,125 @@ func runPromptScript(promptMsg message, cwd string) {
 	sessionUpdate(textChunk("world!"))
 
 	respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+}
+
+func runDeferScenario(promptMsg message, scenario string) {
+	switch scenario {
+	case "running":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-bg",
+			"title":         "run_command",
+			"kind":          "execute",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CommandLine": "sleep"},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+		time.Sleep(40 * time.Millisecond)
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call_update",
+			"toolCallId":    "tc-bg",
+			"status":        "completed",
+		})
+		sessionUpdate(textChunk("follow-up done"))
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "usage_update",
+			"used":          100,
+			"size":          1000,
+		})
+	case "daemon":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-daemon",
+			"title":         "run_command",
+			"kind":          "execute",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CommandLine": "dev-server", "IsDaemon": true},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	case "recurring_schedule":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-cron",
+			"title":         "schedule",
+			"kind":          "other",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CronExpression": "*/5 * * * *", "Prompt": "ping"},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	case "quiet_limit":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-quiet",
+			"title":         "run_command",
+			"kind":          "execute",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CommandLine": "sleep"},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+		time.Sleep(40 * time.Millisecond)
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call_update",
+			"toolCallId":    "tc-quiet",
+			"status":        "completed",
+		})
+	case "hang":
+		sessionUpdate(map[string]any{
+			"sessionUpdate": "tool_call",
+			"toolCallId":    "tc-hang",
+			"title":         "run_command",
+			"kind":          "execute",
+			"status":        "in_progress",
+			"rawInput":      map[string]any{"CommandLine": "sleep 999"},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	case "mode_updates":
+		for _, m := range strings.Split(os.Getenv("FAKEAGENT_MODE_UPDATES"), ",") {
+			if m = strings.TrimSpace(m); m != "" {
+				sessionUpdate(map[string]any{
+					"sessionUpdate": "current_mode_update",
+					"currentModeId": m,
+				})
+			}
+		}
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	default:
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+	}
+}
+
+func agyConfigOptions() []map[string]any {
+	agyMu.Lock()
+	model := agyModel
+	thought := agyThoughtLvl
+	agyMu.Unlock()
+
+	opts := []map[string]any{
+		{
+			"configId":     "model",
+			"name":         "Model",
+			"category":     "model",
+			"type":         "select",
+			"currentValue": model,
+			"options": []map[string]any{
+				{"value": "gemini-4-neon", "name": "Gemini 4 Neon"},
+				{"value": "orchestrator", "name": "Orchestrator"},
+			},
+		},
+	}
+	if model == "gemini-4-neon" {
+		opts = append(opts, map[string]any{
+			"configId":     "thought-level",
+			"name":         "Thinking Level",
+			"category":     "thought_level",
+			"type":         "select",
+			"currentValue": thought,
+			"options": []map[string]any{
+				{"value": "low", "name": "Low"},
+				{"value": "medium", "name": "Medium"},
+				{"value": "high", "name": "High"},
+			},
+		})
+	}
+	return opts
 }

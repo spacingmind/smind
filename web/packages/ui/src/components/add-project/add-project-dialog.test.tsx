@@ -84,7 +84,7 @@ function renderDialog(
 
 /** One current workspace, as workspace.list answers it. */
 function workspaceFixture(path: string, title: string): Workspace {
-  return {
+  return { vcs: "git",
     ID: 1,
     Path: path,
     Title: title,
@@ -296,7 +296,7 @@ describe("Add project open a folder", () => {
     await flush();
   }
 
-  it("add_project_non_git_hint_before_submit_and_no_git_init_action", async () => {
+  it("add_project_accepts_a_folder_without_git", async () => {
     platformState.desktop = true;
     platformState.current = ownHost("non-git");
     const { client } = renderDialog();
@@ -315,13 +315,9 @@ describe("Add project open a folder", () => {
     });
     await flush();
 
-    // The hint names the problem and the next step, before submit (AC5).
-    const hint = screen.getByTestId("add-project-hint-not-git");
-    // It states today's limit neutrally: no "sMind works on git", no instruction to run git init.
-    expect(hint).toHaveTextContent("Folders without git are not supported yet.");
-    expect(hint.textContent).not.toMatch(/git init|works on git|must be/i);
-    // A known non-repo never reaches the daemon.
-    expect(screen.getByTestId("add-project-submit")).toBeDisabled();
+    expect(screen.getByTestId("add-project-notice-no-git")).toHaveTextContent("This folder isn't a git repository. sMind runs tasks directly in it, and changes can't be undone yet.");
+    expect(screen.queryByTestId("add-project-hint-not-git")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toBeEnabled();
 
     // No git-init action of any kind (C1 has none; that is C2): the instruction is text only.
     expect(screen.queryByRole("button", { name: /git init/i })).toBeNull();
@@ -331,7 +327,7 @@ describe("Add project open a folder", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     await flush();
-    expect(client.calls.filter((call) => call.method === "workspace.create")).toHaveLength(0);
+    expect(client.nth("workspace.create").params).toEqual({ path: "/w/plain" });
   });
 
   it("add_project_missing_folder_is_said_before_submit", async () => {

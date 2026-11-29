@@ -25,7 +25,7 @@ import { FakeUsageDaemon } from "@/test/usage-test-client";
  * connection however many surfaces mount, and a Settings edit reaches every other surface live.
  */
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

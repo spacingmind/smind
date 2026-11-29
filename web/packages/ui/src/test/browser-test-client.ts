@@ -45,7 +45,7 @@ export function browserView(partial: Partial<BrowserSettingsView> = {}): Browser
 
 /** The two workspaces the fake daemon lists (ids 1 and 2; the first is the picker's default). */
 export function browserWorkspaces() {
-  const base = { Path: "/work", RoutingPolicy: "", CreatedAt: "2026-01-01T00:00:00Z", UpdatedAt: "2026-01-01T00:00:00Z" };
+  const base = { vcs: "git", Path: "/work", RoutingPolicy: "", CreatedAt: "2026-01-01T00:00:00Z", UpdatedAt: "2026-01-01T00:00:00Z" };
   return [
     { ...base, ID: 1, Title: "alpha" },
     { ...base, ID: 2, Title: "beta" },

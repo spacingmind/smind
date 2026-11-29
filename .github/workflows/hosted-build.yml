@@ -1,0 +1,47 @@
+name: hosted-build
+
+# ADR-0052: builds the hosted web client (web/packages/ui `build:hosted` -> dist-hosted) and runs its guard (forbidden strings,
+# the CSP and its script hash, the bundle hash, the size budget), then builds the embedded UI from the same commit and checks
+# it contains no hosted-only code. NOT required, like e2e: it builds the UI twice and adds about a minute, so it runs only
+# when the web UI or this workflow changes. The two cheap checks that protect production (the guard's own tests and
+# "no hosted code in the embedded UI") stay in the required `ci` job.
+on:
+  pull_request:
+    branches: [develop, master]
+    paths:
+      - "web/**"
+      - ".github/workflows/hosted-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: hosted-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  hosted-build:
+    name: hosted-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install web dependencies
+        run: cd web && bun install --frozen-lockfile
+
+      # tsc, the hosted build (vite build --mode hosted) and its check: forbidden strings, the CSP, the
+      # _headers/bundle-sha256.txt pair and the size budget.
+      - name: Build the hosted web client
+        run: cd web/packages/ui && bun run build:hosted
+
+      # The embedded UI built from the same commit, in the same job: what the daemon serves, and the guard's
+      # --production mode checks it for hosted-only code.
+      - name: Build the embedded UI
+        run: cd web/packages/ui && bunx vite build --outDir "$RUNNER_TEMP/embedded-ui" --emptyOutDir
+
+      - name: No hosted code in the embedded UI
+        run: cd web/packages/ui && node scripts/check-hosted-build.mjs --production "$RUNNER_TEMP/embedded-ui"

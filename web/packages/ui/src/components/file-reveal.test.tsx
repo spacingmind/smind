@@ -14,7 +14,7 @@ import type { Task } from "@/lib/types";
 // the whole line (the visible mark), clamps beyond-the-end lines, and is
 // consumed exactly once.
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

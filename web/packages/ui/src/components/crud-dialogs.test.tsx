@@ -12,7 +12,7 @@ function wsFake(): FakeWsClient & WsClient {
   return new FakeWsClient() as unknown as FakeWsClient & WsClient;
 }
 
-const ARCHIVE_TASK: Task = {
+const ARCHIVE_TASK: Task = { inPlace: false,
   ID: 7,
   WorkspaceID: 1,
   SpaceID: null,

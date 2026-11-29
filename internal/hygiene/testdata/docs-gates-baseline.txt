@@ -27,6 +27,8 @@ docs/decisions/0044-automations.md: `docs/plans/active/stalled-tree-alert.md` do
 docs/decisions/0051-web-demo-mode-and-app-spacingmind-com.md: `scripts/check-demo-build.mjs` does not exist
 docs/decisions/0051-web-demo-mode-and-app-spacingmind-com.md: `web/packages/demo` does not exist
 docs/decisions/0051-web-demo-mode-and-app-spacingmind-com.md: `web/packages/ui/dist-demo/` does not exist
+docs/decisions/0051-web-demo-mode-and-app-spacingmind-com.md: `web/packages/ui/wrangler.demo.jsonc` does not exist
+docs/decisions/0051-web-demo-mode-and-app-spacingmind-com.md: `.github/workflows/demo-deploy.yml` does not exist
 docs/decisions/0052-hosted-web-app-and-official-relay.md: `public-docs/web-ui.md` does not exist
 docs/decisions/0054-steward-two-axis-review.md: `docs/CONTRIBUTING.md` does not exist
 docs/release-model-review.md: `.github/workflows/sync-develop.yml` does not exist

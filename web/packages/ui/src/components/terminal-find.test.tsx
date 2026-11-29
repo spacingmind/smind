@@ -18,7 +18,7 @@ import type { Task } from "@/lib/types";
  * same reasoning applied to the rest of the terminal wiring).
  */
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

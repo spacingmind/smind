@@ -15,7 +15,7 @@ import type { ReactElement } from "react";
 import type { RenderResult } from "@testing-library/react";
 import type { Workspace } from "@/lib/types";
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/repo",
   Title: "My Workspace",

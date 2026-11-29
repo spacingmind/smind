@@ -20,7 +20,7 @@
 <p align="center">
   <a href="https://spacingmind.com">Website</a> |
   <a href="https://docs.spacingmind.com">Docs</a> |
-  <a href="https://app.spacingmind.com/">Live demo</a> |
+  <a href="https://app.spacingmind.com/">Web app</a> |
   <a href="#install">Install</a> |
   <a href="#what-you-can-do">Features</a>
 </p>
@@ -65,8 +65,10 @@ desktop app, the command line or a phone.
 3. Connect a provider under Settings → Providers: log in with the agent's own
    CLI, then check it with the Test button or `smind account test`. See
    [Providers](public-docs/providers.md).
-4. Add a workspace (an existing git repository) and create a task. sMind gives
-   the task its own worktree; send your prompt in the task's chat. See
+4. Add a workspace (a folder; a git repository is the usual case) and create a
+   task. In a git repository sMind gives the task its own worktree; in a folder
+   without git the task runs directly in the folder. Send your prompt in the
+   task's chat. See
    [Workspaces and tasks](public-docs/workspaces-and-tasks.md).
 
 ## What you can do

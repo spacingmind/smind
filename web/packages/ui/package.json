@@ -8,9 +8,9 @@
     "build:desktop": "tsc -b && VITE_SMIND_DESKTOP=1 vite build --outDir ../../../desktop/ui/app --emptyOutDir && vite build -c vite.pdf-viewer.config.ts --outDir ../../../desktop/ui/app && touch ../../../desktop/ui/app/.gitkeep",
     "typecheck": "tsc -b",
     "test": "NODE_OPTIONS=--no-experimental-webstorage vitest run",
-    "build:demo": "tsc -b && vite build --mode demo && node scripts/check-demo-build.mjs",
-    "preview:demo": "vite preview --mode demo",
-    "check:demo": "node scripts/check-demo-build.mjs",
+    "build:hosted": "tsc -b && vite build --mode hosted && node scripts/check-hosted-build.mjs",
+    "preview:hosted": "vite preview --mode hosted",
+    "check:hosted": "node scripts/check-hosted-build.mjs",
     "build:theme": "node scripts/build-smind-theme.mjs",
     "test:scripts": "node --test scripts/*.test.mjs"
   },

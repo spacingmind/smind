@@ -38,6 +38,9 @@ func (r *Runner) ReplayACPSession(ctx context.Context, provider Provider, sessio
 	if haveSpec && spec.NoMCPServers {
 		popts = append(popts, acp.WithoutMcpServers())
 	}
+	if haveSpec && spec.ACPOptions.LoadReplayQuietPeriod > 0 {
+		popts = append(popts, acp.WithLoadReplayQuietPeriod(spec.ACPOptions.LoadReplayQuietPeriod))
+	}
 	if haveSpec && spec.Plugin != "" {
 		pcmd, pextra, err := r.pluginLaunch(spec, cwd)
 		if err != nil {

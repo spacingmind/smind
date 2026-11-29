@@ -12,7 +12,7 @@ import type { Task } from "@/lib/types";
 // Editor-behavior tests moved here from file-explorer-pane.test.tsx when
 // the explorer pane became tree-only -- see the plan's Decisions.
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

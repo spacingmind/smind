@@ -54,6 +54,9 @@ func newValidationService(db *store.Store, bus *eventBus) *validation.Service {
 		Limits:       validationLimits,
 		Head: func(taskID int64) (string, error) {
 			t, err := db.GetTask(taskID)
+			if err == nil && taskHasNoVCS(db, t) {
+				return "", workspace.ErrNoVCS
+			}
 			if err != nil || t.WorktreePath == nil {
 				return "", fmt.Errorf("task %d has no worktree", taskID)
 			}

@@ -24,6 +24,7 @@ export function PrErrorLine({
   onNavigate?: () => void;
   children?: ReactNode;
 }) {
+  if (error.code === "not_tracked") return null;
   const { message, detail } = error;
   const setup = isForgeSetupCode(error.code);
   return (

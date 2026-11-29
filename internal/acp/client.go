@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"strings"
 	"sync"
 	"time"
 )
@@ -72,6 +73,9 @@ const (
 	// -- e.g. leaving plan mode by itself. The Client tracks it (see
 	// SessionModes) before forwarding it like any other update.
 	SessionUpdateCurrentModeUpdate = "current_mode_update"
+	// SessionUpdateAvailableCommandsUpdate is the agent advertising its
+	// available slash commands for a session.
+	SessionUpdateAvailableCommandsUpdate = "available_commands_update"
 )
 
 // Text returns the text payload of a streaming chunk update (user message,
@@ -438,11 +442,18 @@ type Client struct {
 	cleanEnv  bool
 	dir       string
 
-	mu           sync.Mutex
-	sessionCwd   map[string]string
-	sessionModes map[string]SessionModeState
-	updateSubs   map[string]*updateSub
-	promptUsage  map[string]PromptUsage
+	mu              sync.Mutex
+	sessionCwd      map[string]string
+	sessionModes    map[string]SessionModeState
+	updateSubs      map[string]*updateSub
+	promptUsage     map[string]PromptUsage
+	initialCommands map[string]chan struct{}
+	updateNotify    map[string]chan struct{}
+
+	// loadReplayQuietPeriod, when > 0, makes LoadSession and LoadSessionReplay
+	// wait after session/load returns until that duration elapses with no new
+	// session/update notifications for the session.
+	loadReplayQuietPeriod time.Duration
 
 	// instanceID identifies this agent process: unique per New.
 	instanceID string
@@ -514,19 +525,28 @@ func WithoutFS() Option {
 	return func(c *Client) { c.noFS = true }
 }
 
+// WithLoadReplayQuietPeriod configures how long LoadSession and
+// LoadSessionReplay wait after session/load responds for late session/update
+// replay notifications to stop arriving.
+func WithLoadReplayQuietPeriod(d time.Duration) Option {
+	return func(c *Client) { c.loadReplayQuietPeriod = d }
+}
+
 // New spawns command[0] with command[1:] as arguments and wires up an ACP
 // connection to it, registering this Client's fs/* and
 // session/request_permission handlers. Call Initialize before anything
 // else.
 func New(command []string, opts ...Option) (*Client, error) {
 	c := &Client{
-		policy:       AutoApprovePolicy{},
-		logWriter:    io.Discard,
-		sessionCwd:   make(map[string]string),
-		sessionModes: make(map[string]SessionModeState),
-		updateSubs:   make(map[string]*updateSub),
-		promptUsage:  make(map[string]PromptUsage),
-		instanceID:   newInstanceID(),
+		policy:          AutoApprovePolicy{},
+		logWriter:       io.Discard,
+		sessionCwd:      make(map[string]string),
+		sessionModes:    make(map[string]SessionModeState),
+		updateSubs:      make(map[string]*updateSub),
+		promptUsage:     make(map[string]PromptUsage),
+		initialCommands: make(map[string]chan struct{}),
+		updateNotify:    make(map[string]chan struct{}),
+		instanceID:      newInstanceID(),
 	}
 	for _, opt := range opts {
 		opt(c)
@@ -628,6 +648,21 @@ func (c *Client) NewSession(ctx context.Context, cwd string, mcpServers []any) (
 // and let it go unsubscribed, which handleSessionUpdate silently drops
 // (see its doc comment).
 func (c *Client) LoadSession(ctx context.Context, sessionID, cwd string, mcpServers []any) ([]ConfigOption, error) {
+	var notifyCh chan struct{}
+	if c.loadReplayQuietPeriod > 0 {
+		notifyCh = make(chan struct{}, 1)
+		c.mu.Lock()
+		c.updateNotify[sessionID] = notifyCh
+		c.mu.Unlock()
+		defer func() {
+			c.mu.Lock()
+			if c.updateNotify[sessionID] == notifyCh {
+				delete(c.updateNotify, sessionID)
+			}
+			c.mu.Unlock()
+		}()
+	}
+
 	raw, err := c.conn.call(ctx, "session/load", loadSessionParams{SessionID: sessionID, Cwd: cwd, McpServers: nonNilMcpServers(mcpServers)})
 	if err != nil {
 		return nil, fmt.Errorf("acp: session/load: %w", err)
@@ -639,7 +674,79 @@ func (c *Client) LoadSession(ctx context.Context, sessionID, cwd string, mcpServ
 	}
 
 	c.recordSession(sessionID, cwd, res.Modes)
+	if notifyCh != nil {
+		if err := c.waitLoadReplayQuiet(ctx, notifyCh); err != nil {
+			return nil, fmt.Errorf("acp: session/load quiet wait: %w", err)
+		}
+	}
 	return res.ConfigOptions, nil
+}
+
+func (c *Client) waitLoadReplayQuiet(ctx context.Context, notifyCh <-chan struct{}) error {
+	// Drain any signal from updates that arrived before session/load returned.
+	select {
+	case <-notifyCh:
+	default:
+	}
+	timer := time.NewTimer(c.loadReplayQuietPeriod)
+	defer timer.Stop()
+	for {
+		select {
+		case <-notifyCh:
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(c.loadReplayQuietPeriod)
+		case <-timer.C:
+			return nil
+		case <-c.conn.readDone:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+// WaitForInitialCommands waits until the first available_commands_update
+// notification has been received for sessionID, timeout expires (returning nil
+// so a quiet agent never hangs), or ctx is cancelled (returning ctx.Err()).
+// If timeout <= 0, it defaults to 1 second.
+func (c *Client) WaitForInitialCommands(ctx context.Context, sessionID string, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = time.Second
+	}
+	c.mu.Lock()
+	ch := c.initialCommandsChLocked(sessionID)
+	c.mu.Unlock()
+
+	select {
+	case <-ch:
+		return nil
+	default:
+	}
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+	select {
+	case <-ch:
+		return nil
+	case <-timer.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) initialCommandsChLocked(sessionID string) chan struct{} {
+	ch, ok := c.initialCommands[sessionID]
+	if !ok {
+		ch = make(chan struct{})
+		c.initialCommands[sessionID] = ch
+	}
+	return ch
 }
 
 // LoadSessionReplay is LoadSession for callers that want the replayed
@@ -775,8 +882,231 @@ func (c *Client) SetSessionConfigOption(ctx context.Context, sessionID, configID
 // handleSessionUpdate call can newly start one) and before closing the
 // channel -- see Prompt for why this matters.
 type updateSub struct {
-	ch chan<- SessionUpdate
-	wg sync.WaitGroup
+	ch       chan<- SessionUpdate
+	onUpdate func(SessionUpdate)
+	wg       sync.WaitGroup
+}
+
+// ToolCallSnapshot is the merged view of an ACP tool call across its tool_call
+// and tool_call_update notifications.
+type ToolCallSnapshot struct {
+	ID       string
+	Title    string
+	Kind     string
+	Status   string
+	RawInput json.RawMessage
+}
+
+// DeferTurnConfig configures ACP v1 deferred-turn compatibility in Prompt.
+type DeferTurnConfig struct {
+	SettleDelay   time.Duration               // default 500ms
+	QuietLimit    time.Duration               // default 120s
+	KeepsTurnOpen func(ToolCallSnapshot) bool // nil => true
+}
+
+const (
+	defaultDeferTurnSettleDelay = 500 * time.Millisecond
+	defaultDeferTurnQuietLimit  = 120 * time.Second
+)
+
+// AntigravityKeepsTurnOpen reports whether tc should keep a deferred turn open
+// for Antigravity. Daemon tools (rawInput.IsDaemon == true) and recurring
+// schedules (schedule tool with a non-empty rawInput.CronExpression) do not
+// hold the turn open.
+func AntigravityKeepsTurnOpen(tc ToolCallSnapshot) bool {
+	if len(tc.RawInput) == 0 {
+		return true
+	}
+	var obj map[string]any
+	if err := json.Unmarshal(tc.RawInput, &obj); err != nil || obj == nil {
+		return true
+	}
+	if isDaemon, ok := obj["IsDaemon"].(bool); ok && isDaemon {
+		return false
+	}
+	if strings.EqualFold(tc.Title, "schedule") || strings.EqualFold(tc.Kind, "schedule") {
+		if cron, ok := obj["CronExpression"].(string); ok && strings.TrimSpace(cron) != "" {
+			return false
+		}
+	}
+	return true
+}
+
+type deferTurnTracker struct {
+	cfg DeferTurnConfig
+
+	mu                 sync.Mutex
+	tools              map[string]*ToolCallSnapshot
+	open               map[string]bool
+	postEndTurn        bool
+	sawFollowUpMessage bool
+	settledByUsage     bool
+	notify             chan struct{}
+}
+
+func newDeferTurnTracker(cfg DeferTurnConfig) *deferTurnTracker {
+	if cfg.SettleDelay <= 0 {
+		cfg.SettleDelay = defaultDeferTurnSettleDelay
+	}
+	if cfg.QuietLimit <= 0 {
+		cfg.QuietLimit = defaultDeferTurnQuietLimit
+	}
+	if cfg.KeepsTurnOpen == nil {
+		cfg.KeepsTurnOpen = func(ToolCallSnapshot) bool { return true }
+	}
+	return &deferTurnTracker{
+		cfg:    cfg,
+		tools:  make(map[string]*ToolCallSnapshot),
+		open:   make(map[string]bool),
+		notify: make(chan struct{}, 1),
+	}
+}
+
+func (t *deferTurnTracker) observe(u SessionUpdate) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	switch {
+	case u.IsToolCall() && u.ToolCallID != "":
+		tc, ok := t.tools[u.ToolCallID]
+		if !ok {
+			tc = &ToolCallSnapshot{ID: u.ToolCallID}
+			t.tools[u.ToolCallID] = tc
+		}
+		if u.Title != "" {
+			tc.Title = u.Title
+		}
+		if u.Kind != "" {
+			tc.Kind = u.Kind
+		}
+		if len(u.RawInput) > 0 {
+			tc.RawInput = append(json.RawMessage(nil), u.RawInput...)
+		}
+		if u.Status != "" {
+			tc.Status = u.Status
+		}
+		if tc.Status == "completed" || tc.Status == "failed" {
+			delete(t.open, tc.ID)
+		} else if u.Type == SessionUpdateToolCall || tc.Status == "pending" || tc.Status == "in_progress" {
+			t.open[tc.ID] = true
+		}
+		if t.postEndTurn && t.open[tc.ID] && t.cfg.KeepsTurnOpen(*tc) {
+			t.settledByUsage = false
+		}
+	case t.postEndTurn && u.Type == SessionUpdateAgentMessageChunk:
+		t.sawFollowUpMessage = true
+		t.settledByUsage = false
+	case t.postEndTurn && u.Type == SessionUpdateUsageUpdate:
+		if t.sawFollowUpMessage {
+			t.settledByUsage = true
+		}
+	}
+
+	select {
+	case t.notify <- struct{}{}:
+	default:
+	}
+}
+
+func (t *deferTurnTracker) hasQualifyingOpenToolsLocked() bool {
+	for id := range t.open {
+		if tc, ok := t.tools[id]; ok && t.cfg.KeepsTurnOpen(*tc) {
+			return true
+		}
+	}
+	return false
+}
+
+func (t *deferTurnTracker) wait(ctx context.Context, readDone <-chan struct{}) error {
+	t.mu.Lock()
+	if !t.hasQualifyingOpenToolsLocked() {
+		t.mu.Unlock()
+		return nil
+	}
+	t.postEndTurn = true
+	t.mu.Unlock()
+
+	const (
+		timerNone = iota
+		timerQuiet
+		timerSettle
+	)
+	mode := timerNone
+	var timer *time.Timer
+	stopTimer := func() {
+		if timer != nil {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer = nil
+		}
+		mode = timerNone
+	}
+	defer stopTimer()
+
+	resetTimer := func(newMode int, d time.Duration) {
+		if timer == nil {
+			timer = time.NewTimer(d)
+		} else {
+			if !timer.Stop() {
+				select {
+				case <-timer.C:
+				default:
+				}
+			}
+			timer.Reset(d)
+		}
+		mode = newMode
+	}
+
+	for {
+		t.mu.Lock()
+		hasOpen := t.hasQualifyingOpenToolsLocked()
+		settled := t.settledByUsage
+		t.mu.Unlock()
+
+		switch {
+		case hasOpen:
+			stopTimer()
+		case settled:
+			if mode != timerSettle {
+				resetTimer(timerSettle, t.cfg.SettleDelay)
+			}
+		default:
+			if mode != timerQuiet {
+				resetTimer(timerQuiet, t.cfg.QuietLimit)
+			}
+		}
+
+		var timerC <-chan time.Time
+		if timer != nil {
+			timerC = timer.C
+		}
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-readDone:
+			return nil
+		case <-t.notify:
+			if mode == timerSettle {
+				resetTimer(timerSettle, t.cfg.SettleDelay)
+			} else if mode == timerQuiet {
+				resetTimer(timerQuiet, t.cfg.QuietLimit)
+			}
+		case <-timerC:
+			t.mu.Lock()
+			stillOpen := t.hasQualifyingOpenToolsLocked()
+			t.mu.Unlock()
+			if !stillOpen {
+				return nil
+			}
+			stopTimer()
+		}
+	}
 }
 
 // Prompt sends text as a single user message to sessionID and blocks until
@@ -800,7 +1130,12 @@ func (c *Client) Prompt(ctx context.Context, sessionID, text string, updates cha
 	for _, o := range opts {
 		o(&po)
 	}
+	var tracker *deferTurnTracker
 	sub := &updateSub{ch: updates}
+	if po.deferTurn != nil {
+		tracker = newDeferTurnTracker(*po.deferTurn)
+		sub.onUpdate = tracker.observe
+	}
 	c.mu.Lock()
 	c.updateSubs[sessionID] = sub
 	delete(c.promptUsage, sessionID)
@@ -830,6 +1165,11 @@ func (c *Client) Prompt(ctx context.Context, sessionID, text string, updates cha
 		c.promptUsage[sessionID] = *res.Usage
 		c.mu.Unlock()
 	}
+	if tracker != nil && res.StopReason == "end_turn" && ctx.Err() == nil {
+		if err := tracker.wait(ctx, c.conn.readDone); err != nil {
+			return "", fmt.Errorf("acp: session/prompt deferred wait: %w", err)
+		}
+	}
 	return res.StopReason, nil
 }
 
@@ -837,8 +1177,20 @@ func (c *Client) Prompt(ctx context.Context, sessionID, text string, updates cha
 type PromptOption func(*promptOptions)
 
 type promptOptions struct {
-	prefix string
-	images []ImageBlock
+	prefix    string
+	images    []ImageBlock
+	deferTurn *DeferTurnConfig
+}
+
+// WithDeferTurnOnRunningTools enables ACP v1 deferred-turn compatibility for
+// this Prompt call: if session/prompt returns end_turn while qualifying tool
+// calls are still open, Prompt stays subscribed to updates until those tools
+// finish and the follow-up reply settles.
+func WithDeferTurnOnRunningTools(cfg DeferTurnConfig) PromptOption {
+	return func(o *promptOptions) {
+		c := cfg
+		o.deferTurn = &c
+	}
 }
 
 // ImageBlock is one base64 image sent as an ACP image content block.
@@ -895,6 +1247,20 @@ func (c *Client) handleSessionUpdate(raw json.RawMessage) {
 	}
 
 	c.mu.Lock()
+	if update.Type == SessionUpdateAvailableCommandsUpdate {
+		ch := c.initialCommandsChLocked(params.SessionID)
+		select {
+		case <-ch:
+		default:
+			close(ch)
+		}
+	}
+	if notifyCh, ok := c.updateNotify[params.SessionID]; ok {
+		select {
+		case notifyCh <- struct{}{}:
+		default:
+		}
+	}
 	sub, ok := c.updateSubs[params.SessionID]
 	if ok {
 		sub.wg.Add(1)
@@ -904,6 +1270,9 @@ func (c *Client) handleSessionUpdate(raw json.RawMessage) {
 		return
 	}
 	defer sub.wg.Done()
+	if sub.onUpdate != nil {
+		sub.onUpdate(update)
+	}
 	sub.ch <- update
 }
 

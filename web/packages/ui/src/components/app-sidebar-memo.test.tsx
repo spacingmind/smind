@@ -24,10 +24,10 @@ vi.mock("@/hooks/use-row-active", async (importOriginal) => {
   };
 });
 
-const WORKSPACE: Workspace = { ID: 1, Path: "/tmp/ws", Title: "W", RoutingPolicy: "", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z" };
+const WORKSPACE: Workspace = { vcs: "git", ID: 1, Path: "/tmp/ws", Title: "W", RoutingPolicy: "", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z" };
 
 function task(id: number, parent: number | null): Task {
-  return {
+  return { inPlace: false,
     ID: id, WorkspaceID: 1, SpaceID: null, Title: `Task ${id}`, Status: "active", WorktreePath: null, Branch: null,
     CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null, ...(parent ? { ParentTaskID: parent } : {}),
   };

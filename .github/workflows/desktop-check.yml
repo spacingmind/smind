@@ -9,6 +9,7 @@ name: desktop-check
 # externalBin placeholder, so no daemon binary is needed here.
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - "desktop/src-tauri/**"
       - "desktop/daemon-client/**"

@@ -14,7 +14,7 @@ import type { Task } from "@/lib/types";
  * are both exercised together, the same shape as `chat-find.test.tsx`.
  */
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

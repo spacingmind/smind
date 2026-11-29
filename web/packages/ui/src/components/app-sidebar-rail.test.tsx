@@ -13,7 +13,7 @@ import type { TaskAttention, TaskRunStatus } from "@/hooks/use-task-attention";
 import type { Task, Workspace } from "@/lib/types";
 
 function makeWorkspace(id: number, title: string): Workspace {
-  return {
+  return { vcs: "git",
     ID: id,
     Path: `/tmp/ws${id}`,
     Title: title,
@@ -24,7 +24,7 @@ function makeWorkspace(id: number, title: string): Workspace {
 }
 
 function makeTask(id: number, workspaceId: number): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: workspaceId,
     SpaceID: null,

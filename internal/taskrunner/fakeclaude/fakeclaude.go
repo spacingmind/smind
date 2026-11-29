@@ -474,6 +474,28 @@ func Run() {
 			"result":     "ok",
 		})
 
+	case "system-notes":
+		// An init frame with plugin problems, then informational frames at
+		// several levels (one repeated), the way the 2.1.x CLI sends them.
+		stdin.Scan() // consume the prompt line
+		writeLine(map[string]any{
+			"type": "system", "subtype": "init", "session_id": "sess-1",
+			"plugin_errors": []map[string]any{{"plugin": "acme", "type": "load", "message": "manifest invalid", "path": "/private/plugin-dir"}},
+		})
+		for _, f := range []map[string]any{
+			{"content": "just so you know", "level": "notice"},
+			{"content": "a hook callback failed", "level": "warning"},
+			{"content": "a hook callback failed", "level": "warning"},
+		} {
+			f["type"], f["subtype"], f["session_id"] = "system", "informational", "sess-1"
+			writeLine(f)
+		}
+		writeLine(map[string]any{
+			"type": "assistant", "session_id": "sess-1",
+			"message": map[string]any{"role": "assistant", "content": []map[string]any{{"type": "text", "text": "ok"}}},
+		})
+		writeLine(map[string]any{"type": "result", "subtype": "success", "session_id": "sess-1", "result": "ok"})
+
 	case "mcp-init":
 		// Emits an init system message reporting MCP server statuses the
 		// way the real CLI does, so a test can assert failed servers are

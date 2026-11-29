@@ -7,7 +7,7 @@ import { RpcError, type WsClient } from "@/lib/ws-client";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 7,
   WorkspaceID: 1,
   SpaceID: null,

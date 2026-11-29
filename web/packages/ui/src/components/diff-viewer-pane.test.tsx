@@ -12,7 +12,7 @@ import { runConfigStorageKey } from "@/components/composer/run-config-preference
 import { useFocusedChatStore } from "@/stores/focused-chat-store";
 import type { Chat, Task, TaskFileDiffResult, TaskFilesResult, TaskGit } from "@/lib/types";
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,
