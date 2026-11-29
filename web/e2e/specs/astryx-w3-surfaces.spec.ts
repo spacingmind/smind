@@ -97,6 +97,7 @@ test('W3-01 tabs, separator, and segmented control keep computed-style parity li
     expect(radioStyles.bg).toBe(selectedVar)
     expect(radioStyles.height).toBe('28px')
     expect(radioStyles.radius).toBe('6px')
+    await expect(dialog).toHaveCSS('opacity', '1')
     await shot(page, 'segmented-control', testInfo.project.name)
   }
 
@@ -140,6 +141,7 @@ test('W3-02 sheet opens in top layer, passes center hit-test, and matches surfac
 
     const hit = await hitCentre(sheet)
     expect(hit.inside, `sheet center hit landed on ${hit.tag}`).toBe(true)
+    await expect(sheet).toHaveCSS('opacity', '1')
     await shot(page, 'sheet-sidebar', testInfo.project.name)
 
     // ScrollArea inside sidebar keeps native overflow scrolling.
@@ -178,6 +180,7 @@ test('W3-02 sheet opens in top layer, passes center hit-test, and matches surfac
 
       const bHit = await hitCentre(bottomSheet)
       expect(bHit.inside, `bottom sheet center hit landed on ${bHit.tag}`).toBe(true)
+      await expect(bottomSheet).toHaveCSS('opacity', '1')
       await shot(page, 'sheet-bottom', testInfo.project.name)
 
       await page.keyboard.press('Escape')
