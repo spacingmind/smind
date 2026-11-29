@@ -11,6 +11,7 @@ import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Button, Picker, TextInput as ExpoTextInput, useNativeState } from '@expo/ui';
 import { ProviderInfo, Space, Task, Workspace, clearProviderCooldown, listProviders, listWorkspaces } from '../api';
+import { newTaskNote } from '../vcs';
 import { RelayConnection } from '../relay/RelayConnection';
 import { AppTheme } from '../theme';
 import { useAppTheme } from '../theme/ThemeProvider';
@@ -90,6 +91,8 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
   const spaces = useMemo(() => (ready && workspaceId !== null ? spacesFor(ready.spaces, workspaceId) : []), [ready, workspaceId]);
   const provider = useMemo(() => ready?.providers.find((p) => p.id === selection?.provider), [ready, selection]);
   const note = providerNote(provider);
+  const selectedWorkspace = ready?.workspaces.find((workspace) => workspace.ID === workspaceId);
+  const workspaceNote = newTaskNote(selectedWorkspace);
   // The daemon's gate for the chosen provider/model (hard blocks Create, advisory warns), recomputed each render so an
   // expired time gate disappears.
   const gate = selectionGate(provider, selection?.model ?? '', Date.now());
@@ -108,6 +111,7 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
   const input = useMemo<NewTaskInput>(
     () => ({
       workspaceId: workspaceId ?? 0,
+      vcs: selectedWorkspace?.vcs,
       spaceId,
       title,
       prompt,
@@ -117,7 +121,7 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
       effort: selection?.effort ?? '',
       start,
     }),
-    [workspaceId, spaceId, title, prompt, selection, start],
+    [workspaceId, selectedWorkspace?.vcs, spaceId, title, prompt, selection, start],
   );
 
   const disabled = busy || title.trim().length === 0 || created !== null || isHardGate(gate);
@@ -226,6 +230,7 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
             </UiHost>
           </FieldRow>
         ) : null}
+        {workspaceNote !== null ? <Text style={styles.note}>{workspaceNote}</Text> : null}
         {spaces.length > 0 ? (
           <FieldRow label="Space">
             <UiHost style={styles.controlHost}>
@@ -272,7 +277,7 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
             />
           </UiHost>
         </FieldRow>
-        <StartModeField start={start} onChange={setStart} />
+        <StartModeField workspace={selectedWorkspace} start={start} onChange={setStart} />
       </Card>
 
       {providers.length > 0 && selection && provider ? (
