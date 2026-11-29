@@ -1,5 +1,5 @@
 import { StrictMode } from "react";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { base64UrlEncode } from "@smind/relay-client/src/base64";
 import type { ControllerState, RelayController } from "@smind/relay-web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -53,7 +53,23 @@ beforeEach(async () => {
 afterEach(() => {
   relay.setRelayControllerForTests(null);
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
   window.history.replaceState(null, "", "/");
+});
+
+it("hosted_app_passes_the_build_id_to_the_pair_screen", async () => {
+  const hash = "0123456789abcdef".repeat(4);
+  // bundle-sha256.txt is what the hosted deploy publishes: its first 12 hex characters become the build id
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(`${hash}\n`)));
+  const first = render(<HostedApp />);
+  await waitFor(() => expect(screen.getByTestId("pair-disclosure")).toHaveTextContent(`(build ${hash.slice(0, 12)})`));
+  first.unmount();
+  // a fetch that fails means no build id: the disclosure just leaves the parenthetical out
+  vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("network"); }));
+  render(<HostedApp />);
+  await screen.findByTestId("pair-disclosure");
+  await act(async () => {});
+  expect(screen.getByTestId("pair-disclosure")).not.toHaveTextContent("(build");
 });
 
 it("hosted_app_shows_pair_screen_when_unpaired", async () => {

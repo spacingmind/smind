@@ -1,10 +1,12 @@
 // Build guard of the hosted bundle: the CSP meta with the hosted connect-src, the `_headers`/`bundle-sha256.txt`
-// pair the security plugin writes, no demo-only code, and the size budget. Mirrors scripts/check-demo-build.mjs.
+// pair the security plugin writes, no demo-only code, and the size budget.
 //
-//   node scripts/check-hosted-build.mjs [dist-dir]   (default dist-hosted; budget override: HOSTED_SIZE_BUDGET_BYTES)
+//   node scripts/check-hosted-build.mjs [dist-dir]                  (default dist-hosted)
+//   node scripts/check-hosted-build.mjs --production <dist>         (a non-hosted build contains no hosted code)
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 import { bundleHash } from "./hosted-bundle-hash.mjs";
 import { cspDirectives, cspString, headersFile, inlineScriptHashes, readMetaCsp } from "./hosted-csp.mjs";
@@ -12,8 +14,42 @@ import { cspDirectives, cspString, headersFile, inlineScriptHashes, readMetaCsp 
 /** The connect-src the hosted meta must carry exactly, kept in sync with hosted-csp.mjs. */
 const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k]) => k === "connect-src")[1];
 
-// TODO(ADR-0064): this budget comes from the Wave-0 size ratchet; replace the constant with the measured Wave-0 total once the hosted build first ships.
-export const SIZE_BUDGET_BYTES = 6_000_000;
+/**
+ * ADR-0064 size gate. The old limits (initial JS 1,150,000 B, initial CSS 35 KB) are kept below as FINAL_BUDGET. While radix and
+ * Astryx coexist during the migration, BUDGET is raised TEMPORARILY to Wave 0's measured numbers plus a small margin (measured on
+ * the Wave 0 head: initial JS 1,259,426 B, initial CSS 51,057 B gzip — the ceiling the former demo size gate used, which this gate replaced). It is a ratchet: each later wave keeps or lowers these numbers (edit them down in the same PR), never up.
+ * The final wave (radix and cva removed) must set BUDGET back to FINAL_BUDGET, or justify an exception in ADR-0064.
+ */
+export const FINAL_BUDGET = { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 };
+
+export const BUDGET = {
+  /** Entry chunk plus anything index.html preloads. */
+  initialJsGzip: 1_290_000,
+  initialCssGzip: 54 * 1024,
+};
+
+const SCANNED_EXT = new Set([".js", ".css", ".html"]);
+
+function listFiles(dir) {
+  const out = [];
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, e.name);
+    if (e.isDirectory()) out.push(...listFiles(p));
+    else out.push(p);
+  }
+  return out;
+}
+
+/**
+ * The files index.html loads up front, JS and CSS separately: the module script, every modulepreload and the stylesheets.
+ * A lazy chunk the entry imports at runtime is not named in the HTML, so it does not count toward the initial budget.
+ */
+export function initialAssets(html) {
+  const entry = /<script[^>]*type="module"[^>]*src="(?:\.\/)?([^"]+)"/.exec(html)?.[1];
+  const preloads = [...html.matchAll(/<link[^>]*rel="modulepreload"[^>]*href="(?:\.\/)?([^"]+)"/g)].map((m) => m[1]);
+  const css = [...html.matchAll(/<link[^>]*rel="stylesheet"[^>]*href="(?:\.\/)?([^"]+)"/g)].map((m) => m[1]);
+  return { js: [entry, ...preloads].filter(Boolean), css };
+}
 
 /** What no hosted bundle may contain: demo-only code, and a plaintext URL to a non-loopback host. */
 export const FORBIDDEN = [
@@ -29,28 +65,11 @@ export const FORBIDDEN = [
   },
 ];
 
-const SCANNED_EXT = new Set([".js", ".css", ".html"]);
-
-function listFiles(dir) {
-  const out = [];
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const p = path.join(dir, e.name);
-    if (e.isDirectory()) out.push(...listFiles(p));
-    else out.push(p);
-  }
-  return out;
-}
-
-function sizeBudgetBytes() {
-  const v = process.env.HOSTED_SIZE_BUDGET_BYTES;
-  return v && /^\d+$/.test(v) ? Number(v) : SIZE_BUDGET_BYTES;
-}
-
 /**
  * Checks a built hosted directory. Returns the list of problems; empty means the build passes. `budget` and
- * `forbidden` are injectable for tests (the default budget honors HOSTED_SIZE_BUDGET_BYTES).
+ * `forbidden` are injectable for tests.
  */
-export function checkHostedBuild(dir, { budget = sizeBudgetBytes(), forbidden = FORBIDDEN } = {}) {
+export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN } = {}) {
   const problems = [];
   if (!existsSync(path.join(dir, "index.html"))) return [`${dir}/index.html is missing: build the hosted client first`];
 
@@ -90,23 +109,54 @@ export function checkHostedBuild(dir, { budget = sizeBudgetBytes(), forbidden = 
     if (recorded !== bundleHash(dir)) problems.push(`bundle-sha256.txt (${recorded}) does not match the bundle's hash (${bundleHash(dir)})`);
   }
 
-  // 4. the size budget, over every JS and CSS file
-  const total = files
-    .filter((f) => [".js", ".css"].includes(path.extname(f)))
-    .reduce((n, f) => n + readFileSync(f).byteLength, 0);
-  if (total > budget) problems.push(`JS+CSS is ${total} B, over the budget of ${budget} B`);
+  // 4. the size gate: what index.html loads up front (the entry chunk, its modulepreloads, the stylesheets), gzipped at level 9
+  const assets = initialAssets(html);
+  const gz = (p) => gzipSync(readFileSync(path.join(dir, p)), { level: 9 }).length;
+  const initialJsGzip = assets.js.reduce((n, p) => n + gz(p), 0);
+  const initialCssGzip = assets.css.reduce((n, p) => n + gz(p), 0);
+  if (initialJsGzip > budget.initialJsGzip) problems.push(`initial JS is ${initialJsGzip} B gzip, over the budget of ${budget.initialJsGzip} B`);
+  if (initialCssGzip > budget.initialCssGzip) problems.push(`initial CSS is ${initialCssGzip} B gzip, over the budget of ${budget.initialCssGzip} B`);
 
   return problems;
 }
 
+/**
+ * Markers that exist only when hosted code is in the bundle: the pair screen's and the status card's data-testids
+ * (src/hosted/hosted-app.tsx is the only route to them), the hash file only the hosted security plugin publishes,
+ * and `installWebRandomSource` from src/lib/relay-web/controller.ts (hosted-only). Minification renames the
+ * function away, but the data-testid strings survive it, so a hosted bundle always trips at least one marker.
+ */
+const HOSTED_ONLY_MARKERS = [
+  { name: "pair-disclosure", text: "pair-disclosure" },
+  { name: "relay-pending-command", text: "relay-pending-command" },
+  { name: "pair-unsupported", text: "pair-unsupported" },
+  { name: "bundle-sha256.txt", text: "bundle-sha256.txt" },
+  { name: "installWebRandomSource", text: "installWebRandomSource" },
+];
+
+/** A build that is not the hosted client (the daemon-embedded or the desktop UI) contains no hosted code. */
+export function checkProductionBuild(dir) {
+  if (!existsSync(path.join(dir, "index.html"))) return [`${dir}/index.html is missing: no build to check`];
+  const problems = [];
+  for (const f of listFiles(dir)) {
+    if (!SCANNED_EXT.has(path.extname(f))) continue;
+    const text = readFileSync(f, "utf8");
+    for (const { name, text: needle } of HOSTED_ONLY_MARKERS) {
+      if (text.includes(needle)) problems.push(`${path.relative(dir, f).split(path.sep).join("/")} contains ${name}`);
+    }
+  }
+  return problems;
+}
+
 function main(argv) {
-  const dir = path.resolve(argv[0] ?? "dist-hosted");
-  const problems = checkHostedBuild(dir);
+  const production = argv[0] === "--production";
+  const dir = path.resolve((production ? argv[1] : argv[0]) ?? "dist-hosted");
+  const problems = production ? checkProductionBuild(dir) : checkHostedBuild(dir);
   if (problems.length > 0) {
     for (const p of problems) console.error(`check-hosted-build: ${p}`);
     process.exit(1);
   }
-  console.log("check-hosted-build: ok");
+  console.log(production ? "check-hosted-build: the build contains no hosted code" : "check-hosted-build: ok");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main(process.argv.slice(2));

@@ -1,0 +1,21 @@
+{
+  // ADR-0052: the hosted web client as a static-assets-only Cloudflare Worker on app.spacingmind.com.
+  // Deployed by .github/workflows/app-deploy.yml from `dist-hosted` (`bun run build:hosted`), from a release tag only. There is no
+  // Worker script: Cloudflare serves the files, and applies dist-hosted/_headers (the CSP, frame-ancestors, nosniff,
+  // Referrer-Policy, Permissions-Policy, caching) to every response, the SPA fallback included.
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // The name is kept from the demo it replaces: renaming the Worker would detach the custom domain app.spacingmind.com from
+  // it (a Cloudflare change for the Human), and nothing else depends on the name.
+  "name": "smind-demo",
+  "compatibility_date": "2026-10-01",
+  // The app is reachable only on its own domain, never on <name>.<account>.workers.dev or a preview URL.
+  "workers_dev": false,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./dist-hosted",
+    // Unknown paths answer index.html (the app routes with the URL hash, so this only matters for a hand-typed path).
+    "not_found_handling": "single-page-application"
+  },
+  "routes": [{ "pattern": "app.spacingmind.com", "custom_domain": true }],
+  "observability": { "enabled": false }
+}
