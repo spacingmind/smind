@@ -48,7 +48,13 @@ Warm `vite build` went from 3.8 s to about 6.7 s: 2.2 s of it is the StyleX Babe
 
 ## Validation
 
-(filled per PR)
+- **2.3 DropdownMenu and ContextMenu** (contract 111):
+  - Zero call-site changes (`dropdown-menu.tsx`, `context-menu.tsx`, `sheet.tsx` only; no row surfaces deferred to Radix).
+  - Unit tests: `dropdown-menu.test.tsx` (5/5), `context-menu.test.tsx` (3/3), full web unit suite (561 files, 6,058 tests passed).
+  - E2E: `web/e2e/specs/astryx-w2-menus.spec.ts` (`W2-05`, `W2-06`) + full 4-project Playwright suite (`E2E_FULL=1 --workers=2 --grep-invert @flaky`: 567 passed, 117 skipped, 0 failed).
+  - Bundle measurements (`vite build --mode demo` + `check-demo-build.mjs`): initial JS `1,277,860 B` gzip (limit `1,290,000 B`, -12,140 B under ratchet), initial CSS `53,529 B` gzip (limit `55,296 B`, -1,767 B under ratchet); production build JS `1,280.96 kB` gzip, CSS `53.86 kB` gzip, warm build `5.36 s`.
+  - Frames visually inspected (all light/dark × 1280/390 pairs) under `~/.smind/dogfood/astryx-wave2/menus/`.
+  - `TMPDIR=/tmp sh scripts/verify.sh`: PASS.
 
 ## Finding during Wave 2 (2026-11-29): overlays inside a dialog
 
