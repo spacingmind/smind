@@ -122,6 +122,9 @@ type ProviderInfo struct {
 	// (run.setPermissionMode) -- false for Codex, whose mode only applies
 	// at thread start.
 	LiveModeSwitch bool `json:"liveModeSwitch,omitempty"`
+	// PerModelThinkingOptions marks an ACP provider that advertises per-model
+	// thought_level config options (opt-in via providers.Spec.ACPOptions).
+	PerModelThinkingOptions bool `json:"perModelThinkingOptions,omitempty"`
 
 	// Runner is how the provider's turns run: "claude-native",
 	// "codex-native" or "acp" (an instance reports its base's). Kind above is
@@ -217,7 +220,8 @@ func infoFromSpec(s providers.Spec) ProviderInfo {
 		ID: Provider(s.ID), Label: s.Label, Kind: ProviderKind(s.Kind),
 		CredentialKind: ProviderCredentialKind(s.CredentialKind), AccountProvider: s.AccountProvider,
 		Images: s.Images, SupportsAutoAccept: s.SupportsAutoAccept, LiveModeSwitch: s.LiveModeSwitch,
-		Runner: string(s.Runner), Extends: s.Extends, Custom: s.Custom, Harness: string(s.Harness()),
+		PerModelThinkingOptions: s.ACPOptions.PerModelThinkingOptions,
+		Runner:                  string(s.Runner), Extends: s.Extends, Custom: s.Custom, Harness: string(s.Harness()),
 	}
 	info.Modes, info.DefaultMode = staticModes(s)
 	info.Models = staticModels(s)
