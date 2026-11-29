@@ -11,7 +11,7 @@ import { renderWithClientProp as render } from "@/test/render-with-daemon";
 
 afterEach(() => window.localStorage.clear());
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 3,
   SpaceID: null,

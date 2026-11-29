@@ -25,7 +25,7 @@ func (p *Poller) LookupByHead(taskID int64) bool {
 		return false
 	}
 	t, err := p.o.Source.GetTask(taskID)
-	if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" || t.PRNumber > 0 ||
+	if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" || sourceTaskGitless(p.o.Source, t) || t.PRNumber > 0 ||
 		t.Branch == nil || *t.Branch == "" {
 		return false
 	}

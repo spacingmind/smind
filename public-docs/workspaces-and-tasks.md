@@ -7,14 +7,18 @@ order: 4
 
 # Workspaces and tasks
 
-A **workspace** is a git repository you registered with smind. A **task** is
-one unit of work inside it: smind gives each task its own git worktree and
-branch, so agents never touch your main checkout. You talk to the agent in a
+A **workspace** is a folder you registered with smind, usually a git
+repository. A **task** is one unit of work inside it. In a git repository smind
+gives each task its own git worktree and branch, so agents never touch your main
+checkout; in a folder without git the task runs directly in the folder (see
+[Folders without git](#folders-without-git)). You talk to the agent in a
 **chat** on the task.
 
 ## Workspaces
 
-The repository must already exist and be a git repository.
+The folder must already exist. It can be a git repository or any other folder;
+sMind refuses only the filesystem root, your home folder itself (or a folder that
+contains it) and sMind's own data folder.
 
 In the web UI, click the **New workspace** (+) button in the sidebar header, enter the **Path** (or use **Browse…**), optionally a **Title**,
 and click **Create workspace**. Without a title, smind uses the folder name.
@@ -46,6 +50,27 @@ block a task.
 To remove a workspace, use **Delete workspace** in the same menu. This only
 removes it from smind. Files on disk stay, and uncommitted work in task
 worktrees is saved to each task's branch first.
+
+
+## Folders without git
+
+A workspace that is not a git repository has no branches, commits or pull
+requests, and sMind does not run git in it. A task there:
+
+- **runs directly in your folder**, with no copy: the agent's changes are live,
+  and sMind says so on the task ("Runs directly in your folder. Changes can't be
+  undone yet.");
+- **never deletes your folder**: archiving or deleting the task, the project or
+  the space only changes sMind's own records;
+- **shares the folder one run at a time**: if another task is running in the same
+  folder, a new run waits and says which task it is waiting for;
+- shows no branch, changes, commit or pull-request controls, and the new-task
+  form has no "start from" choice.
+
+A folder inside a git repository, but without a `.git` of its own, counts as a
+folder without git, so sMind never shows the parent repository's changes as the
+task's. If an agent runs `git init` in the folder, it becomes a git workspace at
+the next run; tasks already started stay in place.
 
 ## Tasks
 

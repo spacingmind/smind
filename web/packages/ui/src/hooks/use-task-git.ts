@@ -2,7 +2,8 @@ import { useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstac
 
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
-import type { TaskGit, TaskGitListResult } from "@/lib/types";
+import { taskHasGit } from "@/lib/vcs";
+import type { Task, TaskGit, TaskGitListResult } from "@/lib/types";
 
 /**
  * Task git/PR state as shared cache entries (ADR-0039 §3, ADR-0032): one `task.gitList` per workspace and a
@@ -48,12 +49,14 @@ function fromWorkspaceLists(queryClient: QueryClient, taskId: number): TaskGit |
 }
 
 /** One task's git state: the workspace list's entry when it is cached, else a `task.git` read. */
-export function useTaskGit(taskId: number | null): TaskGit | undefined {
+export function useTaskGit(task: number | Task | null): TaskGit | undefined {
+  const taskId = typeof task === "number" ? task : task?.ID ?? null;
+  const enabled = typeof task === "number" || (task !== null && taskHasGit(task));
   const { client } = useDaemonConnection();
   const queryClient = useQueryClient();
   const { data } = useQuery({
     queryKey: queryKeys.taskGit(taskId ?? -1),
-    enabled: client !== null && taskId !== null,
+    enabled: enabled && client !== null && taskId !== null,
     staleTime: Infinity,
     retry: false,
     retryOnMount: false,
@@ -63,5 +66,5 @@ export function useTaskGit(taskId: number | null): TaskGit | undefined {
       return client.call<TaskGit>("task.git", { taskId });
     },
   });
-  return data;
+  return enabled ? data : undefined;
 }

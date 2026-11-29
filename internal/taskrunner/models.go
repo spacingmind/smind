@@ -47,6 +47,10 @@ const (
 // model selector.
 const acpModelConfigCategory = "model"
 
+// acpThoughtLevelConfigCategory is ACP's SessionConfigOption category for a
+// model's thinking/reasoning level selector.
+const acpThoughtLevelConfigCategory = "thought_level"
+
 // maxModelLen bounds a model string's length.
 const maxModelLen = 100
 
@@ -191,4 +195,20 @@ func deriveACPModels(options []acp.ConfigOption) (modelCatalog, bool) {
 		return c, true
 	}
 	return modelCatalog{}, false
+}
+
+// deriveACPThinkingOptions extracts the first select config option with
+// category "thought_level" and non-empty choices.
+func deriveACPThinkingOptions(options []acp.ConfigOption) (configID string, efforts []EffortInfo, defaultEffort string, ok bool) {
+	for _, o := range options {
+		if o.Category != acpThoughtLevelConfigCategory || o.Type != "select" || len(o.Options) == 0 {
+			continue
+		}
+		defaultEffort = configCurrentValue(o.CurrentValue)
+		for _, so := range o.Options {
+			efforts = append(efforts, EffortInfo{ID: so.Value, Description: so.Description})
+		}
+		return o.ConfigID, efforts, defaultEffort, true
+	}
+	return "", nil, "", false
 }

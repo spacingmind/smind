@@ -1,3 +1,4 @@
+import { workspaceHasGit } from "@/lib/vcs";
 import { useEffect, useId, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -57,13 +58,13 @@ export function WorkspaceScriptsDialog({
     setLoading(true);
     setLoaded(false);
     setError(null);
-    Promise.all([getWorkspaceScripts(client, workspace.ID), getWorkspaceDefaultBase(client, workspace.ID)])
+    Promise.all([getWorkspaceScripts(client, workspace.ID), workspaceHasGit(workspace) ? getWorkspaceDefaultBase(client, workspace.ID) : Promise.resolve(null)])
       .then(([ws, base]) => {
         if (cancelled) return;
         setSetup(ws.SetupScript ?? "");
         setTeardown(ws.TeardownScript ?? "");
         setBaseInfo(base);
-        setDefaultBase(base.override);
+        setDefaultBase(base?.override ?? "");
         setLoaded(true);
         setLoading(false);
       })
@@ -75,7 +76,7 @@ export function WorkspaceScriptsDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, client, workspace.ID]);
+  }, [open, client, workspace.ID, workspace.vcs]);
 
   const submit = async () => {
     if (!client) return;
@@ -83,7 +84,7 @@ export function WorkspaceScriptsDialog({
     setError(null);
     try {
       const trimmed = defaultBase.trim();
-      if (baseInfo && trimmed !== baseInfo.override) {
+      if (workspaceHasGit(workspace) && baseInfo && trimmed !== baseInfo.override) {
         await setWorkspaceDefaultBase(client, workspace.ID, trimmed);
       }
       await setWorkspaceScripts(client, workspace.ID, { setupScript: setup, teardownScript: teardown });
@@ -118,7 +119,7 @@ export function WorkspaceScriptsDialog({
             <InlineSpinner label="Loading scripts…" />
           ) : (
             <>
-              <div className="grid gap-1.5">
+              {workspaceHasGit(workspace) && <div className="grid gap-1.5">
                 <label htmlFor={`${id}-default-base`} className="text-ui-base font-medium">
                   Default base branch
                 </label>
@@ -138,7 +139,7 @@ export function WorkspaceScriptsDialog({
                       : `Override in use. Clear the field to go back to auto-detect (${baseInfo.ref}).`}
                   </p>
                 )}
-              </div>
+              </div>}
               <div className="grid gap-1.5">
                 <label htmlFor={`${id}-setup`} className="text-ui-base font-medium">
                   Setup script

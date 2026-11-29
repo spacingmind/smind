@@ -51,6 +51,9 @@ func (b *fleetBackend) CreateTask(workspaceID int64, title, branch, baseRef stri
 	if err != nil {
 		return serve.TaskInfo{}, serve.NewRefusal(wire.CodeNotFound, "workspace not found")
 	}
+	if ws.Vcs == store.VcsNone && (branch != "" || baseRef != "") {
+		return serve.TaskInfo{}, workspace.ErrNoVCS
+	}
 	ref := branch
 	if ref == "" {
 		ref = strings.TrimPrefix(baseRef, "origin/")

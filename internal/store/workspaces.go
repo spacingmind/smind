@@ -6,15 +6,37 @@ import (
 	"time"
 )
 
-// CreateWorkspace inserts a new workspace, stamping created_at/updated_at.
+// Workspace VCS modes (ADR-0063).
+const (
+	VcsGit  = "git"
+	VcsNone = "none"
+)
+
+func validateWorkspaceVcs(vcs string) error {
+	if vcs != VcsGit && vcs != VcsNone {
+		return fmt.Errorf("invalid workspace vcs %q: must be git or none", vcs)
+	}
+	return nil
+}
+
+// CreateWorkspace inserts a Git workspace, stamping created_at/updated_at.
 func (s *Store) CreateWorkspace(w Workspace) (Workspace, error) {
+	return s.CreateWorkspaceWithVcs(w.Path, w.Title, w.RoutingPolicy, VcsGit)
+}
+
+// CreateWorkspaceWithVcs inserts a workspace with the given VCS mode (git or none).
+func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (Workspace, error) {
+	if err := validateWorkspaceVcs(vcs); err != nil {
+		return Workspace{}, err
+	}
+	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs}
 	now := time.Now().UTC()
 	w.CreatedAt, w.UpdatedAt = now, now
 
 	res, err := s.db.Exec(
-		`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		w.Path, w.Title, w.RoutingPolicy, w.CreatedAt, w.UpdatedAt,
+		`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs)
+		 VALUES (?, ?, ?, ?, ?, ?)`,
+		w.Path, w.Title, w.RoutingPolicy, w.CreatedAt, w.UpdatedAt, w.Vcs,
 	)
 	if err != nil {
 		return Workspace{}, fmt.Errorf("insert workspace: %w", err)
@@ -31,9 +53,9 @@ func (s *Store) CreateWorkspace(w Workspace) (Workspace, error) {
 func (s *Store) GetWorkspace(id int64) (Workspace, error) {
 	var w Workspace
 	err := s.db.QueryRow(
-		`SELECT id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, '')
+		`SELECT id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs
 		 FROM workspaces WHERE id = ?`, id,
-	).Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase)
+	).Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs)
 	if err != nil {
 		return Workspace{}, fmt.Errorf("get workspace %d: %w", id, err)
 	}
@@ -44,7 +66,7 @@ func (s *Store) GetWorkspace(id int64) (Workspace, error) {
 // ListWorkspaces returns all workspaces, ordered by id.
 func (s *Store) ListWorkspaces() ([]Workspace, error) {
 	rows, err := s.db.Query(
-		`SELECT id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, '')
+		`SELECT id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs
 		 FROM workspaces ORDER BY id`,
 	)
 	if err != nil {
@@ -55,7 +77,7 @@ func (s *Store) ListWorkspaces() ([]Workspace, error) {
 	workspaces := make([]Workspace, 0)
 	for rows.Next() {
 		var w Workspace
-		if err := rows.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase); err != nil {
+		if err := rows.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs); err != nil {
 			return nil, fmt.Errorf("scan workspace: %w", err)
 		}
 		w.HasSetupScript, w.HasTeardownScript = w.SetupScript != "", w.TeardownScript != ""
@@ -148,6 +170,24 @@ func (s *Store) ListWorkspaceAccountIDs(workspaceID int64) ([]int64, error) {
 		ids = append(ids, id)
 	}
 	return ids, rows.Err()
+}
+
+// SetWorkspaceVcs updates the workspace's VCS mode (git or none).
+func (s *Store) SetWorkspaceVcs(id int64, vcs string) error {
+	if err := validateWorkspaceVcs(vcs); err != nil {
+		return err
+	}
+	res, err := s.db.Exec(
+		`UPDATE workspaces SET vcs = ?, updated_at = ? WHERE id = ?`,
+		vcs, time.Now().UTC(), id,
+	)
+	if err != nil {
+		return fmt.Errorf("set workspace %d vcs: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("set workspace %d vcs: %w", id, sql.ErrNoRows)
+	}
+	return nil
 }
 
 // SetWorkspaceDefaultBase stores the default-base-branch override for

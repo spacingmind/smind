@@ -12,7 +12,7 @@ import type { Task, Workspace } from "@/lib/types";
 // Same rationale as App.test.tsx: every test here renders the whole <App>.
 vi.setConfig({ testTimeout: 30_000 });
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "My Workspace",
@@ -21,7 +21,7 @@ const WORKSPACE: Workspace = {
   UpdatedAt: "2024-01-01T00:00:00Z",
 };
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 42,
   WorkspaceID: 1,
   SpaceID: null,

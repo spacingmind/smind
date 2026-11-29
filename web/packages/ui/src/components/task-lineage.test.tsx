@@ -17,7 +17,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 2,
   WorkspaceID: 1,
   SpaceID: null,

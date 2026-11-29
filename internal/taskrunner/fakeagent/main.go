@@ -795,7 +795,7 @@ func runPromptScript(promptMsg message, cwd string) {
 		return
 	}
 
-	if scenario == "permission-command" || scenario == "permission-command-nomatch" {
+	if scenario == "permission-command" || scenario == "permission-command-nomatch" || scenario == "permission-git-commit" {
 		// An execute-kind permission carrying a LONG multi-line shell command
 		// (a heredoc body, then a git status and a test run), so the daemon
 		// builds detail.command and, with a policy engine on, detail.policy
@@ -814,6 +814,10 @@ func runPromptScript(promptMsg message, cwd string) {
 			body.WriteString("&& npm test -- --run src/some/very/long/path/to/a/test/file.test.ts")
 		} else {
 			body.WriteString("&& ./scripts/zzz-unlisted-check --run src/some/very/long/path/to/a/test/file.sh")
+		}
+		if scenario == "permission-git-commit" {
+			body.Reset()
+			body.WriteString("git commit -m test")
 		}
 		permResp := call("session/request_permission", map[string]any{
 			"sessionId": sessionID,

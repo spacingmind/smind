@@ -48,7 +48,7 @@ func TestPluginProvider_NoExecutionSite(t *testing.T) {
 	sites := map[string]func() error{
 		"probeACPModes": func() error { return r.probeACPModes(context.Background(), "acme/agent") },
 		"runACP": func() error {
-			return r.runACP(context.Background(), 1, 1, "acme/agent", t.TempDir(), "hi", nil, PermissionSettings{}, "", make(chan Event, 16))
+			return r.runACP(context.Background(), 1, 1, "acme/agent", t.TempDir(), "hi", nil, PermissionSettings{}, "", "", make(chan Event, 16))
 		},
 	}
 	for name, site := range sites {

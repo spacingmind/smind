@@ -55,6 +55,7 @@ type Workspace struct {
 	Path          string
 	Title         string
 	RoutingPolicy string
+	Vcs           string `json:"vcs"`
 	// SetupScript/TeardownScript are the human-authored worktree
 	// setup/teardown shell scripts (ADR-0024); "" = none.
 	// The script text is never serialised (ADR-0024: only workspace.get
@@ -98,6 +99,7 @@ type Task struct {
 	Status       string
 	WorktreePath *string
 	Branch       *string
+	InPlace      bool `json:"inPlace"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	ArchivedAt   *time.Time
@@ -228,7 +230,17 @@ type Run struct {
 	// HistoryPrunedAt is when the run's detailed events were pruned
 	// (retention); nil while they are present. Its text is GetRunFinalText.
 	HistoryPrunedAt *time.Time
+	// SideEffects records what a run interrupted by a restart may have
+	// changed: SideEffectsNone, SideEffectsSome, or "" (unknown, or the run
+	// was not interrupted by a restart). Json-tagged for the wire.
+	SideEffects string `json:"sideEffects,omitempty"`
 }
+
+// Values of Run.SideEffects.
+const (
+	SideEffectsNone = "none"
+	SideEffectsSome = "some"
+)
 
 // RunEvent is one persisted internal/runs.Event, in the order it was
 // recorded for its run (Seq is strictly increasing per RunID, starting at

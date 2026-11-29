@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS workspaces (
     path TEXT NOT NULL,
     title TEXT NOT NULL,
     routing_policy TEXT NOT NULL,
+    vcs TEXT NOT NULL DEFAULT 'git',
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL,
     setup_script TEXT,
@@ -70,6 +71,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     title TEXT NOT NULL,
     status TEXT NOT NULL,
     worktree_path TEXT,
+    in_place INTEGER NOT NULL DEFAULT 0,
     branch TEXT,
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL,
@@ -143,6 +145,8 @@ CREATE TABLE IF NOT EXISTS runs (
     -- after a rate limit ('' = none).
     profile_id INTEGER,
     failover_of TEXT NOT NULL DEFAULT '',
+    -- What an interrupted run may have changed: 'none' | 'some' | '' (unknown / not interrupted by a restart).
+    side_effects TEXT NOT NULL DEFAULT '',
     -- Run events retention: when the run's detailed events were pruned (NULL =
     -- present), and the run's trailing assistant text kept in their place.
     history_pruned_at TIMESTAMP,

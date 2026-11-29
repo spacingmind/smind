@@ -247,6 +247,10 @@ type runLogsResult struct {
 	Status      string `json:"status"`
 	StopReason  string `json:"stopReason,omitempty"`
 	Disposition string `json:"disposition,omitempty"`
+	// SideEffects is "some" when an interrupted run may have changed things
+	// (it ran commands or used the browser), "none" when it did not, absent
+	// when unknown.
+	SideEffects string `json:"sideEffects,omitempty"`
 	Err         string `json:"err,omitempty"`
 	// FailureKind/Window/ResetAt mirror an error run's typed failure
 	// (ADR-0041); absent when none. ResetAt is RFC 3339 UTC.
@@ -954,7 +958,7 @@ func cmdTaskSend(args []string) int {
 	}
 	err = client.Call(ctx, "run.start", params, &start)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "task send: %v\n", err)
+		fmt.Fprint(os.Stderr, taskSendErrorLine(err))
 		return 1
 	}
 	fmt.Fprint(os.Stderr, unpinnedModelNote(provider, model, start.Model))
@@ -1322,6 +1326,8 @@ func printRunLogs(result runLogsResult, opts viewOptions) {
 		fmt.Fprintf(os.Stderr, "run %s: error: %s\n", result.RunID, result.Err)
 	case "stopped":
 		fmt.Fprintf(os.Stderr, "run %s: stopped\n", result.RunID)
+	case "interrupted":
+		fmt.Fprint(os.Stderr, interruptedWaitLine(result.RunID, result.StopReason, result.SideEffects))
 	default:
 		fmt.Fprintf(os.Stderr, "run %s: %s\n", result.RunID, result.Status)
 	}
@@ -1401,7 +1407,7 @@ func fetchPendingQuestions(ctx context.Context, client *wsclient.Client, runID s
 		return nil, err
 	}
 	switch result.Status {
-	case "done", "error", "stopped":
+	case "done", "error", "stopped", "interrupted":
 		return nil, nil
 	}
 	resolved := map[string]bool{}
@@ -2060,6 +2066,9 @@ type runSummaryRow struct {
 	// "agent", "child_event"; "" when unknown).
 	Origin     string
 	StopReason string
+	// SideEffects is "some" when an interrupted run may have changed things,
+	// "none" when it did not, "" when unknown.
+	SideEffects string
 	// ThinkingLevel is the run's thinking level ("" when unspecified).
 	ThinkingLevel string
 	// AutoAccept is whether the run auto-approves its permission prompts.

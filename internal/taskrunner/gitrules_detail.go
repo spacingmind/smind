@@ -37,6 +37,10 @@ const unparsedGitNote = "could not fully parse this command; treated as a git op
 // when cmd has no git/gh operation or only a read-only one. For a commit it
 // lists the files staged in cwd (best effort: empty on any failure).
 func gitRuleInfo(cwd, cmd string) *GitRuleInfo {
+	return gitRuleInfoForTask(cwd, cmd, false)
+}
+
+func gitRuleInfoForTask(cwd, cmd string, gitless bool) *GitRuleInfo {
 	r := ClassifyGitCommand(cmd)
 	if r == nil || r.Class == GitClassReadOnly {
 		return nil
@@ -54,7 +58,9 @@ func gitRuleInfo(cwd, cmd string) *GitRuleInfo {
 	case GitClassUnparsedGit:
 		info.Note = unparsedGitNote
 	case GitClassCommit:
-		info.StagedFiles, info.StagedTruncated = stagedFiles(cwd)
+		if !gitless {
+			info.StagedFiles, info.StagedTruncated = stagedFiles(cwd)
+		}
 	}
 	return info
 }

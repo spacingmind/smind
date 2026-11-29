@@ -138,8 +138,9 @@ Before you can run agents, log in to a provider. See [Providers](providers.md).
 
 ## Create your first workspace
 
-A workspace is an existing git repository. Tasks are created as worktrees
-branched off it.
+A workspace is a folder. If it is a git repository, tasks are created as
+worktrees branched off it. A folder without git works too: its tasks run
+directly in the folder (see [Workspaces and tasks](workspaces-and-tasks.md#folders-without-git)).
 
 From the command line:
 

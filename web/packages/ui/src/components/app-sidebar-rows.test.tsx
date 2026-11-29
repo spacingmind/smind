@@ -17,7 +17,7 @@ import { gitItem, hoverTask, keyboardFocus, openHoverCard, revealSpaceActions, r
 import type { AttentionReason, TaskAttention, TaskRunStatus } from "@/hooks/use-task-attention";
 import type { Space, Task, Workspace } from "@/lib/types";
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "My Workspace",
@@ -27,7 +27,7 @@ const WORKSPACE: Workspace = {
 };
 
 function makeTask(id: number, title: string, extra: Partial<Task> = {}): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

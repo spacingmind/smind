@@ -11,7 +11,7 @@ function wsFake(): FakeWsClient & WsClient {
   return new FakeWsClient() as unknown as FakeWsClient & WsClient;
 }
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 7,
   WorkspaceID: 1,
   SpaceID: null,

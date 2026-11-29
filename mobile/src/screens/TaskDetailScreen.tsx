@@ -36,7 +36,7 @@
 // prepends the prompt as a user line (keyed p<runId>).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, ListRenderItemInfo, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, View } from 'react-native';
+import { FlatList, ListRenderItemInfo, NativeScrollEvent, NativeSyntheticEvent, StyleSheet, Text, View } from 'react-native';
 import { Button, useNativeState } from '@expo/ui';
 import { useRouter } from 'expo-router';
 import { KeyboardAvoidingView } from 'react-native-keyboard-controller';
@@ -50,7 +50,8 @@ import { sendWithAttachments } from '../attachSend';
 import { lineAttachmentsFromRun } from '../lineAttachments';
 import { applyFullHistoryResult, fullHistoryParams, historySourceInfo, HistorySourceInfo, RunLogsResult } from '../historySource';
 import { createThumbLoader } from '../thumbLoader';
-import { AttachmentsInfo, ChatInfo, defaultChatId, fetchDaemonInfo, fetchRunAttachment, forkChat, listProviders, listRunsForTask, ProviderInfo, revealPermissionHeredoc, revealToolHeredoc, RunSummary } from '../api';
+import { AttachmentsInfo, ChatInfo, defaultChatId, fetchDaemonInfo, fetchRunAttachment, forkChat, getTask, listProviders, listRunsForTask, ProviderInfo, revealPermissionHeredoc, revealToolHeredoc, RunSummary, Task } from '../api';
+import { taskNote } from '../vcs';
 import { firstSendProvider } from '../firstSend';
 import { withRunPrompt } from '../promptLine';
 import { taskHref } from '../navigation/routes';
@@ -121,6 +122,21 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
   const insets = useScreenInsets();
   const styles = useMemo(() => makeStyles(theme, insets.bottom), [theme, insets.bottom]);
   const [state, setState] = useState<LoadState>({ kind: 'loading' });
+  const [task, setTask] = useState<Task | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setTask(null);
+    getTask(conn, taskId)
+      .then((loaded) => {
+        if (!cancelled) setTask(loaded);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [conn, taskId]);
+  const inPlaceNote = taskNote(task);
+
   const [lines, setLines] = useState<TimelineLine[]>([]);
   const [draft, setDraft] = useState('');
   // ObservableState binding for the @expo/ui compose input (plan Item 2);
@@ -799,8 +815,9 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
               keyExtractor={keyExtractor}
               renderItem={renderItem}
               ListHeaderComponent={
-                forkView.fork || history ? (
+                inPlaceNote !== null || forkView.fork || history ? (
                   <>
+                    {inPlaceNote !== null ? <Text style={styles.note}>{inPlaceNote}</Text> : null}
                     {forkView.fork ? (
                       <>
                         <ForkBanner text={forkView.fork.bannerText} onViewOriginal={forkView.fork.parentGone ? undefined : openOriginal} />
@@ -901,6 +918,7 @@ function makeStyles(theme: AppTheme, bottomInset = 0) {
       flex: 1,
       backgroundColor: theme.background,
     },
+    note: { ...theme.type.small, color: theme.foregroundSubtle },
     listWrap: { flex: 1 },
     list: { flex: 1 },
     listContent: {

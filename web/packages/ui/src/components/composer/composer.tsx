@@ -41,7 +41,7 @@ import { useActionHandler } from "@/keyboard/keyboard-provider";
 import { COMPOSER_ACTION_BUTTON_CLASS, COMPOSER_CARD_CLASS } from "@/lib/composer-shell";
 import { reasoningLevels } from "@/lib/thinking-levels";
 import type { AttachmentMeta, AttachmentRequest, ChatQueueItem, ConfigOptionParams, PermissionSettings, TaskGit, ThinkingLevel } from "@/lib/types";
-import type { WsClientLike } from "@/lib/ws-client";
+import { RpcError, type WsClientLike } from "@/lib/ws-client";
 
 /** The metadata the optimistic run entry shows for a draft item, thumbnail URL included so no fetch is needed. */
 function draftPreview(item: DraftAttachment, index: number): AttachmentMeta {
@@ -214,6 +214,7 @@ export function Composer({
   const [submitting, setSubmitting] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formErrorWaiting, setFormErrorWaiting] = useState(false);
   const attach = useAttachmentDraft(taskId, chatId);
   const [caret, setCaret] = useState(0);
   // The caret to restore once the controlled value lands (after accepting a mention).
@@ -305,6 +306,7 @@ export function Composer({
     async (text: string, whenBusy: "queue" | "interrupt") => {
       setSubmitting(true);
       setFormError(null);
+      setFormErrorWaiting(false);
       try {
         // Bytes are encoded here, at submit, never when the file was added (ADR-0038 §6).
         // No await without items: a plain prompt must reach onSubmit in the same tick.
@@ -342,6 +344,7 @@ export function Composer({
         return true;
       } catch (err) {
         setFormError(attachmentErrorMessage(err, attachLimits));
+        setFormErrorWaiting(err instanceof RpcError && err.code === "folder_busy");
         return false;
       } finally {
         setSubmitting(false);
@@ -418,6 +421,7 @@ export function Composer({
       await onStop(runningRunId);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : String(err));
+      setFormErrorWaiting(false);
     } finally {
       // Unlike the old run-card button this control outlives the run, so
       // it has to re-enable itself rather than counting on unmounting.
@@ -624,7 +628,11 @@ export function Composer({
         />
 
         {formError && (
-          <p role="alert" className="px-4 pb-1 text-ui-sm text-destructive">
+          <p
+            role={formErrorWaiting ? "status" : "alert"}
+            data-testid={formErrorWaiting ? "queue-waiting-for" : undefined}
+            className={`px-4 pb-1 text-ui-sm ${formErrorWaiting ? "text-foreground-muted" : "text-destructive"}`}
+          >
             {formError}
           </p>
         )}
