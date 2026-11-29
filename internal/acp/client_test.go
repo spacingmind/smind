@@ -1249,6 +1249,7 @@ func TestClientPrompt_DeferTurnCancelExitsImmediately(t *testing.T) {
 	}
 
 	promptCtx, cancelPrompt := context.WithCancel(ctx)
+	defer cancelPrompt()
 	updates := make(chan SessionUpdate, 16)
 	errCh := make(chan error, 1)
 	go func() {
