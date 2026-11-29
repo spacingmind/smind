@@ -59,6 +59,18 @@ Wave 0's `Dialog` is a native `<dialog>` shown with `showModal()`, so it lives i
 
 **Named tests**: `popover_opens_closes_and_returns_focus_to_the_trigger`, `popover_surface_keeps_the_old_classes`, `popover_leaves_no_live_region_that_defeats_aria_hidden`, `popover_nested_radix_overlay_portals_into_the_popover`, `hover_card_opens_after_the_delay_and_stays_open_on_the_card`, `hover_card_surface_keeps_the_old_classes`, and the e2e `W2-04 the popover and hover card surfaces equal the pre-migration surface, light and dark` (`web/e2e/specs/astryx-w2-popover.spec.ts`). Contract: validation contract 95 (milestone "Wave 2.2").
 
-## 2.3 DropdownMenu and ContextMenu (next)
+## 2.3 DropdownMenu and ContextMenu (next: spike first)
 
 20 and 1 call sites; `menu-entries.tsx` and `menu-item-body.tsx` hold our own menu entry model, so the wrapper keeps the compound Radix-style API and renders the entries on the Astryx `DropdownMenu` / `ContextMenu` surface, again with the wrapper owning behaviour (arrow keys, typeahead, Escape, focus return, sub menus, checkbox and radio items, disabled items that stay reachable, `useMenuTooltip` interplay). Biggest risk: keyboard behaviour and sub menus; measure computed styles of the surface and an item (hover, focus, disabled, destructive) against the pre-migration build; hit test at the centre of the open menu inside a dialog; `Select` follows if the model absorbs it.
+
+
+### 2.3 pre-read findings (2026-11-29, before any code)
+
+The Popover/Tooltip pattern (wrapper owns behaviour, Astryx supplies the surface) does not carry over unchanged, because Astryx's `DropdownMenu` is not a surface: it is a 2,144-line, data-driven component (`items: DropdownMenuOption[]`, its own trigger via `button` or `renderTrigger`, its own sub menu drill-in, and an adaptive touch presentation that becomes a bottom sheet) with sub menus in a further 1,540 lines. Our call sites are Radix-compound:
+
+- 20 files import `ui/dropdown-menu`; 49 `<DropdownMenuItem>` (children are arbitrary JSX: icon, label, note span, description, shortcut); 25 `asChild` triggers (our own buttons); no checkbox or radio items; no `preventDefault` in `onSelect`.
+- Two flavours already render a data model: `MenuEntries` (`app-context-menu.tsx`, `app-sidebar.tsx`).
+
+Options (a Human/Steward decision, rule (d)): **A** keep the compound wrappers and build the Astryx `items` array from the children (a collector that walks `DropdownMenuItem` / `Sub` elements; arbitrary item bodies need a fallback or are dropped); **B** move the call sites to the `MenuEntry` model, then `MenuEntries` renders Astryx `DropdownMenu` (the model already carries icon, label, note, testId, enabled/reachable, sub menus); **C** keep Radix menus until the final wave and replace them there (then FINAL_BUDGET needs the radix menu package gone, so C only postpones the same work).
+
+Recommendation: **B**, preceded by a spike (go/no-go, like Wave 0 and the Input pilot) that measures on Astryx `DropdownMenu`: `renderTrigger` with our buttons, reachable-disabled items with a tooltip and `aria-describedby`, rich item bodies, sub menus, the touch bottom sheet at 390 (we want the desktop popover at every width, as now), a hit test inside a dialog (top layer), and computed styles of surface and item (hover, focus, disabled, destructive) against `832f670f7`.
