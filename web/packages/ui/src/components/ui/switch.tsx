@@ -1,5 +1,4 @@
 import * as React from "react"
-import { Switch as SwitchPrimitive } from "radix-ui"
 import { Switch as AstryxSwitch } from "@astryxdesign/core/Switch"
 
 import { cn } from "@/lib/utils"
@@ -14,7 +13,7 @@ import { cn } from "@/lib/utils"
 //   - mirrors aria-checked and data-state (checked|unchecked) onto the input
 //     (Astryx only sets the native `checked`), keeping Radix's DOM contract.
 // Astryx disables with aria-disabled (still focusable) instead of `disabled`.
-type SwitchProps = Omit<React.ComponentProps<typeof SwitchPrimitive.Root>, "asChild">
+type SwitchProps = React.ComponentProps<"button"> & { checked?: boolean; defaultChecked?: boolean; onCheckedChange?: (checked: boolean) => void; required?: boolean }
 
 function Switch({
   className,

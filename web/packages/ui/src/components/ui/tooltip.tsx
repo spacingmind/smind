@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { createPortal } from "react-dom"
-import { Slot } from "radix-ui"
+import { Slot } from "@/components/ui/slot"
 import { Tooltip as AstryxTooltip } from "@astryxdesign/core/Tooltip"
 
 import { cn } from "@/lib/utils"

@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { cva, type VariantProps } from "class-variance-authority"
+import { variants, type VariantProps } from "@/lib/variants"
 
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useShortcutLabel, withShortcut } from "@/keyboard/shortcut-label"
@@ -504,7 +504,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
   )
 }
 
-const sidebarMenuButtonVariants = cva(
+const sidebarMenuButtonVariants = variants(
   // Hover/selected use ZCode's own surface tokens (`--hover`/`--selected`,
   // reference-visual-parity plan P2's WorkspaceSidebarItem reference) rather
   // than the static shadcn `--sidebar-accent` pair, so a row's hover/active

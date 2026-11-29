@@ -30,8 +30,8 @@ export const BUDGET = {
   /** The lazily imported chunk that holds the scripted daemon (dispatcher, scripts, scenario). */
   demoChunkGzip: 60 * 1024,
   /** Entry chunk plus anything index.html preloads. */
-  initialJsGzip: 1_290_000,
-  initialCssGzip: 54 * 1024,
+  initialJsGzip: 1_245_000,
+  initialCssGzip: 53_100,
   /** Any other single JS chunk. */
   singleChunkGzip: 30 * 1024,
 };

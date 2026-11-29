@@ -1,9 +1,10 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
-import { Slot } from "radix-ui"
+import { Slot } from "@/components/ui/slot"
 import { Popover as AstryxPopover } from "@astryxdesign/core/Popover"
 
 import { OverlayContainerProvider, useOverlayContainer } from "@/components/ui/overlay-container"
+import { hasTransformedAncestor, positionLayerFromRect } from "@/components/ui/overlay-position"
 import { cn } from "@/lib/utils"
 
 type Side = "top" | "right" | "bottom" | "left"
@@ -39,6 +40,7 @@ const FOCUSABLE_SELECTOR =
 type LayerPhase = "closed" | "shown" | "animating" | "hiding"
 
 interface PopoverContextValue {
+  role: "dialog" | "listbox"
   open: boolean
   setOpen: (next: boolean) => void
   phase: LayerPhase
@@ -58,6 +60,7 @@ function usePopoverContext(name: string): PopoverContextValue {
 }
 
 type PopoverProps = {
+  role?: "dialog" | "listbox"
   open?: boolean
   defaultOpen?: boolean
   onOpenChange?: (open: boolean) => void
@@ -72,7 +75,7 @@ type PopoverProps = {
  * closed popover leaves no hidden copy of its content in the DOM, exactly as
  * Radix's unmounting portal did.
  */
-function Popover({ open: openProp, defaultOpen = false, onOpenChange, modal: _modal, children }: PopoverProps) {
+function Popover({ open: openProp, defaultOpen = false, onOpenChange, modal: _modal, children, role = "dialog" }: PopoverProps) {
   const [inner, setInner] = React.useState(!!defaultOpen)
   const controlled = openProp !== undefined
   const open = controlled ? !!openProp : inner
@@ -142,13 +145,23 @@ function Popover({ open: openProp, defaultOpen = false, onOpenChange, modal: _mo
   // A PopoverAnchor with no trigger instead gets Astryx's wiring on a button it
   // does not own (the composer's attach menu): the state that button had before
   // the popover mounted is put back, so its dropdown semantics survive.
-  React.useLayoutEffect(() => {
+  React.useEffect(() => {
     const trigger = triggerNodeRef.current
     if (trigger) {
-      trigger.setAttribute("aria-haspopup", "dialog")
-      trigger.setAttribute("aria-expanded", String(open))
-      if (open) trigger.setAttribute("aria-controls", contentId)
-      else trigger.removeAttribute("aria-controls")
+      const sync = () => {
+        if (trigger.getAttribute("aria-haspopup") !== role) trigger.setAttribute("aria-haspopup", role)
+        if (trigger.getAttribute("aria-expanded") !== String(open)) trigger.setAttribute("aria-expanded", String(open))
+        if (open && trigger.getAttribute("aria-controls") !== contentId) trigger.setAttribute("aria-controls", contentId)
+        else if (!open) trigger.removeAttribute("aria-controls")
+      }
+      sync()
+      // Astryx rewires role=none popups as generic menus after its layer mounts.
+      // The compatibility listbox owns these attributes throughout that lifetime.
+      if (role === "listbox") {
+        const observer = new MutationObserver(sync)
+        observer.observe(trigger, { attributes: true, attributeFilter: ["aria-haspopup", "aria-expanded", "aria-controls"] })
+        return () => observer.disconnect()
+      }
       return
     }
     const snap = anchorSnapshot.current
@@ -161,7 +174,7 @@ function Popover({ open: openProp, defaultOpen = false, onOpenChange, modal: _mo
       else snap.el.removeAttribute("aria-controls")
     }
     if (phase === "closed") anchorSnapshot.current = null
-  }, [open, phase, contentId])
+  }, [open, phase, contentId, role])
 
   React.useLayoutEffect(() => {
     if (open) {
@@ -198,8 +211,8 @@ function Popover({ open: openProp, defaultOpen = false, onOpenChange, modal: _mo
   }, [phase])
 
   const value = React.useMemo(
-    () => ({ open, setOpen, phase, setTrigger, setAnchor, anchorRef, contentId, surfaceRef }),
-    [open, setOpen, phase, setTrigger, setAnchor, contentId]
+    () => ({ role, open, setOpen, phase, setTrigger, setAnchor, anchorRef, contentId, surfaceRef }),
+    [role, open, setOpen, phase, setTrigger, setAnchor, contentId]
   )
   return <PopoverContext.Provider value={value}>{children}</PopoverContext.Provider>
 }
@@ -283,7 +296,7 @@ function PopoverContent({
   children,
   side = "bottom",
   align = "center",
-  sideOffset: _sideOffset = 4,
+  sideOffset = 4,
   alignOffset: _alignOffset,
   onOpenAutoFocus,
   onCloseAutoFocus,
@@ -328,6 +341,9 @@ function PopoverContent({
           side={side}
           open={open}
           surfaceRef={surfaceRef}
+          anchorRef={anchorRef}
+          align={align}
+          sideOffset={sideOffset}
           extra={props as Record<string, unknown>}
           onAutoFocus={onOpenAutoFocus}
         >
@@ -346,7 +362,7 @@ function PopoverContent({
         // re-show, not a user request.
         if (!next) setOpen(false)
       }}
-      role="dialog"
+      role={ctx.role === "listbox" ? "none" : "dialog"}
       isModal={false}
       hasCloseButton={false}
       // While the exit animation plays the layer reopens already-closed: it must not steal focus.
@@ -371,6 +387,9 @@ function SurfaceMarker({
   side,
   open,
   surfaceRef,
+  anchorRef,
+  align,
+  sideOffset,
   extra,
   onAutoFocus,
   children,
@@ -379,12 +398,29 @@ function SurfaceMarker({
   side: Side
   open: boolean
   surfaceRef: React.RefObject<HTMLElement | null>
+  anchorRef: React.RefObject<HTMLElement | null>
+  align: Align
+  sideOffset: number
   extra: Record<string, unknown>
   onAutoFocus?: (event: Event) => void
   children: React.ReactNode
 }) {
   const ref = React.useRef<HTMLSpanElement>(null)
   const focused = React.useRef(false)
+  React.useLayoutEffect(() => {
+    const position = () => {
+      const layer = ref.current?.closest<HTMLElement>("[popover]")
+      const anchor = anchorRef.current
+      if (layer && anchor && hasTransformedAncestor(anchor)) positionLayerFromRect(layer, anchor, side, align, sideOffset)
+    }
+    position()
+    window.addEventListener("resize", position)
+    document.addEventListener("scroll", position, true)
+    return () => {
+      window.removeEventListener("resize", position)
+      document.removeEventListener("scroll", position, true)
+    }
+  }, [anchorRef, side, align, sideOffset])
   React.useLayoutEffect(() => {
     const inner = ref.current
     if (!inner) return

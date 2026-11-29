@@ -1,6 +1,6 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
-import { Dialog as SheetPrimitive } from "radix-ui"
+import { Slot } from "@/components/ui/slot"
 import { Dialog as AstryxDialog } from "@astryxdesign/core/Dialog"
 
 import { OverlayContainerProvider } from "@/components/ui/overlay-container"
@@ -24,25 +24,20 @@ if (typeof HTMLDialogElement !== "undefined") {
   }
 }
 
-// Astryx Dialog (Wave 0) renders DialogContent: a native <dialog> opened with
-// showModal(), so Escape, backdrop click, focus trapping, top layer and its
-// keyboard-only focus ring come from Astryx. It is controlled (isOpen /
-// onOpenChange) and has no Trigger/Portal/Overlay/Close parts, so the Radix
-// Root stays: it keeps Trigger, Close, Title, Description and the consumers
-// that compose DialogPrimitive.Content with DialogOverlay/DialogPortal
-// (settings-dialog, attachment-lightbox) working. This Root only mirrors the
-// open state into a context so DialogContent can drive Astryx.
+// Shared compound API backed by Astryx native modal content.
 const DialogOpenContext = React.createContext<{
   open: boolean
+  contentId: string
   setOpen: (open: boolean) => void
-}>({ open: false, setOpen: () => {} })
+}>({ open: false, contentId: "", setOpen: () => {} })
 
 function Dialog({
   open: openProp,
   defaultOpen,
   onOpenChange,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Root>) {
+}: { open?: boolean; defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; children?: React.ReactNode; modal?: boolean }) {
+  const contentId = React.useId()
   const [inner, setInner] = React.useState(!!defaultOpen)
   const controlled = openProp !== undefined
   const open = controlled ? !!openProp : inner
@@ -54,67 +49,65 @@ function Dialog({
     [controlled, onOpenChange]
   )
   return (
-    <DialogOpenContext.Provider value={{ open, setOpen }}>
-      <SheetPrimitive.Root
-        data-slot="dialog"
-        open={open}
-        onOpenChange={setOpen}
-        {...props}
-      />
+    <DialogOpenContext.Provider value={{ open, setOpen, contentId }}>
+      {props.children}
     </DialogOpenContext.Provider>
   )
 }
 
-function DialogTrigger({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Trigger>) {
-  return <SheetPrimitive.Trigger data-slot="dialog-trigger" {...props} />
+type ActionProps = React.ComponentProps<"button"> & { asChild?: boolean }
+function DialogAction({ asChild, onClick, ...props }: ActionProps & { action: "open" | "close" }) {
+  const { open, setOpen, contentId } = React.useContext(DialogOpenContext)
+  const { action, ...rest } = props
+  const Comp = asChild ? Slot.Root : "button"
+  return <Comp type="button"
+    aria-haspopup={action === "open" ? "dialog" : undefined}
+    aria-expanded={action === "open" ? open : undefined}
+    aria-controls={action === "open" && open ? contentId : undefined}
+    data-state={action === "open" ? (open ? "open" : "closed") : undefined}
+    data-slot={action === "open" ? "dialog-trigger" : "dialog-close"} {...rest}
+    onClick={(event: React.MouseEvent<HTMLButtonElement>) => { onClick?.(event); if (!event.defaultPrevented) setOpen(action === "open") }} />
 }
-
-function DialogPortal({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Portal>) {
-  return <SheetPrimitive.Portal data-slot="dialog-portal" {...props} />
+function DialogTrigger(props: ActionProps) { return <DialogAction action="open" {...props} /> }
+function DialogClose(props: ActionProps) { return <DialogAction action="close" {...props} /> }
+function DialogPortal({ children, container }: { children?: React.ReactNode; container?: Element | DocumentFragment | null }) {
+  const { open } = React.useContext(DialogOpenContext)
+  return open ? createPortal(children, container ?? document.body) : null
 }
-
-function DialogClose({
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Close>) {
-  return <SheetPrimitive.Close data-slot="dialog-close" {...props} />
+function DialogOverlay({ className, ...props }: React.ComponentProps<"div">) {
+  const { open, setOpen } = React.useContext(DialogOpenContext)
+  return open ? <div data-slot="dialog-overlay" className={cn("fixed inset-0 z-50 bg-black/50", className)} {...props}
+    onClick={(e) => { props.onClick?.(e); if (!e.defaultPrevented) setOpen(false) }} /> : null
 }
-
-function DialogOverlay({
-  className,
-  ...props
-}: React.ComponentProps<typeof SheetPrimitive.Overlay>) {
-  return (
-    <SheetPrimitive.Overlay
-      data-slot="dialog-overlay"
-      className={cn(
-        "fixed inset-0 z-50 bg-black/50 duration-(--duration-menu) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
-        className
-      )}
-      {...props}
-    />
-  )
+type ContentProps = React.ComponentProps<"div"> & {
+  showCloseButton?: boolean
+  unstyled?: boolean
+  onOpenAutoFocus?: (event: Event) => void
+  onCloseAutoFocus?: (event: Event) => void
+  onEscapeKeyDown?: (event: KeyboardEvent) => void
+  onPointerDownOutside?: (event: Event) => void
+  onInteractOutside?: (event: Event) => void
+  forceMount?: true
 }
 
 function DialogContent({
   className,
   children,
   showCloseButton = true,
+  unstyled = false,
   ref,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Content> & {
-  showCloseButton?: boolean
-}) {
-  const { open, setOpen } = React.useContext(DialogOpenContext)
+}: ContentProps) {
+  const { open, setOpen, contentId } = React.useContext(DialogOpenContext)
   const innerRef = React.useRef<HTMLDialogElement | null>(null)
   // A node inside the dialog for the Radix overlays opened from its content (see overlay-container.tsx).
   const [overlayRoot, setOverlayRoot] = React.useState<HTMLElement | null>(null)
   const beforeRef = React.useRef<HTMLElement | null>(null)
   if (open && !beforeRef.current) beforeRef.current = document.activeElement as HTMLElement | null
   if (!open) beforeRef.current = null
+  const escapeVeto = React.useRef(false)
+  const onOpenAutoFocusRef = React.useRef(props.onOpenAutoFocus)
+  onOpenAutoFocusRef.current = props.onOpenAutoFocus
   const onCloseAutoFocusRef = React.useRef(props.onCloseAutoFocus)
   onCloseAutoFocusRef.current = props.onCloseAutoFocus
   const setRef = React.useCallback(
@@ -189,13 +182,25 @@ function DialogContent({
       if (e.key !== "Escape" || e.isComposing) return
       const all = document.querySelectorAll('[data-slot="dialog-content"]')
       if (all[all.length - 1] !== el) return
+      // Astryx's dismissal stack owns any popover above this dialog.
+      if (el.querySelector('[popover]:popover-open')) return
+      props.onEscapeKeyDown?.(e)
+      escapeVeto.current = e.defaultPrevented
+      queueMicrotask(() => { escapeVeto.current = false })
+      if (e.defaultPrevented) return
       e.stopImmediatePropagation()
       e.preventDefault()
       setOpen(false)
     }
     window.addEventListener("keydown", onKey, true)
     return () => window.removeEventListener("keydown", onKey, true)
-  }, [open, setOpen])
+  }, [open, setOpen, props.onEscapeKeyDown])
+
+  React.useEffect(() => {
+    if (!open || !onOpenAutoFocusRef.current) return
+    const event = new Event("openautofocus", { cancelable: true })
+    onOpenAutoFocusRef.current(event)
+  }, [open])
 
   // Unmount when closed (Radix did): a closed native <dialog> stays in the DOM
   // and keeps its children queryable. Costs the exit animation.
@@ -210,8 +215,10 @@ function DialogContent({
       ref={setRef}
       isOpen={open}
       padding={0} // our DialogHeader/Body/Footer wrapper carries p-6, as before
-      onOpenChange={(next) => setOpen(next)}
+      onOpenChange={(next) => { if (escapeVeto.current) { escapeVeto.current = false; return }; setOpen(next) }}
+      id={rest.id ?? contentId}
       data-slot="dialog-content"
+      aria-labelledby={rest["aria-labelledby"]}
       role="dialog" // explicit, as Radix had it (a native <dialog> only has the implicit role)
       // Positioning, animation and focus handling now belong to Astryx; the
       // surface keeps our radius and grid so child layout is unchanged.
@@ -224,20 +231,20 @@ function DialogContent({
       // border bg-background shadow-md: the surface the Radix DialogContent had. Astryx paints its own (a whiter fill, no
       // border, its own shadow), which made every dialog lighter than the page it opens over and left our own
       // controls (their fill is the page background) looking grey inside it.
-      className={cn("pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl border bg-background text-foreground shadow-md sm:max-w-lg", className, sheetResets(className))}
+      className={cn(unstyled ? "pointer-events-auto m-0 max-w-none max-h-none animate-none [&>div]:contents" : "pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl border bg-background text-foreground shadow-md sm:max-w-lg", className, sheetResets(className))}
     >
       <OverlayContainerProvider value={overlayRoot}>
-        <div className={cn("grid gap-4 p-6", childLayoutClasses(className))}>{children}</div>
+        {unstyled ? children : <div className={cn("grid gap-4 p-6", childLayoutClasses(className))}>{children}</div>}
       </OverlayContainerProvider>
       <div ref={setOverlayRoot} data-slot="overlay-root" />
       {showCloseButton && (
-        <SheetPrimitive.Close
+        <DialogClose
           data-slot="dialog-close"
           className="absolute top-3.5 right-3.5 flex size-7 items-center justify-center rounded-lg text-foreground-muted opacity-70 transition-opacity hover:bg-muted hover:opacity-100 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-hidden disabled:pointer-events-none [&>svg]:size-4 [&>svg]:shrink-0"
         >
           <Icons.close />
           <span className="sr-only">Close</span>
-        </SheetPrimitive.Close>
+        </DialogClose>
       )}
     </AstryxDialog>,
     document.body
@@ -305,10 +312,13 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
 
 function DialogTitle({
   className,
+  asChild,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Title>) {
+}: React.ComponentProps<"h2"> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : "h2"
   return (
-    <SheetPrimitive.Title
+    <Comp
+      id={React.useId()}
       data-slot="dialog-title"
       className={cn("text-ui-lg font-semibold", className)}
       {...props}
@@ -318,10 +328,13 @@ function DialogTitle({
 
 function DialogDescription({
   className,
+  asChild,
   ...props
-}: React.ComponentProps<typeof SheetPrimitive.Description>) {
+}: React.ComponentProps<"p"> & { asChild?: boolean }) {
+  const Comp = asChild ? Slot.Root : "p"
   return (
-    <SheetPrimitive.Description
+    <Comp
+      id={React.useId()}
       data-slot="dialog-description"
       className={cn("text-ui-base text-muted-foreground", className)}
       {...props}

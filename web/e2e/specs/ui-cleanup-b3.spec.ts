@@ -83,7 +83,7 @@ test('UC3-01 Settings opens as a modal and closes by Esc, the X and the backdrop
 
   if (width > 860 && height > 560) {
     await openSettings(page)
-    await page.locator('[data-slot="dialog-overlay"]').click({ position: { x: 5, y: 5 } })
+    await page.mouse.click(5, 5) // native dialog ::backdrop
     await expect(dialog(page)).toBeHidden()
   }
 
