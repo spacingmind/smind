@@ -2,7 +2,6 @@
 
 import * as React from "react"
 import { cva, type VariantProps } from "class-variance-authority"
-import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@/hooks/use-mobile"
 import { useShortcutLabel, withShortcut } from "@/keyboard/shortcut-label"
@@ -31,6 +30,51 @@ const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "16rem"
 const SIDEBAR_WIDTH_MOBILE = "18rem"
 const SIDEBAR_WIDTH_ICON = "3rem"
+
+function composeRefs<T>(...refs: Array<React.Ref<T> | undefined>) {
+  return (node: T | null) => {
+    for (const r of refs) {
+      if (typeof r === "function") r(node)
+      else if (r) (r as React.RefObject<T | null>).current = node
+    }
+  }
+}
+
+function SidebarSlot({
+  children,
+  ref,
+  ...slotProps
+}: React.HTMLAttributes<HTMLElement> & {
+  children?: React.ReactNode
+  ref?: React.Ref<HTMLElement>
+}) {
+  if (!React.isValidElement<Record<string, unknown>>(children)) return null
+  const childProps = children.props
+  const merged: Record<string, unknown> = { ...slotProps, ...childProps }
+  for (const key of Object.keys(slotProps)) {
+    const slotVal = (slotProps as Record<string, unknown>)[key]
+    const childVal = childProps[key]
+    if (key === "className") {
+      merged[key] = cn(slotVal as string | undefined, childVal as string | undefined)
+    } else if (key === "style") {
+      merged[key] = { ...(slotVal as React.CSSProperties), ...(childVal as React.CSSProperties) }
+    } else if (
+      /^on[A-Z]/.test(key) &&
+      typeof slotVal === "function" &&
+      typeof childVal === "function"
+    ) {
+      merged[key] = (...args: unknown[]) => {
+        ;(childVal as (...a: unknown[]) => void)(...args)
+        ;(slotVal as (...a: unknown[]) => void)(...args)
+      }
+    }
+  }
+  const childRef = (childProps as { ref?: React.Ref<HTMLElement> }).ref
+  return React.cloneElement(children, {
+    ...merged,
+    ref: composeRefs(ref, childRef),
+  })
+}
 
 type SidebarContextProps = {
   state: "expanded" | "collapsed"
@@ -389,7 +433,7 @@ function SidebarGroupLabel({
   asChild = false,
   ...props
 }: React.ComponentProps<"div"> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : "div"
+  const Comp = asChild ? SidebarSlot : "div"
 
   return (
     <Comp
@@ -409,7 +453,7 @@ function SidebarGroupAction({
   asChild = false,
   ...props
 }: React.ComponentProps<"button"> & { asChild?: boolean }) {
-  const Comp = asChild ? Slot.Root : "button"
+  const Comp = asChild ? SidebarSlot : "button"
 
   return (
     <Comp
@@ -499,7 +543,7 @@ function SidebarMenuButton({
   isActive?: boolean
   tooltip?: string | React.ComponentProps<typeof TooltipContent>
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
-  const Comp = asChild ? Slot.Root : "button"
+  const Comp = asChild ? SidebarSlot : "button"
   const { isMobile, state } = useSidebar()
 
   const button = (
@@ -545,7 +589,7 @@ function SidebarMenuAction({
   asChild?: boolean
   showOnHover?: boolean
 }) {
-  const Comp = asChild ? Slot.Root : "button"
+  const Comp = asChild ? SidebarSlot : "button"
 
   return (
     <Comp
@@ -656,7 +700,7 @@ function SidebarMenuSubButton({
   size?: "sm" | "md"
   isActive?: boolean
 }) {
-  const Comp = asChild ? Slot.Root : "a"
+  const Comp = asChild ? SidebarSlot : "a"
 
   return (
     <Comp

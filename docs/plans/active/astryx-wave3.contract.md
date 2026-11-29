@@ -1,11 +1,11 @@
 ---
 v: 1
-milestone: "ADR-0064 Wave 3A: Sheet on Astryx Drawer; Tabs, Separator, ScrollArea, SegmentedControl, Sidebar off radix-ui"
+milestone: "ADR-0064 Wave 3A: Sheet on Astryx Dialog; Tabs, Separator, ScrollArea, SegmentedControl, Sidebar off radix-ui"
 base: origin/wave/astryx
 planRef: docs/plans/active/astryx-wave3.md
 acs:
   - id: AC1
-    text: "Sheet renders on @astryxdesign/core/Drawer with zero radix-ui, supports all 4 sides, wires ARIA, strips live regions, and provides OverlayContainerProvider."
+    text: "Sheet renders on @astryxdesign/core/Dialog with zero radix-ui, supports all 4 sides, wires ARIA, strips live regions, and provides OverlayContainerProvider."
     covers: { tests: [sheet_opens_closes_wires_aria_and_returns_focus, sheet_supports_all_sides_and_keeps_surface_classes, sheet_leaves_no_live_region_that_defeats_aria_hidden, sheet_nested_radix_overlay_portals_into_the_sheet], frames: [] }
   - id: AC2
     text: "Tabs preserves all exports, variants, forceMount, data/aria attributes, and keyboard navigation with zero radix-ui."

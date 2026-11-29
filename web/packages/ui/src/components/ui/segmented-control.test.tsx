@@ -33,4 +33,18 @@ describe("segmented_control_a11y", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Used" }));
     expect(onChange).not.toHaveBeenCalled();
   });
+
+  it("segmented_control_navigates_with_arrow_keys_and_home_end", () => {
+    const onChange = setup("used");
+    const used = screen.getByRole("radio", { name: "Used" });
+    const remaining = screen.getByRole("radio", { name: "Remaining" });
+
+    used.focus();
+    fireEvent.keyDown(used, { key: "ArrowRight" });
+    expect(document.activeElement).toBe(remaining);
+    expect(onChange).toHaveBeenCalledWith("remaining");
+
+    fireEvent.keyDown(remaining, { key: "Home" });
+    expect(document.activeElement).toBe(used);
+  });
 });
