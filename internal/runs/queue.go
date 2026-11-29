@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"path/filepath"
 	"time"
 
 	"github.com/spacingmind/smind/internal/attach"
@@ -259,7 +260,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	runCtx, cancel := context.WithCancel(ctx)
 	r := &run{
-		folderWorkspaceID:  inPlaceWorkspaceID(p.task),
+		folderKey:          p.folderKey,
 		folderTaskTitle:    p.task.Title,
 		taskID:             taskID,
 		chatID:             chatID,
@@ -337,7 +338,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 			syncingTask = true
 			return
 		}
-		if folderBusy = reg.folderBusyLocked(p.task); folderBusy != nil {
+		if folderBusy = reg.folderBusyLocked(p.task, p.folderKey); folderBusy != nil {
 			return
 		}
 		for _, existing := range reg.runs {
@@ -646,21 +647,31 @@ func (e *FolderBusyError) Error() string {
 	return fmt.Sprintf("Waiting for %s, which is using this folder.", e.Title)
 }
 
-func inPlaceWorkspaceID(task store.Task) int64 {
-	if task.InPlace {
-		return task.WorkspaceID
+// folderKey identifies an in-place task's folder by file identity
+// ("dev:ino" after resolving symlinks), so two workspace rows or two
+// spellings of one folder share a key. "" means not in place.
+func folderKey(task store.Task) string {
+	if !task.InPlace || task.WorktreePath == nil {
+		return ""
 	}
-	return 0
+	path := *task.WorktreePath
+	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+		path = resolved
+	}
+	if id, ok := fileIdentity(path); ok {
+		return id
+	}
+	return "path:" + path
 }
 
 // folderBusyLocked uses only immutable run identity and run status; callers
 // hold reg.mu so checking the folder and registering a run are atomic.
-func (reg *Registry) folderBusyLocked(task store.Task) *FolderBusyError {
-	if !task.InPlace {
+func (reg *Registry) folderBusyLocked(task store.Task, key string) *FolderBusyError {
+	if !task.InPlace || key == "" {
 		return nil
 	}
 	for _, existing := range reg.runs {
-		if existing.taskID == task.ID || existing.folderWorkspaceID != task.WorkspaceID {
+		if existing.taskID == task.ID || existing.folderKey != key {
 			continue
 		}
 		existing.mu.Lock()
@@ -769,8 +780,9 @@ func (reg *Registry) ListChatQueue(chatID int64) ([]store.ChatQueueItem, error) 
 	if err != nil {
 		return nil, err
 	}
+	key := folderKey(task)
 	reg.mu.Lock()
-	holder := reg.folderBusyLocked(task)
+	holder := reg.folderBusyLocked(task, key)
 	reg.mu.Unlock()
 	if holder != nil {
 		for i := range items {

@@ -159,3 +159,50 @@ func Test_folder_rules_accept_repos_inside_the_data_folder(t *testing.T) {
 	assertCreatedFolder(t, m, git, "git")
 	assertCreatedFolder(t, m, plain, "none")
 }
+
+func Test_folder_rules_no_git_folder_cannot_overlap_another_project(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("SMIND_HOME", t.TempDir())
+	m := newTestManager(t)
+	root := t.TempDir()
+	outer := filepath.Join(root, "outer")
+	inner := filepath.Join(outer, "inner")
+	if err := os.MkdirAll(inner, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	const reason = "this folder is already a project, or is inside or contains another project"
+	assertCreatedFolder(t, m, outer, "none")
+	assertRefusedFolder(t, m, outer, reason)
+	assertRefusedFolder(t, m, inner, reason)
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(outer, link); err != nil {
+		t.Fatal(err)
+	}
+	assertRefusedFolder(t, m, link, reason)
+	// Contains an existing one.
+	root2 := t.TempDir()
+	in2 := filepath.Join(root2, "in")
+	if err := os.Mkdir(in2, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	assertCreatedFolder(t, m, in2, "none")
+	assertRefusedFolder(t, m, root2, reason)
+}
+
+func Test_folder_rules_git_workspaces_may_still_overlap(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("SMIND_HOME", t.TempDir())
+	m := newTestManager(t)
+	repo := t.TempDir()
+	if err := os.Mkdir(filepath.Join(repo, ".git"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	assertCreatedFolder(t, m, repo, "git")
+	assertCreatedFolder(t, m, repo, "git")
+	sub := filepath.Join(repo, "sub")
+	if err := os.Mkdir(sub, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// A folder without git inside any existing project is refused.
+	assertRefusedFolder(t, m, sub, "this folder is already a project, or is inside or contains another project")
+}

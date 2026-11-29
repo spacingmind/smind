@@ -202,6 +202,17 @@ func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs 
 	if err != nil {
 		return store.Workspace{}, err
 	}
+	if vcs == store.VcsNone {
+		existing, listErr := m.store.ListWorkspaces()
+		if listErr != nil {
+			return store.Workspace{}, fmt.Errorf("create workspace: list workspaces: %w", listErr)
+		}
+		for _, ws := range existing {
+			if sameFolderOrWithin(ws.Path, real) || sameFolderOrWithin(real, ws.Path) {
+				return store.Workspace{}, &FolderRefusedError{Path: real, Reason: "this folder is already a project, or is inside or contains another project"}
+			}
+		}
+	}
 	if strings.TrimSpace(title) == "" {
 		title = filepath.Base(path)
 	}

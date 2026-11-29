@@ -229,3 +229,16 @@ func Test_queue_listing_names_who_is_holding_the_folder(t *testing.T) {
 	waitForStatus(t, e.reg, id, StatusDone, 5*time.Second)
 	check(false)
 }
+
+func Test_folder_lock_keys_on_the_folder_not_the_workspace(t *testing.T) {
+	e, _ := newFolderEnv(t)
+	// A second workspace row pointing at the very same folder.
+	ws2, err := e.st.CreateWorkspaceWithVcs(*e.task.WorktreePath, "Folder again", "hard", store.VcsNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := folderTask(t, e.st, ws2, "Other workspace writer", true)
+	holdFolder(t, e, context.Background())
+	_, err = folderStart(e, context.Background(), other)
+	assertFolderBusy(t, err, e.task)
+}
