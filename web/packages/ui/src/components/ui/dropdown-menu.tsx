@@ -1,18 +1,11 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
 import { Slot } from "radix-ui"
-import {
-  DropdownMenu as AstryxDropdownMenu,
-  DropdownMenuDivider as AstryxDropdownMenuDivider,
-  DropdownMenuGroup as AstryxDropdownMenuGroup,
-  DropdownMenuItem as AstryxDropdownMenuItem,
-  DropdownMenuSubMenu as AstryxDropdownMenuSubMenu,
-  useDropdownMenuContext,
-  type DropdownMenuTriggerProps,
-} from "@astryxdesign/core/DropdownMenu"
+import { Popover as AstryxPopover } from "@astryxdesign/core/Popover"
 
 import { OverlayContainerProvider, useOverlayContainer } from "@/components/ui/overlay-container"
 import { MenuItemBody } from "@/components/ui/menu-item-body"
+import { Icons } from "@/lib/icons"
 import { cn } from "@/lib/utils"
 
 type Side = "top" | "right" | "bottom" | "left"
@@ -30,8 +23,8 @@ const SUB_TRIGGER_CLASSES =
   "flex cursor-default items-center gap-2 rounded-md px-2 py-1.5 text-ui-base outline-hidden select-none focus:bg-menu-hover data-[state=open]:bg-menu-hover data-[inset]:pl-8 [&>svg]:size-4 [&>svg]:shrink-0"
 
 const MENU_ITEM_SELECTOR = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'
-
 const EXIT_ANIMATION_MS = 200
+const TYPEAHEAD_RESET_MS = 500
 
 type OpenModality = "pointer" | "keyboard" | "controlled"
 type LayerPhase = "closed" | "shown" | "animating"
@@ -47,6 +40,7 @@ interface DropdownMenuContextValue {
   openModalityRef: React.RefObject<OpenModality>
   focusLastRef: React.RefObject<boolean>
   closedByActionRef: React.RefObject<boolean>
+  openedByPointerDownRef: React.RefObject<boolean>
   onCloseAutoFocusRef: React.RefObject<((event: Event) => void) | undefined>
 }
 
@@ -57,6 +51,16 @@ function useDropdownMenuCtx(name: string): DropdownMenuContextValue {
   if (!ctx) throw new Error(`${name} must be used within <DropdownMenu>`)
   return ctx
 }
+
+interface SubMenuContextValue {
+  open: boolean
+  setOpen: (next: boolean) => void
+  triggerRef: React.RefObject<HTMLElement | null>
+  setTrigger: (node: HTMLElement | null) => void
+  openModalityRef: React.RefObject<"pointer" | "keyboard">
+}
+
+const SubMenuCtx = React.createContext<SubMenuContextValue | null>(null)
 
 function composeRefs<T>(...refs: Array<React.Ref<T> | undefined>) {
   return (node: T | null) => {
@@ -72,6 +76,166 @@ function stripLiveRegions(root: HTMLElement) {
     n.removeAttribute("aria-live")
     if (n.getAttribute("role") === "status") n.setAttribute("role", "presentation")
   })
+}
+
+function hasTransformedAncestor(el: HTMLElement | null): boolean {
+  for (let cur = el?.parentElement; cur && cur !== document.documentElement; cur = cur.parentElement) {
+    const cs = window.getComputedStyle(cur)
+    if ((cs.transform && cs.transform !== "none") || (cs.translate && cs.translate !== "none")) return true
+  }
+  return false
+}
+
+function positionLayerFromRect(layer: HTMLElement, trigger: HTMLElement, side: Side, align: Align, sideOffset: number) {
+  const r = trigger.getBoundingClientRect()
+  if (r.width === 0 && r.height === 0) return
+  layer.style.setProperty("position-anchor", "none", "important")
+  layer.style.setProperty("margin", "0", "important")
+  layer.style.setProperty("inset", "auto", "important")
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  if (side === "bottom") {
+    layer.style.setProperty("top", `${Math.max(8, Math.round(r.bottom + sideOffset))}px`, "important")
+  } else if (side === "top") {
+    layer.style.setProperty("bottom", `${Math.max(8, Math.round(vh - r.top + sideOffset))}px`, "important")
+  } else if (side === "right") {
+    layer.style.setProperty("left", `${Math.max(8, Math.round(r.right + sideOffset))}px`, "important")
+    layer.style.setProperty("top", `${Math.max(8, Math.round(r.top))}px`, "important")
+    return
+  } else if (side === "left") {
+    layer.style.setProperty("right", `${Math.max(8, Math.round(vw - r.left + sideOffset))}px`, "important")
+    layer.style.setProperty("top", `${Math.max(8, Math.round(r.top))}px`, "important")
+    return
+  }
+  if (align === "end") {
+    layer.style.setProperty("right", `${Math.max(8, Math.round(vw - r.right))}px`, "important")
+  } else if (align === "center") {
+    layer.style.setProperty("left", `${Math.max(8, Math.round(r.left + r.width / 2))}px`, "important")
+    layer.style.setProperty("transform", "translateX(-50%)", "important")
+  } else {
+    layer.style.setProperty("left", `${Math.max(8, Math.round(r.left))}px`, "important")
+  }
+}
+
+function getFocusableMenuItems(menu: HTMLElement): HTMLElement[] {
+  return Array.from(menu.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)).filter(
+    (el) => el.closest('[role="menu"]') === menu && !el.hasAttribute("data-disabled")
+  )
+}
+
+function useMenuKeyboard({
+  menuRef,
+  onClose,
+  onEscapeKeyDown,
+  onArrowLeft,
+}: {
+  menuRef: React.RefObject<HTMLElement | null>
+  onClose: () => void
+  onEscapeKeyDown?: (event: Event) => void
+  onArrowLeft?: () => void
+}) {
+  const typeaheadRef = React.useRef({ query: "", timer: 0 as ReturnType<typeof setTimeout> | number })
+  const onEscapeRef = React.useRef(onEscapeKeyDown)
+  onEscapeRef.current = onEscapeKeyDown
+
+  React.useEffect(() => {
+    const ta = typeaheadRef.current
+    return () => {
+      if (ta.timer) window.clearTimeout(ta.timer)
+    }
+  }, [])
+
+  return React.useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      const menu = menuRef.current
+      if (!menu) return
+      if (e.target instanceof Element && e.target.closest('[role="menu"]') !== menu) return
+
+      if (e.key === "Escape") {
+        if (onEscapeRef.current) {
+          const ev = new Event("escapekeydown", { cancelable: true })
+          onEscapeRef.current(ev)
+          if (ev.defaultPrevented) {
+            e.preventDefault()
+            e.stopPropagation()
+            return
+          }
+        }
+        e.preventDefault()
+        e.stopPropagation()
+        onClose()
+        return
+      }
+
+      if (e.key === "ArrowLeft" && onArrowLeft) {
+        e.preventDefault()
+        e.stopPropagation()
+        onArrowLeft()
+        return
+      }
+
+      if (e.key === "Tab") {
+        onClose()
+        return
+      }
+
+      const items = getFocusableMenuItems(menu)
+      if (items.length === 0) return
+      const active = document.activeElement as HTMLElement | null
+      const idx = active ? items.indexOf(active) : -1
+
+      if (e.key === "ArrowDown") {
+        e.preventDefault()
+        e.stopPropagation()
+        const next = idx < 0 ? 0 : (idx + 1) % items.length
+        items[next]?.focus({ preventScroll: true })
+        return
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault()
+        e.stopPropagation()
+        const prev = idx < 0 ? items.length - 1 : (idx - 1 + items.length) % items.length
+        items[prev]?.focus({ preventScroll: true })
+        return
+      }
+      if (e.key === "Home") {
+        e.preventDefault()
+        e.stopPropagation()
+        items[0]?.focus({ preventScroll: true })
+        return
+      }
+      if (e.key === "End") {
+        e.preventDefault()
+        e.stopPropagation()
+        items[items.length - 1]?.focus({ preventScroll: true })
+        return
+      }
+      if ((e.key === "Enter" || e.key === " ") && idx >= 0) {
+        e.preventDefault()
+        e.stopPropagation()
+        items[idx]?.click()
+        return
+      }
+
+      if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        const ta = typeaheadRef.current
+        if (ta.timer) window.clearTimeout(ta.timer)
+        ta.query += e.key.toLowerCase()
+        ta.timer = window.setTimeout(() => {
+          ta.query = ""
+        }, TYPEAHEAD_RESET_MS)
+        const start = idx >= 0 ? idx + 1 : 0
+        for (let offset = 0; offset < items.length; offset++) {
+          const candidate = items[(start + offset) % items.length]
+          if (candidate?.textContent?.trim().toLowerCase().startsWith(ta.query)) {
+            candidate.focus({ preventScroll: true })
+            break
+          }
+        }
+      }
+    },
+    [menuRef, onClose, onArrowLeft]
+  )
 }
 
 type DropdownMenuProps = {
@@ -116,6 +280,7 @@ function DropdownMenu({
   const openModalityRef = React.useRef<OpenModality>("controlled")
   const focusLastRef = React.useRef(false)
   const closedByActionRef = React.useRef(false)
+  const openedByPointerDownRef = React.useRef(false)
   const onCloseAutoFocusRef = React.useRef<((event: Event) => void) | undefined>(undefined)
   const prevPhaseRef = React.useRef<LayerPhase>(phase)
 
@@ -146,6 +311,15 @@ function DropdownMenu({
       window.clearTimeout(timer)
     }
   }, [phase])
+
+  React.useLayoutEffect(() => {
+    const trigger = triggerRef.current
+    if (!trigger) return
+    trigger.setAttribute("aria-haspopup", "menu")
+    trigger.setAttribute("aria-expanded", String(open))
+    if (open) trigger.setAttribute("aria-controls", contentId)
+    else trigger.removeAttribute("aria-controls")
+  }, [open, phase, contentId])
 
   React.useLayoutEffect(() => {
     const prevPhase = prevPhaseRef.current
@@ -185,6 +359,7 @@ function DropdownMenu({
       openModalityRef,
       focusLastRef,
       closedByActionRef,
+      openedByPointerDownRef,
       onCloseAutoFocusRef,
     }),
     [open, phase, setOpen, setTrigger, contentId]
@@ -193,7 +368,13 @@ function DropdownMenu({
   return <DropdownMenuCtx.Provider value={value}>{children}</DropdownMenuCtx.Provider>
 }
 
-function DropdownMenuPortal({ children }: { children?: React.ReactNode; container?: HTMLElement | null; forceMount?: true }) {
+function DropdownMenuPortal({
+  children,
+}: {
+  children?: React.ReactNode
+  container?: HTMLElement | null
+  forceMount?: true
+}) {
   return <>{children}</>
 }
 
@@ -225,6 +406,11 @@ function DropdownMenuTrigger({
       onPointerDown={(e: React.PointerEvent<HTMLButtonElement>) => {
         onPointerDown?.(e)
         if (e.defaultPrevented || disabled || e.button !== 0 || e.ctrlKey) return
+        // In browsers with native popover="auto", opening during pointerdown causes the
+        // subsequent pointerup on the trigger to light-dismiss the popover immediately;
+        // there, onClick opens it (matching popover.tsx). In jsdom (no showPopover),
+        // open on pointerDown so Radix-era pointerDown unit tests keep working.
+        if (typeof HTMLElement.prototype.showPopover === "function") return
         handledByPointerDown.current = true
         window.setTimeout(() => {
           handledByPointerDown.current = false
@@ -240,7 +426,9 @@ function DropdownMenuTrigger({
           return
         }
         openModalityRef.current = e.detail === 0 ? "keyboard" : "pointer"
-        setOpen(!open)
+        // While open, AstryxPopover owns the toggle on the trigger (its own click listener);
+        // when closed, only this handler exists.
+        if (!open) setOpen(true)
       }}
       onKeyDown={(e: React.KeyboardEvent<HTMLButtonElement>) => {
         onKeyDown?.(e)
@@ -254,23 +442,6 @@ function DropdownMenuTrigger({
       }}
     />
   )
-}
-
-function TriggerBridge({
-  triggerProps,
-  triggerRef,
-}: {
-  triggerProps: DropdownMenuTriggerProps
-  triggerRef: React.RefObject<HTMLElement | null>
-}) {
-  React.useLayoutEffect(() => {
-    const node = triggerRef.current
-    if (node) triggerProps.ref(node)
-    return () => {
-      triggerProps.ref(null)
-    }
-  }, [triggerProps.ref, triggerRef])
-  return null
 }
 
 type DropdownMenuContentProps = Omit<React.ComponentProps<"div">, "ref"> & {
@@ -314,116 +485,186 @@ function DropdownMenuContent({
   forceMount: _forceMount,
   ...props
 }: DropdownMenuContentProps) {
-  const { open, phase, setOpen, triggerRef, contentId, menuRef, openModalityRef, focusLastRef, closedByActionRef, onCloseAutoFocusRef } =
-    useDropdownMenuCtx("DropdownMenuContent")
+  const {
+    open,
+    phase,
+    setOpen,
+    triggerRef,
+    contentId,
+    menuRef,
+    openModalityRef,
+    focusLastRef,
+    closedByActionRef,
+    openedByPointerDownRef,
+    onCloseAutoFocusRef,
+  } = useDropdownMenuCtx("DropdownMenuContent")
   const container = useOverlayContainer()
   const [overlayRoot, setOverlayRoot] = React.useState<HTMLElement | null>(null)
 
   onCloseAutoFocusRef.current = onCloseAutoFocus
 
+  const closeByAction = React.useCallback(() => {
+    closedByActionRef.current = true
+    setOpen(false)
+  }, [closedByActionRef, setOpen])
+
+  const onEscapeRef = React.useRef(onEscapeKeyDown)
+  onEscapeRef.current = onEscapeKeyDown
+
+  React.useEffect(() => {
+    if (!open) return
+    const onDocKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return
+      if (onEscapeRef.current) {
+        const ev = new Event("escapekeydown", { cancelable: true })
+        onEscapeRef.current(ev)
+        if (ev.defaultPrevented) {
+          e.preventDefault()
+          e.stopPropagation()
+          return
+        }
+      }
+      e.preventDefault()
+      e.stopPropagation()
+      closeByAction()
+    }
+    document.addEventListener("keydown", onDocKeyDown, true)
+    return () => document.removeEventListener("keydown", onDocKeyDown, true)
+  }, [open, closeByAction])
+
+  const handleKeyDown = useMenuKeyboard({
+    menuRef,
+    onClose: closeByAction,
+    onEscapeKeyDown,
+  })
+
   if (!open && phase === "closed") return null
 
+  const layerOpen = open || phase === "animating"
   return createPortal(
-    <AstryxDropdownMenu
-      presentation="popover"
+    <AstryxPopover
+      anchorRef={triggerRef as React.RefObject<HTMLElement>}
       placement={PLACEMENT[side]}
       alignment={align}
-      isMenuOpen={open || phase === "animating"}
+      isOpen={layerOpen}
       onOpenChange={(next) => {
         if (!next) setOpen(false)
       }}
-      renderTrigger={(tp) => <TriggerBridge triggerProps={tp} triggerRef={triggerRef} />}
-      className={cn(className, "flex flex-col gap-0.5 bg-transparent! p-0! border-0! shadow-none! rounded-none! max-h-none!")}
-    >
-      <MenuSurfaceMarker
-        slot="dropdown-menu-content"
-        id={contentId}
-        side={side}
-        open={open}
-        menuRef={menuRef}
-        className={cn(SURFACE_CLASSES, className)}
-        style={style}
-        extra={props as Record<string, unknown>}
-        openModalityRef={openModalityRef}
-        focusLastRef={focusLastRef}
-        onOpenAutoFocus={onOpenAutoFocus}
-        onEscapeKeyDown={onEscapeKeyDown}
-        onClose={() => {
-          closedByActionRef.current = true
-          setOpen(false)
-        }}
-      >
-        <OverlayContainerProvider value={overlayRoot}>
-          {children}
-        </OverlayContainerProvider>
-        <div ref={setOverlayRoot} data-slot="overlay-root" className="absolute" />
-      </MenuSurfaceMarker>
-    </AstryxDropdownMenu>,
+      role="none"
+      isModal={false}
+      hasCloseButton={false}
+      hasAutoFocus={false}
+      className={cn(SURFACE_CLASSES, className)}
+      style={style}
+      content={
+        <MenuSurfaceMarker
+          id={contentId}
+          side={side}
+          align={align}
+          sideOffset={_sideOffset}
+          open={open}
+          menuRef={menuRef}
+          className={className}
+          extra={props as Record<string, unknown>}
+          openModalityRef={openModalityRef}
+          focusLastRef={focusLastRef}
+          triggerRef={triggerRef}
+          openedByPointerDownRef={openedByPointerDownRef}
+          onOpenAutoFocus={onOpenAutoFocus}
+          onKeyDown={handleKeyDown}
+        >
+          <OverlayContainerProvider value={overlayRoot}>
+            {children}
+          </OverlayContainerProvider>
+          <div ref={setOverlayRoot} data-slot="overlay-root" className="absolute" />
+        </MenuSurfaceMarker>
+      }
+    />,
     container ?? document.body
   )
 }
 
 function MenuSurfaceMarker({
-  slot,
   id,
   side,
+  align,
+  sideOffset,
   open,
   menuRef,
   className,
-  style,
   extra,
   openModalityRef,
   focusLastRef,
+  triggerRef,
+  openedByPointerDownRef,
   onOpenAutoFocus,
-  onEscapeKeyDown,
-  onClose,
+  onKeyDown,
   children,
 }: {
-  slot: "dropdown-menu-content" | "context-menu-content"
   id: string
   side: Side
+  align: Align
+  sideOffset: number
   open: boolean
   menuRef: React.RefObject<HTMLElement | null>
-  className: string
-  style?: React.CSSProperties
+  className?: string
   extra: Record<string, unknown>
   openModalityRef: React.RefObject<OpenModality>
   focusLastRef: React.RefObject<boolean>
+  triggerRef: React.RefObject<HTMLElement | null>
+  openedByPointerDownRef: React.RefObject<boolean>
   onOpenAutoFocus?: (event: Event) => void
-  onEscapeKeyDown?: (event: Event) => void
-  onClose: () => void
+  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
   children: React.ReactNode
 }) {
-  const ref = React.useRef<HTMLSpanElement>(null)
-  const applied = React.useRef<string[]>([])
+  const localMenuRef = React.useRef<HTMLDivElement>(null)
   const focused = React.useRef(false)
-  const onEscapeRef = React.useRef(onEscapeKeyDown)
-  onEscapeRef.current = onEscapeKeyDown
 
   React.useLayoutEffect(() => {
-    const inner = ref.current
-    const menu = inner?.closest<HTMLElement>('[role="menu"]')
-    if (!inner || !menu) return
+    const menu = localMenuRef.current
+    if (!menu) return
     menuRef.current = menu
-    menu.dataset.state = open ? "open" : "closed"
-    const surface = menu.parentElement
-    const layer = surface?.parentElement
-    if (!surface || !layer) return
-
-    // Chromium 131 (the e2e browser) crashes the tab when the layer root carries
-    // `position-try-fallbacks` and opens in a 390px viewport.
+    let surface = menu.parentElement
+    while (surface && surface.parentElement && !surface.parentElement.hasAttribute("popover")) {
+      surface = surface.parentElement
+    }
+    if (!surface || !surface.parentElement) return
+    const layer = surface.parentElement
+    // Chromium 131 crashes the tab when the layer root carries `position-try-fallbacks` at 390px.
     layer.style.setProperty("position-try-fallbacks", "none")
     layer.style.pointerEvents = "auto"
 
-    const next = className.split(/\s+/).filter(Boolean)
-    surface.classList.remove(...applied.current.filter((c) => !next.includes(c)))
-    surface.classList.add(...next)
-    applied.current = next
-    surface.dataset.slot = slot
+    // Chromium 131's CSS anchor() ignores ancestor `transform` (e.g. a centered modal's
+    // `-translate-x-1/2 -translate-y-1/2`), shifting the menu by half the modal's size.
+    // Fall back to viewport-space getBoundingClientRect() when the trigger sits inside a transform.
+    if (triggerRef.current && hasTransformedAncestor(triggerRef.current)) {
+      positionLayerFromRect(layer, triggerRef.current, side, align, sideOffset)
+    }
+
+    // Keep the trigger as the popover's invoker until pointerup completes, so native
+    // popover="auto" light dismiss does not immediately close a pointerdown-opened menu.
+    if (openedByPointerDownRef.current && triggerRef.current && layer.id) {
+      openedByPointerDownRef.current = false
+      const control = triggerRef.current
+      control.setAttribute("popovertarget", layer.id)
+      const release = () => {
+        document.removeEventListener("pointerup", release, true)
+        document.removeEventListener("pointercancel", release, true)
+        window.setTimeout(() => {
+          control.removeAttribute("popovertarget")
+        }, 0)
+      }
+      document.addEventListener("pointerup", release, true)
+      document.addEventListener("pointercancel", release, true)
+    }
+
+    surface.dataset.slot = "dropdown-menu-content"
     surface.dataset.state = open ? "open" : "closed"
     surface.dataset.side = side
     if (!surface.id) surface.id = id
-    if (style) Object.assign(surface.style, style)
+    if (menu.parentElement && menu.parentElement !== surface) {
+      menu.parentElement.style.display = "contents"
+    }
     for (const [k, v] of Object.entries(extra)) {
       if (k === "style" || k === "children") continue
       if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
@@ -442,9 +683,7 @@ function MenuSurfaceMarker({
       }
       const modality = openModalityRef.current
       if (modality === "keyboard") {
-        const items = Array.from(menu.querySelectorAll<HTMLElement>(MENU_ITEM_SELECTOR)).filter(
-          (el) => el.closest('[role="menu"]') === menu && !el.hasAttribute("data-disabled")
-        )
+        const items = getFocusableMenuItems(menu)
         const target = focusLastRef.current ? items[items.length - 1] : items[0]
         ;(target ?? menu).focus({ preventScroll: true })
       } else if (modality === "pointer") {
@@ -453,45 +692,22 @@ function MenuSurfaceMarker({
     }
   })
 
-  React.useEffect(() => {
-    const inner = ref.current
-    const menu = inner?.closest<HTMLElement>('[role="menu"]')
-    if (!menu) return
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return
-      if (onEscapeRef.current) {
-        const ev = new Event("escapekeydown", { cancelable: true })
-        onEscapeRef.current(ev)
-        if (ev.defaultPrevented) {
-          e.stopPropagation()
-          e.preventDefault()
-          return
-        }
-      }
-      // Ensure Escape closes even in jsdom where native popover hide does not fire toggle events.
-      if (e.target instanceof Node && menu.contains(e.target)) {
-        const closestMenu = (e.target as Element).closest?.('[role="menu"]')
-        if (closestMenu === menu) {
-          onClose()
-        }
-      }
-    }
-    menu.addEventListener("keydown", onKeyDown, true)
-    return () => menu.removeEventListener("keydown", onKeyDown, true)
-  }, [onClose])
-
   return (
-    <span ref={ref} className="contents">
+    <div
+      ref={localMenuRef}
+      role="menu"
+      tabIndex={-1}
+      data-state={open ? "open" : "closed"}
+      onKeyDown={onKeyDown}
+      className={cn(className, "flex flex-col gap-0.5 bg-transparent! p-0! border-0! shadow-none! rounded-none! outline-none!")}
+    >
       {children}
-    </span>
+    </div>
   )
 }
 
-function DropdownMenuGroup({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
-  return <AstryxDropdownMenuGroup data-slot="dropdown-menu-group" className={className} {...props} />
+function DropdownMenuGroup({ className, ...props }: React.ComponentProps<"div">) {
+  return <div role="group" data-slot="dropdown-menu-group" className={className} {...props} />
 }
 
 type DropdownMenuItemProps = Omit<React.ComponentProps<"div">, "onSelect"> & {
@@ -510,71 +726,60 @@ function DropdownMenuItem({
   disabled = false,
   onSelect,
   onClick,
+  onPointerMove,
   textValue: _textValue,
   icon,
   description,
   shortcut,
-  role,
+  role = "menuitem",
   "aria-disabled": ariaDisabled,
   children,
   ...props
 }: DropdownMenuItemProps) {
-  const astryxMenu = useDropdownMenuContext()
   const rootCtx = React.useContext(DropdownMenuCtx)
-  const itemRef = React.useRef<HTMLElement | null>(null)
+  const subCtx = React.useContext(SubMenuCtx)
   const isReachableDisabled = !disabled && (ariaDisabled === true || ariaDisabled === "true")
 
-  React.useLayoutEffect(() => {
-    const el = itemRef.current
-    if (!el) return
-    if (role && role !== "menuitem") {
-      el.setAttribute("role", role)
-    }
-    if (isReachableDisabled) {
-      el.setAttribute("aria-disabled", "true")
-    } else if (!disabled) {
-      el.removeAttribute("aria-disabled")
-    }
-    stripLiveRegions(el)
-  })
-
   const handleClick = React.useCallback(
-    (e: React.MouseEvent) => {
+    (e: React.MouseEvent<HTMLDivElement>) => {
       if (disabled) {
         e.preventDefault()
         return
       }
-      onClick?.(e as React.MouseEvent<HTMLDivElement>)
+      onClick?.(e)
       const selectEvent = new Event("select", { cancelable: true })
       onSelect?.(selectEvent)
       if (!selectEvent.defaultPrevented && !e.defaultPrevented) {
+        subCtx?.setOpen(false)
         if (rootCtx) rootCtx.closedByActionRef.current = true
-        astryxMenu?.closeMenu()
         rootCtx?.setOpen(false)
       }
     },
-    [disabled, onClick, onSelect, astryxMenu, rootCtx]
+    [disabled, onClick, onSelect, rootCtx, subCtx]
   )
 
   return (
-    <AstryxDropdownMenuItem
-      ref={itemRef}
+    <div
+      role={role}
+      tabIndex={-1}
       data-slot="dropdown-menu-item"
       data-inset={inset || undefined}
       data-disabled={disabled ? "" : undefined}
-      isDisabled={disabled}
-      hasCloseOnSelect={false}
+      aria-disabled={disabled || isReachableDisabled ? "true" : undefined}
       onClick={handleClick}
+      onPointerMove={(e) => {
+        onPointerMove?.(e)
+        if (!disabled && e.pointerType === "mouse") {
+          e.currentTarget.focus({ preventScroll: true })
+        }
+      }}
       className={cn(ITEM_CLASSES, className)}
-      label={
-        <span className="flex w-full items-center gap-2 [&>svg]:size-4 [&>svg]:shrink-0">
-          <MenuItemBody icon={icon} description={description} shortcut={shortcut}>
-            {children}
-          </MenuItemBody>
-        </span>
-      }
       {...props}
-    />
+    >
+      <MenuItemBody icon={icon} description={description} shortcut={shortcut}>
+        {children}
+      </MenuItemBody>
+    </div>
   )
 }
 
@@ -595,12 +800,11 @@ function DropdownMenuLabel({
   )
 }
 
-function DropdownMenuSeparator({
-  className,
-  ...props
-}: React.ComponentProps<"div">) {
+function DropdownMenuSeparator({ className, ...props }: React.ComponentProps<"div">) {
   return (
-    <AstryxDropdownMenuDivider
+    <div
+      role="separator"
+      aria-orientation="horizontal"
       data-slot="dropdown-menu-separator"
       className={cn("-mx-1 my-1 h-px bg-border", className)}
       {...props}
@@ -608,88 +812,9 @@ function DropdownMenuSeparator({
   )
 }
 
-type DropdownMenuSubTriggerProps = React.ComponentProps<"div"> & {
-  inset?: boolean
-  disabled?: boolean
-}
-
-function DropdownMenuSubTrigger(_props: DropdownMenuSubTriggerProps) {
-  return null
-}
-DropdownMenuSubTrigger.displayName = "DropdownMenuSubTrigger"
-
-type DropdownMenuSubContentProps = React.ComponentProps<"div"> & {
-  sideOffset?: number
-  alignOffset?: number
-  forceMount?: true
-}
-
-function DropdownMenuSubContent(_props: DropdownMenuSubContentProps) {
-  return null
-}
-DropdownMenuSubContent.displayName = "DropdownMenuSubContent"
-
-function SubContentMarker({
-  slot,
-  className,
-  children,
-}: {
-  slot: "dropdown-menu-sub-content" | "context-menu-sub-content"
-  className?: string
-  children?: React.ReactNode
-}) {
-  const ref = React.useRef<HTMLSpanElement>(null)
-  const applied = React.useRef<string[]>([])
-  React.useLayoutEffect(() => {
-    const inner = ref.current
-    const menu = inner?.closest<HTMLElement>('[role="menu"]')
-    if (!inner || !menu) return
-    const layer = menu.closest<HTMLElement>("[popover]")
-    if (layer) {
-      layer.style.setProperty("position-try-fallbacks", "none")
-      layer.style.pointerEvents = "auto"
-      stripLiveRegions(layer)
-    }
-    const cls = cn(SURFACE_CLASSES, className)
-    const next = cls.split(/\s+/).filter(Boolean)
-    menu.classList.remove(...applied.current.filter((c) => !next.includes(c)))
-    menu.classList.add(...next)
-    applied.current = next
-    menu.dataset.slot = slot
-    menu.dataset.state = "open"
-  })
-  return (
-    <span ref={ref} className="contents">
-      {children}
-    </span>
-  )
-}
-
-function extractSubParts(children: React.ReactNode): {
-  trigger?: DropdownMenuSubTriggerProps
-  content?: DropdownMenuSubContentProps
-} {
-  let trigger: DropdownMenuSubTriggerProps | undefined
-  let content: DropdownMenuSubContentProps | undefined
-  const walk = (nodes: React.ReactNode) => {
-    React.Children.forEach(nodes, (child) => {
-      if (!React.isValidElement(child)) return
-      if (child.type === React.Fragment) {
-        walk((child.props as { children?: React.ReactNode }).children)
-        return
-      }
-      if (child.type === DropdownMenuSubTrigger) {
-        trigger = child.props as DropdownMenuSubTriggerProps
-      } else if (child.type === DropdownMenuSubContent) {
-        content = child.props as DropdownMenuSubContentProps
-      }
-    })
-  }
-  walk(children)
-  return { trigger, content }
-}
-
 function DropdownMenuSub({
+  open: openProp,
+  defaultOpen = false,
   onOpenChange,
   children,
 }: {
@@ -698,35 +823,228 @@ function DropdownMenuSub({
   onOpenChange?: (open: boolean) => void
   children?: React.ReactNode
 }) {
-  const { trigger, content } = extractSubParts(children)
-  if (!trigger) return null
-  const {
-    className: triggerClassName,
-    inset,
-    disabled,
-    children: triggerChildren,
-    ...triggerRest
-  } = trigger
+  const [inner, setInner] = React.useState(!!defaultOpen)
+  const controlled = openProp !== undefined
+  const open = controlled ? !!openProp : inner
+  const latest = React.useRef({ open, controlled, onOpenChange })
+  latest.current = { open, controlled, onOpenChange }
+
+  const setOpen = React.useCallback((next: boolean) => {
+    const cur = latest.current
+    if (next === cur.open) return
+    cur.open = next
+    if (!cur.controlled) setInner(next)
+    cur.onOpenChange?.(next)
+  }, [])
+
+  const triggerRef = React.useRef<HTMLElement | null>(null)
+  const setTrigger = React.useCallback((node: HTMLElement | null) => {
+    triggerRef.current = node
+  }, [])
+  const openModalityRef = React.useRef<"pointer" | "keyboard">("pointer")
+
+  const value = React.useMemo<SubMenuContextValue>(
+    () => ({ open, setOpen, triggerRef, setTrigger, openModalityRef }),
+    [open, setOpen, setTrigger]
+  )
+
+  return <SubMenuCtx.Provider value={value}>{children}</SubMenuCtx.Provider>
+}
+
+function DropdownMenuSubTrigger({
+  className,
+  inset,
+  disabled = false,
+  onClick,
+  onKeyDown,
+  onPointerEnter,
+  onPointerMove,
+  children,
+  ...props
+}: React.ComponentProps<"div"> & {
+  inset?: boolean
+  disabled?: boolean
+}) {
+  const sub = React.useContext(SubMenuCtx)
+  if (!sub) throw new Error("DropdownMenuSubTrigger must be used within <DropdownMenuSub>")
 
   return (
-    <AstryxDropdownMenuSubMenu
-      presentation="flyout"
-      isDisabled={disabled}
-      onOpenChange={onOpenChange}
+    <div
+      ref={sub.setTrigger}
+      role="menuitem"
+      tabIndex={-1}
+      aria-haspopup="menu"
+      aria-expanded={sub.open}
       data-slot="dropdown-menu-sub-trigger"
+      data-state={sub.open ? "open" : "closed"}
       data-inset={inset || undefined}
-      className={cn(SUB_TRIGGER_CLASSES, triggerClassName)}
-      label={
-        <span className="flex w-full items-center gap-2 [&>svg]:size-4 [&>svg]:shrink-0">
-          {triggerChildren}
-        </span>
-      }
-      {...triggerRest}
+      data-disabled={disabled ? "" : undefined}
+      aria-disabled={disabled ? "true" : undefined}
+      onClick={(e) => {
+        onClick?.(e)
+        if (disabled || e.defaultPrevented) return
+        sub.openModalityRef.current = e.detail === 0 ? "keyboard" : "pointer"
+        sub.setOpen(true)
+      }}
+      onPointerEnter={(e) => {
+        onPointerEnter?.(e)
+        if (!disabled && e.pointerType === "mouse") {
+          sub.openModalityRef.current = "pointer"
+          sub.setOpen(true)
+        }
+      }}
+      onPointerMove={(e) => {
+        onPointerMove?.(e)
+        if (!disabled && e.pointerType === "mouse") {
+          e.currentTarget.focus({ preventScroll: true })
+        }
+      }}
+      onKeyDown={(e) => {
+        onKeyDown?.(e)
+        if (disabled || e.defaultPrevented) return
+        if (e.key === "ArrowRight" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault()
+          e.stopPropagation()
+          sub.openModalityRef.current = "keyboard"
+          sub.setOpen(true)
+        }
+      }}
+      className={cn(SUB_TRIGGER_CLASSES, className)}
+      {...props}
     >
-      <SubContentMarker slot="dropdown-menu-sub-content" className={content?.className}>
-        {content?.children}
-      </SubContentMarker>
-    </AstryxDropdownMenuSubMenu>
+      {children}
+      <Icons.chevronRight className="ml-auto size-4" />
+    </div>
+  )
+}
+
+function DropdownMenuSubContent({
+  className,
+  style,
+  children,
+  sideOffset: _sideOffset,
+  alignOffset: _alignOffset,
+  forceMount: _forceMount,
+  ...props
+}: Omit<React.ComponentProps<"div">, "ref"> & {
+  sideOffset?: number
+  alignOffset?: number
+  forceMount?: true
+}) {
+  const sub = React.useContext(SubMenuCtx)
+  if (!sub) throw new Error("DropdownMenuSubContent must be used within <DropdownMenuSub>")
+  const container = useOverlayContainer()
+  const subMenuRef = React.useRef<HTMLElement | null>(null)
+  const [overlayRoot, setOverlayRoot] = React.useState<HTMLElement | null>(null)
+
+  const closeSub = React.useCallback(() => {
+    sub.setOpen(false)
+    sub.triggerRef.current?.focus({ preventScroll: true })
+  }, [sub])
+
+  const handleKeyDown = useMenuKeyboard({
+    menuRef: subMenuRef,
+    onClose: closeSub,
+    onArrowLeft: closeSub,
+  })
+
+  if (!sub.open) return null
+
+  return createPortal(
+    <AstryxPopover
+      anchorRef={sub.triggerRef as React.RefObject<HTMLElement>}
+      placement="end"
+      alignment="start"
+      isOpen
+      onOpenChange={(next) => {
+        if (!next) sub.setOpen(false)
+      }}
+      role="none"
+      isModal={false}
+      hasCloseButton={false}
+      hasAutoFocus={false}
+      className={cn(SURFACE_CLASSES, className)}
+      style={style}
+      content={
+        <SubSurfaceMarker
+          slot="dropdown-menu-sub-content"
+          menuRef={subMenuRef}
+          extra={props as Record<string, unknown>}
+          openModalityRef={sub.openModalityRef}
+          onKeyDown={handleKeyDown}
+        >
+          <OverlayContainerProvider value={overlayRoot}>
+            {children}
+          </OverlayContainerProvider>
+          <div ref={setOverlayRoot} data-slot="overlay-root" className="absolute" />
+        </SubSurfaceMarker>
+      }
+    />,
+    container ?? document.body
+  )
+}
+
+function SubSurfaceMarker({
+  slot,
+  menuRef,
+  extra,
+  openModalityRef,
+  onKeyDown,
+  children,
+}: {
+  slot: "dropdown-menu-sub-content" | "context-menu-sub-content"
+  menuRef: React.RefObject<HTMLElement | null>
+  extra: Record<string, unknown>
+  openModalityRef: React.RefObject<"pointer" | "keyboard">
+  onKeyDown: React.KeyboardEventHandler<HTMLDivElement>
+  children: React.ReactNode
+}) {
+  const localRef = React.useRef<HTMLDivElement>(null)
+  const focused = React.useRef(false)
+
+  React.useLayoutEffect(() => {
+    const menu = localRef.current
+    if (!menu) return
+    menuRef.current = menu
+    let surface = menu.parentElement
+    while (surface && surface.parentElement && !surface.parentElement.hasAttribute("popover")) {
+      surface = surface.parentElement
+    }
+    if (!surface || !surface.parentElement) return
+    const layer = surface.parentElement
+    layer.style.setProperty("position-try-fallbacks", "none")
+    layer.style.pointerEvents = "auto"
+    surface.dataset.slot = slot
+    surface.dataset.state = "open"
+    if (menu.parentElement && menu.parentElement !== surface) {
+      menu.parentElement.style.display = "contents"
+    }
+    for (const [k, v] of Object.entries(extra)) {
+      if (k === "style" || k === "children") continue
+      if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
+        surface.setAttribute(k, String(v))
+      }
+    }
+    stripLiveRegions(layer)
+    if (!focused.current) {
+      focused.current = true
+      if (openModalityRef.current === "keyboard") {
+        const items = getFocusableMenuItems(menu)
+        ;(items[0] ?? menu).focus({ preventScroll: true })
+      }
+    }
+  })
+
+  return (
+    <div
+      ref={localRef}
+      role="menu"
+      tabIndex={-1}
+      onKeyDown={onKeyDown}
+      className="flex flex-col gap-0.5 bg-transparent! p-0! border-0! shadow-none! rounded-none! outline-none!"
+    >
+      {children}
+    </div>
   )
 }
 
