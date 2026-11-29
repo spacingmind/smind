@@ -138,4 +138,18 @@ describe("dialog on Astryx", () => {
       document.body.style.pointerEvents = "";
     }
   });
+
+  it("dialog_surface_keeps_the_background_border_and_shadow_the_radix_dialog_had", () => {
+    // Astryx paints its own, whiter surface with no border; the wrapper restores the old one with utilities
+    // (jsdom has no cascade layers: the computed values are asserted by the e2e check W1-03).
+    render(
+      <Dialog open onOpenChange={() => {}}>
+        <DialogContent><DialogTitle>T</DialogTitle></DialogContent>
+      </Dialog>,
+    );
+    const dlg = document.querySelector('[data-slot="dialog-content"]') as HTMLElement;
+    for (const token of ["bg-background", "border", "shadow-md", "rounded-2xl"]) {
+      expect(dlg.className.split(/\s+/)).toContain(token);
+    }
+  });
 });
