@@ -39,6 +39,29 @@ func levelChoices(catalog ProviderInfo, kind providers.Runner, model string) (ch
 			return choices, true
 		}
 		return nil, false
+	case providers.RunnerACP:
+		if model == "" {
+			for _, m := range catalog.Models {
+				if m.Default {
+					model = m.ID
+				}
+			}
+		}
+		for _, m := range catalog.Models {
+			if m.ID != model {
+				continue
+			}
+			if len(m.Efforts) > 0 {
+				for _, e := range m.Efforts {
+					choices = append(choices, e.ID)
+				}
+				return choices, true
+			}
+			if catalog.ModelsDiscovered {
+				return nil, true
+			}
+		}
+		return nil, true
 	default:
 		return nil, true
 	}
@@ -80,6 +103,18 @@ func ResolveLevel(catalog ProviderInfo, kind providers.Runner, model string, lev
 	name := model
 	if name == "" {
 		name = "the default model"
+	}
+	if kind == providers.RunnerACP {
+		if !catalog.ModelsDiscovered && len(choices) == 0 {
+			return "", fmt.Sprintf("reasoning level %q ignored: %s runs take no reasoning level", level, catalog.ID), nil
+		}
+		if explicit {
+			if len(choices) == 0 {
+				return "", "", fmt.Errorf("invalid reasoning level %q for %s (%s): this model takes no reasoning level", level, name, catalog.ID)
+			}
+			return "", "", fmt.Errorf("invalid reasoning level %q for %s (%s) (supported: %s)", level, name, catalog.ID, strings.Join(choices, ", "))
+		}
+		return "", fmt.Sprintf("reasoning level %q is not supported by %s (%s); using the provider default", level, name, catalog.ID), nil
 	}
 	if kind != providers.RunnerClaude && kind != providers.RunnerCodex {
 		return "", fmt.Sprintf("reasoning level %q ignored: %s runs take no reasoning level", level, catalog.ID), nil

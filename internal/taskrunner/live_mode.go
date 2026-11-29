@@ -68,7 +68,9 @@ func (r *Runner) SetPermissionMode(ctx context.Context, chatID int64, provider P
 		if client == nil {
 			return fmt.Errorf("taskrunner: set permission mode: no live ACP session for chat %d", chatID)
 		}
-		updated, err := applyACPMode(ctx, client, sessionID, options, mode)
+		spec, haveSpec := r.providerRegistry().Get(string(provider))
+		wireMode, _ := resolveACPAutoAcceptMode(spec, haveSpec, mode)
+		updated, err := applyACPMode(ctx, client, sessionID, options, wireMode)
 		if err != nil {
 			return fmt.Errorf("taskrunner: set permission mode on chat %d: %w", chatID, err)
 		}
@@ -217,6 +219,23 @@ func applyACPModel(ctx context.Context, client acpBackend, sessionID string, opt
 		return options, nil
 	}
 	returned, err := client.SetSessionConfigOption(ctx, sessionID, c.configID, model)
+	if err != nil {
+		return options, err
+	}
+	return mergeConfigOptions(options, returned), nil
+}
+
+// applyACPThinkingLevel sets the session's thought_level config option when
+// level is non-empty and the session advertises a thought_level selector.
+func applyACPThinkingLevel(ctx context.Context, client acpBackend, sessionID string, options []acp.ConfigOption, level ThinkingLevel) ([]acp.ConfigOption, error) {
+	if level == "" {
+		return options, nil
+	}
+	configID, _, current, ok := deriveACPThinkingOptions(options)
+	if !ok || current == string(level) {
+		return options, nil
+	}
+	returned, err := client.SetSessionConfigOption(ctx, sessionID, configID, string(level))
 	if err != nil {
 		return options, err
 	}

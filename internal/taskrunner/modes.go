@@ -134,9 +134,51 @@ func staticModes(s providers.Spec) (modes []ModeInfo, defaultMode string) {
 		for _, m := range s.Modes {
 			modes = append(modes, ModeInfo{ID: m.ID, Label: m.Label, Description: m.Description, AutoApproves: m.AutoApproves})
 		}
-		return modes, s.DefaultMode
+		return appendAutoAcceptMode(modes, s.DefaultMode, s.ACPOptions.AutoAcceptMode)
 	}
-	return acpFallbackModes(), ACPModeDefault
+	return appendAutoAcceptMode(acpFallbackModes(), ACPModeDefault, s.ACPOptions.AutoAcceptMode)
+}
+
+// appendAutoAcceptMode appends a provider's synthetic auto-accept mode (if
+// configured and not already present) and promotes it to defaultMode only when
+// aa.Default is true.
+func appendAutoAcceptMode(modes []ModeInfo, defaultMode string, aa *providers.ACPAutoAcceptMode) ([]ModeInfo, string) {
+	if aa == nil || aa.Mode.ID == "" {
+		return modes, defaultMode
+	}
+	found := false
+	for _, m := range modes {
+		if m.ID == aa.Mode.ID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		modes = append(modes, ModeInfo{
+			ID:           aa.Mode.ID,
+			Label:        aa.Mode.Label,
+			Description:  aa.Mode.Description,
+			AutoApproves: aa.Mode.AutoApproves,
+		})
+	}
+	if aa.Default {
+		defaultMode = aa.Mode.ID
+	}
+	return modes, defaultMode
+}
+
+// resolveACPAutoAcceptMode maps a synthetic auto-accept mode id (or an empty
+// mode when aa.Default is true) onto the provider's native ACP wire mode and
+// reports whether ACP permission requests should be auto-approved.
+func resolveACPAutoAcceptMode(spec providers.Spec, haveSpec bool, mode string) (wireMode string, autoApprove bool) {
+	if !haveSpec || spec.ACPOptions.AutoAcceptMode == nil {
+		return mode, false
+	}
+	aa := spec.ACPOptions.AutoAcceptMode
+	if aa.Mode.ID != "" && (mode == aa.Mode.ID || (mode == "" && aa.Default)) {
+		return aa.NativeMode, true
+	}
+	return mode, false
 }
 
 // PermissionSettings is a run's provider-native permission configuration
