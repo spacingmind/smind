@@ -600,6 +600,8 @@ export type RunStartResult = { runId: string } | { queued: true; queueItemId: nu
 export interface ChatQueueItem {
   /** The active task currently holding this folder, computed by the daemon. */
   waitingFor?: { taskId: number; title: string };
+  /** Computed by the daemon: set while the chat's latest run was interrupted and may have changed things, so this prompt is not started. */
+  heldFor?: { runId: string; reason: "interrupted_run" };
   ID: number;
   ChatID: number;
   Prompt: string;

@@ -372,6 +372,25 @@ describe("Composer", () => {
     expect(screen.getByTestId("composer-working-chip")).toHaveTextContent("Working…");
   });
 
+  it("queue_item_shows_why_it_is_held", () => {
+    const message = "On hold: the previous run was interrupted and may have changed things. Send a message to continue, or remove this prompt.";
+    const held = queueItem({ ID: 8, heldFor: { runId: "run-1", reason: "interrupted_run" } });
+    const { rerender } = renderComposer({ queuedItems: [held] });
+    expect(screen.getByTestId("queue-held-for")).toHaveTextContent(message);
+    expect(screen.getByTestId("queue-held-for")).toHaveAttribute("role", "status");
+    expect(screen.queryByTestId("queue-waiting-for")).toBeNull();
+
+    rerender({ queuedItems: [{ ...held, waitingFor: { taskId: 42, title: "Build" } }] });
+    expect(screen.getByTestId("queue-held-for")).toHaveTextContent(message);
+    expect(screen.queryByTestId("queue-waiting-for")).toBeNull();
+
+    rerender({ queuedItems: [{ ...held, heldFor: undefined }] });
+    expect(screen.queryByTestId("queue-held-for")).toBeNull();
+    rerender({ queuedItems: [{ ...held, heldFor: undefined, waitingFor: { taskId: 42, title: "Build" } }] });
+    expect(screen.queryByTestId("queue-held-for")).toBeNull();
+    expect(screen.getByTestId("queue-waiting-for")).toBeInTheDocument();
+  });
+
   it("waiting_for_the_folder_is_visible", async () => {
     const title = "<Build & check>";
     const message = `Waiting for ${title}, which is using this folder.`;
