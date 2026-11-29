@@ -55,14 +55,14 @@ const RunPurposeProbe = "probe"
 
 func insertTask(db execer, t Task) (Task, error) {
 	res, err := db.Exec(
-		`INSERT INTO tasks (workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, budget_usd)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO tasks (workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, budget_usd, in_place)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.WorkspaceID, int64PtrToNull(t.SpaceID), int64PtrToNull(t.ParentTaskID), t.Title, t.Status,
 		stringPtrToNull(t.WorktreePath), stringPtrToNull(t.Branch),
 		t.CreatedAt, t.UpdatedAt, timePtrToNull(t.ArchivedAt), t.Kind,
 		nullString(t.BaseRef), nullString(t.BaseSha), t.BranchOwned,
 		nullString(t.PRForge), nullString(t.PRRepo), nullInt(t.PRNumber), nullString(t.PRURL), nullString(t.PRHeadRef),
-		t.UntrustedSource, float64PtrToNull(t.BudgetUSD),
+		t.UntrustedSource, float64PtrToNull(t.BudgetUSD), t.InPlace,
 	)
 	if err != nil {
 		return Task{}, fmt.Errorf("insert task: %w", err)
@@ -453,7 +453,7 @@ func (s *Store) DeleteTask(id int64) error {
 }
 
 // taskCols is the column list scanTask reads.
-const taskCols = "id, workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, setup_status, setup_error, setup_log, port, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, branch_deleted_at, budget_usd"
+const taskCols = "id, workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, setup_status, setup_error, setup_log, port, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, branch_deleted_at, budget_usd, in_place"
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -473,7 +473,7 @@ func scanTask(row rowScanner) (Task, error) {
 		&worktreePath, &branch, &t.CreatedAt, &t.UpdatedAt, &archivedAt,
 		&setupStatus, &setupError, &setupLog, &port, &t.Kind,
 		&baseRef, &baseSha, &t.BranchOwned,
-		&prForge, &prRepo, &prNumber, &prURL, &prHeadRef, &t.UntrustedSource, &branchDeletedAt, &budgetUSD); err != nil {
+		&prForge, &prRepo, &prNumber, &prURL, &prHeadRef, &t.UntrustedSource, &branchDeletedAt, &budgetUSD, &t.InPlace); err != nil {
 		return Task{}, err
 	}
 

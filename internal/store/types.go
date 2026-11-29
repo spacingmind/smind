@@ -55,6 +55,7 @@ type Workspace struct {
 	Path          string
 	Title         string
 	RoutingPolicy string
+	Vcs           string `json:"vcs"`
 	// SetupScript/TeardownScript are the human-authored worktree
 	// setup/teardown shell scripts (ADR-0024); "" = none.
 	// The script text is never serialised (ADR-0024: only workspace.get
@@ -98,6 +99,7 @@ type Task struct {
 	Status       string
 	WorktreePath *string
 	Branch       *string
+	InPlace      bool `json:"inPlace"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	ArchivedAt   *time.Time

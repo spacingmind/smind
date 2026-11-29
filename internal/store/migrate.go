@@ -718,6 +718,18 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "agent_profiles", "agent_questions", "INTEGER NOT NULL DEFAULT 0")
 		},
 	},
+	{
+		name: "workspace_vcs",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "workspaces", "vcs", "TEXT NOT NULL DEFAULT 'git'")
+		},
+	},
+	{
+		name: "task_in_place",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "tasks", "in_place", "INTEGER NOT NULL DEFAULT 0")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and
