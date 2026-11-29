@@ -395,6 +395,10 @@ function SurfaceMarker({
     }
     if (!surface || !surface.parentElement) return
     surfaceRef.current = surface
+    // Chromium 131 (the e2e browser) crashes the tab when the layer root carries `position-try-fallbacks` and opens
+    // in a 390px viewport (any fallback list, even `flip-block` alone). The layer stays where its placement puts
+    // it: Radix's collision flipping is therefore not reproduced.
+    surface.parentElement.style.setProperty("position-try-fallbacks", "none")
     surface.dataset.slot = "popover-content"
     surface.dataset.state = open ? "open" : "closed"
     surface.dataset.side = side

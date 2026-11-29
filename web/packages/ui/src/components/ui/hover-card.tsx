@@ -60,6 +60,12 @@ function HoverCard({ open: openProp, defaultOpen, onOpenChange, openDelay, close
   const hoverCard = useHoverCard({
     delay: openDelay ?? 700,
     hideDelay: closeDelay ?? 300,
+    // Radix's hover card never opened on touch; a tap must reach the trigger's own action.
+    touchTrigger: "none",
+    // Astryx's own focus opening is off: a card opened by the focus a mouse click puts on a row inside the 390px
+    // sidebar sheet (a Radix modal with a focus trap) made the page hang. The trigger below opens it on KEYBOARD
+    // focus (not a press) only, as Radix's card did for keyboard users.
+    focusTrigger: "never",
     isDefaultOpen: controlled ? undefined : defaultOpen,
     onShow: handleShow,
     onHide: handleHide,
@@ -90,9 +96,13 @@ function HoverCardTrigger({
   ref,
   onPointerEnter,
   onPointerLeave,
+  onFocus,
+  onBlur,
   ...props
 }: React.ComponentProps<"button"> & { asChild?: boolean }) {
   const { hoverCard, open } = useHoverCardContext("HoverCardTrigger")
+  // A press puts focus on the trigger just before the focus event: that focus is the pointer's, not the keyboard's.
+  const pressed = React.useRef(false)
   const Comp = asChild ? Slot.Root : "button"
   return (
     <Comp
@@ -111,6 +121,19 @@ function HoverCardTrigger({
       onPointerLeave={(e: React.PointerEvent<HTMLElement>) => {
         onPointerLeave?.(e as never)
         if (e.pointerType === "mouse") e.currentTarget.dispatchEvent(new MouseEvent("mouseleave"))
+      }}
+      onPointerDownCapture={() => {
+        pressed.current = true
+      }}
+      onFocus={(e: React.FocusEvent<HTMLElement>) => {
+        onFocus?.(e as never)
+        const byPointer = pressed.current
+        pressed.current = false
+        if (!byPointer) hoverCard.show()
+      }}
+      onBlur={(e: React.FocusEvent<HTMLElement>) => {
+        onBlur?.(e as never)
+        if (open) hoverCard.hide()
       }}
       aria-describedby={open ? hoverCard.describedBy : undefined}
       ref={composeRefs<HTMLElement>(ref as React.Ref<HTMLElement>, hoverCard.ref)}
