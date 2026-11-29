@@ -228,6 +228,9 @@ function SurfaceMarker({
     if (!inner) return
     const layer = inner.closest<HTMLElement>("[popover]")
     if (!layer) return
+    // Chromium 131 crashes the tab when an anchored layer root carries `position-try-fallbacks` next to a
+    // narrow or crowded anchor (found on the Popover, see popover.tsx); the card stays where its placement puts it.
+    layer.style.setProperty("position-try-fallbacks", "none")
     layer.dataset.slot = "hover-card-content"
     layer.dataset.state = "open"
     layer.dataset.side = side
