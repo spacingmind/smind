@@ -7,6 +7,7 @@ name: Service (systemd, launchd)
 # changes, or on demand.
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - "internal/service/**"
       - "internal/logging/**"

@@ -5,6 +5,7 @@ name: docker-check
 
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - Dockerfile
       - .dockerignore

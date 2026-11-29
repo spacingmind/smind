@@ -26,6 +26,7 @@ on:
       - "public-docs/**"
       - "docs-site/**"
       - ".github/workflows/docs-deploy.yml"
+    branches: [develop, master]
   workflow_call:
     inputs:
       ref:
