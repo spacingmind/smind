@@ -69,10 +69,10 @@ jobs:
       - name: Check desktop version sync
         run: task check:versions
 
-      # ADR-0051: the two cheap, security-relevant demo checks. The demo build itself (CSP, forbidden strings, size
-      # budget) is the separate, non-required demo-build.yml.
-      - name: Demo guard tests, and no demo code in the embedded UI
+      # ADR-0052: the two cheap, security-relevant hosted checks. The hosted build itself (CSP, forbidden strings, size
+      # budget) is the separate, non-required hosted-build.yml.
+      - name: Hosted-build guard tests, and no hosted code in the embedded UI
         run: |
           cd web/packages/ui
           node --test scripts/*.test.mjs
-          node scripts/check-demo-build.mjs --production ../../../internal/server/dist
+          node scripts/check-hosted-build.mjs --production ../../../internal/server/dist
