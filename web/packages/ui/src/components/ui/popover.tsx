@@ -316,7 +316,9 @@ function PopoverContent({
 
   if (phase === "closed") return null
 
-  const layerOpen = open || phase === "animating"
+  // "shown" with open false is the one render before the layout effect picks
+  // animating or hiding: the layer stays open so it is not hidden and re-shown.
+  const layerOpen = open || phase === "animating" || phase === "shown"
   return createPortal(
     <AstryxPopover
       anchorRef={anchorRef as React.RefObject<HTMLElement>}
@@ -338,7 +340,12 @@ function PopoverContent({
       placement={PLACEMENT[side]}
       alignment={align}
       isOpen={layerOpen}
-      onOpenChange={setOpen}
+      onOpenChange={(next) => {
+        // The layer never opens itself: the trigger's click (or the root's
+        // `open`) does. Its `true` while we are closing is the exit animation's
+        // re-show, not a user request.
+        if (!next) setOpen(false)
+      }}
       role="dialog"
       isModal={false}
       hasCloseButton={false}
