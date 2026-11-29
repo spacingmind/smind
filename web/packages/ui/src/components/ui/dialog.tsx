@@ -231,7 +231,10 @@ function DialogContent({
       // border bg-background shadow-md: the surface the Radix DialogContent had. Astryx paints its own (a whiter fill, no
       // border, its own shadow), which made every dialog lighter than the page it opens over and left our own
       // controls (their fill is the page background) looking grey inside it.
-      className={cn(unstyled ? "pointer-events-auto m-0 max-w-none max-h-none animate-none [&>div]:contents" : "pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl border bg-background text-foreground shadow-md sm:max-w-lg", className, sheetResets(className))}
+      // The contents wrapper is Astryx's own overflow:hidden box; contents
+      // never clips, but that empty-rect hidden box reads as clipping every
+      // descendant to axe (a11y B-05 judged 0 nodes until overflow is visible).
+      className={cn(unstyled ? "pointer-events-auto m-0 max-w-none max-h-none animate-none [&>div]:contents [&>div]:overflow-visible" : "pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl border bg-background text-foreground shadow-md sm:max-w-lg", className, sheetResets(className))}
     >
       <OverlayContainerProvider value={overlayRoot}>
         {unstyled ? children : <div className={cn("grid gap-4 p-6", childLayoutClasses(className))}>{children}</div>}
