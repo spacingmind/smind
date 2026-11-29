@@ -221,6 +221,9 @@ type streamUsage struct {
 }
 
 func (p *claudeStreamProbe) observe(msg claudecode.Message) {
+	if isHookFrame(msg) {
+		return // a heartbeat must not hide the real last event of a CLI exit
+	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.lastType, p.lastAt = claudeMessageType(msg), time.Now()

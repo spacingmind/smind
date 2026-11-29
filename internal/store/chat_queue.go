@@ -62,6 +62,17 @@ type QueueWaitingFor struct {
 	Title  string `json:"title"`
 }
 
+// QueueHeldFor is a computed reason a chat delivers nothing by itself, never
+// persisted: its latest run was interrupted and may have changed things.
+type QueueHeldFor struct {
+	RunID  string `json:"runId"`
+	Reason string `json:"reason"`
+}
+
+// QueueHeldInterruptedRun is QueueHeldFor.Reason for a chat held after an
+// interrupted run with side effects.
+const QueueHeldInterruptedRun = "interrupted_run"
+
 // ChatQueueItem is one persisted prompt waiting for its chat to be free
 // (ADR-0021 §1). RunConfig is the JSON-encoded start parameters the item
 // will be delivered with (provider, permissionMode, thinkingLevel). RunID
@@ -70,6 +81,7 @@ type QueueWaitingFor struct {
 // structured signal clients branch on, with CancelReason as display text.
 type ChatQueueItem struct {
 	WaitingFor   *QueueWaitingFor `json:"waitingFor,omitempty"`
+	HeldFor      *QueueHeldFor    `json:"heldFor,omitempty"`
 	ID           int64
 	ChatID       int64
 	Prompt       string
