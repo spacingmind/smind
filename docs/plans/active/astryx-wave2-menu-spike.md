@@ -186,3 +186,69 @@ afterwards, never committed) rendered
   `composer-attach-menu.test.tsx:53` asserts `queryByRole("menu")` is null —
   those break unless the wrapper mounts the Astryx surface only while open
   (exactly the Wave 2.2 Popover wrapper's pattern).
+
+## 4. Cost of A and cost of B
+
+**The pre-read's central fear is already answered by the source: option A
+does not need a general children walker.** Astryx `DropdownMenu` has a
+compound mode — `children` render straight into the menu
+(`DropdownMenu.tsx:519-523, 1819-1821`), with the item components
+(`DropdownMenuItem`, `DropdownMenuSubMenu`, `DropdownMenuDivider`) reading
+the shared context. So our compound wrappers can *re-render* each child as
+the Astryx equivalent instead of collecting data: the only structure that
+needs hoisting is the Radix `Sub`/`SubTrigger`/`SubContent` trio into
+Astryx's single `DropdownMenuSubMenu` — and **no literal call site uses the
+trio** (Step 1: 0 everywhere); the only consumer is `MenuEntries`, which is
+ours and can render `DropdownMenuSubMenu` directly.
+
+### Cost of A (keep compound wrappers, Astryx compound mode underneath)
+
+| Piece | Today | Estimate | Notes |
+|---|---|---|---|
+| `dropdown-menu.tsx` rewrite | 183 lines | **350-450** | Root owns open state + mount-while-open with exit-animation phases (the proven `popover.tsx` pattern, 440 lines incl. its phases); `Trigger` = `Slot` merge of `renderTrigger` props; `Content` → Astryx root children, `align`/`side` → `alignment`/`placement` (the same map `popover.tsx` already has), `className`/`data-testid` passthrough; `Item` → Astryx item with `label={children}`, `icon`/`description`/`shortcut`→`icon`/`description`/`endContent`, `disabled`→`isDisabled`, `onSelect`→`onClick` |
+| `menu-entries.tsx` | 89 | **~60 diff** | `MenuParts` collapses to Item/Sub(one component)/Separator rendering Astryx; `reachableDisabledProps` maps almost 1:1 (Astryx rows already carry `aria-disabled` and stay in roving focus) |
+| `app-context-menu.tsx` | 95 | **~40 diff** | Astryx `ContextMenu` wraps `children` in a trigger `div` (no Slot/`asChild`): accept one extra wrapper element on the 5 model-driven surfaces, or keep the Radix context menu for them; the native desktop path is untouched |
+| Behaviour the wrapper must re-own | — | **~60** | `onCloseAutoFocus` has no Astryx hook (attach-menu's focus redirect, App.tsx's prevent); `MENU_CLOSE_INSTANT` becomes unmount timing instead of a class |
+| Call sites | 21 files | **0 lines** | The whole point of A |
+| Tests | — | **200-350 lines, ~8 files** | `menu-item.test.tsx` (re-pin `data-slot`/classes onto the wrapper's nodes), `overlay-container.test.tsx` (the portal-into-`overlay-root` contract is unsatisfiable — rewrite to a hit/inline assertion), keyboard tests should pass unchanged if behaviour holds; the e2e `toHaveCount(0)` assertions fix themselves via mount-while-open |
+
+**Total A: ~500-700 production lines, 0 call-site lines, 200-350 test
+lines.** Risks: focus/Escape/close timing lives in the wrapper's phase
+machine; the two `menuitemradio` call sites must move to
+`DropdownMenuRadioItem` (role cannot be overridden); the ContextMenu
+trigger wrapper `div` changes the DOM of 5 row surfaces.
+
+### Cost of B (move call sites to the `MenuEntry` model)
+
+Everything in A's first three rows is still required — the shell (root,
+trigger, content, `MenuEntries` on Astryx) is identical work. On top:
+
+- **Model extension, ~100-150 lines** (`menu-model.ts`, `menu-entries.tsx`):
+  the model's `label` is `string` and `toNative`/`nativeLabel` consume
+  strings (`menu-model.ts:19, 84-107`); the 23 arbitrary bodies need a rich
+  body field beside the native-safe label (icon, description, shortcut/
+  `endContent`, note styling), a radio kind for the 2 `menuitemradio` sites,
+  and `enabled`/`reachable` semantics map onto `isDisabled`. The model forks
+  into "native label + web body" unless carefully shaped.
+- **Call-site rewrites: ~600-1,000 changed lines across 16 pure-compound
+  files** (49 items + 22 triggers). Easy end: `sidebar-footer` (~30 lines,
+  4 plain items). Hard end: `tab-registry` (~120: controlled open, `.map`
+  lists, conditionals, trailing spans, 4 `data-*`), `app-header-task`
+  (~120: 2 reachable-disabled spreads), `attach-menu` (~80: `Entry`
+  component + `onCloseAutoFocus`), one 25-60-line slice for each of the
+  rest. Every rewritten menu re-risks its own disabled/conditional logic,
+  and each file's tests exercise it again.
+- The model menus (5 surfaces) ride along free — they already feed
+  `MenuEntries`.
+
+**Total B: A's ~500-600 production lines + ~100-150 model lines +
+600-1,000 call-site lines**, i.e. roughly **2x A's diff with call-site
+regression risk in 16 files**, in exchange for one data model across web
+and native (which the 5 model surfaces already give us where it matters:
+the task/file/tab menus that also pop natively on desktop).
+
+### Cost of C
+
+Zero now, but the final wave must remove `radix-ui` (ADR-0064 step 3,
+`FINAL_BUDGET`), so C only postpones the same wrapper work while both menu
+systems ship in the initial bundle until then.
