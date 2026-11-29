@@ -162,3 +162,33 @@ func TestRunner_RunPrompt_ClaudeNativeSystemNotes(t *testing.T) {
 		t.Fatalf("session notes = %v", notes)
 	}
 }
+
+func Test_claudeSystemNotes_hide_paths_urls_and_secrets_inside_the_message(t *testing.T) {
+	t.Parallel()
+	n := newClaudeNotes("tok-SECRET123")
+	got := n.notes(sysMsg("init", `{"subtype":"init","plugin_errors":[{"plugin":"acme","type":"load","message":"Failed to load /Users/x/.claude/plugins/foo/plugin.json from https://u:tok-SECRET123@m.example/p (C:\\Users\\x\\p)"}]}`))
+	got = append(got, n.notes(sysMsg("informational", `{"subtype":"informational","content":"cannot read ~/.ssh/config","level":"warning"}`))...)
+	joined := strings.Join(got, "\n")
+	for _, bad := range []string{"/Users", ".claude", "https://", "SECRET123", "~/.ssh", `C:\`} {
+		if strings.Contains(joined, bad) {
+			t.Errorf("notes leak %q: %v", bad, got)
+		}
+	}
+	if len(got) != 2 || !strings.Contains(joined, "Failed to load") {
+		t.Errorf("notes = %v", got)
+	}
+}
+
+func Test_hook_frames_do_not_move_the_last_event_or_flush_text(t *testing.T) {
+	t.Parallel()
+	p := &claudeStreamProbe{}
+	p.observe(claudecode.AssistantMessage{})
+	p.observe(hookMsg("hook_progress"))
+	p.observe(hookMsg("hook_started"))
+	if p.lastType != "assistant" {
+		t.Errorf("lastType = %q, want assistant", p.lastType)
+	}
+	if !isHookFrame(hookMsg("hook_response")) || isHookFrame(sysMsg("init", `{}`)) {
+		t.Error("isHookFrame misclassifies")
+	}
+}

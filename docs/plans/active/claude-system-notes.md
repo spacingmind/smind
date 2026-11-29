@@ -24,6 +24,8 @@ CLI facts (read from the 2.1.325 binary, 2026-11-29, not a live call): `init.plu
 ## Progress
 - Plan, tests first, implementation (`internal/taskrunner/claude_notes.go`, forwarder wiring in runner.go, fakeclaude scenario `system-notes`), own mutations N1-N4 each fail their test.
 
+- After a fresh review: notes now hide paths, URLs and provider secrets inside the message text (not only the path field); hook frames no longer move the CLI-exit "last event" nor flush the text coalescer.
+
 ## Validation
 - `go test ./internal/taskrunner/... ./internal/hygiene/` ok; `-race` on the new tests ok; mutations: notice-level noted, no re-arm, no in-flight check, no dedupe: each killed.
 - Not verified: no live CLI run (frames read from the 2.1.325 binary, not observed); the heartbeat period (about 30 s) is from the binary, the 90 s limit is a choice.

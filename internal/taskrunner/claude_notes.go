@@ -21,13 +21,48 @@ const (
 // claudeNotes turns the CLI's system frames that the runner used to drop into
 // session notes: informational warnings/errors and plugins that did not load.
 // One per run (it de-duplicates); the forwarder goroutine is its only caller.
-type claudeNotes struct{ seen map[string]bool }
+type claudeNotes struct {
+	seen map[string]bool
+	// secrets are provider secret values to blank out of any note text.
+	secrets []string
+}
 
-func newClaudeNotes() *claudeNotes { return &claudeNotes{seen: map[string]bool{}} }
+func newClaudeNotes(secrets ...string) *claudeNotes {
+	return &claudeNotes{seen: map[string]bool{}, secrets: secrets}
+}
 
-// oneLine collapses whitespace and caps the text.
+// isHookFrame says a message is a hook lifecycle or heartbeat frame: liveness
+// for hookWatch, nothing for the timeline, the stream coalescer or the
+// "last event" text of a CLI exit.
+func isHookFrame(msg claudecode.Message) bool {
+	switch m := msg.(type) {
+	case claudecode.HookEventMessage:
+		return true
+	case claudecode.SystemMessage:
+		return m.Subtype == "hook_progress"
+	}
+	return false
+}
+
+// hidePathsAndURLs hides what a CLI message may carry that must not reach the timeline,
+// the relay or the log: an absolute or home path, a URL.
+func hidePathsAndURLs(s string) string {
+	fields := strings.Fields(s)
+	for i, f := range fields {
+		bare := strings.Trim(f, "\"'`()[]<>,;:")
+		switch {
+		case strings.Contains(bare, "://"):
+			fields[i] = "<url>"
+		case strings.HasPrefix(bare, "/"), strings.HasPrefix(bare, "~/"), len(bare) > 2 && bare[1] == ':' && (bare[2] == '\\' || bare[2] == '/'):
+			fields[i] = "<path>"
+		}
+	}
+	return strings.Join(fields, " ")
+}
+
+// oneLine collapses whitespace, hides paths/URLs and caps the text.
 func oneLine(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
+	s = hidePathsAndURLs(s)
 	if r := []rune(s); len(r) > noteMaxChars {
 		s = string(r[:noteMaxChars]) + "…"
 	}
@@ -42,6 +77,7 @@ func (n *claudeNotes) notes(msg claudecode.Message) []string {
 	}
 	var out []string
 	add := func(s string) {
+		s = scrubSecrets(s, n.secrets)
 		if s != "" && !n.seen[s] {
 			n.seen[s] = true
 			out = append(out, s)

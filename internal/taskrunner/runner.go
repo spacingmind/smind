@@ -1202,7 +1202,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	}
 
 	modeChecked := false // written only by the forwarder goroutine below
-	sysNotes := newClaudeNotes()
+	sysNotes := newClaudeNotes(r.providerSecretValues(provider)...)
 	hooks := newHookWatch(time.Now)
 	hookCtx, stopHooks := context.WithCancel(ctx)
 	hooksDone := make(chan struct{})
