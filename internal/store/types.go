@@ -230,7 +230,17 @@ type Run struct {
 	// HistoryPrunedAt is when the run's detailed events were pruned
 	// (retention); nil while they are present. Its text is GetRunFinalText.
 	HistoryPrunedAt *time.Time
+	// SideEffects records what a run interrupted by a restart may have
+	// changed: SideEffectsNone, SideEffectsSome, or "" (unknown, or the run
+	// was not interrupted by a restart). Json-tagged for the wire.
+	SideEffects string `json:"sideEffects,omitempty"`
 }
+
+// Values of Run.SideEffects.
+const (
+	SideEffectsNone = "none"
+	SideEffectsSome = "some"
+)
 
 // RunEvent is one persisted internal/runs.Event, in the order it was
 // recorded for its run (Seq is strictly increasing per RunID, starting at

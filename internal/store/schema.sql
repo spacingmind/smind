@@ -145,6 +145,8 @@ CREATE TABLE IF NOT EXISTS runs (
     -- after a rate limit ('' = none).
     profile_id INTEGER,
     failover_of TEXT NOT NULL DEFAULT '',
+    -- What an interrupted run may have changed: 'none' | 'some' | '' (unknown / not interrupted by a restart).
+    side_effects TEXT NOT NULL DEFAULT '',
     -- Run events retention: when the run's detailed events were pruned (NULL =
     -- present), and the run's trailing assistant text kept in their place.
     history_pruned_at TIMESTAMP,

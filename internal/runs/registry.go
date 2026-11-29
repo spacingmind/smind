@@ -367,7 +367,11 @@ func New(st *store.Store) (*Registry, error) {
 	if err := closeOrphanQuestions(st); err != nil {
 		return nil, fmt.Errorf("runs: close orphan questions: %w", err)
 	}
-	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }); err != nil {
+	sideEffects, err := interruptedSideEffects(st)
+	if err != nil {
+		return nil, fmt.Errorf("runs: classify interrupted runs: %w", err)
+	}
+	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }, func(id string) string { return sideEffects[id] }); err != nil {
 		return nil, fmt.Errorf("runs: reconcile interrupted runs: %w", err)
 	}
 
@@ -458,6 +462,7 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 		status:               Status(row.Status),
 		finishedAt:           row.FinishedAt,
 		stopReason:           row.StopReason,
+		sideEffects:          row.SideEffects,
 		errMsg:               row.ErrMsg,
 		failureKind:          row.FailureKind,
 		failureWindow:        row.FailureWindow,
@@ -613,10 +618,12 @@ type run struct {
 	// internal/terminal.Registry.Close already gives its own callers.
 	closedCh chan struct{}
 
-	mu            sync.Mutex
-	status        Status
-	finishedAt    *time.Time
-	stopReason    string
+	mu         sync.Mutex
+	status     Status
+	finishedAt *time.Time
+	stopReason string
+	// sideEffects is the persisted classification of an interrupted run.
+	sideEffects   string
 	errMsg        string
 	stopRequested bool
 
@@ -714,15 +721,16 @@ func rowPurpose(p string) string {
 
 func (r *run) statusLocked() RunStatus {
 	rs := RunStatus{
-		ID:         r.id,
-		TaskID:     r.taskID,
-		ChatID:     r.chatID,
-		Provider:   r.provider,
-		Prompt:     r.prompt,
-		Status:     r.status,
-		StartedAt:  r.startedAt,
-		FinishedAt: r.finishedAt,
-		StopReason: r.stopReason,
+		ID:          r.id,
+		TaskID:      r.taskID,
+		ChatID:      r.chatID,
+		Provider:    r.provider,
+		Prompt:      r.prompt,
+		Status:      r.status,
+		StartedAt:   r.startedAt,
+		FinishedAt:  r.finishedAt,
+		StopReason:  r.stopReason,
+		SideEffects: r.sideEffects,
 		Disposition: DispositionOf(DispositionFacts{
 			Status: r.status, StopReason: r.stopReason, FailureKind: r.failureKind,
 			FailureResetAt: r.failureResetAt, HasSession: r.hasSession, Now: time.Now(),
@@ -1417,6 +1425,28 @@ func (d runPermissionDecider) DecideDetailedWithReason(ctx context.Context, summ
 	return d.decide(ctx, summary, detail, options, true)
 }
 
+// autoAcceptActive reports whether this run should auto-approve the current
+// permission request: either the explicit AutoAccept toggle is on, or the run's
+// live permission mode is the provider's synthetic auto-accept mode (e.g.
+// Antigravity's "full-access"). Read per request so live SetPermissionMode
+// switches take effect immediately.
+func (d runPermissionDecider) autoAcceptActive() bool {
+	perm := d.r.getPerm()
+	if perm.AutoAccept {
+		return true
+	}
+	var (
+		spec providers.Spec
+		ok   bool
+	)
+	if d.r.runner != nil {
+		spec, ok = d.r.runner.ProviderSpecFor(d.r.provider)
+	} else {
+		spec, ok = providers.Default().Get(string(d.r.provider))
+	}
+	return ok && taskrunner.IsSyntheticAutoAcceptMode(spec, perm.Mode)
+}
+
 func (d runPermissionDecider) decide(ctx context.Context, summary string, detail *taskrunner.PermissionDetail, options []taskrunner.PermissionOption, carriesReason bool) (string, string, error) {
 	requestID, err := newRunID()
 	if err != nil {
@@ -1472,7 +1502,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 	// A remote run (ADR-0048) never takes this shortcut: the callee's
 	// policy floor and standing rules must see every request, defence in
 	// depth on top of StartWhenBusy forcing AutoAccept off.
-	if !d.browser && d.r.getPerm().AutoAccept && d.r.origin != store.ChatQueueSourceRemote {
+	if !d.browser && d.autoAcceptActive() && d.r.origin != store.ChatQueueSourceRemote {
 		if optionID, ok := firstOptionByKind(options, "allow_once", "allow_always"); ok {
 			d.reg.record(d.r, taskrunner.Event{
 				Type:                taskrunner.EventTypePermissionRequest,

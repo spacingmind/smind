@@ -42,3 +42,32 @@ func TestSpec_CloneCopiesSecretEnvAndPassthrough(t *testing.T) {
 		t.Fatalf("claude-native zero fields = %v %v", s.SecretEnv, s.PassthroughEnv)
 	}
 }
+
+func TestSpec_CloneCopiesACPOptionsPointers(t *testing.T) {
+	t.Parallel()
+	r := New()
+	if err := r.SetCustom([]Spec{{ID: "agy-inst", Extends: IDAntigravity}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{IDAntigravity, "agy-inst"} {
+		got, ok := r.Get(id)
+		if !ok {
+			t.Fatalf("%s: not registered", id)
+		}
+		got.ACPOptions.DeferTurnOnRunningTools.IgnoreDaemonTools = false
+		got.ACPOptions.AutoAcceptMode.NativeMode = "mutated"
+		got.ACPOptions.AutoAcceptMode.Mode.ID = "mutated"
+
+		again, _ := r.Get(id)
+		if !again.ACPOptions.DeferTurnOnRunningTools.IgnoreDaemonTools {
+			t.Errorf("%s: DeferTurnOnRunningTools shared with registry", id)
+		}
+		if again.ACPOptions.AutoAcceptMode.NativeMode != "default" || again.ACPOptions.AutoAcceptMode.Mode.ID != "full-access" {
+			t.Errorf("%s: AutoAcceptMode shared with registry: %+v", id, again.ACPOptions.AutoAcceptMode)
+		}
+	}
+	// Providers without pointer ACPOptions keep nil pointers.
+	if s, _ := r.Get(IDOpenCode); s.ACPOptions.DeferTurnOnRunningTools != nil || s.ACPOptions.AutoAcceptMode != nil {
+		t.Fatalf("opencode zero ACPOptions pointers = %+v", s.ACPOptions)
+	}
+}

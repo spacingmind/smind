@@ -539,6 +539,8 @@ export interface RunSummary {
   StopReason: string;
   /** Derived by the daemon (ADR-0027 D13): "needs-continue" when the run ended done at a turn/token/budget cap; absent/empty otherwise. Not a status. */
   Disposition?: string;
+  /** What a run interrupted by a restart may have changed: "some" | "none"; absent when unknown or not interrupted. */
+  sideEffects?: "none" | "some";
   /** ADR-0041: "rate_limited" when the run failed on a provider quota (status stays "error"); absent/empty otherwise. */
   FailureKind?: string;
   /** The next action for the failure (run failure classes); absent/null when none. */
@@ -598,6 +600,8 @@ export type RunStartResult = { runId: string } | { queued: true; queueItemId: nu
 export interface ChatQueueItem {
   /** The active task currently holding this folder, computed by the daemon. */
   waitingFor?: { taskId: number; title: string };
+  /** Computed by the daemon: set while the chat's latest run was interrupted and may have changed things, so this prompt is not started. */
+  heldFor?: { runId: string; reason: "interrupted_run" };
   ID: number;
   ChatID: number;
   Prompt: string;
@@ -1027,6 +1031,8 @@ export interface RunLogsResult {
   stopReason?: string;
   /** "needs-continue" when the run ended done at a cap (ADR-0027 D13). */
   disposition?: string;
+  /** What an interrupted run may have changed: "some" | "none"; omitted otherwise. */
+  sideEffects?: "none" | "some";
   /** ADR-0041: "rate_limited" when the run failed on a provider quota; omitted otherwise. */
   failureKind?: string;
   /** The next action for the failure (run failure classes); omitted when none. */
@@ -1318,6 +1324,8 @@ export interface RunStatusEventPayload {
   stopReason?: string;
   /** "needs-continue" when the run ended done at a cap (ADR-0027 D13). */
   disposition?: string;
+  /** What an interrupted run may have changed: "some" | "none"; omitted otherwise. */
+  sideEffects?: "none" | "some";
   /** ADR-0041: "rate_limited" when the run failed on a provider quota; omitted otherwise. */
   failureKind?: string;
   /** The next action for the failure (run failure classes); omitted when none. */

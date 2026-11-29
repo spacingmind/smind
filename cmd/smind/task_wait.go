@@ -159,7 +159,7 @@ func runTaskWait(args []string, out, errw io.Writer) int {
 		// run.attach reports a run that ended stopped/error as an RPC error
 		// too, so only an error with no terminal run behind it is fatal
 		// (unknown run id, daemon failure).
-		if !found || (row.Status != "done" && row.Status != "error" && row.Status != "stopped") {
+		if !found || (!isTerminalRunStatus(row.Status)) {
 			fmt.Fprintf(errw, "task wait: %v\n", streamErr)
 			return 1
 		}
@@ -186,6 +186,10 @@ func runTaskWait(args []string, out, errw io.Writer) int {
 		fallbackID = fetchFallbackProfileID(ctx2, client, runID)
 	}
 	fmt.Fprintln(out, renderWaitReport(row, finalText.String(), time.Now(), fallbackID))
+	if row.Status == "interrupted" {
+		stopReason := row.StopReason
+		fmt.Fprint(errw, interruptedWaitLine(runID, stopReason, row.SideEffects))
+	}
 	return waitExitCode(row)
 }
 
@@ -239,6 +243,25 @@ func waitExitCode(row runSummaryRow) int {
 	default:
 		return 1
 	}
+}
+
+// interruptedMayHaveChanged is the sentence both task_wait entry points use
+// for an interrupted run that may have changed things.
+const interruptedMayHaveChanged = "It may have changed things (it ran commands or used the browser): ask the human to review the task and continue it: a send from an agent to this task is refused until a human has started a new run."
+
+// interruptedWaitLine is the CLI's report for an interrupted run (the daemon
+// restarted while it ran): the stop reason plus, for sideEffects "some", the
+// caution. Ends with a newline.
+func interruptedWaitLine(runID, stopReason, sideEffects string) string {
+	line := "run " + runID + ": interrupted"
+	if stopReason != "" {
+		line += " (" + stopReason + ")"
+	}
+	line += "\n"
+	if sideEffects == "some" {
+		line += interruptedMayHaveChanged + "\n"
+	}
+	return line
 }
 
 // formatDuration renders d as 1h02m05s, 3m12s, 12s or 850ms.
