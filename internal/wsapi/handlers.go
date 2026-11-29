@@ -2005,6 +2005,8 @@ type runLogsResult struct {
 	StopReason string `json:"stopReason,omitempty"`
 	// Disposition is runs.RunStatus.Disposition ("needs-continue" or absent).
 	Disposition string `json:"disposition,omitempty"`
+	// SideEffects is "some"/"none" for an interrupted run (see store.Run).
+	SideEffects string `json:"sideEffects,omitempty"`
 	Err         string `json:"err,omitempty"`
 	// FailureKind/Window/ResetAt are the typed terminal reason of an error
 	// run (ADR-0041 B1), omitted when empty; ResetAt is RFC 3339 UTC.
@@ -2128,6 +2130,7 @@ func handleRunLogs(reg *runs.Registry) handlerFunc {
 			Status:            string(status.Status),
 			StopReason:        status.StopReason,
 			Disposition:       status.Disposition,
+			SideEffects:       status.SideEffects,
 			Err:               status.Err,
 			FailureKind:       status.FailureKind,
 			Action:            withFallbackAction(status, fallbackID),
