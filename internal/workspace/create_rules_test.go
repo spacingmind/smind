@@ -79,7 +79,7 @@ func Test_create_workspace_refuses_root_home_and_the_data_dir(t *testing.T) {
 	t.Setenv("SMIND_HOME", data)
 	m := newTestManager(t)
 	for _, tc := range []struct{ path, reason string }{
-		{"/", "the filesystem root"}, {home, "your home folder itself"}, {data, "sMind's own data folder"},
+		{"/", "the filesystem root"}, {home, "your home folder itself or a folder that contains it"}, {data, "sMind's own data folder"},
 	} {
 		t.Run(tc.reason, func(t *testing.T) { assertRefusedFolder(t, m, tc.path, tc.reason) })
 	}
@@ -88,12 +88,12 @@ func Test_create_workspace_refuses_root_home_and_the_data_dir(t *testing.T) {
 		t.Fatal(err)
 	}
 	assertCreatedFolder(t, m, child, store.VcsNone)
-	t.Run("data folder contents", func(t *testing.T) {
+	t.Run("data folder contents are allowed", func(t *testing.T) {
 		child := filepath.Join(data, "worktrees", "nested")
 		if err := os.MkdirAll(child, 0o700); err != nil {
 			t.Fatal(err)
 		}
-		assertRefusedFolder(t, m, child, "sMind's own data folder")
+		assertCreatedFolder(t, m, child, store.VcsNone)
 	})
 	t.Run("data folder name prefix is allowed", func(t *testing.T) {
 		sibling := data + "-project"
@@ -111,7 +111,7 @@ func Test_create_workspace_refuses_a_symlink_to_a_refused_folder(t *testing.T) {
 	t.Setenv("SMIND_HOME", data)
 	m := newTestManager(t)
 	for _, tc := range []struct{ name, path, reason string }{
-		{"home", home, "your home folder itself"}, {"data", data, "sMind's own data folder"},
+		{"home", home, "your home folder itself or a folder that contains it"}, {"data", data, "sMind's own data folder"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			link := filepath.Join(t.TempDir(), "link")
