@@ -191,3 +191,34 @@ func Test_create_workspace_git_repo_at_home_is_still_accepted(t *testing.T) {
 		t.Fatalf("vcs = %q, want git", ws.Vcs)
 	}
 }
+
+// A git workspace may not be added over a workspace WITHOUT git (daemon git work on it could rewrite files an in-place
+// agent is writing); git over git keeps today's behaviour.
+func Test_create_workspace_git_over_a_folder_without_git_is_refused(t *testing.T) {
+	m := newTestManager(t)
+	outer := t.TempDir()
+	inner := filepath.Join(outer, "proj")
+	if err := os.Mkdir(inner, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateWorkspace(inner, "plain", "", nil); err != nil {
+		t.Fatalf("plain folder: %v", err)
+	}
+	// the folder itself, and an enclosing folder, become git repositories afterwards
+	if err := os.Mkdir(filepath.Join(inner, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateWorkspace(inner, "again", "", nil); err == nil {
+		t.Fatal("a git workspace over a folder without git was accepted")
+	}
+	if err := os.Mkdir(filepath.Join(outer, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.CreateWorkspace(outer, "outer", "", nil); err == nil {
+		t.Fatal("a git workspace containing a folder without git was accepted")
+	}
+	var refused *FolderRefusedError
+	if _, err := m.CreateWorkspace(outer, "outer", "", nil); !errors.As(err, &refused) {
+		t.Fatalf("want a FolderRefusedError, got %v", err)
+	}
+}

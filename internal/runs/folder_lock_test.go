@@ -242,3 +242,32 @@ func Test_folder_lock_keys_on_the_folder_not_the_workspace(t *testing.T) {
 	_, err = folderStart(e, context.Background(), other)
 	assertFolderBusy(t, err, e.task)
 }
+
+// The lock key is the folder's identity, not its spelling: a symlink to the folder and a trailing slash name the same folder.
+func Test_folder_lock_keys_on_the_folder_through_symlinks_and_spelling(t *testing.T) {
+	for _, spell := range []struct {
+		name string
+		path func(t *testing.T, folder string) string
+	}{
+		{"symlink", func(t *testing.T, folder string) string {
+			link := filepath.Join(t.TempDir(), "alias")
+			if err := os.Symlink(folder, link); err != nil {
+				t.Fatal(err)
+			}
+			return link
+		}},
+		{"trailing_slash", func(t *testing.T, folder string) string { return folder + string(os.PathSeparator) }},
+	} {
+		t.Run(spell.name, func(t *testing.T) {
+			e, _ := newFolderEnv(t)
+			ws2, err := e.st.CreateWorkspaceWithVcs(spell.path(t, *e.task.WorktreePath), "Folder spelled differently", "hard", store.VcsNone)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := folderTask(t, e.st, ws2, "Other spelling writer", true)
+			holdFolder(t, e, context.Background())
+			_, err = folderStart(e, context.Background(), other)
+			assertFolderBusy(t, err, e.task)
+		})
+	}
+}

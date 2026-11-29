@@ -202,15 +202,18 @@ func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs 
 	if err != nil {
 		return store.Workspace{}, err
 	}
-	if vcs == store.VcsNone {
-		existing, listErr := m.store.ListWorkspaces()
-		if listErr != nil {
-			return store.Workspace{}, fmt.Errorf("create workspace: list workspaces: %w", listErr)
+	existing, listErr := m.store.ListWorkspaces()
+	if listErr != nil {
+		return store.Workspace{}, fmt.Errorf("create workspace: list workspaces: %w", listErr)
+	}
+	for _, ws := range existing {
+		// A folder without git never overlaps another project; a git workspace never overlaps one WITHOUT git (daemon git
+		// work on it could rewrite files an in-place agent is writing). Git over git keeps today's behaviour exactly.
+		if vcs == store.VcsGit && ws.Vcs != store.VcsNone {
+			continue
 		}
-		for _, ws := range existing {
-			if sameFolderOrWithin(ws.Path, real) || sameFolderOrWithin(real, ws.Path) {
-				return store.Workspace{}, &FolderRefusedError{Path: real, Reason: "this folder is already a project, or is inside or contains another project"}
-			}
+		if sameFolderOrWithin(ws.Path, real) || sameFolderOrWithin(real, ws.Path) {
+			return store.Workspace{}, &FolderRefusedError{Path: real, Reason: "this folder is already a project, or is inside or contains another project"}
 		}
 	}
 	if strings.TrimSpace(title) == "" {
@@ -263,6 +266,9 @@ func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 		return "", "", fmt.Errorf("workspace path %q: %w", path, err)
 	}
 	vcs = store.VcsNone
+	// A .git entry of any kind marks a git workspace, exactly as before this slice (existing workspaces and tests rely on
+	// it; RecheckVcs is stricter on purpose because it CHANGES a workspace's mode). Known and accepted: a stray empty .git in
+	// the home folder lets that folder be added as a "git" workspace, which is what the previous release did too.
 	if _, statErr := os.Lstat(filepath.Join(real, ".git")); statErr == nil {
 		vcs = store.VcsGit
 	}
@@ -284,10 +290,8 @@ func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 		if sameFolderOrWithin(real, resolvedHome) {
 			return "", "", &FolderRefusedError{Path: real, Reason: "your home folder itself or a folder that contains it"}
 		}
-		data, resolveErr := filepath.EvalSymlinks(config.Dir())
-		if resolveErr != nil {
-			return "", "", &FolderRefusedError{Path: real, Reason: "could not check sMind's data folder"}
-		}
+		// The data folder may not exist yet on a fresh install: resolve it through its nearest existing ancestor.
+		data := resolveForIdentity(config.Dir())
 		// The data folder itself or an ancestor of it (by identity); folders
 		// inside it are fine, as are siblings such as .smind-project.
 		if sameFolderOrWithin(real, data) {
