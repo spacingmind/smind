@@ -367,7 +367,7 @@ func New(st *store.Store) (*Registry, error) {
 	if err := closeOrphanQuestions(st); err != nil {
 		return nil, fmt.Errorf("runs: close orphan questions: %w", err)
 	}
-	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }); err != nil {
+	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }, nil); err != nil {
 		return nil, fmt.Errorf("runs: reconcile interrupted runs: %w", err)
 	}
 
