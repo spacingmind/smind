@@ -76,3 +76,28 @@ test('W1-02 the path field keeps focus from open: no blur reaches the folder che
   expect(await record.evaluate((state) => state.focusouts.length)).toBe(0)
   await expect(page.getByTestId('add-project-path-input')).toBeFocused()
 })
+
+test('W1-03 the dialog surface is the page background with a border and a shadow, as before the migration', async ({ app }) => {
+  const { page } = app
+  await app.openApp()
+  await openDialog(app)
+  const surface = await page.getByTestId('add-project-dialog').evaluate((el) => {
+    const dialog = el.closest('[data-slot="dialog-content"]') as HTMLElement
+    const style = getComputedStyle(dialog)
+    // The page background token, resolved to a colour the same way the browser resolves the dialog's.
+    const probe = document.createElement('div')
+    probe.style.backgroundColor = 'var(--background)'
+    document.body.appendChild(probe)
+    const background = getComputedStyle(probe).backgroundColor
+    probe.remove()
+    return { bg: style.backgroundColor, background, borderWidth: style.borderTopWidth, shadow: style.boxShadow, radius: style.borderTopLeftRadius }
+  })
+  expect(surface.bg).toBe(surface.background)
+  // At 390 this dialog is the full-bleed sheet (no border, no radius, no shadow by design): only the fill is asserted there.
+  if (!app.narrow) {
+    expect(surface.borderWidth).toBe('1px')
+    expect(surface.shadow).not.toBe('none')
+    expect(surface.radius).toBe('16px')
+  }
+})
+
