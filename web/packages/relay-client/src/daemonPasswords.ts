@@ -9,7 +9,7 @@
 // pairing offer with the same relay host id but a different daemon key starts
 // with nothing.
 
-import { PairingOffer } from './pairing';
+import type { PairingOffer } from './pairing';
 
 /** The daemon refuses a hello password longer than this many UTF-8 bytes (as incorrect_password, counted as a wrong attempt). */
 export const MAX_PASSWORD_BYTES = 128;

@@ -13,6 +13,7 @@ import { installDesktopWebviewDefaults } from "@/lib/desktop-webview";
 import { isTaskWindow } from "@/lib/task-window";
 import { trackWindowActive } from "@/lib/window-active";
 import { IS_DEMO } from "@/demo/flag";
+import { IS_HOSTED } from "@/hosted/flag";
 import { landOnLiveTask } from "@/demo/land";
 import "@/index.css";
 import "@/desktop-chrome.css";
@@ -28,6 +29,7 @@ const demoConnect = demoEngine ? () => demoEngine.then((m) => m.connectDemo()) :
 // The banner (and its stylesheet) is a lazy chunk for the same reason: a static import would keep demo.css in the production CSS.
 const demoBanner = IS_DEMO ? import("@/demo/demo-banner") : null;
 const DemoBanner = demoBanner ? lazy(() => demoBanner.then((m) => ({ default: m.DemoBanner }))) : null;
+const HostedAppLazy = IS_HOSTED ? lazy(() => import("@/hosted/hosted-app").then((m) => ({ default: m.HostedApp }))) : null;
 if (IS_DEMO) landOnLiveTask();
 
 // Desktop build only: scopes desktop-chrome.css's per-OS rules.
@@ -46,7 +48,11 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <TooltipProvider>
-        {FirstRunGate ? (
+        {HostedAppLazy ? (
+          <Suspense fallback={null}>
+            <HostedAppLazy />
+          </Suspense>
+        ) : FirstRunGate ? (
           <Suspense fallback={null}>
             <FirstRunGate>
               <App />
