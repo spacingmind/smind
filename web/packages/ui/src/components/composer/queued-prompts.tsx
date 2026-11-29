@@ -55,7 +55,7 @@ export function QueuedPrompts({
           <li
             key={item.ID}
             data-testid="composer-queued-item"
-            className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface px-2 py-1 text-ui-sm text-foreground-muted"
+            className={`flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md bg-surface px-2 py-1 text-ui-sm text-foreground-muted${item.waitingFor ? "" : " sm:flex-nowrap"}`}
           >
             <span className="shrink-0 uppercase">{item.Priority > 0 ? "Next" : "Queued"}</span>
             {item.Source === CHILD_EVENT_SOURCE ? (
