@@ -1,6 +1,7 @@
 import * as React from "react"
 import { Select as SelectPrimitive } from "radix-ui"
 
+import { useOverlayContainer } from "@/components/ui/overlay-container"
 import { cn } from "@/lib/utils"
 import { Icons } from "@/lib/icons";
 
@@ -51,7 +52,7 @@ function SelectContent({
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Content>) {
   return (
-    <SelectPrimitive.Portal>
+    <SelectPrimitive.Portal container={useOverlayContainer()}>
       <SelectPrimitive.Content
         data-slot="select-content"
         className={cn(
