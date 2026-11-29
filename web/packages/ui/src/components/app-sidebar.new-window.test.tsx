@@ -20,8 +20,8 @@ vi.mock("@/lib/platform", async (orig) => {
 vi.mock("@/components/ui/toast", () => ({ toast: toasts.toast }));
 vi.mock("@/hooks/use-local-path-actions", () => ({ useLocalPathActions: () => null }));
 
-const WORKSPACE: Workspace = { ID: 1, Path: "/tmp/ws", Title: "My Workspace", RoutingPolicy: "", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z" };
-const TASK: Task = { ID: 42, WorkspaceID: 1, SpaceID: null, Title: "Fix the bug", Status: "active", WorktreePath: null, Branch: "fix-bug", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null };
+const WORKSPACE: Workspace = { vcs: "git", ID: 1, Path: "/tmp/ws", Title: "My Workspace", RoutingPolicy: "", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z" };
+const TASK: Task = { inPlace: false, ID: 42, WorkspaceID: 1, SpaceID: null, Title: "Fix the bug", Status: "active", WorktreePath: null, Branch: "fix-bug", CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null };
 
 const flush = () => act(async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); });
 

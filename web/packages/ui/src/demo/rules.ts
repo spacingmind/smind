@@ -144,7 +144,7 @@ const EMPTY_REPLAY = { frames: [{ afterMs: 100, text: "\x1b[2mdemo terminal\x1b[
 function newTask(s: DemoSession, p: { workspaceId: number; title?: string; spaceId?: number | null; parentTaskId?: number | null }): Task {
   const now = s.nowIso();
   const id = s.allocTaskId();
-  const task: Task = {
+  const task: Task = { inPlace: false,
     ID: id,
     WorkspaceID: p.workspaceId,
     SpaceID: p.spaceId ?? null,

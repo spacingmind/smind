@@ -6,6 +6,7 @@
 import type { FailureAction } from "@/lib/failure-class";
 
 export interface Workspace {
+  vcs: "git" | "none";
   ID: number;
   Path: string;
   Title: string;
@@ -51,6 +52,7 @@ export interface WorkspaceWithScripts extends Workspace {
 export type SetupStatus = "" | "running" | "ok" | "failed" | "blocked";
 
 export interface Task {
+  inPlace: boolean;
   ID: number;
   WorkspaceID: number;
   SpaceID: number | null;

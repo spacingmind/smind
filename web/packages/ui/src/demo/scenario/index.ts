@@ -34,12 +34,12 @@ export function buildTour(now: number, opts: { summarizedRun?: boolean } = {}): 
   const ago = (ms: number) => new Date(now - ms).toISOString();
 
   const workspaces: Workspace[] = [
-    { ID: 1, Path: "/home/demo/checkout-api", Title: "checkout-api", RoutingPolicy: "", DefaultBase: "main", CreatedAt: ago(30 * DAY), UpdatedAt: ago(DAY) },
-    { ID: 2, Path: "/home/demo/web-app", Title: "web-app", RoutingPolicy: "", DefaultBase: "main", CreatedAt: ago(20 * DAY), UpdatedAt: ago(2 * DAY) },
-    { ID: 3, Path: "/home/demo/platform", Title: "platform", RoutingPolicy: "", DefaultBase: "main", CreatedAt: ago(12 * DAY), UpdatedAt: ago(3 * HOUR) },
+    { vcs: "git", ID: 1, Path: "/home/demo/checkout-api", Title: "checkout-api", RoutingPolicy: "", DefaultBase: "main", CreatedAt: ago(30 * DAY), UpdatedAt: ago(DAY) },
+    { vcs: "git", ID: 2, Path: "/home/demo/web-app", Title: "web-app", RoutingPolicy: "", DefaultBase: "main", CreatedAt: ago(20 * DAY), UpdatedAt: ago(2 * DAY) },
+    { vcs: "git", ID: 3, Path: "/home/demo/platform", Title: "platform", RoutingPolicy: "", DefaultBase: "main", CreatedAt: ago(12 * DAY), UpdatedAt: ago(3 * HOUR) },
   ];
 
-  const task = (ID: number, WorkspaceID: number, Title: string, Branch: string, updated: number, ParentTaskID: number | null = null): Task => ({
+  const task = (ID: number, WorkspaceID: number, Title: string, Branch: string, updated: number, ParentTaskID: number | null = null): Task => ({ inPlace: false,
     ID,
     WorkspaceID,
     SpaceID: null,

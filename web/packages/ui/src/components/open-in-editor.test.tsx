@@ -20,7 +20,7 @@ const EDITORS: EditorInfo[] = [
   { id: "zed", label: "Zed", kind: "editor" },
 ];
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/home/dev/repo",
   Title: "Repo",
@@ -29,7 +29,7 @@ const WORKSPACE: Workspace = {
   UpdatedAt: "2024-01-01T00:00:00Z",
 };
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 42,
   WorkspaceID: 1,
   SpaceID: null,

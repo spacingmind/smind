@@ -160,7 +160,7 @@ function fakeEvents(): DaemonEvents & { emit(topic: string, payload: unknown): v
   };
 }
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,
