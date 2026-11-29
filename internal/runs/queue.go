@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/spacingmind/smind/internal/realpath"
 	"log"
-	"path/filepath"
 	"time"
 
 	"github.com/spacingmind/smind/internal/attach"
@@ -655,7 +655,7 @@ func folderKey(task store.Task) string {
 		return ""
 	}
 	path := *task.WorktreePath
-	if resolved, err := filepath.EvalSymlinks(path); err == nil {
+	if resolved, err := realpath.Resolve(path); err == nil {
 		path = resolved
 	}
 	if id, ok := fileIdentity(path); ok {

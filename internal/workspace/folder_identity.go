@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"github.com/spacingmind/smind/internal/realpath"
 	"os"
 	"path/filepath"
 )
@@ -9,7 +10,7 @@ import (
 // resolved through its nearest existing ancestor and the rest rejoined.
 func resolveForIdentity(path string) string {
 	path = filepath.Clean(path)
-	if r, err := filepath.EvalSymlinks(path); err == nil {
+	if r, err := realpath.Resolve(path); err == nil {
 		return r
 	}
 	dir, leaf := filepath.Split(path)

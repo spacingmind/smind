@@ -5,6 +5,7 @@ package workspace
 
 import (
 	"fmt"
+	"github.com/spacingmind/smind/internal/realpath"
 	"os"
 	"path/filepath"
 	"strings"
@@ -261,7 +262,7 @@ func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 	if !info.IsDir() {
 		return "", "", fmt.Errorf("workspace path %q is not a directory", path)
 	}
-	real, err = filepath.EvalSymlinks(path)
+	real, err = realpath.Resolve(path)
 	if err != nil {
 		return "", "", fmt.Errorf("workspace path %q: %w", path, err)
 	}
@@ -282,7 +283,7 @@ func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 		if homeErr != nil || home == "" {
 			return "", "", &FolderRefusedError{Path: real, Reason: "could not check your home folder"}
 		}
-		resolvedHome, resolveErr := filepath.EvalSymlinks(home)
+		resolvedHome, resolveErr := realpath.Resolve(home)
 		if resolveErr != nil {
 			return "", "", &FolderRefusedError{Path: real, Reason: "could not check your home folder"}
 		}

@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"fmt"
+	"github.com/spacingmind/smind/internal/realpath"
 	"os"
 	"path/filepath"
 	"strings"
@@ -16,7 +17,7 @@ func resolveRemovalPath(path string) (string, error) {
 	if !filepath.IsAbs(path) {
 		return "", fmt.Errorf("refuse removal of non-absolute path %q", path)
 	}
-	resolved, err := filepath.EvalSymlinks(path)
+	resolved, err := realpath.Resolve(path)
 	if err == nil {
 		return resolved, nil
 	}
