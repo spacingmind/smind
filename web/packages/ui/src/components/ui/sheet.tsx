@@ -353,7 +353,7 @@ function SheetContent({
       data-side={side}
       data-state="open"
       className={cn(
-        "pointer-events-auto fixed z-50 m-0 flex max-h-none max-w-none flex-col gap-4 rounded-none bg-popover bg-clip-padding text-ui-sm text-popover-foreground shadow-md transition duration-(--duration-menu) ease-in-out",
+        "pointer-events-auto fixed z-50 m-0 flex max-h-none max-w-none animate-none flex-col gap-4 rounded-none bg-popover bg-clip-padding text-ui-sm text-popover-foreground shadow-md",
         "data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:right-auto data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:sm:max-w-sm",
         "data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:left-auto data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:sm:max-w-sm",
         "data-[side=bottom]:inset-x-0 data-[side=bottom]:top-auto data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:w-full data-[side=bottom]:border-t",

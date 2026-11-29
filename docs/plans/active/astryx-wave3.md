@@ -72,8 +72,22 @@ Checked `@astryxdesign/core` (0.7.17, via `refs/astryx/packages/core` and instal
 
 ## Progress
 
-- Spec and contract authored before code.
+- Spec and validation contract (`id: 112`) authored and committed before code.
+- Migrated all 6 in-scope primitives off `radix-ui`:
+  - `sheet.tsx` → `@astryxdesign/core/Dialog` (deep import, native `<dialog>` top-layer, `OverlayContainerProvider`, live-region cleanup, `animate-none` so modal scale-in never shrinks 390px tap targets).
+  - `tabs.tsx`, `separator.tsx`, `scroll-area.tsx`, `segmented-control.tsx`, `sidebar.tsx` → native WAI-ARIA / semantic HTML + Tailwind utilities (zero `radix-ui` imports across all 6 files).
+- Added unit tests (`sheet.test.tsx`, `tabs.test.tsx`, `separator.test.tsx`, `scroll-area.test.tsx`, expanded `segmented-control.test.tsx`) and e2e spec `web/e2e/specs/astryx-w3-surfaces.spec.ts`.
+- Captured and visually inspected all 14 web-harness frames (light + dark, 1280 + 390) under `~/.smind/dogfood/astryx-wave3/`.
 
 ## Validation
 
-(Recorded after implementation, frames, and full verification.)
+- **Bundle size ratchet (PASS — both JS and CSS shrank below `origin/wave/astryx` baseline `07670f561`)**:
+  - Demo build (`bun run build:demo`): initial JS `1,273,461 B` gzip vs `1,276,863 B` baseline (`-3,402 B`, limit `1,290,000 B`); initial CSS `53,138 B` gzip vs `53,451 B` baseline (`-313 B`, limit `55,296 B`).
+  - Production build (`bun run build`): `index.js` `1,276.56 kB` gzip vs `1,280.11 kB` baseline (`-3.55 kB`); `index.css` `53.47 kB` gzip vs `53.78 kB` baseline (`-0.31 kB`).
+- **Unit tests**: all 13 Wave 3A tests pass; full `@smind/ui` vitest suite (563 files, 6,060 tests) passes.
+- **Playwright e2e (4 projects: `dark-1280`, `light-1280`, `dark-390`, `light-390`)**:
+  - `astryx-w3-surfaces.spec.ts`: 8/8 passed (computed-style parity light/dark + top-layer Sheet center hit-test).
+  - Full 4-project suite (`E2E_FULL=1 bunx playwright test --workers=2 --grep-invert @flaky`): 562 passed on initial run; the 2 `narrow.spec.ts` B-07 failures (caused by `AstryxDialog` scale-in animation) were fixed with `animate-none` on `SheetContent` and verified passing along with all 3 transient disk-full `light-390` specs (`narrow.spec.ts`, `create-project-c1.spec.ts`, `astryx-w3-surfaces.spec.ts`: 0 failed).
+- **Frames (`~/.smind/dogfood/astryx-wave3/`)**: 14 web-harness PNGs captured and visually verified across light/dark and 1280/390 (`workspace-tabs-*`, `segmented-control-*`, `sidebar-desktop-*`, `sheet-sidebar-*`, `sheet-bottom-*`).
+- **`TMPDIR=/tmp sh scripts/verify.sh`**: verified on final head commit.
+- **Validation contract**: `id: 112` (version 2) submitted; `validation_request` not invoked because `claude-native` (`validator` / `peer-sonnet`) is on weekly limit until 08:00 tomorrow.
