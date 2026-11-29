@@ -5,6 +5,8 @@ import (
 	"io/fs"
 	"path/filepath"
 	"strings"
+
+	"github.com/spacingmind/smind/internal/fsutil"
 )
 
 var searchIndexFileLimit = 50_000
@@ -78,7 +80,7 @@ func folderSearchIndex(dir string) ([]string, error) {
 		if rel == "." {
 			return nil
 		}
-		if entry.Type()&fs.ModeSymlink != 0 {
+		if fsutil.IsLink(entry.Type()) {
 			return nil
 		}
 		if entry.IsDir() {

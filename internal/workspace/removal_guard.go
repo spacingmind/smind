@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/fsutil"
 )
 
 // resolveRemovalPath follows symlinks even when cleanup targets a missing
@@ -22,7 +23,7 @@ func resolveRemovalPath(path string) (string, error) {
 	if !os.IsNotExist(err) {
 		return "", err
 	}
-	if info, statErr := os.Lstat(path); statErr == nil && info.Mode()&os.ModeSymlink != 0 {
+	if info, statErr := os.Lstat(path); statErr == nil && fsutil.IsLink(info.Mode()) {
 		return "", err
 	}
 	// Trim one raw component without cleaning away symlink/.. traversal.
