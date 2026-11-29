@@ -994,3 +994,245 @@ func TestElicitation_PolicyErrorIsInternalError(t *testing.T) {
 		t.Fatalf("elicitation chunk = %q, want an error carrying the policy failure", got)
 	}
 }
+
+func TestClientWaitForInitialCommands_LateNotification(t *testing.T) {
+	t.Parallel()
+	methodLog := filepath.Join(t.TempDir(), "methods.log")
+	c, cwd := newTestClient(t, WithEnv(
+		"FAKEAGENT_LATE_COMMANDS_MS=60",
+		"FAKEAGENT_METHOD_LOG="+methodLog,
+		"FAKEAGENT_DEFER_SCENARIO=none",
+	))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+	if err := c.WaitForInitialCommands(ctx, sessionID, 2*time.Second); err != nil {
+		t.Fatalf("WaitForInitialCommands() error = %v", err)
+	}
+	// Calling again after receipt returns immediately.
+	start := time.Now()
+	if err := c.WaitForInitialCommands(ctx, sessionID, 2*time.Second); err != nil {
+		t.Fatalf("second WaitForInitialCommands() error = %v", err)
+	}
+	if time.Since(start) > 100*time.Millisecond {
+		t.Fatalf("second WaitForInitialCommands() blocked for %v", time.Since(start))
+	}
+
+	updates := make(chan SessionUpdate, 8)
+	if _, err := c.Prompt(ctx, sessionID, "hi", updates); err != nil {
+		t.Fatalf("Prompt() error = %v", err)
+	}
+	for range updates {
+	}
+
+	raw, err := os.ReadFile(methodLog)
+	if err != nil {
+		t.Fatalf("read method log: %v", err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	cmdIdx, promptIdx := -1, -1
+	for i, line := range lines {
+		switch line {
+		case "sent:available_commands_update":
+			cmdIdx = i
+		case "session/prompt":
+			promptIdx = i
+		}
+	}
+	if cmdIdx < 0 || promptIdx < 0 || cmdIdx >= promptIdx {
+		t.Fatalf("method log = %v, want sent:available_commands_update before session/prompt", lines)
+	}
+}
+
+func TestClientWaitForInitialCommands_TimeoutDoesNotHang(t *testing.T) {
+	t.Parallel()
+	c, cwd := newTestClient(t)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+
+	start := time.Now()
+	if err := c.WaitForInitialCommands(ctx, sessionID, 40*time.Millisecond); err != nil {
+		t.Fatalf("WaitForInitialCommands() error = %v, want nil on timeout", err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("WaitForInitialCommands() took %v, want ~40ms", elapsed)
+	}
+
+	cancelCtx, cancelNow := context.WithCancel(context.Background())
+	cancelNow()
+	if err := c.WaitForInitialCommands(cancelCtx, sessionID, time.Second); !errors.Is(err, context.Canceled) {
+		t.Fatalf("WaitForInitialCommands(canceled) = %v, want context.Canceled", err)
+	}
+}
+
+func TestClientLoadSessionReplay_QuietPeriodCapturesLateUpdates(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	earlyFile := filepath.Join(dir, "early.json")
+	lateFile := filepath.Join(dir, "late.json")
+	if err := os.WriteFile(earlyFile, []byte(`[{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"before-response"}}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(lateFile, []byte(`[{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"after-response"}}]`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	c, cwd := newTestClient(t,
+		WithLoadReplayQuietPeriod(150*time.Millisecond),
+		WithEnv(
+			"FAKEAGENT_REPLAY="+earlyFile,
+			"FAKEAGENT_LATE_REPLAY="+lateFile,
+			"FAKEAGENT_LATE_REPLAY_MS=50",
+		),
+	)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	updates := make(chan SessionUpdate, 8)
+	errCh := make(chan error, 1)
+	go func() {
+		_, err := c.LoadSessionReplay(ctx, "fake-session-1", cwd, updates)
+		errCh <- err
+	}()
+
+	var texts []string
+	for u := range updates {
+		if text, ok := u.Text(); ok {
+			texts = append(texts, text)
+		}
+	}
+	if err := <-errCh; err != nil {
+		t.Fatalf("LoadSessionReplay() error = %v", err)
+	}
+	want := []string{"before-response", "after-response"}
+	if !reflect.DeepEqual(texts, want) {
+		t.Fatalf("replayed texts = %v, want %v", texts, want)
+	}
+}
+
+func TestClientPrompt_DeferTurnOnRunningTool(t *testing.T) {
+	t.Parallel()
+	c, cwd := newTestClient(t, WithEnv("FAKEAGENT_DEFER_SCENARIO=running"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+
+	updates := make(chan SessionUpdate, 16)
+	type promptRes struct {
+		stop string
+		err  error
+	}
+	resCh := make(chan promptRes, 1)
+	go func() {
+		stop, err := c.Prompt(ctx, sessionID, "run sleep", updates, WithDeferTurnOnRunningTools(DeferTurnConfig{
+			SettleDelay:   80 * time.Millisecond,
+			QuietLimit:    2 * time.Second,
+			KeepsTurnOpen: AntigravityKeepsTurnOpen,
+		}))
+		resCh <- promptRes{stop, err}
+	}()
+
+	var gotCompleted, gotFollowUp, gotUsage bool
+	for u := range updates {
+		if u.Type == SessionUpdateToolCallUpdate && u.ToolCallID == "tc-bg" && u.Status == "completed" {
+			gotCompleted = true
+		}
+		if text, ok := u.Text(); ok && text == "follow-up done" {
+			gotFollowUp = true
+		}
+		if u.Type == SessionUpdateUsageUpdate {
+			gotUsage = true
+		}
+	}
+
+	res := <-resCh
+	if res.err != nil || res.stop != "end_turn" {
+		t.Fatalf("Prompt() = (%q, %v), want (end_turn, nil)", res.stop, res.err)
+	}
+	if !gotCompleted || !gotFollowUp || !gotUsage {
+		t.Fatalf("deferred updates missing: completed=%v followUp=%v usage=%v", gotCompleted, gotFollowUp, gotUsage)
+	}
+}
+
+func TestClientPrompt_DeferTurnIgnoresDaemonTool(t *testing.T) {
+	t.Parallel()
+	c, cwd := newTestClient(t, WithEnv("FAKEAGENT_DEFER_SCENARIO=daemon"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+
+	updates := make(chan SessionUpdate, 16)
+	start := time.Now()
+	stop, err := c.Prompt(ctx, sessionID, "start dev server", updates, WithDeferTurnOnRunningTools(DeferTurnConfig{
+		SettleDelay:   50 * time.Millisecond,
+		QuietLimit:    5 * time.Second,
+		KeepsTurnOpen: AntigravityKeepsTurnOpen,
+	}))
+	if err != nil || stop != "end_turn" {
+		t.Fatalf("Prompt() = (%q, %v), want (end_turn, nil)", stop, err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Prompt() held open for %v on daemon tool", elapsed)
+	}
+	var sawDaemon bool
+	for u := range updates {
+		if u.ToolCallID == "tc-daemon" {
+			sawDaemon = true
+		}
+	}
+	if !sawDaemon {
+		t.Fatal("expected tc-daemon tool_call update")
+	}
+}
+
+func TestClientPrompt_DeferTurnIgnoresRecurringSchedule(t *testing.T) {
+	t.Parallel()
+	c, cwd := newTestClient(t, WithEnv("FAKEAGENT_DEFER_SCENARIO=recurring_schedule"))
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	sessionID, _, err := c.NewSession(ctx, cwd, nil)
+	if err != nil {
+		t.Fatalf("NewSession() error = %v", err)
+	}
+
+	updates := make(chan SessionUpdate, 16)
+	start := time.Now()
+	stop, err := c.Prompt(ctx, sessionID, "schedule cron", updates, WithDeferTurnOnRunningTools(DeferTurnConfig{
+		SettleDelay:   50 * time.Millisecond,
+		QuietLimit:    5 * time.Second,
+		KeepsTurnOpen: AntigravityKeepsTurnOpen,
+	}))
+	if err != nil || stop != "end_turn" {
+		t.Fatalf("Prompt() = (%q, %v), want (end_turn, nil)", stop, err)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("Prompt() held open for %v on recurring schedule tool", elapsed)
+	}
+	var sawCron bool
+	for u := range updates {
+		if u.ToolCallID == "tc-cron" {
+			sawCron = true
+		}
+	}
+	if !sawCron {
+		t.Fatal("expected tc-cron tool_call update")
+	}
+}
