@@ -91,6 +91,9 @@ func cherryPickBranchName(taskID int64) string {
 // base_ref, else the workspace default). It reads the store and validates
 // names; it runs no network git.
 func (m *Manager) prTarget(id int64, baseBranch string) (prTarget, error) {
+	if m.taskGitless(id) {
+		return prTarget{}, ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return prTarget{}, fmt.Errorf("pull request: %w", err)
@@ -135,6 +138,9 @@ func (m *Manager) prTarget(id int64, baseBranch string) (prTarget, error) {
 // strategy and the task's commits. It never fetches, so the strategy reads
 // the last fetched origin/<base>; PushForPR re-decides after a fresh fetch.
 func (m *Manager) PRPreview(ctx context.Context, id int64, baseBranch string) (PRPreviewInfo, error) {
+	if m.taskGitless(id) {
+		return PRPreviewInfo{}, ErrNoVCS
+	}
 	tg, err := m.prTarget(id, baseBranch)
 	if err != nil {
 		return PRPreviewInfo{}, err
@@ -198,6 +204,9 @@ func (m *Manager) PRPreview(ctx context.Context, id int64, baseBranch string) (P
 // The task needs at least one commit beyond its fork point: uncommitted
 // worktree changes are not swept in.
 func (m *Manager) PushForPR(ctx context.Context, id int64, baseBranch string) (PRPush, error) {
+	if m.taskGitless(id) {
+		return PRPush{}, ErrNoVCS
+	}
 	tg, err := m.prTarget(id, baseBranch)
 	if err != nil {
 		return PRPush{}, err
@@ -239,6 +248,9 @@ func (m *Manager) PushForPR(ctx context.Context, id int64, baseBranch string) (P
 // branch to remoteBranch (the pull request's head ref) on origin, never
 // forced. A branch that is behind or diverged is push_rejected.
 func (m *Manager) PushUpdate(ctx context.Context, id int64, remoteBranch string) error {
+	if m.taskGitless(id) {
+		return ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return fmt.Errorf("pull request: %w", err)

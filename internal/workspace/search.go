@@ -2,9 +2,14 @@ package workspace
 
 import (
 	"fmt"
+	"io/fs"
+	"path/filepath"
 	"strings"
 )
 
+var searchIndexFileLimit = 50_000
+
+// In-place tasks use a bounded directory walk, skipping .git and symlinks.
 // TaskSearchIndex returns every worktree-relative path eligible for the
 // web UI's quick-open (ui-redesign-parity plan, Item 18): everything git
 // considers part of this worktree -- tracked files plus anything
@@ -20,6 +25,16 @@ import (
 // --exclude-standard` gets gitignore correctness for free (smind doesn't
 // parse .gitignore itself; git already does).
 func (m *Manager) TaskSearchIndex(id int64) ([]string, error) {
+	if m.taskGitless(id) {
+		t, err := m.store.GetTask(id)
+		if err != nil {
+			return nil, err
+		}
+		if t.WorktreePath == nil {
+			return nil, fmt.Errorf("task %d: task has no folder", id)
+		}
+		return folderSearchIndex(*t.WorktreePath)
+	}
 	wt, _, err := m.taskWorktree(id)
 	if err != nil {
 		return nil, err
@@ -44,4 +59,38 @@ func taskSearchIndex(worktreePath string) ([]string, error) {
 		return []string{}, nil
 	}
 	return strings.Split(trimmed, "\x00"), nil
+}
+
+// folderSearchIndex walks in lexical order without following symlinks.
+func folderSearchIndex(dir string) ([]string, error) {
+	paths := []string{}
+	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if len(paths) >= searchIndexFileLimit {
+			return fs.SkipAll
+		}
+		rel, err := filepath.Rel(dir, path)
+		if err != nil {
+			return err
+		}
+		if rel == "." {
+			return nil
+		}
+		if entry.Type()&fs.ModeSymlink != 0 {
+			return nil
+		}
+		if entry.IsDir() {
+			if entry.Name() == ".git" || strings.Count(filepath.ToSlash(rel), "/")+1 >= 32 {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if entry.Type().IsRegular() {
+			paths = append(paths, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return paths, err
 }

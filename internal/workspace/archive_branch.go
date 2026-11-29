@@ -59,6 +59,9 @@ func (m *Manager) SetPRLookup(fn func(taskID int64)) {
 // agent. It never fails: the preview and the delete policy fall back to local
 // git when nothing is found.
 func (m *Manager) LookupMergedPR(id int64) {
+	if m != nil && m.taskGitless(id) {
+		return
+	}
 	if m == nil {
 		return
 	}
@@ -141,6 +144,9 @@ type PreviewUncommitted struct {
 // the branch could be deleted now without force. It never fetches and never
 // calls the forge.
 func (m *Manager) ArchivePreview(id int64) (ArchivePreview, error) {
+	if m.taskGitless(id) {
+		return ArchivePreview{}, nil
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return ArchivePreview{}, fmt.Errorf("archive preview: %w", err)
