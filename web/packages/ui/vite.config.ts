@@ -3,14 +3,9 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { astryxStylex } from "@astryxdesign/build/vite";
-import { demoSecurityPlugin } from "./scripts/vite-plugin-demo-security";
 import { hostedSecurityPlugin } from "./scripts/vite-plugin-hosted-security";
 
-// `vite build --mode demo` (ADR-0051) builds the real UI against the scripted in-browser daemon in
-// src/demo/. __SMIND_DEMO__ is a build-time constant: every other mode (the daemon-embedded and the
-// desktop build) drops src/demo/**, and the demo build drops the daemon connect code.
 export default defineConfig(({ mode }) => {
-  const demo = mode === "demo";
   // `vite build --mode hosted` builds the hosted web client (ADR-0052): the real UI over the relay, no daemon proxy.
   const hosted = mode === "hosted";
   return {
@@ -19,21 +14,17 @@ export default defineConfig(({ mode }) => {
       // and the plugin resolves and class-prefixes @astryxdesign/* from <rootDir>/node_modules/@astryxdesign.
       ...astryxStylex({ rootDir: path.resolve(__dirname, "../..") }),
       react(),
-      tailwindcss(), ...(demo ? [demoSecurityPlugin()] : []), ...(hosted ? [hostedSecurityPlugin()] : []),
+      tailwindcss(), ...(hosted ? [hostedSecurityPlugin()] : []),
     ],
     base: "./",
-    define: { __SMIND_DEMO__: JSON.stringify(demo), __SMIND_HOSTED__: JSON.stringify(hosted) },
+    define: { __SMIND_HOSTED__: JSON.stringify(hosted) },
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
       },
     },
-    build: demo
-      ? { outDir: "dist-demo", emptyOutDir: true }
-      : hosted
-        ? { outDir: "dist-hosted", emptyOutDir: true }
-        : {},
-    server: demo || hosted
+    build: hosted ? { outDir: "dist-hosted", emptyOutDir: true } : {},
+    server: hosted
       ? {}
       : {
           proxy: {
