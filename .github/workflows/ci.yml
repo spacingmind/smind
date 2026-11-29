@@ -4,6 +4,7 @@ on:
   push:
     branches: [master, develop]
   pull_request:
+    branches: [develop, master]
   # GitHub merge queue (develop ruleset): the required `ci` check must also
   # run on the queue's temporary merge-group branch, or queued PRs never merge.
   merge_group:

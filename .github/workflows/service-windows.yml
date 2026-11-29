@@ -8,6 +8,7 @@ name: Service (Windows Task Scheduler)
 # changes, or on demand.
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - "internal/service/**"
       - "internal/logging/**"

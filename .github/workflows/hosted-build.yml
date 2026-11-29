@@ -7,6 +7,7 @@ name: hosted-build
 # "no hosted code in the embedded UI") stay in the required `ci` job.
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - "web/**"
       - ".github/workflows/hosted-build.yml"
