@@ -183,6 +183,7 @@ function TabsTrigger({
   className,
   value,
   disabled,
+  onMouseDown,
   onClick,
   onKeyDown,
   ...props
@@ -209,10 +210,17 @@ function TabsTrigger({
       data-orientation={ctx.orientation}
       data-value={value}
       data-disabled={disabled ? "" : undefined}
+      onMouseDown={(event) => {
+        onMouseDown?.(event)
+        // Match Radix Tabs.Trigger: activate on primary mouse press.
+        if (!event.defaultPrevented && !disabled && event.button === 0 && !event.ctrlKey) {
+          if (ctx.value !== value) ctx.onValueChange(value)
+        }
+      }}
       onClick={(event) => {
         onClick?.(event)
         if (!event.defaultPrevented && !disabled) {
-          ctx.onValueChange(value)
+          if (ctx.value !== value) ctx.onValueChange(value)
         }
       }}
       onKeyDown={(event) => {
