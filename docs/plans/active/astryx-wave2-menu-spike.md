@@ -252,3 +252,51 @@ the task/file/tab menus that also pop natively on desktop).
 Zero now, but the final wave must remove `radix-ui` (ADR-0064 step 3,
 `FINAL_BUDGET`), so C only postpones the same wrapper work while both menu
 systems ship in the initial bundle until then.
+
+## 5. Bundle delta
+
+Method: production build (`cd web/packages/ui && bun run build`, the same
+command and machine), `initialSizes` from `scripts/check-demo-build.mjs`
+(entry + modulepreloads JS, stylesheets, gzip level 9) on
+`internal/server/dist`, before and after a throwaway branch-local change
+that imported `@astryxdesign/core/DropdownMenu` and
+`@astryxdesign/core/ContextMenu` (deep imports) and rendered each once
+from `App`. The change was reverted with `git checkout -- .` and
+`git status` confirmed clean; the baseline rebuild reproduced the same
+numbers byte for byte.
+
+| | Initial JS (gzip) | Initial CSS (gzip) |
+|---|---|---|
+| Baseline (Wave 2.2 head) | 1,273,164 B | 52,568 B |
+| + Astryx DropdownMenu + ContextMenu | 1,304,594 B | 56,099 B |
+| **Delta** | **+31,430 B (+2.5%)** | **+3,531 B (+6.7%)** |
+
+- Raw entry delta: 4,163,368 → 4,262,494 B (+99,126 B raw).
+- All of the CSS delta is the Astryx StyleX stylesheet
+  (19,516 → 23,047 B gzip); Tailwind's `index.css` is byte-identical.
+- **How much is Popover/Layer code we already ship: none of it.** The
+  baseline already contains the whole Layer stack (`hidePopover`,
+  `showPopover`, `anchorName`, `position-visibility`, `layerStack` all
+  present before the change) because Waves 0/2.1/2.2 ship Popover, Tooltip
+  and Dialog. Every menu-specific marker (`popovertarget`,
+  `reachesDisabledItems`/useListFocus, `@astryx.dropdownMenu.label`,
+  `@astryx.contextMenu.label`, `data-astryx-submenu-host`) was absent in the
+  baseline and appears with the menus: the +31.4 KB is the menu family
+  itself (DropdownMenu, SubMenu, Item/Divider/selectable items,
+  ContextMenu, useListFocus, useTypeahead, useMenuPress, useMenuHover,
+  i18n).
+- The touch bottom-sheet machinery is **code-split out of the initial JS**:
+  the with-menus build adds lazy chunks (`MenuBottomSheet`,
+  `MenuBottomSheetActionList`, `resolveSnapPoint`, `SwipeActionsLayer`) that
+  are not preloaded and cost 0 initial bytes unless a menu asks for the
+  sheet presentation (we never would).
+- Against the size gate (ADR-0064 Decision 9): the temporary budgets are
+  initial JS 1,290,000 B and initial CSS 55,296 B. The menu addition alone
+  lands JS at 1,304,594 (**+14,594 over**) and CSS at 56,099 (**+803 over**).
+  The same PR removes Radix's menu code: the radix modules our wrappers pull
+  (`@radix-ui/react-dropdown-menu` 2,401 + `react-context-menu` 2,828 +
+  `react-menu` 6,950 + `react-roving-focus` 2,687 B gzip of source,
+  tree-shaken in the bundle) are **~14.9 KB gzip**, so the expected net is
+  about **+16.5 KB JS** (≈ 1,289,700 — just inside the JS budget) and
+  **+3.5 KB CSS** (≈ 800 B over, since Radix ships no CSS to offset it).
+  2.3 must trim ~1 KB of CSS or move the ratchet with that justification.
