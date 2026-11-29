@@ -11,8 +11,8 @@ acs:
     text: "A task in such a workspace runs in the folder: no worktree, no branch, no git, refs refused."
     covers: { tests: [create_task_in_place_runs_in_the_folder, create_task_in_place_refuses_refs], frames: [] }
   - id: AC3
-    text: "The folder is never deleted by archive, archive with options, delete task/space/workspace, restore or discard; no removal can target a path outside the worktree root; a new removal site fails the audit."
-    covers: { tests: [archive_task_in_place_never_removes_the_folder, archive_with_options_in_place_never_removes_the_folder, delete_task_in_place_never_removes_the_folder, delete_space_in_place_never_removes_the_folder, delete_workspace_in_place_never_removes_the_folder, restore_task_in_place_touches_no_disk, discard_task_in_place_never_removes_the_folder, removal_refuses_a_path_outside_the_worktree_root, removal_refuses_a_path_that_contains_a_workspace, every_removal_call_site_is_classified], frames: [] }
+    text: "The folder is never deleted by archive, archive with options, delete task/space/workspace, restore or discard; no removal can target a workspace folder, its parents or a system folder; a new removal site fails the audit."
+    covers: { tests: [archive_task_in_place_never_removes_the_folder, archive_with_options_in_place_never_removes_the_folder, delete_task_in_place_never_removes_the_folder, delete_space_in_place_never_removes_the_folder, delete_workspace_in_place_never_removes_the_folder, restore_task_in_place_touches_no_disk, discard_task_in_place_never_removes_the_folder, removal_refuses_a_workspace_folder_its_parents_and_system_folders, removal_refuses_a_path_that_contains_a_workspace, every_removal_call_site_is_classified], frames: [] }
   - id: AC4
     text: "No git process runs for a vcs none workspace or an in-place task; gated calls answer not_tracked; the git state poller spawns none; readiness skips the tracked-env check; search walks the folder."
     covers: { tests: [vcs_none_runs_no_git_process, gated_calls_return_not_tracked, search_index_in_place_walks_the_folder_with_limits, in_place_task_is_not_tracked_and_the_poller_spawns_no_git, git_methods_on_an_in_place_task_answer_not_tracked, readiness_skips_the_tracked_env_check_without_git], frames: [] }
@@ -44,7 +44,7 @@ tests:
   - { name: delete_workspace_in_place_never_removes_the_folder, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_delete_workspace_in_place_never_removes_the_folder$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
   - { name: restore_task_in_place_touches_no_disk, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_restore_task_in_place_touches_no_disk$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
   - { name: discard_task_in_place_never_removes_the_folder, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_discard_task_in_place_never_removes_the_folder$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
-  - { name: removal_refuses_a_path_outside_the_worktree_root, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_removal_refuses_a_path_outside_the_worktree_root$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
+  - { name: removal_refuses_a_workspace_folder_its_parents_and_system_folders, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_removal_refuses_a_workspace_folder_its_parents_and_system_folders$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
   - { name: removal_refuses_a_path_that_contains_a_workspace, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_removal_refuses_a_path_that_contains_a_workspace$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
   - { name: every_removal_call_site_is_classified, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_every_removal_call_site_is_classified$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
   - { name: vcs_none_runs_no_git_process, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ -run \"^Test_vcs_none_runs_no_git_process$\" -timeout 300s -count=1 -v | grep -E \"^--- PASS\" | grep -q PASS", timeoutSec: 900 }
@@ -69,7 +69,7 @@ tests:
   - { name: existing_git_workspaces_unchanged, run: "TMPDIR=/tmp/c5-tmp go test ./internal/workspace/ ./internal/store/ ./internal/runs/ ./internal/gitstate/ ./internal/gitsafe/ -count=1", timeoutSec: 2400 }
 mutations:
   - { id: M1, file: internal/workspace/delete.go, change: "drop the t.InPlace early return in checkpointAndRemoveWorktree", expectFail: [archive_task_in_place_never_removes_the_folder, delete_task_in_place_never_removes_the_folder] }
-  - { id: M2, file: internal/workspace/archive_branch.go, change: "drop assertUnderWorktreeRoot from removeLeftoverWorktree", expectFail: [removal_refuses_a_path_outside_the_worktree_root] }
+  - { id: M2, file: internal/workspace/archive_branch.go, change: "drop the assertRemovable check from removeLeftoverWorktree", expectFail: [removal_refuses_a_workspace_folder_its_parents_and_system_folders] }
   - { id: M3, file: internal/workspace/commit.go, change: "let TaskFiles run git for an in-place task", expectFail: [vcs_none_runs_no_git_process] }
   - { id: M4, file: internal/workspace/workspace.go, change: "drop the home-directory refusal", expectFail: [create_workspace_refuses_root_home_and_the_data_dir] }
   - { id: M5, file: internal/workspace/workspace.go, change: "drop the symlink resolution before the refusals", expectFail: [create_workspace_refuses_a_symlink_to_a_refused_folder] }
