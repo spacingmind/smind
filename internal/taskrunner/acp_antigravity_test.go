@@ -364,9 +364,9 @@ func TestAntigravity_DefaultModeRaisesPermissionCard(t *testing.T) {
 func TestAntigravity_FullAccessMapsToNativeDefault(t *testing.T) {
 	bin := buildACPPkgFakeAgent(t)
 	methodLog := filepath.Join(t.TempDir(), "methods.log")
-	// Start the fake agent in a NON-default mode ("plan") so we can prove the
+	// Start the fake agent in a NON-default mode ("accept_edits") so we can prove the
 	// wire actually receives session/set_mode with modeId="default" for full-access.
-	t.Setenv("FAKEAGENT_INITIAL_MODE", "plan")
+	t.Setenv("FAKEAGENT_INITIAL_MODE", "accept_edits")
 	t.Setenv("FAKEAGENT_DEFER_SCENARIO", "none")
 	t.Setenv("FAKEAGENT_METHOD_LOG", methodLog)
 
@@ -463,7 +463,7 @@ func TestAntigravity_FullAccessMapsToNativeDefault(t *testing.T) {
 func TestAntigravity_CurrentModeUpdateDuringFullAccessDoesNotDesync(t *testing.T) {
 	bin := buildACPPkgFakeAgent(t)
 	t.Setenv("FAKEAGENT_DEFER_SCENARIO", "mode_updates")
-	t.Setenv("FAKEAGENT_MODE_UPDATES", "default,plan")
+	t.Setenv("FAKEAGENT_MODE_UPDATES", "default,accept_edits")
 
 	_, wm, _ := newTestStoreAndManager(t)
 	task := newTestTaskUnder(t, wm)
@@ -488,8 +488,8 @@ func TestAntigravity_CurrentModeUpdateDuringFullAccessDoesNotDesync(t *testing.T
 		}
 	}
 	// Initial "full-access", then wire "default" mapped back to "full-access",
-	// then genuine agent switch to "plan".
-	want := "full-access,full-access,plan"
+	// then genuine agent switch to "accept_edits".
+	want := "full-access,full-access,accept_edits"
 	if strings.Join(modes, ",") != want {
 		t.Fatalf("permission mode events = %v, want [%s]", modes, want)
 	}

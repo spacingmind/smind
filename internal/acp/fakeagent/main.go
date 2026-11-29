@@ -259,7 +259,6 @@ func handle(msg message, sessionCwd *string) {
 				"availableModes": []map[string]any{
 					{"id": "default", "name": "Default"},
 					{"id": "accept_edits", "name": "Accept Edits", "description": "Edits run without prompting"},
-					{"id": "plan", "name": "Plan"},
 					{"id": "bypass_permissions", "name": "Bypass Permissions"},
 				},
 			},
