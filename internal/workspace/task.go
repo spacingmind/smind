@@ -192,7 +192,7 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		// no task row exists yet, so nothing but this cleanup stands
 		// between the caller and a stray directory.
 		if dirExists(worktreePath) {
-			_, _ = runGitOutput(ws.Path, "worktree", "remove", "--force", worktreePath)
+			_ = gitWorktreeRemove(ws.Path, worktreePath, m.assertRemovable)
 		}
 		return store.Task{}, fmt.Errorf("create task worktree: %w", wtErr)
 	}
@@ -229,7 +229,7 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		if createdBranch != "" || dirExists(worktreePath) {
 			// The worktree exists but the row could not be written: undo it
 			// so a failed creation leaves nothing behind.
-			_ = gitWorktreeRemove(ws.Path, worktreePath)
+			_ = gitWorktreeRemove(ws.Path, worktreePath, m.assertRemovable)
 			if createdBranch != "" {
 				_ = runGit(ws.Path, "branch", "-D", createdBranch)
 			}
@@ -317,10 +317,10 @@ func (m *Manager) createInPlaceTask(ws store.Workspace, spaceID *int64, title st
 // out into the worktree). Only a branch we created may be force-deleted
 // here: `git branch -D` on a user's branch would destroy their work.
 func (m *Manager) discardTask(ws store.Workspace, t store.Task, createdBranch string) {
-	if t.WorktreePath != nil {
-		_ = gitWorktreeRemove(ws.Path, *t.WorktreePath)
+	if !t.InPlace && t.WorktreePath != nil {
+		_ = gitWorktreeRemove(ws.Path, *t.WorktreePath, m.assertRemovable)
 	}
-	if createdBranch != "" {
+	if !t.InPlace && createdBranch != "" {
 		_ = runGit(ws.Path, "branch", "-D", createdBranch)
 	}
 	_ = m.store.DeleteTask(t.ID)

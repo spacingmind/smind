@@ -229,7 +229,7 @@ func (m *Manager) PushForPR(ctx context.Context, id int64, baseBranch string) (P
 		return PRPush{Base: tg.base, Branch: tg.branch, Strategy: PRStrategyDirect}, nil
 	}
 	head := cherryPickBranchName(id)
-	if err := pushCleanBranch(ctx, tg, remoteBase, head, commits); err != nil {
+	if err := m.pushCleanBranch(ctx, tg, remoteBase, head, commits); err != nil {
 		return PRPush{}, err
 	}
 	return PRPush{Base: tg.base, Branch: head, Strategy: PRStrategyCherryPick}, nil
@@ -274,7 +274,7 @@ func prPush(ctx context.Context, dir, local, remote string) error {
 // onto the same base yields the same commits: a retry after a failure that
 // came later (the forge call) pushes an identical branch instead of a
 // rejected one.
-func pushCleanBranch(ctx context.Context, tg prTarget, remoteBase, head string, commits []string) (err error) {
+func (m *Manager) pushCleanBranch(ctx context.Context, tg prTarget, remoteBase, head string, commits []string) (err error) {
 	container, err := os.MkdirTemp("", "smind-pr-")
 	if err != nil {
 		return prGitError(ctx, fmt.Errorf("create throwaway worktree dir: %w", err), "")
@@ -282,8 +282,10 @@ func pushCleanBranch(ctx context.Context, tg prTarget, remoteBase, head string, 
 	wt := filepath.Join(container, "wt")
 	created := false
 	defer func() {
-		_ = gitWorktreeRemove(tg.repoDir, wt)
-		_ = os.RemoveAll(container)
+		_ = gitWorktreeRemove(tg.repoDir, wt, m.assertRemovable)
+		if m.assertRemovable(container) == nil {
+			_ = os.RemoveAll(container)
+		}
 		// The branch is checked out in the throwaway worktree, so it can only
 		// be deleted once that is gone.
 		if created {
