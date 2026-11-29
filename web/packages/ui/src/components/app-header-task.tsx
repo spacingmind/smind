@@ -1,3 +1,4 @@
+import { taskHasGit } from "@/lib/vcs";
 import { useEffect, useState } from "react";
 import { Icons } from "@/lib/icons";
 
@@ -38,7 +39,7 @@ import type { WsClient } from "@/lib/ws-client";
  * worktree), so it stays one click-free glance away without taking a row.
  */
 export function HeaderTaskTitle({ task }: { task: Task }) {
-  const git = useTaskGit(task.ID);
+  const git = useTaskGit(task);
   return (
     <>
       <HoverCard openDelay={400} closeDelay={100}>
@@ -54,7 +55,7 @@ export function HeaderTaskTitle({ task }: { task: Task }) {
         </HoverCardTrigger>
         <HoverCardContent data-testid="app-header-task-card" side="bottom" align="start" className="flex flex-col gap-1.5">
           <p className="text-ui-base font-medium text-foreground [overflow-wrap:anywhere]">{task.Title}</p>
-          {(git?.branch?.name ?? task.Branch) && (
+          {taskHasGit(task) && (git?.branch?.name ?? task.Branch) && (
             <GitBranchLine
               branch={(git?.branch?.name ?? task.Branch)!}
               base={git?.base?.known || git?.base?.gone ? git.base.ref : undefined}
@@ -64,6 +65,11 @@ export function HeaderTaskTitle({ task }: { task: Task }) {
             />
           )}
           {git && <GitTokens git={git} />}
+          {!taskHasGit(task) && (
+            <p data-testid="in-place-notice-card" className="text-ui-sm text-foreground-muted">
+              Runs directly in your folder. Changes can't be undone yet.
+            </p>
+          )}
           {task.WorktreePath && (
             <p data-testid="app-header-task-worktree" className="truncate font-mono text-ui-xs text-muted-foreground" title={task.WorktreePath}>
               {task.WorktreePath}
@@ -81,6 +87,11 @@ export function HeaderTaskTitle({ task }: { task: Task }) {
           </div>
         </HoverCardContent>
       </HoverCard>
+      {!taskHasGit(task) && (
+        <p data-testid="in-place-notice" className="hidden min-w-0 truncate text-ui-sm text-foreground-muted md:block">
+          Runs directly in your folder. Changes can't be undone yet.
+        </p>
+      )}
       <AutomationChip task={task} />
       {git?.pr && <PrChip pr={git.pr} collapseInHeader />}
     </>
@@ -182,7 +193,7 @@ export function HeaderTaskMenu({
           data-testid="app-header-task-menu-content"
           className={instantClose ? MENU_CLOSE_INSTANT : undefined}
         >
-          {task.Branch && (
+          {taskHasGit(task) && task.Branch && (
             <DropdownMenuItem data-testid="app-header-copy-branch" onSelect={() => copy(task.Branch!, "Branch name")}>
               <Icons.copy aria-hidden /> Copy branch name
             </DropdownMenuItem>
@@ -198,14 +209,14 @@ export function HeaderTaskMenu({
             </DropdownMenuItem>
           )}
           {(task.Branch || worktree) && <DropdownMenuSeparator />}
-          <SyncMenuItems
+          {taskHasGit(task) && <SyncMenuItems
             taskId={task.ID}
             onOpen={(mode) => {
               setInstantClose(true);
               setLastSyncMode(mode);
               setSyncMode(mode);
             }}
-          />
+          />}
           {treeActions && (
             <>
               <DropdownMenuItem

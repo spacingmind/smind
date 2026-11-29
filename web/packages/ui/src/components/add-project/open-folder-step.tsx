@@ -90,8 +90,8 @@ export function OpenFolderStep({
       </div>
       <div data-testid="add-project-path-status" aria-live="polite">
         {status.kind === "not-git" && (
-          <p data-testid="add-project-hint-not-git" className="text-ui-base text-foreground-muted">
-            Folders without git are not supported yet.
+          <p data-testid="add-project-notice-no-git" className="text-ui-base text-foreground-muted">
+            This folder isn't a git repository. sMind runs tasks directly in it, and changes can't be undone yet.
           </p>
         )}
         {status.kind === "missing" && (

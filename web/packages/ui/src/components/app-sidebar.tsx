@@ -1,3 +1,4 @@
+import { taskHasGit, workspaceHasGit } from "@/lib/vcs";
 import { useSidebarAutomationFilterStore } from "@/stores/sidebar-automation-filter-store";
 import { AutomationChip } from "@/components/automations/automation-chip";
 import {
@@ -404,7 +405,7 @@ export function AppSidebar({
 }) {
   const { workspaces, error, refresh } = useWorkspaceTree();
   const statusOverrides = useStatusOverrides(client, events ?? null);
-  const workspaceIds = useMemo(() => (workspaces ?? []).map((ws) => ws.ID), [workspaces]);
+  const workspaceIds = useMemo(() => (workspaces ?? []).filter(workspaceHasGit).map((ws) => ws.ID), [workspaces]);
   const gitByTask = useWorkspaceTaskGit(workspaceIds);
 
   // Out-of-tab attention notifications (Item 4): every task across the
@@ -2224,7 +2225,7 @@ function TaskHoverCardBody({
           {childCount > 0 && ` · ${childCount} sub-task${childCount === 1 ? "" : "s"}`}
         </p>
       )}
-      {(git?.branch?.name ?? task.Branch) && (
+      {taskHasGit(task) && (git?.branch?.name ?? task.Branch) && (
         <GitBranchLine
           branch={(git?.branch?.name ?? task.Branch)!}
           base={git?.base?.known || git?.base?.gone ? git.base.ref : undefined}
@@ -2358,7 +2359,7 @@ const TaskRow = memo(function TaskRow({
       ? signal.label
       : null;
   const runDot = limited || transient ? "warning" : runDotStatus(runState);
-  const git = gitByTask.get(task.ID);
+  const git = taskHasGit(task) ? gitByTask.get(task.ID) : undefined;
   const isUnread = unread.has(task.ID);
   const slotSignal = taskSlotSignal(reason, runState, isUnread);
   const isTaskPinned = pinned.has(task.ID);
@@ -2369,7 +2370,7 @@ const TaskRow = memo(function TaskRow({
     git,
     lifecycle: statusOverrides.get(task.ID) ?? task.Status,
   });
-  const branch = git?.branch?.name ?? task.Branch;
+  const branch = taskHasGit(task) ? (git?.branch?.name ?? task.Branch) : null;
   // Hover/focus/menu-open state lives on a wrapper around THIS row only. The
   // caller's li also contains this task's nested children list, so a CSS
   // group on the li would reveal every descendant's actions on one hover

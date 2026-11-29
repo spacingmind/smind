@@ -5,7 +5,7 @@ import type { AttentionReason, TaskAttention, TaskRunStatus } from "@/hooks/use-
 import type { Task, TaskGit, TaskGitPr } from "@/lib/types";
 
 function task(id: number, updatedAt = "2024-01-01T00:00:00Z"): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

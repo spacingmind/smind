@@ -6,7 +6,7 @@ import { QuickOpen } from "@/components/quick-open";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { Task } from "@/lib/types";
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

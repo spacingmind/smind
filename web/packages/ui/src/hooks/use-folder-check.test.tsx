@@ -7,7 +7,7 @@ import type { FsListDirResult, Workspace } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
 
 function workspace(path: string, title: string): Workspace {
-  return {
+  return { vcs: "git",
     ID: 1,
     Path: path,
     Title: title,

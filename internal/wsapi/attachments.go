@@ -109,6 +109,9 @@ func fetchForgeSnapshot(ctx context.Context, wm *workspace.Manager, gh *githubHo
 	if err != nil {
 		return attach.ForgeSnapshot{}, &attach.Error{Code: attach.CodeNotFound, Message: "task has no workspace", Index: -1}
 	}
+	if t, terr := wm.GetTask(taskID); terr == nil && taskHasNoVCS(wm, t) {
+		return attach.ForgeSnapshot{}, &attach.Error{Code: "not_tracked", Message: workspace.ErrNoVCS.Error(), Index: -1}
+	}
 	snap, err := gh.c.Get(ctx, dir, kind, number, repo)
 	if err != nil {
 		var fe *forge.Error

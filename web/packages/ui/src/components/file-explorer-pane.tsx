@@ -1,3 +1,4 @@
+import { taskHasGit } from "@/lib/vcs";
 import type { ComponentProps, CSSProperties, ReactNode } from "react";
 import { Icons } from "@/lib/icons";
 
@@ -98,7 +99,7 @@ export function FileExplorerPane({
           explorer.selectFile(path);
           onOpenFile?.(path);
         }}
-        onRevealInDiff={revealInDiff}
+        onRevealInDiff={taskHasGit(task) ? revealInDiff : undefined}
         onOpenToSide={onOpenFileToSide}
         onAddToChat={onAddToChat}
         pathActions={pathActions}
@@ -156,7 +157,7 @@ function DirChildren({
   dirStatus: Map<string, TaskFile["status"]>;
   onToggleDir: (path: string) => void;
   onSelectFile: (path: string) => void;
-  onRevealInDiff: (path: string) => void;
+  onRevealInDiff?: (path: string) => void;
   onOpenToSide?: (path: string) => void;
   /** Present when the daemon accepts `file_ref` and a chat can receive it (a file or a directory). */
   onAddToChat?: (path: string) => void;
@@ -291,7 +292,7 @@ function RowContextMenu({
 }: {
   path: string;
   changed: boolean;
-  onRevealInDiff: (path: string) => void;
+  onRevealInDiff?: (path: string) => void;
   onOpenToSide?: (path: string) => void;
   onAddToChat?: (path: string) => void;
   pathActions: RowPathActions | null;

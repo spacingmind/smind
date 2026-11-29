@@ -481,6 +481,10 @@ type run struct {
 	// before retain could evict its history (the fallback guard reads it).
 	streamedAtFinish bool
 
+	// Folder identity is captured before reg.mu, and immutable for the run.
+	folderKey       string
+	folderTaskTitle string
+
 	id       string
 	taskID   int64
 	chatID   int64
@@ -909,6 +913,8 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 
 	runCtx, cancel := context.WithCancel(ctx)
 	r := &run{
+		folderKey:          p.folderKey,
+		folderTaskTitle:    p.task.Title,
 		id:                 id,
 		taskID:             taskID,
 		chatID:             chatID,
@@ -951,6 +957,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	var busyRunID string
 	var archiving, syncingTask bool
 	var treeFull *TreeBusyError
+	var folderBusy *FolderBusyError
 	func() {
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
@@ -960,6 +967,9 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		}
 		if reg.syncing[taskID] {
 			syncingTask = true
+			return
+		}
+		if folderBusy = reg.folderBusyLocked(p.task, p.folderKey); folderBusy != nil {
 			return
 		}
 		for _, existing := range reg.runs {
@@ -988,6 +998,10 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if syncingTask {
 		cancel()
 		return "", fmt.Errorf("runs: start: %w", ErrTaskSyncing)
+	}
+	if folderBusy != nil {
+		cancel()
+		return "", folderBusy
 	}
 	if busyRunID != "" {
 		cancel()
@@ -1073,6 +1087,8 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 // Start -- ADR-0021 AC2's "validates the run config exactly as a direct
 // start would".
 type startParams struct {
+	task          store.Task
+	folderKey     string // captured before reg.mu
 	taskID        int64
 	chatID        int64
 	provider      taskrunner.Provider
@@ -1129,6 +1145,11 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 	task, err := wm.GetTask(taskID)
 	if err != nil {
 		return startParams{}, fmt.Errorf("runs: start: %w", err)
+	}
+	// Shared by Start and StartWhenBusy, before any busy decision or
+	// registration. A failed re-check is advisory: the run can still start.
+	if err := wm.RecheckVcs(task.WorkspaceID); err != nil {
+		log.Printf("runs: re-check workspace %d VCS: %v", task.WorkspaceID, err)
 	}
 	if task.ArchivedAt != nil {
 		return startParams{}, fmt.Errorf("runs: start: task %d is archived", taskID)
@@ -1188,7 +1209,7 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 		}
 	}
 
-	return startParams{taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, catalog: catalog}, nil
+	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, catalog: catalog}, nil
 }
 
 // runningRunForChat reports whether chatID has a StatusRunning run, and
@@ -2003,7 +2024,8 @@ func (reg *Registry) finish(r *run, err error) {
 	// including its queue hand-off.
 	reg.deliverOne(r.chatID)
 	// The freed slot may belong to a different chat than this one (the
-	// per-tree guard spans the whole tree), so also retry delivery for
+	// per-tree guard spans the whole tree, and the in-place folder guard
+	// spans tasks of the workspace), so also retry delivery for
 	// every chat with something queued -- a cheap query that no-ops when
 	// nothing is. finish holds no locks here and DeliverQueued takes only
 	// deliverMu -> reg.mu, so no deadlock.

@@ -89,6 +89,12 @@ func (h *harness) seedReview(args []string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	if task.InPlace {
+		return nil, workspace.ErrNoVCS
+	}
+	if ws, err := h.store.GetWorkspace(task.WorkspaceID); err == nil && ws.Vcs == store.VcsNone {
+		return nil, workspace.ErrNoVCS
+	}
 	head := fakeReviewHead
 	if !stale && task.WorktreePath != nil {
 		if real, err := workspace.GitHead(context.Background(), *task.WorktreePath); err == nil {

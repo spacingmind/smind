@@ -5,6 +5,7 @@ package workspace
 
 import (
 	"fmt"
+	"github.com/spacingmind/smind/internal/realpath"
 	"os"
 	"path/filepath"
 	"strings"
@@ -186,10 +187,9 @@ func (m *Manager) SetMaxDepth(n int) {
 	m.maxTaskDepth = n
 }
 
-// CreateWorkspace validates that path is an absolute path to an existing git
-// repository (a directory containing a .git entry, either a directory for a
-// normal checkout or a file for a worktree/submodule), creates the Workspace
-// row, and adds each of accountIDs to its candidate account pool.
+// CreateWorkspace resolves an absolute path to an existing folder, checks
+// that it is safe to use as a workspace, creates the Workspace row, and adds
+// each of accountIDs to its candidate account pool.
 //
 // store exposes no transactions (adding that is out of scope here), so if
 // an AddWorkspaceAccount call fails partway through accountIDs, there's no
@@ -199,18 +199,29 @@ func (m *Manager) SetMaxDepth(n int) {
 // naming which account failed and how many succeeded, so the caller can see
 // exactly what happened and retry or clean up explicitly.
 func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs []int64) (store.Workspace, error) {
-	if err := validateGitRepoPath(path); err != nil {
+	real, vcs, err := resolveWorkspaceFolder(path)
+	if err != nil {
 		return store.Workspace{}, err
+	}
+	existing, listErr := m.store.ListWorkspaces()
+	if listErr != nil {
+		return store.Workspace{}, fmt.Errorf("create workspace: list workspaces: %w", listErr)
+	}
+	for _, ws := range existing {
+		// A folder without git never overlaps another project; a git workspace never overlaps one WITHOUT git (daemon git
+		// work on it could rewrite files an in-place agent is writing). Git over git keeps today's behaviour exactly.
+		if vcs == store.VcsGit && ws.Vcs != store.VcsNone {
+			continue
+		}
+		if sameFolderOrWithin(ws.Path, real) || sameFolderOrWithin(real, ws.Path) {
+			return store.Workspace{}, &FolderRefusedError{Path: real, Reason: "this folder is already a project, or is inside or contains another project"}
+		}
 	}
 	if strings.TrimSpace(title) == "" {
 		title = filepath.Base(path)
 	}
 
-	w, err := m.store.CreateWorkspace(store.Workspace{
-		Path:          path,
-		Title:         title,
-		RoutingPolicy: routingPolicy,
-	})
+	w, err := m.store.CreateWorkspaceWithVcs(real, title, routingPolicy, vcs)
 	if err != nil {
 		return store.Workspace{}, fmt.Errorf("create workspace: %w", err)
 	}
@@ -230,30 +241,65 @@ func (m *Manager) CreateWorkspace(path, title, routingPolicy string, accountIDs 
 	return w, nil
 }
 
-func validateGitRepoPath(path string) error {
+// FolderRefusedError identifies a folder that cannot be used as a workspace.
+type FolderRefusedError struct {
+	Path   string
+	Reason string
+}
+
+func (e *FolderRefusedError) Error() string {
+	return fmt.Sprintf("workspace path %q is refused: %s", e.Path, e.Reason)
+}
+
+func resolveWorkspaceFolder(path string) (real string, vcs string, err error) {
 	if !filepath.IsAbs(path) {
-		return fmt.Errorf("workspace path %q must be absolute", path)
+		return "", "", fmt.Errorf("workspace path %q must be absolute", path)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return fmt.Errorf("workspace path %q: %w", path, err)
+		return "", "", fmt.Errorf("workspace path %q: %w", path, err)
 	}
 	if !info.IsDir() {
-		return fmt.Errorf("workspace path %q is not a directory", path)
+		return "", "", fmt.Errorf("workspace path %q is not a directory", path)
 	}
-	if _, err := os.Stat(filepath.Join(path, ".git")); err != nil {
-		// Deliberately doesn't wrap the underlying os.Stat error (%w) --
-		// that's a raw "stat .../.git: no such file or directory" a UI
-		// user has no way to act on. This message is written to be read
-		// as-is: FormError (web/packages/ui/src/components/crud-dialogs.tsx)
-		// passes the daemon's message straight through, verbatim.
-		return fmt.Errorf(
-			"workspace path %q is not a git repository -- smind workspaces must point at an existing repo "+
-				"(tasks are created as git worktrees branched off it); run \"git init\" there first, or pick a different folder",
-			path,
-		)
+	real, err = realpath.Resolve(path)
+	if err != nil {
+		return "", "", fmt.Errorf("workspace path %q: %w", path, err)
 	}
-	return nil
+	vcs = store.VcsNone
+	// A .git entry of any kind marks a git workspace, exactly as before this slice (existing workspaces and tests rely on
+	// it; RecheckVcs is stricter on purpose because it CHANGES a workspace's mode). Known and accepted: a stray empty .git in
+	// the home folder lets that folder be added as a "git" workspace, which is what the previous release did too.
+	if _, statErr := os.Lstat(filepath.Join(real, ".git")); statErr == nil {
+		vcs = store.VcsGit
+	}
+	// ADR-0063 decision 4: these folders are refused WITHOUT git (an agent in place there could reach everything);
+	// a git repository keeps working wherever it is, exactly as before.
+	if vcs == store.VcsNone {
+		if real == filepath.Dir(real) {
+			return "", "", &FolderRefusedError{Path: real, Reason: "the filesystem root"}
+		}
+		home, homeErr := os.UserHomeDir()
+		if homeErr != nil || home == "" {
+			return "", "", &FolderRefusedError{Path: real, Reason: "could not check your home folder"}
+		}
+		resolvedHome, resolveErr := realpath.Resolve(home)
+		if resolveErr != nil {
+			return "", "", &FolderRefusedError{Path: real, Reason: "could not check your home folder"}
+		}
+		// The folder is home, or contains it (home lies inside the folder).
+		if sameFolderOrWithin(real, resolvedHome) {
+			return "", "", &FolderRefusedError{Path: real, Reason: "your home folder itself or a folder that contains it"}
+		}
+		// The data folder may not exist yet on a fresh install: resolve it through its nearest existing ancestor.
+		data := resolveForIdentity(config.Dir())
+		// The data folder itself or an ancestor of it (by identity); folders
+		// inside it are fine, as are siblings such as .smind-project.
+		if sameFolderOrWithin(real, data) {
+			return "", "", &FolderRefusedError{Path: real, Reason: "sMind's own data folder"}
+		}
+	}
+	return real, vcs, nil
 }
 
 // GetWorkspace returns the workspace with the given id.

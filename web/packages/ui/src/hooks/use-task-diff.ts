@@ -1,3 +1,4 @@
+import { taskHasGit, isNotTracked } from "@/lib/vcs";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
@@ -36,7 +37,7 @@ export function useTaskDiff(
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
-  const taskId = task?.ID ?? null;
+  const taskId = task && taskHasGit(task) ? task.ID : null;
 
   const refresh = useCallback(() => {
     if (!client || taskId === null) return;
@@ -48,7 +49,7 @@ export function useTaskDiff(
         setDiff(result?.diff ?? "");
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
         setLoading(false);

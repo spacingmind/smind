@@ -59,6 +59,9 @@ func (m *Manager) SetPRLookup(fn func(taskID int64)) {
 // agent. It never fails: the preview and the delete policy fall back to local
 // git when nothing is found.
 func (m *Manager) LookupMergedPR(id int64) {
+	if m != nil && m.taskGitless(id) {
+		return
+	}
 	if m == nil {
 		return
 	}
@@ -141,6 +144,9 @@ type PreviewUncommitted struct {
 // the branch could be deleted now without force. It never fetches and never
 // calls the forge.
 func (m *Manager) ArchivePreview(id int64) (ArchivePreview, error) {
+	if m.taskGitless(id) {
+		return ArchivePreview{}, nil
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return ArchivePreview{}, fmt.Errorf("archive preview: %w", err)
@@ -240,6 +246,10 @@ func (m *Manager) ArchiveTaskWith(id int64, opt ArchiveOptions) (store.Task, err
 	if err != nil {
 		return store.Task{}, fmt.Errorf("archive task: %w", err)
 	}
+	if t.InPlace {
+		return m.ArchiveTask(id)
+	}
+
 	ws, err := m.store.GetWorkspace(t.WorkspaceID)
 	if err != nil {
 		return store.Task{}, fmt.Errorf("archive task %d: %w", id, err)
@@ -489,6 +499,21 @@ func (m *Manager) RestoreTask(id int64) (store.Task, error) {
 	if t.ArchivedAt == nil {
 		return store.Task{}, forge.NewPRError(forge.CodeNotArchived, "")
 	}
+	if t.InPlace {
+		if t.WorktreePath == nil {
+			return store.Task{}, fmt.Errorf("restore task %d: in-place task has no folder", id)
+		}
+		t, err = m.store.RestoreTask(id, *t.WorktreePath)
+		if err != nil {
+			return store.Task{}, fmt.Errorf("restore task %d: %w", id, err)
+		}
+		if n := m.getNotifier(); n != nil {
+			n.NotifyTaskUpdated(t)
+		}
+		m.notifyTask(t)
+		return t, nil
+	}
+
 	if t.Branch == nil || *t.Branch == "" {
 		return store.Task{}, fmt.Errorf("restore task %d: task has no branch", id)
 	}
@@ -553,10 +578,10 @@ func (m *Manager) RestoreTask(id int64) (store.Task, error) {
 		add = addRestoredWorktree
 	}
 	if err := add(ws.Path, path, branch, trackOrigin); err != nil {
-		removeLeftoverWorktree(ws.Path, path)
+		m.removeLeftoverWorktree(ws.Path, path)
 		return store.Task{}, fmt.Errorf("restore task %d worktree: %w", id, err)
 	}
-	undo := func() { removeLeftoverWorktree(ws.Path, path) }
+	undo := func() { m.removeLeftoverWorktree(ws.Path, path) }
 
 	if err := m.store.ClearTaskPort(id); err != nil {
 		undo()
@@ -609,9 +634,12 @@ func addRestoredWorktree(repoPath, worktreePath, branch string, trackOrigin bool
 
 // removeLeftoverWorktree makes sure a failed Restore leaves no directory (and
 // no git worktree entry) at path. The caller checked the path was free first.
-func removeLeftoverWorktree(repoPath, path string) {
+func (m *Manager) removeLeftoverWorktree(repoPath, path string) {
+	if err := m.assertRemovable(path); err != nil {
+		return
+	}
 	if worktreeRegistered(repoPath, path) {
-		_ = gitWorktreeRemove(repoPath, path)
+		_ = gitWorktreeRemove(repoPath, path, m.assertRemovable)
 	}
 	if pathExists(path) {
 		_ = os.RemoveAll(path)

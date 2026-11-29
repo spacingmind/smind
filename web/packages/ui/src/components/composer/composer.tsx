@@ -1,3 +1,4 @@
+import { isFolderWaitingMessage } from "@/lib/folder-wait";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
 import { Icons } from "@/lib/icons";
@@ -624,7 +625,11 @@ export function Composer({
         />
 
         {formError && (
-          <p role="alert" className="px-4 pb-1 text-ui-sm text-destructive">
+          <p
+            role={isFolderWaitingMessage(formError) ? "status" : "alert"}
+            data-testid={isFolderWaitingMessage(formError) ? "queue-waiting-for" : undefined}
+            className={`px-4 pb-1 text-ui-sm ${isFolderWaitingMessage(formError) ? "text-foreground-muted" : "text-destructive"}`}
+          >
             {formError}
           </p>
         )}

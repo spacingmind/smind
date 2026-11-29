@@ -480,6 +480,12 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 		return fmt.Errorf("taskrunner: task %d has no worktree (never materialized by CreateTask, or already archived)", taskID)
 	}
 	worktreePath := *task.WorktreePath
+	gitless := task.InPlace
+	if !gitless {
+		ws, err := r.wm.GetWorkspace(task.WorkspaceID)
+		gitless = err != nil || ws.Vcs == store.VcsNone
+	}
+	ctx = context.WithValue(ctx, noVCSKey{}, gitless)
 
 	// Computed before any provider branch so every harness launch reads
 	// the same per-task entries from ctx (scratch TMPDIR, shared caches).
@@ -543,7 +549,7 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	var opts []acp.Option
 	switch {
 	case decider != nil:
-		opts = append(opts, acp.WithPermissionPolicy(acpDeciderAdapter{decider: decider, cwd: worktreePath}))
+		opts = append(opts, acp.WithPermissionPolicy(acpDeciderAdapter{decider: decider, cwd: worktreePath, gitless: permissionGitless(ctx)}))
 	case perm.AutoAccept || syntheticAutoApprove:
 		opts = append(opts, acp.WithPermissionPolicy(acp.AutoApprovePolicy{}))
 	case r.acpPermissionPolicy != nil:
@@ -1183,7 +1189,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 		// the CLI never asks, but a mid-run switch to an asking mode must
 		// still reach a human.
 		opts = append(opts,
-			claudecode.WithPermissionPolicy(claudeDeciderAdapter{decider: decider, cwd: worktreePath}),
+			claudecode.WithPermissionPolicy(claudeDeciderAdapter{decider: decider, cwd: worktreePath, gitless: permissionGitless(ctx)}),
 			claudecode.WithPermissionPromptTool(claudePermissionPromptTool))
 		// Hold the CLI's own permission-dialog deadline open well past
 		// smind's 5-minute manual-approval window, so the CLI's internal

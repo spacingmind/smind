@@ -16,7 +16,7 @@ import type { Task } from "@/lib/types";
 
 vi.mock("@/lib/external-link", () => ({ openExternalUrl: vi.fn() }));
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

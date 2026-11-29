@@ -17,7 +17,7 @@ vi.mock("@/hooks/use-local-path-actions", () => ({
   useLocalPathActions: () => mockLocalPathActions,
 }));
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "My Workspace",
@@ -26,7 +26,7 @@ const WORKSPACE: Workspace = {
   UpdatedAt: "2024-01-01T00:00:00Z",
 };
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 42,
   WorkspaceID: 1,
   SpaceID: null,
@@ -57,7 +57,7 @@ const SPACE_B: Space = {
   UpdatedAt: "2024-01-01T00:00:00Z",
 };
 
-const TASK_IN_SPACE_A: Task = {
+const TASK_IN_SPACE_A: Task = { inPlace: false,
   ID: 100,
   WorkspaceID: 1,
   SpaceID: 10,
@@ -70,7 +70,7 @@ const TASK_IN_SPACE_A: Task = {
   ArchivedAt: null,
 };
 
-const TASK_IN_SPACE_B: Task = {
+const TASK_IN_SPACE_B: Task = { inPlace: false,
   ID: 101,
   WorkspaceID: 1,
   SpaceID: 11,
