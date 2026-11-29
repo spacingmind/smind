@@ -22,11 +22,11 @@ on:
       - ".github/workflows/docs-deploy.yml"
       - ".release-please-manifest.json"
   pull_request:
-    branches: [develop, master]
     paths:
       - "public-docs/**"
       - "docs-site/**"
       - ".github/workflows/docs-deploy.yml"
+    branches: [develop, master]
   workflow_call:
     inputs:
       ref:
