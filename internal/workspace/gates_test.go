@@ -64,6 +64,8 @@ func Test_vcs_none_runs_no_git_process(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+			// The recording fake is installed BEFORE the task is created: creating the task must not run git either.
+			forbidInPlaceGit(t)
 			task, err := m.CreateTask(ws.ID, nil, "folder")
 			if err != nil {
 				t.Fatal(err)
@@ -84,7 +86,6 @@ func Test_vcs_none_runs_no_git_process(t *testing.T) {
 					}
 				}
 			}
-			forbidInPlaceGit(t)
 			// Also prove the archive lookup callback cannot be reached.
 			m.SetPRLookup(func(int64) { t.Error("gitless archive looked up PR") })
 			exerciseNoGitGates(t, m, ws, task)
