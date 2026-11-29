@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -171,5 +172,22 @@ func Test_create_workspace_preserves_invalid_path_errors(t *testing.T) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
 		})
+	}
+}
+
+// ADR-0063 decision 4 refuses root, home and the data folder only WITHOUT git: a git repository keeps working wherever it is.
+func Test_create_workspace_git_repo_at_home_is_still_accepted(t *testing.T) {
+	m := newTestManager(t)
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	if out, err := exec.Command("git", "-C", home, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	ws, err := m.CreateWorkspace(home, "dotfiles", "", nil)
+	if err != nil {
+		t.Fatalf("a git repository at the home folder was refused: %v", err)
+	}
+	if ws.Vcs != store.VcsGit {
+		t.Fatalf("vcs = %q, want git", ws.Vcs)
 	}
 }
