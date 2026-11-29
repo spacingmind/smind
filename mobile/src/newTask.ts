@@ -16,6 +16,7 @@ export const PROMPT_MAX = 100_000;
 
 export interface NewTaskInput {
   workspaceId: number;
+  vcs?: 'git' | 'none';
   spaceId: number | null;
   title: string;
   prompt: string;
@@ -67,6 +68,7 @@ export async function submitNewTask(conn: RelayConnection, input: NewTaskInput, 
   try {
     task = await createTask(conn, {
       workspaceId: input.workspaceId,
+      vcs: input.vcs,
       spaceId: input.spaceId,
       title: clampTitle(input.title.trim()),
       start: input.start,

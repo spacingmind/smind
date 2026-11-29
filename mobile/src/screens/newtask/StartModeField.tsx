@@ -3,9 +3,11 @@
 // input, so the slot renders nothing -- adding a variant is a new
 // component here, not a rewrite of NewTaskScreen.
 
-import { StartMode } from '../../api';
+import type { StartMode, Workspace } from '../../api';
+import { workspaceHasGit } from '../../vcs';
 
-export function StartModeField({ start, onChange }: { start: StartMode; onChange: (start: StartMode) => void }) {
+export function StartModeField({ workspace, start, onChange }: { workspace?: Workspace; start: StartMode; onChange: (start: StartMode) => void }) {
+  if (workspace && !workspaceHasGit(workspace)) return null;
   void start;
   void onChange;
   return null;
