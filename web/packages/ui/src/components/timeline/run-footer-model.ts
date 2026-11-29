@@ -44,6 +44,8 @@ export interface RunFooterRun {
   stopReason?: string;
   /** The daemon's derived disposition (ADR-0027 D13): "needs-continue" when the run ended done at a turn/token/budget cap, or failed resumably (J1: cli_exited, or rate_limited past its reset) with a stored session. */
   disposition?: string;
+  /** What a run interrupted by a restart may have changed: "some" (it ran commands or used the browser), "none", or absent (unknown). */
+  sideEffects?: string;
   /** ADR-0041: "rate_limited" when an errored run failed on a provider quota. */
   failureKind?: string;
   /** The daemon-built next action for the failure (run failure classes). */
@@ -77,6 +79,10 @@ const CAP_SENTENCES: Record<string, string> = {
   // The daemon went down under the run (a restart): not a cap, but also not finished.
   daemon_restart: "Interrupted when the daemon restarted",
 };
+
+/** The sentence for a run a restart cut off after it may have changed things. */
+const RESTART_SIDE_EFFECTS_SENTENCE =
+  "Interrupted when the daemon restarted. It may have changed things (it ran commands or used the browser). Check before continuing.";
 
 /** The prompt of a Continue on a run that ended done at a cap or was cut off by a restart. */
 export const CONTINUE_PROMPT = "Continue";
@@ -311,9 +317,12 @@ export function describeRunFooter(
   // stop) still reads as needing a continue; an older daemon sends none and
   // the stop-reason cases below cover the two caps it can report.
   if (run.disposition === NEEDS_CONTINUE) {
+    const mayHaveChanged = run.stopReason === "daemon_restart" && run.sideEffects === "some";
     return detail({
       kind: "abnormal",
-      sentence: `${CAP_SENTENCES[run.stopReason ?? ""] ?? "Stopped at a limit"} · not finished`,
+      sentence: mayHaveChanged
+        ? RESTART_SIDE_EFFECTS_SENTENCE
+        : `${CAP_SENTENCES[run.stopReason ?? ""] ?? "Stopped at a limit"} · not finished`,
       tone: "warning",
       action: "continue",
       duration,
@@ -386,7 +395,7 @@ export function describeRunFooter(
       // Cut off by a restart before the agent had a session: there is nothing to continue from.
       return detail({
         kind: "abnormal",
-        sentence: "Interrupted when the daemon restarted",
+        sentence: run.sideEffects === "some" ? RESTART_SIDE_EFFECTS_SENTENCE : "Interrupted when the daemon restarted",
         tone: "warning",
         action: null,
         duration,

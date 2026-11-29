@@ -143,6 +143,16 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
 
+	// Item 7: a chat whose last run was interrupted and may have changed
+	// things waits for a person. An agent, orchestrator, plugin or paired
+	// host may not start (or queue behind) a run on it; only the human's own
+	// send does, and that run ends the hold.
+	if source != store.ChatQueueSourceHuman {
+		if runID, held := reg.chatHeldForHuman(chatID); held {
+			return StartOutcome{}, &HeldError{ChatID: chatID, RunID: runID}
+		}
+	}
+
 	// ADR-0041 F1: a non-human send to a provider that an earlier run showed
 	// to be rate limited fails fast, before any run row or queue item exists.
 	// A human is never blocked; the immediate-start path notes it below.
@@ -539,6 +549,12 @@ func (reg *Registry) deliverOne(chatID int64) {
 			// Setup finish (ok or failed) delivers via DeliverQueued.
 			return
 		}
+		if _, held := reg.chatHeldForHuman(chatID); held {
+			// The chat's last run was interrupted and may have changed
+			// things: nothing starts by itself until a person sends a new
+			// run. Items stay queued.
+			return
+		}
 		item, ok, err := reg.st.NextQueued(chatID)
 		if err != nil || !ok {
 			return
@@ -777,6 +793,13 @@ func (reg *Registry) ListChatQueue(chatID int64) ([]store.ChatQueueItem, error) 
 	}
 	if len(items) == 0 {
 		return items, nil
+	}
+	if runID, held := reg.chatHeldForHuman(chatID); held {
+		for i := range items {
+			if items[i].Status == store.ChatQueueStatusQueued {
+				items[i].HeldFor = &store.QueueHeldFor{RunID: runID, Reason: store.QueueHeldInterruptedRun}
+			}
+		}
 	}
 	chat, err := reg.st.GetChat(chatID)
 	if err != nil {
