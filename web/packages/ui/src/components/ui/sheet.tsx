@@ -316,7 +316,8 @@ function SheetContent({
     return () => hidden.forEach((n) => n.removeAttribute("aria-hidden"))
   }, [open])
 
-  // Escape closes only the top-most open <dialog>.
+  // Escape closes only the top-most open <dialog>, and yields to an open Astryx
+  // dropdown/context menu portalled inside this sheet's overlay-root.
   React.useEffect(() => {
     const el = innerRef.current
     if (!el || !open) return
@@ -324,6 +325,13 @@ function SheetContent({
       if (e.key !== "Escape" || e.isComposing) return
       const all = document.querySelectorAll("dialog[open]")
       if (all[all.length - 1] !== el) return
+      if (
+        el.querySelector(
+          '[data-slot="dropdown-menu-content"], [data-slot="context-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-sub-content"]'
+        )
+      ) {
+        return
+      }
       const ev = new Event("escapekeydown", { cancelable: true })
       onEscapeKeyDownRef.current?.(ev)
       if (ev.defaultPrevented) return
