@@ -25,7 +25,7 @@ const (
 )
 
 // ErrNotTracked is returned for a task gitstate does not compute: archived,
-// system, or gone.
+// system, in place, in a workspace without git, or gone.
 var ErrNotTracked = errors.New("gitstate: task is archived, system or missing")
 
 // Source is what the service needs from the workspace layer; wsapi adapts
@@ -254,6 +254,9 @@ func (s *Service) Wait() { s.wg.Wait() }
 
 // Get returns the cached snapshot, or computes it once, local-only.
 func (s *Service) Get(taskID int64) (TaskGit, error) {
+	if t, err := s.opts.Source.GetTask(taskID); err == nil && sourceTaskGitless(s.opts.Source, t) {
+		return TaskGit{}, ErrNotTracked
+	}
 	s.mu.Lock()
 	if e := s.cache[taskID]; e != nil {
 		g := e.g
@@ -282,6 +285,9 @@ func (s *Service) Get(taskID int64) (TaskGit, error) {
 // List returns the snapshot of every non-archived, non-system task of the
 // workspace, in id order.
 func (s *Service) List(workspaceID int64) ([]TaskGit, error) {
+	if w, err := s.opts.Source.GetWorkspace(workspaceID); err == nil && w.Vcs == store.VcsNone {
+		return nil, ErrNotTracked
+	}
 	tasks, err := s.opts.Source.ListTasks(workspaceID)
 	if err != nil {
 		return nil, err
@@ -290,10 +296,18 @@ func (s *Service) List(workspaceID int64) ([]TaskGit, error) {
 	// snapshot index), so a cold workspace is computed by a few workers, like
 	// the old task.stats, with results kept in id order.
 	var ids []int64
+	gitless := 0
 	for _, t := range tasks {
+		if t.InPlace {
+			gitless++
+			continue
+		}
 		if t.Kind != store.TaskKindSystem {
 			ids = append(ids, t.ID)
 		}
+	}
+	if len(ids) == 0 && gitless > 0 {
+		return nil, ErrNotTracked
 	}
 	res := make([]*TaskGit, len(ids))
 	jobs := make(chan int)
@@ -482,11 +496,11 @@ func (s *Service) publish(taskID int64, g TaskGit) {
 func (s *Service) compute(taskID int64) (g TaskGit, ws int64, base string, err error) {
 	src := s.opts.Source
 	t, err := src.GetTask(taskID)
-	if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" {
+	if err != nil || t.InPlace || t.Kind == store.TaskKindSystem || t.Status == "archived" {
 		return TaskGit{}, 0, "", ErrNotTracked
 	}
 	w, err := src.GetWorkspace(t.WorkspaceID)
-	if err != nil {
+	if err != nil || w.Vcs == store.VcsNone {
 		return TaskGit{}, 0, "", ErrNotTracked
 	}
 	in := Input{
@@ -597,7 +611,10 @@ func (s *Service) NoteForgeCalls(host string, n int) { s.poller.NoteCalls(host, 
 // floor or hourly cap it returns *RefreshLimitedError.
 func (s *Service) Refresh(taskID int64) (TaskGit, error) {
 	t, err := s.opts.Source.GetTask(taskID)
-	if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" {
+	if err != nil || t.InPlace || t.Kind == store.TaskKindSystem || t.Status == "archived" {
+		return TaskGit{}, ErrNotTracked
+	}
+	if sourceTaskGitless(s.opts.Source, t) {
 		return TaskGit{}, ErrNotTracked
 	}
 	if s.poller != nil {
@@ -689,7 +706,7 @@ func (s *Service) fetch(ws int64, bases []string) {
 		s.mu.Unlock()
 	}()
 	w, err := s.opts.Source.GetWorkspace(ws)
-	if err != nil {
+	if err != nil || w.Vcs == store.VcsNone {
 		return
 	}
 	for _, b := range bases {
@@ -736,4 +753,13 @@ func canonicalKey(g TaskGit) string {
 		return ""
 	}
 	return string(b)
+}
+
+// sourceTaskGitless consults metadata, never repository discovery.
+func sourceTaskGitless(src Source, t store.Task) bool {
+	if t.InPlace {
+		return true
+	}
+	w, err := src.GetWorkspace(t.WorkspaceID)
+	return err == nil && w.Vcs == store.VcsNone
 }
