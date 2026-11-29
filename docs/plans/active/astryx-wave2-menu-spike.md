@@ -83,3 +83,54 @@ Loading note: 2 files use `onClick` on items instead of `onSelect` (App.tsx
 split, tab-registry), 1 puts a `ref` on an item (tab-overflow), and 1 passes
 `title` for a native tooltip (sync-actions, plugins) — any replacement must
 absorb those too.
+
+## 2. Keyboard parity and the Astryx capability matrix
+
+What the Radix-based tests and e2e pin today (grep over
+`web/packages/ui/src/**/*.test.ts*` and `web/e2e/specs`):
+
+| Behaviour | Pinned where | Astryx does it | Evidence |
+|---|---|---|---|
+| Enter/Space on trigger opens | `composer-attach-menu.test.tsx:84` ("Enter on the trigger opens it") | Yes — trigger `onKeyDown` handles Enter, Space, ArrowDown (ArrowUp opens on the last row) | `DropdownMenu.tsx:1718-1750` |
+| ArrowDown moves between items | `composer-attach-menu.test.tsx:84` (ArrowDown + Enter picks) | Yes — `useListFocus` vertical arrows, wrap-around on (macOS-style) | `useListFocus.ts:785-790`, `DropdownMenu.tsx:1291-1302` |
+| Home/End | **not pinned anywhere** | Yes — `hasHomeEnd` default true, jumps to first/last enabled row | `useListFocus.ts:84-87, 791-792` |
+| Typeahead | **not pinned anywhere** | Yes — `useTypeahead` over row `textContent`, matches label only, disabled rows included | `DropdownMenu.tsx:1306-1316` |
+| Escape closes the menu | e2e `context-menus.spec.ts` CM-01 (Escape → `role="menu"` count 0); `app-sidebar-rows.test.tsx:672` | Yes — `onEscape: closeMenu` consumed in the list handler; sub-menus: Escape closes just that level (APG) | `DropdownMenu.tsx:1296-1301`, `DropdownMenuSubMenu.tsx:1078-1085` |
+| Escape/focus return to trigger | not pinned directly for menus (Radix behaviour; App.tsx *prevents* it for tab Rename, attach-menu *redirects* it to the textarea via `onCloseAutoFocus`) | Yes — `returnFocusForLastInput` returns focus to the trigger, ring suppressed after pointer input (our B3 rule); **no `onCloseAutoFocus` hook to prevent/redirect it** | `DropdownMenu.tsx:1147-1155`, `utils/focusReturn.ts` |
+| Enter/Space selects the item | `composer-attach-menu.test.tsx:92` | Yes — synthesized click carrying the key's modifiers, `detail: 0`; auto-repeat ignored | `menuItemRoles.ts:70-90`, `DropdownMenuSubMenu.tsx:1087-1099` |
+| Sub menu opens with ArrowRight | `app-sidebar-rows.test.tsx:700-712` (pointerMove + ArrowRight on the SubTrigger) | Yes — ArrowRight/Enter/Space opens the flyout and focuses its first item; **ArrowLeft** closes it and returns focus to the row (RTL-aware) | `DropdownMenuSubMenu.tsx:1005-1030, 1107-1111` |
+| Disabled-but-reachable items | heavily pinned: `aria-disabled="true"` + `aria-describedby` → reason id + "selecting it does nothing" (`git-actions-menu.test.tsx:47-56`, `sync-menu.test.tsx:82-85`, `app-header-task.test.tsx:277-302`, e2e CM-04) | Yes — `reachesDisabledItems: true`: arrows/Home/End/typeahead visit `[aria-disabled="true"]` rows, which stay inert; hover skips them | `DropdownMenu.tsx:1293`, `useListFocus.ts:146-156`, `menuItemRoles.ts:33-40`, `menuItemHover.ts` |
+| Checkbox/radio items | **we use none** (no `DropdownMenuCheckboxItem`/`RadioItem` anywhere, grep); 2 call sites hand-roll `role="menuitemradio"`+`aria-checked` (`theme-toggle.test.tsx:32-45` pins it, `diff-header-menu` ChoiceItem) | Yes — `DropdownMenuCheckboxItem`/`RadioItem` exist; their roles are in the roving selector set; our hand-rolled radio can keep `aria-checked` via host attrs but **`role` is forced to the row's own** — radio semantics need the real components | `menuItemRoles.ts:15-27`, `DropdownMenuCheckboxItem.tsx`, `DropdownMenuRadioItem.tsx`, `DropdownMenuItem.tsx:14-17` |
+| Destructive styling | 1 item (`account-row.tsx:163` `text-destructive focus:bg-menu-hover`) | Yes — `variant: 'destructive'` recolours label/description/icon in the error colour; our Tailwind class can stay on top (`className` is merged) | `DropdownMenuItem.tsx:104-111, 257-261` |
+| Item icon + rich start content | `menu-item.test.tsx` (icon, title, description, shortcut; `data-slot="menu-item-shortcut"`) | Yes — `icon: ReactNode \| IconType`, `label: ReactNode` (JSX accepted), `description`, `endContent` (right side) | `DropdownMenuItem.tsx:126-130`, `DropdownMenuItemData` `DropdownMenu.tsx:330-365` |
+| Custom node as label | 23/49 items | Yes — `label: ReactNode` | `DropdownMenu.tsx:344` |
+| `asChild` trigger (our Button) | 22 triggers, all `asChild` | Yes — `renderTrigger={props => <Button {...props}/>}` spreads ref/id/press/keyboard/ARIA props; our own Button keeps its look | `DropdownMenu.tsx:395-417, 425-452, 1904-1906` |
+| Controlled open | `tab-registry.tsx:394` (`open`/`onOpenChange`) | Yes — `isMenuOpen` + `onOpenChange`; a mounted-open does not steal focus (#5976) | `DropdownMenu.tsx:2056-2081, 1322-1345` |
+| `side`/`align` | `align` in 19 files, `side` in 3 | Yes — `placement: 'above'\|'below'\|'start'\|'end'` and `alignment: 'start'\|'center'\|'end'` with viewport auto-flip (CSS anchor positioning) | `useLayer.tsx:326-331`, `DropdownMenu.tsx:466-476` |
+| `sideOffset` | 0 call sites (wrapper default 4) | Fixed, not a prop: the popover offset is `--spacing-1` (4px) — matches our default exactly; a call site that ever needs another offset has no knob | `DropdownMenu.tsx:1972` |
+| Width control | conditional `className` (`min-w-56`, `MENU_CLOSE_INSTANT`) | Yes — `menuWidth` (min-width by default, intrinsic sizes honoured), `menuMaxHeight` lifts the 300px cap; `className` merges on the menu element | `DropdownMenu.tsx:447-460, 1955-1975`, `menuWidth.ts:20-33` |
+| Portal/container | `overlay-container.test.tsx` pins: content inside the dialog's `overlay-root` when opened in a dialog, else `document.body` | **No container prop.** The menu renders inline (native `popover` API → top layer, paints above everything, including our native `<dialog>`), and only portals out when an ancestor cannot contain it (overflow/transform) | `useLayer.tsx:400-420, 1226-1228`, `DropdownMenu.tsx:560-575, 1066-1090` |
+| Touch bottom sheet at 390 | we want the desktop popover at every width | **The popover is the default.** `presentation` omitted → `'popover'`; the sheet appears only when `presentation: 'adaptive'`/`'bottom-sheet'` is passed (compact + coarse pointer). Note: sub-menus default to `presentation: 'adaptive'` drill-in on coarse pointers — pass `'flyout'` to pin | `DropdownMenu.tsx:2053-2054`, `useAdaptivePresentation.ts:44-68`, `DropdownMenuSubMenu.tsx:417-430` |
+| aria-live / role=status | Wave 2 rule: no live region left behind | The menu itself renders none (`useAnnounce`'s page-body regions are created lazily on first *announce* call; the popover's announce path is dialog-role-only). Our wrappers already strip Button's | `useAnnounce.ts:200-216, 285+`, `usePopover.tsx:814-847` |
+| Native popover top layer | n/a (Radix portals + `hideOthers`) | Yes — `popover="auto"` + `popovertarget` press-hold; sub-menu flyouts are `popover="manual"` nested inside, closed via `hidePopover()` | `DropdownMenu.tsx:553-575, 1066-1090`, `useLayer.tsx` |
+| Context menu keyboard open (Shift+F10/Menu key) | `app-context-menu.tsx` implements it itself on the trigger | Yes — a keyboard-initiated `contextmenu` (Shift+F10 / Menu key) opens it and shows the focus ring; right-click opens without one | `ContextMenu.tsx:530-533, 698` |
+| Hover moves the highlight | Radix default (pinned only by frames) | Yes — DOM focus is the single highlight; mouse `pointermove` focuses the row under it with `preventScroll` (no runaway scroll) | `menuItemHover.ts:22-52` |
+| Tab key | Radix default | Tab dismisses the whole menu stack and moves focus on from the trigger (APG menu button) | `DropdownMenuSubMenu.tsx:1050-1068` |
+| `MENU_CLOSE_INSTANT` (no exit fade under a dialog) | 4 files pass a conditional `className` | The wrapper can still pass `className`; Astryx's exit motion is `layerAnimations` StyleX — overriding it from Tailwind needs verification in the real window | `Popover/usePopoverSurfaceMotion.ts` |
+
+Two gaps worth naming now, because both are wrapper-owned behaviour today:
+
+1. **`onCloseAutoFocus` has no Astryx equivalent** (attach-menu redirects
+   focus to the composer textarea; App.tsx prevents Radix's restore during tab
+   Rename). The wrapper must re-implement the redirect around Astryx's
+   internal `returnFocusForLastInput`, or the behaviour is lost.
+2. **`role` on an item cannot be overridden** (`DropdownMenuItem.tsx:14-17`),
+   so the two hand-rolled `menuitemradio` call sites must move to
+   `DropdownMenuRadioItem` (or keep the Radix item).
+
+Also confirmed by reading: a data-mode item that should keep the menu open
+sets `hasCloseOnSelect: false` (not `onSelect` + `preventDefault` — we have
+no `preventDefault` uses today); `DropdownMenuSubMenu` is **one** component
+(row + flyout), not the Radix `Sub`/`SubTrigger`/`SubContent` trio, and its
+flyout renders inline (native popover), not portalled
+(`DropdownMenuSubMenu.tsx:29-44, 1325, 1403-1440`).
