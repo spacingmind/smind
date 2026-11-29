@@ -75,8 +75,18 @@ func main() {
 	password := flag.String("password", "", "require this daemon password in every device_hello (ADR-0031 P13c); empty = none")
 	outdated := flag.Bool("outdated-daemon", false, "run a daemon from before device_hello v2 instead of the hub: it completes the E2EE handshake on every device route and then says nothing (no device challenge)")
 	fakeAgent := flag.String("fake-agent", "", "path of the compiled internal/taskrunner/fakeagent binary; enables the seed-run command")
+	var originValues []string
+	flag.Func("allowed-origin", "allowed browser origin (repeatable or comma separated)", func(value string) error {
+		originValues = append(originValues, strings.Split(value, ",")...)
+		return nil
+	})
 	flag.Parse()
-	if err := run(*windowMax, *outdated, *password, *fakeAgent); err != nil {
+	allowedOrigins, err := server.ParseAllowedOrigins(originValues)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "devharness:", err)
+		os.Exit(1)
+	}
+	if err := run(*windowMax, *outdated, *password, *fakeAgent, allowedOrigins); err != nil {
 		fmt.Fprintln(os.Stderr, "devharness:", err)
 		os.Exit(1)
 	}
@@ -90,6 +100,7 @@ func logf(format string, args ...any) {
 // restart, its in-memory state does not.
 type relayProc struct {
 	dir             string
+	allowedOrigins  []string
 	nativeAddr, web string
 	cancel          context.CancelFunc
 	done            chan error
@@ -98,7 +109,7 @@ type relayProc struct {
 func (r *relayProc) start(nativeLis, webLis net.Listener) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	cfg := server.Config{DataDir: r.dir, Listener: nativeLis, GRPCWebListener: webLis}
+	cfg := server.Config{DataDir: r.dir, Listener: nativeLis, GRPCWebListener: webLis, AllowedOrigins: r.allowedOrigins}
 	go func() { done <- server.Run(ctx, cfg) }()
 	r.cancel, r.done = cancel, done
 }
@@ -178,7 +189,7 @@ type harness struct {
 	password  string // the daemon password devices must carry; "" = none
 }
 
-func run(windowMax int, outdated bool, password, fakeAgent string) error {
+func run(windowMax int, outdated bool, password, fakeAgent string, allowedOrigins []string) error {
 	relayDir, err := os.MkdirTemp("", "smind-devharness-relay-")
 	if err != nil {
 		return err
@@ -215,7 +226,7 @@ func run(windowMax int, outdated bool, password, fakeAgent string) error {
 		fakeAgent: fakeAgent,
 		secret:    secret,
 		fp:        server.CertFingerprint(cert),
-		relay:     &relayProc{dir: relayDir, nativeAddr: nativeLis.Addr().String(), web: webLis.Addr().String()},
+		relay:     &relayProc{dir: relayDir, allowedOrigins: allowedOrigins, nativeAddr: nativeLis.Addr().String(), web: webLis.Addr().String()},
 		peers:     map[string]*peer{},
 		peerKeys:  map[string]ed25519.PrivateKey{},
 	}

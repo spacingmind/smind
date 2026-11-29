@@ -135,6 +135,16 @@ function allText(): string {
 }
 
 describe("settings relay devices group", () => {
+  it("relay_devices_list_shows_the_web_chip_for_web_labels", async () => {
+    await renderGroup(
+      relayDevicesDaemon({
+        devices: [device({ device_id: "aaaa1111", label: "Web · Chrome on macOS" }), device({ device_id: "bbbb2222", label: "Pixel" })],
+      }),
+    );
+    expect(screen.getByTestId("relay-device-web-aaaa1111")).toHaveTextContent("Web");
+    expect(screen.queryByTestId("relay-device-web-bbbb2222")).toBeNull();
+  });
+
   it("relay_devices_list_renders_all_states", async () => {
     await renderGroup(relayDevicesDaemon({ devices: threeDevices() }));
 

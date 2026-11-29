@@ -184,8 +184,9 @@ export class WsClient implements WsClientLike {
    * passes none.
    */
   static connect(url: string, protocols?: string[]): Promise<WsClient> {
-    // ADR-0051: the demo build has no daemon; this constant removes the only `new WebSocket(` below from it.
-    if (__SMIND_DEMO__) return Promise.reject(new Error("demo build has no daemon"));
+    // ADR-0051 / ADR-0052: the demo and hosted builds never dial a daemon socket directly (the hosted client goes through
+    // the relay's RelaySocket); these constants remove the only `new WebSocket(` below from them.
+    if (__SMIND_DEMO__ || __SMIND_HOSTED__) return Promise.reject(new Error("this build has no direct daemon socket"));
     return new Promise((resolve, reject) => {
       const ws = protocols ? new WebSocket(url, protocols) : new WebSocket(url);
       const onOpen = () => {
