@@ -7,6 +7,7 @@ import { RelayStatusCard } from "@/components/pair/relay-status-card";
 import { useRelayState } from "@/components/pair/use-relay-state";
 import { defaultDeviceLabel, getRelayController, isRelaySupported, relayCapable } from "@/lib/relay-web/controller";
 import { connectHosted } from "./connect";
+import { fetchBuildId } from "./build-id";
 
 // Scrubbing the address is destructive: preserve the result across StrictMode
 // initializers and gate remounts for the rest of this page load.
@@ -21,6 +22,7 @@ export function HostedApp() {
   const [supported, setSupported] = useState(isRelaySupported);
   const [controller, setController] = useState<RelayController | null>(null);
   const state = useRelayState(controller);
+  const [buildId, setBuildId] = useState<string | null>(null);
   const everConnected = useRef(false);
   if (state.kind === "connected") everConnected.current = true;
 
@@ -46,6 +48,15 @@ export function HostedApp() {
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // The disclosure names the exact deployed bytes: the build id is the hash the deploy publishes next to the bundle.
+  useEffect(() => {
+    let active = true;
+    void fetchBuildId().then((id) => {
+      if (active && id !== null) setBuildId(id);
+    });
+    return () => { active = false; };
   }, []);
 
   // The Ed25519 probe: a browser with IndexedDB and subtle crypto may still lack Ed25519 (Chrome before 137).
@@ -75,7 +86,7 @@ export function HostedApp() {
   }, [supported]);
 
   if (!supported) {
-    return <PairScreen supported={false} defaultLabel={defaultDeviceLabel()} onPair={async () => {}} />;
+    return <PairScreen supported={false} defaultLabel={defaultDeviceLabel()} buildId={buildId ?? undefined} onPair={async () => {}} />;
   }
   if (!controller) return null;
 
@@ -83,7 +94,7 @@ export function HostedApp() {
     case "unpaired":
     case "needs-repair":
       return <PairScreen key={offer ?? ""} supported host={window.location.host} defaultLabel={defaultDeviceLabel()}
-        initialLink={offer ?? undefined} needsRepair={state.kind === "needs-repair"}
+        buildId={buildId ?? undefined} initialLink={offer ?? undefined} needsRepair={state.kind === "needs-repair"}
         onPair={async (link, label) => {
           await controller.pair(link, label);
           // the spent offer (it carries the admission secret) must not refill the form later

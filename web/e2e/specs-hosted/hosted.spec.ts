@@ -47,6 +47,8 @@ test('HW-01 pair screen is shown when nothing is paired', async ({ page }, info)
   await page.goto('/')
   await expect(page.getByTestId('pair-screen')).toBeVisible()
   await expect(page.getByTestId('pair-disclosure')).toBeVisible()
+  // the deployed bytes name themselves: bundle-sha256.txt is served next to the bundle
+  await expect(page.getByTestId('pair-disclosure')).toContainText(/\(build [0-9a-f]{12}\)/)
   await expect(page.getByTestId('pair-link')).toHaveValue('')
   expect(new URL(page.url()).hash).toBe('')
   await frame(page, info, 'pairing-empty')
