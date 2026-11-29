@@ -1145,6 +1145,11 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 	if err != nil {
 		return startParams{}, fmt.Errorf("runs: start: %w", err)
 	}
+	// Shared by Start and StartWhenBusy, before any busy decision or
+	// registration. A failed re-check is advisory: the run can still start.
+	if err := wm.RecheckVcs(task.WorkspaceID); err != nil {
+		log.Printf("runs: re-check workspace %d VCS: %v", task.WorkspaceID, err)
+	}
 	if task.ArchivedAt != nil {
 		return startParams{}, fmt.Errorf("runs: start: task %d is archived", taskID)
 	}
