@@ -2,7 +2,3 @@
 export function folderWaitingMessage(waitingFor: { title: string }): string {
   return `Waiting for ${waitingFor.title}, which is using this folder.`;
 }
-
-export function isFolderWaitingMessage(message: string): boolean {
-  return /^Waiting for .+, which is using this folder\.$/s.test(message);
-}

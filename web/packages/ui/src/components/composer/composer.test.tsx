@@ -10,6 +10,7 @@ import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import type { ChatQueueItem, RunSummary, Task, TaskGit } from "@/lib/types";
 import { autoGrow, isSubmitKey, MAX_COMPOSER_HEIGHT } from "@/components/composer/prompt-textarea";
 import { draftStorageKey } from "@/components/composer/use-composer-draft";
+import { RpcError } from "@/lib/ws-client";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { KeyboardProvider } from "@/keyboard/keyboard-provider";
 import type { ThinkingLevel } from "@/lib/types";
@@ -372,11 +373,11 @@ describe("Composer", () => {
     expect(screen.getByTestId("composer-working-chip")).toHaveTextContent("Working…");
   });
 
-  it("waiting_for_the_folder_is_visible", async () => {
+  it("composer treats a folder_busy RpcError as waiting", async () => {
     const title = "<Build & check>";
     const message = `Waiting for ${title}, which is using this folder.`;
     const queued = queueItem({ ID: 7, waitingFor: { taskId: 42, title } });
-    const onSubmit = vi.fn().mockRejectedValue(new Error(message));
+    const onSubmit = vi.fn().mockRejectedValue(new RpcError(message, "folder_busy", { taskId: 1, title }));
     const { rerender } = renderComposer({ queuedItems: [queued], onSubmit });
     expect(screen.getByTestId("queue-waiting-for")).toHaveTextContent(message);
     expect(screen.getByTestId("queue-waiting-for").querySelector("build")).toBeNull();
@@ -401,6 +402,21 @@ describe("Composer", () => {
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await flush();
     expect(screen.getByRole("alert")).toHaveTextContent("daemon said no");
+  });
+
+  it("composer does not treat the folder sentence without the code as waiting", async () => {
+    const sentence = "Waiting for Fix login, which is using this folder.";
+    const onSubmit = vi.fn().mockRejectedValue(new Error(sentence));
+    renderComposer({ onSubmit });
+
+    fireEvent.change(textarea(), { target: { value: "do the thing" } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await flush();
+
+    expect(screen.getByRole("alert")).toHaveTextContent(sentence);
+    expect(screen.getByRole("alert")).toHaveClass("text-destructive");
+    expect(screen.queryByTestId("queue-waiting-for")).toBeNull();
+    expect(textarea()).toHaveValue("do the thing");
   });
 
   it("does not lose the text when the submit fails", async () => {
