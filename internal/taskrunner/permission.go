@@ -57,6 +57,7 @@ type PermissionDecider interface {
 // own request/response already is an options-list-in, optionId-out shape,
 // so this is a direct translation with no synthesized options needed.
 type acpDeciderAdapter struct {
+	gitless bool
 	decider PermissionDecider
 	// cwd is the run's worktree, used to resolve a relative write path when
 	// summarizing a file write; empty falls back to the process cwd.
@@ -71,7 +72,7 @@ func (a acpDeciderAdapter) Decide(ctx context.Context, req acp.RequestPermission
 	summary := summarizeACPToolCallIn(a.cwd, req.ToolCall)
 	// detail is the structured counterpart of the summary's write
 	// description (path, sizes, overwrite flags, capped diff/preview).
-	detail := BuildPermissionDetail(a.cwd, req.ToolCall)
+	detail := buildPermissionDetailForTask(a.cwd, req.ToolCall, a.gitless)
 	if detail != nil && detail.GitRule != nil {
 		// A git rule is per call: never offer a standing allow/reject.
 		opts = stripStandingOptions(opts)
@@ -193,6 +194,7 @@ const claudeFixedDenyMessage = "denied by human reviewer"
 // (see docs/plans/completed/permission-prompts.md's Decisions) -- a plain
 // allow/deny is all PermissionDecider's two-option shape can express.
 type claudeDeciderAdapter struct {
+	gitless bool
 	decider PermissionDecider
 	// cwd is the run's worktree, used to resolve a relative Write path.
 	cwd string
@@ -217,8 +219,8 @@ func (a claudeDeciderAdapter) Decide(ctx context.Context, req claudecode.CanUseT
 	var optionID, denyReason string
 	var err error
 	if rd, ok := a.decider.(DenyReasonDecider); ok {
-		optionID, denyReason, err = rd.DecideDetailedWithReason(ctx, summary, claudeBashDetail(a.cwd, req), opts)
-	} else if detail := claudeBashDetail(a.cwd, req); detail != nil {
+		optionID, denyReason, err = rd.DecideDetailedWithReason(ctx, summary, claudeBashDetailForTask(a.cwd, req, a.gitless), opts)
+	} else if detail := claudeBashDetailForTask(a.cwd, req, a.gitless); detail != nil {
 		// The command is what a human approving a Bash call must see; the
 		// summary alone says only "run Bash".
 		if dd, ok := a.decider.(DetailedPermissionDecider); ok {
@@ -246,13 +248,17 @@ func (a claudeDeciderAdapter) Decide(ctx context.Context, req claudecode.CanUseT
 // the CLI, MCP and web render it the way they do for GLM. nil for any other
 // tool or a request without a command string.
 func claudeBashDetail(cwd string, req claudecode.CanUseToolRequest) *PermissionDetail {
+	return claudeBashDetailForTask(cwd, req, false)
+}
+
+func claudeBashDetailForTask(cwd string, req claudecode.CanUseToolRequest, gitless bool) *PermissionDetail {
 	cmd, ok := req.Input["command"].(string)
 	if !ok || req.ToolName != "Bash" {
 		return nil
 	}
 	d := &PermissionDetail{Kind: "execute"}
 	d.setExecuteCommand(cmd)
-	d.GitRule = gitRuleInfo(cwd, cmd)
+	d.GitRule = gitRuleInfoForTask(cwd, cmd, gitless)
 	return d
 }
 

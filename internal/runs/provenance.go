@@ -33,6 +33,14 @@ func (reg *Registry) captureProvenance(parent context.Context, r *run, atStart b
 	if r.worktree == "" || r.purpose != "" {
 		return
 	}
+	t, err := reg.st.GetTask(r.taskID)
+	if err != nil || t.InPlace {
+		return
+	}
+	ws, err := reg.st.GetWorkspace(t.WorkspaceID)
+	if err != nil || ws.Vcs == store.VcsNone {
+		return
+	}
 	timeout := provenanceTimeout
 	if !atStart && reg.closing.Load() {
 		// Daemon shutdown waits on every run's closedCh: keep the terminal

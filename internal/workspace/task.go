@@ -542,6 +542,9 @@ func (m *Manager) GetTask(id int64) (store.Task, error) {
 // taskDiff (git.go) for the exact git invocation and why. A task with no
 // changes at all returns an empty string, not an error.
 func (m *Manager) Diff(id int64) (string, error) {
+	if m.taskGitless(id) {
+		return "", ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return "", fmt.Errorf("task diff: %w", err)

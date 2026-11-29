@@ -99,6 +99,9 @@ func (h *stewardHost) openPasses(reviewID int64, cfg config.StewardConfig, only 
 // Standards pass whose merge-base is unknown is blocked rather than judged
 // against the head (D11), and the rest start together.
 func (h *stewardHost) startPasses(id int64, lead store.Task, d steward.Digest, dsha, sha string, cfg config.StewardConfig) (reviewResult, error) {
+	if taskHasNoVCS(h.db, lead) {
+		return reviewResult{}, workspace.ErrNoVCS
+	}
 	res := reviewResult{ReviewID: id, TaskID: lead.ID, CommitSHA: sha, Status: "running"}
 	if err := h.db.SetStewardReviewStatus(id, "running"); err != nil {
 		return res, err

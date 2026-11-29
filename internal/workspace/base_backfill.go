@@ -21,7 +21,7 @@ func (m *Manager) BackfillTaskBases() int {
 	}
 	filled := 0
 	for _, t := range tasks {
-		if t.WorktreePath == nil || t.Branch == nil {
+		if taskIsGitless(t) || m.workspaceIsGitless(t.WorkspaceID) || t.WorktreePath == nil || t.Branch == nil {
 			continue
 		}
 		ws, err := m.store.GetWorkspace(t.WorkspaceID)

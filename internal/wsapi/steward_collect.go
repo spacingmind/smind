@@ -21,6 +21,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/validation"
+	"github.com/spacingmind/smind/internal/workspace"
 )
 
 // stewardGit is the slice of *gitstate.Service the collector reads; a fake satisfies it in tests.
@@ -66,6 +67,9 @@ func (c *stewardCollector) collect(ctx context.Context, taskID int64, sha string
 	task, err := c.db.GetTask(taskID)
 	if err != nil {
 		return steward.Inputs{}, fmt.Errorf("steward collect: %w", err)
+	}
+	if taskHasNoVCS(c.db, task) {
+		return steward.Inputs{}, workspace.ErrNoVCS
 	}
 	if task.WorktreePath == nil {
 		return steward.Inputs{}, fmt.Errorf("steward collect: task %d has no worktree", taskID)

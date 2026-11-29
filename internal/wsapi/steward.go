@@ -47,6 +47,9 @@ func newStewardService(db *store.Store, bus *eventBus, val *validation.Service) 
 		DB: db,
 		Head: func(taskID int64) (string, error) {
 			t, err := db.GetTask(taskID)
+			if err == nil && taskHasNoVCS(db, t) {
+				return "", workspace.ErrNoVCS
+			}
 			if err != nil || t.WorktreePath == nil {
 				return "", fmt.Errorf("task %d has no worktree", taskID)
 			}
@@ -397,7 +400,7 @@ func (o *stewardObserver) OnRunFinished(f runs.RunFinished) {
 		wsTitle = ws.Title
 	}
 	hasHead := false
-	if task.WorktreePath != nil {
+	if task.WorktreePath != nil && !taskHasNoVCS(o.db, task) {
 		if _, err := validation.GitHead(context.Background(), *task.WorktreePath); err == nil {
 			hasHead = true
 		}
