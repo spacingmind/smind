@@ -2,6 +2,7 @@ package taskrunner
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 
@@ -173,6 +174,22 @@ func mapReportedACPMode(spec providers.Spec, haveSpec bool, syntheticMode, wireM
 		return syntheticMode, true
 	}
 	return wireMode, false
+}
+
+// reportedModeFromUpdate extracts currentModeId directly from a
+// current_mode_update frame so back-to-back updates are forwarded in order
+// without racing against Client.SessionModes, falling back to currentACPMode
+// if u.Raw is absent.
+func reportedModeFromUpdate(u acp.SessionUpdate, client acpBackend, sessionID string) (string, bool) {
+	if len(u.Raw) > 0 {
+		var payload struct {
+			CurrentModeID string `json:"currentModeId"`
+		}
+		if err := json.Unmarshal(u.Raw, &payload); err == nil && payload.CurrentModeID != "" {
+			return payload.CurrentModeID, true
+		}
+	}
+	return currentACPMode(client, sessionID, nil)
 }
 
 // mergeConfigOptions overlays an agent's set_config_option response onto

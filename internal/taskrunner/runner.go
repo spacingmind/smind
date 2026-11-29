@@ -706,8 +706,9 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 				lastUsageUpdate, gotUsageUpdate = uu, true
 			}
 			if u.Type == acp.SessionUpdateCurrentModeUpdate {
-				// acp.Client has already applied it to SessionModes.
-				if mode, ok := currentACPMode(client, sessionID, nil); ok {
+				// Read the mode from this update frame directly so back-to-back
+				// updates don't race against acp.Client.SessionModes.
+				if mode, ok := reportedModeFromUpdate(u, client, sessionID); ok {
 					synth := r.acpSessionSyntheticMode(chatID, sessionID)
 					reported, keepSynth := mapReportedACPMode(spec, haveSpec, synth, mode)
 					if synth != "" && !keepSynth {
