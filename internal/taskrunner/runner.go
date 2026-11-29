@@ -1075,6 +1075,8 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	// Deltas of the assistant's text and thinking, so the answer streams live
 	// instead of appearing whole at the end of the message (claude_stream.go).
 	opts = append(opts, claudecode.WithIncludePartialMessages())
+	// The hook heartbeat (hook_progress) lets a stuck hook be told apart from a slow one.
+	opts = append(opts, claudecode.WithIncludeHookEvents())
 	if c := RunContractFrom(ctx); c.Instructions != "" {
 		// ADR-0041: the seat's role text, on every spawn (resumed too).
 		opts = append(opts, claudecode.WithAppendSystemPrompt(c.Instructions))
@@ -1200,12 +1202,27 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	}
 
 	modeChecked := false // written only by the forwarder goroutine below
+	sysNotes := newClaudeNotes()
+	hooks := newHookWatch(time.Now)
+	hookCtx, stopHooks := context.WithCancel(ctx)
+	hooksDone := make(chan struct{})
+	// Stop and wait before returning: the caller closes events afterwards, and a
+	// late stall note must never be sent on a closed channel.
+	defer func() { stopHooks(); <-hooksDone }()
+	crash.GoFatal("taskrunner.hookWatch", func() {
+		defer close(hooksDone)
+		hooks.run(hookCtx, func(note string) { r.sendSessionNote(hookCtx, events, note) })
+	})
 	updates := make(chan claudecode.Message)
 	forwardDone := make(chan struct{})
 	crash.GoFatal("taskrunner.forwardClaudeMessages", func() {
 		defer close(forwardDone)
 		forwardClaudeMessages(ctx, updates, events, func(msg claudecode.Message) {
 			probe.observe(msg)
+			hooks.observe(msg)
+			for _, note := range sysNotes.notes(msg) {
+				r.sendSessionNote(ctx, events, note)
+			}
 			// The CLI reports its session id on an "init" system message
 			// -- the earliest point a handle exists at all on this
 			// backend. Storing it here (never overwriting with an empty
