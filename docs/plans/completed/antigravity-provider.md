@@ -34,7 +34,7 @@ Add **Antigravity** (`id: "antigravity"`, label `"Antigravity"`) as a built-in A
   - `AutoAcceptMode *ACPAutoAcceptMode`:
     - `Mode`: `Mode{ID: "full-access", Label: "Full access", Description: "Approve tool requests without asking.", AutoApproves: true}`
     - `NativeMode: "default"`
-    - `Default: true`
+    - `Default: false` (opt-in only; sMind's default permission mode keeps sMind's permission cards and policy floor in the loop per ADR-0047/0055 — a deliberate deviation from the reference)
 
 ### 2. Browser Reach Table (`internal/providers/browser_reach.go`) & Recipes
 
@@ -83,9 +83,9 @@ Add **Antigravity** (`id: "antigravity"`, label `"Antigravity"`) as a built-in A
   - In `runACP`, when `spec.ACPOptions.DeferTurnOnRunningTools != nil`, pass `acp.WithDeferTurnOnRunningTools(...)` to `client.Prompt`.
 - **Auto-accept / `full-access` mode (`acp_modes.go`, `modes.go`, `live_mode.go`, `runner.go`)**:
   - When `spec.ACPOptions.AutoAcceptMode != nil`:
-    - `staticModes` / `deriveACPModes` (or `recordACPModes`) appends the synthetic `full-access` mode (`AutoApproves: true`) to the discovered/static mode catalog if not already present, and sets `defaultMode = "full-access"` when `AutoAcceptMode.Default` is true.
-    - When `perm.Mode == "full-access"` (or empty `perm.Mode` when `full-access` is the provider's default):
-      - `runACP` enables `acp.AutoApprovePolicy{}` (when `decider == nil`, or auto-approving ACP permission callbacks for `full-access` mode so `agy` tool requests are approved without prompting; note: sMind's own browser cards sit outside ACP `request_permission` and are unaffected).
+    - `staticModes` / `deriveACPModes` (or `recordACPModes`) appends the synthetic `full-access` mode (`AutoApproves: true`) to the discovered/static mode catalog if not already present, and sets `defaultMode = "full-access"` only when `AutoAcceptMode.Default` is true (which is `false` for Antigravity, so the default remains the normal card-raising mode).
+    - When `perm.Mode == "full-access"` (or `perm.AutoAccept == true`; an empty `perm.Mode` does NOT mean `full-access` when `Default` is `false`):
+      - `runACP` enables `acp.AutoApprovePolicy{}` so `agy` tool requests are approved without prompting; otherwise sMind's `decider` / permission cards remain in the loop (note: sMind's own browser cards sit outside ACP `request_permission` and are unaffected).
       - `applyACPMode` maps `"full-access"` to `NativeMode` (`"default"`) before calling `session/set_mode` / `session/set_config_option`, and `currentACPMode` / `SetPermissionMode` handle the mapping cleanly.
 
 ### 5. Web UI & Icon (`web/packages/ui/`)
@@ -113,7 +113,7 @@ Add **Antigravity** (`id: "antigravity"`, label `"Antigravity"`) as a built-in A
 - **AC4 (Initial `available_commands_update`)**: With `WaitForInitialCommands`, `runACP` waits until the agent's late `available_commands_update` arrives before sending `session/prompt` (and does not hang past timeout if none arrives).
 - **AC5 (Load-Replay Quiet Period)**: With `LoadReplayQuietPeriod: 200ms`, `LoadSessionReplay` delivers late `session/update` notifications that arrive after `session/load` returns (within the 200 ms window) before closing `updates`; `LoadSession` absorbs them before returning so they don't leak into the next turn.
 - **AC6 (ACP v1 Deferred-Turn Compat)**: With `DeferTurnOnRunningTools`, when `session/prompt` returns `end_turn` while a non-daemon tool call is still `in_progress`, `Prompt` stays open until the tool finishes and the follow-up reply settles (`usage_update` + settle delay). A tool call with `IsDaemon: true` does NOT hold the turn open. A `schedule` tool call with a non-empty `CronExpression` does NOT hold the turn open.
-- **AC7 (Auto-Accept `full-access` Mode)**: Antigravity's mode catalog includes `full-access` (`AutoApproves: true`, default). Selecting `full-access` sends native mode `"default"` to the agent and approves ACP permission requests without prompting.
+- **AC7 (Auto-Accept `full-access` Mode & Default Card-Raising Mode)**: Antigravity's mode catalog includes `full-access` (`AutoApproves: true`, opt-in, NOT default). A fresh run with empty `perm.Mode` raises a permission card (invokes `decider`) and is NOT auto-approved. Explicitly selecting `full-access` sends native mode `"default"` to the agent and approves ACP permission requests without prompting.
 - **AC8 (Web Icon & Catalog)**: `provider-catalog.ts` knows `antigravity`; `ProviderIcon` renders `Icons.agent` (never `Icons.providerGeneric`); `icons.test.ts`, `provider-icon.test.tsx`, and `provider-catalog.test.ts` pass.
 - **AC9 (Full Verification)**: `sh scripts/verify.sh` prints `PASS` and `go test ./internal/hygiene/` passes.
 
@@ -136,6 +136,7 @@ Add **Antigravity** (`id: "antigravity"`, label `"Antigravity"`) as a built-in A
   - `TestAntigravity_LoadReplayQuietPeriod` (AC5)
   - `TestAntigravity_DeferTurn_RunningToolDaemonAndRecurringSchedule` (AC6)
   - `TestAntigravity_FullAccessMapsToNativeDefault` (AC7)
+  - `TestAntigravity_DefaultModeRaisesPermissionCard` (AC7)
 - `web/packages/ui/src/components/provider-icon.test.tsx`: `antigravity` wears `Icons.agent`, never generic (AC8)
 - `web/packages/ui/src/lib/provider-catalog.test.ts`: `antigravity` identity, label, and `"acp"` runner (AC8)
 - `web/packages/ui/src/lib/icons.test.ts`: icon registry drift test (AC8)
@@ -147,15 +148,24 @@ Add **Antigravity** (`id: "antigravity"`, label `"Antigravity"`) as a built-in A
 2. **Browser reach = `ReachConditional` (`reachACP`), `Images: "unknown"`**: Consistent with all other unverified built-in ACP providers; fail closed on screenshots until live-verified.
 3. **Icon via `Icons.agent` in `web/packages/ui/src/lib/icons.ts`**: Consistent with GLM, Kimi, OpenCode, Copilot, Cline, Goose, and Cursor via `provider-catalog.ts` (`mark: "agent"`).
 4. **No dogfooding**: Real `agy` smoke test is documented as a Human step in the PR body.
+5. **`AutoAcceptMode.Default: false` (deliberate deviation from reference)**: In sMind, the provider's default permission mode must keep sMind's permission cards and policy floor in the loop (ADR-0047/0055). Making `full-access` the default would silently auto-approve every `agy` tool call and bypass the policy floor. `full-access` remains available as an explicit opt-in mode (`AutoApproves: true`, mapped to native `"default"`).
 
 ## Progress
 
-- [x] Spec written (`docs/plans/active/antigravity-provider.md`)
-- [ ] Peer 1: `internal/providers`, `internal/acp` (client + fakeagent), `internal/wsapi` health & enumerations
-- [ ] Peer 2: `internal/taskrunner` quirks & tests, `web/packages/ui` icon & catalog, `public-docs`
-- [ ] Full verification (`sh scripts/verify.sh`, `go test ./internal/hygiene/`)
-- [ ] PR opened to `develop` and reported to Supervisor
+- [x] Spec written (`docs/plans/active/antigravity-provider.md`, `9a291d667`)
+- [x] Peer 1: `internal/providers`, `internal/acp` (client + fakeagent), `internal/wsapi` health & enumerations — ACCEPTED (`65d0ef655`, `c0854a97d`, `e744a4844`) + Lead fix (`ba1d29f7a`) setting `AutoAcceptMode.Default: false`
+- [x] Peer 2: `internal/taskrunner` quirks & tests, `web/packages/ui` icon & catalog, `public-docs` — ACCEPTED (`cdd045910`, `94ad5f684`)
+- [x] Full verification (`sh scripts/verify.sh` → `VERIFY: PASS`, `go test ./internal/hygiene/` → `ok`)
+- [x] Plan moved to `docs/plans/completed/antigravity-provider.md`
 
 ## Validation
 
-_To be filled as each AC is verified._
+- **AC1 (Registry & Health)**: PASS — `TestAntigravityBuiltinSpec` (`internal/providers`), `TestProviderHealth_AntigravityMinVersion` (`internal/wsapi`, rejects `1.5.0` < `1.5.1`, accepts `1.5.20`), and `TestProviderHealth_LoginMessagePerProvider` all pass under `go test -race`.
+- **AC2 (Browser Reach & Docs)**: PASS — `TestBrowserReachDriftEveryProviderHasARow`, `TestBrowserReachNoStaleRows`, `TestReachTableNeverWidensTheOldRule`, `TestBrowserDocsNameEveryNoProvider`, and `go test ./internal/hygiene/` all pass. `public-docs/providers.md` and `public-docs/browser.md` updated.
+- **AC3 (Per-Model Thinking Options)**: PASS — `TestAntigravity_PerModelThinkingOptions_OrchestratorHasNone` and `TestAntigravity_ResolveLevel_PerModelAndOrchestrator` pass under `go test -race`.
+- **AC4 (Initial `available_commands_update`)**: PASS — `TestClientWaitForInitialCommands_LateNotification`, `TestClientWaitForInitialCommands_TimeoutDoesNotHang`, and `TestAntigravity_WaitForInitialCommandsBeforeFirstPrompt` pass under `go test -race`.
+- **AC5 (Load-Replay Quiet Period)**: PASS — `TestClientLoadSessionReplay_QuietPeriodCapturesLateUpdates` and `TestAntigravity_LoadReplayQuietPeriod` pass under `go test -race`.
+- **AC6 (ACP v1 Deferred-Turn Compat)**: PASS — `TestClientPrompt_DeferTurnOnRunningTool`, `TestClientPrompt_DeferTurnIgnoresDaemonTool`, `TestClientPrompt_DeferTurnIgnoresRecurringSchedule`, and `TestAntigravity_DeferTurn_RunningToolDaemonAndRecurringSchedule` pass under `go test -race`.
+- **AC7 (Auto-Accept `full-access` Mode & Default Card-Raising Mode)**: PASS — `TestAntigravity_FullAccessMapsToNativeDefault` and `TestAntigravity_DefaultModeRaisesPermissionCard` pass under `go test -race`. Deliberate deviation from reference: `AutoAcceptMode.Default` is `false` so sMind's permission cards and policy floor stay in the loop by default (ADR-0047/0055).
+- **AC8 (Web Icon & Catalog)**: PASS — `provider-catalog.test.ts`, `provider-icon.test.tsx`, `icons.test.ts`, and `tsc -b` pass (covered by `sh scripts/verify.sh`).
+- **AC9 (Full Verification)**: PASS — `sh scripts/verify.sh` exited 0 (`build: PASS`, `test: PASS`, `lint: PASS`, `VERIFY: PASS`), and `go test ./internal/hygiene/` exited 0. Live `agy acp` smoke testing is a Human verification step (see PR body).
