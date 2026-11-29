@@ -1,15 +1,16 @@
 ---
 title: Providers
 description: Log in to the coding-agent providers smind runs, and choose each provider's config directory.
-summary: "This page explains the coding-agent providers sMind runs (Claude Code, Codex, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose and Cursor), including login and each provider's config directory. It is for anyone setting up accounts."
+summary: "This page explains the coding-agent providers sMind runs (Claude Code, Codex, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor and Antigravity), including login and each provider's config directory. It is for anyone setting up accounts."
 order: 3
 ---
 
 # Providers
 
 smind runs the coding-agent providers listed below. Each one is a coding agent
-that smind starts for a task. Five of them are new: OpenCode, GitHub Copilot,
-Cline, Goose and Cursor. See [Native ACP providers](#native-acp-providers).
+that smind starts for a task. Six of them are native ACP built-ins: OpenCode,
+GitHub Copilot, Cline, Goose, Cursor and Antigravity. See
+[Native ACP providers](#native-acp-providers).
 
 | Provider id | Name in the UI | What smind starts |
 | --- | --- | --- |
@@ -22,6 +23,7 @@ Cline, Goose and Cursor. See [Native ACP providers](#native-acp-providers).
 | `cline` | Cline | `cline --acp` |
 | `goose` | Goose | `goose acp` |
 | `cursor` | Cursor | `cursor-agent acp` |
+| `antigravity` | Antigravity | `agy acp` |
 
 Install the agent's own command first. smind does not install it for you,
 except that GLM downloads through `npx`.
@@ -41,12 +43,13 @@ smind account test copilot
 smind account test cline
 smind account test goose
 smind account test cursor
+smind account test antigravity
 smind account ls
 ```
 
 `account test` prints `ok` and a detail line when the provider can start. For
 `claude-native`, `codex-native` and `glm` it checks that the command is on the
-daemon's `PATH`, and the five native ACP providers are checked the same way.
+daemon's `PATH`, and the six native ACP providers are checked the same way.
 For `kimi` it checks for a stored, unexpired credential. It never starts a run
 and never calls the network.
 
@@ -133,7 +136,7 @@ smind account add kimi work < kimi-key.txt
 
 ## Native ACP providers
 
-These five providers speak the Agent Client Protocol. smind starts each one
+These six providers speak the Agent Client Protocol. smind starts each one
 with its own command and does not install it.
 
 | Provider id | Install | Login | Verified |
@@ -143,6 +146,7 @@ with its own command and does not install it.
 | `cline` | `npm i -g cline` | provider key from `cline auth` or the `CLINE_API_KEY` variable | not verified against a real login |
 | `goose` | `brew install block-goose-cli` or the binary from block.github.io/goose | `goose configure` to pick a provider and key | not verified against a real login |
 | `cursor` | `curl https://cursor.com/install -fsS \| bash` | paid Cursor account: `cursor-agent login` or `CURSOR_API_KEY` | not verified against a real login |
+| `antigravity` | Install Antigravity CLI (`https://antigravity.google/docs/getting-started?tab=cli`) | run `agy acp --login` (SSH sessions may use a separate token file from the OS keyring) | not verified against a real login |
 
 For OpenCode, smind sets `OPENCODE_PERMISSION` so it asks before bash and edit.
 Without that, OpenCode would allow everything without asking. smind also sets
@@ -152,19 +156,24 @@ daemon restarts, or OpenCode sessions cannot resume.
 Cursor needs a 2026 build. The 2025.09.18 build has no `acp` command, and the
 check says it is too old.
 
+Antigravity needs `agy` 1.5.1 or newer (earlier versions restrict model access
+for ACP clients). The default permission mode keeps smind's permission cards in
+the loop; `full-access` is available as an opt-in mode that approves tool
+requests without asking.
+
 `smind account test <id>` and the **Test** button check that the command is on
 the daemon's `PATH`, run `<command> --version` once, and say what is missing:
 the install command when it is not found, the login it needs when it is found,
-whether the version is too old (Cursor), and "not verified against a real
-login" for the four unverified ones. No model call is made.
+whether the version is too old (Cursor, Antigravity), and "not verified against
+a real login" for the five unverified ones. No model call is made.
 
 Models and modes come from the agent itself, through its ACP config options,
 the first time smind probes the provider. The probe sets `NO_BROWSER=true`, so
 it never opens a browser.
 
-Breaking: the ids `opencode`, `copilot`, `cline`, `goose` and `cursor` are now
-reserved built-in ids. A `providers.custom` entry that used one of them must be
-renamed.
+Breaking: the ids `opencode`, `copilot`, `cline`, `goose`, `cursor` and
+`antigravity` are now reserved built-in ids. A `providers.custom` entry that
+used one of them must be renamed.
 
 ## Provider launch environment
 
@@ -337,8 +346,8 @@ providers:
 
 - `id` is 1 to 64 characters of `a-z`, `0-9`, `.`, `_` and `-`, starting with a
   letter or digit. It may not be a built-in id (`claude-native`, `codex-native`,
-  `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor`) and must be
-  unique.
+  `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor`,
+  `antigravity`) and must be unique.
 - `extends` is a built-in provider id or the id of an earlier ACP entry in
   the list. An instance cannot extend another instance.
 - `env` takes typed values, and only the names the provider's harness allows;

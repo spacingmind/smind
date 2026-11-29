@@ -23,6 +23,7 @@ func handleSetConfigOption(msg message) {
 		Value     string `json:"value"`
 	}
 	_ = json.Unmarshal(msg.Params, &req)
+	logMethod("session/set_config_option:" + req.ConfigID + "=" + req.Value)
 	if req.ConfigID == "no-such-option" {
 		writeMessage(message{
 			JSONRPC: "2.0",
@@ -30,6 +31,41 @@ func handleSetConfigOption(msg message) {
 			Error:   &rpcError{Code: -32602, Message: "unknown config option: no-such-option"},
 		})
 		return
+	}
+	if agyModelsMode {
+		switch req.ConfigID {
+		case "model":
+			if req.Value != "gemini-4-neon" && req.Value != "orchestrator" {
+				writeMessage(message{
+					JSONRPC: "2.0",
+					ID:      msg.ID,
+					Error:   &rpcError{Code: -32602, Message: "unknown model: " + req.Value},
+				})
+				return
+			}
+			agyMu.Lock()
+			agyModel = req.Value
+			agyMu.Unlock()
+			respond(msg.ID, map[string]any{"configOptions": agyConfigOptions()})
+			return
+		case "thought-level":
+			agyMu.Lock()
+			isOrch := agyModel == "orchestrator"
+			if !isOrch {
+				agyThoughtLvl = req.Value
+			}
+			agyMu.Unlock()
+			if isOrch {
+				writeMessage(message{
+					JSONRPC: "2.0",
+					ID:      msg.ID,
+					Error:   &rpcError{Code: -32602, Message: "model orchestrator has no thought_level option"},
+				})
+				return
+			}
+			respond(msg.ID, map[string]any{"configOptions": agyConfigOptions()})
+			return
+		}
 	}
 	respond(msg.ID, map[string]any{
 		"configOptions": []map[string]any{{

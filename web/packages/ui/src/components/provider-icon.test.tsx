@@ -65,7 +65,7 @@ describe("provider-icon", () => {
   // TestIcons_NewACPProvidersRegistered
   it("new ACP providers wear the agent glyph, never the generic one", () => {
     const html = (p: string) => render(<ProviderIcon provider={p} size={16} />).container.innerHTML.replace(/ data-testid="[^"]*"/, "");
-    for (const id of ["opencode", "copilot", "cline", "goose", "cursor"]) {
+    for (const id of ["opencode", "copilot", "cline", "goose", "cursor", "antigravity"]) {
       expect(html(id)).toBe(html("glm"));
       expect(html(id)).not.toBe(html("zzz-unknown"));
     }

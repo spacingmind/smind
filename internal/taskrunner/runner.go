@@ -45,6 +45,7 @@ type acpBackend interface {
 	SetSessionConfigOption(ctx context.Context, sessionID, configID, value string) ([]acp.ConfigOption, error)
 	SessionModes(sessionID string) (acp.SessionModeState, bool)
 	SetSessionMode(ctx context.Context, sessionID, modeID string) error
+	WaitForInitialCommands(ctx context.Context, sessionID string, timeout time.Duration) error
 	Prompt(ctx context.Context, sessionID, text string, updates chan<- acp.SessionUpdate, opts ...acp.PromptOption) (string, error)
 	PromptUsage(sessionID string) (acp.PromptUsage, bool)
 	// InstanceID identifies the agent process behind this client.
@@ -521,7 +522,7 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 
 	switch r.runnerOf(provider) {
 	case providers.RunnerACP:
-		return r.runACP(ctx, chatID, task.WorkspaceID, provider, worktreePath, prompt, decider, perm, model, events)
+		return r.runACP(ctx, chatID, task.WorkspaceID, provider, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
 	case providers.RunnerClaude:
 		return r.runClaudeNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, decider, perm, thinkingLevel, model, events)
 	case providers.RunnerCodex:
@@ -536,17 +537,20 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 // them to -- everything else about the ACP session/prompt/streaming flow is
 // identical, since it's the same wire protocol regardless of which agent is
 // on the other end of it.
-func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, provider Provider, worktreePath, prompt string, decider PermissionDecider, perm PermissionSettings, model string, events chan<- Event) error {
+func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, provider Provider, worktreePath, prompt string, decider PermissionDecider, perm PermissionSettings, thinkingLevel ThinkingLevel, model string, events chan<- Event) error {
 	command, ok := r.acpCommandFor(provider)
 	if !ok {
 		return fmt.Errorf("taskrunner: no ACP command configured for provider %q", provider)
 	}
 
+	spec, haveSpec := r.providerRegistry().Get(string(provider))
+	wireMode, syntheticAutoApprove := resolveACPAutoAcceptMode(spec, haveSpec, perm.Mode)
+
 	var opts []acp.Option
 	switch {
 	case decider != nil:
 		opts = append(opts, acp.WithPermissionPolicy(acpDeciderAdapter{decider: decider, cwd: worktreePath, gitless: permissionGitless(ctx)}))
-	case perm.AutoAccept:
+	case perm.AutoAccept || syntheticAutoApprove:
 		opts = append(opts, acp.WithPermissionPolicy(acp.AutoApprovePolicy{}))
 	case r.acpPermissionPolicy != nil:
 		opts = append(opts, acp.WithPermissionPolicy(r.acpPermissionPolicy))
@@ -557,9 +561,11 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	if qd, ok := decider.(QuestionDecider); ok && ElicitationEnabled(ctx) {
 		opts = append(opts, acp.WithElicitation(acpElicitationAdapter{decider: qd}))
 	}
-	spec, haveSpec := r.providerRegistry().Get(string(provider))
 	if haveSpec && spec.NoMCPServers {
 		opts = append(opts, acp.WithoutMcpServers())
+	}
+	if haveSpec && spec.ACPOptions.LoadReplayQuietPeriod > 0 {
+		opts = append(opts, acp.WithLoadReplayQuietPeriod(spec.ACPOptions.LoadReplayQuietPeriod))
 	}
 
 	if haveSpec && spec.Plugin != "" {
@@ -648,7 +654,7 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	// lose the handle, or the next prompt would silently start fresh.
 	r.keepSessionHandle(chatID, provider, sessionID)
 	r.recordSessionModes(provider, client, sessionID, configOptions)
-	updated, err := applyACPMode(ctx, client, sessionID, configOptions, perm.Mode)
+	updated, err := applyACPMode(ctx, client, sessionID, configOptions, wireMode)
 	if err != nil {
 		return fmt.Errorf("taskrunner: %s set permission mode %q: %w", provider, perm.Mode, scrubError(err, secrets))
 	}
@@ -656,16 +662,40 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	if err != nil {
 		return fmt.Errorf("taskrunner: %s set model %q: %w", provider, model, scrubError(err, secrets))
 	}
+	if haveSpec && spec.ACPOptions.PerModelThinkingOptions {
+		var thinkingNote string
+		updated, thinkingNote, err = applyACPThinkingLevel(ctx, client, sessionID, updated, thinkingLevel)
+		if err != nil {
+			return fmt.Errorf("taskrunner: %s set thinking level %q: %w", provider, thinkingLevel, scrubError(err, secrets))
+		}
+		if thinkingNote != "" {
+			r.sendSessionNote(ctx, events, thinkingNote)
+		}
+	}
 	// Published only once the start mode is applied: until then a
 	// SetPermissionMode can't reach the session (it fails as "no live
 	// session"), so a quick mid-run switch can never land first and then
 	// be overwritten by the start-up switch.
 	r.trackACPSession(chatID, sessionID, client, updated)
+	if syntheticAutoApprove {
+		r.setACPSessionSyntheticMode(chatID, sessionID, spec.ACPOptions.AutoAcceptMode.Mode.ID)
+	}
 	defer r.endACPTurn(chatID)
-	if mode, ok := currentACPMode(client, sessionID, updated); ok {
+	if syntheticAutoApprove {
+		select {
+		case events <- Event{Type: EventTypePermissionModeChanged, Text: spec.ACPOptions.AutoAcceptMode.Mode.ID, Initial: true}:
+		case <-ctx.Done():
+		}
+	} else if mode, ok := currentACPMode(client, sessionID, updated); ok {
 		select {
 		case events <- Event{Type: EventTypePermissionModeChanged, Text: mode, Initial: true}:
 		case <-ctx.Done():
+		}
+	}
+
+	if haveSpec && spec.ACPOptions.WaitForInitialCommands {
+		if err := client.WaitForInitialCommands(ctx, sessionID, spec.ACPOptions.InitialCommandsTimeout); err != nil {
+			return fmt.Errorf("taskrunner: %s wait initial commands: %w", provider, scrubError(err, secrets))
 		}
 	}
 
@@ -682,10 +712,16 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 				lastUsageUpdate, gotUsageUpdate = uu, true
 			}
 			if u.Type == acp.SessionUpdateCurrentModeUpdate {
-				// acp.Client has already applied it to SessionModes.
-				if mode, ok := currentACPMode(client, sessionID, nil); ok {
+				// Read the mode from this update frame directly so back-to-back
+				// updates don't race against acp.Client.SessionModes.
+				if mode, ok := reportedModeFromUpdate(u, client, sessionID); ok {
+					synth := r.acpSessionSyntheticMode(chatID, sessionID)
+					reported, keepSynth := mapReportedACPMode(spec, haveSpec, synth, mode)
+					if synth != "" && !keepSynth {
+						r.setACPSessionSyntheticMode(chatID, sessionID, "")
+					}
 					select {
-					case events <- Event{Type: EventTypePermissionModeChanged, Text: mode}:
+					case events <- Event{Type: EventTypePermissionModeChanged, Text: reported}:
 					case <-ctx.Done():
 					}
 				}
@@ -723,6 +759,14 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 		// run's prompt was recorded: runs.prompt and events stay user text.
 		prompt = roleInstructionsPreface(c.Instructions) + prompt
 	}
+	if haveSpec && spec.ACPOptions.DeferTurnOnRunningTools != nil {
+		dt := spec.ACPOptions.DeferTurnOnRunningTools
+		promptOpts = append(promptOpts, acp.WithDeferTurnOnRunningTools(acp.DeferTurnConfig{
+			SettleDelay:   dt.SettleDelay,
+			QuietLimit:    dt.QuietLimit,
+			KeepsTurnOpen: acpDeferTurnPredicate(dt),
+		}))
+	}
 	stopReason, err := client.Prompt(ctx, sessionID, prompt, updates, promptOpts...)
 	<-forwardDone
 	if err != nil {
@@ -746,6 +790,40 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	case <-ctx.Done():
 	}
 	return nil
+}
+
+// acpDeferTurnPredicate translates providers.ACPDeferTurnOptions into the
+// acp.DeferTurnConfig predicate deciding whether a running tool call keeps a
+// deferred turn open.
+func acpDeferTurnPredicate(dt *providers.ACPDeferTurnOptions) func(acp.ToolCallSnapshot) bool {
+	if dt == nil || (!dt.IgnoreDaemonTools && !dt.IgnoreRecurringSchedule) {
+		return nil
+	}
+	if dt.IgnoreDaemonTools && dt.IgnoreRecurringSchedule {
+		return acp.AntigravityKeepsTurnOpen
+	}
+	ignoreDaemon := dt.IgnoreDaemonTools
+	ignoreSchedule := dt.IgnoreRecurringSchedule
+	return func(tc acp.ToolCallSnapshot) bool {
+		if len(tc.RawInput) == 0 {
+			return true
+		}
+		var obj map[string]any
+		if err := json.Unmarshal(tc.RawInput, &obj); err != nil || obj == nil {
+			return true
+		}
+		if ignoreDaemon {
+			if isDaemon, ok := obj["IsDaemon"].(bool); ok && isDaemon {
+				return false
+			}
+		}
+		if ignoreSchedule && (strings.EqualFold(tc.Title, "schedule") || strings.EqualFold(tc.Kind, "schedule")) {
+			if cron, ok := obj["CronExpression"].(string); ok && strings.TrimSpace(cron) != "" {
+				return false
+			}
+		}
+		return true
+	}
 }
 
 // codexTurnUsage is the turn's own usage: codex reports the thread's

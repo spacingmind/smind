@@ -105,8 +105,23 @@ func configCurrentValue(raw json.RawMessage) string {
 // provider. A session that advertised nothing leaves any earlier catalog
 // in place.
 func (r *Runner) recordACPModes(provider Provider, modes *acp.SessionModeState, options []acp.ConfigOption) {
+	spec, haveSpec := r.providerRegistry().Get(string(provider))
 	c, modesOK := deriveACPModes(modes, options)
+	if modesOK && haveSpec && spec.ACPOptions.AutoAcceptMode != nil {
+		c.modes, c.defaultMode = appendAutoAcceptMode(c.modes, c.defaultMode, spec.ACPOptions.AutoAcceptMode)
+	}
 	m, modelsOK := deriveACPModels(options)
+	if modelsOK && haveSpec && spec.ACPOptions.PerModelThinkingOptions {
+		if _, efforts, defEffort, ok := deriveACPThinkingOptions(options); ok {
+			for i := range m.models {
+				if m.models[i].ID == m.current {
+					m.models[i].Efforts = efforts
+					m.models[i].DefaultEffort = defEffort
+					break
+				}
+			}
+		}
+	}
 	if !modesOK && !modelsOK {
 		return
 	}
@@ -117,6 +132,20 @@ func (r *Runner) recordACPModes(provider Provider, modes *acp.SessionModeState, 
 		e.catalog = &c
 	}
 	if modelsOK {
+		if haveSpec && spec.ACPOptions.PerModelThinkingOptions && e.models != nil {
+			prevByID := make(map[string]ModelInfo, len(e.models.models))
+			for _, pm := range e.models.models {
+				prevByID[pm.ID] = pm
+			}
+			for i := range m.models {
+				if len(m.models[i].Efforts) == 0 && m.models[i].ID != m.current {
+					if pm, ok := prevByID[m.models[i].ID]; ok && len(pm.Efforts) > 0 {
+						m.models[i].Efforts = append([]EffortInfo(nil), pm.Efforts...)
+						m.models[i].DefaultEffort = pm.DefaultEffort
+					}
+				}
+			}
+		}
 		e.models = &m
 	}
 	r.acpModes[provider] = e
@@ -246,6 +275,38 @@ func (r *Runner) probeACPModes(ctx context.Context, provider Provider) error {
 		return fmt.Errorf("session/new: %w", scrubError(err, secrets))
 	}
 	r.recordSessionModes(provider, client, sessionID, options)
+	if haveSpec && spec.ACPOptions.PerModelThinkingOptions {
+		if mc, modelsOK := deriveACPModels(options); modelsOK && len(mc.models) > 0 {
+			openingModel := mc.current
+			currentModel := mc.current
+			for i := range mc.models {
+				modelOpts := options
+				if mc.models[i].ID != currentModel {
+					returned, err := client.SetSessionConfigOption(ctx, sessionID, mc.configID, mc.models[i].ID)
+					if err != nil {
+						continue
+					}
+					currentModel = mc.models[i].ID
+					modelOpts = returned
+				}
+				if _, efforts, defEffort, ok := deriveACPThinkingOptions(modelOpts); ok {
+					mc.models[i].Efforts = efforts
+					mc.models[i].DefaultEffort = defEffort
+				} else {
+					mc.models[i].Efforts = nil
+					mc.models[i].DefaultEffort = ""
+				}
+			}
+			if openingModel != "" && currentModel != openingModel {
+				_, _ = client.SetSessionConfigOption(ctx, sessionID, mc.configID, openingModel)
+			}
+			r.modeMu.Lock()
+			e := r.acpModes[provider]
+			e.models = &mc
+			r.acpModes[provider] = e
+			r.modeMu.Unlock()
+		}
+	}
 	return nil
 }
 

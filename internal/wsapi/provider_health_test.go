@@ -66,7 +66,7 @@ func TestProviderHealth_MissingBinaryNamed(t *testing.T) {
 // note exactly when Unverified, and opencode (which has neither) carrying
 // neither. Not parallel: it replaces $PATH (t.Setenv).
 func TestProviderHealth_LoginMessagePerProvider(t *testing.T) {
-	ids := []string{providers.IDOpenCode, providers.IDCopilot, providers.IDCline, providers.IDGoose, providers.IDCursor}
+	ids := []string{providers.IDOpenCode, providers.IDCopilot, providers.IDCline, providers.IDGoose, providers.IDCursor, providers.IDAntigravity}
 	dir := t.TempDir()
 	for _, id := range ids {
 		spec := specOf(t, id)
@@ -148,4 +148,38 @@ func TestCompareVersions(t *testing.T) {
 			t.Errorf("compareVersions(%q, %q) = %d, want %d", c.a, c.b, got, c.want)
 		}
 	}
+}
+
+func TestProviderHealth_AntigravityMinVersion(t *testing.T) {
+	spec := specOf(t, providers.IDAntigravity)
+
+	t.Run("too old rejected", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFakeExe(t, dir, "agy", "1.5.0", 0)
+		t.Setenv("PATH", dir)
+
+		res := testProviderSpec(spec)
+		if res.OK {
+			t.Fatalf("ok = true, want false (1.5.0 < 1.5.1): detail = %q", res.Detail)
+		}
+		for _, want := range []string{"too old", "1.5.1"} {
+			if !strings.Contains(res.Detail, want) {
+				t.Errorf("detail = %q, want it to contain %q", res.Detail, want)
+			}
+		}
+	})
+
+	t.Run("supported version accepted", func(t *testing.T) {
+		dir := t.TempDir()
+		writeFakeExe(t, dir, "agy", "1.5.20", 0)
+		t.Setenv("PATH", dir)
+
+		res := testProviderSpec(spec)
+		if !res.OK {
+			t.Fatalf("ok = false, want true (1.5.20 >= 1.5.1): detail = %q", res.Detail)
+		}
+		if !strings.Contains(res.Detail, "(1.5.20)") {
+			t.Errorf("detail = %q, want parsed version (1.5.20)", res.Detail)
+		}
+	})
 }
