@@ -1,0 +1,36 @@
+package runs
+
+import (
+	"log"
+	"sync"
+
+	"github.com/spacingmind/smind/internal/store"
+)
+
+// holdReadErrLogged limits the "could not read the latest run" line to once
+// per process (the gate is hit on every delivery pass).
+var holdReadErrLogged sync.Once
+
+// chatHeldForHuman reports whether chatID must start nothing by itself: its
+// LATEST run was interrupted by a restart and may have changed things
+// (side_effects "some"). Queued items and retry items then stay queued until
+// a person starts a newer run on the chat, which is not a delivery. A latest
+// interrupted run classified "none" (or unclassified) does not hold, and a
+// chat with no interrupted latest run is never held. A store error holds:
+// starting work on a half-finished task is the unsafe direction.
+func (reg *Registry) chatHeldForHuman(chatID int64) (runID string, held bool) {
+	r, ok, err := reg.st.LatestRunForChat(chatID)
+	if err != nil {
+		holdReadErrLogged.Do(func() {
+			log.Printf("runs: chat %d: reading its latest run failed (%v); holding queued work for a human", chatID, err)
+		})
+		return "", true
+	}
+	if !ok {
+		return "", false
+	}
+	if r.Status == string(StatusInterrupted) && r.SideEffects == store.SideEffectsSome {
+		return r.ID, true
+	}
+	return "", false
+}

@@ -539,6 +539,12 @@ func (reg *Registry) deliverOne(chatID int64) {
 			// Setup finish (ok or failed) delivers via DeliverQueued.
 			return
 		}
+		if _, held := reg.chatHeldForHuman(chatID); held {
+			// The chat's last run was interrupted and may have changed
+			// things: nothing starts by itself until a person sends a new
+			// run. Items stay queued.
+			return
+		}
 		item, ok, err := reg.st.NextQueued(chatID)
 		if err != nil || !ok {
 			return
