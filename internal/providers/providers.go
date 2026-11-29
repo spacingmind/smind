@@ -66,9 +66,9 @@ const (
 	IDOpenCode     = "opencode"
 	IDCopilot      = "copilot"
 	IDCline        = "cline"
-	IDGoose       = "goose"
-	IDCursor      = "cursor"
-	IDAntigravity = "antigravity"
+	IDGoose        = "goose"
+	IDCursor       = "cursor"
+	IDAntigravity  = "antigravity"
 )
 
 // Health is what provider.test reports beyond "the binary is on PATH": no model call is ever made.

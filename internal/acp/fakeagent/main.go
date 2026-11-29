@@ -84,10 +84,10 @@ var (
 	// session/set_config_option advertise per-model thought_level options
 	// where "gemini-4-neon" supports low/medium/high and "orchestrator"
 	// has no thought_level option.
-	agyModelsMode  bool
-	agyMu          sync.Mutex
-	agyModel       = "gemini-4-neon"
-	agyThoughtLvl  = "medium"
+	agyModelsMode bool
+	agyMu         sync.Mutex
+	agyModel      = "gemini-4-neon"
+	agyThoughtLvl = "medium"
 )
 
 func writeMessage(msg message) {
