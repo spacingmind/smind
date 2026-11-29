@@ -56,6 +56,12 @@ const chatQueueBound = 20
 // the maximum number of queued items (ADR-0021 §7).
 var ErrQueueFull = errors.New("queue full: this chat already has 20 queued prompts")
 
+// QueueWaitingFor is a computed folder wait reason, never persisted.
+type QueueWaitingFor struct {
+	TaskID int64  `json:"taskId"`
+	Title  string `json:"title"`
+}
+
 // ChatQueueItem is one persisted prompt waiting for its chat to be free
 // (ADR-0021 §1). RunConfig is the JSON-encoded start parameters the item
 // will be delivered with (provider, permissionMode, thinkingLevel). RunID
@@ -63,6 +69,7 @@ var ErrQueueFull = errors.New("queue full: this chat already has 20 queued promp
 // (ChatQueueCancelUser/ChatQueueCancelAuto) is set on cancel -- the
 // structured signal clients branch on, with CancelReason as display text.
 type ChatQueueItem struct {
+	WaitingFor   *QueueWaitingFor `json:"waitingFor,omitempty"`
 	ID           int64
 	ChatID       int64
 	Prompt       string

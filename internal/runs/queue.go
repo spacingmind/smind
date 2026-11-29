@@ -259,6 +259,8 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	runCtx, cancel := context.WithCancel(ctx)
 	r := &run{
+		folderWorkspaceID:  inPlaceWorkspaceID(p.task),
+		folderTaskTitle:    p.task.Title,
 		taskID:             taskID,
 		chatID:             chatID,
 		provider:           provider,
@@ -320,6 +322,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	var busyRunID string
 	var archiving, syncingTask bool
 	var treeFull *TreeBusyError
+	var folderBusy *FolderBusyError
 	func() {
 		if setupBusy {
 			return
@@ -332,6 +335,9 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		}
 		if reg.syncing[taskID] {
 			syncingTask = true
+			return
+		}
+		if folderBusy = reg.folderBusyLocked(p.task); folderBusy != nil {
 			return
 		}
 		for _, existing := range reg.runs {
@@ -370,7 +376,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		return StartOutcome{}, treeFull
 	}
 
-	if busyRunID == "" && !setupBusy {
+	if busyRunID == "" && !setupBusy && folderBusy == nil {
 		// Idle: every mode starts immediately, exactly like Start's tail.
 		if err := reg.registerAndDrive(r, runCtx, runner); err != nil {
 			cancel()
@@ -386,6 +392,9 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	cancel() // the speculative run struct is unused on this path.
 
 	if whenBusy == WhenBusyReject {
+		if folderBusy != nil {
+			return StartOutcome{}, folderBusy
+		}
 		return StartOutcome{}, &ChatBusyError{ChatID: chatID, RunID: busyRunID}
 	}
 
@@ -573,6 +582,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if err != nil {
 			var busyErr *ChatBusyError
 			var setupErr *SetupBusyError
+			var folderErr *FolderBusyError
 			var treeErr *TreeBusyError
 			var budgetErr *BudgetExceededError
 			if errors.As(err, &budgetErr) {
@@ -581,6 +591,10 @@ func (reg *Registry) deliverOne(chatID int64) {
 				// cap) rather than leave it at the head to wedge the queue.
 				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, budgetErr.Error())
 				continue
+			}
+			if errors.As(err, &folderErr) {
+				// The folder holder's finish retries all queued chats.
+				return
 			}
 			if errors.As(err, &setupErr) {
 				// Setup was re-run since the check above; its finish delivers.
@@ -620,6 +634,43 @@ func (reg *Registry) deliverOne(chatID int64) {
 		return
 	}
 	log.Printf("runs: chat %d queue delivery pass hit the %d-item cap; will resume at the next finish", chatID, chatQueueDeliveryCap)
+}
+
+// FolderBusyError names the other task currently writing in this folder.
+type FolderBusyError struct {
+	TaskID int64
+	Title  string
+}
+
+func (e *FolderBusyError) Error() string {
+	return fmt.Sprintf("Waiting for %s, which is using this folder.", e.Title)
+}
+
+func inPlaceWorkspaceID(task store.Task) int64 {
+	if task.InPlace {
+		return task.WorkspaceID
+	}
+	return 0
+}
+
+// folderBusyLocked uses only immutable run identity and run status; callers
+// hold reg.mu so checking the folder and registering a run are atomic.
+func (reg *Registry) folderBusyLocked(task store.Task) *FolderBusyError {
+	if !task.InPlace {
+		return nil
+	}
+	for _, existing := range reg.runs {
+		if existing.taskID == task.ID || existing.folderWorkspaceID != task.WorkspaceID {
+			continue
+		}
+		existing.mu.Lock()
+		running := existing.status == StatusRunning
+		existing.mu.Unlock()
+		if running {
+			return &FolderBusyError{TaskID: existing.taskID, Title: existing.folderTaskTitle}
+		}
+	}
+	return nil
 }
 
 // SetupBusyError is the whenBusy=reject rejection while a task's worktree
@@ -693,7 +744,7 @@ func (reg *Registry) notifyQueueUpdated(chatID int64) {
 	if n == nil {
 		return
 	}
-	items, err := reg.st.ListChatQueue(chatID)
+	items, err := reg.ListChatQueue(chatID)
 	if err != nil {
 		return
 	}
@@ -703,7 +754,32 @@ func (reg *Registry) notifyQueueUpdated(chatID int64) {
 // ListChatQueue returns chatID's queue items (all statuses, oldest first)
 // for the chat.queueList RPC (ADR-0021 §8).
 func (reg *Registry) ListChatQueue(chatID int64) ([]store.ChatQueueItem, error) {
-	return reg.st.ListChatQueue(chatID)
+	items, err := reg.st.ListChatQueue(chatID)
+	if err != nil {
+		return nil, err
+	}
+	if len(items) == 0 {
+		return items, nil
+	}
+	chat, err := reg.st.GetChat(chatID)
+	if err != nil {
+		return nil, err
+	}
+	task, err := reg.st.GetTask(chat.TaskID)
+	if err != nil {
+		return nil, err
+	}
+	reg.mu.Lock()
+	holder := reg.folderBusyLocked(task)
+	reg.mu.Unlock()
+	if holder != nil {
+		for i := range items {
+			if items[i].Status == store.ChatQueueStatusQueued {
+				items[i].WaitingFor = &store.QueueWaitingFor{TaskID: holder.TaskID, Title: holder.Title}
+			}
+		}
+	}
+	return items, nil
 }
 
 // GetChatQueueItem returns one queue item by id, for the chat.queueGet RPC: a

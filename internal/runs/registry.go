@@ -481,6 +481,10 @@ type run struct {
 	// before retain could evict its history (the fallback guard reads it).
 	streamedAtFinish bool
 
+	// Folder identity is captured before reg.mu, and immutable for the run.
+	folderWorkspaceID int64
+	folderTaskTitle   string
+
 	id       string
 	taskID   int64
 	chatID   int64
@@ -909,6 +913,8 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 
 	runCtx, cancel := context.WithCancel(ctx)
 	r := &run{
+		folderWorkspaceID:  inPlaceWorkspaceID(p.task),
+		folderTaskTitle:    p.task.Title,
 		id:                 id,
 		taskID:             taskID,
 		chatID:             chatID,
@@ -951,6 +957,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	var busyRunID string
 	var archiving, syncingTask bool
 	var treeFull *TreeBusyError
+	var folderBusy *FolderBusyError
 	func() {
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
@@ -960,6 +967,9 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		}
 		if reg.syncing[taskID] {
 			syncingTask = true
+			return
+		}
+		if folderBusy = reg.folderBusyLocked(p.task); folderBusy != nil {
 			return
 		}
 		for _, existing := range reg.runs {
@@ -988,6 +998,10 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if syncingTask {
 		cancel()
 		return "", fmt.Errorf("runs: start: %w", ErrTaskSyncing)
+	}
+	if folderBusy != nil {
+		cancel()
+		return "", folderBusy
 	}
 	if busyRunID != "" {
 		cancel()
@@ -1073,6 +1087,7 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 // Start -- ADR-0021 AC2's "validates the run config exactly as a direct
 // start would".
 type startParams struct {
+	task          store.Task
 	taskID        int64
 	chatID        int64
 	provider      taskrunner.Provider
@@ -1188,7 +1203,7 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 		}
 	}
 
-	return startParams{taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, catalog: catalog}, nil
+	return startParams{task: task, taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, catalog: catalog}, nil
 }
 
 // runningRunForChat reports whether chatID has a StatusRunning run, and
@@ -1981,7 +1996,8 @@ func (reg *Registry) finish(r *run, err error) {
 	// including its queue hand-off.
 	reg.deliverOne(r.chatID)
 	// The freed slot may belong to a different chat than this one (the
-	// per-tree guard spans the whole tree), so also retry delivery for
+	// per-tree guard spans the whole tree, and the in-place folder guard
+	// spans tasks of the workspace), so also retry delivery for
 	// every chat with something queued -- a cheap query that no-ops when
 	// nothing is. finish holds no locks here and DeliverQueued takes only
 	// deliverMu -> reg.mu, so no deadlock.
