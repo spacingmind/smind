@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -57,8 +58,16 @@ func hidePathsAndURLs(s string) string {
 			fields[i] = "<path>"
 		}
 	}
-	return strings.Join(fields, " ")
+	out := strings.Join(fields, " ")
+	// A path or URL glued to other text (key=/home/x, (file:///y)).
+	out = embeddedURL.ReplaceAllString(out, "<url>")
+	return embeddedPath.ReplaceAllString(out, "$1<path>")
 }
+
+var (
+	embeddedURL  = regexp.MustCompile(`[A-Za-z][A-Za-z0-9+.-]*://[^\s"'<>)]*`)
+	embeddedPath = regexp.MustCompile(`([=:(\[,])(?:~|/)[^\s"'<>)\]]*`)
+)
 
 // oneLine collapses whitespace, hides paths/URLs and caps the text.
 func oneLine(s string) string {

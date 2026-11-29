@@ -192,3 +192,19 @@ func Test_hook_frames_do_not_move_the_last_event_or_flush_text(t *testing.T) {
 		t.Error("isHookFrame misclassifies")
 	}
 }
+
+func Test_claudeSystemNotes_hide_a_path_glued_to_a_key(t *testing.T) {
+	t.Parallel()
+	got := newClaudeNotes().notes(sysMsg("informational", `{"subtype":"informational","content":"bad config dir=/home/x/.claude and file:///Users/y/z plus opt=~/secret/p, ok","level":"warning"}`))
+	if len(got) != 1 {
+		t.Fatalf("notes = %v", got)
+	}
+	for _, bad := range []string{"/home", "/Users", "~/secret", "file://", ".claude"} {
+		if strings.Contains(got[0], bad) {
+			t.Errorf("note leaks %q: %q", bad, got[0])
+		}
+	}
+	if !strings.Contains(got[0], "bad config") || !strings.Contains(got[0], "ok") {
+		t.Errorf("note lost its words: %q", got[0])
+	}
+}
