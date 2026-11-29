@@ -96,7 +96,10 @@ func gitWorktreeCheckpoint(worktreePath string) error {
 // ArchiveTask does so via gitWorktreeCheckpoint -- after which --force only
 // guards against refuse-to-remove edge cases (e.g. untracked-but-ignored
 // leftovers, submodules) rather than silently discarding reviewable changes.
-func gitWorktreeRemove(repoPath, worktreePath string) error {
+func gitWorktreeRemove(repoPath, worktreePath string, removable func(string) error) error {
+	if err := removable(worktreePath); err != nil {
+		return err
+	}
 	return runWorktreeGit(repoPath, "worktree", "remove", worktreePath, "--force")
 }
 

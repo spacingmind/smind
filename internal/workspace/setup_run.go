@@ -234,7 +234,7 @@ func (m *Manager) RetrySetup(id int64) (store.Task, error) {
 // a failure or timeout is appended to the task's setup_log and never
 // blocks the archive/delete (ADR-0024 §4).
 func (m *Manager) runTeardown(t store.Task, ws store.Workspace) {
-	if ws.TeardownScript == "" || t.WorktreePath == nil {
+	if t.InPlace || ws.TeardownScript == "" || t.WorktreePath == nil {
 		return
 	}
 	if err := m.checkSetupSupported(ws.TeardownScript); err != nil {
