@@ -1209,7 +1209,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	// Stop and wait before returning: the caller closes events afterwards, and a
 	// late stall note must never be sent on a closed channel.
 	defer func() { stopHooks(); <-hooksDone }()
-	crash.GoFatal("taskrunner.hookWatch", func() {
+	crash.Go("taskrunner.hookWatch", func() {
 		defer close(hooksDone)
 		hooks.run(hookCtx, func(note string) { r.sendSessionNote(hookCtx, events, note) })
 	})
