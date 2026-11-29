@@ -58,7 +58,17 @@ describe("popover on Astryx", () => {
   });
 
   it("popover_leaves_no_live_region_that_defeats_aria_hidden", () => {
-    render(<Harness open />);
+    render(
+      <Popover open>
+        <PopoverTrigger>Pick</PopoverTrigger>
+        <PopoverContent>
+          <button type="button">Inside</button>
+          <span aria-live="polite" role="status" data-testid="injected-live" />
+        </PopoverContent>
+      </Popover>,
+    );
+    expect(screen.getByTestId("injected-live")).not.toHaveAttribute("aria-live");
+    expect(screen.getByTestId("injected-live")).not.toHaveAttribute("role", "status");
     expect(content()!.querySelectorAll('[aria-live], [role="status"]')).toHaveLength(0);
     expect(document.querySelectorAll('[aria-live], [role="status"]')).toHaveLength(0);
   });
