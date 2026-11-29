@@ -49,6 +49,9 @@ func (s *claudeStreamer) handle(msg claudecode.Message) []Event {
 	if se, ok := msg.(claudecode.StreamEvent); ok {
 		return s.handleStreamEvent(se)
 	}
+	if isHookFrame(msg) {
+		return nil // no timeline event: must not flush the text being coalesced
+	}
 	// Anything else is ordered after the text before it.
 	out := s.flush()
 	switch m := msg.(type) {
