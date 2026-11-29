@@ -26,7 +26,7 @@ Wave 2 puts the overlay primitives in `components/ui` on Astryx behind the SAME 
 - AC5: no call site changes.
 
 **Named tests** (all in `web/packages/ui/src/components/ui/tooltip.test.tsx` unless noted)
-`tooltip_opens_on_focus_and_closes_on_blur_and_escape`, `tooltip_aschild_trigger_keeps_the_child_element`, `tooltip_controlled_open_and_use_menu_tooltip_grace`, `tooltip_surface_keeps_the_old_classes`, `tooltip_leaves_no_live_region_that_defeats_aria_hidden`, and the e2e `W2-01 the tooltip surface equals the pre-migration surface, light and dark` in `web/e2e/specs/astryx-w2-tooltip.spec.ts`.
+`tooltip_opens_on_focus_and_closes_on_blur_and_escape`, `tooltip_aschild_trigger_keeps_the_child_element`, `tooltip_controlled_open_and_use_menu_tooltip_grace`, `tooltip_surface_keeps_the_old_classes`, `tooltip_leaves_no_live_region_that_defeats_aria_hidden`, `tooltip_click_right_after_hover_closes_it_before_react_has_rendered`, and the e2e `W2-01 the tooltip surface equals the pre-migration surface, light and dark` and `W2-02 a click on a trigger closes its tooltip and it stays closed while the pointer stays` in `web/e2e/specs/astryx-w2-tooltip.spec.ts`.
 
 ## Build-time cache (separate item)
 

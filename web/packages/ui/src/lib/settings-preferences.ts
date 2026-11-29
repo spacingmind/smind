@@ -95,3 +95,25 @@ export function writeStoredDefaultAgentId(id: string | null): void {
     // Best-effort only.
   }
 }
+
+const CELEBRATE_STORAGE_KEY = "smind:settings:celebrateFinishedWork";
+
+/** The opt-in "done" check mark preference. Off unless the stored value is exactly "true"; absent, corrupt or thrown storage is off. */
+export function readStoredCelebrateFinishedWork(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(CELEBRATE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+/** Best-effort persistence: a write failure never stops the preference applying for the session. */
+export function writeStoredCelebrateFinishedWork(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CELEBRATE_STORAGE_KEY, enabled ? "true" : "false");
+  } catch {
+    // Best-effort only.
+  }
+}
