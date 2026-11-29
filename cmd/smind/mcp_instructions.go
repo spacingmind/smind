@@ -27,6 +27,11 @@ The loop:
      is "needs-continue" (it hit a turn, token or budget cap; status stays
      done) is NOT finished: send a follow-up prompt such as "continue".
      A stopNote on any other done run says it may be incomplete too.
+   - interrupted: the daemon restarted while the run was going; the run is
+     NOT finished. sideEffects "some" means it may have changed things (it
+     ran commands or used the browser): check the task before sending a
+     follow-up such as "continue" with task_send; "none"/absent: just
+     continue it with task_send.
    - timed_out: still running -- a timeout is not a failure; re-issue
      task_wait. task_status is the non-blocking check.
    A failed run carries failureKind, an action {kind, target, label} and a
