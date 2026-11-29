@@ -300,3 +300,63 @@ numbers byte for byte.
   about **+16.5 KB JS** (≈ 1,289,700 — just inside the JS budget) and
   **+3.5 KB CSS** (≈ 800 B over, since Radix ships no CSS to offset it).
   2.3 must trim ~1 KB of CSS or move the ratchet with that justification.
+
+## 6. Recommendation
+
+**A — keep the compound wrappers, render Astryx's compound mode underneath,
+and let `MenuEntries` render Astryx items directly.** (The pre-read's
+Recommendation B assumed Astryx `DropdownMenu` was data-only; it is not —
+compound children are a first-class mode, `DropdownMenu.tsx:519-523,
+1819-1821`, verified rendering in Step 3 — so A keeps its zero-call-site
+property AND gets the model path for free, because `MenuEntries` is ours.)
+
+The numbers behind it:
+
+- **Diff**: A ≈ 500-700 production lines, **0 call-site lines**; B ≈ the
+  same wrapper work **plus** ~100-150 model lines **plus** 600-1,000
+  call-site lines across 16 files (≈ 2x A with regression risk in every
+  rewritten menu). C is 0 now and the same work later.
+- **Keyboard/a11y parity**: every behaviour our tests pin is present in
+  Astryx source and the jsdom check (Step 2/3), including the
+  reachable-disabled convention (`aria-disabled` + roving through disabled
+  rows) that we hand-built — Astryx does it natively
+  (`reachesDisabledItems: true`).
+- **The model already lives where it pays**: the 5 surfaces that also pop
+  the native desktop menu already go through `MenuEntry`; the 16 compound
+  call sites are dropdown-only and would gain nothing from B.
+- **Bundle**: +31,430 B gzip JS / +3,531 B CSS for Astryx menus, ~14.9 KB
+  of radix menu source leaves in the same PR → net ≈ +16.5 KB JS, and
+  none of it is new Layer/Popover code (already shipped).
+
+Top 3 risks:
+
+1. **Focus and close choreography in the wrapper** (the biggest): the
+   mount-while-open phase machine (exit animation), replacing
+   `onCloseAutoFocus` (attach-menu's textarea redirect, App.tsx's tab-Rename
+   prevent), the `useMenuTooltip` grace window (5 call sites), and
+   `MENU_CLOSE_INSTANT` as unmount timing. Mitigation: the Wave 2.2
+   `popover.tsx` pattern is proven; pin each with the existing per-file
+   tests.
+2. **`ContextMenu`'s trigger wrapper `div`** (no Slot/`asChild`): one extra
+   element around the 5 model-driven row surfaces; needs the CM e2e hit
+   tests and frames, and possibly `triggerAs="span"`. Worst case those five
+   surfaces keep Radix ContextMenu until their own step.
+3. **The size gate**: CSS lands ~803 B over the 55,296 ratchet and JS ~300 B
+   inside 1,290,000 only if radix's menu code really frees ~14.9 KB — my
+   radix figure is module-source gzip, not the bundled/tree-shaken figure,
+   so 2.3 must re-measure in-PR and trim or justify ~1 KB of CSS.
+
+Go/no-go per option:
+
+- **A: GO** — with the conditions above (radio call sites move to
+  `DropdownMenuRadioItem` since `role` cannot be overridden; wrapper mounts
+  the surface only while open so the closed-DOM stays empty; `onCloseAutoFocus`
+  re-owned; real-window frames light/dark at 1280 and 390 plus the
+  hit-test-inside-a-dialog gate from the Wave 2 finding).
+- **B: NO-GO** as the migration strategy — double the diff for no new
+  capability, and it forces the `MenuEntry` model to fork a native-safe
+  `string` label from a rich web body.
+- **C: NO-GO** — it defers identical work, keeps ~14.9 KB of radix menu
+  code in the initial bundle, and leaves the largest, riskiest primitive
+  for the end of the migration when the least calendar time is left. Keep C
+  only as the fallback if A's frame loop finds a hard blocker.
