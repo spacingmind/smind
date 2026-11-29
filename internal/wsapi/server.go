@@ -771,7 +771,7 @@ func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
 	b.git.Invalidate(s.TaskID)
 	b.bus.Publish(Event{Topic: TopicRunStatus, Payload: runStatusPayload{
 		RunID: s.ID, TaskID: s.TaskID, ChatID: s.ChatID, Status: string(s.Status),
-		StopReason: s.StopReason, Disposition: s.Disposition, Err: s.Err,
+		StopReason: s.StopReason, Disposition: s.Disposition, SideEffects: s.SideEffects, Err: s.Err,
 		FailureKind: s.FailureKind, Window: s.FailureWindow, ResetAt: runs.FailureResetRFC3339(s), ResetInferred: s.FailureResetInferred,
 		Action:  s.FailureAction,
 		BaseSHA: derefStr(s.BaseSHA), HeadSHA: derefStr(s.HeadSHA), Dirty: s.Dirty,

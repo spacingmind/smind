@@ -778,6 +778,13 @@ func (reg *Registry) ListChatQueue(chatID int64) ([]store.ChatQueueItem, error) 
 	if len(items) == 0 {
 		return items, nil
 	}
+	if runID, held := reg.chatHeldForHuman(chatID); held {
+		for i := range items {
+			if items[i].Status == store.ChatQueueStatusQueued {
+				items[i].HeldFor = &store.QueueHeldFor{RunID: runID, Reason: store.QueueHeldInterruptedRun}
+			}
+		}
+	}
 	chat, err := reg.st.GetChat(chatID)
 	if err != nil {
 		return nil, err

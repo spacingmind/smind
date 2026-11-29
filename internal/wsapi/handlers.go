@@ -1209,6 +1209,7 @@ func handleChatQueueList(reg *runs.Registry) handlerFunc {
 // explicit so a client can splice the snapshot straight into a list.
 type chatQueueItemParams struct {
 	WaitingFor   *store.QueueWaitingFor `json:"waitingFor,omitempty"`
+	HeldFor      *store.QueueHeldFor    `json:"heldFor,omitempty"`
 	ID           int64                  `json:"ID"`
 	ChatID       int64                  `json:"ChatID"`
 	Prompt       string                 `json:"Prompt"`
@@ -1233,8 +1234,8 @@ func toChatQueueItemParams(items []store.ChatQueueItem) []chatQueueItemParams {
 	out := make([]chatQueueItemParams, len(items))
 	for i, item := range items {
 		out[i] = chatQueueItemParams{
-			WaitingFor: item.WaitingFor,
-			ID:         item.ID, ChatID: item.ChatID, Prompt: item.Prompt, RunConfig: item.RunConfig,
+			WaitingFor: item.WaitingFor, HeldFor: item.HeldFor,
+			ID: item.ID, ChatID: item.ChatID, Prompt: item.Prompt, RunConfig: item.RunConfig,
 			Source: item.Source, FromTaskID: item.FromTaskID, FromChatID: item.FromChatID,
 			Priority: item.Priority, Status: item.Status, RunID: item.RunID,
 			CancelReason: item.CancelReason, CancelKind: item.CancelKind,

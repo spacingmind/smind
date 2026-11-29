@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -142,4 +143,64 @@ func Test_queue_delivery_is_unchanged_without_an_interrupt(t *testing.T) {
 	e.reg.DeliverQueued()
 	got := pollItem(t, e.st, item.ID, store.ChatQueueStatusDelivered, 5*time.Second)
 	waitForStatus(t, e.reg, *got.RunID, StatusDone, 5*time.Second)
+}
+
+func Test_queue_listing_says_why_the_chat_is_held(t *testing.T) {
+	t.Parallel()
+	e := newQueuedTestEnv(t, "")
+	a, chatID := e.enqueueHeld(t, "one", nil)
+	b, _ := e.enqueueHeld(t, "two", nil)
+
+	// A free chat: no heldFor.
+	items, err := e.reg.ListChatQueue(chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range items {
+		if it.HeldFor != nil {
+			t.Fatalf("free chat: item %d heldFor = %+v, want nil", it.ID, it.HeldFor)
+		}
+	}
+
+	reg2, _ := e.seedInterrupted(t, "r-int", shellCall)
+	items, err = reg2.ListChatQueue(chatID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %d, want 2", len(items))
+	}
+	for _, it := range items {
+		if it.ID != a.ID && it.ID != b.ID {
+			t.Fatalf("unexpected item %d", it.ID)
+		}
+		if it.HeldFor == nil || it.HeldFor.RunID != "r-int" || it.HeldFor.Reason != store.QueueHeldInterruptedRun {
+			t.Fatalf("item %d heldFor = %+v, want {r-int interrupted_run}", it.ID, it.HeldFor)
+		}
+	}
+}
+
+func Test_parent_notification_says_the_child_may_have_changed_things(t *testing.T) {
+	t.Parallel()
+	const sentence = "It may have changed things (it ran commands or used the browser)."
+	base := ChildEventFacts{TaskID: 3, Title: "T", RunID: "r-2", Status: "interrupted", StopReason: "daemon_restart"}
+	some := base
+	some.SideEffects = store.SideEffectsSome
+	if got := BuildChildEventBlock(some); !strings.Contains(got, sentence) {
+		t.Fatalf("some: %q lacks the sentence", got)
+	}
+	none := base
+	none.SideEffects = store.SideEffectsNone
+	if got := BuildChildEventBlock(none); strings.Contains(got, "may have changed") {
+		t.Fatalf("none: %q must not say it", got)
+	}
+	if got := BuildChildEventBlock(base); strings.Contains(got, "may have changed") {
+		t.Fatalf("unknown: %q must not say it", got)
+	}
+	// The facts builder copies the run row's classification.
+	e := newQueuedTestEnv(t, "")
+	f := e.reg.childEventFacts(e.task, store.Run{ID: "x", Status: "interrupted", StopReason: "daemon_restart", SideEffects: store.SideEffectsSome})
+	if f.SideEffects != store.SideEffectsSome {
+		t.Fatalf("childEventFacts.SideEffects = %q, want some", f.SideEffects)
+	}
 }
