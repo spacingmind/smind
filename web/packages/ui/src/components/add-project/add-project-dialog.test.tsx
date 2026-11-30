@@ -1771,19 +1771,27 @@ describe("Add project from a past session", () => {
       retried.resolve([
         sessionProject("/w/gone", { exists: false }),
         sessionProject("/w/here"),
+        sessionProject("/w/gone-registered", { exists: false, alreadyWorkspace: true }),
       ]);
     });
     await flush();
 
     // A folder that no longer exists is said so, muted and disabled: no click
     // can start anything, and the keyboard highlight is on the live row below it.
+    // That holds even when the daemon still has the folder registered as a
+    // workspace (alreadyWorkspace): the plan's decision 1 is no Add and no Open.
     const missing = screen.getByTestId("add-project-session-row-0");
     expect(missing).toHaveAttribute("aria-disabled", "true");
     expect(missing).toHaveTextContent("Not found");
     expect(missing).toHaveAttribute("aria-selected", "false");
+    const missingRegistered = screen.getByTestId("add-project-session-row-2");
+    expect(missingRegistered).toHaveAttribute("aria-disabled", "true");
+    expect(missingRegistered).toHaveTextContent("Not found");
+    expect(missingRegistered).not.toHaveTextContent("Open");
     expect(screen.getByTestId("add-project-session-row-1")).toHaveAttribute("aria-selected", "true");
     await act(async () => {
       fireEvent.click(missing);
+      fireEvent.click(missingRegistered);
     });
     await flush();
     expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);

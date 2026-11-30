@@ -130,6 +130,7 @@ test('UC-C5-01 the past-session list: search, error, empty, and the one-click ad
     { path: folder, lastUsedAt: ago(2 * 3_600_000), sessions: 3, providers: ['claude-native', 'codex-native'], exists: true, alreadyWorkspace: false },
     { path: path.join(daemon.home, 'gone-repo'), lastUsedAt: ago(5 * 60_000), sessions: 1, providers: ['codex-native'], exists: false, alreadyWorkspace: false },
     { path: daemon.repos.beta, lastUsedAt: ago(3 * 24 * 3_600_000), sessions: 7, providers: ['claude-native'], exists: true, alreadyWorkspace: true },
+    { path: path.join(daemon.home, 'gone-registered'), lastUsedAt: ago(8 * 3_600_000), sessions: 2, providers: ['claude-native'], exists: false, alreadyWorkspace: true },
   ]
   scan.answer = rows
 
@@ -150,6 +151,13 @@ test('UC-C5-01 the past-session list: search, error, empty, and the one-click ad
   await expect(gone).toHaveAttribute('aria-disabled', 'true')
   await expect(gone).toContainText('Not found')
   await expect(gone).toContainText('1 session')
+  // A missing folder the daemon still has registered is disabled the same way:
+  // no Open, even though alreadyWorkspace is true (the plan's decision 1).
+  const goneRegistered = page.getByTestId('add-project-session-row-3')
+  await expect(goneRegistered).toHaveAttribute('aria-disabled', 'true')
+  await expect(goneRegistered).toContainText('Not found')
+  await expect(goneRegistered).not.toContainText('Open')
+  await expect(goneRegistered).toContainText('2 sessions')
   const beta = page.getByTestId('add-project-session-row-2')
   await expect(beta).toContainText('Open')
   await expect(beta).toContainText(daemon.repos.beta)

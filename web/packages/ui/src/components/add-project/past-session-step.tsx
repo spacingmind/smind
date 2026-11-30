@@ -15,7 +15,7 @@ interface Row {
   project: SessionProject;
   /** The find-or-switch case (D5): the path is a registered workspace already. */
   already: boolean;
-  /** The folder is gone from disk and not a workspace: the row shows "Not found" and never activates. */
+  /** The folder is gone from disk: the row shows "Not found" and never activates, registered or not (the plan's decision 1). */
   missing: boolean;
 }
 
@@ -121,7 +121,9 @@ export function PastSessionStep({
           );
     return filtered.map((project) => {
       const already = project.alreadyWorkspace || workspaces.some((ws) => samePath(ws.Path, project.path));
-      return { project, already, missing: !already && !project.exists };
+      // A folder that is gone from disk is always disabled -- even when the daemon
+      // still has it registered: the plan's decision 1 says no Add and no Open.
+      return { project, already, missing: !project.exists };
     });
   }, [projects, query, workspaces]);
 
