@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
 
 import { ForgeSettingsLink, isForgeSetupCode } from "@/components/git/forge-settings-link";
 import { Alert } from "@/components/ui/alert";
@@ -14,6 +14,18 @@ import type { ForgeRepoItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { WsClient } from "@/lib/ws-client";
 
+interface ForgeRpcError {
+  code?: string;
+  data?: { retryAt?: string };
+}
+
+function retryAtMsOf(error: unknown): number | null {
+  const raw = (error as ForgeRpcError | null)?.data?.retryAt;
+  if (typeof raw !== "string" || raw === "") return null;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
 export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, onNavigateSettings, onClose }: {
   client: WsClient | null;
   hostName: string;
@@ -26,6 +38,8 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
   const [query, setQuery] = useState("");
   const [protocol, setProtocol] = useState<"https" | "ssh">("https");
   const [active, setActive] = useState(0);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  const keyboardNavRef = useRef(false);
   const listId = useId();
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text.trim()), 300);
@@ -34,7 +48,26 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
   const search = useForgeRepos({ client, query, enabled: !disabled });
   const items = search.data?.pages.flatMap((page) => page.items) ?? [];
   const activeIndex = Math.min(active, Math.max(0, items.length - 1));
-  const code = (search.error as { code?: string } | null)?.code;
+  const code = (search.error as ForgeRpcError | null)?.code;
+  const retryAtMs = search.isError && code === "forge_rate_limited" ? retryAtMsOf(search.error) : null;
+  const retryBlocked = retryAtMs !== null && nowMs < retryAtMs;
+
+  useEffect(() => {
+    if (retryAtMs === null) return;
+    const waitMs = retryAtMs - Date.now();
+    if (waitMs <= 0) {
+      setNowMs(Date.now());
+      return;
+    }
+    const timer = setTimeout(() => setNowMs(Date.now()), waitMs);
+    return () => clearTimeout(timer);
+  }, [retryAtMs]);
+
+  useEffect(() => {
+    if (!keyboardNavRef.current || items.length === 0) return;
+    keyboardNavRef.current = false;
+    document.getElementById(`${listId}-${activeIndex}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIndex, items.length, listId]);
 
   function handleKeyDown(e: KeyboardEvent<HTMLInputElement>) {
     if (e.key === "Escape") {
@@ -46,6 +79,7 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
     if (disabled || search.isError || items.length === 0) return;
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+      keyboardNavRef.current = true;
       setActive((activeIndex + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
     } else if (e.key === "Enter") {
       onPick(items[activeIndex]!, protocol);
@@ -53,7 +87,7 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
   }
 
   return (
-    <div className="grid min-w-0 gap-2 rounded-lg border border-border p-2">
+    <div data-testid="github-repo-picker" className="grid min-w-0 gap-2 rounded-lg border border-border p-2">
       <SegmentedControl
         options={[{ value: "https", label: "HTTPS" }, { value: "ssh", label: "SSH" }]}
         value={protocol} onChange={setProtocol} label="Clone URL format" disabled={disabled} testId="github-repo-protocol"
@@ -70,7 +104,18 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
             <ForgeSettingsLink testId="github-repo-settings-link" onNavigate={onNavigateSettings} />
           </Alert>
         ) : (
-          <Alert variant="error" testId="github-repo-error" description={daemonSentence(search.error.message)} />
+          <Alert variant="error" testId="github-repo-error" description={daemonSentence(search.error.message)}>
+            <Button
+              type="button"
+              variant="quiet"
+              size="sm"
+              data-testid="github-repo-retry"
+              disabled={disabled || retryBlocked || search.isFetching}
+              onClick={() => void search.refetch()}
+            >
+              {retryBlocked ? "Rate-limited" : "Try again"}
+            </Button>
+          </Alert>
         ) : search.isPending ? (
           <div data-testid="github-repo-loading"><LoadingRows label="Loading repositories…" /></div>
         ) : items.length === 0 ? (

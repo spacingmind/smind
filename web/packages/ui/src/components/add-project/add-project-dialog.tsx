@@ -85,8 +85,9 @@ export function AddProjectDialog(props: {
     if (!open) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing || !closeGitHubPickerRef.current) return;
-      if (!(event.target instanceof HTMLElement) || event.target.dataset.testid !== "github-repo-search") return;
-      if (!contentRef.current?.contains(event.target)) return;
+      if (!(event.target instanceof HTMLElement)) return;
+      const picker = event.target.closest('[data-testid="github-repo-picker"]');
+      if (!picker || !contentRef.current?.contains(picker)) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       closeGitHubPickerRef.current();

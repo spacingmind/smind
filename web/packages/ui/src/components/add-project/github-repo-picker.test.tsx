@@ -1,7 +1,9 @@
 import { act } from "react";
-import { createEvent, fireEvent, screen } from "@testing-library/react";
+import { createEvent, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { GitHubRepoPicker } from "@/components/add-project/github-repo-picker";
+import { DaemonQueryProvider } from "@/lib/query/daemon-query-provider";
+import { createQueryClient } from "@/lib/query/query-client";
 import { formatRelativeTime } from "@/lib/relative-time";
 import type { ForgeRepoItem } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
@@ -44,10 +46,14 @@ it("github_repo_picker_search_keyboard_and_states", async () => {
   expect(screen.getByText("Public")).toBeInTheDocument();
   expect(screen.getAllByText(repo.description)).toHaveLength(2);
   expect(screen.getAllByText(formatRelativeTime(repo.updatedAt))).toHaveLength(2);
+  const scrollIntoView = vi.fn();
+  const options = screen.getAllByRole("option");
+  for (const opt of options) opt.scrollIntoView = scrollIntoView;
   fireEvent.keyDown(input, { key: "ArrowUp" });
-  expect(screen.getAllByRole("option")[1]).toHaveAttribute("aria-selected", "true");
+  expect(options[1]).toHaveAttribute("aria-selected", "true");
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: "nearest" });
   fireEvent.keyDown(input, { key: "ArrowDown" });
-  expect(screen.getAllByRole("option")[0]).toHaveAttribute("aria-selected", "true");
+  expect(options[0]).toHaveAttribute("aria-selected", "true");
   fireEvent.keyDown(input, { key: "ArrowDown" });
   const enter = createEvent.keyDown(input, { key: "Enter" });
   fireEvent(input, enter);
@@ -81,11 +87,68 @@ it("github_repo_picker_search_keyboard_and_states", async () => {
 
 it("github_repo_picker_rate_limit_no_retry", async () => {
   vi.useFakeTimers();
-  const { client, calls } = setup();
-  await act(async () => client.nth("forge.repos").reject({ code: "forge_rate_limited", message: "GitHub is rate-limiting requests. Try again later." }));
+  vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+  const client = new FakeWsClient();
+  const queryClient = createQueryClient();
+  const props = { client: client as unknown as WsClient, hostName: "Build Mac", onPick: vi.fn(), onClose: vi.fn(), onNavigateSettings: vi.fn() };
+  const calls = () => client.calls.filter((call) => call.method === "forge.repos");
+  const wrap = () => (
+    <DaemonQueryProvider queryClient={queryClient} client={client as unknown as WsClient} events={null}>
+      <GitHubRepoPicker {...props} />
+    </DaemonQueryProvider>
+  );
+  const first = render(wrap());
+  await act(async () => client.nth("forge.repos").reject({
+    code: "forge_rate_limited",
+    message: "GitHub is rate-limiting requests. Try again later.",
+    data: { retryAt: "2026-11-30T12:01:00Z" },
+  }));
   expect(screen.getByTestId("github-repo-error")).toHaveTextContent("GitHub is rate-limiting requests. Try again later.");
+  expect(screen.getByTestId("github-repo-retry")).toBeDisabled();
+  // Unmounting and remounting with the same QueryClient must NOT auto-retry the failed request.
+  first.unmount();
+  const second = render(wrap());
+  expect(calls()).toHaveLength(1);
+  expect(screen.getByTestId("github-repo-retry")).toBeDisabled();
+  // Once retryAt elapses, deliberate retry is enabled.
   await act(async () => vi.advanceTimersByTime(60_000));
   expect(calls()).toHaveLength(1);
+  expect(screen.getByTestId("github-repo-retry")).not.toBeDisabled();
+  fireEvent.click(screen.getByTestId("github-repo-retry"));
+  expect(calls()).toHaveLength(2);
+  second.unmount();
+});
+
+it("github_repo_picker_forbidden_and_stale_refresh", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+  const client = new FakeWsClient();
+  const queryClient = createQueryClient();
+  const props = { client: client as unknown as WsClient, hostName: "Build Mac", onPick: vi.fn(), onClose: vi.fn(), onNavigateSettings: vi.fn() };
+  const calls = () => client.calls.filter((call) => call.method === "forge.repos");
+  const wrap = () => (
+    <DaemonQueryProvider queryClient={queryClient} client={client as unknown as WsClient} events={null}>
+      <GitHubRepoPicker {...props} />
+    </DaemonQueryProvider>
+  );
+  const first = render(wrap());
+  await act(async () => client.nth("forge.repos", 0).resolve({ forge: "github", items: [repo], hasMore: false }));
+  first.unmount();
+  // Within 60s, reopening reuses cache without refetching.
+  await act(async () => vi.advanceTimersByTime(30_000));
+  const second = render(wrap());
+  expect(calls()).toHaveLength(1);
+  second.unmount();
+  // Past 60s, reopening refreshes stale successful results.
+  await act(async () => vi.advanceTimersByTime(31_000));
+  const third = render(wrap());
+  expect(calls()).toHaveLength(2);
+  await act(async () => client.nth("forge.repos", 1).reject({
+    code: "forge_forbidden",
+    message: "GitHub denied access. Check your token permissions or organization SSO authorization.",
+  }));
+  expect(screen.getByTestId("github-repo-error")).toHaveTextContent("GitHub denied access. Check your token permissions or organization SSO authorization.");
+  third.unmount();
 });
 
 it("github_repo_picker_unauthenticated_links_settings", async () => {

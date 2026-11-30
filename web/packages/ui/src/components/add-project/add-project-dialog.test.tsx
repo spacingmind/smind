@@ -1081,6 +1081,11 @@ describe("Add project clone from Git", () => {
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(screen.queryByTestId("github-repo-list")).toBeNull();
     fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    // Escape while focused on another picker control (protocol radio) also closes only the picker.
+    fireEvent.keyDown(screen.getByRole("radio", { name: "SSH" }), { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("github-repo-list")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
     fireEvent.click(screen.getByRole("radio", { name: "SSH" }));
     fireEvent.keyDown(screen.getByTestId("github-repo-search"), { key: "Enter" });
     expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("https://github.com/acme/widget.git");
