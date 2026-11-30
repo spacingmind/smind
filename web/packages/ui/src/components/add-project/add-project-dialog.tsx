@@ -5,6 +5,7 @@ import { MethodCards, type AddProjectMethod } from "@/components/add-project/met
 import { CloneStep, CLONE_EMPTY, cloneUrlProblem, type CloneValue } from "@/components/add-project/clone-step";
 import { NewFolderStep, folderNameProblem, newParentProblem, NEW_FOLDER_EMPTY, type NewFolderValue } from "@/components/add-project/new-folder-step";
 import { OpenFolderStep, type OpenFolderValue } from "@/components/add-project/open-folder-step";
+import { PastSessionStep } from "@/components/add-project/past-session-step";
 import { useWorkspaceClone } from "@/components/add-project/use-clone-project";
 import { useFolderCheck } from "@/hooks/use-folder-check";
 import { useProjectHosts } from "@/hooks/use-project-hosts";
@@ -26,7 +27,7 @@ import { desktopOS, isDesktop } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { hasTrafficLights } from "@/lib/window-chrome";
 import { recentWorkspaceParentDirs } from "@/lib/workspace-tree";
-import type { FsListDirResult, Workspace } from "@/lib/types";
+import type { FsListDirResult, SessionProject, Workspace } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
 
 /** The settings dialog's small-size breakpoints (UI cleanup B3 D2): at or below either one this dialog is the full-bleed sheet. */
@@ -52,9 +53,10 @@ const EMPTY: OpenFolderValue = { path: "", name: "" };
 type DoneHow = "created" | "existing";
 
 /**
- * The "Add project" modal (C1 D1, C2, C3): stacked steps -- Where (HostStep),
+ * The "Add project" modal (C1 D1, C2, C3, C5): stacked steps -- Where (HostStep),
  * How (MethodCards), then the details of the live method (OpenFolderStep,
- * NewFolderStep for "New project", or CloneStep for "Clone from Git").
+ * NewFolderStep for "New project", CloneStep for "Clone from Git", or
+ * PastSessionStep for "From a past session").
  * About 640px and centred at desktop sizes; at the settings dialog's small
  * sizes it is the full-bleed sheet, exactly as that dialog does it. The body
  * (`AddProjectBody`) is mounted only while the dialog is open, so any close
@@ -168,10 +170,11 @@ export function AddProjectDialog(props: {
  * instead of creating a second one, D5; the "New project" method submits a
  * `newFolder` instead of a path, C2; the "Clone from Git" method starts an
  * asynchronous clone whose progress, cancel and terminal state are events on
- * the same connection, C3) or, once the flow has landed on a workspace, the
- * done state (D6): "<title> is ready." with Start a task and Done. A daemon
- * error is a sentence and the form stays open with everything typed still in
- * place.
+ * the same connection, C3; the "From a past session" method picks a scanned
+ * folder with one click per row, C5) or, once the flow has landed on a
+ * workspace, the done state (D6): "<title> is ready." with Start a task and
+ * Done. A daemon error is a sentence and the form stays open with everything
+ * typed still in place.
  */
 function AddProjectBody({
   client,
@@ -209,6 +212,9 @@ function AddProjectBody({
   const [showCloneErrors, setShowCloneErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  // The "From a past session" row being created right now (C5): its path while
+  // the call is in flight, null otherwise. busy and the method cards read it.
+  const [sessionPendingPath, setSessionPendingPath] = useState<string | null>(null);
   const [done, setDone] = useState<{ workspace: Workspace; how: DoneHow } | null>(null);
   const folder = useFolderCheck(client, workspaces);
   // The daemon user's home, fetched once, for expanding `~` parents in the new flow (the open flow's check has its own cache).
@@ -236,8 +242,8 @@ function AddProjectBody({
 
   /** Switching the live method (C2) starts the other step clean: no stale error from the one left. */
   function selectMethod(next: AddProjectMethod): void {
-    // A running clone owns the dialog (C3): the method cannot change under it.
-    if (cloneFlow.pending) return;
+    // A running clone (C3) or a row being added (C5) owns the dialog: the method cannot change under it.
+    if (cloneFlow.pending || sessionPendingPath !== null) return;
     setMethod(next);
     setError(null);
     setShowNewErrors(false);
@@ -258,12 +264,16 @@ function AddProjectBody({
     },
     onFailed: ({ message }) => setError(message),
   });
-  // One busy answer for the footer: the other methods' own awaits, or the
-  // clone's event-driven wait (which also covers the `~` expansion above).
-  const busy = pending || cloneFlow.pending;
+  // One busy answer for the footer: the other methods' own awaits, the
+  // clone's event-driven wait (which also covers the `~` expansion above), or
+  // a past-session row being added (C5).
+  const busy = pending || cloneFlow.pending || sessionPendingPath !== null;
 
   async function submit(): Promise<void> {
     if (busy) return;
+    // The past-session step is one-click (C5): Enter there picks a row, and
+    // even a submit that slips through must never run the open step's path.
+    if (method === "session") return;
     if (method === "new") return submitNewFolder();
     if (method === "clone") return submitClone();
     const trimmed = value.path.trim();
@@ -417,6 +427,51 @@ function AddProjectBody({
     }
   }
 
+  /**
+   * A "From a past session" row's one-click action (C5): a folder that is a
+   * workspace already is opened (find-or-switch, D5 -- no create); any other
+   * folder is created exactly as "Open a folder" submits it, plain path and
+   * the daemon's own git decision (ADR-0063). The list stays put on an error:
+   * the sentence lands in the form's shared row and another row can be picked.
+   */
+  async function activateSessionProject(project: SessionProject): Promise<void> {
+    if (busy) return;
+    const existing = workspaces.find((ws) => samePath(ws.Path, project.path));
+    if (existing) {
+      onProjectReady(existing, "existing");
+      setDone({ workspace: existing, how: "existing" });
+      return;
+    }
+    if (!client) return;
+    setSessionPendingPath(project.path);
+    setError(null);
+    try {
+      if (project.alreadyWorkspace) {
+        // The daemon says the folder is registered but the sidebar's list
+        // missed it (it is stale). Ask the daemon for the current list
+        // instead of blind-creating, which it would refuse as a duplicate.
+        const list = await client.call<Workspace[] | null>("workspace.list", {});
+        const fresh = (list ?? []).find((ws) => samePath(ws.Path, project.path));
+        if (fresh) {
+          if (!mountedRef.current) return;
+          onProjectReady(fresh, "existing");
+          setDone({ workspace: fresh, how: "existing" });
+          return;
+        }
+      }
+      const ws = await client.call<Workspace>("workspace.create", { path: project.path });
+      if (!mountedRef.current) return;
+      recordRecent(hostKey, { path: ws.Path, title: ws.Title });
+      onProjectReady(ws, "created");
+      setDone({ workspace: ws, how: "created" });
+    } catch (err) {
+      if (!mountedRef.current) return;
+      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+    } finally {
+      if (mountedRef.current) setSessionPendingPath(null);
+    }
+  }
+
   if (done) {
     return (
       <div data-testid="add-project-done" className="grid gap-4">
@@ -454,7 +509,7 @@ function AddProjectBody({
       }}
     >
       <HostStep />
-      <MethodCards method={method} onSelect={selectMethod} disabled={cloneFlow.pending} />
+      <MethodCards method={method} onSelect={selectMethod} disabled={cloneFlow.pending || sessionPendingPath !== null} />
       {method === "open" ? (
         <OpenFolderStep
           client={client}
@@ -474,6 +529,15 @@ function AddProjectBody({
           onChange={setNewFolder}
           recentPaths={recentPaths}
           showErrors={showNewErrors}
+        />
+      ) : method === "session" ? (
+        <PastSessionStep
+          client={client}
+          hostName={hostName}
+          workspaces={workspaces}
+          submittingPath={sessionPendingPath}
+          disabled={cloneFlow.pending}
+          onActivate={(project) => void activateSessionProject(project)}
         />
       ) : (
         <CloneStep
@@ -529,21 +593,23 @@ function AddProjectBody({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={busy || (method === "open" && blocked)} data-testid="add-project-submit">
-          {method === "new"
-            ? busy
-              ? "Creating…"
-              : "Create project"
-            : method === "clone"
+        {method !== "session" && (
+          <Button type="submit" disabled={busy || (method === "open" && blocked)} data-testid="add-project-submit">
+            {method === "new"
               ? busy
-                ? "Cloning…"
-                : "Clone project"
-              : busy
-                ? "Adding…"
-                : duplicate
-                  ? "Open project"
-                  : "Add project"}
-        </Button>
+                ? "Creating…"
+                : "Create project"
+              : method === "clone"
+                ? busy
+                  ? "Cloning…"
+                  : "Clone project"
+                : busy
+                  ? "Adding…"
+                  : duplicate
+                    ? "Open project"
+                    : "Add project"}
+          </Button>
+        )}
       </DialogFooter>
     </form>
   );

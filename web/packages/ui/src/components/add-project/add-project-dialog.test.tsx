@@ -1,5 +1,5 @@
 import { act } from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { HostStep } from "@/components/add-project/host-step";
@@ -8,7 +8,7 @@ import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";
 import { renderWithClientProp, renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { Connection } from "@/lib/platform";
-import type { Workspace } from "@/lib/types";
+import type { SessionProject, Workspace } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
 
 async function flush(): Promise<void> {
@@ -214,7 +214,8 @@ describe("Add project dialog", () => {
     const { client, onOpenChange } = renderDialog();
     await flush();
 
-    // Open a folder, New project and Clone from Git are the three live methods (C3); Open is the preselection.
+    // Open a folder, New project, Clone from Git and From a past session are
+    // the four live methods (C2, C3, C5); Open is the preselection.
     const open = screen.getByTestId("add-project-method-open");
     expect(open.tagName).toBe("BUTTON");
     expect(open).toHaveAttribute("aria-pressed", "true");
@@ -224,18 +225,18 @@ describe("Add project dialog", () => {
     const clone = screen.getByTestId("add-project-method-clone");
     expect(clone.tagName).toBe("BUTTON");
     expect(clone).toHaveAttribute("aria-pressed", "false");
-    // Only "From a past session" is still coming soon.
+    // "From a past session" is live too (C5): a real button, off until picked.
     const past = screen.getByTestId("add-project-method-session");
-    // Plain divs, not buttons: nothing that looks live is dead.
-    expect(past.tagName).toBe("DIV");
-    expect(past).toHaveAttribute("aria-disabled", "true");
-    expect(past).not.toHaveAttribute("aria-pressed");
-    expect(past).toHaveTextContent("Coming soon");
+    expect(past.tagName).toBe("BUTTON");
+    expect(past).toHaveAttribute("aria-pressed", "false");
+    expect(past).not.toHaveAttribute("aria-disabled");
     await act(async () => {
       fireEvent.click(past);
     });
-    // Clicking the disabled card changed nothing: the dialog is still open
-    // and quiet, and no create was sent.
+    // Picking it swaps in the past-session step (its scan is a read), and the
+    // dialog is still open and quiet: nothing was created.
+    expect(past).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("add-project-session-loading")).toBeInTheDocument();
     expect(screen.getByTestId("add-project-dialog")).toBeInTheDocument();
     expect(screen.queryByTestId("add-project-error")).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
@@ -356,7 +357,7 @@ describe("Add project open a folder", () => {
     await flush();
 
     // <host> is the current connection's name (useProjectHosts().current.name).
-    expect(screen.getByTestId("add-project-hint-missing")).toHaveTextContent("This folder does not exist on This Mac.");
+    expect(screen.getByTestId("add-project-hint-missing")).toHaveTextContent("This folder does not exist on this Mac.");
     expect(screen.getByTestId("add-project-submit")).toBeDisabled();
     expect(client.calls.filter((call) => call.method === "workspace.create")).toHaveLength(0);
   });
@@ -1306,7 +1307,7 @@ describe("Add project clone from Git", () => {
     });
     await flush();
     expect(screen.getByTestId("add-project-error")).toHaveTextContent(
-      "Couldn't sign in to github.com. Sign in with git or gh on This Mac, then try again.",
+      "Couldn't sign in to github.com. Sign in with git or gh on this Mac, then try again.",
     );
     // No credential field of any kind joined the form.
     expect(screen.getByTestId("add-project-dialog").querySelectorAll("input")).toHaveLength(3);
@@ -1327,7 +1328,7 @@ describe("Add project clone from Git", () => {
     });
     await flush();
     expect(screen.getByTestId("add-project-error")).toHaveTextContent(
-      "Clone failed. Check the repository URL and sign in with git or gh on This Mac.",
+      "Clone failed. Check the repository URL and sign in with git or gh on this Mac.",
     );
     expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("daemon host");
   });
@@ -1519,7 +1520,7 @@ describe("Add project clone from Git", () => {
     });
     await flush();
     expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
-    expect(screen.getByTestId("add-project-error")).toHaveTextContent("Lost the connection to This Mac");
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("Lost the connection to this Mac");
     expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
     expect(screen.getByTestId("add-project-submit")).toBeEnabled();
     expect(client.calls.filter((c) => c.method === "workspace.clone.cancel")).toHaveLength(0);
@@ -1625,6 +1626,341 @@ describe("Add project clone from Git", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("Add project from a past session", () => {
+  beforeEach(resetPlatform);
+
+  /** One session.projects row, as the daemon scans it; the age lands 2h ago. */
+  function sessionProject(path: string, extra: Partial<SessionProject> = {}): SessionProject {
+    return {
+      path,
+      lastUsedAt: new Date(Date.now() - 2 * 3_600_000).toISOString(),
+      sessions: 3,
+      providers: ["claude-native", "codex-native"],
+      exists: true,
+      alreadyWorkspace: false,
+      ...extra,
+    };
+  }
+
+  /** Picks the From a past session card (C5) and answers its scan, leaving the list on screen. */
+  async function openSessionStep(client: FakeWsClient, projects: SessionProject[], scan = 0): Promise<void> {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-session"));
+    });
+    const call = await waitFor(() => client.nth("session.projects", scan));
+    await act(async () => {
+      call.resolve(projects);
+    });
+    await flush();
+  }
+
+  it("add_project_session_list_and_search", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("session-list");
+    const { client } = renderDialog();
+    await flush();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-session"));
+    });
+    // The scan leaves the list with just the loading state until it answers.
+    expect(screen.getByTestId("add-project-session-loading")).toBeInTheDocument();
+    const scan = await waitFor(() => client.nth("session.projects"));
+    expect(scan.params).toEqual({});
+    await act(async () => {
+      scan.resolve([
+        sessionProject("/w/alpha-app"),
+        sessionProject("/w/beta-tool", {
+          lastUsedAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+          sessions: 1,
+          providers: ["glm"],
+        }),
+      ]);
+    });
+    await flush();
+
+    // The rows carry the folder, its full path, the session count, the last
+    // use and the providers' marks; the first enabled row is the highlighted one.
+    const list = screen.getByTestId("add-project-session-list");
+    expect(list).toHaveAttribute("role", "listbox");
+    expect(list).toHaveAttribute("aria-label", "Past session folders");
+    const row = screen.getByTestId("add-project-session-row-0");
+    expect(row).toHaveAttribute("role", "option");
+    expect(row).toHaveAttribute("aria-selected", "true");
+    expect(row).toHaveAttribute("data-active", "true");
+    expect(row).toHaveTextContent("alpha-app");
+    expect(row).toHaveTextContent("/w/alpha-app");
+    expect(row).toHaveTextContent("3 sessions");
+    expect(row).toHaveTextContent("2h ago");
+    expect(within(row).getByTitle("/w/alpha-app")).toBeInTheDocument();
+    const providers = within(row).getByTestId("add-project-session-providers");
+    expect(providers.querySelectorAll("svg")).toHaveLength(2);
+    expect(within(providers).getByTitle("claude-native")).toBeInTheDocument();
+    expect(within(providers).getByTitle("codex-native")).toBeInTheDocument();
+    const other = screen.getByTestId("add-project-session-row-1");
+    expect(other).toHaveAttribute("aria-selected", "false");
+    expect(other).toHaveTextContent("beta-tool");
+    expect(other).toHaveTextContent("1 session");
+    expect(other).toHaveTextContent("5m ago");
+    // This method is one-click: no footer submit button at all.
+    expect(screen.queryByTestId("add-project-submit")).toBeNull();
+
+    // The filter matches the folder's name, its full path or a provider -- case-insensitively.
+    const search = screen.getByTestId("add-project-session-search");
+    expect(search).toHaveAttribute("placeholder", "Filter folders…");
+    fireEvent.change(search, { target: { value: "ALPHA" } });
+    await flush();
+    expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("alpha-app");
+    expect(screen.queryByTestId("add-project-session-row-1")).toBeNull();
+    fireEvent.change(search, { target: { value: "/w/beta" } });
+    await flush();
+    expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("beta-tool");
+    fireEvent.change(search, { target: { value: "GLM" } });
+    await flush();
+    expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("beta-tool");
+    // A needle nothing matches is the empty state, not a blank list, and the search input stays so the user can edit it.
+    fireEvent.change(search, { target: { value: "zzz" } });
+    await flush();
+    expect(screen.queryByTestId("add-project-session-list")).toBeNull();
+    expect(screen.getByTestId("add-project-session-empty")).toHaveTextContent("No matching folders.");
+    expect(screen.getByTestId("add-project-session-search")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("add-project-session-search"), { target: { value: "" } });
+    await flush();
+    expect(screen.getByTestId("add-project-session-list")).toBeInTheDocument();
+  });
+
+  it("add_project_session_add_and_open", async () => {
+    platformState.desktop = true;
+    const host = ownHost("session-add");
+    platformState.current = host;
+    const created: Workspace = { ...workspaceFixture("/w/alpha-app", "Alpha-app"), ID: 9 };
+    const { view, client, onProjectReady } = renderDialog();
+    await flush();
+    await openSessionStep(client, [sessionProject("/w/alpha-app")]);
+
+    // One click on the row is the whole create: exactly the folder's path, like "Open a folder".
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-session-row-0"));
+    });
+    const create = await waitFor(() => client.nth("workspace.create", 0));
+    expect(create.params).toEqual({ path: "/w/alpha-app" });
+    // While it is in flight that row reads "Adding…", and no other action can start anything.
+    expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("Adding…");
+    expect(screen.getByTestId("add-project-method-open")).toBeDisabled();
+    // A daemon error is one sentence in the shared row, the list stays put.
+    await act(async () => {
+      create.reject(new Error("workspace.create: workspace: /w/alpha-app is not a git repository"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("/w/alpha-app is not a git repository.");
+    expect(screen.getByTestId("add-project-session-row-0")).toBeInTheDocument();
+    expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("Add");
+
+    // Retrying the row lands on the done state, records the recent and tells the sidebar.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-session-row-0"));
+    });
+    const retry = await waitFor(() => client.nth("workspace.create", 1));
+    await act(async () => {
+      retry.resolve(created);
+    });
+    await flush();
+    expect(onProjectReady).toHaveBeenCalledWith(created, "created");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Alpha-app is ready.");
+    expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/w/alpha-app");
+    view.unmount();
+
+    // A row whose folder is a workspace already opens it (D5): find-or-switch, no create.
+    const existing = workspaceFixture("/w/beta-tool", "Beta tool");
+    const second = renderDialog(vi.fn(), vi.fn(), [existing]);
+    await flush();
+    await openSessionStep(second.client, [sessionProject("/w/beta-tool", { alreadyWorkspace: true })]);
+    const open = screen.getByTestId("add-project-session-row-0");
+    expect(open).toHaveTextContent("Open");
+    await act(async () => {
+      fireEvent.click(open);
+    });
+    await flush();
+    expect(second.onProjectReady).toHaveBeenCalledWith(existing, "existing");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Beta tool is already a project.");
+    expect(second.client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+    second.view.unmount();
+
+    // alreadyWorkspace with no local match (a stale sidebar list): the daemon's
+    // current list is fetched before any create, and a match there opens it.
+    const third = renderDialog();
+    await flush();
+    await openSessionStep(third.client, [sessionProject("/w/gamma", { alreadyWorkspace: true, providers: ["glm"] })]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-session-row-0"));
+    });
+    const refresh = await waitFor(() => third.client.nth("workspace.list", 0));
+    expect(refresh.params).toEqual({});
+    const gamma = workspaceFixture("/w/gamma", "Gamma");
+    await act(async () => {
+      refresh.resolve([gamma]);
+    });
+    await flush();
+    expect(third.onProjectReady).toHaveBeenCalledWith(gamma, "existing");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Gamma is already a project.");
+    expect(third.client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+    third.view.unmount();
+
+    // A refreshed list that still misses the path (an alias spelling) falls
+    // back to the create: the daemon's own answer is the honest one.
+    const fourth = renderDialog();
+    await flush();
+    await openSessionStep(fourth.client, [sessionProject("/w/gamma", { alreadyWorkspace: true, providers: ["glm"] })]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-session-row-0"));
+    });
+    const empty = await waitFor(() => fourth.client.nth("workspace.list", 0));
+    await act(async () => {
+      empty.resolve([]);
+    });
+    const adopt = await waitFor(() => fourth.client.nth("workspace.create", 0));
+    expect(adopt.params).toEqual({ path: "/w/gamma" });
+    await act(async () => {
+      adopt.resolve(workspaceFixture("/w/gamma", "Gamma"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Gamma is ready.");
+  });
+
+  it("add_project_session_missing_and_states", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("session-states");
+    const { client } = renderDialog();
+    await flush();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-session"));
+    });
+    // Loading while the scan is in flight.
+    const loading = screen.getByTestId("add-project-session-loading");
+    expect(loading).toHaveAttribute("role", "status");
+    expect(loading).toHaveTextContent("Scanning past sessions…");
+
+    // Empty: nothing scanned on the host.
+    await act(async () => {
+      client.nth("session.projects", 0).resolve([]);
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-session-empty")).toHaveTextContent("No past coding sessions found on This Mac.");
+
+    // Error: a failed scan is one sentence with a retry, and the retry rescans.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-open"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-session"));
+    });
+    const failing = await waitFor(() => client.nth("session.projects", 1));
+    await act(async () => {
+      failing.reject(new Error("session.projects: session: could not read ~/.claude"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-session-error")).toHaveTextContent("Could not read ~/.claude.");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-session-retry"));
+    });
+    expect(screen.getByTestId("add-project-session-loading")).toBeInTheDocument();
+    const retried = await waitFor(() => client.nth("session.projects", 2));
+    await act(async () => {
+      retried.resolve([
+        sessionProject("/w/gone", { exists: false }),
+        sessionProject("/w/here"),
+        sessionProject("/w/gone-registered", { exists: false, alreadyWorkspace: true }),
+      ]);
+    });
+    await flush();
+
+    // A folder that no longer exists is said so, muted and disabled: no click
+    // can start anything, and the keyboard highlight is on the live row below it.
+    // That holds even when the daemon still has the folder registered as a
+    // workspace (alreadyWorkspace): the plan's decision 1 is no Add and no Open.
+    const missing = screen.getByTestId("add-project-session-row-0");
+    expect(missing).toHaveAttribute("aria-disabled", "true");
+    expect(missing).toHaveTextContent("Not found");
+    expect(missing).toHaveAttribute("aria-selected", "false");
+    const missingRegistered = screen.getByTestId("add-project-session-row-2");
+    expect(missingRegistered).toHaveAttribute("aria-disabled", "true");
+    expect(missingRegistered).toHaveTextContent("Not found");
+    expect(missingRegistered).not.toHaveTextContent("Open");
+    expect(screen.getByTestId("add-project-session-row-1")).toHaveAttribute("aria-selected", "true");
+    await act(async () => {
+      fireEvent.click(missing);
+      fireEvent.click(missingRegistered);
+    });
+    await flush();
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+    expect(screen.getByTestId("add-project-dialog")).toBeInTheDocument();
+  });
+
+  it("add_project_session_keyboard_nav", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("session-keys");
+    const { client } = renderDialog();
+    await flush();
+    // Two missing rows between three live ones: every move has one to skip.
+    await openSessionStep(client, [
+      sessionProject("/w/alpha"),
+      sessionProject("/w/gone-1", { exists: false }),
+      sessionProject("/w/beta"),
+      sessionProject("/w/gone-2", { exists: false }),
+      sessionProject("/w/gamma"),
+    ]);
+
+    const search = screen.getByTestId("add-project-session-search");
+    const active = () => {
+      const rows = [
+        screen.getByTestId("add-project-session-row-0"),
+        screen.getByTestId("add-project-session-row-2"),
+        screen.getByTestId("add-project-session-row-4"),
+      ];
+      return rows.find((row) => row.getAttribute("data-active") === "true")!;
+    };
+
+    // The first live row is highlighted from the start; the keys move across
+    // the live rows only, skipping the missing ones between them.
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-0"));
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-2"));
+    expect(screen.getByTestId("add-project-session-row-2")).toHaveAttribute("aria-selected", "true");
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-4"));
+    // The ends clamp: one more Down stays on the last live row.
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-4"));
+    fireEvent.keyDown(search, { key: "ArrowUp" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-2"));
+    // Space inside the filter input stays a normal character, never triggers row activation.
+    fireEvent.keyDown(search, { key: " " });
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // The listbox itself drives Arrow/Home/End keys.
+    const list = screen.getByTestId("add-project-session-list");
+    fireEvent.keyDown(list, { key: "End" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-4"));
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-0"));
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-2"));
+
+    // Enter picks the highlighted row: the create carries that row's path and
+    // never falls through to the open step's submit ("Path is required.").
+    fireEvent.keyDown(search, { key: "Enter" });
+    const create = await waitFor(() => client.nth("workspace.create", 0));
+    expect(create.params).toEqual({ path: "/w/beta" });
+    expect(screen.queryByTestId("add-project-error")).toBeNull();
+    await act(async () => {
+      create.resolve(workspaceFixture("/w/beta", "Beta"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Beta is ready.");
   });
 });
 

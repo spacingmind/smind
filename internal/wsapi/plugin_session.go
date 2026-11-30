@@ -94,7 +94,7 @@ var pluginNeverPrefixes = []string{
 var pluginNeverMethods = []string{
 	"run.respondPermission", "run.answerPermission", "run.answerQuestion", "run.pendingQuestions", "run.setPermissionMode", "run.setConfigOption", "run.start", "run.stop",
 	"run.attach", "run.attachment", "run.logs", "run.listConfigOptions",
-	"session.identify", "daemon.setPassword", "set-password",
+	"session.identify", "session.projects", "daemon.setPassword", "set-password",
 	"mcp.create", "mcp.update", "mcp.delete", "mcp.setEnabled",
 	"profile.create", "profile.update", "profile.delete", "profile.rolePack.apply", "profile.rolePack.check",
 	"workspace.clone", "workspace.clone.cancel", "workspace.create", "workspace.delete", "workspace.get", "workspace.readiness", "workspace.setScripts",

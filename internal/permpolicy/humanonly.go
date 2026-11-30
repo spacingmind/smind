@@ -19,6 +19,7 @@ import (
 // them) are here for the same reason: an agent that could save or revoke one
 // would be deciding for itself.
 var HumanOnlyRPCs = []string{
+	"session.projects",
 	"forge.repos",
 	"workspace.clone",
 	"workspace.clone.cancel",

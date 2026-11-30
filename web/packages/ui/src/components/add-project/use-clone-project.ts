@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { cloneHostFromUrl } from "@/components/add-project/clone-step";
-import { daemonSentence } from "@/lib/daemon-sentence";
+import { daemonSentence, hostLabelInSentence } from "@/lib/daemon-sentence";
 import type { Workspace } from "@/lib/types";
 import type { DaemonNotification, WsClient } from "@/lib/ws-client";
 
@@ -84,12 +84,12 @@ function failureSentence(message: string, url: string, hostName: string): string
   if (AUTH_FAIL.test(message)) {
     // The remote, when the URL names one, then the host that runs git: the current connection.
     const host = cloneHostFromUrl(url);
-    return `${host ? `Couldn't sign in to ${host}. ` : ""}Sign in with git or gh on ${hostName}, then try again.`;
+    return `${host ? `Couldn't sign in to ${host}. ` : ""}Sign in with git or gh on ${hostLabelInSentence(hostName)}, then try again.`;
   }
   if (DAEMON_HOST_HINT.test(message)) {
     // The daemon words its sign-in guidance generically ("... on the daemon
     // host"): the person reads the host's own name there instead.
-    return daemonSentence(message).replace(DAEMON_HOST_HINT, `on ${hostName}`);
+    return daemonSentence(message).replace(DAEMON_HOST_HINT, `on ${hostLabelInSentence(hostName)}`);
   }
   return daemonSentence(message);
 }
@@ -263,7 +263,7 @@ export function useWorkspaceClone({
       // The connection dying ends the wait: the daemon cancels the clone when the initiating connection goes.
       c.onClose(() => {
         if (liveRef.current !== s) return;
-        endWithFailure(s, `Lost the connection to ${handlers.current.hostName}; the clone was stopped.`);
+        endWithFailure(s, `Lost the connection to ${hostLabelInSentence(handlers.current.hostName)}; the clone was stopped.`);
       });
       setPending(true);
       setProgress(null);
