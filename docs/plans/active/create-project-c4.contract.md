@@ -104,27 +104,27 @@
     },
     {
       "name": "github_repo_picker_single_fetch_on_rerenders",
-      "run": "cd web/packages/ui && bunx vitest run src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_single_fetch_on_rerenders",
+      "run": "cd web/packages/ui && bun run test -- src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_single_fetch_on_rerenders",
       "timeoutSec": 600
     },
     {
       "name": "github_repo_picker_search_keyboard_and_states",
-      "run": "cd web/packages/ui && bunx vitest run src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_search_keyboard_and_states",
+      "run": "cd web/packages/ui && bun run test -- src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_search_keyboard_and_states",
       "timeoutSec": 600
     },
     {
       "name": "github_repo_picker_rate_limit_no_retry",
-      "run": "cd web/packages/ui && bunx vitest run src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_rate_limit_no_retry",
+      "run": "cd web/packages/ui && bun run test -- src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_rate_limit_no_retry",
       "timeoutSec": 600
     },
     {
       "name": "github_repo_picker_unauthenticated_links_settings",
-      "run": "cd web/packages/ui && bunx vitest run src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_unauthenticated_links_settings",
+      "run": "cd web/packages/ui && bun run test -- src/components/add-project/github-repo-picker.test.tsx -t github_repo_picker_unauthenticated_links_settings",
       "timeoutSec": 600
     },
     {
       "name": "add_project_clone_pick_github_repo_and_clone",
-      "run": "cd web/packages/ui && bunx vitest run src/components/add-project/add-project-dialog.test.tsx -t add_project_clone_pick_github_repo_and_clone",
+      "run": "cd web/packages/ui && bun run test -- src/components/add-project/add-project-dialog.test.tsx -t add_project_clone_pick_github_repo_and_clone",
       "timeoutSec": 600
     }
   ],
@@ -158,7 +158,7 @@
   "commands": [
     {
       "id": "verify",
-      "run": "sh scripts/verify.sh",
+      "run": "TMPDIR=/tmp sh scripts/verify.sh",
       "timeoutSec": 1800
     }
   ],
