@@ -39,7 +39,7 @@ func TestSessionProjects_AuthScope(t *testing.T) {
 				} else {
 					c.host = &hostPrincipal{kind: kind}
 				}
-				raw := json.RawMessage(`{"id":"unknown","url":"owner/repo","parent":"/never","name":"repo"}`)
+				raw := json.RawMessage(`{}`)
 				done := make(chan struct{})
 				go func() {
 					defer close(done)

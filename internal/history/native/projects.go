@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"path/filepath"
@@ -125,7 +126,11 @@ func DiscoverProjects(ctx context.Context, cfg DiscoverConfig) ([]DiscoveredProj
 					return
 				}
 				if !strings.Contains(parts[0], "*") {
-					walk(filepath.Join(dir, parts[0]), parts[1:])
+					next := filepath.Join(dir, parts[0])
+					if resolved, err := realpath.Resolve(next); err != nil || !within(root, resolved) {
+						return
+					}
+					walk(next, parts[1:])
 					return
 				}
 				d, err := os.Open(dir)
@@ -138,6 +143,9 @@ func DiscoverProjects(ctx context.Context, cfg DiscoverConfig) ([]DiscoveredProj
 					for _, entry := range entries {
 						if stopped() {
 							return
+						}
+						if len(parts) > 1 && !entry.IsDir() {
+							continue
 						}
 						if ok, _ := filepath.Match(parts[0], entry.Name()); ok {
 							walk(filepath.Join(dir, entry.Name()), parts[1:])
@@ -184,7 +192,7 @@ var errProjectMetadataDone = errors.New("project metadata complete")
 func projectCwd(ctx context.Context, f *os.File, harness string, maxLines int) string {
 	var cwd string
 	lines := 0
-	_ = scanLines(ctx, f, func(line []byte) error {
+	_ = scanLines(ctx, io.LimitReader(f, 1<<20), func(line []byte) error {
 		if ctx.Err() != nil || lines >= maxLines {
 			return errProjectMetadataDone
 		}
