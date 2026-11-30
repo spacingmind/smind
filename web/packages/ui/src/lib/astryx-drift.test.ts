@@ -19,4 +19,12 @@ describe("ADR-0064 dependency drift", () => {
       expect(Object.keys(dependencies ?? {}).filter((name) => /^(radix-ui|@radix-ui\/|class-variance-authority$)/.test(name))).toEqual([])
     }
   })
+
+  it("forbids_native_select_outside_select_wrapper", () => {
+    const allowed = resolve("src/components/ui/select.tsx")
+    for (const file of sources(resolve("src"))) {
+      if (file === allowed || /\.test\.[jt]sx?$/.test(file)) continue
+      expect(readFileSync(file, "utf8").match(/<select\b/g), file).toBeNull()
+    }
+  })
 })

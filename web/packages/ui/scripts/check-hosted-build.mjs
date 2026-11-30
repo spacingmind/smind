@@ -20,8 +20,8 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
  * A develop -> wave sync PR may raise BUDGET by at most what develop added (measured on the sync head, recorded in the PR body), never more.
  */
 export const BUDGET = {
-  /** Entry chunk plus anything index.html preloads. Synced to origin/develop 093bcc56a (#1033, #1036, #1034). */
-  initialJsGzip: 1_248_021,
+  /** Entry chunk plus anything index.html preloads. Lowered after retiring remaining native <select> elements. */
+  initialJsGzip: 1_247_459,
   initialCssGzip: 53_063,
 };
 

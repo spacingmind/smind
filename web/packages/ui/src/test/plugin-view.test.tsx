@@ -160,6 +160,26 @@ describe("PluginView", () => {
     );
   });
 
+  it("plugin_view_select_uses_shared_wrapper", () => {
+    const onAction = vi.fn();
+    render(<PluginView doc={norm("form")} onAction={onAction} />);
+    const severity = screen.getByLabelText("Severity");
+    expect(severity).toHaveAttribute("role", "combobox");
+    expect(severity).toHaveTextContent("Low");
+
+    fireEvent.keyDown(severity, { key: "ArrowDown" });
+    fireEvent.click(screen.getByRole("option", { name: "High" }));
+    expect(severity).toHaveTextContent("High");
+
+    fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Bug" } });
+    fireEvent.change(screen.getByLabelText("API token"), { target: { value: "tok" } });
+    fireEvent.submit(screen.getByTestId("plugin-form-report"));
+    expect(onAction).toHaveBeenCalledWith(
+      { kind: "rpc", rpc: "refresh", params: { form: "report" } },
+      { formValues: { title: "Bug", severity: "high", notify: false, token: "tok" } },
+    );
+  });
+
   it("markdown link opens through onAction as openUrl", () => {
     const onAction = vi.fn();
     render(<PluginView doc={{ ui: 1, root: { type: "markdown", text: "[docs](https://example.com/x)" } }} onAction={onAction} />);

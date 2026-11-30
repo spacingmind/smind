@@ -1,10 +1,12 @@
-import { useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 
+import { Field, GroupTitle } from "@/components/settings/profile-contract-fields";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAutomationActions } from "@/hooks/use-automations";
 import { useProfileList } from "@/hooks/use-profiles";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
@@ -21,26 +23,8 @@ export const RAIL_DEFAULTS = { maxRunsPerHour: 2, dedupeCi: 1440, dedupeCron: 0,
 const MODES = ["default", "acceptEdits", "plan"] as const;
 const CONCLUSIONS = ["failure", "cancelled", "timed_out"] as const;
 
-const SELECT_CLASS =
-  "h-8 w-full rounded-lg border border-input-border bg-input px-2 text-ui-base outline-none hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused disabled:cursor-not-allowed disabled:opacity-50";
 const TEXTAREA_CLASS =
   "w-full rounded-lg border border-input-border bg-input px-2.5 py-1.5 font-mono text-ui-base outline-none placeholder:text-foreground-subtlest hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused";
-
-function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <label htmlFor={htmlFor} className="text-ui-sm text-foreground-muted">
-        {label}
-      </label>
-      {children}
-      {hint && <span className="text-ui-sm text-foreground-subtlest">{hint}</span>}
-    </div>
-  );
-}
-
-function GroupTitle({ children }: { children: ReactNode }) {
-  return <h4 className="border-t pt-2 text-ui-sm font-medium text-foreground">{children}</h4>;
-}
 
 interface FormState {
   name: string;
@@ -258,36 +242,49 @@ function AutomationForm({
           <Input id="automation-name" data-testid="automation-name" value={form.name} autoComplete="off" onChange={(e) => set("name", e.target.value)} />
         </Field>
         <Field label="Workspace" htmlFor="automation-workspace">
-          <select id="automation-workspace" data-testid="automation-workspace" className={SELECT_CLASS} value={form.workspaceId} onChange={(e) => set("workspaceId", e.target.value)}>
-            <option value="">Choose a workspace…</option>
-            {(workspaces ?? []).map((w) => (
-              <option key={w.ID} value={String(w.ID)}>
-                {w.Title}
-              </option>
-            ))}
-          </select>
+          <Select value={form.workspaceId} onValueChange={(v) => set("workspaceId", v)}>
+            <SelectTrigger id="automation-workspace" data-testid="automation-workspace" className="w-full">
+              <SelectValue placeholder="Choose a workspace…" />
+            </SelectTrigger>
+            <SelectContent>
+              {(workspaces ?? []).map((w) => (
+                <SelectItem key={w.ID} value={String(w.ID)}>
+                  {w.Title}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
         <Field label="Agent profile" htmlFor="automation-profile">
-          <select id="automation-profile" data-testid="automation-profile" className={SELECT_CLASS} value={form.profileId} onChange={(e) => set("profileId", e.target.value)}>
-            <option value="">Choose a profile…</option>
-            {profiles.map((p) => (
-              <option key={p.ID} value={String(p.ID)}>
-                {p.Name}
-              </option>
-            ))}
-          </select>
+          <Select value={form.profileId} onValueChange={(v) => set("profileId", v)}>
+            <SelectTrigger id="automation-profile" data-testid="automation-profile" className="w-full">
+              <SelectValue placeholder="Choose a profile…" />
+            </SelectTrigger>
+            <SelectContent>
+              {profiles.map((p) => (
+                <SelectItem key={p.ID} value={String(p.ID)}>
+                  {p.Name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
         <Field label="Model" htmlFor="automation-model" hint="An explicit model id; there is no provider default.">
           <Input id="automation-model" data-testid="automation-model" value={form.model} autoComplete="off" spellCheck={false} onChange={(e) => set("model", e.target.value)} />
         </Field>
         <Field label="Mode" htmlFor="automation-mode" hint="Runs are unattended: full-access and autoAccept need an opt-in in config.yaml.">
-          <select id="automation-mode" data-testid="automation-mode" className={SELECT_CLASS} value={form.mode} onChange={(e) => set("mode", e.target.value)}>
-            {modes.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
+          <Select value={form.mode} onValueChange={(v) => set("mode", v)}>
+            <SelectTrigger id="automation-mode" data-testid="automation-mode" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {modes.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </Field>
       </div>
 

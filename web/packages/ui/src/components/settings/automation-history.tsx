@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingRows } from "@/components/ui/loading-rows";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge, type StatusBadgeStatus } from "@/components/ui/status-badge";
 import { useAutomationActions, useAutomationAudit, useAutomationMemory } from "@/hooks/use-automations";
 import { useConfirmAction } from "@/hooks/use-confirm-action";
@@ -28,8 +29,7 @@ const DECISION_STATUS: Record<string, StatusBadgeStatus> = {
   missed: "neutral",
 };
 
-const SELECT_CLASS =
-  "h-8 rounded-lg border border-input-border bg-input px-2 text-ui-base outline-none hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused";
+const ALL_DECISIONS = "__all__";
 
 /** A task an automation started: opens it through the app's hash route (Settings covers the shell, so it closes first). */
 function TaskLink({ row, workspaceId, closeSettings }: { row: AutomationAuditRow; workspaceId: number; closeSettings?: () => void }) {
@@ -202,14 +202,19 @@ function HistoryBody({ automation, canManage, onForbidden, closeSettings }: { au
         <label htmlFor="automation-audit-filter" className="text-ui-sm text-foreground-muted">
           Decision
         </label>
-        <select id="automation-audit-filter" data-testid="automation-audit-filter" className={SELECT_CLASS} value={decision} onChange={(e) => setDecision(e.target.value)}>
-          <option value="">All</option>
-          {DECISIONS.map((d) => (
-            <option key={d} value={d}>
-              {d}
-            </option>
-          ))}
-        </select>
+        <Select value={decision || ALL_DECISIONS} onValueChange={(v) => setDecision(v === ALL_DECISIONS ? "" : v)}>
+          <SelectTrigger id="automation-audit-filter" data-testid="automation-audit-filter">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={ALL_DECISIONS}>All</SelectItem>
+            {DECISIONS.map((d) => (
+              <SelectItem key={d} value={d}>
+                {d}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         {audit.isFetching && !audit.isPending && <span className="text-ui-sm text-foreground-subtlest">Updating…</span>}
       </div>
 
