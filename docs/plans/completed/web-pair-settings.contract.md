@@ -3,7 +3,7 @@
   "v": 1,
   "milestone": "Daemon Settings web browser pairing",
   "base": "origin/develop",
-  "planRef": "docs/plans/active/web-pair-settings.md",
+  "planRef": "docs/plans/completed/web-pair-settings.md",
   "acs": [
     {
       "id": "AC1",
@@ -155,7 +155,7 @@
     },
     {
       "name": "WP-01",
-      "run": "mkdir -p \"$HOME/.smind/dogfood/web-pair-settings/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-pair-settings/scratch\" WEB_PAIR_FRAMES_DIR=\"$HOME/.smind/dogfood/web-pair-settings\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" bunx playwright test specs/web-pair-settings.spec.ts --workers=1",
+      "run": "task build && mkdir -p \"$HOME/.smind/dogfood/web-pair-settings/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-pair-settings/scratch\" WEB_PAIR_FRAMES_DIR=\"$HOME/.smind/dogfood/web-pair-settings\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" bunx playwright test specs/web-pair-settings.spec.ts --workers=1",
       "timeoutSec": 900
     },
     {
@@ -266,3 +266,5 @@
 # Validation contract
 
 Do not touch the real daemon DB/config. Check approval-window expiry without claiming the credential expires. Run in a fresh worktree. Encoder bundle and frame evidence will be under the dogfood directory; no release/deploy work is in scope.
+
+Production code passed validation 118 on 63e738559. This revision archives the completed plan and makes WP-01 build its scratch daemon binary before browser execution; no production change.

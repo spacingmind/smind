@@ -1,6 +1,6 @@
 # Pair a web browser from daemon Settings
 
-Status: active. Size M per Human brief; security/UI validation contract required. Owner: Lead A, task 936. Separate PR to develop from the plan audit #1042; no merge.
+Status: completed (product criteria confirmed by validation 118; final archive-head validation required before handoff). Size M per Human brief; security/UI validation contract required. Owner: Lead A, task 936. Separate PR to develop from the plan audit #1042; no merge.
 
 ## Acceptance criteria
 
@@ -52,6 +52,9 @@ A third, separate PR against develop closes web-relay-client AC9 and AC10 after 
 
 ## Validation
 
+- Validator 118 on pushed head `63e738559a05ec97feb845899ef755b17233f9a9`: **pass, mergeReady true**, contract 126 v3. Lead read the structured `validation_get` verdict: all 13 named scenarios, M1-M3, C1 full verify, C2 hosted gate and all four frames passed. P3 accepted: at 390px expiry/Close require vertical scrolling, preserving a readable QR; companion details frames and keyboard/scroll access cover the lower content. No overlap or horizontal clipping. WP-01 initially lacked bin/smind in the fresh worktree; validator built it and passed 4/4. The archived contract now explicitly builds before WP-01 so that setup is reproducible.
+- AC1–AC7 are confirmed by the Lead/reviewer/validator evidence in this section. Only the plan/contract archival and standalone browser-test build setup change after validation 118; production code remains exactly the reviewed/validated implementation. Final-head validation will be linked in the PR and final report.
+
 - ACCEPT fresh peer-codex review #939 of `f0c7664dba6af7d5916f4cde697ea85d5f401fe6`: no findings. Lead read the structured report and assertion-failure evidence, checked the detached worktree was clean with no diff, and confirmed all mutations were restored. Reviewer independently ran focused Go checks, 89 Settings tests, M1-M3, restored checks and frame/hash inspection. Review did not independently run full verify/browser/hosted build; it inspected those Lead artifacts. No dedicated concurrent-caller/changed-daemon negative test; registry locking and shared persisted identity were inspected. No code changed after the reviewed commit.
 
 - Real daemon WEB-HARNESS browser loop WP-01: four projects PASS (light/dark × 1280/390), QR/link/warnings/expiry and close/reopen checked. Lead inspected all four PNGs under dogfood. Narrow dialog intentionally scrolls; companion `*-details.png` frames capture lower content.
@@ -64,5 +67,5 @@ A third, separate PR against develop closes web-relay-client AC9 and AC10 after 
 - Hosted build passes CSP/hash/forbidden-string/size gates (`hosted-build.log`); e2e TypeScript and no-sleep checks pass.
 - First completed integrated UI suite: 6095 pass / 2 fail (old desktop-only nav expectation and QR hex-color guard). Both fixed narrowly: updated the required web nav assertion and moved invariant QR paper/ink colors to index.css tokens. The focused color/nav/dialog checks pass 51/51. A fresh full verification is required; do not count the failed run as PASS.
 - Final own verification on code head `74de0b3323e182fe715474b4281bebc26326bc1f`: build PASS; test PASS; lint PASS; VERIFY: PASS. UI 6097/6097 (558 files), relay-client 232/232, relay-web 33/33, all Go packages and repository scripts pass. Full logs `verify-ready/`, summary `verify-ready-summary.log`. Hosted gate on this code passes (`hosted-ready.log`); four real-daemon browser projects pass (`browser-ready.log`), eight frames plus manifest inspected, zero scratch homes left.
-- Spec traceability: all 13 contract scenarios have corresponding executable tests (five Go, six dialog, WP-01, web Daemon registration). Lead mutations M1-M3 killed with assertion failures, restored before final verification. AC1 through AC6 confirmed by the mapped tests/build/graph evidence above; AC7's frames/own verify/mutations confirmed. Fresh review accepted below; exact-head validator remains required before handoff.
+- Spec traceability: all 13 contract scenarios have corresponding executable tests (five Go, six dialog, WP-01, web Daemon registration). Lead mutations M1-M3 killed with assertion failures, restored before final verification. AC1 through AC6 confirmed by the mapped tests/build/graph evidence above; AC7's frames/own verify/mutations confirmed. Fresh review accepted and validation 118 passed below; final archive-head verdict remains required before handoff.
 - Not verified: physical QR scanning, Firefox/Safari, or pairing against the deployed hosted app/public relay. WP-01 uses a real daemon with scratch credentials and a held listener, exercising generation rather than live relay admission. No production deployment.
