@@ -356,7 +356,7 @@ describe("Add project open a folder", () => {
     await flush();
 
     // <host> is the current connection's name (useProjectHosts().current.name).
-    expect(screen.getByTestId("add-project-hint-missing")).toHaveTextContent("This folder does not exist on This Mac.");
+    expect(screen.getByTestId("add-project-hint-missing")).toHaveTextContent("This folder does not exist on this Mac.");
     expect(screen.getByTestId("add-project-submit")).toBeDisabled();
     expect(client.calls.filter((call) => call.method === "workspace.create")).toHaveLength(0);
   });
@@ -1306,7 +1306,7 @@ describe("Add project clone from Git", () => {
     });
     await flush();
     expect(screen.getByTestId("add-project-error")).toHaveTextContent(
-      "Couldn't sign in to github.com. Sign in with git or gh on This Mac, then try again.",
+      "Couldn't sign in to github.com. Sign in with git or gh on this Mac, then try again.",
     );
     // No credential field of any kind joined the form.
     expect(screen.getByTestId("add-project-dialog").querySelectorAll("input")).toHaveLength(3);
@@ -1327,7 +1327,7 @@ describe("Add project clone from Git", () => {
     });
     await flush();
     expect(screen.getByTestId("add-project-error")).toHaveTextContent(
-      "Clone failed. Check the repository URL and sign in with git or gh on This Mac.",
+      "Clone failed. Check the repository URL and sign in with git or gh on this Mac.",
     );
     expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("daemon host");
   });
@@ -1519,7 +1519,7 @@ describe("Add project clone from Git", () => {
     });
     await flush();
     expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
-    expect(screen.getByTestId("add-project-error")).toHaveTextContent("Lost the connection to This Mac");
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("Lost the connection to this Mac");
     expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
     expect(screen.getByTestId("add-project-submit")).toBeEnabled();
     expect(client.calls.filter((c) => c.method === "workspace.clone.cancel")).toHaveLength(0);
