@@ -15,8 +15,8 @@ describe("ADR-0064 dependency drift", () => {
       expect(readFileSync(file, "utf8").match(forbidden), file).toBeNull()
     }
     const pkg = JSON.parse(readFileSync(resolve("package.json"), "utf8"))
-    for (const dependencies of [pkg.dependencies, pkg.devDependencies]) {
-      expect(Object.keys(dependencies).filter((name) => /^(radix-ui|@radix-ui\/|class-variance-authority$)/.test(name))).toEqual([])
+    for (const dependencies of [pkg.dependencies, pkg.devDependencies, pkg.peerDependencies, pkg.optionalDependencies]) {
+      expect(Object.keys(dependencies ?? {}).filter((name) => /^(radix-ui|@radix-ui\/|class-variance-authority$)/.test(name))).toEqual([])
     }
   })
 })

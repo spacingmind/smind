@@ -181,13 +181,13 @@ A third browser-only gap was found by the baseline audit's usage-picker check (2
 | State | Initial JS gzip | Initial CSS gzip |
 |---|---:|---:|
 | Wave 3B base `a5432f462f06fd2fa48072c278745f2629a39bd9` (post-#1031) | 1,273,833 B | 53,211 B |
-| Wave 3B | 1,244,048 B | 53,044 B |
-| Change | -29,785 B | -167 B |
+| Wave 3B | 1,244,616 B | 53,044 B |
+| Change | -29,217 B | -167 B |
 | New enforced ceiling | 1,245,000 B | 53,100 B |
 | Original `FINAL_BUDGET` (retained) | 1,150,000 B | 35,840 B |
 
 The ceiling is lowered from 1,290,000 / 55,296 B and remains below the measured base. Trimming in this sub-PR removes the legacy packages and their consumers, replaces CVA with static tables, and reuses the already-bundled Dialog/Popover infrastructure rather than adding Selector or Drawer code.
 
-**Size exception requested for final integration; not an approval.** Package removal alone does not recover the pre-Astryx target: the remaining gap is 94,048 B JS and 17,204 B CSS. The shared Astryx control, layer/focus, and theme code remains required by the migrated wrappers; dropping it would reverse the accepted migration. Further application code splitting has not been measured or validated in this behavior-preserving sub-PR. The final `wave/astryx -> develop` review must explicitly accept this measured exception or require more trimming. Wave 3B does not declare `FINAL_BUDGET` satisfied.
+**Size exception requested for final integration; not an approval.** Package removal alone does not recover the pre-Astryx target: the remaining gap is 94,616 B JS and 17,204 B CSS. The shared Astryx control, layer/focus, and theme code remains required by the migrated wrappers; dropping it would reverse the accepted migration. Further application code splitting has not been measured or validated in this behavior-preserving sub-PR. The final `wave/astryx -> develop` review must explicitly accept this measured exception or require more trimming. Wave 3B does not declare `FINAL_BUDGET` satisfied.
 
 **Visual gate remains open.** Supporting WEB-HARNESS frames cover light/dark at 1280×800, 800×520, and 390×844 for Select, nested settings Select, settings sheet layout, and attachment preview. The macOS session is locked, so these are not REAL-WINDOW captures. A person's light/dark comparison and fresh real-window default/minimum captures remain merge evidence, as required by Decision 3. The Wave 3B plan records command results and environmental failures separately.

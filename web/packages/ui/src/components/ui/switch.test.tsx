@@ -85,4 +85,19 @@ describe("Switch on Astryx", () => {
     expect(onCheckedChange).not.toHaveBeenCalled();
     expect(el).toHaveAttribute("aria-checked", "false");
   });
+
+  it("switch_id_associates_external_label_for_name_and_click", () => {
+    const onCheckedChange = vi.fn();
+    render(
+      <div>
+        <Switch id="draft-sw" onCheckedChange={onCheckedChange} />
+        <label htmlFor="draft-sw">Draft</label>
+      </div>,
+    );
+    const el = screen.getByRole("switch", { name: "Draft" });
+    expect(el.id).toBe("draft-sw");
+    fireEvent.click(screen.getByText("Draft"));
+    expect(onCheckedChange).toHaveBeenCalledWith(true);
+    expect(el).toHaveAttribute("aria-checked", "true");
+  });
 });

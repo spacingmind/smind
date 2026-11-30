@@ -55,12 +55,24 @@ function Dialog({
   )
 }
 
+function dispatchFocusEvent(el: HTMLElement | null, type: string, handler?: (event: Event) => void) {
+  const ev = new Event(type, { cancelable: true })
+  if (!handler) return ev
+  if (el) {
+    el.addEventListener(type, handler, { once: true })
+    el.dispatchEvent(ev)
+  } else {
+    handler(ev)
+  }
+  return ev
+}
+
 type ActionProps = React.ComponentProps<"button"> & { asChild?: boolean }
 function DialogAction({ asChild, onClick, ...props }: ActionProps & { action: "open" | "close" }) {
   const { open, setOpen, contentId } = React.useContext(DialogOpenContext)
   const { action, ...rest } = props
   const Comp = asChild ? Slot.Root : "button"
-  return <Comp type="button"
+  return <Comp {...(asChild ? {} : { type: "button" })}
     aria-haspopup={action === "open" ? "dialog" : undefined}
     aria-expanded={action === "open" ? open : undefined}
     aria-controls={action === "open" && open ? contentId : undefined}
@@ -148,8 +160,7 @@ function DialogContent({
     // focus by the time any effect runs.
     const before = beforeRef.current
     return () => {
-      const ev = new Event("closeautofocus", { cancelable: true })
-      onCloseAutoFocusRef.current?.(ev)
+      const ev = dispatchFocusEvent(innerRef.current, "closeautofocus", onCloseAutoFocusRef.current)
       if (ev.defaultPrevented) return
       if (before && before !== document.body && before.isConnected) before.focus()
     }
@@ -198,8 +209,7 @@ function DialogContent({
 
   React.useEffect(() => {
     if (!open || !onOpenAutoFocusRef.current) return
-    const event = new Event("openautofocus", { cancelable: true })
-    onOpenAutoFocusRef.current(event)
+    dispatchFocusEvent(innerRef.current, "openautofocus", onOpenAutoFocusRef.current)
   }, [open])
 
   // Unmount when closed (Radix did): a closed native <dialog> stays in the DOM

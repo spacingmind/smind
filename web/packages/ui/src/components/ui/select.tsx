@@ -5,9 +5,11 @@ import { cn } from "@/lib/utils"
 import { Icons } from "@/lib/icons"
 
 type Option = { value: string; children: React.ReactNode; disabled?: boolean; textValue?: string }
+type SearchBuf = { text: string; time: number }
 type SelectState = {
   value: string; open: boolean; disabled?: boolean; options: Option[]
-  setValue: (value: string) => void; setOpen: (open: boolean) => void
+  setValue: (value: string) => void; setOpen: (open: boolean, returnFocus?: boolean) => void
+  registerOption: (option: Option) => void
   trigger: React.RefObject<HTMLButtonElement | null>; focusLast: React.RefObject<boolean>
 }
 const Context = React.createContext<SelectState | null>(null)
@@ -27,6 +29,20 @@ function collectOptions(children: React.ReactNode): Option[] {
     return child.type === SelectItem ? [child.props as Option] : collectOptions(child.props.children)
   })
 }
+function isTypeaheadActive(buf: SearchBuf, now: number) {
+  return buf.text.length > 0 && now - buf.time < 500
+}
+function matchTypeahead<T>(items: T[], currentIndex: number, key: string, buf: SearchBuf, labelOf: (item: T) => string): T | undefined {
+  const now = Date.now()
+  buf.text = (isTypeaheadActive(buf, now) ? buf.text : "") + key.toLowerCase()
+  buf.time = now
+  const repeated = buf.text.length > 1 && /^(.)\1+$/.test(buf.text)
+  const query = repeated ? buf.text[0] : buf.text
+  // Multi-character prefixes keep matching the current item; single-character / repeated presses cycle forward.
+  const start = query.length > 1 && currentIndex >= 0 ? currentIndex : currentIndex + 1
+  const ordered = [...items.slice(start), ...items.slice(0, start)]
+  return ordered.find((item) => labelOf(item).toLowerCase().startsWith(query))
+}
 function Select({ children, value: valueProp, defaultValue = "", onValueChange, open: openProp,
   defaultOpen = false, onOpenChange, disabled, name, required, dir,
 }: { children?: React.ReactNode; value?: string; defaultValue?: string; onValueChange?: (value: string) => void
@@ -34,24 +50,51 @@ function Select({ children, value: valueProp, defaultValue = "", onValueChange, 
   disabled?: boolean; name?: string; required?: boolean; dir?: "ltr" | "rtl" }) {
   const [innerValue, setInnerValue] = React.useState(defaultValue)
   const [innerOpen, setInnerOpen] = React.useState(defaultOpen)
+  const [registered, setRegistered] = React.useState<Map<string, Option>>(() => new Map())
   const trigger = React.useRef<HTMLButtonElement | null>(null)
   const focusLast = React.useRef(false)
+  const pendingFocus = React.useRef(false)
   const value = valueProp ?? innerValue
   const open = openProp ?? innerOpen
-  const options = collectOptions(children)
-  const setOpen = (next: boolean) => {
+  const wasOpen = React.useRef(open)
+  const jsxOptions = collectOptions(children)
+  const options = React.useMemo(() => {
+    if (registered.size === 0) return jsxOptions
+    const seen = new Set(jsxOptions.map((o) => o.value))
+    const merged = jsxOptions.map((o) => registered.get(o.value) ?? o)
+    for (const [k, o] of registered) if (!seen.has(k)) merged.push(o)
+    return merged
+  }, [jsxOptions, registered])
+  const registerOption = React.useCallback((option: Option) => {
+    setRegistered((prev) => {
+      const cur = prev.get(option.value)
+      if (cur && cur.disabled === option.disabled && cur.textValue === option.textValue && textOf(cur.children) === textOf(option.children)) return prev
+      const next = new Map(prev)
+      next.set(option.value, option)
+      return next
+    })
+  }, [])
+  const setOpen = React.useCallback((next: boolean, returnFocus = false) => {
     if (next === open) return
+    if (!next && returnFocus) pendingFocus.current = true
     if (openProp === undefined) setInnerOpen(next)
     onOpenChange?.(next)
-  }
-  return <Context.Provider value={{ value, open, disabled, options, trigger, focusLast, setOpen,
+  }, [open, openProp, onOpenChange])
+  // Return focus to the trigger only when `open` actually transitions from true -> false.
+  React.useLayoutEffect(() => {
+    if (wasOpen.current && !open && pendingFocus.current) {
+      pendingFocus.current = false
+      trigger.current?.focus()
+    } else if (open) {
+      pendingFocus.current = false
+    }
+    wasOpen.current = open
+  }, [open])
+  return <Context.Provider value={{ value, open, disabled, options, trigger, focusLast, setOpen, registerOption,
     setValue: (next) => {
       if (valueProp === undefined) setInnerValue(next)
       if (next !== value) onValueChange?.(next)
-      setOpen(false)
-      // Radix returned focus to the trigger when a selection closed the list
-      // (Astryx leaves it on the unmounting option; jsdom cannot see either).
-      if (open) trigger.current?.focus()
+      setOpen(false, open)
     },
   }}>
     <Popover role="listbox" open={open} onOpenChange={setOpen}>
@@ -79,18 +122,20 @@ function SelectTrigger({ className, children, asChild, ref, onKeyDown, ...props 
     onKeyDown={(e: React.KeyboardEvent<HTMLButtonElement>) => {
       onKeyDown?.(e)
       if (e.defaultPrevented || e.nativeEvent.isComposing) return
-      if (["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) {
+      if (e.key === " " && !ctx.open && isTypeaheadActive(search.current, Date.now())) {
+        e.preventDefault()
+        const options = ctx.options.filter((o) => !o.disabled)
+        const index = options.findIndex((o) => o.value === ctx.value)
+        const next = matchTypeahead(options, index, e.key, search.current, (o) => o.textValue ?? textOf(o.children))
+        if (next) ctx.setValue(next.value)
+      } else if (["ArrowDown", "ArrowUp", " ", "Enter"].includes(e.key)) {
         e.preventDefault()
         ctx.focusLast.current = e.key === "ArrowUp"
         ctx.setOpen(true)
       } else if (!ctx.open && e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const now = Date.now()
-        search.current.text = (now - search.current.time < 500 ? search.current.text : "") + e.key.toLowerCase()
-        search.current.time = now
         const options = ctx.options.filter((o) => !o.disabled)
         const index = options.findIndex((o) => o.value === ctx.value)
-        const query = /^(.)(\1)*$/.test(search.current.text) ? search.current.text[0] : search.current.text
-        const next = [...options.slice(index + 1), ...options.slice(0, index + 1)].find((o) => (o.textValue ?? textOf(o.children)).toLowerCase().startsWith(query))
+        const next = matchTypeahead(options, index, e.key, search.current, (o) => o.textValue ?? textOf(o.children))
         if (next) ctx.setValue(next.value)
       }
     }}
@@ -111,7 +156,7 @@ function SelectContent({ className, children, position: _position = "popper", on
       e.preventDefault()
       const focus = () => {
         const all = items()
-        const target = all.find((el) => el.dataset.value === ctx.value) ?? (ctx.focusLast.current ? all[all.length - 1] : all[0])
+        const target = all.find((el) => el.dataset.value === ctx.value) ?? (ctx.focusLast.current ? all[all.length - 1] : all[0]) ?? content.current ?? undefined
         target?.focus()
         return target
       }
@@ -120,20 +165,25 @@ function SelectContent({ className, children, position: _position = "popper", on
       // Focus again after Astryx shows it; jsdom can take focus immediately.
       if (target && document.activeElement !== target) requestAnimationFrame(focus)
     }}>
-    <div ref={content} onKeyDown={(e) => {
+    <div ref={content} tabIndex={-1} className="outline-none" onKeyDown={(e) => {
       onKeyDown?.(e)
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || e.nativeEvent.isComposing) return
       const all = items(); const index = all.indexOf(document.activeElement as HTMLElement)
       let target: HTMLElement | undefined
       if (e.key === "ArrowDown") target = all[Math.min(index + 1, all.length - 1)]
       else if (e.key === "ArrowUp") target = all[Math.max(index - 1, 0)]
       else if (e.key === "Home") target = all[0]
       else if (e.key === "End") target = all[all.length - 1]
-      else if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (document.activeElement as HTMLElement)?.click(); return }
-      else if (e.key === "Tab") { e.preventDefault(); ctx.setOpen(false); ctx.trigger.current?.focus(); return }
+      else if (e.key === " " && isTypeaheadActive(search.current, Date.now())) {
+        e.preventDefault()
+        target = matchTypeahead(all, index, e.key, search.current, (el) => el.dataset.textValue ?? "")
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault()
+        if (index >= 0) all[index].click()
+        return
+      } else if (e.key === "Tab") { e.preventDefault(); ctx.setOpen(false, true); return }
       else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const now = Date.now(); search.current.text = (now - search.current.time < 500 ? search.current.text : "") + e.key.toLowerCase(); search.current.time = now
-        target = [...all.slice(index + 1), ...all.slice(0, index + 1)].find((el) => (el.dataset.textValue ?? "").toLowerCase().startsWith(search.current.text))
+        target = matchTypeahead(all, index, e.key, search.current, (el) => el.dataset.textValue ?? "")
       }
       if (target) { e.preventDefault(); target.focus() }
     }}><SelectIsolation />{children}</div>
@@ -141,18 +191,17 @@ function SelectContent({ className, children, position: _position = "popper", on
 }
 // Match the modal listbox's accessibility isolation while Astryx owns its layer.
 function SelectIsolation() {
-  const { setOpen, trigger } = useSelect()
+  const { setOpen } = useSelect()
   React.useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.isComposing) return
       event.preventDefault()
       event.stopImmediatePropagation()
-      setOpen(false)
-      trigger.current?.focus()
+      setOpen(false, true)
     }
     document.addEventListener("keydown", onKey, true)
     return () => document.removeEventListener("keydown", onKey, true)
-  }, [setOpen, trigger])
+  }, [setOpen])
   const marker = React.useRef<HTMLSpanElement>(null)
   React.useLayoutEffect(() => {
     const list = marker.current?.closest("[popover]")
@@ -176,6 +225,10 @@ function SelectLabel({ className, ...props }: React.ComponentProps<"div">) {
 function SelectItem({ className, children, icon, description, value, disabled, textValue, onClick, onPointerMove, ...props }:
   React.ComponentProps<"div"> & { value: string; disabled?: boolean; textValue?: string; icon?: React.ReactNode; description?: React.ReactNode }) {
   const ctx = useSelect(); const rich = icon !== undefined || description !== undefined
+  const { registerOption } = ctx
+  React.useLayoutEffect(() => {
+    registerOption({ value, children, disabled, textValue })
+  }, [registerOption, value, children, disabled, textValue])
   return <div {...props} role="option" tabIndex={disabled ? undefined : -1} aria-selected={ctx.value === value}
     aria-disabled={disabled || undefined} aria-label={props["aria-label"] ?? (rich ? textOf(children) : undefined)}
     data-slot="select-item" data-value={value} data-text-value={textValue ?? textOf(children)} data-state={ctx.value === value ? "checked" : "unchecked"} data-disabled={disabled ? "" : undefined}

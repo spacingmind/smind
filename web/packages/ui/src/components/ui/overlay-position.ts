@@ -15,27 +15,45 @@ export function positionLayerFromRect(layer: HTMLElement, trigger: HTMLElement, 
   layer.style.setProperty("position-anchor", "none", "important")
   layer.style.setProperty("margin", "0", "important")
   layer.style.setProperty("inset", "auto", "important")
+  for (const prop of ["top", "bottom", "left", "right", "transform"]) layer.style.removeProperty(prop)
   const vw = window.innerWidth
   const vh = window.innerHeight
-  if (side === "bottom") {
-    layer.style.setProperty("top", `${Math.max(8, Math.round(r.bottom + sideOffset))}px`, "important")
-  } else if (side === "top") {
-    layer.style.setProperty("bottom", `${Math.max(8, Math.round(vh - r.top + sideOffset))}px`, "important")
-  } else if (side === "right") {
-    layer.style.setProperty("left", `${Math.max(8, Math.round(r.right + sideOffset))}px`, "important")
-    layer.style.setProperty("top", `${Math.max(8, Math.round(r.top))}px`, "important")
-    return
-  } else if (side === "left") {
-    layer.style.setProperty("right", `${Math.max(8, Math.round(vw - r.left + sideOffset))}px`, "important")
-    layer.style.setProperty("top", `${Math.max(8, Math.round(r.top))}px`, "important")
+  const pad = 8
+  const lr = layer.getBoundingClientRect()
+  const lw = lr.width || layer.offsetWidth
+  const lh = lr.height || layer.offsetHeight
+  let resolvedSide = side
+  if (side === "bottom" && lh > 0 && r.bottom + sideOffset + lh > vh - pad && r.top - sideOffset > vh - r.bottom - sideOffset) {
+    resolvedSide = "top"
+  } else if (side === "top" && lh > 0 && r.top - sideOffset - lh < pad && vh - r.bottom - sideOffset > r.top - sideOffset) {
+    resolvedSide = "bottom"
+  }
+  const clampTop = (y: number) => Math.max(pad, lh > 0 ? Math.min(y, Math.max(pad, vh - lh - pad)) : y)
+  const clampLeft = (x: number) => Math.max(pad, lw > 0 ? Math.min(x, Math.max(pad, vw - lw - pad)) : x)
+  if (resolvedSide === "right" || resolvedSide === "left") {
+    const x = resolvedSide === "right" ? r.right + sideOffset : r.left - sideOffset - lw
+    layer.style.setProperty("left", `${Math.round(clampLeft(x))}px`, "important")
+    layer.style.setProperty("top", `${Math.round(clampTop(r.top))}px`, "important")
     return
   }
-  if (align === "end") {
-    layer.style.setProperty("right", `${Math.max(8, Math.round(vw - r.right))}px`, "important")
-  } else if (align === "center") {
-    layer.style.setProperty("left", `${Math.max(8, Math.round(r.left + r.width / 2))}px`, "important")
-    layer.style.setProperty("transform", "translateX(-50%)", "important")
+  if (resolvedSide === "bottom") {
+    layer.style.setProperty("top", `${Math.round(clampTop(r.bottom + sideOffset))}px`, "important")
   } else {
-    layer.style.setProperty("left", `${Math.max(8, Math.round(r.left))}px`, "important")
+    const y = lh > 0 ? clampTop(r.top - sideOffset - lh) : undefined
+    if (y !== undefined) layer.style.setProperty("top", `${Math.round(y)}px`, "important")
+    else layer.style.setProperty("bottom", `${Math.max(pad, Math.round(vh - r.top + sideOffset))}px`, "important")
+  }
+  if (align === "end") {
+    if (lw > 0) layer.style.setProperty("left", `${Math.round(clampLeft(r.right - lw))}px`, "important")
+    else layer.style.setProperty("right", `${Math.max(pad, Math.round(vw - r.right))}px`, "important")
+  } else if (align === "center") {
+    if (lw > 0) {
+      layer.style.setProperty("left", `${Math.round(clampLeft(r.left + r.width / 2 - lw / 2))}px`, "important")
+    } else {
+      layer.style.setProperty("left", `${Math.max(pad, Math.round(r.left + r.width / 2))}px`, "important")
+      layer.style.setProperty("transform", "translateX(-50%)", "important")
+    }
+  } else {
+    layer.style.setProperty("left", `${Math.round(clampLeft(r.left))}px`, "important")
   }
 }

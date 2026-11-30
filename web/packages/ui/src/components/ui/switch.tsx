@@ -59,6 +59,7 @@ function Switch({
     }
     el.setAttribute("aria-checked", String(on))
     el.setAttribute("data-state", on ? "checked" : "unchecked")
+    if (id) el.id = id
     // Astryx disables with aria-disabled only; mirror Radix's native attribute.
     el.disabled = !!disabled
     for (const [k, v] of Object.entries(forwarded)) {
@@ -80,7 +81,6 @@ function Switch({
     <AstryxSwitch
       {...(rest as object)}
       ref={setRef}
-      id={id}
       data-state={on ? "checked" : "unchecked"}
       label={"\u00a0"} // empty label: its text would duplicate the visible one; aria-label is forwarded to the input
       isLabelHidden

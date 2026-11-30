@@ -170,3 +170,22 @@ it("dialog_open_autofocus_runs_once_per_open", () => {
   expect(focus).toHaveBeenCalledTimes(1)
   expect(document.activeElement).toBe(input)
 })
+
+it("dialog_open_autofocus_dispatches_event_with_current_target", () => {
+  let seenTarget: EventTarget | null = null
+  render(
+    <Dialog open>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          seenTarget = event.currentTarget
+          ;(event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-testid="primary-btn"]')?.focus()
+        }}
+      >
+        <DialogTitle>Confirm</DialogTitle>
+        <button data-testid="primary-btn" type="button">Submit</button>
+      </DialogContent>
+    </Dialog>,
+  )
+  expect(seenTarget).toBe(document.querySelector('[data-slot="dialog-content"]'))
+  expect(document.activeElement).toBe(screen.getByTestId("primary-btn"))
+})

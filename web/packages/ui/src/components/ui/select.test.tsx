@@ -59,4 +59,83 @@ describe("Select on Astryx", () => {
     expect(trigger).toHaveAttribute("aria-expanded", "false")
     expect(trigger.getAttribute("aria-controls")).toBeNull()
   })
+  it("select_typeahead_prefix_repeat_space_and_ime", () => {
+    const change = vi.fn()
+    render(
+      <Select defaultValue="a" onValueChange={change}>
+        <SelectTrigger aria-label="Choice"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="a">Alpha</SelectItem>
+          <SelectItem value="b1">Beta</SelectItem>
+          <SelectItem value="b2">Berry</SelectItem>
+          <SelectItem value="c1">Charlie</SelectItem>
+          <SelectItem value="c2">Cherry</SelectItem>
+          <SelectItem value="n1">New task</SelectItem>
+          <SelectItem value="n2">New workspace</SelectItem>
+        </SelectContent>
+      </Select>,
+    )
+    const trigger = screen.getByRole("combobox")
+    // Extending a multi-character prefix stays on Beta instead of skipping to Berry.
+    fireEvent.keyDown(trigger, { key: "b" })
+    expect(trigger).toHaveTextContent("Beta")
+    fireEvent.keyDown(trigger, { key: "e" })
+    expect(trigger).toHaveTextContent("Beta")
+
+    // Open list: repeated single letter cycles; multiword space extends buffer without closing; IME Enter is ignored.
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    const list = screen.getByRole("listbox")
+    fireEvent.keyDown(document.activeElement!, { key: "c" })
+    expect(document.activeElement).toBe(screen.getByRole("option", { name: "Charlie" }))
+    fireEvent.keyDown(document.activeElement!, { key: "c" })
+    expect(document.activeElement).toBe(screen.getByRole("option", { name: "Cherry" }))
+
+    // IME composing Enter must not select or close.
+    const ime = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })
+    Object.defineProperty(ime, "isComposing", { value: true })
+    document.activeElement!.dispatchEvent(ime)
+    expect(screen.getByRole("listbox")).toBe(list)
+    expect(change).not.toHaveBeenCalledWith("c2")
+
+    // Multiword typeahead with Space inside an active buffer does not commit.
+    vi.useFakeTimers()
+    try {
+      vi.advanceTimersByTime(600)
+      for (const key of ["n", "e", "w", " ", "w"]) {
+        fireEvent.keyDown(document.activeElement!, { key })
+      }
+      expect(screen.getByRole("listbox")).toBe(list)
+      expect(document.activeElement).toBe(screen.getByRole("option", { name: "New workspace" }))
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  it("select_controlled_open_empty_focus_and_wrapped_options", () => {
+    const change = vi.fn()
+    const view = render(
+      <Select open value="c" onValueChange={change}>
+        <SelectTrigger aria-label="Wrapped"><SelectValue placeholder="Choose" /></SelectTrigger>
+        <SelectContent><Options /></SelectContent>
+      </Select>,
+    )
+    // Component-wrapped <Options /> registers metadata so SelectValue renders "Charlie".
+    expect(screen.getByRole("combobox", { hidden: true })).toHaveTextContent("Charlie")
+    // Controlled open={true} declining close must not steal focus back to trigger.
+    const alpha = screen.getByRole("option", { name: "Alpha" })
+    alpha.focus()
+    fireEvent.click(alpha)
+    expect(change).toHaveBeenCalledWith("a")
+    expect(document.activeElement).not.toBe(screen.getByRole("combobox", { hidden: true }))
+    view.unmount()
+
+    // Empty/all-disabled list focuses the listbox container instead of leaving focus outside aria-hidden.
+    render(
+      <Select defaultOpen>
+        <SelectTrigger aria-label="Empty"><SelectValue placeholder="None" /></SelectTrigger>
+        <SelectContent><SelectItem disabled value="x">Only disabled</SelectItem></SelectContent>
+      </Select>,
+    )
+    const listbox = screen.getByRole("listbox")
+    expect(listbox.contains(document.activeElement)).toBe(true)
+  })
 })
