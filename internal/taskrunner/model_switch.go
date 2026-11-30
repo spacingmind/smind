@@ -71,9 +71,9 @@ func (r *Runner) setClaudeConfigOption(ctx context.Context, chatID int64, config
 		return nil, fmt.Errorf("taskrunner: set config option: %w", err)
 	}
 	r.sessionMu.Lock()
-	client := r.claudeClients[chatID]
+	s := r.claudeClients[chatID]
 	r.sessionMu.Unlock()
-	if client == nil {
+	if s == nil {
 		return nil, fmt.Errorf("taskrunner: set config option: no live claude-native session for chat %d", chatID)
 	}
 	// "default" (or empty) is the configured default, never SetModel(nil): a
@@ -87,7 +87,7 @@ func (r *Runner) setClaudeConfigOption(ctx context.Context, chatID int64, config
 		value = def
 	}
 	model := &value
-	if err := client.SetModel(ctx, model); err != nil {
+	if err := s.client.SetModel(ctx, model); err != nil {
 		return nil, fmt.Errorf("taskrunner: set model on chat %d: %w", chatID, err)
 	}
 	r.sessionMu.Lock()

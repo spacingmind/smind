@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
+	"sync"
 
 	"github.com/spacingmind/smind/internal/acp"
 	"github.com/spacingmind/smind/internal/providers"
@@ -22,19 +24,68 @@ const claudeAllowBypassFlag = "allow-dangerously-skip-permissions"
 // -- Codex, whose approvalPolicy/sandbox ride on thread/start.
 var ErrModeSwitchNotSupported = errors.New("switching permission mode mid-run is not supported for this provider")
 
-// trackClaudeClient records chatID's live Claude Code client so
-// SetPermissionMode can reach it mid-turn.
-func (r *Runner) trackClaudeClient(chatID int64, client claudeBackend) {
+// claudeSessionState pairs a live Claude Code client with its run's event
+// channel so mid-turn control calls (SetPermissionMode) can emit session notes
+// without racing against RunPrompt closing events at turn end.
+type claudeSessionState struct {
+	client claudeBackend
+	sendMu sync.Mutex
+	closed bool
+	events chan<- Event
+	runCtx context.Context
+}
+
+func (s *claudeSessionState) close() {
+	s.sendMu.Lock()
+	s.closed = true
+	s.sendMu.Unlock()
+}
+
+func (s *claudeSessionState) sendNote(ctx context.Context, note string) {
+	log.Printf("taskrunner: %s", note)
+	s.sendMu.Lock()
+	defer s.sendMu.Unlock()
+	if s.closed || s.events == nil {
+		return
+	}
+	select {
+	case s.events <- Event{Type: EventTypeSessionNote, Text: note}:
+	case <-s.runCtx.Done():
+	case <-ctx.Done():
+	}
+}
+
+// trackClaudeSession records chatID's live Claude Code client and event stream
+// so SetPermissionMode can reach it mid-turn and emit mismatch notes.
+func (r *Runner) trackClaudeSession(chatID int64, runCtx context.Context, client claudeBackend, events chan<- Event) {
+	if runCtx == nil {
+		runCtx = context.Background()
+	}
 	r.sessionMu.Lock()
 	defer r.sessionMu.Unlock()
-	r.claudeClients[chatID] = client
+	r.claudeClients[chatID] = &claudeSessionState{
+		client: client,
+		events: events,
+		runCtx: runCtx,
+	}
+}
+
+// trackClaudeClient records chatID's live Claude Code client without an event
+// stream (used by unit tests that exercise SetPermissionMode / SetModel without
+// a full RunPrompt).
+func (r *Runner) trackClaudeClient(chatID int64, client claudeBackend) {
+	r.trackClaudeSession(chatID, context.Background(), client, nil)
 }
 
 func (r *Runner) untrackClaudeClient(chatID int64) {
 	r.sessionMu.Lock()
-	defer r.sessionMu.Unlock()
+	s := r.claudeClients[chatID]
 	delete(r.claudeClients, chatID)
 	delete(r.claudeModels, chatID)
+	r.sessionMu.Unlock()
+	if s != nil {
+		s.close()
+	}
 }
 
 // SetPermissionMode switches chatID's live session to mode, using the
@@ -46,13 +97,17 @@ func (r *Runner) SetPermissionMode(ctx context.Context, chatID int64, provider P
 	switch {
 	case r.isClaude(provider):
 		r.sessionMu.Lock()
-		client := r.claudeClients[chatID]
+		s := r.claudeClients[chatID]
 		r.sessionMu.Unlock()
-		if client == nil {
+		if s == nil {
 			return fmt.Errorf("taskrunner: set permission mode: no live claude-native session for chat %d", chatID)
 		}
-		if err := client.SetPermissionMode(ctx, mode); err != nil {
+		effective, err := s.client.SetPermissionModeEffective(ctx, mode)
+		if err != nil {
 			return fmt.Errorf("taskrunner: set permission mode on chat %d: %w", chatID, err)
+		}
+		if note := claudeModeSwitchMismatchNote(mode, effective); note != "" {
+			s.sendNote(ctx, note)
 		}
 		return nil
 	case r.isACP(provider):

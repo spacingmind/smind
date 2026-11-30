@@ -49,7 +49,10 @@ Builds on [ADR-0013](0013-desktop-bundled-ui.md) (the desktop shell bundles the 
 
 8. **First small item after Wave 0: opt-in "done" feedback.** A calm check mark that draws itself in about 400 to 600 ms when a task succeeds or when a pull request that sMind opened is merged. Rules: off by default; one switch, Settings, Appearance, "Celebrate finished work"; disabled under the system reduced-motion setting and under the in-app reduced-motion setting; the state change itself (the status text, the badge) always shows, with or without the effect; no sound; one shared animation, not one per screen. Frames at 0, 25, 50, 75 and 100 percent, light and dark, plus the reduced-motion frame.
 
-9. **Size gate (Human decision, 2026-11-28; amended 2026-11-29).** The web size limits (`web/packages/ui/scripts/check-hosted-build.mjs`, the former demo gate moved to the hosted app bundle by the web relay client PR 4: initial JS 1,150,000 B gzip, initial CSS 35,840 B gzip) are **raised temporarily** to Wave 0's measured numbers plus a small margin (JS 1,290,000 B, CSS 55,296 B), because radix and Astryx coexist until the last wave. The old limits stay in the script as `FINAL_BUDGET`. It is a ratchet: each later sub-PR must not regress size beyond its base (keep or lower the numbers in the same PR, never raise them). The final `wave/astryx -> develop` PR may exceed `FINAL_BUDGET` **only** with a written exception in this record stating the measured numbers, what was removed or trimmed, and why the remainder cannot go; removing `radix-ui` and `class-variance-authority` and reasonable trimming remain expected before the final PR.
+9. **Size gate (Human decision, 2026-11-28; amended 2026-11-29; amended 2026-11-30).** The web size gate (`web/packages/ui/scripts/check-hosted-build.mjs`, moved from the former demo gate to the hosted app bundle by web relay client PR 4) enforces a **per-PR ratchet** on initial hosted JS and CSS gzip (level 9):
+   - **No `FINAL_BUDGET` floor (Human decision, 2026-11-30).** The pre-Astryx `FINAL_BUDGET` target (1,150,000 B JS / 35,840 B CSS) is dropped entirely, along with any requirement for a final-integration exception text, and removed from `check-hosted-build.mjs`.
+   - **Wave PR ratchet.** A wave PR may not grow the hosted bundle vs its base: keep or lower `BUDGET` in the same PR, never raise it.
+   - **Sync PR rule.** A `develop -> wave` sync PR may raise `BUDGET` by **at most what `develop` added** (measured on the sync head, with before/after numbers recorded in the PR body), never more.
 
 10. **Queue position.** The code waves start after the P0 batch and the non-git workspace work ([ADR-0063](0063-workspaces-without-a-git-worktree.md), still proposed) and **before** the P1 batch and the create-project steps C2 to C5, so new UI lands on Astryx instead of being moved twice. The "done" feedback item follows Wave 0.
 
@@ -123,7 +126,7 @@ A no-go would have come from the prebuilt path (size) or from the layer problem;
 ## Wave 2 decisions (2026-11-29)
 
 1. **Wave 2.3 menus — Option A (Human decision, 2026-11-29).** Keep the compound `DropdownMenu` and `ContextMenu` wrappers (`web/packages/ui/src/components/ui/dropdown-menu.tsx`, `context-menu.tsx`) on Astryx so there are **0 call-site changes** across existing menus. If Astryx `ContextMenu`'s trigger-wrapper `div` breaks row surfaces (layout, selection, or keyboard), those row surfaces may keep Radix `ContextMenu` for one more step, logged explicitly as a named follow-up in `docs/plans/active/astryx-wave2.md` (never silent).
-2. **Bundle floor (Human decision, 2026-11-29).** Recorded in Decision 9 above: the per-wave ratchet stays for every sub-PR; the final `wave/astryx -> develop` PR may exceed `FINAL_BUDGET` only with a written ADR-0064 exception after `radix-ui`/`cva` removal and reasonable trimming.
+2. **Bundle floor (Human decision, 2026-11-29; superseded 2026-11-30).** Originally kept `FINAL_BUDGET` with a written exception path; superseded on 2026-11-30 by Decision 9 above (`FINAL_BUDGET` dropped entirely, per-PR ratchet retained, `develop -> wave` sync PRs may raise `BUDGET` by at most the measured `develop` delta).
 
 ## Risks
 
@@ -183,11 +186,12 @@ A third browser-only gap was found by the baseline audit's usage-picker check (2
 | Wave 3B base `a5432f462f06fd2fa48072c278745f2629a39bd9` (post-#1031) | 1,273,833 B | 53,211 B |
 | Wave 3B | 1,244,616 B | 53,044 B |
 | Change | -29,217 B | -167 B |
-| New enforced ceiling | 1,245,000 B | 53,100 B |
-| Original `FINAL_BUDGET` (retained) | 1,150,000 B | 35,840 B |
+| New enforced ceiling (Wave 3B) | 1,245,000 B | 53,100 B |
+| Sync `origin/develop` `093bcc56a` (#1033, #1036, #1034) | 1,248,021 B (+3,382 B vs Wave 3B head `1,244,639 B`) | 53,063 B (+19 B vs Wave 3B head `53,044 B`) |
+| Updated sync ceiling (`BUDGET`) | 1,248,021 B | 53,063 B |
 
-The ceiling is lowered from 1,290,000 / 55,296 B and remains below the measured base. Trimming in this sub-PR removes the legacy packages and their consumers, replaces CVA with static tables, and reuses the already-bundled Dialog/Popover infrastructure rather than adding Selector or Drawer code.
+The Wave 3B ceiling was lowered from 1,290,000 / 55,296 B and remained below the measured base. Trimming removed `radix-ui`, `class-variance-authority`, and their consumers, replaced CVA with static tables, and reused the already-bundled Dialog/Popover infrastructure rather than adding Selector or Drawer code.
 
-**Size exception requested for final integration; not an approval.** Package removal alone does not recover the pre-Astryx target: the remaining gap is 94,616 B JS and 17,204 B CSS. The shared Astryx control, layer/focus, and theme code remains required by the migrated wrappers; dropping it would reverse the accepted migration. Further application code splitting has not been measured or validated in this behavior-preserving sub-PR. The final `wave/astryx -> develop` review must explicitly accept this measured exception or require more trimming. Wave 3B does not declare `FINAL_BUDGET` satisfied.
+**Bundle gate resolution (Human decision, 2026-11-30).** `FINAL_BUDGET` (1,150,000 B JS / 35,840 B CSS) and the exception process are dropped entirely (see Decision 9). The per-PR ratchet stays for wave PRs, and `develop -> wave` sync PRs may raise `BUDGET` by at most what `develop` added (measured on the sync head). PR #1037 applies this rule for the `093bcc56a` sync, setting `BUDGET` to the exact measured sync totals (`1,248,021 B` JS / `53,063 B` CSS).
 
 **Visual gate remains open.** Supporting WEB-HARNESS frames cover light/dark at 1280×800, 800×520, and 390×844 for Select, nested settings Select, settings sheet layout, and attachment preview. The macOS session is locked, so these are not REAL-WINDOW captures. A person's light/dark comparison and fresh real-window default/minimum captures remain merge evidence, as required by Decision 3. The Wave 3B plan records command results and environmental failures separately.

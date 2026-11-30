@@ -214,26 +214,33 @@ describe("Add project dialog", () => {
     const { client, onOpenChange } = renderDialog();
     await flush();
 
+    // Open a folder, New project and Clone from Git are the three live methods (C3); Open is the preselection.
     const open = screen.getByTestId("add-project-method-open");
     expect(open.tagName).toBe("BUTTON");
     expect(open).toHaveAttribute("aria-pressed", "true");
-    for (const testId of ["add-project-method-clone", "add-project-method-new", "add-project-method-session"]) {
-      const card = screen.getByTestId(testId);
-      // Plain divs, not buttons: nothing that looks live is dead.
-      expect(card.tagName).toBe("DIV");
-      expect(card).toHaveAttribute("aria-disabled", "true");
-      expect(card).not.toHaveAttribute("aria-pressed");
-      expect(card).toHaveTextContent("Coming soon");
-      await act(async () => {
-        fireEvent.click(card);
-      });
-    }
-    // Clicking the disabled cards changed nothing: the dialog is still open
+    const fresh = screen.getByTestId("add-project-method-new");
+    expect(fresh.tagName).toBe("BUTTON");
+    expect(fresh).toHaveAttribute("aria-pressed", "false");
+    const clone = screen.getByTestId("add-project-method-clone");
+    expect(clone.tagName).toBe("BUTTON");
+    expect(clone).toHaveAttribute("aria-pressed", "false");
+    // Only "From a past session" is still coming soon.
+    const past = screen.getByTestId("add-project-method-session");
+    // Plain divs, not buttons: nothing that looks live is dead.
+    expect(past.tagName).toBe("DIV");
+    expect(past).toHaveAttribute("aria-disabled", "true");
+    expect(past).not.toHaveAttribute("aria-pressed");
+    expect(past).toHaveTextContent("Coming soon");
+    await act(async () => {
+      fireEvent.click(past);
+    });
+    // Clicking the disabled card changed nothing: the dialog is still open
     // and quiet, and no create was sent.
     expect(screen.getByTestId("add-project-dialog")).toBeInTheDocument();
     expect(screen.queryByTestId("add-project-error")).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
   });
 
   it("add_project_errors_are_sentences_and_the_dialog_stays_open", async () => {
@@ -705,6 +712,842 @@ describe("Add project open a folder", () => {
     expect(screen.getByTestId("add-project-recent-0")).toHaveTextContent("New");
     expect(screen.getByTestId("add-project-recent-0")).toHaveTextContent("/w/new");
     expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/w/new");
+  });
+});
+
+describe("Add project new project", () => {
+  beforeEach(resetPlatform);
+
+  /** Clicks the New project card, the way a person picks the method. */
+  async function switchToNew(): Promise<void> {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-new"));
+    });
+    await flush();
+  }
+
+  it("add_project_new_folder_card_is_live_and_switches_step", async () => {
+    const { client } = renderDialog();
+    await flush();
+    // Something typed in the open step first: switching methods must not lose it.
+    fireEvent.change(screen.getByTestId("add-project-path-input"), { target: { value: "/w/keep" } });
+    await flush();
+
+    const fresh = screen.getByTestId("add-project-method-new");
+    expect(fresh.tagName).toBe("BUTTON");
+    expect(fresh).toHaveAttribute("aria-pressed", "false");
+    await act(async () => {
+      fireEvent.click(fresh);
+    });
+    await flush();
+
+    // The selection moved and the details step with it: the new folder fields
+    // are in, the open path field and its recents are out, and the submit is
+    // the new method's own action.
+    expect(screen.getByTestId("add-project-method-new")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("add-project-method-open")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("add-project-new-parent-input")).toBeInTheDocument();
+    expect(screen.getByTestId("add-project-new-name-input")).toBeInTheDocument();
+    expect(screen.queryByTestId("add-project-path-input")).toBeNull();
+    expect(screen.queryByTestId("add-project-recents")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Create project");
+
+    // Switching back reopens the open step with what was typed there kept.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-open"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-path-input")).toHaveValue("/w/keep");
+    expect(screen.queryByTestId("add-project-new-parent-input")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Add project");
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+  });
+
+  it("add_project_new_folder_git_toggle_default_and_copy", async () => {
+    renderDialog();
+    await flush();
+    await switchToNew();
+
+    const toggle = screen.getByTestId("add-project-new-git-toggle");
+    // On by default (ADR-0063 choice 7) and never locked.
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAccessibleName(/Track changes with git/);
+    // The helper text says what unchecking means: a plain folder, tasks in place.
+    expect(screen.getByTestId("add-project-new-git-hint")).toHaveTextContent(/plain folder/i);
+    // Neutral copy: the dialog never says the folder must be a git repository.
+    const dialog = screen.getByTestId("add-project-dialog");
+    expect(dialog.textContent).not.toMatch(/must be/i);
+    expect(dialog.textContent).not.toMatch(/git repositor/i);
+  });
+
+  it("add_project_new_folder_submits_with_git_true_and_false", async () => {
+    const host = ownHost("new-git");
+    platformState.desktop = true;
+    platformState.current = host;
+    const { view, client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    // `~` expands with the daemon's home, exactly as the open flow does; the create never sees the `~`.
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "~/code" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "fresh" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Creating…");
+    expect(screen.getByTestId("add-project-submit")).toBeDisabled();
+    const home = await waitFor(() => client.nth("fs.listDir", 0));
+    expect(home.params).toEqual({});
+    await act(async () => {
+      home.resolve({ path: "/home/u", parent: "/home", entries: [] });
+    });
+    const create = await waitFor(() => client.nth("workspace.create", 0));
+    // A newFolder, never a path; git is the checkbox's own value.
+    expect(create.params).toEqual({ newFolder: { parent: "/home/u/code", name: "fresh", git: true } });
+    await act(async () => {
+      create.resolve(workspaceFixture("/home/u/code/fresh", "Fresh"));
+    });
+    await flush();
+    expect(onProjectReady).toHaveBeenCalledWith(
+      expect.objectContaining({ Path: "/home/u/code/fresh" }),
+      "created",
+    );
+    expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/home/u/code/fresh");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Fresh is ready.");
+    view.unmount();
+
+    // A second dialog: git unchecked and a title given -- both travel in the same create.
+    const second = renderDialog();
+    await flush();
+    await switchToNew();
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "plain" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-title-toggle"));
+    });
+    fireEvent.change(screen.getByTestId("add-project-new-title-input"), { target: { value: "Plain notes" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-git-toggle"));
+    });
+    expect(screen.getByTestId("add-project-new-git-toggle")).toHaveAttribute("aria-checked", "false");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const plain = await waitFor(() => second.client.nth("workspace.create", 0));
+    expect(plain.params).toEqual({ newFolder: { parent: "/w", name: "plain", git: false }, title: "Plain notes" });
+    await act(async () => {
+      plain.resolve(workspaceFixture("/w/plain", "Plain"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Plain is ready.");
+  });
+
+  it("add_project_new_folder_validates_name_and_parent_inline", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    // Submitting the empty form says what is missing under each field, and nothing is sent.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-new-parent-error")).toHaveTextContent("Choose where to create it.");
+    expect(screen.getByTestId("add-project-new-name-error")).toHaveTextContent("Folder name is required.");
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // A relative parent is refused client-side, before any call.
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "code/x" } });
+    await flush();
+    expect(screen.getByTestId("add-project-new-parent-error")).toHaveTextContent("Use an absolute path, or start with ~.");
+    expect(client.calls.filter((c) => c.method === "fs.listDir")).toHaveLength(0);
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // A name must be one path segment: separators, "."/".." and padded spaces are all refused,
+    // with the typed name kept (never silently trimmed).
+    for (const name of ["a/b", "a\\b", ".", "..", " fresh", "fresh "]) {
+      fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: name } });
+      await flush();
+      expect(screen.getByTestId("add-project-new-name-error")).toBeInTheDocument();
+      expect(screen.getByTestId("add-project-new-name-input")).toHaveValue(name);
+    }
+    expect(screen.getByTestId("add-project-new-name-error")).toHaveTextContent(
+      "The name cannot start or end with a space.",
+    );
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // Fixing both clears the errors.
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "fresh" } });
+    await flush();
+    expect(screen.queryByTestId("add-project-new-parent-error")).toBeNull();
+    expect(screen.queryByTestId("add-project-new-name-error")).toBeNull();
+  });
+
+  it("add_project_new_folder_daemon_error_stays_open_inline", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("new-error");
+    const { client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "taken" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-title-toggle"));
+    });
+    fireEvent.change(screen.getByTestId("add-project-new-title-input"), { target: { value: "Taken notes" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const create = await waitFor(() => client.nth("workspace.create", 0));
+    await act(async () => {
+      create.reject(new Error("workspace.create: workspace: /w/taken already exists"));
+    });
+    await flush();
+
+    // One sentence, no method or package label, in the form's error row.
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("/w/taken already exists.");
+    expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("workspace.create");
+    // The dialog stays open with the parent, the name, the title and the git choice kept.
+    expect(screen.getByTestId("add-project-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("add-project-new-parent-input")).toHaveValue("/w");
+    expect(screen.getByTestId("add-project-new-name-input")).toHaveValue("taken");
+    expect(screen.getByTestId("add-project-new-title-input")).toHaveValue("Taken notes");
+    expect(screen.getByTestId("add-project-new-git-toggle")).toHaveAttribute("aria-checked", "true");
+    expect(onProjectReady).not.toHaveBeenCalled();
+
+    // Switching the method clears the stale error; the typed values survive the round trip.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-open"));
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-error")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-new"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-new-parent-input")).toHaveValue("/w");
+    expect(screen.getByTestId("add-project-new-name-input")).toHaveValue("taken");
+    // The disclosure collapsed with the step swap; the title itself is kept.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-title-toggle"));
+    });
+    expect(screen.getByTestId("add-project-new-title-input")).toHaveValue("Taken notes");
+
+    // Fixed and retried: the second attempt lands on the done state.
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "fresh" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const retry = await waitFor(() => client.nth("workspace.create", 1));
+    expect(retry.params).toEqual({ newFolder: { parent: "/w", name: "fresh", git: true }, title: "Taken notes" });
+    await act(async () => {
+      retry.resolve(workspaceFixture("/w/fresh", "Fresh"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Fresh is ready.");
+  });
+
+  it("add_project_new_folder_parent_browse_sets_parent", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-parent-browse"));
+    });
+    await flush();
+    // The chooser opens at the daemon's home (fs.listDir with no path), exactly as the open step's does.
+    const first = await waitFor(() => client.nth("fs.listDir", 0));
+    expect(first.params).toBeUndefined();
+    await act(async () => {
+      first.resolve({
+        path: "/home/u/projects",
+        parent: "/home/u",
+        entries: [{ name: "nested", path: "/home/u/projects/nested", isGitRepo: false }],
+      });
+    });
+    await flush();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
+    });
+    await flush();
+    // The chosen folder becomes the parent; nothing was created.
+    expect(screen.getByTestId("add-project-new-parent-input")).toHaveValue("/home/u/projects");
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+  });
+});
+
+describe("Add project clone from Git", () => {
+  beforeEach(resetPlatform);
+
+  /** Clicks the Clone from Git card, the way a person picks the method. */
+  async function switchToClone(): Promise<void> {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-clone"));
+    });
+    await flush();
+  }
+
+  /**
+   * Fills the clone form (the URL also derives the folder name) and submits,
+   * then answers the flow's own events.subscribe -- index 1, after the app
+   * shell's -- so the start call goes out. Returns it, unresolved: the
+   * operation id, the events and the terminal state are the test's to drive.
+   */
+  async function startClone(
+    client: FakeWsClient,
+    { url = "https://github.com/acme/widget.git", parent = "/w" } = {},
+  ) {
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: url } });
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: parent } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    // One events.subscribe per start (the shell's is the only earlier one), then one workspace.clone.
+    const prior = client.calls.filter((c) => c.method === "workspace.clone").length;
+    const subscribe = await waitFor(() => client.nth("events.subscribe", 1 + prior));
+    await act(async () => {
+      subscribe.resolve({ topics: [] });
+    });
+    return waitFor(() => client.nth("workspace.clone", prior));
+  }
+
+  it("add_project_clone_form_and_defaults", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("clone-form");
+    const { client } = renderDialog();
+    await flush();
+
+    // The Clone from Git card is live (C3) and switches the step: the clone
+    // fields are in, the open path field and the new folder's git checkbox
+    // are out -- a clone is a git repository by definition.
+    const clone = screen.getByTestId("add-project-method-clone");
+    expect(clone.tagName).toBe("BUTTON");
+    expect(clone).toHaveAttribute("aria-pressed", "false");
+    await switchToClone();
+    expect(clone).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("add-project-method-open")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("add-project-clone-url-input")).toBeInTheDocument();
+    expect(screen.queryByTestId("add-project-path-input")).toBeNull();
+    expect(screen.queryByTestId("add-project-new-git-toggle")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
+
+    // The defaults: nothing typed, nothing remembered (the destination is asked for every clone), the title collapsed.
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("");
+    expect(screen.getByTestId("add-project-clone-parent-input")).toHaveValue("");
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("");
+    expect(screen.queryByTestId("add-project-clone-title-input")).toBeNull();
+
+    // An owner/repo shorthand is accepted, with the https URL it stands for as its hint.
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "acme/widget" } });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-url-hint")).toHaveTextContent("https://github.com/acme/widget.git");
+    // The folder name derives from the URL, from whatever shape names a repository...
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget");
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "https://gitlab.com/acme/widget-tool.git" } });
+    await flush();
+    expect(screen.queryByTestId("add-project-clone-url-hint")).toBeNull();
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget-tool");
+    // ...until it is edited by hand; after that it is the person's.
+    fireEvent.change(screen.getByTestId("add-project-clone-name-input"), { target: { value: "custom" } });
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "git@github.com:acme/other.git" } });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("custom");
+
+    // Submitting with a field missing says so under its own field, and nothing is sent.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-parent-error")).toHaveTextContent("Choose where to create it.");
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-clone-name-input"), { target: { value: "" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-name-error")).toHaveTextContent("Folder name is required.");
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-url-error")).toHaveTextContent("Repository URL is required.");
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
+    // The form's error row stays the daemon's: no client-side sentence landed there.
+    expect(screen.queryByTestId("add-project-error")).toBeNull();
+  });
+
+  it("add_project_clone_submit_progress_done", async () => {
+    platformState.desktop = true;
+    const host = ownHost("clone-done");
+    platformState.current = host;
+    const { view, client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToClone();
+
+    const start = await startClone(client);
+    // The start carries exactly the wire contract's params: url, parent, name -- the title only when one is given.
+    expect(start.params).toEqual({ url: "https://github.com/acme/widget.git", parent: "/w", name: "widget" });
+
+    // An event published before the start response names the operation is
+    // buffered, not lost: the progress shows once the id is known.
+    await act(async () => {
+      client.pushNotification("workspace.clone.progress", {
+        id: "op-1",
+        output: "remote: Enumerating objects: 12, done.\n",
+      });
+      start.resolve({ id: "op-1" });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-progress")).toHaveTextContent("Cloning widget…");
+    expect(screen.getByTestId("add-project-clone-progress-output")).toHaveTextContent("remote: Enumerating objects: 12, done.");
+    // The pending state owns the footer: Cloning… disabled, and no method switch or competing submit.
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Cloning…");
+    expect(screen.getByTestId("add-project-submit")).toBeDisabled();
+    expect(screen.getByTestId("add-project-method-open")).toBeDisabled();
+    expect(screen.getByTestId("add-project-method-new")).toBeDisabled();
+    expect(screen.getByTestId("add-project-method-clone")).toBeDisabled();
+
+    // Live progress lands as it arrives; git's carriage-return output reads as its newest line.
+    await act(async () => {
+      client.pushNotification("workspace.clone.progress", { id: "op-1", output: "Receiving objects:  45% (10/22)\r\n" });
+    });
+    expect(screen.getByTestId("add-project-clone-progress-output")).toHaveTextContent("Receiving objects: 45%");
+
+    // Events for any other id are not this clone's: ignored.
+    await act(async () => {
+      client.pushNotification("workspace.clone.progress", { id: "op-stale", output: "noise" });
+      client.pushNotification("workspace.clone.done", { id: "op-stale", workspace: workspaceFixture("/w/other", "Other") });
+    });
+    expect(screen.getByTestId("add-project-clone-progress-output")).toHaveTextContent("Receiving objects: 45%");
+    expect(onProjectReady).not.toHaveBeenCalled();
+
+    const made = { ...workspaceFixture("/w/widget", "Widget"), ID: 9 };
+    await act(async () => {
+      client.pushNotification("workspace.clone.done", { id: "op-1", workspace: made });
+    });
+    await flush();
+    // Done exactly like C2: the sidebar is told, the done state names the
+    // project, and the recent is recorded only now -- from the done event's
+    // workspace, never from the start's id.
+    expect(onProjectReady).toHaveBeenCalledTimes(1);
+    expect(onProjectReady).toHaveBeenCalledWith(made, "created");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Widget is ready.");
+    expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/w/widget");
+    expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+
+    // The flow is detached at its end: a late event changes nothing and throws nothing.
+    await act(async () => {
+      client.pushNotification("workspace.clone.progress", { id: "op-1", output: "late" });
+      client.pushNotification("workspace.clone.failed", { id: "op-1", error: "late" });
+    });
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Widget is ready.");
+    view.unmount();
+  });
+
+  it("add_project_clone_cancel_and_error", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("clone-cancel");
+    const { client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToClone();
+
+    const start = await startClone(client);
+    await act(async () => {
+      start.resolve({ id: "op-7" });
+      client.pushNotification("workspace.clone.progress", { id: "op-7", output: "remote: Counting objects: 5\n" });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-progress")).toBeInTheDocument();
+
+    // Cancel while cloning: the RPC names this operation, the form comes back
+    // with everything typed, and nothing reads as an error.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    expect(cancel.params).toEqual({ id: "op-7" });
+    await act(async () => {
+      cancel.resolve({ cancelled: true });
+      client.pushNotification("workspace.clone.failed", { id: "op-7", error: "Clone cancelled.", cancelled: true });
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("https://github.com/acme/widget.git");
+    expect(screen.getByTestId("add-project-clone-parent-input")).toHaveValue("/w");
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget");
+    expect(screen.queryByTestId("add-project-error")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
+    expect(screen.getByTestId("add-project-submit")).toBeEnabled();
+    expect(onProjectReady).not.toHaveBeenCalled();
+
+    // A duplicate late failed(cancelled) event is stale and ignored.
+    await act(async () => {
+      client.pushNotification("workspace.clone.failed", { id: "op-7", error: "cancelled", cancelled: true });
+    });
+    expect(screen.queryByTestId("add-project-error")).toBeNull();
+
+    // Retrying submits a fresh clone (a new operation id): the cancel did not wedge the form.
+    const second = await startClone(client);
+    await act(async () => {
+      second.resolve({ id: "op-8" });
+    });
+    await flush();
+    // A failure is one sentence in the form's error row, no method or package
+    // label; the typed fields stay for fixing and retrying.
+    await act(async () => {
+      client.pushNotification("workspace.clone.failed", {
+        id: "op-8",
+        error: "workspace.clone: workspace: /w/widget already exists",
+      });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("/w/widget already exists.");
+    expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("workspace.clone");
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("https://github.com/acme/widget.git");
+    expect(screen.getByTestId("add-project-clone-parent-input")).toHaveValue("/w");
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget");
+    expect(onProjectReady).not.toHaveBeenCalled();
+
+    // A git authentication failure points at the sign-in that fixes it, on
+    // the host that runs git -- never a token field in this dialog.
+    const third = await startClone(client);
+    await act(async () => {
+      third.resolve({ id: "op-9" });
+    });
+    await flush();
+    await act(async () => {
+      client.pushNotification("workspace.clone.failed", {
+        id: "op-9",
+        error: "git: fatal: could not read Username for 'https://github.com': terminal prompts disabled",
+      });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent(
+      "Couldn't sign in to github.com. Sign in with git or gh on This Mac, then try again.",
+    );
+    // No credential field of any kind joined the form.
+    expect(screen.getByTestId("add-project-dialog").querySelectorAll("input")).toHaveLength(3);
+    expect(screen.queryByPlaceholderText(/token|password/i)).toBeNull();
+
+    // The daemon's own redacted wording ("... on the daemon host") is rewritten
+    // with the host's name: the sign-in guidance always says where to run it.
+    const fourth = await startClone(client);
+    await act(async () => {
+      fourth.resolve({ id: "op-10" });
+    });
+    await flush();
+    await act(async () => {
+      client.pushNotification("workspace.clone.failed", {
+        id: "op-10",
+        error: "workspace.clone: Clone failed. Check the repository URL and sign in with git or gh on the daemon host.",
+      });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent(
+      "Clone failed. Check the repository URL and sign in with git or gh on This Mac.",
+    );
+    expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("daemon host");
+  });
+
+  it("add_project_clone_parent_picker", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToClone();
+
+    // The chooser opens at the daemon's home, exactly as the other steps' does; its choice becomes the parent.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-clone-parent-browse"));
+    });
+    await flush();
+    const first = await waitFor(() => client.nth("fs.listDir", 0));
+    expect(first.params).toBeUndefined();
+    await act(async () => {
+      first.resolve({
+        path: "/home/u/projects",
+        parent: "/home/u",
+        entries: [{ name: "nested", path: "/home/u/projects/nested", isGitRepo: false }],
+      });
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-parent-input")).toHaveValue("/home/u/projects");
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
+
+    // A typed `~` parent is expanded with the daemon's home before the clone starts.
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "https://github.com/acme/widget.git" } });
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "~/code" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Cloning…");
+    const home = await waitFor(() => client.nth("fs.listDir", 1));
+    expect(home.params).toEqual({});
+    await act(async () => {
+      home.resolve({ path: "/home/u", parent: "/home", entries: [] });
+    });
+    const subscribe = await waitFor(() => client.nth("events.subscribe", 1));
+    await act(async () => {
+      subscribe.resolve({ topics: [] });
+    });
+    const start = await waitFor(() => client.nth("workspace.clone", 0));
+    // The clone never sees the `~`: the expanded, normalised parent does.
+    expect(start.params).toEqual({ url: "https://github.com/acme/widget.git", parent: "/home/u/code", name: "widget" });
+  });
+
+  it("add_project_clone_resets_destination", async () => {
+    platformState.desktop = true;
+    const host = ownHost("clone-reset");
+    platformState.current = host;
+    const { view, client } = renderDialog();
+    await flush();
+    await switchToClone();
+
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "acme/widget" } });
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "/w/deep" } });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget");
+
+    // Closing and reopening asks the destination again: nothing typed survives, and nothing was remembered anywhere.
+    const reopen = (open: boolean) => (
+      <AddProjectDialog
+        client={client as unknown as WsClient}
+        open={open}
+        onOpenChange={vi.fn()}
+        workspaces={[]}
+        onProjectReady={vi.fn()}
+        onStartTask={vi.fn()}
+      />
+    );
+    view.rerender(reopen(false));
+    await flush();
+    view.rerender(reopen(true));
+    await flush();
+    // Open a folder is the preselection again; the clone step starts empty.
+    expect(screen.getByTestId("add-project-method-open")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.queryByTestId("add-project-clone-url-input")).toBeNull();
+    await switchToClone();
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("");
+    expect(screen.getByTestId("add-project-clone-parent-input")).toHaveValue("");
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("");
+    expect(screen.queryByTestId("add-project-clone-url-hint")).toBeNull();
+    // No clone completed, so no recent and no remembered destination.
+    expect(window.localStorage.getItem(`smind:project-recents:${host.id}`) ?? "").not.toContain("/w/deep");
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
+  });
+
+  it("add_project_clone_cancel_failure_stays_retryable", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    await act(async () => {
+      start.resolve({ id: "op-5" });
+    });
+    await flush();
+
+    // A cancel call that itself fails leaves the clone running and the Cancel
+    // button live: the person can retry the stop.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    const first = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    await act(async () => {
+      first.reject(new Error("workspace.clone.cancel: connection is closing"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-progress")).toBeInTheDocument();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Cloning…");
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    const second = await waitFor(() => client.nth("workspace.clone.cancel", 1));
+    await act(async () => {
+      second.resolve({ cancelled: true });
+      client.pushNotification("workspace.clone.failed", { id: "op-5", error: "Clone cancelled.", cancelled: true });
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
+  });
+
+  it("add_project_clone_unmount_cancels_the_operation", async () => {
+    const { view, client } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    await act(async () => {
+      start.resolve({ id: "op-3" });
+      client.pushNotification("workspace.clone.progress", { id: "op-3", output: "remote: Counting\n" });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-clone-progress")).toBeInTheDocument();
+
+    // Leaving the dialog mid-clone asks the daemon to stop it: no orphan
+    // clone keeps running for a dialog nobody can see.
+    view.unmount();
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    expect(cancel.params).toEqual({ id: "op-3" });
+    // Late events have no listener left to reach: nothing throws, nothing changes.
+    await act(async () => {
+      client.pushNotification("workspace.clone.done", { id: "op-3", workspace: workspaceFixture("/w/widget", "Widget") });
+      client.pushNotification("workspace.clone.progress", { id: "op-3", output: "late" });
+    });
+  });
+
+  it("add_project_clone_unmount_before_id_cancels_on_start", async () => {
+    const { view, client } = renderDialog();
+    await flush();
+    await switchToClone();
+    // Submitted, but the start's {id} has not answered yet: the dialog goes
+    // away inside exactly that window.
+    const start = await startClone(client);
+    view.unmount();
+    // The id arriving after the flow is gone still names an operation on the
+    // daemon: it is stopped there, not left to run to completion unseen.
+    await act(async () => {
+      start.resolve({ id: "op-6" });
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    expect(cancel.params).toEqual({ id: "op-6" });
+  });
+
+  it("add_project_clone_connection_close_stops_the_wait", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("clone-close");
+    const { client } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    await act(async () => {
+      start.resolve({ id: "op-4" });
+      client.pushNotification("workspace.clone.progress", { id: "op-4", output: "remote: Counting\n" });
+    });
+    await flush();
+
+    // The connection dying ends the wait (the daemon cancels the clone when
+    // the initiating connection goes): the form comes back with a sentence,
+    // and no cancel call is sent into a dead socket.
+    await act(async () => {
+      client.close();
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("Lost the connection to This Mac");
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
+    expect(screen.getByTestId("add-project-submit")).toBeEnabled();
+    expect(client.calls.filter((c) => c.method === "workspace.clone.cancel")).toHaveLength(0);
+  });
+
+  it("add_project_clone_unmount_during_home_lookup_does_not_start", async () => {
+    const { view, client } = renderDialog();
+    await flush();
+    await switchToClone();
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "acme/widget" } });
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "~/code" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const home = await waitFor(() => client.nth("fs.listDir", 0));
+    view.unmount();
+    await act(async () => {
+      home.resolve({ path: "/home/u", parent: "/home", entries: [] });
+    });
+    await flush();
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
+  });
+
+  it("add_project_clone_cancel_before_id_cancels_on_start", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    // Cancel clicked before {id} arrives queues cancellation until {id} lands.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    await act(async () => {
+      start.resolve({ id: "op-early-cancel" });
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    expect(cancel.params).toEqual({ id: "op-early-cancel" });
+    await act(async () => {
+      cancel.resolve({ cancelled: true });
+      client.pushNotification("workspace.clone.failed", { id: "op-early-cancel", error: "Clone cancelled.", cancelled: true });
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toBeEnabled();
+  });
+
+  it("add_project_clone_cancel_racing_done_keeps_done_workspace", async () => {
+    const { client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    await act(async () => {
+      start.resolve({ id: "op-race" });
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    const made = { ...workspaceFixture("/w/widget", "Widget"), ID: 77 };
+    await act(async () => {
+      cancel.resolve({ cancelled: true });
+      // Daemon already published before cancel took effect and emits done.
+      client.pushNotification("workspace.clone.done", { id: "op-race", workspace: made });
+    });
+    await flush();
+    expect(onProjectReady).toHaveBeenCalledWith(made, "created");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Widget is ready.");
+  });
+
+  it("add_project_clone_cancelled_false_recovers_if_terminal_dropped", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = renderDialog();
+      await flush();
+      await switchToClone();
+      fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "https://github.com/acme/widget.git" } });
+      fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "/w" } });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("add-project-submit"));
+      });
+      const sub = client.nth("events.subscribe", 1);
+      await act(async () => {
+        sub.resolve({ topics: [] });
+      });
+      const start = client.nth("workspace.clone", 0);
+      await act(async () => {
+        start.resolve({ id: "op-drop" });
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("add-project-cancel"));
+      });
+      const cancel = client.nth("workspace.clone.cancel", 0);
+      await act(async () => {
+        cancel.resolve({ cancelled: false });
+      });
+      // No terminal event arrives; fallback timer recovers cleanly instead of spinning forever.
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+      expect(screen.getByTestId("add-project-error")).toHaveTextContent(/result was lost/i);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

@@ -37,8 +37,11 @@ type handlerFunc func(ctx context.Context, rc *requestContext, params json.RawMe
 // requestContext is the per-request handle a handlerFunc gets for emitting
 // events correlated to its own request id.
 type requestContext struct {
-	conn *conn
-	id   string
+	// connectionContext outlives an individual response; async clone work dies with its owner.
+	connectionContext context.Context
+	afterResponse     func()
+	conn              *conn
+	id                string
 	// runScoped is true when the caller is an agent run rather than a
 	// user surface; see conn.runScoped.
 	runScoped bool
@@ -294,7 +297,7 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 	}()
 
 	ident, scoped := c.identity()
-	rc := &requestContext{conn: c, id: env.ID, runScoped: scoped, ident: ident, local: c.local, deviceID: c.deviceID, channel: c.channel, strictLocal: c.strictLocal}
+	rc := &requestContext{connectionContext: connCtx, conn: c, id: env.ID, runScoped: scoped, ident: ident, local: c.local, deviceID: c.deviceID, channel: c.channel, strictLocal: c.strictLocal}
 	if scoped {
 		if err := c.admit.admit(rc, env.Method, env.Params); err != nil {
 			c.sendError(env.ID, err)
@@ -307,6 +310,9 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 		return
 	}
 	c.sendResult(env.ID, result)
+	if rc.afterResponse != nil {
+		rc.afterResponse()
+	}
 }
 
 // terminate reports whether id's terminal response has not yet been sent,
