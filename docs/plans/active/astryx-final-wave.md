@@ -6,7 +6,7 @@ Decision record: [ADR-0064](../../decisions/0064-migrate-web-and-desktop-ui-to-a
 
 ## Acceptance criteria and named scenarios
 
-- AC1 / `final_bundle_measurement`: record initial hosted JS/CSS gzip on the exact #1032 candidate, compare FINAL_BUDGET, and draft an exception with trimming and residual-cost rationale.
+- AC1 / `final_bundle_measurement`: record initial hosted JS/CSS gzip on the exact #1032 candidate and the subsequent `origin/develop` sync head under the amended ADR-0064 per-PR ratchet.
 - AC2 / `real_window_debt_inventory`: enumerate every requested wave PR, its surfaces/states, light/dark and default/minimum window evidence, plus the audit-app build to use. Unknown or missing evidence stays open.
 - AC3 / `final_pr_draft`: save the final `wave/astryx -> develop` PR body at `~/.smind/dogfood/astryx-wave3/final-pr-body.md`; do not open that PR or merge anything.
 - AC4 / `wave3b_exact_head_handoff`: cite #1032's exact pushed head, verify/browser results, independent reviews, frames, and validation request. A pending request is not an acceptance verdict.
@@ -16,26 +16,19 @@ Decision record: [ADR-0064](../../decisions/0064-migrate-web-and-desktop-ui-to-a
 - #1031 is merged at `a5432f462f06fd2fa48072c278745f2629a39bd9`. It is an ancestor of the #1032 candidate; no further integration merge was needed.
 - #1032 candidate: `1b5f295073fdc3c7d8434ebcbf01f2f6d71e5c9d`, branch `smind/task-lead-agy-astryx-wave-3b-select-remove-dn7tz7h7d0uo`. This supersedes the handed-off `84525b9e6` after two reproducible regressions were fixed.
 - This document lives on `docs/astryx-final-wave-evidence`, branched from `origin/wave/astryx`. Preparing docs here preserves the candidate SHA while validation is held for the Supervisor to repair the validator profile. The detached measurement worktree is at the candidate SHA. Neither preparation worktree changes #1032.
-- The final wave PR is ONE merge-commit PR into `develop`, opened only when the Human says. REAL-WINDOW debt and Human visual comparison must be complete before that integration. Bundle exception text below is a request, not an approval.
+- The final wave PR is ONE merge-commit PR into `develop`, opened only when the Human says. REAL-WINDOW debt and Human visual comparison must be complete before that integration.
+- **Human decision (2026-11-30, ADR-0064 Decision 9):** `FINAL_BUDGET` (1,150,000 B JS / 35,840 B CSS) is dropped entirely with no exception text required. The per-PR ratchet stays (a wave PR may not grow the hosted bundle vs its base), and a `develop -> wave` sync PR may raise `BUDGET` by at most what `develop` added (measured on the sync head, recorded in the PR body), never more.
 
-## Bundle measurement and draft ADR-0064 exception
+## Bundle measurement
 
-`bun run build:hosted` passes on the candidate, Node **22.23.4**, Bun **1.2.5**, gzip **level 9**. Totals sum the entry/modulepreload JS and stylesheet assets in `index.html`, using `initialAssets` from `check-hosted-build.mjs`. The CSS total includes both `index-*.css` and `astryx-stylex-*.css`. Lazy chunks are outside this initial-load budget. This measures the hosted client that replaced the demo; historical demo totals are not substituted for it.
+`bun run build:hosted` passes on the candidate and on the `093bcc56a` sync head, Node **22.23.4**, Bun **1.2.5**, gzip **level 9**. Totals sum the entry/modulepreload JS and stylesheet assets in `index.html`, using `initialAssets` from `check-hosted-build.mjs`. The CSS total includes both `index-*.css` and `astryx-stylex-*.css`. Lazy chunks are outside this initial-load budget. This measures the hosted client that replaced the demo; historical demo totals are not substituted for it.
 
-| Metric | Recorded post-#1031 base `a5432f462` | Candidate `1b5f29507` | Change vs base | FINAL_BUDGET | Gap to final | Enforced ceiling |
+| Metric | Recorded post-#1031 base `a5432f462` | Wave 3B head `1b5f29507` (#1032) | Wave 3B delta | Sync `origin/develop` `093bcc56a` (#1037) | Sync delta vs `1b5f29507` | Enforced ceiling (`BUDGET`) |
 |---|---:|---:|---:|---:|---:|---:|
-| Initial JS gzip | 1,273,833 B | **1,244,639 B** | **-29,194 B** | 1,150,000 B | **+94,639 B** | 1,245,000 B |
-| Initial CSS gzip | 53,211 B | **53,044 B** | **-167 B** | 35,840 B | **+17,204 B** | 53,100 B |
+| Initial JS gzip | 1,273,833 B | **1,244,639 B** | **-29,194 B** | **1,248,021 B** | **+3,382 B** | **1,248,021 B** |
+| Initial CSS gzip | 53,211 B | **53,044 B** | **-167 B** | **53,063 B** | **+19 B** | **53,063 B** |
 
-The base figures are the prior Lead's controlled, same-machine measurements recorded in the #1032 ADR section, not a new base rebuild by this takeover. Current measurement evidence: `~/.smind/dogfood/astryx-wave3/codex-takeover/{hosted-build.log,bundle.json}`. The measurement worktree is `~/.smind/dogfood/astryx-wave3/measure-head1b5/`.
-
-Draft text to add to ADR-0064 when the final wave head is reviewed:
-
-> **Final integration size exception requested (2026-11-30; candidate `1b5f295073fdc3c7d8434ebcbf01f2f6d71e5c9d`).** The hosted entry assets measure 1,244,639 B JS and 53,044 B CSS gzip at level 9 using Node 22.23.4 and `bun run build:hosted`. They exceed FINAL_BUDGET by 94,639 B and 17,204 B respectively, while shrinking against the post-#1031 base by 29,194 B and 167 B. The per-PR ratchet remains enforced at 1,245,000 / 53,100 B; FINAL_BUDGET remains in the gate script.
->
-> Trimming removed `radix-ui`, `class-variance-authority`, their remaining consumers and retired direct/transitive dependencies; replaced CVA with static variant tables and Slot with a local composition helper; retained deep Astryx imports and source-compiled styles instead of the full prebuilt stylesheet; used native semantic adapters for incompatible thin primitives; and reused the already-bundled Dialog/Popover infrastructure rather than adding Selector/Drawer implementations. The required Astryx controls, layer/focus/positioning infrastructure and theme still serve the migrated wrappers. Removing that infrastructure would undo the accepted migration. Further application code splitting has not been measured or validated in this behavior-preserving wave; this is not a claim that no further optimization is possible, nor an attribution of the entire total gap solely to Astryx across concurrent develop changes.
->
-> The Human must explicitly accept this measured exception for final integration or require additional trimming. The final merged wave tip must be remeasured if its source changes. This request does not waive REAL-WINDOW capture or Human light/dark comparison.
+The post-#1031 base figures are the prior Lead's controlled, same-machine measurements recorded in the #1032 ADR section. Wave 3B measurement evidence: `~/.smind/dogfood/astryx-wave3/codex-takeover/{hosted-build.log,bundle.json}`. Sync PR #1037 merges `origin/develop` `093bcc56a` (#1033 create-project C2, #1036 SDK v0.4.4, #1034 create-project C3) and sets `BUDGET` to the exact measured sync totals per ADR-0064 Decision 9 (2026-11-30 amendment).
 
 ## REAL-WINDOW frame debt table
 
@@ -87,7 +80,7 @@ The resulting app is `~/.smind/dogfood/astryx-wave3/audit-app/sMind Audit.app`, 
 
 - Codex reviewer task #906 inspected `a4dec306d`: 0 P0, 0 P1, eight P2 and one P3. Commit `0fa875266` addresses open-list IME, viewport clamping/flipping, prefix/repeated-letter/Space typeahead, wrapped option metadata, controlled-close focus return, empty/all-disabled focus fallback and stale center transforms. Named Select and overlay-position tests cover these; W3B-01..04 cover the browser surfaces.
 - GLM reviewer task #907 inspected the same head: 0 P0, 0 P1, two P2 and ten P3. `0fa875266` restores the Switch input's external-label id, dispatches Dialog autofocus events with `currentTarget`, and expands the manifest guard to optional/peer dependencies. The corresponding named Switch/Dialog/drift tests pass. Both prior reviewer tasks were archived by the previous Lead; no fallback reviewer was launched in this takeover.
-- Lower-priority notes remain explicit: callback-ref cleanup parity; duplicated Sidebar/Sheet Slot handling of explicit undefined handlers; Astryx-version coupling in Escape veto; inert custom-dialog animation classes; unused legacy DialogPortal/Overlay exports; custom DialogContent id/trigger linkage; non-button DialogAction `type`; test polyfills in production modules. The tight ratchet/final-budget note is addressed by measured exception review above. These are not represented as fixed; no P0/P1 was reported. Keep Astryx pinned and require focused follow-up before relying on the unexercised APIs or changing its version.
+- Lower-priority notes remain explicit: callback-ref cleanup parity; duplicated Sidebar/Sheet Slot handling of explicit undefined handlers; Astryx-version coupling in Escape veto; inert custom-dialog animation classes; unused legacy DialogPortal/Overlay exports; custom DialogContent id/trigger linkage; non-button DialogAction `type`; test polyfills in production modules. The tight ratchet/final-budget note was resolved by the 2026-11-30 Human decision dropping `FINAL_BUDGET` (ADR-0064 Decision 9). These are not represented as fixed; no P0/P1 was reported. Keep Astryx pinned and require focused follow-up before relying on the unexercised APIs or changing its version.
 - This takeover found two further reproducible regressions. `76767a445` keeps current declarative option metadata authoritative and prevents removed options surviving in closed-trigger typeahead (existing Composer test plus new Select catalog scenario; 79/79 focused tests). Its mutation fails on removed `plan` selection. `1b5f29507` clears stale position longhands before resetting `inset`, so Astryx's right-edge rule cannot override the viewport correction (W2-06 fails before, passes after).
 
 ## Progress and validation

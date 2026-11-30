@@ -15,17 +15,14 @@ import { cspDirectives, cspString, headersFile, inlineScriptHashes, readMetaCsp 
 const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k]) => k === "connect-src")[1];
 
 /**
- * ADR-0064 size gate. The old limits (initial JS 1,150,000 B, initial CSS 35 KB) are kept below as FINAL_BUDGET. While radix and
- * Astryx coexist during the migration, BUDGET is raised TEMPORARILY to Wave 0's measured numbers plus a small margin (measured on
- * the Wave 0 head: initial JS 1,259,426 B, initial CSS 51,057 B gzip — the ceiling the former demo size gate used, which this gate replaced). It is a ratchet: each later wave keeps or lowers these numbers (edit them down in the same PR), never up.
- * The final wave (radix and cva removed) must set BUDGET back to FINAL_BUDGET, or justify an exception in ADR-0064.
+ * ADR-0064 size gate (amended 2026-11-30, Human decision).
+ * Per-PR ratchet: a wave PR may not grow the hosted bundle vs its base (keep or lower BUDGET in the same PR, never raise).
+ * A develop -> wave sync PR may raise BUDGET by at most what develop added (measured on the sync head, recorded in the PR body), never more.
  */
-export const FINAL_BUDGET = { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 };
-
 export const BUDGET = {
-  /** Entry chunk plus anything index.html preloads. Tightened in Wave 3B (radix-ui + cva removed). */
-  initialJsGzip: 1_245_000,
-  initialCssGzip: 53_100,
+  /** Entry chunk plus anything index.html preloads. Synced to origin/develop 093bcc56a (#1033, #1036, #1034). */
+  initialJsGzip: 1_248_021,
+  initialCssGzip: 53_063,
 };
 
 const SCANNED_EXT = new Set([".js", ".css", ".html"]);
