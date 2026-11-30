@@ -1,0 +1,31 @@
+# Finish hosted browser scanning and reconnect frames
+
+Status: active. Size M per Supervisor brief. Owner Lead A, task 936. Separate PR from merged #1043, based directly on develop `6a6f124c3`. Spec/contract before implementation. No merge.
+
+## Acceptance criteria
+
+- AC9 The actual HostedApp/PairScreen path exposes Scan QR code. Native window.BarcodeDetector reads the camera video and fills the pairing link/summary for confirmation; it never auto-pairs. Camera permission is requested only after that action. Unsupported detector/camera gives a paste-link fallback, no decoder dependency. Every stream track stops on success, cancellation, errors, unmount and late permission completion; no offer logging/storage/history.
+- AC10 Explicitly stop the real test relay to drop sockets, require the reconnecting card, capture it in light/dark at 1280/390, then restart and require actual recovery. Keep the SAME mounted App across reconnects, preserve the existing revoke/re-pair gate. Frames are mandatory and durable under `~/.smind/dogfood/web-relay-ac10/`, never optional capture-if-visible.
+- AC11 Browser tests inject fake BarcodeDetector at window level and drive the real camera/scanner path (not a scan prop). They prove no camera request before action, scan fills the offer/summary, and unsupported scanning gives paste fallback. Unit tests cover all camera cleanup paths and races.
+- AC12 Once the remaining old AC9/AC10 are confirmed, fill web-relay-client Validation and archive that plan plus all four contracts in this same PR. Preserve earlier criterion evidence and honest limits (EAS native build, Firefox/Safari, real deployment). No Settings code or decoder dependency changes.
+
+## Named test scenarios
+
+`pair_scan_requests_camera_only_after_action`, `pair_scan_without_detector_offers_paste`, `browser_qr_scanner_releases_camera_on_success_and_cancel`, `browser_qr_scanner_releases_late_stream`, `browser_qr_scanner_errors_offer_paste_fallback`, `hosted_app_keeps_app_and_shows_reconnect_card`; hosted browser `HW-10` (native window detector path), `HW-11` (unsupported fallback), `HW-06` (explicit real relay stop, mandatory reconnect card and recovery). Existing hosted unit and HW-01..09 remain green.
+
+## Decisions
+
+- PairScreen mounts a native camera scanner only on explicit scan action, with existing Dialog/Button and theme tokens. No scanQr prop injection in the browser test. Camera frames use a video srcObject, sequential detector calls with requestAnimationFrame, one active stream, fixed errors, no payload echo. Cancel/unmount cancels the frame loop and stops current/late tracks.
+- HostedApp retains App state while showing a reconnect-status overlay. Use the existing RelayStatusCard and existing batched revoke/re-pair reset; no session, crypto, data model or routing changes.
+- Devharness only: add relay-stop using existing relayProc.stop; relay-restart already resumes the same ports/cert/enrolment. HW-06 waits for the stopped state/card before restart, so the capture cannot race recovery. No production relay protocol change.
+- Headless Chrome fake camera is test-only. BarcodeDetector is injected on window; media permission/camera behavior is exercised through the platform API, not a fake component callback.
+- Scratch SMIND_HOME and evidence under dogfood; build temporaries may use /private/tmp, never real daemon DB/config. Isolated PIDs only. No stash/history rewrite/force push/merge.
+
+## Progress
+
+- Read the existing PairScreen hook, HostedApp everConnected gate, status card, hosted browser fixture/config, and relayProc stop/restart code. Old AC9 is an unconnected optional scanner prop; old AC10 capture is optional and the retained App path hides the status card.
+- Item 2 #1043 was merged by the Supervisor, not this Lead; final validation 119 pass/mergeReady true on 809565f83. CI passed except canceled launchd. Third PR branches from develop after that merge.
+
+## Validation
+
+Pending. Map AC9–AC12 to actual test/frame evidence before closure. Full verify and hosted gates, own mutations, a fresh independent review and exact-head validator (profile 5, load <12, no concurrent validator) are required before handoff; record final verdict in PR/final report without altering a validated production head.
