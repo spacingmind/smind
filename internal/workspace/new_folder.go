@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/spacingmind/smind/internal/fsutil"
 	"github.com/spacingmind/smind/internal/realpath"
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -161,8 +162,10 @@ func cleanupNewFolder(target string, gitStarted bool) error {
 		case errors.Is(err, os.ErrNotExist):
 		case err != nil:
 			return err
-		case info.Mode()&os.ModeSymlink != 0:
-			return fmt.Errorf("refusing to remove symlink %q", gitDir)
+		case fsutil.IsLink(info.Mode()):
+			return fmt.Errorf("refusing to remove link %q", gitDir)
+		case !info.IsDir():
+			return fmt.Errorf("refusing to remove non-directory %q", gitDir)
 		default:
 			if err := os.RemoveAll(gitDir); err != nil {
 				return err

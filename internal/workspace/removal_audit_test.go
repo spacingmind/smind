@@ -25,6 +25,7 @@ func Test_every_removal_call_site_is_classified(t *testing.T) {
 		"delete.go:checkpointAndRemoveWorktree":    {count: 1, reason: "guarded by assertRemovable and the InPlace early return"},
 		"git.go:gitWorktreeRemove":                 {count: 1, reason: "guarded by the assertRemovable callback before worktree remove"},
 		"git.go:snapshotIndex":                     {count: 4, reason: "temporary index file created by this function with os.CreateTemp"},
+		"new_folder.go:cleanupNewFolder":           {count: 2, reason: "rollback of a newly os.Mkdir-created folder: removes only a non-link .git dir created by git init, then os.Remove(target) only if empty"},
 		"pr.go:pushCleanBranch":                    {count: 2, reason: "guarded by assertRemovable for the temporary worktree and its container"},
 		"task.go:CreateTask":                       {count: 2, reason: "undo paths guarded by assertRemovable through gitWorktreeRemove"},
 		"task.go:discardTask":                      {count: 1, reason: "guarded by assertRemovable through gitWorktreeRemove and skips InPlace tasks"},
