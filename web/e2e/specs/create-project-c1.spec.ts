@@ -92,14 +92,12 @@ test('UC-C1-01 opens from the sidebar with the host chip and the live method', a
 
   await expect(page.getByTestId('add-project-host-chip')).toHaveText(/^This server/)
   await expect(page.getByTestId('add-project-method-open')).toHaveAttribute('aria-pressed', 'true')
-  // "New project" is live too (C2), and "Clone from Git" as well (C3): preselected off until picked.
+  // "New project" is live too (C2), "Clone from Git" as well (C3), and "From a past session" (C5):
+  // all preselected off until picked.
   await expect(page.getByTestId('add-project-method-new')).toHaveAttribute('aria-pressed', 'false')
   await expect(page.getByTestId('add-project-method-clone')).toHaveAttribute('aria-pressed', 'false')
-  for (const id of ['add-project-method-session']) {
-    const card = page.getByTestId(id)
-    await expect(card).toHaveAttribute('aria-disabled', 'true')
-    await expect(card).toContainText('Coming soon')
-  }
+  await expect(page.getByTestId('add-project-method-session')).toHaveAttribute('aria-pressed', 'false')
+  await expect(page.getByTestId('add-project-method-session')).not.toHaveAttribute('aria-disabled')
   await shot(page, testInfo, 'UC-C1-01')
 })
 
