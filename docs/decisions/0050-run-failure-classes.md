@@ -53,7 +53,7 @@ B1 named `auth` and `overloaded` as "the next obvious values".
 ## Amendment 2026-11-01: the picker twin (gate reasons)
 
 A picker row carries the preventive twin of a class (`internal/gate`,
-`docs/plans/active/picker-gate-reasons.md`): `not_signed_in` <-> `auth_expired`,
+`docs/plans/completed/picker-gate-reasons.md`): `not_signed_in` <-> `auth_expired`,
 `out_of_plan` and `cooling_down` <-> `plan_window_exhausted`, `model_not_in_plan`
 <-> `model_not_in_plan`; `unsupported_by_harness` has no run twin and
 `transient_429`, the residual `rate_limited` and `cli_exited` never gate a row.

@@ -71,7 +71,7 @@ Builds on [ADR-0013](0013-desktop-bundled-ui.md) (the desktop shell bundles the 
 
 ## Wave 0 results (2026-11-28)
 
-What was built: pinned deps (`@astryxdesign/core`, `theme-neutral`, `build`, `cli` 0.7.17, `@stylexjs/stylex` 0.19.2), the source-compiled build, the sMind theme built ahead of time (`src/theme/smind-theme.ts` to `smind-theme.css`), the layer order, and Button, Input, Switch and Dialog on Astryx behind the existing wrappers with the same props. Plan: `docs/plans/active/astryx-wave0.md`.
+What was built: pinned deps (`@astryxdesign/core`, `theme-neutral`, `build`, `cli` 0.7.17, `@stylexjs/stylex` 0.19.2), the source-compiled build, the sMind theme built ahead of time (`src/theme/smind-theme.ts` to `smind-theme.css`), the layer order, and Button, Input, Switch and Dialog on Astryx behind the existing wrappers with the same props. Plan: `docs/plans/completed/astryx-wave0.md`.
 
 **Measurements** (`vite build` of `web/packages/ui`, same machine, gzip level as vite prints; JS is the main chunk, CSS is every stylesheet in `assets/`):
 
@@ -125,7 +125,7 @@ A no-go would have come from the prebuilt path (size) or from the layer problem;
 
 ## Wave 2 decisions (2026-11-29)
 
-1. **Wave 2.3 menus — Option A (Human decision, 2026-11-29).** Keep the compound `DropdownMenu` and `ContextMenu` wrappers (`web/packages/ui/src/components/ui/dropdown-menu.tsx`, `context-menu.tsx`) on Astryx so there are **0 call-site changes** across existing menus. If Astryx `ContextMenu`'s trigger-wrapper `div` breaks row surfaces (layout, selection, or keyboard), those row surfaces may keep Radix `ContextMenu` for one more step, logged explicitly as a named follow-up in `docs/plans/active/astryx-wave2.md` (never silent).
+1. **Wave 2.3 menus — Option A (Human decision, 2026-11-29).** Keep the compound `DropdownMenu` and `ContextMenu` wrappers (`web/packages/ui/src/components/ui/dropdown-menu.tsx`, `context-menu.tsx`) on Astryx so there are **0 call-site changes** across existing menus. If Astryx `ContextMenu`'s trigger-wrapper `div` breaks row surfaces (layout, selection, or keyboard), those row surfaces may keep Radix `ContextMenu` for one more step, logged explicitly as a named follow-up in `docs/plans/completed/astryx-wave2.md` (never silent).
 2. **Bundle floor (Human decision, 2026-11-29; superseded 2026-11-30).** Originally kept `FINAL_BUDGET` with a written exception path; superseded on 2026-11-30 by Decision 9 above (`FINAL_BUDGET` dropped entirely, per-PR ratchet retained, `develop -> wave` sync PRs may raise `BUDGET` by at most the measured `develop` delta).
 
 ## Risks

@@ -4,8 +4,8 @@
 
 Accepted (2026-10-11). The user approved the signing, endpoint, channel, UX
 and daemon-interplay defaults below on 2026-10-11. Implementation plan:
-`docs/plans/active/desktop-auto-update.md`. Builds on ADR-0013 (bundled UI,
-scoped IPC bridge) and `docs/plans/active/desktop-macos-app.md` (M2 bundled
+`docs/plans/completed/desktop-auto-update.md`. Builds on ADR-0013 (bundled UI,
+scoped IPC bridge) and `docs/plans/completed/desktop-macos-app.md` (M2 bundled
 daemon, M4 CI, M5 update-when-idle).
 
 ## Context
@@ -177,7 +177,7 @@ refuse it. The same check also verifies each updater signature, with the public 
 
 - `docs/decisions/0013-desktop-bundled-ui.md`: scoped IPC bridge (decision 2)
   and the app-managed daemon.
-- `docs/plans/active/desktop-macos-app.md`: M2 (bundled daemon), M4 (CI),
+- `docs/plans/completed/desktop-macos-app.md`: M2 (bundled daemon), M4 (CI),
   M5 (update only when idle).
 - `desktop/src-tauri/capabilities/proxy.json`,
   `desktop/src-tauri/src/capability_tests.rs`.

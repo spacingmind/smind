@@ -4,7 +4,7 @@
 
 **Accepted — 2026-10-31.** Human answers 1–6 (section "Human answers 2026-10-31") are the Human's. Everything else is a **Supervisor
 default 2026-10-31 under the Human's directive, Human may veto** (section "Supervisor defaults"); a veto changes the PR named next to it
-in `docs/plans/active/office-mode.md`. Spec, acceptance criteria and PR split: `docs/plans/active/office-mode.md`.
+in `docs/plans/completed/office-mode.md`. Spec, acceptance criteria and PR split: `docs/plans/completed/office-mode.md`.
 
 Scope of this ADR: epic **A** (interface mode) and epic **E** (documents as deliverables: binary read, PDF preview, deliverable cards,
 open in OS app). Epics **D**, **C**, docx/xlsx/pptx preview and mobile are *not* decided here; they are written down as later ADRs in
@@ -15,7 +15,7 @@ ADR-0035 (relay E2EE, 1 MiB frame cap), ADR-0038 (attachments: sniffing, per-tra
 `file.` prefix is on the plugin never-list; `files.read` and a sandboxed JS panel are parked), ADR-0045 (validation contracts),
 ADR-0047 (policy floor), ADR-0048 (fleet: remote hosts), `docs/WORKSPACE_PROTOCOL.md`, and a **local research note** on a reference desktop workbench's office
 mode (gitignored, local-only, not copied here). That product is a *reference only*: this ADR reimplements the ideas in smind's own
-code and copy; no a reference desktop workbench code, skill text, strings, names or logos are used. `docs/plans/active/reference-parity.md` says Office mode and
+code and copy; no a reference desktop workbench code, skill text, strings, names or logos are used. `docs/plans/completed/reference-parity.md` says Office mode and
 doc/PDF previews are "not cloned" by the *visual parity* epic; that was a rule for that epic's scope, and this Human decision opens a
 separate epic.
 

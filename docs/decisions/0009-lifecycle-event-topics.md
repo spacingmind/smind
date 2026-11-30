@@ -16,8 +16,8 @@ every client re-derives the tree by calling `workspace.list` /
 mutation made anywhere else — a second browser tab, or the CLI, which
 drives the same daemon over the same `/ws` — is invisible until a manual
 reload. That is gap 8 ("cross-client staleness") of
-`docs/plans/active/ui-redesign-parity/gap-matrix.md`, and Item 16 of
-`docs/plans/active/ui-redesign-parity.md`.
+`docs/plans/completed/ui-redesign-parity/gap-matrix.md`, and Item 16 of
+`docs/plans/completed/ui-redesign-parity.md`.
 
 This is a purely additive wire change: no existing topic, payload, or
 RPC result changes shape.

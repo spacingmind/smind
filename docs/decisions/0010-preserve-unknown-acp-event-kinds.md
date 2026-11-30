@@ -16,7 +16,7 @@ whatever kind a future ACP revision or provider adds -- falls through
 `acpEvent`'s final `return Event{}, false` and is dropped before it ever
 reaches `internal/wsapi`, `internal/runs` persistence, the CLI, or the web
 UI. This was flagged as a known, deliberate gap during Item 7's adversarial
-review (`docs/plans/active/ui-redesign-parity.md`'s "Known gaps left open
+review (`docs/plans/completed/ui-redesign-parity.md`'s "Known gaps left open
 for Items 8/9 / a follow-up") and left open because preserving it meant a
 new wire event name -- a wire-contract decision, per AGENTS.md rule (d).
 
