@@ -1,0 +1,131 @@
+# Workspaces, tasks and worktrees
+
+How projects, tasks and chats are organised on disk and in the daemon. Related:
+[orchestration.md](orchestration.md),
+[permissions-and-safety.md](permissions-and-safety.md), [ui.md](ui.md),
+[architecture.md](architecture.md), [glossary.md](glossary.md).
+
+## Model
+
+| Thing | What it is | Code |
+|---|---|---|
+| Workspace | one project folder; `vcs` is `git` or `none` | `internal/workspace`, `internal/store/workspaces.go` |
+| Task | one unit of work in a workspace; may have a parent task (see [orchestration.md](orchestration.md)) | `internal/workspace/task.go` |
+| Chat | one conversation of a task; chats of a task share its folder | `internal/workspace/chat.go` |
+| Run | one turn (prompt to answer) of a chat | `internal/runs` |
+
+A task in a git workspace gets its own `git worktree` on its own branch
+(`smind/task-…`), created by `workspace.Manager.CreateTask`. Worktrees live
+under the daemon's own directory, `<smind home>/worktrees/<workspace-id>/<slug>`,
+not inside the project folder. `task.create` also accepts a base ref, a branch
+and a PR number (start from an existing branch or PR).
+
+Not built: a configurable worktree root. The location above is fixed.
+
+## Git and no-git workspaces
+
+(ADR-0063.) A folder does not need to be a git repository.
+
+| | git workspace | no-git workspace (`vcs: none`) |
+|---|---|---|
+| Task folder | own worktree and branch | the project folder itself, in place (`Task.InPlace`) |
+| Parallel tasks | unaffected (separate worktrees) | one running run per folder at a time; a second run is refused with a `FolderBusyError` naming the busy task |
+| Branch, commit, push, PR, ahead/behind | available | hidden; git-only calls return `workspace.ErrNoVCS` |
+| Run provenance (head, dirty) | recorded | left empty |
+| Permissions | policy and grants as usual | same policy; the agent's working directory is the folder; permission code treats the run as gitless |
+
+The busy check keys the folder by file identity (device and inode after
+resolving symlinks), so two spellings of one folder, or two workspace rows,
+share a lock (`internal/runs/queue.go`, `folderKey`).
+
+`Manager.RecheckVcs` notices a `.git` entry created after a folder was opened:
+future tasks use git, existing in-place tasks keep their identity and path. It
+never runs git (`internal/workspace/vcs_recheck.go`).
+
+Not built: a stored baseline with a text diff and undo for no-git folders;
+the changes list there is not backed by git. Unverified: what the Changes tab
+shows for a no-git task.
+
+## Creating a project
+
+`workspace.create` takes exactly one of:
+
+| Method | Params | Notes |
+|---|---|---|
+| Existing folder | `path` | a folder without git is accepted |
+| New folder | `newFolder {parent, name, git}` | `name` is one path segment; `git` runs init (`internal/workspace/new_folder.go`) |
+| Clone | `workspace.clone` (and `workspace.clone.cancel`) | background clone with progress; human-only (`internal/workspace/clone.go`) |
+
+`forge.repos` lists the user's hosted repositories for the clone picker
+(human-only). A project can also carry a routing policy and account ids at
+creation.
+
+## Setup and teardown scripts, ports
+
+(ADR-0024.) A workspace has an optional `setup_script` and `teardown_script`.
+
+- Stored in the daemon only and edited only by a human: `smind workspace setup
+  show|set|clear <id>`, the workspace settings UI, over `workspace.setScripts`.
+  No MCP tool reads or writes the text, `task_new` accepts no script, and no file
+  in the repo is consulted: a cloned repo gets no code execution from its own
+  contents.
+- Run with `sh -c`, cwd = the task worktree, in their own process group
+  (`internal/workspace/setup_run.go`). Timeouts come from the `worktrees:`
+  config block: `setupTimeoutSeconds` (default 600), `teardownTimeoutSeconds`
+  (default 120).
+- Ports: `worktrees.ports.range` (`"lo-hi"` within 1024–65535; empty disables).
+  A task gets one port, exported as `SMIND_PORT` to the scripts and to the
+  agent process (`internal/workspace/ports.go`, `setup_run.go`).
+- A task from an untrusted source (such as a fork PR) does not run setup until
+  the person asks for it explicitly.
+
+## Git and PR state
+
+(ADR-0039.) `internal/gitstate` and `internal/forge` give each task live git
+and PR status.
+
+- The task stores its base ref (no longer recovered from the reflog).
+- A poller (`internal/gitstate/poller.go`) batches forge calls per repository,
+  with a fast cadence for the focused task and a slow one otherwise, and
+  publishes the `task.git` topic. RPCs: `task.git`, `task.gitList`,
+  `task.gitRefresh`, `task.gitFocus` (`internal/wsapi/git_handlers.go`).
+- Forge errors use one `forge_*` vocabulary (`internal/forge/error.go`).
+  GitHub is the only forge; `daemon.info.forge` reports the provider and
+  whether its CLI is installed. A token login is available
+  (`internal/wsapi/forge_auth.go`).
+- Create / Update PR and commit are previewed, human-authored actions
+  (`task.commit`, `internal/workspace/commit.go`, `pr.go`); smind does not
+  merge.
+- Archiving a task deletes its `smind/task-*` branch only when it is merged;
+  unmerged branches are kept (`internal/workspace/archive_branch.go`).
+- Daemon-initiated git runs in stripped mode ([permissions-and-safety.md](permissions-and-safety.md)).
+
+## Chat fork and retry
+
+(ADR-0057.) `chat.fork {chatId, atRunId, mode?, kind?}` is human-only and not
+an MCP tool (`internal/wsapi/chat_fork.go`). It creates a new chat of the same
+task that continues from the end of a finished turn; the parent is never
+written.
+
+- `mode: native` (default) forks the provider's own session and is refused
+  with `fork_unavailable` when the provider cannot; `mode: seeded` starts a
+  fresh session whose first prompt carries a condensed account of earlier turns
+  (`chat.forkSeed` returns that text).
+- `kind: retry` is edit-and-retry: the anchor is the turn before the one being
+  replaced, and the client sends the edited prompt next.
+
+Not built: per-turn file undo. No wsapi method or table for it exists.
+
+## Prompt attachments
+
+(ADR-0038.) `internal/attach` validates, stores and renders attachments on a
+prompt. Kinds: `image`, `file` (client-side, sent inline as base64),
+`file_ref` (a path on the daemon machine, optional line range, read by the
+agent itself), `pr` and `issue` (forge context fetched by the daemon, with a
+`forge` field), `reuse` (an earlier attachment).
+
+Default limits (`attach.DefaultLimits`): 10 items, 5 MiB per image, 10 MiB per
+file, 10 MiB total, 8000 px per image side, 20 file refs, 5 forge items.
+`forge.search` backs the PR/issue picker. A provider that cannot take images
+gets the file rendered by path or refuses with a clear error; Unverified: the
+exact per-provider degradation.
