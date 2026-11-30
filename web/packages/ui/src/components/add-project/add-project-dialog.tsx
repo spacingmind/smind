@@ -253,6 +253,7 @@ function AddProjectBody({
 
   /** The "New project" submit (C2): shape-check the two strings client-side (no create for anything invalid), then let the daemon make the folder. */
   async function submitNewFolder(): Promise<void> {
+    if (pending) return;
     const parentError = newParentProblem(newFolder.parent);
     const nameError = folderNameProblem(newFolder.name);
     if (parentError || nameError) {
@@ -266,21 +267,25 @@ function AddProjectBody({
     // Pending covers the `~` expansion's home fetch too, so the button answers the click at once.
     setPending(true);
     setError(null);
-    let expanded = parent;
-    if (parent.startsWith("~")) {
-      // `~` is expanded with the daemon's home, exactly as the open flow does (the daemon does not expand it).
-      let home = newHome.current;
-      if (home === null) {
-        try {
-          home = (await client.call<FsListDirResult>("fs.listDir", {}))?.path ?? null;
-        } catch {
-          home = null;
-        }
-        newHome.current = home;
-      }
-      if (home !== null) expanded = expandHome(parent, home);
-    }
     try {
+      let expanded = parent;
+      if (parent === "~" || parent.startsWith("~/")) {
+        // `~` is expanded with the daemon's home, exactly as the open flow does (the daemon does not expand it).
+        let home = newHome.current;
+        if (home === null) {
+          try {
+            home = (await client.call<FsListDirResult>("fs.listDir", {}))?.path ?? null;
+          } catch {
+            home = null;
+          }
+          newHome.current = home;
+        }
+        if (home === null) {
+          setError("Couldn't look up the home folder on this host.");
+          return;
+        }
+        expanded = expandHome(parent, home);
+      }
       const ws = await client.call<Workspace>("workspace.create", {
         newFolder: { parent: normalizeProjectPath(expanded), name: newFolder.name, git: newFolder.git },
         ...(newFolder.title.trim() ? { title: newFolder.title.trim() } : {}),

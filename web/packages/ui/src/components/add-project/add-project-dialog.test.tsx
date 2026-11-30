@@ -779,8 +779,9 @@ describe("Add project new project", () => {
   });
 
   it("add_project_new_folder_submits_with_git_true_and_false", async () => {
+    const host = ownHost("new-git");
     platformState.desktop = true;
-    platformState.current = ownHost("new-git");
+    platformState.current = host;
     const { view, client, onProjectReady } = renderDialog();
     await flush();
     await switchToNew();
@@ -809,6 +810,7 @@ describe("Add project new project", () => {
       expect.objectContaining({ Path: "/home/u/code/fresh" }),
       "created",
     );
+    expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/home/u/code/fresh");
     expect(screen.getByTestId("add-project-done")).toHaveTextContent("Fresh is ready.");
     view.unmount();
 
