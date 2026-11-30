@@ -10,12 +10,9 @@ import (
 	"fmt"
 	"io"
 	"log"
-	"net"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -433,11 +430,9 @@ func cmdRelayOffer(args []string) int {
 // script capturing stdout) is looking at an offer. It names the rotate
 // command because the offer carries the relay host's admission secret, so
 // rotating that secret is the only revocation.
-const relayLinkWarning = "Treat this link like a password: anyone with it can reach this daemon through the relay.\n" +
-	"To revoke it, run `smind relay host rotate <id>` (then `smind relay connect` again with the new secret).\n" +
-	"Traffic is end-to-end encrypted; the relay cannot read your code or messages."
+const relayLinkWarning = pairing.LinkWarning
 
-const defaultWebPairURL = "https://app.spacingmind.com/"
+const defaultWebPairURL = pairing.DefaultWebURL
 
 // runRelayOffer is cmdRelayOffer with its environment injected. stdout gets
 // only the pairing URL, exactly as before, so `$(smind relay offer)` stays
@@ -494,16 +489,7 @@ automatically; any other new device waits for "smind relay devices approve".
 	})
 	base := ""
 	if webURLSet {
-		u, err := url.Parse(*webURL)
-		valid := false
-		if err == nil {
-			host := strings.ToLower(u.Hostname())
-			loopback := host == "localhost" || host == "127.0.0.1" || host == "::1"
-			valid = u.IsAbs() && host != "" &&
-				(u.Scheme == "https" || (u.Scheme == "http" && loopback)) &&
-				u.RawQuery == "" && !u.ForceQuery && !strings.Contains(*webURL, "#")
-		}
-		if !valid {
+		if err := pairing.ValidateWebURL(*webURL); err != nil {
 			fmt.Fprintln(stderr, "smind relay offer: --web-url must be an https URL (http only for localhost) without a query or fragment")
 			return 2
 		}
@@ -527,25 +513,11 @@ automatically; any other new device waits for "smind relay devices approve".
 		fmt.Fprintf(stderr, "smind relay offer: %v\n", err)
 		return 1
 	}
-	grpcWebAddr, err := deriveGRPCWebAddress(cfg.RelayAddress)
-	if err != nil {
-		fmt.Fprintf(stderr, "smind relay offer: %v\n", err)
-		return 1
-	}
-	secret, err := hex.DecodeString(cfg.SecretHex)
-	if err != nil {
-		fmt.Fprintf(stderr, "smind relay offer: decode stored secret: %v\n", err)
-		return 1
-	}
-	offer := pairing.Offer{
-		DaemonID:         bridge.DaemonKeyID(kp),
-		PublicKey:        kp.Public(),
-		Relay:            "https://" + grpcWebAddr,
-		RelayFingerprint: cfg.Fingerprint,
-		Secret:           secret,
-		WorkspaceID:      cfg.WorkspaceID, // the relay host id; the offer's "ws" key keeps the wire name
-	}
-	url, err := offer.URL(base)
+	url, err := pairing.CreateURL(pairing.Connection{
+		DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(),
+		RelayAddress: cfg.RelayAddress, SecretHex: cfg.SecretHex,
+		Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
+	}, base)
 	if err != nil {
 		fmt.Fprintf(stderr, "smind relay offer: %v\n", err)
 		return 1
@@ -644,15 +616,7 @@ func writeOfferPNG(path string, code *pairing.Code, force bool) error {
 // (grpc-web = native port + 1). See cmdRelayOffer's doc comment for why
 // this is a documented milestone-1 simplification, not a general solution.
 func deriveGRPCWebAddress(nativeAddr string) (string, error) {
-	host, portStr, err := net.SplitHostPort(nativeAddr)
-	if err != nil {
-		return "", fmt.Errorf("relay address %q: %w", nativeAddr, err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		return "", fmt.Errorf("relay address %q: non-numeric port: %w", nativeAddr, err)
-	}
-	return net.JoinHostPort(host, strconv.Itoa(port+1)), nil
+	return pairing.GRPCWebAddress(nativeAddr)
 }
 
 func secretHex(secret []byte) string {
@@ -729,4 +693,22 @@ this daemon's workspaces through it.
 
 Connecting registers this daemon once with the relay; every paired client sees all of this daemon's workspaces, spaces and tasks; nothing is created in smind.
 `)
+}
+
+// relayOfferCreator defers all credential reads until wsapi has checked origin.
+func relayOfferCreator(dir string) func(string) (string, error) {
+	return func(base string) (string, error) {
+		cfg, ok, err := bridge.LoadConfig(dir)
+		if err != nil || !ok {
+			return "", errors.New("relay configuration unavailable")
+		}
+		kp, err := e2ee.LoadOrCreateKeyPair(dir)
+		if err != nil {
+			return "", errors.New("daemon identity unavailable")
+		}
+		return pairing.CreateURL(pairing.Connection{
+			DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(), RelayAddress: cfg.RelayAddress,
+			SecretHex: cfg.SecretHex, Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
+		}, base)
+	}
 }

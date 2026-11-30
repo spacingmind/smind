@@ -189,6 +189,9 @@ A third browser-only gap was found by the baseline audit's usage-picker check (2
 | New enforced ceiling (Wave 3B) | 1,245,000 B | 53,100 B |
 | Sync `origin/develop` `093bcc56a` (#1033, #1036, #1034) | 1,248,021 B (+3,382 B vs Wave 3B head `1,244,639 B`) | 53,063 B (+19 B vs Wave 3B head `53,044 B`) |
 | Updated sync ceiling (`BUDGET`) | 1,248,021 B | 53,063 B |
+| Native select retirement (#1038) | 1,247,459 B (-562 B) | 53,063 B |
+| Sync `origin/develop` `6a6f124c3` (#1039, #1040, #1041, #1043) | 1,252,905 B (+5,446 B vs `1,247,459 B`) | 53,090 B (+27 B vs `53,063 B`) |
+| Updated sync ceiling (`BUDGET`) | 1,252,905 B | 53,090 B |
 
 The Wave 3B ceiling was lowered from 1,290,000 / 55,296 B and remained below the measured base. Trimming removed `radix-ui`, `class-variance-authority`, and their consumers, replaced CVA with static tables, and reused the already-bundled Dialog/Popover infrastructure rather than adding Selector or Drawer code.
 

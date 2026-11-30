@@ -82,11 +82,17 @@ async function renderSection(desktopApi: Record<string, unknown>) {
 }
 
 describe("daemon-section registration", () => {
-  it("does not register in a non-desktop build", async () => {
+  it("pair_web_daemon_section_registered_in_browser", async () => {
     vi.doMock("@/lib/platform", () => ({ isDesktop: false, desktop: {} }));
     const { listSettingsSections } = await import("@/components/settings/settings-registry");
     await import("@/components/settings/daemon-section");
-    expect(listSettingsSections().some((s) => s.id === "daemon")).toBe(false);
+    const section = listSettingsSections().find((s) => s.id === "daemon");
+    expect(section).toBeDefined();
+    render(withDaemonQueryClient(<>{section!.render({ client: null })}</>));
+    await flush();
+    expect(screen.getByRole("button", { name: "Pair a web browser" })).toBeInTheDocument();
+    expect(screen.queryByTestId("daemon-restart")).toBeNull();
+    expect(screen.queryByTestId("daemon-install")).toBeNull();
   });
 });
 

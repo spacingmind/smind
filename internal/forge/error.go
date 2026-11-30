@@ -16,6 +16,7 @@ const (
 	CodeUnauthenticated = "forge_unauthenticated"
 	CodeNoRemote        = "forge_no_remote"
 	CodeNotFound        = "forge_not_found"
+	CodeForbidden       = "forge_forbidden"
 	CodeRateLimited     = "forge_rate_limited"
 	CodeTimeout         = "forge_timeout"
 	CodeError           = "forge_error"
@@ -34,6 +35,7 @@ const (
 	msgUnauthenticated = "GitHub isn't signed in on the daemon host. Run `gh auth login` on that host."
 	msgNoRemote        = "This workspace's `origin` isn't a GitHub remote."
 	msgNotFound        = "That pull request or issue wasn't found, or you don't have access."
+	msgForbidden       = "GitHub denied access. Check your token permissions or organization SSO authorization."
 	msgRateLimited     = "GitHub is rate-limiting requests. Try again later."
 	msgTimeout         = "GitHub didn't answer in time."
 	msgError           = "GitHub returned an error."
@@ -86,6 +88,8 @@ func NewError(code, detail string) *Error {
 		e.Message = msgNoRemote
 	case CodeNotFound:
 		e.Message = msgNotFound
+	case CodeForbidden:
+		e.Message = msgForbidden
 	case CodeRateLimited:
 		e.Message = msgRateLimited
 	case CodeTimeout:

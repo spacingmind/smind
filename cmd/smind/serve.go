@@ -373,6 +373,7 @@ func newRelayHub(srv *server.Server, rc config.RelayConfig) *bridge.Hub {
 	if reg != nil {
 		srv.API().SetRelayDevices(hub)
 	}
+	srv.API().SetRelayOffer(relayOfferCreator(config.Dir()), hub)
 	return hub
 }
 
