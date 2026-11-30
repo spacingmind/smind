@@ -30,7 +30,7 @@ type sessionProjectsHost struct {
 	wm       *workspace.Manager
 	sources  func() []native.ProjectSource
 	now      func() time.Time
-	discover func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, error)
+	discover func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, bool, error)
 	mu       sync.Mutex
 	cached   []native.DiscoveredProject
 	cachedAt time.Time
@@ -137,12 +137,14 @@ func (h *sessionProjectsHost) projects(ctx context.Context) ([]native.Discovered
 	if h.valid && now.Sub(h.cachedAt) >= 0 && now.Sub(h.cachedAt) < 15*time.Second {
 		return h.cached, nil
 	}
-	rows, err := h.discover(ctx, native.DiscoverConfig{Sources: h.sources(), Now: h.now})
+	rows, complete, err := h.discover(ctx, native.DiscoverConfig{Sources: h.sources(), Now: h.now})
 	if err != nil {
 		return nil, err
 	}
-	// A canceled request may have only partial results; do not cache them for others.
-	if ctx.Err() == nil {
+	// Only a scan that ran to its end is cached: one stopped by its own
+	// timeout or file cap (or a canceled request) must not speak for the
+	// next 15 seconds.
+	if complete {
 		h.cached = rows
 		h.cachedAt = h.now()
 		h.valid = true

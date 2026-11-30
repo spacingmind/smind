@@ -37,9 +37,9 @@ func projectFixture(t *testing.T, root, harness, name, cwd string, ts time.Time)
 }
 func discoverFixture(t *testing.T, sources []ProjectSource, now time.Time) []DiscoveredProject {
 	t.Helper()
-	got, err := DiscoverProjects(context.Background(), DiscoverConfig{Sources: sources, Now: func() time.Time { return now }})
-	if err != nil {
-		t.Fatal(err)
+	got, complete, err := DiscoverProjects(context.Background(), DiscoverConfig{Sources: sources, Now: func() time.Time { return now }})
+	if err != nil || !complete {
+		t.Fatalf("complete=%v err=%v", complete, err)
 	}
 	return got
 }

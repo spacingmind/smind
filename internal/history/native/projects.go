@@ -36,9 +36,12 @@ type DiscoveredProject struct {
 	Exists     bool
 }
 
-// DiscoverProjects reads bounded native session metadata and returns ranked directories.
-// Missing, unreadable and unsafe histories are skipped. Cancellation returns partial results.
-func DiscoverProjects(ctx context.Context, cfg DiscoverConfig) ([]DiscoveredProject, error) {
+// DiscoverProjects reads bounded native session metadata and returns ranked
+// directories. Missing, unreadable and unsafe histories are skipped. A scan
+// stopped early (its own timeout, its file cap, or a canceled context)
+// returns the partial results with complete=false, so a caller can refuse to
+// cache them.
+func DiscoverProjects(ctx context.Context, cfg DiscoverConfig) ([]DiscoveredProject, bool, error) {
 	if cfg.MaxFiles <= 0 {
 		cfg.MaxFiles = 2000
 	}
@@ -164,6 +167,9 @@ func DiscoverProjects(ctx context.Context, cfg DiscoverConfig) ([]DiscoveredProj
 		sort.Strings(p.Providers)
 		out = append(out, *p)
 	}
+	// The scan stopped early whenever its own deadline or file cap tripped (a
+	// canceled caller reaches the same state through the derived context).
+	complete := ctx.Err() == nil && files < cfg.MaxFiles
 	score := func(p DiscoveredProject) float64 {
 		age := math.Max(0, now.Sub(p.LastUsedAt).Hours()/24)
 		return (1 / (1 + age/7)) * (1 + math.Log2(float64(p.Sessions)))
@@ -184,7 +190,7 @@ func DiscoverProjects(ctx context.Context, cfg DiscoverConfig) ([]DiscoveredProj
 		}
 		return a.Path < b.Path
 	})
-	return out, nil
+	return out, complete, nil
 }
 
 var errProjectMetadataDone = errors.New("project metadata complete")

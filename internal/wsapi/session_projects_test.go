@@ -92,14 +92,14 @@ func TestSessionProjects_AlreadyWorkspace(t *testing.T) {
 	}
 	h := newSessionProjectsHost(wm, nil)
 	calls := 0
-	h.discover = func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, error) {
+	h.discover = func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, bool, error) {
 		calls++
 		rows := make([]native.DiscoveredProject, 210)
 		for i := range rows {
 			rows[i] = native.DiscoveredProject{Path: filepath.Join(cwd, fmt.Sprint(i)), Sessions: 1, Providers: []string{"claude-native"}}
 		}
 		rows[0].Path = projectPath(cwd)
-		return rows, nil
+		return rows, true, nil
 	}
 	call := func(raw string) []sessionProject {
 		t.Helper()
@@ -136,7 +136,7 @@ func TestSessionProjects_AlreadyWorkspace(t *testing.T) {
 		}
 	}
 	h.valid = false
-	h.discover = func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, error) { return nil, nil }
+	h.discover = func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, bool, error) { return nil, true, nil }
 	b, err := json.Marshal(call(`{}`))
 	if err != nil || string(b) != "[]" {
 		t.Fatalf("%s %v", b, err)
@@ -166,20 +166,20 @@ func sessionProjectHistory(t *testing.T, root, cwd string, n int) []native.Proje
 func TestDiscoverProjects_BoundsAndCache(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	sources := sessionProjectHistory(t, t.TempDir(), t.TempDir(), 8)
-	rows, err := native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: sources, MaxFiles: 3})
-	if err != nil || len(rows) != 1 || rows[0].Sessions != 3 {
-		t.Fatalf("%+v %v", rows, err)
+	rows, complete, err := native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: sources, MaxFiles: 3})
+	if err != nil || len(rows) != 1 || rows[0].Sessions != 3 || complete {
+		t.Fatalf("%+v complete=%v err=%v", rows, complete, err)
 	}
 	start := time.Now()
-	rows, err = native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: sources, Timeout: time.Nanosecond})
-	if err != nil || len(rows) != 0 || time.Since(start) > time.Second {
-		t.Fatalf("timeout: %+v %v", rows, err)
+	rows, complete, err = native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: sources, Timeout: time.Nanosecond})
+	if err != nil || len(rows) != 0 || complete || time.Since(start) > time.Second {
+		t.Fatalf("timeout: %+v complete=%v err=%v", rows, complete, err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	rows, err = native.DiscoverProjects(ctx, native.DiscoverConfig{Sources: sources})
-	if err != nil || len(rows) != 0 {
-		t.Fatalf("cancel: %+v %v", rows, err)
+	rows, complete, err = native.DiscoverProjects(ctx, native.DiscoverConfig{Sources: sources})
+	if err != nil || len(rows) != 0 || complete {
+		t.Fatalf("cancel: %+v complete=%v err=%v", rows, complete, err)
 	}
 	wm, _ := newTestWorkspaceManager(t)
 	h := newSessionProjectsHost(wm, nil)
@@ -187,7 +187,7 @@ func TestDiscoverProjects_BoundsAndCache(t *testing.T) {
 	h.now = func() time.Time { return now }
 	h.sources = func() []native.ProjectSource { return sources }
 	scans := 0
-	h.discover = func(ctx context.Context, cfg native.DiscoverConfig) ([]native.DiscoveredProject, error) {
+	h.discover = func(ctx context.Context, cfg native.DiscoverConfig) ([]native.DiscoveredProject, bool, error) {
 		scans++
 		return native.DiscoverProjects(ctx, cfg)
 	}
@@ -208,6 +208,21 @@ func TestDiscoverProjects_BoundsAndCache(t *testing.T) {
 	if scans != 2 {
 		t.Fatal(scans)
 	}
+	// An interrupted scan (its own timeout, a canceled request, or the file
+	// cap) is never cached: the next call rescans instead of serving the
+	// partial rows for 15 seconds.
+	h.valid = false
+	h.discover = func(ctx context.Context, cfg native.DiscoverConfig) ([]native.DiscoveredProject, bool, error) {
+		scans++
+		rows, _, err := native.DiscoverProjects(ctx, cfg)
+		return rows, false, err
+	}
+	call()
+	now = now.Add(time.Second)
+	call()
+	if scans != 4 {
+		t.Fatal(scans)
+	}
 	// The metadata scan stops at the configured line budget, and accepts later valid records within it.
 	root := t.TempDir()
 	dir := filepath.Join(root, "projects", "p")
@@ -219,9 +234,9 @@ func TestDiscoverProjects_BoundsAndCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, limit := range []int{1, 2} {
-		got, err := native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: []native.ProjectSource{{Provider: "c", Harness: native.HarnessClaudeCode, Root: root}}, MaxLinesPerFile: limit})
-		if err != nil || len(got) != limit-1 {
-			t.Fatalf("lines %d: %+v %v", limit, got, err)
+		got, complete, err := native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: []native.ProjectSource{{Provider: "c", Harness: native.HarnessClaudeCode, Root: root}}, MaxLinesPerFile: limit})
+		if err != nil || len(got) != limit-1 || !complete {
+			t.Fatalf("lines %d: %+v complete=%v err=%v", limit, got, complete, err)
 		}
 	}
 }
@@ -290,8 +305,8 @@ func TestSessionProjects_CodexArchivedMetadata(t *testing.T) {
 	if err := os.Symlink(outside, filepath.Join(dir, "rollout-escape.jsonl")); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: []native.ProjectSource{{Provider: "codex", Harness: native.HarnessCodex, Root: root}}})
-	if err != nil || len(rows) != 1 || rows[0].Path != projectPath(cwd) || rows[0].Sessions != 1 || !rows[0].LastUsedAt.Equal(ts) {
-		t.Fatalf("%+v %v", rows, err)
+	rows, complete, err := native.DiscoverProjects(context.Background(), native.DiscoverConfig{Sources: []native.ProjectSource{{Provider: "codex", Harness: native.HarnessCodex, Root: root}}})
+	if err != nil || !complete || len(rows) != 1 || rows[0].Path != projectPath(cwd) || rows[0].Sessions != 1 || !rows[0].LastUsedAt.Equal(ts) {
+		t.Fatalf("%+v complete=%v err=%v", rows, complete, err)
 	}
 }
