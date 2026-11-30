@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 
 import { HostStep } from "@/components/add-project/host-step";
-import { MethodCards } from "@/components/add-project/method-cards";
+import { MethodCards, type AddProjectMethod } from "@/components/add-project/method-cards";
+import { NewFolderStep, folderNameProblem, newParentProblem, NEW_FOLDER_EMPTY, type NewFolderValue } from "@/components/add-project/new-folder-step";
 import { OpenFolderStep, type OpenFolderValue } from "@/components/add-project/open-folder-step";
 import { useFolderCheck } from "@/hooks/use-folder-check";
 import { useProjectHosts } from "@/hooks/use-project-hosts";
@@ -22,7 +23,7 @@ import { desktopOS, isDesktop } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { hasTrafficLights } from "@/lib/window-chrome";
 import { recentWorkspaceParentDirs } from "@/lib/workspace-tree";
-import type { Workspace } from "@/lib/types";
+import type { FsListDirResult, Workspace } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
 
 /** The settings dialog's small-size breakpoints (UI cleanup B3 D2): at or below either one this dialog is the full-bleed sheet. */
@@ -48,8 +49,9 @@ const EMPTY: OpenFolderValue = { path: "", name: "" };
 type DoneHow = "created" | "existing";
 
 /**
- * The "Add project" modal (C1 D1): stacked steps -- Where (HostStep), How
- * (MethodCards), then the details of the live method (OpenFolderStep). About
+ * The "Add project" modal (C1 D1, C2): stacked steps -- Where (HostStep), How
+ * (MethodCards), then the details of the live method (OpenFolderStep, or
+ * NewFolderStep for "New project"). About
  * 640px and centred at desktop sizes; at the settings dialog's small sizes it
  * is the full-bleed sheet, exactly as that dialog does it. The body
  * (`AddProjectBody`) is mounted only while the dialog is open, so any close
@@ -141,7 +143,8 @@ export function AddProjectDialog(props: {
  * The dialog's live content: the form (submit creates the workspace with the
  * checked path, expanded and normalised, records it in the host's recents and
  * hands it to `onProjectReady`; a duplicate path opens the existing project
- * instead of creating a second one, D5) or, once the flow has landed on a
+ * instead of creating a second one, D5; the "New project" method submits a
+ * `newFolder` instead of a path, C2) or, once the flow has landed on a
  * workspace, the done state (D6): "<title> is ready." with Start a task and
  * Done. A daemon error is a sentence and the form stays open with everything
  * typed still in place.
@@ -172,10 +175,16 @@ function AddProjectBody({
   recentPaths: string[];
 }) {
   const [value, setValue] = useState<OpenFolderValue>(EMPTY);
+  const [newFolder, setNewFolder] = useState<NewFolderValue>(NEW_FOLDER_EMPTY);
+  const [method, setMethod] = useState<AddProjectMethod>("open");
+  // The new step's field errors stay hidden until a submit attempt: "required" must not scold an empty form.
+  const [showNewErrors, setShowNewErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<{ workspace: Workspace; how: DoneHow } | null>(null);
   const folder = useFolderCheck(client, workspaces);
+  // The daemon user's home, fetched once, for expanding `~` parents in the new flow (the open flow's check has its own cache).
+  const newHome = useRef<string | null>(null);
   useEffect(() => {
     onLanded(done !== null);
   }, [done, onLanded]);
@@ -190,7 +199,15 @@ function AddProjectBody({
     folder.status.kind === "empty";
   const duplicate = folder.status.kind === "duplicate";
 
+  /** Switching the live method (C2) starts the other step clean: no stale error from the one left. */
+  function selectMethod(next: AddProjectMethod): void {
+    setMethod(next);
+    setError(null);
+    setShowNewErrors(false);
+  }
+
   async function submit(): Promise<void> {
+    if (method === "new") return submitNewFolder();
     const trimmed = value.path.trim();
     if (!trimmed) {
       setError("Path is required.");
@@ -234,6 +251,51 @@ function AddProjectBody({
     }
   }
 
+  /** The "New project" submit (C2): shape-check the two strings client-side (no create for anything invalid), then let the daemon make the folder. */
+  async function submitNewFolder(): Promise<void> {
+    const parentError = newParentProblem(newFolder.parent);
+    const nameError = folderNameProblem(newFolder.name);
+    if (parentError || nameError) {
+      // The sentences land under their own fields, not in the form error row (that row is the daemon's).
+      setShowNewErrors(true);
+      setError(null);
+      return;
+    }
+    const parent = newFolder.parent.trim();
+    let expanded = parent;
+    if (parent.startsWith("~")) {
+      // `~` is expanded with the daemon's home, exactly as the open flow does (the daemon does not expand it).
+      let home = newHome.current;
+      if (home === null) {
+        try {
+          home = (await client?.call<FsListDirResult>("fs.listDir", {}))?.path ?? null;
+        } catch {
+          home = null;
+        }
+        newHome.current = home;
+      }
+      if (home !== null) expanded = expandHome(parent, home);
+    }
+    if (!client) return;
+    setPending(true);
+    setError(null);
+    try {
+      const ws = await client.call<Workspace>("workspace.create", {
+        newFolder: { parent: normalizeProjectPath(expanded), name: newFolder.name, git: newFolder.git },
+        ...(newFolder.title.trim() ? { title: newFolder.title.trim() } : {}),
+      });
+      recordRecent(hostKey, { path: ws.Path, title: ws.Title });
+      onProjectReady(ws, "created");
+      setDone({ workspace: ws, how: "created" });
+    } catch (err) {
+      // The form stays open with the parent, the name, the title and the git
+      // choice kept: the person fixes what the daemon refused and tries again.
+      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+    } finally {
+      setPending(false);
+    }
+  }
+
   if (done) {
     return (
       <div data-testid="add-project-done" className="grid gap-4">
@@ -271,25 +333,35 @@ function AddProjectBody({
       }}
     >
       <HostStep />
-      <MethodCards />
-      <OpenFolderStep
-        client={client}
-        value={value}
-        onChange={setValue}
-        recentPaths={recentPaths}
-        status={folder.status}
-        onCheck={folder.check}
-        hostKey={hostKey}
-        hostName={hostName}
-        workspaces={workspaces}
-      />
+      <MethodCards method={method} onSelect={selectMethod} />
+      {method === "open" ? (
+        <OpenFolderStep
+          client={client}
+          value={value}
+          onChange={setValue}
+          recentPaths={recentPaths}
+          status={folder.status}
+          onCheck={folder.check}
+          hostKey={hostKey}
+          hostName={hostName}
+          workspaces={workspaces}
+        />
+      ) : (
+        <NewFolderStep
+          client={client}
+          value={newFolder}
+          onChange={setNewFolder}
+          recentPaths={recentPaths}
+          showErrors={showNewErrors}
+        />
+      )}
       <FormError message={error} testId="add-project-error" />
       <DialogFooter>
         <Button type="button" variant="quiet" data-testid="add-project-cancel" onClick={() => onOpenChange(false)}>
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || blocked} data-testid="add-project-submit">
-          {pending ? "Adding…" : duplicate ? "Open project" : "Add project"}
+        <Button type="submit" disabled={pending || (method === "open" && blocked)} data-testid="add-project-submit">
+          {method === "new" ? (pending ? "Creating…" : "Create project") : pending ? "Adding…" : duplicate ? "Open project" : "Add project"}
         </Button>
       </DialogFooter>
     </form>
