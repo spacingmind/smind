@@ -32,6 +32,8 @@ Lead owns spec, contract, integration, adversarial review, mutations, frames, ow
 
 ## Progress
 
+- Staffing switch (Supervisor 2026-11-30): GLM task 938/run f5a6914955853d73bbf3e1de7f15fb41 hit its five-hour window (reset 17:06:12Z / 00:06 local), with zero commits and a clean worktree. Canceled its scheduled retry 760 to prevent a second writer. New chat 1129 on task 938 uses peer-codex 10 with the same web brief. Go task 937 remains independent; no overlapping write scopes. No Antigravity or Sonnet fallback used.
+
 - Read full web-relay-client plan, workspace protocol, ADR-0062, CLI construction and Settings device group before code. Wrote acceptance criteria and validation contract first.
 - Go task 937 (peer-codex 10) and web task 938 (peer-glm 8) have independent write scopes and the fixed RPC result contract. Parent uses feat/web-pair-settings based directly on develop, separate from audit PR branch; no stacking.
 - Item 1 audit #1042 leaves web-relay-client active (AC9 scanner not wired; AC10 reconnect frames optional); Origin-policy plan complete.
