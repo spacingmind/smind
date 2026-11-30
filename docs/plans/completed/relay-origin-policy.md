@@ -1,6 +1,6 @@
 # Relay Origin policy for browser clients (ADR-0052 H10)
 
-Status: active. Size S-M, **high-risk** (a relay change on a listener that faces the internet): validation contract, a validator on the exact head, two fresh reviewers, the Lead's own mutations. Decided by the Human (2026-11-29, ADR-0052 H10): **the relay accepts browser connections only from Origin `https://app.spacingmind.com` or from operator-configured origins.** Part of `docs/plans/active/web-relay-client.md` but its own pull request, because it changes the relay.
+Status: completed (develop audit 2026-11-30). Size S-M, **high-risk** (a relay change on a listener that faces the internet): validation contract, a validator on the exact head, two fresh reviewers, the Lead's own mutations. Decided by the Human (2026-11-29, ADR-0052 H10): **the relay accepts browser connections only from Origin `https://app.spacingmind.com` or from operator-configured origins.** Related to `docs/plans/active/web-relay-client.md` but its own pull request, because it changes the relay.
 
 ## What the code does today
 
@@ -42,6 +42,8 @@ Codex (profile 10) writes the relay server change; GLM (profile 8) the CLI flag,
 - Lead mutations M1-M4 on the committed code: each makes the named tests fail (M1 with 200/101 and CORS headers on a refused origin; M2 fails the 403 test; M3 fails the no-Origin tests incl. the pre-existing grpc-web tests; M4 fails the lookalike test).
 
 ## Validation
+
+- Develop audit (2026-11-30, `7521598b5`): merged [#1008](https://github.com/spacingmind/smind/pull/1008), merge commit `57b5cb1a456dea13dc1bcaa28f3da8a44920a2aa`. AC1: no-Origin and relay-web integration tests; AC2: default-origin unary/CORS and websocket tests; AC3: disallowed-origin POST/preflight/websocket tests; AC4: parser/operator-origin tests; AC5: CLI flag/env/parser tests and `public-docs/mobile-and-relay.md`. All five criteria have evidence; validation 73 and the M1-M4 results below are historical evidence, not an exact-head verdict for this docs audit. #1017's real Chrome relay e2e additionally exercised the allowed browser origin. Deployment against an operator's live relay remains unverified.
 
 - Validator 72 on 562f11139: blocked (branch predated #1006, relay-web integration test missing); no defect found. Validator 73 on b8e2da839 (develop merged): pass, all 12 named tests, M1-M4, C1, C2.
 - Two fresh reviewers on b8e2da839 (Codex: security; GLM: tests/scope/compat): no P1/P2. P3s fixed in the next commit: the CLI tests now use the real parser (the stub variable and fake are gone, plus a path-origin case), the doc names the loopback rule exactly. Accepted as is: the refusal log stops logging new origins while 256 are retained within a minute (deliberate, bounded).
