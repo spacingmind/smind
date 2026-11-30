@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/relay/bridge"
+	"github.com/spacingmind/smind/internal/relay/e2ee"
 	"github.com/spacingmind/smind/internal/relay/pairing"
 )
 
@@ -353,5 +354,28 @@ func Test_relay_offer_default_output_is_unchanged(t *testing.T) {
 		if code != 0 || got != stdout || !strings.Contains(stderr, note) {
 			t.Fatalf("QR offer (tty=%t) = %d, %q, %q", tty, code, got, stderr)
 		}
+	}
+}
+
+func Test_relay_offer_create_shares_cli_pairing(t *testing.T) {
+	dir := offerDir(t, 12)
+	code, stdout, _ := offer(t, dir, false, "--web")
+	if code != 0 {
+		t.Fatal("CLI failed")
+	}
+	cfg, _, err := bridge.LoadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kp, err := e2ee.LoadOrCreateKeyPair(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pairing.CreateURL(pairing.Connection{
+		DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(), RelayAddress: cfg.RelayAddress,
+		SecretHex: cfg.SecretHex, Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
+	}, pairing.DefaultWebURL)
+	if err != nil || got != strings.TrimSpace(stdout) {
+		t.Fatal("shared constructor differs from CLI")
 	}
 }
