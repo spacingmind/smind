@@ -10,6 +10,7 @@ import type { Components } from "react-markdown";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { TimelineMarkdown } from "@/components/timeline/timeline-markdown";
 import { SafeSvg } from "@/components/plugin-view/safe-svg";
@@ -235,19 +236,20 @@ function FormNode({ node, onAction }: { node: Record<string, unknown>; onAction:
           );
         } else if (f.type === "select") {
           const options = Array.isArray(f.options) ? f.options.filter(isRecord) : [];
+          const raw = typeof values[name] === "string" ? (values[name] as string) : "";
           control = (
-            <select
-              id={fieldId}
-              value={typeof values[name] === "string" ? (values[name] as string) : ""}
-              onChange={(e) => setValue(name, e.target.value)}
-              className="h-8 w-full min-w-0 rounded-lg border border-input-border bg-input px-2 text-ui-base outline-none"
-            >
-              {options.map((o, j) => (
-                <option key={j} value={str(o.value)}>
-                  {str(o.label)}
-                </option>
-              ))}
-            </select>
+            <Select value={raw || (options.some((o) => !str(o.value)) ? "\0" : "")} onValueChange={(v) => setValue(name, v === "\0" ? "" : v)}>
+              <SelectTrigger id={fieldId} className="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {options.map((o, j) => (
+                  <SelectItem key={j} value={str(o.value) || "\0"}>
+                    {str(o.label)}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           );
         } else {
           control = (

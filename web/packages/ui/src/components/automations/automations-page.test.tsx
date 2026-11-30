@@ -24,6 +24,13 @@ async function type(el: HTMLElement, value: string): Promise<void> {
   await flush();
 }
 
+async function choose(trigger: HTMLElement, optionName: string): Promise<void> {
+  fireEvent.click(trigger);
+  await flush();
+  fireEvent.click(screen.getByRole("option", { name: optionName }));
+  await flush();
+}
+
 async function renderPage(daemon: AutomationDaemon) {
   const view = renderWithDaemon(
     <AutomationsPage onNavigateBack={() => {}} closeSettings={() => {}} />,
@@ -44,8 +51,8 @@ const callsOf = (d: AutomationDaemon, method: string) => d.calls.filter((c) => c
 async function fillForm(): Promise<void> {
   await click(screen.getByTestId("automation-new-button"));
   await type(await screen.findByTestId("automation-name"), "Weekly sweep");
-  await type(screen.getByTestId("automation-workspace"), "7");
-  await type(screen.getByTestId("automation-profile"), "3");
+  await choose(screen.getByTestId("automation-workspace"), "smind");
+  await choose(screen.getByTestId("automation-profile"), "Triage agent");
   await type(screen.getByTestId("automation-model"), "haiku");
   await type(screen.getByTestId("automation-cron"), "0 9 * * 1");
   await type(screen.getByTestId("automation-title"), "Sweep {{signal.scheduledAt}}");
@@ -218,7 +225,38 @@ describe("AutomationsPage", () => {
     expect(screen.getByTestId("automation-dedupe")).toHaveAttribute("placeholder", "1440");
     expect(screen.getByTestId("automation-branch")).toHaveValue("develop");
     expect(screen.getByTestId("automation-conclusion-failure")).toBeChecked();
-    expect(screen.getByTestId("automation-mode").querySelectorAll("option")).toHaveLength(3);
+    await click(screen.getByTestId("automation-mode"));
+    expect(screen.getAllByRole("option")).toHaveLength(3);
+  });
+
+  it("automation_form_selects_use_shared_wrapper", async () => {
+    const d = daemonWith([]);
+    await renderPage(d);
+    await click(screen.getByTestId("automation-new-button"));
+    await screen.findByTestId("automation-form");
+
+    const workspace = screen.getByLabelText("Workspace");
+    const profile = screen.getByLabelText("Agent profile");
+    const mode = screen.getByLabelText("Mode");
+    expect(workspace).toHaveAttribute("role", "combobox");
+    expect(profile).toHaveAttribute("role", "combobox");
+    expect(mode).toHaveAttribute("role", "combobox");
+
+    await type(screen.getByTestId("automation-name"), "Mode check");
+    await choose(workspace, "smind");
+    await choose(profile, "Triage agent");
+    fireEvent.keyDown(mode, { key: "ArrowDown" });
+    await flush();
+    fireEvent.click(screen.getByRole("option", { name: "plan" }));
+    await flush();
+    expect(mode).toHaveTextContent("plan");
+
+    await type(screen.getByTestId("automation-model"), "haiku");
+    await type(screen.getByTestId("automation-cron"), "0 9 * * 1");
+    await type(screen.getByTestId("automation-title"), "Check");
+    await type(screen.getByTestId("automation-prompt"), "Run check.");
+    await click(screen.getByTestId("automation-form-submit"));
+    expect(callsOf(d, "automation.create")[0].params).toMatchObject({ workspaceId: 7, template: { profileId: 3, mode: "plan" } });
   });
 
   it("FormRejectsCronUnderFiveMinutes: inline error, nothing is sent", async () => {
@@ -294,11 +332,35 @@ describe("AutomationsPage", () => {
     expect(within(screen.getByTestId("automation-audit-list")).getAllByRole("listitem")).toHaveLength(AUTOMATION_PAGE_SIZE + 5);
     expect(screen.queryByTestId("automation-audit-more")).toBeNull();
 
-    await type(screen.getByTestId("automation-audit-filter"), "capped");
+    await choose(screen.getByTestId("automation-audit-filter"), "capped");
     const rows = within(screen.getByTestId("automation-audit-list")).getAllByRole("listitem");
     expect(rows).toHaveLength(6);
     for (const r of rows) expect(r).toHaveAttribute("data-decision", "capped");
     expect(screen.getByTestId("automation-audit-decision-1")).toHaveAttribute("data-status", "warning");
+  });
+
+  it("automation_audit_filter_select_uses_shared_wrapper", async () => {
+    const d = daemonWith([automation()]);
+    d.audit = [
+      auditRow({ id: 2, decision: "fire", taskId: 42 }),
+      auditRow({ id: 1, decision: "capped", reason: "2 runs in the last hour", taskId: null }),
+    ];
+    await renderPage(d);
+    await click(screen.getByTestId("automation-history-1"));
+    await screen.findByTestId("automation-audit-list");
+
+    const filter = screen.getByLabelText("Decision");
+    expect(filter).toHaveAttribute("role", "combobox");
+    expect(filter).toHaveTextContent("All");
+
+    await choose(filter, "capped");
+    expect(within(screen.getByTestId("automation-audit-list")).getAllByRole("listitem")).toHaveLength(1);
+
+    await choose(filter, "All");
+    expect(filter).toHaveTextContent("All");
+    expect(within(screen.getByTestId("automation-audit-list")).getAllByRole("listitem")).toHaveLength(2);
+    const lastAuditCall = callsOf(d, "automation.audit").at(-1)?.params as { decision?: string } | undefined;
+    expect(lastAuditCall?.decision ?? "").toBe("");
   });
 
   it("MemoryClearNeedsConfirm: shows the memory, and clears only after the dialog is confirmed; absent when memory is off", async () => {
