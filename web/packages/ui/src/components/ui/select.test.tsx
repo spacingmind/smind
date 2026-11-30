@@ -110,6 +110,30 @@ describe("Select on Astryx", () => {
       vi.useRealTimers()
     }
   })
+  it("select_catalog_updates_replace_labels_and_remove_old_typeahead_options", () => {
+    const change = vi.fn()
+    const catalog = (next: boolean) => (
+      <Select value="default" onValueChange={change}>
+        <SelectTrigger aria-label="Mode"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="default">{next ? "Default" : "Always Ask"}</SelectItem>
+          {next ? <SelectItem value="edit">Accept Edits</SelectItem> : <SelectItem value="plan">Plan Mode</SelectItem>}
+        </SelectContent>
+      </Select>
+    )
+    const view = render(catalog(false))
+    // Populate the runtime registry, then close before switching providers.
+    fireEvent.keyDown(screen.getByRole("combobox"), { key: "ArrowDown" })
+    fireEvent.click(screen.getByRole("option", { name: "Always Ask" }))
+    view.rerender(catalog(true))
+    const trigger = screen.getByRole("combobox")
+    expect(trigger).toHaveTextContent("Default")
+    fireEvent.keyDown(trigger, { key: "p" })
+    expect(change).not.toHaveBeenCalledWith("plan")
+    fireEvent.keyDown(trigger, { key: "ArrowDown" })
+    expect(screen.queryByRole("option", { name: "Plan Mode" })).not.toBeInTheDocument()
+    expect(screen.getByRole("option", { name: "Default" })).toBeInTheDocument()
+  })
   it("select_controlled_open_empty_focus_and_wrapped_options", () => {
     const change = vi.fn()
     const view = render(

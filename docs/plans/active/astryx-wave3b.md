@@ -16,6 +16,7 @@ Decision: [ADR-0064](../../decisions/0064-migrate-web-and-desktop-ui-to-astryx.m
 - `select_keyboard_selection_and_rich_label`: arrows, disabled skipping, typeahead, selection and label-only trigger.
 - `select_controlled_placeholder_and_portal`: controlled state, reset, dialog overlay container and Escape.
 - `slot_composes_handlers_styles_and_refs`: child-first handlers, merged classes/style and both refs.
+- `select_catalog_updates_replace_labels_and_remove_old_typeahead_options`: after opening/closing one provider catalog, a replacement catalog updates shared-value labels and excludes retired values from closed-trigger typeahead.
 - Existing dialog, settings, attachment-lightbox, create-pr, picker and composer unit tests.
 - Existing Astryx overlay/menu/surface, settings, picker and attachment Playwright specs.
 
@@ -61,3 +62,10 @@ Decision: [ADR-0064](../../decisions/0064-migrate-web-and-desktop-ui-to-astryx.m
 ## Known flaky checks (recorded during wave integration)
 
 - `node --test web/packages/ui/scripts/*.test.mjs` (validator #107 C2 on PR #1031 head `bf255db87`): failed 1 of 23 on first run (test name not captured), then passed 23/23 on 4 consecutive re-runs; likely the known `stylex-cache.test.mjs` stale-cache interaction when a pre-existing `.cache/smind-stylex` entry is selected for corruption.
+
+## Codex takeover (2026-11-30)
+
+- Head `84525b9e672fd3fb5d738d022a38b7c81dcc2391` already contains `origin/wave/astryx` (`a5432f462`, #1031); no additional integration merge was needed. Initial worktree had no source changes.
+- A fresh forced build passes. The installed esbuild executable was killed with signal 9 by macOS; a copied, ad-hoc-signed executable under `~/.smind/dogfood/astryx-wave3/codex-takeover/esbuild`, selected with `ESBUILD_BINARY_PATH`, restores the tool without changing dependencies. `TMPDIR=/tmp` avoids the verify script's daemon-home guard.
+- The first complete unit run found a real Select regression: opening Claude's permission catalog cached `default = Always Ask`; switching to GLM while closed left the trigger displaying the cached label instead of `Default`. The registry also retained removed options for closed-trigger typeahead. The existing Composer test and the new catalog-replacement Select test both fail before the fix. Declarative children now remain authoritative; only component-wrapped options register fallback metadata. Both Select and Composer suites pass after the fix (79 tests).
+- Evidence: `~/.smind/dogfood/astryx-wave3/codex-takeover/` (`verify-final.log` records the rejected original head; `composer-repro.log`, `select-catalog-red.log`, `select-catalog-green.log`). Full verification and browser results for the corrected commit will be added to the PR report.

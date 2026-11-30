@@ -57,15 +57,19 @@ function Select({ children, value: valueProp, defaultValue = "", onValueChange, 
   const value = valueProp ?? innerValue
   const open = openProp ?? innerOpen
   const wasOpen = React.useRef(open)
-  const jsxOptions = collectOptions(children)
+  const jsxOptions = React.useMemo(() => collectOptions(children), [children])
   const options = React.useMemo(() => {
     if (registered.size === 0) return jsxOptions
     const seen = new Set(jsxOptions.map((o) => o.value))
-    const merged = jsxOptions.map((o) => registered.get(o.value) ?? o)
+    const merged = [...jsxOptions]
     for (const [k, o] of registered) if (!seen.has(k)) merged.push(o)
     return merged
   }, [jsxOptions, registered])
   const registerOption = React.useCallback((option: Option) => {
+    // Declarative options already supply current metadata while the popup is closed.
+    // Only component-wrapped options need the runtime registry; caching direct
+    // options would retain old provider labels and removed typeahead candidates.
+    if (jsxOptions.some((o) => o.value === option.value)) return
     setRegistered((prev) => {
       const cur = prev.get(option.value)
       if (cur && cur.disabled === option.disabled && cur.textValue === option.textValue && textOf(cur.children) === textOf(option.children)) return prev
@@ -73,7 +77,7 @@ function Select({ children, value: valueProp, defaultValue = "", onValueChange, 
       next.set(option.value, option)
       return next
     })
-  }, [])
+  }, [jsxOptions])
   const setOpen = React.useCallback((next: boolean, returnFocus = false) => {
     if (next === open) return
     if (!next && returnFocus) pendingFocus.current = true
