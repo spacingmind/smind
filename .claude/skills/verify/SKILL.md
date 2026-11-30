@@ -38,10 +38,10 @@ disk space) and re-run, or hand it to your Lead (a Lead to the Steward or the
 Human) with the cause and the step. A later FAIL or PASS replaces it; nothing
 else does.
 
-## Spec traceability (if a plan doc exists)
+## Spec traceability (if a Feature issue exists)
 
-If the current work has a `docs/plans/active/<slug>.md` (see the `plan`
-skill) with a Test Scenarios section, check each named scenario has an
+If the current work has a Feature issue (see the `plan` skill; `gh issue view N`)
+with a Test scenarios section, check each named scenario has an
 actual corresponding test, not just that the test suite passes overall, but
 that nothing in the list was quietly skipped. Report any scenario with no
 matching test explicitly; don't silently pass over the gap. This step is
