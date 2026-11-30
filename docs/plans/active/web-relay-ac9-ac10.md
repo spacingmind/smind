@@ -23,6 +23,10 @@ Status: active. Size M per Supervisor brief. Owner Lead A, task 936. Separate PR
 
 ## Progress
 
+- Implemented native BrowserQrScanner + real PairScreen scan action, removed the unused scan callback seam. New permission/fallback tests were observed red (missing action) before code; camera lifecycle and existing pair tests pass (23 tests). Added retained-App reconnect overlay with inert underlying shell; stronger same-node/card test was observed red before code. Combined hosted/pair unit suite: 41 pass; UI/e2e typechecks and no-sleep lint pass.
+- Targeted real Chrome run: HW-06 (explicit relay-stop/restart with same App header node), HW-10 (window fake BarcodeDetector, native virtual-camera stream, no request before action, tracks ended before pairing), HW-11 (unsupported fallback without camera): 3/3 pass on light-1280. No decoder dependency or package/lockfile change.
+- Lead mutations on committed code: M1 initialize scanning before action; M2 omit stream.stop; M3 omit reconnect overlay; M4 make relay-stop a no-op. All four failed their named behavior assertions, not compilation; every source restored. M4 browser output/artifacts kept under dogfood. Full matrix and full verify pending.
+
 - Read the existing PairScreen hook, HostedApp everConnected gate, status card, hosted browser fixture/config, and relayProc stop/restart code. Old AC9 is an unconnected optional scanner prop; old AC10 capture is optional and the retained App path hides the status card.
 - Item 2 #1043 was merged by the Supervisor, not this Lead; final validation 119 pass/mergeReady true on 809565f83. CI passed except canceled launchd. Third PR branches from develop after that merge.
 
