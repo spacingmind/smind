@@ -1252,7 +1252,13 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	client, resumed, err := r.newClaudeClientWithResume(ctx, provider, chatID, worktreePath, opts, events)
 	if err != nil {
 		revokeBrowserAll(ctx) // the socket opened for the row of an agent that never started
-		return fmt.Errorf("taskrunner: spawn claude code agent: %w", scrubError(err, r.providerSecretValues(provider)))
+		scrubbed := scrubError(err, r.providerSecretValues(provider))
+		if isClaudeSandboxSettingsError(err) {
+			r.sendSessionNote(ctx, events, fmt.Sprintf(
+				"claude-native could not start: sandbox settings failed closed (%v); settings passed with WithSandbox must be a JSON object",
+				scrubbed))
+		}
+		return fmt.Errorf("taskrunner: spawn claude code agent: %w", scrubbed)
 	}
 	if bindBrowser != nil {
 		// Attach the run's browser socket to the CLI's process tree. No pid, or a
@@ -1452,12 +1458,23 @@ func (r *Runner) newClaudeClientWithResume(ctx context.Context, provider Provide
 	if err == nil {
 		return client, true, nil
 	}
+	if isClaudeSandboxSettingsError(err) {
+		// Deterministic fail-closed settings/sandbox error: retrying without
+		// --resume would fail identically and emit a misleading resume note.
+		return nil, false, err
+	}
 
 	r.sendSessionNote(ctx, events, fmt.Sprintf(
 		"could not resume claude-native session %s (%v); starting a new session instead",
 		handle.SessionID, scrubError(err, r.providerSecretValues(provider))))
 	client, err = r.newClaudeClient(worktreePath, opts...)
 	return client, false, err
+}
+
+// isClaudeSandboxSettingsError reports whether err is SDK v0.4.4+'s fail-closed
+// rejection of combining WithSandbox with a non-object WithSettings value.
+func isClaudeSandboxSettingsError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "cannot be merged with WithSandbox")
 }
 
 // claudeEvents translates one claudecode.Message into zero or more
