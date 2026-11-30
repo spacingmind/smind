@@ -262,6 +262,10 @@ function AddProjectBody({
       return;
     }
     const parent = newFolder.parent.trim();
+    if (!client) return;
+    // Pending covers the `~` expansion's home fetch too, so the button answers the click at once.
+    setPending(true);
+    setError(null);
     let expanded = parent;
     if (parent.startsWith("~")) {
       // `~` is expanded with the daemon's home, exactly as the open flow does (the daemon does not expand it).
@@ -276,9 +280,6 @@ function AddProjectBody({
       }
       if (home !== null) expanded = expandHome(parent, home);
     }
-    if (!client) return;
-    setPending(true);
-    setError(null);
     try {
       const ws = await client.call<Workspace>("workspace.create", {
         newFolder: { parent: normalizeProjectPath(expanded), name: newFolder.name, git: newFolder.git },
