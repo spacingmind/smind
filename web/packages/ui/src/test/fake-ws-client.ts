@@ -73,4 +73,26 @@ export class FakeWsClient implements WsClientLike {
   emit(method: string, index: number, event: string, params: unknown): void {
     this.nth(method, index).onEvent?.(event, params);
   }
+
+  private closeListeners = new Set<() => void>();
+  // Named to not collide with the real WsClient's own private `closed`: tests
+  // cast FakeWsClient into WsClient, and two same-named privates reduce that
+  // intersection to `never`.
+  private connectionClosed = false;
+
+  /** What the real WsClient offers its close-path consumers (WsClient.onClose: no unregister, fires once). */
+  onClose(callback: () => void): void {
+    if (this.connectionClosed) {
+      callback();
+      return;
+    }
+    this.closeListeners.add(callback);
+  }
+
+  /** The connection dies: every registered close callback fires, as WsClient.failAll does. */
+  close(): void {
+    if (this.connectionClosed) return;
+    this.connectionClosed = true;
+    for (const callback of this.closeListeners) callback();
+  }
 }

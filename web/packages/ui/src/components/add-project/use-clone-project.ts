@@ -1,0 +1,260 @@
+import { useEffect, useRef, useState } from "react";
+
+import { cloneHostFromUrl } from "@/components/add-project/clone-step";
+import { daemonSentence } from "@/lib/daemon-sentence";
+import type { Workspace } from "@/lib/types";
+import type { DaemonNotification, WsClient } from "@/lib/ws-client";
+
+/**
+ * The clone flow's client half (C3): workspace.clone starts an asynchronous
+ * operation -- the start call answers with its id at once, and the daemon
+ * reports progress and the one terminal state as ADR-0005 notifications on
+ * the same connection:
+ *
+ *   workspace.clone.progress {id, output} -- git's bounded, batched output
+ *   workspace.clone.done     {id, workspace} -- exactly once, on success
+ *   workspace.clone.failed   {id, error, cancelled?} -- failure or a cancel
+ *
+ * The subscription precedes the start RPC, and events that arrive before
+ * the start response names the operation (the early-event race the wire
+ * contract calls out) are buffered and replayed against the id once it is
+ * known. Events for any other id -- a stale one, or another operation's --
+ * are ignored, and the listener detaches at every end, so a late event
+ * after done, failure, cancel or unmount changes nothing.
+ *
+ * The connection is the operation's scope: closing it (or unmounting the
+ * dialog) ends the wait here, and the daemon cancels the clone itself when
+ * the initiating connection goes -- no orphan clone is left running for a
+ * dialog that can no longer see it.
+ */
+
+/** The three topics the daemon publishes a clone's events on. */
+const CLONE_TOPICS = ["workspace.clone.progress", "workspace.clone.done", "workspace.clone.failed"] as const;
+
+/** What the start call sends (the wire contract's params, verbatim). */
+export interface CloneStartParams {
+  url: string;
+  parent: string;
+  name: string;
+  title?: string;
+}
+
+/** workspace.clone.progress's payload. */
+interface CloneProgressEvent {
+  id: string;
+  output: string;
+}
+
+/** workspace.clone.done's payload: the registered workspace, exactly once. */
+interface CloneDoneEvent {
+  id: string;
+  workspace: Workspace;
+}
+
+/** workspace.clone.failed's payload: no workspace, and cancelled marks a person-driven stop. */
+interface CloneFailedEvent {
+  id: string;
+  error: string;
+  cancelled?: boolean;
+}
+
+/** How much of git's output is kept for the newest progress line (the daemon itself caps what it forwards). */
+const OUTPUT_TAIL = 2048;
+
+/** Git's authentication failures as the daemon words them (no credentials found, a refused key, prompts off). */
+const AUTH_FAIL = /authentic|permission denied|could not read username|terminal prompts disabled|access denied|http 403|http 401/i;
+
+/** The newest non-empty line of git's carriage-return progress output. */
+function lastLine(output: string): string | null {
+  const lines = output.split(/[\r\n]+/).filter((line) => line.trim() !== "");
+  return lines.length > 0 ? lines[lines.length - 1] : null;
+}
+
+/**
+ * The sentence a failure becomes. An authentication failure points at the
+ * sign-in that fixes it -- git or gh, on the host that runs git, which is
+ * the current connection, never a token field in this dialog; anything
+ * else is the daemon's own wording, as one sentence.
+ */
+function failureSentence(message: string, url: string, hostName: string): string {
+  const host = cloneHostFromUrl(url);
+  if (host && AUTH_FAIL.test(message)) {
+    return `Couldn't sign in to ${host}. Sign in with git or gh on ${hostName}, then try again.`;
+  }
+  return daemonSentence(message);
+}
+
+/** One in-flight clone: everything needed to consume its events and to end it. */
+interface LiveClone {
+  client: WsClient;
+  /** The URL as submitted: the sign-in sentence names the host it clones from. */
+  url: string;
+  /** null until the start response arrives; every buffered and live event is matched against it. */
+  opId: string | null;
+  /** Events that arrived before the start response named the operation. */
+  buffered: DaemonNotification[];
+  /** The accumulated output tail, for the newest progress line. */
+  output: string;
+  /** Detaches the notification listener; the close listener is guarded by liveness instead (WsClient's onClose cannot be unregistered). */
+  offNotification: () => void;
+  /** Resolves the start promise; called exactly once, at every end. */
+  resolve: () => void;
+}
+
+export function useWorkspaceClone({
+  client,
+  hostName,
+  onDone,
+  onFailed,
+}: {
+  client: WsClient | null;
+  /** The current connection's name: the sign-in sentence names it, because the credentials live on the daemon host. */
+  hostName: string;
+  /** Called with the registered workspace when the done event lands: recents and the done state are the dialog's. */
+  onDone: (workspace: Workspace) => void;
+  /** Called when a clone failed and was not cancelled: the sentence goes to the form's error row, the fields stay. */
+  onFailed: (failure: { message: string }) => void;
+}): {
+  /** A clone is running: the method cards, competing submits and the fields' footer answer to it. */
+  pending: boolean;
+  /** The newest progress line while pending; null until git has said anything. */
+  progress: string | null;
+  /** Starts a clone; resolves at its end -- done, failed, cancelled, or the connection closing. */
+  start: (params: CloneStartParams) => Promise<void>;
+  /** Cancels the in-flight clone and frees the form; a cancel call that itself fails leaves it retryable. */
+  cancel: () => Promise<void>;
+} {
+  const [pending, setPending] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const liveRef = useRef<LiveClone | null>(null);
+  const handlers = useRef({ onDone, onFailed, hostName });
+  handlers.current = { onDone, onFailed, hostName };
+
+  /** Ends a live clone: detaches, clears the pending state, resolves the start promise. */
+  function end(s: LiveClone): void {
+    if (liveRef.current !== s) return;
+    liveRef.current = null;
+    s.offNotification();
+    setPending(false);
+    setProgress(null);
+    s.resolve();
+  }
+
+  function endWithFailure(s: LiveClone, message: string): void {
+    end(s);
+    handlers.current.onFailed({ message });
+  }
+
+  /** Applies one clone event to the live clone it belongs to (matched by id; anything else is ignored). */
+  function consume(s: LiveClone, n: DaemonNotification): void {
+    if (n.topic === "workspace.clone.progress") {
+      const p = n.payload as Partial<CloneProgressEvent>;
+      if (p.id !== s.opId) return;
+      s.output = `${s.output}${typeof p.output === "string" ? p.output : ""}`.slice(-OUTPUT_TAIL);
+      setProgress(lastLine(s.output));
+      return;
+    }
+    if (n.topic === "workspace.clone.done") {
+      const p = n.payload as Partial<CloneDoneEvent>;
+      if (p.id !== s.opId) return;
+      end(s);
+      handlers.current.onDone(p.workspace as Workspace);
+      return;
+    }
+    if (n.topic === "workspace.clone.failed") {
+      const p = n.payload as Partial<CloneFailedEvent>;
+      if (p.id !== s.opId) return;
+      end(s);
+      // A cancelled clone is back at the form, not an error: nothing failed.
+      if (p.cancelled !== true) {
+        const message = typeof p.error === "string" && p.error !== "" ? p.error : "The clone failed.";
+        handlers.current.onFailed({ message: failureSentence(message, s.url, handlers.current.hostName) });
+      }
+    }
+  }
+
+  function onNotification(n: DaemonNotification): void {
+    const s = liveRef.current;
+    if (!s) return; // terminal or unmounted: late events are ignored
+    if (!(CLONE_TOPICS as readonly string[]).includes(n.topic)) return;
+    if (s.opId === null) {
+      s.buffered.push(n);
+      return;
+    }
+    consume(s, n);
+  }
+
+  async function start(params: CloneStartParams): Promise<void> {
+    const c = client;
+    if (!c || liveRef.current) return;
+    return new Promise<void>((resolve) => {
+      const s: LiveClone = {
+        client: c,
+        url: params.url,
+        opId: null,
+        buffered: [],
+        output: "",
+        offNotification: () => {},
+        resolve,
+      };
+      liveRef.current = s;
+      s.offNotification = c.onNotification(onNotification);
+      // The connection dying ends the wait: the daemon cancels the clone when the initiating connection goes.
+      c.onClose(() => {
+        if (liveRef.current !== s) return;
+        endWithFailure(s, `Lost the connection to ${handlers.current.hostName}; the clone was stopped.`);
+      });
+      setPending(true);
+      setProgress(null);
+      void (async () => {
+        try {
+          // Subscribe before the start RPC, so an event published before the
+          // id response is still delivered (buffered above, replayed below).
+          await c.call("events.subscribe", { topics: [...CLONE_TOPICS] });
+          const started = await c.call<{ id: string }>("workspace.clone", params);
+          if (liveRef.current !== s) return; // ended while starting (the connection closed)
+          s.opId = started.id;
+          for (const n of s.buffered.splice(0)) consume(s, n);
+        } catch (err) {
+          endWithFailure(s, failureSentence(err instanceof Error ? err.message : String(err), s.url, handlers.current.hostName));
+        }
+      })();
+    });
+  }
+
+  async function cancel(): Promise<void> {
+    const s = liveRef.current;
+    if (!s || s.opId === null) return;
+    try {
+      const r = await s.client.call<{ cancelled: boolean }>("workspace.clone.cancel", { id: s.opId });
+      if (r.cancelled) {
+        // Back to the form now; the failed(cancelled) event that follows is stale by the id it carries.
+        end(s);
+      }
+      // cancelled === false: the operation is already terminal and its done/failed event is on the wire; that ends the wait.
+    } catch {
+      // The cancel call itself failed: the wait continues and the Cancel
+      // button stays live, so the person can retry it. A closing connection
+      // still ends the wait (and the daemon cancels the clone itself).
+    }
+  }
+
+  // Leaving the dialog mid-clone asks the daemon to stop the operation and
+  // detaches, resolving the start promise without touching state: the
+  // component is gone, and late events have no listener left to reach.
+  useEffect(
+    () => () => {
+      const s = liveRef.current;
+      if (!s) return;
+      if (s.opId !== null) {
+        void s.client.call("workspace.clone.cancel", { id: s.opId }).catch(() => {});
+      }
+      liveRef.current = null;
+      s.offNotification();
+      s.resolve();
+    },
+    [],
+  );
+
+  return { pending, progress, start, cancel };
+}

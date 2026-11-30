@@ -5,6 +5,7 @@ import { MethodCards, type AddProjectMethod } from "@/components/add-project/met
 import { CloneStep, CLONE_EMPTY, cloneUrlProblem, type CloneValue } from "@/components/add-project/clone-step";
 import { NewFolderStep, folderNameProblem, newParentProblem, NEW_FOLDER_EMPTY, type NewFolderValue } from "@/components/add-project/new-folder-step";
 import { OpenFolderStep, type OpenFolderValue } from "@/components/add-project/open-folder-step";
+import { useWorkspaceClone } from "@/components/add-project/use-clone-project";
 import { useFolderCheck } from "@/hooks/use-folder-check";
 import { useProjectHosts } from "@/hooks/use-project-hosts";
 import { useWindowState } from "@/hooks/use-window-state";
@@ -18,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
 import { daemonSentence } from "@/lib/daemon-sentence";
+import { Icons } from "@/lib/icons";
 import { expandHome, normalizeProjectPath, samePath } from "@/lib/project-path";
 import { mergeWorkspaces, recordRecent } from "@/lib/project-recents";
 import { desktopOS, isDesktop } from "@/lib/platform";
@@ -146,10 +148,12 @@ export function AddProjectDialog(props: {
  * checked path, expanded and normalised, records it in the host's recents and
  * hands it to `onProjectReady`; a duplicate path opens the existing project
  * instead of creating a second one, D5; the "New project" method submits a
- * `newFolder` instead of a path, C2) or, once the flow has landed on a
- * workspace, the done state (D6): "<title> is ready." with Start a task and
- * Done. A daemon error is a sentence and the form stays open with everything
- * typed still in place.
+ * `newFolder` instead of a path, C2; the "Clone from Git" method starts an
+ * asynchronous clone whose progress, cancel and terminal state are events on
+ * the same connection, C3) or, once the flow has landed on a workspace, the
+ * done state (D6): "<title> is ready." with Start a task and Done. A daemon
+ * error is a sentence and the form stays open with everything typed still in
+ * place.
  */
 function AddProjectBody({
   client,
@@ -205,13 +209,34 @@ function AddProjectBody({
 
   /** Switching the live method (C2) starts the other step clean: no stale error from the one left. */
   function selectMethod(next: AddProjectMethod): void {
+    // A running clone owns the dialog (C3): the method cannot change under it.
+    if (cloneFlow.pending) return;
     setMethod(next);
     setError(null);
     setShowNewErrors(false);
     setShowCloneErrors(false);
   }
 
+  // The clone's asynchronous lifecycle (C3): the start call answers with an
+  // id, and progress and the terminal state arrive as events on the same
+  // connection. Recents and the done state are recorded only from the done
+  // event's workspace, never from an optimistic start.
+  const cloneFlow = useWorkspaceClone({
+    client,
+    hostName,
+    onDone: (ws) => {
+      recordRecent(hostKey, { path: ws.Path, title: ws.Title });
+      onProjectReady(ws, "created");
+      setDone({ workspace: ws, how: "created" });
+    },
+    onFailed: ({ message }) => setError(message),
+  });
+  // One busy answer for the footer: the other methods' own awaits, or the
+  // clone's event-driven wait (which also covers the `~` expansion above).
+  const busy = pending || cloneFlow.pending;
+
   async function submit(): Promise<void> {
+    if (busy) return;
     if (method === "new") return submitNewFolder();
     if (method === "clone") return submitClone();
     const trimmed = value.path.trim();
@@ -259,7 +284,7 @@ function AddProjectBody({
 
   /** The "New project" submit (C2): shape-check the two strings client-side (no create for anything invalid), then let the daemon make the folder. */
   async function submitNewFolder(): Promise<void> {
-    if (pending) return;
+    if (busy) return;
     const parentError = newParentProblem(newFolder.parent);
     const nameError = folderNameProblem(newFolder.name);
     if (parentError || nameError) {
@@ -315,7 +340,7 @@ function AddProjectBody({
    * progress and the terminal state as events on the same connection.
    */
   async function submitClone(): Promise<void> {
-    if (pending) return;
+    if (busy) return;
     const urlError = cloneUrlProblem(cloneValue.url);
     const parentError = newParentProblem(cloneValue.parent);
     const nameError = folderNameProblem(cloneValue.name);
@@ -355,11 +380,9 @@ function AddProjectBody({
         name: cloneValue.name,
         ...(cloneValue.title.trim() ? { title: cloneValue.title.trim() } : {}),
       };
-      await client.call<{ id: string }>("workspace.clone", params);
-    } catch (err) {
-      // The form stays open with the URL, the parent, the name and the title
-      // kept: the person fixes what the daemon refused and tries again.
-      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+      // Resolves at the clone's end (done, failed, cancelled, lost connection);
+      // every outcome the person can act on is already in the fields or the error row.
+      await cloneFlow.start(params);
     } finally {
       setPending(false);
     }
@@ -402,7 +425,7 @@ function AddProjectBody({
       }}
     >
       <HostStep />
-      <MethodCards method={method} onSelect={selectMethod} />
+      <MethodCards method={method} onSelect={selectMethod} disabled={cloneFlow.pending} />
       {method === "open" ? (
         <OpenFolderStep
           client={client}
@@ -432,21 +455,55 @@ function AddProjectBody({
           showErrors={showCloneErrors}
         />
       )}
+      {cloneFlow.pending && (
+        <div
+          data-testid="add-project-clone-progress"
+          className="flex items-start gap-2.5 rounded-xl border bg-card p-3"
+        >
+          <Icons.spinner aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-foreground-muted" />
+          <div className="min-w-0 flex-1">
+            <p className="text-ui-base font-medium text-foreground">Cloning {cloneValue.name}…</p>
+            {cloneFlow.progress !== null && (
+              <p
+                data-testid="add-project-clone-progress-output"
+                title={cloneFlow.progress}
+                className="truncate font-mono text-ui-sm text-foreground-muted"
+              >
+                {cloneFlow.progress}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
       <FormError message={error} testId="add-project-error" />
       <DialogFooter>
-        <Button type="button" variant="quiet" data-testid="add-project-cancel" onClick={() => onOpenChange(false)}>
+        <Button
+          type="button"
+          variant="quiet"
+          data-testid="add-project-cancel"
+          onClick={() => {
+            // While a clone runs, Cancel stops it and keeps the form (the
+            // person can fix what went wrong and try again); otherwise it
+            // closes the dialog, which cancels a clone too (the body unmounts).
+            if (cloneFlow.pending) {
+              void cloneFlow.cancel();
+              return;
+            }
+            onOpenChange(false);
+          }}
+        >
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || (method === "open" && blocked)} data-testid="add-project-submit">
+        <Button type="submit" disabled={busy || (method === "open" && blocked)} data-testid="add-project-submit">
           {method === "new"
-            ? pending
+            ? busy
               ? "Creating…"
               : "Create project"
             : method === "clone"
-              ? pending
+              ? busy
                 ? "Cloning…"
                 : "Clone project"
-              : pending
+              : busy
                 ? "Adding…"
                 : duplicate
                   ? "Open project"
