@@ -45,7 +45,7 @@ test('WP-01 Settings creates a browser offer and forgets it on close', async ({ 
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
       .map((animation) => animation.finished.catch(() => undefined))))
     await page.screenshot({ path: path.join(evidence, `${info.project.name}.png`) })
-    await dialog.getByRole('button', { name: 'Close', exact: true }).click()
+    await dialog.getByRole('button', { name: 'Close', exact: true }).first().click()
     await expect(dialog).toBeHidden()
     await page.getByRole('button', { name: 'Pair a web browser', exact: true }).click()
     await expect(dialog).toBeVisible()
