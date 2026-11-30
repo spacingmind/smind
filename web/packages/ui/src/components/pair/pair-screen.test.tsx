@@ -1,6 +1,6 @@
 import { act } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { base64UrlEncode } from "@smind/relay-client/src/base64";
 import { InvalidOfferError } from "@smind/relay-web";
@@ -52,20 +52,32 @@ function paste(value: string): HTMLTextAreaElement {
   return link;
 }
 
+afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
 describe("PairScreen", () => {
   it("pair_screen_accepts_link_and_qr", async () => {
     let resolvePair!: () => void;
     const onPair = vi.fn(
       () => new Promise<void>((resolve) => (resolvePair = resolve)),
     );
-    const scanQr = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce(LINK);
-    render(<PairScreen supported defaultLabel="Laptop" onPair={onPair} scanQr={scanQr} />);
-
-    // A scan the person cancels (null) leaves the empty textarea alone.
+    let nextFrame!: FrameRequestCallback;
+    const stop = vi.fn();
+    const detect = vi.fn().mockResolvedValue([{ rawValue: LINK }]);
+    vi.stubGlobal("BarcodeDetector", class { detect = detect; });
+    vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { mediaDevices: {
+      getUserMedia: vi.fn().mockResolvedValue({ getTracks: () => [{ stop }] }),
+    } }));
+    vi.stubGlobal("requestAnimationFrame", (callback: FrameRequestCallback) => { nextFrame = callback; return 1; });
+    vi.stubGlobal("cancelAnimationFrame", vi.fn());
+    vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    vi.spyOn(HTMLMediaElement.prototype, "readyState", "get").mockReturnValue(2);
+    render(<PairScreen supported defaultLabel="Laptop" onPair={onPair} />);
     fireEvent.click(screen.getByTestId("pair-scan"));
     await flush();
-    expect((screen.getByTestId("pair-link") as HTMLTextAreaElement).value).toBe("");
-    expect(scanQr).toHaveBeenCalledTimes(1);
+    await act(async () => { nextFrame(0); });
+    expect(screen.getByTestId("pair-link")).toHaveValue(LINK);
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(onPair).not.toHaveBeenCalled();
 
     const link = paste(`  ${LINK}  `);
     fireEvent.submit(link.form!);
@@ -80,11 +92,7 @@ describe("PairScreen", () => {
     expect(onPair).toHaveBeenCalledExactlyOnceWith(LINK, "Laptop");
     expect((screen.getByTestId("pair-link") as HTMLTextAreaElement).value).toBe("");
 
-    // A scan that reads a link drops it straight into the textarea.
-    fireEvent.click(screen.getByTestId("pair-scan"));
-    await flush();
-    expect((screen.getByTestId("pair-link") as HTMLTextAreaElement).value).toBe(LINK);
-    expect(onPair).toHaveBeenCalledTimes(1);
+
   });
 
   it("pair_screen_shows_fingerprint_relay_and_disclosure", () => {
