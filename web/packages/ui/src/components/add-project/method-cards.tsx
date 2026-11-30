@@ -1,24 +1,27 @@
 import { Icons, type IconComponent } from "@/lib/icons";
 import { cn } from "@/lib/utils";
 
-/** The two live ways to add a project: point at one that exists, or create a new folder (C2). */
-export type AddProjectMethod = "open" | "new";
+/** The three live ways to add a project: point at one that exists, create a new folder (C2), or clone a repository (C3). */
+export type AddProjectMethod = "open" | "new" | "clone";
 
 /**
- * The "Add project" dialog's How step (C1 D2, C2): "Open a folder" and
- * "New project" are live, real buttons (`aria-pressed`); the other two show
- * the shape of the flow but are disabled with a visible "Coming soon" badge
- * -- plain divs with no click handler and no button semantics, so nothing
- * that looks live is dead.
+ * The "Add project" dialog's How step (C1 D2, C2, C3): "Open a folder",
+ * "New project" and "Clone from Git" are live, real buttons
+ * (`aria-pressed`); the remaining one shows the shape of the flow but is
+ * disabled with a visible "Coming soon" badge -- a plain div with no click
+ * handler and no button semantics, so nothing that looks live is dead.
  */
 export function MethodCards({
   method,
   onSelect,
+  disabled = false,
 }: {
   /** The selected live method; "open" is the preselection. */
   method: AddProjectMethod;
   /** Switches the live method (the dialog swaps the details step and clears its error). */
   onSelect: (method: AddProjectMethod) => void;
+  /** Freezes the selection while a method owns the dialog (a running clone, C3): no switching mid-operation. */
+  disabled?: boolean;
 }) {
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -27,6 +30,7 @@ export function MethodCards({
         icon={Icons.folderOpen}
         title="Open a folder"
         pressed={method === "open"}
+        disabled={disabled}
         onSelect={() => onSelect("open")}
       />
       <LiveCard
@@ -34,9 +38,17 @@ export function MethodCards({
         icon={Icons.folderAdd}
         title="New project"
         pressed={method === "new"}
+        disabled={disabled}
         onSelect={() => onSelect("new")}
       />
-      <ComingSoonCard testId="add-project-method-clone" icon={Icons.branch} title="Clone from Git" />
+      <LiveCard
+        testId="add-project-method-clone"
+        icon={Icons.branch}
+        title="Clone from Git"
+        pressed={method === "clone"}
+        disabled={disabled}
+        onSelect={() => onSelect("clone")}
+      />
       <ComingSoonCard testId="add-project-method-session" icon={Icons.history} title="From a past session" />
     </div>
   );
@@ -47,12 +59,14 @@ function LiveCard({
   icon: Icon,
   title,
   pressed,
+  disabled,
   onSelect,
 }: {
   testId: string;
   icon: IconComponent;
   title: string;
   pressed: boolean;
+  disabled?: boolean;
   onSelect: () => void;
 }) {
   return (
@@ -60,9 +74,10 @@ function LiveCard({
       type="button"
       data-testid={testId}
       aria-pressed={pressed}
+      disabled={disabled}
       onClick={onSelect}
       className={cn(
-        "flex items-center gap-2.5 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50",
+        "flex items-center gap-2.5 rounded-xl border p-3 text-left outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50",
         pressed ? "border-primary bg-accent" : "border-foreground/30 bg-card hover:border-foreground/50",
       )}
     >

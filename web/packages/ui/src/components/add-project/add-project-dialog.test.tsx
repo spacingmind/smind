@@ -214,30 +214,33 @@ describe("Add project dialog", () => {
     const { client, onOpenChange } = renderDialog();
     await flush();
 
-    // Open a folder and New project are the two live methods (C2); Open is the preselection.
+    // Open a folder, New project and Clone from Git are the three live methods (C3); Open is the preselection.
     const open = screen.getByTestId("add-project-method-open");
     expect(open.tagName).toBe("BUTTON");
     expect(open).toHaveAttribute("aria-pressed", "true");
     const fresh = screen.getByTestId("add-project-method-new");
     expect(fresh.tagName).toBe("BUTTON");
     expect(fresh).toHaveAttribute("aria-pressed", "false");
-    for (const testId of ["add-project-method-clone", "add-project-method-session"]) {
-      const card = screen.getByTestId(testId);
-      // Plain divs, not buttons: nothing that looks live is dead.
-      expect(card.tagName).toBe("DIV");
-      expect(card).toHaveAttribute("aria-disabled", "true");
-      expect(card).not.toHaveAttribute("aria-pressed");
-      expect(card).toHaveTextContent("Coming soon");
-      await act(async () => {
-        fireEvent.click(card);
-      });
-    }
-    // Clicking the disabled cards changed nothing: the dialog is still open
+    const clone = screen.getByTestId("add-project-method-clone");
+    expect(clone.tagName).toBe("BUTTON");
+    expect(clone).toHaveAttribute("aria-pressed", "false");
+    // Only "From a past session" is still coming soon.
+    const past = screen.getByTestId("add-project-method-session");
+    // Plain divs, not buttons: nothing that looks live is dead.
+    expect(past.tagName).toBe("DIV");
+    expect(past).toHaveAttribute("aria-disabled", "true");
+    expect(past).not.toHaveAttribute("aria-pressed");
+    expect(past).toHaveTextContent("Coming soon");
+    await act(async () => {
+      fireEvent.click(past);
+    });
+    // Clicking the disabled card changed nothing: the dialog is still open
     // and quiet, and no create was sent.
     expect(screen.getByTestId("add-project-dialog")).toBeInTheDocument();
     expect(screen.queryByTestId("add-project-error")).toBeNull();
     expect(onOpenChange).not.toHaveBeenCalled();
     expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
   });
 
   it("add_project_errors_are_sentences_and_the_dialog_stays_open", async () => {
