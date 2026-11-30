@@ -51,6 +51,7 @@ Promote the Add project dialog's **"From a past session"** card from "Coming soo
 6. **Cache semantics:**
    - `wsapi` caches raw discovery results for 15s (configurable in tests) to avoid repeated filesystem scans on rapid dialog opens.
    - `alreadyWorkspace` is computed fresh from `wm.List()` on every RPC call so adding/deleting a workspace updates immediately.
+   - Only a scan that ran to its end is cached: one stopped by its own timeout, its file cap, or a canceled request returns its partial rows but is never cached (review fix, otherwise a slow home dir would pin an empty list for 15s).
 
 ## Mutations
 
@@ -69,7 +70,19 @@ Promote the Add project dialog's **"From a past session"** card from "Coming soo
 ## Progress
 
 - Spec and contract authored before code.
+- Go peer (`peer-codex`, task #931): native discovery (`9f53eac8d`) and the human-only cached RPC (`a70f15cec`); Lead review fixes (`8eb236e76`: no symlinked dir traversal, per-file scan byte cap, clean auth params).
+- Web peer (`peer-glm`, task #932): the past-session step, unit tests and the `UC-C5-01` journey (`29057bf66`, `d8c054488`, `ac7b74b48`); prior Lead's review fixes (`52147774e`).
+- Fresh review (peer-codex, task #933, read-only at 52147774e): no gate bypass found; three P2 findings, all fixed by the Lead, one commit each:
+  - `d590980f7` — an interrupted discovery scan (its own timeout/file cap) is never cached (`DiscoverProjects` now reports completeness).
+  - `4adb61d08` — a missing folder is disabled even when the daemon still has it registered (decision 1).
+  - `de1e5cd18` — an `alreadyWorkspace` row with no local match refreshes `workspace.list` before creating (the daemon would refuse the duplicate).
+  - `419693e6b` — the handler's own human-only guard is now checked directly, behind the connection gate.
 
 ## Validation
 
-- Pending implementation.
+- Named tests (contract): `TestSessionProjects_AuthScope`, `TestSessionProjects_PluginSubprocessRefused`, `TestSessionProjects_AlreadyWorkspace`, `TestDiscoverProjects_NoContentLeak`, `TestDiscoverProjects_BoundsAndCache`, `TestDiscoverProjects_NormalizeDedupAndMissing`, `TestDiscoverProjects_Ranking` — all PASS at the final head.
+- Web named tests: `add_project_session_list_and_search`, `add_project_session_add_and_open`, `add_project_session_missing_and_states`, `add_project_session_keyboard_nav` — PASS (44/44 in the dialog suite).
+- Mutations killed (each failed its named test, then restored): M1 drop the human-only gate → `TestSessionProjects_AuthScope` FAIL; M2 leak a session prompt into the result → `TestDiscoverProjects_NoContentLeak` FAIL; M3 skip realpath/dedup → `TestDiscoverProjects_NormalizeDedupAndMissing` FAIL.
+- `TMPDIR=/tmp sh scripts/verify.sh` → `VERIFY: PASS` (build/test/lint) at 52147774e, re-run at the final head before the PR.
+- E2E `UC-C5-01` (mocked scan, real daemon for `workspace.create`) plus `UC-C1-01…08`: 36/36 PASS across light/dark × 1280/390; settled frames for list/search/error/empty/done/done-open retained under `~/.smind/dogfood/create-project-c5/frames/` (24 frames, all inspected).
+- Not verified: no test ever read the real `~/.claude`/`~/.codex` (fixtures only, per the plan); a real-machine scan with large histories is exercised only through the Go fixtures' bounds tests.
