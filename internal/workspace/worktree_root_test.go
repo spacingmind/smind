@@ -114,3 +114,16 @@ func TestRemovalGuard_BrokenConfigFailsClosed(t *testing.T) {
 		t.Error("removal allowed with an unreadable config")
 	}
 }
+
+func TestCreateTask_ExistingReadOnlyRootFails(t *testing.T) {
+	m, id, _ := rootEnv(t)
+	ro := filepath.Join(t.TempDir(), "wt")
+	if err := os.Mkdir(ro, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ro, 0o700) })
+	writeRootConfig(t, ro)
+	if _, err := m.CreateTask(id, nil, "ro"); err == nil || !strings.Contains(err.Error(), "not writable") {
+		t.Fatalf("err = %v, want not-writable", err)
+	}
+}
