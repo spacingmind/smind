@@ -1233,6 +1233,25 @@ describe("Add project clone from Git", () => {
     // No credential field of any kind joined the form.
     expect(screen.getByTestId("add-project-dialog").querySelectorAll("input")).toHaveLength(3);
     expect(screen.queryByPlaceholderText(/token|password/i)).toBeNull();
+
+    // The daemon's own redacted wording ("... on the daemon host") is rewritten
+    // with the host's name: the sign-in guidance always says where to run it.
+    const fourth = await startClone(client);
+    await act(async () => {
+      fourth.resolve({ id: "op-10" });
+    });
+    await flush();
+    await act(async () => {
+      client.pushNotification("workspace.clone.failed", {
+        id: "op-10",
+        error: "workspace.clone: Clone failed. Check the repository URL and sign in with git or gh on the daemon host.",
+      });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent(
+      "Clone failed. Check the repository URL and sign in with git or gh on This Mac.",
+    );
+    expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("daemon host");
   });
 
   it("add_project_clone_parent_picker", async () => {
@@ -1381,6 +1400,23 @@ describe("Add project clone from Git", () => {
       client.pushNotification("workspace.clone.done", { id: "op-3", workspace: workspaceFixture("/w/widget", "Widget") });
       client.pushNotification("workspace.clone.progress", { id: "op-3", output: "late" });
     });
+  });
+
+  it("add_project_clone_unmount_before_id_cancels_on_start", async () => {
+    const { view, client } = renderDialog();
+    await flush();
+    await switchToClone();
+    // Submitted, but the start's {id} has not answered yet: the dialog goes
+    // away inside exactly that window.
+    const start = await startClone(client);
+    view.unmount();
+    // The id arriving after the flow is gone still names an operation on the
+    // daemon: it is stopped there, not left to run to completion unseen.
+    await act(async () => {
+      start.resolve({ id: "op-6" });
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    expect(cancel.params).toEqual({ id: "op-6" });
   });
 
   it("add_project_clone_connection_close_stops_the_wait", async () => {

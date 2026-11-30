@@ -64,6 +64,9 @@ const OUTPUT_TAIL = 2048;
 /** Git's authentication failures as the daemon words them (no credentials found, a refused key, prompts off). */
 const AUTH_FAIL = /authentic|permission denied|could not read username|terminal prompts disabled|access denied|http 403|http 401/i;
 
+/** The daemon's generic wording of its own sign-in guidance: a redacted clone error points at "the daemon host" by name-less phrase, and the person reads the host's own name instead (C3 AC7). */
+const DAEMON_HOST_HINT = /on the daemon host/i;
+
 /** The newest non-empty line of git's carriage-return progress output. */
 function lastLine(output: string): string | null {
   const lines = output.split(/[\r\n]+/).filter((line) => line.trim() !== "");
@@ -73,13 +76,20 @@ function lastLine(output: string): string | null {
 /**
  * The sentence a failure becomes. An authentication failure points at the
  * sign-in that fixes it -- git or gh, on the host that runs git, which is
- * the current connection, never a token field in this dialog; anything
- * else is the daemon's own wording, as one sentence.
+ * the current connection, never a token field in this dialog; the daemon's
+ * own generic sign-in wording ("on the daemon host") is rewritten with that
+ * host's name; anything else is the daemon's wording, as one sentence.
  */
 function failureSentence(message: string, url: string, hostName: string): string {
-  const host = cloneHostFromUrl(url);
-  if (host && AUTH_FAIL.test(message)) {
-    return `Couldn't sign in to ${host}. Sign in with git or gh on ${hostName}, then try again.`;
+  if (AUTH_FAIL.test(message)) {
+    // The remote, when the URL names one, then the host that runs git: the current connection.
+    const host = cloneHostFromUrl(url);
+    return `${host ? `Couldn't sign in to ${host}. ` : ""}Sign in with git or gh on ${hostName}, then try again.`;
+  }
+  if (DAEMON_HOST_HINT.test(message)) {
+    // The daemon words its sign-in guidance generically ("... on the daemon
+    // host"): the person reads the host's own name there instead.
+    return daemonSentence(message).replace(DAEMON_HOST_HINT, `on ${hostName}`);
   }
   return daemonSentence(message);
 }
@@ -212,7 +222,15 @@ export function useWorkspaceClone({
           // id response is still delivered (buffered above, replayed below).
           await c.call("events.subscribe", { topics: [...CLONE_TOPICS] });
           const started = await c.call<{ id: string }>("workspace.clone", params);
-          if (liveRef.current !== s) return; // ended while starting (the connection closed)
+          if (liveRef.current !== s) {
+            // Ended while starting (the dialog unmounted, or the connection
+            // closed): nobody is listening for this operation's events any
+            // more, so stop it on the daemon instead of leaving an orphan
+            // clone to run to completion unseen. A closed connection rejects
+            // the call, which the daemon's own disconnect-cancel covers.
+            void c.call("workspace.clone.cancel", { id: started.id }).catch(() => {});
+            return;
+          }
           s.opId = started.id;
           for (const n of s.buffered.splice(0)) consume(s, n);
         } catch (err) {
