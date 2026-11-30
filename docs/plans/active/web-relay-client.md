@@ -1,6 +1,6 @@
 # app.spacingmind.com becomes a real web client (browser, relay, E2EE v2)
 
-Status: completed (2026-12-01, remaining AC9/AC10 confirmed). Size L, split into four sequential pull requests (not stacked). High-risk for PRs 1-2 (key handling, a shared package both apps ship, the wire client): validation contract and validator on the exact head, two fresh reviewers, the Lead's own mutations on committed code. Resolves [ADR-0052](../../decisions/0052-hosted-web-app-and-official-relay.md) for Phase 1 and supersedes [ADR-0051](../../decisions/0051-web-demo-mode-and-app-spacingmind-com.md).
+Status: active. Size L, split into four sequential pull requests (not stacked). High-risk for PRs 1-2 (key handling, a shared package both apps ship, the wire client): validation contract and validator on the exact head, two fresh reviewers, the Lead's own mutations on committed code. Resolves [ADR-0052](../../decisions/0052-hosted-web-app-and-official-relay.md) for Phase 1 and supersedes [ADR-0051](../../decisions/0051-web-demo-mode-and-app-spacingmind-com.md).
 
 ## Decided by the Human (2026-11-28)
 
@@ -13,13 +13,13 @@ Status: completed (2026-12-01, remaining AC9/AC10 confirmed). Size L, split into
 | H6 | The device key is a WebCrypto **non-extractable** key in IndexedDB. If the browser evicts it, the person **re-pairs**. |
 | H7 | **The demo is dropped entirely.** ADR-0051 is superseded. Remove demo mode and its build. The release workflow's `deploy-demo` job deploys the real app bundle to app.spacingmind.com. The demo size gate moves to the app bundle (Lane B's Astryx size-ratchet decision also applies: temporary raised limits, then ratchet, ADR-0064). |
 
-**Historical questions at spec writing** (H4, H10 and H14 were decided on 2026-11-29 in ADR-0052; retained here as history):
+**Still open for the Human, with recommendations** (recorded in the ADR-0052 update):
 
 - **H4 minimum trust measures** (hosted JavaScript holds keys): recommend (1) immutable, versioned builds, (2) a published bundle hash per release (in the release notes and on the app's about screen), (3) a one-line disclosure at pairing ("this page's code is served by app.spacingmind.com; pair only if you trust it; you can host the same bundle yourself").
 - **H10 relay Origin policy**: recommend an allowlist: `app.spacingmind.com` plus operator-configured origins (today the relay accepts any Origin because admission is the gate; that is kept as the default for non-browser clients and the allowlist applies to requests that carry an `Origin`).
 - **H14 analytics**: recommend none.
 
-## Starting code snapshot (before these PRs)
+## What the code gives us (read first)
 
 | Fact | Where |
 |---|---|
@@ -37,7 +37,7 @@ Status: completed (2026-12-01, remaining AC9/AC10 confirmed). Size L, split into
 - **D3 Storage.** One IndexedDB database `smind-relay` (object stores `identity` and `pairings`). A pairing record holds the daemon id, the daemon public key, the relay URL and fingerprint and the admission secret **only as the existing mobile client stores it** (read `deviceIdentity.ts`/`daemonPasswords.ts` before choosing; never in localStorage; never logged). If the identity key is gone (browser eviction, cleared site data) the app says so and offers to re-pair; it never silently makes a new identity.
 - **D4 Connection.** `RelayWebConnection` in web adapts `RelayConnection` to the `SocketLike` that `WsClient` takes, so the whole existing UI runs unchanged over the encrypted channel. Reconnect and resume reuse the shared client's keepalive and replay logic; the UI shows connecting, connected, reconnecting (with attempt), re-pair needed, and admission-refused (pending approval, revoked). One relay connection per browser tab; a second tab shows a clear "already open in another tab" state only if a real conflict is measured (not built unless needed).
 - **D5 How the app knows it is a relay client.** The hosted bundle is the normal UI built for a host with no daemon: its connect step is the pairing screen and then the relay connection; the daemon-served build keeps its same-origin connection. A build constant `__SMIND_HOSTED__` (replacing `__SMIND_DEMO__`) selects the connect layer; the daemon-embedded and desktop builds drop the hosted code and the hosted build drops the same-origin token code (a build guard test, like the demo's).
-- **D6 Pairing UI.** Paste a pairing link, or scan the QR with the camera (a small QR decoder library or the platform `BarcodeDetector` where present; camera permission is requested only on that action). Before connecting the screen shows the daemon fingerprint, the relay host and the one-line trust disclosure (H4). `smind relay offer` also prints the web link (`https://app.spacingmind.com/#offer=...`; the host is configurable with a flag for self-hosted bundles). Showing the web link/QR inside daemon-served Settings was a follow-up, completed in #1043 (validation 119 pass).
+- **D6 Pairing UI.** Paste a pairing link, or scan the QR with the camera (a small QR decoder library or the platform `BarcodeDetector` where present; camera permission is requested only on that action). Before connecting the screen shows the daemon fingerprint, the relay host and the one-line trust disclosure (H4). `smind relay offer` also prints the web link (`https://app.spacingmind.com/#offer=...`; the host is configurable with a flag for self-hosted bundles). Showing the web link/QR inside the daemon-served Settings UI is a follow-up, not in these PRs.
 - **D7 "Marked web."** No wire change in Phase 1: the web client sends a device label of the form `Web · <browser> on <os>` (editable at pairing); the daemon's device list shows a "Web" chip for labels that start with `Web · `. A typed `class` field in the device hello is a follow-up (it changes the signed transcript, both vectors and the registry; recorded, not done here).
 - **D8 Hosted bundle security.** Strict CSP (no inline script, `script-src 'self'`, `connect-src https: wss:` because the relay URL comes from pairing, `frame-ancestors 'none'`, no third-party origins), `Referrer-Policy: no-referrer`, the offer fragment removed from the address bar and history right after it is read (`history.replaceState`), no analytics (H14), a size and forbidden-string gate on the bundle (the demo gate, moved), immutable versioned deploys with the bundle hash published (H4).
 - **D9 Out of scope.** A direct (browser to daemon) mode, the public relay, ToS and legal (H11-H13), the landing repository (below), mobile behaviour, Astryx components (Lane B).
@@ -106,7 +106,7 @@ PR 4: `no_demo_code_remains` (a source guard), `hosted_build_has_no_same_origin_
 
 M1 generate the identity key extractable -> `identity_key_is_non_extractable`. M2 log the admission secret on connect -> `no_secret_reaches_console_or_storage`. M3 create a fresh identity when the stored one is missing -> `identity_key_missing_means_repair_not_new_identity`. M4 break one byte of the shared HKDF label -> `vectors_match_go_v2`. M5 keep the offer fragment after pairing -> `fragment_is_removed_after_pairing`. M6 re-add an `react-native` import to the package -> `relay_client_package_has_no_platform_imports`.
 
-## Historical staffing for PRs 1–4
+## Staffing
 
 GLM peers write the code from step-by-step briefs (profile 8, one commit per step, small steps: GLM stops at its output-token cap on big prompts); peer-sonnet only on a logged limit or failure; no Codex. At most two peers at a time. The Lead writes this spec and the contracts, reviews every diff, runs the mutations, takes the frames and writes the PR bodies. Two fresh reviewers and the validator on PR 1 and PR 2.
 
@@ -122,18 +122,9 @@ GLM peers write the code from step-by-step briefs (profile 8, one commit per ste
 
 ## Validation
 
-### Closure, 2026-12-01: AC9 and AC10
-
-- AC9: the actual HostedApp → PairScreen now mounts BrowserQrScanner only after Scan QR code. Native window.BarcodeDetector reads the camera video, fills the link and existing relay/fingerprint/trust summary for explicit confirmation, and releases current/late streams on success/cancel/error/unmount. Unsupported scanning offers paste without a camera request. No decoder dependency, logging, storage or history write was added. `pair_screen_accepts_link_and_qr` now uses the native window seam; new permission/lifecycle tests and real browser HW-10/HW-11 cover the missing integration. Browser tests inject BarcodeDetector on window and use Chrome's native virtual-camera API, not a fake scan prop.
-- AC10: HW-06 explicitly stops the real Go relay (drops sockets), requires the reconnecting RelayStatusCard, captures it, then restarts the relay and confirms the same App header node recovers. App remains mounted under an inert reconnect overlay; revoke/re-pair gating tests remain intact. All 44 HW-01..11 browser tests passed in Chrome over light/dark at 1280/390. All six AC10 states have current durable frames: pairing-empty, connected, reconnecting, evicted, pending and revoked (plus other states), under `~/.smind/dogfood/web-relay-ac10/`. Lead inspected the four mandatory reconnecting PNGs; 44 frame hashes/dimensions are recorded in frames-manifest.json. These are WEB-HARNESS frames, not a native app/window or physical camera scan.
-- Own full verification: build PASS; test PASS; lint PASS; VERIFY: PASS (`verify-summary.log` / `verify-own/`). UI 6102, relay-client 232, relay-web 33; all Go packages and repository script checks passed. Hosted build passed its CSP/hash/forbidden-string/size gate; budgets unchanged. E2E typecheck/no-sleep checks passed.
-- Four Lead mutations on committed code were killed by their named assertions, then restored: camera starts before action; track cleanup omitted; reconnect overlay omitted; real relay-stop made a no-op. See the completed web-relay-ac9-ac10 plan/contract for named tests and commands. The former App-retention test was strengthened/renamed to `hosted_app_keeps_app_and_shows_reconnect_card`; the archived PR 3 contract selector follows it.
-- All AC1–AC13 are satisfied: prior PR evidence below plus the present AC9/AC10 closure. The plan and all four contracts are archived together. Implementation by Lead A (Codex), per the Supervisor's 2026-11-30 brief; fresh peer review and exact-head validator gates are recorded in the follow-up plan/PR/final report before handoff. No crypto/mobile/deployment change here. EAS native device build, Firefox/Safari, physical QR decoding and live deployment remain explicitly unverified.
-
-
 ### Develop audit, 2026-11-30
 
-Initial audit against develop `7521598b5` (all four PRs merged) kept this plan active for AC9/AC10. The closure above now resolves both. Other rows preserve historical evidence rather than claiming every historical check was rerun.
+Audited against develop `7521598b5` (all four PRs merged). **Keep active:** AC9 and AC10 are not fully satisfied; their contracts remain active too. This audit records existing evidence, not a new run of every historical check.
 
 | Criterion | Evidence on develop | Result |
 |---|---|---|
@@ -145,15 +136,15 @@ Initial audit against develop `7521598b5` (all four PRs merged) kept this plan a
 | AC6 | #1006: missing/damaged identity tests and mutation; #1017 HW-08 removes the actual IndexedDB identity. | Satisfied. |
 | AC7 | #1006 WR-01..03 real Go harness: pair, task.list, push, reconnect/resume, revoke; #1017 HW-05..08 real-browser coverage. | Satisfied. |
 | AC8 | #1006 `relay_socket_is_a_socketlike_for_wsclient`, real WsClient and subscription/error/drop tests; #1017 opens the full app through relay. | Satisfied. |
-| AC9 | #1017 paste/summary/disclosure/history tests, plus 2026-12-01 native camera integration, lifecycle tests and HW-10/HW-11 (window-level fake detector + native camera API) in all four projects. | Satisfied; unsupported detector/camera falls back to paste, no decoder dependency. |
-| AC10 | 2026-12-01 HW-01..11: 44 tests pass, 44 durable WEB-HARNESS frames under `~/.smind/dogfood/web-relay-ac10/`; HW-06 holds the actual relay down for a mandatory reconnect-card capture in each of four projects, then proves recovery. | Satisfied; all six named states have four theme/width frames. |
+| AC9 | #1017 pair-screen tests cover paste, summary, disclosure, fragment clearing. `PairScreen.scanQr` is optional; `HostedApp` does not supply it. The named QR test injects a fake scanner. | **Incomplete:** no integrated browser QR scan. Phone-camera opening a web link is not an in-page scanner. |
+| AC10 | #1017 reports 40 WEB-HARNESS frames (light/dark, 1280/390), but explicitly excludes the reconnecting card. HW-06 only captures reconnecting if visible, otherwise annotates an omission (`web/e2e/specs-hosted`). | **Incomplete:** deterministic reconnecting frames in all four projects are missing. Historical frames were under `/tmp/web-relay-frames`; do not claim current durable artifacts. |
 | AC11 | #1017: `relay_offer_prints_the_web_link`, unchanged mobile CLI path, `web_chip_for_web_labels` tests. | Satisfied. |
 | AC12 | [#1020](https://github.com/spacingmind/smind/pull/1020): `no_demo_code_remains`; historical ADRs/plans and the deliberately retained Worker name are D10/D14 exceptions. | Satisfied within the documented scope. |
 | AC13 | #1020: hosted CSP/forbidden-string/hash/size gates, production marker guard, release workflow tests; validation 92 pass, mergeReady true on d2fd5f26d. | Satisfied as build/workflow checks; actual Cloudflare/release-asset execution was not verified. |
 
 PR 4 contract additions AC14 (immutable, hash-published deployment) and AC15 (build id) are covered by #1020's workflow and build-id tests, HW-01/HW-05, M1-M5 and validation 92. A live deployment remains explicitly unverified. Relay Origin policy is separately complete in #1008; its plan and contract are archived independently. Settings pairing is D6's separate follow-up (`web-pair-settings.md`), not a substitute for AC9/AC10.
 
-The two closure blockers from the 2026-11-30 audit are resolved by the tested implementation above. The original external follow-ups and limitations below remain outside these acceptance criteria.
+Remaining work to close: wire the scanner promised by AC9 (or obtain a Human-approved criterion change); produce deterministic reconnecting frames for AC10. Do not archive this plan or its four contracts until those are resolved.
 
 ## Decisions and risks for the Human
 
@@ -162,7 +153,7 @@ The two closure blockers from the 2026-11-30 audit are resolved by the tested im
 3. **Browser floor** (WebCrypto Ed25519). A browser below it cannot pair; there is no weaker fallback by decision (D2).
 4. **The self-hosted relay must have CA-verified TLS** (the Cloudflare Tunnel does); a plain `ws://` relay only works from a non-HTTPS page (the e2e).
 5. **An EAS device build of mobile was NOT run** with the shared package outside `mobile/` (the reviewer could not confirm what EAS uploads; `expo export` bundles it). Run one `eas build --profile preview --platform ios` before the next mobile release; if it cannot see `../web/packages/relay-client`, add a prebuild copy step.
-6. **PR 4 Lane B routing is complete** in merged #1020; no remaining build-file dependency for this plan.
+6. **PR 4 needs the Lane B routing** for `vite.config.ts` and the size gate.
 
 
 ## PR 3 progress and validation (2026-11-29)
@@ -172,7 +163,7 @@ The two closure blockers from the 2026-11-30 audit are resolved by the tested im
 - Found by the first hosted build: `/api/token` and the direct daemon socket were still in the bundle (guarded now), the bundle hash was computed before `public/` was copied (now at `closeBundle`), the http:// gate flagged bare prefixes (fixed), and the ui's strict `tsc -b` rejected the shared relay-client sources (type-only imports).
 - e2e (HW-01..09 in `web/e2e/specs-hosted`) run in Google Chrome 158, headless, against the hosted build and the real Go devharness relay: 36 tests pass over the four projects (light/dark at 1280 and 390); frames in `/tmp/web-relay-frames` (WEB-HARNESS: the screen was locked, so no REAL-WINDOW frames). True IndexedDB and WebCrypto Ed25519 ran for the first time.
 - Lead mutations on committed code: M1 (Web chip) -> both chip tests fail; M2 (http: in connect-src) -> the CSP test fails; M3 (both daemon.ts guards removed) -> `check-hosted-build` reports `/api/token`; M4 (App rendered for revoked) -> two hosted-app tests fail; M5 (secret shown in the summary) -> the strengthened exact-summary assertion fails (the first version of the test did not catch it; strengthened); M6 (hash written before public/ is copied) -> hash mismatch. A first M3 (guard removed from fetchToken only) was a non-mutation (tree-shaking removes it anyway); redefined.
-- Historical PR 3 blocker: `astryx-wave0-scope` rejected UI changes; resolved before #1017 merged by Lane B commit 761a9fda7.
+- Known and not ours: `astryx-wave0-scope` (Lane B guard) rejects any ui change; PR 3 cannot go green on it until Lane B retires or scopes it.
 - Not in PR 3 (PR 4): immutable versioned deploys, publishing the bundle hash in the release, feeding `buildId` to the pair screen, the demo removal, the deploy workflow.
 
 ## PR 4 design (2026-11-29): remove the demo, deploy the real app bundle, publish its hash (H4, H7)

@@ -2,7 +2,7 @@
 v: 1
 milestone: "Web relay PR 1: the shared relay-client package (web and mobile)"
 base: origin/develop
-planRef: docs/plans/completed/web-relay-client.md
+planRef: docs/plans/active/web-relay-client.md
 acs:
   - id: AC1
     text: "The package holds every pure relay module and its tests; mobile keeps one-line shims only; mobile tests pass and the Expo bundle resolves."
@@ -40,4 +40,4 @@ limits: { budgetUsd: 5, maxMinutes: 120 }
 
 # Web relay PR 1 validation contract
 
-Spec: `docs/plans/completed/web-relay-client.md`. A mechanical move of the pure relay client into a shared package: no behaviour change, no Go change, no network, no live provider.
+Spec: `docs/plans/active/web-relay-client.md`. A mechanical move of the pure relay client into a shared package: no behaviour change, no Go change, no network, no live provider.

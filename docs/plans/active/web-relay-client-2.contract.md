@@ -2,7 +2,7 @@
 v: 1
 milestone: "Web relay PR 2: the browser relay client (WebCrypto identity, IndexedDB, RelaySocket, controller)"
 base: origin/develop
-planRef: docs/plans/completed/web-relay-client.md
+planRef: docs/plans/active/web-relay-client.md
 acs:
   - id: AC4
     text: "The identity key is non-extractable, persists across reload, an unsupported browser fails typed."
@@ -70,4 +70,4 @@ limits: { budgetUsd: 5, maxMinutes: 120 }
 
 # Web relay PR 2 validation contract
 
-Spec: `docs/plans/completed/web-relay-client.md`. A new browser-adapter package; the integration tests run the real TypeScript client against the real Go relay and hub (the devharness, `go` on PATH, a self-signed relay: `NODE_TLS_REJECT_UNAUTHORIZED=0` for the test process only). No live provider, no public network. Real-browser coverage arrives with PR 3.
+Spec: `docs/plans/active/web-relay-client.md`. A new browser-adapter package; the integration tests run the real TypeScript client against the real Go relay and hub (the devharness, `go` on PATH, a self-signed relay: `NODE_TLS_REJECT_UNAUTHORIZED=0` for the test process only). No live provider, no public network. Real-browser coverage arrives with PR 3.
