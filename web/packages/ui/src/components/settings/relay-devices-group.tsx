@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { SettingsEmptyCard, SettingsGroup, SettingsList, SettingsListRow, SettingsRow } from "@/components/settings/settings-layout";
 import { Alert } from "@/components/ui/alert";
@@ -14,6 +14,9 @@ import { daemonSentence } from "@/lib/daemon-sentence";
 import { Icons } from "@/lib/icons";
 import { deviceName, isWebDevice, relayDeviceUnavailable, shortDeviceId, type RelayDevice, type RelayDeviceState } from "@/lib/relay-devices";
 import { formatRelativeTime } from "@/lib/relative-time";
+
+// Rendering this only after the action keeps the dialog and encoder out of initial imports.
+const WebPairDialog = lazy(() => import("./web-pair-dialog").then((module) => ({ default: module.WebPairDialog })));
 
 const STATE_LABEL: Record<RelayDeviceState, string> = {
   pending: "Pending",
@@ -42,6 +45,7 @@ export function RelayDevicesGroup() {
   const errorKind = query.isError ? relayDeviceUnavailable(query.error) : null;
   const readOnly = viaRelay || errorKind === "relay";
 
+  const [pairingWeb, setPairingWeb] = useState(false);
   const [confirming, setConfirming] = useState<{ kind: "approve" | "revoke"; device: RelayDevice } | null>(null);
   const [renaming, setRenaming] = useState<RelayDevice | null>(null);
   const [label, setLabel] = useState("");
@@ -100,6 +104,9 @@ export function RelayDevicesGroup() {
     const devices = data.devices;
     body = (
       <>
+        <SettingsRow label="Web browser" control={
+          <Button type="button" variant="ghost" size="sm" onClick={() => setPairingWeb(true)}>Pair a web browser</Button>
+        } />
         <SettingsRow
           label="Pairing window"
           control={
@@ -215,6 +222,12 @@ export function RelayDevicesGroup() {
       >
         {body}
       </SettingsGroup>
+
+      {pairingWeb && ready && !readOnly && data && errorKind !== "no-bridge" && (
+        <Suspense fallback={null}>
+          <WebPairDialog onClose={() => setPairingWeb(false)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         open={confirming !== null}

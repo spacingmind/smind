@@ -2,7 +2,7 @@
 v: 1
 milestone: "Relay Origin policy for browser clients (ADR-0052 H10)"
 base: origin/develop
-planRef: docs/plans/active/relay-origin-policy.md
+planRef: docs/plans/completed/relay-origin-policy.md
 acs:
   - id: AC1
     text: "No Origin header: unchanged."
@@ -49,4 +49,4 @@ limits: { budgetUsd: 5, maxMinutes: 120 }
 
 # Relay Origin policy validation contract
 
-Spec: `docs/plans/active/relay-origin-policy.md`. Real relay and real grpc-web handler in Go tests; no live provider, no public network.
+Spec: `docs/plans/completed/relay-origin-policy.md`. Real relay and real grpc-web handler in Go tests; no live provider, no public network.

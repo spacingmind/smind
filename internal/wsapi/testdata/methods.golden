@@ -43,6 +43,7 @@ file.readRange
 file.stat
 file.write
 forge.logout
+forge.repos
 forge.search
 forge.setToken
 forge.status
@@ -144,6 +145,7 @@ run.start
 run.stop
 runs.prune
 session.identify
+session.projects
 skill.list
 space.create
 space.delete

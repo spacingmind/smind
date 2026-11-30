@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { FolderPickerDialog } from "@/components/folder-picker-dialog";
 import { Input } from "@/components/ui/input";
 import type { FolderStatus } from "@/hooks/use-folder-check";
+import { hostLabelInSentence } from "@/lib/daemon-sentence";
 import { Icons } from "@/lib/icons";
 import { removeRecent, visibleRecents } from "@/lib/project-recents";
 import { cn } from "@/lib/utils";
@@ -96,7 +97,7 @@ export function OpenFolderStep({
         )}
         {status.kind === "missing" && (
           <p data-testid="add-project-hint-missing" className="text-ui-base text-foreground-muted">
-            This folder does not exist on {hostName}.
+            This folder does not exist on {hostLabelInSentence(hostName)}.
           </p>
         )}
         {status.kind === "relative" && (

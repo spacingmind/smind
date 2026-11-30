@@ -135,6 +135,14 @@ function allText(): string {
 }
 
 describe("settings relay devices group", () => {
+  it("pair_web_local_action_opens_without_creating", async () => {
+    const d = relayDevicesDaemon();
+    await renderGroup(d);
+    await click(screen.getByRole("button", { name: "Pair a web browser" }));
+    expect(await screen.findByTestId("web-pair-dialog")).toBeInTheDocument();
+    expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
+  });
+
   it("relay_devices_list_shows_the_web_chip_for_web_labels", async () => {
     await renderGroup(
       relayDevicesDaemon({
@@ -313,6 +321,8 @@ describe("settings relay devices group", () => {
     expect(relayCalls(d)).toHaveLength(0);
     expect(screen.queryByTestId("relay-devices-refresh")).toBeNull();
     expect(screen.queryByTestId("relay-window-open")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pair a web browser" })).toBeNull();
+    expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
     expect(screen.queryByTestId("relay-device-approve-11111111-aaaa")).toBeNull();
     expect(screen.queryByTestId("relay-device-revoke-22222222-bbbb")).toBeNull();
     expect(screen.queryByTestId("relay-device-rename-33333333-cccc")).toBeNull();
@@ -336,6 +346,8 @@ describe("settings relay devices group", () => {
     await renderGroup(d);
 
     expect(screen.getByTestId("relay-devices-no-bridge")).toHaveTextContent("Relay is not set up on this daemon.");
+    expect(screen.queryByRole("button", { name: "Pair a web browser" })).toBeNull();
+    expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
     expect(screen.queryByTestId("relay-devices-read-only")).toBeNull();
     expect(screen.queryByTestId("relay-window-open")).toBeNull();
   });

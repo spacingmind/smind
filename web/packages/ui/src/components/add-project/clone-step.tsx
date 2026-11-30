@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState, type RefObject } from "react";
 
+import { GitHubRepoPicker } from "@/components/add-project/github-repo-picker";
 import { Button } from "@/components/ui/button";
 import { FolderPickerDialog } from "@/components/folder-picker-dialog";
 import { FormError } from "@/components/ui/form-error";
@@ -85,11 +86,17 @@ export function CloneStep({
   client,
   value,
   onChange,
+  hostName,
+  onNavigateSettings,
+  closeGitHubPickerRef,
   recentPaths = [],
   showErrors = false,
   disabled = false,
 }: {
   client: WsClient | null;
+  hostName: string;
+  onNavigateSettings?: () => void;
+  closeGitHubPickerRef?: RefObject<(() => void) | null>;
   value: CloneValue;
   onChange: (next: CloneValue) => void;
   /** Parent directories of already-registered workspaces, for the folder picker's quick-jump row. */
@@ -99,6 +106,14 @@ export function CloneStep({
   /** Freezes inputs while a clone is running so the displayed target matches the in-flight operation. */
   disabled?: boolean;
 }) {
+  const [githubPickerOpen, setGithubPickerOpen] = useState(false);
+  useEffect(() => {
+    if (!closeGitHubPickerRef) return;
+    closeGitHubPickerRef.current = githubPickerOpen ? () => setGithubPickerOpen(false) : null;
+    return () => {
+      closeGitHubPickerRef.current = null;
+    };
+  }, [githubPickerOpen, closeGitHubPickerRef]);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [titleOpen, setTitleOpen] = useState(false);
   const [parentTouched, setParentTouched] = useState(false);
@@ -117,9 +132,36 @@ export function CloneStep({
 
   return (
     <div className="grid gap-2">
-      <label htmlFor="add-project-clone-url" className="text-ui-base font-medium">
-        Repository URL
-      </label>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor="add-project-clone-url" className="text-ui-base font-medium">
+          Repository URL
+        </label>
+        <Button
+          type="button"
+          variant="quiet"
+          size="sm"
+          data-testid="add-project-clone-github-toggle"
+          aria-expanded={githubPickerOpen}
+          disabled={disabled}
+          onClick={() => setGithubPickerOpen(!githubPickerOpen)}
+        >
+          Pick from GitHub
+        </Button>
+      </div>
+      {githubPickerOpen && (
+        <GitHubRepoPicker
+          client={client}
+          hostName={hostName}
+          disabled={disabled}
+          onNavigateSettings={onNavigateSettings}
+          onClose={() => setGithubPickerOpen(false)}
+          onPick={(repo, protocol) => {
+            const url = protocol === "ssh" && repo.sshUrl ? repo.sshUrl : repo.cloneUrl;
+            onChange({ ...value, url, name: nameEdited ? value.name : repo.fullName.split("/").at(-1)! });
+            setGithubPickerOpen(false);
+          }}
+        />
+      )}
       <Input
         id="add-project-clone-url"
         data-testid="add-project-clone-url-input"
