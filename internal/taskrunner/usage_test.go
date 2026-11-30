@@ -593,5 +593,5 @@ func (s stubClaudeResult) PromptBlocks(_ context.Context, _ []claudecode.PromptB
 func (stubClaudeResult) SetPermissionModeEffective(context.Context, string) (string, error) {
 	return "", nil
 }
-func (stubClaudeResult) SetModel(context.Context, *string) error         { return nil }
-func (stubClaudeResult) Close() error                                    { return nil }
+func (stubClaudeResult) SetModel(context.Context, *string) error { return nil }
+func (stubClaudeResult) Close() error                            { return nil }
