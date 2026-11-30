@@ -192,8 +192,8 @@
     },
     {
       "id": "M3",
-      "file": "internal/workspace/clone.go",
-      "change": "remove publication no-replace protection",
+      "file": "internal/workspace/clone_publish_darwin.go",
+      "change": "remove publication no-replace protection (drop RENAME_EXCL flag)",
       "expectFail": [
         "TestClone_ExistingTargetAtPublish"
       ]
@@ -208,8 +208,8 @@
     },
     {
       "id": "M5",
-      "file": "internal/wsapi/auth.go",
-      "change": "remove clone/cancel human-only gate",
+      "file": "internal/permpolicy/humanonly.go",
+      "change": "remove clone/cancel from HumanOnlyRPCs",
       "expectFail": [
         "TestWorkspaceClone_AuthScope"
       ]

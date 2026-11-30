@@ -47,9 +47,23 @@ Go: peer-codex profile 10, internal/workspace, internal/wsapi, internal/gitsafe;
 
 ## Progress
 
-- Read protocol, C2 spec/code, local design notes and ADRs; discovered profiles and workspace.
-- Spec/contract prepared before code. No implementation yet.
+- Spec and contract committed first (`0c3db54f7`).
+- Go peer (#913, `peer-codex` profile 10) implemented staged clone, gitsafe isolation, atomic publication, and connection-bound async wsapi handlers across 3 commits (`f5d656314`, `4ac1929a8`, `4408a9abe`) before hitting Codex workspace credit limit. Reviewed, accepted, cherry-picked onto Lead branch (`8c42be58a`, `afb6588cd`, `7348a03f3`), polished with safe sentinel error mapping + subprocess plugin refusal coverage (`4b2dabaac`), and archived #913.
+- Web peer (#914, `peer-glm` profile 8) hit 5h window during step 2, resumed after 14:03 reset, completed steps 1–3 (`c4acd92d0`, `3091502f4`, `0c1a661ba`, `6a8191937`) including Lead review fixes (late-id cancel on unmount, host-named redacted error guidance) and 20 settled light/dark 1280/390 frames. Reviewed, accepted, cherry-picked (`880bdf061`, `c209e3aab`, `01b588c84`, `2cfc994a5`), polished (`0d6fa6c10`: shorthand alignment + disabled inputs while pending), and archived #914.
+- Lead handoff: original Codex Lead hit credit limit; Antigravity Lead (Gemini 4 Neon) took over task #912 to integrate, verify, review, mutate, and open PR.
+- First `verify.sh` caught repo-wide guard tests (`internal/crash` goroutine coverage & `goSitePolicy`, `internal/fsutil` `IsLink` guard, macOS `/tmp` realpath assertion in `TestClone_RegistersGitAndDefaultBranch`) — fixed in `d4b28f0b6`.
+- Two fresh independent read-only reviewers ran on `0d6fa6c10` and archived (#916 `peer-sonnet` profile 6 as Codex fallback: P0=0, P1=0, P2=5, P3=9; #917 `peer-agy-sonnet` profile 13: P0=0, P1=0, P2=4, P3=9).
+- All actionable P2 findings (and selected P3 hardening) fixed in `7f0d2bf8c` (Go: system/Xcode credential helper discovery for macOS `osxkeychain`, skip `=` credential keys, distinct `ErrClonePublishFailed` vs `EEXIST`, process-group drain wait + real descendant `ESRCH` assertion, uppercase scheme + bidi/zero-width `Cf` URL refusals, non-droppable terminal clone events on subscriber queue overflow) and `88599d7dd` (Web: `mountedRef` guard against unmount during `~` home lookup, queued cancel before `{id}`, keep terminal listener after cancel so racing `done` isn't discarded, 2.5s terminal-drop fallback timer, `role="status"` progress region, e2e aligned to real redacted daemon guidance and distinct `opId`s). Residual P2 note: R1-P2-4 (SIGKILL mid-publish crash recovery) is intentionally retained as-designed to preserve AC4's invariant that registration failure never deletes a published target.
 
 ## Validation
 
-Pending: all tests, mutations, frames, fresh reviews, validator and PR. Evidence under `~/.smind/dogfood/create-project-c3/`. Scratch daemon must use isolated SMIND_HOME and port; track and kill only started PIDs. No real db/config writes, stash, force push or history rewrite. Do not merge.
+- Mutations M1–M6 all KILLED locally (zero survivors):
+  - M1 (`internal/workspace/clone.go` drop scheme check) -> `TestClone_URLRefusals` FAIL.
+  - M2 (`internal/workspace/clone.go` skip staging cleanup) -> `TestClone_Cleanup` FAIL.
+  - M3 (`internal/workspace/clone_publish_darwin.go` drop `unix.RENAME_EXCL`) -> `TestClone_ExistingTargetAtPublish` FAIL (`published over target`).
+  - M4 (`internal/workspace/clone.go` enable `--recurse-submodules`) -> `TestClone_Hardening` FAIL.
+  - M5 (`internal/permpolicy/humanonly.go` remove `workspace.clone`/`workspace.clone.cancel`) -> `TestWorkspaceClone_AuthScope` FAIL.
+  - M6 (`web/packages/ui/src/components/add-project/add-project-dialog.tsx` no-op `onDone`) -> `add_project_clone_submit_progress_done` FAIL.
+- Settled light/dark 1280/390 frames (20 PNGs: form, progress, error, cancel, done) captured via `UC-C3-01` under `~/.smind/dogfood/create-project-c3/frames/` and visually inspected.
+- Validator (`validation_request`): deferred pending Supervisor notice that validator profile fix is ready.
+- Real-window desktop macOS capture and opt-in live HTTPS network clone (`TestClone_HTTPSIntegration`) not run (documented as not verified).
