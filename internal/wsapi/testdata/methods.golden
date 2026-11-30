@@ -205,6 +205,8 @@ validation.list
 validation.request
 validation.verdict.submit
 workspace.branches
+workspace.clone
+workspace.clone.cancel
 workspace.create
 workspace.defaultBase
 workspace.delete

@@ -114,51 +114,54 @@ func newProviderUpdatedPayload(runner *taskrunner.Runner, provider string) provi
 // knownTopics is the set events.subscribe/events.unsubscribe accept;
 // subscribing to an unknown topic name is an error per the ADR.
 var knownTopics = map[string]bool{
-	TopicTaskStatus:           true,
-	TopicRunStatus:            true,
-	TopicRunFailover:          true,
-	TopicPermissionPending:    true,
-	TopicPermissionResolved:   true,
-	TopicQuestionPending:      true,
-	TopicQuestionResolved:     true,
-	TopicWorkspaceCreated:     true,
-	TopicWorkspaceDeleted:     true,
-	TopicSpaceCreated:         true,
-	TopicSpaceDeleted:         true,
-	TopicTaskCreated:          true,
-	TopicTaskUpdated:          true,
-	TopicTaskArchived:         true,
-	TopicTaskDeleted:          true,
-	TopicChatCreated:          true,
-	TopicChatUpdated:          true,
-	TopicChatArchived:         true,
-	TopicChatQueueUpdated:     true,
-	TopicProfileCreated:       true,
-	TopicProfileUpdated:       true,
-	TopicProfileDeleted:       true,
-	TopicAccountUpdated:       true,
-	TopicAccountRemoved:       true,
-	TopicAccountUsage:         true,
-	TopicMcpServerCreated:     true,
-	TopicMcpServerUpdated:     true,
-	TopicMcpServerDeleted:     true,
-	TopicTaskGit:              true,
-	TopicTaskStalled:          true,
-	TopicValidationUpdated:    true,
-	TopicStewardUpdated:       true,
-	TopicInboxChanged:         true,
-	TopicForgeStatus:          true,
-	TopicConfigUpdated:        true,
-	TopicProviderUpdated:      true,
-	TopicFleetHostsChanged:    true,
-	TopicPluginUpdated:        true,
-	TopicPluginEvent:          true,
-	TopicAutomationFired:      true,
-	TopicAutomationPaused:     true,
-	TopicAutomationUpdated:    true,
-	TopicLearnedSkillProposed: true,
-	TopicLearnedSkillChanged:  true,
-	TopicLearningJob:          true,
+	TopicWorkspaceCloneProgress: true,
+	TopicWorkspaceCloneDone:     true,
+	TopicWorkspaceCloneFailed:   true,
+	TopicTaskStatus:             true,
+	TopicRunStatus:              true,
+	TopicRunFailover:            true,
+	TopicPermissionPending:      true,
+	TopicPermissionResolved:     true,
+	TopicQuestionPending:        true,
+	TopicQuestionResolved:       true,
+	TopicWorkspaceCreated:       true,
+	TopicWorkspaceDeleted:       true,
+	TopicSpaceCreated:           true,
+	TopicSpaceDeleted:           true,
+	TopicTaskCreated:            true,
+	TopicTaskUpdated:            true,
+	TopicTaskArchived:           true,
+	TopicTaskDeleted:            true,
+	TopicChatCreated:            true,
+	TopicChatUpdated:            true,
+	TopicChatArchived:           true,
+	TopicChatQueueUpdated:       true,
+	TopicProfileCreated:         true,
+	TopicProfileUpdated:         true,
+	TopicProfileDeleted:         true,
+	TopicAccountUpdated:         true,
+	TopicAccountRemoved:         true,
+	TopicAccountUsage:           true,
+	TopicMcpServerCreated:       true,
+	TopicMcpServerUpdated:       true,
+	TopicMcpServerDeleted:       true,
+	TopicTaskGit:                true,
+	TopicTaskStalled:            true,
+	TopicValidationUpdated:      true,
+	TopicStewardUpdated:         true,
+	TopicInboxChanged:           true,
+	TopicForgeStatus:            true,
+	TopicConfigUpdated:          true,
+	TopicProviderUpdated:        true,
+	TopicFleetHostsChanged:      true,
+	TopicPluginUpdated:          true,
+	TopicPluginEvent:            true,
+	TopicAutomationFired:        true,
+	TopicAutomationPaused:       true,
+	TopicAutomationUpdated:      true,
+	TopicLearnedSkillProposed:   true,
+	TopicLearnedSkillChanged:    true,
+	TopicLearningJob:            true,
 
 	TopicLearnedSkillProbeStarted:  true,
 	TopicLearnedSkillProbeArm:      true,
@@ -494,7 +497,16 @@ func (s *subscriber) offer(e Event) {
 		return
 	}
 	if len(s.queue) >= subscriberQueueCap {
-		s.queue = s.queue[1:]
+		// Evict the oldest droppable event so terminal clone outcomes are not
+		// lost under a noisy event burst on the shared connection queue.
+		dropIdx := 0
+		for i, queued := range s.queue {
+			if queued.Topic != TopicWorkspaceCloneDone && queued.Topic != TopicWorkspaceCloneFailed {
+				dropIdx = i
+				break
+			}
+		}
+		s.queue = append(s.queue[:dropIdx], s.queue[dropIdx+1:]...)
 		s.dropped++
 	}
 	s.queue = append(s.queue, e)
