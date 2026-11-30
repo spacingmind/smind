@@ -1,3 +1,5 @@
+Moved to #1074 (2026-12-01).
+
 # Provider layer v2 (ADR-0046)
 
 Open: Progress checkboxes stale ([ ] PR4/PR5/PR6); ADR-0046 still Proposed (Human veto window); built-in glm provider swap deferred awaiting the Human

@@ -1,3 +1,5 @@
+Moved to #1070 (2026-12-01).
+
 # Gate reasons per provider and model in the picker
 
 Open: gate notice on a real device/simulator (backlog group E) not done; F4/F5 window edge and switch_profile fallback not built

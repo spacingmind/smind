@@ -1,3 +1,5 @@
+Moved to #1063 (2026-12-01).
+
 # Human verification backlog
 
 Verifications that the plans in `docs/plans/completed/` never got (a real window, a real device, an Apple or Windows machine, a live model, a manual pass). The plans moved because their acceptance criteria are validated; these items were stated there as not verified and need a person or a machine the agents do not have. Remove a row when it is done and say where the evidence is.
