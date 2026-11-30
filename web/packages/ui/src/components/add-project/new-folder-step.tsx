@@ -69,8 +69,12 @@ export function NewFolderStep({
   const [titleOpen, setTitleOpen] = useState(false);
   const [parentTouched, setParentTouched] = useState(false);
   const [nameTouched, setNameTouched] = useState(false);
-  const parentError = parentTouched || showErrors ? newParentProblem(value.parent) : null;
-  const nameError = nameTouched || showErrors ? folderNameProblem(value.name) : null;
+  // Only validate non-empty values on blur so moving focus from an untouched
+  // empty field (e.g. clicking Browse… or the git checkbox first) neither
+  // scolds the user nor shifts the layout mid-click; missing-field errors show
+  // on submit (`showErrors`).
+  const parentError = showErrors || (parentTouched && value.parent !== "") ? newParentProblem(value.parent) : null;
+  const nameError = showErrors || (nameTouched && value.name !== "") ? folderNameProblem(value.name) : null;
 
   return (
     <div className="grid gap-2">
