@@ -31,8 +31,8 @@ function OfferQr({ url }: { url: string }) {
   if (!matrix) return <p role="status">Could not generate a QR code. Copy the pairing link instead.</p>;
   return (
     <svg role="img" aria-label="Browser pairing QR code" viewBox={`0 0 ${matrix.size} ${matrix.size}`} className="mx-auto h-auto w-full max-w-64" shapeRendering="crispEdges">
-      <rect width={matrix.size} height={matrix.size} fill="#fff" />
-      <path d={matrix.path} fill="#000" />
+      <rect width={matrix.size} height={matrix.size} fill="var(--qr-paper)" />
+      <path d={matrix.path} fill="var(--qr-ink)" />
     </svg>
   );
 }

@@ -59,8 +59,8 @@ describe("Settings browser pairing", () => {
     expect(screen.getByLabelText("Pairing link")).toHaveAttribute("readonly");
     const qr = screen.getByRole("img", { name: "Browser pairing QR code" });
     expect(qr.tagName.toLowerCase()).toBe("svg");
-    expect(qr.querySelector("rect")).toHaveAttribute("fill", "#fff");
-    expect(qr.querySelector("path")).toHaveAttribute("fill", "#000");
+    expect(qr.querySelector("rect")).toHaveAttribute("fill", "var(--qr-paper)");
+    expect(qr.querySelector("path")).toHaveAttribute("fill", "var(--qr-ink)");
     expect(qr.querySelector("path")!.getAttribute("d")!.length).toBeGreaterThan(100);
     expect(screen.getByText(WARNING)).toBeInTheDocument();
     expect(screen.getByText("This page’s code is served by app.spacingmind.com; pair only if you trust it; you can host the same bundle yourself.")).toBeInTheDocument();

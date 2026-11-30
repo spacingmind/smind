@@ -286,6 +286,10 @@
 }
 
 :root {
+    /* Machine-readable QR marks stay dark on light in every interface theme. */
+    --qr-paper: #fff;
+    --qr-ink: #000;
+
     /*
      * The one interface-scaling variable (reference-visual-parity plan, P1
      * Step 3) -- refs/zcode/DESIGN.md: "Changing the interface font size
