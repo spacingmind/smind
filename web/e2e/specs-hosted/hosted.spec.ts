@@ -280,11 +280,13 @@ test('HW-12 reconnect status covers an open dialog and returns it intact after r
 
   await harness.cmd('relay-restart')
   await expect(overlay).toHaveCount(0)
-  // the same dialog node returns intact with its typed input, interactive again
+  // the dialog and its typed input return intact, on the same nodes
   expect(await modal.evaluate((node, original) => node === original, modalNode)).toBe(true)
   await expect(input).toHaveValue('/tmp/before-reconnect')
+  // the input is interactive again: select-all then typing replaces it (the caret lands where the click hit, so append position is not deterministic on a narrow input)
   await input.click()
-  await page.keyboard.type('!')
-  await expect(input).toHaveValue('/tmp/before-reconnect!')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type('/tmp/after-recovery')
+  await expect(input).toHaveValue('/tmp/after-recovery')
   await connected(page)
 })
