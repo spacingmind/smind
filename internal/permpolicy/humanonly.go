@@ -19,6 +19,8 @@ import (
 // them) are here for the same reason: an agent that could save or revoke one
 // would be deciding for itself.
 var HumanOnlyRPCs = []string{
+	"workspace.clone",
+	"workspace.clone.cancel",
 	"run.respondPermission",
 	"run.answerPermission",
 	"permission.grants.list",

@@ -85,6 +85,7 @@ func (t wsTransport) Close() error { return t.ws.Close() }
 // connection uses. Every other caller (existing tests, wsclient) only needs
 // the http.Handler and should keep using Handler below.
 type API struct {
+	clones *cloneHost
 	// gate derives the picker gates (provider_gate.go).
 	gate *gateSource
 
@@ -163,6 +164,7 @@ func (a *API) StartGitState(ctx context.Context) (stop func()) {
 // accepting connections and before the store closes, so no background
 // writer is left touching the database or a worktree directory.
 func (a *API) Close() {
+	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
 	if a.fleetAuditSweep != nil {
@@ -528,6 +530,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
 	api := &API{gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
+	api.clones = newCloneHost(wm)
+	hs["workspace.clone"] = api.clones.start
+	hs["workspace.clone.cancel"] = api.clones.cancel
 	api.authorize = func(r *http.Request) bool {
 		return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(token)) == 1
 	}
