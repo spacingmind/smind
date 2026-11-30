@@ -236,7 +236,7 @@
     {
       "id": "C1",
       "run": "TMPDIR=/private/tmp VERIFY_OUT_DIR=\"$HOME/.smind/dogfood/web-pair-settings/verify-validator\" sh scripts/verify.sh",
-      "timeoutSec": 5400
+      "timeoutSec": 3600
     },
     {
       "id": "C2",
