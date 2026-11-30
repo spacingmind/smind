@@ -114,6 +114,41 @@ func cloneTerminal(t *testing.T, ec *eventConn, id, topic string) map[string]any
 func cloneActiveCount(h *cloneHost) int { h.mu.Lock(); defer h.mu.Unlock(); return len(h.operations) }
 
 func TestWorkspaceClone_EventsAndCancel(t *testing.T) {
+	t.Run("cancel-before-start-response", func(t *testing.T) {
+		h := &cloneHost{operations: make(map[string]*cloneOperation)}
+		var called atomic.Bool
+		h.clone = func(context.Context, workspace.CloneRequest, func(string)) (store.Workspace, error) {
+			called.Store(true)
+			return store.Workspace{}, nil
+		}
+		c := &conn{eventsSub: newSubscriber()}
+		rc := &requestContext{conn: c, connectionContext: context.Background()}
+		result, err := h.start(context.Background(), rc, json.RawMessage(`{"url":"owner/repo","parent":"/unused","name":"repo"}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := result.(map[string]string)["id"]
+		raw, _ := json.Marshal(map[string]string{"id": id})
+		response, err := h.cancel(context.Background(), rc, raw)
+		if err != nil || !response.(map[string]bool)["cancelled"] {
+			t.Fatalf("cancel %v %v", response, err)
+		}
+		h.close()
+		if called.Load() {
+			t.Fatal("cancelled operation executed")
+		}
+		event, _, ok := c.eventsSub.next()
+		if !ok || event.Topic != TopicWorkspaceCloneFailed {
+			t.Fatalf("missing early cancellation terminal: %+v", event)
+		}
+		payload := event.Payload.(map[string]any)
+		if payload["id"] != id || payload["cancelled"] != true {
+			t.Fatal(payload)
+		}
+		if _, _, ok = c.eventsSub.next(); ok {
+			t.Fatal("duplicate terminal")
+		}
+	})
 	t.Run("immediate-success-subscription-and-no-terminal-loss", func(t *testing.T) {
 		t.Setenv("SMIND_HOME", t.TempDir())
 		api, srv := newCloseTestAPI(t)

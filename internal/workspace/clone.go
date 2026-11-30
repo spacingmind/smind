@@ -163,14 +163,28 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 	if err = root.Mkdir(stageName, 0700); err != nil {
 		return w, err
 	}
+	// Compare the directory entry with the opened root before granting
+	// cleanup ownership; a substituted symlink must never grant ownership
+	// over another directory within the parent.
+	createdInfo, err := root.Lstat(stageName)
+	if err != nil || !createdInfo.IsDir() || createdInfo.Mode()&os.ModeSymlink != 0 {
+		return w, errors.New("created clone staging directory changed")
+	}
+	removeEmptyStage := func() {
+		if current, e := root.Lstat(stageName); e == nil && os.SameFile(current, createdInfo) {
+			_ = root.Remove(stageName)
+		}
+	}
 	stage, err := root.OpenRoot(stageName)
 	if err != nil {
+		removeEmptyStage()
 		return w, err
 	}
 	defer stage.Close()
 	stageInfo, err := stage.Stat(".")
-	if err != nil {
-		return w, err
+	if err != nil || !os.SameFile(createdInfo, stageInfo) {
+		removeEmptyStage()
+		return w, errors.New("created clone staging directory changed")
 	}
 	published := false
 	defer func() {
@@ -230,6 +244,9 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 	// Ref detection uses the same isolated configuration and inherited-env
 	// stripping as the clone, not daemon ambient Git selectors.
 	branch, e := cloneDefaultBranch(ctx, handle, env)
+	if ctx.Err() != nil {
+		return w, ctx.Err()
+	}
 	if e != nil || branch == "" {
 		return w, errors.New("cloned repository has no usable default branch or commits")
 	}

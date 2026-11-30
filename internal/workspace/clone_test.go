@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/spacingmind/smind/internal/gitsafe"
 	"github.com/spacingmind/smind/internal/store"
@@ -198,7 +197,11 @@ func TestClone_SymlinkSafety(t *testing.T) {
 			outside := t.TempDir()
 			keep := filepath.Join(outside, "keep")
 			_ = os.WriteFile(keep, []byte("safe"), 0600)
+			seed := seededClone(t)
 			_, e := m.cloneWorkspace(context.Background(), r, nil, func(c context.Context, f *os.File, a, v []string, o io.Writer) error {
+				if err := seed(c, f, a, v, o); err != nil {
+					return err
+				}
 				if kind == "staging-replaced" {
 					if e := os.Rename(f.Name(), f.Name()+"-moved"); e != nil {
 						return e
@@ -267,6 +270,23 @@ func TestClone_ProgressCap(t *testing.T) {
 		t.Fatalf("unbounded or leaked progress: %d %d", p.seen, len(outputs))
 	}
 }
+
+// A manually triggered deadline drives the production timeout path without
+// wall-clock races or a ten-minute test sleep.
+type cloneDeadlineContext struct {
+	context.Context
+	done chan struct{}
+}
+
+func (c *cloneDeadlineContext) Done() <-chan struct{} { return c.done }
+func (c *cloneDeadlineContext) Err() error {
+	select {
+	case <-c.done:
+		return context.DeadlineExceeded
+	default:
+		return nil
+	}
+}
 func TestClone_CancelTimeout(t *testing.T) {
 	for _, deadline := range []bool{false, true} {
 		t.Run(map[bool]string{false: "cancel", true: "timeout"}[deadline], func(t *testing.T) {
@@ -274,13 +294,18 @@ func TestClone_CancelTimeout(t *testing.T) {
 			r := cloneReq(t)
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
+			var parent context.Context = ctx
+			trigger := cancel
 			if deadline {
-				var c context.CancelFunc
-				ctx, c = context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
-				defer c()
+				d := &cloneDeadlineContext{Context: context.Background(), done: make(chan struct{})}
+				parent = d
+				trigger = func() { close(d.done) }
 			}
-			_, e := m.cloneWorkspace(ctx, r, nil, func(c context.Context, f *os.File, a, v []string, o io.Writer) error {
-				cancel()
+			called := false
+			_, err := m.cloneWorkspace(parent, r, nil, func(c context.Context, f *os.File, a, v []string, o io.Writer) error {
+				called = true
+				_ = os.WriteFile(filepath.Join(f.Name(), "partial"), nil, 0600)
+				trigger()
 				<-c.Done()
 				return c.Err()
 			})
@@ -288,8 +313,8 @@ func TestClone_CancelTimeout(t *testing.T) {
 			if deadline {
 				want = context.DeadlineExceeded
 			}
-			if !errors.Is(e, want) {
-				t.Fatalf("got %v want %v", e, want)
+			if !called || !errors.Is(err, want) {
+				t.Fatalf("runner called=%v got %v want %v", called, err, want)
 			}
 			noStages(t, r.Parent)
 			noCloneRows(t, m)

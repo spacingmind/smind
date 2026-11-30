@@ -5,14 +5,15 @@ package workspace
 import (
 	"bytes"
 	"context"
-	"github.com/spacingmind/smind/internal/gitsafe"
-	"golang.org/x/sys/unix"
 	"io"
 	"os"
 	"os/exec"
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/spacingmind/smind/internal/gitsafe"
+	"golang.org/x/sys/unix"
 )
 
 func runClone(ctx context.Context, stage *os.File, args, env []string, out io.Writer) error {

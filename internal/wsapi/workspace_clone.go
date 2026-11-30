@@ -101,21 +101,24 @@ func (h *cloneHost) start(_ context.Context, rc *requestContext, raw json.RawMes
 		select {
 		case <-ready:
 		case <-ctx.Done():
-			return
+			// Still emit the terminal failure for a cancellation accepted before
+			// execution was released. The subscriber was installed at reservation.
 		}
 		var w store.Workspace
-		var err error
+		err := ctx.Err()
 		// Convert panics to a terminal failure without retaining any operation.
-		func() {
-			defer func() {
-				if recover() != nil {
-					err = errors.New("clone failed")
-				}
+		if err == nil {
+			func() {
+				defer func() {
+					if recover() != nil {
+						err = errors.New("clone failed")
+					}
+				}()
+				w, err = h.clone(ctx, req, func(output string) {
+					rc.conn.eventsSub.offer(Event{Topic: TopicWorkspaceCloneProgress, Payload: map[string]any{"id": id, "output": output}})
+				})
 			}()
-			w, err = h.clone(ctx, req, func(output string) {
-				rc.conn.eventsSub.offer(Event{Topic: TopicWorkspaceCloneProgress, Payload: map[string]any{"id": id, "output": output}})
-			})
-		}()
+		}
 		h.mu.Lock()
 		delete(h.operations, id)
 		h.mu.Unlock()

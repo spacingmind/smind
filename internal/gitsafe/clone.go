@@ -17,7 +17,7 @@ func CloneCommand(ctx context.Context, dir string, args ...string) ([]string, []
 	env := CloneEnv(os.Environ())
 	scanCtx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(scanCtx, "git", Args("config", "--global", "--show-scope", "--show-origin", "--null", "--get-regexp", `^credential\.`)...)
+	cmd := exec.CommandContext(scanCtx, "git", Args("config", "--global", "--includes", "--show-scope", "--show-origin", "--null", "--get-regexp", `^credential\.`)...)
 	cmd.Dir, cmd.Env = dir, env
 	out, err := cmd.Output()
 	if err != nil {
