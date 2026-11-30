@@ -24,10 +24,14 @@ defaults to `<smind home>/worktrees`. One helper decides it
 missing or unwritable root, or one inside a registered workspace, fails task
 creation with a message (no silent fallback to the default). `/`, the home
 folder and the smind home itself are refused at config load. A change affects
-new tasks only; existing worktrees keep their stored path. The removal guard
-never deletes the root or its ancestors, and still removes a stored worktree
-under the default root or elsewhere outside the data folder after the root
-changes. `task.create` also accepts a base ref, a branch
+new tasks only; existing worktrees keep their stored path. The removal guard is an allow list: a worktree may be deleted only strictly
+below (at least `<root>/<id>/<name>`) the default root, the configured root, or
+a root recorded in `<smind home>/worktree-roots` when a task was created there
+(so worktrees of an earlier custom root stay removable), or below the OS temp
+dir (smind's own throwaway dirs). The root itself, its ancestors, and any other
+path stored in a task row are refused; a broken `config.yaml` still leaves the
+default and recorded roots usable. A root inside the smind home, or containing
+the home or smind home, is refused at config load. `task.create` also accepts a base ref, a branch
 and a PR number (start from an existing branch or PR).
 
 ## Git and no-git workspaces

@@ -93,20 +93,33 @@ func assertRemovablePath(path string, protectedPaths []string) error {
 			return fmt.Errorf("refuse removal of %q: protected data directory", path)
 		}
 	}
-	// The configured root itself, and everything above it, is never removable
-	// (a root outside the data folder is otherwise only protected by the
-	// checks above). A broken config fails closed.
-	root, err := worktreesRoot()
-	if err != nil {
-		return fmt.Errorf("refuse removal of %q: %w", path, err)
+	// Allow list: only a worktree below a known root (default, current,
+	// recorded earlier) or a smind throwaway dir under the OS temp dir.
+	// Anything else, e.g. an arbitrary path stored in a task row, is refused.
+	// The root itself and its ancestors are never below themselves.
+	for _, root := range removalRoots() {
+		if below(resolved, root, 2) {
+			return nil
+		}
 	}
-	if root, err = resolveRemovalPath(root); err != nil {
-		return fmt.Errorf("refuse removal of %q: resolve worktree root: %w", path, err)
+	if below(resolved, os.TempDir(), 1) {
+		return nil
 	}
-	if sameFolderOrWithin(resolved, root) {
-		return fmt.Errorf("refuse removal of %q: it is the worktree root or contains it", path)
+	return fmt.Errorf("refuse removal of %q: not inside a worktree root", path)
+}
+
+// below reports whether resolved is at least depth path components under
+// root (root resolved first; a root that cannot resolve never matches).
+func below(resolved, root string, depth int) bool {
+	r, err := resolveRemovalPath(root)
+	if err != nil || r == resolved || !sameFolderOrWithin(r, resolved) {
+		return false
 	}
-	return nil
+	rel, err := filepath.Rel(r, resolved)
+	if err != nil || strings.HasPrefix(rel, "..") {
+		return false
+	}
+	return len(strings.Split(rel, string(filepath.Separator))) >= depth
 }
 
 // assertRemovable does not trust Task.InPlace: every workspace folder and

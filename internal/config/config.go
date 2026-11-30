@@ -291,7 +291,31 @@ func (w WorktreesConfig) ResolveRoot() (string, error) {
 			return "", fmt.Errorf("worktrees.root %q: refusing %q itself (pick a dedicated folder)", w.Root, bad)
 		}
 	}
+	// Not inside the smind home (other than the default <home>/worktrees) and
+	// not an ancestor of the home or smind home: those would make cleanup
+	// either impossible or far too broad.
+	def := filepath.Join(Dir(), "worktrees")
+	if r != def && (within(Dir(), r) || (home != "" && within(r, home)) || within(r, Dir())) {
+		return "", fmt.Errorf("worktrees.root %q: must not be inside, or contain, your home or the smind home (use a dedicated folder elsewhere)", w.Root)
+	}
 	return r, nil
+}
+
+// within reports whether child is parent itself or below it (lexically, then by
+// resolved symlinks).
+func within(parent, child string) bool {
+	for _, c := range [][2]string{{parent, child}} {
+		if rel, err := filepath.Rel(c[0], c[1]); err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return true
+		}
+	}
+	rp, e1 := filepath.EvalSymlinks(parent)
+	rc, e2 := filepath.EvalSymlinks(child)
+	if e1 != nil || e2 != nil {
+		return false
+	}
+	rel, err := filepath.Rel(rp, rc)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 func sameCleanPath(a, b string) bool {

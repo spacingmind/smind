@@ -328,10 +328,13 @@ func TestWorktreesRoot_RefusesUnsafe(t *testing.T) {
 	t.Setenv("SMIND_HOME", home)
 	uh := t.TempDir()
 	t.Setenv("HOME", uh)
-	for _, r := range []string{"/", uh, "~", home} {
+	for _, r := range []string{"/", uh, "~", home, filepath.Dir(uh), filepath.Join(home, "wt"), filepath.Join(home, "worktrees", "x")} {
 		if _, err := (WorktreesConfig{Root: r}).ResolveRoot(); err == nil {
 			t.Errorf("root %q accepted", r)
 		}
+	}
+	if _, err := (WorktreesConfig{Root: filepath.Join(home, "worktrees")}).ResolveRoot(); err != nil {
+		t.Errorf("the default root spelled out refused: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("worktrees:\n  root: /\n"), 0o600); err != nil {
 		t.Fatal(err)
