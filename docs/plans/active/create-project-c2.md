@@ -110,15 +110,21 @@ Also recorded as an amendment in `docs/decisions/0063-workspaces-without-a-git-w
 
 ## Progress
 
-- [x] Spec, ADR-0063 amendment, and validation contract
-- [ ] Go daemon peer (peer-codex)
-- [ ] Web UI peer (peer-glm)
-- [ ] Lead review, integration, `sh scripts/verify.sh`, mutations M1–M4
-- [ ] Light + dark UI frames (1280 and 390) under `~/.smind/dogfood/create-project-c2/`
+- [x] Spec, ADR-0063 amendment, and validation contract (#113, v1)
+- [x] Go daemon peer (`peer-codex`, task #900 — accepted, merged, archived)
+- [x] Web UI peer (`peer-glm`, task #901 — accepted, cherry-picked, archived)
+- [x] Lead review, real-browser bug fixes (Checkbox label + blur layout shift), `TMPDIR=/tmp sh scripts/verify.sh` PASS, mutations M1–M4 killed
+- [x] Light + dark UI frames (1280 and 390, 20 web-harness settled frames) under `~/.smind/dogfood/create-project-c2/frames/` (REAL-WINDOW desktop frames marked as debt)
+- [x] Two fresh reviewers (`peer-codex` task #902: 3 P1 fixed in `81f7a9070`; `peer-agy-sonnet` task #903: 0 P1, 1 P2 + P3s fixed in `e08bf983a`)
 - [ ] Validator (profile 5) on exact head
-- [ ] Two fresh reviewers (path validation/cleanup; API/UI)
 - [ ] PR opened to `develop`
 
 ## Validation
 
-(To be filled after verification, validator, and reviews.)
+- **Full repo verification:** `TMPDIR=/tmp sh scripts/verify.sh` -> `build: PASS`, `test: PASS`, `lint: PASS`, `VERIFY: PASS` (`/tmp/verify.SDS3QY`).
+- **Playwright E2E:** `E2E_FULL=1` on `create-project-c2.spec.ts` (`UC-C2-01`..`03`) + `create-project-c1.spec.ts` (`UC-C1-01`) across `light-1280`, `dark-1280`, `light-390`, `dark-390` -> 16/16 passed (`46.5s`).
+- **Mutations:** M1 (`TestNewFolder_RejectsInvalidName`), M2 (`TestNewFolder_CleanupOnRegistrationFailure`), M3 (`TestNewFolder_CreatesGitRepoAndEmptyCommitWhenGitTrue`), M4 (`add_project_new_folder_submits_with_git_true_and_false`) — all 4 killed.
+- **Fresh Reviewer 1 (`peer-codex`, task #902):** 3 P1 findings (rollback ancestor/target substitution escape; inherited `GIT_DIR`/`GIT_WORK_TREE` redirection; hostile `GIT_TEMPLATE_DIR` symlink writes) — all fixed in `81f7a9070` with `os.OpenRoot`-anchored creation/rollback, sanitized git env + `GIT_CEILING_DIRECTORIES`, `git init --template=`, and regressions.
+- **Fresh Reviewer 2 (`peer-agy-sonnet`, task #903):** 0 P1, 1 P2 (missing recents recording assertion in New project unit test), 7 P3s — P2 and clean P3s (submit re-entry guard, failed `~` home lookup error, `aria-describedby` on git checkbox hint) fixed in `e08bf983a`.
+- **UI frames:** 20 settled web-harness frames under `~/.smind/dogfood/create-project-c2/frames/` (`UC-C2-01-form`, `UC-C2-01-done`, `UC-C2-02-form`, `UC-C2-02-done`, `UC-C2-03-error` × `{light,dark}-{1280,390}`), visually inspected. REAL-WINDOW macOS desktop frames marked as debt (screen locked / headless environment).
+- **Validator:** requested on final head commit via `validation_request` (contract #113, v1).
