@@ -16,6 +16,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/spacingmind/smind/internal/forge"
@@ -99,14 +100,16 @@ func WithNow(now func() time.Time) Option { return func(c *Client) { c.now = now
 
 // Client is a gh CLI client with a small result cache and single-flight.
 type Client struct {
-	run     Runner
-	runIn   StdinRunner
-	ttl     time.Duration
-	now     func() time.Time
-	repos   *ttlCache
-	known   *ttlCache // dir -> forge.Repo last returned by Repo, for OpenPRs/PR's URL check
-	results *ttlCache
-	flights inflight
+	run        Runner
+	runIn      StdinRunner
+	ttl        time.Duration
+	now        func() time.Time
+	repoListMu sync.RWMutex // orders auth invalidation after outstanding list reads
+	repoList   *ttlCache    // accessible repositories, independent of repo inference
+	repos      *ttlCache
+	known      *ttlCache // dir -> forge.Repo last returned by Repo, for OpenPRs/PR's URL check
+	results    *ttlCache
+	flights    inflight
 }
 
 // New returns a Client with the default runner and a 10s TTL.
@@ -121,6 +124,7 @@ func New(opts ...Option) *Client {
 		o(c)
 	}
 	// Built after the options so WithNow and WithTTL apply to the caches.
+	c.repoList = newTTLCache(repoListTTL, func() time.Time { return c.now() })
 	c.repos = newTTLCache(60*time.Second, func() time.Time { return c.now() })
 	c.known = newTTLCache(knownRepoTTL, func() time.Time { return c.now() })
 	c.results = newTTLCache(c.ttl, func() time.Time { return c.now() })
@@ -143,6 +147,7 @@ func (c *Client) Name() string { return "github" }
 const rateLimitFallback = 10 * time.Minute
 
 var (
+	rateWordRe   = regexp.MustCompile(`(?i)\brate\b`)
 	retryAfterRe = regexp.MustCompile(`(?i)retry[- ]after:?\s*(\d+)`)
 	resetRe      = regexp.MustCompile(`(?i)reset[^0-9]{0,40}(\d{10})\b`)
 )
@@ -164,9 +169,13 @@ func (c *Client) mapRunError(ctx context.Context, err error) error {
 	case errors.Is(err, exec.ErrNotFound) || strings.Contains(low, "executable file not found"):
 		code = forge.CodeCLIMissing
 	case strings.Contains(low, "rate limit") || strings.Contains(low, "http 429") ||
-		(strings.Contains(low, "http 403") && (strings.Contains(low, "secondary") || strings.Contains(low, "rate"))):
+		(strings.Contains(low, "http 403") && (strings.Contains(low, "secondary") || rateWordRe.MatchString(low) || strings.Contains(low, "abuse"))):
 		code = forge.CodeRateLimited
-	case strings.Contains(low, "gh auth login") || strings.Contains(low, "not logged in") || strings.Contains(low, "authentication") || strings.Contains(low, "http 401"):
+	case strings.Contains(low, "scope") || strings.Contains(low, "insufficient_scopes"):
+		code = forge.CodeTokenScopes
+	case strings.Contains(low, "http 403") || strings.Contains(low, "forbidden") || strings.Contains(low, "saml") || strings.Contains(low, "sso"):
+		code = forge.CodeError
+	case strings.Contains(low, "unauthenticated") || strings.Contains(low, "bad credentials") || strings.Contains(low, "gh auth login") || strings.Contains(low, "not logged in") || strings.Contains(low, "authentication") || strings.Contains(low, "http 401"):
 		code = forge.CodeUnauthenticated
 	case strings.Contains(low, "no git remotes") || strings.Contains(low, "none of the git remotes") || strings.Contains(low, "could not determine base repo") || strings.Contains(low, "not a git repository") || strings.Contains(low, "unsupported host"):
 		code = forge.CodeNoRemote
