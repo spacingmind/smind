@@ -88,6 +88,15 @@ carries the offer in the fragment, so the hosting origin never receives it.
 - The relay only serves gRPC-web to browsers whose `Origin` is on its allowlist. The default is `https://app.spacingmind.com`
   (`internal/relay/server.DefaultWebOrigin`); operators add origins and can drop the default
   (`internal/relay/server/origin.go`). Entries must be bare `http(s)://host[:port]` origins, with no path or credentials.
+- Scanning: the pairing screen has a "Scan QR" action that uses the browser's native `BarcodeDetector` and camera
+  (`web/packages/ui/src/components/pair/browser-qr-scanner.tsx`). No decoder library is bundled and the camera is requested
+  only after the person presses the action; the stream is stopped when scanning ends. Where `BarcodeDetector` or a camera is
+  unavailable the screen shows the paste-the-link fallback. Unverified: a physical camera scan, and Firefox/Safari (which
+  lack `BarcodeDetector` and take the fallback).
+- Reconnecting: when the relay link drops the app stays mounted and a native modal `<dialog>` ("Reconnecting") covers it. It
+  is shown in the browser top layer, so it also sits above a dialog that was already open (an ordinary overlay div cannot be
+  raised above a native modal with z-index). It blocks focus, clicks and keys for everything below and cannot be dismissed
+  with Escape; on recovery it closes and the app, including any open dialog and its typed state, is as it was.
 - Trust: a hosted page that holds keys is code the host serves. Unverified: the supported way for a self-hoster to avoid
   trusting the hosted origin (own relay and web build, own origin in the allowlist, default dropped).
 - Unverified: the exact production relay address and the operator-side abuse limits of the official relay.
