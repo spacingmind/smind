@@ -443,13 +443,20 @@ func handleAccountList(registry *accounts.Registry) handlerFunc {
 func handleWorkspaceCreate(wm *workspace.Manager) handlerFunc {
 	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
-			Path          string  `json:"path"`
-			Title         string  `json:"title"`
-			RoutingPolicy string  `json:"routingPolicy"`
-			AccountIDs    []int64 `json:"accountIds"`
+			Path          string               `json:"path"`
+			NewFolder     *workspace.NewFolder `json:"newFolder"`
+			Title         string               `json:"title"`
+			RoutingPolicy string               `json:"routingPolicy"`
+			AccountIDs    []int64              `json:"accountIds"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("workspace.create: invalid params: %w", err)
+		}
+		if strings.TrimSpace(p.Path) != "" && p.NewFolder != nil {
+			return nil, fmt.Errorf("specify either path or newFolder, not both")
+		}
+		if p.NewFolder != nil {
+			return wm.CreateWorkspaceWithNewFolder(*p.NewFolder, p.Title, p.RoutingPolicy, p.AccountIDs)
 		}
 		return wm.CreateWorkspace(p.Path, p.Title, p.RoutingPolicy, p.AccountIDs)
 	}
