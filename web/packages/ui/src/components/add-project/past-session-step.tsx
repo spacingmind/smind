@@ -149,15 +149,17 @@ export function PastSessionStep({
     if (activeRow !== null && !frozen) onActivate(activeRow.project);
   }
 
-  // From the filter field the keys drive the list, and Enter picks the
-  // highlighted row -- never the form's submit, which is another method's.
+  // From the filter field ArrowUp/ArrowDown move the list highlight and Enter
+  // picks the highlighted row -- never the form's submit, which is another
+  // method's. Space, Home and End stay normal text-editing keys inside the input.
   function handleSearchKeys(e: KeyboardEvent<HTMLInputElement>): void {
-    if (e.key === "Enter") {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      moveActive(e.key === "ArrowDown" ? "next" : "prev");
+    } else if (e.key === "Enter") {
       e.preventDefault();
       activateActive();
-      return;
     }
-    handleListKeys(e);
   }
 
   function handleListKeys(e: KeyboardEvent): void {
@@ -210,13 +212,13 @@ export function PastSessionStep({
     );
   }
 
-  if (rows.length === 0) {
+  if ((projects ?? []).length === 0) {
     return (
       <p
         data-testid="add-project-session-empty"
         className="rounded-xl border border-border bg-card p-3 text-ui-base text-foreground-muted"
       >
-        {query.trim() === "" ? `No past coding sessions found on ${hostName}.` : "No matching folders."}
+        No past coding sessions found on {hostName}.
       </p>
     );
   }
@@ -241,84 +243,93 @@ export function PastSessionStep({
           className="pl-8"
         />
       </div>
-      <div
-        data-testid="add-project-session-list"
-        role="listbox"
-        aria-label="Past session folders"
-        aria-activedescendant={activeRow ? `${listId}-${activeIndex}` : undefined}
-        tabIndex={0}
-        onKeyDown={handleListKeys}
-        className="max-h-[280px] overflow-y-auto overflow-x-hidden rounded-xl border border-border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
-      >
-        {rows.map((row, index) => (
-          <div
-            key={row.project.path}
-            id={`${listId}-${index}`}
-            role="option"
-            aria-selected={row === activeRow}
-            aria-disabled={row.missing || undefined}
-            data-testid={`add-project-session-row-${index}`}
-            data-active={row === activeRow ? "true" : undefined}
-            onClick={() => activateRow(row)}
-            className={cn(
-              "flex min-w-0 items-center gap-2 border-b border-border px-3 py-1.5 last:border-b-0",
-              row.missing ? "cursor-default" : "cursor-pointer hover:bg-hover",
-              row === activeRow && "bg-accent",
-            )}
-          >
-            <div className="min-w-0 flex-1">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  className={cn(
-                    "min-w-0 truncate text-ui-base font-medium",
-                    row.missing ? "text-foreground-subtle" : "text-foreground",
-                  )}
-                >
-                  {folderBasename(row.project.path)}
-                </span>
-                {row.project.providers.length > 0 && (
+      {rows.length === 0 ? (
+        <p
+          data-testid="add-project-session-empty"
+          className="rounded-xl border border-border bg-card p-3 text-ui-base text-foreground-muted"
+        >
+          No matching folders.
+        </p>
+      ) : (
+        <div
+          data-testid="add-project-session-list"
+          role="listbox"
+          aria-label="Past session folders"
+          aria-activedescendant={activeRow ? `${listId}-${activeIndex}` : undefined}
+          tabIndex={0}
+          onKeyDown={handleListKeys}
+          className="max-h-[280px] overflow-y-auto overflow-x-hidden rounded-xl border border-border outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+        >
+          {rows.map((row, index) => (
+            <div
+              key={row.project.path}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={row === activeRow}
+              aria-disabled={row.missing || undefined}
+              data-testid={`add-project-session-row-${index}`}
+              data-active={row === activeRow ? "true" : undefined}
+              onClick={() => activateRow(row)}
+              className={cn(
+                "flex min-w-0 items-center gap-2 border-b border-border px-3 py-1.5 last:border-b-0",
+                row.missing ? "cursor-default" : "cursor-pointer hover:bg-hover",
+                row === activeRow && "bg-accent",
+              )}
+            >
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-2">
                   <span
-                    data-testid="add-project-session-providers"
-                    title={row.project.providers.join(", ")}
-                    className="flex shrink-0 items-center gap-1"
+                    className={cn(
+                      "min-w-0 truncate text-ui-base font-medium",
+                      row.missing ? "text-foreground-subtle" : "text-foreground",
+                    )}
                   >
-                    {row.project.providers.map((provider) => (
-                      <span key={provider} title={provider} aria-label={provider} className="flex shrink-0">
-                        <ProviderIcon provider={provider} size={14} testId={null} />
-                      </span>
-                    ))}
+                    {folderBasename(row.project.path)}
                   </span>
-                )}
+                  {row.project.providers.length > 0 && (
+                    <span
+                      data-testid="add-project-session-providers"
+                      title={row.project.providers.join(", ")}
+                      className="flex shrink-0 items-center gap-1"
+                    >
+                      {row.project.providers.map((provider) => (
+                        <span key={provider} title={provider} aria-label={provider} className="flex shrink-0">
+                          <ProviderIcon provider={provider} size={14} testId={null} />
+                        </span>
+                      ))}
+                    </span>
+                  )}
+                </div>
+                <p
+                  className="min-w-0 truncate font-mono text-ui-xs text-foreground-muted"
+                  title={row.project.path}
+                >
+                  {row.project.path}
+                </p>
+                <p className="min-w-0 truncate text-ui-xs text-foreground-muted">
+                  {row.project.sessions === 1 ? "1 session" : `${row.project.sessions} sessions`} ·{" "}
+                  {formatLastUsed(row.project.lastUsedAt)}
+                </p>
               </div>
-              <p
-                className="min-w-0 truncate font-mono text-ui-xs text-foreground-muted"
-                title={row.project.path}
-              >
-                {row.project.path}
-              </p>
-              <p className="min-w-0 truncate text-ui-xs text-foreground-muted">
-                {row.project.sessions === 1 ? "1 session" : `${row.project.sessions} sessions`} ·{" "}
-                {formatLastUsed(row.project.lastUsedAt)}
-              </p>
+              {row.missing ? (
+                <span className="shrink-0 self-center text-ui-xs text-foreground-subtle">Not found</span>
+              ) : submittingPath !== null && samePath(submittingPath, row.project.path) ? (
+                <span className="shrink-0 self-center rounded-full border border-border px-2 py-0.5 text-ui-xs text-foreground-muted">
+                  Adding…
+                </span>
+              ) : row.already ? (
+                <span className="shrink-0 self-center rounded-full bg-muted px-2 py-0.5 text-ui-xs text-muted-foreground">
+                  Open
+                </span>
+              ) : (
+                <span className="shrink-0 self-center rounded-full border border-border px-2 py-0.5 text-ui-xs text-foreground">
+                  Add
+                </span>
+              )}
             </div>
-            {row.missing ? (
-              <span className="shrink-0 self-center text-ui-xs text-foreground-subtle">Not found</span>
-            ) : submittingPath !== null && samePath(submittingPath, row.project.path) ? (
-              <span className="shrink-0 self-center rounded-full border border-border px-2 py-0.5 text-ui-xs text-foreground-muted">
-                Adding…
-              </span>
-            ) : row.already ? (
-              <span className="shrink-0 self-center rounded-full bg-muted px-2 py-0.5 text-ui-xs text-muted-foreground">
-                Open
-              </span>
-            ) : (
-              <span className="shrink-0 self-center rounded-full border border-border px-2 py-0.5 text-ui-xs text-foreground">
-                Add
-              </span>
-            )}
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

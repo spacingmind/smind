@@ -1644,11 +1644,15 @@ describe("Add project from a past session", () => {
     fireEvent.change(search, { target: { value: "GLM" } });
     await flush();
     expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("beta-tool");
-    // A needle nothing matches is the empty state, not a blank list.
+    // A needle nothing matches is the empty state, not a blank list, and the search input stays so the user can edit it.
     fireEvent.change(search, { target: { value: "zzz" } });
     await flush();
     expect(screen.queryByTestId("add-project-session-list")).toBeNull();
     expect(screen.getByTestId("add-project-session-empty")).toHaveTextContent("No matching folders.");
+    expect(screen.getByTestId("add-project-session-search")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("add-project-session-search"), { target: { value: "" } });
+    await flush();
+    expect(screen.getByTestId("add-project-session-list")).toBeInTheDocument();
   });
 
   it("add_project_session_add_and_open", async () => {
@@ -1823,13 +1827,17 @@ describe("Add project from a past session", () => {
     expect(active()).toBe(screen.getByTestId("add-project-session-row-4"));
     fireEvent.keyDown(search, { key: "ArrowUp" });
     expect(active()).toBe(screen.getByTestId("add-project-session-row-2"));
-    fireEvent.keyDown(search, { key: "End" });
-    expect(active()).toBe(screen.getByTestId("add-project-session-row-4"));
-    fireEvent.keyDown(search, { key: "Home" });
-    expect(active()).toBe(screen.getByTestId("add-project-session-row-0"));
+    // Space inside the filter input stays a normal character, never triggers row activation.
+    fireEvent.keyDown(search, { key: " " });
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
 
-    // The listbox itself drives the same keys.
-    fireEvent.keyDown(screen.getByTestId("add-project-session-list"), { key: "ArrowDown" });
+    // The listbox itself drives Arrow/Home/End keys.
+    const list = screen.getByTestId("add-project-session-list");
+    fireEvent.keyDown(list, { key: "End" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-4"));
+    fireEvent.keyDown(list, { key: "Home" });
+    expect(active()).toBe(screen.getByTestId("add-project-session-row-0"));
+    fireEvent.keyDown(list, { key: "ArrowDown" });
     expect(active()).toBe(screen.getByTestId("add-project-session-row-2"));
 
     // Enter picks the highlighted row: the create carries that row's path and

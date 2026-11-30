@@ -427,13 +427,15 @@ function AddProjectBody({
     setError(null);
     try {
       const ws = await client.call<Workspace>("workspace.create", { path: project.path });
+      if (!mountedRef.current) return;
       recordRecent(hostKey, { path: ws.Path, title: ws.Title });
       onProjectReady(ws, "created");
       setDone({ workspace: ws, how: "created" });
     } catch (err) {
+      if (!mountedRef.current) return;
       setError(daemonSentence(err instanceof Error ? err.message : String(err)));
     } finally {
-      setSessionPendingPath(null);
+      if (mountedRef.current) setSessionPendingPath(null);
     }
   }
 
