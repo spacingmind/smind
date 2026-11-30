@@ -11,7 +11,8 @@
       "covers": {
         "tests": [
           "pair_web_shows_link_qr_trust_and_expiry",
-          "pair_web_uses_configured_origin"
+          "pair_web_uses_configured_origin",
+          "pair_web_daemon_section_registered_in_browser"
         ],
         "frames": [
           "WP-light-1280",
@@ -156,6 +157,11 @@
       "name": "WP-01",
       "run": "mkdir -p \"$HOME/.smind/dogfood/web-pair-settings/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-pair-settings/scratch\" WEB_PAIR_FRAMES_DIR=\"$HOME/.smind/dogfood/web-pair-settings\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" bunx playwright test specs/web-pair-settings.spec.ts --workers=1",
       "timeoutSec": 900
+    },
+    {
+      "name": "pair_web_daemon_section_registered_in_browser",
+      "run": "cd web/packages/ui && VITEST_MAX_WORKERS=2 NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/components/settings/daemon-section.test.tsx -t pair_web_daemon_section_registered_in_browser",
+      "timeoutSec": 300
     }
   ],
   "mutations": [
