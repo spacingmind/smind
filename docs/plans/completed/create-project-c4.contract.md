@@ -3,7 +3,7 @@
   "v": 1,
   "milestone": "C4: Clone from your GitHub account",
   "base": "origin/develop",
-  "planRef": "docs/plans/active/create-project-c4.md",
+  "planRef": "docs/plans/completed/create-project-c4.md",
   "acs": [
     {
       "id": "AC1",
@@ -47,7 +47,14 @@
           "github_repo_picker_search_keyboard_and_states",
           "github_repo_picker_rate_limit_no_retry"
         ],
-        "frames": []
+        "frames": [
+          "picker-list",
+          "picker-search",
+          "picker-loading",
+          "picker-empty",
+          "picker-forbidden",
+          "picker-ratelimit"
+        ]
       }
     },
     {
@@ -57,7 +64,9 @@
         "tests": [
           "github_repo_picker_unauthenticated_links_settings"
         ],
-        "frames": []
+        "frames": [
+          "picker-unauth"
+        ]
       }
     },
     {
@@ -67,7 +76,9 @@
         "tests": [
           "add_project_clone_pick_github_repo_and_clone"
         ],
-        "frames": []
+        "frames": [
+          "picker-picked"
+        ]
       }
     }
   ],
@@ -154,11 +165,124 @@
       ]
     }
   ],
-  "frames": [],
+  "frames": [
+    {
+      "id": "picker-list",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "list",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-list-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-search",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "search",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-search-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-loading",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "loading",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-loading-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-empty",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "empty",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-empty-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-picked",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "picked",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-picked-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-unauth",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "unauth",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-unauth-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-forbidden",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "forbidden",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-forbidden-{light,dark}-{1280,390}.png"
+    },
+    {
+      "id": "picker-ratelimit",
+      "surface": "Add project > Clone from Git > GitHub repository picker",
+      "state": "ratelimit",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "web/e2e/specs/create-project-c4.spec.ts; ~/.smind/dogfood/create-project-c4/UC-C4-01-picker-ratelimit-{light,dark}-{1280,390}.png"
+    }
+  ],
   "commands": [
     {
       "id": "verify",
-      "run": "TMPDIR=/tmp sh scripts/verify.sh",
+      "run": "GOMAXPROCS=4 GOFLAGS=-p=2 TMPDIR=/tmp sh scripts/verify.sh",
       "timeoutSec": 1800
     }
   ],
@@ -172,3 +296,5 @@
 # C4 validation contract
 
 Medium-risk feature: `forge.repos` RPC (human-only, rate-limited, single-flight, 60s cache, no token leak) + inline GitHub repo picker in Add Project -> Clone from Git. UI settled light+dark frames (1280 + 390) stored under `~/.smind/dogfood/create-project-c4/`. No live GitHub calls in unit tests; one opt-in skipped live test (`SMIND_LIVE_GITHUB_TEST=1`).
+
+Verification bounds Go concurrency to reduce host contention without skipping tests. The initial unrestricted run hit the unrelated archive-preview real-time 5s cache-floor flake; three isolated reruns and the full bounded-concurrency run passed.

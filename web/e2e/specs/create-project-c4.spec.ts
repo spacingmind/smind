@@ -3,7 +3,7 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test } from '../fixtures/test'
 
-// C4 (docs/plans/active/create-project-c4.md): the Add project dialog's "Clone from Git" GitHub repository
+// C4 (docs/plans/completed/create-project-c4.md): the Add project dialog's "Clone from Git" GitHub repository
 // picker (UC-C4-01) over a mocked forge.repos transport. Everything else hits the real daemon; no live GitHub
 // calls or git clones run. Frames are written only when C4_FRAMES_DIR is set.
 
