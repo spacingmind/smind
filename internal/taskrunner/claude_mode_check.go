@@ -56,16 +56,31 @@ func claudeModeMismatchNote(requested string, initRaw json.RawMessage) string {
 		return ""
 	}
 	var reported string
-	if json.Unmarshal(w.PermissionMode, &reported) != nil || reported == "" || requested == "" || reported == requested {
+	if json.Unmarshal(w.PermissionMode, &reported) != nil {
+		return ""
+	}
+	return claudeModeMismatchMessage(requested, reported, "started in")
+}
+
+// claudeModeSwitchMismatchNote compares the mode a mid-run SetPermissionMode
+// asked for with the effective mode returned by SetPermissionModeEffective,
+// returning the session note to emit or "" when there is no mismatch (including
+// an empty effective mode from an older CLI).
+func claudeModeSwitchMismatchNote(requested, reported string) string {
+	return claudeModeMismatchMessage(requested, reported, "is in")
+}
+
+func claudeModeMismatchMessage(requested, reported, verb string) string {
+	if reported == "" || requested == "" || reported == requested {
 		return ""
 	}
 	rr, rok := claudeModeRank[requested]
 	pr, pok := claudeModeRank[reported]
 	if rok && pok && pr > rr {
-		return fmt.Sprintf("Warning: Claude started in %s although %s was requested, so it may run tools without asking where you expected a prompt. smind did not change the mode.",
-			claudeModeWord(reported), claudeModeWord(requested))
+		return fmt.Sprintf("Warning: Claude %s %s although %s was requested, so it may run tools without asking where you expected a prompt. smind did not change the mode.",
+			verb, claudeModeWord(reported), claudeModeWord(requested))
 	}
-	note := fmt.Sprintf("Claude started in %s instead of the requested %s.", claudeModeWord(reported), claudeModeWord(requested))
+	note := fmt.Sprintf("Claude %s %s instead of the requested %s.", verb, claudeModeWord(reported), claudeModeWord(requested))
 	if rok && pok && pr < rr {
 		if requested == ClaudeModeAuto || requested == ClaudeModeBypass {
 			note += " It will ask before tool calls that you expected to run on their own."

@@ -238,6 +238,7 @@ func (r *Runner) RunPromptIsolated(ctx context.Context, taskID, chatID int64, pr
 	// interleaves MCP, thinking, bypass and dialog-timeout handling with
 	// this setup, and extracting a helper would risk changing its argv.
 	opts := []claudecode.Option{
+		claudecode.WithClientApp(claudeClientApp()),
 		claudecode.WithTools(),
 		claudecode.WithStrictMCPConfig(),
 		claudecode.WithSettingSources(),
