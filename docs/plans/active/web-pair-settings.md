@@ -1,0 +1,40 @@
+# Pair a web browser from daemon Settings
+
+Status: active. Size M (5): scope 2, PRs 1, risk 2, decisions 0, verify 0 (the brief supplies the required frame matrix). Owner: Lead A, task 936. Separate PR to develop from the plan audit #1042; no merge.
+
+## Acceptance criteria
+
+- AC1 Settings → Daemon → Paired devices offers “Pair a web browser” on a direct local human connection. It creates a default `https://app.spacingmind.com/#offer=...` link, supports a self-hosted web URL under the CLI URL rules, and displays the link plus a client-rendered QR.
+- AC2 `relay.offer.create {web:true, webUrl?}` is human-only AND direct-loopback-only. Refuse run-scoped/MCP, relay, fleet, plugin, non-loopback and forwarded loopback callers before accessing offer secrets or opening a window. No new remote-management exception.
+- AC3 CLI and RPC share offer construction through internal/relay/pairing; existing CLI mobile/web URLs and QR behavior remain compatible. The daemon uses the configured relay and persisted E2EE identity and opens the existing default 10-minute, one-new-device approval window.
+- AC4 Display the CLI password/rotation/E2EE warning plus hosted-page trust disclosure. Describe expiry honestly: automatic approval expires after ten minutes or one new device; the shared admission link remains usable with manual approval and is revoked only by rotating the host secret. No new one-time token or wire format.
+- AC5 Keep the offer only in mounted dialog state, never query/mutation caches, storage, logs, events or URL/history. Closing/unmounting clears it, including a response arriving after close. The UI removes the active link and QR when the approval window expires and allows an explicit fresh offer. Errors use fixed text, never RPC payloads.
+- AC6 QR encoder is already present or a small MIT/BSD dependency, loaded only when the dialog is opened. Record package/license and built raw/gzip chunk impact; no initial-bundle increase from the encoder. No hosted ratchet changes.
+- AC7 Light/dark frames at 1280 and 390 under `~/.smind/dogfood/web-pair-settings/`; Lead inspects them. Verify PASS, three mutations killed, fresh peer-codex security review, exact-head validator pass (profile 5, load <12 and no concurrent validator).
+
+## Named test scenarios
+
+Go: `Test_relay_offer_create_direct_loopback`, `Test_relay_offer_create_refuses_origins` (subtests run, relay, non-loopback, forwarded), `Test_relay_offer_create_closed_surfaces` (MCP/run-scoped, plugin, fleet), `Test_relay_offer_create_shares_cli_pairing`, `Test_relay_offer_create_does_not_log_offer`. Existing `cmd/smind` relay-offer tests remain green.
+
+Web in `web-pair-dialog.test.tsx`: `pair_web_shows_link_qr_trust_and_expiry`, `pair_web_uses_configured_origin`, `pair_web_discards_offer_on_close_and_late_response`, `pair_web_hides_expired_offer`, `pair_web_refusal_has_no_secret`, `pair_web_never_logs_or_persists_offer`. Existing `relay-devices-group.test.tsx` covers local action and relay read-only state. Frame loop: `WP-01` opens real daemon Settings and generates the offer, four projects (light/dark × 1280/390), scratch SMIND_HOME only.
+
+## Decisions
+
+- Follow ADR-0052 D6 and ADR-0062 direct-local gate family, with handler checks plus closed caller catalogs. Existing approval window, registry, admission credentials and CLI warning semantics are reused.
+- Response contract: `{url:string, expires_at:string, remaining:number, warning:string}`. `expires_at`/`remaining` describe the approval window, not credential validity. `warning` is the shared CLI warning. Errors contain no secret value or raw config fragment. RPC default web=true if absent; reject web=false (the Settings RPC is for web offers).
+- Client action lives in RelayDevicesGroup. The dialog calls the current client directly, avoiding React Query caches. A late response is ignored after closure; do not expose the value in errors. QR is black on white for scanning in both themes, with a quiet surrounding dialog using existing typography, spacing and focus behavior. A white QR panel is the sole visual emphasis.
+- Offer creation service lives in pairing (extract CLI construction and URL validation); daemon wiring injects it into wsapi without permitting reads of config through RPC. Keep offline CLI fallback. Match current URL acceptance; reject credentials in new web URL validation if safely compatible.
+- No fixes for the old hosted scanner/reconnect frame gaps in this item. No real ~/.smind DB/config writes; orchestration uses the existing daemon API only. Sandbox data, evidence and PIDs live under dogfood. Never merge, stash, force-push or rewrite history.
+
+## Staffing
+
+Lead owns spec, contract, integration, adversarial review, mutations, frames, own verification and PR. Human requested independent Go (peer-codex 10) and web (peer-glm 8) worktrees in parallel, at most two. Fresh security reviewer: a new peer-codex context on exact integrated head. peer-sonnet 6 last fallback; Antigravity out of quota per brief. Record actual fallback truthfully.
+
+## Progress
+
+- Read full web-relay-client plan, workspace protocol, ADR-0062, CLI construction and Settings device group before code. Wrote acceptance criteria and validation contract first.
+- Item 1 audit #1042 leaves web-relay-client active (AC9 scanner not wired; AC10 reconnect frames optional); Origin-policy plan complete.
+
+## Validation
+
+Pending implementation. Verification and artifacts will be recorded here before completion.
