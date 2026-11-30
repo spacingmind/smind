@@ -4,7 +4,7 @@
 
 **Accepted for the direction — 2026-11-28.** The Human decided to move all of the web UI and the desktop UI to Astryx. This record does not argue that again. It fixes the strategy, the build and theme approach, the risks and the order of work. The four sub-choices in [Open sub-decisions](#open-sub-decisions-for-the-human) are still open; each has a recommendation, and the waves that depend on one wait for the Human.
 
-**Wave 0 (the spike) is built and measured: see [Wave 0 results](#wave-0-results-1986-11-28) for the numbers and the go or no-go.** Steps 5, 7 and 9 of the Decision were amended by what the spike found; the amendments are marked "Wave 0".
+**Wave 0 (the spike) is built and measured: see [Wave 0 results](#wave-0-results-2026-11-28) for the numbers and the go or no-go.** Steps 5, 7 and 9 of the Decision were amended by what the spike found; the amendments are marked "Wave 0".
 
 Builds on [ADR-0013](0013-desktop-bundled-ui.md) (the desktop shell bundles the same web UI), [ADR-0051](0051-web-demo-mode-and-app-spacingmind-com.md) (the demo build) and the token rules in `docs/design.md`.
 
@@ -176,18 +176,18 @@ Browser validation found two failures that jsdom did not: focus attempted before
 
 A third browser-only gap was found by the baseline audit's usage-picker check (2026-11-30): a selection left focus on the unmounting option — Astryx returns focus for dialog-role layers, not the compatibility listbox, and only our Escape path covered it. Selecting a value now returns focus to the trigger, as Radix did. `W3B-04` covers the Usage account picker in the full-bleed settings sheet with two accounts (hit target, keyboard selection, focus, filter effect, reset), and `aria-expanded`/`aria-controls` plus live-region parity (Radix announced nothing either; no Astryx live region survives on the layer) are pinned in the browser and jsdom tests. A fourth gap surfaced when the browser run was extended to the axe spec: the unstyled dialog content made Astryx's `overflow: hidden` wrapper `display: contents`, and axe read that empty hidden box as clipping the whole modal, so `a11y` B-05 judged no contrast nodes in Settings (it passes at the Wave 3B base). The wrapper's overflow is now forced visible — a rendering no-op that restores contrast scanning.
 
-**Measured demo ratchet**, same machine, pinned Node 22.23.4, and `bun run build:demo`, gzip level 9 as reported by `check-demo-build.mjs`:
+**Measured hosted ratchet**, same machine, pinned Node 22.23.4, and `bun run build:hosted`, gzip level 9 as reported by `check-hosted-build.mjs`:
 
 | State | Initial JS gzip | Initial CSS gzip |
 |---|---:|---:|
-| Wave 3B base `f837c4d86711a3c159485efbf13490d36df7b145` | 1,273,151 B | 53,211 B |
-| Wave 3B | 1,243,061 B | 53,031 B |
-| Change | -30,090 B | -180 B |
+| Wave 3B base `a5432f462f06fd2fa48072c278745f2629a39bd9` (post-#1031) | 1,273,833 B | 53,211 B |
+| Wave 3B | 1,244,048 B | 53,044 B |
+| Change | -29,785 B | -167 B |
 | New enforced ceiling | 1,245,000 B | 53,100 B |
 | Original `FINAL_BUDGET` (retained) | 1,150,000 B | 35,840 B |
 
 The ceiling is lowered from 1,290,000 / 55,296 B and remains below the measured base. Trimming in this sub-PR removes the legacy packages and their consumers, replaces CVA with static tables, and reuses the already-bundled Dialog/Popover infrastructure rather than adding Selector or Drawer code.
 
-**Size exception requested for final integration; not an approval.** Package removal alone does not recover the pre-Astryx target: the remaining gap is 93,035 B JS and 17,177 B CSS. The shared Astryx control, layer/focus, and theme code remains required by the migrated wrappers; dropping it would reverse the accepted migration. Further application code splitting has not been measured or validated in this behavior-preserving sub-PR. The final `wave/astryx -> develop` review must explicitly accept this measured exception or require more trimming. Wave 3B does not declare `FINAL_BUDGET` satisfied.
+**Size exception requested for final integration; not an approval.** Package removal alone does not recover the pre-Astryx target: the remaining gap is 94,048 B JS and 17,204 B CSS. The shared Astryx control, layer/focus, and theme code remains required by the migrated wrappers; dropping it would reverse the accepted migration. Further application code splitting has not been measured or validated in this behavior-preserving sub-PR. The final `wave/astryx -> develop` review must explicitly accept this measured exception or require more trimming. Wave 3B does not declare `FINAL_BUDGET` satisfied.
 
 **Visual gate remains open.** Supporting WEB-HARNESS frames cover light/dark at 1280×800, 800×520, and 390×844 for Select, nested settings Select, settings sheet layout, and attachment preview. The macOS session is locked, so these are not REAL-WINDOW captures. A person's light/dark comparison and fresh real-window default/minimum captures remain merge evidence, as required by Decision 3. The Wave 3B plan records command results and environmental failures separately.

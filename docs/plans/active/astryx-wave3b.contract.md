@@ -30,7 +30,7 @@ mutations: []
 frames: []
 commands:
   - { id: C1, run: "GOMAXPROCS=2 TMPDIR=/tmp VITEST_MAX_WORKERS=4 GOFLAGS=-p=1 task test", timeoutSec: 5400 }
-  - { id: C2, run: "cd web/packages/ui && bun run build:demo", timeoutSec: 900 }
+  - { id: C2, run: "cd web/packages/ui && bun run build:hosted", timeoutSec: 900 }
   - { id: C3, run: "cd web/packages/ui && bun run build:desktop", timeoutSec: 900 }
   - { id: C4, run: "GOMAXPROCS=2 TMPDIR=/tmp task lint", timeoutSec: 1800 }
 limits: { budgetUsd: 3, maxMinutes: 90 }

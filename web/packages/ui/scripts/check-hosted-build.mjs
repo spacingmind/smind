@@ -23,9 +23,9 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
 export const FINAL_BUDGET = { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 };
 
 export const BUDGET = {
-  /** Entry chunk plus anything index.html preloads. */
-  initialJsGzip: 1_290_000,
-  initialCssGzip: 54 * 1024,
+  /** Entry chunk plus anything index.html preloads. Tightened in Wave 3B (radix-ui + cva removed). */
+  initialJsGzip: 1_245_000,
+  initialCssGzip: 53_100,
 };
 
 const SCANNED_EXT = new Set([".js", ".css", ".html"]);
