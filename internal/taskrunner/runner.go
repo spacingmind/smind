@@ -63,7 +63,7 @@ type acpBackend interface {
 type claudeBackend interface {
 	Prompt(ctx context.Context, text string, updates chan<- claudecode.Message) (claudecode.ResultMessage, error)
 	PromptBlocks(ctx context.Context, blocks []claudecode.PromptBlock, updates chan<- claudecode.Message) (claudecode.ResultMessage, error)
-	SetPermissionMode(ctx context.Context, mode string) error
+	SetPermissionModeEffective(ctx context.Context, mode string) (string, error)
 	SetModel(ctx context.Context, model *string) error
 	Close() error
 }
@@ -320,9 +320,9 @@ type Runner struct {
 	// background discovery probes (WithACPModeProbe).
 	acpModes map[Provider]acpModeCacheEntry
 
-	// claudeClients holds each chat's live Claude Code client for the
+	// claudeClients holds each chat's live Claude Code session for the
 	// duration of its turn (see live_mode.go), guarded by sessionMu.
-	claudeClients map[int64]claudeBackend
+	claudeClients map[int64]*claudeSessionState
 	// claudeModels is each live Claude chat's current requested model
 	// ("" = provider default), for the synthetic model config option.
 	// Guarded by sessionMu, like claudeClients.
@@ -379,7 +379,7 @@ func New(wm *workspace.Manager, opts ...Option) *Runner {
 		wm:                 wm,
 		acpSessions:        map[int64]*acpSessionState{},
 		acpModes:           map[Provider]acpModeCacheEntry{},
-		claudeClients:      map[int64]claudeBackend{},
+		claudeClients:      map[int64]*claudeSessionState{},
 		claudeModels:       map[int64]string{},
 		sessionStore:       NewMemorySessionStore(),
 		defaultModels:      map[Provider]string{},
@@ -1278,7 +1278,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 		}
 		client.Close()
 	}()
-	r.trackClaudeClient(chatID, client)
+	r.trackClaudeSession(chatID, ctx, client, events)
 	r.setClaudeModel(chatID, model)
 	defer r.untrackClaudeClient(chatID)
 

@@ -3,6 +3,7 @@ package taskrunner
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -155,4 +156,113 @@ func TestInitFrameModeCheckDefaultsToAcceptEdits(t *testing.T) {
 	if len(notes) != 1 || !strings.Contains(notes[0], "Accept File Edits") {
 		t.Fatalf("mode notes = %v, want one against acceptEdits", notes)
 	}
+}
+
+func TestSetPermissionMode_EffectiveMismatch(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		requested string
+		effective string
+		want      []string // substrings in session note; nil = no note
+		notWant   []string
+	}{
+		{
+			name:      "downgraded auto to default emits mismatch note",
+			requested: ClaudeModeAuto,
+			effective: ClaudeModeDefault,
+			want:      []string{"Claude is in", "Manual", "Auto mode", "permissions.disableAutoMode", "The mode shown for this run is the one requested"},
+		},
+		{
+			name:      "more permissive effective mode warns",
+			requested: ClaudeModeDefault,
+			effective: ClaudeModeBypass,
+			want:      []string{"Warning:", "Claude is in", "Bypass", "smind did not change the mode"},
+		},
+		{
+			name:      "unknown effective mode is reported without echoing raw value",
+			requested: ClaudeModeAuto,
+			effective: "futureMode\x1b[31mEVIL",
+			want:      []string{"does not know"},
+			notWant:   []string{"futureMode", "EVIL", "Warning:"},
+		},
+		{
+			name:      "matching effective mode is silent",
+			requested: ClaudeModeAuto,
+			effective: ClaudeModeAuto,
+		},
+		{
+			name:      "empty effective mode (older CLI) is silent",
+			requested: ClaudeModeAuto,
+			effective: "",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := New(nil)
+			fake := &fakeClaudeModeClient{effectiveMode: tc.effective}
+			events := make(chan Event, 4)
+			r.trackClaudeSession(7, context.Background(), fake, events)
+			defer r.untrackClaudeClient(7)
+
+			if err := r.SetPermissionMode(context.Background(), 7, ProviderClaudeNative, tc.requested); err != nil {
+				t.Fatalf("SetPermissionMode() error = %v", err)
+			}
+			if fake.mode != tc.requested {
+				t.Fatalf("requested mode = %q, want %q", fake.mode, tc.requested)
+			}
+			close(events)
+			var notes []string
+			for e := range events {
+				if e.Type == EventTypePermissionModeChanged {
+					t.Fatalf("effective mode mismatch must not emit %v", e)
+				}
+				if e.Type == EventTypeSessionNote {
+					notes = append(notes, e.Text)
+				}
+			}
+			if tc.want == nil {
+				if len(notes) != 0 {
+					t.Fatalf("session notes = %v, want none", notes)
+				}
+				return
+			}
+			if len(notes) != 1 {
+				t.Fatalf("session notes = %v, want exactly one", notes)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(notes[0], w) {
+					t.Fatalf("note %q lacks %q", notes[0], w)
+				}
+			}
+			for _, nw := range tc.notWant {
+				if strings.Contains(notes[0], nw) {
+					t.Fatalf("note %q must not contain %q", notes[0], nw)
+				}
+			}
+		})
+	}
+
+	t.Run("backend error returns error and emits no note", func(t *testing.T) {
+		t.Parallel()
+		r := New(nil)
+		wantErr := errors.New("control request failed")
+		fake := &fakeClaudeModeClient{modeErr: wantErr}
+		events := make(chan Event, 4)
+		r.trackClaudeSession(9, context.Background(), fake, events)
+		defer r.untrackClaudeClient(9)
+
+		err := r.SetPermissionMode(context.Background(), 9, ProviderClaudeNative, ClaudeModeAuto)
+		if !errors.Is(err, wantErr) {
+			t.Fatalf("SetPermissionMode() error = %v, want %v", err, wantErr)
+		}
+		close(events)
+		for e := range events {
+			t.Fatalf("unexpected event on error: %+v", e)
+		}
+	})
 }
