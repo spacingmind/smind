@@ -426,6 +426,19 @@ function AddProjectBody({
     setSessionPendingPath(project.path);
     setError(null);
     try {
+      if (project.alreadyWorkspace) {
+        // The daemon says the folder is registered but the sidebar's list
+        // missed it (it is stale). Ask the daemon for the current list
+        // instead of blind-creating, which it would refuse as a duplicate.
+        const list = await client.call<Workspace[] | null>("workspace.list", {});
+        const fresh = (list ?? []).find((ws) => samePath(ws.Path, project.path));
+        if (fresh) {
+          if (!mountedRef.current) return;
+          onProjectReady(fresh, "existing");
+          setDone({ workspace: fresh, how: "existing" });
+          return;
+        }
+      }
       const ws = await client.call<Workspace>("workspace.create", { path: project.path });
       if (!mountedRef.current) return;
       recordRecent(hostKey, { path: ws.Path, title: ws.Title });

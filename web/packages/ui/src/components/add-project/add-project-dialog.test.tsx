@@ -1712,14 +1712,39 @@ describe("Add project from a past session", () => {
     expect(second.client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
     second.view.unmount();
 
-    // alreadyWorkspace with no local match (a stale sidebar list) still lands somewhere: the create.
+    // alreadyWorkspace with no local match (a stale sidebar list): the daemon's
+    // current list is fetched before any create, and a match there opens it.
     const third = renderDialog();
     await flush();
     await openSessionStep(third.client, [sessionProject("/w/gamma", { alreadyWorkspace: true, providers: ["glm"] })]);
     await act(async () => {
       fireEvent.click(screen.getByTestId("add-project-session-row-0"));
     });
-    const adopt = await waitFor(() => third.client.nth("workspace.create", 0));
+    const refresh = await waitFor(() => third.client.nth("workspace.list", 0));
+    expect(refresh.params).toEqual({});
+    const gamma = workspaceFixture("/w/gamma", "Gamma");
+    await act(async () => {
+      refresh.resolve([gamma]);
+    });
+    await flush();
+    expect(third.onProjectReady).toHaveBeenCalledWith(gamma, "existing");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Gamma is already a project.");
+    expect(third.client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+    third.view.unmount();
+
+    // A refreshed list that still misses the path (an alias spelling) falls
+    // back to the create: the daemon's own answer is the honest one.
+    const fourth = renderDialog();
+    await flush();
+    await openSessionStep(fourth.client, [sessionProject("/w/gamma", { alreadyWorkspace: true, providers: ["glm"] })]);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-session-row-0"));
+    });
+    const empty = await waitFor(() => fourth.client.nth("workspace.list", 0));
+    await act(async () => {
+      empty.resolve([]);
+    });
+    const adopt = await waitFor(() => fourth.client.nth("workspace.create", 0));
     expect(adopt.params).toEqual({ path: "/w/gamma" });
     await act(async () => {
       adopt.resolve(workspaceFixture("/w/gamma", "Gamma"));
