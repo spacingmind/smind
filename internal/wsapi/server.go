@@ -510,6 +510,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	hs["profile.list"] = admit.wrapProfileList(hs["profile.list"])
 	hs["daemon.info"] = handleDaemonInfo(info, reg)
 	hs["run.attachment"] = handleRunAttachment(reg)
+	hs["forge.repos"] = handleForgeRepos(gh)
 	hs["forge.search"] = handleForgeSearch(wm, gh)
 	hs["forge.status"] = handleForgeStatus(fauth)
 	hs["forge.setToken"] = handleForgeSetToken(fauth)

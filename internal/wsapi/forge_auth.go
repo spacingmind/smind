@@ -393,6 +393,9 @@ func (f *forgeAuth) baseline(ctx context.Context) {
 // returns the new status.
 func (f *forgeAuth) afterChange(ctx context.Context, rc *requestContext, host string) (any, error) {
 	f.invalidate()
+	if f.gh != nil && f.gh.c != nil {
+		f.gh.c.InvalidateRepoList()
+	}
 	f.git.ForgeAuthChanged(host)
 	st, err := f.status(ctx, false)
 	if err != nil {
