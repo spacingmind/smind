@@ -694,3 +694,21 @@ this daemon's workspaces through it.
 Connecting registers this daemon once with the relay; every paired client sees all of this daemon's workspaces, spaces and tasks; nothing is created in smind.
 `)
 }
+
+// relayOfferCreator defers all credential reads until wsapi has checked origin.
+func relayOfferCreator(dir string) func(string) (string, error) {
+	return func(base string) (string, error) {
+		cfg, ok, err := bridge.LoadConfig(dir)
+		if err != nil || !ok {
+			return "", errors.New("relay configuration unavailable")
+		}
+		kp, err := e2ee.LoadOrCreateKeyPair(dir)
+		if err != nil {
+			return "", errors.New("daemon identity unavailable")
+		}
+		return pairing.CreateURL(pairing.Connection{
+			DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(), RelayAddress: cfg.RelayAddress,
+			SecretHex: cfg.SecretHex, Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
+		}, base)
+	}
+}

@@ -36,6 +36,7 @@ var HumanOnlyRPCs = []string{
 	"run.revealToolHeredoc",
 	"fleet.host.approve",
 	"fleet.host.reject",
+	"relay.offer.create",
 	"relay.device.approve",
 	"relay.device.revoke",
 	"chat.fork",

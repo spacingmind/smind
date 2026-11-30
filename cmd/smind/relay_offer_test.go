@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"github.com/spacingmind/smind/internal/config"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -9,9 +11,9 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/relay/bridge"
-	"github.com/spacingmind/smind/internal/relay/e2ee"
 	"github.com/spacingmind/smind/internal/relay/pairing"
 )
 
@@ -363,19 +365,51 @@ func Test_relay_offer_create_shares_cli_pairing(t *testing.T) {
 	if code != 0 {
 		t.Fatal("CLI failed")
 	}
-	cfg, _, err := bridge.LoadConfig(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	kp, err := e2ee.LoadOrCreateKeyPair(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	got, err := pairing.CreateURL(pairing.Connection{
-		DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(), RelayAddress: cfg.RelayAddress,
-		SecretHex: cfg.SecretHex, Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
-	}, pairing.DefaultWebURL)
+	got, err := relayOfferCreator(dir)(pairing.DefaultWebURL)
 	if err != nil || got != strings.TrimSpace(stdout) {
 		t.Fatal("shared constructor differs from CLI")
+	}
+}
+
+func TestRelayOfferDaemonStartup(t *testing.T) {
+	dir := offerDir(t, 12)
+	t.Setenv("SMIND_HOME", dir)
+	cfg := config.Default()
+	srv, _ := fleetTestServer(t, cfg)
+	hub := newRelayHub(srv, cfg.Relay)
+	cl := dialFleetTest(t, srv)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	var got struct {
+		URL       string    `json:"url"`
+		ExpiresAt time.Time `json:"expires_at"`
+		Remaining int       `json:"remaining"`
+		Warning   string    `json:"warning"`
+	}
+	before := time.Now()
+	if err := cl.Call(ctx, "relay.offer.create", map[string]any{"web": true}, &got); err != nil {
+		t.Fatal(err)
+	}
+	expected, err := relayOfferCreator(dir)(pairing.DefaultWebURL)
+	if err != nil || got.URL != expected || got.Warning != pairing.LinkWarning || got.Remaining != 1 {
+		t.Fatal("daemon offer differs from shared CLI constructor")
+	}
+	if got.ExpiresAt.Before(before.Add(9*time.Minute)) || got.ExpiresAt.After(time.Now().Add(10*time.Minute)) {
+		t.Fatal("approval window must last ten minutes")
+	}
+	w, ok := hub.PairingWindow()
+	if !ok || w.Remaining != 1 {
+		t.Fatal("real hub window not opened")
+	}
+	code, out, _ := offer(t, dir, false, "--web")
+	if code != 0 || strings.TrimSpace(out) != got.URL {
+		t.Fatal("RPC/CLI identity or URL drift")
+	}
+}
+
+func TestRelayOfferRejectsWebCredentialsWithoutEcho(t *testing.T) {
+	code, _, stderr := offer(t, offerDir(t, 12), false, "--web-url", "https://user:SECRET-PASSWORD@example.com")
+	if code != 2 || strings.Contains(stderr, "SECRET-PASSWORD") {
+		t.Fatal("credentials accepted or echoed")
 	}
 }
