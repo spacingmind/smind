@@ -36,6 +36,10 @@ Lead owns spec, contract, integration, adversarial review, mutations, frames, ow
 - Go task 937 (peer-codex 10) and web task 938 (peer-glm 8) have independent write scopes and the fixed RPC result contract. Parent uses feat/web-pair-settings based directly on develop, separate from audit PR branch; no stacking.
 - Item 1 audit #1042 leaves web-relay-client active (AC9 scanner not wired; AC10 reconnect frames optional); Origin-policy plan complete.
 
+## Queue after this PR (Supervisor, 2026-11-30)
+
+A third, separate PR against develop closes web-relay-client AC9 and AC10 after Settings pairing. AC9: wire real browser scanning from HostedApp/PairScreen using platform BarcodeDetector, request camera permission only on the scan action, and show the paste-link message when unsupported. No QR decoder dependency. Browser tests inject BarcodeDetector at window level and drive the actual camera/scanner path; no fake scan prop. AC10: explicitly drive socket drop and deterministically capture the reconnecting card in light/dark at 1280/390, durable under `~/.smind/dogfood/web-relay-ac10/`. Fill the web-relay-client Validation section and archive that plan plus its four contracts in the same third PR, after the criteria are verified. Spec/contract for that item will be written before its code; no implementation in this PR.
+
 ## Validation
 
 - Contract 124, version 1 accepted before code (9f9be48aff33bb224107d323ab93c99d44bc41c313d9d85dba292c7381186277).
