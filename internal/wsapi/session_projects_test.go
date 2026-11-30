@@ -66,6 +66,15 @@ func TestSessionProjects_AuthScope(t *testing.T) {
 		if e == nil || e.Code != host.ErrCodeForbidden || !strings.Contains(e.Message, "never available") {
 			t.Fatalf("plugin accepted %s: %v", method, e)
 		}
+		// The connection gate refuses these callers before the handler runs;
+		// the handler's own guard is defense in depth behind it and is
+		// checked directly here.
+		h := newSessionProjectsHost(nil, nil)
+		for _, rc := range []*requestContext{agentRC(), {conn: &conn{host: &hostPrincipal{kind: "approved"}}}} {
+			if _, err := h.handle(context.Background(), rc, nil); err == nil {
+				t.Fatalf("handler accepted %T", rc)
+			}
+		}
 	}
 }
 
@@ -136,7 +145,9 @@ func TestSessionProjects_AlreadyWorkspace(t *testing.T) {
 		}
 	}
 	h.valid = false
-	h.discover = func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, bool, error) { return nil, true, nil }
+	h.discover = func(context.Context, native.DiscoverConfig) ([]native.DiscoveredProject, bool, error) {
+		return nil, true, nil
+	}
 	b, err := json.Marshal(call(`{}`))
 	if err != nil || string(b) != "[]" {
 		t.Fatalf("%s %v", b, err)
