@@ -1,3 +1,5 @@
+Moved to #1066 (2026-12-01).
+
 # Mobile push notifications
 
 Open: AC24 native checklist on a real Android device (PR 7 runbook never run); PR 8 iOS blocked on Human decision H2, not started

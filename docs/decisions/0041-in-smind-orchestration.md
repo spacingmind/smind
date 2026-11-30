@@ -342,7 +342,7 @@ as separate small PRs, B1 first.
 
 ## Amendment 2026-10-25: single-agent-loop audit, Human-approved; eval skipped by Human choice
 
-The audit in [`docs/plans/active/single-loop/PLAN.md`](../plans/active/single-loop/PLAN.md) (skill `single-agent-loop`) found that
+The audit in [`docs/plans/completed/single-loop/PLAN.md`](../plans/active/single-loop/PLAN.md) (skill `single-agent-loop`) found that
 the Supervisor → Lead → Peer chain carried three routing hops where one loop does the work. The Human approved the verdicts as recommended on 2026-10-25 and
 skipped the paid eval (step 1) by choice; the changes were applied directly. Everything above stays as written; this section only adds.
 
@@ -373,7 +373,7 @@ skipped the paid eval (step 1) by choice; the changes were applied directly. Eve
 `task.tree` also lists the remote tasks a Lead delegated to a connected host, as read-only leaves under their local parent (`remote`, `host`, `hostId`, `globalId`; a
 negative node id that is only unique within one response). Their reported cost and state roll into every ancestor, and A5's tree budget at admission counts the
 mirror's reported cost (`store.TreeKnownCost`). The B-series notification and the per-tree concurrency guard are unchanged (the guard does not count remote runs; the
-callee's per-origin `maxLiveAgents` bounds them). Details: `docs/plans/active/fleet-hosts.md` "F4 design".
+callee's per-origin `maxLiveAgents` bounds them). Details: `docs/plans/completed/fleet-hosts.md` "F4 design".
 
 > Amendment 2026-11-01 (F1): the provider cooldown is also a picker gate (`cooling_down`, action `clear_cooldown`) and the non-human fast-fail is now the typed `gated` error. See ADR-0050 amendment.
 

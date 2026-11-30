@@ -1,3 +1,5 @@
+Moved to #1069 (2026-12-01).
+
 # Permission and question cards: one calm surface, a clear Allow/Deny, Deny reason on request (web + mobile)
 
 Open: PR to wave/desktop not landed; mobile question-card and failed-answer frames, real-device and real-window desktop frames not done

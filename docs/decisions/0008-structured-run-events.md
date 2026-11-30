@@ -11,7 +11,7 @@ Accepted
 `EventTypePermissionResolved`, `internal/taskrunner/event.go:7-29`) to a
 typed event model rich enough for the web UI to render tool-call cards,
 assistant text, reasoning, and user-turn text as distinct timeline items,
-per `docs/plans/active/ui-redesign-parity.md` Item 7 (gap A/D in
+per `docs/plans/completed/ui-redesign-parity.md` Item 7 (gap A/D in
 `gap-matrix.md`: *"4 wire events, `text` only"* vs. A reference workbench's 7-kind
 `user_message | assistant_message | thought | tool_call | todo_list |
 activity_log | compaction` union and a reference agent harness's open registry of
@@ -133,8 +133,8 @@ it always has been for this store.
 
 ## Rationale
 
-The goal (`docs/plans/active/ui-redesign-parity.md`, itself gated on
-`docs/plans/active/smind-dogfood.md`'s "use smind, not a reference workbench" bar) is
+The goal (`docs/plans/completed/ui-redesign-parity.md`, itself gated on
+`docs/plans/completed/smind-dogfood.md`'s "use smind, not a reference workbench" bar) is
 1-to-1 UX parity with a reference workbench's agent timeline, which the gap matrix ranks
 the single highest-impact gap: *"A `<pre>` of text vs typed items with
 tool-call cards. Everything about reviewing what an agent did depends on

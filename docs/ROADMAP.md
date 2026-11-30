@@ -159,7 +159,7 @@ noted here so Phase 3 design starts from this rather than re-litigating it.
       amendment — while rotation starts a fresh session)
 - [ ] Mobile app (Expo + @expo/ui): pairing + workspace/task list, realtime
       agent timeline + follow-up, push notifications, mobile permission approval
-      (push notifications: ADR-0040 Accepted, `docs/plans/active/mobile-push-notifications.md`)
+      (push notifications: ADR-0040 Accepted, `docs/plans/completed/mobile-push-notifications.md`)
   - [x] Pairing, workspace/task list, realtime timeline, follow-up
         prompts, mobile permission approval (PRs #175, #176, #178) --
         design-token/native-control polish on top (PRs #181, #183)
@@ -244,7 +244,7 @@ Status as of v0.10.0 (2026-10-11):
 ## Next epics
 
 Planned work, grouped into eighteen epics. Each is a direction, not a date or a promise; the
-detail of an epic lives in its own plan under `docs/plans/active/` when it starts.
+detail of an epic lives in its own Feature issue when it starts.
 
 - **E1 Safety and trust floor**: a firmer baseline for what an agent may do, and clearer proof of who approved it.
 - **E2 Agent questions and steering, finished**: agents ask the human and the human steers a running turn, on every surface.

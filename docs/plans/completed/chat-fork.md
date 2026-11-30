@@ -1,3 +1,5 @@
+Moved to #1053 (2026-12-01).
+
 # Chat fork, edit-and-retry and per-turn file undo (ADR-0057)
 
 Open: PR 3/4 per-turn file undo + refs/smind/turns not built; Codex native fork deferred (probe)

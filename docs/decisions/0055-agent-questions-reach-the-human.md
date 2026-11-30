@@ -5,7 +5,7 @@
 **Proposed — 2026-11-08.** Extends [ADR-0019](0019-provider-native-permission-modes.md) (provider-native permissions; smind never decides a request is safe) and
 [ADR-0017](0017-mcp-server.md) (an orchestrating agent can never answer). Uses the inbox of [ADR-0045](0045-validator-and-inbox.md) and the policy engine of
 [ADR-0047](0047-steward-seat.md) without changing either. Every choice under [Decisions for the Human](#decisions-for-the-human) carries a recommendation; a veto changes only
-the PR named next to it. Spec, acceptance criteria and PR split: `docs/plans/active/agent-questions.md`. No code is written before the Human answers.
+the PR named next to it. Spec, acceptance criteria and PR split: `docs/plans/completed/agent-questions.md`. No code is written before the Human answers.
 
 Inputs: ADR-0008 (structured run events), ADR-0019, ADR-0017, ADR-0021 (queue), ADR-0037 (learning probe; secretdeny paths), ADR-0040 (push kinds), ADR-0041 (seats), ADR-0045 (inbox),
 ADR-0047 (policy engine, the 5-minute timeout), `docs/plans/completed/ui-redesign-parity.md` (the "question-form variant" note that parked this for want of a verified answer

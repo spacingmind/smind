@@ -1,3 +1,5 @@
+Moved to #1075 (2026-12-01).
+
 # A reference desktop workbench visual parity, second pass (tokens → audit → component ports)
 
 Open: Stage 4 mobile tokens not found on develop; Stage 3 timeline items (audit 13-15, 18) only partly landed; Progress checkboxes stale

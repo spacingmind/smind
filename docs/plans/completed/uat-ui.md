@@ -1,3 +1,5 @@
+Moved to #1077 (2026-12-01).
+
 # UAT UI — user-journey sweep of the web and desktop apps
 
 Open: J44/J55/J56 and S-01/S-02 verification on merged builds unticked; P3 leftovers B-09, A-14, A-15 unfixed; Progress checkboxes stale (phase 3 is its own plan)

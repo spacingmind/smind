@@ -99,14 +99,14 @@ Individual commits on your feature branch don't need to follow this
 strictly, but the PR title does — it feeds the release PR's version
 bump and the changelog.
 
-## Plan docs for nontrivial changes
+## Specs for nontrivial changes
 
 This repo practices spec-driven development (see `AGENTS.md`, rule (c)).
 For any change that spans more than a quick, obviously-bounded edit, write
-a plan first: create `docs/plans/active/<slug>.md` with concrete
-acceptance criteria and named test scenarios before starting
-implementation, keep it updated as work proceeds, and move it to
-`docs/plans/completed/` once every acceptance criterion is validated.
+a spec first: open a Feature issue with concrete acceptance criteria
+and named test scenarios before starting implementation, keep progress in
+issue comments, and update the living docs under `docs/` in the same PR.
+Design or architecture choices start as a Discussion in Proposals.
 Small, self-contained fixes don't need one — use your judgment, and see
 `AGENTS.md` for the full rule.
 

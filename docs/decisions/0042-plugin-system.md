@@ -3,7 +3,7 @@
 ## Status
 
 **Accepted — 2026-10-25** (Human: all twelve open questions as recommended, plus provider instances in Wave 0; see [Human answers](#human-answers-2026-10-25)). Proposed 2026-10-24. Spec and PR split:
-[`docs/plans/active/plugins.md`](../plans/active/plugins.md).
+[`docs/plans/completed/plugins.md`](../plans/active/plugins.md).
 
 Closes the "Extend" gap in the Build → Review → Ship → **Extend** framing the Human took from a reference workbench (reference.example): smind covers Build, Review and Ship, and has no
 way for anyone but the core repo to add a panel, a command, a hook, a theme or a coding-agent provider.
@@ -449,5 +449,5 @@ Two hook events and one write method. Code: `internal/plugins/hooks.go` (dispatc
 
 ### Implementation note, 2026-11-02 (Wave D PD1 + PD2a: plugin providers)
 
-Plugins contribute ACP providers, ids `<plugin>/<provider>` (plan: `docs/plans/active/plugins-wave-d.md`). They are registered only while the plugin is active (enabled with the consent fingerprint, switch on), derived and never stored, in their own registry layer. A plugin agent is started only by `taskrunner.pluginLaunch`: the command is re-confined at every launch, the environment is built and never the daemon's (fixed PATH, private HOME unless the manifest's `inheritHome` is shown on consent, no passthrough), its own secret slots come from `provider_secrets` for that id alone, and its cwd is the task worktree. Decisions (Supervisor default 2026-11-02, Human may veto): a plugin agent gets no MCP servers unless the manifest declares `supportsMcpServers: true` (consent and fingerprint), and **never** smind's orchestration server or token; `provider.list` never starts plugin code (no lazy probing); no `providers` capability (the contribution plus consent is the declaration). Limits stated plainly: no OS sandbox; a check-then-exec race exists for an attacker who can already write inside the plugin directory; the agent runs as the daemon user.
+Plugins contribute ACP providers, ids `<plugin>/<provider>` (plan: `docs/plans/completed/plugins-wave-d.md`). They are registered only while the plugin is active (enabled with the consent fingerprint, switch on), derived and never stored, in their own registry layer. A plugin agent is started only by `taskrunner.pluginLaunch`: the command is re-confined at every launch, the environment is built and never the daemon's (fixed PATH, private HOME unless the manifest's `inheritHome` is shown on consent, no passthrough), its own secret slots come from `provider_secrets` for that id alone, and its cwd is the task worktree. Decisions (Supervisor default 2026-11-02, Human may veto): a plugin agent gets no MCP servers unless the manifest declares `supportsMcpServers: true` (consent and fingerprint), and **never** smind's orchestration server or token; `provider.list` never starts plugin code (no lazy probing); no `providers` capability (the contribution plus consent is the declaration). Limits stated plainly: no OS sandbox; a check-then-exec race exists for an attacker who can already write inside the plugin directory; the agent runs as the daemon user.
 

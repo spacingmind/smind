@@ -1,3 +1,5 @@
+Moved to #1049 (2026-12-01).
+
 # Mid-turn steering (ADR-0021 amendment 2026-11-09)
 
 Open: spec only - ADR-0021 amendment decisions D1-D10 unanswered, nothing implemented

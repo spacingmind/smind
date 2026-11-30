@@ -1,3 +1,5 @@
+Moved to #1068 (2026-12-01).
+
 # Orchestration roles: Supervisor → Lead → Peer natively in smind
 
 Open: parked until the section 2 trigger fires; Human decision pending: keep parked or move to completed as not-built

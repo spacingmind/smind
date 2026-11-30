@@ -1,3 +1,5 @@
+Moved to #1072 (2026-12-01).
+
 # Plugin system (ADR-0042)
 
 Open: Wave D incomplete (PD2b/PD3/PD4); DOC.1 second example and example CI job not done; PC checkboxes stale

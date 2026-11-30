@@ -32,7 +32,7 @@ until the reset**; success-response headers are **observation only** and never
 drive routing. Section 7 is rewritten accordingly; section 4 gains the cooldown
 rule; the plan's PR-F is rescoped and can land right after PR-B.
 
-Spec and PR split: [`docs/plans/active/account-usage-windows.md`](../plans/active/account-usage-windows.md).
+Spec and PR split: [`docs/plans/completed/account-usage-windows.md`](../plans/active/account-usage-windows.md).
 
 ## Context
 
@@ -938,7 +938,7 @@ rule d).
   provider default name ("Claude" / "Codex") only when the label is empty or a
   provider default. Provider labels "Claude"/"Codex" otherwise unchanged.
 - **Settings is being rebuilt** (parallel PR `feat/settings-fullscreen`,
-  `docs/plans/active/settings-fullscreen.md`: a full-screen Settings screen
+  `docs/plans/completed/settings-fullscreen.md`: a full-screen Settings screen
   with its own sidebar and content view). Settings → Usage plugs into the
   registry (`registerSettingsSection`) and assumes no in-shell layout.
 - **D14 (Accepted 2026-10-12, reference proxy model): zero-extra-call signals from
@@ -1073,7 +1073,7 @@ specific manual probe (see the plan's Validation).
   `cmd/smind/serve.go`.
 - Local reference clones (the usage workbench is ported by the web UI).
 - `docs/ROADMAP.md` ("Quota prediction", quota `Fetcher` stub) and
-  `docs/plans/active/orchestration-and-metering.md` (the "feed the router's
+  `docs/plans/completed/orchestration-and-metering.md` (the "feed the router's
   `TokensUsed`" backlog item, superseded by this ADR).
 
 > Amendment 2026-11-01: `routing.Router.Exhaustion` exports the cache-only exhaustion verdict; the picker gate (`internal/gate`, `out_of_plan`, advisory) reads it and never fetches. See ADR-0050 amendment.

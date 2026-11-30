@@ -1,3 +1,5 @@
+Moved to #1061 (2026-12-01).
+
 # More failure classes, Claude effort, and an auto-mode gate for compatible endpoints
 
 Open: R3b (Claude effort) and R3c (auto-mode gate) PRs not implemented; Validation pending

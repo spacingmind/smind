@@ -1,3 +1,5 @@
+Moved to #1058 (2026-12-01).
+
 # DT2 (d) spike: "Open task in new window" and macOS window tabbing
 
 Open: Part 2 (macOS tabbing) probe pending an unlocked screen; recommendation awaits a Supervisor decision

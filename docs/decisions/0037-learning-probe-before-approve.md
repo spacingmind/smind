@@ -7,7 +7,7 @@
 **Amends ADR-0026 AC17** ("A `proposed` skill is never delivered to any agent"): a proposed skill may now be delivered to
 an agent, but only inside a probe sandbox that satisfies R1–R7 below. Everything else in ADR-0026 (gate, provenance rule,
 human approval, projection of `active` skills only) is unchanged. Plan:
-[`docs/plans/active/learning-probe.md`](../plans/active/learning-probe.md).
+[`docs/plans/completed/learning-probe.md`](../plans/active/learning-probe.md).
 
 **The isolation tier in §3 is contingent on the P0 spike.** If P0 cannot show R1–R3 with the Claude CLI's own command
 sandbox, the decision is the container tier (§3, fallback), and if neither is available, there are no probes. The P0

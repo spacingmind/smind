@@ -1,3 +1,5 @@
+Moved to #1065 (2026-12-01).
+
 # Mobile prompt attachments
 
 Open: run on a real iOS or Android device or simulator (native pickers, HEIC re-encode, dev-client rebuild) never done

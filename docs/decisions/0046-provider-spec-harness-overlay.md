@@ -4,7 +4,7 @@
 
 **Proposed — 2026-10-30.** The Human said "do ALL of it" for the providers epic ("Provider layer v2"). Every decision in [section 10](#10-the-ten-decisions) is the Supervisor default
 taken on 2026-10-30 under the Human's "làm tất"; the Human may veto any of them, and a veto changes the PR that depends on it (listed per decision). Spec, PR split and acceptance
-criteria: `docs/plans/active/providers-epic.md`. This ADR is docs only: no code ships with it.
+criteria: `docs/plans/completed/providers-epic.md`. This ADR is docs only: no code ships with it.
 
 Inputs: ADR-0042 (plugin system; Wave 0 introduced the provider registry and provider *instances*, `providers.custom`), ADR-0019 (provider-native permission modes),
 ADR-0028 (account usage windows, rate-limited usage endpoints), ADR-0033 (provider login, account identity), ADR-0037 (secretdeny, the CLI env scrub is named "not covered" there),
