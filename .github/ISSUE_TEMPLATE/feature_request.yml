@@ -1,19 +1,75 @@
-name: Feature request
-description: Suggest an addition or change to smind
+name: Feature
+description: A change to smind with a written spec (what must be true when it is done)
+title: "[Feature]: "
+type: Feature
 labels: ["enhancement"]
 body:
-  - type: textarea
-    id: use-case
+  - type: markdown
     attributes:
-      label: Use case
-      description: What are you trying to do, and how does smind currently fall short?
+      value: |
+        The body of this issue is the spec. Write it before implementation starts; progress goes in
+        comments, and the PR says `Fixes #N`. A change that picks between architectures does not
+        start here: open a discussion in **Proposals**, and once the Human accepts it, open the
+        Feature issue and link the discussion.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What is the user or agent trying to do, and what is missing or wrong today?
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed approach
-      description: Optional — a sketch of the CLI/API/UI shape or behavior you have in mind.
+      label: Proposed solution
+      description: The behaviour you want, in terms a reviewer can picture (UI, CLI, API, config). Link the accepted Proposals discussion if there is one.
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Concrete, checkable statements of "done", one per line. Someone must be able to grade the finished work against this list without asking you anything.
+      placeholder: |
+        - [ ] A missing workspace id returns 404, not a generic error
+        - [ ] The same call twice in a row is idempotent
+    validations:
+      required: true
+
+  - type: textarea
+    id: tests
+    attributes:
+      label: Test scenarios
+      description: The named cases the work must be tested against, written before the code exists: happy path, edge cases (empty input, missing id, concurrent calls, cancellation) and failure modes worth a regression test.
+      placeholder: |
+        - TestWorkspaceCreate_MissingBase
+        - TestWorkspaceCreate_Concurrent
+    validations:
+      required: true
+
+  - type: textarea
+    id: decisions
+    attributes:
+      label: Decisions for the Human
+      description: Choices that are not yours to make, each with your recommendation. Write "None" if there are none.
+    validations:
+      required: true
+
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this issue deliberately does not cover.
+    validations:
+      required: false
+
+  - type: textarea
+    id: docs
+    attributes:
+      label: Living docs to update
+      description: The topic docs under `docs/` that change with this work (they are updated in the same PR).
     validations:
       required: false

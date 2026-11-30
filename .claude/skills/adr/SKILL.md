@@ -1,44 +1,37 @@
 ---
 name: adr
-description: Create a new architecture decision record in docs/decisions/, following the existing numbered format. Use when a material architectural choice (per AGENTS.md rule d) has been decided and needs to be recorded, or when asked to "write an ADR" or "record this decision".
+description: Propose or record an architecture decision through a GitHub Discussion in the Proposals category, and write the accepted outcome into the living docs. Use when a material architectural choice (per AGENTS.md rule d) needs a decision, or when asked to "write an ADR", "propose a design" or "record this decision".
 ---
 
-Only write an ADR for a decision that's actually been made (with the user,
-per AGENTS.md rule d — don't record a decision the user hasn't confirmed).
+New decisions are not written as ADRs any more. `docs/decisions/` is a frozen
+archive: read it as history, never add a file there, and code comments may keep
+citing `ADR-NNNN`. A decision now has three stages.
 
-1. Find the next number: `ls docs/decisions/ | sort | tail -1` and increment
-   (zero-padded to 4 digits, e.g. `0001` → `0002` → `0003`).
-2. Create `docs/decisions/NNNN-<slug>.md` (kebab-case slug describing the
-   decision) with this structure, matching `docs/decisions/0001-*.md` and
-   `0002-*.md`:
+## 1. Propose (Discussions › Proposals)
 
-```markdown
-# NNNN: <Title>
+Open a discussion in the **Proposals** category using
+`.github/DISCUSSION_TEMPLATE/proposals.yml`:
 
-## Status
+- **Problem**, with evidence (code paths, issues).
+- **Constraints**: existing behaviour in the living docs, security rules.
+- **Options**: two or more, each with trade-offs, plus "do nothing".
+- **Recommendation**: the option you would pick and why.
+- **Decisions needed** from the Human: the exact questions.
+- **Affected topic docs**: which files under `docs/` change.
 
-Accepted
+Then stop and wait. Only the Human accepts or declines a proposal, in the
+discussion. Do not decide architecture unilaterally and do not start
+implementation on a proposal that is not accepted. (If Discussions are not
+enabled in the repo yet, put the same text in the session and ask the Human.)
 
-## Decision
+## 2. Accept (Feature issue)
 
-<What was decided, stated plainly.>
+An accepted proposal becomes a Feature issue (see the `plan` skill) whose
+"Proposed solution" links the discussion. Record the Human's answers there.
 
-## Alternatives considered
+## 3. Land (living docs)
 
-- **<Alternative A>.** <Why it was passed over.>
-- **<Alternative B>.** <Why it was passed over.>
-
-## Rationale
-
-<Why this decision, in terms of the actual constraints/goals that drove it.>
-```
-
-3. Keep it short — an ADR records the decision and its reasoning, not a full
-   design doc. If the decision affects `docs/ARCHITECTURE.md` or
-   `docs/ROADMAP.md`, update those too and note the ADR link there.
-4. If this decision came out of a `docs/plans/active/<slug>.md` spec (see
-   the `plan` skill), link the ADR from that plan's Decisions section, and
-   vice versa — an ADR records *what* was decided and why it's the right
-   call in general; the plan records *how* that decision applies to the
-   specific work it's part of. Keep them cross-referenced rather than
-   duplicating one into the other.
+The implementing PR updates the relevant topic doc under `docs/` (index:
+`docs/README.md`) so it states the decision as current behaviour. The doc is
+the durable record; the discussion keeps the reasoning. Mention the discussion
+number in the doc only if the history helps a reader.
