@@ -14,11 +14,13 @@ import (
 // URL rewrites and inherited Git selectors. Only trusted host credential
 // helpers are copied, in environment entries (never credential argv).
 func CloneCommand(ctx context.Context, dir string, args ...string) ([]string, []string, error) {
-	env := CloneEnv(os.Environ())
+	scanEnv := cloneScanEnv(os.Environ())
 	scanCtx, cancel := context.WithTimeout(ctx, scanTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(scanCtx, "git", Args("config", "--global", "--includes", "--show-scope", "--show-origin", "--null", "--get-regexp", `^credential\.`)...)
-	cmd.Dir, cmd.Env = dir, env
+	// Read system and global credential helpers (including macOS Xcode's system
+	// osxkeychain helper) without touching any repository-local config.
+	cmd := exec.CommandContext(scanCtx, "git", Args("config", "--includes", "--show-scope", "--show-origin", "--null", "--get-regexp", `^credential\.`)...)
+	cmd.Dir, cmd.Env = dir, append(scanEnv, "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir))
 	out, err := cmd.Output()
 	if err != nil {
 		var exit *exec.ExitError
@@ -30,14 +32,16 @@ func CloneCommand(ctx context.Context, dir string, args ...string) ([]string, []
 	if err != nil {
 		return nil, nil, errors.New("cannot read host git credentials")
 	}
+	env := CloneEnv(os.Environ())
 	env = append(env, "GIT_CEILING_DIRECTORIES="+filepath.Dir(dir), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull, "GIT_CONFIG_NOSYSTEM=1")
 	count := 0
 	for _, e := range entries {
 		if !e.trusted(dir) || !(isCredentialHelperKey(e.key) || e.key == "credential.usehttppath" || isNamedKey(e.key, "credential.", ".usehttppath")) {
 			continue
 		}
+		// Skip keys with '=' or NUL/newline (cannot be passed via GIT_CONFIG_KEY_n) rather than failing every clone.
 		if strings.ContainsAny(e.key, "=\x00\n") || strings.ContainsAny(e.value, "\x00\n") {
-			return nil, nil, errors.New("invalid host credential configuration")
+			continue
 		}
 		env = append(env, "GIT_CONFIG_KEY_"+strconv.Itoa(count)+"="+e.key, "GIT_CONFIG_VALUE_"+strconv.Itoa(count)+"="+e.value)
 		count++
@@ -54,10 +58,10 @@ func CloneCommand(ctx context.Context, dir string, args ...string) ([]string, []
 	return append(hardened, args...), env, nil
 }
 
-// CloneEnv drops every inherited Git knob, including config injection and
-// tracing destinations, before even the credential config read. HOME and the
-// SSH agent remain available for the host's own login.
-func CloneEnv(base []string) []string {
+// cloneScanEnv strips inherited GIT_* and SSH_ASKPASS variables for the
+// read-only credential config scan without setting GIT_CONFIG_NOSYSTEM=1, so
+// trusted system/Xcode helpers (e.g. macOS osxkeychain) are discovered.
+func cloneScanEnv(base []string) []string {
 	var out []string
 	for _, e := range base {
 		key, _, _ := strings.Cut(e, "=")
@@ -67,5 +71,13 @@ func CloneEnv(base []string) []string {
 		out = append(out, e)
 	}
 	out = StrippedEnv(out)
-	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "SSH_ASKPASS=true", "GIT_SSH_COMMAND=ssh -o BatchMode=yes", "GIT_SSH_VARIANT=ssh", "GIT_CONFIG_NOSYSTEM=1", "GIT_CEILING_DIRECTORIES=/")
+	return append(out, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=true", "SSH_ASKPASS=true", "GIT_SSH_COMMAND=ssh -o BatchMode=yes", "GIT_SSH_VARIANT=ssh")
+}
+
+// CloneEnv drops every inherited Git knob, including config injection and
+// tracing destinations, before even the credential config read. HOME and the
+// SSH agent remain available for the host's own login.
+func CloneEnv(base []string) []string {
+	out := cloneScanEnv(base)
+	return append(out, "GIT_CONFIG_NOSYSTEM=1", "GIT_CEILING_DIRECTORIES=/")
 }

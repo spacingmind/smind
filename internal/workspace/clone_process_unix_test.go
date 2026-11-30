@@ -7,7 +7,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -48,7 +51,7 @@ func TestClone_ProcessCancellationAndAnchoredCWD(t *testing.T) {
 	env := append(gitsafe.CloneEnv(os.Environ()), "GIT_CONFIG_GLOBAL="+os.DevNull, "GIT_CONFIG_SYSTEM="+os.DevNull)
 	// A test-only Git alias exercises the process-group mechanics without any
 	// production relaxation of URL/transport policy or network activity.
-	args := []string{"-c", "alias.clone-mechanics=!touch owned; sleep 60 & echo ready; wait", "clone-mechanics"}
+	args := []string{"-c", "alias.clone-mechanics=!touch owned; sleep 60 & echo $! > sleep.pid; echo ready; wait", "clone-mechanics"}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	writer := &cloneReadyWriter{ready: make(chan struct{})}
@@ -69,6 +72,18 @@ func TestClone_ProcessCancellationAndAnchoredCWD(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("process group did not drain")
+	}
+	pidBytes, e := os.ReadFile(filepath.Join(moved, "sleep.pid"))
+	if e != nil {
+		t.Fatalf("missing sleep.pid: %v", e)
+	}
+	sleepPID, e := strconv.Atoi(strings.TrimSpace(string(pidBytes)))
+	if e != nil || sleepPID <= 0 {
+		t.Fatalf("invalid sleep.pid %q: %v", pidBytes, e)
+	}
+	if killErr := syscall.Kill(sleepPID, 0); !errors.Is(killErr, syscall.ESRCH) {
+		_ = syscall.Kill(sleepPID, syscall.SIGKILL)
+		t.Fatalf("descendant pid %d survived process-group cancel: %v", sleepPID, killErr)
 	}
 	if _, e = os.Stat(filepath.Join(moved, "owned")); e != nil {
 		t.Fatalf("checkout was not anchored: %v", e)

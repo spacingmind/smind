@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 	"unicode"
 
@@ -33,6 +34,7 @@ var (
 	ErrCloneInvalidDestination = errors.New("invalid clone destination")
 	ErrCloneEmptyRepo          = errors.New("cloned repository has no usable default branch or commits")
 	ErrCloneOverlap            = errors.New("destination overlaps an existing workspace")
+	ErrClonePublishFailed      = errors.New("cannot publish cloned folder on this filesystem")
 )
 
 // CloneRequest contains no credentials; authentication belongs to the daemon host.
@@ -77,7 +79,7 @@ func NormalizeCloneURL(raw string) (string, error) {
 		return bad()
 	}
 	for _, c := range raw {
-		if unicode.IsSpace(c) || unicode.IsControl(c) || c == '\\' {
+		if unicode.IsSpace(c) || unicode.IsControl(c) || unicode.Is(unicode.Cf, c) || c == '\\' {
 			return bad()
 		}
 	}
@@ -95,6 +97,9 @@ func NormalizeCloneURL(raw string) (string, error) {
 			return bad()
 		}
 		return raw, nil
+	}
+	if !strings.HasPrefix(raw, "https://") && !strings.HasPrefix(raw, "ssh://") {
+		return bad()
 	}
 	u, err := url.Parse(raw)
 	if err != nil || (u.Scheme != "https" && u.Scheme != "ssh") || !cloneHost(u.Hostname()) || u.Opaque != "" || u.RawQuery != "" || u.Fragment != "" || u.Path == "" || u.Path == "/" {
@@ -298,7 +303,10 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 	}
 	if err = clonePublish(parentHandle, stageName, req.Name); err != nil {
 		rollback()
-		return store.Workspace{}, fmt.Errorf("%w: cannot publish clone", ErrCloneDestinationExists)
+		if errors.Is(err, os.ErrExist) || errors.Is(err, syscall.EEXIST) || errors.Is(err, syscall.ENOTEMPTY) {
+			return store.Workspace{}, fmt.Errorf("%w: cannot publish clone", ErrCloneDestinationExists)
+		}
+		return store.Workspace{}, fmt.Errorf("%w: %w", ErrClonePublishFailed, err)
 	}
 	published = true
 	// Publication is irrevocable for cleanup purposes. If an ancestor or

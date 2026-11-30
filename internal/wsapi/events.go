@@ -497,7 +497,16 @@ func (s *subscriber) offer(e Event) {
 		return
 	}
 	if len(s.queue) >= subscriberQueueCap {
-		s.queue = s.queue[1:]
+		// Evict the oldest droppable event so terminal clone outcomes are not
+		// lost under a noisy event burst on the shared connection queue.
+		dropIdx := 0
+		for i, queued := range s.queue {
+			if queued.Topic != TopicWorkspaceCloneDone && queued.Topic != TopicWorkspaceCloneFailed {
+				dropIdx = i
+				break
+			}
+		}
+		s.queue = append(s.queue[:dropIdx], s.queue[dropIdx+1:]...)
 		s.dropped++
 	}
 	s.queue = append(s.queue, e)

@@ -297,4 +297,25 @@ func TestWorkspaceClone_EventsAndCancel(t *testing.T) {
 		}
 		api.clones.close()
 	})
+	t.Run("terminal-event-survives-queue-overflow", func(t *testing.T) {
+		s := newSubscriber()
+		s.subscribe(append([]string{TopicTaskStatus}, cloneTopics...))
+		s.offer(Event{Topic: TopicWorkspaceCloneDone, Payload: map[string]any{"id": "op-keep"}})
+		for i := range subscriberQueueCap + 50 {
+			s.offer(Event{Topic: TopicTaskStatus, Payload: map[string]any{"n": i}})
+		}
+		found := false
+		for {
+			ev, _, ok := s.next()
+			if !ok {
+				break
+			}
+			if ev.Topic == TopicWorkspaceCloneDone {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("terminal clone event was evicted under queue overflow")
+		}
+	})
 }

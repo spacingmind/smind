@@ -34,12 +34,31 @@ func runClone(ctx context.Context, stage *os.File, args, env []string, out io.Wr
 	crash.GoThen("workspace.cloneWait", func() { done <- cmd.Wait() }, func() { done <- errors.New("clone wait panicked") })
 	select {
 	case err := <-done:
-		_ = syscall.Kill(-pid, syscall.SIGKILL)
+		if syscall.Kill(-pid, 0) == nil {
+			_ = syscall.Kill(-pid, syscall.SIGKILL)
+			waitProcessGroupGone(pid)
+		}
 		return err
 	case <-ctx.Done():
 		_ = syscall.Kill(-pid, syscall.SIGKILL)
 		<-done
+		waitProcessGroupGone(pid)
 		return ctx.Err()
+	}
+}
+
+// waitProcessGroupGone polls briefly until every descendant in the killed
+// process group has exited so late writes cannot race staging cleanup.
+func waitProcessGroupGone(pgid int) {
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for {
+		if err := syscall.Kill(-pgid, 0); errors.Is(err, syscall.ESRCH) {
+			return
+		}
+		if time.Now().After(deadline) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

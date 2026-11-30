@@ -131,6 +131,8 @@ func (h *cloneHost) start(_ context.Context, rc *requestContext, raw json.RawMes
 				message = "Clone timed out after ten minutes."
 			} else if errors.Is(err, workspace.ErrCloneDestinationExists) {
 				message = "A file or folder with that name already exists in the chosen parent."
+			} else if errors.Is(err, workspace.ErrClonePublishFailed) {
+				message = "Cannot publish the cloned folder on this filesystem."
 			} else if errors.Is(err, workspace.ErrCloneInvalidDestination) {
 				message = "Choose an existing parent folder and a valid single-segment folder name."
 			} else if errors.Is(err, workspace.ErrCloneOverlap) {
