@@ -1017,6 +1017,83 @@ describe("Add project clone from Git", () => {
     return waitFor(() => client.nth("workspace.clone", prior));
   }
 
+  it("add_project_clone_pick_github_repo_and_clone", async () => {
+    const { client, view, onProjectReady } = renderDialog();
+    await flush();
+    await switchToClone();
+    expect(client.calls.filter((c) => c.method === "forge.repos")).toHaveLength(0);
+    const repo = {
+      fullName: "acme/widget", description: "A useful widget", private: true, defaultBranch: "main",
+      cloneUrl: "https://github.com/acme/widget.git", sshUrl: "git@github.com:acme/widget.git", updatedAt: "2026-01-02T03:04:05Z",
+    };
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    await act(async () => client.nth("forge.repos").resolve({ forge: "github", items: [repo], hasMore: false }));
+    expect(screen.getByRole("radio", { name: "HTTPS" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByTestId("github-repo-item"));
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue(repo.cloneUrl);
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget");
+    expect(screen.queryByTestId("github-repo-list")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    fireEvent.click(screen.getByRole("radio", { name: "SSH" }));
+    fireEvent.click(screen.getByTestId("github-repo-item"));
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue(repo.sshUrl);
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("widget");
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "/w" } });
+    fireEvent.click(screen.getByTestId("add-project-submit"));
+    const subscribe = await waitFor(() => client.nth("events.subscribe", 1));
+    await act(async () => subscribe.resolve({ topics: [] }));
+    const start = await waitFor(() => client.nth("workspace.clone"));
+    expect(start.params).toEqual({ url: repo.sshUrl, parent: "/w", name: "widget" });
+    const made = workspaceFixture("/w/widget", "Widget");
+    await act(async () => {
+      start.resolve({ id: "op-picker" });
+      client.pushNotification("workspace.clone.done", { id: "op-picker", workspace: made });
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Widget is ready.");
+    expect(onProjectReady).toHaveBeenCalledWith(made, "created");
+    view.unmount();
+
+    // A host without GitHub sign-in still accepts a manually entered URL.
+    const manual = renderDialog();
+    await flush();
+    await switchToClone();
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    await act(async () => manual.client.nth("forge.repos").reject({ code: "forge_unauthenticated", message: "GitHub isn't signed in on the daemon host." }));
+    expect(screen.getByTestId("github-repo-settings-link")).toBeInTheDocument();
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "https://github.com/acme/manual.git" } });
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("https://github.com/acme/manual.git");
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("manual");
+    const startManual = await startClone(manual.client, { url: "https://github.com/acme/manual.git" });
+    expect(startManual.params).toEqual({ url: "https://github.com/acme/manual.git", parent: "/w", name: "manual" });
+  });
+
+  it("add_project_clone_picker_preserves_edited_name_and_ssh_fallback", async () => {
+    const { client, onOpenChange } = renderDialog();
+    await flush();
+    await switchToClone();
+    fireEvent.change(screen.getByTestId("add-project-clone-name-input"), { target: { value: "my-folder" } });
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    await act(async () => client.nth("forge.repos").resolve({ forge: "github", items: [{
+      fullName: "acme/widget", description: "", private: false, defaultBranch: "main",
+      cloneUrl: "https://github.com/acme/widget.git", sshUrl: "", updatedAt: "2026-01-02T03:04:05Z",
+    }], hasMore: false }));
+    fireEvent.keyDown(screen.getByTestId("github-repo-search"), { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("github-repo-list")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    // Escape while focused on another picker control (protocol radio) also closes only the picker.
+    fireEvent.keyDown(screen.getByRole("radio", { name: "SSH" }), { key: "Escape" });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("github-repo-list")).toBeNull();
+    fireEvent.click(screen.getByTestId("add-project-clone-github-toggle"));
+    fireEvent.click(screen.getByRole("radio", { name: "SSH" }));
+    fireEvent.keyDown(screen.getByTestId("github-repo-search"), { key: "Enter" });
+    expect(screen.getByTestId("add-project-clone-url-input")).toHaveValue("https://github.com/acme/widget.git");
+    expect(screen.getByTestId("add-project-clone-name-input")).toHaveValue("my-folder");
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
+  });
+
   it("add_project_clone_form_and_defaults", async () => {
     platformState.desktop = true;
     platformState.current = ownHost("clone-form");

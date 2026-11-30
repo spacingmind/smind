@@ -287,6 +287,8 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       } else {
         void queryClient.invalidateQueries({ queryKey: queryKeys.forgeStatus() });
       }
+      // A sign-in (or sign-out) changes which repositories the picker can list: one re-read settles it.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.forgeReposAll() });
       return;
     }
     case "event.dropped":

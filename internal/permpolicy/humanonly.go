@@ -20,6 +20,7 @@ import (
 // would be deciding for itself.
 var HumanOnlyRPCs = []string{
 	"session.projects",
+	"forge.repos",
 	"workspace.clone",
 	"workspace.clone.cancel",
 	"run.respondPermission",

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 
 import { HostStep } from "@/components/add-project/host-step";
 import { MethodCards, type AddProjectMethod } from "@/components/add-project/method-cards";
@@ -80,6 +80,23 @@ export function AddProjectDialog(props: {
   const hosts = useProjectHosts();
   const [landed, setLanded] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const closeGitHubPickerRef = useRef<(() => void) | null>(null);
+  // The shared dialog captures Escape on window. Register before its passive
+  // listener so the inline combobox gets the first Escape while it is open.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.isComposing || !closeGitHubPickerRef.current) return;
+      if (!(event.target instanceof HTMLElement)) return;
+      const picker = event.target.closest('[data-testid="github-repo-picker"]');
+      if (!picker || !contentRef.current?.contains(picker)) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeGitHubPickerRef.current();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open]);
   // Once the project is added the form (and the focused path field) is gone: focus
   // lands on the dialog box itself, with no ring. A programmatic focus on the
   // Start a task button would draw the keyboard ring for a mouse flow; the first
@@ -130,6 +147,7 @@ export function AddProjectDialog(props: {
           </DialogHeader>
           <AddProjectBody
             client={client}
+            closeGitHubPickerRef={closeGitHubPickerRef}
             onOpenChange={onOpenChange}
             workspaces={workspaces}
             onProjectReady={onProjectReady}
@@ -160,6 +178,7 @@ export function AddProjectDialog(props: {
  */
 function AddProjectBody({
   client,
+  closeGitHubPickerRef,
   onOpenChange,
   workspaces,
   onProjectReady,
@@ -170,6 +189,7 @@ function AddProjectBody({
   recentPaths,
 }: {
   client: WsClient | null;
+  closeGitHubPickerRef: RefObject<(() => void) | null>;
   onOpenChange: (open: boolean) => void;
   workspaces: Workspace[];
   onProjectReady: (workspace: Workspace, how: DoneHow) => void;
@@ -522,6 +542,9 @@ function AddProjectBody({
       ) : (
         <CloneStep
           client={client}
+          closeGitHubPickerRef={closeGitHubPickerRef}
+          hostName={hostName}
+          onNavigateSettings={() => onOpenChange(false)}
           value={cloneValue}
           onChange={setCloneValue}
           recentPaths={recentPaths}

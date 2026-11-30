@@ -1566,6 +1566,25 @@ export interface ForgeStatusResult {
   status: ForgeStatus;
 }
 
+/** One repository of a `forge.repos` page (the Add Project repo picker, C4). */
+export interface ForgeRepoItem {
+  fullName: string;
+  description: string;
+  private: boolean;
+  defaultBranch: string;
+  cloneUrl: string;
+  sshUrl: string;
+  updatedAt: string;
+}
+
+/** `forge.repos` answer: one page of the signed-in GitHub account's repositories, newest first. */
+export interface ForgeReposResult {
+  forge: "github";
+  items: ForgeRepoItem[];
+  nextCursor?: string;
+  hasMore: boolean;
+}
+
 /** `run.attachment` result. */
 export interface RunAttachmentResult {
   name: string;
