@@ -453,6 +453,7 @@ function AddProjectBody({
           onChange={setCloneValue}
           recentPaths={recentPaths}
           showErrors={showCloneErrors}
+          disabled={cloneFlow.pending}
         />
       )}
       {cloneFlow.pending && (

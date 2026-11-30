@@ -21,7 +21,7 @@ export interface CloneValue {
 export const CLONE_EMPTY: CloneValue = { url: "", parent: "", name: "", title: "" };
 
 /** owner/repo, the one shorthand the daemon itself expands (to https://github.com/owner/repo.git). */
-const SHORTHAND_RE = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
+const SHORTHAND_RE = /^[A-Za-z0-9_][A-Za-z0-9_.-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/;
 
 /** Why a typed URL cannot be cloned, as the sentence shown under the field. Only emptiness is judged here: the daemon owns the scheme, transport and credential refusals (C3 AC2). */
 export function cloneUrlProblem(url: string): string | null {
@@ -33,7 +33,8 @@ export function cloneUrlProblem(url: string): string | null {
 export function shorthandExpansion(raw: string): string | null {
   const url = raw.trim();
   if (!SHORTHAND_RE.test(url)) return null;
-  return `https://github.com/${url}.git`;
+  const trimmed = url.endsWith(".git") ? url.slice(0, -4) : url;
+  return `https://github.com/${trimmed}.git`;
 }
 
 /** The repository's name as the URL implies it (its last path segment, any ".git" dropped); null while the URL names none. */
@@ -86,6 +87,7 @@ export function CloneStep({
   onChange,
   recentPaths = [],
   showErrors = false,
+  disabled = false,
 }: {
   client: WsClient | null;
   value: CloneValue;
@@ -94,6 +96,8 @@ export function CloneStep({
   recentPaths?: string[];
   /** Shows the field errors even for untouched fields: the dialog's submit attempt (validation on submit, not while typing). */
   showErrors?: boolean;
+  /** Freezes inputs while a clone is running so the displayed target matches the in-flight operation. */
+  disabled?: boolean;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [titleOpen, setTitleOpen] = useState(false);
@@ -122,6 +126,7 @@ export function CloneStep({
         placeholder="https://github.com/owner/repo or owner/repo"
         value={value.url}
         onChange={(e) => changeUrl(e.target.value)}
+        disabled={disabled}
         autoFocus
       />
       {hint && (
@@ -142,12 +147,14 @@ export function CloneStep({
           value={value.parent}
           onChange={(e) => onChange({ ...value, parent: e.target.value })}
           onBlur={() => setParentTouched(true)}
+          disabled={disabled}
           className="flex-1"
         />
         <Button
           type="button"
           variant="outline"
           data-testid="add-project-clone-parent-browse"
+          disabled={disabled}
           onClick={() => setPickerOpen(true)}
         >
           Browse…
@@ -168,6 +175,7 @@ export function CloneStep({
           onChange({ ...value, name: e.target.value });
         }}
         onBlur={() => setNameTouched(true)}
+        disabled={disabled}
       />
       <FormError message={nameError} size="sm" testId="add-project-clone-name-error" silent />
 
@@ -176,8 +184,9 @@ export function CloneStep({
           type="button"
           data-testid="add-project-clone-title-toggle"
           aria-expanded={titleOpen}
+          disabled={disabled}
           onClick={() => setTitleOpen(!titleOpen)}
-          className="flex items-center gap-1 text-ui-sm text-foreground-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 rounded-md"
+          className="flex items-center gap-1 text-ui-sm text-foreground-muted outline-none focus-visible:ring-3 focus-visible:ring-ring/50 rounded-md disabled:opacity-50"
         >
           <Icons.chevronDown
             aria-hidden
@@ -192,6 +201,7 @@ export function CloneStep({
             placeholder="Defaults to the folder name"
             value={value.title}
             onChange={(e) => onChange({ ...value, title: e.target.value })}
+            disabled={disabled}
             className="mt-2"
           />
         )}
