@@ -211,17 +211,29 @@ func TestWorkspaceClone_EventsAndCancel(t *testing.T) {
 		api, srv := newCloseTestAPI(t)
 		var calls atomic.Int32
 		api.clones.clone = func(context.Context, workspace.CloneRequest, func(string)) (store.Workspace, error) {
-			if calls.Add(1) == 1 {
+			switch calls.Add(1) {
+			case 1:
 				return store.Workspace{}, errors.New("secret-token")
+			case 2:
+				panic("secret-token")
+			case 3:
+				return store.Workspace{}, fmt.Errorf("%w: /secret/path/exists", workspace.ErrCloneDestinationExists)
+			default:
+				return store.Workspace{}, workspace.ErrCloneEmptyRepo
 			}
-			panic("secret-token")
 		}
 		ec := newEventConn(t, dialWS(t, srv, "tok"))
-		for i := range 2 {
+		for i := range 4 {
 			id := cloneStart(t, ec, fmt.Sprint("failure", i))
 			p := cloneTerminal(t, ec, id, TopicWorkspaceCloneFailed)
-			if strings.Contains(fmt.Sprint(p), "secret-token") || p["workspace"] != nil {
+			if strings.Contains(fmt.Sprint(p), "secret-token") || strings.Contains(fmt.Sprint(p), "/secret/path") || p["workspace"] != nil {
 				t.Fatal(p)
+			}
+			if i == 2 && !strings.Contains(fmt.Sprint(p["error"]), "already exists") {
+				t.Fatalf("expected existing-destination guidance, got %v", p)
+			}
+			if i == 3 && !strings.Contains(fmt.Sprint(p["error"]), "no commits or default branch") {
+				t.Fatalf("expected empty-repo guidance, got %v", p)
 			}
 		}
 	})

@@ -129,6 +129,14 @@ func (h *cloneHost) start(_ context.Context, rc *requestContext, raw json.RawMes
 				message = "Clone cancelled."
 			} else if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
 				message = "Clone timed out after ten minutes."
+			} else if errors.Is(err, workspace.ErrCloneDestinationExists) {
+				message = "A file or folder with that name already exists in the chosen parent."
+			} else if errors.Is(err, workspace.ErrCloneInvalidDestination) {
+				message = "Choose an existing parent folder and a valid single-segment folder name."
+			} else if errors.Is(err, workspace.ErrCloneOverlap) {
+				message = "That destination overlaps an existing workspace or cannot be registered."
+			} else if errors.Is(err, workspace.ErrCloneEmptyRepo) {
+				message = "The cloned repository has no commits or default branch to register."
 			}
 			// Core errors can carry filesystem paths, git/helper diagnostics or
 			// secrets from injected implementations. Only fixed guidance crosses RPC.

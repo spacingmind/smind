@@ -25,6 +25,15 @@ import (
 const cloneTimeout = 10 * time.Minute
 const cloneOutputCap = 64 * 1024
 
+// Safe sentinel errors that RPC handlers may map to fixed user-facing guidance
+// without exposing filesystem paths or raw git diagnostics.
+var (
+	ErrCloneDestinationExists  = errors.New("destination already exists")
+	ErrCloneInvalidDestination = errors.New("invalid clone destination")
+	ErrCloneEmptyRepo          = errors.New("cloned repository has no usable default branch or commits")
+	ErrCloneOverlap            = errors.New("destination overlaps an existing workspace")
+)
+
 // CloneRequest contains no credentials; authentication belongs to the daemon host.
 type CloneRequest struct {
 	URL    string `json:"url"`
@@ -130,18 +139,18 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 		return w, err
 	}
 	if err = validateNewFolderName(req.Name); err != nil {
-		return w, err
+		return w, fmt.Errorf("%w: %w", ErrCloneInvalidDestination, err)
 	}
 	if !filepath.IsAbs(req.Parent) || strings.ContainsRune(req.Parent, 0) {
-		return w, errors.New("parent must be an existing absolute directory")
+		return w, fmt.Errorf("%w: parent must be an existing absolute directory", ErrCloneInvalidDestination)
 	}
 	parent, err := realpath.Resolve(req.Parent)
 	if err != nil {
-		return w, errors.New("parent must be an existing absolute directory")
+		return w, fmt.Errorf("%w: parent must be an existing absolute directory", ErrCloneInvalidDestination)
 	}
 	root, err := os.OpenRoot(parent)
 	if err != nil {
-		return w, errors.New("cannot open parent directory")
+		return w, fmt.Errorf("%w: cannot open parent directory", ErrCloneInvalidDestination)
 	}
 	defer root.Close()
 	parentInfo, err := root.Stat(".")
@@ -150,10 +159,10 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 	}
 	target := filepath.Join(parent, req.Name)
 	if err = m.checkNewFolderOverlap(target, store.VcsGit); err != nil {
-		return w, err
+		return w, fmt.Errorf("%w: %w", ErrCloneOverlap, err)
 	}
 	if _, e := root.Lstat(req.Name); !errors.Is(e, os.ErrNotExist) {
-		return w, errors.New("destination already exists or cannot be inspected")
+		return w, fmt.Errorf("%w: destination already exists or cannot be inspected", ErrCloneDestinationExists)
 	}
 	var nonce [16]byte
 	if _, err = rand.Read(nonce[:]); err != nil {
@@ -248,7 +257,7 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 		return w, ctx.Err()
 	}
 	if e != nil || branch == "" {
-		return w, errors.New("cloned repository has no usable default branch or commits")
+		return w, ErrCloneEmptyRepo
 	}
 	if current, e := root.Lstat(stageName); e != nil || !os.SameFile(current, stageInfo) {
 		return w, errors.New("clone staging directory changed")
@@ -260,7 +269,7 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 		return w, e
 	}
 	if err = m.checkNewFolderOverlap(target, store.VcsGit); err != nil {
-		return w, err
+		return w, fmt.Errorf("%w: %w", ErrCloneOverlap, err)
 	}
 	title := req.Title
 	if strings.TrimSpace(title) == "" {
@@ -288,7 +297,7 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 	}
 	if err = clonePublish(parentHandle, stageName, req.Name); err != nil {
 		rollback()
-		return store.Workspace{}, errors.New("cannot publish clone: destination exists or atomic publication unavailable")
+		return store.Workspace{}, fmt.Errorf("%w: cannot publish clone", ErrCloneDestinationExists)
 	}
 	published = true
 	// Publication is irrevocable for cleanup purposes. If an ancestor or
