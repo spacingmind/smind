@@ -1,0 +1,175 @@
+# Orchestration
+
+How smind runs agents that launch other agents. The contract for people and
+agents working on this repo is [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md);
+this page describes what the daemon does. Related:
+[permissions-and-safety.md](permissions-and-safety.md),
+[workspaces.md](workspaces.md), [architecture.md](architecture.md),
+[glossary.md](glossary.md).
+
+## Task trees
+
+A task may have child tasks (`parent_task_id`). A root task plus all its
+descendants is a **tree**. `internal/tasktree` computes the `task.tree` read
+model: a flat depth-first node list (capped at `tasktree.MaxNodes`, 500) with
+per-node run state, subtree usage rollups (archived descendants included) and
+live status counts. A live child of an archived parent becomes a root.
+
+Run states on a node: `running`, `waiting_permission`, `done`, `error`,
+`stopped`, `idle`. A node also carries the latest typed failure and, when a
+run ended at a turn, token or budget cap, the disposition `needs-continue`
+(`internal/runs`, `disposition.go`).
+
+## Seats and roles
+
+| Role | Who | Does |
+|---|---|---|
+| Human | the person | goals, priority, cost, releases, architecture choices, merging |
+| Steward | an agent or the Human's delegate, outside the seats | briefs Leads, reads their PRs; holds no more authority than the Human gave |
+| Lead | root task | owns one work item: spec, route, implementation, review, accept/reject of each Peer result, the PR. Never merges |
+| Peer | child task | owns one bounded outcome from a Lead brief; has no orchestration tools |
+| Validator | child task | judges an exact commit against a stored contract, in a fresh context |
+| Steward seat | read-only review seat | second judgement of a finished item (below) |
+
+Sizing (a 0–10 complexity score) decides the route: S/M items go to one Lead
+alone, L items may use up to two Peers, XL items are split first. A Peer
+returns a structured handoff: a leading json block with `status`
+(`done`/`blocked`/`failed`), `branch`, `commits`, `tests_run`,
+`not_verified`, `notes`. The Lead accepts or rejects the exact candidate.
+Full rules: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md).
+
+## Profiles as role contracts
+
+A profile (`internal/profiles`) bundles provider, model, permission mode,
+prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
+
+| Field | Meaning |
+|---|---|
+| `childPolicy` | `none`, `leaf` or `profiles` (validated in `internal/profiles/registry.go`) |
+| `childProfileIds` | allowed child profiles; required with `profiles`, rejected otherwise |
+| `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
+| `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time |
+
+`smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
+`lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
+Seeding is idempotent by name. `smind profile seed roles --check` / `--apply`
+reports and applies later changes to the pack text (`rolesync.go`; a backup
+first, customised fields only with `--take`). A follow-up to a seat's chat
+keeps its last profile.
+
+The daemon enforces who may launch whom. This is a drift guard, not a
+sandbox: the provider permission mode is the real boundary.
+
+## Child events and the daemon wake-up
+
+A parent never polls. It ends its turn after dispatching; when a child's
+subtree goes quiet the daemon queues one `[child event]` message on the
+parent chat (`internal/runs/parentnotify.go`, `childevent_text.go`).
+
+- The message carries the child's title, status, failure facts and its final
+  text, cut to 1024 characters; a well-formed leading json block (a Peer
+  handoff) is kept whole up to 4096 bytes. The truncation marker points to
+  `task_logs {runId}`.
+- Notifications are debounced so children finishing together coalesce
+  (`orchestration.notifyDebounceSeconds`, default 20; `notifyParent`, default
+  true).
+- A tree with unfinished work and no run or queued prompt for
+  `orchestration.stallAlertMinutes` (default 15, 0 = off) raises a stall alert
+  once per episode (`internal/stall`).
+- A Human or Steward outside the seats can block with `smind task wait`;
+  the MCP equivalent is `task_wait`.
+
+## Budgets and guards
+
+| Guard | Default | Where |
+|---|---|---|
+| `orchestration.maxDepth` | 2 (root is depth 0) | `internal/workspace` task creation; `internal/config` |
+| `orchestration.maxConcurrentRunsPerTree` | 4 | `internal/runs/tree_guard.go`; the refusal tells the agent to `task_wait` or `task_stop` |
+| tree budget (USD, opt-in on the root) | none | `internal/runs/budget.go`; only reported cost counts, runs that reported none are listed as unknown |
+
+A refused launch returns a model-readable error. Remote-origin tasks have a
+hop limit of 1 and no host tools (see [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md)).
+
+## MCP tools for orchestration
+
+`smind mcp` serves tools from `cmd/smind/mcp_*.go`:
+
+| Group | Tools |
+|---|---|
+| Tasks | `task_new`, `task_send`, `task_wait`, `task_status`, `task_list`, `task_tree`, `task_stop`, `task_archive`, `task_diff`, `task_logs`, `task_options`, `task_set_mode`, `task_set_option`, `task_permissions` |
+| Chats and queue | `chat_list`, `chat_new`, `queue_list`, `queue_cancel` |
+| Discovery | `profile_list`, `provider_list`, `workspace_list`, `run_list`, `usage_summary`, `account_usage` |
+| Validation | `validation_contract_submit`, `validation_contract_get`, `validation_request`, `validation_get`, `validation_verdict_submit` |
+| Steward seat | `steward_digest_get`, `steward_verdict_submit` |
+| Hosts | `list_hosts` and the host selector on task tools (`cmd/smind/mcp_hosts.go`) |
+| Browser | `browser_open`, `browser_snapshot`, `browser_screenshot`, `browser_tabs`, `browser_wait`, `browser_console`, `browser_close` |
+
+Which tools a seat sees depends on its profile; Peers see no orchestration
+tools.
+
+## Validators and validation contracts
+
+(ADR-0045.) `internal/validation` holds the contract, the verdict and the
+merge-ready label.
+
+1. For L-size items and changes in `internal/wsapi`, store migrations,
+   permissions, relay/E2EE or UI, the Lead submits a **validation contract**
+   before code: front matter plus body with acceptance criteria, tests,
+   mutations, frames and commands (size caps in `contract.go`).
+2. At each milestone the Lead requests a validator. The `validator` seat
+   reads the exact commit and submits a **verdict**: `pass`, `fail` or
+   `blocked`, bound to that commit (`verdict.go`; parsed strictly, 256 KiB cap).
+3. A verdict is stale after a push. The Lead cannot write or waive one.
+4. `mergeReady` is a label for the Human; smind never merges. A PR body cites
+   the `validationId` or says "no contract: <reason>".
+
+## Steward seat
+
+(ADR-0047, ADR-0054.) `internal/steward` produces a second, read-only
+judgement of one finished item.
+
+- The `steward` seat reads the head commit in a detached scratch worktree,
+  against a digest of objective gates the daemon computes (CI, validator
+  verdict, frame freshness, binaries, churn, secrets, stacking, PR hygiene,
+  scope, committed mutations, Peer claims; `digest.go`, `gates.go`).
+- Verdicts: `ACCEPTED`, `CHANGES`, `BLOCKED`. The daemon clamps the verdict to
+  the gates: the seat can lower it, never raise it (`clamp.go`).
+- With `steward.twoAxis` on (default off) two fresh contexts judge
+  **Standards** (the `steward-standards` seat, against the standards at the
+  merge-base, never the head) and **Spec** (the `steward` seat, per acceptance
+  criterion); the lower verdict wins (`axis.go`, `combine.go`).
+- A review is stale when the head moves, a newer contract version or a newer
+  review appears.
+- Triggers: the Human runs `smind steward review <task>`, or a workspace sets
+  `steward.autoReview` (`trigger.go`). A Lead never requests or acts on one.
+- Rails (`rails.go`, `internal/config/steward.go`): `steward.enabled` off by
+  default; one open review per task; hourly and per-task review caps; a USD and
+  minutes ceiling per review; auto-pause after repeated crashed or timed-out
+  reviews until a Human-run review completes.
+
+## Inbox
+
+`internal/inbox` is the Human console's read model: one list of what needs a
+person, derived on every read from existing state, plus a small table of what
+the Human did to each item. It answers, approves and merges nothing.
+
+Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
+`host_down`, `host_refused`, `run_failed`. States: `new`, `seen`, `snoozed`,
+`resolved`; a non-permission item snoozes for at most 24 hours.
+
+## Run failure classes
+
+(ADR-0050.) `internal/runs/failure` classifies a failed run from provider
+output into a typed kind:
+
+| Class | Kinds |
+|---|---|
+| Limit (retry, cool down, fail over) | `plan_window_exhausted`, `transient_429`, `rate_limited` |
+| Human fix (never retried or failed over) | `auth_expired`, `model_not_in_plan`, `context_window_exceeded`, `session_budget_exceeded`, `too_many_denials`, `account_blocked` |
+| Other | `cli_exited` |
+
+`failure.IsLimitKind` and `failure.IsHumanFix` are the only way consumers
+branch on a class. Limit kinds drive cooldown and failover
+(`internal/runs/cooldown.go`, `failover.go`) and a seat's `onRateLimit: wait`
+re-queue; human-fix kinds surface in the inbox as `run_failed` with guidance
+text. The latest typed failure rides on the task-tree node.

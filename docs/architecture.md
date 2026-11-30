@@ -1,0 +1,136 @@
+# Architecture
+
+smind is one Go daemon (`cmd/smind`, default `127.0.0.1:4648`) that serves the API, the model proxy and the embedded web UI
+from a single binary (ADR-0001). Every client, local or remote, talks to that daemon over one WebSocket API.
+
+```
+ web UI / desktop / mobile / CLI / MCP
+              |  WebSocket (/ws)  -- direct, or bridged through the relay
+              v
+        smind daemon (cmd/smind)
+   server -> wsapi -> runs / workspace / routing / fleet
+              |
+         SQLite (smind.db, WAL)
+```
+
+## The daemon
+
+| Piece | Path | Role |
+|---|---|---|
+| Entrypoint | `cmd/smind` | `serve` runs the daemon; the other subcommands (`task`, `account`, `profile`, `relay`, `host`, `mcp`, `provider`, `config`, `doctor`, …) are thin clients of a running daemon |
+| HTTP server | `internal/server` | `/healthz`, `/api/token`, `/api/login`, `/api/shutdown`, `/ws`, the model proxy routes (`/v1/messages`, `/v1/chat/completions`) and the embedded UI |
+| Embedded UI | `internal/server/dist` | the built web bundle, embedded with `//go:embed`, served on `/` |
+| WebSocket API | `internal/wsapi` | JSON RPC and server-pushed events (below) |
+| Config | `internal/config` | `$SMIND_HOME/config.yaml` (default `~/.smind`); listen address, relay, fleet and limits |
+| Auth | `internal/auth` | token and password session auth for HTTP and `/ws` |
+
+`server.listen` defaults to loopback. A non-loopback address (LAN, Tailscale, `0.0.0.0`) is an explicit opt-in validated in
+`internal/config`.
+
+## Domain model
+
+Workspace → Space → Task → Chat → Run. Tables live in `internal/store/schema.sql`.
+
+- **Workspace** — a project folder (a git repo, or a plain folder without a worktree, ADR-0063). Code in `internal/workspace`.
+- **Space** — a grouping of tasks inside a workspace.
+- **Task** — a unit of agent work; tasks form trees (`internal/tasktree`) with a per-tree budget.
+- **Chat** — a conversation inside a task; a task can hold several, and a chat can be forked.
+- **Run** — one agent turn: its status, usage, stop reason and structured events (`run_events`), driven by `internal/runs`.
+- **Agent profile** — a named launch configuration (provider, model, prompt, permissions) stored in `agent_profiles`
+  (`internal/profiles`).
+
+## Store
+
+`internal/store` owns `smind.db`, a SQLite database opened through the pure-Go driver. Every connection runs
+`journal_mode=WAL` and `synchronous=NORMAL`, `busy_timeout(5000)`, `foreign_keys(1)` and `_txlock=immediate` (ADR-0034).
+A clean shutdown checkpoints the WAL. A database on a network filesystem keeps the rollback journal and logs a warning;
+`SMIND_SQLITE_JOURNAL=delete|wal` forces either mode. Schema changes are additive and applied at open
+(`internal/store/migrate.go`). Never copy `smind.db` alone while the daemon runs: back it up with `VACUUM INTO` or the
+sqlite3 `.backup` command (see `docs/homelab.md`).
+
+## WebSocket API
+
+`GET /ws` upgrades to a WebSocket served by `internal/wsapi`. The same connection code runs over a browser socket and over a
+relay-bridged data channel through the `Transport` interface in `internal/wsapi/conn.go`.
+
+- **Requests** carry an `id` and a method; responses carry the same `id` with `result` or `error`.
+  A handler may stream events correlated to its request before the terminal response.
+- **Events** are notification messages with no `id`: `{"event": {"topic", "seq", "payload"}}`. A client calls
+  `events.subscribe` / `events.unsubscribe` with topic names (`task.status`, `run.status`, `permission.pending`, lifecycle
+  topics for tasks, chats and profiles, and more) (ADR-0005, ADR-0009).
+- **Delivery** is live-only: no replay. `seq` is per connection and subscription, so a client detects gaps and re-derives state
+  with list RPCs after a reconnect. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
+  synthetic `event.dropped` so the client refetches.
+- **Principals**: some methods (grants, links, secrets) are human-only and refused to agent callers
+  (`internal/permpolicy`, `internal/wsapi`).
+
+## Clients
+
+| Client | Path | Notes |
+|---|---|---|
+| Web UI | `web/packages/ui` | React + Vite, bun workspace in `web/`; embedded in the daemon, also built for the hosted web client |
+| Relay clients | `web/packages/relay-client`, `web/packages/relay-web` | browser-side relay transport and E2EE; see `docs/remote-access.md` |
+| Desktop | `desktop/` | Tauri shell that bundles the UI and can supervise a local daemon (`desktop/src-tauri`, `desktop/daemon-client`) |
+| Mobile | `mobile/` | Expo app, Expo Router screens in `mobile/app`, reaches a daemon through the relay |
+| CLI | `cmd/smind` | subcommands call the daemon API |
+| MCP server | `cmd/smind` (`smind mcp`) | exposes task, run, review and host tools to agents |
+
+## Agents and providers
+
+A run launches an agent through a provider runner (Claude, Codex, or an ACP agent over `internal/acp`). The provider
+registry, accounts and routing are in `docs/providers.md`. Permission requests pass through the policy engine
+(`internal/permpolicy`) before they reach a human.
+
+## Model proxy and routing
+
+`internal/server` proxies Anthropic- and OpenAI-shaped requests. `internal/routing` picks an account per session with session
+affinity (24 h default) and two policies: `hard` (a dedicated account) and `pool` (shared accounts, skipping exhausted or
+cooling-down ones using cached usage windows from `internal/quota`). Decisions are stored in `routing_decisions`.
+
+## Relay
+
+`internal/relay` lets a phone or browser reach a daemon that has no public address: an outbound daemon link, device admission
+and pairing, and end-to-end encryption the relay cannot read. It is documented in `docs/remote-access.md`.
+
+## Fleet: connected hosts (ADR-0048, off by default)
+
+With `fleet.enabled: false` (the default) none of this exists at run time: no host key, no `fleet.*` method, no table
+row. The schema is created by migration either way, so enabling later never reopens the store.
+
+- **Host key** (`internal/fleet/identity`): an Ed25519 seed in `$SMIND_HOME/host-key`, mode 0600 through
+  `internal/securefile`, created lazily the first time fleet is enabled. It is separate from the relay's X25519 key and from
+  device keys. `hostId = base32(SHA-256(pub))[:26]`, the same derivation as a device id. A missing file is created; an
+  unreadable, corrupt or group/world-readable one stops fleet and is never regenerated or chmodded.
+- **Registry** (`internal/fleet/registry`): one pairing creates one host row and two directed links, each an *outbound*
+  record (may I call this peer) or an *inbound* record (may it call me, plus the grant I hold for it). The initiator's
+  outbound is on and its inbound is off; the responder's inbound is on only after a human approves with at least one write
+  workspace. The default reverse grant is read-only with 0 agents, 0 wall seconds and $0. A grant is validated on every
+  write; no peer-facing method can write one.
+- **Tables** (`internal/store`): `fleet_hosts`, `fleet_links`, `fleet_audit` (one row per cross-host call on each end, 30-day
+  retention), `fleet_watches` (durable finish watches), `fleet_idem` (idempotency keys), `fleet_remote_tasks` (caller-side
+  mirrors, cache only), plus `tasks.origin_host`, `tasks.origin_trace` and `runs.origin_host` (empty for local work). No table
+  models a mesh: a mesh is the reverse toggle on every pair.
+- **Write path** (`internal/fleet/serve`, `internal/wsapi/fleet_write.go`): `fleet.task.create|send|stop` and
+  `fleet.run.wait` run behind provenance, grant and audit, then ownership (`tasks.origin_host` must be the caller), an
+  idempotency lookup (24 h), the per-origin budget (live runs, 24 h cost and wall seconds, counted per origin host across trace
+  ids) and a backend that starts the run with the `remote` source (never auto-accept; the policy floor and rules decide every
+  request). A sweeper stops remote runs past the grant's wall limit with `stop_reason=wall_limit`. A non-refusal error never
+  reaches the peer verbatim, because it can carry a local path.
+- **Config** (`fleet.*`, `internal/config`): the switch and the limits. Only a human edit of `config.yaml` changes them; there
+  is no environment override.
+
+## Office mode: documents as deliverables (ADR-0049)
+
+Agents' files are first-class results on every transport. Nothing here changes a prompt, tool, permission or store schema.
+
+- **Binary-safe reads** (`internal/files/binary.go`, `internal/wsapi/files_binary.go`): `file.stat` classifies a file from its
+  first bytes; `file.readRange` returns one base64 chunk up to the transport ceiling (`daemon.info.files`: 4 MiB direct,
+  512 KiB over the relay, 50 MiB per file). Errors never carry an absolute path.
+- **PDF preview** (`web/packages/ui/src/components/pdf-preview/`): a PDF is read in chunks and handed by `postMessage` to a
+  separate viewer page in a sandboxed `<iframe>` with no network access.
+- **Interface mode**: `coding` or `office` is a client-only preference stored in the browser and never sent to the daemon. In
+  office mode tool cards collapse to one plain line.
+- **Deliverable cards**: after a run, files the run wrote (and workspace-relative paths in the final message) that exist, have
+  an allow-listed extension and were written during the run get a card (at most 6 per run). A card opens nothing by itself.
+- **Open in app** (`desktop/src-tauri/src/open_path.rs`): the desktop command canonicalises the path, requires a regular file
+  inside the workspace root with an allow-listed extension, and opens it without a shell.

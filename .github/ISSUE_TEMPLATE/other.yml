@@ -1,0 +1,26 @@
+name: Other
+description: A question, chore, or anything that is not a bug or a feature
+title: "[Other]: "
+labels: ["triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for chores, docs fixes, questions about behaviour, or anything that does not fit
+        the Bug or Feature forms. A design or architecture change belongs in Discussions, Proposals.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: What is this about?
+      description: Describe the topic and what you would like to happen.
+    validations:
+      required: true
+
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+      description: Links, logs, versions, or anything else that helps.
+    validations:
+      required: false

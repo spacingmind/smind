@@ -16,8 +16,8 @@ just a provider.
 
 - **Human** owns product goals, priority, material cost, external effects
   (pushing tags, releases, secrets, repo settings), irreversible risk, and
-  architecture choices not already settled in `docs/decisions/`
-  (AGENTS.md rule d). A **Steward** may brief Leads and read their PRs for the
+  architecture choices not already described in the living docs
+  (AGENTS.md rule d: a Proposals discussion the Human accepts). A **Steward** may brief Leads and read their PRs for the
   Human; it is outside the seats and holds no more authority than the Human
   gave it.
 - **Lead** owns one work item end to end:
@@ -43,13 +43,13 @@ scores up, to decide how to brief it.
 | Scope | one file/package | one layer | several layers (daemon + web + desktop/CI) |
 | PRs | one small | one medium | several, with ordering |
 | Risk | docs/tests | normal logic | security, data loss, concurrency, migration, release |
-| Decisions | spec is clear | short spec needed | ADR or Human decision needed |
+| Decisions | spec is clear | short spec needed | Proposals discussion or Human decision needed |
 | Verification | unit tests | UI screenshots | real platform (macOS app, Windows, live provider) |
 
 | Total | Size | Route |
 |---|---|---|
 | 0–5 | S, M | one Lead, alone; a Peer only as an independent verifier |
-| 6–8 | L | one Lead; up to two Peers for independent parts (screenshot or test loops, parallel worktrees); spec or ADR first |
+| 6–8 | L | one Lead; up to two Peers for independent parts (screenshot or test loops, parallel worktrees); Feature issue (spec) or Proposals discussion first |
 | 9–10 | XL | split into several L items first, one Lead each |
 
 Write the size in the brief and at the top of the plan, for example
@@ -157,7 +157,8 @@ the `validator` seat judges the exact commit against the stored contract in a
 fresh context and issues a structured pass/fail/blocked verdict bound to that
 commit. The Lead cannot write or waive a verdict, a verdict is stale after a
 push, and `mergeReady` is a label for the Human: smind never merges. The PR body
-cites the `validationId`, or says "no contract: <reason>".
+cites the `validationId`, or says "no contract: <reason>". The contract's
+`planRef` names the spec: the Feature issue as `#123` or its full URL.
 
 ## Verification checklist
 

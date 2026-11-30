@@ -1,7 +1,16 @@
 name: Bug report
 description: Report a problem with smind
+title: "[Bug]: "
+type: Bug
 labels: ["bug"]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this form for something that is broken or behaves differently from what the docs say.
+        For a missing capability use the Feature form; for a design or architecture change start a
+        discussion in Proposals instead.
+
   - type: textarea
     id: description
     attributes:

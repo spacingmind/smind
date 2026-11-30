@@ -12,9 +12,10 @@ See [README.md](README.md) for what smind is and how to build/run it.
 - `internal/config` — config loading (`~/.smind/config.yaml`, `SMIND_HOME` override).
 - `internal/server` — HTTP server: API routes + embedded web UI (`internal/server/dist`).
 - `web/` — bun workspace root for the web UI (`web/packages/ui`, React + Vite).
-- `docs/` — architecture notes, ADRs (`docs/decisions/`), and active/completed plans (`docs/plans/`).
+- `docs/` — living topic docs (start at [docs/README.md](docs/README.md)): how the system works now, updated in the
+  same PR as the code. `docs/decisions/` is a frozen archive of ADRs (history, no new ones); `docs/plans/` is retired.
   New research notes (competitor/reference studies, pplx findings) go in
-  `docs/research/local/` — gitignored, never committed; plans may cite
+  `docs/research/local/` — gitignored, never committed; issues and docs may cite
   them as local-only.
 - `refs/` — read-only reference clones of other projects for pattern lookup (see below).
 
@@ -29,17 +30,29 @@ Don't guess at behavior you haven't read.
 **(b) Bounded changes.** Make the smallest coherent change that satisfies the
 request. Run `task test` and `task lint` before considering the change done (`sh scripts/verify.sh` runs them with a PASS / FAIL / INCONCLUSIVE result; INCONCLUSIVE, such as a missing tool or no network, is never "done": see the `verify` skill).
 
-**(c) Multi-session work — spec-driven.** Before implementation starts,
-create `docs/plans/active/<slug>.md` with concrete acceptance criteria and
-named test scenarios (the spec), plus sections for decisions, progress, and
-validation (how the spec got satisfied). See the `plan` skill. Keep it
-updated as work proceeds. When finished — every acceptance criterion
-confirmed in Validation — move the file to `docs/plans/completed/`.
+**(c) Multi-session work — spec in a GitHub Feature issue.** Before
+implementation starts, open a Feature issue (`.github/ISSUE_TEMPLATE/feature_request.yml`)
+whose body is the spec: problem, acceptance criteria, named test scenarios,
+decisions for the Human, out of scope. See the `plan` skill. Progress goes in
+issue comments, not in commits or files. The PR says `Fixes #N` and updates, in
+the same PR, the living docs under `docs/` that describe the changed behaviour.
+Bugs use the Bug form, chores the Other form; blank issues are disabled.
 
 **(d) Material ambiguity.** If a choice materially affects architecture (data
-model, routing behavior, public API shape, etc.) and isn't already decided in
-`docs/decisions/`, STOP and present the choice to the user. Do not decide
-architecture unilaterally.
+model, routing behavior, public API shape, etc.) and is not already described
+in the living docs, STOP: open a Discussion in the **Proposals** category
+(`.github/DISCUSSION_TEMPLATE/proposals.yml`) and wait for the Human to accept
+or decline it there. Do not decide architecture unilaterally. An accepted
+proposal becomes a Feature issue that links the Discussion, and its outcome is
+written into the relevant living doc. See the `adr` skill. Discussions has
+three categories: **Announcements** (maintainers post releases), **Q&A**
+(questions) and **Proposals** (design and architecture proposals; the only one
+where the Human accepts or declines).
+
+**Old folders.** `docs/decisions/` is a frozen archive: do not add ADRs; code
+comments may keep citing `ADR-NNNN`. `docs/plans/` is retired: do not add or
+edit plans there; open issues instead. Existing plans move to
+`docs/plans/completed/` and keep a header pointing at their issue.
 
 **(e) Multi-agent work.** When work is delegated (Human/Steward → Lead →
 optional Peers), follow [docs/WORKSPACE_PROTOCOL.md](docs/WORKSPACE_PROTOCOL.md):
@@ -53,8 +66,8 @@ process safety (isolated sandboxes; kill only the PIDs you started).
 are vendored unmodified (MIT, see `NOTICE`); smind-specific meaning is mapped
 here, never edited into the skill files:
 
-- "issue tracker" means GitHub PRs and issues, with `docs/plans/active/<slug>.md`
-  as the spec source (what `code-review` calls the originating issue/spec).
+- "issue tracker" means GitHub PRs and issues, with the Feature issue body as
+  the spec source (what `code-review` calls the originating issue/spec).
 - `GLOSSARY.md` is optional; when it is absent, skip it.
 - `code-review`'s fixed point defaults to `origin/develop`.
 - The vendor's repo-setup skill is not used; this section replaces it.

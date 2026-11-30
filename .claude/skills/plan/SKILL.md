@@ -1,73 +1,54 @@
 ---
 name: plan
-description: Create or update a docs/plans/active/<slug>.md spec — acceptance criteria and test scenarios written before implementation starts, per AGENTS.md rule (c) and this repo's spec-driven-development practice. Use when starting work that will span more than one session, when spawning an implementation (sub-)agent for anything non-trivial, or when asked to "make a plan", "write a spec", "track this work", or "write a plan doc".
+description: Write the spec for multi-session or non-trivial work as a GitHub Feature issue — acceptance criteria and named test scenarios before implementation starts, per AGENTS.md rule (c). Use when starting work that will span more than one session, when spawning an implementation (sub-)agent for anything non-trivial, or when asked to "make a plan", "write a spec", "track this work", or "open an issue".
 ---
 
 This repo follows spec-driven development: for anything beyond a trivial
 change, the spec — acceptance criteria and concrete test scenarios — gets
 written down *before* implementation starts, not inferred from the code
-afterward. This is what keeps an implementing agent from writing a test that
-just confirms whatever it happened to build, and what keeps a review pass
-grounded in what was actually asked for rather than what shipped.
+afterward. This keeps an implementing agent from writing a test that just
+confirms whatever it built, and keeps a review grounded in what was asked for.
 
-Multi-session work (and any non-trivial single-session implementation task,
-especially one handed to a sub-agent) gets tracked in
-`docs/plans/active/<slug>.md`, not just in conversation.
+The spec lives in a **GitHub Feature issue**, not in a file in the repo.
+(`docs/plans/` is retired; existing plans were moved to `docs/plans/completed/`
+and keep a header naming their issue.)
 
-## Creating a new plan
+## Writing the spec
 
-1. Pick `<slug>` — short kebab-case, matching the work (e.g.
-   `phase-1-routing-engine`, `accounts-registry`).
-2. Write `docs/plans/active/<slug>.md` with these sections, in this order —
-   Acceptance Criteria and Test Scenarios come first because they're the
-   spec; everything after is how that spec got satisfied:
+1. If the work needs an architecture choice that the living docs under `docs/`
+   do not already settle, stop: use the `adr` skill (a Proposals discussion)
+   and wait for the Human.
+2. Open the issue with the headings of the Feature form
+   (`.github/ISSUE_TEMPLATE/feature_request.yml`). `gh` cannot fill a form, so
+   write the body to a file and run
+   `gh issue create --title "[Feature]: <title>" --body-file <file>`, with
+   these sections in this order (Acceptance criteria and Test scenarios are the
+   spec):
+   - **Problem or use case**
+   - **Proposed solution** (link the accepted Proposals discussion, if any)
+   - **Acceptance criteria**: a checklist of concrete, checkable statements, not
+     "handles errors well" but "returns 404 for a missing workspace id".
+   - **Test scenarios**: the named cases (happy path, empty input, missing id,
+     concurrent calls, cancellation, failure modes worth a regression test).
+   - **Decisions for the Human**: each with your recommendation, or "None".
+   - **Out of scope**
+   - **Living docs to update**
+3. Label it by area and set the issue type to Feature.
 
-```markdown
-# <Title>
+## While working
 
-## Acceptance Criteria
+- Progress, findings and changed decisions go in **issue comments**, not in
+  commits or files. Tick the acceptance checklist as items are confirmed.
+- A sub-agent's brief is grounded in the issue's acceptance criteria and test
+  scenarios (link it: `#123`), not a fresh ad-hoc restatement.
+- A validation contract's `planRef` is the issue: `#123` or the full issue URL.
+- The PR body says `Fixes #123` and lists, per acceptance criterion, how it was
+  confirmed (which test, which manual check).
+- Update, in the same PR, the living docs under `docs/` that describe the
+  behaviour you changed. The docs say how the system works now; the issue says
+  what this change had to achieve.
 
-Concrete, checkable statements of what "done" means. Not vague ("handles
-errors well") — specific enough that someone could grade the finished work
-against this list without asking you anything else ("returns 404 for a
-missing workspace id", "session affinity holds across two calls with the
-same key", "no accounts configured returns a provider-shaped 503, not a
-generic error").
+## Finishing
 
-## Test Scenarios
-
-The specific cases the implementation must be tested against, named up
-front — not "add tests," but the actual scenarios: the happy path, the
-edge cases you already know matter (empty input, missing id, concurrent
-calls, cancellation), and any failure mode worth locking in a regression
-test for. Naming these before implementation exists is the point: it's
-much harder to quietly skip a hard case if it was written down first.
-
-## Decisions
-
-Architectural or scope decisions made for this work, and why. Link to
-docs/decisions/ ADRs where one was written.
-
-## Progress
-
-Running log of what's done, in progress, and not started. Update this as
-work proceeds — don't let it go stale mid-session.
-
-## Validation
-
-How this was/will be verified: commands run, manual checks. Map back to
-Acceptance Criteria explicitly — for each one, note how it was confirmed
-(which test, which manual check) — not just "tests pass."
-```
-
-3. Keep the file updated as work proceeds — this is a living doc, not a
-   one-time snapshot. If you're about to spawn a sub-agent to implement this
-   work, its task prompt should be grounded in this file's Acceptance
-   Criteria and Test Scenarios, not a fresh ad-hoc restatement of them.
-
-## Finishing a plan
-
-When the work is done and validated — every Acceptance Criterion has a
-corresponding line in Validation, `git mv` the file from
-`docs/plans/active/<slug>.md` to `docs/plans/completed/<slug>.md`, with the
-Progress and Validation sections reflecting the final state.
+The merge of the PR closes the issue. Do not write a completion log anywhere;
+the issue thread and the updated living docs are the record.

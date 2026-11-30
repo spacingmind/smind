@@ -1,0 +1,162 @@
+# Providers, accounts and routing
+
+A **provider** is an agent backend smind can launch (Claude Code, Codex, an ACP agent). An **account** is a credential a
+provider uses. The registry, the accounts store and the router are separate layers.
+
+## Provider registry
+
+`internal/providers` is the single source of provider specs. A `Spec` carries an id, label, a **runner**, capability flags and
+an optional overlay.
+
+| Runner | Meaning |
+|---|---|
+| `claude-native` | Claude Code's headless CLI protocol |
+| `codex-native` | Codex's app-server protocol |
+| `acp` | any agent that speaks the Agent Client Protocol over stdio (`internal/acp`) |
+
+Specs come from four sources, merged by `internal/providers.Registry`:
+
+1. **Built-ins** (the table in `internal/providers/providers.go`).
+2. **Instances / custom providers**: `providers.custom` in `config.yaml` (`internal/config/providers_custom.go`). An entry with
+   `extends: <built-in>` copies the base and applies only an overlay (label, launch env, command, models, disallowed tools).
+   An entry without `extends` is a generic ACP provider defined by `command`.
+3. **Plugin providers**: a plugin can contribute specs, id `<plugin>/<provider>` (`Registry.SetPlugins`; plugin code in `internal/plugins`).
+4. **Tests**: `Registry.Register` / `Unregister`.
+
+Built-in ids may not be reused by a custom entry (`ReservedID`).
+
+### Built-in providers
+
+| Id | Label | Runner |
+|---|---|---|
+| `claude-native` | Claude Code | `claude-native` |
+| `codex-native` | Codex | `codex-native` |
+| `glm` | GLM | `acp` |
+| `kimi` | Kimi | `acp` |
+| `opencode` | OpenCode | `acp` |
+| `copilot` | GitHub Copilot | `acp` |
+| `cline` | Cline | `acp` |
+| `goose` | Goose | `acp` |
+| `cursor` | Cursor | `acp` |
+| `antigravity` | Antigravity | `acp` |
+
+Capability flags on a spec drive the UI and the runner: auto-accept support, live permission-mode switching, image input
+(`yes`/`no`/`unknown`), tool events and reflection. The set of built-in ids is `internal/providers.BuiltinIDs`.
+
+### Launch environment and secrets
+
+- An instance's env values are literal, a **secret reference** (name of a secret stored in `smind.db`, `provider_secrets`,
+  resolved into the child env at launch and never written to `config.yaml`) or **passthrough** (copied from the daemon's
+  environment) (`internal/config/provider_env.go`, `internal/store/provider_secrets.go`).
+- Listings show only a fingerprint (last four hex characters) of a secret, never the value.
+- Provider secrets are write-only over the API: reads return names and a fingerprint (`internal/wsapi/provider_secrets.go`).
+  Unverified: that every secret method is restricted to a human principal.
+
+### Compatible-provider recipes
+
+`internal/providers/recipes.yaml` (embedded in `internal/providers/recipes.go`) is a hand-curated catalog of templates for
+`providers.custom` instances: env overlay, model list, disallowed tools and a vendor profile. A recipe names secrets and never
+holds a key. Env entry kinds: `literal`, `secret`, `secretDefault`, `userBaseURL`. Recipes served through
+`internal/wsapi/provider_recipes.go`:
+
+| Recipe | Endpoint |
+|---|---|
+| `zai-glm` | Z.AI GLM coding plan |
+| `qwen-dashscope` | Alibaba Coding Plan |
+| `deepseek` | DeepSeek |
+| `kimi-moonshot` | Moonshot Kimi |
+| `minimax` | MiniMax |
+| `openrouter` | OpenRouter |
+| `ollama` | local Ollama |
+| `lm-studio` | local LM Studio |
+| `litellm` | LiteLLM proxy |
+| `anthropic-compatible` | any Anthropic-shaped URL (you supply URL and models) |
+| `openai-responses-compatible` | any OpenAI Responses-shaped URL |
+| `chat-completions-via-opencode` | a chat-completions endpoint driven through OpenCode |
+
+### Vendor profiles
+
+A spec's `Vendor` (`zai`, `anthropic`, `openai`, `generic`) selects which backend's rate-limit wording the failure classifier
+reads (`internal/providers/vendor.go`, `internal/runs/failure`). Built-in vendors: Claude → anthropic, Codex → openai,
+GLM → zai, Kimi → generic.
+
+## Models
+
+Each provider exposes a model catalog through `provider.list` (static list plus what the agent itself advertises over ACP).
+A chat or profile can pin a model; a model can be switched live where the provider allows it. A `claude-native` launch is never
+unpinned: the configured `providers.<id>.defaultModel` is applied on every start path (ADR-0025).
+Defaults are managed with `smind config` and the provider default-model RPCs (`internal/wsapi/provider_default_model.go`).
+
+## Permission modes
+
+Each provider declares a catalog of its own native permission modes; smind maps its modes onto them and, for ACP agents that have
+no native auto mode, adds a synthetic auto-accept mode that approves ACP permission requests itself (ADR-0019,
+`internal/providers/providers.go` `ACPAutoAcceptMode`). Every request still passes the policy engine and its floor
+(`internal/permpolicy`).
+
+## Accounts
+
+`internal/accounts` and the `accounts` table hold credentials: OAuth (Claude, Codex/OpenAI), API keys (Kimi, Z.AI and others).
+
+- An account has a provider, a label, a credential type, optional model globs it serves and a stable vendor identity, so a
+  re-login updates the same account instead of adding a duplicate (ADR-0033).
+- **Login** (`internal/accounts`, `smind account login`): a browser OAuth flow (`oauth_login.go`), a device-code flow for
+  OpenAI/Codex (`device_login.go`, the default when the daemon is remote), and paste-the-redirect for Claude when the browser
+  is on another machine. Whether the daemon is "remote" is derived by the client from its connection.
+- Tokens are refreshed by `internal/accounts/refresh.go`.
+- Account management is over `account.*` RPCs and `smind account add|ls|login|rm|test|usage`.
+
+## Usage windows
+
+`internal/quota` polls and caches each account's plan windows (5-hour, weekly, per model) into `quota_snapshots`, and exposes
+them through `smind account usage` and the usage UI. Provider usage endpoints are rate limited, so:
+
+- One daemon-wide call budget with a floor between calls, a cap per hour and single-flight per account; Retry-After is honoured
+  and failures back off.
+- `accountUsage` in config: `enabled` (kill switch for all outbound usage calls), `ttlSeconds` (default 300, minimum 300),
+  `routing`, `exhaustThresholdPct` (default 100) and `passive` (`internal/config`).
+- **Passive observation** (`internal/quota/passive.go`): the proxy reads rate-limit signals from responses it already sees, which
+  can start a persisted cooldown (`quota_cooldown`) without any extra call.
+- API-key accounts have no plan windows.
+
+## Routing
+
+`internal/routing.Router.Route(ctx, sessionKey, policy, candidateIDs)` picks the account for a proxied request:
+
+- **Policies**: `hard` (a dedicated account) and `pool` (select among candidates).
+- **Session affinity**: a decision is stored in `routing_decisions` and reused for 24 h while the account is still a candidate and
+  not exhausted.
+- **Exhaustion** is judged from cached usage windows only. Route never fetches usage and never fails because data is missing.
+  A transient back-off routes around the pinned account for one request without rewriting the pin; if no other candidate
+  exists the pinned account is used anyway.
+- Model-aware: candidates are narrowed by the model a request names, and model-scoped windows count only for that model.
+
+## Run failure classes and failover
+
+A failed run is classified by `internal/runs/failure` from a structured backend signal and/or the final error text (ADR-0050):
+
+`plan_window_exhausted`, `transient_429`, `auth_expired`, `model_not_in_plan`, `rate_limited`, `context_window_exceeded`,
+`session_budget_exceeded`, `too_many_denials`, `account_blocked`, `cli_exited`.
+
+Each class maps to a next action shown to the human. A profile's `on_rate_limit` setting then decides what happens
+automatically (`internal/runs/failover.go`):
+
+| `on_rate_limit` | Behaviour |
+|---|---|
+| `none` (default) | nothing automatic; the run ends with its action |
+| `wait` | queue a retry after the limit's reset plus a 30 s grace |
+| `fallback` | start a successor on `fallback_profile_id`, unless the run already streamed output |
+
+Transient retries use fixed backoff and apply only to profile or agent-sourced runs, never to a plain human send.
+A provider that hit a limit is listed by `smind cooldown ls`; `smind cooldown clear <provider>` (human only) resets it and
+retries held runs.
+
+## Agent profiles
+
+A profile (`agent_profiles`, `internal/profiles`) is a named launch configuration: provider, model, permission mode, thinking
+level, instructions, skills, rate-limit behaviour and child policy. The profile-as-role contract for orchestration lives in
+`docs/orchestration.md`.
+
+## Not built
+
+- ACP v2 alongside v1: the client speaks ACP protocol version 1 only (`internal/acp/client.go`) (ADR-0065 is a proposal).
