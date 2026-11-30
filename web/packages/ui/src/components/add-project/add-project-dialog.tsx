@@ -272,7 +272,7 @@ function AddProjectBody({
       let home = newHome.current;
       if (home === null) {
         try {
-          home = (await client?.call<FsListDirResult>("fs.listDir", {}))?.path ?? null;
+          home = (await client.call<FsListDirResult>("fs.listDir", {}))?.path ?? null;
         } catch {
           home = null;
         }
