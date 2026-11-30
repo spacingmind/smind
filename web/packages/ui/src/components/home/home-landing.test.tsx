@@ -16,7 +16,7 @@ import { attachmentDraftKey, HOME_ATTACHMENT_KEY, useComposerAttachmentsStore } 
 import type { AttachmentLimits, Chat } from "@/lib/types";
 
 function ws(ID: number, Title: string): Workspace {
-  return { ID, Title, Path: `/repos/${Title.toLowerCase()}`, RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+  return { vcs: "git", ID, Title, Path: `/repos/${Title.toLowerCase()}`, RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
 }
 
 const THREE = [ws(1, "Alpha"), ws(2, "Beta"), ws(3, "Gamma")];

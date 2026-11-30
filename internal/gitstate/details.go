@@ -140,7 +140,7 @@ func limitLocked(times []time.Time, now time.Time) (kept []time.Time, lim *Refre
 // number, with the typed errors of the PR panel.
 func (p *Poller) detailsTask(taskID int64) (t store.Task, dir string, err error) {
 	t, err = p.o.Source.GetTask(taskID)
-	if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" {
+	if err != nil || t.Kind == store.TaskKindSystem || t.Status == "archived" || sourceTaskGitless(p.o.Source, t) {
 		return t, "", ErrNotTracked
 	}
 	if t.PRNumber <= 0 {

@@ -1,3 +1,4 @@
+import { taskHasGit, isNotTracked } from "@/lib/vcs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -71,7 +72,11 @@ export const DRAFT_COMMIT_PROMPT =
  * ADR 0006 deliberately collapses staged/unstaged/untracked into one
  * base->worktree diff, and Item 19 restates that.
  */
-export function DiffViewerPane({
+export function DiffViewerPane(props: Parameters<typeof GitDiffViewerPane>[0]) {
+  return taskHasGit(props.task) ? <GitDiffViewerPane {...props} /> : null;
+}
+
+function GitDiffViewerPane({
   client,
   task,
   events,
@@ -143,7 +148,7 @@ export function DiffViewerPane({
         setFiles(result.files ?? []);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
         setLoading(false);
@@ -212,7 +217,7 @@ export function DiffViewerPane({
           setFileStates((prev) => ({ ...prev, [path]: { diff: result.diff, viewed: prev[path]?.viewed ?? false } }));
         })
         .catch((err: unknown) => {
-          setError(err instanceof Error ? err.message : String(err));
+          setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
         });
     },
     [client, task.ID],
@@ -239,7 +244,7 @@ export function DiffViewerPane({
         setFiles((prev) => prev?.map((f) => (f.path === file.path ? { ...f, staged } : f)) ?? null);
       })
       .catch((err: unknown) => {
-        setError(err instanceof Error ? err.message : String(err));
+        setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
         setStagingPaths((prev) => {
@@ -263,7 +268,7 @@ export function DiffViewerPane({
         fetchFiles();
       })
       .catch((err: unknown) => {
-        setCommitError(err instanceof Error ? err.message : String(err));
+        setCommitError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
         setCommitting(false);

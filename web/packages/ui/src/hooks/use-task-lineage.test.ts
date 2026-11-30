@@ -37,7 +37,7 @@ function fakeEvents(): DaemonEvents & { emit(topic: string, payload: unknown): v
 }
 
 function task(partial: Partial<Task> & { ID: number }): Task {
-  return {
+  return { inPlace: false,
     WorkspaceID: 1,
     SpaceID: null,
     Title: `task ${partial.ID}`,

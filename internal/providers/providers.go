@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/spacingmind/smind/internal/acp"
 	"github.com/spacingmind/smind/internal/codex"
@@ -67,6 +68,7 @@ const (
 	IDCline        = "cline"
 	IDGoose        = "goose"
 	IDCursor       = "cursor"
+	IDAntigravity  = "antigravity"
 )
 
 // Health is what provider.test reports beyond "the binary is on PATH": no model call is ever made.
@@ -110,6 +112,33 @@ const (
 type Mode struct {
 	ID, Label, Description string
 	AutoApproves           bool
+}
+
+// ACPAutoAcceptMode describes a synthetic auto-accept permission mode that maps
+// onto a native ACP mode on the wire while approving ACP permission requests.
+type ACPAutoAcceptMode struct {
+	Mode       Mode
+	NativeMode string
+	Default    bool
+}
+
+// ACPDeferTurnOptions configures ACP v1 deferred-turn compatibility for agents
+// that return end_turn while background tool calls are still in progress.
+type ACPDeferTurnOptions struct {
+	SettleDelay             time.Duration // default 500ms
+	QuietLimit              time.Duration // default 120s
+	IgnoreDaemonTools       bool
+	IgnoreRecurringSchedule bool
+}
+
+// ACPOptions holds provider-specific ACP client and runner compatibility options.
+type ACPOptions struct {
+	PerModelThinkingOptions bool
+	WaitForInitialCommands  bool
+	InitialCommandsTimeout  time.Duration // default 1s
+	LoadReplayQuietPeriod   time.Duration
+	DeferTurnOnRunningTools *ACPDeferTurnOptions
+	AutoAcceptMode          *ACPAutoAcceptMode
 }
 
 // EndpointKind is the wire protocol an instance's endpoint speaks.
@@ -230,6 +259,9 @@ type Spec struct {
 	// smind then sends none.
 	NoMCPServers bool
 
+	// ACPOptions holds provider-specific ACP compatibility knobs.
+	ACPOptions ACPOptions
+
 	// Learning capabilities (ADR-0026).
 	ToolEvents bool   // the run streams tool-call events
 	Reflect    bool   // runs may feed the reflector
@@ -299,6 +331,35 @@ func builtins() []Spec {
 			Command: []string{"cursor-agent", "acp"}, HealthCommand: []string{"cursor-agent"}, ToolEvents: true, Delivery: DeliveryPreface,
 			// The 2025.09.18 build has no `acp` subcommand.
 			Health: Health{Install: "curl https://cursor.com/install -fsS | bash", Login: "needs a paid Cursor account: run `cursor-agent login` or set CURSOR_API_KEY", Unverified: true, MinVersion: "2026.01.01", VersionArg: "--version"}},
+		{ID: IDAntigravity, Label: "Antigravity", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "unknown",
+			Command: []string{"agy", "acp"}, HealthCommand: []string{"agy"}, ToolEvents: true, Delivery: DeliveryPreface,
+			Health: Health{
+				Install:    "Install Antigravity CLI (https://antigravity.google/docs/getting-started?tab=cli)",
+				Login:      "run `agy acp --login` (SSH sessions may use a separate token file from the OS keyring)",
+				Unverified: true,
+				MinVersion: "1.5.1",
+				VersionArg: "--version",
+			},
+			ACPOptions: ACPOptions{
+				PerModelThinkingOptions: true,
+				WaitForInitialCommands:  true,
+				LoadReplayQuietPeriod:   200 * time.Millisecond,
+				DeferTurnOnRunningTools: &ACPDeferTurnOptions{
+					IgnoreDaemonTools:       true,
+					IgnoreRecurringSchedule: true,
+				},
+				AutoAcceptMode: &ACPAutoAcceptMode{
+					Mode: Mode{
+						ID:           "full-access",
+						Label:        "Full access",
+						Description:  "Approve tool requests without asking.",
+						AutoApproves: true,
+					},
+					NativeMode: "default",
+					Default:    false,
+				},
+			},
+		},
 	}
 }
 
@@ -391,6 +452,14 @@ func cloneSpec(s Spec) Spec {
 		s.SecretEnv = secrets
 	}
 	s.PassthroughEnv = append([]string(nil), s.PassthroughEnv...)
+	if s.ACPOptions.DeferTurnOnRunningTools != nil {
+		d := *s.ACPOptions.DeferTurnOnRunningTools
+		s.ACPOptions.DeferTurnOnRunningTools = &d
+	}
+	if s.ACPOptions.AutoAcceptMode != nil {
+		a := *s.ACPOptions.AutoAcceptMode
+		s.ACPOptions.AutoAcceptMode = &a
+	}
 	return s
 }
 

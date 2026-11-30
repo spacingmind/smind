@@ -1,12 +1,20 @@
 import { describe, expect, it } from "vitest";
 
-import { deviceName, relayDeviceUnavailable, shortDeviceId } from "@/lib/relay-devices";
+import { deviceName, isWebDevice, relayDeviceUnavailable, shortDeviceId } from "@/lib/relay-devices";
 import { RpcError } from "@/lib/ws-client";
 
 describe("relay device helpers", () => {
   it("shortDeviceId takes the first 8 characters", () => {
     expect(shortDeviceId("abcdef1234567890")).toBe("abcdef12");
     expect(shortDeviceId("short-id")).toBe("short-id");
+  });
+
+  it("web_chip_for_web_labels", () => {
+    expect(isWebDevice({ label: "Web · Chrome on macOS" })).toBe(true);
+    expect(isWebDevice({ label: "  Web · Firefox" })).toBe(true);
+    expect(isWebDevice({ label: "Pixel" })).toBe(false);
+    expect(isWebDevice({ label: "Website laptop" })).toBe(false);
+    expect(isWebDevice({ label: "" })).toBe(false);
   });
 
   it("deviceName falls back to Unnamed device for a blank label", () => {

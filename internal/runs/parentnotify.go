@@ -177,7 +177,7 @@ func notifyEligible(r store.Run) bool {
 
 func (reg *Registry) childEventFacts(task store.Task, run store.Run) ChildEventFacts {
 	f := ChildEventFacts{
-		TaskID: task.ID, Title: task.Title, RunID: run.ID, Status: run.Status, StopReason: run.StopReason,
+		TaskID: task.ID, Title: task.Title, RunID: run.ID, Status: run.Status, StopReason: run.StopReason, SideEffects: run.SideEffects,
 		Disposition: DispositionOf(DispositionFacts{
 			Status: Status(run.Status), StopReason: run.StopReason, FailureKind: run.FailureKind, FailureResetAt: run.FailureResetAt,
 			HasSession: run.Status == string(StatusError) && resumableKind(run.FailureKind) && chatHasSession(reg.st, run.ChatID), Now: time.Now(),

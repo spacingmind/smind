@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/readiness"
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -35,10 +36,11 @@ func handleWorkspaceReadiness(wm *workspace.Manager) handlerFunc {
 		if err != nil {
 			return nil, err
 		}
-		fs := readiness.Check(ctx, ws.Path, readiness.Options{
-			HasSetupScript: ws.HasSetupScript,
-			TrackedEnv:     func(c context.Context) ([]string, error) { return workspace.TrackedEnvFiles(c, ws.Path) },
-		})
+		opts := readiness.Options{HasSetupScript: ws.HasSetupScript}
+		if ws.Vcs != store.VcsNone {
+			opts.TrackedEnv = func(c context.Context) ([]string, error) { return workspace.TrackedEnvFiles(c, ws.Path) }
+		}
+		fs := readiness.Check(ctx, ws.Path, opts)
 		if len(fs) > maxReadinessFindings {
 			fs = fs[:maxReadinessFindings]
 		}

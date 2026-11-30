@@ -47,6 +47,9 @@ type BranchList struct {
 // for the returned page, against the default base, with local git only: no
 // network, no fetch (ADR-0039 section 7).
 func (m *Manager) Branches(workspaceID int64, query string, limit int) (BranchList, error) {
+	if m.workspaceIsGitless(workspaceID) {
+		return BranchList{Branches: []BranchInfo{}}, nil
+	}
 	ws, err := m.store.GetWorkspace(workspaceID)
 	if err != nil {
 		return BranchList{}, fmt.Errorf("workspace branches: %w", err)

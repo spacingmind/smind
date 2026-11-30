@@ -91,6 +91,9 @@ func cherryPickBranchName(taskID int64) string {
 // base_ref, else the workspace default). It reads the store and validates
 // names; it runs no network git.
 func (m *Manager) prTarget(id int64, baseBranch string) (prTarget, error) {
+	if m.taskGitless(id) {
+		return prTarget{}, ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return prTarget{}, fmt.Errorf("pull request: %w", err)
@@ -135,6 +138,9 @@ func (m *Manager) prTarget(id int64, baseBranch string) (prTarget, error) {
 // strategy and the task's commits. It never fetches, so the strategy reads
 // the last fetched origin/<base>; PushForPR re-decides after a fresh fetch.
 func (m *Manager) PRPreview(ctx context.Context, id int64, baseBranch string) (PRPreviewInfo, error) {
+	if m.taskGitless(id) {
+		return PRPreviewInfo{}, ErrNoVCS
+	}
 	tg, err := m.prTarget(id, baseBranch)
 	if err != nil {
 		return PRPreviewInfo{}, err
@@ -198,6 +204,9 @@ func (m *Manager) PRPreview(ctx context.Context, id int64, baseBranch string) (P
 // The task needs at least one commit beyond its fork point: uncommitted
 // worktree changes are not swept in.
 func (m *Manager) PushForPR(ctx context.Context, id int64, baseBranch string) (PRPush, error) {
+	if m.taskGitless(id) {
+		return PRPush{}, ErrNoVCS
+	}
 	tg, err := m.prTarget(id, baseBranch)
 	if err != nil {
 		return PRPush{}, err
@@ -229,7 +238,7 @@ func (m *Manager) PushForPR(ctx context.Context, id int64, baseBranch string) (P
 		return PRPush{Base: tg.base, Branch: tg.branch, Strategy: PRStrategyDirect}, nil
 	}
 	head := cherryPickBranchName(id)
-	if err := pushCleanBranch(ctx, tg, remoteBase, head, commits); err != nil {
+	if err := m.pushCleanBranch(ctx, tg, remoteBase, head, commits); err != nil {
 		return PRPush{}, err
 	}
 	return PRPush{Base: tg.base, Branch: head, Strategy: PRStrategyCherryPick}, nil
@@ -239,6 +248,9 @@ func (m *Manager) PushForPR(ctx context.Context, id int64, baseBranch string) (P
 // branch to remoteBranch (the pull request's head ref) on origin, never
 // forced. A branch that is behind or diverged is push_rejected.
 func (m *Manager) PushUpdate(ctx context.Context, id int64, remoteBranch string) error {
+	if m.taskGitless(id) {
+		return ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return fmt.Errorf("pull request: %w", err)
@@ -274,7 +286,7 @@ func prPush(ctx context.Context, dir, local, remote string) error {
 // onto the same base yields the same commits: a retry after a failure that
 // came later (the forge call) pushes an identical branch instead of a
 // rejected one.
-func pushCleanBranch(ctx context.Context, tg prTarget, remoteBase, head string, commits []string) (err error) {
+func (m *Manager) pushCleanBranch(ctx context.Context, tg prTarget, remoteBase, head string, commits []string) (err error) {
 	container, err := os.MkdirTemp("", "smind-pr-")
 	if err != nil {
 		return prGitError(ctx, fmt.Errorf("create throwaway worktree dir: %w", err), "")
@@ -282,8 +294,10 @@ func pushCleanBranch(ctx context.Context, tg prTarget, remoteBase, head string, 
 	wt := filepath.Join(container, "wt")
 	created := false
 	defer func() {
-		_ = gitWorktreeRemove(tg.repoDir, wt)
-		_ = os.RemoveAll(container)
+		_ = gitWorktreeRemove(tg.repoDir, wt, m.assertRemovable)
+		if m.assertRemovable(container) == nil {
+			_ = os.RemoveAll(container)
+		}
 		// The branch is checked out in the throwaway worktree, so it can only
 		// be deleted once that is gone.
 		if created {

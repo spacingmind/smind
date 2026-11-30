@@ -96,6 +96,7 @@ the agent tool's.
 | Cline | offered if the agent advertises MCP support | unknown |
 | Goose | offered if the agent advertises MCP support | unknown |
 | Cursor | offered if the agent advertises MCP support | unknown |
+| Antigravity | offered if the agent advertises MCP support | unknown |
 | providers you add yourself under `providers.custom` | offered, not guaranteed | unknown |
 | compatible-endpoint providers made from a recipe (all but the one listed next) | offered, not guaranteed: the model behind the endpoint decides whether it calls the tools | unknown |
 | OpenAI Responses-compatible URL | no: this recipe runs on the Codex app-server, which takes no per-run MCP servers | none |

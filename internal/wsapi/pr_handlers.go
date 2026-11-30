@@ -199,6 +199,9 @@ func (h *prHost) preview(ctx context.Context, _ *requestContext, raw json.RawMes
 		return nil, fmt.Errorf("task.prPreview: invalid params: %w", err)
 	}
 	t, err := h.wm.GetTask(p.TaskID)
+	if err == nil && taskHasNoVCS(h.wm, t) {
+		return nil, workspace.ErrNoVCS
+	}
 	if err != nil {
 		return nil, fmt.Errorf("task.prPreview: %w", err)
 	}
@@ -369,6 +372,9 @@ func (h *prHost) create(ctx context.Context, rc *requestContext, raw json.RawMes
 
 	g, err := h.svc.Fresh(p.TaskID)
 	if err != nil {
+		if errors.Is(err, gitstate.ErrNotTracked) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("task.createPr: task %d not found or archived", p.TaskID)
 	}
 	if a := g.Actions["createPr"]; !a.Enabled {
@@ -452,6 +458,9 @@ func (h *prHost) update(ctx context.Context, rc *requestContext, raw json.RawMes
 
 	g, err := h.svc.Fresh(p.TaskID)
 	if err != nil {
+		if errors.Is(err, gitstate.ErrNotTracked) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("task.updatePr: task %d not found or archived", p.TaskID)
 	}
 	if a := g.Actions["updatePr"]; !a.Enabled {

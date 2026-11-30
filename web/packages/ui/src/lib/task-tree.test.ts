@@ -6,7 +6,7 @@ import { attentionRollup, descendantsOf, nestTasks, tierOf } from "@/lib/task-tr
 import type { Task } from "@/lib/types";
 
 function task(id: number, overrides: Partial<Task> = {}): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

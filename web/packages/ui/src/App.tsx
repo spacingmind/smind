@@ -1,3 +1,4 @@
+import { taskHasGit } from "@/lib/vcs";
 import { readSplitRatios, rememberSplitRatio } from "@/lib/split-ratios";
 import { disambiguatedParts } from "@/lib/tab-scroll-edges";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
@@ -175,7 +176,7 @@ const DROP_POSITION_TO_SPLIT_DIRECTION: Record<Exclude<SplitDropZonePosition, "c
 
 const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connecting: "Connecting…",
-  connected: __SMIND_DEMO__ ? "Demo (scripted)" : "Connected to daemon",
+  connected: "Connected to daemon",
   reconnecting: "Reconnecting to daemon…",
   disconnected: "Disconnected",
 };
@@ -1709,7 +1710,7 @@ function AppShell({
       <SidebarToggleAction settingsOpen={shellCovered} closeMobileRef={closeMobileSidebarRef} />
       <CommandPalette />
       {/* G9: a task with a PR gets its PR tab once, in the background (never again after a close). */}
-      <PRTabAutoOpen taskId={selectedTask?.ID ?? null} tabs={taskState ? collectAllTabs(taskState.root) : null} openTab={openTab} />
+      <PRTabAutoOpen taskId={selectedTask && taskHasGit(selectedTask) ? selectedTask.ID : null} tabs={taskState ? collectAllTabs(taskState.root) : null} openTab={openTab} />
       {/* ADR-0042: a plugin tab whose panel left the daemon's list is closed, across every task's layout. */}
       <PluginTabReaper tabsByTask={tabsByTask} closeTab={closeTab} />
       {/* A terminal tab going away ends its PTY session (the pane itself only ever detaches). */}
@@ -1957,7 +1958,7 @@ function ShellCommands({
   onOpenPluginPanel: (panel: PluginPanel) => void;
 }) {
   const { preference, setPreference } = useTheme();
-  const pr = useTaskGit(selectedTask?.ID ?? null)?.pr;
+  const pr = useTaskGit(selectedTask)?.pr;
 
   const taskCommands = useMemo<Command[]>(() => {
     const projectNames = new Map(workspaces.map((ws) => [ws.ID, ws.Title || ws.Path]));
@@ -2001,7 +2002,7 @@ function ShellCommands({
     // Every base tab kind, whether or not it's currently open: "Open
     // Terminal" should work after the tab was closed, which is the case a
     // list built from `tabs` alone would miss.
-    const base = defaultTabsForTask(selectedTask.ID);
+    const base = defaultTabsForTask(selectedTask.ID, selectedTask);
     // The PR tab only exists for a task that has a PR.
     if (pr) base.push(prTab(selectedTask.ID, pr.number));
     const open = new Map((tabs ?? []).map((t) => [t.key, t]));
@@ -2132,7 +2133,7 @@ function useTaskChangedFiles(client: WsClient | null, task: Task | null): string
   const [files, setFiles] = useState<string[]>([]);
 
   useEffect(() => {
-    if (!client || !task) {
+    if (!client || !task || !taskHasGit(task)) {
       setFiles([]);
       return;
     }
@@ -2362,7 +2363,7 @@ function SplitGroupView({
  */
 function PaneTabStrip({
   paneId,
-  tabs,
+  tabs: savedTabs,
   activeKey,
   paneCount,
   task,
@@ -2454,6 +2455,7 @@ function PaneTabStrip({
   const tabScrollerRef = useRef<HTMLDivElement>(null);
   const edges = useScrollEdges(tabScrollerRef);
   // Chats that share a title are numbered by the same function the "More tabs" menu uses.
+  const tabs = useMemo(() => savedTabs.filter((entry) => taskHasGit(task) || (entry.kind !== "diff" && entry.kind !== "pr")), [savedTabs, task]);
   const tabParts = useMemo(() => disambiguatedParts(tabs), [tabs]);
   useRevealActiveTab(tabScrollerRef, activeKey);
 
@@ -2527,6 +2529,7 @@ function PaneTabStrip({
           )}
           {(edges.start || edges.end) && <TabOverflowMenu tabs={tabs} activeKey={activeKey} onActivate={onActivate} />}
           <NewTabButton
+            task={task}
             onOpen={(kind) => onOpenBase(kind, { pane: paneId })}
             chats={reopenableChats(chats, openChatIds)}
             onOpenChat={(chatId) => onOpenChat(chatId, { pane: paneId })}
@@ -2539,6 +2542,7 @@ function PaneTabStrip({
         </div>
         {tabs.length === 0 && (
           <TabsEmptyState
+            task={task}
             onOpen={(kind) => onOpenBase(kind, { pane: paneId })}
             chats={reopenableChats(chats, openChatIds)}
             onOpenChat={(chatId) => onOpenChat(chatId, { pane: paneId })}
@@ -2891,7 +2895,7 @@ function TabContent({
         connectionStatus={connectionStatus}
         events={events}
         onOpenFile={onOpenFile}
-        onOpenDiffTab={onRevealInDiff}
+        onOpenDiffTab={taskHasGit(task) ? onRevealInDiff : undefined}
         onOpenFilesTab={onOpenFilesTab}
         onJumpToTask={onJumpToTask}
         parentChat={parentChat ?? null}
@@ -2905,13 +2909,13 @@ function TabContent({
         task={task}
         onOpenFile={onOpenFile}
         onOpenFileToSide={onOpenFileToSide}
-        onRevealInDiff={onRevealInDiff}
+        onRevealInDiff={taskHasGit(task) ? onRevealInDiff : undefined}
         events={events}
       />
     ),
     file: <FileEditorPane client={client} task={task} path={filePathFromTabKey(entry.key)} events={events} />,
     diff: <DiffViewerPane client={client} task={task} events={events} chats={chats} />,
-    pr: <PRPanelPane taskId={task.ID} focused={active} />,
+    pr: <PRPanelPane task={task} taskId={task.ID} focused={active} />,
     plugin: <PluginPanelPane pluginId={entry.pluginId ?? ""} panelId={entry.panelId ?? ""} taskId={task.ID} focused={active} />,
     terminal: (
       <TerminalPane
@@ -2930,5 +2934,5 @@ function TabContent({
       />
     ),
   };
-  return renderers[entry.kind];
+  return !taskHasGit(task) && (entry.kind === "diff" || entry.kind === "pr") ? null : renderers[entry.kind];
 }

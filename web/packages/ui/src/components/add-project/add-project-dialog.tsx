@@ -180,12 +180,11 @@ function AddProjectBody({
     onLanded(done !== null);
   }, [done, onLanded]);
   // The check's blocking conclusions (C1 D3): a path a check judged to be
-  // missing, not a repo, relative, or empty-after-trim never reaches the
+  // missing, relative, or empty-after-trim never reaches the
   // daemon. Before anything is judged ("unknown", the initial state, or still
   // "checking") the button stays live: the daemon is the authority, and an
   // empty submit says "Path is required." itself.
   const blocked =
-    folder.status.kind === "not-git" ||
     folder.status.kind === "missing" ||
     folder.status.kind === "relative" ||
     folder.status.kind === "empty";
@@ -203,7 +202,7 @@ function AddProjectBody({
     if (trimmed.startsWith("~") && home === null) {
       // Submitted with Enter before the path ever lost focus: judge it now, so `~` is still expanded.
       const judged = await folder.check(trimmed);
-      if (judged.kind === "relative" || judged.kind === "missing" || judged.kind === "not-git") return;
+      if (judged.kind === "relative" || judged.kind === "missing") return;
       home = folder.getHome();
     }
     const expanded = trimmed.startsWith("~") && home !== null ? expandHome(trimmed, home) : trimmed;

@@ -657,17 +657,19 @@ jobs:
             -f event_type=smind-release -F "client_payload[tag]=$TAG"
           echo "dispatched smind-release ($TAG) to spacingmind/spacing-mind-landing-page"
 
-  # Production follows the release (ADR-0051): the demo (app.spacingmind.com) and the docs (docs.spacingmind.com) are deployed to
-  # Cloudflare from the new tag, and only from a release (or by hand with their workflow_dispatch). They are called here because
-  # a `release: published` trigger never fires for a release this workflow publishes with the default GITHUB_TOKEN.
-  # Both are leaves: nothing needs them, so a failed deploy leaves the published release as it is (a rerun of the job, or the
-  # workflow's own workflow_dispatch, retries it). Without the Cloudflare secrets each one prints a notice and passes.
-  deploy-demo:
+  # Production follows the release (ADR-0052): the hosted web client (app.spacingmind.com) and the docs (docs.spacingmind.com)
+  # are deployed to Cloudflare from the new tag, and only from a release (or by hand with their workflow_dispatch). They are
+  # called here because a `release: published` trigger never fires for a release this workflow publishes with the default
+  # GITHUB_TOKEN. Both are leaves: nothing needs them, so a failed deploy leaves the published release as it is (a rerun of the
+  # job, or the workflow's own workflow_dispatch, retries it). deploy-app publishes the bundle hash on the release, so its
+  # publish job needs `contents: write` and the caller must grant it here (a called workflow cannot exceed the caller's
+  # permissions; docs-deploy stays read-only). Without the Cloudflare secrets each one prints a notice and passes.
+  deploy-app:
     needs: [release-please, publish]
     if: needs.release-please.outputs.release_created == 'true' && needs.publish.result == 'success'
     permissions:
-      contents: read
-    uses: ./.github/workflows/demo-deploy.yml
+      contents: write
+    uses: ./.github/workflows/app-deploy.yml
     with:
       ref: ${{ needs.release-please.outputs.tag_name }}
     secrets:

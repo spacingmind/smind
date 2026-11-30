@@ -5,7 +5,7 @@ import type { AttentionReason, TaskAttention, TaskRunStatus } from "@/hooks/use-
 import type { Task } from "@/lib/types";
 
 function task(id: number, title = `Task ${id}`): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

@@ -123,7 +123,7 @@ func (reg *Registry) summaryFromRow(row store.Run) RunSummary {
 		ID: row.ID, TaskID: row.TaskID, ChatID: row.ChatID,
 		Provider: taskrunner.Provider(row.Provider), Prompt: row.Prompt,
 		Status: Status(row.Status), StartedAt: row.StartedAt, FinishedAt: row.FinishedAt,
-		StopReason: row.StopReason, Disposition: DispositionOf(DispositionFacts{
+		StopReason: row.StopReason, SideEffects: row.SideEffects, Disposition: DispositionOf(DispositionFacts{
 			Status: Status(row.Status), StopReason: row.StopReason, FailureKind: row.FailureKind, FailureResetAt: row.FailureResetAt,
 			HasSession: row.Status == string(StatusError) && resumableKind(row.FailureKind) && chatHasSession(reg.st, row.ChatID), Now: time.Now(),
 		}),

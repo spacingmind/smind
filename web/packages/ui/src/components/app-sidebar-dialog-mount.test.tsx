@@ -9,7 +9,7 @@ import { PaletteProvider, useRegisteredCommands } from "@/palette/palette-provid
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { Workspace } from "@/lib/types";
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "My Workspace",

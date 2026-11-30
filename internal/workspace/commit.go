@@ -37,6 +37,9 @@ var ErrNothingStaged = fmt.Errorf("nothing staged to commit")
 // worktree's real index state so each entry says whether it's staged.
 // A task with no changes returns an empty slice, not an error.
 func (m *Manager) TaskFiles(id int64) ([]TaskFile, error) {
+	if m.taskGitless(id) {
+		return nil, ErrNoVCS
+	}
 	wt, base, err := m.taskWorktreeBase(id)
 	if err != nil {
 		return nil, err
@@ -53,6 +56,9 @@ func (m *Manager) TaskFiles(id int64) ([]TaskFile, error) {
 // path -- no new git invocation shape). A path with no changes returns an
 // empty string, not an error.
 func (m *Manager) TaskFileDiff(id int64, path string) (string, error) {
+	if m.taskGitless(id) {
+		return "", ErrNoVCS
+	}
 	wt, base, err := m.taskWorktreeBase(id)
 	if err != nil {
 		return "", err
@@ -71,6 +77,9 @@ func (m *Manager) TaskFileDiff(id int64, path string) (string, error) {
 // ctx carries the initiator: a human-marked context (WithHumanInitiated)
 // runs the repository's clean filter, the default context runs stripped.
 func (m *Manager) TaskStageAs(ctx context.Context, id int64, path string, staged bool) error {
+	if m.taskGitless(id) {
+		return ErrNoVCS
+	}
 	wt, _, err := m.taskWorktree(id)
 	if err != nil {
 		return err
@@ -83,6 +92,9 @@ func (m *Manager) TaskStageAs(ctx context.Context, id int64, path string, staged
 
 // TaskStage is TaskStageAs with a daemon-initiated (stripped) context.
 func (m *Manager) TaskStage(id int64, path string, staged bool) error {
+	if m.taskGitless(id) {
+		return ErrNoVCS
+	}
 	return m.TaskStageAs(context.Background(), id, path, staged)
 }
 
@@ -98,6 +110,9 @@ func (m *Manager) TaskStage(id int64, path string, staged bool) error {
 // agent must then be non-empty). Returns ErrNothingStaged when the index
 // has nothing staged.
 func (m *Manager) CommitTaskAs(ctx context.Context, id int64, message, author, agent string) (CommitResult, error) {
+	if m.taskGitless(id) {
+		return CommitResult{}, ErrNoVCS
+	}
 	wt, _, err := m.taskWorktree(id)
 	if err != nil {
 		return CommitResult{}, err
@@ -129,12 +144,18 @@ func (m *Manager) CommitTaskAs(ctx context.Context, id int64, message, author, a
 // the runner's agent commit and every other pre-existing caller stay
 // stripped.
 func (m *Manager) CommitTask(id int64, message, author, agent string) (CommitResult, error) {
+	if m.taskGitless(id) {
+		return CommitResult{}, ErrNoVCS
+	}
 	return m.CommitTaskAs(context.Background(), id, message, author, agent)
 }
 
 // taskWorktree resolves id's worktree path and branch -- the fields every
 // git-touching task operation needs.
 func (m *Manager) taskWorktree(id int64) (worktreePath, branch string, err error) {
+	if m.taskGitless(id) {
+		return "", "", ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return "", "", fmt.Errorf("task %d: %w", id, err)
@@ -148,6 +169,9 @@ func (m *Manager) taskWorktree(id int64) (worktreePath, branch string, err error
 // taskWorktreeBase resolves id's worktree path and stored base commit, or
 // ErrBaseUnknown when the base was never recorded (ADR-0039).
 func (m *Manager) taskWorktreeBase(id int64) (worktreePath, base string, err error) {
+	if m.taskGitless(id) {
+		return "", "", ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return "", "", fmt.Errorf("task %d: %w", id, err)
@@ -166,6 +190,9 @@ func (m *Manager) taskWorktreeBase(id int64) (worktreePath, base string, err err
 // computation task.diff uses) or the typed base_unknown error when the task's
 // base commit was never recorded. gitstate consumes it through an interface.
 func (m *Manager) TaskDiffStat(id int64) (files, insertions, deletions int, err error) {
+	if m.taskGitless(id) {
+		return 0, 0, 0, ErrNoVCS
+	}
 	wt, base, err := m.taskWorktreeBase(id)
 	if err != nil {
 		return 0, 0, 0, err

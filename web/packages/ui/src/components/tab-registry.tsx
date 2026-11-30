@@ -1,3 +1,4 @@
+import { taskHasGit } from "@/lib/vcs";
 import { Icons, pluginIconByName, type IconComponent } from "@/lib/icons";
 
 import type { PluginPanel } from "@/lib/plugin-panel-types";
@@ -12,7 +13,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { Chat } from "@/lib/types";
+import type { Chat, Task } from "@/lib/types";
 
 /**
  * The tab registry: the vocabulary of tab kinds App.tsx's tab strip is
@@ -136,8 +137,8 @@ export function pluginTab(
 }
 
 /** The base tabs a task's strip can reopen on demand (ADR 0004's per-task tab set minus Chat, which ADR-0016 replaced with per-chat tabs -- see `chatTab`), in strip order. */
-export function defaultTabsForTask(taskId: number): TabEntry[] {
-  return BASE_TAB_KINDS.map((kind) => baseTabForKind(taskId, kind));
+export function defaultTabsForTask(taskId: number, task?: Task): TabEntry[] {
+  return BASE_TAB_KINDS.filter((kind) => kind !== "diff" || !task || taskHasGit(task)).map((kind) => baseTabForKind(taskId, kind));
 }
 
 /** The tab key for one chat (ADR-0016 P3) -- `${taskId}:chat:${chatId}`, replacing the old single `${taskId}:task` key so a task can have any number of chat tabs open at once. */
@@ -293,11 +294,13 @@ export interface ChatMenuEntry {
  * entirely (no `onNewChat`) for a caller with nothing to offer there.
  */
 export function TabsEmptyState({
+  task,
   onOpen,
   chats,
   onOpenChat,
   onNewChat,
 }: {
+  task?: Task;
   onOpen: (kind: BaseTabKind) => void;
   /** Existing chats not currently open -- clicking one reopens its tab rather than duplicating. */
   chats?: ChatMenuEntry[];
@@ -333,7 +336,7 @@ export function TabsEmptyState({
               {chat.title || TAB_KINDS.chat.defaultTitle}
             </Button>
           ))}
-        {BASE_TAB_KINDS.map((kind) => {
+        {BASE_TAB_KINDS.filter((kind) => kind !== "diff" || !task || taskHasGit(task)).map((kind) => {
           const Icon = TAB_KINDS[kind].icon;
           return (
             <Button
@@ -369,6 +372,7 @@ export function TabsEmptyState({
  * (App.tsx) can pop this exact pane's menu open without a synthetic click.
  */
 export function NewTabButton({
+  task,
   onOpen,
   chats,
   onOpenChat,
@@ -378,6 +382,7 @@ export function NewTabButton({
   open,
   onOpenChange,
 }: {
+  task?: Task;
   onOpen: (kind: BaseTabKind) => void;
   /** Existing chats not currently open, for the menu's reopen section. */
   chats?: ChatMenuEntry[];
@@ -424,7 +429,7 @@ export function NewTabButton({
             </DropdownMenuItem>
           ))}
         {onNewChat && <DropdownMenuSeparator />}
-        {BASE_TAB_KINDS.map((kind) => {
+        {BASE_TAB_KINDS.filter((kind) => kind !== "diff" || !task || taskHasGit(task)).map((kind) => {
           const Icon = TAB_KINDS[kind].icon;
           return (
             <DropdownMenuItem

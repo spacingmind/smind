@@ -107,6 +107,10 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		return store.Task{}, fmt.Errorf("create task: %w", err)
 	}
 
+	if ws.Vcs == store.VcsNone {
+		return m.createInPlaceTask(ws, spaceID, title, p)
+	}
+
 	if p.parentTaskID != nil {
 		if err := m.validateParentDepth(workspaceID, *p.parentTaskID); err != nil {
 			return store.Task{}, err
@@ -188,7 +192,7 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		// no task row exists yet, so nothing but this cleanup stands
 		// between the caller and a stray directory.
 		if dirExists(worktreePath) {
-			_, _ = runGitOutput(ws.Path, "worktree", "remove", "--force", worktreePath)
+			_ = gitWorktreeRemove(ws.Path, worktreePath, m.assertRemovable)
 		}
 		return store.Task{}, fmt.Errorf("create task worktree: %w", wtErr)
 	}
@@ -225,7 +229,7 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		if createdBranch != "" || dirExists(worktreePath) {
 			// The worktree exists but the row could not be written: undo it
 			// so a failed creation leaves nothing behind.
-			_ = gitWorktreeRemove(ws.Path, worktreePath)
+			_ = gitWorktreeRemove(ws.Path, worktreePath, m.assertRemovable)
 			if createdBranch != "" {
 				_ = runGit(ws.Path, "branch", "-D", createdBranch)
 			}
@@ -281,6 +285,30 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 	return t, nil
 }
 
+// createInPlaceTask records a task without touching the user's folder.
+func (m *Manager) createInPlaceTask(ws store.Workspace, spaceID *int64, title string, p createTaskParams) (store.Task, error) {
+	if p.baseRef != "" || p.branch != "" || p.prSupplied {
+		return store.Task{}, fmt.Errorf("create task: refs require a git workspace")
+	}
+	if p.parentTaskID != nil {
+		if err := m.validateParentDepth(ws.ID, *p.parentTaskID); err != nil {
+			return store.Task{}, err
+		}
+	}
+	t, err := m.store.CreateTask(store.Task{WorkspaceID: ws.ID, SpaceID: spaceID, ParentTaskID: p.parentTaskID, Title: title, Status: "created", WorktreePath: &ws.Path, InPlace: true})
+	if err != nil {
+		return store.Task{}, fmt.Errorf("create task: %w", err)
+	}
+	if n := m.getNotifier(); n != nil {
+		n.NotifyTaskCreated(t)
+	}
+	m.notifyTask(t)
+	if _, err := m.createDefaultChat(t.ID); err != nil {
+		return store.Task{}, fmt.Errorf("create task %d: %w", t.ID, err)
+	}
+	return t, nil
+}
+
 // discardTask undoes a just-created task whose port allocation failed: the
 // row, the worktree, and createdBranch.
 //
@@ -289,10 +317,10 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 // out into the worktree). Only a branch we created may be force-deleted
 // here: `git branch -D` on a user's branch would destroy their work.
 func (m *Manager) discardTask(ws store.Workspace, t store.Task, createdBranch string) {
-	if t.WorktreePath != nil {
-		_ = gitWorktreeRemove(ws.Path, *t.WorktreePath)
+	if !t.InPlace && t.WorktreePath != nil {
+		_ = gitWorktreeRemove(ws.Path, *t.WorktreePath, m.assertRemovable)
 	}
-	if createdBranch != "" {
+	if !t.InPlace && createdBranch != "" {
 		_ = runGit(ws.Path, "branch", "-D", createdBranch)
 	}
 	_ = m.store.DeleteTask(t.ID)
@@ -514,6 +542,9 @@ func (m *Manager) GetTask(id int64) (store.Task, error) {
 // taskDiff (git.go) for the exact git invocation and why. A task with no
 // changes at all returns an empty string, not an error.
 func (m *Manager) Diff(id int64) (string, error) {
+	if m.taskGitless(id) {
+		return "", ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return "", fmt.Errorf("task diff: %w", err)
