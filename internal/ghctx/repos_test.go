@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"reflect"
@@ -17,8 +18,9 @@ import (
 	"github.com/spacingmind/smind/internal/forge"
 )
 
-const repoPage = `{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"cursor-next"},"nodes":[{"nameWithOwner":"Org/Tool","description":"A FAST engine","isPrivate":true,"defaultBranchRef":{"name":"main"},"url":"https://github.com/Org/Tool/?bad=1#frag","sshUrl":"git@github.com:Org/Tool.git","updatedAt":"2026-11-01T00:00:00Z"},{"nameWithOwner":"Org/Other","description":"slow","url":"https://user:secret@github.com/Org/Other"},{"nameWithOwner":"Org/Empty","url":""}]}}}}`
-const emptyRepoPage = `{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":false},"nodes":[]}}}}`
+const repoPage = `{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":true,"endCursor":"cursor-next"},"edges":[{"cursor":"c-1","node":{"nameWithOwner":"Org/Tool","description":"A FAST engine","isPrivate":true,"defaultBranchRef":{"name":"main"},"url":"https://github.com/Org/Tool/?bad=1#frag","sshUrl":"git@github.com:Org/Tool.git","updatedAt":"2026-11-01T00:00:00Z"}},{"cursor":"c-2","node":{"nameWithOwner":"Org/Other","description":"slow","url":"https://user:secret@github.com/Org/Other"}},{"cursor":"c-3","node":{"nameWithOwner":"Org/Empty","url":""}}]}}}}`
+const repoFinalPageThreeMatches = `{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":false,"endCursor":"c-3"},"edges":[{"cursor":"c-1","node":{"nameWithOwner":"Org/Alpha","description":"match","url":"https://github.com/Org/Alpha"}},{"cursor":"c-2","node":{"nameWithOwner":"Org/Beta","description":"match","url":"https://github.com/Org/Beta"}},{"cursor":"c-3","node":{"nameWithOwner":"Org/Gamma","description":"match","url":"https://github.com/Org/Gamma"}}]}}}}`
+const emptyRepoPage = `{"data":{"viewer":{"repositories":{"pageInfo":{"hasNextPage":false},"edges":[]}}}}`
 
 func TestListRepos_PagingAndQuery(t *testing.T) {
 	tests := []struct {
@@ -26,14 +28,17 @@ func TestListRepos_PagingAndQuery(t *testing.T) {
 		q            forge.RepoListQuery
 		first, after string
 		count        int
-		empty        bool
+		wantHasMore  bool
+		wantCursor   string
+		page         string
 	}{
-		{name: "default", first: "30", count: 3},
-		{name: "bounded", q: forge.RepoListQuery{Limit: 999, Cursor: " cursor "}, first: "50", after: "cursor", count: 3},
-		{name: "query", q: forge.RepoListQuery{Query: " ORG fAsT ", Limit: 1}, first: "100", count: 1},
-		{name: "cap matches", q: forge.RepoListQuery{Query: "org", Limit: 1}, first: "100", count: 1},
-		{name: "no matches", q: forge.RepoListQuery{Query: "missing"}, first: "100", count: 0},
-		{name: "empty", first: "30", count: 0, empty: true},
+		{name: "default", first: "30", count: 3, wantHasMore: true, wantCursor: "cursor-next", page: repoPage},
+		{name: "bounded", q: forge.RepoListQuery{Limit: 999, Cursor: " cursor "}, first: "50", after: "cursor", count: 3, wantHasMore: true, wantCursor: "cursor-next", page: repoPage},
+		{name: "query", q: forge.RepoListQuery{Query: " ORG fAsT ", Limit: 1}, first: "100", count: 1, wantHasMore: true, wantCursor: "cursor-next", page: repoPage},
+		{name: "cap matches resumes at edge cursor", q: forge.RepoListQuery{Query: "org", Limit: 1}, first: "100", count: 1, wantHasMore: true, wantCursor: "c-1", page: repoPage},
+		{name: "final upstream page with excess matches keeps hasMore and edge cursor", q: forge.RepoListQuery{Query: "match", Limit: 2}, first: "100", count: 2, wantHasMore: true, wantCursor: "c-2", page: repoFinalPageThreeMatches},
+		{name: "no matches", q: forge.RepoListQuery{Query: "missing"}, first: "100", count: 0, wantHasMore: true, wantCursor: "cursor-next", page: repoPage},
+		{name: "empty", first: "30", count: 0, wantHasMore: false, wantCursor: "", page: emptyRepoPage},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -64,19 +69,16 @@ func TestListRepos_PagingAndQuery(t *testing.T) {
 						}
 					}
 				}
-				if tt.empty {
-					return emptyRepoPage, nil
-				}
-				return repoPage, nil
+				return tt.page, nil
 			}))
 			got, err := c.ListRepos(context.Background(), tt.q)
 			if err != nil || got.Items == nil || len(got.Items) != tt.count || calls != 1 {
 				t.Fatalf("%+v %v calls=%d", got, err, calls)
 			}
-			if got.HasMore == tt.empty || (!tt.empty && got.NextCursor != "cursor-next") || (tt.empty && got.NextCursor != "") {
-				t.Fatal(got)
+			if got.HasMore != tt.wantHasMore || got.NextCursor != tt.wantCursor {
+				t.Fatalf("got HasMore=%v NextCursor=%q want HasMore=%v NextCursor=%q", got.HasMore, got.NextCursor, tt.wantHasMore, tt.wantCursor)
 			}
-			if len(got.Items) > 0 {
+			if tt.page == repoPage && len(got.Items) > 0 {
 				want := forge.RepoItem{FullName: "Org/Tool", Description: "A FAST engine", Private: true, DefaultBranch: "main", CloneURL: "https://github.com/Org/Tool.git", SSHURL: "git@github.com:Org/Tool.git", UpdatedAt: "2026-11-01T00:00:00Z"}
 				if got.Items[0] != want {
 					t.Fatalf("%+v", got.Items[0])
@@ -93,11 +95,16 @@ func TestListRepos_PagingAndQuery(t *testing.T) {
 
 func TestListRepos_SingleFlightAndCache(t *testing.T) {
 	var calls atomic.Int32
+	var joined atomic.Int32
 	var fail atomic.Bool
 	now := time.Now()
 	started, release := make(chan struct{}), make(chan struct{})
+	const workers = 20
+	allJoined := make(chan struct{})
+
 	c := New(WithNow(func() time.Time { return now }), WithRunner(func(context.Context, string, ...string) (string, error) {
-		if calls.Add(1) == 1 {
+		n := calls.Add(1)
+		if n == 1 {
 			close(started)
 			<-release
 		}
@@ -106,7 +113,12 @@ func TestListRepos_SingleFlightAndCache(t *testing.T) {
 		}
 		return emptyRepoPage, nil
 	}))
-	const workers = 20
+	c.onRepoFlightJoin = func() {
+		if joined.Add(1) == workers-1 {
+			close(allJoined)
+		}
+	}
+
 	var wg sync.WaitGroup
 	wg.Add(workers)
 	for range workers {
@@ -118,11 +130,23 @@ func TestListRepos_SingleFlightAndCache(t *testing.T) {
 		}()
 	}
 	<-started
+	// Wait deterministically for all other workers to join the active flight
+	// (if single-flight were dropped, calls > 1 immediately and allJoined never closes).
+	select {
+	case <-allJoined:
+	case <-time.After(500 * time.Millisecond):
+		close(release)
+		wg.Wait()
+		t.Fatalf("expected %d callers to join active flight; joined=%d calls=%d", workers-1, joined.Load(), calls.Load())
+	}
 	if calls.Load() != 1 {
-		t.Fatal(calls.Load())
+		close(release)
+		wg.Wait()
+		t.Fatalf("calls=%d want=1", calls.Load())
 	}
 	close(release)
 	wg.Wait()
+
 	check := func(want int32) {
 		t.Helper()
 		_, _ = c.ListRepos(context.Background(), forge.RepoListQuery{})
@@ -142,6 +166,62 @@ func TestListRepos_SingleFlightAndCache(t *testing.T) {
 	fail.Store(false)
 	check(6)
 	check(6)
+
+	// Bounded cache eviction: inserting more than repoListMaxEntries distinct queries stays bounded.
+	for i := range repoListMaxEntries + 10 {
+		if _, err := c.ListRepos(context.Background(), forge.RepoListQuery{Query: fmt.Sprintf("q-%d", i)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := c.repoList.len(); got > repoListMaxEntries {
+		t.Fatalf("repoList cache grew beyond bound: %d > %d", got, repoListMaxEntries)
+	}
+}
+
+func TestListRepos_CallerCancelIsolation(t *testing.T) {
+	started, release := make(chan struct{}), make(chan struct{})
+	joined := make(chan struct{})
+	var calls atomic.Int32
+	c := New(WithRunner(func(ctx context.Context, _ string, _ ...string) (string, error) {
+		calls.Add(1)
+		close(started)
+		select {
+		case <-release:
+			return emptyRepoPage, nil
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}))
+	c.onRepoFlightJoin = func() { close(joined) }
+
+	ctxA, cancelA := context.WithCancel(context.Background())
+	errA := make(chan error, 1)
+	go func() {
+		_, err := c.ListRepos(ctxA, forge.RepoListQuery{})
+		errA <- err
+	}()
+	<-started
+
+	errB := make(chan error, 1)
+	go func() {
+		_, err := c.ListRepos(context.Background(), forge.RepoListQuery{})
+		errB <- err
+	}()
+	<-joined
+
+	// Cancelling caller A must return immediately to A without failing B.
+	cancelA()
+	var fe *forge.Error
+	if err := <-errA; !errors.As(err, &fe) || fe.Code != forge.CodeTimeout {
+		t.Fatalf("caller A err=%v want forge_timeout", err)
+	}
+	close(release)
+	if err := <-errB; err != nil {
+		t.Fatalf("caller B failed after caller A cancelled: %v", err)
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("calls=%d want=1", calls.Load())
+	}
 }
 
 func TestListRepos_RateLimitAndForbidden(t *testing.T) {
@@ -152,14 +232,14 @@ func TestListRepos_RateLimitAndForbidden(t *testing.T) {
 		{name: "429", detail: "HTTP 429 Retry-After: 42", code: forge.CodeRateLimited},
 		{name: "secondary", detail: "HTTP 403 secondary rate limit", code: forge.CodeRateLimited},
 		{name: "abuse", detail: "HTTP 403 abuse protection", code: forge.CodeRateLimited},
-		{name: "forbidden", detail: "HTTP 403 forbidden SAML SSO authorization required", code: forge.CodeError},
-		{name: "corporate policy", detail: "HTTP 403 forbidden by corporate policy", code: forge.CodeError},
+		{name: "forbidden", detail: "HTTP 403 forbidden SAML SSO authorization required", code: forge.CodeForbidden},
+		{name: "corporate policy", detail: "HTTP 403 forbidden by corporate policy", code: forge.CodeForbidden},
 		{name: "scopes", detail: "HTTP 403 missing scope read:org", code: forge.CodeTokenScopes},
 		{name: "auth", detail: "HTTP 401 bad credentials", code: forge.CodeUnauthenticated},
 		{name: "missing", code: forge.CodeCLIMissing},
 		{name: "graphql rate", detail: `{"errors":[{"type":"RATE_LIMITED","message":"slow down"}]}`, code: forge.CodeRateLimited, graphql: true},
 		{name: "graphql auth", detail: `{"errors":[{"extensions":{"code":"UNAUTHENTICATED"},"message":"sign in"}]}`, code: forge.CodeUnauthenticated, graphql: true},
-		{name: "graphql forbidden", detail: `{"errors":[{"type":"FORBIDDEN","message":"SSO required"}]}`, code: forge.CodeError, graphql: true},
+		{name: "graphql forbidden", detail: `{"errors":[{"type":"FORBIDDEN","message":"SSO required"}]}`, code: forge.CodeForbidden, graphql: true},
 		{name: "invalid json", detail: `invalid ghp_abcdefghijklmnopqrstuvwxyz123456`, code: forge.CodeError, graphql: true},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -186,8 +266,8 @@ func TestListRepos_RateLimitAndForbidden(t *testing.T) {
 			if tt.name == "429" && !fe.RetryAt.Equal(now.Add(42*time.Second)) {
 				t.Fatal(fe)
 			}
-			if tt.name == "forbidden" && !strings.Contains(fe.Detail, "SSO") {
-				t.Fatal(fe)
+			if tt.code == forge.CodeForbidden && !strings.Contains(fe.Message, "SSO") {
+				t.Fatalf("expected permission/SSO sentence in Message, got %q", fe.Message)
 			}
 		})
 	}
@@ -226,11 +306,10 @@ func TestListRepos_InvalidateDuringFlight(t *testing.T) {
 		}
 	}()
 	<-started
-	invalidated := make(chan struct{})
-	go func() { c.InvalidateRepoList(); close(invalidated) }()
+	// InvalidateRepoList does not block waiting on the slow flight.
+	c.InvalidateRepoList()
 	close(release)
 	<-readDone
-	<-invalidated
 	if _, err := c.ListRepos(context.Background(), forge.RepoListQuery{}); err != nil {
 		t.Fatal(err)
 	}

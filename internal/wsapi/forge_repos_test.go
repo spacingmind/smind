@@ -16,7 +16,7 @@ import (
 	"github.com/spacingmind/smind/internal/plugins/host"
 )
 
-const reposEmpty = `{"data":{"viewer":{"repositories":{"nodes":[],"pageInfo":{"hasNextPage":false}}}}}`
+const reposEmpty = `{"data":{"viewer":{"repositories":{"edges":[],"pageInfo":{"hasNextPage":false}}}}}`
 
 func TestForgeRepos_AuthScope(t *testing.T) {
 	t.Setenv("SMIND_HOME", t.TempDir())
@@ -73,7 +73,7 @@ func TestForgeRepos_AuthScope(t *testing.T) {
 	}
 	for _, p := range []any{
 		map[string]any{"unknown": "secret"}, map[string]any{"query": strings.Repeat("a", 201)}, map[string]any{"cursor": strings.Repeat("a", 257)},
-		map[string]any{"cursor": "ab cd"}, map[string]any{"cursor": "abc\n"}, map[string]any{"cursor": "abc\u007f"}, map[string]any{"cursor": "a\u2003b"},
+		map[string]any{"cursor": "ab cd"}, map[string]any{"cursor": "abc\u007f"}, map[string]any{"cursor": "a\u2003b"}, map[string]any{"cursor": "é"},
 		json.RawMessage(`[]`), json.RawMessage(`"secret"`), json.RawMessage(`{"limit":"secret"}`),
 	} {
 		e := wantAuthErr(t, callOn(t, api, ChannelLoopback, "forge.repos", p), codeInvalid)
@@ -91,7 +91,11 @@ func TestForgeRepos_AuthScope(t *testing.T) {
 	if calls.Load() != 0 {
 		t.Fatalf("unauthorized/invalid requests spawned gh: %d", calls.Load())
 	}
-	for _, p := range []any{nil, json.RawMessage(`null`), map[string]any{"limit": 3}} {
+	for _, p := range []any{
+		nil,
+		json.RawMessage(`null`),
+		map[string]any{"limit": 3, "cursor": " cursor-1 ", "query": strings.Repeat("é", 200)},
+	} {
 		var result struct {
 			Forge string `json:"forge"`
 			forge.RepoListResult
@@ -116,7 +120,7 @@ func TestForgeRepos_NoTokenLeak(t *testing.T) {
 	tokens := []string{"ghp_abcdefghijklmnopqrstuvwxyz1234567890", "github_pat_abcdefghijklmnopqrstuvwxyz1234567890", "user:secret", "secret"}
 	secret := tokens[0] + " " + tokens[1] + " https://user:secret@github.com/o/r"
 	node := map[string]any{"nameWithOwner": "o/r", "description": secret, "url": "https://user:secret@github.com/o/r", "sshUrl": "git@github.com:o/r.git", "defaultBranchRef": map[string]string{"name": "main"}}
-	out, err := json.Marshal(map[string]any{"data": map[string]any{"viewer": map[string]any{"repositories": map[string]any{"nodes": []any{node}}}}})
+	out, err := json.Marshal(map[string]any{"data": map[string]any{"viewer": map[string]any{"repositories": map[string]any{"edges": []any{map[string]any{"cursor": "c1", "node": node}}}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -145,8 +149,10 @@ func TestForgeRepos_NoTokenLeak(t *testing.T) {
 				if len(result.Items) != 1 || result.Items[0].CloneURL != "https://github.com/o/r.git" {
 					t.Fatalf("%+v", result)
 				}
-			} else {
+			} else if mode == "invalid" {
 				wantAuthErr(t, response, forge.CodeError)
+			} else {
+				wantAuthErr(t, response, forge.CodeForbidden)
 			}
 			wire, _ := json.Marshal(response)
 			for _, token := range tokens {

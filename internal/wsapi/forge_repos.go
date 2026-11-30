@@ -6,10 +6,20 @@ import (
 	"encoding/json"
 	"io"
 	"strings"
-	"unicode"
+	"unicode/utf8"
 
 	"github.com/spacingmind/smind/internal/forge"
 )
+
+// isPrintableASCII reports whether s contains only printable non-whitespace ASCII bytes (0x21..0x7e).
+func isPrintableASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] < 0x21 || s[i] > 0x7e {
+			return false
+		}
+	}
+	return true
+}
 
 // handleForgeRepos exposes the daemon host's repository list to humans only.
 func handleForgeRepos(gh *githubHolder) handlerFunc {
@@ -38,16 +48,15 @@ func handleForgeRepos(gh *githubHolder) handlerFunc {
 		if err := d.Decode(new(any)); err != io.EOF {
 			return invalid()
 		}
-		if len(strings.TrimSpace(p.Query)) > 200 || len(strings.TrimSpace(p.Cursor)) > 256 {
-			return invalid()
-		}
-		if strings.ContainsFunc(p.Cursor, func(r rune) bool { return unicode.IsControl(r) || unicode.IsSpace(r) }) {
+		query := strings.TrimSpace(p.Query)
+		cursor := strings.TrimSpace(p.Cursor)
+		if utf8.RuneCountInString(query) > 200 || len(cursor) > 256 || !isPrintableASCII(cursor) {
 			return invalid()
 		}
 		if gh == nil || gh.c == nil {
 			return nil, forge.NewError(forge.CodeCLIMissing, "")
 		}
-		res, err := gh.c.ListRepos(ctx, forge.RepoListQuery{Query: p.Query, Cursor: p.Cursor, Limit: p.Limit})
+		res, err := gh.c.ListRepos(ctx, forge.RepoListQuery{Query: query, Cursor: cursor, Limit: p.Limit})
 		if err != nil {
 			return nil, err
 		}
