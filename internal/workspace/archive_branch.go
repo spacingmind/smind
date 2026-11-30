@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/store"
@@ -568,7 +567,11 @@ func (m *Manager) RestoreTask(id int64) (store.Task, error) {
 	}
 	if path == "" || pathExists(path) || worktreeRegistered(ws.Path, path) {
 		name := slugify(t.Title) + "-" + strconv.FormatInt(taskStamp(), 36)
-		path = filepath.Join(config.Dir(), "worktrees", strconv.FormatInt(ws.ID, 10), name)
+		p, err := m.worktreePathFor(ws.ID, name)
+		if err != nil {
+			return store.Task{}, err
+		}
+		path = p
 	}
 
 	m.archiveMu.Lock()

@@ -83,6 +83,8 @@ func assertRemovablePath(path string, protectedPaths []string) error {
 		return fmt.Errorf("refuse removal of %q: protected data directory", path)
 	}
 	if sameFolderOrWithin(data, resolved) {
+		// Inside the data folder only a worktree under the default root
+		// (stored paths survive a root change) may go, never the root itself.
 		worktrees, err := resolveRemovalPath(filepath.Join(config.Dir(), "worktrees"))
 		if err != nil {
 			return fmt.Errorf("refuse removal of %q: resolve worktree root: %w", path, err)
@@ -90,6 +92,19 @@ func assertRemovablePath(path string, protectedPaths []string) error {
 		if sameFolderOrWithin(resolved, worktrees) && sameFolderOrWithin(worktrees, resolved) || !sameFolderOrWithin(worktrees, resolved) {
 			return fmt.Errorf("refuse removal of %q: protected data directory", path)
 		}
+	}
+	// The configured root itself, and everything above it, is never removable
+	// (a root outside the data folder is otherwise only protected by the
+	// checks above). A broken config fails closed.
+	root, err := worktreesRoot()
+	if err != nil {
+		return fmt.Errorf("refuse removal of %q: %w", path, err)
+	}
+	if root, err = resolveRemovalPath(root); err != nil {
+		return fmt.Errorf("refuse removal of %q: resolve worktree root: %w", path, err)
+	}
+	if sameFolderOrWithin(resolved, root) {
+		return fmt.Errorf("refuse removal of %q: it is the worktree root or contains it", path)
 	}
 	return nil
 }

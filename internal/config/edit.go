@@ -42,6 +42,7 @@ var knownKeys = map[string]keyInfo{
 	"server.listen":       {kindString, "host:port to bind; a non-loopback host needs a password (smind set-password)"},
 	"server.hostnames":    {kindList, "extra Host header names, comma separated; a leading . matches subdomains"},
 	"server.passwordHash": {kindSecret, "set with `smind set-password`; shown only as <set>"},
+	"worktrees.root":      {kindString, "absolute folder task worktrees are created under (~ ok); default <smind home>/worktrees; new tasks only"},
 	"automations.enabled": {kindBool, "turn the automations engine on (cron schedules, CI failure signals); default false"},
 	"automations.paused":  {kindBool, "pause the engine: signals are recorded as paused and nothing fires; default false"},
 	"plugins.enabled":     {kindBool, "turn the plugin system on (each plugin still needs its consent); default false"},

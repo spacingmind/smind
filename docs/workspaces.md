@@ -16,11 +16,19 @@ How projects, tasks and chats are organised on disk and in the daemon. Related:
 
 A task in a git workspace gets its own `git worktree` on its own branch
 (`smind/task-…`), created by `workspace.Manager.CreateTask`. Worktrees live
-under the daemon's own directory, `<smind home>/worktrees/<workspace-id>/<slug>`,
-not inside the project folder. `task.create` also accepts a base ref, a branch
+under the worktree root, `<root>/<workspace-id>/<slug>`, never inside the
+project folder. The root is `worktrees.root` in `config.yaml` (absolute, `~`
+expanded; set with `smind config set worktrees.root <path>`, CLI only) and
+defaults to `<smind home>/worktrees`. One helper decides it
+(`internal/workspace/worktree_root.go`): it creates the root 0700, and a
+missing or unwritable root, or one inside a registered workspace, fails task
+creation with a message (no silent fallback to the default). `/`, the home
+folder and the smind home itself are refused at config load. A change affects
+new tasks only; existing worktrees keep their stored path. The removal guard
+never deletes the root or its ancestors, and still removes a stored worktree
+under the default root or elsewhere outside the data folder after the root
+changes. `task.create` also accepts a base ref, a branch
 and a PR number (start from an existing branch or PR).
-
-Not built: a configurable worktree root. The location above is fixed.
 
 ## Git and no-git workspaces
 

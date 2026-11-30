@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -254,11 +255,52 @@ const MinAccountUsageTTLSeconds = 300
 // WorktreesConfig holds daemon-wide knobs for task worktree setup/teardown
 // scripts and per-task ports (ADR-0024).
 type WorktreesConfig struct {
+	// Root is the directory task worktrees are created under, as
+	// <root>/<workspace-id>/<slug>. Empty means <SMIND_HOME>/worktrees. An
+	// absolute path (~ is expanded). Changing it affects new tasks only.
+	Root  string      `yaml:"root"`
 	Ports PortsConfig `yaml:"ports"`
 	// SetupTimeoutSeconds bounds a setup script (default 600).
 	SetupTimeoutSeconds int `yaml:"setupTimeoutSeconds"`
 	// TeardownTimeoutSeconds bounds a teardown script (default 120).
 	TeardownTimeoutSeconds int `yaml:"teardownTimeoutSeconds"`
+}
+
+// ResolveRoot returns the worktree root: the default <SMIND_HOME>/worktrees
+// when Root is empty, else Root with ~ expanded. It must be absolute and must
+// not be "/", the home directory or the data directory itself (the root is the
+// folder cleanup is allowed to delete under).
+func (w WorktreesConfig) ResolveRoot() (string, error) {
+	r := strings.TrimSpace(w.Root)
+	if r == "" {
+		return filepath.Join(Dir(), "worktrees"), nil
+	}
+	home, _ := os.UserHomeDir()
+	if r == "~" || strings.HasPrefix(r, "~/") {
+		if home == "" {
+			return "", fmt.Errorf("worktrees.root %q: cannot expand ~: no home directory", w.Root)
+		}
+		r = filepath.Join(home, strings.TrimPrefix(r, "~"))
+	}
+	if !filepath.IsAbs(r) {
+		return "", fmt.Errorf("worktrees.root %q: must be an absolute path", w.Root)
+	}
+	r = filepath.Clean(r)
+	for _, bad := range []string{string(filepath.Separator), home, Dir()} {
+		if bad != "" && sameCleanPath(r, bad) {
+			return "", fmt.Errorf("worktrees.root %q: refusing %q itself (pick a dedicated folder)", w.Root, bad)
+		}
+	}
+	return r, nil
+}
+
+func sameCleanPath(a, b string) bool {
+	if filepath.Clean(a) == filepath.Clean(b) {
+		return true
+	}
+	ra, errA := filepath.EvalSymlinks(a)
+	rb, errB := filepath.EvalSymlinks(b)
+	return errA == nil && errB == nil && ra == rb
 }
 
 // PortsConfig configures per-task port allocation.
@@ -680,6 +722,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if os.IsNotExist(err) {
 		return cfg, nil
+	}
+	if _, err := cfg.Worktrees.ResolveRoot(); err != nil {
+		return cfg, fmt.Errorf("config %s: %w", path, err)
 	}
 	if _, _, _, err := cfg.Worktrees.Ports.PortRange(); err != nil {
 		return cfg, fmt.Errorf("config %s: %w", path, err)

@@ -121,6 +121,7 @@ The daemon refuses to start without one. The daemon always also listens on
 
 | Key | Default | Notes |
 | --- | --- | --- |
+| `worktrees.root` | `<smind home>/worktrees` | Folder task worktrees are created under (absolute, `~` ok). Use it to keep worktrees on another disk. Applies to new tasks only; set with `smind config set worktrees.root <path>`. Must not be `/`, your home folder or the smind home, nor inside a project. |
 | `worktrees.setupTimeoutSeconds` | `600` | Time limit for a task's setup script. |
 | `worktrees.teardownTimeoutSeconds` | `120` | Time limit for a teardown script. |
 | `worktrees.ports.range` | empty | `lo-hi` inside 1024-65535. Empty turns per-task port allocation off. |
