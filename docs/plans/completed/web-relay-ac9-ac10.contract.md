@@ -23,11 +23,12 @@
     },
     {
       "id": "AC10",
-      "text": "Actual relay stop drops sockets; mandatory reconnect cards at four theme/width combinations, then recovery with same App instance.",
+      "text": "Actual relay stop drops sockets; mandatory reconnect cards at four theme/width combinations, then recovery with same App instance. Native top-layer status covers existing portaled modals; focus/hit testing and keyboard events cannot reach the App, and the old dialog/input returns intact.",
       "covers": {
         "tests": [
           "hosted_app_keeps_app_and_shows_reconnect_card",
-          "HW-06"
+          "HW-06",
+          "HW-12"
         ],
         "frames": [
           "RC-light-1280",
@@ -111,6 +112,11 @@
       "name": "HW-06",
       "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts --output \"$HOME/.smind/dogfood/web-relay-ac10/validator-artifacts\" -g HW-06",
       "timeoutSec": 1200
+    },
+    {
+      "name": "HW-12",
+      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts --output \"$HOME/.smind/dogfood/web-relay-ac10/validator-artifacts\" -g HW-12",
+      "timeoutSec": 1200
     }
   ],
   "mutations": [
@@ -146,6 +152,14 @@
       "change": "relay-stop returns without stopping the relay sockets",
       "expectFail": [
         "HW-06"
+      ]
+    },
+    {
+      "id": "M5",
+      "file": "web/packages/ui/src/hosted/hosted-app.tsx",
+      "change": "replace native top-layer reconnect dialog with an ordinary div so an existing portaled modal remains interactive above it",
+      "expectFail": [
+        "HW-12"
       ]
     }
   ],
