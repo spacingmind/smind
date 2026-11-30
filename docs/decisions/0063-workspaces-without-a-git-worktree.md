@@ -147,3 +147,11 @@ All ten were **accepted as recommended on 2026-11-28**. Each line is the decided
 8. **A sub-folder of a git repo counts as "no git"?** Recommended: **yes**, and sMind runs no git in it, so it never shows the parent repository's changes (security section).
 9. **The default size limits of the baseline** (per-file text limit, total size, file count). Recommended defaults: **1 MiB per text file for stored contents, 500 MiB and 50 000 files in total**, all configurable; above the total the baseline falls back to names and hashes only.
 10. **Slice order.** Recommended: **1, 2, 4, 3, 5**, then 6 only if wanted.
+
+## Amendment (2026-11-29): C2 "New project" API shape
+
+Decided by the Human on 2026-11-29 for create-project C2 (`docs/plans/active/create-project-c2.md`):
+
+- `workspace.create` gains an optional `newFolder: { parent, name, git }` parameter. The daemon creates the folder (`mkdir`), optionally runs `git init` plus an initial empty commit (when `git` is `true`, through `gitsafe` stripped daemon-initiated mode), and registers the workspace in one call.
+- There is **no** standalone `fs.mkdir` RPC and **no** `workspace.initRepo` RPC.
+- `git` stays optional (choice 7 above): the UI toggle defaults to checked and is never locked, and the UI does not state that a folder must be a git repository.

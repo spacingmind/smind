@@ -214,10 +214,14 @@ describe("Add project dialog", () => {
     const { client, onOpenChange } = renderDialog();
     await flush();
 
+    // Open a folder and New project are the two live methods (C2); Open is the preselection.
     const open = screen.getByTestId("add-project-method-open");
     expect(open.tagName).toBe("BUTTON");
     expect(open).toHaveAttribute("aria-pressed", "true");
-    for (const testId of ["add-project-method-clone", "add-project-method-new", "add-project-method-session"]) {
+    const fresh = screen.getByTestId("add-project-method-new");
+    expect(fresh.tagName).toBe("BUTTON");
+    expect(fresh).toHaveAttribute("aria-pressed", "false");
+    for (const testId of ["add-project-method-clone", "add-project-method-session"]) {
       const card = screen.getByTestId(testId);
       // Plain divs, not buttons: nothing that looks live is dead.
       expect(card.tagName).toBe("DIV");
@@ -705,6 +709,272 @@ describe("Add project open a folder", () => {
     expect(screen.getByTestId("add-project-recent-0")).toHaveTextContent("New");
     expect(screen.getByTestId("add-project-recent-0")).toHaveTextContent("/w/new");
     expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/w/new");
+  });
+});
+
+describe("Add project new project", () => {
+  beforeEach(resetPlatform);
+
+  /** Clicks the New project card, the way a person picks the method. */
+  async function switchToNew(): Promise<void> {
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-new"));
+    });
+    await flush();
+  }
+
+  it("add_project_new_folder_card_is_live_and_switches_step", async () => {
+    const { client } = renderDialog();
+    await flush();
+    // Something typed in the open step first: switching methods must not lose it.
+    fireEvent.change(screen.getByTestId("add-project-path-input"), { target: { value: "/w/keep" } });
+    await flush();
+
+    const fresh = screen.getByTestId("add-project-method-new");
+    expect(fresh.tagName).toBe("BUTTON");
+    expect(fresh).toHaveAttribute("aria-pressed", "false");
+    await act(async () => {
+      fireEvent.click(fresh);
+    });
+    await flush();
+
+    // The selection moved and the details step with it: the new folder fields
+    // are in, the open path field and its recents are out, and the submit is
+    // the new method's own action.
+    expect(screen.getByTestId("add-project-method-new")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("add-project-method-open")).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByTestId("add-project-new-parent-input")).toBeInTheDocument();
+    expect(screen.getByTestId("add-project-new-name-input")).toBeInTheDocument();
+    expect(screen.queryByTestId("add-project-path-input")).toBeNull();
+    expect(screen.queryByTestId("add-project-recents")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Create project");
+
+    // Switching back reopens the open step with what was typed there kept.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-open"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-path-input")).toHaveValue("/w/keep");
+    expect(screen.queryByTestId("add-project-new-parent-input")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Add project");
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+  });
+
+  it("add_project_new_folder_git_toggle_default_and_copy", async () => {
+    renderDialog();
+    await flush();
+    await switchToNew();
+
+    const toggle = screen.getByTestId("add-project-new-git-toggle");
+    // On by default (ADR-0063 choice 7) and never locked.
+    expect(toggle).toHaveAttribute("aria-checked", "true");
+    expect(toggle).toBeEnabled();
+    expect(toggle).toHaveAccessibleName(/Track changes with git/);
+    // The helper text says what unchecking means: a plain folder, tasks in place.
+    expect(screen.getByTestId("add-project-new-git-hint")).toHaveTextContent(/plain folder/i);
+    // Neutral copy: the dialog never says the folder must be a git repository.
+    const dialog = screen.getByTestId("add-project-dialog");
+    expect(dialog.textContent).not.toMatch(/must be/i);
+    expect(dialog.textContent).not.toMatch(/git repositor/i);
+  });
+
+  it("add_project_new_folder_submits_with_git_true_and_false", async () => {
+    const host = ownHost("new-git");
+    platformState.desktop = true;
+    platformState.current = host;
+    const { view, client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    // `~` expands with the daemon's home, exactly as the open flow does; the create never sees the `~`.
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "~/code" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "fresh" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Creating…");
+    expect(screen.getByTestId("add-project-submit")).toBeDisabled();
+    const home = await waitFor(() => client.nth("fs.listDir", 0));
+    expect(home.params).toEqual({});
+    await act(async () => {
+      home.resolve({ path: "/home/u", parent: "/home", entries: [] });
+    });
+    const create = await waitFor(() => client.nth("workspace.create", 0));
+    // A newFolder, never a path; git is the checkbox's own value.
+    expect(create.params).toEqual({ newFolder: { parent: "/home/u/code", name: "fresh", git: true } });
+    await act(async () => {
+      create.resolve(workspaceFixture("/home/u/code/fresh", "Fresh"));
+    });
+    await flush();
+    expect(onProjectReady).toHaveBeenCalledWith(
+      expect.objectContaining({ Path: "/home/u/code/fresh" }),
+      "created",
+    );
+    expect(window.localStorage.getItem(`smind:project-recents:${host.id}`)).toContain("/home/u/code/fresh");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Fresh is ready.");
+    view.unmount();
+
+    // A second dialog: git unchecked and a title given -- both travel in the same create.
+    const second = renderDialog();
+    await flush();
+    await switchToNew();
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "plain" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-title-toggle"));
+    });
+    fireEvent.change(screen.getByTestId("add-project-new-title-input"), { target: { value: "Plain notes" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-git-toggle"));
+    });
+    expect(screen.getByTestId("add-project-new-git-toggle")).toHaveAttribute("aria-checked", "false");
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const plain = await waitFor(() => second.client.nth("workspace.create", 0));
+    expect(plain.params).toEqual({ newFolder: { parent: "/w", name: "plain", git: false }, title: "Plain notes" });
+    await act(async () => {
+      plain.resolve(workspaceFixture("/w/plain", "Plain"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Plain is ready.");
+  });
+
+  it("add_project_new_folder_validates_name_and_parent_inline", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    // Submitting the empty form says what is missing under each field, and nothing is sent.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-new-parent-error")).toHaveTextContent("Choose where to create it.");
+    expect(screen.getByTestId("add-project-new-name-error")).toHaveTextContent("Folder name is required.");
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // A relative parent is refused client-side, before any call.
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "code/x" } });
+    await flush();
+    expect(screen.getByTestId("add-project-new-parent-error")).toHaveTextContent("Use an absolute path, or start with ~.");
+    expect(client.calls.filter((c) => c.method === "fs.listDir")).toHaveLength(0);
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // A name must be one path segment: separators, "."/".." and padded spaces are all refused,
+    // with the typed name kept (never silently trimmed).
+    for (const name of ["a/b", "a\\b", ".", "..", " fresh", "fresh "]) {
+      fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: name } });
+      await flush();
+      expect(screen.getByTestId("add-project-new-name-error")).toBeInTheDocument();
+      expect(screen.getByTestId("add-project-new-name-input")).toHaveValue(name);
+    }
+    expect(screen.getByTestId("add-project-new-name-error")).toHaveTextContent(
+      "The name cannot start or end with a space.",
+    );
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
+
+    // Fixing both clears the errors.
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "fresh" } });
+    await flush();
+    expect(screen.queryByTestId("add-project-new-parent-error")).toBeNull();
+    expect(screen.queryByTestId("add-project-new-name-error")).toBeNull();
+  });
+
+  it("add_project_new_folder_daemon_error_stays_open_inline", async () => {
+    platformState.desktop = true;
+    platformState.current = ownHost("new-error");
+    const { client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    fireEvent.change(screen.getByTestId("add-project-new-parent-input"), { target: { value: "/w" } });
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "taken" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-title-toggle"));
+    });
+    fireEvent.change(screen.getByTestId("add-project-new-title-input"), { target: { value: "Taken notes" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const create = await waitFor(() => client.nth("workspace.create", 0));
+    await act(async () => {
+      create.reject(new Error("workspace.create: workspace: /w/taken already exists"));
+    });
+    await flush();
+
+    // One sentence, no method or package label, in the form's error row.
+    expect(screen.getByTestId("add-project-error")).toHaveTextContent("/w/taken already exists.");
+    expect(screen.getByTestId("add-project-error")).not.toHaveTextContent("workspace.create");
+    // The dialog stays open with the parent, the name, the title and the git choice kept.
+    expect(screen.getByTestId("add-project-dialog")).toBeInTheDocument();
+    expect(screen.getByTestId("add-project-new-parent-input")).toHaveValue("/w");
+    expect(screen.getByTestId("add-project-new-name-input")).toHaveValue("taken");
+    expect(screen.getByTestId("add-project-new-title-input")).toHaveValue("Taken notes");
+    expect(screen.getByTestId("add-project-new-git-toggle")).toHaveAttribute("aria-checked", "true");
+    expect(onProjectReady).not.toHaveBeenCalled();
+
+    // Switching the method clears the stale error; the typed values survive the round trip.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-open"));
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-error")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-method-new"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-new-parent-input")).toHaveValue("/w");
+    expect(screen.getByTestId("add-project-new-name-input")).toHaveValue("taken");
+    // The disclosure collapsed with the step swap; the title itself is kept.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-title-toggle"));
+    });
+    expect(screen.getByTestId("add-project-new-title-input")).toHaveValue("Taken notes");
+
+    // Fixed and retried: the second attempt lands on the done state.
+    fireEvent.change(screen.getByTestId("add-project-new-name-input"), { target: { value: "fresh" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const retry = await waitFor(() => client.nth("workspace.create", 1));
+    expect(retry.params).toEqual({ newFolder: { parent: "/w", name: "fresh", git: true }, title: "Taken notes" });
+    await act(async () => {
+      retry.resolve(workspaceFixture("/w/fresh", "Fresh"));
+    });
+    await flush();
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Fresh is ready.");
+  });
+
+  it("add_project_new_folder_parent_browse_sets_parent", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToNew();
+
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-new-parent-browse"));
+    });
+    await flush();
+    // The chooser opens at the daemon's home (fs.listDir with no path), exactly as the open step's does.
+    const first = await waitFor(() => client.nth("fs.listDir", 0));
+    expect(first.params).toBeUndefined();
+    await act(async () => {
+      first.resolve({
+        path: "/home/u/projects",
+        parent: "/home/u",
+        entries: [{ name: "nested", path: "/home/u/projects/nested", isGitRepo: false }],
+      });
+    });
+    await flush();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
+    });
+    await flush();
+    // The chosen folder becomes the parent; nothing was created.
+    expect(screen.getByTestId("add-project-new-parent-input")).toHaveValue("/home/u/projects");
+    expect(client.calls.filter((c) => c.method === "workspace.create")).toHaveLength(0);
   });
 });
 
