@@ -21,8 +21,8 @@ Open a discussion in the **Proposals** category using
 
 Then stop and wait. Only the Human accepts or declines a proposal, in the
 discussion. Do not decide architecture unilaterally and do not start
-implementation on a proposal that is not accepted. (If Discussions are not
-enabled in the repo yet, put the same text in the session and ask the Human.)
+implementation on a proposal that is not accepted. (Q&A is for questions and
+Ideas for informal ideas with no decision; only Proposals asks for acceptance.)
 
 ## 2. Accept (Feature issue)
 
