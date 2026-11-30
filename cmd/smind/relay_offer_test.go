@@ -359,7 +359,7 @@ func Test_relay_offer_default_output_is_unchanged(t *testing.T) {
 	}
 }
 
-func Test_relay_offer_create_shares_cli_pairing(t *testing.T) {
+func TestRelayOfferCreatorSharesCLI(t *testing.T) {
 	dir := offerDir(t, 12)
 	code, stdout, _ := offer(t, dir, false, "--web")
 	if code != 0 {
@@ -371,7 +371,7 @@ func Test_relay_offer_create_shares_cli_pairing(t *testing.T) {
 	}
 }
 
-func TestRelayOfferDaemonStartup(t *testing.T) {
+func Test_relay_offer_create_shares_cli_pairing(t *testing.T) {
 	dir := offerDir(t, 12)
 	t.Setenv("SMIND_HOME", dir)
 	cfg := config.Default()
