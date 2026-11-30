@@ -138,8 +138,10 @@ it("hosted_app_keeps_app_and_shows_reconnect_card", async () => {
   for (const state of [{ kind: "reconnecting", attempt: 2 }, { kind: "connecting" }, { kind: "connected" }] as const) {
     act(() => controller.emit(state));
     expect(screen.getByTestId("app-stub")).toBe(app);
-    if (state.kind === "reconnecting") expect(screen.getByTestId("relay-status")).toHaveTextContent("Reconnecting");
-    else expect(screen.queryByTestId("relay-status")).not.toBeInTheDocument();
+    if (state.kind === "reconnecting") {
+      expect(screen.getByTestId("relay-status")).toHaveTextContent("Reconnecting");
+      expect(screen.getByTestId("relay-reconnect-overlay").tagName).toBe("DIALOG");
+    } else expect(screen.queryByTestId("relay-reconnect-overlay")).not.toBeInTheDocument();
   }
   act(() => controller.emit({ kind: "revoked" }));
   expect(screen.getByTestId("relay-status")).toHaveTextContent("This browser was removed");

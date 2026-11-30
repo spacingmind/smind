@@ -28,6 +28,18 @@ async function connected(page: Page) {
   await expect(shell(page)).toBeVisible()
   await expect(page.getByTestId('app-connection-status').filter({ hasText: 'Connected to daemon' }).first()).toBeAttached()
 }
+// The home landing's Add project entry depends on the workspace list: the
+// first-run card before any project exists, the Get started step while it is
+// empty, the project popover once one does.
+async function openAddProject(page: Page) {
+  const direct = page.getByTestId('first-run-add-project').or(page.getByTestId('get-started-add-project'))
+  if (await direct.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) {
+    await direct.click()
+    return
+  }
+  await page.getByTestId('home-project-chip').click()
+  await page.getByTestId('home-project-add').click()
+}
 async function pair(page: Page, info: TestInfo, frames = false) {
   await openOffer(page)
   // No pairing window is open (windowMax 0), so the daemon holds the new device as pending until approved.
@@ -221,4 +233,58 @@ test('HW-11 unsupported scanner offers paste without requesting a camera', async
   await expect(page.getByText(/Paste the link instead/)).toBeVisible()
   await expect(page.getByTestId('pair-camera-dialog')).toHaveCount(0)
   expect(await page.evaluate(() => (window as unknown as { cameraRequestCount: number }).cameraRequestCount)).toBe(0)
+})
+
+test('HW-12 reconnect status covers an open dialog and returns it intact after recovery', async ({ page }, info) => {
+  await pair(page, info)
+  // an already-open modal: portaled to <body>, in the browser top layer -- exactly what an ordinary overlay cannot cover
+  await openAddProject(page)
+  const modal = page.getByTestId('add-project-dialog')
+  await expect(modal).toBeVisible()
+  const input = page.getByTestId('add-project-path-input')
+  await input.fill('/tmp/before-reconnect')
+  const modalNode = await modal.elementHandle()
+
+  await harness.cmd('relay-stop')
+  const overlay = page.getByTestId('relay-reconnect-overlay')
+  await expect(overlay).toBeVisible()
+  await expect(overlay).toContainText('Reconnecting')
+
+  // a native modal dialog above the app's own modal: focus, hit testing and keys cannot reach what is below
+  const blocked = await page.evaluate(() => {
+    const overlay = document.querySelector('[data-testid="relay-reconnect-overlay"]')!
+    const modal = document.querySelector('[data-testid="add-project-dialog"]')!
+    const input = document.querySelector('[data-testid="add-project-path-input"]') as HTMLInputElement
+    input.focus()
+    const box = input.getBoundingClientRect()
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)
+    return {
+      modal: overlay instanceof HTMLDialogElement && overlay.matches(':modal'),
+      focused: overlay === document.activeElement || overlay.contains(document.activeElement),
+      hit: hit === null ? 'none' : overlay.contains(hit) ? 'overlay' : modal.contains(hit) ? 'modal' : 'other',
+    }
+  })
+  expect(blocked.modal, 'the reconnect status is a native modal dialog in the top layer').toBe(true)
+  expect(blocked.focused, 'focus stays with the reconnect status, not the open dialog below it').toBe(true)
+  expect(blocked.hit, 'hit testing stays with the reconnect status').toBe('overlay')
+  await frame(page, info, 'reconnect-covers-dialog')
+
+  // keyboard input cannot reach the App while it is disconnected
+  await page.keyboard.type('typed-while-disconnected')
+  await expect(input).toHaveValue('/tmp/before-reconnect')
+  // Escape must dismiss neither the status nor the dialog it covers
+  await page.keyboard.press('Escape')
+  await expect(overlay).toBeVisible()
+  expect(await overlay.evaluate((el) => el instanceof HTMLDialogElement && el.open)).toBe(true)
+  await expect(modal).toBeAttached()
+
+  await harness.cmd('relay-restart')
+  await expect(overlay).toHaveCount(0)
+  // the same dialog node returns intact with its typed input, interactive again
+  expect(await modal.evaluate((node, original) => node === original, modalNode)).toBe(true)
+  await expect(input).toHaveValue('/tmp/before-reconnect')
+  await input.click()
+  await page.keyboard.type('!')
+  await expect(input).toHaveValue('/tmp/before-reconnect!')
+  await connected(page)
 })

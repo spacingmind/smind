@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { consumeOfferFromLocation, type RelayController } from "@smind/relay-web";
 
 import { App } from "@/App";
@@ -102,7 +103,7 @@ export function HostedApp() {
     const reconnecting = state.kind === "reconnecting";
     return <>
       <div inert={reconnecting} aria-hidden={reconnecting}><App connect={connectHosted} /></div>
-      {reconnecting && <div data-testid="relay-reconnect-overlay" className="fixed inset-0 z-50">{status}</div>}
+      {reconnecting && <ReconnectStatusDialog>{status}</ReconnectStatusDialog>}
     </>;
   }
 
@@ -120,4 +121,48 @@ export function HostedApp() {
   }
 
   return status;
+}
+
+/**
+ * The reconnect status must cover a modal dialog that is already open (Add
+ * project, Settings): those live in the browser top layer, which no z-index
+ * crosses, so this is itself a native <dialog> shown with showModal(),
+ * portaled to <body> like the shared Dialog (a node inside the app root
+ * would also sit under the aria-hidden such a dialog puts on that root).
+ * Stacked after them it sits above them and, being modal, makes everything
+ * below -- the App and those dialogs -- inert, so focus, hit testing and
+ * keys stay with the status until the relay state clears it. Keys are stopped
+ * at the dialog so the App's document-level listeners (the Astryx layer
+ * stack's Escape routing, settings screens) cannot act on them, and `cancel`
+ * is prevented because the status is not dismissible; closing restores
+ * focus to the element that had it. data-slot "dialog-content" joins the
+ * shared Dialog's top-most Escape routing, so an open app dialog leaves
+ * Escape to the browser instead of closing itself.
+ */
+function ReconnectStatusDialog({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // Layout effect: the dialog enters the top layer in the same paint as the
+  // reconnecting render, with no frame where the App looks interactive.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // jsdom has no top layer or close(): component tests assert the card, not the modality.
+    if (typeof el.showModal === "function") el.showModal();
+    const onCancel = (event: Event) => event.preventDefault();
+    const onKeyDown = (event: KeyboardEvent) => event.stopPropagation();
+    el.addEventListener("cancel", onCancel);
+    el.addEventListener("keydown", onKeyDown);
+    return () => {
+      el.removeEventListener("cancel", onCancel);
+      el.removeEventListener("keydown", onKeyDown);
+      if (typeof el.close === "function") el.close();
+    };
+  }, []);
+  return createPortal(
+    <dialog ref={ref} data-testid="relay-reconnect-overlay" data-slot="dialog-content"
+      className="inset-0 m-0 h-full w-full max-h-none max-w-none overflow-y-auto bg-transparent p-0">
+      {children}
+    </dialog>,
+    document.body,
+  );
 }
