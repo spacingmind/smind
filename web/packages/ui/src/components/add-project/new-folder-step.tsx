@@ -112,7 +112,7 @@ export function NewFolderStep({
       />
       <FormError message={nameError} size="sm" testId="add-project-new-name-error" silent />
 
-      <label className="flex items-start gap-2 text-ui-sm text-foreground">
+      <div className="flex items-start gap-2 text-ui-sm text-foreground">
         <Checkbox
           id="add-project-new-git"
           data-testid="add-project-new-git-toggle"
@@ -120,13 +120,13 @@ export function NewFolderStep({
           onCheckedChange={(on) => onChange({ ...value, git: on === true })}
           className="mt-0.5"
         />
-        <span className="flex flex-col">
+        <label htmlFor="add-project-new-git" className="flex cursor-pointer flex-col">
           <span>Track changes with git</span>
           <span data-testid="add-project-new-git-hint" className="text-foreground-muted">
             Unchecked, sMind creates a plain folder and runs tasks in it directly.
           </span>
-        </span>
-      </label>
+        </label>
+      </div>
 
       <div>
         <button

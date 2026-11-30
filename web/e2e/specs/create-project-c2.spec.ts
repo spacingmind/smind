@@ -87,8 +87,9 @@ test('UC-C2-01 a new project with git is created, committed and registered', asy
   expect(fs.existsSync(path.join(dir, '.git'))).toBe(true)
   execFileSync('git', ['-C', dir, 'rev-parse', '--verify', 'HEAD'], { env: GIT_ENV })
 
-  // The daemon registered it as a git workspace.
-  const made = (await daemonWorkspaces(daemon.url)).find((w) => w.Path === dir)
+  // The daemon registered it as a git workspace (realpath-resolved on disk).
+  const realDir = fs.realpathSync(dir)
+  const made = (await daemonWorkspaces(daemon.url)).find((w) => w.Path === realDir)
   expect(made).toMatchObject({ Title: name, vcs: 'git' })
 
   // The done state offers Start a task, and it opens the New task dialog for the new project.
@@ -121,7 +122,8 @@ test('UC-C2-02 a new project without git is a plain folder', async ({ app }, tes
   // The folder exists without .git: a valid workspace whose tasks run in it directly (ADR-0063).
   expect(fs.statSync(dir).isDirectory()).toBe(true)
   expect(fs.existsSync(path.join(dir, '.git'))).toBe(false)
-  const made = (await daemonWorkspaces(daemon.url)).find((w) => w.Path === dir)
+  const realDir = fs.realpathSync(dir)
+  const made = (await daemonWorkspaces(daemon.url)).find((w) => w.Path === realDir)
   expect(made).toMatchObject({ Title: name, vcs: 'none' })
 })
 
@@ -151,5 +153,6 @@ test('UC-C2-03 an existing folder name is refused inline and the form stays', as
   await expect(page.getByTestId('add-project-new-git-toggle')).toHaveAttribute('aria-checked', 'true')
 
   // Nothing was registered for the refused target.
-  expect((await daemonWorkspaces(daemon.url)).filter((w) => w.Path === dir)).toHaveLength(0)
+  const realDir = fs.realpathSync(dir)
+  expect((await daemonWorkspaces(daemon.url)).filter((w) => w.Path === realDir || w.Path === dir)).toHaveLength(0)
 })
