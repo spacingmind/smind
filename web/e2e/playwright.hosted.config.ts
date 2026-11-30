@@ -22,7 +22,11 @@ export default defineConfig({
     actionTimeout: 7_000,
     trace: ci ? 'on-first-retry' : 'off',
     screenshot: 'only-on-failure',
-    launchOptions: executablePath ? { executablePath } : {},
+    launchOptions: {
+      ...(executablePath ? { executablePath } : {}),
+      // The native getUserMedia path remains real; the test browser supplies a virtual camera.
+      args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
+    },
   },
   webServer: {
     command: 'bun run --cwd ../packages/ui build:hosted && bun run --cwd ../packages/ui preview:hosted -- --port 4174 --strictPort',

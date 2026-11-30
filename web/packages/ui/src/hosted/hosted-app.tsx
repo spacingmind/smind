@@ -90,6 +90,22 @@ export function HostedApp() {
   }
   if (!controller) return null;
 
+  const status = <RelayStatusCard state={state}
+    onSubmitPassword={(password) => controller.submitPassword(password)}
+    onUnpair={() => { void controller.unpair(); }}
+    onRepair={() => { void controller.unpair(); }}
+    onRetry={() => { void controller.resume().catch(() => {}); }} />;
+
+  // Retain the exact App instance while making connection loss visible. The
+  // disconnected shell is inert beneath the status card, including for keyboard users.
+  if (state.kind === "connected" || (everConnected.current && (state.kind === "connecting" || state.kind === "reconnecting"))) {
+    const reconnecting = state.kind === "reconnecting";
+    return <>
+      <div inert={reconnecting} aria-hidden={reconnecting}><App connect={connectHosted} /></div>
+      {reconnecting && <div data-testid="relay-reconnect-overlay" className="fixed inset-0 z-50">{status}</div>}
+    </>;
+  }
+
   switch (state.kind) {
     case "unpaired":
     case "needs-repair":
@@ -101,17 +117,7 @@ export function HostedApp() {
           pageOffer = null;
           setOffer(null);
         }} />;
-    case "connected":
-      return <App connect={connectHosted} />;
-    case "connecting":
-    case "reconnecting":
-      if (everConnected.current) return <App connect={connectHosted} />;
-      break;
   }
 
-  return <RelayStatusCard state={state}
-    onSubmitPassword={(password) => controller.submitPassword(password)}
-    onUnpair={() => { void controller.unpair(); }}
-    onRepair={() => { void controller.unpair(); }}
-    onRetry={() => { void controller.resume().catch(() => {}); }} />;
+  return status;
 }
