@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { lazy, Suspense, useState, type ReactNode } from "react";
 
 import { SettingsEmptyCard, SettingsGroup, SettingsList, SettingsListRow, SettingsRow } from "@/components/settings/settings-layout";
-import { WebPairDialog } from "@/components/settings/web-pair-dialog";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -15,6 +14,9 @@ import { daemonSentence } from "@/lib/daemon-sentence";
 import { Icons } from "@/lib/icons";
 import { deviceName, isWebDevice, relayDeviceUnavailable, shortDeviceId, type RelayDevice, type RelayDeviceState } from "@/lib/relay-devices";
 import { formatRelativeTime } from "@/lib/relative-time";
+
+// Rendering this only after the action keeps the dialog and encoder out of initial imports.
+const WebPairDialog = lazy(() => import("./web-pair-dialog").then((module) => ({ default: module.WebPairDialog })));
 
 const STATE_LABEL: Record<RelayDeviceState, string> = {
   pending: "Pending",
@@ -221,7 +223,11 @@ export function RelayDevicesGroup() {
         {body}
       </SettingsGroup>
 
-      {pairingWeb && ready && !readOnly && data && errorKind !== "no-bridge" && <WebPairDialog onClose={() => setPairingWeb(false)} />}
+      {pairingWeb && ready && !readOnly && data && errorKind !== "no-bridge" && (
+        <Suspense fallback={null}>
+          <WebPairDialog onClose={() => setPairingWeb(false)} />
+        </Suspense>
+      )}
 
       <ConfirmDialog
         open={confirming !== null}

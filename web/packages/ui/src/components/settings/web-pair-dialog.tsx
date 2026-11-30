@@ -1,10 +1,41 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import qrcode from "qrcode-generator";
 
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
+
+// The encoder defaults to Latin-1. Preserve any UTF-8 characters in self-hosted URLs.
+qrcode.stringToBytes = (value) => Array.from(new TextEncoder().encode(value));
+
+function OfferQr({ url }: { url: string }) {
+  const matrix = useMemo(() => {
+    try {
+      const qr = qrcode(0, "M");
+      qr.addData(url, "Byte");
+      qr.make();
+      const size = qr.getModuleCount();
+      const path: string[] = [];
+      for (let row = 0; row < size; row++) {
+        for (let col = 0; col < size; col++) {
+          if (qr.isDark(row, col)) path.push(`M${col + 4},${row + 4}h1v1h-1z`);
+        }
+      }
+      return { size: size + 8, path: path.join("") };
+    } catch {
+      return null;
+    }
+  }, [url]);
+  if (!matrix) return <p role="status">Could not generate a QR code. Copy the pairing link instead.</p>;
+  return (
+    <svg role="img" aria-label="Browser pairing QR code" viewBox={`0 0 ${matrix.size} ${matrix.size}`} className="mx-auto h-auto w-full max-w-64" shapeRendering="crispEdges">
+      <rect width={matrix.size} height={matrix.size} fill="#fff" />
+      <path d={matrix.path} fill="#000" />
+    </svg>
+  );
+}
 
 interface WebOffer {
   url: string;
@@ -80,13 +111,14 @@ export function WebPairDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent data-testid="web-pair-dialog" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent aria-label="Pair a web browser" data-testid="web-pair-dialog" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader className="text-left">
           <DialogTitle>Pair a web browser</DialogTitle>
           <DialogDescription>Create a private link to connect a browser to this daemon.</DialogDescription>
         </DialogHeader>
         {offer ? (
           <div className="grid min-w-0 gap-3 text-ui-base">
+            <OfferQr url={offer.url} />
             <p className="whitespace-pre-wrap text-muted-foreground">{offer.warning}</p>
             <p className="break-words text-muted-foreground">This page’s code is served by {offer.host}; pair only if you trust it; you can host the same bundle yourself.</p>
             <div className="grid min-w-0 gap-2">
