@@ -17,6 +17,7 @@ name: mobile-check
 # path-filtered required check would leave unrelated PRs waiting forever).
 on:
   pull_request:
+    branches: [develop, master]
   workflow_dispatch:
 
 permissions:

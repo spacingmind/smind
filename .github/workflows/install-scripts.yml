@@ -6,6 +6,7 @@ name: Install scripts
 # scripts (or this file) change, or on demand.
 on:
   pull_request:
+    branches: [develop, master]
     paths:
       - "scripts/install*"
       - "scripts/service_*.ps1"
