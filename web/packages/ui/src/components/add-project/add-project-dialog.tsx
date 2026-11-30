@@ -2,8 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { HostStep } from "@/components/add-project/host-step";
 import { MethodCards, type AddProjectMethod } from "@/components/add-project/method-cards";
+import { CloneStep, CLONE_EMPTY, cloneUrlProblem, type CloneValue } from "@/components/add-project/clone-step";
 import { NewFolderStep, folderNameProblem, newParentProblem, NEW_FOLDER_EMPTY, type NewFolderValue } from "@/components/add-project/new-folder-step";
 import { OpenFolderStep, type OpenFolderValue } from "@/components/add-project/open-folder-step";
+import { useWorkspaceClone } from "@/components/add-project/use-clone-project";
 import { useFolderCheck } from "@/hooks/use-folder-check";
 import { useProjectHosts } from "@/hooks/use-project-hosts";
 import { useWindowState } from "@/hooks/use-window-state";
@@ -17,6 +19,7 @@ import {
 } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
 import { daemonSentence } from "@/lib/daemon-sentence";
+import { Icons } from "@/lib/icons";
 import { expandHome, normalizeProjectPath, samePath } from "@/lib/project-path";
 import { mergeWorkspaces, recordRecent } from "@/lib/project-recents";
 import { desktopOS, isDesktop } from "@/lib/platform";
@@ -49,15 +52,16 @@ const EMPTY: OpenFolderValue = { path: "", name: "" };
 type DoneHow = "created" | "existing";
 
 /**
- * The "Add project" modal (C1 D1, C2): stacked steps -- Where (HostStep), How
- * (MethodCards), then the details of the live method (OpenFolderStep, or
- * NewFolderStep for "New project"). About
- * 640px and centred at desktop sizes; at the settings dialog's small sizes it
- * is the full-bleed sheet, exactly as that dialog does it. The body
+ * The "Add project" modal (C1 D1, C2, C3): stacked steps -- Where (HostStep),
+ * How (MethodCards), then the details of the live method (OpenFolderStep,
+ * NewFolderStep for "New project", or CloneStep for "Clone from Git").
+ * About 640px and centred at desktop sizes; at the settings dialog's small
+ * sizes it is the full-bleed sheet, exactly as that dialog does it. The body
  * (`AddProjectBody`) is mounted only while the dialog is open, so any close
  * resets the form for the next open: the typed path, the name, the error, the
- * done state and the folder check's status all start over instead of
- * surviving into the next project (D6).
+ * done state, the clone's URL and its destination all start over instead of
+ * surviving into the next project (D6, C3: the destination is asked every
+ * time and nothing is remembered).
  */
 export function AddProjectDialog(props: {
   client: WsClient | null;
@@ -144,10 +148,12 @@ export function AddProjectDialog(props: {
  * checked path, expanded and normalised, records it in the host's recents and
  * hands it to `onProjectReady`; a duplicate path opens the existing project
  * instead of creating a second one, D5; the "New project" method submits a
- * `newFolder` instead of a path, C2) or, once the flow has landed on a
- * workspace, the done state (D6): "<title> is ready." with Start a task and
- * Done. A daemon error is a sentence and the form stays open with everything
- * typed still in place.
+ * `newFolder` instead of a path, C2; the "Clone from Git" method starts an
+ * asynchronous clone whose progress, cancel and terminal state are events on
+ * the same connection, C3) or, once the flow has landed on a workspace, the
+ * done state (D6): "<title> is ready." with Start a task and Done. A daemon
+ * error is a sentence and the form stays open with everything typed still in
+ * place.
  */
 function AddProjectBody({
   client,
@@ -176,15 +182,24 @@ function AddProjectBody({
 }) {
   const [value, setValue] = useState<OpenFolderValue>(EMPTY);
   const [newFolder, setNewFolder] = useState<NewFolderValue>(NEW_FOLDER_EMPTY);
+  const [cloneValue, setCloneValue] = useState<CloneValue>(CLONE_EMPTY);
   const [method, setMethod] = useState<AddProjectMethod>("open");
   // The new step's field errors stay hidden until a submit attempt: "required" must not scold an empty form.
   const [showNewErrors, setShowNewErrors] = useState(false);
+  const [showCloneErrors, setShowCloneErrors] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [done, setDone] = useState<{ workspace: Workspace; how: DoneHow } | null>(null);
   const folder = useFolderCheck(client, workspaces);
   // The daemon user's home, fetched once, for expanding `~` parents in the new flow (the open flow's check has its own cache).
   const newHome = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     onLanded(done !== null);
   }, [done, onLanded]);
@@ -201,13 +216,36 @@ function AddProjectBody({
 
   /** Switching the live method (C2) starts the other step clean: no stale error from the one left. */
   function selectMethod(next: AddProjectMethod): void {
+    // A running clone owns the dialog (C3): the method cannot change under it.
+    if (cloneFlow.pending) return;
     setMethod(next);
     setError(null);
     setShowNewErrors(false);
+    setShowCloneErrors(false);
   }
 
+  // The clone's asynchronous lifecycle (C3): the start call answers with an
+  // id, and progress and the terminal state arrive as events on the same
+  // connection. Recents and the done state are recorded only from the done
+  // event's workspace, never from an optimistic start.
+  const cloneFlow = useWorkspaceClone({
+    client,
+    hostName,
+    onDone: (ws) => {
+      recordRecent(hostKey, { path: ws.Path, title: ws.Title });
+      onProjectReady(ws, "created");
+      setDone({ workspace: ws, how: "created" });
+    },
+    onFailed: ({ message }) => setError(message),
+  });
+  // One busy answer for the footer: the other methods' own awaits, or the
+  // clone's event-driven wait (which also covers the `~` expansion above).
+  const busy = pending || cloneFlow.pending;
+
   async function submit(): Promise<void> {
+    if (busy) return;
     if (method === "new") return submitNewFolder();
+    if (method === "clone") return submitClone();
     const trimmed = value.path.trim();
     if (!trimmed) {
       setError("Path is required.");
@@ -253,7 +291,7 @@ function AddProjectBody({
 
   /** The "New project" submit (C2): shape-check the two strings client-side (no create for anything invalid), then let the daemon make the folder. */
   async function submitNewFolder(): Promise<void> {
-    if (pending) return;
+    if (busy) return;
     const parentError = newParentProblem(newFolder.parent);
     const nameError = folderNameProblem(newFolder.name);
     if (parentError || nameError) {
@@ -302,6 +340,63 @@ function AddProjectBody({
     }
   }
 
+  /**
+   * The "Clone from Git" submit (C3): shape-check the three strings
+   * client-side, expand `~` with the daemon's home, then start the clone.
+   * The daemon answers the start with the operation's id and reports
+   * progress and the terminal state as events on the same connection.
+   */
+  async function submitClone(): Promise<void> {
+    if (busy) return;
+    const urlError = cloneUrlProblem(cloneValue.url);
+    const parentError = newParentProblem(cloneValue.parent);
+    const nameError = folderNameProblem(cloneValue.name);
+    if (urlError || parentError || nameError) {
+      // The sentences land under their own fields, not in the form error row (that row is the daemon's).
+      setShowCloneErrors(true);
+      setError(null);
+      return;
+    }
+    const parent = cloneValue.parent.trim();
+    if (!client) return;
+    // Pending covers the `~` expansion's home fetch too, so the button answers the click at once.
+    setPending(true);
+    setError(null);
+    try {
+      let expanded = parent;
+      if (parent === "~" || parent.startsWith("~/")) {
+        // `~` is expanded with the daemon's home, exactly as the other methods do.
+        let home = newHome.current;
+        if (home === null) {
+          try {
+            home = (await client.call<FsListDirResult>("fs.listDir", {}))?.path ?? null;
+          } catch {
+            home = null;
+          }
+          newHome.current = home;
+        }
+        if (!mountedRef.current) return;
+        if (home === null) {
+          setError("Couldn't look up the home folder on this host.");
+          return;
+        }
+        expanded = expandHome(parent, home);
+      }
+      if (!mountedRef.current) return;
+      const params = {
+        url: cloneValue.url.trim(),
+        parent: normalizeProjectPath(expanded),
+        name: cloneValue.name,
+        ...(cloneValue.title.trim() ? { title: cloneValue.title.trim() } : {}),
+      };
+      // Resolves at the clone's end (done, failed, cancelled, lost connection);
+      // every outcome the person can act on is already in the fields or the error row.
+      await cloneFlow.start(params);
+    } finally {
+      setPending(false);
+    }
+  }
+
   if (done) {
     return (
       <div data-testid="add-project-done" className="grid gap-4">
@@ -332,14 +427,14 @@ function AddProjectBody({
 
   return (
     <form
-      className="grid gap-4"
+      className="grid min-w-0 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
       }}
     >
       <HostStep />
-      <MethodCards method={method} onSelect={selectMethod} />
+      <MethodCards method={method} onSelect={selectMethod} disabled={cloneFlow.pending} />
       {method === "open" ? (
         <OpenFolderStep
           client={client}
@@ -352,7 +447,7 @@ function AddProjectBody({
           hostName={hostName}
           workspaces={workspaces}
         />
-      ) : (
+      ) : method === "new" ? (
         <NewFolderStep
           client={client}
           value={newFolder}
@@ -360,14 +455,71 @@ function AddProjectBody({
           recentPaths={recentPaths}
           showErrors={showNewErrors}
         />
+      ) : (
+        <CloneStep
+          client={client}
+          value={cloneValue}
+          onChange={setCloneValue}
+          recentPaths={recentPaths}
+          showErrors={showCloneErrors}
+          disabled={cloneFlow.pending}
+        />
+      )}
+      {cloneFlow.pending && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="add-project-clone-progress"
+          className="flex min-w-0 items-start gap-2.5 rounded-xl border bg-card p-3"
+        >
+          <Icons.spinner aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-foreground-muted" />
+          <div className="min-w-0 flex-1">
+            <p className="text-ui-base font-medium text-foreground">Cloning {cloneValue.name}…</p>
+            {cloneFlow.progress !== null && (
+              <p
+                data-testid="add-project-clone-progress-output"
+                title={cloneFlow.progress}
+                className="truncate font-mono text-ui-sm text-foreground-muted"
+              >
+                {cloneFlow.progress}
+              </p>
+            )}
+          </div>
+        </div>
       )}
       <FormError message={error} testId="add-project-error" />
       <DialogFooter>
-        <Button type="button" variant="quiet" data-testid="add-project-cancel" onClick={() => onOpenChange(false)}>
+        <Button
+          type="button"
+          variant="quiet"
+          data-testid="add-project-cancel"
+          onClick={() => {
+            // While a clone runs, Cancel stops it and keeps the form (the
+            // person can fix what went wrong and try again); otherwise it
+            // closes the dialog, which cancels a clone too (the body unmounts).
+            if (cloneFlow.pending) {
+              void cloneFlow.cancel();
+              return;
+            }
+            onOpenChange(false);
+          }}
+        >
           Cancel
         </Button>
-        <Button type="submit" disabled={pending || (method === "open" && blocked)} data-testid="add-project-submit">
-          {method === "new" ? (pending ? "Creating…" : "Create project") : pending ? "Adding…" : duplicate ? "Open project" : "Add project"}
+        <Button type="submit" disabled={busy || (method === "open" && blocked)} data-testid="add-project-submit">
+          {method === "new"
+            ? busy
+              ? "Creating…"
+              : "Create project"
+            : method === "clone"
+              ? busy
+                ? "Cloning…"
+                : "Clone project"
+              : busy
+                ? "Adding…"
+                : duplicate
+                  ? "Open project"
+                  : "Add project"}
         </Button>
       </DialogFooter>
     </form>
