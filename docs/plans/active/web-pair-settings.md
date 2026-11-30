@@ -32,6 +32,8 @@ Lead owns spec, contract, integration, adversarial review, mutations, frames, ow
 
 ## Progress
 
+- ACCEPT Go peer candidate through 2ebe5b8d7: Lead read all nine changed files, cherry-picked all five commits, ran the named Go checks (wsapi/CLI/pairing passed; permpolicy filter had no matching scenario, covered by peer's full suite), and killed M1 (drop atMachine gate) and M2 (log URL) on integrated committed code. Fixed-error paths and proxy-aware origin gate precede creator/registry effects. Go peer reports full four-package suite and vet PASS; LAN subtest was explicitly opt-in skipped. Integrated onto updated develop including merged audit #1042, without stacking.
+
 - Resume authorized by Supervisor after provider limits: Go run 636374b2504da9ae07706c3c54ad0f00 ended on Codex workspace credits with four commits through 1397b3e70, no structured handoff; web run 29d70166902595273f3a699166d164f3 ended on the same limit with uncommitted dialog/action work. Lead inspected both diffs; neither candidate accepted yet. Both resume in fresh peer-codex 10 chats, preserving commits and uncommitted work. GLM is still cooling down (~00:05 local); no queued retries on either old Codex chat. No Sonnet/Antigravity fallback used.
 
 - Staffing switch (Supervisor 2026-11-30): GLM task 938/run f5a6914955853d73bbf3e1de7f15fb41 hit its five-hour window (reset 17:06:12Z / 00:06 local), with zero commits and a clean worktree. Canceled its scheduled retry 760 to prevent a second writer. New chat 1129 on task 938 uses peer-codex 10 with the same web brief. Go task 937 remains independent; no overlapping write scopes. No Antigravity or Sonnet fallback used.
