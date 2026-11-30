@@ -44,5 +44,6 @@ A third, separate PR against develop closes web-relay-client AC9 and AC10 after 
 
 - Contract 124, version 1 accepted before code (9f9be48aff33bb224107d323ab93c99d44bc41c313d9d85dba292c7381186277).
 - Pre-implementation develop verification (logs `~/.smind/dogfood/web-pair-settings/verify-docs/`): build PASS; test FAIL; lint not run; VERIFY: FAIL. Existing UI tests timed out (Open-in-editor, Shortcuts, App Settings); load reached 45. Stopped only the recorded task-test tree (PIDs in `aborted-test-pids.json`). This does not count as verification. Diagnose with bounded workers; no unrelated fixes in this item without evidence.
+- Focused baseline diagnosis: unchanged Open-in-editor, Shortcuts and App Settings files all pass with `VITEST_MAX_WORKERS=2` (35 tests, 5.06s; log `baseline-timeouts-bounded.log`). This supports worker oversubscription as the cause of the first run; it does not replace the failed full verification. Use bounded workers for the eventual full rerun.
 - Implementation, mutations, reviewer, frames, exact-head validator and final verify pending.
 
