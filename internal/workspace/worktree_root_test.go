@@ -219,3 +219,47 @@ func TestCreateTask_ExistingReadOnlyRootFails(t *testing.T) {
 		t.Fatalf("err = %v, want not-writable", err)
 	}
 }
+
+func TestRestoreTask_ChangedRoot(t *testing.T) {
+	m, id, _ := rootEnv(t)
+	t.Setenv("HOME", t.TempDir())
+	a := filepath.Join(t.TempDir(), "diskA")
+	b := filepath.Join(t.TempDir(), "diskB")
+	writeRootConfig(t, a)
+	task, err := m.CreateTask(id, nil, "moves")
+	if err != nil {
+		t.Fatal(err)
+	}
+	storedA := *task.WorktreePath
+	if !strings.HasPrefix(storedA, a+string(filepath.Separator)) {
+		t.Fatalf("task path %q not under A %q", storedA, a)
+	}
+	if _, err := m.ArchiveTask(task.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	writeRootConfig(t, b)
+	isolateTemp(t)
+
+	got, err := m.RestoreTask(task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *got.WorktreePath != storedA {
+		t.Fatalf("restored path = %q, want the stored path %q under A", *got.WorktreePath, storedA)
+	}
+	if _, err := m.DeleteTask(task.ID); err != nil {
+		t.Fatalf("removal under the previous root failed: %v", err)
+	}
+	if dirExists(storedA) {
+		t.Fatal("the worktree under A was not removed")
+	}
+
+	fresh, err := m.CreateTask(id, nil, "new")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(*fresh.WorktreePath, b+string(filepath.Separator)) {
+		t.Fatalf("new task path %q not under B %q", *fresh.WorktreePath, b)
+	}
+}
