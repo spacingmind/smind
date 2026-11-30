@@ -2,7 +2,7 @@
 v: 1
 milestone: "Web relay client PR 4: remove the demo, immutable hash-published deploys, size gate on the app bundle"
 base: origin/develop
-planRef: docs/plans/active/web-relay-client.md
+planRef: docs/plans/completed/web-relay-client.md
 acs:
   - id: AC12
     text: "No demo code, build mode, script, workflow, wrangler config or e2e remains; a source guard keeps it gone."
@@ -47,4 +47,4 @@ limits: { budgetUsd: 5, maxMinutes: 120 }
 
 # PR 4 validation contract
 
-Spec: `docs/plans/active/web-relay-client.md` (PR 4 design). The workflows are YAML files tested as text (the existing `deploy-workflows.test.mjs` pattern); nothing is deployed and no Cloudflare or GitHub token is used. The validator runs on a head that already contains Lane B's commit for `vite.config.ts`, the ui `package.json` and the deletion of `check-demo-build.mjs`; the e2e needs Google Chrome 137 or newer (WebCrypto Ed25519). The workflow's release-asset and Cloudflare steps themselves are NOT executed (stated in the PR body).
+Spec: `docs/plans/completed/web-relay-client.md` (PR 4 design). The workflows are YAML files tested as text (the existing `deploy-workflows.test.mjs` pattern); nothing is deployed and no Cloudflare or GitHub token is used. The validator runs on a head that already contains Lane B's commit for `vite.config.ts`, the ui `package.json` and the deletion of `check-demo-build.mjs`; the e2e needs Google Chrome 137 or newer (WebCrypto Ed25519). The workflow's release-asset and Cloudflare steps themselves are NOT executed (stated in the PR body).

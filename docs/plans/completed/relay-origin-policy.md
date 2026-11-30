@@ -1,6 +1,6 @@
 # Relay Origin policy for browser clients (ADR-0052 H10)
 
-Status: completed (develop audit 2026-11-30). Size S-M, **high-risk** (a relay change on a listener that faces the internet): validation contract, a validator on the exact head, two fresh reviewers, the Lead's own mutations. Decided by the Human (2026-11-29, ADR-0052 H10): **the relay accepts browser connections only from Origin `https://app.spacingmind.com` or from operator-configured origins.** Related to `docs/plans/active/web-relay-client.md` but its own pull request, because it changes the relay.
+Status: completed (develop audit 2026-11-30). Size S-M, **high-risk** (a relay change on a listener that faces the internet): validation contract, a validator on the exact head, two fresh reviewers, the Lead's own mutations. Decided by the Human (2026-11-29, ADR-0052 H10): **the relay accepts browser connections only from Origin `https://app.spacingmind.com` or from operator-configured origins.** Related to `docs/plans/completed/web-relay-client.md` but its own pull request, because it changes the relay.
 
 ## What the code does today
 

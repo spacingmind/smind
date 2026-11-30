@@ -2,14 +2,14 @@
 v: 1
 milestone: "Web relay client PR 3: pairing and connection UI, hosted build gates, browser frames"
 base: origin/develop
-planRef: docs/plans/active/web-relay-client.md
+planRef: docs/plans/completed/web-relay-client.md
 acs:
   - id: AC9
     text: "Pair screen: pasted link or QR, fingerprint, relay host and the trust disclosure before connecting; the fragment leaves the address. QR means the phone camera opens the web link: an in-browser scanner is not part of PR 3."
     covers: { tests: [pair_screen_accepts_link_and_qr, pair_screen_shows_fingerprint_relay_and_disclosure, pair_screen_rejects_bad_links_and_unsupported, HW-01, HW-02, HW-03, HW-04], frames: [] }
   - id: AC10
     text: "Pairing, pending, connected, relay restart (in-place recovery), revoked and re-pair after eviction work in a real browser against the real relay (frames light and dark at 1280 and 390 are the Lead's); the reconnecting card is unit-level (a frame of it is taken when catchable)."
-    covers: { tests: [HW-05, HW-06, HW-07, HW-08, status_card_renders_every_state, hosted_app_shows_status_card_for_blocked_states, hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting], frames: [] }
+    covers: { tests: [HW-05, HW-06, HW-07, HW-08, status_card_renders_every_state, hosted_app_shows_status_card_for_blocked_states, hosted_app_keeps_app_and_shows_reconnect_card], frames: [] }
   - id: AC11
     text: "smind relay offer prints the web link and leaves the deep link unchanged; the devices list shows the Web chip."
     covers: { tests: [relay_offer_prints_the_web_link, relay_offer_web_url_flag_sets_the_origin_and_implies_web, relay_offer_web_url_is_validated, relay_offer_default_output_is_unchanged, web_chip_for_web_labels, relay_devices_list_shows_the_web_chip_for_web_labels], frames: [] }
@@ -36,7 +36,7 @@ tests:
   - { name: hosted_app_shows_pair_screen_when_unpaired, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/hosted/hosted-app.test.tsx -t \"hosted_app_shows_pair_screen_when_unpaired\"", timeoutSec: 900 }
   - { name: hosted_app_prefills_the_offer_from_the_address, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/hosted/hosted-app.test.tsx -t \"hosted_app_prefills_the_offer_from_the_address\"", timeoutSec: 900 }
   - { name: hosted_app_shows_status_card_for_blocked_states, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/hosted/hosted-app.test.tsx -t \"hosted_app_shows_status_card_for_blocked_states\"", timeoutSec: 900 }
-  - { name: hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/hosted/hosted-app.test.tsx -t \"hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting\"", timeoutSec: 900 }
+  - { name: hosted_app_keeps_app_and_shows_reconnect_card, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/hosted/hosted-app.test.tsx -t \"hosted_app_keeps_app_and_shows_reconnect_card\"", timeoutSec: 900 }
   - { name: hosted_app_unsupported_browser_shows_the_unsupported_notice, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/hosted/hosted-app.test.tsx -t \"hosted_app_unsupported_browser_shows_the_unsupported_notice\"", timeoutSec: 900 }
   - { name: web_chip_for_web_labels, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/lib/relay-devices.test.ts -t \"web_chip_for_web_labels\"", timeoutSec: 900 }
   - { name: relay_devices_list_shows_the_web_chip_for_web_labels, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/components/settings/relay-devices-group.test.tsx -t \"relay_devices_list_shows_the_web_chip_for_web_labels\"", timeoutSec: 900 }
@@ -76,4 +76,6 @@ limits: { budgetUsd: 5, maxMinutes: 120 }
 
 # PR 3 validation contract
 
-Spec: `docs/plans/active/web-relay-client.md` (PR 3). Real browser (Google Chrome 137 or newer: WebCrypto Ed25519 is required, Playwright's bundled Chromium 131 lacks it) against the real Go relay devharness for HW-*; the screen may be locked, so frames are WEB-HARNESS (headless), never REAL-WINDOW. Known unrelated failure: `astryx-wave0-scope` (a Lane B guard that rejects any ui change); it is not part of this contract.
+Spec: `docs/plans/completed/web-relay-client.md` (PR 3). Real browser (Google Chrome 137 or newer: WebCrypto Ed25519 is required, Playwright's bundled Chromium 131 lacks it) against the real Go relay devharness for HW-*; the screen may be locked, so frames are WEB-HARNESS (headless), never REAL-WINDOW. Known unrelated failure: `astryx-wave0-scope` (a Lane B guard that rejects any ui change); it is not part of this contract.
+
+2026-12-01 archival maintenance: the App-retention selector follows its strengthened reconnect-card test. Historical verdicts remain bound to their original commits; this does not edit or waive them.

@@ -1,6 +1,6 @@
 # Finish hosted browser scanning and reconnect frames
 
-Status: active. Size M per Supervisor brief. Owner Lead A, task 936. Separate PR from merged #1043, based directly on develop `6a6f124c3`. Spec/contract before implementation. No merge.
+Status: completed (all product criteria confirmed; independent handoff gates recorded separately). Size M per Supervisor brief. Owner Lead A, task 936. Separate PR from merged #1043, based directly on develop `6a6f124c3`. Spec/contract before implementation. No merge.
 
 ## Acceptance criteria
 
@@ -32,4 +32,14 @@ Status: active. Size M per Supervisor brief. Owner Lead A, task 936. Separate PR
 
 ## Validation
 
-Pending. Map AC9–AC12 to actual test/frame evidence before closure. Full verify and hosted gates, own mutations, a fresh independent review and exact-head validator (profile 5, load <12, no concurrent validator) are required before handoff; record final verdict in PR/final report without altering a validated production head.
+AC9: native scanner, no decoder dependency, explicit permission action, fixed paste fallback and lifecycle cleanup covered by five new unit scenarios plus the native window-based PairScreen test; HW-10/HW-11 pass in all four real browser projects.
+
+AC10: strengthened same-App/card unit test and real socket stop/restart HW-06 pass in all four projects; mandatory reconnect frames inspected, dimensions and hashes in frames-manifest.json. App identity remains stable and batched revoke/re-pair gate tests pass.
+
+AC11: HW-10 injects only window.BarcodeDetector, calls real virtual-camera getUserMedia and verifies actual video + stopped tracks; no pre-action request, no fake scan prop. HW-11 requests no camera on unsupported scan. All 44 HW-01..11 cases pass.
+
+AC12: old web-relay-client plan and all four contracts archived together, Validation filled for AC1–AC13 with retained prior evidence/limits and current AC9/AC10 proof. ADR pointers and strengthened test selector updated.
+
+Own verification: build PASS; test PASS; lint PASS; VERIFY: PASS. UI 6102 + relay-client 232 + relay-web 33, all Go packages and scripts pass. Hosted gate (from full browser webServer build), UI/e2e typechecks and no-sleep lint pass. M1–M4 each failed their named assertions on committed code; every mutation restored. Evidence under dogfood, 44 frames, four mandatory reconnect PNGs inspected. No package/lockfile, budget, production relay protocol, Settings or crypto change. No physical scan, Firefox/Safari, EAS device build or live deployment was verified.
+
+Fresh independent review and exact-head validation (profile 5, load <12, no concurrent validator) remain required before handoff. Record the final verdict in the PR/final report without altering a validated production head.

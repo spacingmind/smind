@@ -3,7 +3,7 @@
   "v": 1,
   "milestone": "Hosted web relay AC9 camera scanner and AC10 deterministic reconnect cards",
   "base": "origin/develop",
-  "planRef": "docs/plans/active/web-relay-ac9-ac10.md",
+  "planRef": "docs/plans/completed/web-relay-ac9-ac10.md",
   "acs": [
     {
       "id": "AC9",
@@ -99,17 +99,17 @@
     },
     {
       "name": "HW-10",
-      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts -g HW-10",
+      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts --output \"$HOME/.smind/dogfood/web-relay-ac10/validator-artifacts\" -g HW-10",
       "timeoutSec": 1200
     },
     {
       "name": "HW-11",
-      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts -g HW-11",
+      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts --output \"$HOME/.smind/dogfood/web-relay-ac10/validator-artifacts\" -g HW-11",
       "timeoutSec": 1200
     },
     {
       "name": "HW-06",
-      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts -g HW-06",
+      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts --output \"$HOME/.smind/dogfood/web-relay-ac10/validator-artifacts\" -g HW-06",
       "timeoutSec": 1200
     }
   ],
@@ -216,7 +216,7 @@
     },
     {
       "id": "C3",
-      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts -g \"HW-\"",
+      "run": "mkdir -p \"$HOME/.smind/dogfood/web-relay-ac10/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-relay-ac10/scratch\" HOSTED_FRAMES_DIR=\"$HOME/.smind/dogfood/web-relay-ac10\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" GOMAXPROCS=2 GOFLAGS=-p=2 bunx playwright test -c playwright.hosted.config.ts --output \"$HOME/.smind/dogfood/web-relay-ac10/validator-artifacts\" -g \"HW-\"",
       "timeoutSec": 2400
     }
   ],
