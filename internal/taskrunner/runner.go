@@ -23,6 +23,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -62,7 +63,7 @@ type acpBackend interface {
 type claudeBackend interface {
 	Prompt(ctx context.Context, text string, updates chan<- claudecode.Message) (claudecode.ResultMessage, error)
 	PromptBlocks(ctx context.Context, blocks []claudecode.PromptBlock, updates chan<- claudecode.Message) (claudecode.ResultMessage, error)
-	SetPermissionMode(ctx context.Context, mode string) error
+	SetPermissionModeEffective(ctx context.Context, mode string) (string, error)
 	SetModel(ctx context.Context, model *string) error
 	Close() error
 }
@@ -319,9 +320,9 @@ type Runner struct {
 	// background discovery probes (WithACPModeProbe).
 	acpModes map[Provider]acpModeCacheEntry
 
-	// claudeClients holds each chat's live Claude Code client for the
+	// claudeClients holds each chat's live Claude Code session for the
 	// duration of its turn (see live_mode.go), guarded by sessionMu.
-	claudeClients map[int64]claudeBackend
+	claudeClients map[int64]*claudeSessionState
 	// claudeModels is each live Claude chat's current requested model
 	// ("" = provider default), for the synthetic model config option.
 	// Guarded by sessionMu, like claudeClients.
@@ -378,7 +379,7 @@ func New(wm *workspace.Manager, opts ...Option) *Runner {
 		wm:                 wm,
 		acpSessions:        map[int64]*acpSessionState{},
 		acpModes:           map[Provider]acpModeCacheEntry{},
-		claudeClients:      map[int64]claudeBackend{},
+		claudeClients:      map[int64]*claudeSessionState{},
 		claudeModels:       map[int64]string{},
 		sessionStore:       NewMemorySessionStore(),
 		defaultModels:      map[Provider]string{},
@@ -1032,13 +1033,21 @@ const claudePermissionPromptTool = "stdio"
 // internal/runs, because runs imports taskrunner (import cycle).
 const claudeDialogTimeoutMS = "3600000"
 
+// claudeClientApp returns the CLAUDE_AGENT_SDK_CLIENT_APP label stamped onto
+// every normal Claude SDK run client ("smind/<daemon version>").
+func claudeClientApp() string {
+	return "smind/" + version.Version
+}
+
 func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID, workspaceID int64, worktreePath string, taskEnv []string, prompt string, decider PermissionDecider, perm PermissionSettings, thinkingLevel ThinkingLevel, model string, events chan<- Event) error {
 	if model == "" {
 		// Runs resolve the model before launching (ResolveModel); an empty one
 		// here would let the CLI pick its own default.
 		return r.noModel(provider)
 	}
-	var opts []claudecode.Option
+	opts := []claudecode.Option{
+		claudecode.WithClientApp(claudeClientApp()),
+	}
 	// Everything that must reach the CLI's environment is collected here and
 	// handed over in ONE claudecode.WithEnv at the end: the SDK's WithEnv
 	// replaces the list on every call, so separate calls silently drop each
@@ -1243,7 +1252,13 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	client, resumed, err := r.newClaudeClientWithResume(ctx, provider, chatID, worktreePath, opts, events)
 	if err != nil {
 		revokeBrowserAll(ctx) // the socket opened for the row of an agent that never started
-		return fmt.Errorf("taskrunner: spawn claude code agent: %w", scrubError(err, r.providerSecretValues(provider)))
+		scrubbed := scrubError(err, r.providerSecretValues(provider))
+		if isClaudeSandboxSettingsError(err) {
+			r.sendSessionNote(ctx, events, fmt.Sprintf(
+				"claude-native could not start: sandbox settings failed closed (%v); settings passed with WithSandbox must be a JSON object",
+				scrubbed))
+		}
+		return fmt.Errorf("taskrunner: spawn claude code agent: %w", scrubbed)
 	}
 	if bindBrowser != nil {
 		// Attach the run's browser socket to the CLI's process tree. No pid, or a
@@ -1269,7 +1284,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 		}
 		client.Close()
 	}()
-	r.trackClaudeClient(chatID, client)
+	r.trackClaudeSession(chatID, ctx, client, events)
 	r.setClaudeModel(chatID, model)
 	defer r.untrackClaudeClient(chatID)
 
@@ -1443,12 +1458,23 @@ func (r *Runner) newClaudeClientWithResume(ctx context.Context, provider Provide
 	if err == nil {
 		return client, true, nil
 	}
+	if isClaudeSandboxSettingsError(err) {
+		// Deterministic fail-closed settings/sandbox error: retrying without
+		// --resume would fail identically and emit a misleading resume note.
+		return nil, false, err
+	}
 
 	r.sendSessionNote(ctx, events, fmt.Sprintf(
 		"could not resume claude-native session %s (%v); starting a new session instead",
 		handle.SessionID, scrubError(err, r.providerSecretValues(provider))))
 	client, err = r.newClaudeClient(worktreePath, opts...)
 	return client, false, err
+}
+
+// isClaudeSandboxSettingsError reports whether err is SDK v0.4.4+'s fail-closed
+// rejection of combining WithSandbox with a non-object WithSettings value.
+func isClaudeSandboxSettingsError(err error) bool {
+	return err != nil && strings.Contains(err.Error(), "cannot be merged with WithSandbox")
 }
 
 // claudeEvents translates one claudecode.Message into zero or more

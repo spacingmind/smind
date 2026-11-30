@@ -1094,11 +1094,13 @@ func TestRunner_SetPermissionMode(t *testing.T) {
 	})
 }
 
-// fakeClaudeModeClient is a claudeBackend that only records
-// SetPermissionMode calls.
+// fakeClaudeModeClient is a claudeBackend that records SetPermissionModeEffective
+// and SetModel calls.
 type fakeClaudeModeClient struct {
-	mode       string
-	modelCalls []*string
+	mode          string
+	effectiveMode string
+	modeErr       error
+	modelCalls    []*string
 }
 
 func (f *fakeClaudeModeClient) Prompt(context.Context, string, chan<- claudecode.Message) (claudecode.ResultMessage, error) {
@@ -1107,9 +1109,12 @@ func (f *fakeClaudeModeClient) Prompt(context.Context, string, chan<- claudecode
 func (f *fakeClaudeModeClient) PromptBlocks(context.Context, []claudecode.PromptBlock, chan<- claudecode.Message) (claudecode.ResultMessage, error) {
 	return claudecode.ResultMessage{}, nil
 }
-func (f *fakeClaudeModeClient) SetPermissionMode(_ context.Context, mode string) error {
+func (f *fakeClaudeModeClient) SetPermissionModeEffective(_ context.Context, mode string) (string, error) {
 	f.mode = mode
-	return nil
+	if f.modeErr != nil {
+		return "", f.modeErr
+	}
+	return f.effectiveMode, nil
 }
 func (f *fakeClaudeModeClient) SetModel(_ context.Context, model *string) error {
 	f.modelCalls = append(f.modelCalls, model)
