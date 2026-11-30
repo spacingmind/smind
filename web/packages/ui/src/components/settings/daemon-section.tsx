@@ -15,8 +15,8 @@ import { Icons } from "@/lib/icons";
 /**
  * ADR-0013 part D2's Settings -> Daemon: status, version, managed/
  * unmanaged, and the one action that applies (install/update/restart/take
- * over), plus the log file location. Registered only in a desktop build,
- * same pattern as connections-section.tsx.
+ * over), plus the log file location. Browser Settings exposes only paired
+ * devices; desktop process management stays in this component.
  */
 function DaemonSection() {
   const [status, setStatus] = useState<DaemonStatus | null>(null);
@@ -231,14 +231,16 @@ function DaemonSection() {
   );
 }
 
-if (isDesktop) {
-  registerSettingsSection({
+registerSettingsSection({
     id: "daemon",
     label: "Daemon",
     groupLabel: "Connection",
-    description: "Local daemon status, version and app management.",
+    description: isDesktop ? "Local daemon status, version and app management." : "Devices paired with this daemon.",
     order: 160,
     icon: <Icons.host aria-hidden className="size-3.5" />,
-    render: () => <DaemonSection />,
-  });
-}
+    render: () => isDesktop ? <DaemonSection /> : (
+      <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
+        <RelayDevicesGroup />
+      </div>
+    ),
+});
