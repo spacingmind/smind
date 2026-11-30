@@ -404,6 +404,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	reg.AddObserver(newStewardObserver(stewardH, db))
 	hs["session.identify"] = handleSessionIdentify(reg)
+	hs["session.projects"] = newSessionProjectsHost(wm, runner).handle
 	browserH := newBrowserHost(db, reg)
 	if runner != nil {
 		browserH.reachList = runner.BrowserReachList

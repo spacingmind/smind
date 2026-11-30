@@ -1828,3 +1828,27 @@ export interface WorkspaceBranches {
   current: string;
   branches: WorkspaceBranch[];
 }
+
+// ---- Create project C5: "From a past session" (`session.projects`) ----------------------------------------------
+
+/**
+ * One row of a `session.projects` response: a folder the daemon found sessions
+ * in (scanned from the CLI providers' own session history), newest first. A
+ * folder can carry sessions from more than one provider, and it can have been
+ * deleted or registered as a workspace since -- the dialog decides from those
+ * two flags whether the row offers Add, Open or nothing.
+ */
+export interface SessionProject {
+  /** The folder's absolute path, as the provider recorded it. */
+  path: string;
+  /** RFC 3339 instant of the newest session in the folder. */
+  lastUsedAt: string;
+  /** How many sessions the folder holds. */
+  sessions: number;
+  /** The provider ids whose sessions live in the folder. */
+  providers: string[];
+  /** Whether the folder still exists on the daemon host. */
+  exists: boolean;
+  /** Whether the folder is already one of the daemon's registered workspaces. */
+  alreadyWorkspace: boolean;
+}
