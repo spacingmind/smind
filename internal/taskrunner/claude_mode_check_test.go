@@ -8,7 +8,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
+	claudecode "github.com/spacingmind/claude-agent-sdk-go"
 	"github.com/spacingmind/smind/internal/taskrunner/fakeclaude"
 )
 
@@ -207,11 +209,12 @@ func TestSetPermissionMode_EffectiveMismatch(t *testing.T) {
 			fake := &fakeClaudeModeClient{effectiveMode: tc.effective}
 			events := make(chan Event, 4)
 			r.trackClaudeSession(7, context.Background(), fake, events)
-			defer r.untrackClaudeClient(7)
 
 			if err := r.SetPermissionMode(context.Background(), 7, ProviderClaudeNative, tc.requested); err != nil {
+				r.untrackClaudeClient(7)
 				t.Fatalf("SetPermissionMode() error = %v", err)
 			}
+			r.untrackClaudeClient(7)
 			if fake.mode != tc.requested {
 				t.Fatalf("requested mode = %q, want %q", fake.mode, tc.requested)
 			}
@@ -254,15 +257,117 @@ func TestSetPermissionMode_EffectiveMismatch(t *testing.T) {
 		fake := &fakeClaudeModeClient{modeErr: wantErr}
 		events := make(chan Event, 4)
 		r.trackClaudeSession(9, context.Background(), fake, events)
-		defer r.untrackClaudeClient(9)
 
 		err := r.SetPermissionMode(context.Background(), 9, ProviderClaudeNative, ClaudeModeAuto)
+		r.untrackClaudeClient(9)
 		if !errors.Is(err, wantErr) {
 			t.Fatalf("SetPermissionMode() error = %v, want %v", err, wantErr)
 		}
 		close(events)
 		for e := range events {
 			t.Fatalf("unexpected event on error: %+v", e)
+		}
+	})
+}
+
+type blockingClaudeModeClient struct {
+	entered   chan struct{}
+	release   chan struct{}
+	effective string
+}
+
+func (b *blockingClaudeModeClient) Prompt(context.Context, string, chan<- claudecode.Message) (claudecode.ResultMessage, error) {
+	return claudecode.ResultMessage{}, nil
+}
+func (b *blockingClaudeModeClient) PromptBlocks(context.Context, []claudecode.PromptBlock, chan<- claudecode.Message) (claudecode.ResultMessage, error) {
+	return claudecode.ResultMessage{}, nil
+}
+func (b *blockingClaudeModeClient) SetPermissionModeEffective(_ context.Context, _ string) (string, error) {
+	if b.entered != nil {
+		close(b.entered)
+	}
+	if b.release != nil {
+		<-b.release
+	}
+	return b.effective, nil
+}
+func (b *blockingClaudeModeClient) SetModel(context.Context, *string) error { return nil }
+func (b *blockingClaudeModeClient) Close() error                            { return nil }
+
+func TestSetPermissionMode_EffectiveMismatch_ConcurrentTeardown(t *testing.T) {
+	t.Parallel()
+
+	t.Run("late_response_after_untrack_and_close_does_not_panic", func(t *testing.T) {
+		t.Parallel()
+		r := New(nil)
+		client := &blockingClaudeModeClient{
+			entered:   make(chan struct{}),
+			release:   make(chan struct{}),
+			effective: ClaudeModeDefault,
+		}
+		events := make(chan Event, 1)
+		r.trackClaudeSession(11, context.Background(), client, events)
+
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- r.SetPermissionMode(context.Background(), 11, ProviderClaudeNative, ClaudeModeAuto)
+		}()
+
+		<-client.entered
+		r.untrackClaudeClient(11)
+		close(events)
+		close(client.release)
+
+		select {
+		case err := <-errCh:
+			if err != nil {
+				t.Fatalf("SetPermissionMode() error = %v, want nil", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("SetPermissionMode() blocked after teardown")
+		}
+	})
+
+	t.Run("blocked_send_unblocked_by_run_cancel_and_untrack", func(t *testing.T) {
+		t.Parallel()
+		r := New(nil)
+		client := &blockingClaudeModeClient{
+			entered:   make(chan struct{}),
+			effective: ClaudeModeDefault,
+		}
+		runCtx, cancelRun := context.WithCancel(context.Background())
+		// Unbuffered channel with no reader forces sendNote to block until
+		// runCtx is cancelled; untrackClaudeClient runs concurrently and waits
+		// for sendMu before closing events.
+		events := make(chan Event)
+		r.trackClaudeSession(12, runCtx, client, events)
+
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- r.SetPermissionMode(context.Background(), 12, ProviderClaudeNative, ClaudeModeAuto)
+		}()
+
+		<-client.entered
+		untracked := make(chan struct{})
+		go func() {
+			defer close(untracked)
+			r.untrackClaudeClient(12)
+			close(events)
+		}()
+		cancelRun()
+
+		select {
+		case err := <-errCh:
+			if err != nil {
+				t.Fatalf("SetPermissionMode() error = %v, want nil", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("SetPermissionMode() deadlocked during teardown")
+		}
+		select {
+		case <-untracked:
+		case <-time.After(5 * time.Second):
+			t.Fatal("untrackClaudeClient() deadlocked while sendNote was blocked")
 		}
 	})
 }
