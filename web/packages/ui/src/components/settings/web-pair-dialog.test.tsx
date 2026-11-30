@@ -133,6 +133,24 @@ describe("Settings browser pairing", () => {
     expect(screen.queryByRole("img")).toBeNull();
   });
 
+  it("pair_web_discards_response_that_expired_in_flight", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T10:00:00Z"));
+    const result = offer();
+    let resolve!: (value: ReturnType<typeof offer>) => void;
+    const call = vi.fn().mockReturnValue(new Promise<ReturnType<typeof offer>>((done) => { resolve = done; }));
+    setup(call);
+    await click("Create pairing link");
+    await act(async () => { vi.advanceTimersByTime(600_001); });
+    await act(async () => { resolve(result); });
+    expect(screen.queryByLabelText("Pairing link")).toBeNull();
+    expect(screen.queryByRole("img", { name: "Browser pairing QR code" })).toBeNull();
+    expect(document.body.innerHTML).not.toContain(SECRET);
+    expect(screen.getByText(/Automatic approval has ended/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create pairing link" })).toBeEnabled();
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
   it("pair_web_never_logs_or_persists_offer", async () => {
     const logs = ["log", "info", "warn", "error", "debug", "trace", "dir", "table"] as const;
     const consoleSpies = logs.map((method) => vi.spyOn(console, method).mockImplementation(() => {}));
