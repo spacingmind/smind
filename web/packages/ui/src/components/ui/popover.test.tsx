@@ -91,8 +91,7 @@ describe("popover on Astryx", () => {
     );
     const select = document.querySelector('[data-slot="select-content"]');
     expect(select).not.toBeNull();
-    const root = select!.closest('[data-slot="overlay-root"]');
-    expect(root).not.toBeNull();
-    expect(root!.closest('[data-slot="popover-content"]')).not.toBeNull();
+    // Astryx relocates nested layers beside their portal placeholder in the modal outlet.
+    expect(select!.closest('[data-slot="popover-content"]')).not.toBeNull();
   });
 });

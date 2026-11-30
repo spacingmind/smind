@@ -116,8 +116,8 @@ test("check_hosted_build_flags_an_oversize_initial_bundle", () => {
   // change as this pin; raising either fails here.
   assert.ok(BUDGET.initialJsGzip >= FINAL_BUDGET.initialJsGzip);
   assert.ok(BUDGET.initialCssGzip >= FINAL_BUDGET.initialCssGzip);
-  assert.equal(BUDGET.initialJsGzip, 1_290_000);
-  assert.equal(BUDGET.initialCssGzip, 54 * 1024);
+  assert.equal(BUDGET.initialJsGzip, 1_245_000);
+  assert.equal(BUDGET.initialCssGzip, 53_100);
   assert.deepEqual(FINAL_BUDGET, { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 });
 });
 

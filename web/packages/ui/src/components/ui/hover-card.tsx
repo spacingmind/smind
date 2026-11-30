@@ -1,6 +1,6 @@
 import * as React from "react"
 import { createPortal } from "react-dom"
-import { Slot } from "radix-ui"
+import { Slot } from "@/components/ui/slot"
 import { useHoverCard } from "@astryxdesign/core/HoverCard"
 
 import { OverlayContainerProvider, useOverlayContainer } from "@/components/ui/overlay-container"

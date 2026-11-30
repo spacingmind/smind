@@ -76,6 +76,9 @@ describe("dialog on Astryx", () => {
     fireEvent.click(trigger);
     const content = document.querySelector('[data-slot="dialog-content"]') as HTMLElement;
     expect(content).not.toBeNull();
+    expect(trigger).toHaveAttribute("aria-haspopup", "dialog");
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(trigger).toHaveAttribute("aria-controls", content.id);
     for (const el of content.querySelectorAll("*")) {
       let matches = false;
       try { matches = el.matches(":focus-visible"); } catch { matches = false; }
@@ -153,3 +156,36 @@ describe("dialog on Astryx", () => {
     }
   });
 });
+
+// Call sites pass inline callbacks; editing dialog contents must not reset focus.
+it("dialog_open_autofocus_runs_once_per_open", () => {
+  const focus = vi.fn()
+  function Form({ revision }: { revision: number }) {
+    return <Dialog open><DialogContent onOpenAutoFocus={(event) => { event.preventDefault(); focus(revision) }}><DialogTitle>Form</DialogTitle><input aria-label="Name" /></DialogContent></Dialog>
+  }
+  const view = render(<Form revision={0} />)
+  const input = screen.getByRole("textbox", { name: "Name" })
+  input.focus()
+  view.rerender(<Form revision={1} />)
+  expect(focus).toHaveBeenCalledTimes(1)
+  expect(document.activeElement).toBe(input)
+})
+
+it("dialog_open_autofocus_dispatches_event_with_current_target", () => {
+  let seenTarget: EventTarget | null = null
+  render(
+    <Dialog open>
+      <DialogContent
+        onOpenAutoFocus={(event) => {
+          seenTarget = event.currentTarget
+          ;(event.currentTarget as HTMLElement | null)?.querySelector<HTMLElement>('[data-testid="primary-btn"]')?.focus()
+        }}
+      >
+        <DialogTitle>Confirm</DialogTitle>
+        <button data-testid="primary-btn" type="button">Submit</button>
+      </DialogContent>
+    </Dialog>,
+  )
+  expect(seenTarget).toBe(document.querySelector('[data-slot="dialog-content"]'))
+  expect(document.activeElement).toBe(screen.getByTestId("primary-btn"))
+})

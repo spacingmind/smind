@@ -1,5 +1,4 @@
 import * as React from "react"
-import { Switch as SwitchPrimitive } from "radix-ui"
 import { Switch as AstryxSwitch } from "@astryxdesign/core/Switch"
 
 import { cn } from "@/lib/utils"
@@ -14,7 +13,7 @@ import { cn } from "@/lib/utils"
 //   - mirrors aria-checked and data-state (checked|unchecked) onto the input
 //     (Astryx only sets the native `checked`), keeping Radix's DOM contract.
 // Astryx disables with aria-disabled (still focusable) instead of `disabled`.
-type SwitchProps = Omit<React.ComponentProps<typeof SwitchPrimitive.Root>, "asChild">
+type SwitchProps = React.ComponentProps<"button"> & { checked?: boolean; defaultChecked?: boolean; onCheckedChange?: (checked: boolean) => void; required?: boolean }
 
 function Switch({
   className,
@@ -60,6 +59,7 @@ function Switch({
     }
     el.setAttribute("aria-checked", String(on))
     el.setAttribute("data-state", on ? "checked" : "unchecked")
+    if (id) el.id = id
     // Astryx disables with aria-disabled only; mirror Radix's native attribute.
     el.disabled = !!disabled
     for (const [k, v] of Object.entries(forwarded)) {
@@ -81,7 +81,6 @@ function Switch({
     <AstryxSwitch
       {...(rest as object)}
       ref={setRef}
-      id={id}
       data-state={on ? "checked" : "unchecked"}
       label={"\u00a0"} // empty label: its text would duplicate the visible one; aria-label is forwarded to the input
       isLabelHidden

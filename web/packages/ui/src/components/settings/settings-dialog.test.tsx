@@ -95,7 +95,8 @@ describe("SettingsDialog", () => {
     // Radix modal behaviour: the app behind is hidden from assistive tech
     // and inert to the pointer.
     expect(trigger.parentElement).toHaveAttribute("aria-hidden", "true");
-    expect(document.body.style.pointerEvents).toBe("none");
+    expect(dialog.tagName).toBe("DIALOG");
+    expect(dialog).toHaveAttribute("open");
 
     // Tab from the last tabbable element wraps to the first, inside the dialog.
     const tabbables = tabbablesIn(dialog);
@@ -127,10 +128,11 @@ describe("SettingsDialog", () => {
     const onClose = vi.fn();
     await openDialog(onClose);
 
-    const overlay = document.querySelector('[data-slot="dialog-overlay"]');
+    const overlay = screen.getByTestId("settings-dialog");
     expect(overlay).not.toBeNull();
     // Radix defers an outside pointerdown's dismissal to the following click.
     fireEvent.pointerDown(overlay!);
+    fireEvent.pointerUp(overlay!);
     fireEvent.click(overlay!);
     await settle();
 

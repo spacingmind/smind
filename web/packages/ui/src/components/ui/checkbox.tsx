@@ -1,5 +1,4 @@
 import * as React from "react"
-import { Checkbox as CheckboxPrimitive } from "radix-ui"
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput"
 
 import { Icons } from "@/lib/icons"
@@ -22,7 +21,7 @@ function Checkbox({
   required,
   ref,
   ...props
-}: React.ComponentProps<typeof CheckboxPrimitive.Root> & { hint?: string }) {
+}: Omit<React.ComponentProps<"button">, "checked" | "defaultChecked" | "onChange"> & { checked?: boolean | "indeterminate"; defaultChecked?: boolean | "indeterminate"; onCheckedChange?: (checked: boolean | "indeterminate") => void; required?: boolean } & { hint?: string }) {
   const [inner, setInner] = React.useState<boolean | "indeterminate">(defaultChecked ?? false)
   const controlled = checked !== undefined
   const current = controlled ? checked : inner
