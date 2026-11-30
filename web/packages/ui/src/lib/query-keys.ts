@@ -31,6 +31,10 @@ export const queryKeys = {
     ["forge.search", { ...scope, kind, query }] as const,
   /** `forge.status` (ADR-0039 §8): fresh forever, replaced by the `forge.status` event. */
   forgeStatus: () => ["forge.status"] as const,
+  /** Every page of one `forge.repos` query (the Add Project repo picker): one cache entry, "Load more" appends to it. */
+  forgeRepos: (query: string) => ["forge.repos", { query }] as const,
+  /** Partial key: every cached `forge.repos` answer (a prefix, for the `forge.status` event). */
+  forgeReposAll: () => ["forge.repos"] as const,
   /** One `workspace.branches` page (the New Task "Start from → Branch…" combobox). */
   workspaceBranches: (workspaceId: number, query: string, limit: number) =>
     ["workspace.branches", { workspaceId, query, limit }] as const,
