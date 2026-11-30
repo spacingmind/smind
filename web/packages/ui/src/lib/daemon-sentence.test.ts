@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { daemonSentence } from "@/lib/daemon-sentence";
+import { daemonSentence, hostLabelInSentence } from "@/lib/daemon-sentence";
 
 describe("daemonSentence", () => {
   it("daemon_sentence_drops_the_method_and_package_labels", () => {
@@ -15,5 +15,20 @@ describe("daemonSentence", () => {
       ["error: keep this label", "Error: keep this label."],
     ];
     for (const [raw, want] of table) expect(daemonSentence(raw), raw).toBe(want);
+  });
+});
+
+describe("hostLabelInSentence", () => {
+  it.each([
+    ["This server", "this server"],
+    ["This Mac", "this Mac"],
+    ["This computer", "this computer"],
+    ["Build Mac", "Build Mac"],
+    ["This Server Farm", "This Server Farm"],
+    ["MAC-builder", "MAC-builder"],
+    ["this server", "this server"],
+    ["", ""],
+  ])("formats %j as %j without changing named hosts", (label, expected) => {
+    expect(hostLabelInSentence(label)).toBe(expected);
   });
 });

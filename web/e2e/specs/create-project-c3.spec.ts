@@ -96,6 +96,7 @@ async function openCloneStep(app: App) {
     await page.getByTestId('sidebar-footer-add-workspace').click()
   }
   await expect(page.getByTestId('add-project-dialog')).toBeVisible()
+  await expect(page.getByTestId('add-project-host-chip')).toContainText('This server')
   await page.getByTestId('add-project-method-clone').click()
   await expect(page.getByTestId('add-project-method-clone')).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByTestId('add-project-method-open')).toHaveAttribute('aria-pressed', 'false')
@@ -147,7 +148,7 @@ test('UC-C3-01 the clone flow over a mocked transport: form, progress, error, ca
   // Error: the daemon's redacted guidance points at git/gh on the current host, the fields stay, and no token field joins the form.
   clone.end({ error: 'Clone failed. Check the repository URL and sign in with git or gh on the daemon host.' })
   const error = page.getByTestId('add-project-error')
-  await expect(error).toContainText(/sign in with git or gh on This server/i)
+  await expect(error).toContainText('sign in with git or gh on this server')
   await expect(error).not.toContainText('daemon host')
   await expect(page.getByPlaceholder(/token|password/i)).toHaveCount(0)
   await expect(page.getByTestId('add-project-clone-progress')).toHaveCount(0)
