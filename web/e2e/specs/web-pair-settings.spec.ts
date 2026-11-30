@@ -45,6 +45,9 @@ test('WP-01 Settings creates a browser offer and forgets it on close', async ({ 
       .filter((animation) => animation.effect?.getComputedTiming().iterations !== Infinity)
       .map((animation) => animation.finished.catch(() => undefined))))
     await page.screenshot({ path: path.join(evidence, `${info.project.name}.png`) })
+    // Preserve the lower content too: a narrow dialog scrolls to keep the QR readable.
+    await dialog.evaluate((element) => { element.scrollTop = element.scrollHeight })
+    await page.screenshot({ path: path.join(evidence, `${info.project.name}-details.png`) })
     await dialog.getByRole('button', { name: 'Close', exact: true }).first().click()
     await expect(dialog).toBeHidden()
     await page.getByRole('button', { name: 'Pair a web browser', exact: true }).click()

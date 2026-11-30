@@ -52,6 +52,10 @@ A third, separate PR against develop closes web-relay-client AC9 and AC10 after 
 
 ## Validation
 
+- Real daemon WEB-HARNESS browser loop WP-01: four projects PASS (light/dark × 1280/390), QR/link/warnings/expiry and close/reopen checked. Lead inspected all four PNGs under dogfood. Narrow dialog intentionally scrolls; companion `*-details.png` frames capture lower content.
+- Registration integration regression: test was observed red before exposing Daemon Settings to web; 48 section/group/dialog tests pass after. Existing nav assertion assumed Connection was desktop-only; updated it for the required new browser Daemon section, with desktop connection-switching still absent; all 41 settings-screen tests pass.
+- M1, M2, M3 independently killed by Lead on committed integration; logs `M1.log`, `M2.log`, `M3.log`. Integrated lazy graph: dialog+QR 25,555 B raw / 9,548 B gzip, absent entry static imports and modulepreloads (`lead-bundle.json`).
+
 - Contract 124, version 1 accepted before code (9f9be48aff33bb224107d323ab93c99d44bc41c313d9d85dba292c7381186277).
 - Pre-implementation develop verification (logs `~/.smind/dogfood/web-pair-settings/verify-docs/`): build PASS; test FAIL; lint not run; VERIFY: FAIL. Existing UI tests timed out (Open-in-editor, Shortcuts, App Settings); load reached 45. Stopped only the recorded task-test tree (PIDs in `aborted-test-pids.json`). This does not count as verification. Diagnose with bounded workers; no unrelated fixes in this item without evidence.
 - Focused baseline diagnosis: unchanged Open-in-editor, Shortcuts and App Settings files all pass with `VITEST_MAX_WORKERS=2` (35 tests, 5.06s; log `baseline-timeouts-bounded.log`). This supports worker oversubscription as the cause of the first run; it does not replace the failed full verification. Use bounded workers for the eventual full rerun.
