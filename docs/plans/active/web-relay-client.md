@@ -122,7 +122,29 @@ GLM peers write the code from step-by-step briefs (profile 8, one commit per ste
 
 ## Validation
 
-- Pending.
+### Develop audit, 2026-11-30
+
+Audited against develop `7521598b5` (all four PRs merged). **Keep active:** AC9 and AC10 are not fully satisfied; their contracts remain active too. This audit records existing evidence, not a new run of every historical check.
+
+| Criterion | Evidence on develop | Result |
+|---|---|---|
+| AC1 | [#1005](https://github.com/spacingmind/smind/pull/1005): shared package, mobile re-export guards, unchanged 954 mobile tests and `expo export --platform ios`; validation 68 pass. | Satisfied; EAS device build remains a pre-release follow-up. |
+| AC2 | #1005: `vectors_match_go_v2`, 232 shared-package tests; vector-label mutation killed. | Satisfied. |
+| AC3 | #1005: `relay_client_package_has_no_platform_imports`; platform-import mutation killed. | Satisfied. |
+| AC4 | [#1006](https://github.com/spacingmind/smind/pull/1006): identity, persistence and unsupported-browser tests; validation 70 pass. [#1017](https://github.com/spacingmind/smind/pull/1017) additionally exercised true IndexedDB/WebCrypto in Chrome 158. | Satisfied. |
+| AC5 | #1006: AST guards and secrets/fragment tests, console and fragment mutations; #1017: HW-09 network-origin guard and fragment/history handling. | Satisfied by those tests; session keys still live in memory as D2 states. |
+| AC6 | #1006: missing/damaged identity tests and mutation; #1017 HW-08 removes the actual IndexedDB identity. | Satisfied. |
+| AC7 | #1006 WR-01..03 real Go harness: pair, task.list, push, reconnect/resume, revoke; #1017 HW-05..08 real-browser coverage. | Satisfied. |
+| AC8 | #1006 `relay_socket_is_a_socketlike_for_wsclient`, real WsClient and subscription/error/drop tests; #1017 opens the full app through relay. | Satisfied. |
+| AC9 | #1017 pair-screen tests cover paste, summary, disclosure, fragment clearing. `PairScreen.scanQr` is optional; `HostedApp` does not supply it. The named QR test injects a fake scanner. | **Incomplete:** no integrated browser QR scan. Phone-camera opening a web link is not an in-page scanner. |
+| AC10 | #1017 reports 40 WEB-HARNESS frames (light/dark, 1280/390), but explicitly excludes the reconnecting card. HW-06 only captures reconnecting if visible, otherwise annotates an omission (`web/e2e/specs-hosted`). | **Incomplete:** deterministic reconnecting frames in all four projects are missing. Historical frames were under `/tmp/web-relay-frames`; do not claim current durable artifacts. |
+| AC11 | #1017: `relay_offer_prints_the_web_link`, unchanged mobile CLI path, `web_chip_for_web_labels` tests. | Satisfied. |
+| AC12 | [#1020](https://github.com/spacingmind/smind/pull/1020): `no_demo_code_remains`; historical ADRs/plans and the deliberately retained Worker name are D10/D14 exceptions. | Satisfied within the documented scope. |
+| AC13 | #1020: hosted CSP/forbidden-string/hash/size gates, production marker guard, release workflow tests; validation 92 pass, mergeReady true on d2fd5f26d. | Satisfied as build/workflow checks; actual Cloudflare/release-asset execution was not verified. |
+
+PR 4 contract additions AC14 (immutable, hash-published deployment) and AC15 (build id) are covered by #1020's workflow and build-id tests, HW-01/HW-05, M1-M5 and validation 92. A live deployment remains explicitly unverified. Relay Origin policy is separately complete in #1008; its plan and contract are archived independently. Settings pairing is D6's separate follow-up (`web-pair-settings.md`), not a substitute for AC9/AC10.
+
+Remaining work to close: wire the scanner promised by AC9 (or obtain a Human-approved criterion change); produce deterministic reconnecting frames for AC10. Do not archive this plan or its four contracts until those are resolved.
 
 ## Decisions and risks for the Human
 
