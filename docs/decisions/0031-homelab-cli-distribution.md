@@ -7,7 +7,7 @@
 **Decision 9 (direct connections with a password, D8) was Accepted on 2026-10-15** with the recommended default. The accepted decisions are listed under "Decisions (accepted 2026-10-14)"
 with the default the Human approved; the Open ones stay under "Open decisions for Human", and **every PR they gate stays
 BLOCKED** in the plan
-([`docs/plans/active/homelab-cli.md`](../plans/active/homelab-cli.md)). Decisions whose default changed *because of* the reference workbench
+([`docs/plans/completed/homelab-cli.md`](../plans/active/homelab-cli.md)). Decisions whose default changed *because of* the reference workbench
 study are marked **★**. Builds on ADR-0007/0011 (relay, admission),
 ADR-0013/0023/0030 (desktop app, updater, native Windows daemon) and ADR-0029
 (`POST /api/shutdown`). Several decisions here **amend** earlier ones (loopback
@@ -1392,5 +1392,5 @@ password, left this list on 2026-10-15: it is Accepted, see "Decisions".)
 - `docs/plans/completed/desktop-relay-transport.md` (single-device limit),
   `docs/plans/completed/desktop-windows-native-daemon.md` and the `feat/windows-bundled-daemon` branch.
 - The reference workbench: see the reference table above and each "the reference pattern" block.
-- Plan: [`docs/plans/active/homelab-cli.md`](../plans/active/homelab-cli.md).
+- Plan: [`docs/plans/completed/homelab-cli.md`](../plans/active/homelab-cli.md).
 - Fleet (ADR-0048) reuses this ADR's pinned identity (D9) and the Ed25519 `device_hello` shape (D35) for host-to-host links: [`0048-fleet-connected-hosts.md`](0048-fleet-connected-hosts.md).

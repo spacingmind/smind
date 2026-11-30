@@ -2,12 +2,12 @@
 
 ## Status
 
-**Accepted — 2026-10-27** (Human pre-approved the recommendations for a 12-hour window on 2026-10-27 01:10; Supervisor applied them, see [Human answers](#human-answers-2026-10-27)). Proposed the same day. Spec and PR split (written after acceptance): `docs/plans/active/validator-inbox.md`.
+**Accepted — 2026-10-27** (Human pre-approved the recommendations for a 12-hour window on 2026-10-27 01:10; Supervisor applied them, see [Human answers](#human-answers-2026-10-27)). Proposed the same day. Spec and PR split (written after acceptance): `docs/plans/completed/validator-inbox.md`.
 
 Inputs: ADR-0041 (seats, role pack, tree guard, tree budget A5, the single-loop amendment: the `reviewer` seat "unchanged, Human decides later"), ADR-0019
 (provider-native permission modes, no smind allowlist, human-authored configuration), ADR-0017 (a seat can never answer a permission), ADR-0040 (push kinds),
 ADR-0042 (plugins: human-only pattern, skills contribution), ADR-0044 (automations: the "never auto-approve" and audit ideas; its Context says judging the
-quality of an automation's work is "the validator/inbox lane, not this ADR", so this is that lane), `docs/plans/active/single-loop/PLAN.md` (item 4: the
+quality of an automation's work is "the validator/inbox lane, not this ADR", so this is that lane), `docs/plans/completed/single-loop/PLAN.md` (item 4: the
 `reviewer` has no observed runs), `docs/plans/completed/stalled-tree-alert.md`, and local-only research (`docs/research/local/factory-docs.md` sections 1.3, 2, 9.2:
 Factory's Missions run a validator with fresh context per milestone against success criteria fixed before code, but **document no contract format**, so ours
 below is our own; `docs/research/local/dogfood-2026-10-22.md`, the Steward's notes).
@@ -81,7 +81,7 @@ alternative (no parser ambiguity, but a Lead writes worse prose-in-JSON and a PR
 v: 1
 milestone: "G14 PR-A: daemon read model"          # ≤ 120 chars
 base: origin/develop                              # ref the diff is taken against
-planRef: docs/plans/active/validator-inbox.md#pr-a  # optional pointer, not read by the validator
+planRef: docs/plans/completed/validator-inbox.md#pr-a  # optional pointer, not read by the validator
 acs:                                              # ≥ 1, ids unique, [A-Z][A-Z0-9-]{0,15}
   - id: AC1
     text: "A stale-sha verdict is not merge-ready."          # ≤ 400 chars

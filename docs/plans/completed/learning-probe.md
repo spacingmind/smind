@@ -1,3 +1,5 @@
+Moved to #1064 (2026-12-01).
+
 # Learning probe: probe before approve
 
 Open: AC33 probeCheck deferred (needs Human decision); AC42 idle-to-running and cancelled transition frames; Validation entries for AC3-AC11 and AC38-AC41 missing

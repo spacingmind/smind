@@ -1,3 +1,5 @@
+Moved to #1056 (2026-12-01).
+
 # Desktop IPC: only the proxy origin may call the shell's commands
 
 Open: Supervisor second read + merge unchecked (PR #922 is on develop); follow-ups: on_navigation scheme check, on_new_window deny

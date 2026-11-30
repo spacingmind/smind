@@ -4,7 +4,7 @@
 
 **Accepted — 2026-10-22, by the Human.** D1–D3 were decided before this ADR was written. The open questions were
 answered the same day: **O1 → (b)** and **O7 → yes** as decisions, **O2–O6 accepted as recommended** (see
-[Open questions](#open-questions)). Plan: [`docs/plans/active/prompt-attachments.md`](../plans/active/prompt-attachments.md).
+[Open questions](#open-questions)). Plan: [`docs/plans/completed/prompt-attachments.md`](../plans/active/prompt-attachments.md).
 
 **Amended — 2026-10-22, by the Human: forge-neutral wire names.** The attachment kinds `github_pr` / `github_issue` are `pr` / `issue`
 each with a `forge` field (only `"github"` in v1; any other value is rejected; omitted means `github`), the picker RPC is `forge.search`

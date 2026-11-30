@@ -2,7 +2,7 @@
 
 ## Status
 
-**Accepted — 2026-10-27** (Human pre-approved the recommendations for a 12-hour window on 2026-10-27 01:10; Supervisor applied them, see [Human answers](#human-answers-2026-10-27)). Proposed the same day. Spec and PR split (written after acceptance): `docs/plans/active/automations.md`.
+**Accepted — 2026-10-27** (Human pre-approved the recommendations for a 12-hour window on 2026-10-27 01:10; Supervisor applied them, see [Human answers](#human-answers-2026-10-27)). Proposed the same day. Spec and PR split (written after acceptance): `docs/plans/completed/automations.md`.
 
 Closes the Phase 5 rows "Schedules: cron creates new tasks" and the audit-log row in `docs/ROADMAP.md`. Heartbeats ("a task self-evaluates and
 continues") are **not** part of this ADR: see [what we are NOT doing](#what-we-are-not-doing).
@@ -11,7 +11,7 @@ Inputs: local-only research on Factory's Software Factory (`docs/research/local/
 consecutive failures, a per-automation memory directory, "one source, one narrow automation" rollout, and agents allowed to create automations, which
 we refuse); ADR-0017/0018/0019/0021 (orchestration, permissions, queue), ADR-0024 (`whenBusy`, worktrees), ADR-0039 (forge rules and call budget),
 ADR-0040 (push), ADR-0041 (seats, tree guard, budget A5), ADR-0042 (plugins: the human-only pattern, `plugin.*`), `docs/plans/completed/tree-budget.md`,
-`docs/plans/active/stalled-tree-alert.md` and the stall ticker in `cmd/smind/stall.go`.
+`docs/plans/completed/stalled-tree-alert.md` and the stall ticker in `cmd/smind/stall.go`.
 
 ## Context
 

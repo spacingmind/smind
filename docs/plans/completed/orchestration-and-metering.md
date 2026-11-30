@@ -1,3 +1,5 @@
+Moved to #1067 (2026-12-01).
+
 # Multi-agent orchestration primitives + proxy metering
 
 Open: Step 3 as specified (lead + 2 peers on a non-smind project) not done; live-provider usage check unverified; Step 4 demand-gated, not started

@@ -4,7 +4,7 @@
 
 **Accepted — 2026-10-31.** Decisions D1–D7 are the Human's, given 2026-10-31 (section "Human answers 2026-10-31"). Everything else
 is a **Supervisor default 2026-10-31 under the Human's directive, Human may veto** (section "Supervisor defaults"); a veto changes
-the PR named next to it in `docs/plans/active/fleet-hosts.md`. Spec, acceptance criteria and PR split: `docs/plans/active/fleet-hosts.md`.
+the PR named next to it in `docs/plans/completed/fleet-hosts.md`. Spec, acceptance criteria and PR split: `docs/plans/completed/fleet-hosts.md`.
 
 Inputs: ADR-0031 (D9 multi-device, pinned relay identity; D35 Ed25519 `device_hello`), ADR-0035 (relay E2EE v2), ADR-0041 (seats,
 tree budget A5, parent notifications B3), ADR-0017/0019 (an agent never answers a permission), ADR-0044 (rails, audit), ADR-0045

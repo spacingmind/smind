@@ -6,7 +6,7 @@
 every run and rebuilds the **full history on demand** from the provider's own session, instead of storing every chunk and every
 tool output forever. The Human accepted H1–H8 as recommended (recorded under [Human decisions](#human-decisions)); implementation
 proceeds one PR at a time, each reviewed by the Human. The spec and the PR split are in
-[`docs/plans/active/run-skeleton-storage.md`](../plans/active/run-skeleton-storage.md).
+[`docs/plans/completed/run-skeleton-storage.md`](../plans/active/run-skeleton-storage.md).
 
 Builds on the lazy history and byte budget of `docs/plans/completed/daemon-memory.md` (#823) and **amends** the 30-day retention spec
 `docs/plans/completed/run-events-retention.md` (#827, being implemented in parallel; see [Retention](#retention-827)). Touches

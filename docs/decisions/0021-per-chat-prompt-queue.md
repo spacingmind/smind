@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (2026-10-10). The user accepted the direction with
-`docs/plans/active/orchestration-and-metering.md` on 2026-09-28: one
+`docs/plans/completed/orchestration-and-metering.md` on 2026-09-28: one
 persisted per-chat queue with `reject|queue|interrupt` delivery modes, in
 place of a separate inbox and a separate steering mechanism. On
 2026-10-10 the user reviewed the sub-decisions and accepted them, with one
@@ -165,11 +165,11 @@ field.
 - ADR-0017 (MCP `task_send`/`task_wait`).
 - ADR-0019 (permission-mode validation).
 - ADR-0020 (per-run usage from agent events; no `viaProxy`).
-- `docs/plans/active/orchestration-and-metering.md` (O1, Step 2).
+- `docs/plans/completed/orchestration-and-metering.md` (O1, Step 2).
 
 ## Amendment 2026-11-09 — mid-turn steering (Proposed)
 
-Spec, acceptance criteria and PR split: `docs/plans/active/mid-turn-steering.md`. Every choice under [Decisions for the Human](#decisions-for-the-human-steering) carries a
+Spec, acceptance criteria and PR split: `docs/plans/completed/mid-turn-steering.md`. Every choice under [Decisions for the Human](#decisions-for-the-human-steering) carries a
 recommendation. No code is written before the Human answers.
 
 ### Why the claim was wrong

@@ -1,3 +1,5 @@
+Moved to #1050 (2026-12-01).
+
 # Account usage windows (plan quota) → routing and UI
 
 Open: manual live check against one real account per provider; desktop (Tauri) shell unverified

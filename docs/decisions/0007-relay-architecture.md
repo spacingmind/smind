@@ -5,7 +5,7 @@
 **Accepted — 2026-09-11.** User decision recorded in-session: (c)
 resolved to **ChaCha20-Poly1305** (keep the roadmap as written); every
 other item (a, b, d, e, f, g, h) approved as recommended. The
-implementation plan (`docs/plans/active/relay-e2ee-mobile.md`) is
+implementation plan (`docs/plans/completed/relay-e2ee-mobile.md`) is
 unblocked.
 
 ## Context
@@ -243,7 +243,7 @@ needs to map onto concrete gRPC streams (e.g. one bidi-streaming RPC
 for the control channel, one per data channel, or one multiplexed
 bidi-stream carrying a tagged envelope for both). That message/service
 design is left to the implementation plan
-(`docs/plans/active/relay-e2ee-mobile.md`), not fixed here.
+(`docs/plans/completed/relay-e2ee-mobile.md`), not fixed here.
 
 Out of scope for this item: the mobile↔relay wire protocol is *not*
 specified anywhere in the roadmap (only daemon↔relay is called out as
@@ -336,7 +336,7 @@ into this one as a side effect of building the relay's protocol.
   `packages/relay/src/cloudflare-adapter.ts`,
   `packages/server/src/server/{daemon-keypair,connection-offer,pairing-offer,relay-transport}.ts`,
   `SECURITY.md`.
-- `docs/plans/active/relay-e2ee-mobile.md` — implementation plan,
+- `docs/plans/completed/relay-e2ee-mobile.md` — implementation plan,
   currently blocked on this ADR's approval.
 
 ## Decision log

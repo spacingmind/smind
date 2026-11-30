@@ -4,11 +4,11 @@
 
 **Amended by [ADR-0054](0054-steward-two-axis-review.md) (Accepted 2026-11-08): the review runs two passes, Standards and Spec.** **Accepted — 2026-10-31** (Supervisor, under the Human's 2026-10-31 directive "xử lí hết trừ nhóm E": every decision in section 11 accepted as written, including D1's amendment of ADR-0019; the Human may veto any of them). The Human directed "Steward-in-smind" (design a Steward seat inside smind that reviews task verdicts and
 surfaces permission requests through the inbox). Every decision in [section 11](#11-decisions-taken-as-supervisor-defaults) is a **Supervisor default 2026-10-31 under the
-Human's directive, Human may veto**; a veto changes the PR listed next to it. Spec, acceptance criteria and PR split: `docs/plans/active/steward-seat.md`.
+Human's directive, Human may veto**; a veto changes the PR listed next to it. Spec, acceptance criteria and PR split: `docs/plans/completed/steward-seat.md`.
 
 Inputs: ADR-0017 (an orchestrating agent never approves), ADR-0019 (provider-native permission modes; "smind never again decides by itself that a tool call is safe"),
 ADR-0041 (seats, tree budget A5, parent notifier), ADR-0044 (automations: rails, audit, human-only authority), ADR-0045 (validator seat, verdict bound to a commit,
-inbox with derived items), ADR-0037/#632 (secretdeny rules), `docs/plans/active/agent-git-approvals.md` (the git/gh command classifier already in the decider),
+inbox with derived items), ADR-0037/#632 (secretdeny rules), `docs/plans/completed/agent-git-approvals.md` (the git/gh command classifier already in the decider),
 `docs/WORKSPACE_PROTOCOL.md`, and the local-only Steward handoffs of 2026-10-25..27 (what a human Steward actually checks, below).
 
 ## Context

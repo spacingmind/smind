@@ -21,7 +21,7 @@ run status: `runs.DispositionFor(status, stopReason)`, additive on `run.list`, `
 `childPolicy`; daemon-side profile; a daemon-built `smind` MCP entry with run identity; admission) is pulled forward in reduced form, without the run token and method allowlist. Limits
 (R5), `handoff_submit`/`handoff_review` (R6), sizing and the brief (R8) stay parked behind the trigger below. This ADR stays Proposed.
 
-Spec: [`docs/plans/active/orchestration-roles.md`](../plans/active/orchestration-roles.md).
+Spec: [`docs/plans/completed/orchestration-roles.md`](../plans/active/orchestration-roles.md).
 
 ## Context
 

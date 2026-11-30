@@ -6,7 +6,7 @@
 Program for now; v1 is Android, iOS stays designed but blocked. H3: the Human creates the Expo organization and the Firebase project and uploads the FCM key;
 no agent holds a credential, so implementation is built and tested against fakes and the real-device run comes later from the plan's checklist. H4–H8 accepted as recommended
 (see [Open questions](#open-questions-for-the-human), which now record the accepted answers).
-Plan: [`docs/plans/active/mobile-push-notifications.md`](../plans/active/mobile-push-notifications.md).
+Plan: [`docs/plans/completed/mobile-push-notifications.md`](../plans/active/mobile-push-notifications.md).
 Closes the "push notifications" gap in ROADMAP Phase 3. Builds on ADR-0031 D9 (device identity, revoke, multi-device),
 ADR-0035 (relay E2EE v2), ADR-0036 (Expo Router, `smind://` scheme) and ADR-0009 (lifecycle events).
 Research behind it is local-only (`docs/research/local/mobile-push-notifications.md`, not committed).

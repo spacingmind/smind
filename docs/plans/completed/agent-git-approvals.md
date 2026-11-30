@@ -1,3 +1,5 @@
+Moved to #1051 (2026-12-01).
+
 # Agent git-operation approval defaults (G13)
 
 Open: AC5 mobile permission card line; D1 (commit in acceptEdits/auto) awaits a Human decision

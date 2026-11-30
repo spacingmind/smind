@@ -1,3 +1,5 @@
+Moved to #1062 (2026-12-01).
+
 # Homelab distribution: update, service, install scripts, Docker, direct + relay connections, desktop first-run
 
 Open: P14 hosted-relay deploy, P15 open enrolment, P16 relay connect blocked on the Human; live checks unverified (signed-release update, reboot, mobile device, Docker hosts, real relay)
