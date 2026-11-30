@@ -22,6 +22,9 @@ package wsapi
 import (
 	"encoding/json"
 	"errors"
+
+	"github.com/spacingmind/smind/internal/gitstate"
+	"github.com/spacingmind/smind/internal/workspace"
 )
 
 // envelope is the wire shape of every message this package sends or
@@ -63,6 +66,9 @@ type rpcDataer interface {
 // codedError builds a terminal error response for err, attaching err's
 // RPCCode when it (or anything it wraps) implements rpcCoder.
 func codedError(err error) *rpcError {
+	if errors.Is(err, workspace.ErrNoVCS) || errors.Is(err, gitstate.ErrNotTracked) {
+		return &rpcError{Code: "not_tracked", Message: workspace.ErrNoVCS.Error()}
+	}
 	r := &rpcError{Message: err.Error()}
 	for err != nil {
 		if c, ok := err.(rpcCoder); ok {

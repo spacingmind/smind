@@ -168,9 +168,9 @@ describe("applyDaemonEvent", () => {
   });
 
   describe("workspace tree (ADR 0009 lifecycle topics)", () => {
-    const ws = { ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+    const ws = { vcs: "git", ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
     const task = (id: number, title: string) =>
-      ({ ID: id, WorkspaceID: 1, SpaceID: null, Title: title, Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null }) as never;
+      ({ inPlace: false, ID: id, WorkspaceID: 1, SpaceID: null, Title: title, Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null }) as never;
     const tree = () => [{ ...ws, spaces: [], ungroupedTasks: [task(1, "one")] }];
 
     it("lifecycle events splice into the cached tree with no refetch", () => {

@@ -35,7 +35,7 @@ function textarea(): HTMLTextAreaElement {
   return screen.getByLabelText("Prompt") as HTMLTextAreaElement;
 }
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "W",
@@ -44,7 +44,7 @@ const WORKSPACE: Workspace = {
   UpdatedAt: "2024-01-01T00:00:00Z",
 };
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

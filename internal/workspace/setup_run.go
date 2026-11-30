@@ -2,6 +2,7 @@ package workspace
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log"
 	"strconv"
@@ -108,7 +109,7 @@ func (m *Manager) setupChanged(t store.Task) {
 // startSetup launches ws's setup script for task t in a tracked goroutine.
 // The caller has already stored setup_status = running.
 func (m *Manager) startSetup(t store.Task, ws store.Workspace) {
-	if t.WorktreePath == nil {
+	if t.WorktreePath == nil || t.InPlace {
 		return
 	}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -176,6 +177,9 @@ func (m *Manager) CancelSetups() {
 	}
 }
 
+// ErrSetupInPlace: setup scripts never run in the user's own folder.
+var ErrSetupInPlace = errors.New("setup scripts do not run in a folder without git yet")
+
 // RetrySetup re-runs the workspace's setup script on a non-running task
 // (ADR-0024 §3). It is also the user's explicit "run setup" for an untrusted
 // task: starting the script clears untrusted_source (ADR-0039 section 7);
@@ -185,6 +189,9 @@ func (m *Manager) RetrySetup(id int64) (store.Task, error) {
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return store.Task{}, fmt.Errorf("retry setup: %w", err)
+	}
+	if t.InPlace {
+		return store.Task{}, ErrSetupInPlace
 	}
 	if t.SetupStatus == SetupRunning {
 		return store.Task{}, fmt.Errorf("retry setup: task %d: setup is already running", id)
@@ -234,7 +241,7 @@ func (m *Manager) RetrySetup(id int64) (store.Task, error) {
 // a failure or timeout is appended to the task's setup_log and never
 // blocks the archive/delete (ADR-0024 §4).
 func (m *Manager) runTeardown(t store.Task, ws store.Workspace) {
-	if ws.TeardownScript == "" || t.WorktreePath == nil {
+	if t.InPlace || ws.TeardownScript == "" || t.WorktreePath == nil {
 		return
 	}
 	if err := m.checkSetupSupported(ws.TeardownScript); err != nil {

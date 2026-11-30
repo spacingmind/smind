@@ -9,7 +9,7 @@ import { RpcError } from "@/lib/ws-client";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "My Workspace",
@@ -19,7 +19,7 @@ const WORKSPACE: Workspace = {
 };
 
 function task(id: number, title: string, over: Partial<Task> = {}): Task {
-  return {
+  return { inPlace: false,
     ID: id,
     WorkspaceID: 1,
     SpaceID: null,

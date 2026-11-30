@@ -1,14 +1,13 @@
 import net from "node:net";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as pdfjs from "pdfjs-dist/legacy/build/pdf.mjs";
 
 import { buildDocumentOptions } from "./viewer-options";
 import { hostilePdf } from "./test-fixtures";
 
-// vitest runs with the package (web/packages/ui) as cwd; pdfjs-dist is hoisted to web/node_modules.
-const WORKER = pathToFileURL(path.resolve(process.cwd(), "../../node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs")).href;
+// Resolve the worker beside the installed package, whether dependencies are hoisted or local.
+const WORKER = import.meta.resolve("pdfjs-dist/legacy/build/pdf.worker.mjs");
 
 afterEach(() => vi.restoreAllMocks());
 

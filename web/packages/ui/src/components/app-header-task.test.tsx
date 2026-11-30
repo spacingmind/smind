@@ -11,7 +11,7 @@ import { FakeWsClient } from "@/test/fake-ws-client";
 import type { TaskTreeResult } from "@/lib/task-lineage";
 import type { Task, TaskGit, TaskGitPr } from "@/lib/types";
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 7,
   WorkspaceID: 1,
   SpaceID: null,

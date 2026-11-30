@@ -447,3 +447,42 @@ describe("describeRunFooter failure classes", () => {
     expect(fallback.sentence).not.toMatch(/merge|approve|always[ _-]?allow/i);
   });
 });
+
+describe("run_footer_says_an_interrupted_run_may_have_changed_things", () => {
+  const WARNING =
+    "Interrupted when the daemon restarted. It may have changed things (it ran commands or used the browser). Check before continuing.";
+  it("an interrupted run with side effects some warns and still offers Continue", () => {
+    const view = describeRunFooter(
+      freshRun({ status: "interrupted", stopReason: "daemon_restart", disposition: "needs-continue", sideEffects: "some" }),
+      { now: NOW, modelLabel: "" },
+    );
+    expect(view.sentence).toBe(WARNING);
+    expect(view.action).toBe("continue");
+    expect(view.tone).toBe("warning");
+  });
+  it("a graceful restart with side effects some warns the same way", () => {
+    const view = describeRunFooter(
+      freshRun({ status: "stopped", stopReason: "daemon_restart", disposition: "needs-continue", sideEffects: "some" }),
+      { now: NOW, modelLabel: "" },
+    );
+    expect(view.sentence).toBe(WARNING);
+    expect(view.action).toBe("continue");
+  });
+  it("none or absent keeps the old sentence", () => {
+    for (const sideEffects of ["none", undefined]) {
+      const view = describeRunFooter(
+        freshRun({ status: "interrupted", stopReason: "daemon_restart", disposition: "needs-continue", sideEffects }),
+        { now: NOW, modelLabel: "" },
+      );
+      expect(view.sentence).toBe("Interrupted when the daemon restarted · not finished");
+    }
+  });
+  it("the fresh restart run with some gets the sentence and no action", () => {
+    const view = describeRunFooter(
+      freshRun({ status: "stopped", stopReason: "daemon_restart_fresh", sideEffects: "some" }),
+      { now: NOW, modelLabel: "" },
+    );
+    expect(view.sentence).toBe(WARNING);
+    expect(view.action).toBeNull();
+  });
+});

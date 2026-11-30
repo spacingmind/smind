@@ -8,7 +8,7 @@ import { SidebarProvider } from "@/components/ui/sidebar";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { Task, Workspace } from "@/lib/types";
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 1,
   Path: "/tmp/ws",
   Title: "My Workspace",
@@ -24,7 +24,7 @@ const WORKSPACE_2: Workspace = {
   Title: "Second Workspace",
 };
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 42,
   WorkspaceID: 1,
   SpaceID: null,

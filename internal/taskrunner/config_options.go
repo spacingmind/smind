@@ -24,9 +24,10 @@ var ErrConfigOptionsNotSupported = errors.New("config options are not supported 
 // the moment the turn's subprocess exits, since SetSessionConfigOption can
 // only ever apply to a session that's still alive.
 type acpSessionState struct {
-	sessionID string
-	client    acpBackend
-	options   []acp.ConfigOption
+	sessionID     string
+	client        acpBackend
+	options       []acp.ConfigOption
+	syntheticMode string
 }
 
 // trackACPSession records (under Runner's own lock) the session runACP
@@ -51,6 +52,23 @@ func (r *Runner) updateACPSessionOptions(chatID int64, sessionID string, options
 	if s, ok := r.acpSessions[chatID]; ok && s.sessionID == sessionID {
 		s.options = options
 	}
+}
+
+func (r *Runner) setACPSessionSyntheticMode(chatID int64, sessionID, mode string) {
+	r.sessionMu.Lock()
+	defer r.sessionMu.Unlock()
+	if s, ok := r.acpSessions[chatID]; ok && s.sessionID == sessionID {
+		s.syntheticMode = mode
+	}
+}
+
+func (r *Runner) acpSessionSyntheticMode(chatID int64, sessionID string) string {
+	r.sessionMu.Lock()
+	defer r.sessionMu.Unlock()
+	if s, ok := r.acpSessions[chatID]; ok && s.sessionID == sessionID {
+		return s.syntheticMode
+	}
+	return ""
 }
 
 // endACPTurn marks the chat's tracked session as no longer live, keeping

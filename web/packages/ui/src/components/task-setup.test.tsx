@@ -12,7 +12,7 @@ afterEach(() => {
   window.localStorage.clear();
 });
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 3,
   SpaceID: null,
@@ -35,7 +35,7 @@ const CHAT: Chat = {
   ArchivedAt: null,
 };
 
-const WORKSPACE: WorkspaceWithScripts = {
+const WORKSPACE: WorkspaceWithScripts = { vcs: "git",
   ID: 3,
   Path: "/repo",
   Title: "Repo",

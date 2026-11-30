@@ -27,7 +27,7 @@ export interface FileRowMenuInput {
   path: string;
   /** The file has a diff to reveal. */
   changed: boolean;
-  onRevealInDiff: (path: string) => void;
+  onRevealInDiff?: (path: string) => void;
   onOpenToSide?: (path: string) => void;
   onAddToChat?: (path: string) => void;
   /** Present only for the desktop app on its local daemon; the Reveal and Open-in-editor items are absent (not disabled) otherwise. */
@@ -37,7 +37,7 @@ export interface FileRowMenuInput {
 export function fileRowMenu(i: FileRowMenuInput): MenuEntry[] {
   const absolutePath = i.pathActions ? `${i.pathActions.root}/${i.path}` : null;
   const entries: MenuEntry[] = [
-    { kind: "item", id: "reveal-in-diff", label: "Reveal in diff", icon: <Icons.diff />, enabled: i.changed, testId: "file-menu-reveal-in-diff", onSelect: () => i.onRevealInDiff(i.path) },
+    ...(i.onRevealInDiff ? [{ kind: "item" as const, id: "reveal-in-diff", label: "Reveal in diff", icon: <Icons.diff />, enabled: i.changed, testId: "file-menu-reveal-in-diff", onSelect: () => i.onRevealInDiff?.(i.path) }] : []),
     { kind: "item", id: "open-to-side", label: "Open to side", icon: <Icons.openToSide />, enabled: i.onOpenToSide !== undefined, testId: "file-menu-open-to-side", onSelect: () => i.onOpenToSide?.(i.path) },
   ];
   const onAddToChat = i.onAddToChat;

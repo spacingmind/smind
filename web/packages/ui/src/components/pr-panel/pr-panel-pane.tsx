@@ -1,3 +1,5 @@
+import { taskHasGit } from "@/lib/vcs";
+import type { Task } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 
 import { PrErrorLine } from "@/components/git/pr-error-line";
@@ -101,7 +103,11 @@ function PanelSkeleton({ waitingUntil }: { waitingUntil?: string }) {
 }
 
 /** The PR tab (G9): header, checks, reviews and threads of the task's pull request, with "Send to chat". `focused` is "this tab is in front". */
-export function PRPanelPane({ taskId, focused }: { taskId: number; focused: boolean }) {
+export function PRPanelPane(props: { taskId: number; focused: boolean; task?: Task }) {
+  return props.task && !taskHasGit(props.task) ? null : <GitPRPanelPane {...props} />;
+}
+
+function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean }) {
   const git = useTaskGit(taskId);
   const query = usePRDetails(taskId, { focused });
   const refresh = useRefreshPRDetails(taskId);

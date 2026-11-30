@@ -61,6 +61,9 @@ type UpdateResult struct {
 // has one smind may push to (a same-repo PR-start task), else its own branch.
 // A task started from a pull request on a fork is read-only.
 func (m *Manager) Push(ctx context.Context, id int64) (PushResult, error) {
+	if m.taskGitless(id) {
+		return PushResult{}, ErrNoVCS
+	}
 	t, err := m.store.GetTask(id)
 	if err != nil {
 		return PushResult{}, fmt.Errorf("push: %w", err)
@@ -120,6 +123,9 @@ func (m *Manager) Push(ctx context.Context, id int64) (PushResult, error) {
 // (the PR head for a same-repo PR task, else the task branch). The task must
 // have a worktree and branch. Errors are the typed ones Push returns.
 func resolvePushTarget(ctx context.Context, t store.Task, ws store.Workspace) (remote, dest, remoteURL string, err error) {
+	if taskIsGitless(t) || ws.Vcs == store.VcsNone {
+		return "", "", "", ErrNoVCS
+	}
 	dir, branch := *t.WorktreePath, *t.Branch
 	if (t.UntrustedSource && t.PRNumber > 0) || forkPRRecorded(ctx, dir, branch) {
 		return "", "", "", forge.ForkPushReadonly()
@@ -143,6 +149,9 @@ func resolvePushTarget(ctx context.Context, t store.Task, ws store.Workspace) (r
 // could not run (no worktree or branch, fork PR, no usable remote). Local git
 // config only, no network.
 func (m *Manager) PushTarget(ctx context.Context, t store.Task, ws store.Workspace) *gitstate.PushTarget {
+	if taskIsGitless(t) || ws.Vcs == store.VcsNone {
+		return nil
+	}
 	if t.WorktreePath == nil || t.Branch == nil {
 		return nil
 	}
@@ -270,6 +279,9 @@ func pushError(ctx context.Context, err error, stderr, remoteURL string) *forge.
 // holds it. A conflict is left as it is -- the worktree stays in the merge or
 // rebase -- and returned as the typed conflict error with the unmerged paths.
 func (m *Manager) UpdateFromBase(ctx context.Context, id int64, strategy string) (UpdateResult, error) {
+	if m.taskGitless(id) {
+		return UpdateResult{}, ErrNoVCS
+	}
 	switch strategy {
 	case "", SyncStrategyMerge:
 		strategy = SyncStrategyMerge

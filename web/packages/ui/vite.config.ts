@@ -5,7 +5,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import { astryxStylex } from "@astryxdesign/build/vite";
-import { demoSecurityPlugin } from "./scripts/vite-plugin-demo-security";
+import { hostedSecurityPlugin } from "./scripts/vite-plugin-hosted-security";
 import { stylexTransformCache } from "./scripts/stylex-cache.mjs";
 
 const workspaceRoot = path.resolve(__dirname, "../..");
@@ -28,11 +28,9 @@ function packageVersions(): Record<string, string> {
   return out;
 }
 
-// `vite build --mode demo` (ADR-0051) builds the real UI against the scripted in-browser daemon in
-// src/demo/. __SMIND_DEMO__ is a build-time constant: every other mode (the daemon-embedded and the
-// desktop build) drops src/demo/**, and the demo build drops the daemon connect code.
+// `vite build --mode hosted` builds the hosted web client (ADR-0052): the real UI over the relay, no daemon proxy.
 export default defineConfig(({ mode, command }) => {
-  const demo = mode === "demo";
+  const hosted = mode === "hosted";
   const astryxOptions = { rootDir: workspaceRoot };
   const stylexCache = stylexTransformCache({
     cacheDir: path.join(workspaceRoot, "node_modules/.cache/smind-stylex"),
@@ -61,17 +59,17 @@ export default defineConfig(({ mode, command }) => {
       ...astryxStylex(astryxOptions).filter((plugin) => plugin.name !== "astryx-css-layer-order"),
       stylexCache.post,
       react(),
-      tailwindcss(), ...(demo ? [demoSecurityPlugin()] : []),
+      tailwindcss(), ...(hosted ? [hostedSecurityPlugin()] : []),
     ],
     base: "./",
-    define: { __SMIND_DEMO__: JSON.stringify(demo) },
+    define: { __SMIND_HOSTED__: JSON.stringify(hosted) },
     resolve: {
       alias: {
         "@": path.resolve(__dirname, "./src"),
       },
     },
-    build: demo ? { outDir: "dist-demo", emptyOutDir: true } : {},
-    server: demo
+    build: hosted ? { outDir: "dist-hosted", emptyOutDir: true } : {},
+    server: hosted
       ? {}
       : {
           proxy: {

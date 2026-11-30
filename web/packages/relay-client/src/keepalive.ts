@@ -16,7 +16,7 @@
 // somebody else's nonce is a peer's probe a relay without the feature merely
 // forwarded, which counts as liveness but not as support).
 
-import { Frame } from './proto';
+import type { Frame } from './proto';
 import { randomBytes } from './random';
 
 export interface KeepaliveTiming {

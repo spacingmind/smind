@@ -22,6 +22,7 @@ const BUILTIN_RUNNERS: Readonly<Record<string, ProviderRunner>> = {
   cline: "acp",
   goose: "acp",
   cursor: "acp",
+  antigravity: "acp",
 };
 
 /**
@@ -46,7 +47,7 @@ export function providerFamilyId(id: string, providers?: readonly ServedProvider
  * the bare family word ("claude", "codex") is what the glyph code accepted.
  */
 export interface ProviderIdentity {
-  key: "claude" | "codex" | "glm" | "kimi" | "opencode" | "copilot" | "cline" | "goose" | "cursor";
+  key: "claude" | "codex" | "glm" | "kimi" | "opencode" | "copilot" | "cline" | "goose" | "cursor" | "antigravity";
   runtimeId: string;
   accountProvider?: string;
   label: string;
@@ -65,6 +66,7 @@ const IDENTITIES: readonly ProviderIdentity[] = [
   { key: "cline", runtimeId: "cline", label: "Cline", shortName: "Cline", mark: "agent" },
   { key: "goose", runtimeId: "goose", label: "Goose", shortName: "Goose", mark: "agent" },
   { key: "cursor", runtimeId: "cursor", label: "Cursor", shortName: "Cursor", mark: "agent" },
+  { key: "antigravity", runtimeId: "antigravity", label: "Antigravity", shortName: "Antigravity", mark: "agent" },
 ];
 
 /** The identity for either id vocabulary (runtime, account, or bare family word), case-insensitive. */

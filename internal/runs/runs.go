@@ -72,6 +72,10 @@ type RunStatus struct {
 	// taskrunner.EventTypeDone event's StopReason.
 	StopReason string
 
+	// SideEffects is what a run interrupted by a restart may have changed:
+	// "some", "none" or empty (unknown / not interrupted).
+	SideEffects string `json:"sideEffects,omitempty"`
+
 	// Disposition is derived from Status and StopReason (DispositionFor):
 	// "needs-continue" for a run that ended done at a turn/token/budget cap,
 	// empty otherwise. It is not a status and is never stored.

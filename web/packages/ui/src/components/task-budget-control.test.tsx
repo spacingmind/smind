@@ -8,7 +8,7 @@ import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import type { Task } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
 
-const ROOT: Task = {
+const ROOT: Task = { inPlace: false,
   ID: 7,
   WorkspaceID: 1,
   SpaceID: null,

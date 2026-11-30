@@ -69,7 +69,7 @@ export function auditRow(over: Partial<AutomationAuditRow> = {}): AutomationAudi
 
 export const forbidden = (message: string) => new RpcError(message, "forbidden");
 
-export const WORKSPACE: Workspace = {
+export const WORKSPACE: Workspace = { vcs: "git",
   ID: 7,
   Path: "/work/smind",
   Title: "smind",

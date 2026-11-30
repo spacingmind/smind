@@ -24,7 +24,7 @@ import { FileEditorPane } from "@/components/file-editor-pane";
 import type { FileStatResult, Task } from "@/lib/types";
 import { FakeWsClient } from "@/test/fake-ws-client";
 
-const TASK: Task = {
+const TASK: Task = { inPlace: false,
   ID: 3, WorkspaceID: 1, SpaceID: null, Title: "t", Status: "active", WorktreePath: "/home/u/wt", Branch: "b",
   CreatedAt: "2024-01-01T00:00:00Z", UpdatedAt: "2024-01-01T00:00:00Z", ArchivedAt: null,
 };

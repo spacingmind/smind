@@ -8,7 +8,7 @@ refs/
 web/node_modules/
 web/packages/*/node_modules/
 web/packages/*/*.tsbuildinfo
-web/packages/*/dist-demo/
+web/packages/*/dist-hosted/
 
 internal/server/dist/*
 !internal/server/dist/.gitkeep
@@ -33,3 +33,4 @@ docs/research/local/
 # wrangler local state (wrangler dev)
 web/packages/*/.wrangler/
 docs-site/.wrangler/
+/cmd/smind/smind

@@ -25,12 +25,12 @@
 // business and are re-established after every reconnect.
 
 import { computeProof, PROTOCOL_VERSION, randomNonce } from './admission';
-import { appDaemonPasswords, DaemonPasswords, passwordKey, passwordProblem } from './daemonPasswords';
-import { buildDeviceHello, ChallengeVersionError, DeviceIdentity, HELLO_METHOD, HELLO_VERSION, parseChallengeMessage } from './deviceIdentity';
-import { Channel, PeerKeyMismatchError, PROTOCOL_VERSION as E2EE_VERSION, RawTransport, UnsupportedVersionError } from './e2ee';
-import { DataStream, GrpcCode, GRPCWebSocketStream, GrpcStatusError, grpcWebUnary } from './grpcweb';
-import { DEFAULT_KEEPALIVE, Keepalive, KeepaliveTiming } from './keepalive';
-import { PairingOffer, parsePairingURL } from './pairing';
+import { appDaemonPasswords, passwordKey, passwordProblem, type DaemonPasswords } from './daemonPasswords';
+import { buildDeviceHello, ChallengeVersionError, HELLO_METHOD, HELLO_VERSION, parseChallengeMessage, type DeviceIdentity } from './deviceIdentity';
+import { Channel, PeerKeyMismatchError, PROTOCOL_VERSION as E2EE_VERSION, UnsupportedVersionError, type RawTransport } from './e2ee';
+import { GrpcCode, GRPCWebSocketStream, GrpcStatusError, grpcWebUnary, type DataStream } from './grpcweb';
+import { DEFAULT_KEEPALIVE, Keepalive, type KeepaliveTiming } from './keepalive';
+import { parsePairingURL, type PairingOffer } from './pairing';
 import {
   decodeAdmitChallengeResponse,
   decodeAdmitResponse,
@@ -504,7 +504,6 @@ export class RelayConnection {
   // Supervised mode only (open()); an "established" connection (the
   // constructor's stream + channel) has none of this and does not reconnect.
   private session: Session | null = null;
-  private link: Link | null = null;
   private opts: ConnectOptions | null = null;
   private keepalive: KeepaliveTiming = DEFAULT_KEEPALIVE;
   private timing: ReconnectTiming = DEFAULT_RECONNECT;
@@ -963,7 +962,6 @@ export class RelayConnection {
       everConnected = true;
       resumeFailures = 0;
       pendingPolls = 0;
-      this.link = link;
       const connectedAt = Date.now();
       this.setState({ kind: 'connected' });
       this.resubscribe();
@@ -972,7 +970,6 @@ export class RelayConnection {
       const err = classify(await link.done);
       stopWatching();
       link.session.transport.detach();
-      this.link = null;
       if (this.closed) return;
       if (err instanceof RevokedError) {
         this.dropSession();

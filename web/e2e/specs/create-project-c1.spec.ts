@@ -157,7 +157,7 @@ test('UC-C1-03 recents show after creating and a removed project stays', async (
   expect(fs.existsSync(repo)).toBe(true)
 })
 
-test('UC-C1-04 non-git folder shows the hint before submit', async ({ app }, testInfo) => {
+test('UC-C1-04 a folder without git shows the plain notice and can be added (ADR-0063)', async ({ app }, testInfo) => {
   const { page, daemon } = app
   const folder = path.join(daemon.home, 'plain-folder')
   fs.mkdirSync(folder, { recursive: true })
@@ -165,12 +165,13 @@ test('UC-C1-04 non-git folder shows the hint before submit', async ({ app }, tes
   await openDialog(app)
 
   await typePath(page, folder)
-  const hint = page.getByTestId('add-project-hint-not-git')
-  await expect(hint).toBeVisible()
-  await expect(hint).toContainText('Folders without git are not supported yet.')
-  await shot(page, testInfo, 'UC-C1-04-hint')
-  // A known non-repo never reaches the daemon, and there is no git-init action (that is C2).
-  await expect(page.getByTestId('add-project-submit')).toBeDisabled()
+  const notice = page.getByTestId('add-project-notice-no-git')
+  await expect(notice).toBeVisible()
+  await expect(notice).toContainText("This folder isn't a git repository.")
+  await shot(page, testInfo, 'UC-C1-04-notice')
+  // The old "not supported yet" block is gone: the folder can be added, and there is still no git-init action (that is a later slice).
+  await expect(page.getByTestId('add-project-hint-not-git')).toHaveCount(0)
+  await expect(page.getByTestId('add-project-submit')).toBeEnabled()
   await expect(page.getByRole('button', { name: /git init/i })).toHaveCount(0)
 })
 

@@ -48,6 +48,9 @@ var shaRE = regexp.MustCompile(`^[0-9a-f]{40}$`)
 // no commits or a detached HEAD and none of the usual branches. Detection is
 // local git only (ADR-0039 section 2).
 func (m *Manager) DefaultBase(workspaceID int64) (ref string, detected bool, err error) {
+	if m.workspaceIsGitless(workspaceID) {
+		return "", false, ErrNoVCS
+	}
 	ws, err := m.store.GetWorkspace(workspaceID)
 	if err != nil {
 		return "", false, fmt.Errorf("default base: %w", err)
@@ -128,6 +131,9 @@ func gitHeadSha(dir, rev string) string {
 // origin/<branch>; "" clears the override (back to auto-detect). The updated
 // workspace is returned.
 func (m *Manager) SetDefaultBase(workspaceID int64, branch string) (store.Workspace, error) {
+	if m.workspaceIsGitless(workspaceID) {
+		return store.Workspace{}, ErrNoVCS
+	}
 	ws, err := m.store.GetWorkspace(workspaceID)
 	if err != nil {
 		return store.Workspace{}, fmt.Errorf("set default base: %w", err)
@@ -155,6 +161,9 @@ func (m *Manager) SetDefaultBase(workspaceID int64, branch string) (store.Worksp
 // base_ref and base_sha. Fails with ErrBaseNotFound when the ref does not
 // resolve or has no merge base with the task's branch.
 func (m *Manager) SetTaskBase(taskID int64, baseRef string) (store.Task, error) {
+	if m.taskGitless(taskID) {
+		return store.Task{}, ErrNoVCS
+	}
 	t, err := m.store.GetTask(taskID)
 	if err != nil {
 		return store.Task{}, fmt.Errorf("set task base: %w", err)

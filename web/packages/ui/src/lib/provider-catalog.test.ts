@@ -65,7 +65,7 @@ describe("accountProviderLabel", () => {
   });
 
   it("falls back to the raw id", () => {
-    expect(accountProviderLabel("antigravity")).toBe("antigravity");
+    expect(accountProviderLabel("xai")).toBe("xai");
   });
 });
 
@@ -108,17 +108,20 @@ describe("unknown provider ids (providers.custom)", () => {
 });
 
 describe("new ACP built-ins", () => {
-  it("providerRunner and providerLabel know the five new ids offline", () => {
+  it("providerRunner and providerLabel know the ACP built-in ids offline", () => {
     const labels = {
       opencode: "OpenCode",
       copilot: "GitHub Copilot",
       cline: "Cline",
       goose: "Goose",
       cursor: "Cursor",
+      antigravity: "Antigravity",
     } as const;
     for (const [id, label] of Object.entries(labels)) {
+      expect(providerIdentity(id)?.key).toBe(id);
       expect(providerRunner(id)).toBe("acp");
       expect(providerLabel(id)).toBe(label);
+      expect(providerShortName(id)).toBe(label);
     }
   });
 });

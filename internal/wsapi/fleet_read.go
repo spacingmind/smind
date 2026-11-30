@@ -57,6 +57,9 @@ func (s *fleetSource) clock() time.Time {
 
 // meta returns the cached origin metadata of w, recomputing it once stale.
 func (s *fleetSource) meta(w store.Workspace) fleetWsMeta {
+	if w.Vcs == store.VcsNone {
+		return fleetWsMeta{}
+	}
 	now := s.clock()
 	s.mu.Lock()
 	m, ok := s.cache[w.ID]

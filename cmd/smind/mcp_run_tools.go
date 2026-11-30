@@ -26,7 +26,7 @@ func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_status", Description: "Non-blocking snapshot of a run: status, the last few transcript entries, and any still-pending permission request or agent question. A pending permission or question means the run is NOT finished: loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); if it is waiting_question, a HUMAN answers it via `smind task answer` or the sMind UI (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped mean the run ended. A done run whose `disposition` is \"needs-continue\" hit a turn/token/budget cap and is NOT finished: send \"continue\". Includes the run's git provenance (baseSha, headSha, dirty) when known. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately."}, mcpTaskStatus(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's full (or tailed) transcript and current status."}, mcpTaskLogs(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Description: "List a run's still-pending permission requests (read-only). The human approves or denies them via `smind task approve` or the sMind web UI; there is no tool for that here. Each request carries a `detail` for writes (path, size change, replacesExisting, largeShrink, diff or preview): surface it to the human as is. loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped mean the run ended."}, mcpTaskPermissions(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "With host, one bounded long poll (max 25s) on a run of a peer host: re-issue it with the returned nextCursor until done; waiting_permission there means a HUMAN on that host approves, you cannot. Otherwise: block until a run finishes (done/error/stopped), a permission request or an agent question goes pending, or the timeout elapses (default 120s). Check `state`: loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); if it is waiting_question, a HUMAN answers the question via `smind task answer` or the sMind UI (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped mean the run ended; a done run with `disposition` \"needs-continue\" hit a turn/token/budget cap and is NOT finished (send \"continue\"). A human answers a pending question or approves a pending permission out of band (sMind web UI, `smind task answer` or `smind task approve`); to keep waiting after surfacing it, re-issue task_wait with ignorePermissionIds listing the request ids you have already surfaced -- the wait then ends only on a NEW pending request, a terminal status, or the timeout. Pass runIds (2-16 distinct runs, instead of runId) to wait for the first of several: it returns as soon as any one is done/error/stopped or has a pending permission, and runId in the result names which. A timeout is not a failure -- timedOut: true just means the run is still going; re-issue task_wait with the same runId to keep waiting, or use task_status for a non-blocking check. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately."}, mcpTaskWait(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "With host, one bounded long poll (max 25s) on a run of a peer host: re-issue it with the returned nextCursor until done; waiting_permission there means a HUMAN on that host approves, you cannot. Otherwise: block until a run finishes (done/error/stopped), a permission request or an agent question goes pending, or the timeout elapses (default 120s). Check `state`: loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); if it is waiting_question, a HUMAN answers the question via `smind task answer` or the sMind UI (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped/interrupted mean the run ended; an interrupted run (the daemon restarted) is NOT finished: its message says whether it may have changed things (sideEffects some: tell the human; task_send to that task is refused until a human continues it); a done run with `disposition` \"needs-continue\" hit a turn/token/budget cap and is NOT finished (send \"continue\"). A human answers a pending question or approves a pending permission out of band (sMind web UI, `smind task answer` or `smind task approve`); to keep waiting after surfacing it, re-issue task_wait with ignorePermissionIds listing the request ids you have already surfaced -- the wait then ends only on a NEW pending request, a terminal status, or the timeout. Pass runIds (2-16 distinct runs, instead of runId) to wait for the first of several: it returns as soon as any one is done/error/stopped or has a pending permission, and runId in the result names which. A timeout is not a failure -- timedOut: true just means the run is still going; re-issue task_wait with the same runId to keep waiting, or use task_status for a non-blocking check. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately."}, mcpTaskWait(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_stop", Description: "Stop a running run. With host (and the remote taskId) it stops a run on a peer host."}, mcpTaskStop(client))
 }
 
@@ -41,6 +41,13 @@ type runIDInput struct {
 func mcpRunLogs(ctx context.Context, client *wsclient.Client, tool string, runID string, tail int) (runLogsResult, error) {
 	var result runLogsResult
 	err := callWS(ctx, client, tool, "run.logs", map[string]any{"runId": runID, "tail": tail}, &result)
+	if err == nil && result.Status == "interrupted" && result.SideEffects == "" {
+		// run.logs does not carry the interrupted run's side-effects
+		// classification; run.list's row does.
+		if row, ok := fetchRunRowWith(ctx, client, runID); ok {
+			result.SideEffects = row.SideEffects
+		}
+	}
 	return result, err
 }
 
@@ -390,7 +397,7 @@ const (
 // switch over the same statuses.
 func isTerminalRunStatus(status string) bool {
 	switch status {
-	case "done", "error", "stopped":
+	case "done", "error", "stopped", "interrupted":
 		return true
 	default:
 		return false
@@ -432,6 +439,7 @@ type taskWaitOutput struct {
 	PendingPermission *pendingPermissionOut `json:"pendingPermission,omitempty"`
 	TimedOut          bool                  `json:"timedOut"`
 	StopNote          string                `json:"stopNote,omitempty"`
+	SideEffects       string                `json:"sideEffects,omitempty" jsonschema:"for an interrupted run: some = it may have changed things (ran commands or used the browser), none = it did not; absent when unknown"`
 	// Disposition is "needs-continue" when the run ended done at a turn,
 	// token or budget cap: state is still "done" (no new status), but the
 	// work is not finished. It is also set on an error run that is resumable
@@ -440,7 +448,8 @@ type taskWaitOutput struct {
 	Disposition string `json:"disposition,omitempty"`
 	// State is the unambiguous summary of why task_wait returned:
 	// waiting_permission | waiting_question | running | done | error |
-	// stopped | timed_out. Only done/error/stopped mean the run ended.
+	// stopped | interrupted | timed_out. Only done/error/stopped/interrupted
+	// mean the run ended; interrupted (the daemon restarted) is NOT finished.
 	State string `json:"state"`
 	// PendingPermissions lists every pending request that ended the wait
 	// (not ignored via ignorePermissionIds), in order; PendingPermission is
@@ -463,7 +472,7 @@ type taskWaitOutput struct {
 // ignore holds request ids the caller already surfaced (they do not count as
 // waiting); timedOut marks the deadline having passed with the run going.
 func buildTaskWaitOutput(result runLogsResult, ignore map[string]bool, timedOut bool) taskWaitOutput {
-	out := taskWaitOutput{RunID: result.RunID, Status: result.Status, StopReason: result.StopReason, StopNote: stopNote(result.StopReason), Disposition: result.Disposition, Err: result.Err,
+	out := taskWaitOutput{RunID: result.RunID, Status: result.Status, StopReason: result.StopReason, StopNote: stopNote(result.StopReason), SideEffects: result.SideEffects, Disposition: result.Disposition, Err: result.Err,
 		FailureKind: result.FailureKind, Window: result.Window, ResetAt: result.ResetAt, ResetInferred: result.ResetInferred, Action: result.Action, FailureNote: failureNote(result), FallbackProfileID: result.FallbackProfileID}
 	var fresh []pendingPermissionOut
 	for _, p := range pendingPermissionsFrom(result) {
@@ -493,10 +502,17 @@ func buildTaskWaitOutput(result runLogsResult, ignore map[string]bool, timedOut 
 	switch {
 	case isTerminalRunStatus(result.Status):
 		out.State = result.Status
-		if out.State != "done" && out.State != "stopped" {
+		if out.State != "done" && out.State != "stopped" && out.State != "interrupted" {
 			out.State = "error"
 		}
-		if result.Disposition == "needs-continue" && result.Status == "error" {
+		if result.Status == "interrupted" {
+			out.Message = "Run " + result.RunID + " was interrupted (" + result.StopReason + "): the run is not finished. "
+			if result.SideEffects == "some" {
+				out.Message += interruptedMayHaveChanged
+			} else {
+				out.Message += "It can be continued with task_send (a follow-up prompt such as \"continue\" on the same task)."
+			}
+		} else if result.Disposition == "needs-continue" && result.Status == "error" {
 			out.Message = "Run " + result.RunID + " failed in a resumable way (" + result.FailureKind + "): the agent's session is stored. Send a follow-up prompt such as \"Continue from where you left off\" with task_send on the same task (and the run's chatId from run_list if it is not the default chat) to resume it."
 		} else if result.Status == "error" && failureNote(result) != "" {
 			out.Message = failureNote(result)

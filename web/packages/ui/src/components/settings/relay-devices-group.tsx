@@ -12,7 +12,7 @@ import { useRelayDeviceActions, useRelayDevices } from "@/hooks/use-relay-device
 import { useViaRelay } from "@/hooks/use-via-relay";
 import { daemonSentence } from "@/lib/daemon-sentence";
 import { Icons } from "@/lib/icons";
-import { deviceName, relayDeviceUnavailable, shortDeviceId, type RelayDevice, type RelayDeviceState } from "@/lib/relay-devices";
+import { deviceName, isWebDevice, relayDeviceUnavailable, shortDeviceId, type RelayDevice, type RelayDeviceState } from "@/lib/relay-devices";
 import { formatRelativeTime } from "@/lib/relative-time";
 
 const STATE_LABEL: Record<RelayDeviceState, string> = {
@@ -140,6 +140,14 @@ export function RelayDevicesGroup() {
                   <div className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-center gap-2">
                       <span className="truncate text-ui-base font-medium text-foreground">{deviceName(d)}</span>
+                      {isWebDevice(d) && (
+                        <span
+                          data-testid={`relay-device-web-${d.device_id}`}
+                          className="shrink-0 rounded-full border border-border bg-muted px-1.5 text-ui-sm text-muted-foreground"
+                        >
+                          Web
+                        </span>
+                      )}
                       <span className="shrink-0 font-mono text-ui-sm text-foreground-muted">{shortDeviceId(d.device_id)}</span>
                       <span
                         data-testid={`relay-device-state-${d.device_id}`}

@@ -416,6 +416,8 @@ export interface RunEntry {
   stopReason?: string;
   /** Derived by the daemon: "needs-continue" when the run ended done at a turn/token/budget cap (ADR-0027 D13). */
   disposition?: string;
+  /** What a run interrupted by a restart may have changed: "some" | "none"; absent when unknown. */
+  sideEffects?: string;
   /** ADR-0041: "rate_limited" when the run failed on a provider quota (status stays "error"). */
   failureKind?: string;
   /** The daemon-built next action for the failure (run failure classes). */
@@ -935,6 +937,7 @@ function toRunEntry(r: RunSummary): RunEntry {
     items: [],
     stopReason: r.StopReason || undefined,
     disposition: r.Disposition || undefined,
+    sideEffects: r.sideEffects || undefined,
     failureKind: r.FailureKind || undefined,
     failureAction: r.FailureAction ?? undefined,
     failureWindow: r.FailureWindow || undefined,

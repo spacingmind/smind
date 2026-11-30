@@ -11,10 +11,10 @@ import { FakeWsClient } from "@/test/fake-ws-client";
 import type { UsageSummaryRow, Workspace } from "@/lib/types";
 
 const WORKSPACES: Workspace[] = [
-  { ID: 1, Path: "/tmp/a", Title: "Alpha", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" },
+  { vcs: "git", ID: 1, Path: "/tmp/a", Title: "Alpha", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" },
 ];
 
-const TASKS = [{ ID: 11, WorkspaceID: 1, SpaceID: null, Title: "Fix login", Status: "done", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null }];
+const TASKS = [{ inPlace: false, ID: 11, WorkspaceID: 1, SpaceID: null, Title: "Fix login", Status: "done", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null }];
 
 function runRow(overrides: Partial<UsageSummaryRow> = {}): UsageSummaryRow {
   return {

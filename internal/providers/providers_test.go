@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/acp"
 )
@@ -13,10 +14,10 @@ import (
 func TestBuiltinsAreRegistered(t *testing.T) {
 	t.Parallel()
 	got := strings.Join(New().IDs(), ",")
-	if got != "claude-native,cline,codex-native,copilot,cursor,glm,goose,kimi,opencode" {
+	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,kimi,opencode" {
 		t.Fatalf("built-in ids = %s", got)
 	}
-	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor}, ",")
+	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity}, ",")
 	if got := strings.Join(BuiltinIDs(), ","); got != wantOrder {
 		t.Fatalf("BuiltinIDs order = %s, want %s", got, wantOrder)
 	}
@@ -77,7 +78,7 @@ func TestSetCustom_RejectsAndChangesNothing(t *testing.T) {
 		if err := r.SetCustom(tc.specs); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
-		if _, ok := r.Get("ok"); !ok || len(r.List()) != 10 {
+		if _, ok := r.Get("ok"); !ok || len(r.List()) != 11 {
 			t.Fatalf("%s: a rejected set changed the registry: %v", name, r.IDs())
 		}
 	}
@@ -309,5 +310,55 @@ func TestInstanceSpec_KeepsOwnOverlay(t *testing.T) {
 	}
 	if len(inst.OwnDisallowedTools) != 1 || inst.OwnDisallowedTools[0] != "WebSearch" {
 		t.Fatalf("OwnDisallowedTools = %v", inst.OwnDisallowedTools)
+	}
+}
+
+func TestAntigravityBuiltinSpec(t *testing.T) {
+	t.Parallel()
+	r := New()
+	s, ok := r.Get(IDAntigravity)
+	if !ok {
+		t.Fatalf("%s: not registered", IDAntigravity)
+	}
+	if s.Label != "Antigravity" || s.Runner != RunnerACP || s.Kind != "cli" {
+		t.Fatalf("antigravity identity = %+v", s)
+	}
+	if !reflect.DeepEqual(s.Command, []string{"agy", "acp"}) {
+		t.Errorf("Command = %v, want [agy acp]", s.Command)
+	}
+	if !reflect.DeepEqual(s.HealthCommand, []string{"agy"}) {
+		t.Errorf("HealthCommand = %v, want [agy]", s.HealthCommand)
+	}
+	if !s.SupportsAutoAccept || !s.LiveModeSwitch || s.Images != "unknown" || !s.ToolEvents || s.Delivery != DeliveryPreface {
+		t.Errorf("antigravity flags = %+v", s)
+	}
+	if s.Health.VersionArg != "--version" || s.Health.MinVersion != "1.5.1" || !s.Health.Unverified {
+		t.Errorf("antigravity Health = %+v", s.Health)
+	}
+	if !strings.Contains(s.Health.Install, "https://antigravity.google/docs/getting-started?tab=cli") {
+		t.Errorf("Health.Install = %q", s.Health.Install)
+	}
+	if !strings.Contains(s.Health.Login, "agy acp --login") {
+		t.Errorf("Health.Login = %q", s.Health.Login)
+	}
+	if !s.ACPOptions.PerModelThinkingOptions || !s.ACPOptions.WaitForInitialCommands || s.ACPOptions.LoadReplayQuietPeriod != 200*time.Millisecond {
+		t.Errorf("ACPOptions = %+v", s.ACPOptions)
+	}
+	if s.ACPOptions.DeferTurnOnRunningTools == nil || !s.ACPOptions.DeferTurnOnRunningTools.IgnoreDaemonTools || !s.ACPOptions.DeferTurnOnRunningTools.IgnoreRecurringSchedule {
+		t.Errorf("DeferTurnOnRunningTools = %+v", s.ACPOptions.DeferTurnOnRunningTools)
+	}
+	if s.ACPOptions.AutoAcceptMode == nil || s.ACPOptions.AutoAcceptMode.Mode.ID != "full-access" || !s.ACPOptions.AutoAcceptMode.Mode.AutoApproves || s.ACPOptions.AutoAcceptMode.NativeMode != "default" || s.ACPOptions.AutoAcceptMode.Default {
+		t.Errorf("AutoAcceptMode = %+v", s.ACPOptions.AutoAcceptMode)
+	}
+	// An instance extending Antigravity inherits ACPOptions.
+	if err := r.SetCustom([]Spec{{ID: "agy-2", Extends: IDAntigravity}}); err != nil {
+		t.Fatal(err)
+	}
+	inst, ok := r.Get("agy-2")
+	if !ok {
+		t.Fatal("agy-2 not registered")
+	}
+	if !inst.ACPOptions.PerModelThinkingOptions || !inst.ACPOptions.WaitForInitialCommands || inst.ACPOptions.LoadReplayQuietPeriod != 200*time.Millisecond || inst.ACPOptions.DeferTurnOnRunningTools == nil || inst.ACPOptions.AutoAcceptMode == nil {
+		t.Fatalf("instance did not inherit ACPOptions: %+v", inst.ACPOptions)
 	}
 }

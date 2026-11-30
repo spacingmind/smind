@@ -12,8 +12,7 @@ import { installDesktopContextMenu } from "@/lib/desktop-context-menu";
 import { installDesktopWebviewDefaults } from "@/lib/desktop-webview";
 import { isTaskWindow } from "@/lib/task-window";
 import { trackWindowActive } from "@/lib/window-active";
-import { IS_DEMO } from "@/demo/flag";
-import { landOnLiveTask } from "@/demo/land";
+import { IS_HOSTED } from "@/hosted/flag";
 import "@/index.css";
 import "@/desktop-chrome.css";
 
@@ -21,14 +20,9 @@ import "@/desktop-chrome.css";
 // A task window opens inside an app that is already set up, and its capability has no app-settings command: no gate.
 const FirstRunGate = isDesktop && !isTaskWindow ? lazy(() => import("@/components/first-run/first-run-gate")) : null;
 
-// Demo build only (ADR-0051): the scripted in-browser daemon. The import starts before the first render so the engine and
-// scenario load in parallel with it; in every other build IS_DEMO is a constant false and all of this is removed.
-const demoEngine = IS_DEMO ? import("@/demo/connect") : null;
-const demoConnect = demoEngine ? () => demoEngine.then((m) => m.connectDemo()) : undefined;
-// The banner (and its stylesheet) is a lazy chunk for the same reason: a static import would keep demo.css in the production CSS.
-const demoBanner = IS_DEMO ? import("@/demo/demo-banner") : null;
-const DemoBanner = demoBanner ? lazy(() => demoBanner.then((m) => ({ default: m.DemoBanner }))) : null;
-if (IS_DEMO) landOnLiveTask();
+// Hosted build only (ADR-0052): the web client over the relay. IS_HOSTED is a build-time constant, so every other build
+// removes this import and src/hosted/**.
+const HostedAppLazy = IS_HOSTED ? lazy(() => import("@/hosted/hosted-app").then((m) => ({ default: m.HostedApp }))) : null;
 
 // Desktop build only: scopes desktop-chrome.css's per-OS rules.
 if (desktopOS) document.documentElement.dataset.desktopOs = desktopOS;
@@ -46,20 +40,19 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
       <TooltipProvider>
-        {FirstRunGate ? (
+        {HostedAppLazy ? (
+          <Suspense fallback={null}>
+            <HostedAppLazy />
+          </Suspense>
+        ) : FirstRunGate ? (
           <Suspense fallback={null}>
             <FirstRunGate>
               <App />
             </FirstRunGate>
           </Suspense>
         ) : (
-          <App connect={demoConnect} />
+          <App />
         )}
-        {DemoBanner ? (
-          <Suspense fallback={null}>
-            <DemoBanner />
-          </Suspense>
-        ) : null}
         <DesktopPaintedSignal />
         <Toaster />
       </TooltipProvider>

@@ -22,7 +22,7 @@ afterEach(() => {
   resetTerminalSessions();
 });
 
-const TASK_A: Task = {
+const TASK_A: Task = { inPlace: false,
   ID: 1,
   WorkspaceID: 1,
   SpaceID: null,

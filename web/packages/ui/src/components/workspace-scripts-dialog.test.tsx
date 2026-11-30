@@ -7,7 +7,7 @@ import { WorkspaceScriptsDialog } from "@/components/workspace-scripts-dialog";
 import type { Workspace, WorkspaceDefaultBase, WorkspaceWithScripts } from "@/lib/types";
 import type { CallOptions, EventFunc, WsClient } from "@/lib/ws-client";
 
-const WORKSPACE: Workspace = {
+const WORKSPACE: Workspace = { vcs: "git",
   ID: 7,
   Path: "/repo",
   Title: "Repo",

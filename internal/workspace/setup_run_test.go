@@ -195,3 +195,31 @@ func TestSetup_RepoFileIgnored(t *testing.T) {
 		t.Fatal("repo file commands were executed")
 	}
 }
+
+func Test_setup_scripts_do_not_run_for_an_in_place_task(t *testing.T) {
+	m, ws := inPlaceWorkspace(t)
+	marker := filepath.Join(t.TempDir(), "ran")
+	script := "echo ran >> '" + marker + "'"
+	if _, err := m.store.SetWorkspaceScripts(ws.ID, &script, nil); err != nil {
+		t.Fatal(err)
+	}
+	ws, _ = m.store.GetWorkspace(ws.ID)
+	task, err := m.CreateTask(ws.ID, nil, "folder")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := m.GetTask(task.ID)
+	_, err = m.RetrySetup(task.ID)
+	if !errors.Is(err, ErrSetupInPlace) {
+		t.Fatalf("RetrySetup err = %v, want ErrSetupInPlace", err)
+	}
+	m.startSetup(task, ws) // any other entry must be a no-op too
+	time.Sleep(200 * time.Millisecond)
+	after, _ := m.GetTask(task.ID)
+	if after.SetupStatus != before.SetupStatus || after.SetupLog != before.SetupLog {
+		t.Fatalf("setup state changed: %+v -> %+v", before, after)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("setup script ran: %v", err)
+	}
+}
