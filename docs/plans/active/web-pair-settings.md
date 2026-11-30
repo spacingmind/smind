@@ -1,6 +1,6 @@
 # Pair a web browser from daemon Settings
 
-Status: active. Size M (5): scope 2, PRs 1, risk 2, decisions 0, verify 0 (the brief supplies the required frame matrix). Owner: Lead A, task 936. Separate PR to develop from the plan audit #1042; no merge.
+Status: active. Size M per Human brief; security/UI validation contract required. Owner: Lead A, task 936. Separate PR to develop from the plan audit #1042; no merge.
 
 ## Acceptance criteria
 
@@ -33,8 +33,12 @@ Lead owns spec, contract, integration, adversarial review, mutations, frames, ow
 ## Progress
 
 - Read full web-relay-client plan, workspace protocol, ADR-0062, CLI construction and Settings device group before code. Wrote acceptance criteria and validation contract first.
+- Go task 937 (peer-codex 10) and web task 938 (peer-glm 8) have independent write scopes and the fixed RPC result contract. Parent uses feat/web-pair-settings based directly on develop, separate from audit PR branch; no stacking.
 - Item 1 audit #1042 leaves web-relay-client active (AC9 scanner not wired; AC10 reconnect frames optional); Origin-policy plan complete.
 
 ## Validation
 
-Pending implementation. Verification and artifacts will be recorded here before completion.
+- Contract 124, version 1 accepted before code (9f9be48aff33bb224107d323ab93c99d44bc41c313d9d85dba292c7381186277).
+- Pre-implementation develop verification (logs `~/.smind/dogfood/web-pair-settings/verify-docs/`): build PASS; test FAIL; lint not run; VERIFY: FAIL. Existing UI tests timed out (Open-in-editor, Shortcuts, App Settings); load reached 45. Stopped only the recorded task-test tree (PIDs in `aborted-test-pids.json`). This does not count as verification. Diagnose with bounded workers; no unrelated fixes in this item without evidence.
+- Implementation, mutations, reviewer, frames, exact-head validator and final verify pending.
+
