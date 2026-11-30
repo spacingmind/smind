@@ -181,23 +181,55 @@
   "frames": [
     {
       "id": "WP-light-1280",
-      "path": "~/.smind/dogfood/web-pair-settings/light-1280.png",
-      "description": "Real daemon Settings pairing dialog, light, 1280px"
+      "surface": "daemon Settings \u2192 Paired devices \u2192 Pair a web browser",
+      "state": "offer QR, link, trust warning and approval expiry",
+      "viewport": [
+        1280,
+        900
+      ],
+      "theme": [
+        "light"
+      ],
+      "harness": "WP-01: web/e2e/specs/web-pair-settings.spec.ts; output ~/.smind/dogfood/web-pair-settings/"
     },
     {
       "id": "WP-light-390",
-      "path": "~/.smind/dogfood/web-pair-settings/light-390.png",
-      "description": "Real daemon Settings pairing dialog, light, 390px"
+      "surface": "daemon Settings \u2192 Paired devices \u2192 Pair a web browser",
+      "state": "offer QR, link, trust warning and approval expiry",
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": [
+        "light"
+      ],
+      "harness": "WP-01: web/e2e/specs/web-pair-settings.spec.ts; output ~/.smind/dogfood/web-pair-settings/"
     },
     {
       "id": "WP-dark-1280",
-      "path": "~/.smind/dogfood/web-pair-settings/dark-1280.png",
-      "description": "Real daemon Settings pairing dialog, dark, 1280px"
+      "surface": "daemon Settings \u2192 Paired devices \u2192 Pair a web browser",
+      "state": "offer QR, link, trust warning and approval expiry",
+      "viewport": [
+        1280,
+        900
+      ],
+      "theme": [
+        "dark"
+      ],
+      "harness": "WP-01: web/e2e/specs/web-pair-settings.spec.ts; output ~/.smind/dogfood/web-pair-settings/"
     },
     {
       "id": "WP-dark-390",
-      "path": "~/.smind/dogfood/web-pair-settings/dark-390.png",
-      "description": "Real daemon Settings pairing dialog, dark, 390px"
+      "surface": "daemon Settings \u2192 Paired devices \u2192 Pair a web browser",
+      "state": "offer QR, link, trust warning and approval expiry",
+      "viewport": [
+        390,
+        844
+      ],
+      "theme": [
+        "dark"
+      ],
+      "harness": "WP-01: web/e2e/specs/web-pair-settings.spec.ts; output ~/.smind/dogfood/web-pair-settings/"
     }
   ],
   "commands": [
