@@ -1,4 +1,4 @@
-import { Slot } from "radix-ui";
+import { Slot } from "@/components/ui/slot";
 import type { ComponentProps, KeyboardEvent, MouseEvent, ReactNode } from "react";
 
 import {

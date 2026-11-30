@@ -4,25 +4,25 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { instructionsBytes, INSTRUCTIONS_MAX_BYTES, type ChildPolicyChoice, type OnRateLimitChoice, type OrchestrationToolsChoice, type ProfileContractState } from "@/components/settings/profile-contract";
 import { OwnerBadge } from "@/components/plugins/owner-badge";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useSkillList } from "@/hooks/use-plugins";
 import type { AgentProfile } from "@/lib/types";
 
-const SELECT_CLASS =
-  "h-8 w-full rounded-lg border border-input-border bg-input px-2.5 text-ui-base outline-none hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused disabled:cursor-not-allowed disabled:opacity-50";
+const NO_FALLBACK = "__none__";
 
-function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: ReactNode; children: ReactNode }) {
+export function Field({ label, htmlFor, hint, children }: { label: string; htmlFor: string; hint?: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-w-0 flex-col gap-1">
       <label htmlFor={htmlFor} className="text-ui-sm text-foreground-muted">
         {label}
       </label>
       {children}
-      {hint}
+      {typeof hint === "string" ? <span className="text-ui-sm text-foreground-subtlest">{hint}</span> : hint}
     </div>
   );
 }
 
-function GroupTitle({ children }: { children: ReactNode }) {
+export function GroupTitle({ children }: { children: ReactNode }) {
   return <h4 className="border-t pt-2 text-ui-sm font-medium text-foreground">{children}</h4>;
 }
 
@@ -55,20 +55,22 @@ export function ProfileContractFields<S extends ProfileContractState>({
       <GroupTitle>Seat contract</GroupTitle>
       <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
         <Field label="Orchestration tools" htmlFor={id("orchestration-tools")}>
-          <select
-            id={id("orchestration-tools")}
-            data-testid={id("orchestration-tools")}
-            className={SELECT_CLASS}
+          <Select
             value={form.orchestrationTools}
-            onChange={(e) => {
-              const orchestrationTools = e.target.value as OrchestrationToolsChoice;
+            onValueChange={(v) => {
+              const orchestrationTools = v as OrchestrationToolsChoice;
               setForm((f) => ({ ...f, orchestrationTools, childPolicy: orchestrationTools === "off" ? "none" : f.childPolicy }));
             }}
           >
-            <option value="unmanaged">Unmanaged</option>
-            <option value="on">On</option>
-            <option value="off">Off</option>
-          </select>
+            <SelectTrigger id={id("orchestration-tools")} data-testid={id("orchestration-tools")} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="unmanaged">Unmanaged</SelectItem>
+              <SelectItem value="on">On</SelectItem>
+              <SelectItem value="off">Off</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
         <Field label="Skills" htmlFor={id("skills")}>
           <Input
@@ -99,21 +101,20 @@ export function ProfileContractFields<S extends ProfileContractState>({
           )}
         </Field>
         <Field label="Child policy" htmlFor={id("child-policy")}>
-          <select
-            id={id("child-policy")}
-            data-testid={id("child-policy")}
-            className={SELECT_CLASS}
-            value={form.childPolicy}
-            onChange={(e) => setForm((f) => ({ ...f, childPolicy: e.target.value as ChildPolicyChoice }))}
-          >
-            <option value="none">None</option>
-            <option value="leaf" disabled={toolsOff}>
-              Leaf
-            </option>
-            <option value="profiles" disabled={toolsOff}>
-              Profiles
-            </option>
-          </select>
+          <Select value={form.childPolicy} onValueChange={(v) => setForm((f) => ({ ...f, childPolicy: v as ChildPolicyChoice }))}>
+            <SelectTrigger id={id("child-policy")} data-testid={id("child-policy")} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None</SelectItem>
+              <SelectItem value="leaf" disabled={toolsOff}>
+                Leaf
+              </SelectItem>
+              <SelectItem value="profiles" disabled={toolsOff}>
+                Profiles
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
       </div>
       {form.childPolicy === "profiles" && (
@@ -166,34 +167,35 @@ export function ProfileContractFields<S extends ProfileContractState>({
       <GroupTitle>When rate limited</GroupTitle>
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
         <Field label="On rate limit" htmlFor={id("on-rate-limit")}>
-          <select
-            id={id("on-rate-limit")}
-            data-testid={id("on-rate-limit")}
-            className={SELECT_CLASS}
-            value={form.onRateLimit}
-            onChange={(e) => setForm((f) => ({ ...f, onRateLimit: e.target.value as OnRateLimitChoice }))}
-          >
-            <option value="none">None</option>
-            <option value="wait">Wait</option>
-            <option value="fallback">Fallback</option>
-          </select>
+          <Select value={form.onRateLimit} onValueChange={(v) => setForm((f) => ({ ...f, onRateLimit: v as OnRateLimitChoice }))}>
+            <SelectTrigger id={id("on-rate-limit")} data-testid={id("on-rate-limit")} className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="none">None</SelectItem>
+              <SelectItem value="wait">Wait</SelectItem>
+              <SelectItem value="fallback">Fallback</SelectItem>
+            </SelectContent>
+          </Select>
         </Field>
         {form.onRateLimit === "fallback" && (
           <Field label="Fallback profile" htmlFor={id("fallback-profile")}>
-            <select
-              id={id("fallback-profile")}
-              data-testid={id("fallback-profile")}
-              className={SELECT_CLASS}
-              value={form.fallbackProfileId ?? ""}
-              onChange={(e) => setForm((f) => ({ ...f, fallbackProfileId: e.target.value === "" ? null : Number(e.target.value) }))}
+            <Select
+              value={form.fallbackProfileId === null ? NO_FALLBACK : String(form.fallbackProfileId)}
+              onValueChange={(v) => setForm((f) => ({ ...f, fallbackProfileId: v === NO_FALLBACK ? null : Number(v) }))}
             >
-              <option value="">Choose a profile…</option>
-              {otherProfiles.map((p) => (
-                <option key={p.ID} value={p.ID}>
-                  {p.Name} ({p.Provider})
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id={id("fallback-profile")} data-testid={id("fallback-profile")} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NO_FALLBACK}>Choose a profile…</SelectItem>
+                {otherProfiles.map((p) => (
+                  <SelectItem key={p.ID} value={String(p.ID)}>
+                    {p.Name} ({p.Provider})
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </Field>
         )}
       </div>

@@ -12,6 +12,7 @@ import { SyncMenuItems } from "@/components/git/sync-actions";
 import { SyncDialog } from "@/components/git/sync-dialog";
 import type { SyncMode } from "@/components/git/sync-model";
 import { PortChip, SetupBadge } from "@/components/task-setup";
+import { DoneCheck } from "@/components/ui/done-check";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -25,11 +26,12 @@ import { ignoreSelect, MENU_CLOSE_INSTANT, reachableDisabledProps } from "@/lib/
 import { toast } from "@/components/ui/toast";
 import { Tooltip, TooltipContent, TooltipTrigger, useMenuTooltip } from "@/components/ui/tooltip";
 import type { LocalPathActions } from "@/hooks/use-local-path-actions";
+import { useFinishedFeedback } from "@/hooks/use-finished-feedback";
 import { useTaskGit } from "@/hooks/use-task-git";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { availabilityFromTaskTree, type TreeActionAvailability } from "@/lib/task-tree-actions";
 import type { TaskTreeResult } from "@/lib/task-lineage";
-import type { Task } from "@/lib/types";
+import type { RunStatusValue, Task } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
 
 /**
@@ -38,8 +40,15 @@ import type { WsClient } from "@/lib/ws-client";
  * block used to print under it (branch, status, last activity, setup, port,
  * worktree), so it stays one click-free glance away without taking a row.
  */
-export function HeaderTaskTitle({ task }: { task: Task }) {
+export function HeaderTaskTitle({ task, runState }: { task: Task; runState?: RunStatusValue }) {
   const git = useTaskGit(task);
+  // The opt-in "done" feedback (Celebrate finished work, off by default): a check that draws once when this task's run
+  // finishes or its PR merges. The status text and badge change either way.
+  const celebrate = useFinishedFeedback({
+    taskId: task.ID,
+    runState,
+    merged: git?.merged?.state === "merged" || git?.pr?.state === "merged",
+  });
   return (
     <>
       <HoverCard openDelay={400} closeDelay={100}>
@@ -51,6 +60,11 @@ export function HeaderTaskTitle({ task }: { task: Task }) {
           >
             <Icons.folder aria-hidden className="size-4 shrink-0 text-foreground-muted" />
             <span className="min-w-0 truncate">{task.Title}</span>
+            {celebrate && (
+              <span data-testid="done-feedback" className="shrink-0 text-success">
+                <DoneCheck />
+              </span>
+            )}
           </button>
         </HoverCardTrigger>
         <HoverCardContent data-testid="app-header-task-card" side="bottom" align="start" className="flex flex-col gap-1.5">

@@ -1,7 +1,6 @@
 import { useState } from "react";
-import { Dialog as DialogPrimitive } from "radix-ui";
 
-import { Dialog, DialogDescription, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogContent, DialogClose, DialogTitle } from "@/components/ui/dialog";
 import { Icons } from "@/lib/icons";
 
 /** A small image is shown up to this many times its natural size, so a thumbnail-sized source is still worth opening. */
@@ -38,14 +37,12 @@ export function AttachmentLightbox({
     : undefined;
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogPortal>
-        <DialogOverlay className="bg-black/85" />
-        <DialogPrimitive.Content
+      <DialogContent unstyled showCloseButton={false}
           data-testid="attachment-lightbox"
           onClick={(e) => {
             if (e.target === e.currentTarget) onOpenChange(false);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center outline-hidden duration-(--duration-menu) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+          className="fixed inset-0 h-full w-full border-0 bg-transparent p-0 shadow-none backdrop:bg-black/85 z-50 flex items-center justify-center outline-hidden duration-(--duration-menu) data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
         >
           <DialogTitle className="sr-only">{name}</DialogTitle>
           <DialogDescription className="sr-only">Full-size preview of the attached image.</DialogDescription>
@@ -56,15 +53,14 @@ export function AttachmentLightbox({
             onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
             className="block max-h-[88vh] max-w-[92vw] rounded-lg object-contain shadow-lg"
           />
-          <DialogPrimitive.Close
+          <DialogClose
             data-testid="attachment-lightbox-close"
             className="absolute top-4 right-4 flex size-9 items-center justify-center rounded-full bg-black/70 text-white ring-1 ring-white/40 transition-colors hover:bg-black focus-visible:ring-2 focus-visible:ring-white focus-visible:outline-hidden [&>svg]:size-4"
           >
             <Icons.close aria-hidden />
             <span className="sr-only">Close</span>
-          </DialogPrimitive.Close>
-        </DialogPrimitive.Content>
-      </DialogPortal>
+          </DialogClose>
+      </DialogContent>
     </Dialog>
   );
 }

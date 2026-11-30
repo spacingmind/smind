@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Switch } from "radix-ui";
+import { Switch } from "@/components/ui/switch";
 
 import { ForgeSettingsLink, isForgeSetupCode } from "@/components/git/forge-settings-link";
 import { describePrError } from "@/components/git/pr-error";
@@ -236,7 +236,7 @@ function CreatePrForm({
 
       <div className="flex min-h-7 items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Switch.Root
+          <Switch
             id={ids.draft}
             checked={draft}
             onCheckedChange={(next) => {
@@ -246,8 +246,7 @@ function CreatePrForm({
             className="relative h-5 w-9 shrink-0 rounded-full border border-input-border bg-input transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 data-[state=checked]:bg-primary"
             data-testid="create-pr-draft"
           >
-            <Switch.Thumb className="block size-3.5 translate-x-0.5 rounded-full bg-foreground-muted transition-transform data-[state=checked]:translate-x-[18px] data-[state=checked]:bg-primary-foreground" />
-          </Switch.Root>
+</Switch>
           <label htmlFor={ids.draft} className="text-ui-base">
             Draft
           </label>

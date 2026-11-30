@@ -2,6 +2,8 @@
 import { registerSettingsSection } from "@/components/settings/settings-registry";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { StepGroup } from "@/components/ui/step-group";
+import { Switch } from "@/components/ui/switch";
+import { useCelebrateFinishedWork } from "@/hooks/use-celebrate-finished-work";
 import { useFontSizes } from "@/hooks/use-font-sizes";
 import { usePluginThemes } from "@/hooks/use-plugin-contributions";
 import { useTheme } from "@/hooks/use-theme";
@@ -47,6 +49,7 @@ export function AppearanceSection() {
   const chosen = pluginThemes.find((t) => t.qualified === selectedTheme?.id);
   const lacksScheme = chosen !== undefined && chosen.schemes[resolved] === undefined;
   const { fontSizes, setFontSize } = useFontSizes();
+  const { enabled: celebrate, setEnabled: setCelebrate } = useCelebrateFinishedWork();
 
   return (
     <div className="flex flex-col gap-6" data-testid="settings-section-appearance">
@@ -55,6 +58,18 @@ export function AppearanceSection() {
           label="App theme"
           description="Choose light, dark, or follow the system theme."
           control={<StepGroup groupLabel="theme" options={THEME_OPTIONS} value={preference} onChange={setPreference} />}
+        />
+        <SettingsRow
+          label="Celebrate finished work"
+          description="A calm check mark draws itself when a task finishes or your pull request merges. Off by default. Never shown when your system asks for reduced motion."
+          control={
+            <Switch
+              checked={celebrate}
+              onCheckedChange={setCelebrate}
+              aria-label="Celebrate finished work"
+              data-testid="appearance-celebrate-switch"
+            />
+          }
         />
       </SettingsGroup>
 

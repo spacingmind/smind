@@ -580,15 +580,20 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
       expect(updateParams(daemon)).toMatchObject({ orchestrationTools: null, instructions: "", skills: [], childPolicy: "", onRateLimit: "none" });
     });
 
+    const selectOption = (trigger: HTMLElement, optionName: string) => {
+      fireEvent.click(trigger);
+      fireEvent.click(screen.getByRole("option", { name: optionName }));
+    };
+
     it.each([
-      ["unmanaged", null],
-      ["on", true],
-      ["off", false],
-    ] as const)("sends orchestrationTools null/true/false per the select (%s)", async (value, want) => {
+      ["Unmanaged", null],
+      ["On", true],
+      ["Off", false],
+    ] as const)("sends orchestrationTools null/true/false per the select (%s)", async (label, want) => {
       // Start from the opposite so the change is a real one.
       const start = want === true ? { ...PROFILE, OrchestrationTools: false } : { ...PROFILE, OrchestrationTools: true };
       const { daemon } = await openEditViaIntent([start]);
-      fireEvent.change(screen.getByTestId("profile-edit-form-1-orchestration-tools"), { target: { value } });
+      selectOption(screen.getByTestId("profile-edit-form-1-orchestration-tools"), label);
       fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
       await flush();
       expect(updateParams(daemon)).toMatchObject({ orchestrationTools: want });
@@ -598,7 +603,7 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
       const { daemon } = await openEditViaIntent([PROFILE, OTHER, THIRD]);
       expect(screen.queryByTestId("profile-edit-form-1-child-profiles")).not.toBeInTheDocument();
 
-      fireEvent.change(screen.getByTestId("profile-edit-form-1-child-policy"), { target: { value: "profiles" } });
+      selectOption(screen.getByTestId("profile-edit-form-1-child-policy"), "Profiles");
       const list = screen.getByTestId("profile-edit-form-1-child-profiles");
       expect(within(list).getAllByRole("checkbox")).toHaveLength(2);
       expect(screen.queryByTestId("profile-edit-form-1-child-profile-1")).not.toBeInTheDocument();
@@ -613,11 +618,13 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
       const { daemon } = await openEditViaIntent([PROFILE, OTHER]);
       expect(screen.queryByTestId("profile-edit-form-1-fallback-profile")).not.toBeInTheDocument();
 
-      fireEvent.change(screen.getByTestId("profile-edit-form-1-on-rate-limit"), { target: { value: "fallback" } });
+      selectOption(screen.getByTestId("profile-edit-form-1-on-rate-limit"), "Fallback");
       const fallback = screen.getByTestId("profile-edit-form-1-fallback-profile");
-      expect(within(fallback).getByRole("option", { name: "Codex fast (codex)" })).toBeInTheDocument();
+      fireEvent.click(fallback);
+      const opt = screen.getByRole("option", { name: "Codex fast (codex)" });
+      expect(opt).toBeInTheDocument();
+      fireEvent.click(opt);
 
-      fireEvent.change(fallback, { target: { value: "2" } });
       fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
       await flush();
       expect(updateParams(daemon)).toMatchObject({ onRateLimit: "fallback", fallbackProfileId: 2 });
@@ -631,14 +638,54 @@ describe("profile form uses the shared run-config pickers (ADR-0032 S4)", () => 
         return call(method, params as never);
       });
 
-      fireEvent.change(screen.getByTestId("profile-edit-form-1-on-rate-limit"), { target: { value: "fallback" } });
-      fireEvent.change(screen.getByTestId("profile-edit-form-1-fallback-profile"), { target: { value: "2" } });
+      selectOption(screen.getByTestId("profile-edit-form-1-on-rate-limit"), "Fallback");
+      selectOption(screen.getByTestId("profile-edit-form-1-fallback-profile"), "Codex fast (claude-native)");
       fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
       await flush();
 
       expect(screen.getByTestId("profile-edit-form-1-error")).toHaveTextContent("fallback profile must be on a different provider");
-      expect(screen.getByTestId("profile-edit-form-1-on-rate-limit")).toHaveValue("fallback");
-      expect(screen.getByTestId("profile-edit-form-1-fallback-profile")).toHaveValue("2");
+      expect(screen.getByTestId("profile-edit-form-1-on-rate-limit")).toHaveTextContent("Fallback");
+      expect(screen.getByTestId("profile-edit-form-1-fallback-profile")).toHaveTextContent("Codex fast (claude-native)");
+    });
+
+    it("profile_contract_selects_use_shared_wrapper", async () => {
+      await openEditViaIntent([PROFILE, OTHER]);
+
+      const tools = screen.getByLabelText("Orchestration tools");
+      const childPolicy = screen.getByLabelText("Child policy");
+      const onRateLimit = screen.getByLabelText("On rate limit");
+      expect(tools).toHaveAttribute("role", "combobox");
+      expect(childPolicy).toHaveAttribute("role", "combobox");
+      expect(onRateLimit).toHaveAttribute("role", "combobox");
+
+      // Keyboard open + select "Off" resets childPolicy to "None" and disables Leaf/Profiles.
+      selectOption(childPolicy, "Leaf");
+      expect(childPolicy).toHaveTextContent("Leaf");
+
+      fireEvent.keyDown(tools, { key: "ArrowDown" });
+      fireEvent.click(screen.getByRole("option", { name: "Off" }));
+      expect(tools).toHaveTextContent("Off");
+      expect(childPolicy).toHaveTextContent("None");
+
+      fireEvent.click(childPolicy);
+      expect(screen.getByRole("option", { name: "Leaf" })).toHaveAttribute("aria-disabled", "true");
+      expect(screen.getByRole("option", { name: "Profiles" })).toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(screen.getByRole("option", { name: "None" }));
+
+      // Re-enabling tools re-enables Leaf/Profiles; fallback profile supports label association + clearing.
+      selectOption(tools, "On");
+      fireEvent.click(childPolicy);
+      expect(screen.getByRole("option", { name: "Profiles" })).not.toHaveAttribute("aria-disabled", "true");
+      fireEvent.click(screen.getByRole("option", { name: "Profiles" }));
+      expect(childPolicy).toHaveTextContent("Profiles");
+
+      selectOption(onRateLimit, "Fallback");
+      const fallback = screen.getByLabelText("Fallback profile");
+      expect(fallback).toHaveAttribute("role", "combobox");
+      selectOption(fallback, "Codex fast (codex)");
+      expect(fallback).toHaveTextContent("Codex fast (codex)");
+      selectOption(fallback, "Choose a profile…");
+      expect(fallback).toHaveTextContent("Choose a profile…");
     });
 
     it("instructions over 16 KiB blocks save with a message", async () => {

@@ -1,5 +1,5 @@
 import { Button, type buttonVariants } from "@/components/ui/button";
-import type { VariantProps } from "class-variance-authority";
+import type { VariantProps } from "@/lib/variants";
 import type { PendingPermission } from "@/hooks/use-run-timeline";
 import { cn } from "@/lib/utils";
 

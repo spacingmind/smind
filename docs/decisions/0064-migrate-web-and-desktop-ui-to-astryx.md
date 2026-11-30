@@ -49,7 +49,10 @@ Builds on [ADR-0013](0013-desktop-bundled-ui.md) (the desktop shell bundles the 
 
 8. **First small item after Wave 0: opt-in "done" feedback.** A calm check mark that draws itself in about 400 to 600 ms when a task succeeds or when a pull request that sMind opened is merged. Rules: off by default; one switch, Settings, Appearance, "Celebrate finished work"; disabled under the system reduced-motion setting and under the in-app reduced-motion setting; the state change itself (the status text, the badge) always shows, with or without the effect; no sound; one shared animation, not one per screen. Frames at 0, 25, 50, 75 and 100 percent, light and dark, plus the reduced-motion frame.
 
-9. **Size gate (Human decision, 2026-11-28).** The web size limits (`web/packages/ui/scripts/check-hosted-build.mjs`, the former demo gate moved to the hosted app bundle by the web relay client PR 4: initial JS 1,150,000 B gzip, initial CSS 35,840 B gzip) are **raised temporarily** to Wave 0's measured numbers plus a small margin (JS 1,290,000 B, CSS 55,296 B), because radix and Astryx coexist until the last wave. The old limits stay in the script as `FINAL_BUDGET`. It is a ratchet: each later wave keeps or lowers the numbers in the same PR, never raises them. The final wave (radix and cva removed) sets the limits back to `FINAL_BUDGET`, or justifies an exception here.
+9. **Size gate (Human decision, 2026-11-28; amended 2026-11-29; amended 2026-11-30).** The web size gate (`web/packages/ui/scripts/check-hosted-build.mjs`, moved from the former demo gate to the hosted app bundle by web relay client PR 4) enforces a **per-PR ratchet** on initial hosted JS and CSS gzip (level 9):
+   - **No `FINAL_BUDGET` floor (Human decision, 2026-11-30).** The pre-Astryx `FINAL_BUDGET` target (1,150,000 B JS / 35,840 B CSS) is dropped entirely, along with any requirement for a final-integration exception text, and removed from `check-hosted-build.mjs`.
+   - **Wave PR ratchet.** A wave PR may not grow the hosted bundle vs its base: keep or lower `BUDGET` in the same PR, never raise it.
+   - **Sync PR rule.** A `develop -> wave` sync PR may raise `BUDGET` by **at most what `develop` added** (measured on the sync head, with before/after numbers recorded in the PR body), never more.
 
 10. **Queue position.** The code waves start after the P0 batch and the non-git workspace work ([ADR-0063](0063-workspaces-without-a-git-worktree.md), still proposed) and **before** the P1 batch and the create-project steps C2 to C5, so new UI lands on Astryx instead of being moved twice. The "done" feedback item follows Wave 0.
 
@@ -111,6 +114,20 @@ The change from before to the final state is CSS +22.5 kB gzip (+78%) and JS +14
 
 A no-go would have come from the prebuilt path (size) or from the layer problem; both have a fix. The migration is feasible. It is not cheap: expect each wave to need a frame loop, not only tests.
 
+## Wave 1 findings (2026-11-29)
+
+1. **The layer order was still wrong after Wave 0.** The Astryx Vite plugin (the `rootDir` API) injects its own `@layer reset, astryx-base, astryx-theme, product;` as the first style in `<head>`, ahead of the order `index.html` declares, so Tailwind's preflight again sat above `astryx-base`. The Wave 0 wrappers hid it because they put Tailwind utilities on top of every Astryx element. `vite.config.ts` now drops that plugin's statement and the build guard (check-demo-build.mjs then, `web/packages/ui/scripts/check-hosted-build.mjs` since the demo was removed) refuses a built `index.html` whose first `@layer` statement is not the full order. An Astryx component used directly would have looked unstyled.
+2. **Add project submit button.** React's `autoFocus` focused the path field at mount; the native `<dialog>` then moved focus away and the field blurred, and the call site's `onBlur` judged an empty path. The `Input` wrapper now lets the dialog focus the field after it opens (`data-autofocus`) and focuses directly only outside a dialog.
+3. **Checkbox** moved onto Astryx behind the same props (PR 1.2). It needs Tailwind classes plus child selectors into Astryx's own markup to hide Astryx's box, indicator and press overlay and draw ours. It works and is covered by frames, but it is the most Astryx-markup-dependent wrapper so far; an Astryx bump needs its frames.
+4. **Input call-site pilot: no-go for migrating the 44 `Input` call sites to direct `TextInput`.** The five hosts dialogs were migrated as a pilot. After the layer-order fix the fields match the wrapper's look within a pixel, light and dark, but the work did not get simpler: Astryx still wants a (hidden) label; text-level classes (`font-mono`, `text-ellipsis`, placeholder tint) still reach the `<input>` only through a callback ref; `title` needs a cast; `aria-invalid` needs a ref; number fields stay native; and the control classes shrank from about ten tokens to seven (Astryx's resting border colour, dark fill, padding and accent focus ring still differ from ours). Direct use would repeat all of that at every call site. **Decision recorded: the `Input` wrapper stays; it is the one place for these workarounds.** This replaces the earlier plan (condition 3 of the Wave 0 go) for `Input`. The pilot commits stay on the task branch and are not merged.
+5. **Dialog: the same reasoning, stronger.** The wrapper owns invariants that every call site would otherwise repeat and that broke real flows when missing: `data-slot="dialog-content"` (the sheet's `onInteractOutside` relies on it), a portal to `<body>`, `pointer-events: auto` under a Radix modal, Escape stacking, the sheet sizing classes, and unmounting when closed. **Recommendation (Wave 1 does not change the Dialog call sites):** keep one thin shared dialog shell; migrate the *contents* of dialogs (fields, buttons) to Astryx primitives; remove the Radix pieces (`DialogTrigger`, `DialogClose`) only when the last Radix dialog is gone.
+6. **No Textarea or radio wrapper exists** (a few native `<textarea>`s and one raw radio input), so there is nothing to migrate for them in Wave 1. `Select` is a popover listbox and moves with the menus and popover wave.
+
+## Wave 2 decisions (2026-11-29)
+
+1. **Wave 2.3 menus — Option A (Human decision, 2026-11-29).** Keep the compound `DropdownMenu` and `ContextMenu` wrappers (`web/packages/ui/src/components/ui/dropdown-menu.tsx`, `context-menu.tsx`) on Astryx so there are **0 call-site changes** across existing menus. If Astryx `ContextMenu`'s trigger-wrapper `div` breaks row surfaces (layout, selection, or keyboard), those row surfaces may keep Radix `ContextMenu` for one more step, logged explicitly as a named follow-up in `docs/plans/active/astryx-wave2.md` (never silent).
+2. **Bundle floor (Human decision, 2026-11-29; superseded 2026-11-30).** Originally kept `FINAL_BUDGET` with a written exception path; superseded on 2026-11-30 by Decision 9 above (`FINAL_BUDGET` dropped entirely, per-PR ratchet retained, `develop -> wave` sync PRs may raise `BUDGET` by at most the measured `develop` delta).
+
 ## Risks
 
 - **0.x API churn.** Astryx is pre-1.0; names and props can change between minors. Pin exact versions. A bump is its own PR with the full frame check. Never use a canary or experimental API.
@@ -153,3 +170,31 @@ Candidate future components, **not** part of this migration, listed so they are 
 ## Rationale
 
 Wrappers first keeps about 288 call sites untouched, so each wave is a small, reviewable diff with frames. A build-time theme removes the one thing a webview shows badly, a flash of the wrong style at start. Keeping Tailwind layered means screens can move one at a time. Pinning exact versions and gating every bump with frames answers the 0.x risk. The spike comes first because the three things that could stop the whole plan (size, webview support, focus behaviour) are cheap to measure and expensive to find late.
+
+## Wave 3B: Select and retirement of Radix/CVA (2026-11-29 to 2026-11-30)
+
+The last application imports of `radix-ui` and `class-variance-authority` and their direct dependencies are removed. A source/manifest drift test rejects either package (including `@radix-ui/*`) and Astryx core barrel imports. The compound Select API stays at its call sites: the existing Astryx Popover adapter supplies the layer, with native listbox/options for selection. Astryx `Selector` takes a data-driven trigger/option tree and cannot host the existing compound trigger content; this follows Wave 3A's native semantic adapters rather than adding a second trigger implementation. Settings and the attachment lightbox now share the Astryx Dialog shell; the shell preserves custom layout, cancelable Escape navigation, focus return, and trigger ARIA. Slot composition and the three static variant tables are local, dependency-free helpers.
+
+Browser validation found two failures that jsdom did not: focus attempted before the native popover was shown, and a Select placed far from its field inside a transformed settings dialog. Focus now waits for the shown layer when necessary. Popover and dropdown menus share the existing viewport-position correction, with a new test asserting the Select's distance from its trigger, in addition to hit testing. Native modal backdrops replace the two remaining Radix overlay elements.
+
+A third browser-only gap was found by the baseline audit's usage-picker check (2026-11-30): a selection left focus on the unmounting option — Astryx returns focus for dialog-role layers, not the compatibility listbox, and only our Escape path covered it. Selecting a value now returns focus to the trigger, as Radix did. `W3B-04` covers the Usage account picker in the full-bleed settings sheet with two accounts (hit target, keyboard selection, focus, filter effect, reset), and `aria-expanded`/`aria-controls` plus live-region parity (Radix announced nothing either; no Astryx live region survives on the layer) are pinned in the browser and jsdom tests. A fourth gap surfaced when the browser run was extended to the axe spec: the unstyled dialog content made Astryx's `overflow: hidden` wrapper `display: contents`, and axe read that empty hidden box as clipping the whole modal, so `a11y` B-05 judged no contrast nodes in Settings (it passes at the Wave 3B base). The wrapper's overflow is now forced visible — a rendering no-op that restores contrast scanning.
+
+**Measured hosted ratchet**, same machine, pinned Node 22.23.4, and `bun run build:hosted`, gzip level 9 as reported by `check-hosted-build.mjs`:
+
+| State | Initial JS gzip | Initial CSS gzip |
+|---|---:|---:|
+| Wave 3B base `a5432f462f06fd2fa48072c278745f2629a39bd9` (post-#1031) | 1,273,833 B | 53,211 B |
+| Wave 3B | 1,244,616 B | 53,044 B |
+| Change | -29,217 B | -167 B |
+| New enforced ceiling (Wave 3B) | 1,245,000 B | 53,100 B |
+| Sync `origin/develop` `093bcc56a` (#1033, #1036, #1034) | 1,248,021 B (+3,382 B vs Wave 3B head `1,244,639 B`) | 53,063 B (+19 B vs Wave 3B head `53,044 B`) |
+| Updated sync ceiling (`BUDGET`) | 1,248,021 B | 53,063 B |
+| Native select retirement (#1038) | 1,247,459 B (-562 B) | 53,063 B |
+| Sync `origin/develop` `6a6f124c3` (#1039, #1040, #1041, #1043) | 1,252,905 B (+5,446 B vs `1,247,459 B`) | 53,090 B (+27 B vs `53,063 B`) |
+| Updated sync ceiling (`BUDGET`) | 1,252,905 B | 53,090 B |
+
+The Wave 3B ceiling was lowered from 1,290,000 / 55,296 B and remained below the measured base. Trimming removed `radix-ui`, `class-variance-authority`, and their consumers, replaced CVA with static tables, and reused the already-bundled Dialog/Popover infrastructure rather than adding Selector or Drawer code.
+
+**Bundle gate resolution (Human decision, 2026-11-30).** `FINAL_BUDGET` (1,150,000 B JS / 35,840 B CSS) and the exception process are dropped entirely (see Decision 9). The per-PR ratchet stays for wave PRs, and `develop -> wave` sync PRs may raise `BUDGET` by at most what `develop` added (measured on the sync head). PR #1037 applies this rule for the `093bcc56a` sync, setting `BUDGET` to the exact measured sync totals (`1,248,021 B` JS / `53,063 B` CSS).
+
+**Visual gate remains open.** Supporting WEB-HARNESS frames cover light/dark at 1280×800, 800×520, and 390×844 for Select, nested settings Select, settings sheet layout, and attachment preview. The macOS session is locked, so these are not REAL-WINDOW captures. A person's light/dark comparison and fresh real-window default/minimum captures remain merge evidence, as required by Decision 3. The Wave 3B plan records command results and environmental failures separately.

@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef } from "react";
-import { Dialog as DialogPrimitive } from "radix-ui";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
-import { Dialog, DialogOverlay, DialogPortal, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useWindowState } from "@/hooks/use-window-state";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { desktopOS, isDesktop } from "@/lib/platform";
@@ -10,23 +9,7 @@ import { cn } from "@/lib/utils";
 import { hasTrafficLights } from "@/lib/window-chrome";
 import type { WsClient } from "@/lib/ws-client";
 
-/**
- * Settings as a modal (UI cleanup B3 D1): the modal variant of
- * {@link SettingsScreen} inside a Radix `Dialog`, above the still-mounted
- * shell -- focus trap, labelled title, focus restore, dimmed backdrop.
- *
- * The content is built from the Radix primitive rather than the stock
- * `DialogContent`: that one centres a small `max-w-lg` grid and appends its
- * own close button, while this dialog is the settings screen's own frame
- * (960x680, a column, and the X lives in the screen's content header).
- *
- * Escape is owned by `SettingsScreen`'s own document handler (so a narrow
- * detail page pops to the list first): this dialog's Radix layer therefore
- * consumes the native default of every Escape (`onEscapeKeyDown` calls
- * `preventDefault`, so Radix never dismisses) and lets the screen decide --
- * see the modal-variant notes there. Pointer-down outside closes via
- * Radix's default `onOpenChange(false)`.
- */
+/** Settings keeps its own frame and Escape navigation inside the shared native modal shell. */
 export function SettingsDialog({
   open,
   onClose,
@@ -62,9 +45,7 @@ export function SettingsDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogPrimitive.Content
+      <DialogContent unstyled showCloseButton={false}
           ref={contentRef}
           tabIndex={-1}
           data-testid="settings-dialog"
@@ -113,8 +94,7 @@ export function SettingsDialog({
             onNavigateBack={onClose}
             initialSectionId={initialSectionId}
           />
-        </DialogPrimitive.Content>
-      </DialogPortal>
+      </DialogContent>
     </Dialog>
   );
 }

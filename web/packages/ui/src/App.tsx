@@ -1411,6 +1411,7 @@ function AppShell({
         showUpdateBadge={(isMobile || !sidebarOpen) && !isTaskWindow}
         windowToggle={windowToggle}
         task={selectedTask}
+        runState={selectedTask ? runStatus.get(selectedTask.ID) : undefined}
         client={client}
         events={events}
         onOpenTerminal={focusOrOpenTerminal}

@@ -15,17 +15,14 @@ import { cspDirectives, cspString, headersFile, inlineScriptHashes, readMetaCsp 
 const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k]) => k === "connect-src")[1];
 
 /**
- * ADR-0064 size gate. The old limits (initial JS 1,150,000 B, initial CSS 35 KB) are kept below as FINAL_BUDGET. While radix and
- * Astryx coexist during the migration, BUDGET is raised TEMPORARILY to Wave 0's measured numbers plus a small margin (measured on
- * the Wave 0 head: initial JS 1,259,426 B, initial CSS 51,057 B gzip — the ceiling the former demo size gate used, which this gate replaced). It is a ratchet: each later wave keeps or lowers these numbers (edit them down in the same PR), never up.
- * The final wave (radix and cva removed) must set BUDGET back to FINAL_BUDGET, or justify an exception in ADR-0064.
+ * ADR-0064 size gate (amended 2026-11-30, Human decision).
+ * Per-PR ratchet: a wave PR may not grow the hosted bundle vs its base (keep or lower BUDGET in the same PR, never raise).
+ * A develop -> wave sync PR may raise BUDGET by at most what develop added (measured on the sync head, recorded in the PR body), never more.
  */
-export const FINAL_BUDGET = { initialJsGzip: 1_150_000, initialCssGzip: 35 * 1024 };
-
 export const BUDGET = {
-  /** Entry chunk plus anything index.html preloads. */
-  initialJsGzip: 1_290_000,
-  initialCssGzip: 54 * 1024,
+  /** Entry chunk plus anything index.html preloads. Synced to origin/develop 6a6f124c3 (#1039, #1040, #1041, #1043). */
+  initialJsGzip: 1_252_905,
+  initialCssGzip: 53_090,
 };
 
 const SCANNED_EXT = new Set([".js", ".css", ".html"]);
@@ -66,6 +63,22 @@ export const FORBIDDEN = [
 ];
 
 /**
+ * The cascade layer order (ADR-0064): the first `@layer` statement in the built index.html must be the full order. The first declaration
+ * of a layer name wins, so any other statement before it (the Astryx plugin injects its own) reorders the layers and puts Tailwind's
+ * preflight above Astryx's styles.
+ */
+export const LAYER_ORDER = "@layer reset, theme, base, astryx-base, astryx-theme, components, utilities;";
+
+export function layerOrderErrors(html) {
+  const statements = [...html.replace(/<!--[\s\S]*?-->/g, "").matchAll(/@layer\s+[A-Za-z0-9_, -]+;/g)].map((m) => m[0].replace(/\s+/g, " "));
+  if (statements.length === 0) return ["index.html declares no cascade layer order"];
+  if (statements[0] !== LAYER_ORDER) {
+    return [`the first @layer statement in index.html is "${statements[0]}", not "${LAYER_ORDER}": the first declaration of a layer name wins`];
+  }
+  return [];
+}
+
+/**
  * Checks a built hosted directory. Returns the list of problems; empty means the build passes. `budget` and
  * `forbidden` are injectable for tests.
  */
@@ -85,8 +98,11 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
     }
   }
 
-  // 2. the CSP meta, with exactly the hosted connect-src
+  // 2. the cascade layer order, before any other statement can reorder it
   const html = readFileSync(path.join(dir, "index.html"), "utf8");
+  problems.push(...layerOrderErrors(html));
+
+  // 3. the CSP meta, with exactly the hosted connect-src
   const meta = readMetaCsp(html);
   if (!meta) problems.push("index.html has no Content-Security-Policy <meta>");
   else {
@@ -97,7 +113,7 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
     if (meta !== expected) problems.push("the CSP <meta> is not exactly the policy hosted-csp.mjs generates for this build's inline scripts");
   }
 
-  // 3. the deploy pair the security plugin writes, and the hash pinning the deployed bytes
+  // 4. the deploy pair the security plugin writes, and the hash pinning the deployed bytes
   if (!existsSync(path.join(dir, "_headers"))) problems.push("_headers is missing");
   else if (readFileSync(path.join(dir, "_headers"), "utf8") !== headersFile(inlineScriptHashes(html))) {
     problems.push("_headers is not exactly the file hosted-csp.mjs generates for this build");
@@ -109,7 +125,7 @@ export function checkHostedBuild(dir, { budget = BUDGET, forbidden = FORBIDDEN }
     if (recorded !== bundleHash(dir)) problems.push(`bundle-sha256.txt (${recorded}) does not match the bundle's hash (${bundleHash(dir)})`);
   }
 
-  // 4. the size gate: what index.html loads up front (the entry chunk, its modulepreloads, the stylesheets), gzipped at level 9
+  // 5. the size gate: what index.html loads up front (the entry chunk, its modulepreloads, the stylesheets), gzipped at level 9
   const assets = initialAssets(html);
   const gz = (p) => gzipSync(readFileSync(path.join(dir, p)), { level: 9 }).length;
   const initialJsGzip = assets.js.reduce((n, p) => n + gz(p), 0);
@@ -137,7 +153,7 @@ const HOSTED_ONLY_MARKERS = [
 /** A build that is not the hosted client (the daemon-embedded or the desktop UI) contains no hosted code. */
 export function checkProductionBuild(dir) {
   if (!existsSync(path.join(dir, "index.html"))) return [`${dir}/index.html is missing: no build to check`];
-  const problems = [];
+  const problems = [...layerOrderErrors(readFileSync(path.join(dir, "index.html"), "utf8"))];
   for (const f of listFiles(dir)) {
     if (!SCANNED_EXT.has(path.extname(f))) continue;
     const text = readFileSync(f, "utf8");

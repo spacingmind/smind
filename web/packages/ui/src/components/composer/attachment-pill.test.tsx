@@ -98,7 +98,8 @@ describe("AttachmentTray", () => {
     expect(close.className).toContain("bg-black/70");
     expect(close.className).toContain("text-white");
     expect(box.className).not.toContain("bg-background");
-    expect(box.className).not.toContain("border");
+    expect(box.className.split(/\s+/)).not.toContain("border");
+    expect(box).toHaveClass("border-0");
     // A click on the empty area closes it like the overlay would; a click on the picture does not.
     fireEvent.click(box.querySelector("img")!);
     expect(screen.getByTestId("attachment-lightbox")).toBeInTheDocument();
