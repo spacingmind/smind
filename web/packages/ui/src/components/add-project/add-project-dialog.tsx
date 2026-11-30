@@ -193,6 +193,13 @@ function AddProjectBody({
   const folder = useFolderCheck(client, workspaces);
   // The daemon user's home, fetched once, for expanding `~` parents in the new flow (the open flow's check has its own cache).
   const newHome = useRef<string | null>(null);
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
   useEffect(() => {
     onLanded(done !== null);
   }, [done, onLanded]);
@@ -368,12 +375,14 @@ function AddProjectBody({
           }
           newHome.current = home;
         }
+        if (!mountedRef.current) return;
         if (home === null) {
           setError("Couldn't look up the home folder on this host.");
           return;
         }
         expanded = expandHome(parent, home);
       }
+      if (!mountedRef.current) return;
       const params = {
         url: cloneValue.url.trim(),
         parent: normalizeProjectPath(expanded),
@@ -458,6 +467,8 @@ function AddProjectBody({
       )}
       {cloneFlow.pending && (
         <div
+          role="status"
+          aria-live="polite"
           data-testid="add-project-clone-progress"
           className="flex items-start gap-2.5 rounded-xl border bg-card p-3"
         >

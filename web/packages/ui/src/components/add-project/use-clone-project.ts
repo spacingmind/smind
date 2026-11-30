@@ -94,6 +94,9 @@ function failureSentence(message: string, url: string, hostName: string): string
   return daemonSentence(message);
 }
 
+/** How long a cancel waits for the daemon's terminal event before recovering the form (guards against a dropped terminal event on a flooded queue). */
+const TERMINAL_FALLBACK_MS = 2500;
+
 /** One in-flight clone: everything needed to consume its events and to end it. */
 interface LiveClone {
   client: WsClient;
@@ -101,6 +104,10 @@ interface LiveClone {
   url: string;
   /** null until the start response arrives; every buffered and live event is matched against it. */
   opId: string | null;
+  /** True if Cancel was clicked while awaiting the start RPC's {id} response. */
+  cancelRequested: boolean;
+  /** Safety timer started after a cancel RPC so a dropped terminal event can never wedge the UI. */
+  fallbackTimer: ReturnType<typeof setTimeout> | null;
   /** Events that arrived before the start response named the operation. */
   buffered: DaemonNotification[];
   /** The accumulated output tail, for the newest progress line. */
@@ -137,6 +144,7 @@ export function useWorkspaceClone({
   const [pending, setPending] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
   const liveRef = useRef<LiveClone | null>(null);
+  const mountedRef = useRef(true);
   const handlers = useRef({ onDone, onFailed, hostName });
   handlers.current = { onDone, onFailed, hostName };
 
@@ -144,15 +152,36 @@ export function useWorkspaceClone({
   function end(s: LiveClone): void {
     if (liveRef.current !== s) return;
     liveRef.current = null;
+    if (s.fallbackTimer !== null) {
+      clearTimeout(s.fallbackTimer);
+      s.fallbackTimer = null;
+    }
     s.offNotification();
-    setPending(false);
-    setProgress(null);
+    if (mountedRef.current) {
+      setPending(false);
+      setProgress(null);
+    }
     s.resolve();
   }
 
   function endWithFailure(s: LiveClone, message: string): void {
     end(s);
-    handlers.current.onFailed({ message });
+    if (mountedRef.current) {
+      handlers.current.onFailed({ message });
+    }
+  }
+
+  /** Arms a fallback timer so a lost terminal event after cancel never spins forever. */
+  function armTerminalFallback(s: LiveClone, cancelled: boolean): void {
+    if (s.fallbackTimer !== null) return;
+    s.fallbackTimer = setTimeout(() => {
+      if (liveRef.current !== s) return;
+      if (cancelled) {
+        end(s);
+      } else {
+        endWithFailure(s, "The clone finished, but its result was lost. Check the project list before retrying.");
+      }
+    }, TERMINAL_FALLBACK_MS);
   }
 
   /** Applies one clone event to the live clone it belongs to (matched by id; anything else is ignored). */
@@ -167,8 +196,12 @@ export function useWorkspaceClone({
     if (n.topic === "workspace.clone.done") {
       const p = n.payload as Partial<CloneDoneEvent>;
       if (p.id !== s.opId) return;
+      if (!p.workspace || typeof p.workspace.Path !== "string") {
+        endWithFailure(s, "The clone finished, but the workspace payload was incomplete.");
+        return;
+      }
       end(s);
-      handlers.current.onDone(p.workspace as Workspace);
+      handlers.current.onDone(p.workspace);
       return;
     }
     if (n.topic === "workspace.clone.failed") {
@@ -194,14 +227,32 @@ export function useWorkspaceClone({
     consume(s, n);
   }
 
+  async function sendCancel(s: LiveClone, id: string): Promise<void> {
+    try {
+      const r = await s.client.call<{ cancelled: boolean }>("workspace.clone.cancel", { id });
+      if (liveRef.current !== s) return;
+      // Keep listening for the daemon's terminal event: if the clone already
+      // published before cancel took effect, workspace.clone.done still lands
+      // cleanly instead of being discarded; if cancelled, workspace.clone.failed
+      // (cancelled: true) frees the form once cleanup completes.
+      armTerminalFallback(s, r.cancelled === true);
+    } catch {
+      // The cancel call itself failed: the wait continues and the Cancel
+      // button stays live, so the person can retry it. A closing connection
+      // still ends the wait (and the daemon cancels the clone itself).
+    }
+  }
+
   async function start(params: CloneStartParams): Promise<void> {
     const c = client;
-    if (!c || liveRef.current) return;
+    if (!c || liveRef.current || !mountedRef.current) return;
     return new Promise<void>((resolve) => {
       const s: LiveClone = {
         client: c,
         url: params.url,
         opId: null,
+        cancelRequested: false,
+        fallbackTimer: null,
         buffered: [],
         output: "",
         offNotification: () => {},
@@ -221,8 +272,12 @@ export function useWorkspaceClone({
           // Subscribe before the start RPC, so an event published before the
           // id response is still delivered (buffered above, replayed below).
           await c.call("events.subscribe", { topics: [...CLONE_TOPICS] });
+          if (liveRef.current !== s || !mountedRef.current) {
+            end(s);
+            return;
+          }
           const started = await c.call<{ id: string }>("workspace.clone", params);
-          if (liveRef.current !== s) {
+          if (liveRef.current !== s || !mountedRef.current) {
             // Ended while starting (the dialog unmounted, or the connection
             // closed): nobody is listening for this operation's events any
             // more, so stop it on the daemon instead of leaving an orphan
@@ -233,6 +288,9 @@ export function useWorkspaceClone({
           }
           s.opId = started.id;
           for (const n of s.buffered.splice(0)) consume(s, n);
+          if (liveRef.current === s && s.cancelRequested) {
+            await sendCancel(s, started.id);
+          }
         } catch (err) {
           endWithFailure(s, failureSentence(err instanceof Error ? err.message : String(err), s.url, handlers.current.hostName));
         }
@@ -242,34 +300,35 @@ export function useWorkspaceClone({
 
   async function cancel(): Promise<void> {
     const s = liveRef.current;
-    if (!s || s.opId === null) return;
-    try {
-      const r = await s.client.call<{ cancelled: boolean }>("workspace.clone.cancel", { id: s.opId });
-      if (r.cancelled) {
-        // Back to the form now; the failed(cancelled) event that follows is stale by the id it carries.
-        end(s);
-      }
-      // cancelled === false: the operation is already terminal and its done/failed event is on the wire; that ends the wait.
-    } catch {
-      // The cancel call itself failed: the wait continues and the Cancel
-      // button stays live, so the person can retry it. A closing connection
-      // still ends the wait (and the daemon cancels the clone itself).
+    if (!s) return;
+    if (s.opId === null) {
+      s.cancelRequested = true;
+      return;
     }
+    await sendCancel(s, s.opId);
   }
 
   // Leaving the dialog mid-clone asks the daemon to stop the operation and
   // detaches, resolving the start promise without touching state: the
   // component is gone, and late events have no listener left to reach.
   useEffect(
-    () => () => {
-      const s = liveRef.current;
-      if (!s) return;
-      if (s.opId !== null) {
-        void s.client.call("workspace.clone.cancel", { id: s.opId }).catch(() => {});
-      }
-      liveRef.current = null;
-      s.offNotification();
-      s.resolve();
+    () => {
+      mountedRef.current = true;
+      return () => {
+        mountedRef.current = false;
+        const s = liveRef.current;
+        if (!s) return;
+        if (s.fallbackTimer !== null) {
+          clearTimeout(s.fallbackTimer);
+          s.fallbackTimer = null;
+        }
+        if (s.opId !== null) {
+          void s.client.call("workspace.clone.cancel", { id: s.opId }).catch(() => {});
+        }
+        liveRef.current = null;
+        s.offNotification();
+        s.resolve();
+      };
     },
     [],
   );

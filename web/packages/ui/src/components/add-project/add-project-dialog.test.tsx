@@ -1174,6 +1174,7 @@ describe("Add project clone from Git", () => {
     expect(cancel.params).toEqual({ id: "op-7" });
     await act(async () => {
       cancel.resolve({ cancelled: true });
+      client.pushNotification("workspace.clone.failed", { id: "op-7", error: "Clone cancelled.", cancelled: true });
     });
     await flush();
     expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
@@ -1185,7 +1186,7 @@ describe("Add project clone from Git", () => {
     expect(screen.getByTestId("add-project-submit")).toBeEnabled();
     expect(onProjectReady).not.toHaveBeenCalled();
 
-    // The failed(cancelled) event that follows a cancel is stale by its id: ignored.
+    // A duplicate late failed(cancelled) event is stale and ignored.
     await act(async () => {
       client.pushNotification("workspace.clone.failed", { id: "op-7", error: "cancelled", cancelled: true });
     });
@@ -1372,6 +1373,7 @@ describe("Add project clone from Git", () => {
     const second = await waitFor(() => client.nth("workspace.clone.cancel", 1));
     await act(async () => {
       second.resolve({ cancelled: true });
+      client.pushNotification("workspace.clone.failed", { id: "op-5", error: "Clone cancelled.", cancelled: true });
     });
     await flush();
     expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
@@ -1444,6 +1446,108 @@ describe("Add project clone from Git", () => {
     expect(screen.getByTestId("add-project-submit")).toHaveTextContent("Clone project");
     expect(screen.getByTestId("add-project-submit")).toBeEnabled();
     expect(client.calls.filter((c) => c.method === "workspace.clone.cancel")).toHaveLength(0);
+  });
+
+  it("add_project_clone_unmount_during_home_lookup_does_not_start", async () => {
+    const { view, client } = renderDialog();
+    await flush();
+    await switchToClone();
+    fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "acme/widget" } });
+    fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "~/code" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-submit"));
+    });
+    const home = await waitFor(() => client.nth("fs.listDir", 0));
+    view.unmount();
+    await act(async () => {
+      home.resolve({ path: "/home/u", parent: "/home", entries: [] });
+    });
+    await flush();
+    expect(client.calls.filter((c) => c.method === "workspace.clone")).toHaveLength(0);
+  });
+
+  it("add_project_clone_cancel_before_id_cancels_on_start", async () => {
+    const { client } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    // Cancel clicked before {id} arrives queues cancellation until {id} lands.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    await act(async () => {
+      start.resolve({ id: "op-early-cancel" });
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    expect(cancel.params).toEqual({ id: "op-early-cancel" });
+    await act(async () => {
+      cancel.resolve({ cancelled: true });
+      client.pushNotification("workspace.clone.failed", { id: "op-early-cancel", error: "Clone cancelled.", cancelled: true });
+    });
+    await flush();
+    expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+    expect(screen.getByTestId("add-project-submit")).toBeEnabled();
+  });
+
+  it("add_project_clone_cancel_racing_done_keeps_done_workspace", async () => {
+    const { client, onProjectReady } = renderDialog();
+    await flush();
+    await switchToClone();
+    const start = await startClone(client);
+    await act(async () => {
+      start.resolve({ id: "op-race" });
+    });
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-cancel"));
+    });
+    const cancel = await waitFor(() => client.nth("workspace.clone.cancel", 0));
+    const made = { ...workspaceFixture("/w/widget", "Widget"), ID: 77 };
+    await act(async () => {
+      cancel.resolve({ cancelled: true });
+      // Daemon already published before cancel took effect and emits done.
+      client.pushNotification("workspace.clone.done", { id: "op-race", workspace: made });
+    });
+    await flush();
+    expect(onProjectReady).toHaveBeenCalledWith(made, "created");
+    expect(screen.getByTestId("add-project-done")).toHaveTextContent("Widget is ready.");
+  });
+
+  it("add_project_clone_cancelled_false_recovers_if_terminal_dropped", async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = renderDialog();
+      await flush();
+      await switchToClone();
+      fireEvent.change(screen.getByTestId("add-project-clone-url-input"), { target: { value: "https://github.com/acme/widget.git" } });
+      fireEvent.change(screen.getByTestId("add-project-clone-parent-input"), { target: { value: "/w" } });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("add-project-submit"));
+      });
+      const sub = client.nth("events.subscribe", 1);
+      await act(async () => {
+        sub.resolve({ topics: [] });
+      });
+      const start = client.nth("workspace.clone", 0);
+      await act(async () => {
+        start.resolve({ id: "op-drop" });
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("add-project-cancel"));
+      });
+      const cancel = client.nth("workspace.clone.cancel", 0);
+      await act(async () => {
+        cancel.resolve({ cancelled: false });
+      });
+      // No terminal event arrives; fallback timer recovers cleanly instead of spinning forever.
+      await act(async () => {
+        vi.advanceTimersByTime(3000);
+      });
+      expect(screen.queryByTestId("add-project-clone-progress")).toBeNull();
+      expect(screen.getByTestId("add-project-error")).toHaveTextContent(/result was lost/i);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

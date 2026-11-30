@@ -37,9 +37,8 @@ interface CloneTransport {
  * The mock pushes the clone's events itself, in the ADR-0005 notification shape the client parses.
  */
 async function mockCloneTransport(page: Page): Promise<CloneTransport> {
-  const opId = 'c3-op-1'
   const cancelReply = { cancelled: true }
-  const state = { socket: null as null | { send: (m: string) => void }, seq: 0 }
+  const state = { socket: null as null | { send: (m: string) => void }, seq: 0, opSeq: 0, opId: 'c3-op-1' }
   const notify = (topic: string, payload: unknown) => {
     state.seq += 1
     // The seq is off the daemon's own scale: the client never validates it, this seam only orders its own pushes.
@@ -50,7 +49,7 @@ async function mockCloneTransport(page: Page): Promise<CloneTransport> {
     server.onMessage((m) => ws.send(m))
     state.socket = ws
     ws.onMessage((m) => {
-      let msg: { id?: string | number; method?: string; params?: { topics?: string[] } }
+      let msg: { id?: string | number; method?: string; params?: { id?: string; topics?: string[] } }
       try {
         msg = JSON.parse(String(m))
       } catch {
@@ -60,22 +59,28 @@ async function mockCloneTransport(page: Page): Promise<CloneTransport> {
         return ws.send(JSON.stringify({ id: msg.id, result: { topics: msg.params.topics } }))
       }
       if (msg.method === 'workspace.clone') {
-        ws.send(JSON.stringify({ id: msg.id, result: { id: opId } }))
-        notify('workspace.clone.progress', { id: opId, output: 'remote: Enumerating objects: 12, done.\n' })
+        state.opSeq += 1
+        state.opId = `c3-op-${state.opSeq}`
+        ws.send(JSON.stringify({ id: msg.id, result: { id: state.opId } }))
+        notify('workspace.clone.progress', { id: state.opId, output: 'remote: Enumerating objects: 12, done.\n' })
         return
       }
       if (msg.method === 'workspace.clone.cancel') {
-        return ws.send(JSON.stringify({ id: msg.id, result: cancelReply }))
+        ws.send(JSON.stringify({ id: msg.id, result: cancelReply }))
+        if (cancelReply.cancelled) {
+          notify('workspace.clone.failed', { id: msg.params?.id ?? state.opId, error: 'Clone cancelled.', cancelled: true })
+        }
+        return
       }
       server.send(String(m))
     })
   })
   return {
     cancelReply,
-    progress: (output) => notify('workspace.clone.progress', { id: opId, output }),
+    progress: (output) => notify('workspace.clone.progress', { id: state.opId, output }),
     end: ({ workspace, error }) => {
-      if (workspace) notify('workspace.clone.done', { id: opId, workspace })
-      else notify('workspace.clone.failed', { id: opId, error })
+      if (workspace) notify('workspace.clone.done', { id: state.opId, workspace })
+      else notify('workspace.clone.failed', { id: state.opId, error })
     },
   }
 }
@@ -139,11 +144,12 @@ test('UC-C3-01 the clone flow over a mocked transport: form, progress, error, ca
   await expect(page.getByTestId('add-project-submit')).toBeDisabled()
   await shot(page, testInfo, 'UC-C3-01-progress')
 
-  // Error: git's authentication failure becomes the sign-in sentence for the host that runs git, the fields stay, and no token field joins the form.
-  clone.end({ error: "git: fatal: could not read Username for 'https://github.com': terminal prompts disabled" })
+  // Error: the daemon's redacted guidance points at git/gh on the current host, the fields stay, and no token field joins the form.
+  clone.end({ error: 'Clone failed. Check the repository URL and sign in with git or gh on the daemon host.' })
   const error = page.getByTestId('add-project-error')
-  await expect(error).toContainText("Couldn't sign in to github.com.")
   await expect(error).toContainText(/sign in with git or gh on This server/i)
+  await expect(error).not.toContainText('daemon host')
+  await expect(page.getByPlaceholder(/token|password/i)).toHaveCount(0)
   await expect(page.getByTestId('add-project-clone-progress')).toHaveCount(0)
   await expect(page.getByTestId('add-project-clone-url-input')).toHaveValue('acme/widget')
   await expect(page.getByTestId('add-project-clone-name-input')).toHaveValue('widget')
