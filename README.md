@@ -107,11 +107,17 @@ desktop app, the command line or a phone.
 | Codex | `codex app-server` | the CLI's own login |
 | GLM | `npx -y glm-acp-agent` (needs Node.js) | managed by GLM's own CLI |
 | Kimi | `kimi acp` | a logged-in Kimi Code CLI, or a Kimi API key |
-| OpenCode, GitHub Copilot, Cline, Goose, Cursor | over ACP, each with its own command | each agent's own login |
+| OpenCode | `opencode acp` | the CLI's own login |
+| GitHub Copilot | `copilot --acp` | the CLI's own login |
+| Cline | `cline --acp` | the CLI's own login |
+| Goose | `goose acp` | the CLI's own login |
+| Cursor | `cursor-agent acp` | the CLI's own login |
+| Antigravity | `agy acp` | the CLI's own login |
 
 Install each agent's own command first; sMind does not install it for you
-(GLM downloads through `npx`). OpenCode is tested; the other ACP agents are
-supported but not yet verified against a real login. Built-in recipes also point Claude Code or Codex at a
+(GLM downloads through `npx`). OpenCode is tested; GitHub Copilot, Cline,
+Goose, Cursor and Antigravity are supported but not yet verified against a
+real login. Built-in recipes also point Claude Code or Codex at a
 compatible chat-completions endpoint, including local model servers: you paste a
 key, and a few recipes need a URL or a model id. See
 [Providers](public-docs/providers.md) and
