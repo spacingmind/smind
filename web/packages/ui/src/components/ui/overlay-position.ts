@@ -14,8 +14,10 @@ export function positionLayerFromRect(layer: HTMLElement, trigger: HTMLElement, 
   if (r.width === 0 && r.height === 0) return
   layer.style.setProperty("position-anchor", "none", "important")
   layer.style.setProperty("margin", "0", "important")
-  layer.style.setProperty("inset", "auto", "important")
   for (const prop of ["top", "bottom", "left", "right", "transform"]) layer.style.removeProperty(prop)
+  // Clear stale coordinates before the shorthand: removing a longhand afterwards
+  // also removes that edge from inset, exposing Astryx's anchor positioning again.
+  layer.style.setProperty("inset", "auto", "important")
   const vw = window.innerWidth
   const vh = window.innerHeight
   const pad = 8
