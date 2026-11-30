@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/spacingmind/smind/internal/fsutil"
 	"github.com/spacingmind/smind/internal/gitsafe"
 	"github.com/spacingmind/smind/internal/realpath"
 	"github.com/spacingmind/smind/internal/store"
@@ -176,7 +177,7 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 	// cleanup ownership; a substituted symlink must never grant ownership
 	// over another directory within the parent.
 	createdInfo, err := root.Lstat(stageName)
-	if err != nil || !createdInfo.IsDir() || createdInfo.Mode()&os.ModeSymlink != 0 {
+	if err != nil || !createdInfo.IsDir() || fsutil.IsLink(createdInfo.Mode()) {
 		return w, errors.New("created clone staging directory changed")
 	}
 	removeEmptyStage := func() {
@@ -247,7 +248,7 @@ func (m *Manager) cloneWorkspace(ctx context.Context, req CloneRequest, progress
 		return w, err
 	}
 	gitInfo, e := stage.Lstat(".git")
-	if e != nil || !gitInfo.IsDir() || gitInfo.Mode()&os.ModeSymlink != 0 {
+	if e != nil || !gitInfo.IsDir() || fsutil.IsLink(gitInfo.Mode()) {
 		return w, errors.New("clone did not create a local git repository")
 	}
 	// Ref detection uses the same isolated configuration and inherited-env

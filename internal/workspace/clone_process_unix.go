@@ -5,6 +5,7 @@ package workspace
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"os"
 	"os/exec"
@@ -12,6 +13,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gitsafe"
 	"golang.org/x/sys/unix"
 )
@@ -29,7 +31,7 @@ func runClone(ctx context.Context, stage *os.File, args, env []string, out io.Wr
 	}
 	pid := cmd.Process.Pid
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	crash.GoThen("workspace.cloneWait", func() { done <- cmd.Wait() }, func() { done <- errors.New("clone wait panicked") })
 	select {
 	case err := <-done:
 		_ = syscall.Kill(-pid, syscall.SIGKILL)

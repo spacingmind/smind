@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/gitsafe"
+	"github.com/spacingmind/smind/internal/realpath"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -329,7 +330,11 @@ func TestClone_RegistersGitAndDefaultBranch(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if w.Vcs != store.VcsGit || w.Title != r.Title || w.Path != filepath.Join(r.Parent, r.Name) {
+	wantParent, e := realpath.Resolve(r.Parent)
+	if e != nil {
+		t.Fatal(e)
+	}
+	if w.Vcs != store.VcsGit || w.Title != r.Title || w.Path != filepath.Join(wantParent, r.Name) {
 		t.Fatalf("bad workspace %+v", w)
 	}
 	b, _, e := m.DefaultBase(w.ID)
