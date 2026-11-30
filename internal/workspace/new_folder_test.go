@@ -167,24 +167,29 @@ func TestNewFolder_GitInitUsesStrippedModeAndFallbackIdentity(t *testing.T) {
 	for _, mode := range []string{"unset", "configured", "name only", "email only"} {
 		t.Run(mode, func(t *testing.T) {
 			m := newFolderManager(t)
+			// Point GIT_DIR / GIT_WORK_TREE at an unrelated sentinel repo to
+			// prove creation strips repository selectors and never mutates it.
+			unrelated := t.TempDir()
+			runGitT(t, unrelated, "init", "-q")
+			runGitT(t, unrelated, "-c", "user.name=Unrelated", "-c", "user.email=u@example.com", "commit", "--allow-empty", "-q", "-m", "sentinel")
+			unrelatedBefore := strings.TrimSpace(runGitOutputT(t, unrelated, "rev-parse", "HEAD"))
+			t.Setenv("GIT_DIR", filepath.Join(unrelated, ".git"))
+			t.Setenv("GIT_WORK_TREE", unrelated)
+
+			// Point GIT_TEMPLATE_DIR at a template whose config is a symlink to
+			// an external sentinel file; `--template=` + env stripping must not
+			// copy the template or modify the external file.
 			template := t.TempDir()
-			hooks := filepath.Join(template, "hooks")
-			if err := os.Mkdir(hooks, 0755); err != nil {
+			extSentinel := filepath.Join(t.TempDir(), "external-config")
+			const extContent = "# external sentinel\n"
+			if err := os.WriteFile(extSentinel, []byte(extContent), 0600); err != nil {
 				t.Fatal(err)
 			}
-			marker := filepath.Join(t.TempDir(), "executed")
-			// A template can install hostile repository config before the first commit.
-			script := "#!/bin/sh\necho executed > '" + marker + "'\nexit 1\n"
-			for _, hook := range []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"} {
-				if err := os.WriteFile(filepath.Join(hooks, hook), []byte(script), 0755); err != nil {
-					t.Fatal(err)
-				}
-			}
-			cfg := "[filter \"hostile\"]\n clean = \"echo filter > '" + marker + "'\"\n required = true\n[commit]\n gpgsign = true\n[gpg]\n program = \"echo signing > '" + marker + "'\"\n"
-			if err := os.WriteFile(filepath.Join(template, "config"), []byte(cfg), 0600); err != nil {
+			if err := os.Symlink(extSentinel, filepath.Join(template, "config")); err != nil {
 				t.Fatal(err)
 			}
 			t.Setenv("GIT_TEMPLATE_DIR", template)
+
 			expectedName, expectedEmail := "sMind", "smind@local"
 			global := filepath.Join(t.TempDir(), "gitconfig")
 			contents := "[user]\n"
@@ -206,15 +211,50 @@ func TestNewFolder_GitInitUsesStrippedModeAndFallbackIdentity(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			if w.Vcs != store.VcsGit {
+				t.Fatalf("vcs = %q, want git", w.Vcs)
+			}
+			// Unset GIT_DIR / GIT_WORK_TREE before inspecting the two repos with git
+			// (t.Setenv above still restores their prior values on test cleanup).
+			_ = os.Unsetenv("GIT_DIR")
+			_ = os.Unsetenv("GIT_WORK_TREE")
+			if after := strings.TrimSpace(runGitOutputT(t, unrelated, "rev-parse", "HEAD")); after != unrelatedBefore {
+				t.Fatalf("unrelated repo mutated: HEAD %s -> %s", unrelatedBefore, after)
+			}
+			if b, err := os.ReadFile(extSentinel); err != nil || string(b) != extContent {
+				t.Fatalf("external template sentinel modified: %q, err=%v", string(b), err)
+			}
 			got := strings.TrimSpace(runGitOutputT(t, w.Path, "log", "-1", "--format=%an <%ae>|%cn <%ce>"))
 			identity := expectedName + " <" + expectedEmail + ">"
 			if got != identity+"|"+identity {
 				t.Fatalf("identity = %q", got)
 			}
-			assertNewFolderMissing(t, marker)
-			// Force commit's index refresh to inspect a tracked file with a
-			// hostile clean filter. A second init also exercises reinitialization
-			// against repository-controlled configuration.
+			// Install hostile local hooks, clean filter, and gpg signing config
+			// directly inside the repository and re-run defaultInitNewFolderGit
+			// to prove stripped mode neutralises every repository program.
+			marker := filepath.Join(t.TempDir(), "executed")
+			hooks := filepath.Join(w.Path, ".git", "hooks")
+			if err := os.MkdirAll(hooks, 0755); err != nil {
+				t.Fatal(err)
+			}
+			script := "#!/bin/sh\necho executed > '" + marker + "'\nexit 1\n"
+			for _, hook := range []string{"pre-commit", "prepare-commit-msg", "commit-msg", "post-commit"} {
+				if err := os.WriteFile(filepath.Join(hooks, hook), []byte(script), 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			localCfgPath := filepath.Join(w.Path, ".git", "config")
+			existingCfg, err := os.ReadFile(localCfgPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(string(existingCfg), "sMind") || strings.Contains(string(existingCfg), "smind@local") {
+				t.Fatal("fallback persisted in local config")
+			}
+			hostileCfg := "\n[filter \"hostile\"]\n clean = \"echo filter > '" + marker + "'\"\n required = true\n[commit]\n gpgsign = true\n[gpg]\n program = \"echo signing > '" + marker + "'\"\n"
+			if err := os.WriteFile(localCfgPath, append(existingCfg, []byte(hostileCfg)...), 0600); err != nil {
+				t.Fatal(err)
+			}
 			payload := filepath.Join(w.Path, "payload")
 			if err := os.WriteFile(payload, []byte("payload\n"), 0600); err != nil {
 				t.Fatal(err)
@@ -236,46 +276,75 @@ func TestNewFolder_GitInitUsesStrippedModeAndFallbackIdentity(t *testing.T) {
 				t.Fatal(err)
 			}
 			assertNewFolderMissing(t, marker)
-			local, err := os.ReadFile(filepath.Join(w.Path, ".git", "config"))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if strings.Contains(string(local), "sMind") || strings.Contains(string(local), "smind@local") {
-				t.Fatal("fallback persisted in local config")
-			}
 		})
 	}
 }
 
 func TestNewFolder_CleanupOnGitInitFailure(t *testing.T) {
-	for _, mode := range []string{"empty", "extra file", "git symlink"} {
+	for _, mode := range []string{"empty", "extra file", "git symlink", "target replaced", "ancestor replaced"} {
 		t.Run(mode, func(t *testing.T) {
 			m := newFolderManager(t)
 			original := initNewFolderGit
 			t.Cleanup(func() { initNewFolderGit = original })
 			outside := t.TempDir()
-			sentinel := filepath.Join(outside, "keep")
+			outsideGit := filepath.Join(outside, ".git")
+			if err := os.Mkdir(outsideGit, 0755); err != nil {
+				t.Fatal(err)
+			}
+			sentinel := filepath.Join(outsideGit, "keep")
 			if err := os.WriteFile(sentinel, []byte("keep"), 0600); err != nil {
 				t.Fatal(err)
 			}
+			base := t.TempDir()
+			parent := filepath.Join(base, "sub")
+			if err := os.Mkdir(parent, 0755); err != nil {
+				t.Fatal(err)
+			}
+			moved := filepath.Join(t.TempDir(), "moved")
+			decoyParent := t.TempDir()
+			decoyTarget := filepath.Join(decoyParent, "project")
+			if err := os.MkdirAll(filepath.Join(decoyTarget, ".git"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			decoySentinel := filepath.Join(decoyTarget, ".git", "keep")
+			if err := os.WriteFile(decoySentinel, []byte("decoy"), 0600); err != nil {
+				t.Fatal(err)
+			}
 			initNewFolderGit = func(target string) error {
-				var err error
-				if mode == "git symlink" {
-					err = os.Symlink(outside, filepath.Join(target, ".git"))
-				} else {
-					err = os.Mkdir(filepath.Join(target, ".git"), 0755)
-				}
-				if err != nil {
-					return err
-				}
-				if mode == "extra file" {
-					if err := os.WriteFile(filepath.Join(target, "unexpected"), []byte("keep"), 0600); err != nil {
+				switch mode {
+				case "git symlink":
+					if err := os.Symlink(outsideGit, filepath.Join(target, ".git")); err != nil {
 						return err
+					}
+				case "target replaced":
+					if err := os.Rename(target, moved); err != nil {
+						return err
+					}
+					if err := os.Symlink(outside, target); err != nil {
+						return err
+					}
+				case "ancestor replaced":
+					if err := os.Mkdir(filepath.Join(target, ".git"), 0755); err != nil {
+						return err
+					}
+					if err := os.Rename(parent, moved); err != nil {
+						return err
+					}
+					if err := os.Symlink(decoyParent, parent); err != nil {
+						return err
+					}
+				default:
+					if err := os.Mkdir(filepath.Join(target, ".git"), 0755); err != nil {
+						return err
+					}
+					if mode == "extra file" {
+						if err := os.WriteFile(filepath.Join(target, "unexpected"), []byte("keep"), 0600); err != nil {
+							return err
+						}
 					}
 				}
 				return errors.New("injected git failure")
 			}
-			parent := t.TempDir()
 			target := filepath.Join(parent, "project")
 			if _, err := m.CreateWorkspaceWithNewFolder(NewFolder{Parent: parent, Name: "project", Git: true}, "", "", nil); err == nil || !strings.Contains(err.Error(), "injected git failure") {
 				t.Fatalf("got %v", err)
@@ -295,6 +364,20 @@ func TestNewFolder_CleanupOnGitInitFailure(t *testing.T) {
 				if b, err := os.ReadFile(sentinel); err != nil || string(b) != "keep" {
 					t.Fatal("symlink destination changed")
 				}
+			case "target replaced":
+				// Replacing target with a symlink to outside must refuse cleanup
+				// and leave the external repository's .git completely untouched.
+				if b, err := os.ReadFile(sentinel); err != nil || string(b) != "keep" {
+					t.Fatalf("external repo .git damaged after target replacement: %v", err)
+				}
+			case "ancestor replaced":
+				// Replacing parent with a symlink to decoyParent must never touch
+				// decoyParent/project/.git; the anchored parentRoot cleaned up only
+				// the real created folder in moved/project.
+				if b, err := os.ReadFile(decoySentinel); err != nil || string(b) != "decoy" {
+					t.Fatalf("decoy repo .git damaged after ancestor replacement: %v", err)
+				}
+				assertNewFolderMissing(t, filepath.Join(moved, "project"))
 			}
 			rows, err := m.ListWorkspaces()
 			if err != nil || len(rows) != 0 {

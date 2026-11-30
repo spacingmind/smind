@@ -15,6 +15,8 @@ import (
 )
 
 // NewFolder describes a new directory to create and register as a workspace.
+// Omitting Git defaults to false (a plain folder without git); the UI checkbox
+// defaults to true (ADR-0063 choice 7).
 type NewFolder struct {
 	Parent string `json:"parent"`
 	Name   string `json:"name"`
@@ -22,22 +24,54 @@ type NewFolder struct {
 }
 
 func validateNewFolderName(name string) error {
-	if name == "" || name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") || strings.TrimSpace(name) != name {
+	if name == "" {
+		return fmt.Errorf("folder name is required")
+	}
+	if name == "." || name == ".." || strings.ContainsAny(name, "/\\\x00") || strings.TrimSpace(name) != name {
 		return fmt.Errorf("folder name %q must be a single path segment without surrounding whitespace", name)
 	}
 	return nil
+}
+
+// newFolderGitEnv returns a copy of the process environment stripped of
+// repository/index/object/template selectors so `git init` and the initial
+// empty commit cannot be redirected into another repository or a hostile
+// template, and sets GIT_CEILING_DIRECTORIES to the parent of target.
+func newFolderGitEnv(target string) []string {
+	stripped := map[string]bool{
+		"GIT_DIR":                          true,
+		"GIT_WORK_TREE":                    true,
+		"GIT_COMMON_DIR":                   true,
+		"GIT_INDEX_FILE":                   true,
+		"GIT_OBJECT_DIRECTORY":             true,
+		"GIT_ALTERNATE_OBJECT_DIRECTORIES": true,
+		"GIT_TEMPLATE_DIR":                 true,
+		"GIT_CEILING_DIRECTORIES":          true,
+		"GIT_DISCOVERY_ACROSS_FILESYSTEM":  true,
+	}
+	base := os.Environ()
+	out := make([]string, 0, len(base)+1)
+	for _, entry := range base {
+		key, _, _ := strings.Cut(entry, "=")
+		if stripped[key] {
+			continue
+		}
+		out = append(out, entry)
+	}
+	return append(out, "GIT_CEILING_DIRECTORIES="+filepath.Dir(target))
 }
 
 var initNewFolderGit = defaultInitNewFolderGit
 
 func defaultInitNewFolderGit(target string) error {
 	ctx := context.Background() // Daemon initiated: never inherit a human git context.
-	if err := runGitCtx(ctx, target, "init"); err != nil {
+	env := newFolderGitEnv(target)
+	if _, err := runGitOutputEnvCtx(ctx, target, env, "init", "--template="); err != nil {
 		return err
 	}
 	args := []string{}
 	for _, field := range []struct{ key, fallback string }{{"user.name", "sMind"}, {"user.email", "smind@local"}} {
-		out, err := runGitOutputEnvCtx(ctx, target, nil, "config", "--get", field.key)
+		out, err := runGitOutputEnvCtx(ctx, target, env, "config", "--get", field.key)
 		if err != nil {
 			var exit *exec.ExitError
 			if !errors.As(err, &exit) || exit.ExitCode() != 1 {
@@ -48,11 +82,14 @@ func defaultInitNewFolderGit(target string) error {
 			args = append(args, "-c", field.key+"="+field.fallback)
 		}
 	}
-	return runGitCtx(ctx, target, append(args, "commit", "--allow-empty", "-m", "Initial commit")...)
+	_, err := runGitOutputEnvCtx(ctx, target, env, append(args, "commit", "--allow-empty", "-m", "Initial commit")...)
+	return err
 }
 
 // CreateWorkspaceWithNewFolder owns only the newly made directory and its git
-// metadata. Rollback leaves unexpected files intact and removes any partial row.
+// metadata, anchored to open directory handles so rollback cannot follow a
+// replaced target or ancestor. Rollback leaves unexpected files intact and
+// removes any partial workspace row.
 func (m *Manager) CreateWorkspaceWithNewFolder(nf NewFolder, title, routingPolicy string, accountIDs []int64) (w store.Workspace, err error) {
 	if err = validateNewFolderName(nf.Name); err != nil {
 		return w, err
@@ -71,6 +108,12 @@ func (m *Manager) CreateWorkspaceWithNewFolder(nf NewFolder, title, routingPolic
 	if !info.IsDir() {
 		return w, fmt.Errorf("parent folder %q is not a directory", nf.Parent)
 	}
+	parentRoot, err := os.OpenRoot(parent)
+	if err != nil {
+		return w, fmt.Errorf("parent folder: %w", err)
+	}
+	defer func() { _ = parentRoot.Close() }()
+
 	target := filepath.Join(parent, nf.Name)
 	vcs := store.VcsNone
 	if nf.Git {
@@ -79,21 +122,37 @@ func (m *Manager) CreateWorkspaceWithNewFolder(nf NewFolder, title, routingPolic
 	if err = m.checkNewFolderOverlap(target, vcs); err != nil {
 		return w, err
 	}
-	if _, statErr := os.Lstat(target); statErr == nil || errors.Is(statErr, os.ErrExist) {
+	if _, statErr := parentRoot.Lstat(nf.Name); statErr == nil || errors.Is(statErr, os.ErrExist) {
 		return w, fmt.Errorf("folder %q already exists", target)
 	} else if !errors.Is(statErr, os.ErrNotExist) {
 		return w, statErr
 	}
-	if err = os.Mkdir(target, 0o755); err != nil {
+	if err = parentRoot.Mkdir(nf.Name, 0o755); err != nil {
 		if errors.Is(err, os.ErrExist) {
 			return w, fmt.Errorf("folder %q already exists", target)
 		}
 		return w, fmt.Errorf("create folder: %w", err)
 	}
+	createdInfo, statErr := parentRoot.Lstat(nf.Name)
+	if statErr != nil {
+		return w, fmt.Errorf("stat created folder: %w", statErr)
+	}
+	targetRoot, openErr := parentRoot.OpenRoot(nf.Name)
+	if openErr != nil {
+		_ = parentRoot.Remove(nf.Name)
+		return w, fmt.Errorf("open created folder: %w", openErr)
+	}
+	rootInfo, rootStatErr := targetRoot.Stat(".")
+	if rootStatErr != nil || !os.SameFile(createdInfo, rootInfo) {
+		_ = targetRoot.Close()
+		return w, fmt.Errorf("created folder %q changed unexpectedly", target)
+	}
+
 	gitStarted := false
 	var createdID int64
 	defer func() {
 		if err == nil {
+			_ = targetRoot.Close()
 			return
 		}
 		if createdID != 0 {
@@ -101,7 +160,7 @@ func (m *Manager) CreateWorkspaceWithNewFolder(nf NewFolder, title, routingPolic
 				err = errors.Join(err, fmt.Errorf("rollback workspace: %w", deleteErr))
 			}
 		}
-		if cleanupErr := cleanupNewFolder(target, gitStarted); cleanupErr != nil {
+		if cleanupErr := cleanupNewFolder(parentRoot, targetRoot, nf.Name, createdInfo, gitStarted); cleanupErr != nil {
 			err = errors.Join(err, fmt.Errorf("rollback folder: %w", cleanupErr))
 		}
 	}()
@@ -110,19 +169,34 @@ func (m *Manager) CreateWorkspaceWithNewFolder(nf NewFolder, title, routingPolic
 		if err = initNewFolderGit(target); err != nil {
 			return store.Workspace{}, fmt.Errorf("initialize git: %w", err)
 		}
+		gitInfo, gitErr := targetRoot.Lstat(".git")
+		if gitErr != nil || fsutil.IsLink(gitInfo.Mode()) || !gitInfo.IsDir() {
+			return store.Workspace{}, fmt.Errorf("initialize git: expected local .git directory in %q", target)
+		}
+	}
+	// Verify the created directory was not substituted before registration.
+	curInfo, curErr := parentRoot.Lstat(nf.Name)
+	if curErr != nil || fsutil.IsLink(curInfo.Mode()) || !curInfo.IsDir() || !os.SameFile(createdInfo, curInfo) {
+		return store.Workspace{}, fmt.Errorf("created folder %q changed unexpectedly", target)
 	}
 	// Recheck forbidden folders and overlaps after creation, including symlink identity.
-	real, vcs, err := resolveWorkspaceFolder(target)
+	real, resolvedVcs, err := resolveWorkspaceFolder(target)
 	if err != nil {
 		return w, err
 	}
-	if err = m.checkNewFolderOverlap(real, vcs); err != nil {
+	if realInfo, realStatErr := os.Lstat(real); realStatErr != nil || !os.SameFile(createdInfo, realInfo) {
+		return store.Workspace{}, fmt.Errorf("created folder %q changed unexpectedly", target)
+	}
+	if nf.Git && resolvedVcs != store.VcsGit {
+		return store.Workspace{}, fmt.Errorf("initialize git: %q is not a git repository", real)
+	}
+	if err = m.checkNewFolderOverlap(real, resolvedVcs); err != nil {
 		return w, err
 	}
 	if strings.TrimSpace(title) == "" {
 		title = nf.Name
 	}
-	w, err = m.store.CreateWorkspaceWithVcs(real, title, routingPolicy, vcs)
+	w, err = m.store.CreateWorkspaceWithVcs(real, title, routingPolicy, resolvedVcs)
 	if err != nil {
 		return store.Workspace{}, fmt.Errorf("create workspace: %w", err)
 	}
@@ -154,23 +228,45 @@ func (m *Manager) checkNewFolderOverlap(path, vcs string) error {
 	return nil
 }
 
-func cleanupNewFolder(target string, gitStarted bool) error {
-	if gitStarted {
-		gitDir := filepath.Join(target, ".git")
-		info, err := os.Lstat(gitDir)
+func cleanupNewFolder(parentRoot, targetRoot *os.Root, name string, createdInfo os.FileInfo, gitStarted bool) error {
+	defer func() {
+		if targetRoot != nil {
+			_ = targetRoot.Close()
+		}
+	}()
+	curInfo, err := parentRoot.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if fsutil.IsLink(curInfo.Mode()) || !curInfo.IsDir() || !os.SameFile(createdInfo, curInfo) {
+		return fmt.Errorf("refusing rollback: folder %q was replaced", name)
+	}
+	if gitStarted && targetRoot != nil {
+		gitInfo, statErr := targetRoot.Lstat(".git")
 		switch {
-		case errors.Is(err, os.ErrNotExist):
-		case err != nil:
-			return err
-		case fsutil.IsLink(info.Mode()):
-			return fmt.Errorf("refusing to remove link %q", gitDir)
-		case !info.IsDir():
-			return fmt.Errorf("refusing to remove non-directory %q", gitDir)
+		case errors.Is(statErr, os.ErrNotExist):
+		case statErr != nil:
+			return statErr
+		case fsutil.IsLink(gitInfo.Mode()):
+			return fmt.Errorf("refusing to remove link %q", ".git")
+		case !gitInfo.IsDir():
+			return fmt.Errorf("refusing to remove non-directory %q", ".git")
 		default:
-			if err := os.RemoveAll(gitDir); err != nil {
+			if err := targetRoot.RemoveAll(".git"); err != nil {
 				return err
 			}
 		}
 	}
-	return os.Remove(target)
+	if targetRoot != nil {
+		_ = targetRoot.Close()
+		targetRoot = nil
+	}
+	curInfo, err = parentRoot.Lstat(name)
+	if err != nil {
+		return err
+	}
+	if fsutil.IsLink(curInfo.Mode()) || !curInfo.IsDir() || !os.SameFile(createdInfo, curInfo) {
+		return fmt.Errorf("refusing rollback: folder %q was replaced", name)
+	}
+	return parentRoot.Remove(name)
 }
