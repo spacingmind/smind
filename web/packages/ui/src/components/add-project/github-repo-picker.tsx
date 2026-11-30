@@ -8,7 +8,7 @@ import { LoadingRows } from "@/components/ui/loading-rows";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useForgeRepos } from "@/hooks/use-forge-repos";
-import { daemonSentence } from "@/lib/daemon-sentence";
+import { daemonSentence, hostLabelInSentence } from "@/lib/daemon-sentence";
 import { formatRelativeTime } from "@/lib/relative-time";
 import type { ForgeRepoItem } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -100,7 +100,7 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
       />
       <div id={listId} role="listbox" aria-label="GitHub repositories" data-testid="github-repo-list" className="max-h-56 overflow-y-auto">
         {search.isError ? isForgeSetupCode(code) ? (
-          <Alert variant="warning" description={code === "forge_cli_missing" ? `The GitHub CLI (gh) isn't installed on ${hostName}.` : `GitHub isn't signed in on ${hostName}.`}>
+          <Alert variant="warning" description={code === "forge_cli_missing" ? `The GitHub CLI (gh) isn't installed on ${hostLabelInSentence(hostName)}.` : `GitHub isn't signed in on ${hostLabelInSentence(hostName)}.`}>
             <ForgeSettingsLink testId="github-repo-settings-link" onNavigate={onNavigateSettings} />
           </Alert>
         ) : (
