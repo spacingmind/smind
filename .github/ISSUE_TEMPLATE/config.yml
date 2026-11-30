@@ -3,3 +3,6 @@ contact_links:
   - name: Propose a design change
     url: https://github.com/spacingmind/smind/discussions/categories/proposals
     about: Architecture or design changes start as a discussion in Proposals; once accepted they become a Feature issue.
+  - name: Ask a question
+    url: https://github.com/spacingmind/smind/discussions/categories/q-a
+    about: Questions about using or contributing to smind go in Q&A, not in issues.

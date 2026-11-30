@@ -44,9 +44,10 @@ in the living docs, STOP: open a Discussion in the **Proposals** category
 (`.github/DISCUSSION_TEMPLATE/proposals.yml`) and wait for the Human to accept
 or decline it there. Do not decide architecture unilaterally. An accepted
 proposal becomes a Feature issue that links the Discussion, and its outcome is
-written into the relevant living doc. See the `adr` skill. Q&A is for
-questions; Ideas is for informal ideas that carry no decision; only Proposals
-asks the Human to accept or decline a design.
+written into the relevant living doc. See the `adr` skill. Discussions has
+three categories: **Announcements** (maintainers post releases), **Q&A**
+(questions) and **Proposals** (design and architecture proposals; the only one
+where the Human accepts or declines).
 
 **Old folders.** `docs/decisions/` is a frozen archive: do not add ADRs; code
 comments may keep citing `ADR-NNNN`. `docs/plans/` is retired: do not add or
