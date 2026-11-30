@@ -427,7 +427,7 @@ function AddProjectBody({
 
   return (
     <form
-      className="grid gap-4"
+      className="grid min-w-0 gap-4"
       onSubmit={(e) => {
         e.preventDefault();
         void submit();
@@ -470,7 +470,7 @@ function AddProjectBody({
           role="status"
           aria-live="polite"
           data-testid="add-project-clone-progress"
-          className="flex items-start gap-2.5 rounded-xl border bg-card p-3"
+          className="flex min-w-0 items-start gap-2.5 rounded-xl border bg-card p-3"
         >
           <Icons.spinner aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin text-foreground-muted" />
           <div className="min-w-0 flex-1">
