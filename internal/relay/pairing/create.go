@@ -29,8 +29,7 @@ func ValidateWebURL(raw string) error {
 	u, err := url.Parse(raw)
 	if err == nil {
 		host := strings.ToLower(u.Hostname())
-		ip := net.ParseIP(host)
-		loopback := host == "localhost" || (ip != nil && ip.IsLoopback())
+		loopback := host == "localhost" || host == "127.0.0.1" || host == "::1"
 		if u.IsAbs() && host != "" && u.User == nil &&
 			(u.Scheme == "https" || (u.Scheme == "http" && loopback)) &&
 			u.RawQuery == "" && !u.ForceQuery && !strings.Contains(raw, "#") {

@@ -490,7 +490,7 @@ automatically; any other new device waits for "smind relay devices approve".
 	base := ""
 	if webURLSet {
 		if err := pairing.ValidateWebURL(*webURL); err != nil {
-			fmt.Fprintln(stderr, "smind relay offer: --web-url must be an https URL (http only for localhost) without credentials, a query or fragment")
+			fmt.Fprintln(stderr, "smind relay offer: --web-url must be an https URL (http only for localhost) without a query or fragment")
 			return 2
 		}
 		*web = true
