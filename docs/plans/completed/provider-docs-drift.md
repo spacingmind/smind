@@ -68,7 +68,20 @@ claude-native/codex-native only, per `internal/config/provider_env.go`).
 
 ## Validation
 
-- `go test ./internal/hygiene/...` — ok (docs gates green over the edits).
-- `sh scripts/verify.sh` — PASS (build, test, lint; output quoted in the PR).
-- README/provider rows cross-checked against
-  `internal/providers/providers.go` and `internal/providers/providers_test.go`.
+- `go test ./internal/hygiene/...` → `ok github.com/spacingmind/smind/internal/hygiene 1.106s`.
+- `go test ./cmd/smind/ -run 'TestDocs'` → `ok github.com/spacingmind/smind/cmd/smind 0.592s`
+  (TestDocsLinksResolve, TestDocsFrontMatter, TestDocsCommandsExist,
+  TestDocsForbiddenStrings, TestCLIReferenceMatchesHelp).
+- `go test ./internal/providers/` → `ok` (TestBuiltinsAreRegistered: the
+  registry the docs were checked against).
+- `TMPDIR=/tmp sh scripts/verify.sh` → `build: PASS`, `test: PASS`
+  (`@smind/ui test: Test Files 558 passed (558)`, `Tests 6097 passed (6097)`,
+  199 Go packages `ok`), `lint: PASS`, `VERIFY: PASS`.
+  First run failed in the web suite only: an esbuild "The service was stopped"
+  startup error plus 4 timeout-class flakes (client-state-catalog,
+  no-git-surfaces, file-mention, attachments-encode); all four pass alone
+  (`bun vitest run <4 files>` → 29/29) and the full re-run is green. The
+  change touches no web file.
+- README/provider rows cross-checked line by line against
+  `internal/providers/providers.go` (builtins table) and the command sources
+  `internal/acp/glm.go`, `internal/acp/kimi.go`, `internal/codex/codex.go`.
