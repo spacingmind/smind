@@ -157,6 +157,8 @@ test('UC-C4-01 GitHub repo picker states: list, search, loading, empty, picked, 
   await page.getByTestId('add-project-clone-github-toggle').click()
   await page.getByTestId('github-repo-search').fill('unauth-check')
   await expect(page.getByTestId('github-repo-settings-link')).toBeVisible()
+  await expect(page.getByTestId('github-repo-list')).toContainText("GitHub isn't signed in on this server.")
+  await expect(page.getByTestId('add-project-host-chip')).toContainText('This server')
   await expect(page.getByTestId('add-project-clone-url-input')).toBeEnabled()
   await shot(page, testInfo, 'UC-C4-01-picker-unauth')
 
