@@ -84,7 +84,8 @@
       "text": "Four inspected Settings frames; full verification; mutations; fresh review.",
       "covers": {
         "tests": [
-          "pair_web_shows_link_qr_trust_and_expiry"
+          "pair_web_shows_link_qr_trust_and_expiry",
+          "WP-01"
         ],
         "frames": [
           "WP-light-1280",
@@ -150,6 +151,11 @@
       "name": "pair_web_never_logs_or_persists_offer",
       "run": "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/components/settings/web-pair-dialog.test.tsx -t pair_web_never_logs_or_persists_offer",
       "timeoutSec": 300
+    },
+    {
+      "name": "WP-01",
+      "run": "mkdir -p \"$HOME/.smind/dogfood/web-pair-settings/scratch\" && cd web/e2e && TMPDIR=\"$HOME/.smind/dogfood/web-pair-settings/scratch\" WEB_PAIR_FRAMES_DIR=\"$HOME/.smind/dogfood/web-pair-settings\" E2E_FULL=1 PW_CHROMIUM_PATH=\"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome\" bunx playwright test specs/web-pair-settings.spec.ts --workers=1",
+      "timeoutSec": 900
     }
   ],
   "mutations": [
@@ -185,7 +191,7 @@
       "state": "offer QR, link, trust warning and approval expiry",
       "viewport": [
         1280,
-        900
+        800
       ],
       "theme": [
         "light"
@@ -211,7 +217,7 @@
       "state": "offer QR, link, trust warning and approval expiry",
       "viewport": [
         1280,
-        900
+        800
       ],
       "theme": [
         "dark"
@@ -235,7 +241,7 @@
   "commands": [
     {
       "id": "C1",
-      "run": "TMPDIR=/private/tmp VERIFY_OUT_DIR=\"$HOME/.smind/dogfood/web-pair-settings/verify-validator\" sh scripts/verify.sh",
+      "run": "TMPDIR=/private/tmp GOMAXPROCS=2 GOFLAGS=-p=2 VITEST_MAX_WORKERS=2 VERIFY_OUT_DIR=\"$HOME/.smind/dogfood/web-pair-settings/verify-validator\" sh scripts/verify.sh",
       "timeoutSec": 3600
     },
     {
