@@ -290,6 +290,8 @@ func cmdServe(args []string) int {
 		HasPassword:  srv.HasPassword,
 	})
 	srv.SetTailscaleManager(tsMgr)
+	srv.API().SetTailscale(tsMgr)
+	srv.API().SetPasswordArmer(srv.ArmPassword)
 	tsMgr.Start(ctx)
 	defer tsMgr.Close()
 

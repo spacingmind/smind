@@ -18,8 +18,8 @@ import (
 type TailscaleStatus = tailnet.Status
 
 var (
-	ErrTailscaleUnavailable = errors.New("no tailnet address is available")
-	ErrTailscaleMain        = errors.New("the main listener already covers the tailnet")
+	ErrTailscaleUnavailable = tailnet.ErrUnavailable
+	ErrTailscaleMain        = tailnet.ErrMain
 	ErrTailscaleStopped     = errors.New("the tailnet listener manager has stopped")
 )
 
