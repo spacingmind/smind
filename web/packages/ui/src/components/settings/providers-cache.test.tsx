@@ -50,6 +50,9 @@ describe("providers cache integration", () => {
     const d = daemon([account(1, "anthropic", "work")], [problemAccount("expired")]);
     renderProviders(d);
     await flush();
+    // The account rows live in the provider's detail; open it from the list.
+    fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
+    await flush();
 
     // The danger state comes from the shared usage cache, not from a provider.test of the account.
     // The detail's run-readiness line asks provider.test (local, network-free) once per key on mount; the account row's
@@ -68,6 +71,9 @@ describe("providers cache integration", () => {
   it("providers surface performs zero usage refreshes", async () => {
     const d = daemon([account(1, "anthropic", "work")]);
     renderProviders(d);
+    await flush();
+    // The account rows live in the provider's detail; open it from the list.
+    fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
     await flush();
 
     // Mounting reads the daemon's cached list once and nothing else; no touch, no refresh.

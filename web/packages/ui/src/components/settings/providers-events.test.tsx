@@ -1,5 +1,5 @@
 import { act } from "react";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
@@ -69,6 +69,9 @@ describe("account.updated across surfaces", () => {
       </>,
       d,
     );
+    await flush();
+    // Open the provider's detail, where its account rows live.
+    fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
     await flush();
 
     // Both surfaces show the pre-rename name.
