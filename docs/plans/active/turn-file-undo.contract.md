@@ -63,10 +63,10 @@ tests:
   - { name: undo_offered_on_fork_and_retry, run: "cd web/packages/ui && bunx vitest run src/components/fork-chat-dialog.test.tsx -t undo_offered_on_fork_and_retry", timeoutSec: 180 }
   - { name: mobile_undo_files_only_on_done_turn, run: "cd mobile && bunx vitest run src/__tests__/undoFiles.test.ts -t mobile_undo_files_only_on_done_turn", timeoutSec: 180 }
 mutations:
-  - { id: M1, file: internal/workspace/turntree.go, change: "In CaptureWorktreeTree, call git add -A and git write-tree with a nil environment instead of envWithIndex, so they use the real index.", expectFail: [TestCapture_TreeBeforeAfterLeavesIndexAndHeadUntouched] }
+  - { id: M1, file: internal/workspace/turntree.go, change: "Replace both envWithIndex(tmpName) arguments on the git add and git write-tree calls with nil. Leave update-ref unchanged. The file must still compile.", expectFail: [TestCapture_TreeBeforeAfterLeavesIndexAndHeadUntouched] }
   - { id: M2, file: internal/runs/turnundo.go, change: "In planUndo, when a path matches neither blob, append Action restore instead of Reason changed_since.", expectFail: [TestUndo_RefusesWhenFileChangedSince] }
   - { id: M3, file: internal/workspace/turntree.go, change: "In RestoreEntry, do not remove a symlink at the final path. Write the restored bytes with os.WriteFile so the symlink is followed.", expectFail: [TestUndo_NeverFollowsSymlinks] }
-  - { id: M4, file: internal/wsapi/turn_undo.go, change: "Do not call refuseAgent, so a run-scoped caller is accepted.", expectFail: [TestRPC_ForkRetryUndoAreHumanOnly] }
+  - { id: M4, file: internal/wsapi/turn_undo.go, change: "Replace refuseAgent(m, rc) with error(nil). Leave the if statement. The file must still compile, and a run-scoped caller is no longer rejected there.", expectFail: [TestRPC_ForkRetryUndoAreHumanOnly] }
 writeScope:
   paths:
     - internal/workspace
@@ -85,3 +85,5 @@ limits:
 ---
 
 #1053 per-turn file undo. No Codex thread/fork probe and no spend. Frames are omitted: this session has no browser, and the undo controls are covered by the component tests named above. The confirm copy says the undo does not change the chat, does not commit, and does not undo anything outside the worktree.
+
+Each mutation is one substitution and the file must still compile. Apply one mutation, run only its expectFail test, then restore that file with git checkout before the next mutation. M1 replaces the two envWithIndex(tmpName) arguments with nil. M4 replaces refuseAgent(m, rc) with error(nil).

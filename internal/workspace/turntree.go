@@ -69,11 +69,10 @@ func CaptureWorktreeTree(ctx context.Context, dir, runID, side string) (TreeCapt
 			}
 		}
 	}
-	env := envWithIndex(tmpName)
-	if _, stderr, err := execGit(ctx, dir, env, "add", "-A"); err != nil {
+	if _, stderr, err := execGit(ctx, dir, envWithIndex(tmpName), "add", "-A"); err != nil {
 		return TreeCapture{}, fmt.Errorf("turn tree add: %v: %s", err, strings.TrimSpace(stderr))
 	}
-	out, stderr, err := execGit(ctx, dir, env, "write-tree")
+	out, stderr, err := execGit(ctx, dir, envWithIndex(tmpName), "write-tree")
 	if err != nil {
 		return TreeCapture{}, fmt.Errorf("turn tree write: %v: %s", err, strings.TrimSpace(stderr))
 	}
