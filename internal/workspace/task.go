@@ -4,14 +4,12 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
-	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/store"
@@ -153,7 +151,10 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 	}
 
 	name := slugify(title) + "-" + strconv.FormatInt(taskStamp(), 36)
-	worktreePath := filepath.Join(config.Dir(), "worktrees", strconv.FormatInt(workspaceID, 10), name)
+	worktreePath, err := m.worktreePathFor(workspaceID, name)
+	if err != nil {
+		return store.Task{}, err
+	}
 	branch := "smind/task-" + name
 
 	// createdBranch is the branch this call itself creates ("" when it
