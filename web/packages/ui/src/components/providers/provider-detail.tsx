@@ -6,9 +6,11 @@ import { providerConsumer } from "@/lib/providers-groups";
 import { providerLabel } from "@/lib/provider-catalog";
 import type { ProviderInfo } from "@/lib/types";
 import { buildProviderDiagnostic } from "@/lib/provider-diagnostic";
+import { providerSummary } from "@/lib/provider-list-model";
 import { ProviderIcon } from "@/components/provider-icon";
 import { ProviderPlanUsage } from "@/components/account-usage/provider-plan-usage";
 import { AccountsCard } from "@/components/providers/accounts-card";
+import { ProviderStatusBanner } from "@/components/providers/provider-status-banner";
 import { ProviderDefaultModel } from "@/components/providers/provider-default-model";
 import { ProviderCustomInfo } from "@/components/providers/provider-custom-info";
 import { ProviderRecipeInfo } from "@/components/providers/provider-recipe-info";
@@ -20,13 +22,13 @@ import { ProviderDiagnostics } from "@/components/providers/provider-diagnostics
 import { TestButton } from "@/components/providers/account-actions";
 import { ConnectAccountPanel } from "@/components/accounts-dialog";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { StatusDot } from "@/components/ui/status-dot";
 import { useRunProviderTest } from "@/hooks/use-accounts";
 import { useAccountRows } from "@/hooks/use-account-rows";
 import { useClearProviderCooldown, activeCooldownUntil } from "@/hooks/use-clear-provider-cooldown";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useProviderHealth } from "@/hooks/use-provider-health";
-import { Icons } from "@/lib/icons";
 import { useProvidersViewStore } from "@/stores/providers-view-store";
 import { queryKeys } from "@/lib/query-keys";
 import type { WsClient } from "@/lib/ws-client";
@@ -45,43 +47,25 @@ function kindLine(item: ProviderNavItem, info: ProviderInfo | null, providers: r
   return KIND_LABEL[item.kind];
 }
 
-function ReadinessLine({
-  id,
-  result,
-  failed,
-  usesCliLogin,
-  keyStatus,
-}: {
-  id: string;
-  result: { ok: boolean; detail: string } | undefined;
-  failed: boolean;
-  usesCliLogin: boolean;
-  keyStatus: "set" | "unset" | "none" | null;
-}): JSX.Element {
-  let status: "success" | "danger" | "neutral" = "neutral";
-  let text = "Checking…";
-  if (failed) {
-    text = "Couldn't check";
-  } else if (result) {
-    status = result.ok ? "success" : "danger";
-    if (!result.ok) {
-      text = `Not ready — ${result.detail}`;
-    } else if (keyStatus === "set") {
-      text = "Key set";
-    } else if (keyStatus === "unset") {
-      text = "No key set";
-      status = "neutral";
-    } else if (keyStatus === "none") {
-      text = "Ready";
-    } else {
-      text = usesCliLogin ? "Ready (CLI login)" : "Ready";
-    }
-  }
+/**
+ * The pinned CLI-login card (issue 1080 AC6): for a provider whose runs use
+ * the CLI's own login, the login to set up is the CLI's -- accounts here are
+ * optional and only route sMind's /v1 proxy.
+ */
+function CliLoginCard({ id }: { id: string }): JSX.Element {
   return (
-    <p className="flex items-center gap-1.5 text-ui-sm text-muted-foreground" data-testid={`provider-readiness-${id}`}>
-      <StatusDot status={status} className="size-2" />
-      {text}
-    </p>
+    <div
+      data-testid={`provider-cli-login-card-${id}`}
+      className="flex flex-col gap-1 rounded-lg border bg-card px-3 py-2.5"
+    >
+      <div className="flex items-center gap-2">
+        <span className="text-ui-base font-medium text-foreground">Use the CLI's own login</span>
+        <StatusBadge status="neutral">Default</StatusBadge>
+      </div>
+      <p className="text-ui-sm text-muted-foreground">
+        Accounts are optional — they only route sMind's /v1 proxy; runs use the CLI's own login.
+      </p>
+    </div>
   );
 }
 
@@ -95,7 +79,7 @@ export function ProviderDetail({
   const { providersOrFallback: providers } = useProviderCatalog();
   const { rows } = useAccountRows();
   const { runTest, isTesting } = useRunProviderTest();
-  const { clear: clearCooldown, pendingId: clearCooldownPending } = useClearProviderCooldown();
+  const { clear: clearCooldown } = useClearProviderCooldown();
   const queryClient = useQueryClient();
   const { health, ensure, rpcFailed } = useProviderHealth();
   // Run readiness is provider-id based; ensure() is single-flight and cached, so asking on mount is safe.
@@ -142,18 +126,28 @@ export function ProviderDetail({
   // Runs on these providers use the CLI's own login, not an smind account.
   const isRecipe = info !== null && info.recipe !== undefined;
   const usesCliLogin = !isRecipe && info !== null && (info.kind === "cli" || info.extends !== undefined || proxyConsumer);
-  // Recipe instances authenticate with a key stored in smind; "none" = keyless local recipe.
-  const keyStatus = !isRecipe
-    ? null
-    : !info.secrets?.length
-      ? "none"
-      : info.secrets.every((s) => s.set)
-        ? "set"
-        : "unset";
+  // Recipe instances authenticate with a key stored in smind, not a CLI login: their key state is the secrets card's business.
   const onConnected = () => void queryClient.invalidateQueries({ queryKey: queryKeys.accountList() });
   // The cooldown line re-evaluates every render; provider.updated (published when a cooldown clears or lapses) re-reads provider.list.
   const now = new Date();
   const cooldownUntil = activeCooldownUntil(providers.find((p) => p.id === item.id), now);
+  // The banner's one state sentence: the same inputs the old readiness line read.
+  const summary =
+    info === null
+      ? null
+      : providerSummary({
+          id: item.id,
+          label: item.label,
+          kind: item.kind,
+          recipe: isRecipe,
+          extendsLabel: info.extends !== undefined ? providerLabel(info.extends, providers) : null,
+          usesCliLogin,
+          accountsCount: itemRows.length,
+          modelsCount: info.models?.length ?? 0,
+          test: health[item.id],
+          rpcFailed: rpcFailed.has(item.id),
+          cooldownUntil: cooldownUntil?.getTime() ?? null,
+        });
 
   return (
     <div data-testid="provider-detail" className="flex flex-col gap-3 p-4">
@@ -183,31 +177,17 @@ export function ProviderDetail({
             Accounts here route sMind's /v1 proxy; agent runs use the CLI's own login.
           </p>
         ) : null}
-        {info ? (
-          <ReadinessLine
-            id={item.id}
-            result={health[item.id]}
-            failed={rpcFailed.has(item.id)}
-            usesCliLogin={usesCliLogin}
-            keyStatus={keyStatus}
+        {summary ? (
+          <ProviderStatusBanner
+            item={{ id: item.id, label: item.label, kind: item.kind, usesCliLogin }}
+            summary={summary}
+            actions={{
+              connect: () => useProvidersViewStore.getState().requestConnect(item.id),
+              retry: () => runTest(item.id),
+              clearCooldown: () => void clearCooldown(item.id),
+              retrying: isTesting(item.id),
+            }}
           />
-        ) : null}
-        {cooldownUntil ? (
-          <p data-testid={`provider-cooldown-${item.id}`} className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
-            <Icons.time aria-hidden className="size-3.5 text-foreground-muted" />
-            {`Rate limited until ${cooldownUntil.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              className="ml-1"
-              data-testid={`provider-clear-cooldown-${item.id}`}
-              disabled={clearCooldownPending === item.id}
-              onClick={() => void clearCooldown(item.id)}
-            >
-              I reset my quota, retry now
-            </Button>
-          </p>
         ) : null}
         {info?.vendor === "zai" && info.extends !== undefined ? <ProviderPlanUsage instanceId={item.id} touch /> : null}
       </div>
@@ -239,17 +219,9 @@ export function ProviderDetail({
         />
       ) : null}
 
-      {info && !info.custom ? <ProviderDefaultModel info={info} hasClient={client !== null} /> : null}
-
-      {info && !info.custom ? <ProviderEnvField info={info} hasClient={client !== null} /> : null}
-
-      {info?.custom ? <ProviderCustomInfo info={info} hasClient={client !== null} /> : null}
-
-      {info?.custom ? <ProviderRecipeInfo info={info} /> : null}
-
-      {info?.custom ? <ProviderInstanceEditors info={info} hasClient={client !== null} /> : null}
-
-      {info?.custom ? <ProviderSecrets info={info} hasClient={client !== null} /> : null}
+      {/* 2. Accounts: the CLI-login card pinned first for providers whose runs use the CLI's own login,
+          then the credential flow's accounts / not-connected handling. */}
+      {usesCliLogin ? <CliLoginCard id={item.id} /> : null}
 
       {item.kind === "cli" ? (
         <div
@@ -309,8 +281,29 @@ export function ProviderDetail({
         />
       )}
 
+      {/* 3. Settings: default model, env / custom+recipe info, instance editors, secrets. */}
+      {info && !info.custom ? <ProviderDefaultModel info={info} hasClient={client !== null} /> : null}
+
+      {info && !info.custom ? <ProviderEnvField info={info} hasClient={client !== null} /> : null}
+
+      {info?.custom ? <ProviderCustomInfo info={info} hasClient={client !== null} /> : null}
+
+      {info?.custom ? <ProviderRecipeInfo info={info} /> : null}
+
+      {info?.custom ? <ProviderInstanceEditors info={info} hasClient={client !== null} /> : null}
+
+      {info?.custom ? <ProviderSecrets info={info} hasClient={client !== null} /> : null}
+
+      {/* 4. Models. */}
       {info ? <ProviderModels provider={info} /> : null}
-      {diagnosticText ? <ProviderDiagnostics text={diagnosticText} /> : null}
+      {/* 5. Troubleshooting. */}
+      {diagnosticText ? (
+        <ProviderDiagnostics
+          text={diagnosticText}
+          onRerun={() => runTest(item.id)}
+          rerunPending={isTesting(item.id)}
+        />
+      ) : null}
       </Fragment>
     </div>
   );

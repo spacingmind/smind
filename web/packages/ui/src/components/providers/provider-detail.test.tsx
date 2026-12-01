@@ -84,43 +84,91 @@ describe("ProviderDetail", () => {
     expect(within(block).getByTestId("provider-connect-claude-native")).toHaveTextContent("Connect Claude Code");
   });
 
+  it("cli_login_pinned_card_and_accounts_optional_copy", async () => {
+    const d = daemon([]);
+    const view = renderWithDaemon(
+      <ProviderDetail item={item({ id: "glm", label: "GLM", kind: "cli", accountIds: [], tone: "neutral", connected: false })} client={d.client} />,
+      d,
+    );
+    await flush();
+    // A CLI provider pins the card above its managed-externally block.
+    const card = screen.getByTestId("provider-cli-login-card-glm");
+    expect(card).toHaveTextContent("Use the CLI's own login");
+    expect(within(card).getByText("Default")).toBeInTheDocument();
+    expect(card).toHaveTextContent("Accounts are optional — they only route sMind's /v1 proxy; runs use the CLI's own login.");
+    // A proxy-consumed account provider pins it above its not-connected block.
+    view.rerenderWith(d, <ProviderDetail item={item({ accountIds: [], tone: "neutral", connected: false })} client={d.client} />);
+    await flush();
+    expect(screen.getByTestId("provider-cli-login-card-claude-native")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-not-connected-claude-native")).toHaveTextContent("No proxy account");
+    // A credential-only provider does not: its accounts are the login.
+    view.rerenderWith(
+      d,
+      <ProviderDetail item={item({ id: "kimi", label: "Kimi", kind: "api-key", accountProvider: "kimi", accountIds: [], tone: "neutral", connected: false })} client={d.client} />,
+    );
+    await flush();
+    expect(screen.queryByTestId("provider-cli-login-card-kimi")).toBeNull();
+  });
+
+  it("diagnostics offers Re-run check, which re-runs provider.test for the provider", async () => {
+    const d = daemon([account(1, "anthropic")]);
+    renderWithDaemon(<ProviderDetail item={item({ accountIds: [1], tone: "ok", connected: true })} client={d.client} />, d);
+    await flush();
+    fireEvent.click(screen.getByTestId("provider-diagnostics-toggle"));
+    expect(screen.getByTestId("provider-diagnostics-rerun")).toHaveTextContent("Re-run check");
+    const before = d.calls.filter((c) => c.method === "provider.test").length;
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("provider-diagnostics-rerun"));
+    });
+    await flush();
+    expect(d.calls.filter((c) => c.method === "provider.test").length).toBeGreaterThan(before);
+    expect(d.calls.filter((c) => c.method === "provider.test").map((c) => c.params)).toContainEqual({ provider: "claude-native" });
+  });
+
   it("a claude-native provider with no accounts is Ready (CLI login) with No proxy account; kimi stays Not connected", async () => {
     const d = daemon([]);
     const view = renderWithDaemon(<ProviderDetail item={item({ accountIds: [], tone: "neutral", connected: false })} client={d.client} />, d);
     await flush();
-    await waitFor(() => expect(screen.getByTestId("provider-readiness-claude-native")).toHaveTextContent("Ready (CLI login)"));
+    await waitFor(() => expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("Claude Code is ready · CLI login"));
+    // Ready is the sentence only: no primary action on the banner.
+    expect(screen.queryByTestId("provider-status-action-claude-native")).toBeNull();
     expect(screen.getByTestId("provider-not-connected-claude-native")).toHaveTextContent("No proxy account");
     view.rerenderWith(
       d,
       <ProviderDetail item={item({ id: "kimi", label: "Kimi", kind: "api-key", accountProvider: "kimi", accountIds: [], tone: "neutral", connected: false })} client={d.client} />,
     );
     await flush();
-    await waitFor(() => expect(screen.getByTestId("provider-readiness-kimi")).toHaveTextContent(/^Ready$/));
+    await waitFor(() => expect(screen.getByTestId("provider-status-banner-kimi")).toHaveTextContent("Kimi is ready"));
     expect(screen.getByTestId("provider-not-connected-kimi")).toHaveTextContent("Not connected");
   });
 
-  it("readiness line: not ok shows the detail, unanswered shows Checking…, a failed RPC shows Couldn't check", async () => {
+  it("status banner: a failed test shows its reason, a failed RPC shows Couldn't check, and only a retry action", async () => {
     const d = daemon([], { "claude-native": { ok: false, detail: "claude not on PATH" } as PT });
     d.testRpcErrors = { codex: new Error("boom"), "codex-native": new Error("boom") };
     const view = renderWithDaemon(<ProviderDetail item={item()} client={d.client} />, d);
-    // Before any answer lands the line is neutral and says Checking…
-    expect(screen.getByTestId("provider-readiness-claude-native")).toHaveTextContent("Checking…");
+    // Before any answer lands, a proxy-consumed provider with no account reads Not signed in;
+    // its one action is the install guide (sign-in for these happens in the CLI itself).
+    expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("Claude Code is not signed in");
+    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveTextContent("Install guide");
+    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveAttribute("href", "https://docs.spacingmind.com/providers");
     await flush();
-    await waitFor(() => expect(screen.getByTestId("provider-readiness-claude-native")).toHaveTextContent("Not ready — claude not on PATH"));
-    expect(screen.getByTestId("provider-readiness-claude-native").querySelector("[data-slot=status-dot]")).toHaveAttribute("data-status", "danger");
+    await waitFor(() => expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("claude not on PATH"));
+    expect(screen.getByTestId("provider-status-banner-claude-native").querySelector("[data-slot=status-dot]")).toHaveAttribute("data-status", "danger");
+    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveTextContent("Retry check");
     view.rerenderWith(
       d,
       <ProviderDetail item={item({ id: "codex-native", label: "Codex", accountProvider: "openai" })} client={d.client} />,
     );
     await flush();
-    await waitFor(() => expect(screen.getByTestId("provider-readiness-codex-native")).toHaveTextContent("Couldn't check"));
+    await waitFor(() => expect(screen.getByTestId("provider-status-banner-codex-native")).toHaveTextContent("Couldn't check"));
+    expect(screen.getByTestId("provider-status-action-codex-native")).toHaveTextContent("Retry check");
   });
 
-  it("readiness line is not shown for the other bucket", async () => {
+  it("the status banner is not shown for the other bucket", async () => {
     const d = daemon([account(3, "xai")]);
     renderWithDaemon(<ProviderDetail item={item({ id: "other", label: "Other accounts", kind: "other", accountProvider: undefined, accountIds: [3], connected: true })} client={d.client} />, d);
     await flush();
-    expect(screen.queryByTestId("provider-readiness-other")).toBeNull();
+    expect(screen.queryByTestId("provider-status-banner-other")).toBeNull();
   });
 
   it("detail connect button requests a connect for that provider", async () => {
@@ -329,7 +377,7 @@ describe("ProviderDetail", () => {
     });
   });
 
-  describe("cooldown line (clear-provider-cooldown)", () => {
+  describe("cooldown banner (clear-provider-cooldown)", () => {
     function cooldownDaemon(cooldownUntil?: string): FakeUsageDaemon {
       const d = new FakeUsageDaemon([]);
       d.providers = {
@@ -344,28 +392,27 @@ describe("ProviderDetail", () => {
       return d.calls.filter((c) => c.method === "provider.clearCooldown").map((c) => c.params);
     }
 
-    it("renders neither the line nor the button without a cooldown", async () => {
+    it("shows no cooldown sentence and no action without a cooldown", async () => {
       const d = cooldownDaemon();
       renderWithDaemon(<ProviderDetail item={glmItem()} client={d.client} />, d);
-      await flush();
-      expect(screen.queryByTestId("provider-cooldown-glm")).toBeNull();
-      expect(screen.queryByTestId("provider-clear-cooldown-glm")).toBeNull();
+      await waitFor(() => expect(screen.getByTestId("provider-status-banner-glm")).toHaveTextContent("GLM is ready · CLI login"));
+      expect(screen.queryByTestId("provider-status-action-glm")).toBeNull();
     });
 
-    it("shows the line and the reset button while the provider cools down", async () => {
+    it("the banner shows the cooldown sentence with the reset action while the provider cools down", async () => {
       const d = cooldownDaemon("2099-01-01T00:00:00Z");
       renderWithDaemon(<ProviderDetail item={glmItem()} client={d.client} />, d);
       await flush();
-      expect(screen.getByTestId("provider-cooldown-glm")).toHaveTextContent(/^Rate limited until \d\d:\d\d/);
-      expect(screen.getByTestId("provider-clear-cooldown-glm")).toHaveTextContent("I reset my quota, retry now");
+      expect(screen.getByTestId("provider-status-banner-glm")).toHaveTextContent(/GLM is cooling down until \d/);
+      expect(screen.getByTestId("provider-status-action-glm")).toHaveTextContent("I reset my quota, retry now");
     });
 
-    it("clicking the reset button sends provider.clearCooldown for that provider", async () => {
+    it("clicking the reset action sends provider.clearCooldown for that provider", async () => {
       const d = cooldownDaemon("2099-01-01T00:00:00Z");
       renderWithDaemon(<ProviderDetail item={glmItem()} client={d.client} />, d);
       await flush();
       await act(async () => {
-        fireEvent.click(screen.getByTestId("provider-clear-cooldown-glm"));
+        fireEvent.click(screen.getByTestId("provider-status-action-glm"));
       });
       await flush();
       expect(clearCalls(d)).toEqual([{ provider: "glm" }]);
@@ -404,24 +451,26 @@ describe("ProviderDetail", () => {
       expect(screen.queryByTestId("provider-secrets-zai-claude")).toBeNull();
     });
 
-    it("a recipe instance with a key set reads Key set, not CLI login", async () => {
+    it("a recipe instance with a key set is ready without CLI-login wording or a pinned card", async () => {
       const d = recipeDaemon({
         recipe: "zai-coding",
         secrets: [{ name: "api-key", env: "ANTHROPIC_AUTH_TOKEN", set: true, fingerprint: "ab12" }],
       });
       renderWithDaemon(<ProviderDetail item={zaiItem()} client={d.client} />, d);
-      await waitFor(() => expect(screen.getByTestId("provider-readiness-zai-claude")).toHaveTextContent("Key set"));
+      await waitFor(() => expect(screen.getByTestId("provider-status-banner-zai-claude")).toHaveTextContent("Z.ai is ready"));
       const text = screen.getByTestId("provider-detail").textContent ?? "";
       expect(text).not.toMatch(/Ready \(CLI login\)|CLI login kept|Managed externally/);
+      expect(screen.queryByTestId("provider-cli-login-card-zai-claude")).toBeNull();
     });
 
-    it("a recipe instance without a key reads No key set", async () => {
+    it("a recipe instance without a key shows Not set in its secrets row", async () => {
       const d = recipeDaemon({
         recipe: "zai-coding",
         secrets: [{ name: "api-key", env: "ANTHROPIC_AUTH_TOKEN", set: false }],
       });
       renderWithDaemon(<ProviderDetail item={zaiItem()} client={d.client} />, d);
-      await waitFor(() => expect(screen.getByTestId("provider-readiness-zai-claude")).toHaveTextContent("No key set"));
+      await flush();
+      expect(screen.getByTestId("provider-secret-zai-claude-api-key")).toHaveTextContent("Not set");
     });
 
     it("a recipe instance shows its private config dir and no env field", async () => {
@@ -433,10 +482,11 @@ describe("ProviderDetail", () => {
       expect(screen.getByTestId("provider-external-zai-claude")).toHaveTextContent("Managed by smind");
     });
 
-    it("a plain instance keeps the CLI-login wording", async () => {
+    it("a plain instance keeps the CLI-login wording and the pinned card", async () => {
       const d = recipeDaemon({});
       renderWithDaemon(<ProviderDetail item={zaiItem()} client={d.client} />, d);
-      await waitFor(() => expect(screen.getByTestId("provider-readiness-zai-claude")).toHaveTextContent("Ready (CLI login)"));
+      await waitFor(() => expect(screen.getByTestId("provider-status-banner-zai-claude")).toHaveTextContent("Z.ai is ready · CLI login"));
+      expect(screen.getByTestId("provider-cli-login-card-zai-claude")).toBeInTheDocument();
       expect(screen.getByTestId("provider-external-zai-claude")).toHaveTextContent(
         "CLI login kept in its own config directory",
       );
