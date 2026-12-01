@@ -884,7 +884,15 @@ func (h *harness) seedLive(args []string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	runID, err := h.api.Runs.Start(context.Background(), h.wm, h.runner, task.ID, 0, taskrunner.ProviderGLM, "seed", taskrunner.PermissionSettings{}, taskrunner.ThinkingLevelUnspecified)
+	var startOpts []runs.StartOption
+	if strings.HasPrefix(args[0], "question-") {
+		profID, err := h.ensureQuestionProfile()
+		if err != nil {
+			return nil, err
+		}
+		startOpts = append(startOpts, runs.WithProfile(profID))
+	}
+	runID, err := h.api.Runs.Start(context.Background(), h.wm, h.runner, task.ID, 0, taskrunner.ProviderGLM, "seed", taskrunner.PermissionSettings{}, taskrunner.ThinkingLevelUnspecified, startOpts...)
 	if err != nil {
 		return nil, err
 	}
@@ -922,6 +930,32 @@ func (h *harness) seedLive(args []string) (map[string]any, error) {
 		"runId":       runID,
 		"status":      "running",
 	}, nil
+}
+
+// ensureQuestionProfile creates (or reuses) a profile that opts into agent
+// questions so ACP elicitation is advertised for seed-live question-* runs.
+func (h *harness) ensureQuestionProfile() (int64, error) {
+	const name = "devharness-questions"
+	profiles, err := h.store.ListAgentProfiles()
+	if err != nil {
+		return 0, err
+	}
+	for _, p := range profiles {
+		if p.Name == name {
+			return p.ID, nil
+		}
+	}
+	p, err := h.store.CreateAgentProfile(store.AgentProfile{
+		Name:           name,
+		Provider:       string(taskrunner.ProviderGLM),
+		PermissionMode: "default",
+		Questions:      runs.QuestionsAsk,
+		AgentQuestions: true,
+	})
+	if err != nil {
+		return 0, err
+	}
+	return p.ID, nil
 }
 
 // streamsFirst reports whether the fake agent's scenario sends a text chunk

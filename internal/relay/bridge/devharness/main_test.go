@@ -781,3 +781,44 @@ func TestSeedReviewAxes(t *testing.T) {
 		t.Fatalf("inbox item axes = %v", ia)
 	}
 }
+
+func TestSeedLiveQuestionScenarios(t *testing.T) {
+	p := startFake(t)
+	p.mustOK("window 1")
+	p.mustOK("peer-add q")
+	rpc := func(method, params string) map[string]any {
+		return p.mustOK("peer-rpc q " + method + " " + params)["result"].(map[string]any)
+	}
+	for _, tc := range []struct {
+		scenario string
+		wantKind string
+	}{
+		{"question-single", "single"},
+		{"question-multi", "multi"},
+		{"question-text", "text"},
+	} {
+		m := p.mustOK("seed-live " + tc.scenario + " Question " + tc.wantKind)
+		runID := m2s(m["runId"])
+		var gotKind string
+		eventually(t, "pending question for "+tc.scenario, func() bool {
+			res := rpc("run.pendingQuestions", `{"runId":"`+runID+`"}`)
+			qs, _ := res["questions"].([]any)
+			if len(qs) == 0 {
+				return false
+			}
+			entry := qs[0].(map[string]any)
+			req, _ := entry["request"].(map[string]any)
+			items, _ := req["questions"].([]any)
+			if len(items) == 0 {
+				return false
+			}
+			gotKind, _ = items[0].(map[string]any)["kind"].(string)
+			return gotKind != ""
+		})
+		if gotKind != tc.wantKind {
+			t.Fatalf("%s: got kind %q, want %q", tc.scenario, gotKind, tc.wantKind)
+		}
+		p.mustOK("stop-run " + runID)
+	}
+	p.mustOK("quit")
+}

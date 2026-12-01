@@ -725,6 +725,26 @@ func runPromptScript(promptMsg message, cwd string) {
 		return
 	}
 
+	if scenario == "question-single" || scenario == "question-multi" || scenario == "question-text" {
+		var params json.RawMessage
+		switch scenario {
+		case "question-single":
+			params = json.RawMessage(`{"mode":"form","sessionId":"` + sessionID + `","message":"Choose a deploy target","elicitationId":"q-single-1","requestedSchema":{"type":"object","properties":{"env":{"type":"string","title":"Environment","oneOf":[{"const":"staging","title":"Staging"},{"const":"production","title":"Production"}]}},"required":["env"]}}`)
+		case "question-multi":
+			params = json.RawMessage(`{"mode":"form","sessionId":"` + sessionID + `","message":"Select checks to run","elicitationId":"q-multi-1","requestedSchema":{"type":"object","properties":{"checks":{"type":"array","title":"Checks","items":{"type":"string","enum":["unit","lint","e2e"]}}},"required":["checks"]}}`)
+		case "question-text":
+			params = json.RawMessage(`{"mode":"form","sessionId":"` + sessionID + `","message":"Add a release note","elicitationId":"q-text-1","requestedSchema":{"type":"object","properties":{"note":{"type":"string","title":"Release note"}},"required":["note"]}}`)
+		}
+		resp := call("elicitation/create", params)
+		if resp.Error != nil {
+			sessionUpdate("elicitation:error:" + resp.Error.Message)
+		} else {
+			sessionUpdate("elicitation:" + string(resp.Result))
+		}
+		respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+		return
+	}
+
 	if scenario == "permission-write" {
 		// A GLM-style whole-file Write permission on "existing.txt" (relative
 		// to the worktree), proving the daemon surfaces what it overwrites.
