@@ -102,9 +102,11 @@ func TestProviderUpdateInstance_RefusesAgentCaller(t *testing.T) {
 	}
 }
 
-// gatewayAutoReason is the D7 / AC13 sentence. "Pick it explicitly" is the
-// human per-instance opt-in, not selecting the mode.
-const gatewayAutoReason = "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or pick it explicitly if your gateway forwards the check"
+// gatewayAutoReason is the D7 / AC13 sentence, kept in step with
+// taskrunner's claudeGatewayAutoReason (unexported there, so this is a
+// copy the test pins): the human route is the per-instance allowGatewayAuto
+// opt-in, not selecting the mode.
+const gatewayAutoReason = "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check"
 
 // TestInstanceAutoOptIn_HumanOnly is #1061 AC17: allowGatewayAuto rides
 // provider.updateInstance, which is already human-only. An agent caller,

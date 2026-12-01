@@ -105,7 +105,7 @@ describe("ModeSelect", () => {
 
   it("a disabled mode shows its reason and does not select", async () => {
     const reason =
-      "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or pick it explicitly if your gateway forwards the check";
+      "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check";
     const onChange = vi.fn();
     const modes = [...MODES, { id: "auto", label: "Auto mode", description: "Uses a classifier", autoApproves: true, disabled: true, disabledReason: reason }];
     for (const variant of ["pill", "field"] as const) {
