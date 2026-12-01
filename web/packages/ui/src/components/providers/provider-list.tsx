@@ -2,7 +2,7 @@ import type { JSX } from "react";
 
 import { PROVIDER_SEARCH_THRESHOLD, buildProviderGroups, matchesProviderQuery } from "@/lib/provider-list-model";
 import { ProviderRow, type ProviderRowData } from "@/components/providers/provider-row";
-import { SettingsEmptyCard, SettingsList } from "@/components/settings/settings-layout";
+import { SettingsEmptyCard, SettingsGroup, SettingsList } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -41,18 +41,15 @@ export function ProviderList({ rows, query, onQueryChange, onSelect }: {
         />
       ) : (
         groups.map((group) => (
-          <section key={group.id} className="flex flex-col gap-1.5">
-            <h3 data-testid={`provider-group-${group.id}`} className="px-1 text-ui-sm font-medium text-foreground-muted">
-              {group.label} ({group.count})
-            </h3>
-            <SettingsList>
+          <SettingsGroup key={group.id} testId={`provider-group-${group.id}`} title={`${group.label} (${group.count})`}>
+            <SettingsList className="rounded-none border-0">
               {group.items.map((item) => (
                 <li key={item.id}>
                   <ProviderRow item={item} onSelect={onSelect} />
                 </li>
               ))}
             </SettingsList>
-          </section>
+          </SettingsGroup>
         ))
       )}
     </nav>
