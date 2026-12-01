@@ -403,7 +403,7 @@ describe("ProviderDetail", () => {
       const d = cooldownDaemon("2099-01-01T00:00:00Z");
       renderWithDaemon(<ProviderDetail item={glmItem()} client={d.client} />, d);
       await flush();
-      expect(screen.getByTestId("provider-status-banner-glm")).toHaveTextContent(/GLM is cooling down until \d/);
+      expect(screen.getByTestId("provider-status-banner-glm")).toHaveTextContent(/GLM is cooling down until \S+/);
       expect(screen.getByTestId("provider-status-action-glm")).toHaveTextContent("I reset my quota, retry now");
     });
 

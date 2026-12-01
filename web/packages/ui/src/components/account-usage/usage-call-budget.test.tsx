@@ -1,11 +1,17 @@
 import { act, fireEvent, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { useUsageReports } from "@/hooks/use-usage-reports";
 import { claudeAccount, codexAccount } from "@/test/account-usage-fixtures";
 import { renderHookWithDaemon, renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 /**
  * ADR-0028 / ADR-0032 AC9: provider usage endpoints are rate-limited, so only an explicit surface may

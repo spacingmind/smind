@@ -1,4 +1,5 @@
-import { AddProviderDialogs } from "@/components/providers/add-provider-dialogs";
+import { createLazyPanel } from "@/lib/lazy-panel";
+import type { AddProviderDialogs as AddProviderDialogsType } from "@/components/providers/add-provider-dialogs";
 import { AddProviderMenu } from "@/components/providers/add-provider-menu";
 import { ProvidersScreen } from "@/components/providers/providers-screen";
 import {
@@ -15,10 +16,16 @@ export type { ProviderGroup, ProviderConsumer } from "@/lib/providers-groups";
 /**
  * Settings -> Providers (issue 1080): a list page with one Add provider menu, drilling down into a provider detail.
  */
+// The Add provider panels (connect flow, instance form, recipe catalog) load when a dialog first opens.
+export const { Panel: AddProviderDialogs, preload: preloadAddProviderDialogs } = createLazyPanel<Parameters<typeof AddProviderDialogsType>[0]>(
+  () => import("@/components/providers/add-provider-dialogs").then((m) => m.AddProviderDialogs),
+);
+
 function ProvidersSection({ client }: SettingsSectionContext) {
   const { providersOrFallback: providers } = useProviderCatalog();
   const view = useProvidersViewStore((s) => s.view);
   const openAddDialog = useProvidersViewStore((s) => s.openAddDialog);
+  const addDialog = useProvidersViewStore((s) => s.addDialog);
   return (
     <div className="flex flex-col gap-4" data-testid="settings-section-providers">
       <SettingsSectionTitle
@@ -26,7 +33,7 @@ function ProvidersSection({ client }: SettingsSectionContext) {
         actions={view === "list" ? <AddProviderMenu onOpen={openAddDialog} /> : undefined}
       />
       <ProvidersScreen client={client} />
-      <AddProviderDialogs client={client} providers={providers} />
+      {addDialog !== null ? <AddProviderDialogs client={client} providers={providers} /> : null}
     </div>
   );
 }

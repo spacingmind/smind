@@ -15,8 +15,15 @@ import { LoadingRows } from "@/components/ui/loading-rows";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FirstAccountCard } from "@/components/providers/first-account-card";
-import { ProviderDetail } from "@/components/providers/provider-detail";
+import { createLazyPanel } from "@/lib/lazy-panel";
+import type { ProviderDetail as ProviderDetailType } from "@/components/providers/provider-detail";
 import { ProviderList } from "@/components/providers/provider-list";
+
+// The detail page (editors, secrets, models, usage) is only needed once a row is opened: its own chunk keeps it out of the initial bundle.
+export const { Panel: ProviderDetail, preload: preloadProviderDetail } = createLazyPanel<Parameters<typeof ProviderDetailType>[0]>(
+  () => import("@/components/providers/provider-detail").then((m) => m.ProviderDetail),
+  <LoadingRows />,
+);
 
 /**
  * Settings -> Providers (issue 1080): a drill-down at every width. The list page shows full-width rows; picking one

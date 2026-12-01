@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { act } from "react";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll } from "vitest";
 
 import { AppSidebar } from "@/components/app-sidebar";
 import { Composer } from "@/components/composer/composer";
@@ -19,6 +19,12 @@ import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { createQueryClient } from "@/lib/query/query-client";
 import { renderHookWithDaemon, renderWithClientProp, renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 /**
  * ADR-0032 S3 (AC10-AC13): provider.list / profile.list / provider.test are ONE cache entry per daemon

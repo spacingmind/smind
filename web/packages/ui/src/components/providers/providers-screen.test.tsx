@@ -1,6 +1,6 @@
 import { act } from "react";
 import { fireEvent, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, beforeAll } from "vitest";
 
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import { renderWithDaemon } from "@/test/render-with-daemon";
@@ -10,6 +10,12 @@ import { useProvidersViewStore } from "@/stores/providers-view-store";
 import { queryKeys } from "@/lib/query-keys";
 import { claudeAccount } from "@/test/account-usage-fixtures";
 import type { Account, ProviderListResult } from "@/lib/types";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 function account(id: number, provider: string, label: string): Account {
   return { id, provider, label, credentialType: "oauth", createdAt: "", updatedAt: "" };

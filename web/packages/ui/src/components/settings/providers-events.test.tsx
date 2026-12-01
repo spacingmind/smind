@@ -1,6 +1,6 @@
 import { act } from "react";
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
 import "@/components/settings/providers-section";
@@ -11,6 +11,12 @@ import { renderWithDaemon } from "@/test/render-with-daemon";
 import { useUsagePreferences } from "@/hooks/use-usage-preferences";
 import { useUsageReports } from "@/hooks/use-usage-reports";
 import type { Account } from "@/lib/types";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 /**
  * ADR-0032 AC9: one `account.updated` event renames the account on every

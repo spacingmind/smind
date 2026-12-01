@@ -1,6 +1,6 @@
 import { act } from "react";
 import { fireEvent, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, beforeAll } from "vitest";
 
 import {
   groupAccountsByProvider,
@@ -13,6 +13,12 @@ import type { ProviderInfo, RunSummary } from "@/lib/types";
 import { useProvidersViewStore } from "@/stores/providers-view-store";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import { renderWithDaemon } from "@/test/render-with-daemon";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 const PROVIDERS: ProviderInfo[] = [
   { id: "claude-native", label: "Claude Code", credentialKind: "oauth", accountProvider: "anthropic" },
