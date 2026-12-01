@@ -7,12 +7,17 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/accounts"
+	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
+
+// gateEdgeSlack schedules the window-edge wakeup just past until, since
+// gate.Derive and quota.ProviderUsage.Exhausted test until.After(now).
+const gateEdgeSlack = 10 * time.Millisecond
 
 // windowHolder lets the router be attached after construction (serve.go).
 type windowHolder struct{ w gate.WindowReader }
@@ -27,17 +32,23 @@ type gateSource struct {
 	bus     *eventBus
 	recent  *gate.Recent
 	windows atomic.Pointer[windowHolder]
+	closing atomic.Bool
 
-	mu      sync.Mutex
-	lastSig string
+	mu        sync.Mutex
+	lastSig   string
+	edgeTimer *time.Timer
 }
 
 func newGateSource(acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, bus *eventBus) *gateSource {
-	return &gateSource{acctReg: acctReg, runner: runner, reg: reg, bus: bus, recent: gate.NewRecent()}
+	return &gateSource{acctReg: acctReg, runner: runner, reg: reg, bus: bus, recent: gate.NewRecent(), lastSig: "{}"}
 }
 
-// SetWindows attaches the account window reader (the router).
-func (g *gateSource) SetWindows(w gate.WindowReader) { g.windows.Store(&windowHolder{w: w}) }
+// SetWindows attaches the account window reader (the router) and arms any
+// pending window edge.
+func (g *gateSource) SetWindows(w gate.WindowReader) {
+	g.windows.Store(&windowHolder{w: w})
+	g.notifyIfChanged()
+}
 
 type lazyWindows struct{ g *gateSource }
 
@@ -144,31 +155,110 @@ func (g *gateSource) credentialChanged() {
 	g.notifyIfChanged()
 }
 
-// notifyIfChanged publishes provider.updated (id "": clients re-read
-// provider.list) when any provider's gate differs from the last publish, so an
-// open picker follows without a poll and an unchanged state is never re-sent.
-func (g *gateSource) notifyIfChanged() {
-	if g == nil || g.bus == nil || g.runner == nil {
+// seed records the initial gate signature and arms any persisted cooldown edge
+// without publishing provider.updated before clients connect.
+func (g *gateSource) seed() {
+	if g == nil || g.runner == nil || g.closing.Load() {
+		return
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.closing.Load() {
 		return
 	}
 	now := time.Now()
+	b, earliest := g.snapshot(now)
+	g.lastSig = string(b)
+	g.armEdgeLocked(earliest, now)
+}
+
+func (g *gateSource) close() {
+	if g == nil {
+		return
+	}
+	g.closing.Store(true)
+	g.mu.Lock()
+	if g.edgeTimer != nil {
+		g.edgeTimer.Stop()
+		g.edgeTimer = nil
+	}
+	g.mu.Unlock()
+}
+
+func (g *gateSource) snapshot(now time.Time) ([]byte, time.Time) {
 	in := g.inputs()
 	type row struct {
 		Gate *gate.Gate
 		M    map[string]gate.Gate
 	}
 	sig := map[string]row{}
+	var earliest time.Time
+	fold := func(u time.Time) {
+		if u.After(now) && (earliest.IsZero() || u.Before(earliest)) {
+			earliest = u
+		}
+	}
 	for _, info := range g.runner.ProviderCatalog() {
 		e := providerListEntry{ProviderInfo: info}
 		g.fill(in, &e, now)
 		if e.Gate != nil || len(e.ModelGates) > 0 {
 			sig[string(info.ID)] = row{e.Gate, e.ModelGates}
 		}
+		if e.Gate != nil && e.Gate.Until != nil {
+			fold(*e.Gate.Until)
+		}
+		for _, mg := range e.ModelGates {
+			if mg.Until != nil {
+				fold(*mg.Until)
+			}
+		}
+		if g.reg != nil {
+			if u, ok := g.reg.ProviderWindowEnd(string(info.ID), now); ok {
+				fold(u)
+			}
+		}
 	}
 	b, _ := json.Marshal(sig)
+	return b, earliest
+}
+
+func (g *gateSource) armEdgeLocked(earliest, now time.Time) {
+	if g.edgeTimer != nil {
+		g.edgeTimer.Stop()
+		g.edgeTimer = nil
+	}
+	if g.closing.Load() || earliest.IsZero() {
+		return
+	}
+	d := earliest.Sub(now) + gateEdgeSlack
+	if d < 0 {
+		d = 0
+	}
+	g.edgeTimer = time.AfterFunc(d, func() {
+		defer crash.RecordAndRepanic("wsapi.gateEdge")
+		g.notifyIfChanged()
+	})
+}
+
+// notifyIfChanged publishes provider.updated (id "": clients re-read
+// provider.list) when any provider's gate differs from the last publish, so an
+// open picker follows without a poll and an unchanged state is never re-sent.
+// When a gate carries a future window or cooldown end, a single timer is armed
+// at the earliest edge so expiry clears the gate without user action or fetch.
+func (g *gateSource) notifyIfChanged() {
+	if g == nil || g.bus == nil || g.runner == nil || g.closing.Load() {
+		return
+	}
 	g.mu.Lock()
+	if g.closing.Load() {
+		g.mu.Unlock()
+		return
+	}
+	now := time.Now()
+	b, earliest := g.snapshot(now)
 	changed := string(b) != g.lastSig
 	g.lastSig = string(b)
+	g.armEdgeLocked(earliest, now)
 	g.mu.Unlock()
 	if changed {
 		g.bus.Publish(Event{Topic: TopicProviderUpdated, Payload: providerUpdatedPayload{}})

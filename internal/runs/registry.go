@@ -99,9 +99,10 @@ type Registry struct {
 	bgRuns map[string]*browserRunState
 
 	providerQuota ProviderQuota // guarded by mu
-	// gateFn and failureHook: the picker gate wiring (cooldown_window.go), guarded by mu.
+	// gateFn, failureHook and quotaHook: the picker gate wiring (cooldown_window.go), guarded by mu.
 	gateFn      func(provider string, now time.Time) *gate.Gate
 	failureHook func(provider, model, kind string)
+	quotaHook   func()
 
 	// attachStore holds queued prompts' attachment sets (ADR-0038); nil
 	// when the feature is off. Guarded by mu.
