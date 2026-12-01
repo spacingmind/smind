@@ -21,7 +21,7 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
   const connectProviderId = useProvidersViewStore((s) => s.connectProviderId);
   const isMobile = useIsMobile();
   const selectedProviderId = useProvidersViewStore((s) => s.selectedProviderId);
-  const mobileView = useProvidersViewStore((s) => s.mobileView);
+  const view = useProvidersViewStore((s) => s.view);
   const select = useProvidersViewStore((s) => s.select);
 
   const items = useMemo<ProviderNavItem[]>(
@@ -39,24 +39,24 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
   // opens, the previously selected nav item when it closes.
   const screenRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
-  const previousView = useRef(mobileView);
+  const previousView = useRef(view);
   const selectedId = selected?.id ?? null;
   useEffect(() => {
     const previous = previousView.current;
-    previousView.current = mobileView;
+    previousView.current = view;
     if (!isMobile) return;
-    if (mobileView === "detail" && previous !== "detail") detailRef.current?.focus();
-    if (mobileView === "list" && previous === "detail" && selectedId !== null) {
+    if (view === "detail" && previous !== "detail") detailRef.current?.focus();
+    if (view === "list" && previous === "detail" && selectedId !== null) {
       screenRef.current?.querySelector<HTMLElement>(`[data-testid="provider-nav-item-${selectedId}"]`)?.focus();
     }
-  }, [mobileView, isMobile, selectedId]);
+  }, [view, isMobile, selectedId]);
 
   // On a compact viewport the Settings header's back pops the provider detail first (one back control for the whole screen).
   useEffect(() => {
     if (!isMobile) return;
     return setSettingsBackGuard(() => {
       const state = useProvidersViewStore.getState();
-      if (state.mobileView !== "detail") return false;
+      if (state.view !== "detail") return false;
       state.back();
       return true;
     });
@@ -86,7 +86,7 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
         data-layout="pushed"
         className="@container/providers flex min-h-[28rem] overflow-hidden rounded-xl border bg-card"
       >
-        {mobileView === "list" ? (
+        {view === "list" ? (
           <div className="w-full p-2">
             {empty ? <FirstAccountCard providers={providers} settled={settled} /> : null}
             <ProviderNav items={items} selectedId={navSelectedId} onSelect={select} mode="full" />
