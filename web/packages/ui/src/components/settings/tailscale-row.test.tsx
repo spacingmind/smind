@@ -28,7 +28,7 @@ function statusOf(over: Partial<TailscaleStatus> = {}): TailscaleStatus {
 type SetParams = { enabled: boolean; confirmed?: boolean };
 
 /**
- * A mocked WsClient answering the three Tailscale RPCs (the Go half of #1084 is built in parallel): `get` answers a
+ * A mocked WsClient answering the three Tailscale RPCs (the Go half of issue 1084 is built in parallel): `get` answers a
  * mutable status (writes mutate it, as the real daemon would), `set`/`setPassword` are hookable and answer the
  * contract's shapes. Every call is recorded, params included, so the tests assert exactly what went on the wire.
  */

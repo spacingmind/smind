@@ -22,7 +22,7 @@ export const queryKeys = {
   workspaceTree: () => ["workspace.tree"] as const,
   /** `daemon.info` (per connection): the attachment limits the composer mirrors. */
   daemonInfo: () => ["daemon.info"] as const,
-  /** `daemon.tailscale.get` (#1084): the tailnet listener's status, polled while the row is mounted (the state changes behind the UI). */
+  /** `daemon.tailscale.get` (issue 1084): the tailnet listener's status, polled while the row is mounted (the state changes behind the UI). */
   tailscaleStatus: () => ["daemon.tailscale.get"] as const,
   /** The bytes of one stored image/file attachment of a run (`run.attachment`); immutable, so cached forever. */
   runAttachment: (runId: string, id: string) => ["run.attachment", { runId, id }] as const,

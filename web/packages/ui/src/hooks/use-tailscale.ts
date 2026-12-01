@@ -5,7 +5,7 @@ import { queryKeys } from "@/lib/query-keys";
 import type { DaemonSetPasswordResult, TailscaleSetResult, TailscaleStatus } from "@/lib/types";
 
 /**
- * The Tailscale listener's status (`daemon.tailscale.get`, #1084). Polled every 3s while the row is mounted: the
+ * The Tailscale listener's status (`daemon.tailscale.get`, issue 1084). Polled every 3s while the row is mounted: the
  * state changes behind the UI (waiting -> on once the tailnet address appears, off when it is turned off elsewhere)
  * and no event carries it. A failure stays a failure -- an older daemon's "method not found" IS the answer (the
  * row's update-daemon state), so nothing retries.
@@ -44,7 +44,7 @@ export function useTailscaleSet() {
   });
 }
 
-/** `daemon.setPassword` (#1084): arms login live, so the one thing afterwards is re-reading the status (the no-password warning). */
+/** `daemon.setPassword` (issue 1084): arms login live, so the one thing afterwards is re-reading the status (the no-password warning). */
 export function useDaemonSetPassword() {
   const { client } = useDaemonConnection();
   const queryClient = useQueryClient();

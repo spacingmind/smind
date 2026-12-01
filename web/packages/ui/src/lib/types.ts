@@ -1537,7 +1537,7 @@ export interface DaemonForge {
   cli: boolean;
 }
 
-// ---- Tailscale listener (#1084): daemon.tailscale.get / .set / daemon.setPassword ----------------------------------
+// ---- Tailscale listener (issue 1084): daemon.tailscale.get / .set / daemon.setPassword ----------------------------------
 
 /** `daemon.tailscale.get`'s state: the listener's runtime shape. "unavailable" = no tailnet address was detected (Tailscale missing or not running); "waiting" = enabled but the address has not appeared yet. */
 export type TailscaleState = "on" | "off" | "waiting" | "unavailable";
@@ -1569,7 +1569,7 @@ export interface TailscaleSetResult {
   status: TailscaleStatus;
 }
 
-/** `daemon.setPassword` (#1084) params: the new password, write-only -- never rendered, logged or cached. */
+/** `daemon.setPassword` (issue 1084) params: the new password, write-only -- never rendered, logged or cached. */
 export interface DaemonSetPasswordParams {
   password: string;
 }

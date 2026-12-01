@@ -24,7 +24,7 @@ function isUnknownMethod(error: unknown): boolean {
 }
 
 /**
- * The Tailscale row of Settings -> Daemon (#1084): one switch over `server.tailscale.enabled`, everything else the
+ * The Tailscale row of Settings -> Daemon (issue 1084): one switch over `server.tailscale.enabled`, everything else the
  * daemon's own answer (`daemon.tailscale.get`/`daemon.tailscale.set`). Config-switch-row's discipline (ADR-0062):
  * no optimistic state -- while the mutation is pending the switch shows where it is going, every refusal is the
  * daemon's sentence, and the re-read restores the true value. The status is polled, because the state changes
