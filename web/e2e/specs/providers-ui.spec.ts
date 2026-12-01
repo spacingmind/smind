@@ -308,3 +308,13 @@ for (const [w, h] of [[1280, 800], [800, 520]] as const) {
     }
   })
 }
+
+test('PU-10 Escape from the Providers screen still leaves Settings', async ({ app }) => {
+  await stub(app.page, MIXED)
+  await openProviders(app)
+  await app.page.getByTestId('provider-list-row-claude-native').click()
+  await expect(app.page.getByTestId('provider-detail')).toBeVisible()
+  // Focus sits inside the detail; a real Escape must be handled by Settings, not swallowed by its own <dialog>.
+  await app.page.keyboard.press('Escape')
+  await expect(app.page.getByTestId('settings-section-providers')).toHaveCount(0)
+})

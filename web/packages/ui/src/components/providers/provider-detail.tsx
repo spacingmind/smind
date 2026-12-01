@@ -7,6 +7,7 @@ import { providerLabel } from "@/lib/provider-catalog";
 import type { ProviderInfo } from "@/lib/types";
 import { buildProviderDiagnostic } from "@/lib/provider-diagnostic";
 import { providerSummary } from "@/lib/provider-list-model";
+import { providerUsesCliLogin } from "@/lib/provider-rows";
 import { ProviderIcon } from "@/components/provider-icon";
 import { ProviderPlanUsage } from "@/components/account-usage/provider-plan-usage";
 import { AccountsCard } from "@/components/providers/accounts-card";
@@ -125,7 +126,7 @@ export function ProviderDetail({
   const proxyConsumer = item.accountProvider !== undefined && providerConsumer(item.accountProvider) === "proxy";
   // Runs on these providers use the CLI's own login, not an smind account.
   const isRecipe = info !== null && info.recipe !== undefined;
-  const usesCliLogin = !isRecipe && info !== null && (info.kind === "cli" || info.extends !== undefined || proxyConsumer);
+  const usesCliLogin = providerUsesCliLogin(item, info);
   // Recipe instances authenticate with a key stored in smind, not a CLI login: their key state is the secrets card's business.
   const onConnected = () => void queryClient.invalidateQueries({ queryKey: queryKeys.accountList() });
   // The cooldown line re-evaluates every render; provider.updated (published when a cooldown clears or lapses) re-reads provider.list.

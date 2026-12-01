@@ -25,7 +25,25 @@ export function buildProviderRows(input: {
 }): ProviderRowData[] {
   const now = input.now ?? new Date();
   return input.items.flatMap((item) => {
-    if (item.id === "other") return [];
+    if (item.id === "other") {
+      // Accounts no provider maps still need a row: the user must be able to open, test and remove them.
+      const count = item.accountIds.length;
+      return [
+        {
+          id: "other",
+          label: item.label,
+          kind: "other" as const,
+          extendsLabel: null,
+          summary: {
+            state: "ready" as const,
+            status: "No provider",
+            text: `${count} account${count === 1 ? "" : "s"} no provider uses`,
+            tone: "neutral" as const,
+            group: "setup" as const,
+          },
+        },
+      ];
+    }
     const info = input.providers.find((p) => p.id === item.id) ?? null;
     if (info === null) return [];
     const test = input.health[item.id];

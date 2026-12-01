@@ -62,14 +62,14 @@ describe("ProviderStatusBanner", () => {
     expect(connect).toHaveBeenCalledTimes(1);
     kimi.unmount();
 
-    // not_signed_in + CLI login: the install-guide link, not a sign-in button (sign-in happens in the CLI itself).
+    // not_signed_in + CLI login: a "How to sign in" link (not "Install guide": it is installed), not a sign-in button (sign-in happens in the CLI itself).
     const cli = renderBanner(
       CLI_ITEM,
       summaryOf({ state: "not_signed_in", status: "Not signed in", text: "Not signed in", tone: "neutral", group: "setup" }),
     );
     expect(screen.getAllByTestId("provider-status-action-glm")).toHaveLength(1);
     const guide = screen.getByTestId("provider-status-action-glm");
-    expect(guide).toHaveTextContent("Install guide");
+    expect(guide).toHaveTextContent("How to sign in");
     expect(guide).toHaveAttribute("href", PROVIDER_INSTALL_DOC_URL);
     cli.unmount();
 

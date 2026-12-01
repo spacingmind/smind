@@ -225,8 +225,9 @@ export function SettingsScreen({
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
-      // Escape pressed inside a dialog belongs to that dialog: it may already be unmounted by the time this runs.
-      if ((e.target as Element | null)?.closest?.("dialog")) return;
+      // Escape pressed inside a nested dialog (not the settings dialog itself) belongs to that dialog: it may already be
+      // unmounted by the time this runs.
+      if ((e.target as Element | null)?.closest?.('dialog:not([data-testid="settings-dialog"])')) return;
       if (!modal && e.defaultPrevented) return;
       const openDialogs = document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]');
       if (Array.from(openDialogs).some((el) => !el.closest("[inert]") && el.closest('[data-testid="settings-dialog"]') === null)) return;

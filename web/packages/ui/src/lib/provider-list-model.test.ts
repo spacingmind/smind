@@ -38,6 +38,11 @@ describe("provider-list-model", () => {
       providerSummary(input({ test: { ok: false, detail: "executable file not found in $PATH" }, accountsCount: 0 })).state,
     ).toBe("not_installed");
     expect(providerSummary(input({ test: { ok: false, detail: "glm: binary not found on PATH" } })).state).toBe("not_installed");
+    // a missing config directory alone is NOT "not installed" (the CLI may be installed): it is an error with its own text
+    expect(providerSummary(input({ test: { ok: false, detail: "codex home: /x/.codex [directory does not exist]" } }))).toMatchObject({
+      state: "error",
+      text: "Not set up",
+    });
     // not signed in outranks error and ready (the test answer itself says it)
     expect(providerSummary(input({ test: { ok: false, detail: "codex is not signed in" } }))).toMatchObject({
       state: "not_signed_in",

@@ -147,9 +147,9 @@ describe("ProviderDetail", () => {
     d.testRpcErrors = { codex: new Error("boom"), "codex-native": new Error("boom") };
     const view = renderWithDaemon(<ProviderDetail item={item()} client={d.client} />, d);
     // Before any answer lands, a proxy-consumed provider with no account reads Not signed in;
-    // its one action is the install guide (sign-in for these happens in the CLI itself).
+    // its one action is the sign-in guide (sign-in for these happens in the CLI itself).
     expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("Claude Code is not signed in");
-    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveTextContent("Install guide");
+    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveTextContent("How to sign in");
     expect(screen.getByTestId("provider-status-action-claude-native")).toHaveAttribute("href", "https://docs.spacingmind.com/providers");
     await flush();
     await waitFor(() => expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("claude not on PATH"));

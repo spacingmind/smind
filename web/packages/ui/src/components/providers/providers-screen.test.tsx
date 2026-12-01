@@ -157,3 +157,29 @@ describe("ProvidersScreen", () => {
     expect(screen.queryByTestId("providers-screen")).not.toBeInTheDocument();
   });
 });
+
+describe("ProvidersScreen robustness", () => {
+  beforeEach(() => useProvidersViewStore.getState().reset());
+
+  it("a selected provider that is not in the catalog does not strand the view in detail", async () => {
+    const d = daemon();
+    renderWithDaemon(<ProvidersScreen client={d.client} />, d);
+    await flush();
+    await act(async () => {
+      useProvidersViewStore.getState().select("gone-provider");
+    });
+    await flush();
+    expect(useProvidersViewStore.getState().view).toBe("list");
+    expect(screen.getByTestId("provider-list")).toBeInTheDocument();
+  });
+
+  it("accounts no provider maps still get a row", async () => {
+    const d = daemon();
+    d.accounts = [account(1, "anthropic", "main"), account(2, "mystery", "stray")];
+    renderWithDaemon(<ProvidersScreen client={d.client} />, d);
+    await flush();
+    await flush();
+    expect(screen.getByTestId("provider-list-row-other")).toHaveTextContent("Other accounts");
+    expect(screen.getByTestId("provider-summary-other")).toHaveTextContent("1 account no provider uses");
+  });
+});

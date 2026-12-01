@@ -65,8 +65,7 @@ export function isNotInstalledDetail(detail: string): boolean {
   return (
     detail.includes("executable file not found") ||
     detail.includes("not found on PATH") ||
-    detail.includes("binary not found") ||
-    detail.includes("directory does not exist")
+    detail.includes("binary not found")
   );
 }
 

@@ -81,6 +81,12 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
     [],
   );
 
+  // A selected provider that disappeared (an instance removed, provider.updated) must not strand the view in "detail".
+  const stale = loaded && view === "detail" && selected === null;
+  useEffect(() => {
+    if (stale) back();
+  }, [stale, back]);
+
   const failure = loaded ? null : (error ?? null);
   if (!loaded && !failure) return <LoadingRows />;
 

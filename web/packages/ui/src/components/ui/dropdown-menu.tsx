@@ -666,10 +666,19 @@ function MenuSurfaceMarker({
     }
     const layer = surface?.parentElement
     if (!layer) return
-    const reposition = () => positionLayerFromRect(layer, trigger, side, align, sideOffset)
+    let frame = 0
+    // One layout read per frame, and nothing once the trigger is gone (a detached rect is all zeros).
+    const reposition = () => {
+      if (frame) return
+      frame = requestAnimationFrame(() => {
+        frame = 0
+        if (trigger.isConnected) positionLayerFromRect(layer, trigger, side, align, sideOffset)
+      })
+    }
     window.addEventListener("scroll", reposition, true)
     window.addEventListener("resize", reposition)
     return () => {
+      if (frame) cancelAnimationFrame(frame)
       window.removeEventListener("scroll", reposition, true)
       window.removeEventListener("resize", reposition)
     }

@@ -46,11 +46,11 @@ function sentence(label: string, summary: ProviderSummary): string {
   }
 }
 
-function installGuideAction(id: string): JSX.Element {
+function installGuideAction(id: string, label = "Install guide"): JSX.Element {
   return (
     <Button asChild size="xs" data-testid={`provider-status-action-${id}`}>
       <a {...externalLinkProps(PROVIDER_INSTALL_DOC_URL)}>
-        Install guide
+        {label}
         <Icons.externalLink aria-hidden className="size-3" />
       </a>
     </Button>
@@ -76,7 +76,7 @@ export function ProviderStatusBanner({ item, summary, actions }: {
       // Sign-in for a CLI-login provider happens in the CLI itself; the doc says so.
       action =
         item.kind === "cli" || item.usesCliLogin ? (
-          installGuideAction(id)
+          installGuideAction(id, "How to sign in")
         ) : (
           <Button size="xs" data-testid={`provider-status-action-${id}`} onClick={() => actions.connect?.()}>
             Sign in
