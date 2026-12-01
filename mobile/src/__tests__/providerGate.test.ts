@@ -51,7 +51,10 @@ describe('notice view-model', () => {
   });
 
   it('clear_cooldown is a tap target only where the caller may clear', () => {
-    expect(gateNotice(cooling, NOW, true).action).toEqual({ kind: 'clear_cooldown', label: 'Clear cooldown', provider: 'glm' });
+    const clearable = gateNotice(cooling, NOW, true);
+    expect(clearable).toMatchObject({ badge: 'Cooling down', tone: 'warning', hard: true });
+    expect(clearable.text).toMatch(/^Cooling down until /);
+    expect(clearable.action).toEqual({ kind: 'clear_cooldown', label: 'Clear cooldown', provider: 'glm' });
     expect(gateNotice(cooling, NOW, false).action).toBeUndefined();
   });
 
@@ -60,6 +63,50 @@ describe('notice view-model', () => {
     expect(n).toMatchObject({ badge: 'Plan used up', tone: 'warning', hard: false });
     expect(n.action).toBeUndefined();
     expect(n.text).toContain('resets');
+  });
+
+  it('hard plan-window, model-not-in-plan and unsupported-harness notices read their exact badge, tone and text', () => {
+    expect(gateNotice({ reason: 'out_of_plan', until: FUTURE }, NOW, true)).toEqual({
+      badge: 'Plan used up',
+      tone: 'warning',
+      text: 'Plan used up, resets 2h',
+      hard: true,
+    });
+    expect(gateNotice({ reason: 'model_not_in_plan', advisory: true }, NOW, true)).toEqual({
+      badge: 'Not in plan',
+      tone: 'warning',
+      text: 'Not in your plan. Pick another model',
+      hard: false,
+    });
+    expect(gateNotice({ reason: 'unsupported_by_harness' }, NOW, true)).toEqual({
+      badge: 'Unsupported',
+      tone: 'destructive',
+      text: 'Not supported by this harness. Pick another provider',
+      hard: true,
+    });
+  });
+
+  it('an expired time gate whose until has passed stops being hard in selectionGate and gateNotice', () => {
+    const hardPlan: ProviderGate = { reason: 'out_of_plan', until: FUTURE, action: { kind: 'wait_until', label: 'Wait' } };
+    expect(isHardGate(selectionGate(glm(cooling), '', NOW))).toBe(true);
+    expect(isHardGate(selectionGate(glm(hardPlan), '', NOW))).toBe(true);
+    expect(gateNotice(cooling, NOW, true).hard).toBe(true);
+    expect(gateNotice(hardPlan, NOW, true).hard).toBe(true);
+
+    const expiredCooling: ProviderGate = { ...cooling, until: PAST };
+    const expiredPlan: ProviderGate = { ...hardPlan, until: PAST };
+    expect(selectionGate(glm(expiredCooling), '', NOW)).toBeUndefined();
+    expect(selectionGate(glm(expiredPlan), '', NOW)).toBeUndefined();
+    expect(isHardGate(selectionGate(glm(expiredCooling), '', NOW))).toBe(false);
+    expect(isHardGate(selectionGate(glm(expiredPlan), '', NOW))).toBe(false);
+    expect(gateNotice(expiredCooling, NOW, true).hard).toBe(false);
+    expect(gateNotice(expiredPlan, NOW, true)).toMatchObject({ badge: 'Plan used up', text: 'Plan used up', hard: false });
+
+    const current = { provider: 'claude-native', model: 'sonnet', mode: '', effort: '' };
+    expect(selectProviderChecked([claude, glm(expiredCooling)], 'glm', current, undefined, NOW).provider).toBe('glm');
+    const withExpiredModel: ProviderInfo = { ...claude, modelGates: { opus: expiredPlan } };
+    expect(selectionGate(withExpiredModel, 'opus', NOW)).toBeUndefined();
+    expect(selectModelChecked(withExpiredModel, current, 'opus', NOW).model).toBe('opus');
   });
 });
 
