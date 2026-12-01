@@ -79,7 +79,7 @@ export function TailscaleRow() {
   const busy = set.isPending;
   const lockedMain = data.locked === "main";
   // No optimistic state: while the mutation is pending the switch shows where it is going; afterwards the re-read wins.
-  const checked = busy ? set.variables?.enabled === true : on;
+  const checked = lockedMain || (busy ? set.variables?.enabled === true : on);
   const disabled = busy || !data.canSet || lockedMain;
 
   async function send(next: boolean, confirmed?: boolean): Promise<boolean> {
@@ -215,7 +215,7 @@ export function TailscaleRow() {
         </div>
       )}
       {(!data.canSet || noPassword || showError) && (
-        <div className="flex flex-col items-start gap-1 px-4 pb-3">
+        <div className="flex flex-col gap-1 px-4 pb-3">
           {!data.canSet && (
             <p data-testid="tailscale-read-only" className="text-ui-sm text-foreground-muted">
               Change this on the daemon&apos;s machine.
