@@ -245,7 +245,10 @@ func (r *Runner) RunPromptIsolated(ctx context.Context, taskID, chatID int64, pr
 		claudecode.WithMaxTurns(maxTurns),
 		claudecode.WithSystemPrompt(iso.SystemPrompt),
 		claudecode.WithPermissionMode(ClaudeModePlan),
-		claudecode.WithExtraArgs(map[string]*string{"disable-slash-commands": nil}),
+		claudecode.WithExtraArgs(map[string]*string{
+			"disable-slash-commands":     nil,
+			claudeReplayUserMessagesFlag: nil,
+		}),
 	}
 	// One WithEnv: the SDK's option replaces the list on every call.
 	env := []string{claudeAiMcpEnv + "=false"}

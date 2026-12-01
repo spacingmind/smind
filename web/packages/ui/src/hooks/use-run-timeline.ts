@@ -38,7 +38,7 @@ export interface PendingQuestion {
  * item at its original object identity, so React re-renders exactly one
  * row instead of the whole transcript.
  */
-export type TimelineItem = TimelineTextItem | TimelineToolCallItem | TimelinePermissionItem | TimelineQuestionItem | TimelinePlanItem | TimelineUnknownItem;
+export type TimelineItem = TimelineTextItem | TimelineToolCallItem | TimelinePermissionItem | TimelineQuestionItem | TimelinePlanItem | TimelineSteerItem | TimelineUnknownItem;
 
 /** Assistant output, the human's own turn, or the model's reasoning -- three roles, one shape. */
 export interface TimelineTextItem {
@@ -141,6 +141,14 @@ export interface TimelinePlanItem {
  * instead. Absent for every other unknown event name, which has
  * nothing more specific to show than `eventType` itself.
  */
+/** A mid-turn steer (ADR-0021). Queued state means the injection fell back to the queue. */
+export interface TimelineSteerItem {
+  kind: "steer";
+  id: string;
+  text: string;
+  state: string;
+}
+
 export interface TimelineUnknownItem {
   kind: "unknown";
   id: string;
@@ -309,6 +317,11 @@ export function appendTimelineEvent(items: TimelineItem[], event: RunLogEvent, r
       ...items,
       { kind: "unknown", id: `unknown-${items.length}`, eventType: type, rawKind: event.kind, rawPayload: event.payload },
     ];
+  }
+
+  if (type === "user_steer") {
+    const text = event.steerState === "queued" ? "You steered — queued instead" : "You steered";
+    return [...items, { kind: "steer", id: `steer-${items.length}`, text, state: event.steerState ?? "" }];
   }
 
   return [...items, { kind: "unknown", id: `unknown-${items.length}`, eventType: type }];
@@ -516,8 +529,11 @@ export function latestMcpServers(events: RunLogEvent[]): McpServerState[] | unde
   return latest;
 }
 
-/** submitPrompt's result: a run that started, or a prompt the daemon queued (ADR-0021 §2). */
-export type SubmitResult = { kind: "started"; runId: string } | { kind: "queued"; queueItemId: number };
+/** submitPrompt's result: a run that started, a steer into the live run, or a prompt the daemon queued (ADR-0021 §2). */
+export type SubmitResult =
+  | { kind: "started"; runId: string }
+  | { kind: "steered"; runId: string; steerId: string }
+  | { kind: "queued"; queueItemId: number; steerFallback?: string; steerFallbackReason?: string; steerId?: string };
 
 /** The latest usage event's RunUsage in events, or undefined when no event carried one (ADR-0020: multiple usage events per run are possible, latest wins). */
 export function latestUsage(events: RunLogEvent[]): RunUsage | undefined {
@@ -1100,9 +1116,22 @@ export function useRunTimeline(
         "run.start",
         runStartParams({ taskId, chatId, provider, prompt, whenBusy, permission, thinkingLevel, model, profileId, attachments, notBefore }),
       );
+      // A steer that landed keeps the same run. It carries runId, so this
+      // check is first: appending a RunEntry or attaching would look like a new run.
+      if ("steered" in result && result.steered) {
+        return { kind: "steered" as const, runId: result.runId, steerId: result.steerId };
+      }
       // ADR-0021 §2: a queued result has no run yet -- no entry is
       // appended; the server delivers it later and run.status adopts it.
-      if (!("runId" in result)) return { kind: "queued" as const, queueItemId: result.queueItemId };
+      if (!("runId" in result)) {
+        return {
+          kind: "queued" as const,
+          queueItemId: result.queueItemId,
+          ...(result.steerFallback ? { steerFallback: result.steerFallback } : {}),
+          ...(result.steerFallbackReason ? { steerFallbackReason: result.steerFallbackReason } : {}),
+          ...(result.steerId ? { steerId: result.steerId } : {}),
+        };
+      }
       const runId = result.runId;
 
       // A superseded selection still gets the truthful result -- the

@@ -708,6 +708,7 @@ export function TaskDetailPane({
         otherRunningChat={otherRunningChat}
         onJumpToChat={onJumpToChat}
         configOptions={{ options: configOptions.options, error: configOptions.error, onSetOption: configOptions.setOption }}
+        supportsSteer={providers.find((p) => p.id === (runConfigState?.provider || chat.Provider || ""))?.supportsSteer === true}
       />
 
       {/*

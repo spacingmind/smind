@@ -340,6 +340,53 @@ func Run() {
 		}
 		writeLine(result)
 
+	case "steer-hold":
+		// Writes argv, emits one assistant line, then reads one later stdin
+		// line (a mid-turn Query), echoes it as a user message, and ends
+		// the turn once.
+		if err := os.WriteFile(filepath.Join(wd, "args"), []byte(strings.Join(os.Args[1:], "\n")), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "fake claude cli: write args: %v\n", err)
+			os.Exit(1)
+		}
+		if !stdin.Scan() {
+			os.Exit(1)
+		}
+		writeLine(map[string]any{
+			"type":       "assistant",
+			"session_id": "sess-1",
+			"message": map[string]any{
+				"model": "claude-fake",
+				"content": []any{
+					map[string]any{"type": "text", "text": "holding"},
+				},
+			},
+		})
+		if !stdin.Scan() {
+			os.Exit(1)
+		}
+		line := append([]byte(nil), stdin.Bytes()...)
+		if err := os.WriteFile(filepath.Join(wd, "steer-stdin"), line, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "fake claude cli: write steer-stdin: %v\n", err)
+			os.Exit(1)
+		}
+		writeLine(map[string]any{
+			"type": "user",
+			"message": map[string]any{
+				"role": "user",
+				"content": []any{
+					map[string]any{"type": "text", "text": claudeSteerText(line)},
+				},
+			},
+		})
+		writeLine(map[string]any{
+			"type":        "result",
+			"is_error":    false,
+			"num_turns":   1,
+			"session_id":  "sess-1",
+			"stop_reason": "end_turn",
+			"result":      "done",
+		})
+
 	case "hang":
 		stdin.Scan() // consume the prompt line, then never respond or exit
 		time.Sleep(time.Hour)
@@ -920,4 +967,33 @@ func permissionCommand() string {
 		return c
 	}
 	return "echo hi"
+}
+
+// claudeSteerText pulls the user text out of one Query stdin line. Content
+// may be a string or a list of text blocks.
+func claudeSteerText(line []byte) string {
+	var msg struct {
+		Message struct {
+			Content json.RawMessage `json:"content"`
+		} `json:"message"`
+	}
+	if json.Unmarshal(line, &msg) != nil || len(msg.Message.Content) == 0 {
+		return string(line)
+	}
+	var s string
+	if json.Unmarshal(msg.Message.Content, &s) == nil {
+		return s
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(msg.Message.Content, &blocks) == nil {
+		for _, b := range blocks {
+			if b.Text != "" {
+				return b.Text
+			}
+		}
+	}
+	return string(line)
 }

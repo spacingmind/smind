@@ -246,12 +246,15 @@ export interface ChatQueueItem {
 }
 
 /** ADR-0021 §2's busy-chat delivery mode for run.start. */
-export type WhenBusy = 'queue' | 'interrupt';
+export type WhenBusy = 'queue' | 'interrupt' | 'steer';
 
-/** run.start's two outcomes with whenBusy set: the run started, or the prompt was parked in the chat's queue. */
-export type RunStartResult = { kind: 'started'; runId: string } | { kind: 'queued'; queueItemId: number };
+/** run.start's outcomes with whenBusy set: the run started, the text was steered into the live turn, or the prompt was parked in the chat's queue. */
+export type RunStartResult =
+  | { kind: 'started'; runId: string }
+  | { kind: 'steered'; runId: string; steerId: string }
+  | { kind: 'queued'; queueItemId: number; steerFallback?: string; steerFallbackReason?: string; steerId?: string };
 
-/** run.start with whenBusy: {queued, queueItemId} becomes the queued variant, {runId} the started one. */
+/** run.start with whenBusy. A steered result has both steered and runId: check steered before treating runId as a new run. */
 export async function startRunWhenBusy(
   conn: RelayConnection,
   p: { taskId: number; chatId?: number; provider: string; prompt: string; whenBusy: WhenBusy; model?: string; permissionMode?: string; thinkingLevel?: string; attachments?: AttachmentPayload[] },
@@ -262,8 +265,25 @@ export async function startRunWhenBusy(
   if (p.permissionMode) params.permissionMode = p.permissionMode;
   if (p.thinkingLevel) params.thinkingLevel = p.thinkingLevel;
   if (p.attachments && p.attachments.length > 0) params.attachments = p.attachments;
-  const result = (await conn.call('run.start', params)) as { runId?: string; queued?: boolean; queueItemId?: number };
-  if (result.queued) return { kind: 'queued', queueItemId: result.queueItemId! };
+  const result = (await conn.call('run.start', params)) as {
+    runId?: string;
+    queued?: boolean;
+    queueItemId?: number;
+    steered?: boolean;
+    steerId?: string;
+    steerFallback?: string;
+    steerFallbackReason?: string;
+  };
+  if (result.steered && result.runId) return { kind: 'steered', runId: result.runId, steerId: result.steerId ?? '' };
+  if (result.queued) {
+    return {
+      kind: 'queued',
+      queueItemId: result.queueItemId!,
+      ...(result.steerFallback ? { steerFallback: result.steerFallback } : {}),
+      ...(result.steerFallbackReason ? { steerFallbackReason: result.steerFallbackReason } : {}),
+      ...(result.steerId ? { steerId: result.steerId } : {}),
+    };
+  }
   return { kind: 'started', runId: result.runId! };
 }
 
@@ -383,6 +403,8 @@ export interface ProviderInfo {
   secrets?: { name: string; env: string; set: boolean; fingerprint?: string }[];
   /** Why the provider cannot run now and the way out (daemon-computed); absent when nothing blocks it. */
   gate?: ProviderGate;
+  /** True when a running turn accepts injected text (whenBusy steer). */
+  supportsSteer?: boolean;
   /** Per-model gates that differ from `gate`. */
   modelGates?: Record<string, ProviderGate>;
 }

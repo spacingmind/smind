@@ -35,6 +35,8 @@ export function Composer({
   onStop,
   onSend,
   onSendNow,
+  onSteer,
+  supportsSteer = false,
   placeholder,
   attachments = [],
   onRemoveAttachment,
@@ -56,6 +58,10 @@ export function Composer({
   onStop: () => void;
   onSend: () => void;
   onSendNow: () => void;
+  /** Injects the draft into the running turn. Shown only when supportsSteer is true. */
+  onSteer?: () => void;
+  /** The selected provider accepts whenBusy steer. */
+  supportsSteer?: boolean;
   /** Field placeholder; defaults to the follow-up wording. */
   placeholder?: string;
   /** Pending attachments shown as a tray above the field (ADR-0038). */
@@ -76,7 +82,7 @@ export function Composer({
   const [menuOpen, setMenuOpen] = useState(false);
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const actions = composerActions({ liveRunId, canSend, stopping: stopView.disabled });
+  const actions = composerActions({ liveRunId, canSend, stopping: stopView.disabled, supportsSteer });
   const slashRows = useMemo(() => slashSuggestions(slashCommands, draft), [slashCommands, draft]);
   // Picking only puts the prompt text in the field; the user still presses Send.
   const [slashStatus, setSlashStatus] = useState<SlashRpcStatus | null>(null);
@@ -149,6 +155,7 @@ export function Composer({
             </Pressable>
           )}
           <View style={styles.spacer} />
+          {actions.steer.visible && onSteer && <TextButton label="Steer" onPress={onSteer} />}
           {actions.sendNow.visible && <TextButton label="Send now" onPress={onSendNow} />}
           {actions.stop.visible && (
             <UiHost>

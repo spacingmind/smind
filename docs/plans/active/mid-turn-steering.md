@@ -1,6 +1,6 @@
 # Mid-turn steering (#1049, ADR-0021 amendment)
 
-Status: spec committed before code. One group PR for this batch (not the four-PR split in the retired plan). Size L: wsapi, a store event JSON field, provider runners, web and mobile.
+Status: implementation committed on the group branch. Validation is requested after this commit; mergeReady is not claimed until a verdict. One group PR for this batch (not the four-PR split in the retired plan). Size L: wsapi, a store event JSON field, provider runners, web and mobile.
 
 Issue: https://github.com/spacingmind/smind/issues/1049
 Decision: `docs/decisions/0021-per-chat-prompt-queue.md` (amendment 2026-11-09).
@@ -74,3 +74,4 @@ ACP steering, attachments or setting changes mid-turn, Codex `turn/interrupt`, A
 ## Progress
 
 - 2026-12-01: decisions D1–D4, D7, D10 taken by the batch brief. D5, D6, D8, D9 deferred. Spec and contract written before code.
+- 2026-12-01: steer inject, catalog flags, queue fallback, wsapi `user_steer`, CLI and MCP `whenBusy=steer`, web Steer button and timeline marker, mobile steer action. No live probes. Local mutation checks M1–M5 failed the named tests and the sources were restored. UI commands in the contract use `bunx vitest` (there is no `vitest` package script). No light or dark frames.

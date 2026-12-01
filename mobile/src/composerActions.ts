@@ -6,14 +6,27 @@ import { stopControlView, StopControlView } from './stopControl';
 
 export interface ComposerActions {
   sendNow: { visible: boolean };
+  /** Steer injects into the running turn. Absent unless the provider supports it. */
+  steer: { visible: boolean };
   stop: { visible: boolean; label: StopControlView['label']; disabled: boolean };
   send: { disabled: boolean };
 }
 
-export function composerActions({ liveRunId, canSend, stopping }: { liveRunId: string | null; canSend: boolean; stopping: boolean }): ComposerActions {
+export function composerActions({
+  liveRunId,
+  canSend,
+  stopping,
+  supportsSteer = false,
+}: {
+  liveRunId: string | null;
+  canSend: boolean;
+  stopping: boolean;
+  supportsSteer?: boolean;
+}): ComposerActions {
   const stop = stopControlView(liveRunId, stopping);
   return {
     sendNow: { visible: liveRunId !== null && canSend },
+    steer: { visible: supportsSteer && liveRunId !== null && canSend },
     stop: { visible: stop.visible, label: stop.label, disabled: stop.disabled },
     send: { disabled: !canSend },
   };

@@ -168,6 +168,7 @@ var typeNames = map[int]string{
 	int(taskrunner.EventTypeRateLimit):             "rate_limit",
 	int(taskrunner.EventTypeQuestionRequest):       "question_request",
 	int(taskrunner.EventTypeQuestionResolved):      "question_resolved",
+	int(taskrunner.EventTypeUserSteer):             "user_steer",
 }
 
 func typeName(t int) string {

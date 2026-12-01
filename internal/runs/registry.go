@@ -87,6 +87,8 @@ type Registry struct {
 	// calls it for every event before recording it, so a test can force a
 	// panic there.
 	forwardHook func(e taskrunner.Event)
+	// testSteer replaces the provider steer write (nil in production).
+	testSteer func(ctx context.Context, chatID int64, provider taskrunner.Provider, text string) (taskrunner.SteerAck, error)
 
 	// browserGate answers "may a run of this workspace get the browser?" (the
 	// workspace switch, a later PR); nil means no. Guarded by mu.
@@ -626,6 +628,11 @@ type run struct {
 	sideEffects   string
 	errMsg        string
 	stopRequested bool
+
+	// steer is the in-flight mid-turn steer (ADR-0021 amendment), nil when
+	// none has been written. Guarded by mu. A copy is recorded so a later
+	// state change does not rewrite the event already in history.
+	steer *taskrunner.SteerEvent
 
 	// perm is this run's provider-native permission settings (ADR-0019),
 	// set at Start and live-switchable thereafter via
@@ -1295,6 +1302,14 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				reg.applyRateLimit(r, e.RateLimit)
 				continue
 			}
+			// Claude replays user lines. A line equal to the pending steer
+			// becomes user_steer echoed; a line equal to the prompt is the
+			// human's own text and is dropped. ACP user lines are recorded.
+			if e.Type == taskrunner.EventTypeUserMessage && r.runner != nil && r.runner.IsClaude(r.provider) {
+				if reg.absorbClaudeUserLine(r, e.Text) {
+					continue
+				}
+			}
 			reg.record(r, e)
 		}
 	}, func() {
@@ -1871,6 +1886,10 @@ func cloneTimePtr(t *time.Time) *time.Time {
 func (reg *Registry) finish(r *run, err error) {
 	reg.finishWG.Add(1)
 	defer reg.finishWG.Done()
+	// An unacked steer is queued while the run is still running, before the
+	// terminal status, so deliverOne later in finish can start it and a
+	// write-error path cannot enqueue the same text again.
+	reg.enqueueUnackedSteer(r)
 	now := time.Now()
 
 	// Rows still buffered for the store (persistbuf.go) go out before anything

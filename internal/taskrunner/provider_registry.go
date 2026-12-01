@@ -35,6 +35,10 @@ func (r *Runner) isClaude(provider Provider) bool {
 	return r.runnerOf(provider) == providers.RunnerClaude
 }
 
+func (r *Runner) isCodex(provider Provider) bool {
+	return r.runnerOf(provider) == providers.RunnerCodex
+}
+
 func (r *Runner) isACP(provider Provider) bool { return r.runnerOf(provider) == providers.RunnerACP }
 
 // acpCommandFor is the argv spawned for an ACP provider: a WithACPCommand

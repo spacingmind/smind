@@ -1306,13 +1306,44 @@ func handleChatQueueCancel(reg *runs.Registry) handlerFunc {
 }
 
 // runQueuedResult is the terminal result of task.prompt/run.start when the
-// chat was busy and whenBusy was queue/interrupt (ADR-0021 §2). Only
+// chat was busy and whenBusy was queue/interrupt (ADR-0021 §2), or when
+// whenBusy steer could not inject and fell back to the queue. Only
 // reachable by explicitly passing whenBusy, so old clients never see it.
+// A fallback has no runId: clients treat any result that carries runId as
+// a new run unless steered is set.
 type runQueuedResult struct {
 	Queued      bool  `json:"queued"`
 	QueueItemID int64 `json:"queueItemId"`
 	// Model is the model the queued item will launch with, resolved.
 	Model string `json:"model,omitempty"`
+	// SteerFallback is "queue" when a steer degraded to the queue.
+	// SteerFallbackReason says why. SteerID is that steer's id.
+	SteerFallback       string `json:"steerFallback,omitempty"`
+	SteerFallbackReason string `json:"steerFallbackReason,omitempty"`
+	SteerID             string `json:"steerId,omitempty"`
+}
+
+// runSteeredResult is the terminal result when whenBusy steer injected the
+// text into the running turn. The same run continues; nothing is attached.
+type runSteeredResult struct {
+	Steered bool   `json:"steered"`
+	RunID   string `json:"runId"`
+	SteerID string `json:"steerId"`
+}
+
+// startBusyResult returns the steered or queued result when the start did
+// not open a new run the caller should stream. ok is false for a normal start.
+func startBusyResult(out runs.StartOutcome) (any, bool) {
+	if out.Steered {
+		return runSteeredResult{Steered: true, RunID: out.RunID, SteerID: out.SteerID}, true
+	}
+	if out.Queued {
+		return runQueuedResult{
+			Queued: true, QueueItemID: out.QueueItemID, Model: out.Model,
+			SteerFallback: out.SteerFallback, SteerFallbackReason: out.SteerFallbackReason, SteerID: out.SteerID,
+		}, true
+	}
+	return nil, false
 }
 
 // taskPromptResult is the terminal result of a successful task.prompt (or
@@ -1330,6 +1361,15 @@ type taskPromptResult struct {
 // per docs/decisions/0008-structured-run-events.md.
 type taskChunkParams struct {
 	Text string `json:"text"`
+}
+
+// userSteerParams is the params payload of a "user_steer" event. The text
+// is the injected line; state is sent, echoed, queued, or failed.
+type userSteerParams struct {
+	Text        string `json:"text,omitempty"`
+	SteerID     string `json:"steerId,omitempty"`
+	SteerState  string `json:"steerState,omitempty"`
+	SteerSource string `json:"steerSource,omitempty"`
 }
 
 // runToolCallParams is the params payload of every "tool_call" event
@@ -1490,8 +1530,8 @@ func handleTaskPrompt(wm *workspace.Manager, runner *taskrunner.Runner, reg *run
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("task.prompt: %w", err)
 		}
-		if out.Queued {
-			return runQueuedResult{Queued: true, QueueItemID: out.QueueItemID, Model: out.Model}, nil
+		if res, ok := startBusyResult(out); ok {
+			return res, nil
 		}
 
 		return attachAndStream(ctx, rc, reg, out.RunID, true)
@@ -1655,8 +1695,8 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
-		if out.Queued {
-			return runQueuedResult{Queued: true, QueueItemID: out.QueueItemID, Model: out.Model}, nil
+		if res, ok := startBusyResult(out); ok {
+			return res, nil
 		}
 		return runStartResult{RunID: out.RunID, Model: out.Model}, nil
 	}
@@ -1793,6 +1833,8 @@ func attachAndStream(ctx context.Context, rc *requestContext, reg *runs.Registry
 				rc.Emit("chunk", taskChunkParams{Text: e.Text})
 			case taskrunner.EventTypeUserMessage:
 				rc.Emit("user_message", taskChunkParams{Text: e.Text})
+			case taskrunner.EventTypeUserSteer:
+				rc.Emit("user_steer", userSteerParamsFrom(e))
 			case taskrunner.EventTypeThinking:
 				rc.Emit("thinking", taskChunkParams{Text: e.Text})
 			case taskrunner.EventTypeToolCall:
@@ -1932,6 +1974,11 @@ type runLogEvent struct {
 	// McpServers is populated for an "mcp_servers" entry -- see
 	// runMcpServersParams.
 	McpServers []taskrunner.McpServerState `json:"mcpServers,omitempty"`
+	// SteerID, SteerState, and SteerSource are populated for a "user_steer"
+	// entry (ADR-0021 steer). State is sent, echoed, queued, or failed.
+	SteerID     string `json:"steerId,omitempty"`
+	SteerState  string `json:"steerState,omitempty"`
+	SteerSource string `json:"steerSource,omitempty"`
 }
 
 // toRunLogEvent translates one taskrunner.Event into its run.logs wire
@@ -1999,9 +2046,36 @@ func toRunLogEvent(el *taskrunner.ToolCallElider, e taskrunner.Event) runLogEven
 			Reason:    string(e.PermissionResolution),
 			RuleID:    e.PermissionRuleID,
 		}
+	case taskrunner.EventTypeUserSteer:
+		ev := runLogEvent{Type: "user_steer", Text: e.Text}
+		if e.Steer != nil {
+			ev.SteerID = e.Steer.SteerID
+			ev.SteerState = e.Steer.State
+			ev.SteerSource = e.Steer.Source
+			if ev.Text == "" {
+				ev.Text = e.Steer.Text
+			}
+		}
+		return ev
 	default:
 		return runLogEvent{Type: "chunk", Text: e.Text}
 	}
+}
+
+// userSteerParamsFrom is the live "user_steer" payload. An empty event text
+// falls back to the steer record so the line is not dropped.
+func userSteerParamsFrom(e taskrunner.Event) userSteerParams {
+	p := userSteerParams{Text: e.Text}
+	if e.Steer == nil {
+		return p
+	}
+	p.SteerID = e.Steer.SteerID
+	p.SteerState = e.Steer.State
+	p.SteerSource = e.Steer.Source
+	if p.Text == "" {
+		p.Text = e.Steer.Text
+	}
+	return p
 }
 
 // runLogsResult is the terminal result of run.logs.

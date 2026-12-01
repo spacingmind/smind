@@ -323,6 +323,10 @@ type Runner struct {
 	// claudeClients holds each chat's live Claude Code session for the
 	// duration of its turn (see live_mode.go), guarded by sessionMu.
 	claudeClients map[int64]*claudeSessionState
+	// codexSteers holds each chat's live Codex client so Steer can send
+	// turn/steer. Guarded by sessionMu. A client that does not implement
+	// Steer is tracked and then reported as no live turn.
+	codexSteers map[int64]codexBackend
 	// claudeModels is each live Claude chat's current requested model
 	// ("" = provider default), for the synthetic model config option.
 	// Guarded by sessionMu, like claudeClients.
@@ -380,6 +384,7 @@ func New(wm *workspace.Manager, opts ...Option) *Runner {
 		acpSessions:        map[int64]*acpSessionState{},
 		acpModes:           map[Provider]acpModeCacheEntry{},
 		claudeClients:      map[int64]*claudeSessionState{},
+		codexSteers:        map[int64]codexBackend{},
 		claudeModels:       map[int64]string{},
 		sessionStore:       NewMemorySessionStore(),
 		defaultModels:      map[Provider]string{},
@@ -1186,7 +1191,10 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	// wasn't launched with that capability. It grants nothing by itself.
 	opts = append(opts,
 		claudecode.WithPermissionMode(mode),
-		claudecode.WithExtraArgs(map[string]*string{claudeAllowBypassFlag: nil}),
+		claudecode.WithExtraArgs(map[string]*string{
+			claudeAllowBypassFlag:        nil,
+			claudeReplayUserMessagesFlag: nil,
+		}),
 	)
 	if settings := claudeSettings(mode, config.Dir(), providerSecretEnvNames(spec)); settings != "" {
 		// G13: the CLI asks before git push / gh pr create / ... even in
@@ -1481,13 +1489,11 @@ func isClaudeSandboxSettingsError(err error) bool {
 // taskrunner.Events. Both AssistantMessage and UserMessage are walked the
 // same way -- the CLI decodes both with the same block decoder, and a
 // tool_result block can arrive on either one (see claudecode's
-// ToolResultBlock doc comment) -- differing only in that a UserMessage's
-// text blocks are dropped rather than becoming EventTypeText: a user turn
-// is either an echo of the human's own prompt (which the UI already has,
-// see EventTypeUserMessage's doc comment) or the envelope carrying tool
-// results back to the model, never new assistant prose. SystemMessage,
-// ResultMessage (handled separately by runClaudeNative itself), and every
-// other message type yield nothing.
+// ToolResultBlock doc comment). A UserMessage's text becomes
+// EventTypeUserMessage so a replayed steer can be anchored; the runs
+// forwarder drops the line when it is only the prompt echoed back.
+// SystemMessage, ResultMessage (handled separately by runClaudeNative
+// itself), and every other message type yield nothing.
 func claudeEvents(msg claudecode.Message) []Event {
 	var (
 		blocks    []claudecode.ContentBlock
@@ -1509,6 +1515,7 @@ func claudeEvents(msg claudecode.Message) []Event {
 		switch b := block.(type) {
 		case claudecode.TextBlock:
 			if !assistant {
+				out = append(out, Event{Type: EventTypeUserMessage, Text: b.Text, Raw: msg})
 				continue
 			}
 			out = append(out, Event{Type: EventTypeText, Text: b.Text, Raw: msg})
@@ -1669,6 +1676,8 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	// Stored as soon as the thread exists, not only after a successful
 	// prompt -- same stop-doesn't-lose-the-handle reasoning as runACP.
 	r.keepSessionHandle(chatID, provider, threadID)
+	r.trackCodexSteer(chatID, client)
+	defer r.untrackCodexSteer(chatID)
 
 	updates := make(chan codex.Update)
 	forwardDone := make(chan struct{})

@@ -21,13 +21,15 @@ import (
 // WhenBusy is ADR-0021 §2's delivery mode for a prompt sent to a chat that
 // already has a running run: reject keeps today's behavior (the default,
 // so old clients are unchanged), queue appends FIFO, interrupt appends
-// with priority 1 and stops the running run.
+// with priority 1 and stops the running run, steer injects the text into
+// the running turn when the provider can take it (ADR-0021 amendment).
 type WhenBusy string
 
 const (
 	WhenBusyReject    WhenBusy = "reject"
 	WhenBusyQueue     WhenBusy = "queue"
 	WhenBusyInterrupt WhenBusy = "interrupt"
+	WhenBusySteer     WhenBusy = "steer"
 )
 
 // chatQueueDeliveryCap bounds one deliverOne pass's item consumption, so
@@ -35,7 +37,7 @@ const (
 const chatQueueDeliveryCap = 20
 
 func (m WhenBusy) valid() bool {
-	return m == WhenBusyReject || m == WhenBusyQueue || m == WhenBusyInterrupt
+	return m == WhenBusyReject || m == WhenBusyQueue || m == WhenBusyInterrupt || m == WhenBusySteer
 }
 
 // StartOutcome is what StartWhenBusy returns: either a started run's ID
@@ -49,6 +51,13 @@ type StartOutcome struct {
 	// Model is the model the run launches with (or the queued item will
 	// launch with), after resolution: what a client may tell the user.
 	Model string
+	// Steered is true when the text was injected into the running turn.
+	// SteerID is that steer's id. A queued fallback sets SteerFallback to
+	// "queue" and SteerFallbackReason to why it could not be injected.
+	Steered             bool
+	SteerID             string
+	SteerFallback       string
+	SteerFallbackReason string
 }
 
 // chatQueueRunConfig is the JSON stored in chat_queue.run_config: the
@@ -401,6 +410,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	// Busy.
 	cancel() // the speculative run struct is unused on this path.
+
+	if whenBusy == WhenBusySteer {
+		return reg.steerBusy(ctx, runner, chatID, provider, prompt, perm, thinkingLevel, model, source, fromTaskID, fromChatID, replyChatID, profileID, resolveStartOptions(opts).attachments, busyRunID, setupBusy || folderBusy != nil)
+	}
 
 	if whenBusy == WhenBusyReject {
 		if folderBusy != nil {

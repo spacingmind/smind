@@ -247,6 +247,11 @@ type Spec struct {
 	Images             string // "yes" | "no" | "unknown"
 	SupportsAutoAccept bool
 	LiveModeSwitch     bool
+	// SupportsSteer is true when a running turn can take injected text
+	// (ADR-0021 amendment). SupportsInterrupt is true when whenBusy
+	// interrupt stops the turn through the provider (claude-native only).
+	SupportsSteer     bool
+	SupportsInterrupt bool
 
 	// HealthCommand is the executable provider.test looks up on PATH
 	// (argv; only [0] is looked up). Empty: a credential check against
@@ -306,13 +311,15 @@ func builtins() []Spec {
 	return []Spec{
 		{ID: IDClaudeNative, Label: "Claude Code", Runner: RunnerClaude, CredentialKind: "oauth", AccountProvider: "anthropic",
 			LiveModeSwitch: true, Images: "yes", HealthCommand: []string{"claude"},
+			SupportsSteer: true, SupportsInterrupt: true,
 			ToolEvents: true, Reflect: true, Delivery: DeliveryProjection},
 		{ID: IDGLM, Label: "GLM", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "no",
 			Command: acp.GLMCommand(), HealthCommand: acp.GLMCommand(), ToolEvents: true, Delivery: DeliveryPreface},
 		{ID: IDKimi, Label: "Kimi", Runner: RunnerACP, CredentialKind: "api-key", AccountProvider: "kimi", SupportsAutoAccept: true,
 			LiveModeSwitch: true, Images: "unknown", Command: acp.KimiCommand(), ToolEvents: true, Delivery: DeliveryPreface},
 		{ID: IDCodexNative, Label: "Codex", Runner: RunnerCodex, CredentialKind: "oauth", AccountProvider: "openai", Images: "yes",
-			Command: codex.DefaultCommand(), HealthCommand: []string{"codex"}},
+			SupportsSteer: true,
+			Command:       codex.DefaultCommand(), HealthCommand: []string{"codex"}},
 		{ID: IDOpenCode, Label: "OpenCode", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "yes",
 			Command: []string{"opencode", "acp"}, HealthCommand: []string{"opencode"}, ToolEvents: true, Delivery: DeliveryPreface,
 			// OpenCode auto-allows tools by default; this makes it ask so smind's permission modes apply.

@@ -40,6 +40,10 @@ const (
 	turnID   = "fake-turn-1"
 )
 
+// steerCount rejects a second turn/steer so one process can show a match
+// and then a mismatch. handle runs on the read loop, one call at a time.
+var steerCount int
+
 // threadStateMu guards loadedThreads/archivedThreads, this fake agent's
 // bookkeeping for the thread/loaded/list, thread/resume,
 // thread/archive, thread/unarchive round trip a resume test drives --
@@ -323,6 +327,21 @@ func handle(msg message, threadCwd *string) {
 		recordTurnInput(*threadCwd, msg.Params)
 		respond(msg.ID, map[string]any{"turn": map[string]any{"id": turnID, "status": "inProgress"}})
 		go runTurnScript(*threadCwd)
+	case msg.Method == "turn/steer":
+		var params struct {
+			ExpectedTurnID string `json:"expectedTurnId"`
+			ThreadID       string `json:"threadId"`
+		}
+		_ = json.Unmarshal(msg.Params, &params)
+		if threadCwd != nil && *threadCwd != "" {
+			_ = os.WriteFile(filepath.Join(*threadCwd, "steer-params"), msg.Params, 0o644)
+		}
+		steerCount++
+		if params.ExpectedTurnID != turnID || steerCount > 1 {
+			writeMessage(message{ID: msg.ID, Error: &rpcError{Code: -32600, Message: "turn mismatch"}})
+			return
+		}
+		respond(msg.ID, map[string]any{"turn": map[string]any{"id": turnID}})
 	case msg.Method == "" && len(msg.ID) > 0:
 		// A response to a call() this agent itself sent (e.g. the
 		// item/commandExecution/requestApproval round trip below).

@@ -447,7 +447,7 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
   }, []);
 
   const send = useCallback(
-    async (whenBusy: 'queue' | 'interrupt') => {
+    async (whenBusy: 'queue' | 'interrupt' | 'steer') => {
       const text = draft.trim();
       if (!text || state.kind !== 'ready' || sendProvider === null) return;
       if (sending.current) return; // one send at a time: a second press before the re-render must not queue the prompt twice
@@ -543,6 +543,7 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
 
   const handleSend = useCallback(() => send('queue'), [send]);
   const handleSendNow = useCallback(() => send('interrupt'), [send]);
+  const handleSteer = useCallback(() => send('steer'), [send]);
 
   const handleStop = useCallback(async () => {
     if (liveRunId === null || stopping) return;
@@ -872,6 +873,8 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
                 onStop={handleStop}
                 onSend={handleSend}
                 onSendNow={handleSendNow}
+                onSteer={handleSteer}
+                supportsSteer={(providers ?? []).some((p) => p.id === sendProvider && p.supportsSteer === true)}
                 placeholder={state.run === null ? 'Send the first prompt…' : undefined}
                 attachments={pending}
                 onRemoveAttachment={handleRemoveAttachment}

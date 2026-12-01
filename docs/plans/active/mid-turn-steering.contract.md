@@ -55,9 +55,9 @@ tests:
   - { name: TestCodex_TurnSteerUsesActiveTurnID, run: "go test ./internal/codex -run '^TestCodex_TurnSteerUsesActiveTurnID$' -count=1", timeoutSec: 180 }
   - { name: TestCodex_TurnSteerMismatchFallsBackToQueue, run: "go test ./internal/runs -run '^TestCodex_TurnSteerMismatchFallsBackToQueue$' -count=1", timeoutSec: 180 }
   - { name: TestCodex_TurnIDTrackedFromTurnStart, run: "go test ./internal/codex -run '^TestCodex_TurnIDTrackedFromTurnStart$' -count=1", timeoutSec: 180 }
-  - { name: steer_button_only_when_supported, run: "cd web && bun run --cwd packages/ui vitest run src/components/composer/composer.test.tsx -t steer_button_only_when_supported", timeoutSec: 180 }
-  - { name: mobile_steer_action_only_when_supported, run: "cd mobile && bun run vitest run src/__tests__/composerActions.test.ts -t mobile_steer_action_only_when_supported", timeoutSec: 180 }
-  - { name: timeline_user_steer_marker, run: "cd web && bun run --cwd packages/ui vitest run src/hooks/use-run-timeline.steer.test.ts -t timeline_user_steer_marker", timeoutSec: 180 }
+  - { name: steer_button_only_when_supported, run: "cd web/packages/ui && bunx vitest run src/components/composer/composer.test.tsx -t steer_button_only_when_supported", timeoutSec: 180 }
+  - { name: mobile_steer_action_only_when_supported, run: "cd mobile && bunx vitest run src/__tests__/composerActions.test.ts -t mobile_steer_action_only_when_supported", timeoutSec: 180 }
+  - { name: timeline_user_steer_marker, run: "cd web/packages/ui && bunx vitest run src/hooks/use-run-timeline.steer.test.ts -t timeline_user_steer_marker", timeoutSec: 180 }
 mutations:
   - { id: M1, file: internal/runs/steer.go, change: "on a steer write error, return the error and do not enqueue the text", expectFail: [TestSteer_WriteFailureEnqueuesOnce] }
   - { id: M2, file: internal/runs/steer.go, change: "do not downgrade agent or remote sources; call the steer write for them", expectFail: [TestSteer_AgentAndRemoteSourcesDowngradedToQueue] }

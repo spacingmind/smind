@@ -93,6 +93,8 @@ export function composerPlaceholder({
  * from that server state (useChatQueue, owned by task-detail.tsx), never
  * local. Cmd/Ctrl+Enter or "Send now" while running sends with
  * whenBusy:"interrupt" instead (Paseo's alternate-send shortcut).
+ * Steer, when the provider supports it, sends whenBusy:"steer" and does
+ * not replace Enter or the interrupt shortcut. The button is absent otherwise.
  */
 export function Composer({
   client,
@@ -120,6 +122,7 @@ export function Composer({
   onJumpToChat,
   liveRun,
   dropActive = false,
+  supportsSteer = false,
 }: {
   client: WsClientLike | null;
   /** null when no task is selected -- the composer renders, disabled, and says so. */
@@ -152,7 +155,7 @@ export function Composer({
     prompt: string,
     permission: PermissionSettings,
     thinkingLevel?: ThinkingLevel,
-    whenBusy?: "queue" | "interrupt",
+    whenBusy?: "queue" | "interrupt" | "steer",
     model?: string,
     attachments?: AttachmentRequest[],
     previews?: AttachmentMeta[],
@@ -176,6 +179,8 @@ export function Composer({
   liveRun?: LiveRunControls | null;
   /** Files are being dragged over the task pane: the card takes its focused border (the pane draws the "Drop to attach" label). */
   dropActive?: boolean;
+  /** The selected provider accepts whenBusy steer. The Steer button is absent when this is false. */
+  supportsSteer?: boolean;
   /** GLM/Kimi's live ACP config options for the currently-running run, if any -- rendered inside this row per run-config IA's "same row, not a separate control" requirement. */
   configOptions?: {
     options: ConfigOptionParams[];
@@ -303,7 +308,7 @@ export function Composer({
   }, [attachKey, queuedInserts, queuedTexts]);
 
   const send = useCallback(
-    async (text: string, whenBusy: "queue" | "interrupt") => {
+    async (text: string, whenBusy: "queue" | "interrupt" | "steer") => {
       setSubmitting(true);
       setFormError(null);
       setFormErrorWaiting(false);
@@ -413,6 +418,19 @@ export function Composer({
       }
     });
   }, [draft, canSend, submitting, attachHasError, send]);
+
+  // Steer injects into the running turn. Enter stays queue; the alternate shortcut stays interrupt.
+  const steerTurn = useCallback(() => {
+    const trimmed = draft.value.trim();
+    if (!trimmed || !canSend || submitting || attachHasError || !running || !supportsSteer) return;
+    draft.clear();
+    void send(trimmed, "steer").then((ok) => {
+      if (!ok) {
+        draft.setValue(trimmed);
+        dismissMentionRef.current(trimmed);
+      }
+    });
+  }, [draft, canSend, submitting, attachHasError, running, supportsSteer, send]);
 
   async function handleStop() {
     if (!runningRunId) return;
@@ -742,6 +760,20 @@ export function Composer({
               />
             )}
             <div className="ml-auto flex items-center gap-1">
+              {running && hasText && supportsSteer && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 rounded-full px-3 text-ui-sm md:h-8"
+                  disabled={inactive}
+                  aria-label="Steer"
+                  data-testid="chat-steer-button"
+                  title="Steer the running turn"
+                  onClick={steerTurn}
+                >
+                  Steer
+                </Button>
+              )}
               {running && hasText && (
                 <Button
                   type="button"

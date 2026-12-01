@@ -45,7 +45,7 @@ type taskSendInput struct {
 	Model          string `json:"model,omitempty" jsonschema:"optional model id for the run: any id from the chosen provider's catalog (see provider_list models; claude-native also takes any syntax-valid id such as sonnet or claude-opus-5-5). Omit for the provider default; overrides the profile's model"`
 	ProfileID      *int64 `json:"profileId,omitempty" jsonschema:"optional id of a human-authored agent profile supplying the provider and permission settings; omit to continue the chat's last profile (a seat stays a seat); 0 = no profile"`
 	NotifyOnFinish *bool  `json:"notifyOnFinish,omitempty" jsonschema:"set false for a fire-and-forget child: the daemon will not wake you when it finishes; default true"`
-	WhenBusy       string `json:"whenBusy,omitempty" jsonschema:"what to do when the chat already has a running run: reject (error), queue (append, delivered at the next turn boundary -- the default), or interrupt (stop the running run and deliver first)"`
+	WhenBusy       string `json:"whenBusy,omitempty" jsonschema:"what to do when the chat already has a running run: reject (error), queue (append, delivered at the next turn boundary -- the default), interrupt (stop the running run and deliver first), or steer (inject the text into the running turn when the provider supports it; otherwise the text is queued)"`
 	FromTaskID     *int64 `json:"fromTaskId,omitempty" jsonschema:"optional: your own task id, for the [message from task #T, chat #C] provenance header on the delivered prompt"`
 	FromChatID     *int64 `json:"fromChatId,omitempty" jsonschema:"optional: your own chat id, paired with fromTaskId"`
 	Host           any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Act on that host instead of this daemon. Direct only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon. With host, taskId is the remote task id and only taskId and prompt (plus optional provider, model, idempotencyKey) apply"`
@@ -53,15 +53,20 @@ type taskSendInput struct {
 }
 
 // taskSendOutput is task_send's structured output: either the started
-// run's id, or (when the chat was busy and whenBusy was queue/interrupt --
-// the default) {queued: true, queueItemId} -- this tool never blocks on
-// the run finishing either way.
+// run's id, a steered injection into the running turn ({steered, runId,
+// steerId}), or (when the chat was busy and whenBusy was queue/interrupt,
+// or steer fell back -- the default is queue) {queued: true, queueItemId}.
+// This tool never blocks on the run finishing either way.
 type taskSendOutput struct {
 	RunID string `json:"runId,omitempty"`
-	// Queued/QueueItemID are set instead of RunID when the prompt was
-	// queued (ADR-0021 §2).
-	Queued      bool  `json:"queued,omitempty"`
-	QueueItemID int64 `json:"queueItemId,omitempty"`
+	// Queued/QueueItemID are set instead of a new run when the prompt was
+	// queued (ADR-0021 §2). A steer that injected sets Steered and keeps RunID.
+	Queued              bool   `json:"queued,omitempty"`
+	QueueItemID         int64  `json:"queueItemId,omitempty"`
+	Steered             bool   `json:"steered,omitempty"`
+	SteerID             string `json:"steerId,omitempty"`
+	SteerFallback       string `json:"steerFallback,omitempty"`
+	SteerFallbackReason string `json:"steerFallbackReason,omitempty"`
 	// Set for a host send only.
 	Host           string `json:"host,omitempty"`
 	GlobalID       string `json:"globalId,omitempty"`
@@ -216,14 +221,22 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			params["fromChatId"] = *in.FromChatID
 		}
 		var start struct {
-			RunID       string `json:"runId"`
-			Queued      bool   `json:"queued"`
-			QueueItemID int64  `json:"queueItemId"`
+			RunID               string `json:"runId"`
+			Queued              bool   `json:"queued"`
+			QueueItemID         int64  `json:"queueItemId"`
+			Steered             bool   `json:"steered"`
+			SteerID             string `json:"steerId"`
+			SteerFallback       string `json:"steerFallback"`
+			SteerFallbackReason string `json:"steerFallbackReason"`
 		}
 		if err := callWS(ctx, client, "task_send", "run.start", params, &start); err != nil {
 			return nil, taskSendOutput{}, err
 		}
-		return nil, taskSendOutput{RunID: start.RunID, Queued: start.Queued, QueueItemID: start.QueueItemID}, nil
+		return nil, taskSendOutput{
+			RunID: start.RunID, Queued: start.Queued, QueueItemID: start.QueueItemID,
+			Steered: start.Steered, SteerID: start.SteerID,
+			SteerFallback: start.SteerFallback, SteerFallbackReason: start.SteerFallbackReason,
+		}, nil
 	}
 }
 
