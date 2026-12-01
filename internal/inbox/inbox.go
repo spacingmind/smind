@@ -69,6 +69,7 @@ type Item struct {
 	State        string     `json:"state"`
 	SnoozedUntil *time.Time `json:"snoozedUntil,omitempty"`
 	Attention    string     `json:"attention"` // high | normal
+	Resolution   string     `json:"resolution,omitempty"`
 	Links        Links      `json:"links"`
 	// Action is the next step of a run_failed item (failure.Action), omitted
 	// for every other kind.
@@ -173,6 +174,8 @@ type Service struct {
 	Permissions func() []runs.PendingPermission
 	// Questions lists the live pending agent questions (ADR-0055).
 	Questions func() []runs.PendingQuestion
+	// ResolvedQuestions lists resolved/timed-out agent questions (ADR-0055 D10).
+	ResolvedQuestions func() []runs.ResolvedQuestion
 	// Validations returns the newest validation view of every live task that has one.
 	Validations func() ([]validation.View, error)
 	// Reviews returns every task's current Steward review. Nil when steward
@@ -228,6 +231,7 @@ func (s *Service) derive() ([]Item, error) {
 	now := s.now()
 	var items []Item
 
+	liveQuestions := map[string]bool{}
 	if s.Permissions != nil || s.Questions != nil {
 		s.mu.Lock()
 		if s.firstSeen == nil {
@@ -250,6 +254,7 @@ func (s *Service) derive() ([]Item, error) {
 		}
 		if s.Questions != nil {
 			for _, q := range s.Questions() {
+				liveQuestions[q.RequestID] = true
 				key := QuestionKey(q.RequestID)
 				live[key] = true
 				if _, ok := s.firstSeen[key]; !ok {
@@ -268,6 +273,36 @@ func (s *Service) derive() ([]Item, error) {
 			}
 		}
 		s.mu.Unlock()
+	}
+
+	if s.ResolvedQuestions != nil {
+		seenResolved := map[string]bool{}
+		for _, rq := range s.ResolvedQuestions() {
+			if liveQuestions[rq.RequestID] || seenResolved[rq.RequestID] {
+				continue
+			}
+			seenResolved[rq.RequestID] = true
+			summary := "An agent has a question"
+			if rq.Request != nil {
+				summary = QuestionSummary(*rq.Request)
+			}
+			at := rq.ResolvedAt
+			if at.IsZero() {
+				at = now
+			}
+			items = append(items, Item{
+				Key:        QuestionKey(rq.RequestID),
+				Kind:       KindQuestion,
+				TaskID:     rq.TaskID,
+				Title:      s.title(rq.TaskID),
+				Summary:    summary,
+				CreatedAt:  at,
+				State:      StateResolved,
+				Attention:  "normal",
+				Resolution: string(rq.Resolution),
+				Links:      Links{TaskID: rq.TaskID, RunID: rq.RunID, QuestionRequestID: rq.RequestID},
+			})
+		}
 	}
 
 	// A current review replaces the task's verdict row: the review judged the
@@ -518,6 +553,10 @@ func (s *Service) withState(items []Item, states []store.InboxState) []Item {
 	now := s.now()
 	out := make([]Item, 0, len(items))
 	for _, it := range items {
+		if it.State == StateResolved {
+			out = append(out, it)
+			continue
+		}
 		it.State = StateNew
 		if st, ok := by[it.Key]; ok {
 			switch st.State {
@@ -638,7 +677,7 @@ func (s *Service) Fingerprint() (string, error) {
 	}
 	h := sha256.New()
 	for _, it := range items {
-		fmt.Fprintf(h, "%s|%s|%s|%s\n", it.Key, it.State, it.Summary, it.Attention)
+		fmt.Fprintf(h, "%s|%s|%s|%s|%s\n", it.Key, it.State, it.Summary, it.Attention, it.Resolution)
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
 }

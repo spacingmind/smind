@@ -1613,6 +1613,11 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	case r.codexPermissionPolicy != nil:
 		opts = append(opts, codex.WithPermissionPolicy(r.codexPermissionPolicy))
 	}
+	// Codex agent questions (ADR-0055 D4): experimentalApi is advertised only
+	// when the profile explicitly opted in (agent_questions + questions: ask).
+	if qd, ok := decider.(QuestionDecider); ok && ElicitationEnabled(ctx) {
+		opts = append(opts, codex.WithAgentQuestions(codexQuestionAdapter{decider: qd}))
+	}
 
 	epOpts, epEnv, err := r.codexEndpointLaunch(provider)
 	if err != nil {
