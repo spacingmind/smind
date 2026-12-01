@@ -2,6 +2,16 @@
 
 ## [0.23.0](https://github.com/spacingmind/smind/compare/v0.22.0...v0.23.0) (2026-12-01)
 
+### ⚠ Behaviour changes to know before upgrading
+
+* **New UI foundation.** The web and desktop UI now render on Astryx (ADR-0064); `radix-ui` and `class-variance-authority` are gone. Screens keep their layout and behaviour, but colours, focus rings and overlays look slightly different. Report anything that regressed.
+* **The hosted demo is gone.** `app.spacingmind.com` now serves the real web client (pair a browser from Settings → Daemon → "Pair a web browser", or `smind relay offer --web`); it talks to your own daemon through your relay, end-to-end encrypted. The old demo build and its deploy were removed (#1020).
+* **Daemon-initiated git runs without repository hooks, filters or credential helpers** (#1004, #996). Commands you click in the UI still run your hooks; git that smind runs on its own (status, diff, archive, clone) does not.
+* **An interrupted run that may have changed things is no longer resumed automatically** after a daemon restart (#1023): the chat waits for your next message.
+* **`smind config set|unset` is refused inside agent runs for every key** (ADR-0062); config changes are human-only and local-only.
+* **New:** `worktrees.root` (`smind config set worktrees.root <path>`) puts new task worktrees on another disk; existing worktrees stay where they are (#1078). Folders without git are valid workspaces and run tasks in place (#1019).
+
+
 
 ### Features
 
