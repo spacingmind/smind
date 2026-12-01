@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
-import { daemonSentence } from "@/lib/daemon-sentence";
+import { workspaceErrorMessage } from "@/components/add-project/workspace-error";
 import { Icons } from "@/lib/icons";
 import { expandHome, normalizeProjectPath, samePath } from "@/lib/project-path";
 import { mergeWorkspaces, recordRecent } from "@/lib/project-recents";
@@ -262,7 +262,7 @@ function AddProjectBody({
       onProjectReady(ws, "created");
       setDone({ workspace: ws, how: "created" });
     },
-    onFailed: ({ message }) => setError(message),
+    onFailed: ({ message }) => setError(workspaceErrorMessage(message)),
   });
   // One busy answer for the footer: the other methods' own awaits, the
   // clone's event-driven wait (which also covers the `~` expansion above), or
@@ -313,7 +313,7 @@ function AddProjectBody({
     } catch (err) {
       // The form stays open with the path and the name kept: the person
       // fixes what the daemon refused and tries again (D6).
-      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+      setError(workspaceErrorMessage(err instanceof Error ? err.message : String(err)));
     } finally {
       setPending(false);
     }
@@ -364,7 +364,7 @@ function AddProjectBody({
     } catch (err) {
       // The form stays open with the parent, the name, the title and the git
       // choice kept: the person fixes what the daemon refused and tries again.
-      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+      setError(workspaceErrorMessage(err instanceof Error ? err.message : String(err)));
     } finally {
       setPending(false);
     }
@@ -466,7 +466,7 @@ function AddProjectBody({
       setDone({ workspace: ws, how: "created" });
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+      setError(workspaceErrorMessage(err instanceof Error ? err.message : String(err)));
     } finally {
       if (mountedRef.current) setSessionPendingPath(null);
     }

@@ -257,7 +257,7 @@ test('error: the daemon error is a sentence and the dialog stays', async ({ app 
   await typePath(page, hidden)
   await expect(page.getByTestId('add-project-submit')).toBeEnabled()
   await page.getByTestId('add-project-submit').click()
-  await expect(page.getByTestId('add-project-error')).toContainText('no such file or directory')
+  await expect(page.getByTestId('add-project-error')).toHaveText("That folder doesn't exist on this host.")
   await expect(page.getByTestId('add-project-dialog')).toBeVisible()
   await shot(page, testInfo, 'error')
 })
