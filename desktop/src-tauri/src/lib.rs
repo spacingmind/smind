@@ -192,6 +192,7 @@ pub fn run() {
             commands::open_external,
             commands::app_quit,
             menu::app_menu_action,
+            menu::app_menu_set_state,
             context_menu::context_menu_show,
             notify_test::notify_test,
             attention_focus::attention_focus_report,

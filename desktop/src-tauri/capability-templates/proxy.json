@@ -38,6 +38,7 @@
     "allow-app-update-install",
     "allow-app-quit",
     "allow-app-menu-action",
+    "allow-app-menu-set-state",
     "allow-context-menu-show",
     "allow-window-open-task",
     "allow-notify-test",

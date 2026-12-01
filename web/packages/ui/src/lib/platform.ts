@@ -1,5 +1,6 @@
 import type { ActionId } from "@/keyboard/actions";
 import { CONNECTION_CHANGED_EVENT } from "@/lib/local-paths";
+import type { AppMenuStateItem } from "@/lib/app-menu-state";
 import type { NativeMenuEntry } from "@/lib/menu-model";
 
 /**
@@ -256,6 +257,11 @@ export interface DesktopApi {
   onContextMenuAction(cb: (selection: { open: number; id: string }) => void): Promise<() => void>;
   /** Runs a native-only app-menu item (`app_menu_action`) -- what the command palette's desktop entries use, since the undecorated Windows/Linux window has no menu bar. */
   menuAction(id: NativeMenuActionId): Promise<void>;
+  /**
+   * Reports which native app-menu items can run (`app_menu_set_state`, #1059).
+   * Ids and booleans only. Rust ignores an unknown id and a call from a window that is not focused.
+   */
+  appMenuSetState(items: readonly AppMenuStateItem[]): Promise<void>;
   /** ADR-0013 part D2: install/update/restart/take-over the app-managed local daemon. */
   daemonStatus(): Promise<DaemonStatus>;
   daemonInstall(): Promise<DaemonStatus>;
@@ -382,6 +388,7 @@ function unavailable(): DesktopApi {
     onDaemonProgress: () => () => {},
     // The browser stub never fires: there is no native menu there.
     onMenuAction: () => () => {},
+    appMenuSetState: () => reject(),
     contextMenuShow: () => reject(),
     windowOpenTask: () => reject(),
     onContextMenuAction: () => Promise.resolve(() => {}),
@@ -592,6 +599,14 @@ function realDesktopApi(): DesktopApi {
       const invoke = await loadInvoke();
       try {
         await invoke("app_menu_action", { id });
+      } catch (err) {
+        throw asError(err);
+      }
+    },
+    async appMenuSetState(items) {
+      const invoke = await loadInvoke();
+      try {
+        await invoke("app_menu_set_state", { items });
       } catch (err) {
         throw asError(err);
       }

@@ -102,6 +102,7 @@ import { useDesktopCommands } from "@/palette/desktop-commands";
 import type { Command } from "@/palette/commands";
 import { PaletteProvider, useCommands, usePalette } from "@/palette/palette-provider";
 import { useTaskAttention } from "@/hooks/use-task-attention";
+import { useAppMenuState } from "@/hooks/use-app-menu-state";
 import { useAttentionReport } from "@/hooks/use-attention-report";
 import { focusSettingsTarget } from "@/lib/failure-class";
 import { useTaskChats } from "@/hooks/use-task-chats";
@@ -936,6 +937,8 @@ function AppShell({
   const taskState = selectedTask ? tabsByTask.get(selectedTask.ID) : undefined;
   const focusedPane = taskState ? findPaneById(taskState.root, taskState.focusedPaneId) : null;
   const paneCount = taskState ? collectAllPanes(taskState.root).length : 0;
+  // #1059: New Tab / Close Tab / Find on the native menu follow this window.
+  useAppMenuState(taskState);
   // Which of the selected task's chats already have a tab open, anywhere
   // in its split tree -- the "+" menu's reopen section (ADR-0016 P3) only
   // ever lists ones that don't, computed once here rather than per-pane

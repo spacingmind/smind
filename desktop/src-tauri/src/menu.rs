@@ -35,6 +35,10 @@
 //! them. The items still exist there, acceleratorless, and emit
 //! `menu-action` when clicked.
 
+use std::collections::HashSet;
+use std::sync::Mutex;
+
+use serde::Deserialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
@@ -77,6 +81,48 @@ const ID_RUN_SETUP: &str = "help-run-setup";
 
 /// The event the bundled UI listens to (`platform.ts` `onRunSetupRequested`).
 const RUN_SETUP_EVENT: &str = "run-setup-requested";
+
+/// Items whose enabled flag follows the webview (#1059). Everything else stays
+/// as built: a snapshot cannot disable Quit, Hide, or any other native item.
+const STATEFUL_IDS: &[&str] = &[ID_NEW_TAB, ID_CLOSE_TAB, ID_FIND];
+
+/// A snapshot larger than this is refused. The web sends the three stateful ids.
+const MAX_STATE_ITEMS: usize = 16;
+
+/// One enable/disable entry. Ids and booleans only: `deny_unknown_fields`
+/// rejects an action, a command, a label or anything else.
+#[derive(Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub struct MenuStateItem {
+    id: String,
+    enabled: bool,
+}
+
+/// The three stateful items, kept so `app_menu_set_state` can call `set_enabled`
+/// on the items the menu already shows. `MenuItem` is a handle: the copy the
+/// submenu holds is the same native item.
+struct AppMenuItems {
+    items: Mutex<Vec<(String, MenuItem<Wry>)>>,
+}
+
+impl AppMenuItems {
+    fn new(items: Vec<(String, MenuItem<Wry>)>) -> Self {
+        Self {
+            items: Mutex::new(items),
+        }
+    }
+
+    fn set(&self, id: &str, enabled: bool) -> Result<(), String> {
+        let guard = self
+            .items
+            .lock()
+            .map_err(|_| "app menu state lock poisoned".to_string())?;
+        if let Some((_, item)) = guard.iter().find(|(key, _)| key == id) {
+            item.set_enabled(enabled).map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+}
 
 /// desktop-auto-update U3: where the Check for Updates… item lives.
 #[derive(Debug, PartialEq, Eq, Clone, Copy)]
@@ -128,6 +174,10 @@ fn accel(item: &str) -> Option<&'static str> {
 }
 
 pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+    // Created up front so the state command holds the same handles the menu shows.
+    let new_tab = MenuItem::with_id(app, ID_NEW_TAB, "New Tab", true, accel(ID_NEW_TAB))?;
+    let close_tab = MenuItem::with_id(app, ID_CLOSE_TAB, "Close Tab", true, accel(ID_CLOSE_TAB))?;
+    let find = MenuItem::with_id(app, ID_FIND, "Find", true, accel(ID_FIND))?;
     // macOS convention (D3.4): the first menu is the app-name menu with
     // About, Settings…, Hide, Hide Others and Quit. PredefinedMenuItem's
     // Linux-unsupported list doesn't cover hide/hide_others, and this
@@ -176,20 +226,8 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     }
 
     let mut file_builder = SubmenuBuilder::new(app, "File")
-        .item(&MenuItem::with_id(
-            app,
-            ID_NEW_TAB,
-            "New Tab",
-            true,
-            accel(ID_NEW_TAB),
-        )?)
-        .item(&MenuItem::with_id(
-            app,
-            ID_CLOSE_TAB,
-            "Close Tab",
-            true,
-            accel(ID_CLOSE_TAB),
-        )?);
+        .item(&new_tab)
+        .item(&close_tab);
     if !cfg!(target_os = "macos") {
         // Settings… lives in the app menu on macOS; the File menu hosts it
         // where there isn't one.
@@ -238,13 +276,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
             true,
             accel(ID_PALETTE),
         )?)
-        .item(&MenuItem::with_id(
-            app,
-            ID_FIND,
-            "Find",
-            true,
-            accel(ID_FIND),
-        )?)
+        .item(&find)
         .item(&MenuItem::with_id(
             app,
             ID_TOGGLE_SIDEBAR,
@@ -363,6 +395,11 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     for submenu in [&file, &edit, &view, &window, &help] {
         menu.append(submenu)?;
     }
+    app.manage(AppMenuItems::new(vec![
+        (ID_NEW_TAB.to_string(), new_tab),
+        (ID_CLOSE_TAB.to_string(), close_tab),
+        (ID_FIND.to_string(), find),
+    ]));
     Ok(menu)
 }
 
@@ -489,6 +526,78 @@ fn native_item_for(action: &str) -> Option<&'static str> {
 pub fn app_menu_action(app: AppHandle, id: String) -> Result<(), String> {
     let item = native_item_for(&id).ok_or_else(|| format!("app_menu_action: unknown id {id:?}"))?;
     handle_event(&app, item);
+    Ok(())
+}
+
+fn valid_state_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= 64
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | ':' | '-'))
+}
+
+fn is_stateful(id: &str) -> bool {
+    STATEFUL_IDS.contains(&id)
+}
+
+/// Structural check. An unknown but well-formed id is not an error: `decide_apply` drops it.
+fn validate_menu_state(items: &[MenuStateItem]) -> Result<(), String> {
+    if items.len() > MAX_STATE_ITEMS {
+        return Err(format!(
+            "app menu state has more than {MAX_STATE_ITEMS} entries"
+        ));
+    }
+    let mut seen = HashSet::new();
+    for item in items {
+        if !valid_state_id(&item.id) {
+            return Err(format!("app menu state id {:?} is not allowed", item.id));
+        }
+        if !seen.insert(item.id.clone()) {
+            return Err(format!("app menu state id {:?} is duplicated", item.id));
+        }
+    }
+    Ok(())
+}
+
+/// The ids to apply. A window that is not focused applies nothing: the menu is
+/// app-wide, so a background task window must not overwrite it. Unknown ids,
+/// including native items such as `file-quit`, are dropped. Validation still
+/// runs first, so a malformed payload is an error even from an unfocused window.
+fn decide_apply(
+    caller_focused: bool,
+    items: &[MenuStateItem],
+) -> Result<Vec<(String, bool)>, String> {
+    validate_menu_state(items)?;
+    if !caller_focused {
+        return Ok(Vec::new());
+    }
+    Ok(items
+        .iter()
+        .filter(|item| is_stateful(&item.id))
+        .map(|item| (item.id.clone(), item.enabled))
+        .collect())
+}
+
+/// `#1059`: the webview reports which stateful menu items can run. The payload
+/// is ids and booleans only. This does not run an action.
+#[tauri::command]
+pub fn app_menu_set_state(
+    window: tauri::Window,
+    app: AppHandle,
+    items: Vec<MenuStateItem>,
+) -> Result<(), String> {
+    let focused = window.is_focused().unwrap_or(false);
+    let apply = decide_apply(focused, &items)?;
+    if apply.is_empty() {
+        return Ok(());
+    }
+    let state = app
+        .try_state::<AppMenuItems>()
+        .ok_or_else(|| "app menu is not built".to_string())?;
+    for (id, enabled) in &apply {
+        state.set(id, *enabled)?;
+    }
     Ok(())
 }
 
@@ -664,5 +773,97 @@ mod tests {
         assert_eq!(native_item_for("file-reload"), None);
         assert_eq!(native_item_for(""), None);
         assert_eq!(native_item_for("devtools"), None);
+    }
+
+    fn parse_state(json: &str) -> Result<Vec<MenuStateItem>, String> {
+        serde_json::from_str(json).map_err(|e| e.to_string())
+    }
+
+    fn check_state(json: &str) -> Result<(), String> {
+        validate_menu_state(&parse_state(json)?)
+    }
+
+    #[test]
+    fn app_menu_state_validate_table() {
+        let cases = [
+            (r#"[]"#, true),
+            (r#"[{"id":"file-close-tab","enabled":false}]"#, true),
+            (
+                r#"[{"id":"file-new-tab","enabled":true},{"id":"file-close-tab","enabled":false},{"id":"view-find","enabled":true}]"#,
+                true,
+            ),
+            // Well-formed but not stateful: validation accepts it; apply drops it.
+            (r#"[{"id":"file-quit","enabled":false}]"#, true),
+            (
+                r#"[{"id":"file-close-tab","enabled":false,"action":"quit"}]"#,
+                false,
+            ),
+            (r#"[{"id":"file-close-tab","enabled":"no"}]"#, false),
+            (r#"[{"id":"file-close-tab","enabled":0}]"#, false),
+            (r#"[{"id":"","enabled":true}]"#, false),
+            (r#"[{"id":"has space","enabled":true}]"#, false),
+            (r#"[{"id":"../quit","enabled":true}]"#, false),
+            (r#"[{"id":"quit;rm","enabled":true}]"#, false),
+            (
+                r#"[{"id":"file-close-tab","enabled":true},{"id":"file-close-tab","enabled":false}]"#,
+                false,
+            ),
+            (r#"[{"label":"Close Tab","enabled":true}]"#, false),
+        ];
+        for (json, ok) in cases {
+            assert_eq!(check_state(json).is_ok(), ok, "{json}");
+        }
+        let mut huge = String::from("[");
+        for i in 0..=MAX_STATE_ITEMS {
+            if i > 0 {
+                huge.push(',');
+            }
+            huge.push_str(&format!(r#"{{"id":"item-{i}","enabled":true}}"#));
+        }
+        huge.push(']');
+        assert!(
+            check_state(&huge).is_err(),
+            "more than {MAX_STATE_ITEMS} entries"
+        );
+    }
+
+    #[test]
+    fn app_menu_state_unknown_id_ignored() {
+        assert_eq!(STATEFUL_IDS, [ID_NEW_TAB, ID_CLOSE_TAB, ID_FIND]);
+        let items = parse_state(
+            r#"[{"id":"file-quit","enabled":false},{"id":"not-a-menu-item","enabled":true},{"id":"file-close-tab","enabled":false},{"id":"view-find","enabled":true}]"#,
+        )
+        .unwrap();
+        let got = decide_apply(true, &items).unwrap();
+        assert_eq!(
+            got,
+            vec![
+                (ID_CLOSE_TAB.to_string(), false),
+                (ID_FIND.to_string(), true),
+            ]
+        );
+        // A native item id is not applied even on its own.
+        let quit = parse_state(r#"[{"id":"file-quit","enabled":false}]"#).unwrap();
+        assert!(decide_apply(true, &quit).unwrap().is_empty());
+    }
+
+    #[test]
+    fn app_menu_state_from_an_unfocused_window_is_ignored() {
+        let items = parse_state(
+            r#"[{"id":"file-new-tab","enabled":false},{"id":"file-close-tab","enabled":false},{"id":"view-find","enabled":false}]"#,
+        )
+        .unwrap();
+        assert!(decide_apply(false, &items).unwrap().is_empty());
+        assert_eq!(
+            decide_apply(true, &items).unwrap(),
+            vec![
+                (ID_NEW_TAB.to_string(), false),
+                (ID_CLOSE_TAB.to_string(), false),
+                (ID_FIND.to_string(), false),
+            ]
+        );
+        // Unfocused does not skip validation.
+        let bad = parse_state(r#"[{"id":"file-close-tab","enabled":false,"action":"quit"}]"#);
+        assert!(bad.is_err());
     }
 }
