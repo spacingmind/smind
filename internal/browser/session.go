@@ -312,6 +312,30 @@ func (s *Session) Closed() bool {
 	return s.closed
 }
 
+// CurrentOrigin is the ORIGIN of the tab the agent works in (scheme, host,
+// port), "" when there is no tab or it cannot be read. That is all the
+// settings view may show of where the agent is: a page's paths, queries and
+// fragments are the page's own, never the indicator's (ADR-0061 section 10).
+func (s *Session) CurrentOrigin() string {
+	s.mu.Lock()
+	cur := s.current
+	closed := s.closed
+	s.mu.Unlock()
+	if closed || cur == "" {
+		return ""
+	}
+	ctx, cancel := s.bgCtx()
+	defer cancel()
+	t, err := s.tabInfo(ctx, cur)
+	if err != nil {
+		return ""
+	}
+	if o := originOf(t.URL); o != "(unknown)" {
+		return o
+	}
+	return ""
+}
+
 // begin marks activity and rejects use after close.
 func (s *Session) begin(ctx context.Context) (context.Context, context.CancelFunc, error) {
 	s.mu.Lock()
@@ -1241,6 +1265,19 @@ func (m *Manager) Live(workspace string) bool {
 	defer m.mu.Unlock()
 	s := m.sessions[workspace]
 	return s != nil && !s.Closed()
+}
+
+// Current returns the workspace's running session, or nil when it has none
+// (read-only callers: the settings view's current origin). Starting a session
+// is Get.
+func (m *Manager) Current(workspace string) *Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[workspace]
+	if s != nil && !s.Closed() {
+		return s
+	}
+	return nil
 }
 
 // Active reports how many sessions are running.

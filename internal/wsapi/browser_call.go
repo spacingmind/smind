@@ -64,6 +64,10 @@ type browserHost struct {
 	reachList      func() []providers.BrowserReachEntry
 	// sessionLive says whether the workspace has a running browser session (the settings view).
 	sessionLive func(workspaceID int64) bool
+	// currentURL is the ORIGIN of that session's current page (the settings
+	// view's indicator): scheme, host and port, never a path, query or page
+	// text, and only while a session is live.
+	currentURL func(workspaceID int64) string
 	// desktop is the daemon's record of the one desktop browser host
 	// (browser.DesktopRegistration): empty until the desktop app's
 	// registration RPC exists, so every call routes to the headless host.
@@ -105,6 +109,13 @@ func newBrowserHost(db *store.Store, reg *runs.Registry) *browserHost {
 	h.endAllSessions = h.mgr.CloseAll
 	h.settings = db
 	h.sessionLive = func(ws int64) bool { return h.mgr.Live(sessionKey(ws)) }
+	h.currentURL = func(ws int64) string {
+		s := h.mgr.Current(sessionKey(ws))
+		if s == nil {
+			return ""
+		}
+		return s.CurrentOrigin()
+	}
 	h.closeSession = func(ws int64) { h.mgr.Close(sessionKey(ws)) }
 	h.desktop = &browser.DesktopRegistration{}
 	h.daemonLocal = func() bool { return false }

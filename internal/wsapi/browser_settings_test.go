@@ -143,6 +143,7 @@ func TestBrowserSettingsRefusedOverTheRelay(t *testing.T) {
 	for name, fn := range map[string]handlerFunc{
 		"browser.settings.get": browserLocalOnly("browser.settings.get", h.settingsGet),
 		"browser.settings.set": browserLocalOnly("browser.settings.set", h.settingsSet),
+		"browser.session.stop": browserLocalOnly("browser.session.stop", h.sessionStop),
 		"browser.data.clear":   browserLocalOnly("browser.data.clear", h.dataClear),
 	} {
 		for _, rc := range []*requestContext{{local: false}, nil} {
@@ -248,7 +249,7 @@ func TestBrowserSettings_EachLayerRefusesOnItsOwn(t *testing.T) {
 	h, fs, closed := settingsHost(t)
 	fs.rows[1] = store.BrowserSettings{WorkspaceID: 1, Enabled: false, AllowHosts: []string{"keep.test"}, ProfileMode: "ephemeral", UpdatedBy: "seed"}
 	before := fs.rows[1]
-	raw := map[string]handlerFunc{"browser.settings.get": h.settingsGet, "browser.settings.set": h.settingsSet, "browser.data.clear": h.dataClear}
+	raw := map[string]handlerFunc{"browser.settings.get": h.settingsGet, "browser.settings.set": h.settingsSet, "browser.session.stop": h.sessionStop, "browser.data.clear": h.dataClear}
 	// Control: a human local context succeeds for the same params, so a refusal below is the guard.
 	for m, fn := range raw {
 		if _, err := fn(context.Background(), settingsHumanRC, validBrowserParams(m, 1)); err != nil {
@@ -412,6 +413,33 @@ func TestBrowserSettings_SetClosesTheSessionAndRecordsTheActor(t *testing.T) {
 	}
 	if fs.rows[2].UpdatedBy != "device:phone-1" {
 		t.Fatalf("the actor derivation for a device id: %q", fs.rows[2].UpdatedBy)
+	}
+}
+
+// browser.session.stop (the task header's Stop control, AC15/AC19) ends the
+// workspace's running session and changes NO setting: the switch, the
+// allowlist and the profile mode stay exactly as they were.
+func Test_stop_ends_the_session(t *testing.T) {
+	t.Parallel()
+	h, fs, closed := settingsHost(t)
+	fs.rows[1] = store.BrowserSettings{WorkspaceID: 1, Enabled: true, AllowHosts: []string{"keep.test"}, ProfileMode: "ephemeral", UpdatedBy: "seed"}
+	stop := func(body string) error {
+		_, err := h.sessionStop(context.Background(), settingsHumanRC, json.RawMessage(body))
+		return err
+	}
+	if err := stop(`{"workspaceId":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(*closed) != 1 || (*closed)[0] != 1 {
+		t.Fatalf("stop ends the workspace's session: %v", *closed)
+	}
+	// The settings row is untouched by it.
+	if r := fs.rows[1]; !r.Enabled || !slices.Equal(r.AllowHosts, []string{"keep.test"}) || r.ProfileMode != "ephemeral" || r.UpdatedBy != "seed" {
+		t.Fatalf("stop must change no setting: %+v", r)
+	}
+	// An unknown workspace is refused.
+	if err := stop(`{"workspaceId":9}`); err == nil || !strings.Contains(err.Error(), "unknown workspace") {
+		t.Fatalf("an unknown workspace: %v", err)
 	}
 }
 
@@ -948,5 +976,35 @@ func TestBrowserSettingsViewReportsSessionLive(t *testing.T) {
 	raw, _ := json.Marshal(get())
 	if !strings.Contains(string(raw), `"sessionLive":false`) {
 		t.Fatalf("the field is always present: %s", raw)
+	}
+}
+
+// The view carries the current ORIGIN only while a session is live: scheme,
+// host and port, never a path, query or page text, and "" with no session.
+func TestBrowserSettingsViewReportsTheCurrentOrigin(t *testing.T) {
+	t.Parallel()
+	h, _, _ := settingsHost(t)
+	get := func() browserSettingsView {
+		res, err := h.settingsGet(context.Background(), settingsHumanRC, json.RawMessage(`{"workspaceId":1}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.(browserSettingsView)
+	}
+	h.sessionLive = func(int64) bool { return true }
+	h.currentURL = func(int64) string { return "http://127.0.0.1:3000" }
+	v := get()
+	if !v.SessionLive || v.CurrentURL != "http://127.0.0.1:3000" {
+		t.Fatalf("a live session carries its origin: %+v", v)
+	}
+	// No session: the origin is empty, whatever the hook would say.
+	h.sessionLive = func(int64) bool { return false }
+	v = get()
+	if v.SessionLive || v.CurrentURL != "" {
+		t.Fatalf("no session, no origin: %+v", v)
+	}
+	raw, _ := json.Marshal(v)
+	if !strings.Contains(string(raw), `"currentURL":""`) {
+		t.Fatalf("the field is always present and empty: %s", raw)
 	}
 }

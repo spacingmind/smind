@@ -27,10 +27,11 @@ import (
 //
 //	browser.settings.get   read a workspace's switch and allowlist
 //	browser.settings.set   change them (closes the workspace's browser session)
+//	browser.session.stop   end the workspace's running browser session (changes no setting)
 //	browser.data.clear     end the workspace's browser session and forget its data
 
 // browserSettingsMethods lists the human-only browser RPCs; a test walks it.
-var browserSettingsMethods = []string{"browser.settings.get", "browser.settings.set", "browser.data.clear"}
+var browserSettingsMethods = []string{"browser.settings.get", "browser.settings.set", "browser.session.stop", "browser.data.clear"}
 
 const (
 	// maxAllowHosts bounds one workspace's allowlist.
@@ -62,9 +63,13 @@ type browserSettingsView struct {
 	// reach "no" gets no browser tools and is told so).
 	Providers []providers.BrowserReachEntry `json:"providers"`
 	// SessionLive: this workspace has a running browser session (an agent is using it now).
-	SessionLive bool       `json:"sessionLive"`
-	UpdatedAt   *time.Time `json:"updatedAt,omitempty"`
-	UpdatedBy   string     `json:"updatedBy,omitempty"`
+	SessionLive bool `json:"sessionLive"`
+	// CurrentURL, only when a session is live: the ORIGIN of the page the
+	// agent is on (scheme, host, port), never a path, query or page text.
+	// "" when no session is live.
+	CurrentURL string     `json:"currentURL"`
+	UpdatedAt  *time.Time `json:"updatedAt,omitempty"`
+	UpdatedBy  string     `json:"updatedBy,omitempty"`
 }
 
 func (h *browserHost) view(bs store.BrowserSettings) browserSettingsView {
@@ -78,6 +83,11 @@ func (h *browserHost) view(bs store.BrowserSettings) browserSettingsView {
 	v.Providers = []providers.BrowserReachEntry{}
 	if h.sessionLive != nil {
 		v.SessionLive = h.sessionLive(bs.WorkspaceID)
+	}
+	// The current origin only while a session is live, and only its origin:
+	// a page's paths and queries are the page's own (see Session.CurrentOrigin).
+	if v.SessionLive && h.currentURL != nil {
+		v.CurrentURL = h.currentURL(bs.WorkspaceID)
 	}
 	if h.reachList != nil {
 		v.Providers = h.reachList()
@@ -245,6 +255,26 @@ func (h *browserHost) settingsSet(_ context.Context, rc *requestContext, raw jso
 		h.revokeGrants(p.WorkspaceID) // the grants the person gave end with the switch
 	}
 	return h.view(cur), nil
+}
+
+// sessionStop ends the workspace's running browser session: the stop control
+// of the task header's indicator and of the desktop host (AC15/AC19). It
+// changes no setting — enabled, allowlist and profile mode are the settings
+// RPCs' business — and the agent's next call starts a fresh session under the
+// same rules. Like every browser RPC it is human-only and local-only.
+func (h *browserHost) sessionStop(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+	const m = "browser.session.stop"
+	if err := refuseAgent(m, rc); err != nil {
+		return nil, err
+	}
+	var p struct {
+		WorkspaceID int64 `json:"workspaceId"`
+	}
+	if err := h.workspaceParam(m, raw, &p, func() int64 { return p.WorkspaceID }); err != nil {
+		return nil, err
+	}
+	h.closeWorkspace(p.WorkspaceID)
+	return struct{}{}, nil
 }
 
 func (h *browserHost) dataClear(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
