@@ -459,13 +459,14 @@ func ClaudeDeclineMessage(note string) string {
 }
 
 // QuestionEvent is the payload of the question run events. A request event
-// carries Request; a resolved event carries Resolution and, for a human
-// answer, Answer. RequestID correlates the two.
+// carries Request; a resolved event carries Resolution, At (the event
+// timestamp), and, for a human answer, Answer. RequestID correlates the two.
 type QuestionEvent struct {
 	RequestID  string             `json:"requestId"`
 	Request    *QuestionRequest   `json:"request,omitempty"`
 	Resolution QuestionResolution `json:"resolution,omitempty"`
 	Answer     *QuestionAnswer    `json:"answer,omitempty"`
+	At         *time.Time         `json:"at,omitempty"`
 }
 
 // QuestionNoteTimeout is the decline note for a question nobody answered

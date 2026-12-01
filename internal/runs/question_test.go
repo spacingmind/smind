@@ -330,6 +330,10 @@ func TestAnswers_KeyedByIdNotText(t *testing.T) {
 	if len(resolved) != 1 || resolved[0].Question.Answer == nil || len(resolved[0].Question.Answer.Answers) != 2 {
 		t.Fatalf("stored resolved event answers: %+v", resolved)
 	}
+	rqs := reg.ResolvedQuestions()
+	if len(rqs) != 1 || rqs[0].RequestID != reqID || rqs[0].Resolution != taskrunner.QuestionResolvedByHuman || rqs[0].ResolvedAt.IsZero() {
+		t.Fatalf("ResolvedQuestions() = %+v", rqs)
+	}
 }
 
 func TestQuestion_RunStopAbandonsAndSecondAnswerFails(t *testing.T) {

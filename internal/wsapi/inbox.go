@@ -66,8 +66,9 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{})}
 	h.svc = &inbox.Service{
 		DB:          db,
-		Permissions: reg.PendingPermissions,
-		Questions:   reg.PendingQuestions,
+		Permissions:       reg.PendingPermissions,
+		Questions:         reg.PendingQuestions,
+		ResolvedQuestions: reg.ResolvedQuestions,
 		Validations: func() ([]validation.View, error) {
 			rows, err := db.ListLatestValidations()
 			if err != nil {

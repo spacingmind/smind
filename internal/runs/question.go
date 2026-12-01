@@ -141,9 +141,10 @@ func declineOutcome(res taskrunner.QuestionResolution, note string) taskrunner.Q
 // recordQuestionResolved appends the resolved event. An answer is stored only
 // for a human-answered request (never for a refusal: ADR-0055 §6).
 func (d runPermissionDecider) recordQuestionResolved(requestID string, res taskrunner.QuestionResolution, ans *taskrunner.QuestionAnswer) {
+	now := time.Now().UTC()
 	d.reg.record(d.r, taskrunner.Event{
 		Type:     taskrunner.EventTypeQuestionResolved,
-		Question: &taskrunner.QuestionEvent{RequestID: requestID, Resolution: res, Answer: ans},
+		Question: &taskrunner.QuestionEvent{RequestID: requestID, Resolution: res, Answer: ans, At: &now},
 	})
 }
 
@@ -347,6 +348,82 @@ func (reg *Registry) PendingQuestions() []PendingQuestion {
 	return out
 }
 
+// ResolvedQuestion is one question request that has resolved or timed out,
+// derived from in-memory run history so the inbox can keep one resolved row
+// carrying the resolution and event timestamp (ADR-0055 D10).
+type ResolvedQuestion struct {
+	RunID      string
+	TaskID     int64
+	ChatID     int64
+	RequestID  string
+	Request    *taskrunner.QuestionRequest
+	Resolution taskrunner.QuestionResolution
+	ResolvedAt time.Time
+}
+
+// ResolvedQuestions lists resolved/timed-out questions across in-memory runs,
+// ordered newest-first (then run, request id). Live pending questions are
+// excluded.
+func (reg *Registry) ResolvedQuestions() []ResolvedQuestion {
+	reg.mu.Lock()
+	rs := make([]*run, 0, len(reg.runs))
+	for _, r := range reg.runs {
+		rs = append(rs, r)
+	}
+	reg.mu.Unlock()
+
+	var out []ResolvedQuestion
+	for _, r := range rs {
+		r.mu.Lock()
+		reqs := map[string]*taskrunner.QuestionRequest{}
+		seen := map[string]bool{}
+		for _, e := range r.history {
+			if e.Question == nil {
+				continue
+			}
+			switch e.Type {
+			case taskrunner.EventTypeQuestionRequest:
+				if e.Question.Request != nil {
+					cp := *e.Question.Request
+					reqs[e.Question.RequestID] = &cp
+				}
+			case taskrunner.EventTypeQuestionResolved:
+				id := e.Question.RequestID
+				if _, stillPending := r.pendingQuestions[id]; stillPending || seen[id] {
+					continue
+				}
+				seen[id] = true
+				at := r.startedAt.UTC()
+				if e.Question.At != nil {
+					at = e.Question.At.UTC()
+				} else if r.finishedAt != nil {
+					at = r.finishedAt.UTC()
+				}
+				out = append(out, ResolvedQuestion{
+					RunID:      r.id,
+					TaskID:     r.taskID,
+					ChatID:     r.chatID,
+					RequestID:  id,
+					Request:    reqs[id],
+					Resolution: e.Question.Resolution,
+					ResolvedAt: at,
+				})
+			}
+		}
+		r.mu.Unlock()
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].ResolvedAt.Equal(out[j].ResolvedAt) {
+			return out[i].ResolvedAt.After(out[j].ResolvedAt)
+		}
+		if out[i].RunID != out[j].RunID {
+			return out[i].RunID < out[j].RunID
+		}
+		return out[i].RequestID < out[j].RequestID
+	})
+	return out
+}
+
 // questionRedactor scrubs what a human typed before it is kept in run history.
 var questionRedactor = redact.New(nil, nil)
 
@@ -418,9 +495,10 @@ func closeOrphanQuestions(st *store.Store) error {
 			if !open[reqID] {
 				continue
 			}
+			now := time.Now().UTC()
 			data, err := encodeEvent(taskrunner.Event{
 				Type:     taskrunner.EventTypeQuestionResolved,
-				Question: &taskrunner.QuestionEvent{RequestID: reqID, Resolution: taskrunner.QuestionResolvedDaemonRestart},
+				Question: &taskrunner.QuestionEvent{RequestID: reqID, Resolution: taskrunner.QuestionResolvedDaemonRestart, At: &now},
 			})
 			if err != nil {
 				return err
