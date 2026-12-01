@@ -218,9 +218,15 @@ describe("shared catalog / profile / health cache", () => {
     // Every provider can start a run, whatever its account's state: three healthy.
     expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent("3 healthy");
     // The Providers detail shows account rows: Claude Code's credential is ok; Codex's account fails.
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
+    });
     expect(screen.getByTestId("provider-row-dot-1")).toHaveAttribute("data-status", "ok");
     await act(async () => {
-      fireEvent.click(screen.getAllByTestId("provider-nav-item-codex-native")[0]);
+      fireEvent.click(screen.getByTestId("provider-detail-back"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("provider-list-row-codex-native"));
     });
     expect(within(screen.getByTestId("provider-row-2")).getByTestId("provider-row-dot-2")).toHaveAttribute("data-status", "failed");
 

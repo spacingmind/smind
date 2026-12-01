@@ -1,4 +1,4 @@
-import { act, screen } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
@@ -71,6 +71,9 @@ describe("usage call budget", () => {
     expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
     // Positive control: the Providers rows are on screen, and they read the usage cache (one cached read).
     if (sectionId === "providers") {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
+      });
       expect(screen.getByTestId("provider-row-1")).toBeInTheDocument();
       expect(daemon.count("cached")).toBe(1);
     }
