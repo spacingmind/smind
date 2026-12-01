@@ -242,7 +242,10 @@ func TestRestartDoesNotReAlertAlertedEpisode(t *testing.T) {
 	e.wantAlerts(1)
 }
 
-func TestFinishedChildrenIdleSeatAlerts(t *testing.T) {
+// A-07: a tree whose every task ran and ended done (no running run, no queued
+// prompt) is finished, not stalled -- hours of silence after the last run must
+// not page anyone. Reverting the finished-tree exemption makes this fail.
+func TestFinishedTreeDoesNotAlert(t *testing.T) {
 	e := newEnv(t)
 	root, child := e.pair()
 	e.run("r", root.ID, "done", 0, 0)
@@ -250,15 +253,50 @@ func TestFinishedChildrenIdleSeatAlerts(t *testing.T) {
 	d := e.detector(testMinutes)
 	e.at(5 * time.Hour)
 	d.Tick()
+	e.wantAlerts(0)
+	if got := d.Current(); len(got) != 0 {
+		t.Fatalf("Current() = %v, want a finished tree marked as not stalled", got)
+	}
+	// Still quiet on the next tick and after the marker would have been written.
+	d.Tick()
+	e.wantAlerts(0)
+}
+
+// A finished tree with a queued follow-up is unfinished work: the queued prompt
+// is pending, so the seat still stalls once the queue item is old enough.
+func TestFinishedTreeWithQueuedPromptStillAlerts(t *testing.T) {
+	e := newEnv(t)
+	root, child := e.pair()
+	e.run("r", root.ID, "done", 0, 0)
+	e.run("c", child.ID, "done", 0, 0)
+	chat, err := e.s.CreateChat(child.ID, "q")
+	if err != nil {
+		t.Fatalf("CreateChat() error = %v", err)
+	}
+	if _, err := e.s.EnqueueChatPromptAt(chat.ID, "go", "{}", store.ChatQueueSourceHuman, 0, 0, 0, "", nil); err != nil {
+		t.Fatalf("EnqueueChatPromptAt() error = %v", err)
+	}
+	d := e.detector(testMinutes)
+	e.at(10 * time.Minute) // the queued item is younger than N
+	d.Tick()
+	e.wantAlerts(0)
+	e.at(20 * time.Minute) // older than N, it no longer suppresses
+	d.Tick()
+	e.wantAlerts(1)
+}
+
+// A finished parent whose child never ran (pending work) is not finished.
+func TestFinishedParentWithUnstartedChildStillAlerts(t *testing.T) {
+	e := newEnv(t)
+	root, _ := e.pair()
+	e.run("r", root.ID, "done", 0, 0)
+	d := e.detector(testMinutes)
+	e.at(20 * time.Minute)
+	d.Tick()
 	e.wantAlerts(1)
 	if e.alerts[0].TaskID != root.ID {
 		t.Fatalf("alert for task %d, want the seat %d", e.alerts[0].TaskID, root.ID)
 	}
-	if _, ok := d.Current()[root.ID]; !ok {
-		t.Fatalf("Current() = %v, want the seat marked", d.Current())
-	}
-	d.Tick()
-	e.wantAlerts(1)
 }
 
 func TestLatestRunErrorOrNeedsContinueStillAlerts(t *testing.T) {

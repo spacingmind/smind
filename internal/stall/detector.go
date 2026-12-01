@@ -1,7 +1,10 @@
 // Package stall detects a task tree that has gone silent: a seat (a Lead or a
 // task with live children) whose subtree has not run or queued anything for
-// the configured number of minutes. A finished tree is not exempt: an idle tree
-// is ended by archiving it.
+// the configured number of minutes. A finished tree is exempt: when every task
+// in the subtree has run, its latest run ended 'done' without a stop reason
+// (not max_turns etc.) and nothing is running or queued, the tree's work is
+// over and silence is not a stall. An unfinished tree still alerts; archiving
+// it remains the way to end it for good.
 // It only reports; it never wakes, archives or recovers anything. The rules
 // are in docs/plans/completed/stalled-tree-alert.md.
 package stall
@@ -30,9 +33,22 @@ type Episode struct {
 
 type agg struct {
 	running bool
+	// finished is true when every task in the subtree has run at least once,
+	// its latest run ended done without a stop reason, and nothing in the
+	// subtree is running or queued. Such a tree's work is over, so silence is
+	// not a stall.
+	finished bool
 	// activity is the subtree activity time A (without the seat's own
 	// rate-limit reset, which is added per seat).
 	activity time.Time
+}
+
+// taskFinished reports whether a single task's own work is finished: it ran,
+// its latest run ended 'done' with no stop reason (not max_turns/needs
+// continue), it is not running now, and no queued prompt is waiting.
+func taskFinished(r *store.StallRow) bool {
+	return r.HasRun && !r.Running && !r.HasQueued &&
+		r.LatestStatus == "done" && r.LatestStopReason == ""
 }
 
 // Detect returns the stalled seats among rows (live, kind='task' tasks), in
@@ -67,13 +83,14 @@ func Detect(rows []store.StallRow, now time.Time, n time.Duration) []Episode {
 		}
 		visiting[id] = true
 		r := byID[id]
-		a := agg{running: r.Running, activity: r.LastActivity}
+		a := agg{running: r.Running, finished: taskFinished(r), activity: r.LastActivity}
 		if r.QueuedHold != nil && r.QueuedHold.After(a.activity) {
 			a.activity = *r.QueuedHold
 		}
 		for _, c := range children[id] {
 			ca := walk(c)
 			a.running = a.running || ca.running
+			a.finished = a.finished && ca.finished
 			if ca.activity.After(a.activity) {
 				a.activity = ca.activity
 			}
@@ -97,6 +114,9 @@ func Detect(rows []store.StallRow, now time.Time, n time.Duration) []Episode {
 		}
 		if memo[r.TaskID].running {
 			continue
+		}
+		if memo[r.TaskID].finished {
+			continue // finished tree: its work is over, silence is not a stall (A-07)
 		}
 		a := memo[r.TaskID].activity
 		if failure.IsPlanLimit(r.LatestFailureKind) && r.ProfileOnRateLimit == "wait" &&
