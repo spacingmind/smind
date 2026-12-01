@@ -25,6 +25,33 @@ Specs come from four sources, merged by `internal/providers.Registry`:
 
 Built-in ids may not be reused by a custom entry (`ReservedID`).
 
+### Provider layer v2 (ADR-0046): status and the GLM swap recommendation
+
+ADR-0046's ten decisions are implemented and dogfooded: spec + harness + overlay, typed env, the provider secret
+store, recipes as data, the recipe catalog in `recipes.yaml`, Codex endpoints, the vendor rate-limit profile, and the
+human-approved `provider.updateInstance` amendment. The ADR file stays Proposed in the frozen `docs/decisions/` archive
+until the Human records acceptance; the Lead's recommendation is to **accept all ten** — they describe shipped,
+validated behaviour.
+
+Decision 9's one open item — swapping the built-in `glm` provider from the ACP `glm-acp-agent` to Claude Code on Z.AI
+(the `zai-glm` recipe) — is recommended **dropped**: profiles do not migrate without user action, which the issue named
+as the condition for doing it. Three grounded reasons:
+
+1. **Credentials.** The built-in GLM runs `glm-acp-agent` with its own login; the recipe path needs an
+   `ANTHROPIC_AUTH_TOKEN` pasted into smind's secret store. Every existing GLM user provisions a key by hand.
+2. **Pinned models.** `ResolveModel` passes a profile's requested model through verbatim; ids discovered by the old
+   ACP catalog are not guaranteed on the Z.AI endpoint, so pinned profiles fail at run time instead of migrating.
+3. **Permission modes.** A stored mode is validated against the provider's catalog
+   (`ValidatePermissionSettings`); an ACP-only mode id (the synthetic auto-accept) does not exist under the
+   claude-code harness and is refused.
+
+The swap also buys no new capability: the `zai-glm` recipe already delivers Claude-Code-on-GLM as an instance
+("Z.AI GLM Coding Plan") for anyone who wants it, and `glm-acp-agent` keeps working. If the Human wants the default
+changed anyway, the migration needs its own issue (a one-release legacy window per the ADR plus a
+credential/mode/model migration note to GLM users), not a silent swap.
+
+
+
 ### Built-in providers
 
 | Id | Label | Runner |
