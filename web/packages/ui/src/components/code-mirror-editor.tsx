@@ -1,7 +1,51 @@
 import { useEffect, useRef } from "react";
 import { EditorView, basicSetup } from "codemirror";
 import { keymap } from "@codemirror/view";
-import type { Extension } from "@codemirror/state";
+import { StateEffect, type Extension } from "@codemirror/state";
+
+/**
+ * The CodeMirror language for a file path, or null for a plain-text one. Every
+ * `@codemirror/lang-*` package is a dynamic import on purpose (ADR-0064's
+ * hosted budget): the parsers are only fetched when a file of that kind is
+ * opened, so none of them lands in the hosted entry chunk. `basicSetup`
+ * already enables syntax highlighting; this is what supplies the parser.
+ */
+export async function languageExtensionForPath(path: string): Promise<Extension | null> {
+  const name = path.slice(path.lastIndexOf("/") + 1);
+  const dot = name.lastIndexOf(".");
+  const ext = dot >= 0 ? name.slice(dot + 1).toLowerCase() : "";
+  switch (ext) {
+    case "js":
+    case "mjs":
+    case "cjs":
+    case "jsx": {
+      const { javascript } = await import("@codemirror/lang-javascript");
+      return javascript({ jsx: ext === "jsx" });
+    }
+    case "ts":
+    case "mts":
+    case "cts":
+    case "tsx": {
+      const { javascript } = await import("@codemirror/lang-javascript");
+      return javascript({ typescript: true, jsx: ext === "tsx" });
+    }
+    case "json":
+    case "jsonc":
+      return (await import("@codemirror/lang-json")).json();
+    case "md":
+    case "markdown":
+      return (await import("@codemirror/lang-markdown")).markdown();
+    case "css":
+      return (await import("@codemirror/lang-css")).css();
+    case "html":
+    case "htm":
+      return (await import("@codemirror/lang-html")).html();
+    case "go":
+      return (await import("@codemirror/lang-go")).go();
+    default:
+      return null;
+  }
+}
 
 /**
  * Maps a mounted CodeMirrorEditor's container element to its live
@@ -72,6 +116,7 @@ export function CodeMirrorEditor({
   onChange,
   onSave,
   testId,
+  languagePath,
   findExtension,
   onViewReady,
 }: {
@@ -79,6 +124,8 @@ export function CodeMirrorEditor({
   onChange: (value: string) => void;
   onSave: () => void;
   testId?: string;
+  /** The file's path: its extension selects the lazy `@codemirror/lang-*` parser (A-04). Omitted for callers with no file (plain text). */
+  languagePath?: string;
   /** Extra extension(s) folded into the view at creation time -- `file-editor-pane.tsx` passes `FileFindModel.extension` (AC2) here. Optional so every other caller/test is unaffected. */
   findExtension?: Extension;
   /** Called with the live `EditorView` once created, and with `null` on unmount -- how a Find model outside this component gets the view instance `openSearchPanel`/`findNext`/etc. need. */
@@ -100,6 +147,11 @@ export function CodeMirrorEditor({
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
+    // The language parser loads separately from the view: it arrives after the
+    // first paint (a dynamic import) and folds into the live view without
+    // recreating it, so cursor/undo state survives. `cancelled` covers unmount
+    // while the import is still in flight.
+    let cancelled = false;
 
     const view = new EditorView({
       doc: value,
@@ -129,7 +181,15 @@ export function CodeMirrorEditor({
     editorViewRegistry.set(container, view);
     onViewReadyRef.current?.(view);
 
+    if (languagePath) {
+      void languageExtensionForPath(languagePath).then((extension) => {
+        if (cancelled || !extension) return;
+        view.dispatch({ effects: StateEffect.appendConfig.of(extension) });
+      });
+    }
+
     return () => {
+      cancelled = true;
       editorViewRegistry.delete(container);
       view.destroy();
       viewRef.current = null;

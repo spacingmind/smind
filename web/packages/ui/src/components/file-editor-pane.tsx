@@ -429,6 +429,7 @@ export function TextEditorPane({
                 onChange={setContent}
                 onSave={handleSave}
                 testId="file-editor"
+                languagePath={path}
                 findExtension={findModel.extension}
                 onViewReady={(view) => {
                   editorViewRef.current = view;
