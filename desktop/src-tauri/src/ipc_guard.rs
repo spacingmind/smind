@@ -46,6 +46,13 @@ impl ProxyOrigin {
         format!("http://127.0.0.1:{}", self.port)
     }
 
+    /// The port alone, for a caller that enforces the origin as a NAVIGATION target (every
+    /// loopback spelling of it: `localhost:<port>` is the same trusted page), not as an IPC
+    /// origin, which [`ProxyOrigin::matches`] keeps exact.
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
     /// Whether `url` is on the proxy origin: scheme `http`, host exactly `127.0.0.1`, the proxy's port, no userinfo. The
     /// path, query and fragment do not matter. Anything else (another port, `localhost`, `127.0.0.2`, `[::1]`, `https`,
     /// `tauri:`, a URL without a host) is refused.

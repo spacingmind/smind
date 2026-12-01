@@ -22,6 +22,7 @@ mod assets;
 mod attention_focus;
 mod audit_guard;
 mod banner;
+mod browser_host;
 mod client_watch;
 mod coalesce;
 mod commands;
