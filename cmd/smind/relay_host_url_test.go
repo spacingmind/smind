@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -13,14 +12,33 @@ import (
 	"github.com/spacingmind/smind/internal/relay/server"
 )
 
-func TestRelayHostURLDefaultIsGRPC(t *testing.T) {
-	data := t.TempDir()
-	var out, errOut bytes.Buffer
-	code := runRelayHost([]string{"new", "phone"}, data, t.TempDir(), &out, &errOut)
-	if code != 0 {
-		t.Fatalf("code %d stderr %q stdout %q", code, errOut.String(), out.String())
+// relayHostHome pins SMIND_HOME so cmdRelayHost reads the relay store and the
+// listener directory under one temp home. The verb switch lives in
+// cmdRelayHost; these tests call that function.
+func relayHostHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	if err := os.MkdirAll(filepath.Join(home, "listeners"), 0o700); err != nil {
+		t.Fatal(err)
 	}
-	text := out.String()
+	return home
+}
+
+func runHostCLI(t *testing.T, args ...string) (code int, stdout, stderr string) {
+	t.Helper()
+	stderr = captureStderr(t, func() {
+		stdout = captureStdout(t, func() { code = cmdRelayHost(args) })
+	})
+	return code, stdout, stderr
+}
+
+func TestRelayHostURLDefaultIsGRPC(t *testing.T) {
+	relayHostHome(t)
+	code, text, errOut := runHostCLI(t, "new", "phone")
+	if code != 0 {
+		t.Fatalf("code %d stderr %q stdout %q", code, errOut, text)
+	}
 	if !strings.Contains(text, `relay host "phone" enrolled`) || !strings.Contains(text, "shown ONCE") {
 		t.Fatalf("stdout %q", text)
 	}
@@ -41,13 +59,11 @@ func TestRelayHostURLDefaultIsGRPC(t *testing.T) {
 }
 
 func TestRelayHostURLMethodSocket(t *testing.T) {
-	data := t.TempDir()
-	var out, errOut bytes.Buffer
-	code := runRelayHost([]string{"--method", "socket", "new", "phone"}, data, t.TempDir(), &out, &errOut)
+	relayHostHome(t)
+	code, text, errOut := runHostCLI(t, "--method", "socket", "new", "phone")
 	if code != 0 {
-		t.Fatalf("code %d stderr %q", code, errOut.String())
+		t.Fatalf("code %d stderr %q", code, errOut)
 	}
-	text := out.String()
 	link := hostURLLine(t, text)
 	parsed, err := connecturi.Parse(link)
 	if err != nil || parsed.Method != "socket" || parsed.Address != "127.0.0.1:7401" {
@@ -59,36 +75,34 @@ func TestRelayHostURLMethodSocket(t *testing.T) {
 	if !strings.Contains(text, connecturi.SentenceSocket) {
 		t.Fatalf("socket sentence missing: %s", text)
 	}
-	ids, err := server.ListHosts(data)
+	ids, err := server.ListHosts(server.RelayDir())
 	if err != nil || len(ids) != 1 || ids[0] != "phone" {
 		t.Fatalf("hosts %v %v", ids, err)
 	}
 }
 
 func TestRelayHostURLRejectsUnknownMethod(t *testing.T) {
-	data := t.TempDir()
-	var out, errOut bytes.Buffer
-	code := runRelayHost([]string{"new", "phone", "--method", "nope"}, data, t.TempDir(), &out, &errOut)
-	if code != 2 || out.Len() != 0 {
-		t.Fatalf("code %d stdout %q stderr %q", code, out.String(), errOut.String())
+	relayHostHome(t)
+	code, text, errOut := runHostCLI(t, "new", "phone", "--method", "nope")
+	if code != 2 || text != "" {
+		t.Fatalf("code %d stdout %q stderr %q", code, text, errOut)
 	}
-	ids, err := server.ListHosts(data)
+	ids, err := server.ListHosts(server.RelayDir())
 	if err != nil || len(ids) != 0 {
 		t.Fatalf("enrolled despite a bad method: %v %v", ids, err)
 	}
 }
 
 func TestRelayHostURLPublicLayoutOmitsPort(t *testing.T) {
-	data := t.TempDir()
-	lis := t.TempDir()
+	home := relayHostHome(t)
+	lis := filepath.Join(home, "listeners")
 	writeListener(t, lis, "relay", "0.0.0.0:7400")
 	writeListener(t, lis, "grpcweb", "127.0.0.1:7401")
-	var out, errOut bytes.Buffer
-	code := runRelayHost([]string{"new", "phone"}, data, lis, &out, &errOut)
+	code, text, errOut := runHostCLI(t, "new", "phone")
 	if code != 0 {
-		t.Fatalf("code %d stderr %q", code, errOut.String())
+		t.Fatalf("code %d stderr %q", code, errOut)
 	}
-	link := hostURLLine(t, out.String())
+	link := hostURLLine(t, text)
 	parsed, err := connecturi.Parse(link)
 	if err != nil || parsed.Address != "relay.spacingmind.com:443" || parsed.Method != "grpc" {
 		t.Fatalf("parsed %+v %v link %s", parsed, err, link)
@@ -96,11 +110,11 @@ func TestRelayHostURLPublicLayoutOmitsPort(t *testing.T) {
 	if strings.Contains(link, ":443") || strings.Contains(link, ":7400") || strings.Contains(link, ":444") {
 		t.Fatalf("link should omit the public port: %s", link)
 	}
-	var sockOut, sockErr bytes.Buffer
-	if code := runRelayHost([]string{"new", "web", "--method", "socket"}, data, lis, &sockOut, &sockErr); code != 0 {
-		t.Fatalf("socket code %d %s", code, sockErr.String())
+	code, sockText, sockErr := runHostCLI(t, "new", "web", "--method", "socket")
+	if code != 0 {
+		t.Fatalf("socket code %d %s", code, sockErr)
 	}
-	sock := hostURLLine(t, sockOut.String())
+	sock := hostURLLine(t, sockText)
 	parsed, err = connecturi.Parse(sock)
 	if err != nil || parsed.Address != "127.0.0.1:7401" || parsed.Method != "socket" {
 		t.Fatalf("socket %+v %v %s", parsed, err, sock)
@@ -111,17 +125,17 @@ func TestRelayHostURLPublicLayoutOmitsPort(t *testing.T) {
 }
 
 func TestRelayHostURLPinsStoredFingerprint(t *testing.T) {
-	data := t.TempDir()
-	cert, err := server.LoadOrCreateCert(data)
+	relayHostHome(t)
+	cert, err := server.LoadOrCreateCert(server.RelayDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	fp := server.CertFingerprint(cert)
-	var out, errOut bytes.Buffer
-	if code := runRelayHost([]string{"new", "phone"}, data, t.TempDir(), &out, &errOut); code != 0 {
-		t.Fatal(errOut.String())
+	code, text, errOut := runHostCLI(t, "new", "phone")
+	if code != 0 {
+		t.Fatal(errOut)
 	}
-	link := hostURLLine(t, out.String())
+	link := hostURLLine(t, text)
 	parsed, err := connecturi.Parse(link)
 	if err != nil || parsed.Fingerprint != fp {
 		t.Fatalf("parsed %+v %v", parsed, err)

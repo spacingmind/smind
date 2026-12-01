@@ -211,15 +211,15 @@ const relayConnectNote = "Connecting registers this daemon once with the relay; 
 // the relay restarts to pick up a store change.
 const relayHostSecretNote = "Give this to the daemon's pairing flow; the relay stores only its hash."
 
-func cmdRelayHost(args []string) int {
-	return runRelayHost(args, server.RelayDir(), filepath.Join(config.Dir(), "listeners"), os.Stdout, os.Stderr)
-}
-
-// runRelayHost enrolls, lists, removes, or rotates a relay host. new and
+// cmdRelayHost enrolls, lists, removes, or rotates a relay host. new and
 // rotate print one relay:// URL. --method grpc|socket (default grpc) is
 // written as method= on that URL. The operator does not type the address,
-// the port, or the query.
-func runRelayHost(args []string, dataDir, listenersDir string, stdout, stderr io.Writer) int {
+// the port, or the query. The verb switch stays in this function: the docs
+// command tree reads these case labels and rejects an unknown verb.
+func cmdRelayHost(args []string) int {
+	dataDir := server.RelayDir()
+	listenersDir := filepath.Join(config.Dir(), "listeners")
+	stdout, stderr := os.Stdout, os.Stderr
 	fs := flag.NewFlagSet("relay host", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
