@@ -104,7 +104,7 @@ export function HostedApp() {
     // rate limit or a retry runs) keeps the same modal status: the app is never clickable while the link is down.
     const down = state.kind !== "connected";
     return <>
-      <div inert={down} aria-hidden={down}><App connect={connectHosted} /></div>
+      <div inert={down}><App connect={connectHosted} /></div>
       {down && <ReconnectStatusDialog>{status}</ReconnectStatusDialog>}
     </>;
   }
@@ -175,7 +175,7 @@ function ReconnectStatusDialog({ children }: { children: ReactNode }) {
       if (typeof el.close === "function") el.close();
       // Back to the element that had focus (the app is no longer inert once this effect has run its cleanup).
       const back = lastFocus.current;
-      if (back instanceof HTMLElement && back.isConnected) queueMicrotask(() => back.focus());
+      if (back instanceof HTMLElement) queueMicrotask(() => back.focus());
     };
   }, []);
   return createPortal(

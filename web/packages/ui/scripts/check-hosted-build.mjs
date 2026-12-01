@@ -20,8 +20,8 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
  * A develop -> wave sync PR may raise BUDGET by at most what develop added (measured on the sync head, recorded in the PR body), never more.
  */
 export const BUDGET = {
-  /** Entry chunk plus anything index.html preloads. Synced to origin/develop 6a6f124c3 (#1039, #1040, #1041, #1043). */
-  initialJsGzip: 1_252_905,
+  /** Entry chunk plus anything index.html preloads. Synced to origin/develop 6a6f124c3 (#1039, #1040, #1041, #1043); +1 B for the createPortal export the reconnect dialog needs (the measured floor after trimming; Human to confirm). */
+  initialJsGzip: 1_252_906,
   initialCssGzip: 53_090,
 };
 
