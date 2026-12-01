@@ -188,6 +188,9 @@ export interface ModeInfo {
   label: string;
   description?: string;
   autoApproves?: boolean;
+  /** Set when the catalog lists the mode but a caller may not start it (#1061 AC16). */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 // A run's provider-native permission settings as the composer submits them
@@ -202,7 +205,8 @@ export interface PermissionSettings {
 // run.start/task.prompt's optional `thinkingLevel` param. GLM/Kimi's own thinking-level control is a
 // different, live-session-scoped mechanism (ACP's ConfigOption, see run.listConfigOptions/
 // run.setConfigOption). "" (omitted) leaves the provider's own default.
-// Provider-scoped: claude-native takes off/standard/extended, a codex-native run takes one of the
+// Provider-scoped: claude-native takes off/standard/extended or one of the selected model's
+// advertised effort ids (low/medium/high/xhigh/max, #1061 AC8), a codex-native run takes one of the
 // selected model's own `efforts` ids (ModelInfo), so it is a plain string. "" stays "unset".
 export type ThinkingLevel = string;
 
@@ -216,9 +220,9 @@ export interface ModelInfo {
   default?: boolean;
   /** Where the entry came from (ADR-0046): smind's static Claude list, the provider's configured models, or the agent's own discovered list. Absent on an older daemon. */
   source?: "catalog" | "config" | "discovered";
-  /** codex-native only: the reasoning efforts this model advertises (the valid `thinkingLevel` values for it). */
+  /** Reasoning efforts this model advertises. Codex: the valid `thinkingLevel` values. Claude: the effort ids offered beside the thinking words (#1061 AC8, AC12); a gateway instance lists only the safe subset. */
   efforts?: { id: string; description?: string }[];
-  /** codex-native only: the effort Codex uses when none is sent. */
+  /** The effort the provider uses when none is sent (codex-native). */
   defaultEffort?: string;
 }
 
@@ -401,6 +405,8 @@ export interface ProviderInstanceOverlay {
   additionalModels?: ProviderInstanceModel[];
   disallowedTools?: string[];
   inheritClaudeConfig?: boolean;
+  /** Human opt-in that re-enables Claude auto mode on a gateway instance (#1061 AC17). */
+  allowGatewayAuto?: boolean;
 }
 
 /**
@@ -413,6 +419,8 @@ export interface UpdateProviderInstanceParams {
   additionalModels?: ProviderInstanceModel[];
   disallowedTools?: string[];
   inheritClaudeConfig?: boolean;
+  /** Human opt-in that re-enables Claude auto mode on a gateway instance (#1061 AC17). False removes the key. */
+  allowGatewayAuto?: boolean;
 }
 
 /** One `env` entry of a provider.recipes row: where the env var's value comes from. */
@@ -559,6 +567,10 @@ export interface RunSummary {
   AutoAccept: boolean;
   /** Claude-only; "" (unset) for every other provider or a run started before the thinking-level selector was touched. Not persisted across a daemon restart -- a rehydrated run always reports "". */
   ThinkingLevel: ThinkingLevel;
+  /** The effort the run header shows (#1061 AC11). Absent when the run asked for none. Not persisted across a daemon restart. */
+  AppliedEffort?: string;
+  /** True when AppliedEffort is the requested level because the CLI reported none (shown as "requested", D6). */
+  EffortUnconfirmed?: boolean;
   /** ADR-0025: the model this run was asked to use; "" (or absent on an older daemon) means the provider's default. */
   Model?: string;
   /** ADR-0020: the run's usage totals -- lowercase json tag, so unlike the PascalCase fields above. Absent for an old run or one that reported nothing. */
@@ -1344,6 +1356,10 @@ export interface RunStatusEventPayload {
   /** ADR-0041 F2: omitted when none. */
   profileId?: number;
   failoverOf?: string;
+  /** The effort the run header shows (#1061 AC11); omitted when the run asked for none. */
+  appliedEffort?: string;
+  /** True when appliedEffort is the requested level (D6). */
+  effortUnconfirmed?: boolean;
 }
 
 // Payload of permission.pending: {runId, taskId, chatId, requestId,

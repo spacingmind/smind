@@ -131,6 +131,20 @@ func (reg *Registry) applyReportedMode(r *run, mode string, initial bool) {
 	}
 }
 
+// applyReportedEffort records the effort the run header shows (#1061 AC11).
+// The event is not a transcript row; the status notification is how the
+// header learns it. Not persisted: a restart drops it, same as ThinkingLevel.
+func (reg *Registry) applyReportedEffort(r *run, level string, unconfirmed bool) {
+	if level == "" {
+		return
+	}
+	r.mu.Lock()
+	r.appliedEffort = level
+	r.effortUnconfirmed = unconfirmed
+	r.mu.Unlock()
+	reg.notifyRunStatus(r)
+}
+
 // ProviderCatalogForRun returns the permission-mode catalog of runID's
 // provider, for callers that must evaluate mode policy before acting (the
 // wsapi layer's ADR-0019 decision-6 guard on non-human sources).

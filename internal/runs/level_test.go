@@ -120,13 +120,15 @@ func TestOldStandardLevelOnCodexRowDroppedWithNote(t *testing.T) {
 	}
 }
 
-// A failed codex run's effort id must not ride into the Claude fallback run.
+// An effort the Claude model does not list must not ride into the Claude
+// fallback run. haiku advertises low|medium|high|xhigh|max (#1061 D4), so
+// the fixture is an id outside that table.
 func TestFailoverCodexToClaudeDropsEffort(t *testing.T) {
 	t.Parallel()
 	e := withCodex(t, newQueuedTestEnv(t, "reply"))
-	id := deliverQueued(t, e, "claude-native", `{"provider":"claude-native","model":"haiku","thinkingLevel":"xhigh"}`)
+	id := deliverQueued(t, e, "claude-native", `{"provider":"claude-native","model":"haiku","thinkingLevel":"minimal"}`)
 	if !hasLevelNote(t, e, id) {
-		t.Fatal("codex effort on a claude run was not dropped with a note")
+		t.Fatal("an effort haiku does not list was not dropped with a note")
 	}
 }
 

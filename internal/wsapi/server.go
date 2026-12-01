@@ -790,6 +790,7 @@ func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
 		Action:  s.FailureAction,
 		BaseSHA: derefStr(s.BaseSHA), HeadSHA: derefStr(s.HeadSHA), Dirty: s.Dirty,
 		ProfileID: s.ProfileID, FailoverOf: s.FailoverOf,
+		AppliedEffort: s.AppliedEffort, EffortUnconfirmed: s.EffortUnconfirmed,
 	}})
 }
 

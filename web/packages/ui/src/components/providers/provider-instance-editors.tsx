@@ -25,7 +25,7 @@ type EditorProps = {
 };
 
 /** Which editor's save raised the shown error. */
-type EditorName = "models" | "tools" | "inherit";
+type EditorName = "models" | "tools" | "inherit" | "gateway";
 
 /** A row whose body is a full-width editor: the label and description take the whole row, the editor sits under them. */
 const STACKED_ROW = "sm:flex-col sm:items-stretch sm:justify-start";
@@ -36,7 +36,8 @@ function sameIds(a: readonly string[], b: readonly string[]): boolean {
 
 /**
  * Settings -> Providers: the editable overlay of one instance (`provider.updateInstance`): the model list
- * (replace the catalog or add to it), Claude Code's disallowed tools, and the ~/.claude inherit toggle.
+ * (replace the catalog or add to it), Claude Code's disallowed tools, the ~/.claude inherit toggle, and the
+ * human opt-in that re-enables auto mode on a gateway instance.
  * Rendered only for a custom entry that extends another provider; the stored keys are edited under Keys.
  */
 export function ProviderInstanceEditors({ info, hasClient }: { info: ProviderInfo; hasClient: boolean }): JSX.Element | null {
@@ -74,6 +75,7 @@ export function ProviderInstanceEditors({ info, hasClient }: { info: ProviderInf
           <>
             <ToolsEditor key={toolsKey} {...bind("tools")} />
             <InheritRow {...bind("inherit")} />
+            {gatewayAutoOffered(info) ? <GatewayAutoRow {...bind("gateway")} /> : null}
           </>
         ) : null}
       </SettingsGroup>
@@ -371,6 +373,12 @@ function ToolsEditor({ info, hasClient, pending, update, clearError, error }: Ed
   );
 }
 
+/** The opt-in is shown only while auto is gated, or after a human has turned it on (#1061 AC17). */
+function gatewayAutoOffered(info: ProviderInfo): boolean {
+  if (info.instance?.allowGatewayAuto === true) return true;
+  return (info.modes ?? []).some((mode) => mode.id === "auto" && mode.disabled === true);
+}
+
 function InheritRow({ info, hasClient, pending, update, clearError, error }: EditorProps): JSX.Element {
   return (
     <SettingsRow
@@ -386,6 +394,35 @@ function InheritRow({ info, hasClient, pending, update, clearError, error }: Edi
           onCheckedChange={(next) => {
             clearError();
             update({ id: info.id, inheritClaudeConfig: next });
+          }}
+        />
+      }
+      className="sm:flex-wrap"
+    >
+      {error}
+    </SettingsRow>
+  );
+}
+
+function GatewayAutoRow({ info, hasClient, pending, update, clearError, error }: EditorProps): JSX.Element {
+  const reason = info.modes?.find((mode) => mode.id === "auto")?.disabledReason;
+  return (
+    <SettingsRow
+      testId={`instance-gateway-auto-${info.id}`}
+      label="Gateway auto mode"
+      description={
+        reason ??
+        "Re-enable auto mode for this gateway instance. Only a human can set this. A direct Anthropic login does not need it."
+      }
+      control={
+        <Switch
+          aria-label="Gateway auto mode"
+          data-testid="instance-gateway-auto-switch"
+          checked={info.instance?.allowGatewayAuto === true}
+          disabled={!hasClient || pending}
+          onCheckedChange={(next) => {
+            clearError();
+            update({ id: info.id, allowGatewayAuto: next });
           }}
         />
       }

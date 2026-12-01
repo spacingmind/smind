@@ -155,6 +155,9 @@ func TestMCPHostSendStopWaitMapToRemoteWrite(t *testing.T) {
 	if _, _, err := mcpTaskSend(nil)(ctx, nil, taskSendInput{TaskID: 7, Prompt: "x", ProfileID: &pid, Host: "mac"}); err == nil || !strings.Contains(err.Error(), "profileId is not supported with host") {
 		t.Errorf("profileId err = %v", err)
 	}
+	if _, _, err := mcpTaskSend(nil)(ctx, nil, taskSendInput{TaskID: 7, Prompt: "x", Host: "mac", ThinkingLevel: "high"}); err == nil || !strings.Contains(err.Error(), "thinkingLevel is not supported with host") {
+		t.Errorf("thinkingLevel err = %v", err)
+	}
 	if _, _, err := mcpTaskWait(nil)(ctx, nil, taskWaitInput{RunIDs: []string{"a", "b"}, Host: "mac"}); err == nil || !strings.Contains(err.Error(), "runIds") {
 		t.Errorf("runIds err = %v", err)
 	}

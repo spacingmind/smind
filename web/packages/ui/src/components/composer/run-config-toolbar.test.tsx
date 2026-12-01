@@ -452,6 +452,30 @@ describe("RunConfigToolbar reasoning level for codex-native", () => {
     expect(trigger).toHaveTextContent("Default reasoning");
   });
 
+  it("groups Claude thinking words ahead of the model's effort ids", async () => {
+    const claude: ProviderInfo = {
+      ...SERVED_PROVIDERS[0],
+      runner: "claude-native",
+      models: [
+        { id: "opus", label: "Opus", default: true, efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }] },
+        { id: "gw", label: "Gateway", efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }] },
+      ],
+    };
+    renderToolbar({ providers: [claude, SERVED_PROVIDERS[1]] });
+    fireEvent.click(screen.getByLabelText("Thinking level"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Off", "Standard", "Extended", "Low", "Medium", "High", "Extra high", "Max"]);
+    expect(screen.getByText("Thinking")).toBeTruthy();
+    expect(screen.getByText("Effort")).toBeTruthy();
+    fireEvent.click(options.find((o) => o.textContent === "Extra high")!);
+    await flush();
+    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Extra high");
+    await pickModel("claude-native", "gw");
+    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Standard");
+    await pick("Thinking level", "Medium");
+    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Medium");
+  });
+
   it("drops Claude's level when switching to codex, and leaves the Claude row alone", async () => {
     renderToolbar({ providers });
     await pick("Thinking level", "Extended");

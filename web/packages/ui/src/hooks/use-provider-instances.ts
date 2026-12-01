@@ -68,7 +68,7 @@ export function useAddProviderInstance(): {
 }
 
 /**
- * `provider.updateInstance`: edits one instance's own overlay (models, disallowedTools, inheritClaudeConfig) in
+ * `provider.updateInstance`: edits one instance's own overlay (models, disallowedTools, inheritClaudeConfig, allowGatewayAuto) in
  * config.yaml. Same event shape as `provider.addInstance`: the daemon publishes `provider.updated` (the event
  * bridge re-reads provider.list), with the mutation's own invalidation as the fallback; the daemon's refusal
  * text is returned as `error` for an inline message.

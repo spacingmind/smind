@@ -730,8 +730,10 @@ const approvalPolicyRemovedMsg = "--approval-policy was removed; use --mode <mod
 // likewise passed through to run.start's chatId field; omitted, the task's
 // default chat is used, so pre-chats invocations keep working unchanged.
 //
-// --thinking (claude-native: off, standard or extended; codex-native: one of the model's reasoning efforts) is passed through to
-// run.start's thinkingLevel field and omitted when not given. --detach
+// --thinking (claude-native: off, standard, extended, or an effort id
+// low|medium|high|xhigh|max; a gateway instance offers only low|medium|high;
+// codex-native: one of the model's reasoning efforts) is passed through to
+// run.start's thinkingLevel field and omitted when not given (#1061 AC12). --detach
 // prints the runId alone on stdout and returns as soon as the run has
 // started, without streaming it.
 func cmdTaskSend(args []string) int {
@@ -862,10 +864,10 @@ func cmdTaskSend(args []string) int {
 		}
 	}
 	// Syntax only: which levels exist depends on the provider and model
-	// (claude-native off/standard/extended, codex-native the model's own
-	// efforts), so the daemon judges membership at send time.
+	// (claude-native off/standard/extended or an effort id, codex-native the
+	// model's own efforts), so the daemon judges membership at send time.
 	if !taskrunner.ThinkingLevel(thinking).IsValid() {
-		fmt.Fprintf(os.Stderr, "task send: invalid --thinking %q (want a lowercase level: off, standard or extended for claude-native; the model's own effort, e.g. low, medium, high, xhigh, for codex-native)\n", thinking)
+		fmt.Fprintf(os.Stderr, "task send: invalid --thinking %q (want a lowercase level: off, standard, extended, or an effort id low, medium, high, xhigh, max for claude-native; a gateway instance offers only low, medium, high; the model's own effort, e.g. low, medium, high, xhigh, for codex-native)\n", thinking)
 		return 2
 	}
 	prompt := strings.Join(promptParts, " ")

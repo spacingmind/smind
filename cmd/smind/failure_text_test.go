@@ -48,7 +48,7 @@ func TestFailureText_PerClass(t *testing.T) {
 			t.Errorf("runStatusText(%q) is empty", kind)
 		}
 		switch kind {
-		case failure.KindContextWindowExceeded, failure.KindSessionBudgetExceeded, failure.KindTooManyDenials, failure.KindAccountBlocked:
+		case failure.KindContextWindowExceeded, failure.KindSessionBudgetExceeded, failure.KindTooManyDenials, failure.KindAccountBlocked, failure.KindGatewayAutoUnavailable:
 			if !strings.Contains(got, strings.ReplaceAll(kind, "_", " ")) {
 				t.Errorf("runStatusText(%q) = %q, want the class in words", kind, got)
 			}

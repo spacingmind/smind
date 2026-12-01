@@ -406,7 +406,8 @@ func chatHasSession(st *store.Store, chatID int64) bool {
 // context window, a spent provider session budget or a denial-stopped run.
 func resumableKind(kind string) bool {
 	return failure.IsKnown(kind) && kind != failure.KindContextWindowExceeded &&
-		kind != failure.KindSessionBudgetExceeded && kind != failure.KindTooManyDenials && kind != failure.KindAccountBlocked
+		kind != failure.KindSessionBudgetExceeded && kind != failure.KindTooManyDenials &&
+		kind != failure.KindAccountBlocked && kind != failure.KindGatewayAutoUnavailable
 }
 
 // restartStopReason is the stop reason for a run the daemon's going down cut
@@ -522,6 +523,17 @@ type run struct {
 	// rehydrated run never re-drives, so there's nothing for a stored value
 	// to feed.
 	thinkingLevel taskrunner.ThinkingLevel
+
+	// modeNote is a session note recorded once at launch when an inherited
+	// permission mode was dropped (#1061 AC15). Empty when there is nothing
+	// to say. Not persisted on its own; the session note is.
+	modeNote string
+
+	// appliedEffort / effortUnconfirmed are what the run header shows after
+	// the CLI's system/init frame (#1061 AC11, D6). Set from EventTypeEffort
+	// on the forwarder; not persisted (a rehydrated run has neither).
+	appliedEffort     string
+	effortUnconfirmed bool
 
 	// model is the model this run was asked to use (ADR-0025), "" for the
 	// provider's default; set at Start, immutable thereafter, and also
@@ -735,17 +747,19 @@ func (r *run) statusLocked() RunStatus {
 			Status: r.status, StopReason: r.stopReason, FailureKind: r.failureKind,
 			FailureResetAt: r.failureResetAt, HasSession: r.hasSession, Now: time.Now(),
 		}),
-		Err:            r.errMsg,
-		PermissionMode: r.perm.Mode,
-		AutoAccept:     r.perm.AutoAccept,
-		ThinkingLevel:  r.thinkingLevel,
-		Model:          r.model,
-		Usage:          UsageFromEvent(r.usage),
-		Purpose:        r.purpose,
-		Origin:         r.origin,
-		Attachments:    publicItems(r.attachments),
-		ProfileID:      r.profileID,
-		FailoverOf:     r.failoverOf,
+		Err:               r.errMsg,
+		PermissionMode:    r.perm.Mode,
+		AutoAccept:        r.perm.AutoAccept,
+		ThinkingLevel:     r.thinkingLevel,
+		AppliedEffort:     r.appliedEffort,
+		EffortUnconfirmed: r.effortUnconfirmed,
+		Model:             r.model,
+		Usage:             UsageFromEvent(r.usage),
+		Purpose:           r.purpose,
+		Origin:            r.origin,
+		Attachments:       publicItems(r.attachments),
+		ProfileID:         r.profileID,
+		FailoverOf:        r.failoverOf,
 
 		HistoryPrunedAt: cloneTimePtr(r.histPrunedAt),
 		FailureKind:     r.failureKind,
@@ -873,7 +887,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := validateProbe(provider, opts); err != nil {
 		return "", err
 	}
-	p, err := prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel))
+	p, err := prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
 	if err != nil {
 		return "", err
 	}
@@ -932,6 +946,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		perm:               perm,
 		thinkingLevel:      thinkingLevel,
 		model:              model,
+		modeNote:           p.modeNote,
 		purpose:            startPurpose(opts),
 		origin:             resolveStartOptions(opts).origin,
 		interrupt:          resolveStartOptions(opts).interrupt,
@@ -1104,6 +1119,9 @@ type startParams struct {
 	perm          taskrunner.PermissionSettings
 	thinkingLevel taskrunner.ThinkingLevel
 	model         string
+	// modeNote is set when an inherited mode was dropped (#1061 AC15).
+	// drive records it once, before the CLI is launched.
+	modeNote string
 	// catalog is the resolved provider catalog StartWhenBusy's
 	// orchestrator guard (ADR-0019 decision 6 at enqueue time,
 	// ADR-0021 §6) checks against.
@@ -1145,11 +1163,31 @@ func (reg *Registry) explicitLevel(opts []StartOption, level taskrunner.Thinking
 	return true
 }
 
+// explicitMode reports whether a caller named the permission mode for this
+// send. A queue delivery, a failover or retry (WithInheritedLevel), or a
+// profile's own pinned mode sent back by a client is inherited: a disabled
+// mode is then dropped to the provider default with a note (#1061 AC15).
+func (reg *Registry) explicitMode(opts []StartOption, mode string) bool {
+	if mode == "" {
+		return false
+	}
+	o := resolveStartOptions(opts)
+	if o.inheritedLevel {
+		return false
+	}
+	if o.profileSet && o.profileID != 0 {
+		if p, err := reg.st.GetAgentProfile(o.profileID); err == nil && p.PermissionMode == mode {
+			return false
+		}
+	}
+	return true
+}
+
 // prepareStart is Start's validation half: unknown task, chat resolution
 // and archiving, provider bind/match, the provider catalog, permission
 // settings (with default-mode normalization), and thinking level. Every
 // error is wrapped "runs: start: ..." exactly as before.
-func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel bool) (startParams, error) {
+func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode bool) (startParams, error) {
 	task, err := wm.GetTask(taskID)
 	if err != nil {
 		return startParams{}, fmt.Errorf("runs: start: %w", err)
@@ -1190,6 +1228,14 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 	if !ok {
 		return startParams{}, fmt.Errorf("runs: start: unknown provider %q", provider)
 	}
+	// Drop an inherited disabled mode before validation so it starts on the
+	// provider default instead of failing the run (AC15). An explicit one
+	// is refused with the catalog's reason (AC13).
+	mode, modeNote, err := taskrunner.ResolveMode(catalog, perm.Mode, explicitMode)
+	if err != nil {
+		return startParams{}, fmt.Errorf("runs: start: %w", err)
+	}
+	perm.Mode = mode
 	if err := taskrunner.ValidatePermissionSettings(catalog, perm); err != nil {
 		return startParams{}, fmt.Errorf("runs: start: %w", err)
 	}
@@ -1217,7 +1263,7 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 		}
 	}
 
-	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, catalog: catalog}, nil
+	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, modeNote: modeNote, catalog: catalog}, nil
 }
 
 // runningRunForChat reports whether chatID has a StatusRunning run, and
@@ -1295,6 +1341,10 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				reg.applyRateLimit(r, e.RateLimit)
 				continue
 			}
+			if e.Type == taskrunner.EventTypeEffort {
+				reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
+				continue
+			}
 			reg.record(r, e)
 		}
 	}, func() {
@@ -1345,6 +1395,12 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					r.mu.Lock()
 					r.deliveredPrompt = prompt
 					r.mu.Unlock()
+				}
+			}
+			if note := r.modeNote; note != "" {
+				select {
+				case events <- taskrunner.Event{Type: taskrunner.EventTypeSessionNote, Text: note}:
+				case <-ctx.Done():
 				}
 			}
 			err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
