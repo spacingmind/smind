@@ -836,4 +836,37 @@ describe("profile editor reasoning level for codex-native", () => {
     await flush();
     expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({ provider: "claude-native", thinkingLevel: "" });
   });
+
+  it("agent questions opt-in is gated to Codex/ACP providers and saves through profile.update", async () => {
+    const codexProfile = { ...PROFILE, ID: 2, Name: "Codex work", Provider: "codex-native", PermissionMode: "auto", ThinkingLevel: "", AgentQuestions: false };
+    const glmProfile = { ...PROFILE, ID: 3, Name: "GLM work", Provider: "glm", PermissionMode: "default", ThinkingLevel: "", AgentQuestions: true };
+    const { daemon } = await renderWithProfiles([PROFILE, codexProfile, glmProfile], providers);
+
+    // Claude native does not show the opt-in toggle.
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-1"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-1"));
+    await flush();
+    expect(screen.queryByTestId("profile-edit-form-1-agent-questions")).not.toBeInTheDocument();
+
+    // ACP provider shows the toggle with its existing stored state.
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-3"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-3"));
+    await flush();
+    expect(screen.getByTestId("profile-edit-form-3-agent-questions")).toHaveAttribute("data-state", "checked");
+
+    // Codex native shows the toggle and saves changes via profile.update.
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-2"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-2"));
+    await flush();
+    const toggle = screen.getByTestId("profile-edit-form-2-agent-questions");
+    expect(toggle).toHaveAttribute("data-state", "unchecked");
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("profile-edit-form-2-submit"));
+    await flush();
+
+    expect(daemon.calls.find((c) => c.method === "profile.update")?.params).toMatchObject({
+      id: 2,
+      agentQuestions: true,
+    });
+  });
 });
