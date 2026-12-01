@@ -23,7 +23,7 @@ function levelItem(t: LevelRow) {
   );
 }
 
-/** Flat when no row names a group; otherwise each run of the same group sits under a heading (#1061 AC12). */
+/** Flat when no row names a group; otherwise each run of the same group sits under a heading (issue 1061 AC12). */
 function levelRows(levels: LevelRow[]) {
   const rows: ReactElement[] = [];
   for (let i = 0; i < levels.length; ) {

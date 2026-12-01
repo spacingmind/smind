@@ -15,7 +15,7 @@ export interface ThinkingLevelInfo {
   id: string;
   label: string;
   help: string;
-  /** Set when the row sits under a heading: Claude lists thinking words, then the model's effort ids (#1061 AC12). */
+  /** Set when the row sits under a heading: Claude lists thinking words, then the model's effort ids (issue 1061 AC12). */
   group?: string;
 }
 
@@ -29,7 +29,7 @@ export const THINKING_LEVELS: ThinkingLevelInfo[] = [
   },
 ];
 
-/** "" (unset) reads as "Standard" everywhere -- that's already the adaptive default in effect, just via no Option at all (see ThinkingLevelUnspecified's own doc comment on the Go side). An effort id uses its own label (#1061 AC12). */
+/** "" (unset) reads as "Standard" everywhere -- that's already the adaptive default in effect, just via no Option at all (see ThinkingLevelUnspecified's own doc comment on the Go side). An effort id uses its own label (issue 1061 AC12). */
 export function thinkingLevelLabel(level: ThinkingLevel): string {
   const id = level || "standard";
   return THINKING_LEVELS.find((t) => t.id === id)?.label ?? effortLabel(id);
@@ -74,7 +74,7 @@ export function isDefaultEffort(model: Pick<ModelInfo, "defaultEffort"> | undefi
   return !!model && model.defaultEffort === id;
 }
 
-/** Effort rows for one model. The catalog already applied the gateway subset (#1061 AC10), so this lists whatever the model advertises. */
+/** Effort rows for one model. The catalog already applied the gateway subset (issue 1061 AC10), so this lists whatever the model advertises. */
 function effortRows(model: ModelInfo | undefined, group?: string): ThinkingLevelInfo[] {
   return (model?.efforts ?? []).map((e) => ({
     id: e.id,
@@ -86,7 +86,7 @@ function effortRows(model: ModelInfo | undefined, group?: string): ThinkingLevel
 
 /**
  * The reasoning levels a provider+model offers, i.e. the valid `thinkingLevel` values.
- * Claude (#1061 AC12): thinking words, then the selected model's advertised effort ids, grouped.
+ * Claude (issue 1061 AC12): thinking words, then the selected model's advertised effort ids, grouped.
  * A model that lists none (or an unknown id) keeps the thinking words only. A codex-native model
  * offers its own efforts (`[]` when it lists none or the model is unknown). Every other provider
  * is null (no control at all).

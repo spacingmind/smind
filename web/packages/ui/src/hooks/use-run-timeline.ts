@@ -451,7 +451,7 @@ export interface RunEntry {
    * retryWithHigherEffort below for how a *new* run gets a higher tier).
    */
   thinkingLevel: ThinkingLevel;
-  /** The effort the run header shows (#1061 AC11); absent when the run asked for none. */
+  /** The effort the run header shows (issue 1061 AC11); absent when the run asked for none. */
   appliedEffort?: string;
   /** True when appliedEffort is the requested level because the CLI reported none (D6). */
   effortUnconfirmed?: boolean;

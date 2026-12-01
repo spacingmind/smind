@@ -165,7 +165,7 @@ export function describeFailureCard(
       // No control: the action's switch_profile offers the fallback profile through the picker, so the label is the hint.
       return { tone: "danger", message: failureSentence(ACCOUNT_BLOCKED, action), hint: action?.label ?? null, countdown: null, control: null, controlLabel: null };
     case GATEWAY_AUTO_UNAVAILABLE:
-      // No control: the label names the modes a gateway can run (#1061 AC16).
+      // No control: the label names the modes a gateway can run (issue 1061 AC16).
       return { tone: "danger", message: failureSentence(GATEWAY_AUTO_UNAVAILABLE, action), hint: action?.label ?? null, countdown: null, control: null, controlLabel: null };
     case "cli_exited":
       return { tone: "warning", message: failureSentence("cli_exited", action), hint: null, countdown: null, control: null, controlLabel: null };

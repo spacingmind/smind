@@ -11,7 +11,7 @@ function legacyRunConfigStorageKey(taskId: number): string {
   return `smind:run-config:${taskId}`;
 }
 
-/** A stored level matches the daemon's syntax check (empty, or a lowercase token). Which ids a model lists is decided when the control renders, so an effort pin survives a reload (#1061 AC12). */
+/** A stored level matches the daemon's syntax check (empty, or a lowercase token). Which ids a model lists is decided when the control renders, so an effort pin survives a reload (issue 1061 AC12). */
 function isStoredThinkingLevel(value: unknown): value is ThinkingLevel {
   if (typeof value !== "string" || value.length > 32) return false;
   return value === "" || /^[a-z][a-z0-9_.-]*$/.test(value);

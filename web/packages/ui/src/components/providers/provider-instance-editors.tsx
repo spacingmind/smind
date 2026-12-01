@@ -373,7 +373,7 @@ function ToolsEditor({ info, hasClient, pending, update, clearError, error }: Ed
   );
 }
 
-/** The opt-in is shown only while auto is gated, or after a human has turned it on (#1061 AC17). */
+/** The opt-in is shown only while auto is gated, or after a human has turned it on (issue 1061 AC17). */
 function gatewayAutoOffered(info: ProviderInfo): boolean {
   if (info.instance?.allowGatewayAuto === true) return true;
   return (info.modes ?? []).some((mode) => mode.id === "auto" && mode.disabled === true);

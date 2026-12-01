@@ -516,7 +516,7 @@ function RunConfigToolbarThinking({ showLabel = false }: { showLabel?: boolean }
   const { state, actions, meta } = useRunConfig();
   // A pre-run control, omitted entirely (not just disabled) for a provider with no reasoning level: no
   // dead control in the toolbar. Claude lists thinking words, then the model's advertised effort ids
-  // (#1061 AC12); a codex model lists only its own efforts (disabled when it lists none). GLM/Kimi's
+  // (issue 1061 AC12); a codex model lists only its own efforts (disabled when it lists none). GLM/Kimi's
   // own thinking-level control lives in this same row instead, once a live session exists (see
   // run-config-options in task-detail), since that option list is only ever known after ACP's
   // NewSession responds.
