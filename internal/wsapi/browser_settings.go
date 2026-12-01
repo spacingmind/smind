@@ -233,9 +233,14 @@ func (h *browserHost) settingsSet(_ context.Context, rc *requestContext, raw jso
 		case "ephemeral", "":
 			cur.ProfileMode = "ephemeral"
 		case "persistent":
-			return nil, settingsInvalid(m, "a persistent profile is not available yet; the browser profile is ephemeral")
+			// A persistent profile (ADR-0061 section 4) is the human's
+			// explicit opt-in: one durable directory per workspace, kept on
+			// close, so a login the agent needs survives the session -- for
+			// THIS workspace only, never shared with another workspace or
+			// with the person's own browser.
+			cur.ProfileMode = "persistent"
 		default:
-			return nil, settingsInvalid(m, "profileMode must be ephemeral")
+			return nil, settingsInvalid(m, "profileMode must be ephemeral or persistent")
 		}
 	}
 	if cur.ProfileMode == "" {

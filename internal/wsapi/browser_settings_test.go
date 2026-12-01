@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -347,12 +348,14 @@ func TestBrowserSettings_ValidationTable(t *testing.T) {
 
 func TestBrowserSettings_ProfileModeAndParams(t *testing.T) {
 	t.Parallel()
-	h, _, _ := settingsHost(t)
-	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"persistent"}`); err == nil || !strings.Contains(err.Error(), "not available yet") {
-		t.Fatalf("persistent: %v", err)
+	h, fs, _ := settingsHost(t)
+	// A persistent profile is stored (ADR-0061 section 4): one durable
+	// directory per workspace, the human's explicit opt-in.
+	if v, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"persistent"}`); err != nil || v.ProfileMode != "persistent" || fs.rows[1].ProfileMode != "persistent" {
+		t.Fatalf("persistent: view %+v, store %+v, err %v", v, fs.rows[1], err)
 	}
-	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"shared"}`); err == nil {
-		t.Fatal("an unknown profile mode must be refused")
+	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"shared"}`); err == nil || !strings.Contains(err.Error(), "profileMode must be ephemeral or persistent") {
+		t.Fatalf("an unknown profile mode must be refused: %v", err)
 	}
 	if v, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"ephemeral"}`); err != nil || v.ProfileMode != "ephemeral" {
 		t.Fatalf("ephemeral: %+v %v", v, err)
@@ -364,6 +367,46 @@ func TestBrowserSettings_ProfileModeAndParams(t *testing.T) {
 	}
 	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":99,"enabled":true}`); err == nil || !strings.Contains(err.Error(), "unknown workspace") {
 		t.Fatalf("an unknown workspace: %v", err)
+	}
+}
+
+// The stored profile mode reaches the launch (ADR-0061 section 4): a
+// persistent workspace's session names the workspace's own durable directory;
+// an ephemeral one keeps the fresh-temp-dir default.
+func TestBrowserSettings_ProfileModeReachesTheLaunch(t *testing.T) {
+	e := newProcEnv(t)
+	ws := e.task.WorkspaceID
+	rc := &requestContext{local: true}
+	e.api.browser.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	e.api.browser.liveDeny = func(context.Context) ([]browser.Endpoint, error) { return nil, nil }
+	e.api.browser.launcher = func() (browser.Launcher, error) { return nil, nil }
+	var got browser.Config
+	e.api.browser.startSession = func(_ context.Context, cfg browser.Config) (*browser.Session, error) {
+		got = cfg
+		return nil, errors.New("fake: no browser")
+	}
+	set := func(mode string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{"workspaceId": ws, "enabled": true, "profileMode": mode})
+		if _, err := e.api.hs["browser.settings.set"](context.Background(), rc, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	// Persistent through the human-only RPC, then back to ephemeral.
+	set("persistent")
+	if _, err := e.api.browser.session(ctx, browser.Run{ID: "r", WorkspaceID: ws}); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("the fake startSession must run (and fail): %v", err)
+	}
+	if !got.Launch.Persistent || got.Launch.Workspace != strconv.FormatInt(ws, 10) {
+		t.Fatalf("a persistent workspace's session uses the durable per-workspace profile: %+v", got.Launch)
+	}
+	set("ephemeral")
+	if _, err := e.api.browser.session(ctx, browser.Run{ID: "r", WorkspaceID: ws}); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("ephemeral: %v", err)
+	}
+	if got.Launch.Persistent || got.Launch.Workspace != "" {
+		t.Fatalf("an ephemeral session keeps the fresh-profile default: %+v", got.Launch)
 	}
 }
 

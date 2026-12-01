@@ -76,6 +76,9 @@ type browserHost struct {
 	// host. Fail closed: false until the registration carries it (a remote
 	// daemon must never browse through someone's desktop app).
 	daemonLocal func() bool
+	// profileMode reads the workspace's stored profile mode ("ephemeral" or
+	// "persistent"; anything unreadable is the safe ephemeral default).
+	profileMode func(workspaceID int64) string
 	allow       func(workspaceID int64) []string
 	deny        func() ([]browser.Endpoint, error)
 	launcher    func() (browser.Launcher, error)
@@ -119,6 +122,13 @@ func newBrowserHost(db *store.Store, reg *runs.Registry) *browserHost {
 	h.closeSession = func(ws int64) { h.mgr.Close(sessionKey(ws)) }
 	h.desktop = &browser.DesktopRegistration{}
 	h.daemonLocal = func() bool { return false }
+	h.profileMode = func(ws int64) string {
+		s, err := h.settings.GetBrowserSettings(ws)
+		if err != nil || s.ProfileMode == "" {
+			return "ephemeral" // an unreadable setting keeps the safe default
+		}
+		return s.ProfileMode
+	}
 	h.killSwitch = config.BrowserDisabled
 	h.gate = reg.BrowserAllowed
 	h.live = reg.RunIsRunning
@@ -271,11 +281,19 @@ func (h *browserHost) session(ctx context.Context, run browser.Run) (*browser.Se
 	if err != nil {
 		return nil, err
 	}
+	launch := browser.LaunchOpts{ProfileRoot: h.profileRoot, AllowHosts: allow}
+	if h.profileMode != nil && h.profileMode(run.WorkspaceID) == "persistent" {
+		// A persistent profile (ADR-0061 section 4): one durable directory
+		// per workspace, kept across sessions and never shared with another
+		// workspace (the launch names the directory by the workspace key).
+		launch.Workspace = sessionKey(run.WorkspaceID)
+		launch.Persistent = true
+	}
 	return h.startSession(ctx, browser.Config{
 		Workspace: sessionKey(run.WorkspaceID),
 		Host:      host, // the recorded routing decision, see the comment above
 		Launcher:  l,
-		Launch:    browser.LaunchOpts{ProfileRoot: h.profileRoot, AllowHosts: allow},
+		Launch:    launch,
 		Policy:    pol,
 	})
 }

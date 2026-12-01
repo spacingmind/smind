@@ -1126,7 +1126,8 @@ func cfgKey(c Config) string {
 	sort.Strings(deny)
 	la := append([]string(nil), c.Launch.AllowHosts...)
 	sort.Strings(la)
-	return fmt.Sprintf("%q|%q|%q|%d|%s|%d|%v|%v|%s", allow, deny, la, c.Launch.HeapMB, c.Launch.ProfileRoot, c.MaxTabs, c.IdleTimeout, c.CallTimeout, launcherKey(c.Launcher))
+	return fmt.Sprintf("%q|%q|%q|%d|%s|%s|%v|%d|%v|%v|%s",
+		allow, deny, la, c.Launch.HeapMB, c.Launch.ProfileRoot, c.Launch.Workspace, c.Launch.Persistent, c.MaxTabs, c.IdleTimeout, c.CallTimeout, launcherKey(c.Launcher))
 }
 
 // launcherKey identifies a launcher: a value launcher (the browser path) by
