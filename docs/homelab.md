@@ -113,7 +113,10 @@ dismissed per connection and per daemon/app version pair. A daemon the app manag
 ## Path A: direct connection
 
 Let the daemon listen on your LAN or VPN address, protected by a password. Without a password it never listens beyond
-loopback.
+loopback. On a machine with Tailscale, flip the **Tailscale** switch in Settings → Daemon instead of editing
+`server.listen`: the daemon detects the tailnet address, listens on it live (no restart) and shows the address to type
+into a phone — no password required on that one listener, with a warning while none is set
+([remote-access.md](remote-access.md)).
 
 ```sh
 smind set-password                       # prompts twice; stores a bcrypt hash in ~/.smind/config.yaml (mode 0600)

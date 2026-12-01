@@ -100,14 +100,24 @@ The daemon decides who is calling from the connection:
 `permpolicy.HumanOnlyRPCs` (`internal/permpolicy/humanonly.go`) lists the
 methods only a human may call: answering permissions and questions, saved
 grants, `inbox.resolve`, heredoc reveals, host and device pairing,
-workspace clone, browser settings, `config.set`. Handlers refuse a run-scoped
+workspace clone, browser settings, `config.set`, the Tailscale listener
+switch (`daemon.tailscale.set`) and `daemon.setPassword`. Handlers refuse a run-scoped
 caller (`refuseAgent`, `refuseRunScoped` in `internal/wsapi`), a test keeps
 these methods off `RunScopedMethods`, and the floor rule `no-self-approve`
 denies a shell command that names one next to a transport.
 
 Loopback-only: the `server.*` config keys (port, listen address, hostnames)
 are returned by `config.get` only to a loopback connection
-(`internal/config/allowlist.go`, `LoopbackOnly`).
+(`internal/config/allowlist.go`, `LoopbackOnly`), and `config.set`,
+`daemon.tailscale.set` and `daemon.setPassword` accept only a direct
+loopback, not-proxy-forwarded connection (ADR-0062; every attempt, allowed
+or refused, is audited). One accepted exception reaches further
+(proposals discussion #1083): the Tailscale listener that
+`daemon.tailscale.set` opens is the only non-loopback listener that runs
+without a password — only on an address inside the Tailscale ranges
+(`100.64.0.0/10`, `fd7a:115c:a1e0::/48`), only while the switch is on, with
+the token endpoint serving tailnet peers and Settings warning with a
+one-click password while it is ([remote-access.md](remote-access.md)).
 
 Known gap: an agent with a shell runs as the same OS user, can read the daemon
 token and can open the socket without identifying, so it counts as the human.
