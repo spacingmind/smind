@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
-import { queryKeys } from "@/lib/query-keys";
 import type { DaemonSetPasswordResult, TailscaleSetResult, TailscaleStatus } from "@/lib/types";
 
 /**
@@ -10,10 +9,13 @@ import type { DaemonSetPasswordResult, TailscaleSetResult, TailscaleStatus } fro
  * and no event carries it. A failure stays a failure -- an older daemon's "method not found" IS the answer (the
  * row's update-daemon state), so nothing retries.
  */
+/** `daemon.tailscale.get`'s query key; kept here, not in query-keys.ts, so the lazy row's code stays out of the first-paint bundle. */
+const tailscaleStatusKey = () => ["daemon.tailscale.get"] as const;
+
 export function useTailscaleStatus() {
   const { client } = useDaemonConnection();
   return useQuery({
-    queryKey: queryKeys.tailscaleStatus(),
+    queryKey: tailscaleStatusKey(),
     enabled: client !== null,
     retry: false,
     staleTime: 0,
@@ -33,7 +35,7 @@ export function useTailscaleStatus() {
 export function useTailscaleSet() {
   const { client } = useDaemonConnection();
   const queryClient = useQueryClient();
-  const invalidate = () => void queryClient.invalidateQueries({ queryKey: queryKeys.tailscaleStatus() });
+  const invalidate = () => void queryClient.invalidateQueries({ queryKey: tailscaleStatusKey() });
   return useMutation({
     mutationFn: async ({ enabled, confirmed }: { enabled: boolean; confirmed?: boolean }) => {
       if (!client) throw new Error("no daemon connection");
@@ -53,6 +55,6 @@ export function useDaemonSetPassword() {
       if (!client) throw new Error("no daemon connection");
       return client.call<DaemonSetPasswordResult>("daemon.setPassword", { password });
     },
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: queryKeys.tailscaleStatus() }),
+    onSuccess: () => void queryClient.invalidateQueries({ queryKey: tailscaleStatusKey() }),
   });
 }
