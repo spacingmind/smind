@@ -125,6 +125,26 @@ func TestClaudeModes_AutoGatedForBaseURLInstance(t *testing.T) {
 	}
 }
 
+// TestModePicker_AutoDisabledWithReasonOnGateway is #1061 AC16: the catalog
+// keeps auto in the list and marks it disabled with the one-line reason, so
+// a picker can show it instead of hiding the entry.
+func TestModePicker_AutoDisabledWithReasonOnGateway(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
+	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
+	info := gatewayCatalog(t, false, nil)
+	auto := modeByID(info.Modes, ClaudeModeAuto)
+	if auto == nil {
+		t.Fatal("auto is missing from the catalog; AC16 keeps the entry visible")
+	}
+	if !auto.Disabled || auto.DisabledReason != claudeGatewayAutoReason {
+		t.Fatalf("auto = %+v, want disabled with the gateway reason", auto)
+	}
+	opted := gatewayCatalog(t, true, nil)
+	if again := modeByID(opted.Modes, ClaudeModeAuto); again == nil || again.Disabled || again.DisabledReason != "" {
+		t.Fatalf("opted-in auto = %+v, want enabled with no reason", again)
+	}
+}
+
 func TestClaudeModes_AutoOfferedForDirectAnthropic(t *testing.T) {
 	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
 	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")

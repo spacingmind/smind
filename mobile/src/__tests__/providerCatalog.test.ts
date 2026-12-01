@@ -103,6 +103,13 @@ describe('labels and options', () => {
     ]);
     expect(modeOptions(undefined)).toEqual([]);
   });
+
+  it('a disabled mode stays listed with its reason and is not selectable', () => {
+    const reason = 'auto mode needs a safety check this gateway cannot answer';
+    expect(modeOptions({ id: 'gw', modes: [{ id: 'auto', label: 'Auto mode', autoApproves: true, disabled: true, disabledReason: reason }] })).toEqual([
+      { value: 'auto', label: `Auto mode (auto-approves) — ${reason}`, enabled: false },
+    ]);
+  });
 });
 
 describe('wireModelMode', () => {

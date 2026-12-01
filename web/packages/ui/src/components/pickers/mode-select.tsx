@@ -61,14 +61,15 @@ export function ModeSelect({
           <SelectItem
             key={m.id}
             value={m.id}
-            title={m.description}
+            disabled={m.disabled === true}
+            title={m.disabledReason || m.description}
             className={m.autoApproves ? "text-warning-text" : undefined}
             icon={
               variant === "pill" ? (
                 m.autoApproves ? <Icons.permissionDanger aria-hidden className="text-foreground-muted" /> : <Icons.permission aria-hidden className="text-foreground-muted" />
               ) : undefined
             }
-            description={variant === "pill" ? m.description : undefined}
+            description={m.disabledReason ?? (variant === "pill" ? m.description : undefined)}
           >
             {m.label}
           </SelectItem>

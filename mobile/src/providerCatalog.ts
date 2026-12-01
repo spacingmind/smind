@@ -141,9 +141,13 @@ export function modelOptions(p: ProviderInfo | undefined, now: number = Date.now
   ];
 }
 
-/** The catalog's modes; auto-approves ones say so. No synthetic Default: defaultMode is preselected. */
-export function modeOptions(p: ProviderInfo | undefined): Array<{ value: string; label: string }> {
-  return (p?.modes ?? []).map((m: ModeInfo) => ({ value: m.id, label: m.autoApproves ? `${m.label} (auto-approves)` : m.label }));
+/** The catalog's modes; auto-approves ones say so. A disabled mode stays listed with its reason and is not selectable (#1061 AC16). No synthetic Default: defaultMode is preselected. */
+export function modeOptions(p: ProviderInfo | undefined): Array<{ value: string; label: string; enabled?: boolean }> {
+  return (p?.modes ?? []).map((m: ModeInfo) => {
+    const label = m.autoApproves ? `${m.label} (auto-approves)` : m.label;
+    if (!m.disabled) return { value: m.id, label };
+    return { value: m.id, label: m.disabledReason ? `${label} — ${m.disabledReason}` : label, enabled: false };
+  });
 }
 
 const EFFORT_LABELS: Record<string, string> = {

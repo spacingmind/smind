@@ -10,6 +10,7 @@ export const FAILURE_FALLBACK_SENTENCE: Record<string, string> = {
   session_budget_exceeded: "The provider's session budget for this run is used up.",
   too_many_denials: 'The agent kept asking for actions that were denied, so the provider stopped the run.',
   account_blocked: "The provider rejected this account's use under its plan terms.",
+  gateway_auto_unavailable: 'Actions were refused because no safety check was available.',
   cli_exited: 'The agent stopped before finishing; its session is saved, so you can continue where it left off.',
   plan_window_exhausted: "The plan's usage window is used up; it resets later.",
   transient_429: 'The provider throttled the request for a moment.',

@@ -141,7 +141,7 @@ describe('describeRunFooter', () => {
     });
 
     describe('human-action classes (R3a): the footer explains, never offers Continue', () => {
-      const kinds = ['context_window_exceeded', 'session_budget_exceeded', 'too_many_denials', 'account_blocked'] as const;
+      const kinds = ['context_window_exceeded', 'session_budget_exceeded', 'too_many_denials', 'account_blocked', 'gateway_auto_unavailable'] as const;
 
       it('the sentence is the daemon summary when the run carries one', () => {
         for (const kind of kinds) {

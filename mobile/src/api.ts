@@ -338,6 +338,9 @@ export interface ModeInfo {
   label: string;
   description?: string;
   autoApproves?: boolean;
+  /** Set when the catalog lists the mode but a caller may not start it (#1061 AC16). */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 export interface ModelInfo {

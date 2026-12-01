@@ -326,7 +326,7 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
             <UiHost style={styles.controlHost}>
               <Picker selectedValue={selection.mode} onValueChange={(v) => setSelection({ ...selection, mode: String(v) })}>
                 {modeOptions(provider).map((o) => (
-                  <Picker.Item key={o.value} label={o.label} value={o.value} />
+                  <Picker.Item key={o.value} label={o.label} value={o.value} enabled={o.enabled !== false} />
                 ))}
               </Picker>
             </UiHost>

@@ -97,6 +97,7 @@ describe("describeFailureCard", () => {
     ["session_budget_exceeded", { kind: "raise_budget", label: "Raise the session budget in the provider's settings, or start a fresh chat" }],
     ["too_many_denials", { kind: "review_policy", target: "settings:permission-policy", label: "Review the permission policy" }],
     ["account_blocked", { kind: "switch_profile", target: "profile:1", label: "Switch to the fallback profile" }],
+    ["gateway_auto_unavailable", { kind: "use_default_mode", label: "Use default or acceptEdits" }],
   ];
 
   it.each(HUMAN_FIX)("%s: the daemon's summary as the sentence, never a retry", (_kind, action) => {
