@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -276,6 +277,22 @@ func cmdServe(args []string) int {
 		})
 	}
 
+	// Live Tailscale listener (#1084): one extra listener on the detected tailnet
+	// IP, served by the same http.Server and registered in the deny list.
+	tsHost, tsPortStr, _ := net.SplitHostPort(srv.Addr())
+	tsPort, _ := strconv.Atoi(tsPortStr)
+	tsMgr := server.NewTailscaleManager(server.TailscaleOptions{
+		Serve:        httpSrv.Serve,
+		Host:         tsHost,
+		Port:         tsPort,
+		ListenersDir: filepath.Join(config.Dir(), "listeners"),
+		Enabled:      func() bool { return cfg.Server.Tailscale.Enabled },
+		HasPassword:  srv.HasPassword,
+	})
+	srv.SetTailscaleManager(tsMgr)
+	tsMgr.Start(ctx)
+	defer tsMgr.Close()
+
 	startRelayBridge(ctx, srv, hub)
 
 	// One shutdown path for both triggers: the signal context (SIGINT/
@@ -298,6 +315,7 @@ func cmdServe(args []string) int {
 	pushRT.Close() // no push goroutine may outlive the daemon
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
+	tsMgr.Close()
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("shutdown: %v", err)
 	}
