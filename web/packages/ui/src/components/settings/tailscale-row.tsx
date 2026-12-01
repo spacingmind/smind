@@ -4,8 +4,11 @@ import { SettingsRow } from "@/components/settings/settings-layout";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
-import { useTailscaleSet, useTailscaleStatus } from "@/hooks/use-tailscale";
+import { useDaemonSetPassword, useTailscaleSet, useTailscaleStatus } from "@/hooks/use-tailscale";
 import { daemonSentence } from "@/lib/daemon-sentence";
 import { Icons } from "@/lib/icons";
 
@@ -30,8 +33,13 @@ function isUnknownMethod(error: unknown): boolean {
 export function TailscaleRow() {
   const status = useTailscaleStatus();
   const set = useTailscaleSet();
+  const password = useDaemonSetPassword();
   const [confirmingOff, setConfirmingOff] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [passwordOpen, setPasswordOpen] = useState(false);
+  const [nextPassword, setNextPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [passwordError, setPasswordError] = useState<string | null>(null);
 
   const data = status.data ?? null;
   const addressHost = data?.address ?? null;
@@ -88,6 +96,36 @@ export function TailscaleRow() {
     set.reset();
     void send(next);
   }
+
+  /** Opening wipes the fields: the typed password never survives a closed dialog. */
+  function openPasswordDialog() {
+    password.reset();
+    setNextPassword("");
+    setConfirmPassword("");
+    setPasswordError(null);
+    setPasswordOpen(true);
+  }
+
+  function submitPassword() {
+    if (nextPassword === "") {
+      setPasswordError("Enter a password.");
+      return;
+    }
+    if (nextPassword !== confirmPassword) {
+      setPasswordError("The two passwords do not match.");
+      return;
+    }
+    setPasswordError(null);
+    password.mutate(nextPassword, {
+      onSuccess: () => {
+        setPasswordOpen(false);
+        setNextPassword("");
+        setConfirmPassword("");
+      },
+    });
+  }
+
+  const passwordFormError = passwordError ?? (password.error ? messageOf(password.error) : null);
 
   async function copyAddress() {
     if (!addressHost) return;
@@ -188,7 +226,11 @@ export function TailscaleRow() {
               variant="warning"
               testId="tailscale-password-warning"
               description="No password is set: any device in your tailnet can connect and use this daemon."
-            />
+            >
+              <Button type="button" variant="outline" size="sm" data-testid="tailscale-set-password" onClick={openPasswordDialog}>
+                Set a password…
+              </Button>
+            </Alert>
           )}
           {showError && <Alert variant="error" testId="tailscale-error" description={messageOf(set.error)} />}
         </div>
@@ -218,6 +260,58 @@ export function TailscaleRow() {
           });
         }}
       />
+
+      <Dialog
+        open={passwordOpen}
+        onOpenChange={(open) => {
+          if (!open) setPasswordOpen(false);
+        }}
+      >
+        <DialogContent data-testid="tailscale-password-dialog">
+          <DialogHeader className="text-left">
+            <DialogTitle>Set a password</DialogTitle>
+            <DialogDescription>
+              Devices in your tailnet will need this password to connect. It is the daemon&apos;s own login, the same one{" "}
+              <code className="font-mono text-ui-sm">smind set-password</code> sets.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-3">
+            <label htmlFor="tailscale-password" className="flex flex-col gap-1 text-ui-sm font-medium">
+              Password
+              <Input
+                id="tailscale-password"
+                data-testid="tailscale-password-input"
+                type="password"
+                autoComplete="new-password"
+                value={nextPassword}
+                onChange={(e) => setNextPassword(e.target.value)}
+                disabled={password.isPending}
+              />
+            </label>
+            <label htmlFor="tailscale-password-confirm" className="flex flex-col gap-1 text-ui-sm font-medium">
+              Confirm password
+              <Input
+                id="tailscale-password-confirm"
+                data-testid="tailscale-password-confirm-input"
+                type="password"
+                autoComplete="new-password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                disabled={password.isPending}
+              />
+            </label>
+          </div>
+          <FormError message={passwordFormError} testId="tailscale-password-error" />
+          <DialogFooter>
+            <Button type="button" variant="outline" size="sm" data-testid="tailscale-password-cancel" disabled={password.isPending} onClick={() => setPasswordOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="button" size="sm" data-testid="tailscale-password-save" disabled={password.isPending} onClick={submitPassword}>
+              {password.isPending ? "Saving…" : "Set password"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
