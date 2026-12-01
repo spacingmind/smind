@@ -104,7 +104,7 @@ Provider marks (`components/provider-icon.tsx`): a family with a logo wears it �
 square), Kimi, OpenCode, GitHub Copilot, Cline, Cursor — monochrome via `currentColor`, so light and dark need no
 variants. Goose and Antigravity keep the initial-in-a-chip monogram (no canonical mark that reads at 16px), and any
 id the catalog does not know (a custom ACP agent) wears the generic provider glyph. The marks live in the initial
-bundle; the hosted size gate (`scripts/check-hosted-build.mjs`) covers them.
+bundle; the hosted size gate (`web/packages/ui/scripts/check-hosted-build.mjs`) covers them.
 
 The summary line follows a fixed precedence: cooling down until T, not installed, not signed in, the error text,
 checking, ready ("Ready · CLI login", "Ready · 2 accounts · 11 models"). "Not installed" is derived in the UI from the
