@@ -273,9 +273,10 @@ test('HW-12 reconnect status covers an open dialog and returns it intact after r
   await page.keyboard.type('typed-while-disconnected')
   await expect(input).toHaveValue('/tmp/before-reconnect')
   // Escape must dismiss neither the status nor the dialog it covers
-  await page.keyboard.press('Escape')
+  // (repeated: Chrome stops allowing cancel to be prevented after the first Escape without user activation)
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Escape')
   await expect(overlay).toBeVisible()
-  expect(await overlay.evaluate((el) => el instanceof HTMLDialogElement && el.open)).toBe(true)
+  expect(await overlay.evaluate((el) => el instanceof HTMLDialogElement && el.open && el.matches(':modal'))).toBe(true)
   await expect(modal).toBeAttached()
 
   await harness.cmd('relay-restart')
@@ -283,6 +284,8 @@ test('HW-12 reconnect status covers an open dialog and returns it intact after r
   // the dialog and its typed input return intact, on the same nodes
   expect(await modal.evaluate((node, original) => node === original, modalNode)).toBe(true)
   await expect(input).toHaveValue('/tmp/before-reconnect')
+  // focus returns to the element that had it before the link dropped
+  await expect(input).toBeFocused()
   // the input is interactive again: select-all then typing replaces it (the caret lands where the click hit, so append position is not deterministic on a narrow input)
   await input.click()
   await page.keyboard.press('ControlOrMeta+a')
