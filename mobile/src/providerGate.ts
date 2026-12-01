@@ -86,7 +86,7 @@ export interface GateNotice {
 
 /** What the notice under the provider/model fields shows. `canClear`: the session may call provider.clearCooldown (a human device). */
 export function gateNotice(g: ProviderGate, now: number, canClear: boolean): GateNotice {
-  const hard = isHardGate(g);
+  const hard = isHardGate(liveGate(g, now));
   const warn = g.advisory || TIME_REASONS.has(g.reason) || g.reason === 'model_not_in_plan';
   const notice: GateNotice = { badge: gateBadgeLabel(g), tone: warn ? 'warning' : 'destructive', text: gateText(g, now), hard };
   switch (g.action?.kind) {
