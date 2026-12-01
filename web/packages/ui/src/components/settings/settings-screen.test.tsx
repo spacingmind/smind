@@ -131,7 +131,7 @@ describe("SettingsScreen shell", () => {
     for (const [id, label, action] of [
       ["agents", "Profiles", "profile-new-button"],
       ["mcp-servers", "MCP servers", "mcp-new-button"],
-      ["providers", "Providers", "providers-connect-toggle"],
+      ["providers", "Providers", "providers-add-menu"],
       ["usage", "Usage", "usage-refresh"],
     ] as const) {
       fireEvent.click(screen.getByTestId(`settings-nav-${id}`));
