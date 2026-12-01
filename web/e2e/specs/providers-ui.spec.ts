@@ -206,6 +206,8 @@ test('PU-06 drill-down and back restores focus to the row', async ({ app }, test
   const row = app.page.getByTestId('provider-list-row-claude-native')
   await row.click()
   await expect(app.page.getByTestId('provider-detail')).toBeVisible()
+  // The ready-detail frame is captured while the detail is open, before the back navigation below.
+  await shot(app.page, '05-detail-ready', testInfo)
   // One back control (issue 1088): wide keeps the breadcrumb, narrow keeps the Settings header's back.
   if (app.narrow) {
     await expect(app.page.getByTestId('provider-detail-back')).toHaveCount(0)
@@ -218,7 +220,6 @@ test('PU-06 drill-down and back restores focus to the row', async ({ app }, test
   await expect(app.page.getByTestId('provider-list')).toBeVisible()
   await expect(app.page.getByTestId('provider-detail')).toHaveCount(0)
   await expect(row).toBeFocused()
-  await shot(app.page, '05-detail-ready', testInfo)
   expect(await noHorizontalScroll(app.page)).toBe(true)
 })
 
