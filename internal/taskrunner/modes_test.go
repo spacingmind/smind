@@ -3,6 +3,8 @@ package taskrunner
 import (
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/providers"
 )
 
 func modeIDs(modes []ModeInfo) []string {
@@ -50,13 +52,132 @@ func TestClaudeModes_AutoHiddenOnBedrockOrVertex(t *testing.T) {
 			t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
 			t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
 			t.Setenv(env, "1")
-			for _, m := range claudeModes() {
-				if m.ID == ClaudeModeAuto {
-					t.Fatalf("auto mode offered with %s=1", env)
+			for _, spec := range []providers.Spec{{}, {ID: "gw", Extends: providers.IDClaudeNative, Env: map[string]string{"ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}}} {
+				for _, m := range claudeModes(spec) {
+					if m.ID == ClaudeModeAuto {
+						t.Fatalf("auto mode offered with %s=1 (instance=%v)", env, spec.IsInstance())
+					}
 				}
 			}
 		})
 	}
+}
+
+func gatewayCatalog(t *testing.T, optIn bool, env map[string]string) ProviderInfo {
+	t.Helper()
+	if env == nil {
+		env = map[string]string{"ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}
+	}
+	reg := providers.New()
+	if err := reg.SetCustom([]providers.Spec{{
+		ID: "gw", Extends: providers.IDClaudeNative, Env: env, AllowGatewayAuto: optIn,
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	spec, ok := reg.Get("gw")
+	if !ok {
+		t.Fatal("gateway instance missing after register")
+	}
+	return infoFromSpec(spec)
+}
+
+func TestClaudeModes_AutoGatedForBaseURLInstance(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
+	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
+	for _, tc := range []struct {
+		name string
+		env  map[string]string
+		ep   string
+	}{
+		{"env", map[string]string{"ANTHROPIC_BASE_URL": "http://127.0.0.1:1"}, ""},
+		{"endpoint", nil, "http://127.0.0.1:1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := providers.New()
+			spec := providers.Spec{ID: "gw", Extends: providers.IDClaudeNative, Env: tc.env, Endpoint: providers.Endpoint{BaseURL: tc.ep}}
+			if err := reg.SetCustom([]providers.Spec{spec}); err != nil {
+				t.Fatal(err)
+			}
+			got, ok := reg.Get("gw")
+			if !ok {
+				t.Fatal("missing instance")
+			}
+			info := infoFromSpec(got)
+			auto, bypass := modeByID(info.Modes, ClaudeModeAuto), modeByID(info.Modes, ClaudeModeBypass)
+			if auto == nil || !auto.Disabled || auto.DisabledReason != claudeGatewayAutoReason || !auto.AutoApproves {
+				t.Fatalf("auto = %+v, want disabled with the gateway reason", auto)
+			}
+			if bypass == nil || bypass.Disabled || !bypass.AutoApproves {
+				t.Fatalf("bypass = %+v, want offered and unchanged", bypass)
+			}
+			if info.DefaultMode != ClaudeModeAcceptEdits {
+				t.Fatalf("default = %q, want acceptEdits", info.DefaultMode)
+			}
+		})
+	}
+	direct, _ := ProviderInfoFor(ProviderClaudeNative)
+	if auto := modeByID(direct.Modes, ClaudeModeAuto); auto == nil || auto.Disabled {
+		t.Fatalf("built-in auto = %+v, want offered", auto)
+	}
+	opted := gatewayCatalog(t, true, nil)
+	if auto := modeByID(opted.Modes, ClaudeModeAuto); auto == nil || auto.Disabled {
+		t.Fatalf("opted-in auto = %+v, want offered", auto)
+	}
+}
+
+func TestClaudeModes_AutoOfferedForDirectAnthropic(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
+	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
+	info, ok := ProviderInfoFor(ProviderClaudeNative)
+	if !ok {
+		t.Fatal("no claude-native")
+	}
+	auto := modeByID(info.Modes, ClaudeModeAuto)
+	if auto == nil || auto.Disabled {
+		t.Fatalf("built-in auto = %+v, want offered; the daemon env must not gate it", auto)
+	}
+}
+
+func TestValidatePermissionSettings_AutoRejectedOnGatewayInstance(t *testing.T) {
+	cat := gatewayCatalog(t, false, nil)
+	err := ValidatePermissionSettings(cat, PermissionSettings{Mode: ClaudeModeAuto})
+	if err == nil || err.Error() != claudeGatewayAutoReason {
+		t.Fatalf("err = %v, want the gateway reason", err)
+	}
+	if err := ValidatePermissionSettings(cat, PermissionSettings{Mode: ClaudeModeBypass}); err != nil {
+		t.Fatalf("bypass: %v", err)
+	}
+	if err := ValidatePermissionSettings(cat, PermissionSettings{Mode: ClaudeModeAcceptEdits}); err != nil {
+		t.Fatalf("acceptEdits: %v", err)
+	}
+	if err := ValidatePermissionSettings(cat, PermissionSettings{Mode: ClaudeModeDefault}); err != nil {
+		t.Fatalf("default: %v", err)
+	}
+}
+
+func TestResolveMode_InheritedAutoDroppedWithNote(t *testing.T) {
+	cat := gatewayCatalog(t, false, nil)
+	got, note, err := ResolveMode(cat, ClaudeModeAuto, false)
+	if err != nil || got != ClaudeModeAcceptEdits || !strings.Contains(note, claudeGatewayAutoReason) || strings.Contains(note, ClaudeModeBypass) {
+		t.Fatalf("inherited = (%q, %q, %v), want acceptEdits and the reason, never bypass", got, note, err)
+	}
+	_, _, err = ResolveMode(cat, ClaudeModeAuto, true)
+	if err == nil || err.Error() != claudeGatewayAutoReason {
+		t.Fatalf("explicit = %v, want the gateway reason", err)
+	}
+	got, note, err = ResolveMode(cat, ClaudeModePlan, false)
+	if err != nil || got != ClaudeModePlan || note != "" {
+		t.Fatalf("plan = (%q, %q, %v), want unchanged", got, note, err)
+	}
+}
+
+func modeByID(modes []ModeInfo, id string) *ModeInfo {
+	for i := range modes {
+		if modes[i].ID == id {
+			return &modes[i]
+		}
+	}
+	return nil
 }
 
 func TestValidatePermissionSettings(t *testing.T) {
