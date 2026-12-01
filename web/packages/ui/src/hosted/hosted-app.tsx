@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { consumeOfferFromLocation, type RelayController } from "@smind/relay-web";
 
 import { App } from "@/App";
@@ -90,6 +91,24 @@ export function HostedApp() {
   }
   if (!controller) return null;
 
+  const status = <RelayStatusCard state={state}
+    onSubmitPassword={(password) => controller.submitPassword(password)}
+    onUnpair={() => { void controller.unpair(); }}
+    onRepair={() => { void controller.unpair(); }}
+    onRetry={() => { void controller.resume().catch(() => {}); }} />;
+
+  // Retain the exact App instance while making connection loss visible. The
+  // disconnected shell is inert beneath the status card, including for keyboard users.
+  if (state.kind === "connected" || (everConnected.current && (state.kind === "connecting" || state.kind === "reconnecting"))) {
+    // Any non-connected state after a first connection (reconnecting, or connecting while a password
+    // rate limit or a retry runs) keeps the same modal status: the app is never clickable while the link is down.
+    const down = state.kind !== "connected";
+    return <>
+      <div inert={down}><App connect={connectHosted} /></div>
+      {down && <ReconnectStatusDialog>{status}</ReconnectStatusDialog>}
+    </>;
+  }
+
   switch (state.kind) {
     case "unpaired":
     case "needs-repair":
@@ -101,17 +120,69 @@ export function HostedApp() {
           pageOffer = null;
           setOffer(null);
         }} />;
-    case "connected":
-      return <App connect={connectHosted} />;
-    case "connecting":
-    case "reconnecting":
-      if (everConnected.current) return <App connect={connectHosted} />;
-      break;
   }
 
-  return <RelayStatusCard state={state}
-    onSubmitPassword={(password) => controller.submitPassword(password)}
-    onUnpair={() => { void controller.unpair(); }}
-    onRepair={() => { void controller.unpair(); }}
-    onRetry={() => { void controller.resume().catch(() => {}); }} />;
+  return status;
+}
+
+/**
+ * The reconnect status must cover a modal dialog that is already open (Add
+ * project, Settings): those live in the browser top layer, which no z-index
+ * crosses, so this is itself a native <dialog> shown with showModal(),
+ * portaled to <body> like the shared Dialog (a node inside the app root
+ * would also sit under the aria-hidden such a dialog puts on that root).
+ * Stacked after them it sits above them and, being modal, makes everything
+ * below -- the App and those dialogs -- inert, so focus, hit testing and
+ * keys stay with the status until the relay state clears it. Keys are stopped
+ * at the dialog so the App's document-level listeners (the Astryx layer
+ * stack's Escape routing, settings screens) cannot act on them, and `cancel`
+ * is prevented because the status is not dismissible; closing restores
+ * focus to the element that had it. data-slot "dialog-content" joins the
+ * shared Dialog's top-most Escape routing, so an open app dialog leaves
+ * Escape to the browser instead of closing itself.
+ */
+function ReconnectStatusDialog({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  // `inert` lands in the same commit that mounts this dialog, so the browser has already dropped focus
+  // by the time the layout effect runs: remember the last focused element outside the status as it moves.
+  const lastFocus = useRef<Element | null>(null);
+  useEffect(() => {
+    const onFocusIn = (event: FocusEvent) => {
+      if (!ref.current?.contains(event.target as Node)) lastFocus.current = event.target as Element;
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
+  // Layout effect: the dialog enters the top layer in the same paint as the
+  // reconnecting render, with no frame where the App looks interactive.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    // jsdom has no top layer or close(): component tests assert the card, not the modality.
+    if (typeof el.showModal === "function") el.showModal();
+    const onCancel = (event: Event) => event.preventDefault();
+    const onKeyDown = (event: KeyboardEvent) => { event.stopPropagation(); if (event.key === "Escape") event.preventDefault(); };
+    // Chrome lets only the first Escape be cancelled without fresh user activation, so a repeated Escape
+    // closes the dialog natively: show it again while the status is still mounted.
+    const onClose = () => { if (el.isConnected && !el.open && typeof el.showModal === "function") el.showModal(); };
+    el.addEventListener("cancel", onCancel);
+    el.addEventListener("close", onClose);
+    el.addEventListener("keydown", onKeyDown);
+    return () => {
+      el.removeEventListener("cancel", onCancel);
+      el.removeEventListener("close", onClose);
+      el.removeEventListener("keydown", onKeyDown);
+      if (typeof el.close === "function") el.close();
+      // Back to the element that had focus (the app is no longer inert once this effect has run its cleanup).
+      const back = lastFocus.current;
+      if (back instanceof HTMLElement) queueMicrotask(() => back.focus());
+    };
+  }, []);
+  return createPortal(
+    <dialog ref={ref} data-testid="relay-reconnect-overlay" data-slot="dialog-content"
+      className="pointer-events-auto inset-0 m-0 h-full w-full max-h-none max-w-none overflow-y-auto bg-transparent p-0">
+      {children}
+    </dialog>,
+    document.body,
+  );
 }

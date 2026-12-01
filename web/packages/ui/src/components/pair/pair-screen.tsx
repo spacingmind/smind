@@ -9,6 +9,7 @@ import { useState, type FormEvent } from "react";
 
 import { parsePairingURL, type PairingOffer } from "@smind/relay-client/src/pairing";
 import { InvalidOfferError } from "@smind/relay-web";
+import { BrowserQrScanner, hasNativeQrScanner, SCAN_UNAVAILABLE } from "./browser-qr-scanner";
 import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { Input } from "@/components/ui/input";
@@ -29,7 +30,6 @@ export function PairScreen({
   buildId,
   host = "app.spacingmind.com",
   onPair,
-  scanQr,
 }: {
   /** An offer link taken from the page address (fragment) before rendering. */
   initialLink?: string;
@@ -42,10 +42,10 @@ export function PairScreen({
   /** Where this page's code is served from (the disclosure names it): a self-hosted bundle names its own host. */
   host?: string;
   onPair: (link: string, label: string) => Promise<void>;
-  /** Returns the link read from a QR code, or null when cancelled. */
-  scanQr?: () => Promise<string | null>;
 }) {
   const [link, setLink] = useState(initialLink);
+  const [scanning, setScanning] = useState(false);
+  const [scanMessage, setScanMessage] = useState<string | null>(null);
   const [label, setLabel] = useState(defaultLabel);
   const [pending, setPending] = useState(false);
   const [failure, setFailure] = useState<"invalid" | "generic" | null>(null);
@@ -92,10 +92,10 @@ export function PairScreen({
     }
   }
 
-  async function scan(): Promise<void> {
-    if (!scanQr) return;
-    const text = await scanQr();
-    if (text !== null) setLink(text);
+  function scan() {
+    setScanMessage(null);
+    if (!hasNativeQrScanner()) { setScanMessage(SCAN_UNAVAILABLE); return; }
+    setScanning(true);
   }
 
   return (
@@ -174,11 +174,9 @@ export function PairScreen({
           />
         </div>
         <div className="flex items-center gap-2">
-          {scanQr !== undefined && (
-            <Button type="button" variant="outline" onClick={scan} data-testid="pair-scan">
-              Scan QR code
-            </Button>
-          )}
+          <Button type="button" variant="outline" disabled={pending} onClick={scan} data-testid="pair-scan">
+            Scan QR code
+          </Button>
           <Button type="submit" disabled={pending || trimmed === "" || invalid} data-testid="pair-submit">
             {pending ? <InlineSpinner label="Pairing…" className="text-inherit" /> : "Pair"}
           </Button>
@@ -188,7 +186,13 @@ export function PairScreen({
           {buildId ? ` (build ${buildId})` : ""}; whoever controls that site could change it, so pair only if
           you trust it, or self-host the app.
         </p>
+        {scanMessage && <p role="status" className="text-ui-sm text-muted-foreground">{scanMessage}</p>}
       </form>
+      {scanning && <BrowserQrScanner
+        onResult={(text) => { setLink(text); setScanning(false); }}
+        onCancel={() => setScanning(false)}
+        onError={(message) => { setScanMessage(message); setScanning(false); }}
+      />}
     </main>
   );
 }

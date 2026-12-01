@@ -525,6 +525,12 @@ func (h *harness) dispatch(cmd string, args []string) (map[string]any, error) {
 		}
 		p.close()
 		return map[string]any{}, nil
+	case "relay-stop":
+		// Hold real sockets down until relay-restart, making reconnect UI observable.
+		if err := h.relay.stop(); err != nil {
+			return nil, err
+		}
+		return map[string]any{}, nil
 	case "relay-restart":
 		if err := h.relay.restart(); err != nil {
 			return nil, err

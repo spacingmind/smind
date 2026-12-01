@@ -126,7 +126,7 @@ it.each<[ControllerState, string]>([
   }
 });
 
-it("hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting", async () => {
+it("hosted_app_keeps_app_and_shows_reconnect_card", async () => {
   controller.state = { kind: "connecting" };
   const view = render(<HostedApp />);
   expect(await screen.findByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
@@ -138,7 +138,11 @@ it("hosted_app_mounts_the_app_when_connected_and_keeps_it_while_reconnecting", a
   for (const state of [{ kind: "reconnecting", attempt: 2 }, { kind: "connecting" }, { kind: "connected" }] as const) {
     act(() => controller.emit(state));
     expect(screen.getByTestId("app-stub")).toBe(app);
-    expect(screen.queryByTestId("relay-status")).not.toBeInTheDocument();
+    // Any state after a first connection but "connected" keeps the modal status (the app is never clickable while down).
+    if (state.kind !== "connected") {
+      expect(screen.getByTestId("relay-reconnect-overlay").tagName).toBe("DIALOG");
+      if (state.kind === "reconnecting") expect(screen.getByTestId("relay-status")).toHaveTextContent("Reconnecting");
+    } else expect(screen.queryByTestId("relay-reconnect-overlay")).not.toBeInTheDocument();
   }
   act(() => controller.emit({ kind: "revoked" }));
   expect(screen.getByTestId("relay-status")).toHaveTextContent("This browser was removed");
