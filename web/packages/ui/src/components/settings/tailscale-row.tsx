@@ -253,7 +253,9 @@ export function TailscaleRow() {
         pending={busy}
         error={set.error ? messageOf(set.error) : null}
         destructive
-        testId="tailscale-off-confirm"
+        testId="tailscale-off-dialog"
+        confirmTestId="tailscale-off-confirm"
+        cancelTestId="tailscale-off-cancel"
         onConfirm={() => {
           void send(false, true).then((ok) => {
             if (ok) setConfirmingOff(false);
