@@ -41,13 +41,15 @@ type Task struct {
 type State string
 
 // RunFact is one task's latest-run snapshot: State is one of "running",
-// "waiting_permission", "done", "error", "stopped", "idle" (absent facts
-// mean "idle"), RunningRunIDs the task's own running runs (oldest-started
-// first), and PendingPermissions the task's own pending permission count.
+// "waiting_permission", "waiting_question", "done", "error", "stopped",
+// "idle" (absent facts mean "idle"), RunningRunIDs the task's own running
+// runs (oldest-started first), and PendingPermissions / PendingQuestions
+// the task's own pending counts.
 type RunFact struct {
 	State              State
 	RunningRunIDs      []string
 	PendingPermissions int
+	PendingQuestions   int
 	// Disposition is "needs-continue" when the latest finished run ended done
 	// at a turn/token/budget cap (runs.DispositionFor); empty otherwise.
 	Disposition string
@@ -67,6 +69,7 @@ type RunFact struct {
 const (
 	StateRunning           State = "running"
 	StateWaitingPermission State = "waiting_permission"
+	StateWaitingQuestion   State = "waiting_question"
 	StateDone              State = "done"
 	StateError             State = "error"
 	StateStopped           State = "stopped"
@@ -106,6 +109,7 @@ type Root struct {
 type Counts struct {
 	Running           int64 `json:"running"`
 	WaitingPermission int64 `json:"waitingPermission"`
+	WaitingQuestion   int64 `json:"waitingQuestion,omitempty"`
 	Failed            int64 `json:"failed"`
 	Done              int64 `json:"done"`
 	Idle              int64 `json:"idle"`
@@ -116,6 +120,7 @@ type NodeRun struct {
 	State              State    `json:"state"`
 	RunningRunIDs      []string `json:"runningRunIds"`
 	PendingPermissions int      `json:"pendingPermissions"`
+	PendingQuestions   int      `json:"pendingQuestions,omitempty"`
 	// Disposition is "needs-continue" for a node whose latest run is "done"
 	// but was cut off at a cap (additive, omitted otherwise).
 	Disposition string `json:"disposition,omitempty"`
@@ -341,7 +346,7 @@ func BuildWithRemote(tasks []Task, facts map[int64]RunFact, usage map[int64]Usag
 			ChildCount: liveKids,
 			Run: NodeRun{
 				State: factState(facts, t.ID), RunningRunIDs: runIDs,
-				PendingPermissions: f.PendingPermissions, Disposition: f.Disposition,
+				PendingPermissions: f.PendingPermissions, PendingQuestions: f.PendingQuestions, Disposition: f.Disposition,
 				FailureKind: f.FailureKind, Window: f.Window, ResetAt: f.ResetAt, ResetInferred: f.ResetInferred, Action: f.Action,
 			},
 			Counts: rec.counts,
@@ -438,6 +443,8 @@ func countOne(state State) Counts {
 		return Counts{Running: 1}
 	case StateWaitingPermission:
 		return Counts{WaitingPermission: 1}
+	case StateWaitingQuestion:
+		return Counts{WaitingQuestion: 1}
 	case StateError:
 		return Counts{Failed: 1}
 	case StateDone, StateStopped:
@@ -451,6 +458,7 @@ func addCounts(a, b Counts) Counts {
 	return Counts{
 		Running:           a.Running + b.Running,
 		WaitingPermission: a.WaitingPermission + b.WaitingPermission,
+		WaitingQuestion:   a.WaitingQuestion + b.WaitingQuestion,
 		Failed:            a.Failed + b.Failed,
 		Done:              a.Done + b.Done,
 		Idle:              a.Idle + b.Idle,
@@ -534,7 +542,7 @@ func ptrID(id int64) *int64 { return &id }
 
 func remoteState(s string) State {
 	switch st := State(s); st {
-	case StateRunning, StateWaitingPermission, StateDone, StateError, StateStopped:
+	case StateRunning, StateWaitingPermission, StateWaitingQuestion, StateDone, StateError, StateStopped:
 		return st
 	}
 	return StateIdle

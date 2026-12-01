@@ -11,11 +11,12 @@ import (
 // TaskRunFact is one task's run-derived facts for the task.tree read
 // model: the latest run's state (tasktree's state vocabulary), the ids of
 // the task's own running runs (oldest-started first), and how many
-// permission requests are pending across the task's runs.
+// permission or question requests are pending across the task's runs.
 type TaskRunFact struct {
 	State              tasktree.State
 	RunningRunIDs      []string
 	PendingPermissions int
+	PendingQuestions   int
 	// Disposition is the latest finished run's DispositionFor, when the task
 	// has no run going: "needs-continue" for a run that ended done at a cap.
 	Disposition string
@@ -37,13 +38,14 @@ type TaskRunFact struct {
 // taskRunFactSnapshot is one run's contribution to TaskRunFacts, read
 // under that run's own mu.
 type taskRunFactSnapshot struct {
-	id         string
-	taskID     int64
-	startedAt  int64 // unix nanos, for oldest-first ordering
-	status     Status
-	stopReason string
-	pending    int
-	hasSession bool
+	id               string
+	taskID           int64
+	startedAt        int64 // unix nanos, for oldest-first ordering
+	status           Status
+	stopReason       string
+	pending          int
+	pendingQuestions int
+	hasSession       bool
 
 	failureKind          string
 	failureWindow        string
@@ -69,13 +71,14 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 	for _, r := range reg.runs {
 		r.mu.Lock()
 		snaps = append(snaps, taskRunFactSnapshot{
-			id:         r.id,
-			taskID:     r.taskID,
-			startedAt:  r.startedAt.UnixNano(),
-			status:     r.status,
-			stopReason: r.stopReason,
-			pending:    len(r.pendingPermissions),
-			hasSession: r.hasSession,
+			id:               r.id,
+			taskID:           r.taskID,
+			startedAt:        r.startedAt.UnixNano(),
+			status:           r.status,
+			stopReason:       r.stopReason,
+			pending:          len(r.pendingPermissions),
+			pendingQuestions: len(r.pendingQuestions),
+			hasSession:       r.hasSession,
 
 			failureKind:          r.failureKind,
 			failureWindow:        r.failureWindow,
@@ -91,11 +94,12 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 	reg.mu.Unlock()
 
 	type acc struct {
-		latest     taskRunFactSnapshot
-		hasLatest  bool
-		running    []taskRunFactSnapshot
-		pending    int
-		hasRunning bool
+		latest           taskRunFactSnapshot
+		hasLatest        bool
+		running          []taskRunFactSnapshot
+		pending          int
+		pendingQuestions int
+		hasRunning       bool
 	}
 	byTask := make(map[int64]*acc, len(snaps))
 	for _, s := range snaps {
@@ -105,6 +109,7 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			byTask[s.taskID] = a
 		}
 		a.pending += s.pending
+		a.pendingQuestions += s.pendingQuestions
 		if s.status == StatusRunning {
 			a.hasRunning = true
 			a.running = append(a.running, s)
@@ -118,13 +123,16 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 
 	out := make(map[int64]TaskRunFact, len(byTask))
 	for taskID, a := range byTask {
-		f := TaskRunFact{PendingPermissions: a.pending, RunningRunIDs: []string{}}
+		f := TaskRunFact{PendingPermissions: a.pending, PendingQuestions: a.pendingQuestions, RunningRunIDs: []string{}}
 		if a.hasRunning {
-			// A running run is the task's live state; waiting_permission
-			// wins while any run has a pending request (§4.1).
+			// A running run is the task's live state; waiting_permission /
+			// waiting_question win while any run has a pending request (§4.1, ADR-0055 §3).
 			f.State = tasktree.StateRunning
-			if a.pending > 0 {
+			switch {
+			case a.pending > 0:
 				f.State = tasktree.StateWaitingPermission
+			case a.pendingQuestions > 0:
+				f.State = tasktree.StateWaitingQuestion
 			}
 			sort.Slice(a.running, func(i, j int) bool { return a.running[i].startedAt < a.running[j].startedAt })
 			ids := make([]string, 0, len(a.running))
