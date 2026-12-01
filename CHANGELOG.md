@@ -1,5 +1,75 @@
 # Changelog
 
+## [0.23.0](https://github.com/spacingmind/smind/compare/v0.22.0...v0.23.0) (2026-12-01)
+
+### ⚠ Behaviour changes to know before upgrading
+
+* **New UI foundation.** The web and desktop UI now render on Astryx (ADR-0064); `radix-ui` and `class-variance-authority` are gone. Screens keep their layout and behaviour, but colours, focus rings and overlays look slightly different. Report anything that regressed.
+* **The hosted demo is gone.** `app.spacingmind.com` now serves the real web client (pair a browser from Settings → Daemon → "Pair a web browser", or `smind relay offer --web`); it talks to your own daemon through your relay, end-to-end encrypted. The old demo build and its deploy were removed (#1020).
+* **Daemon-initiated git runs without repository hooks, filters or credential helpers** (#1004, #996). Commands you click in the UI still run your hooks; git that smind runs on its own (status, diff, archive, clone) does not.
+* **An interrupted run that may have changed things is no longer resumed automatically** after a daemon restart (#1023): the chat waits for your next message.
+* **`smind config set|unset` is refused inside agent runs for every key** (ADR-0062); config changes are human-only and local-only.
+* **New:** `worktrees.root` (`smind config set worktrees.root <path>`) puts new task worktrees on another disk; existing worktrees stay where they are (#1078). Folders without git are valid workspaces and run tasks in place (#1019).
+
+
+
+### Features
+
+* a folder without git is a valid workspace; tasks run in place (ADR-0063 slice 1) ([#1019](https://github.com/spacingmind/smind/issues/1019)) ([a0ad9fc](https://github.com/spacingmind/smind/commit/a0ad9fcca562230faad457c2bef4c27ec35b2fd3))
+* **daemon:** config.get and config.set, human-only, direct-local-only, allowlisted, audited (ADR-0062, B4a) ([#991](https://github.com/spacingmind/smind/issues/991)) ([beb231b](https://github.com/spacingmind/smind/commit/beb231b683128e6942e0863b103ad3d7b6ecdac1))
+* **gitsafe,workspace:** daemon-initiated git runs stripped (hooks, filters, merge drivers, credential helpers); human-initiated keeps the repo's hooks (P0) ([#1004](https://github.com/spacingmind/smind/issues/1004)) ([d52f33c](https://github.com/spacingmind/smind/commit/d52f33c95144fe3218f8e7507ec4338edb21f006))
+* **history,wsapi,web:** create-project C5 From a past session (session.projects + Add project) ([#1040](https://github.com/spacingmind/smind/issues/1040)) ([febd7c7](https://github.com/spacingmind/smind/commit/febd7c7e533fc0771d81d0e0be4f9e6db7e45009))
+* **mobile:** know folders without git and in-place tasks (ADR-0063 follow-up) ([#1025](https://github.com/spacingmind/smind/issues/1025)) ([113c73b](https://github.com/spacingmind/smind/commit/113c73b59b824f9a9d2f3f4ff72fd79d6fd36f67))
+* **profiles:** role-pack sync in the app: check/apply RPCs, Profiles banner and review dialog, doctor line (ADR-0058 PR 2) ([#984](https://github.com/spacingmind/smind/issues/984)) ([9c23946](https://github.com/spacingmind/smind/commit/9c23946ce00f2e221c24f1dbeaf875cd8368bf27))
+* **providers:** add Antigravity built-in ACP provider (agy acp) ([#1022](https://github.com/spacingmind/smind/issues/1022)) ([5a0cd1b](https://github.com/spacingmind/smind/commit/5a0cd1bc039331c2ec7cd3e95da822da3a088b8f))
+* **relay-web:** the browser relay client: WebCrypto identity, IndexedDB, RelaySocket, controller (web relay client, PR 2 of 4) ([#1006](https://github.com/spacingmind/smind/issues/1006)) ([c0b0d3b](https://github.com/spacingmind/smind/commit/c0b0d3b38afeff3098ea2c13661ce3e79baf262b))
+* **relay:** browser Origin allowlist for the grpc-web listener (ADR-0052 H10) ([#1008](https://github.com/spacingmind/smind/issues/1008)) ([57b5cb1](https://github.com/spacingmind/smind/commit/57b5cb1a456dea13dc1bcaa28f3da8a44920a2aa))
+* **runs:** a coded folder_busy error replaces the web text match (ADR-0063 follow-up) ([#1026](https://github.com/spacingmind/smind/issues/1026)) ([7bf0596](https://github.com/spacingmind/smind/commit/7bf05968d37b9bb9cda680aa5fcc74a11aa4c6b5))
+* **runs:** do not continue an interrupted run that had side effects behind the human's back ([#1023](https://github.com/spacingmind/smind/issues/1023)) ([a38bd14](https://github.com/spacingmind/smind/commit/a38bd14b7df6b173cfa718e2a92da7ac298db0c0))
+* **taskrunner:** adopt claude-agent-sdk-go v0.4.4 (client app, effective mode, sandbox fail-closed) ([#1036](https://github.com/spacingmind/smind/issues/1036)) ([71770ca](https://github.com/spacingmind/smind/commit/71770ca28a73cad4120f4ce086b12ae17a249c84))
+* **taskrunner:** show the Claude CLI's warnings and plugin errors as session notes; note a silent hook ([#1024](https://github.com/spacingmind/smind/issues/1024)) ([fd05b6b](https://github.com/spacingmind/smind/commit/fd05b6b2a4c67ba52b2d22d972056c24f955b0dc))
+* **taskrunner:** spawned agents get a safe proxy environment: http:// for a bare proxy, loopback in NO_PROXY (P0 A3) ([#997](https://github.com/spacingmind/smind/issues/997)) ([36a0848](https://github.com/spacingmind/smind/commit/36a08481ef94aea32577bc9cc6809c26a7590412))
+* **transport:** provider calls honour HTTPS_PROXY / HTTP_PROXY / NO_PROXY (E4 R4) ([#983](https://github.com/spacingmind/smind/issues/983)) ([5fc442f](https://github.com/spacingmind/smind/commit/5fc442fa62080170ae60ee5c76c39d073d0a51c0))
+* **ui:** replace remaining native &lt;select&gt; elements with Astryx Select ([#1038](https://github.com/spacingmind/smind/issues/1038)) ([ef45c52](https://github.com/spacingmind/smind/commit/ef45c5213fa9988c4e681528c603d18ae7c4d291))
+* **verify:** PASS / FAIL / INCONCLUSIVE result (E9 tri-state verify) ([#981](https://github.com/spacingmind/smind/issues/981)) ([3a666da](https://github.com/spacingmind/smind/commit/3a666da0b8782280c57608f52d858bfb86710756))
+* **web,forge:** clone projects from your GitHub repositories ([#1039](https://github.com/spacingmind/smind/issues/1039)) ([7521598](https://github.com/spacingmind/smind/commit/7521598b5c579f032214bfcae2ccbaf8d9cb809b))
+* **web:** ambient quota notice at 90% used above the composer (ADR-0059 F) ([#985](https://github.com/spacingmind/smind/issues/985)) ([d128c1c](https://github.com/spacingmind/smind/commit/d128c1c32eb912d36c67276df2b08328d3fc5190))
+* **web:** Astryx Wave 0 spike (theme, build, 4 primitives behind the wrappers) + ADR-0064 ([#999](https://github.com/spacingmind/smind/issues/999)) ([6c0acb6](https://github.com/spacingmind/smind/commit/6c0acb693fca2d0caee5996314983e537a8be8ba))
+* **web:** Astryx Wave 1.1: the Add project primary button is solid again (autofocus handoff in Input) ([#1007](https://github.com/spacingmind/smind/issues/1007)) ([8b4f732](https://github.com/spacingmind/smind/commit/8b4f732b9e26b57de40b75209af582e7c00cc18d))
+* **web:** Astryx Wave 1.2: Checkbox renders on Astryx, same props ([#1010](https://github.com/spacingmind/smind/issues/1010)) ([2f17b20](https://github.com/spacingmind/smind/commit/2f17b208d63ef25cdfd8d241e9da1f10fe829c50))
+* **web:** Astryx Wave 2.1: Tooltip renders on Astryx, same compound API ([#1016](https://github.com/spacingmind/smind/issues/1016)) ([07670f5](https://github.com/spacingmind/smind/commit/07670f561e6bd98de6b38aa14598ad621ddb90c2))
+* **web:** Astryx Wave 2.2: Popover and HoverCard render on Astryx, same exports ([#1021](https://github.com/spacingmind/smind/issues/1021)) ([b3361ff](https://github.com/spacingmind/smind/commit/b3361ffe23b46ef8f553faae7186bad9533db8b1))
+* **web:** Astryx Wave 2.3 — DropdownMenu and ContextMenu on Astryx ([#1029](https://github.com/spacingmind/smind/issues/1029)) ([f837c4d](https://github.com/spacingmind/smind/commit/f837c4d86711a3c159485efbf13490d36df7b145))
+* **web:** Astryx Wave 3A — migrate Sheet, Tabs, Separator, ScrollArea, SegmentedControl, and Sidebar off radix-ui ([#1028](https://github.com/spacingmind/smind/issues/1028)) ([d1e5790](https://github.com/spacingmind/smind/commit/d1e57905aa252e6045a01a2ed568f8d68840132a))
+* **web:** Astryx Wave 3B — Select on Astryx; radix-ui and CVA leave the tree ([#1032](https://github.com/spacingmind/smind/issues/1032)) ([142842d](https://github.com/spacingmind/smind/commit/142842d07b11880294a6539952db4feb42326dbd))
+* **web:** migrate the web and desktop UI to Astryx (ADR-0064) ([5d8c1cc](https://github.com/spacingmind/smind/commit/5d8c1cc9c046df650a0e43bec53027c745e9da01))
+* **web:** native QR scan + reconnect status as a top-layer dialog (hosted relay client) ([#1081](https://github.com/spacingmind/smind/issues/1081)) ([9907c5a](https://github.com/spacingmind/smind/commit/9907c5adcc2e7b718180e73ee6b9fe45d376465d))
+* **web:** one usage fetch at app start and the provider named in the quota notice (ADR-0028 amended) ([#990](https://github.com/spacingmind/smind/issues/990)) ([f22fc14](https://github.com/spacingmind/smind/commit/f22fc149b9a26e99c0723a329cbdab094b54e12c))
+* **web:** pair a browser from daemon Settings ([#1043](https://github.com/spacingmind/smind/issues/1043)) ([6a6f124](https://github.com/spacingmind/smind/commit/6a6f124c3b58b7f7245b75a6ee95824572c51435))
+* **web:** pairing and connection UI, hosted build gates and browser e2e (web relay client, PR 3 of 4) ([#1017](https://github.com/spacingmind/smind/issues/1017)) ([e41aa42](https://github.com/spacingmind/smind/commit/e41aa4299f6017fde3b8f838a723c3345bfaa603))
+* **web:** remove the demo; deploy the real app bundle immutably with its hash published (web relay client, PR 4 of 4) ([#1020](https://github.com/spacingmind/smind/issues/1020)) ([1e6f03a](https://github.com/spacingmind/smind/commit/1e6f03a48a3249249cd2864a6bb28350718b302e))
+* **web:** Settings as a modal dialog over the workspace (UI cleanup B3) ([#989](https://github.com/spacingmind/smind/issues/989)) ([7709f8e](https://github.com/spacingmind/smind/commit/7709f8e61164b033312a75c8b1369c572c862799))
+* **web:** switches for the global config keys, in Settings and on the Automations page (ADR-0062, B5) ([#992](https://github.com/spacingmind/smind/issues/992)) ([d5ae2c5](https://github.com/spacingmind/smind/commit/d5ae2c52289444149766f6fc0bb2985d3887afb3))
+* **web:** the Add project dialog restructure: host chip, method cards, recents, git hint, find-or-switch (create-project C1) ([#993](https://github.com/spacingmind/smind/issues/993)) ([9ecd9aa](https://github.com/spacingmind/smind/commit/9ecd9aac62ba2c0c57113c6094dc03f9480c93ee))
+* **web:** UI for the relay device, doctor and push RPCs that already exist (B6) ([#994](https://github.com/spacingmind/smind/issues/994)) ([33d5996](https://github.com/spacingmind/smind/commit/33d599676dcf467ca864cde1fd325f4b930884db))
+* **workspace,web:** create-project C2 New project (workspace.create newFolder) ([#1033](https://github.com/spacingmind/smind/issues/1033)) ([d96eae5](https://github.com/spacingmind/smind/commit/d96eae5ece091a91bac55d62cdabe246d08e73b1))
+* **workspace,wsapi,web:** create-project C3 Clone from Git by URL ([#1034](https://github.com/spacingmind/smind/issues/1034)) ([093bcc5](https://github.com/spacingmind/smind/commit/093bcc56a78da5d8d55820f12ad38ac00c2f795d))
+* **workspace:** configurable worktree root (worktrees.root) ([#1078](https://github.com/spacingmind/smind/issues/1078)) ([1c2e940](https://github.com/spacingmind/smind/commit/1c2e940e815a160dd020aeb72b04d30c36e535c7))
+
+
+### Bug Fixes
+
+* **accounts,proxy,quota:** a dead refresh token is terminal; usage fetches spread after a sleep (C5b) ([#1002](https://github.com/spacingmind/smind/issues/1002)) ([0707ee0](https://github.com/spacingmind/smind/commit/0707ee0bf14f14e5ed405caed51f269fe3a65a00))
+* **daemon:** git runs no textconv, external diff or fsmonitor from repo config: one shared hardening, every call site audited (P0 A2) ([#996](https://github.com/spacingmind/smind/issues/996)) ([e870917](https://github.com/spacingmind/smind/commit/e87091783abfa0df8d72747c340826980a634ca5))
+* **docs:** ADR-0064 names the build guard that replaced check-demo-build.mjs ([5ad2a97](https://github.com/spacingmind/smind/commit/5ad2a97a984b9c282b2e38ed9488ff2b1ca5314b))
+* **runs,quota:** Retry-After/RetryInfo hints, account_blocked kind, no fallback after streamed output (C5a) ([#1001](https://github.com/spacingmind/smind/issues/1001)) ([9b65a07](https://github.com/spacingmind/smind/commit/9b65a0737559da31b36be25a9b88bada5177a4e2))
+* **taskrunner:** Codex spend-limit errors are a plan limit (fail over like usageLimitExceeded); Add project path placeholder says folder ([#995](https://github.com/spacingmind/smind/issues/995)) ([339654c](https://github.com/spacingmind/smind/commit/339654c0ed6121adccf8329db2a71034efd83b40))
+* **web:** every dialog keeps the surface it had: page background, 1px border and shadow (Astryx painted a whiter fill with no border) ([#1013](https://github.com/spacingmind/smind/issues/1013)) ([489729b](https://github.com/spacingmind/smind/commit/489729b0d02418baa58f8f0578528fd3207e7b5f))
+* **web:** lowercase built-in host labels within project notices ([#1041](https://github.com/spacingmind/smind/issues/1041)) ([c9632e3](https://github.com/spacingmind/smind/commit/c9632e3de514bc2c3dff0490cd98e20dbb293ab0))
+* **web:** port the ADR-0064 cascade layer-order guard into check-hosted-build ([bf255db](https://github.com/spacingmind/smind/commit/bf255db876773452425042cc495c2e4b8433b8b8))
+* **web:** Radix overlays opened inside a dialog portal into it ([#1027](https://github.com/spacingmind/smind/issues/1027)) ([a0c742a](https://github.com/spacingmind/smind/commit/a0c742a4e8dd1a3f3f3c435897c6ce143970084d))
+* **web:** the full cascade layer order is really first: drop the Astryx plugin's own [@layer](https://github.com/layer) statement, enforce it in the build check (Wave 1) ([#1009](https://github.com/spacingmind/smind/issues/1009)) ([596b137](https://github.com/spacingmind/smind/commit/596b137cac1c65b264735b7bb4bed0d537e97982))
+
 ## [0.22.0](https://github.com/spacingmind/smind/compare/v0.21.0...v0.22.0) (2026-11-25)
 
 
