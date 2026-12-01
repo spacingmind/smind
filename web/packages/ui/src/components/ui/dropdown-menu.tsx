@@ -654,6 +654,27 @@ function MenuSurfaceMarker({
     }
   })
 
+  // A menu positioned from the trigger's rect (the transformed-ancestor fallback above) is placed once; keep it
+  // attached when something scrolls or the window resizes while it is open (a Settings dialog scrolling under it).
+  React.useLayoutEffect(() => {
+    const trigger = triggerRef.current
+    const menu = localMenuRef.current
+    if (!open || !trigger || !menu || !hasTransformedAncestor(trigger)) return
+    let surface = menu.parentElement
+    while (surface && surface.parentElement && !surface.parentElement.hasAttribute("popover")) {
+      surface = surface.parentElement
+    }
+    const layer = surface?.parentElement
+    if (!layer) return
+    const reposition = () => positionLayerFromRect(layer, trigger, side, align, sideOffset)
+    window.addEventListener("scroll", reposition, true)
+    window.addEventListener("resize", reposition)
+    return () => {
+      window.removeEventListener("scroll", reposition, true)
+      window.removeEventListener("resize", reposition)
+    }
+  }, [open, side, align, sideOffset, triggerRef])
+
   return (
     <div
       ref={localMenuRef}

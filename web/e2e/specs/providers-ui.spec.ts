@@ -258,3 +258,53 @@ test('PU-08 remove-account dialog names the account and the fallback', async ({ 
   await expect(dialog).toHaveCount(0)
   await expect(app.page.getByTestId('settings-section-providers')).toBeVisible()
 })
+
+// The Add provider menu must stay anchored to its button, inside the viewport, in a window that is NOT resized while it
+// is open: the minimum desktop size and a common one, with the Settings content at the top and scrolled.
+for (const [w, h] of [[1280, 800], [800, 520]] as const) {
+  test(`PU-09 add menu stays anchored at ${w}x${h}`, async ({ app }, testInfo) => {
+    test.skip(testInfo.project.name.endsWith('390'), 'desktop sizes only')
+    await stub(app.page, MIXED)
+    await app.page.setViewportSize({ width: w, height: h })
+    await openProviders(app)
+    await expect(app.page.getByText('Checking…')).toHaveCount(0)
+    const menuBtn = app.page.getByTestId('providers-add-menu')
+    const scroller = app.page.locator('[data-testid="settings-section-providers"]').locator('xpath=ancestor::*[contains(@class,"overflow-y-auto") or contains(@class,"overflow-auto")][1]')
+    const checkAnchored = async (label: string) => {
+      const items = app.page.getByTestId('providers-add-account')
+      await expect(items).toBeVisible()
+      const b = (await menuBtn.boundingBox())!
+      const m = (await app.page.locator('[data-slot="dropdown-menu-content"]').boundingBox())!
+      expect(m.x, `${label}: menu left in viewport`).toBeGreaterThanOrEqual(0)
+      expect(m.y, `${label}: menu top in viewport`).toBeGreaterThanOrEqual(0)
+      expect(m.x + m.width, `${label}: menu right in viewport`).toBeLessThanOrEqual(w)
+      expect(m.y + m.height, `${label}: menu bottom in viewport`).toBeLessThanOrEqual(h)
+      const gap = m.y >= b.y + b.height ? m.y - (b.y + b.height) : b.y - (m.y + m.height)
+      expect(gap, `${label}: menu within 16px of its button`).toBeLessThanOrEqual(16)
+      if (OUT) {
+        // Settled: the menu's open animation finished before the capture.
+        await app.page.evaluate(async () => {
+          await Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        })
+        fs.mkdirSync(OUT, { recursive: true })
+        await app.page.screenshot({ path: path.join(OUT, `17-menu-${label}-${w}x${h}-${testInfo.project.name.split('-')[0]}.png`) })
+      }
+    }
+    // 1. Scroll at the top.
+    await scroller.evaluate((e) => { e.scrollTop = 0 })
+    await menuBtn.click()
+    await checkAnchored('top')
+    // 2. Opened, then the dialog scrolls under it: the menu follows its button (or closes), never detaches.
+    await scroller.evaluate((e) => { e.scrollTop = 120 })
+    await app.page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    if (await app.page.getByTestId('providers-add-account').isVisible()) await checkAnchored('scrolled-while-open')
+    await app.page.keyboard.press('Escape')
+    // 3. Scrolled first, then opened (the button stays reachable: scroll only as far as it remains visible).
+    await scroller.evaluate((e) => { e.scrollTop = 40 })
+    if (await menuBtn.isVisible()) {
+      await menuBtn.click()
+      await checkAnchored('scrolled-then-open')
+    }
+  })
+}
