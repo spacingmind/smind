@@ -111,7 +111,6 @@ func Test_tailscale_get_status_shape(t *testing.T) {
 	}
 }
 
-
 func Test_tailscale_get_refuses_run_scoped_caller(t *testing.T) {
 	e, _ := newTailscaleEnv(t)
 	if res, err := e.api.hs["daemon.tailscale.get"](context.Background(), agentRC(), nil); err == nil || res != nil {
