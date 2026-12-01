@@ -207,6 +207,10 @@ export class FakeUsageDaemon {
                   if (p.inheritClaudeConfig) instance.inheritClaudeConfig = true;
                   else delete instance.inheritClaudeConfig;
                 }
+                if (p.allowGatewayAuto !== undefined) {
+                  if (p.allowGatewayAuto) instance.allowGatewayAuto = true;
+                  else delete instance.allowGatewayAuto;
+                }
                 return { ...info, instance };
               }),
             };

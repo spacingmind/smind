@@ -280,6 +280,25 @@ func TestUpdateInstance_InsertRemoveReplaceFields(t *testing.T) {
 	if e := entry(t); e.InheritClaudeConfig {
 		t.Errorf("inheritClaudeConfig still set: %+v", e)
 	}
+
+	if _, changed, err := UpdateProviderInstance("inst", InstanceUpdate{AllowGatewayAuto: boolPtr(true)}); err != nil || !changed {
+		t.Fatalf("allowGatewayAuto true = changed %v, err %v", changed, err)
+	}
+	if body := instanceYAML(t); !strings.Contains(body, "allowGatewayAuto: true") {
+		t.Errorf("allowGatewayAuto not written:\n%s", body)
+	}
+	if e := entry(t); !e.AllowGatewayAuto {
+		t.Errorf("allowGatewayAuto did not load: %+v", e)
+	}
+	if _, changed, err := UpdateProviderInstance("inst", InstanceUpdate{AllowGatewayAuto: boolPtr(false)}); err != nil || !changed {
+		t.Fatalf("allowGatewayAuto false = changed %v, err %v", changed, err)
+	}
+	if body := instanceYAML(t); strings.Contains(body, "allowGatewayAuto") {
+		t.Errorf("allowGatewayAuto survived false:\n%s", body)
+	}
+	if e := entry(t); e.AllowGatewayAuto {
+		t.Errorf("allowGatewayAuto still set: %+v", e)
+	}
 }
 
 func TestUpdateInstance_LastEntryBeforeOtherSection(t *testing.T) {
@@ -381,6 +400,7 @@ func TestUpdateInstance_InvalidFieldsNamed(t *testing.T) {
 		{"bad model id", "cl", InstanceUpdate{Models: modelsPtr(CustomModel{ID: "-bad"})}, "models[0].id"},
 		{"duplicate model ids", "cl", InstanceUpdate{Models: modelsPtr(CustomModel{ID: "a"}, CustomModel{ID: "a"})}, "duplicate model id"},
 		{"inherit on codex", "cx2", InstanceUpdate{InheritClaudeConfig: boolPtr(true)}, "inheritClaudeConfig"},
+		{"gateway auto on codex", "cx2", InstanceUpdate{AllowGatewayAuto: boolPtr(true)}, "allowGatewayAuto"},
 		{"endpoint instance without models", "cx", InstanceUpdate{Models: modelsPtr()}, "models"},
 	}
 	for _, tc := range cases {
@@ -487,11 +507,12 @@ func TestUpdateInstance_FlowStyleRefused(t *testing.T) {
 	}
 }
 
-// instanceFields is the four editable fields of one entry, for step checks.
+// instanceFields is the editable fields of one entry, for step checks.
 type instanceFields struct {
 	models, additional []string
 	tools              []string
 	inherit            bool
+	allowGatewayAuto   bool
 }
 
 func modelIDs(ms []CustomModel) []string {
@@ -529,10 +550,13 @@ func checkInstanceStep(t *testing.T, step string, id string, want instanceFields
 	if got.InheritClaudeConfig != want.inherit {
 		t.Errorf("%s: inheritClaudeConfig = %v, want %v", step, got.InheritClaudeConfig, want.inherit)
 	}
+	if got.AllowGatewayAuto != want.allowGatewayAuto {
+		t.Errorf("%s: allowGatewayAuto = %v, want %v", step, got.AllowGatewayAuto, want.allowGatewayAuto)
+	}
 	file := instanceYAML(t)
 	// Count only the edited entry: a following entry has keys of its own.
 	own, _, _ := strings.Cut(file, "    # the second entry")
-	for _, key := range []string{"models", "additionalModels", "disallowedTools", "inheritClaudeConfig"} {
+	for _, key := range []string{"models", "additionalModels", "disallowedTools", "inheritClaudeConfig", "allowGatewayAuto"} {
 		if n := strings.Count(own, "\n      "+key+":"); n > 1 {
 			t.Errorf("%s: key %q appears %d times:\n%s", step, key, n, file)
 		}

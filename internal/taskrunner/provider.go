@@ -183,6 +183,9 @@ type InstanceOverlay struct {
 	AdditionalModels    []InstanceModel `json:"additionalModels,omitempty"`
 	DisallowedTools     []string        `json:"disallowedTools,omitempty"`
 	InheritClaudeConfig bool            `json:"inheritClaudeConfig,omitempty"`
+	// AllowGatewayAuto is the human opt-in that re-enables Claude auto mode
+	// on a gateway instance (#1061 AC17, D7). Absent means off.
+	AllowGatewayAuto bool `json:"allowGatewayAuto,omitempty"`
 }
 
 // InstanceModel is one model of an InstanceOverlay.
@@ -249,6 +252,7 @@ func instanceOverlay(s providers.Spec) *InstanceOverlay {
 	o := &InstanceOverlay{
 		DisallowedTools:     append([]string(nil), s.OwnDisallowedTools...),
 		InheritClaudeConfig: s.InheritClaudeConfig,
+		AllowGatewayAuto:    s.AllowGatewayAuto,
 	}
 	if len(o.DisallowedTools) == 0 {
 		o.DisallowedTools = nil

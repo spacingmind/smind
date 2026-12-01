@@ -188,6 +188,9 @@ export interface ModeInfo {
   label: string;
   description?: string;
   autoApproves?: boolean;
+  /** Set when the catalog lists the mode but a caller may not start it (#1061 AC16). */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 // A run's provider-native permission settings as the composer submits them
@@ -401,6 +404,8 @@ export interface ProviderInstanceOverlay {
   additionalModels?: ProviderInstanceModel[];
   disallowedTools?: string[];
   inheritClaudeConfig?: boolean;
+  /** Human opt-in that re-enables Claude auto mode on a gateway instance (#1061 AC17). */
+  allowGatewayAuto?: boolean;
 }
 
 /**
@@ -413,6 +418,8 @@ export interface UpdateProviderInstanceParams {
   additionalModels?: ProviderInstanceModel[];
   disallowedTools?: string[];
   inheritClaudeConfig?: boolean;
+  /** Human opt-in that re-enables Claude auto mode on a gateway instance (#1061 AC17). False removes the key. */
+  allowGatewayAuto?: boolean;
 }
 
 /** One `env` entry of a provider.recipes row: where the env var's value comes from. */
