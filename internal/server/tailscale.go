@@ -204,7 +204,7 @@ func (m *TailscaleManager) statusLocked() TailscaleStatus {
 		s.Connections = m.ln.count()
 	} else if m.enabled {
 		s.State = "waiting"
-	} else if !m.detected.Installed && detectedIP(m.detected) == nil {
+	} else if detectedIP(m.detected) == nil {
 		s.State = "unavailable"
 	}
 	return s

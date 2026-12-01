@@ -244,9 +244,9 @@ export function TailscaleRow() {
         title="Turn off Tailscale?"
         description={
           set.data?.confirmationRequired
-            ? `${set.data.status.connections} ${
-                set.data.status.connections === 1 ? "connection is" : "connections are"
-              } riding the Tailscale listener; turning it off will disconnect ${set.data.status.connections === 1 ? "it" : "them"}.`
+            ? `${set.data.connections} ${
+                set.data.connections === 1 ? "connection is" : "connections are"
+              } riding the Tailscale listener; turning it off will disconnect ${set.data.connections === 1 ? "it" : "them"}.`
             : ""
         }
         confirmLabel="Turn off"

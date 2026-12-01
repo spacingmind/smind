@@ -58,14 +58,14 @@ function tailscaleDaemon(
           return current;
         case "daemon.tailscale.set": {
           const p = (params ?? {}) as SetParams;
-          const answer = opts.onSet ? opts.onSet(p) : { confirmationRequired: false, status: apply(p.enabled) };
+          const answer = opts.onSet ? opts.onSet(p) : { ...apply(p.enabled), confirmationRequired: false };
           if (answer instanceof Error) throw answer;
-          if (!answer.confirmationRequired) current = answer.status;
+          if (!answer.confirmationRequired) current = { ...answer, confirmationRequired: undefined } as TailscaleStatus;
           return answer;
         }
         case "daemon.setPassword": {
           const p = (params ?? {}) as { password: string };
-          const answer = opts.onSetPassword ? opts.onSetPassword(p) : { ok: true };
+          const answer = opts.onSetPassword ? opts.onSetPassword(p) : { hasPassword: true };
           if (answer instanceof Error) throw answer;
           current = { ...current, hasPassword: true };
           return answer;
@@ -250,11 +250,11 @@ describe("TailscaleRow", () => {
         onSet: (p) => {
           if (!p.enabled && !p.confirmed && !asked) {
             asked = true;
-            return { confirmationRequired: true, status: live };
+            return { ...live, confirmationRequired: true };
           }
           return {
+            ...statusOf({ enabled: p.enabled, state: p.enabled ? "on" : "off", address: p.enabled ? "100.64.1.2:4648" : null }),
             confirmationRequired: false,
-            status: statusOf({ enabled: p.enabled, state: p.enabled ? "on" : "off", address: p.enabled ? "100.64.1.2:4648" : null }),
           };
         },
       }),
@@ -276,7 +276,7 @@ describe("TailscaleRow", () => {
   it("tailscale_row_off_confirmation_cancel_changes_nothing", async () => {
     const live = statusOf({ enabled: true, state: "on", address: "100.64.1.2:4648", connections: 1 });
     const d = await renderRow(
-      tailscaleDaemon({ status: live, onSet: () => ({ confirmationRequired: true, status: live }) }),
+      tailscaleDaemon({ status: live, onSet: () => ({ ...live, confirmationRequired: true }) }),
     );
 
     await click(screen.getByTestId("tailscale-switch"));

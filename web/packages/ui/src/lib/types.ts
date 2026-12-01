@@ -1564,9 +1564,8 @@ export interface TailscaleStatus {
 }
 
 /** `daemon.tailscale.set`'s answer: the status after the change, or (disabling while connections ride the listener, with no `confirmed`) `confirmationRequired` true plus the unchanged status. */
-export interface TailscaleSetResult {
-  confirmationRequired: boolean;
-  status: TailscaleStatus;
+export interface TailscaleSetResult extends TailscaleStatus {
+  confirmationRequired?: boolean;
 }
 
 /** `daemon.setPassword` (issue 1084) params: the new password, write-only -- never rendered, logged or cached. */
@@ -1576,7 +1575,7 @@ export interface DaemonSetPasswordParams {
 
 /** `daemon.setPassword`'s answer. */
 export interface DaemonSetPasswordResult {
-  ok: boolean;
+  hasPassword: boolean;
 }
 
 /** `forge.status` (ADR-0039 §8): the daemon host's `gh` and its signed-in hosts. Never carries a token or a path. */
