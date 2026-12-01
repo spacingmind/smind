@@ -28,8 +28,9 @@ export function AddProviderDialogs({ client, providers }: { client: WsClient | n
   const copy = COPY[kind];
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent data-testid={`providers-dialog-${kind}`} className="max-h-[85vh] w-full max-w-xl overflow-x-hidden overflow-y-auto max-sm:max-w-none">
-        <DialogHeader className="text-left">
+      <DialogContent data-testid={`providers-dialog-${kind}`} showCloseButton={kind !== "account"} className="max-h-[85vh] w-full max-w-xl overflow-x-hidden overflow-y-auto max-sm:max-w-none">
+        {/* The panels carry their own visible heading; the dialog keeps an accessible name and description. */}
+        <DialogHeader className="sr-only">
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
