@@ -192,7 +192,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"version": version.Version,
 		// Whether remote clients must log in (a password is configured).
 		// Loopback clients never need to.
-		"authRequired": s.direct.hash != "",
+		"authRequired": s.direct.HasPassword(),
 	}
 	if s.managedBy != "" {
 		body["managedBy"] = s.managedBy
@@ -217,3 +217,16 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(v)
 }
+
+// SetTailscaleManager attaches the exact listener identity used for admission.
+func (s *Server) SetTailscaleManager(manager *TailscaleManager) {
+	s.direct.mu.Lock()
+	defer s.direct.mu.Unlock()
+	s.direct.tailscale = manager
+}
+
+// ArmPassword arms password authentication without restarting listeners.
+func (s *Server) ArmPassword(hash string) { s.direct.SetPasswordHash(hash) }
+
+// HasPassword reports the live authentication state.
+func (s *Server) HasPassword() bool { return s.direct.HasPassword() }
