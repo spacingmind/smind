@@ -169,8 +169,8 @@ func TestTailscaleStartupAndShutdown(t *testing.T) {
 func TestTailscaleMainListenerOnTailnetIPOpensNothing(t *testing.T) {
 	m, _ := newTailnetTestManager(t)
 	m.opts.Host = "127.0.0.1" // the fake detector's address
-	if _, err := m.SetEnabled(true, false); err != nil {
-		t.Fatal(err)
+	if _, err := m.SetEnabled(true, false); !errors.Is(err, ErrTailscaleMain) {
+		t.Fatalf("want ErrTailscaleMain, got %v", err)
 	}
 	if m.OpenAddress() != "" {
 		t.Fatalf("opened a second listener on the main listener's address: %s", m.OpenAddress())

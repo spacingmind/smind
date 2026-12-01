@@ -63,7 +63,12 @@ func NewTailscaleManager(opts TailscaleOptions) *TailscaleManager {
 
 func (m *TailscaleManager) covered() bool {
 	ip := net.ParseIP(m.opts.Host)
-	return m.opts.Host == "" || ip != nil && ip.IsUnspecified()
+	if m.opts.Host == "" || ip != nil && ip.IsUnspecified() {
+		return true
+	}
+	// server.listen already names the tailnet address itself (the manual setup): a second bind could only fail.
+	d := detectedIP(m.detected)
+	return ip != nil && d != nil && ip.Equal(d)
 }
 
 func detectedIP(n tailnet.Net) net.IP {
@@ -264,6 +269,7 @@ func (m *TailscaleManager) ApplyEnabled(enabled, confirmed bool, persist func() 
 	if m.stopped {
 		return false, ErrTailscaleStopped
 	}
+	m.detected = m.opts.Detect()
 	if m.covered() {
 		return false, ErrTailscaleMain
 	}
