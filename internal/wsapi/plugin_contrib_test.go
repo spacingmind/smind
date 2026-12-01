@@ -227,7 +227,7 @@ func TestPluginContribution_WireCarriesOwner_ReadOnlyForEveryCaller(t *testing.T
 		t.Fatal("a user profile named like an owned one must be rejected")
 	}
 	mine, _ := e.call("profile.create", localRC(), map[string]any{"name": "mine", "provider": "claude-native"})
-	if _, err := e.call("profile.update", localRC(), map[string]any{"id": mine.(store.AgentProfile).ID, "name": "acme:reviewer", "provider": "claude-native"}); err == nil {
+	if _, err := e.call("profile.update", localRC(), map[string]any{"id": mine.(profileResult).ID, "name": "acme:reviewer", "provider": "claude-native"}); err == nil {
 		t.Fatal("renaming onto an owned name must be rejected")
 	}
 	if _, err := e.call("mcp.create", localRC(), map[string]any{"name": "acme:files", "transport": "http", "url": "https://u"}); err == nil {

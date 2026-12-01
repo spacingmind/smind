@@ -34,6 +34,7 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	registerMCPAccountUsageTool(srv, client)
 	registerMCPValidationTools(srv, client)
 	registerMCPHostTools(srv, client)
+	registerMCPHandoffTools(srv, client)
 }
 
 // callWS is the one wsapi invocation every tool handler funnels through:

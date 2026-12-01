@@ -97,7 +97,23 @@ The loop:
    usage cache (refreshed at most once per 5 minutes per account).
    task_send also accepts
    promptFile (a path relative to the task's worktree, max 64 KiB) instead
-   of prompt.
+   of prompt, and an optional brief {outcome, writeScope, invariants,
+   acceptance, checks, reopenWhen}: it is rendered into the prompt in a
+   fixed [brief] template, and its writeScope is recorded on the run so a
+   later start in the same tree with an overlapping scope gets an advisory
+   warning in the result (never a rejection).
+
+Handoffs (#1068): a run whose profile carries a seat contract or per-run
+limits is a contract run. handoff_submit reports YOUR OWN run's outcome
+(outcome delivered|reopen_request|dependency_request|blocked, summary,
+candidate {commit, base, changedPaths} and verification for delivered,
+residualRisk, ownership, plus evidence/consequence/decisionNeeded for the
+three signal outcomes; the daemon refuses a candidate whose commit is not
+in the task worktree or whose changedPaths do not match git). A contract
+run that ends done without a handoff reads disposition "unreported";
+handoff_review records a Lead's accepted/rejected with a reason, per run --
+it reviews work and has NO permission effect (nothing here approves,
+denies, or responds to a permission request).
 
 If a task is busy with a running run, task_send queues the prompt on that
 chat by default -- you may keep sending and the daemon will deliver them

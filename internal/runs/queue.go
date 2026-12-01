@@ -58,6 +58,9 @@ type StartOutcome struct {
 	SteerID             string
 	SteerFallback       string
 	SteerFallbackReason string
+	// Warnings (#1068, R8) are advisory notes about the started run (the
+	// write-scope overlap warning); never empty on a queued-only outcome.
+	Warnings []string
 }
 
 // chatQueueRunConfig is the JSON stored in chat_queue.run_config: the
@@ -81,6 +84,15 @@ type chatQueueRunConfig struct {
 	// cancelled, not started, while its provider is in cooldown (the hard cap
 	// of the run-failure-classes plan, D3).
 	RetryTransient bool `json:"retryTransient,omitempty"`
+	// CallerTaskID/CallerMaxRuns (#1068, ADR-0027 R5): the run-scoped
+	// sender's task and its profile's cap on running runs in that
+	// subtree, re-checked at delivery exactly as the tree guard is. 0 =
+	// the item carries no such cap.
+	CallerTaskID  int64 `json:"callerTaskId,omitempty"`
+	CallerMaxRuns int   `json:"callerMaxRuns,omitempty"`
+	// WriteScope (#1068, R8): the run's declared write scope, advisory
+	// only, so the delivered run keeps warning later starts about it.
+	WriteScope []string `json:"writeScope,omitempty"`
 }
 
 // SetStarter wires the dependencies delivery needs to start runs itself
@@ -188,13 +200,14 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// agent source resolves the root here; every other source resolves it
 	// below, exactly as before, so a human send pays no extra query.
 	var (
-		treeRoot int64
-		rootTask store.Task
-		rootDone bool
+		treeRoot  int64
+		rootTask  store.Task
+		ancestors []int64
+		rootDone  bool
 	)
 	if budgetedOrigin(source) {
 		var err error
-		treeRoot, rootTask, err = reg.treeRootTask(taskID)
+		treeRoot, rootTask, ancestors, err = reg.treeRootTask(taskID)
 		if err != nil {
 			return StartOutcome{}, err
 		}
@@ -229,8 +242,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// A held prompt (WithNotBefore) is always queued: never started now and
 	// never rejected for a busy chat. Delivery starts it once the time passes.
 	if nb := resolveStartOptions(opts).notBefore; nb != nil {
+		o := resolveStartOptions(opts)
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: perm.Mode, AutoAccept: perm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
+			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope,
 		})
 		if err != nil {
 			return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)
@@ -263,11 +278,24 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// run exists).
 	if !rootDone {
 		var err error
-		treeRoot, err = reg.treeRootOf(taskID)
+		ancestors, err = reg.treeAncestorsOf(taskID)
 		if err != nil {
 			return StartOutcome{}, err
 		}
+		treeRoot = ancestors[len(ancestors)-1]
 	}
+
+	// #1068 (ADR-0027 R5): the profile's per-run limits and the
+	// contract-run flag, resolved once outside every lock.
+	limits, contract, err := reg.profileContractLimits(profileID)
+	if err != nil {
+		return StartOutcome{}, err
+	}
+
+	// #1068 (R8): advisory write-scope overlap warning, computed before
+	// registration (a warning is never a rejection, so the tiny race with
+	// the critical section below is accepted).
+	warnings := reg.writeScopeOverlap(taskID, resolveStartOptions(opts).writeScope)
 
 	// O1 provenance: same worktree resolution Start does, for the
 	// immediate-start run this path builds itself (the queued path's
@@ -306,6 +334,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		subscribers:        make(map[int]*subQueue),
 		pendingPermissions: make(map[string]*pendingPermission),
 		treeRoot:           treeRoot,
+		ancestors:          ancestors,
+		limits:             limits,
+		contract:           contract,
+		writeScope:         resolveStartOptions(opts).writeScope,
 	}
 
 	// The busy/idle decision and (when idle) this run's registration share
@@ -380,6 +412,16 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
 			return
 		}
+		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in
+		// the caller's own subtree, in the tree guard's own critical
+		// section so the two can never disagree. Only a start ON a strict
+		// descendant of the caller's task is capped.
+		if o := resolveStartOptions(opts); o.callerTaskID != 0 && o.callerMaxRuns > 0 && strictDescendantOf(ancestors, o.callerTaskID) {
+			if running := reg.runningInSubtreeLocked(o.callerTaskID); running >= o.callerMaxRuns {
+				treeFull = &TreeBusyError{RootTaskID: o.callerTaskID, Limit: o.callerMaxRuns, Running: running}
+				return
+			}
+		}
 		reg.runs[id] = r
 		reg.cancelACPLoads(r.chatID)
 	}()
@@ -405,7 +447,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		if cooling {
 			reg.record(r, Event{Type: taskrunner.EventTypeSessionNote, Text: providerCooldownNote(string(provider), cooldownUntil)})
 		}
-		return StartOutcome{RunID: id, Model: model}, nil
+		return StartOutcome{RunID: id, Model: model, Warnings: warnings}, nil
 	}
 
 	// Busy.
@@ -424,6 +466,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	cfg, err := json.Marshal(chatQueueRunConfig{
 		Provider: string(provider), PermissionMode: perm.Mode, AutoAccept: perm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
+		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope,
 	})
 	if err != nil {
 		return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)
@@ -603,6 +646,16 @@ func (reg *Registry) deliverOne(chatID int64) {
 		}
 		if cfg.ProfileID != 0 {
 			startOpts = append(startOpts, WithProfile(cfg.ProfileID))
+		}
+		// #1068: a queued agent item carries the caller's subtree cap and
+		// its declared write scope, so delivery re-checks the cap exactly
+		// as the tree guard is re-checked, and the run keeps warning later
+		// starts about its scope.
+		if cfg.CallerTaskID != 0 && cfg.CallerMaxRuns > 0 {
+			startOpts = append(startOpts, WithCallerSubtree(cfg.CallerTaskID, cfg.CallerMaxRuns))
+		}
+		if len(cfg.WriteScope) > 0 {
+			startOpts = append(startOpts, WithWriteScope(cfg.WriteScope))
 		}
 		if cfg.FailoverOf != "" {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
@@ -889,6 +942,19 @@ type startOptions struct {
 
 	attachments attach.Set
 	attachStore *attach.Store
+
+	// callerTaskID/callerMaxRuns: the CALLER's task and the per-profile
+	// cap on running runs in its subtree (#1068, ADR-0027 R5). Set by the
+	// wsapi layer for a run-scoped caller whose profile sets
+	// maxConcurrentRuns; 0 = no such check. Checked in the tree guard's
+	// own reg.mu critical section, so it can never disagree with it.
+	callerTaskID  int64
+	callerMaxRuns int
+
+	// writeScope: the run's declared write scope (#1068, R8), advisory
+	// only -- a later start in the same tree with an overlapping scope
+	// gets a warning, never a rejection.
+	writeScope []string
 }
 
 // WithInheritedLevel marks the run's thinking level as inherited (a queued
@@ -1024,6 +1090,27 @@ func validateIsolation(provider taskrunner.Provider, opts []StartOption) error {
 // registering or persisting a run. Start only: StartWhenBusy rejects it.
 func WithProbe(po taskrunner.ProbeOptions) StartOption {
 	return func(o *startOptions) { o.probe = &po }
+}
+
+// WithCallerSubtree caps the running runs in callerTask's subtree (strict
+// descendants) at n (#1068, ADR-0027 R5): the wsapi layer passes it for a
+// run-scoped caller whose profile sets maxConcurrentRuns, and the check
+// runs inside the tree guard's own reg.mu critical section, rejecting with
+// *TreeBusyError. n <= 0 adds no check.
+func WithCallerSubtree(callerTask int64, n int) StartOption {
+	return func(o *startOptions) { o.callerTaskID, o.callerMaxRuns = callerTask, n }
+}
+
+// WithWriteScope records the run's declared write scope (#1068, R8):
+// advisory only. A later start in the same tree whose scope overlaps this
+// one gets a warning in its start result; nothing is ever rejected for
+// overlap.
+func WithWriteScope(paths []string) StartOption {
+	return func(o *startOptions) {
+		if len(paths) > 0 {
+			o.writeScope = append([]string(nil), paths...)
+		}
+	}
 }
 
 // validateProbe is Start's pre-registration check of WithProbe.

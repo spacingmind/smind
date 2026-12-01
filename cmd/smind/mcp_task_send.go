@@ -50,6 +50,62 @@ type taskSendInput struct {
 	FromChatID     *int64 `json:"fromChatId,omitempty" jsonschema:"optional: your own chat id, paired with fromTaskId"`
 	Host           any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Act on that host instead of this daemon. Direct only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon. With host, taskId is the remote task id and only taskId and prompt (plus optional provider, model, idempotencyKey) apply"`
 	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"only with host: key from an earlier ambiguous or local_write_failed answer; reuse it to retry without sending twice"`
+	// Brief (#1068, R8) is the structured Lead brief, rendered into the
+	// prompt in a fixed template. Its writeScope is also recorded on the
+	// run, so a later start in the same tree with an overlapping scope
+	// gets an advisory warning.
+	Brief *taskSendBrief `json:"brief,omitempty" jsonschema:"optional structured brief: outcome, writeScope, invariants, acceptance, checks, reopenWhen; rendered into the prompt in a fixed template, with writeScope recorded on the run for overlap warnings"`
+}
+
+// taskSendBrief is the brief a Lead sends a Peer (#1068, R8): the seven
+// points of the workspace protocol as data.
+type taskSendBrief struct {
+	Outcome    string   `json:"outcome" jsonschema:"the observable outcome the run owns"`
+	WriteScope []string `json:"writeScope,omitempty" jsonschema:"the exact files or directories the run may touch (relative paths); advisory, recorded for overlap warnings"`
+	Invariants string   `json:"invariants,omitempty" jsonschema:"contract and invariants the run must keep"`
+	Acceptance string   `json:"acceptance,omitempty" jsonschema:"the acceptance evidence, using the exact test names"`
+	Checks     string   `json:"checks,omitempty" jsonschema:"the checks to run"`
+	ReopenWhen string   `json:"reopenWhen,omitempty" jsonschema:"when to reopen the work"`
+}
+
+// renderBrief renders a brief into the fixed template prepended to the
+// prompt (#1068, R8). Every field is capped so a brief stays a brief; the
+// template is fixed so a receiving agent can always find the sections.
+func renderBrief(b *taskSendBrief) string {
+	if b == nil {
+		return ""
+	}
+	var sb strings.Builder
+	sb.WriteString("[brief]\n")
+	sb.WriteString("Outcome: " + capBriefField(b.Outcome) + "\n")
+	if len(b.WriteScope) > 0 {
+		sb.WriteString("Write scope: " + strings.Join(b.WriteScope, ", ") + "\n")
+	}
+	writeBriefLine(&sb, "Invariants", b.Invariants)
+	writeBriefLine(&sb, "Acceptance", b.Acceptance)
+	writeBriefLine(&sb, "Checks", b.Checks)
+	writeBriefLine(&sb, "Reopen when", b.ReopenWhen)
+	sb.WriteString("[end brief]\n\n")
+	return sb.String()
+}
+
+func writeBriefLine(sb *strings.Builder, name, text string) {
+	if strings.TrimSpace(text) == "" {
+		return
+	}
+	sb.WriteString(name + ": " + capBriefField(text) + "\n")
+}
+
+// briefFieldCap keeps one brief field to a paragraph (#1068).
+const briefFieldCap = 2000
+
+// capBriefField cuts a brief field to the cap, marking a cut.
+func capBriefField(s string) string {
+	r := []rune(s)
+	if len(r) <= briefFieldCap {
+		return s
+	}
+	return string(r[:briefFieldCap]) + "…"
 }
 
 // taskSendOutput is task_send's structured output: either the started
@@ -73,6 +129,9 @@ type taskSendOutput struct {
 	TaskID         int64  `json:"taskId,omitempty"`
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 	Replayed       bool   `json:"replayed,omitempty"`
+	// Warnings (#1068, R8) are advisory notes about the started run (the
+	// write-scope overlap warning); empty when there is nothing to say.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // mcpTaskSend wraps run.start (the non-blocking half of task.prompt, the
@@ -199,6 +258,18 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		if namedProfile {
 			source = "human"
 		}
+		// The brief (#1068, R8) is rendered into the prompt in the fixed
+		// template; its writeScope rides run.start so the daemon can warn
+		// later starts in the same tree about overlap. Host sends carry
+		// text only (the protocol's remote rules), so no brief there.
+		if in.Brief != nil {
+			for _, p := range in.Brief.WriteScope {
+				if p == "" || strings.HasPrefix(p, "/") || strings.Contains(p, "..") {
+					return nil, taskSendOutput{}, fmt.Errorf("task_send: brief writeScope %q must be a relative path without ..", p)
+				}
+			}
+			in.Prompt = renderBrief(in.Brief) + in.Prompt
+		}
 		params := map[string]any{
 			"taskId": in.TaskID, "provider": provider, "prompt": in.Prompt,
 			"permissionMode": settings.Mode, "autoAccept": settings.AutoAccept,
@@ -216,18 +287,22 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		if in.ChatID != nil {
 			params["chatId"] = *in.ChatID
 		}
+		if in.Brief != nil && len(in.Brief.WriteScope) > 0 {
+			params["writeScope"] = in.Brief.WriteScope
+		}
 		if source == "agent" || (in.FromTaskID != nil && in.FromChatID != nil) {
 			params["fromTaskId"] = *in.FromTaskID
 			params["fromChatId"] = *in.FromChatID
 		}
 		var start struct {
-			RunID               string `json:"runId"`
-			Queued              bool   `json:"queued"`
-			QueueItemID         int64  `json:"queueItemId"`
-			Steered             bool   `json:"steered"`
-			SteerID             string `json:"steerId"`
-			SteerFallback       string `json:"steerFallback"`
-			SteerFallbackReason string `json:"steerFallbackReason"`
+			RunID               string   `json:"runId"`
+			Queued              bool     `json:"queued"`
+			QueueItemID         int64    `json:"queueItemId"`
+			Steered             bool     `json:"steered"`
+			SteerID             string   `json:"steerId"`
+			SteerFallback       string   `json:"steerFallback"`
+			SteerFallbackReason string   `json:"steerFallbackReason"`
+			Warnings            []string `json:"warnings"`
 		}
 		if err := callWS(ctx, client, "task_send", "run.start", params, &start); err != nil {
 			return nil, taskSendOutput{}, err
@@ -236,6 +311,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			RunID: start.RunID, Queued: start.Queued, QueueItemID: start.QueueItemID,
 			Steered: start.Steered, SteerID: start.SteerID,
 			SteerFallback: start.SteerFallback, SteerFallbackReason: start.SteerFallbackReason,
+			Warnings: start.Warnings,
 		}, nil
 	}
 }

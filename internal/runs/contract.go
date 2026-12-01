@@ -96,9 +96,10 @@ func stripFrontmatter(s string) string {
 }
 
 // withRunContract attaches the run's seat contract to ctx: the role text of
-// the agent profile the run was launched with. System runs (purpose set),
-// runs without a profile, a missing profile and an empty text add nothing.
-// Nothing about the text is logged.
+// the agent profile the run was launched with, plus the profile's per-run
+// limits (ADR-0027 R5, #1068). System runs (purpose set), runs without a
+// profile, a missing profile and an empty text add nothing. Nothing about
+// the text is logged.
 func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Context {
 	if r.profileID == 0 || r.purpose != "" {
 		return ctx
@@ -125,10 +126,11 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	if p.Questions == QuestionsDisabled {
 		disallow = append(disallow, "AskUserQuestion")
 	}
-	if text == "" && p.OrchestrationTools == nil && len(disallow) == 0 {
+	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
+	c.MaxTurns, c.MaxBudgetUSD = profileRunLimits(p)
+	if text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 {
 		return ctx
 	}
-	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
 	if extra, ok := reg.runEnv(r.taskID); ok {
 		// ADR-0045: a validator run gets the built-in smind entry whatever
 		// its profile says; the entry's env switches `smind mcp serve` to
@@ -168,6 +170,27 @@ func (reg *Registry) mcpBaseEnv(r *run) map[string]string {
 		"SMIND_TASK_ID": strconv.FormatInt(r.taskID, 10),
 		"SMIND_CHAT_ID": strconv.FormatInt(r.chatID, 10),
 	}
+}
+
+// profileRunLimits reads the ADR-0027 R5 per-run limits off a profile
+// (#1068) in the shapes the run and its contract carry: 0 = unset. The
+// budget has no default: unset stays unset (no cap, nothing invented).
+func profileRunLimits(p store.AgentProfile) (maxTurns int, budgetUSD float64) {
+	if p.MaxTurns != nil && *p.MaxTurns > 0 {
+		maxTurns = int(*p.MaxTurns)
+	}
+	if p.BudgetUSD != nil && *p.BudgetUSD > 0 {
+		budgetUSD = *p.BudgetUSD
+	}
+	return maxTurns, budgetUSD
+}
+
+// profileHasContract reports whether a profile makes a run a contract run
+// for the disposition rules (#1068): a seat contract (orchestration tools
+// set) or any of the per-run limits. A profile with none of these is
+// legacy and its runs keep today's dispositions exactly.
+func profileHasContract(p store.AgentProfile) bool {
+	return p.OrchestrationTools != nil || p.MaxTurns != nil || p.BudgetUSD != nil || p.MaxConcurrentRuns != nil
 }
 
 // SetRunEnvSource installs the hook that supplies extra MCP environment for a

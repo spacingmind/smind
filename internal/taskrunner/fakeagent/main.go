@@ -1066,6 +1066,16 @@ func runPromptScript(promptMsg message, cwd string) {
 		return
 	}
 
+	// "usage-hang <kv>": the "usage" script's usage_update reporting
+	// (same key=value pairs) followed by the "hang" hold, so a test can
+	// watch the daemon react to a mid-run cost report while the run is
+	// still going (#1068's budget stop).
+	if strings.HasPrefix(scenario, "usage-hang") {
+		runUsageScript(promptMsg, "usage "+strings.TrimPrefix(scenario, "usage-hang"))
+		time.Sleep(time.Hour)
+		return
+	}
+
 	// "env-dump": write the agent's whole environment (os.Environ(), one
 	// KEY=value per line) to "envdump.txt" in the session's cwd, then the
 	// default two-chunk reply -- so a test can assert exactly what the

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/wsclient"
 )
@@ -213,6 +214,7 @@ func mcpProfileList(client *wsclient.Client) mcp.ToolHandlerFor[struct{}, profil
 		for i, p := range profiles {
 			addProfileFailoverFields(p)
 			addProfileContractFields(p, typed[i])
+			addProfileLimitFields(p, typed[i])
 		}
 		return nil, profileListOutput{Profiles: profiles}, nil
 	}
@@ -285,4 +287,46 @@ func addProfileFailoverFields(p map[string]any) {
 	if v, ok := p["FallbackProfileID"]; ok && v != nil {
 		p["fallbackProfileId"] = v
 	}
+}
+
+// addProfileLimitFields surfaces the per-profile limits (#1068,
+// ADR-0027 R5) in their camelCase wire names, with the honest
+// limitsNotEnforced list (a cap the provider cannot enforce is reported,
+// never faked). The profile's Go-named keys (MaxTurns, BudgetUSD,
+// MaxConcurrentRuns, LimitsNotEnforced) are removed in favour of these.
+func addProfileLimitFields(p map[string]any, t store.AgentProfile) {
+	if t.MaxTurns != nil {
+		p["maxTurns"] = *t.MaxTurns
+	}
+	if t.BudgetUSD != nil {
+		p["budgetUsd"] = *t.BudgetUSD
+	}
+	if t.MaxConcurrentRuns != nil {
+		p["maxConcurrentRuns"] = *t.MaxConcurrentRuns
+	}
+	if notEnforced := notEnforcedLimitsFor(t); len(notEnforced) > 0 {
+		p["limitsNotEnforced"] = notEnforced
+	}
+	delete(p, "MaxTurns")
+	delete(p, "BudgetUSD")
+	delete(p, "MaxConcurrentRuns")
+	delete(p, "LimitsNotEnforced")
+}
+
+// notEnforcedLimitsFor names a profile's limits its provider cannot
+// enforce (#1068): codex-native has neither a per-run turn flag nor a
+// cost report, so both caps are reported, never faked.
+func notEnforcedLimitsFor(t store.AgentProfile) []string {
+	spec, ok := providers.Default().Get(t.Provider)
+	if !ok || spec.Runner != providers.RunnerCodex {
+		return nil
+	}
+	var out []string
+	if t.MaxTurns != nil {
+		out = append(out, "max_turns")
+	}
+	if t.BudgetUSD != nil {
+		out = append(out, "budget_usd")
+	}
+	return out
 }
