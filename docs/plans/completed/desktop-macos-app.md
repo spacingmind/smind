@@ -1,3 +1,5 @@
+Moved to #1057 (2026-12-01).
+
 # macOS desktop app (packaging, bundled daemon, Dock lifecycle)
 
 Open: PARTIAL: M3 manual interactions (dock reopen, badge, quarantine, Settings Daemon banner) never recorded as done

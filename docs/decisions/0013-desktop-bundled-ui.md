@@ -204,7 +204,7 @@ Consequences: a task window is the same bundled UI on the same origin, so it sha
 
 ## Amendment 2026-11-15: proxy origin only (enforced in commands and in the ACL)
 
-Human decision (via the Supervisor): the scoped IPC bridge answers to the loopback proxy's own origin only, not to any loopback port. Implemented in `desktop/src-tauri/src/ipc_guard.rs`; spec `docs/plans/active/desktop-ipc-origin-guard.md`.
+Human decision (via the Supervisor): the scoped IPC bridge answers to the loopback proxy's own origin only, not to any loopback port. Implemented in `desktop/src-tauri/src/ipc_guard.rs`; spec `docs/plans/completed/desktop-ipc-origin-guard.md`.
 
 - **Two layers, because Tauri shows each a different URL.** The ACL sees the URL of the *calling frame*; a command is not given it (it can read only the webview's top-level URL). So the frame-level rule lives in the ACL and the command-level rule in one guard on the handler.
 - **Frame level.** `capabilities/proxy.json` and `capabilities/task-window.json` are now templates in `capability-templates/` with `remote.urls: ["__PROXY_ORIGIN__/*"]`; `setup` adds them at launch (`add_capability`) with `http://127.0.0.1:<port>` written in, once the proxy port is known. The proxy is bound once per process, so that origin is fixed for its life. Permission lists, window scopes and `local: false` are unchanged; only the URL pattern became exact. A subframe on another loopback port (a dev-server preview, another local service shown in the UI) no longer matches any capability and cannot call any command, including the `core:window` and `core:event` permissions, which only this layer covers.

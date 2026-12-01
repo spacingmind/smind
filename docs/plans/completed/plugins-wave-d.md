@@ -1,3 +1,5 @@
+Moved to #1071 (2026-12-01).
+
 # Plugins Wave D: plugin-contributed providers (AC33, AC36)
 
 Open: PD2b (plugin_unavailable gate, send guard, kill on disable, failover), PD3 (UI/CLI/MCP) and PD4 (docs, example, release note) not done

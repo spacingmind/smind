@@ -166,7 +166,7 @@ own events (a local reference clone,
 - ADR-0008 (structured run events: new `usage` kind).
 - ADR-0015 (account RPCs gain `models`).
 - ADR-0016 (chat-scoped runs).
-- `docs/plans/active/orchestration-and-metering.md` (M1, ADR-M section).
+- `docs/plans/completed/orchestration-and-metering.md` (M1, ADR-M section).
 - A local reference clone (`AgentUsage`).
 - A local reference clone: `internal/runtime/executor/claude_executor_execute.go:30`,
   `openai_compat_executor.go:358`, `sdk/api/handlers/handlers_routing.go:203-219`.

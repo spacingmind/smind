@@ -1,3 +1,5 @@
+Moved to #1059 (2026-12-01).
+
 # Desktop native feel, round two (DT2): native context menus, validated menu state, window layout, window tabbing
 
 Open: PR (a) real-window frames wait for an unlocked screen; Windows/Linux unverified; Progress section records only spec + PR (a)

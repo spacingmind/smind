@@ -150,7 +150,7 @@ All ten were **accepted as recommended on 2026-11-28**. Each line is the decided
 
 ## Amendment (2026-11-29): C2 "New project" API shape
 
-Decided by the Human on 2026-11-29 for create-project C2 (`docs/plans/active/create-project-c2.md`):
+Decided by the Human on 2026-11-29 for create-project C2 (`docs/plans/completed/create-project-c2.md`):
 
 - `workspace.create` gains an optional `newFolder: { parent, name, git }` parameter. The daemon creates the folder (`mkdir`), optionally runs `git init` plus an initial empty commit (when `git` is `true`, through `gitsafe` stripped daemon-initiated mode), and registers the workspace in one call.
 - There is **no** standalone `fs.mkdir` RPC and **no** `workspace.initRepo` RPC.

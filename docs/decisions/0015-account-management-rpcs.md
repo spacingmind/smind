@@ -15,7 +15,7 @@ as above — this ADR uses the real names.) There is no way to rename an
 account, replace a rotated credential in place, or remove an account at all:
 a mislabeled or stale account today means delete-by-hand in SQLite or living
 with it. The Providers settings section
-(`docs/plans/active/providers-settings.md`) needs all three, which per
+(`docs/plans/completed/providers-settings.md`) needs all three, which per
 AGENTS.md rule (d) is a wire-surface decision needing this ADR first.
 
 Two facts of the existing code dominate the design:

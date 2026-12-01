@@ -3,7 +3,7 @@
 ## Status
 
 Accepted (2026-10-18, by the Human: "ok theo đề xuất" on all six recommendations below). Plan:
-[`docs/plans/active/providers-login-and-tab.md`](../plans/active/providers-login-and-tab.md). Builds on
+[`docs/plans/completed/providers-login-and-tab.md`](../plans/active/providers-login-and-tab.md). Builds on
 ADR-0028 (account usage; the rate-limit rules still apply) and ADR-0031 (connection kinds `local`/`url`/`ssh`/`relay`).
 Research behind it: a 2026-10-18 study of a local reference clone, `refs/codex`, `refs/claude-code`,
 `refs/agent-client-protocol` (local-only notes, not committed).

@@ -1,3 +1,5 @@
+Moved to #1073 (2026-12-01).
+
 # Prompt attachments
 
 Open: AC36 mobile frames, AC37 paste and drop run in the macOS app, AC38 live checks (TestLive_* never written); Validation lacks an AC1-AC35 mapping

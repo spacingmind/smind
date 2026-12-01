@@ -57,7 +57,7 @@ Design, decided per `docs/research/local/relay-design-status.md` §7:
 
 ## Rationale
 
-`docs/plans/active/relay-e2ee-mobile.md`'s Acceptance Criteria explicitly
+`docs/plans/completed/relay-e2ee-mobile.md`'s Acceptance Criteria explicitly
 left "auth between daemon and relay beyond what the E2EE handshake and
 connection identity require" open, pending a follow-up decision — ADR-0007
 (f) scoped daemon↔relay transport (gRPC) but not this. Comparable
@@ -113,6 +113,6 @@ outstanding challenges, admission bindings and idle routes (see
 - `docs/research/local/relay-design-status.md` §7 — the research (pplx query
   comparing token/mTLS/capability-token approaches against Tailscale
   DERP/ntfy/rathole/chisel) this decision is based on.
-- `docs/plans/active/relay-e2ee-mobile.md` — implementation plan; this
+- `docs/plans/completed/relay-e2ee-mobile.md` — implementation plan; this
   ADR resolves that plan's previously-open "auth between daemon and
   relay" item.

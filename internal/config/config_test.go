@@ -304,3 +304,42 @@ func TestConfig_AutomationsDefaults(t *testing.T) {
 		t.Fatalf("Default().Automations = %+v", a)
 	}
 }
+
+func TestWorktreesRoot_DefaultAndOverride(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	uh := t.TempDir()
+	t.Setenv("HOME", uh)
+	got, err := WorktreesConfig{}.ResolveRoot()
+	if err != nil || got != filepath.Join(home, "worktrees") {
+		t.Fatalf("default = %q, %v", got, err)
+	}
+	got, err = WorktreesConfig{Root: "~/wt"}.ResolveRoot()
+	if err != nil || got != filepath.Join(uh, "wt") {
+		t.Fatalf("~ expansion = %q, %v", got, err)
+	}
+	if _, err := (WorktreesConfig{Root: "relative/x"}).ResolveRoot(); err == nil {
+		t.Fatal("relative root accepted")
+	}
+}
+
+func TestWorktreesRoot_RefusesUnsafe(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	uh := t.TempDir()
+	t.Setenv("HOME", uh)
+	for _, r := range []string{"/", uh, "~", home, filepath.Dir(uh), filepath.Join(home, "wt"), filepath.Join(home, "worktrees", "x")} {
+		if _, err := (WorktreesConfig{Root: r}).ResolveRoot(); err == nil {
+			t.Errorf("root %q accepted", r)
+		}
+	}
+	if _, err := (WorktreesConfig{Root: filepath.Join(home, "worktrees")}).ResolveRoot(); err != nil {
+		t.Errorf("the default root spelled out refused: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("worktrees:\n  root: /\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Load(); err == nil {
+		t.Error("Load accepted root /")
+	}
+}

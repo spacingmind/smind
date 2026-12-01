@@ -1,3 +1,5 @@
+Moved to #1055 (2026-12-01).
+
 # Browser for agents: acceptance criteria for the implementation PRs
 
 Open: Windows Job-Object check, persistent profiles, desktop proxy origin deny entry; some Left items shipped later (PR5 #969, B3 #971, PR6 #970)

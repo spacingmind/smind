@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted (2026-11-15). Human decision 2026-11-15: all 12 decisions listed at the end are accepted as recommended. Implementation is staged (headless first, then the desktop host) and each step is its own PR against `docs/plans/active/desktop-browser-for-agents.md`; the browser stays OFF by default and human-only to enable. Nothing in this ADR is implemented yet.
+Accepted (2026-11-15). Human decision 2026-11-15: all 12 decisions listed at the end are accepted as recommended. Implementation is staged (headless first, then the desktop host) and each step is its own PR against `docs/plans/completed/desktop-browser-for-agents.md`; the browser stays OFF by default and human-only to enable. Nothing in this ADR is implemented yet.
 
 ## Context
 
@@ -152,4 +152,4 @@ Design and tests: `docs/plans/completed/browser-for-agents-designs.md`.
 ## Cross-references
 
 - ADR-0013 (desktop bundled UI, IPC scope and the origin guard), ADR-0018 (agent MCP servers), ADR-0019 (provider-native permission modes), ADR-0055 (saved grants), ADR-0056 (human-only RPC principal).
-- `docs/plans/active/desktop-browser-for-agents.md` (acceptance criteria for the implementation PRs).
+- `docs/plans/completed/desktop-browser-for-agents.md` (acceptance criteria for the implementation PRs).

@@ -1,3 +1,5 @@
+Moved to #1076 (2026-12-01).
+
 # UAT UI phase 3 — the Playwright regression suite in CI
 
 Open: mutation per spec recorded and budget measured on a real GitHub runner not done; no Actions run verified

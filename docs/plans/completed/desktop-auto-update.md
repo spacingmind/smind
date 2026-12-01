@@ -1,3 +1,5 @@
+Moved to #1054 (2026-12-01).
+
 # Desktop auto-update (Tauri 2 updater)
 
 Open: PARTIAL: real-window update e2e, Windows NSIS path, first real release-to-release update (needs the Human / a second release)

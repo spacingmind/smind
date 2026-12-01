@@ -1,3 +1,5 @@
+Moved to #1052 (2026-12-01).
+
 # Agent questions reach the human (ADR-0055)
 
 Open: AC9 Codex half waits on probe; PR4 grants (AC11) unbuilt; ADR-0055 still Proposed
