@@ -44,10 +44,10 @@ func newFx(t *testing.T) *fx {
 		Questions:         func() []runs.PendingQuestion { return f.questions },
 		ResolvedQuestions: func() []runs.ResolvedQuestion { return f.resolvedQuestions },
 		Validations:       func() ([]validation.View, error) { return f.views, nil },
-		Reviews:     func() ([]Review, error) { return f.reviews, nil },
-		Stalls:      func() map[int64]time.Time { return f.stall },
-		HostPairs:   func() []HostPair { return f.pairs },
-		FailedRuns:  func() []FailedRun { return f.failed },
+		Reviews:           func() ([]Review, error) { return f.reviews, nil },
+		Stalls:            func() map[int64]time.Time { return f.stall },
+		HostPairs:         func() []HostPair { return f.pairs },
+		FailedRuns:        func() []FailedRun { return f.failed },
 		HostLinkIssues: func() []HostLinkIssue {
 			return f.issues
 		},

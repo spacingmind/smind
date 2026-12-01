@@ -65,7 +65,7 @@ type inboxHost struct {
 func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair) *inboxHost {
 	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{})}
 	h.svc = &inbox.Service{
-		DB:          db,
+		DB:                db,
 		Permissions:       reg.PendingPermissions,
 		Questions:         reg.PendingQuestions,
 		ResolvedQuestions: reg.ResolvedQuestions,
