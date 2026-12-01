@@ -205,7 +205,8 @@ export interface PermissionSettings {
 // run.start/task.prompt's optional `thinkingLevel` param. GLM/Kimi's own thinking-level control is a
 // different, live-session-scoped mechanism (ACP's ConfigOption, see run.listConfigOptions/
 // run.setConfigOption). "" (omitted) leaves the provider's own default.
-// Provider-scoped: claude-native takes off/standard/extended, a codex-native run takes one of the
+// Provider-scoped: claude-native takes off/standard/extended or one of the selected model's
+// advertised effort ids (low/medium/high/xhigh/max, #1061 AC8), a codex-native run takes one of the
 // selected model's own `efforts` ids (ModelInfo), so it is a plain string. "" stays "unset".
 export type ThinkingLevel = string;
 
@@ -219,9 +220,9 @@ export interface ModelInfo {
   default?: boolean;
   /** Where the entry came from (ADR-0046): smind's static Claude list, the provider's configured models, or the agent's own discovered list. Absent on an older daemon. */
   source?: "catalog" | "config" | "discovered";
-  /** codex-native only: the reasoning efforts this model advertises (the valid `thinkingLevel` values for it). */
+  /** Reasoning efforts this model advertises. Codex: the valid `thinkingLevel` values. Claude: the effort ids offered beside the thinking words (#1061 AC8, AC12); a gateway instance lists only the safe subset. */
   efforts?: { id: string; description?: string }[];
-  /** codex-native only: the effort Codex uses when none is sent. */
+  /** The effort the provider uses when none is sent (codex-native). */
   defaultEffort?: string;
 }
 

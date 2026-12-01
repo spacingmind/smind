@@ -777,6 +777,59 @@ describe("profile editor with a provider instance", () => {
   });
 });
 
+describe("profile editor Claude effort", () => {
+  const providers = {
+    providers: [
+      {
+        id: "claude-native",
+        label: "Claude Code",
+        runner: "claude-native",
+        defaultMode: "acceptEdits",
+        modes: [{ id: "acceptEdits", label: "Accept File Edits" }],
+        models: [
+          { id: "opus", label: "Opus", default: true, efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }] },
+          { id: "gw", label: "Gateway", efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }] },
+        ],
+      },
+    ],
+  };
+
+  it("offers thinking words and the model's effort ids in the field select, and saves the effort", async () => {
+    const { daemon } = await renderWithProfiles([PROFILE], providers);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+    fireEvent.change(screen.getByTestId("profile-form-name"), { target: { value: "Deep" } });
+    const level = screen.getByTestId("profile-form-thinking-level");
+    expect(level).toHaveAttribute("aria-label", "Thinking level");
+    fireEvent.click(level);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Composer default", "Off", "Standard", "Extended", "Low", "Medium", "High", "Extra high", "Max"]);
+    expect(screen.getByText("Thinking")).toBeInTheDocument();
+    expect(screen.getByText("Effort")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "High" }));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-submit"));
+    await flush();
+    expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({ provider: "claude-native", thinkingLevel: "high" });
+  });
+
+  it("drops an effort the newly selected model does not list", async () => {
+    await renderWithProfiles([PROFILE], providers);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-thinking-level"));
+    fireEvent.click(await screen.findByRole("option", { name: "Extra high" }));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-provider"));
+    { const profilesTab = screen.queryByTestId("model-profiles-tab"); if (profilesTab) fireEvent.click(profilesTab); }
+    const drill = screen.queryByTestId("model-provider-claude-native");
+    if (drill) fireEvent.click(drill);
+    fireEvent.click(await screen.findByTestId("model-row-claude-native:gw"));
+    await flush();
+    expect(screen.getByTestId("profile-form-thinking-level")).toHaveTextContent("Composer default");
+  });
+});
+
 describe("profile editor reasoning level for codex-native", () => {
   const providers = {
     providers: [

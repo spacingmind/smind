@@ -257,4 +257,30 @@ describe('reasoning efforts', () => {
     expect(wireModelMode(codex, sel('', 'medium'))).toEqual({ thinkingLevel: 'medium' });
     expect(wireModelMode(glm, { provider: 'glm', model: '', mode: 'default', effort: 'high' })).toEqual({});
   });
+
+  it('lists Claude thinking words, then the model effort ids, and sends a listed one', () => {
+    const claude: ProviderInfo = {
+      id: 'claude-native',
+      runner: 'claude-native',
+      models: [
+        { id: 'opus', label: 'Opus', default: true, efforts: [{ id: 'low' }, { id: 'medium' }, { id: 'high' }, { id: 'xhigh' }, { id: 'max' }] },
+        { id: 'gw', label: 'Gateway', efforts: [{ id: 'low' }, { id: 'medium' }, { id: 'high' }] },
+        { id: 'bare', label: 'Bare' },
+      ],
+    };
+    const words = ['', 'off', 'standard', 'extended'];
+    expect(effortOptions(claude, 'opus').map((o) => o.value)).toEqual([...words, 'low', 'medium', 'high', 'xhigh', 'max']);
+    expect(effortOptions(claude, 'opus').map((o) => o.label)).toEqual(['Default', 'Off', 'Standard', 'Extended', 'Low', 'Medium', 'High', 'Extra high', 'Max']);
+    expect(effortOptions(claude, 'gw').map((o) => o.value)).toEqual([...words, 'low', 'medium', 'high']);
+    expect(effortOptions(claude, 'bare').map((o) => o.value)).toEqual(words);
+    expect(effortOptions(claude, '').map((o) => o.value)).toEqual([...words, 'low', 'medium', 'high', 'xhigh', 'max']);
+    const instance: ProviderInfo = { id: 'claude-work', runner: 'claude-native', extends: 'claude-native', models: [{ id: 'm', label: 'M', efforts: [{ id: 'low' }, { id: 'medium' }, { id: 'high' }] }] };
+    expect(effortOptions(instance, 'm').map((o) => o.value)).toEqual([...words, 'low', 'medium', 'high']);
+    expect(effortOptions({ id: 'claude-native', runner: 'claude-native', thinking: 'hidden' }, '')).toEqual([]);
+    const claudeSel = (model: string, effort: string) => ({ provider: 'claude-native', model, mode: '', effort });
+    expect(wireModelMode(claude, claudeSel('opus', 'max'))).toEqual({ model: 'opus', thinkingLevel: 'max' });
+    expect(wireModelMode(claude, claudeSel('opus', 'standard'))).toEqual({ model: 'opus', thinkingLevel: 'standard' });
+    expect(wireModelMode(claude, claudeSel('gw', 'xhigh'))).toEqual({ model: 'gw' });
+    expect(wireModelMode(claude, claudeSel('opus', ''))).toEqual({ model: 'opus' });
+  });
 });
