@@ -69,4 +69,24 @@ describe('questionSummary / answerSummary', () => {
   it('an option id the request does not list is shown as given, a question it does not list is skipped', () => {
     expect(answerSummary(REQ, { action: 'answer', answers: [{ questionId: 'q0', optionIds: ['zz'] }, { questionId: 'nope', text: 'x' }] })).toBe('zz');
   });
+
+  it('a codex.request_user_input question renders like any other', () => {
+    const codexReq: QuestionRequest = {
+      source: 'codex.request_user_input',
+      questions: [
+        { id: 'env', text: 'Which environment?', kind: 'single', options: [{ id: 'o0', label: 'Staging' }, { id: 'o1', label: 'Prod' }], allowOther: true },
+        { id: 'reason', text: 'Why now?', kind: 'text' },
+      ],
+    };
+    expect(questionSummary(codexReq)).toBe('Which environment?');
+    expect(
+      answerSummary(codexReq, {
+        action: 'answer',
+        answers: [
+          { questionId: 'env', optionIds: ['o1'] },
+          { questionId: 'reason', text: 'hotfix' },
+        ],
+      }),
+    ).toBe('Prod · hotfix');
+  });
 });
