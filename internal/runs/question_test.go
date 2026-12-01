@@ -241,6 +241,97 @@ func TestQuestion_RepeatGuard(t *testing.T) {
 	wantDeclined(t, out, taskrunner.QuestionResolvedRepeat, "already asked")
 }
 
+func TestQuestionRepeatGuard_KeysBeyondText(t *testing.T) {
+	t.Parallel()
+
+	// Identical text with different question IDs must NOT collide.
+	reg, r, runID := startedRun(t, taskrunner.PermissionSettings{})
+	d := runPermissionDecider{reg: reg, r: r}
+	q1 := colourQ("Choose")
+	q1.Questions[0].ID = "env"
+	ch, id := askAsync(t, d, q1)
+	if err := reg.RespondQuestion(runID, id, taskrunner.QuestionAnswer{
+		Action:  taskrunner.QuestionActionAnswer,
+		Answers: []taskrunner.QuestionAnswerItem{{QuestionID: "env", OptionIDs: []string{"o0"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	<-ch
+
+	q2 := colourQ("Choose")
+	q2.Questions[0].ID = "region"
+	ch2, id2 := askAsync(t, d, q2)
+	if err := reg.RespondQuestion(runID, id2, taskrunner.QuestionAnswer{
+		Action:  taskrunner.QuestionActionAnswer,
+		Answers: []taskrunner.QuestionAnswerItem{{QuestionID: "region", OptionIDs: []string{"o1"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := <-ch2; res.err != nil || res.out.Resolution != taskrunner.QuestionResolvedByHuman {
+		t.Fatalf("different question id was wrongly declined as repeat: %+v %v", res.out, res.err)
+	}
+
+	// Identical text and ID with different options must NOT collide.
+	q3 := colourQ("Choose")
+	q3.Questions[0].ID = "env"
+	q3.Questions[0].Options = []taskrunner.QuestionOption{{ID: "o0", Label: "Prod"}, {ID: "o1", Label: "Staging"}}
+	ch3, id3 := askAsync(t, d, q3)
+	if err := reg.RespondQuestion(runID, id3, taskrunner.QuestionAnswer{
+		Action:  taskrunner.QuestionActionAnswer,
+		Answers: []taskrunner.QuestionAnswerItem{{QuestionID: "env", OptionIDs: []string{"o0"}}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if res := <-ch3; res.err != nil || res.out.Resolution != taskrunner.QuestionResolvedByHuman {
+		t.Fatalf("different options were wrongly declined as repeat: %+v %v", res.out, res.err)
+	}
+}
+
+func TestAnswers_KeyedByIdNotText(t *testing.T) {
+	t.Parallel()
+	reg, r, runID := startedRun(t, taskrunner.PermissionSettings{})
+	d := runPermissionDecider{reg: reg, r: r}
+
+	// Two questions in the same request with identical Text but distinct IDs.
+	req := taskrunner.QuestionRequest{
+		Source: taskrunner.QuestionSourceCodex,
+		Questions: []taskrunner.Question{
+			{
+				ID: "env", Header: "Env", Text: "Select", Kind: taskrunner.QuestionSingle,
+				Options: []taskrunner.QuestionOption{{ID: "o0", Label: "Prod"}, {ID: "o1", Label: "Dev"}},
+			},
+			{
+				ID: "zone", Header: "Zone", Text: "Select", Kind: taskrunner.QuestionSingle,
+				Options: []taskrunner.QuestionOption{{ID: "o0", Label: "US"}, {ID: "o1", Label: "EU"}},
+			},
+		},
+	}
+	ch, reqID := askAsync(t, d, req)
+	ans := taskrunner.QuestionAnswer{
+		Action: taskrunner.QuestionActionAnswer,
+		Answers: []taskrunner.QuestionAnswerItem{
+			{QuestionID: "env", OptionIDs: []string{"o0"}},
+			{QuestionID: "zone", OptionIDs: []string{"o1"}},
+		},
+	}
+	if err := reg.RespondQuestion(runID, reqID, ans); err != nil {
+		t.Fatal(err)
+	}
+	res := <-ch
+	if res.err != nil || res.out.Resolution != taskrunner.QuestionResolvedByHuman {
+		t.Fatalf("DecideQuestion = %+v %v", res.out, res.err)
+	}
+	if len(res.out.Answer.Answers) != 2 ||
+		res.out.Answer.Answers[0].QuestionID != "env" || res.out.Answer.Answers[0].OptionIDs[0] != "o0" ||
+		res.out.Answer.Answers[1].QuestionID != "zone" || res.out.Answer.Answers[1].OptionIDs[0] != "o1" {
+		t.Fatalf("answers collided or lost IDs: %+v", res.out.Answer.Answers)
+	}
+	_, resolved := questionEvents(r)
+	if len(resolved) != 1 || resolved[0].Question.Answer == nil || len(resolved[0].Question.Answer.Answers) != 2 {
+		t.Fatalf("stored resolved event answers: %+v", resolved)
+	}
+}
+
 func TestQuestion_RunStopAbandonsAndSecondAnswerFails(t *testing.T) {
 	t.Parallel()
 	reg, r, runID := startedRun(t, taskrunner.PermissionSettings{})

@@ -66,13 +66,29 @@ func (d runPermissionDecider) notifyQuestionResolved(requestID, reason string) {
 	}
 }
 
-// questionHash identifies a question by its texts only, so a re-ask with the
-// options reordered or reworded still counts as the same question.
+// questionHash identifies a question request by its structure as well as its
+// text (question id, kind, allowOther, normalized text, and option ids/labels)
+// so two structurally different questions with identical text do not collide.
 func questionHash(req taskrunner.QuestionRequest) string {
 	h := sha256.New()
+	writeField := func(s string) {
+		fmt.Fprintf(h, "%d:%s\x00", len(s), s)
+	}
 	for _, q := range req.Questions {
-		h.Write([]byte(strings.ToLower(strings.TrimSpace(q.Text))))
-		h.Write([]byte{0})
+		writeField(q.ID)
+		writeField(string(q.Kind))
+		if q.AllowOther {
+			writeField("1")
+		} else {
+			writeField("0")
+		}
+		writeField(strings.ToLower(strings.TrimSpace(q.Text)))
+		fmt.Fprintf(h, "%d:", len(q.Options))
+		for _, o := range q.Options {
+			writeField(o.ID)
+			writeField(strings.ToLower(strings.TrimSpace(o.Label)))
+		}
+		h.Write([]byte{1})
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
