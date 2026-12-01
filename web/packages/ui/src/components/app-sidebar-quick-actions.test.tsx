@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { describe, expect, it, vi } from "vitest";
 
@@ -107,13 +107,19 @@ describe("AppSidebar quick actions", () => {
     expect(onOpenSettings).not.toHaveBeenCalled();
   });
 
-  it("New task with several workspaces and no selection opens the palette", async () => {
+  it("New task with several workspaces and no selection opens the dialog for the first workspace (UAT A-14)", async () => {
     const client = new FakeWsClient();
     mount(client, vi.fn(), true);
     await resolveTwoWorkspaceTree(client);
 
     fireEvent.click(screen.getByTestId("sidebar-quick-new-task"));
-    await waitFor(() => expect(screen.getByTestId("palette-open")).toHaveTextContent("true"));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("New task");
+    // The first workspace is the target, and the description names it so the
+    // choice is visible rather than a silent guess.
+    expect(dialog).toHaveTextContent("My Workspace");
+    // The bug was the generic command palette opening instead.
+    expect(screen.getByTestId("palette-open")).toHaveTextContent("false");
   });
 
   it("quick actions are absent with no workspaces", async () => {

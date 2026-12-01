@@ -779,12 +779,18 @@ export function AppSidebar({
   const { bindings, isMac } = useKeyboard();
   const paletteCombo = bindings.find((b) => b.action === "palette.open")?.effectiveCombo;
   const searchShortcut = paletteCombo ? formatCombo(paletteCombo, isMac) : null;
+  // "New task" must always do something the person asked for (UAT A-14). The
+  // selected task's workspace is the obvious target; with nothing selected, a
+  // workspace list is still a valid answer, so the first one opens the normal
+  // New task dialog (its description names the workspace, so the choice is
+  // never silent). Only a genuinely empty home falls back to Add project --
+  // opening the generic palette there was the bug.
   const newTaskFromQuickAction = () => {
     const list = workspaces ?? [];
     const selected = selectedTaskId == null ? undefined : allTasks.find((t) => t.ID === selectedTaskId);
-    const target = (selected && list.find((w) => w.ID === selected.WorkspaceID)) || (list.length === 1 ? list[0] : undefined);
+    const target = (selected && list.find((w) => w.ID === selected.WorkspaceID)) || list[0];
     if (target) setCrud({ kind: "task", workspace: target, spaceId: null });
-    else setPaletteOpen(true);
+    else if (workspaces !== null) setCrud({ kind: "workspace" });
   };
 
   const empty = !error && workspaces !== null && workspaces.length === 0;
