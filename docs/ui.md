@@ -92,6 +92,29 @@ Rules:
   provider calls by mounting, focusing or retrying; tests assert call counts.
 - New UI uses the shared stores and pickers rather than a private fetch.
 
+## Settings → Providers
+
+A drill-down at every width (`components/providers/providers-screen.tsx`). The list page shows full-width rows, never an
+icon rail: brand icon, name, `recipe` / `unverified` / `Instance of X` tags, ONE summary line, a status word with its
+dot, and a chevron. Rows group as **Needs attention**, **Ready** and **Not set up** (empty groups hidden); a search
+field appears only above 8 providers (`lib/provider-list-model.ts`). One header **Add provider** menu opens Connect an
+account (always asks which provider), Add an instance or Add from a recipe as a dialog over the list (full width at 390).
+
+The summary line follows a fixed precedence: cooling down until T, not installed, not signed in, the error text,
+checking, ready ("Ready · CLI login", "Ready · 2 accounts · 11 models"). "Not installed" is derived in the UI from the
+`provider.test` text (the daemon has no installed flag); its action is the install guide link. A failed `provider.test`
+reads "Couldn't check" and never "Ready".
+
+Selecting a row opens the detail (breadcrumb "Providers › Name", Back, Settings' own back and Escape pop it; focus returns
+to the row). Detail order: status banner with the one primary action for the state (Sign in, Install guide, Retry check,
+clear cooldown), the pinned "Use the CLI's own login" card where runs use the CLI login (accounts are then optional and
+only route the proxy), accounts, default model and settings, models, diagnostics with Copy and Re-run. Remove and rename
+dialogs name the account; removing the last account says what the next run uses. With no accounts the screen shows one
+card per provider with its own state and action. A failed `account.list` / `provider.list` shows an alert with Retry above
+the still-usable list. Journeys PU-01..07 are in `web/e2e/specs/providers-ui.spec.ts` (frames when `PROV_FRAMES_DIR` is set).
+Not built: removing an instance or custom provider from the UI (no `provider.remove` RPC), model curation (shown-models
+checklist, custom model ids).
+
 ## Mobile
 
 (ADR-0036.) `mobile/` is an Expo app. Routing is Expo Router's native stack:

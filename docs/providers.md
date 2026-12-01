@@ -80,6 +80,14 @@ A spec's `Vendor` (`zai`, `anthropic`, `openai`, `generic`) selects which backen
 reads (`internal/providers/vendor.go`, `internal/runs/failure`). Built-in vendors: Claude → anthropic, Codex → openai,
 GLM → zai, Kimi → generic.
 
+## Settings screen
+
+Settings → Providers lists every provider with one summary line and a status word, grouped Needs attention / Ready /
+Not set up, and drills into a detail with a status banner and its one action. Precedence of the summary: cooling down,
+not installed, not signed in, error text, checking, ready. CLI-login providers (built-in CLI agents, instances) say
+"Ready · CLI login" and their accounts are optional (they route the `/v1` proxy only); "Not installed" is inferred from the
+`provider.test` text until a typed `installed` flag exists. Layout and frames: `docs/ui.md`.
+
 ## Models
 
 Each provider exposes a model catalog through `provider.list` (static list plus what the agent itself advertises over ACP).
