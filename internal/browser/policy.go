@@ -80,6 +80,24 @@ func NewPolicy(allow []string, deny []Endpoint) (Policy, error) {
 	return p, nil
 }
 
+// ProxyOriginDeny reserves the desktop proxy origin (ADR-0061 section 5): a
+// page there is trusted and holds the app's IPC bridge, so it is never
+// navigable by the agent, whatever the allowlist. The port is the desktop
+// app's loopback proxy port, named by its host registration; 0 means no proxy
+// port is known and nothing is added (the endpoints are never hard-coded).
+// Like daemonDeny on the daemon side, the port is reserved on every loopback
+// spelling.
+func ProxyOriginDeny(proxyPort int) []Endpoint {
+	if proxyPort < 1 || proxyPort > 65535 {
+		return nil
+	}
+	return []Endpoint{
+		{Host: "127.0.0.1", Port: proxyPort},
+		{Host: "localhost", Port: proxyPort},
+		{Host: "::1", Port: proxyPort},
+	}
+}
+
 // canonEndpoint validates one reserved endpoint and returns its canonical form.
 func canonEndpoint(d Endpoint) (Endpoint, error) {
 	if d.Port < 1 || d.Port > 65535 {
