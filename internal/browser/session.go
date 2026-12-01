@@ -89,7 +89,14 @@ type Tab struct {
 
 // Config configures one workspace session.
 type Config struct {
-	Workspace   string
+	Workspace string
+	// Host RECORDS which host the session's calls were assigned to (ADR-0061
+	// section 3): "desktop" when the daemon is local and the desktop host is
+	// registered and idle, "headless" otherwise. Until the desktop driver
+	// exists a "desktop" assignment still executes on the headless browser
+	// below, so this is a record of the routing decision, deliberately not
+	// part of the manager's config key.
+	Host        string
 	Launcher    Launcher
 	Launch      LaunchOpts
 	Policy      Policy

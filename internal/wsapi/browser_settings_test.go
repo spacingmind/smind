@@ -714,6 +714,101 @@ func TestBrowserHost_SessionCreationRechecksAndOrdersAgainstASettingsChange(t *t
 	_ = fs
 }
 
+// The session path routes through the desktop host registry (AC17): a
+// CONNECTED desktop host is only recorded (no driver exists yet: the headless
+// session still executes the call), and a registration that dropped fails the
+// call closed without ever calling the headless launcher.
+func TestBrowserSession_DesktopHostDropFailsClosed(t *testing.T) {
+	t.Parallel()
+	h, _, _ := settingsHost(t)
+	h.gate = func(int64) bool { return true }
+	h.allow = func(int64) []string { return nil }
+	h.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	h.launcher = func() (browser.Launcher, error) { return nil, nil }
+	h.daemonLocal = func() bool { return true }
+	h.desktop = &browser.DesktopRegistration{}
+	if err := h.desktop.Register(47123); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	var hosts []string
+	h.startSession = func(_ context.Context, cfg browser.Config) (*browser.Session, error) {
+		starts++
+		hosts = append(hosts, cfg.Host)
+		return nil, errors.New("fake: no browser")
+	}
+	ctx := context.Background()
+	run := browser.Run{ID: "r", WorkspaceID: 1}
+	// While the host is connected the call is assigned to it, and with no
+	// desktop driver the headless session still runs it.
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("a connected desktop host still uses the headless session: %v", err)
+	}
+	if starts != 1 || hosts[0] != browser.HostDesktop {
+		t.Fatalf("the assignment is recorded on the session: starts=%d hosts=%v", starts, hosts)
+	}
+	// The host drops: the call fails closed and the launcher is not called.
+	h.desktop.Drop()
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "desktop browser host disconnected") {
+		t.Fatalf("a dropped desktop host must fail the call: %v", err)
+	}
+	if starts != 1 {
+		t.Fatalf("the headless launcher was called for a call whose desktop host is gone: %d calls", starts)
+	}
+	// Afterwards routing is evaluated afresh: no registration, headless.
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("after the failure the headless host takes the call: %v", err)
+	}
+	if starts != 2 || hosts[1] != browser.HostHeadless {
+		t.Fatalf("the next call routes to the headless host: starts=%d hosts=%v", starts, hosts)
+	}
+	// A remote daemon never takes the desktop branch, whatever is registered.
+	if err := h.desktop.Register(47123); err != nil {
+		t.Fatal(err)
+	}
+	h.daemonLocal = func() bool { return false }
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("a remote daemon must keep using the headless session: %v", err)
+	}
+	if hosts[len(hosts)-1] != browser.HostHeadless {
+		t.Fatalf("a remote daemon is assigned the headless host: %v", hosts)
+	}
+}
+
+// The desktop registration's port reserves the proxy origin in the workspace
+// policy: registered, its origin is not navigable; with no registration (or
+// an unknown port) nothing is reserved.
+func TestBrowserSession_RegisteredProxyPortIsDenied(t *testing.T) {
+	t.Parallel()
+	h, _, _ := settingsHost(t)
+	h.allow = func(int64) []string { return nil }
+	h.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	h.desktop = &browser.DesktopRegistration{}
+	pol, _, err := h.policyFor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := pol.CheckURL("http://127.0.0.1:47123/"); !d.Allowed {
+		t.Fatalf("no registration: nothing is reserved, got %q", d.Reason)
+	}
+	if err := h.desktop.Register(47123); err != nil {
+		t.Fatal(err)
+	}
+	pol, _, err = h.policyFor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := pol.CheckURL("http://127.0.0.1:47123/"); d.Allowed {
+		t.Fatal("the registered proxy origin must not be navigable")
+	}
+	if d := pol.CheckURL("http://localhost:47123/"); d.Allowed {
+		t.Fatal("the proxy origin is refused on every loopback spelling")
+	}
+	if d := pol.CheckURL("http://127.0.0.1:47124/"); !d.Allowed {
+		t.Fatalf("another port on loopback stays allowed: %q", d.Reason)
+	}
+}
+
 func TestDenyListResolvesAHostnameListenAddress(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("SMIND_HOME", dir)
