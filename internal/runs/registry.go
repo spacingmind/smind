@@ -523,6 +523,12 @@ type run struct {
 	// to feed.
 	thinkingLevel taskrunner.ThinkingLevel
 
+	// appliedEffort / effortUnconfirmed are what the run header shows after
+	// the CLI's system/init frame (#1061 AC11, D6). Set from EventTypeEffort
+	// on the forwarder; not persisted (a rehydrated run has neither).
+	appliedEffort     string
+	effortUnconfirmed bool
+
 	// model is the model this run was asked to use (ADR-0025), "" for the
 	// provider's default; set at Start, immutable thereafter, and also
 	// persisted on the run row (store.Run.Model) so history shows the ask.
@@ -735,17 +741,19 @@ func (r *run) statusLocked() RunStatus {
 			Status: r.status, StopReason: r.stopReason, FailureKind: r.failureKind,
 			FailureResetAt: r.failureResetAt, HasSession: r.hasSession, Now: time.Now(),
 		}),
-		Err:            r.errMsg,
-		PermissionMode: r.perm.Mode,
-		AutoAccept:     r.perm.AutoAccept,
-		ThinkingLevel:  r.thinkingLevel,
-		Model:          r.model,
-		Usage:          UsageFromEvent(r.usage),
-		Purpose:        r.purpose,
-		Origin:         r.origin,
-		Attachments:    publicItems(r.attachments),
-		ProfileID:      r.profileID,
-		FailoverOf:     r.failoverOf,
+		Err:               r.errMsg,
+		PermissionMode:    r.perm.Mode,
+		AutoAccept:        r.perm.AutoAccept,
+		ThinkingLevel:     r.thinkingLevel,
+		AppliedEffort:     r.appliedEffort,
+		EffortUnconfirmed: r.effortUnconfirmed,
+		Model:             r.model,
+		Usage:             UsageFromEvent(r.usage),
+		Purpose:           r.purpose,
+		Origin:            r.origin,
+		Attachments:       publicItems(r.attachments),
+		ProfileID:         r.profileID,
+		FailoverOf:        r.failoverOf,
 
 		HistoryPrunedAt: cloneTimePtr(r.histPrunedAt),
 		FailureKind:     r.failureKind,
@@ -1293,6 +1301,10 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 			}
 			if e.Type == taskrunner.EventTypeRateLimit {
 				reg.applyRateLimit(r, e.RateLimit)
+				continue
+			}
+			if e.Type == taskrunner.EventTypeEffort {
+				reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
 				continue
 			}
 			reg.record(r, e)

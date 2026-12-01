@@ -40,6 +40,12 @@ const ReportedModeEnv = "FAKE_CLAUDE_REPORTED_MODE"
 // RepeatInitEnv, when set, makes the "mode-init" scenario emit its init frame twice.
 const RepeatInitEnv = "FAKE_CLAUDE_REPEAT_INIT"
 
+// ReportedEffortEnv, when set, is the `effort` the "mode-init" scenario
+// reports on its init frame ("-" omits the field, "#" reports a number).
+// Unset omits the field, so a CLI that reports no applied effort stays the
+// default (#1061 D6).
+const ReportedEffortEnv = "FAKE_CLAUDE_REPORTED_EFFORT"
+
 // ArgvSep separates the arguments on an ArgvLogEnv line.
 const ArgvSep = "\x1f"
 
@@ -546,6 +552,13 @@ func Run() {
 			initMsg["permissionMode"] = 7
 		default:
 			initMsg["permissionMode"] = reported
+		}
+		switch effort := os.Getenv(ReportedEffortEnv); effort {
+		case "", "-":
+		case "#":
+			initMsg["effort"] = 7
+		default:
+			initMsg["effort"] = effort
 		}
 		writeLine(initMsg)
 		if os.Getenv(RepeatInitEnv) != "" {

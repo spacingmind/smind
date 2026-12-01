@@ -559,6 +559,10 @@ export interface RunSummary {
   AutoAccept: boolean;
   /** Claude-only; "" (unset) for every other provider or a run started before the thinking-level selector was touched. Not persisted across a daemon restart -- a rehydrated run always reports "". */
   ThinkingLevel: ThinkingLevel;
+  /** The effort the run header shows (#1061 AC11). Absent when the run asked for none. Not persisted across a daemon restart. */
+  AppliedEffort?: string;
+  /** True when AppliedEffort is the requested level because the CLI reported none (shown as "requested", D6). */
+  EffortUnconfirmed?: boolean;
   /** ADR-0025: the model this run was asked to use; "" (or absent on an older daemon) means the provider's default. */
   Model?: string;
   /** ADR-0020: the run's usage totals -- lowercase json tag, so unlike the PascalCase fields above. Absent for an old run or one that reported nothing. */
@@ -1344,6 +1348,10 @@ export interface RunStatusEventPayload {
   /** ADR-0041 F2: omitted when none. */
   profileId?: number;
   failoverOf?: string;
+  /** The effort the run header shows (#1061 AC11); omitted when the run asked for none. */
+  appliedEffort?: string;
+  /** True when appliedEffort is the requested level (D6). */
+  effortUnconfirmed?: boolean;
 }
 
 // Payload of permission.pending: {runId, taskId, chatId, requestId,

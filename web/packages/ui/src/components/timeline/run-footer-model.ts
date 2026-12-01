@@ -59,6 +59,10 @@ export interface RunFooterRun {
   fallbackProfileId?: number;
   err?: string;
   model?: string;
+  /** The effort the header shows (#1061 AC11); absent when the run asked for none. */
+  appliedEffort?: string;
+  /** True when appliedEffort is the requested level (shown as "requested", D6). */
+  effortUnconfirmed?: boolean;
   usage?: RunUsage;
   baseSha?: string;
   headSha?: string;

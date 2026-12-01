@@ -1139,11 +1139,15 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 
 	if spec.Thinking == "hidden" {
 		// The endpoint cannot turn thinking off, so no thinking Option at
-		// all: preserve the SDK's default argv exactly.
+		// all: preserve the SDK's default argv exactly. An effort is the
+		// same kind of reasoning control, so it is cleared here too.
 		thinkingLevel = ThinkingLevelUnspecified
 	}
+	catalog, _ := r.ProviderCatalogFor(provider)
 	switch thinkingLevel {
 	case ThinkingLevelOff:
+		// off keeps meaning thinking off and sends no --effort (#1061 AC8),
+		// so "xhigh with thinking off" cannot be expressed.
 		opts = append(opts, claudecode.WithDisabledThinking())
 	case ThinkingLevelStandard:
 		opts = append(opts, claudecode.WithAdaptiveThinking())
@@ -1154,7 +1158,16 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 		// exactly, for an older client or any request that never set the
 		// field.
 	default:
-		return fmt.Errorf("taskrunner: reasoning level %q is not a claude-native level", thinkingLevel)
+		if opt := claudeEffortOption(catalog, model, thinkingLevel); opt != nil {
+			// An effort id leaves thinking at the SDK default (AC8).
+			opts = append(opts, opt)
+		} else if IsClaudeEffort(thinkingLevel) {
+			// The model does not list it (a gateway subset, or a model the
+			// catalog cannot resolve). Send no effort rather than a flag
+			// the CLI would reject (AC10).
+		} else {
+			return fmt.Errorf("taskrunner: reasoning level %q is not a claude-native level", thinkingLevel)
+		}
 	}
 	if model != "" && model != ClaudeModelDefault {
 		opts = append(opts, claudecode.WithModel(model))
@@ -1294,7 +1307,8 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 		baseline = h.UsageTotals
 	}
 
-	modeChecked := false // written only by the forwarder goroutine below
+	modeChecked := false   // written only by the forwarder goroutine below
+	effortChecked := false // same: one read of system/init.effort per run
 	sysNotes := newClaudeNotes(r.providerSecretValues(provider)...)
 	hooks := newHookWatch(time.Now)
 	hookCtx, stopHooks := context.WithCancel(ctx)
@@ -1340,6 +1354,22 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 					modeChecked = true
 					if note := claudeModeMismatchNote(mode, sys.Raw); note != "" {
 						r.sendSessionNote(ctx, events, note)
+					}
+				}
+				// AC11 / D6: the applied effort is system/init.effort on the
+				// raw frame. A downgrade (or a missing field) is a session
+				// note; the header shows the applied level, or the requested
+				// one marked "requested" when the CLI reports none.
+				if !effortChecked {
+					effortChecked = true
+					if display, requestedOnly, note := claudeEffortReadback(thinkingLevel, sys.Raw); display != "" {
+						if note != "" {
+							r.sendSessionNote(ctx, events, note)
+						}
+						select {
+						case events <- Event{Type: EventTypeEffort, Text: display, EffortUnconfirmed: requestedOnly}:
+						case <-ctx.Done():
+						}
 					}
 				}
 				// The CLI tolerates a failing MCP server and runs on
