@@ -326,7 +326,9 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
             <UiHost style={styles.controlHost}>
               <Picker selectedValue={selection.mode} onValueChange={(v) => setSelection({ ...selection, mode: String(v) })}>
                 {modeOptions(provider).map((o) => (
-                  <Picker.Item key={o.value} label={o.label} value={o.value} enabled={o.enabled !== false} />
+                  // A disabled mode keeps its row with the reason as the label suffix (the native
+                  // Picker cannot disable one item); the daemon refuses it if picked.
+                  <Picker.Item key={o.value} label={o.label} value={o.value} />
                 ))}
               </Picker>
             </UiHost>
