@@ -49,7 +49,7 @@ export function ModeSelect({
         title={current?.description}
         data-testid={testId}
         data-danger={dangerous ? "true" : undefined}
-        className={variant === "pill" ? cn(pillTriggerClass(showLabel), "focus-visible:ring-3 focus-visible:ring-ring/50", dangerous && "text-warning-text hover:text-warning-text") : cn("w-full", dangerous && "text-warning-text")}
+        className={variant === "pill" ? cn(pillTriggerClass(showLabel), "focus-visible:ring-3 focus-visible:ring-ring/50", dangerous && "text-warning-text hover:text-warning-text") : cn("w-full text-ui-base", dangerous && "text-warning-text")}
       >
         {variant === "pill" &&
           (dangerous ? <Icons.permissionDanger aria-hidden className="shrink-0" /> : <Icons.permission aria-hidden className="shrink-0" />)}

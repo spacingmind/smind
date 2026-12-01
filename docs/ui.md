@@ -100,18 +100,29 @@ dot, and a chevron. Rows group as **Needs attention**, **Ready** and **Not set u
 field appears only above 8 providers (`lib/provider-list-model.ts`). One header **Add provider** menu opens Connect an
 account (always asks which provider), Add an instance or Add from a recipe as a dialog over the list (full width at 390).
 
+Provider marks (`components/provider-icon.tsx`): a family with a logo wears it — Claude, Codex, GLM (Z.AI's rounded
+square), Kimi, OpenCode, GitHub Copilot, Cline, Cursor — monochrome via `currentColor`, so light and dark need no
+variants. Goose and Antigravity keep the initial-in-a-chip monogram (no canonical mark that reads at 16px), and any
+id the catalog does not know (a custom ACP agent) wears the generic provider glyph. The marks live in the initial
+bundle; the hosted size gate (`scripts/check-hosted-build.mjs`) covers them.
+
 The summary line follows a fixed precedence: cooling down until T, not installed, not signed in, the error text,
 checking, ready ("Ready · CLI login", "Ready · 2 accounts · 11 models"). "Not installed" is derived in the UI from the
 `provider.test` text (the daemon has no installed flag); its action is the install guide link. A failed `provider.test`
 reads "Couldn't check" and never "Ready".
 
-Selecting a row opens the detail (breadcrumb "Providers › Name", Back, Settings' own back and Escape pop it; focus returns
-to the row). Detail order: status banner with the one primary action for the state (Sign in, Install guide, Retry check,
-clear cooldown), the pinned "Use the CLI's own login" card where runs use the CLI login (accounts are then optional and
-only route the proxy), accounts, default model and settings, models, diagnostics with Copy and Re-run. Remove and rename
-dialogs name the account; removing the last account says what the next run uses. With no accounts the screen shows one
+Selecting a row opens the detail. One back control: the breadcrumb "Providers › Name" with its Back at wide widths;
+at 390 the Settings header's back (the back guard pops the detail first) is the only one. Settings' own back and Escape
+pop it at every width; focus returns to the row. Detail order: status banner with the one primary action for the state
+(Sign in, Install guide, Retry check, clear cooldown), the pinned "Use the CLI's own login" card where runs use the CLI
+login (accounts are then optional and only route the proxy), accounts, default model and settings, models, diagnostics
+with Copy and Re-run. The banner's sentence is the ONE status line on the detail: the subtitle under the title says
+only what the provider is (its kind — "OAuth account", "Managed by its own CLI"), never health or account counts; the
+account rows carry their own state. The default-model select and the other field-variant pickers draw at the form
+inputs' `text-ui-base` size at every width (no larger 16px text below 768). Remove and rename dialogs name the
+account; removing the last account says what the next run uses. With no accounts the screen shows one
 card per provider with its own state and action. A failed `account.list` / `provider.list` shows an alert with Retry above
-the still-usable list. Journeys PU-01..07 are in `web/e2e/specs/providers-ui.spec.ts` (frames when `PROV_FRAMES_DIR` is set).
+the still-usable list. Journeys PU-01..11 are in `web/e2e/specs/providers-ui.spec.ts` (frames when `PROV_FRAMES_DIR` is set).
 Not built: removing an instance or custom provider from the UI (no `provider.remove` RPC), model curation (shown-models
 checklist, custom model ids).
 

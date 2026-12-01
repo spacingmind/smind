@@ -84,21 +84,19 @@ describe("ProviderRail", () => {
       <ProviderRail
         providers={[
           { id: "claude-native", label: "Claude Code" },
-          { id: "glm", label: "GLM" },
-          { id: "kimi", label: "Kimi" },
+          { id: "goose", label: "Goose" },
           { id: "my-acp", label: "my acp agent" },
         ]}
-        selectedId="glm"
+        selectedId="goose"
         onSelect={() => {}}
       />,
     );
-    // GLM, Kimi and an unknown ACP agent share the generic glyph: each shows its own initial instead
-    expect(screen.getByTestId("model-rail-initial-glm")).toHaveTextContent("Gl");
-    expect(screen.getByTestId("model-rail-initial-kimi")).toHaveTextContent("Ki");
+    // Goose (no logo that reads at rail size) and an unknown ACP agent: each shows its own initial instead
+    expect(screen.getByTestId("model-rail-initial-goose")).toHaveTextContent("Go");
     expect(screen.getByTestId("model-rail-initial-my-acp")).toHaveTextContent("My");
     // the initial is decoration: the tab keeps its accessible name
-    expect(screen.getByTestId("model-provider-glm")).toHaveAttribute("aria-label", "GLM");
-    expect(screen.getByTestId("model-rail-initial-glm")).toHaveAttribute("aria-hidden", "true");
+    expect(screen.getByTestId("model-provider-goose")).toHaveAttribute("aria-label", "Goose");
+    expect(screen.getByTestId("model-rail-initial-goose")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("rail-branded-provider-keeps-its-mark", () => {
@@ -138,15 +136,15 @@ describe("ProviderRail", () => {
       { id: "x", label: "---" },
     ]);
     expect(Object.fromEntries(m)).toEqual({ glm: "Gl", kimi: "Ki", github: "Gi", goose: "Go", cline: "Cl", cursor: "Cu", x: "" });
-    render(<ProviderRail providers={[{ id: "goose", label: "Goose" }, { id: "glm", label: "GLM" }]} selectedId="glm" onSelect={() => {}} />);
+    render(<ProviderRail providers={[{ id: "goose", label: "Goose" }, { id: "antigravity", label: "Antigravity" }]} selectedId="goose" onSelect={() => {}} />);
     expect(screen.getByTestId("model-rail-initial-goose")).toHaveTextContent("Go");
-    expect(screen.getByTestId("model-rail-initial-glm")).toHaveTextContent("Gl");
+    expect(screen.getByTestId("model-rail-initial-antigravity")).toHaveTextContent("An");
   });
 
   it("rail-profiles-tab-has-its-own-icon-and-name: not the generic provider glyph, and named as the all-providers entry", () => {
     render(
       <ProviderRail
-        providers={[{ id: "claude-native", label: "Claude Code" }, { id: "glm", label: "GLM" }]}
+        providers={[{ id: "claude-native", label: "Claude Code" }, { id: "goose", label: "Goose" }]}
         profilesTab
         selectedId="claude-native"
         onSelect={() => {}}
@@ -159,6 +157,6 @@ describe("ProviderRail", () => {
     expect(tab.querySelector("svg")?.getAttribute("class")).toContain("lucide-user-cog");
     expect(tab.querySelector("svg")?.getAttribute("class")).not.toContain("lucide-bot");
     // providers keep theirs: the unbranded one shows its initials, not a glyph
-    expect(screen.getByTestId("model-rail-initial-glm")).toBeInTheDocument();
+    expect(screen.getByTestId("model-rail-initial-goose")).toBeInTheDocument();
   });
 });

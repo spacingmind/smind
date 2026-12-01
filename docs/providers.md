@@ -86,7 +86,9 @@ Settings → Providers lists every provider with one summary line and a status w
 Not set up, and drills into a detail with a status banner and its one action. Precedence of the summary: cooling down,
 not installed, not signed in, error text, checking, ready. CLI-login providers (built-in CLI agents, instances) say
 "Ready · CLI login" and their accounts are optional (they route the `/v1` proxy only); "Not installed" is inferred from the
-`provider.test` text until a typed `installed` flag exists. Layout and frames: `docs/ui.md`.
+`provider.test` text until a typed `installed` flag exists. The detail shows the status once, in the banner; the row
+marks are the family logos where one exists (Claude, Codex, GLM/Z.AI, Kimi, OpenCode, Copilot, Cline, Cursor), the
+initial monogram otherwise. Layout and frames: `docs/ui.md`.
 
 ## Models
 

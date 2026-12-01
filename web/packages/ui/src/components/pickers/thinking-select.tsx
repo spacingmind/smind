@@ -44,7 +44,7 @@ export function ThinkingSelect({
         aria-label={label}
         title={title ?? current?.help}
         data-testid={testId}
-        className={variant === "pill" ? pillTriggerClass(showLabel) : "w-full"}
+        className={variant === "pill" ? pillTriggerClass(showLabel) : "w-full text-ui-base"}
       >
         {variant === "pill" && <Icons.thinking aria-hidden className="shrink-0" />}
         <SelectValue placeholder={placeholder ?? levels.find((t) => t.id === "")?.label ?? label} />

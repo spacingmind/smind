@@ -206,11 +206,90 @@ test('PU-06 drill-down and back restores focus to the row', async ({ app }, test
   const row = app.page.getByTestId('provider-list-row-claude-native')
   await row.click()
   await expect(app.page.getByTestId('provider-detail')).toBeVisible()
-  await expect(app.page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Claude Code')
+  // One back control (issue 1088): wide keeps the breadcrumb, narrow keeps the Settings header's back.
+  if (app.narrow) {
+    await expect(app.page.getByTestId('provider-detail-back')).toHaveCount(0)
+    await expect(app.page.getByRole('navigation', { name: 'Breadcrumb' })).toHaveCount(0)
+    await app.page.getByTestId('settings-detail-back').click()
+  } else {
+    await expect(app.page.getByRole('navigation', { name: 'Breadcrumb' })).toContainText('Claude Code')
+    await app.page.getByTestId('provider-detail-back').click()
+  }
+  await expect(app.page.getByTestId('provider-list')).toBeVisible()
+  await expect(app.page.getByTestId('provider-detail')).toHaveCount(0)
+  await expect(row).toBeFocused()
   await shot(app.page, '05-detail-ready', testInfo)
   expect(await noHorizontalScroll(app.page)).toBe(true)
-  await app.page.getByTestId('provider-detail-back').click()
-  await expect(row).toBeFocused()
+})
+
+// Issue 1088's leftovers: logos where a provider has one, one status line on the detail, and the
+// default-model select at the surrounding type size.
+test('PU-11 detail polish: logos, one status line, select size', async ({ app }, testInfo) => {
+  await stub(app.page, MIXED)
+  await openProviders(app)
+
+  // Logos: every family with a brand mark wears it in the list (SVG path), Goose and Antigravity keep the initial.
+  const logos = await app.page.evaluate(() => {
+    const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity']
+    const out: Record<string, string> = {}
+    for (const id of ids) {
+      const row = document.querySelector(`[data-testid="provider-list-row-${id}"]`)
+      const glyph = row?.querySelector('[data-testid="provider-glyph"]')
+      out[id] = !glyph
+        ? 'none'
+        : glyph.tagName === 'svg'
+          ? `svg:${(glyph.querySelector('path')?.getAttribute('d') ?? '').length}`
+          : `chip:${glyph.textContent ?? ''}`
+    }
+    return out
+  })
+  for (const id of ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor']) {
+    const value = logos[id] ?? ''
+    expect(value, `${id} wears its logo`).toMatch(/^svg:\d+$/)
+    // A real drawn path (OpenCode's double-rect mark is only 33 chars, so no higher threshold).
+    expect(Number(value.slice(4)), `${id} logo path is a real drawn mark`).toBeGreaterThanOrEqual(20)
+  }
+  expect(logos['goose']).toBe('chip:G')
+  expect(logos['antigravity']).toBe('chip:A')
+
+  await app.page.getByTestId('provider-list-row-claude-native').click()
+  await expect(app.page.getByTestId('provider-detail')).toBeVisible()
+
+  // One status line: the banner's sentence is the only place the status (and the account count) reads.
+  const banner = app.page.getByTestId('provider-status-banner-claude-native')
+  await expect(banner).toContainText(/is ready/)
+  await expect(banner).toContainText(/2 accounts/)
+  const statusCount = await app.page.evaluate(() => {
+    const detail = document.querySelector('[data-testid="provider-detail"]')
+    if (!detail) return -1
+    let n = 0
+    for (const el of detail.querySelectorAll('*')) {
+      // Only the element's own text nodes: a wrapping ancestor never counts as a second line.
+      const own = Array.from(el.childNodes)
+        .filter((c) => c.nodeType === Node.TEXT_NODE)
+        .map((c) => c.textContent ?? '')
+        .join('')
+      if (/is ready|all healthy|need attention/.test(own)) n++
+    }
+    return n
+  })
+  expect(statusCount).toBe(1)
+
+  // The select matches the account rows' type size (14px at every width, no md:-scaled 16px).
+  const sizes = await app.page.evaluate(() => {
+    const pick = (sel: string) => {
+      const el = document.querySelector(sel)
+      return el ? getComputedStyle(el).fontSize : null
+    }
+    return {
+      select: pick('[data-testid="provider-default-model-picker-claude-native"]'),
+      accountName: pick('[data-testid="accounts-list"] li .text-ui-base'),
+    }
+  })
+  expect(sizes.accountName).toBeTruthy()
+  expect(sizes.select).toBe(sizes.accountName)
+  expect(sizes.select).toBe('14px')
+  await shot(app.page, '18-detail-polish', testInfo)
 })
 
 test('PU-07 empty state shows one card per provider', async ({ app }, testInfo) => {
@@ -240,7 +319,10 @@ test('PU-frames detail states', async ({ app }, testInfo) => {
     await row.click()
     await expect(app.page.getByTestId('provider-detail')).toBeVisible()
     await shot(app.page, name, testInfo)
-    await app.page.getByTestId('provider-detail-back').click()
+    // One back control (issue 1088): narrow pops the detail through the Settings header's back.
+    const back = app.page.getByTestId('provider-detail-back')
+    await (await back.isVisible().catch(() => false) ? back : app.page.getByTestId('settings-detail-back')).click()
+    await expect(app.page.getByTestId('provider-list')).toBeVisible()
   }
 })
 
