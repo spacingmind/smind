@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os/exec"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -27,6 +28,11 @@ import (
 // summary or a signal field is evidence for a human, not a place to paste
 // a transcript.
 const handoffOutcomeTextBytes = 4000
+
+// commitSHA is the only revision checkHandoffCandidate will pass to git.
+// A candidate is a full SHA, so a value that starts with "-" never becomes
+// a git option.
+var commitSHA = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 
 // handleHandoffSubmit stores a run's structured handoff (#1068). A
 // run-scoped caller submits its OWN run (the only one it may speak for);
@@ -167,17 +173,26 @@ func checkHandoffCandidate(wm *workspace.Manager, taskID int64, cand store.Hando
 		return fmt.Errorf("task %d has no worktree to check the candidate against", taskID)
 	}
 	dir := *task.WorktreePath
+	if !commitSHA.MatchString(cand.Commit) {
+		return fmt.Errorf("candidate commit %q must be a 40-character SHA", cand.Commit)
+	}
+	if cand.Base != "" && !commitSHA.MatchString(cand.Base) {
+		return fmt.Errorf("candidate base %q must be a 40-character SHA", cand.Base)
+	}
+	if cand.Base == "" && len(cand.ChangedPaths) > 0 {
+		return fmt.Errorf("changedPaths require candidate.base, a 40-character SHA")
+	}
 	out, err := exec.Command("git", "-C", dir, "cat-file", "-e", cand.Commit+"^{commit}").CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("candidate commit %s does not exist in task %d's worktree: %s", cand.Commit, taskID, strings.TrimSpace(string(out)))
 	}
 	if cand.Base == "" {
-		return nil // changedPaths are only checked against a named base
+		return nil // no paths were claimed, so there is no diff to match
 	}
 	if _, err := exec.Command("git", "-C", dir, "cat-file", "-e", cand.Base+"^{commit}").CombinedOutput(); err != nil {
 		return fmt.Errorf("candidate base %s does not exist in task %d's worktree", cand.Base, taskID)
 	}
-	diff, err := exec.Command("git", "-C", dir, "diff", "--name-only", cand.Base, cand.Commit).CombinedOutput()
+	diff, err := exec.Command("git", "-C", dir, "diff", "--name-only", cand.Base, cand.Commit).Output()
 	if err != nil {
 		return fmt.Errorf("cannot diff %s..%s in task %d's worktree: %s", cand.Base, cand.Commit, taskID, strings.TrimSpace(string(diff)))
 	}

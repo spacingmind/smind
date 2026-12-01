@@ -208,6 +208,15 @@ func TestHandoff_CommitMustExistInWorktree(t *testing.T) {
 		t.Fatalf("after a refused submit, RunHandoffExists = (%v, %v), want (false, nil)", ok, err)
 	}
 
+	// A revision that is not a SHA is refused before git sees it, so a
+	// leading "-" cannot become a git option.
+	p = handoffParams(runID, "delivered")
+	p["candidate"] = map[string]any{"commit": "--output=/tmp/smind-handoff-not-a-sha", "base": base, "changedPaths": paths}
+	errText = e.call(t, "opt", "handoff.submit", p, nil)
+	if errText == "" || !strings.Contains(errText, "40-character SHA") {
+		t.Fatalf("option-shaped commit: error = %q, want a 40-character SHA refusal", errText)
+	}
+
 	// A real commit: stored.
 	p = handoffParams(runID, "delivered")
 	p["candidate"] = map[string]any{"commit": head, "base": base, "changedPaths": paths}

@@ -20,7 +20,7 @@ acs:
     text: "handoff_submit requires outcome (delivered|reopen_request|dependency_request|blocked), summary, residualRisk and ownership; delivered also requires candidate and verification; the three signal outcomes also require evidence, consequence and decisionNeeded."
     covers: { tests: [TestHandoff_RequiredFieldsPerOutcome] }
   - id: AC6
-    text: "handoff_submit refuses a candidate whose commit does not exist in the task worktree, or whose changedPaths do not match git diff --name-only base..commit as a set; a valid submit is stored in run_handoffs."
+    text: "handoff_submit refuses a commit or base that is not a 40-character SHA before git runs, a SHA missing from the task worktree, or changedPaths that do not match git diff --name-only base commit. A valid submit is stored in run_handoffs."
     covers: { tests: [TestHandoff_CommitMustExistInWorktree, TestHandoff_ChangedPathsCheckedAgainstGit], mutations: [M3] }
   - id: AC7
     text: "A contract run (orchestration_tools not null or any limit field set) that ends done with no handoff row has disposition unreported; a legacy profile keeps today's dispositions."
