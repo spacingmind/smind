@@ -7,9 +7,112 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner/fakeclaude"
 )
+
+// TestRunClaudeNative_InstanceBaseURLOnlySafeSubset: a claude-native instance
+// with a custom endpoint offers only low|medium|high, and a model the catalog
+// cannot resolve sends no effort (#1061 AC10, D5). The gate reads the
+// instance spec, not the daemon's own environment.
+func TestRunClaudeNative_InstanceBaseURLOnlySafeSubset(t *testing.T) {
+	const dead = "http://127.0.0.1:1"
+	t.Run("env base url", func(t *testing.T) {
+		r, task, _ := recipeRunner(t, []providers.Spec{{
+			ID: "gw", Extends: providers.IDClaudeNative,
+			Env: map[string]string{"ANTHROPIC_BASE_URL": dead},
+		}}, nil)
+		assertSafeEffortLaunch(t, r, task, "gw")
+	})
+	t.Run("endpoint base url", func(t *testing.T) {
+		r, task, _ := recipeRunner(t, []providers.Spec{{
+			ID: "gw", Extends: providers.IDClaudeNative,
+			Endpoint: providers.Endpoint{BaseURL: dead},
+		}}, nil)
+		assertSafeEffortLaunch(t, r, task, "gw")
+	})
+	t.Run("unresolved model sends nothing", func(t *testing.T) {
+		r, task, _ := recipeRunner(t, []providers.Spec{{
+			ID: "gw", Extends: providers.IDClaudeNative,
+			Env:    map[string]string{"ANTHROPIC_BASE_URL": dead},
+			Models: []providers.Model{{ID: "gateway-only"}},
+		}}, nil)
+		args := runRecipeTurn(t, r, task, 1, "gw", ThinkingLevelMedium, "gateway-only")
+		if _, ok := flagValue(args, "--effort"); ok {
+			t.Fatalf("--effort present for an unresolved model: %v", args)
+		}
+	})
+	t.Run("daemon env does not shrink the built-in catalog", func(t *testing.T) {
+		t.Setenv("ANTHROPIC_BASE_URL", dead)
+		wm, task := newTestTask(t, "echo-args")
+		r := claudeNativeRunner(t, wm)
+		cat, ok := r.ProviderCatalogFor(ProviderClaudeNative)
+		if !ok {
+			t.Fatal("no claude-native catalog")
+		}
+		if !catalogListsEffort(cat, testClaudeModel, "xhigh") {
+			t.Fatal("built-in catalog dropped xhigh because the daemon env set ANTHROPIC_BASE_URL")
+		}
+		events := make(chan Event)
+		errCh := make(chan error, 1)
+		go func() {
+			errCh <- r.RunPrompt(context.Background(), task.ID, task.ID, ProviderClaudeNative, "hi", nil, PermissionSettings{}, ThinkingLevelXHigh, testClaudeModel, events)
+		}()
+		drainEvents(events)
+		if err := <-errCh; err != nil {
+			t.Fatalf("RunPrompt() error = %v", err)
+		}
+		args := readLaunchArgv(t, task)
+		if v, ok := flagValue(args, "--effort"); !ok || v != "xhigh" {
+			t.Fatalf("--effort = %q present=%v, want xhigh on the built-in provider", v, ok)
+		}
+	})
+}
+
+func assertSafeEffortLaunch(t *testing.T, r *Runner, task store.Task, provider Provider) {
+	t.Helper()
+	cat, ok := r.ProviderCatalogFor(provider)
+	if !ok {
+		t.Fatalf("no catalog for %s", provider)
+	}
+	if !catalogListsEffort(cat, testClaudeModel, "high") || catalogListsEffort(cat, testClaudeModel, "xhigh") || catalogListsEffort(cat, testClaudeModel, "max") {
+		t.Fatalf("%s efforts = %+v, want low|medium|high only", testClaudeModel, effortsOf(cat, testClaudeModel))
+	}
+	high := runRecipeTurn(t, r, task, 1, provider, ThinkingLevelHigh, testClaudeModel)
+	if v, ok := flagValue(high, "--effort"); !ok || v != "high" {
+		t.Fatalf("high: --effort = %q present=%v, want high", v, ok)
+	}
+	for _, level := range []ThinkingLevel{ThinkingLevelXHigh, ThinkingLevelMax} {
+		args := runRecipeTurn(t, r, task, int64(len(level))+2, provider, level, testClaudeModel)
+		if _, ok := flagValue(args, "--effort"); ok {
+			t.Fatalf("%s: --effort present, want none (%v)", level, args)
+		}
+	}
+}
+
+func catalogListsEffort(cat ProviderInfo, model, id string) bool {
+	for _, got := range effortsOf(cat, model) {
+		if got == id {
+			return true
+		}
+	}
+	return false
+}
+
+func effortsOf(cat ProviderInfo, model string) []string {
+	for _, m := range cat.Models {
+		if m.ID != model {
+			continue
+		}
+		ids := make([]string, len(m.Efforts))
+		for i, e := range m.Efforts {
+			ids[i] = e.ID
+		}
+		return ids
+	}
+	return nil
+}
 
 func TestRunClaudeNative_EffortSendsFlag(t *testing.T) {
 	t.Parallel()

@@ -225,6 +225,11 @@ func infoFromSpec(s providers.Spec) ProviderInfo {
 	}
 	info.Modes, info.DefaultMode = staticModes(s)
 	info.Models = staticModels(s)
+	// A gateway instance advertises only low|medium|high (#1061 AC10, D5).
+	// The check is the instance's resolved spec, never the daemon's env.
+	if claudeInstanceHasCustomBaseURL(s) {
+		info.Models = filterClaudeGatewayEfforts(info.Models)
+	}
 	if s.Plugin != "" {
 		info.Plugin, info.Icon = s.Plugin, s.Icon
 		for _, sl := range s.SecretSlots {

@@ -3,9 +3,56 @@ package taskrunner
 import (
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	claudecode "github.com/spacingmind/claude-agent-sdk-go"
+	"github.com/spacingmind/smind/internal/providers"
 )
+
+// claudeInstanceHasCustomBaseURL reports whether a claude-native instance
+// points at something other than Anthropic's own API. It reads the instance's
+// resolved spec only (#1061 AC10, AC14): endpoint.baseUrl, or
+// ANTHROPIC_BASE_URL in the instance's resolved env. The daemon process env
+// is never consulted.
+func claudeInstanceHasCustomBaseURL(spec providers.Spec) bool {
+	if spec.Runner != providers.RunnerClaude || !spec.IsInstance() {
+		return false
+	}
+	if strings.TrimSpace(spec.Endpoint.BaseURL) != "" {
+		return true
+	}
+	return strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != ""
+}
+
+// filterClaudeGatewayEfforts keeps only the gateway-safe effort ids
+// (low|medium|high, D5) on each model. A model with no efforts is unchanged,
+// so an id the catalog cannot resolve still sends no effort (AC10).
+func filterClaudeGatewayEfforts(models []ModelInfo) []ModelInfo {
+	out := make([]ModelInfo, len(models))
+	copy(out, models)
+	for i := range out {
+		if len(out[i].Efforts) == 0 {
+			continue
+		}
+		kept := make([]EffortInfo, 0, len(claudeSafeEffortLevels))
+		for _, e := range out[i].Efforts {
+			if isClaudeSafeEffort(e.ID) {
+				kept = append(kept, e)
+			}
+		}
+		out[i].Efforts = kept
+	}
+	return out
+}
+
+func isClaudeSafeEffort(id string) bool {
+	for _, l := range claudeSafeEffortLevels {
+		if string(l) == id {
+			return true
+		}
+	}
+	return false
+}
 
 // claudeEffortToSend is the --effort value for level on this catalog model,
 // or ok false when the model does not list it. An unlisted model sends no
