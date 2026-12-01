@@ -33,6 +33,8 @@ const (
 	MaxAnswerText        = 2000
 	MaxQuestionNote      = 500
 	QuestionSourceClaude = "claude.ask_user_question"
+	QuestionSourceCodex  = "codex.request_user_input"
+	QuestionSourceMCP    = "mcp.elicitation"
 )
 
 // QuestionKind is how a question is answered.
@@ -77,8 +79,9 @@ type Question struct {
 
 // QuestionRequest is what a provider adapter hands a QuestionDecider.
 type QuestionRequest struct {
-	Source    string     `json:"source"`
-	Questions []Question `json:"questions"`
+	Source      string     `json:"source"`
+	Questions   []Question `json:"questions"`
+	NonBlocking bool       `json:"nonBlocking,omitempty"`
 	// Truncated is true when a cap dropped or shortened anything, so the card
 	// can say the text is not complete.
 	Truncated bool `json:"truncated,omitempty"`
@@ -129,6 +132,7 @@ const (
 	QuestionResolvedNoHuman      QuestionResolution = "no_human"
 	QuestionResolvedProviderStop QuestionResolution = "provider_cancellation"
 	QuestionResolvedRunEnded     QuestionResolution = "run_ended"
+	QuestionResolvedNonBlocking  QuestionResolution = "non_blocking"
 	// QuestionResolvedDaemonRestart closes a question a restart orphaned.
 	QuestionResolvedDaemonRestart QuestionResolution = "daemon_restart"
 )

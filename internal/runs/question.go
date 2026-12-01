@@ -164,6 +164,18 @@ func (d runPermissionDecider) DecideQuestion(ctx context.Context, req taskrunner
 		return declineOutcome(taskrunner.QuestionResolvedSecret, taskrunner.QuestionNoteSecret), nil
 	}
 
+	// Non-blocking Codex requests (isBlocking: false): show what was asked in
+	// history and resolve immediately without parking so nothing hangs.
+	if req.NonBlocking {
+		reqCopy := req
+		d.reg.record(d.r, taskrunner.Event{
+			Type:     taskrunner.EventTypeQuestionRequest,
+			Question: &taskrunner.QuestionEvent{RequestID: requestID, Request: &reqCopy},
+		})
+		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedNonBlocking, nil)
+		return taskrunner.QuestionOutcome{Resolution: taskrunner.QuestionResolvedNonBlocking}, nil
+	}
+
 	pq := &pendingQuestion{req: req, ch: make(chan taskrunner.QuestionAnswer, 1)}
 	d.r.mu.Lock()
 	if d.r.repeatedLocked(questionHash(req), time.Now()) {
@@ -406,8 +418,8 @@ func closeOrphanQuestions(st *store.Store) error {
 	return nil
 }
 
-// elicitationEnabled reports whether an ACP run may advertise the elicitation
-// capability (ADR-0055 D4): a run whose profile explicitly opted in
+// elicitationEnabled reports whether an ACP or Codex run may advertise its
+// question capability (ADR-0055 D4): a run whose profile explicitly opted in
 // (agent_questions, off by default) and whose setting is `ask`. The default
 // `ask` alone is not an opt-in: it is what every existing profile has. A run
 // with no profile, a system run and a daemon-owned seat never advertise (they
