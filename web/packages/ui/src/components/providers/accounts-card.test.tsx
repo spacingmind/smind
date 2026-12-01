@@ -57,14 +57,14 @@ describe("AccountsCard", () => {
     d.providers = { providers: PROVIDERS } as never;
     d.accounts = [account(1), account(2), account(3)];
     const { rerenderWith } = renderWithDaemon(
-      <AccountsCard item={item([1, 2, 3])} rows={[makeRow(1), makeRow(2), makeRow(3)]} providers={PROVIDERS} allAccounts={[]} client={d.client} onRelogin={() => {}} />,
+      <AccountsCard item={item([1, 2, 3])} rows={[makeRow(1), makeRow(2), makeRow(3)]} providers={PROVIDERS} allAccounts={[]} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
       d,
     );
     await flush();
     expect(screen.queryByTestId("accounts-search")).toBeNull();
     rerenderWith(
       d,
-      <AccountsCard item={item([1, 2, 3, 4])} rows={[makeRow(1), makeRow(2), makeRow(3), makeRow(4)]} providers={PROVIDERS} allAccounts={[]} client={d.client} onRelogin={() => {}} />,
+      <AccountsCard item={item([1, 2, 3, 4])} rows={[makeRow(1), makeRow(2), makeRow(3), makeRow(4)]} providers={PROVIDERS} allAccounts={[]} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
     );
     await flush();
     expect(screen.getByTestId("accounts-search")).toBeInTheDocument();
@@ -75,7 +75,7 @@ describe("AccountsCard", () => {
     const d = new FakeUsageDaemon([]);
     const rows = [makeRow(2), makeRow(3, problemAccount("expired", { accountId: 3 }, NOW)), makeRow(5), makeRow(7)];
     renderWithDaemon(
-      <AccountsCard item={item([2, 3, 5, 7])} rows={rows} providers={PROVIDERS} allAccounts={[]} client={d.client} onRelogin={() => {}} />,
+      <AccountsCard item={item([2, 3, 5, 7])} rows={rows} providers={PROVIDERS} allAccounts={[]} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
       d,
     );
     await flush();
@@ -100,7 +100,7 @@ describe("AccountsCard", () => {
       makeRow(5, claudeAccount({ accountId: 5, displayName: "Claude 5", report: { ...claudeAccount({}, NOW).report!, windows: [{ id: "five_hour", label: "5-hour", summary: true, usedPct: 90, remainingPct: 10 }] } }, NOW)),
     ];
     renderWithDaemon(
-      <AccountsCard item={item([2, 3, 5])} rows={rows} providers={PROVIDERS} allAccounts={rows.map((r) => r.account)} client={d.client} onRelogin={() => {}} />,
+      <AccountsCard item={item([2, 3, 5])} rows={rows} providers={PROVIDERS} allAccounts={rows.map((r) => r.account)} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
       d,
     );
     await flush();
@@ -116,7 +116,7 @@ describe("AccountsCard", () => {
     d.runs = [run("claude-native", "running")];
     const rows = [makeRow(1), makeRow(2)];
     renderWithDaemon(
-      <AccountsCard item={item([1, 2])} rows={rows} providers={PROVIDERS} allAccounts={rows.map((r) => r.account)} client={d.client} onRelogin={() => {}} />,
+      <AccountsCard item={item([1, 2])} rows={rows} providers={PROVIDERS} allAccounts={rows.map((r) => r.account)} client={d.client} usesCliLogin={false} onRelogin={() => {}} />,
       d,
     );
     await flush();

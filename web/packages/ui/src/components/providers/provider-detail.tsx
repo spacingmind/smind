@@ -277,6 +277,7 @@ export function ProviderDetail({
           providers={providers}
           allAccounts={rows.map((r) => r.account)}
           client={client}
+          usesCliLogin={usesCliLogin}
           onRelogin={(a) => requestRelogin(a.id, item.id)}
         />
       )}

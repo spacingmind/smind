@@ -1,28 +1,44 @@
 import { useEffect, useMemo, useRef, type JSX } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { buildProviderNav, type ProviderNavItem } from "@/lib/providers-view";
+import { buildProviderRows } from "@/lib/provider-rows";
+import { queryKeys } from "@/lib/query-keys";
 import type { WsClient } from "@/lib/ws-client";
 import { useAccountRows } from "@/hooks/use-account-rows";
-import { useIsMobile } from "@/hooks/use-mobile";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
+import { useProviderHealth } from "@/hooks/use-provider-health";
 import { setSettingsBackGuard } from "@/lib/settings-back-guard";
+import { Icons } from "@/lib/icons";
 import { useProvidersViewStore } from "@/stores/providers-view-store";
 import { LoadingRows } from "@/components/ui/loading-rows";
 import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { FirstAccountCard } from "@/components/providers/first-account-card";
 import { ProviderDetail } from "@/components/providers/provider-detail";
-import { ProviderNav } from "@/components/providers/provider-nav";
+import { ProviderList } from "@/components/providers/provider-list";
 
+/**
+ * Settings -> Providers (issue 1080): a drill-down at every width. The list page shows full-width rows; picking one
+ * opens its detail with a breadcrumb and a back control, and focus returns to the row on back.
+ */
 export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.Element {
-  const { providersOrFallback: providers, settled } = useProviderCatalog();
+  const { providersOrFallback: providers, settled, error: catalogError } = useProviderCatalog();
   // Leaving Settings Providers leaves no stale selection/connect flags behind.
   useEffect(() => () => useProvidersViewStore.getState().reset(), []);
   const { rows, loaded, error } = useAccountRows();
-  const connectProviderId = useProvidersViewStore((s) => s.connectProviderId);
-  const isMobile = useIsMobile();
-  const selectedProviderId = useProvidersViewStore((s) => s.selectedProviderId);
+  const { health, ensure, rpcFailed } = useProviderHealth();
+  const queryClient = useQueryClient();
   const view = useProvidersViewStore((s) => s.view);
+  const selectedProviderId = useProvidersViewStore((s) => s.selectedProviderId);
+  const providerQuery = useProvidersViewStore((s) => s.providerQuery);
   const select = useProvidersViewStore((s) => s.select);
+  const back = useProvidersViewStore((s) => s.back);
+  const setProviderQuery = useProvidersViewStore((s) => s.setProviderQuery);
+
+  useEffect(() => {
+    if (client) ensure();
+  }, [client, ensure, providers]);
 
   const items = useMemo<ProviderNavItem[]>(
     () =>
@@ -33,10 +49,13 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
       }),
     [providers, rows],
   );
-  const selected = items.find((item) => item.id === selectedProviderId) ?? items[0] ?? null;
+  const providerRows = useMemo(
+    () => buildProviderRows({ items, providers, health, rpcFailed }),
+    [items, providers, health, rpcFailed],
+  );
+  const selected = items.find((item) => item.id === selectedProviderId) ?? null;
 
-  // Mobile push/pop moves focus with the view: the detail pane when it
-  // opens, the previously selected nav item when it closes.
+  // Back moves focus to the row that opened the detail; opening moves it to the detail.
   const screenRef = useRef<HTMLDivElement>(null);
   const detailRef = useRef<HTMLDivElement>(null);
   const previousView = useRef(view);
@@ -44,77 +63,69 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
   useEffect(() => {
     const previous = previousView.current;
     previousView.current = view;
-    if (!isMobile) return;
     if (view === "detail" && previous !== "detail") detailRef.current?.focus();
     if (view === "list" && previous === "detail" && selectedId !== null) {
-      screenRef.current?.querySelector<HTMLElement>(`[data-testid="provider-nav-item-${selectedId}"]`)?.focus();
+      screenRef.current?.querySelector<HTMLElement>(`[data-testid="provider-list-row-${selectedId}"]`)?.focus();
     }
-  }, [view, isMobile, selectedId]);
+  }, [view, selectedId]);
 
-  // On a compact viewport the Settings header's back pops the provider detail first (one back control for the whole screen).
-  useEffect(() => {
-    if (!isMobile) return;
-    return setSettingsBackGuard(() => {
-      const state = useProvidersViewStore.getState();
-      if (state.view !== "detail") return false;
-      state.back();
-      return true;
-    });
-  }, [isMobile]);
+  // The Settings header's back pops the provider detail first (one back control for the whole screen).
+  useEffect(
+    () =>
+      setSettingsBackGuard(() => {
+        const state = useProvidersViewStore.getState();
+        if (state.view !== "detail") return false;
+        state.back();
+        return true;
+      }),
+    [],
+  );
 
-  if (!loaded) {
-    if (error) {
-      return (
-        <Alert variant="error" description={error instanceof Error ? error.message : String(error)} />
-      );
-    }
-    return <LoadingRows />;
-  }
+  const failure = loaded ? null : (error ?? null);
+  if (!loaded && !failure) return <LoadingRows />;
 
-  // The empty state (AC-A5): no accounts at all and neither a provider
-  // explicitly selected nor a connect in progress -- the first-account card
-  // takes the detail slot (desktop) or sits above the list (mobile) until
-  // the user picks a provider or connects one; no nav item is current then.
-  const empty = rows.length === 0 && selectedProviderId === null && connectProviderId === null;
-  const navSelectedId = empty ? null : (selected?.id ?? null);
+  const retry = (): void => {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.accountList() });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.providerList() });
+  };
+  const loadError = failure ?? (settled && catalogError ? catalogError : null);
 
-  if (isMobile) {
+  if (view === "detail" && selected) {
     return (
-      <div
-        ref={screenRef}
-        data-testid="providers-screen"
-        data-layout="pushed"
-        className="@container/providers flex min-h-[28rem] overflow-hidden rounded-xl border bg-card"
-      >
-        {view === "list" ? (
-          <div className="w-full p-2">
-            {empty ? <FirstAccountCard providers={providers} settled={settled} /> : null}
-            <ProviderNav items={items} selectedId={navSelectedId} onSelect={select} mode="full" />
-          </div>
-        ) : (
-          <div ref={detailRef} tabIndex={-1} className="min-w-0 flex-1 outline-none">
-            {empty ? <FirstAccountCard providers={providers} settled={settled} /> : <ProviderDetail item={selected} client={client} />}
-          </div>
-        )}
+      <div ref={screenRef} data-testid="providers-screen" data-layout="drilldown" className="flex flex-col gap-3">
+        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
+          <Button variant="ghost" size="xs" data-testid="provider-detail-back" onClick={back}>
+            <Icons.back aria-hidden className="size-3.5" />
+            Providers
+          </Button>
+          <Icons.chevronRight aria-hidden className="size-3" />
+          <span aria-current="page" className="truncate text-foreground">
+            {selected.label}
+          </span>
+        </nav>
+        <div ref={detailRef} tabIndex={-1} className="min-w-0 rounded-xl border bg-card outline-none">
+          <ProviderDetail item={selected} client={client} />
+        </div>
       </div>
     );
   }
 
+  // The empty state: no accounts at all and no explicit connect in progress.
+  const empty = rows.length === 0 && failure === null;
   return (
-    <div
-      data-testid="providers-screen"
-      data-layout="split"
-      className="@container/providers flex min-h-[28rem] overflow-hidden rounded-xl border bg-card"
-    >
-      <div className="hidden w-56 shrink-0 border-r p-2 @2xl/providers:block">
-        <ProviderNav items={items} selectedId={navSelectedId} onSelect={select} mode="full" />
-      </div>
-      <div className="flex w-14 shrink-0 border-r p-2 @2xl/providers:hidden">
-        <ProviderNav items={items} selectedId={navSelectedId} onSelect={select} mode="rail" />
-      </div>
-      <div className="min-w-0 flex-1">
-        {empty ? <FirstAccountCard providers={providers} settled={settled} /> : <ProviderDetail item={selected} client={client} />}
-      </div>
+    <div ref={screenRef} data-testid="providers-screen" data-layout="list" className="flex flex-col gap-3">
+      {loadError ? (
+        <Alert variant="error" description={loadError.message} testId="providers-load-error">
+          <Button variant="outline" size="sm" data-testid="providers-retry" onClick={retry}>
+            Retry
+          </Button>
+        </Alert>
+      ) : null}
+      {empty ? (
+        <FirstAccountCard providers={providers} rows={providerRows} settled={settled} onSelect={select} />
+      ) : (
+        <ProviderList rows={providerRows} query={providerQuery} onQueryChange={setProviderQuery} onSelect={select} />
+      )}
     </div>
   );
 }

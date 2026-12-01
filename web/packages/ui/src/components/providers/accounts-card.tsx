@@ -24,9 +24,10 @@ export function AccountsCard(props: {
   providers: ProviderInfo[];
   allAccounts: Account[];
   client: WsClient | null;
+  usesCliLogin: boolean;
   onRelogin: (a: Account) => void;
 }): JSX.Element {
-  const { item, rows: allRows, providers, allAccounts, client, onRelogin } = props;
+  const { item, rows: allRows, providers, allAccounts, client, usesCliLogin, onRelogin } = props;
   const [action, setAction] = useState<RowAction | null>(null);
   const { runTest, isTesting } = useRunProviderTest();
   const { snapshot, refreshOne } = useUsageReports();
@@ -115,6 +116,7 @@ export function AccountsCard(props: {
           account={action.account}
           providers={providers}
           accounts={allAccounts}
+          usesCliLogin={usesCliLogin}
           onRemoved={() => setAction(null)}
           onOpenChange={(open) => !open && setAction(null)}
         />
