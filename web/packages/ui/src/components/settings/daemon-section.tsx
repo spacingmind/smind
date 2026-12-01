@@ -2,6 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 
 import { SetupSection } from "@/components/first-run/setup-section";
+import { RelayConnectField } from "@/components/settings/relay-connect-field";
+import { RelayHostURL } from "@/components/settings/relay-host-url";
 import { RelayDevicesGroup } from "@/components/settings/relay-devices-group";
 import { DiagnosticsGroup } from "@/components/settings/diagnostics-group";
 import { registerSettingsSection } from "@/components/settings/settings-registry";
@@ -224,6 +226,8 @@ function DaemonSection() {
         )}
         </div>
       </SettingsGroup>
+      <RelayHostURL />
+      <RelayConnectField />
       <DiagnosticsGroup />
       <SetupSection />
       <RelayDevicesGroup />

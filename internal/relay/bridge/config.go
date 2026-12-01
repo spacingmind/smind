@@ -44,7 +44,19 @@ type Config struct {
 	// time (see FetchFingerprint) and pinned on every dial thereafter,
 	// exactly like internal/relay/client.Dial already requires.
 	Fingerprint string
+	// Method is grpc (native gRPC) or socket (grpc-web WebSocket) at
+	// RelayAddress. Empty means grpc, which is what a config saved before
+	// method existed still means.
+	Method string
 }
+
+const (
+	// MethodGRPC dials native gRPC at RelayAddress.
+	MethodGRPC = "grpc"
+	// MethodSocket dials the grpc-web WebSocket at RelayAddress. The port
+	// is that listener's port, not a native port plus one.
+	MethodSocket = "socket"
+)
 
 // persistedConfig is the on-disk JSON shape.
 type persistedConfig struct {
@@ -53,6 +65,7 @@ type persistedConfig struct {
 	WorkspaceID string `json:"workspaceId"`
 	SecretHex   string `json:"secretHex"`
 	Fingerprint string `json:"fingerprint"`
+	Method      string `json:"method,omitempty"`
 }
 
 // ConfigPath returns the location of the persisted relay-connect config
@@ -72,6 +85,7 @@ func SaveConfig(dir string, cfg Config) error {
 		WorkspaceID: cfg.WorkspaceID,
 		SecretHex:   cfg.SecretHex,
 		Fingerprint: cfg.Fingerprint,
+		Method:      cfg.Method,
 	})
 	if err != nil {
 		return fmt.Errorf("bridge: encode config: %w", err)
@@ -109,5 +123,6 @@ func LoadConfig(dir string) (cfg Config, ok bool, err error) {
 		WorkspaceID:  stored.WorkspaceID,
 		SecretHex:    stored.SecretHex,
 		Fingerprint:  stored.Fingerprint,
+		Method:       stored.Method,
 	}, true, nil
 }

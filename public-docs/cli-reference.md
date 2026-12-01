@@ -39,7 +39,7 @@ Usage:
   smind service logs [-f] [-n <lines>]                    tail the daemon's own log (daemon.log)
 
   smind relay [--listen <addr>] [--data-dir <dir>]        start the self-hostable E2EE relay
-  smind relay host new|ls|rm|rotate [<id>]                manage relay hosts (secret printed once)
+  smind relay host new|ls|rm|rotate [<id>]                manage relay hosts (prints a relay:// URL once)
   smind host add|ls|rm|invite|approve|reject|enable-reverse|disable-reverse|rename|test|route|audit   pair and manage connected hosts (needs fleet.enabled)
 
   smind workspace create <repoPath> <name> <policy>       register a workspace
@@ -267,10 +267,11 @@ Usage:
                                                            only from https://app.spacingmind.com
                                                            --no-default-web-origin drops that default origin,
                                                            leaving only the ones you allowed
-  smind relay host new <id>                               enroll a relay host (secret printed once)
+  smind relay host new <id> [--method grpc|socket]        enroll a relay host and print a relay:// URL (default method grpc)
   smind relay host ls                                     list enrolled relay hosts
   smind relay host rm <id>                                remove a relay host
-  smind relay host rotate <id>                            issue a new secret (printed once; the old one stops admitting)
+  smind relay host rotate <id> [--method grpc|socket]     issue a new secret as a relay:// URL (the old one stops admitting)
+  smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
                                                            configure this daemon to use a relay
   smind relay offer [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
@@ -290,6 +291,11 @@ browser would (public CA, matching host name, not expired); if that works nothin
 is pinned. Otherwise (a self-signed relay, the default) it shows the certificate
 fingerprint and asks you to confirm it, or takes --fingerprint <hex>; it never
 pins a certificate silently.
+
+The public host is desktop-only for now. Mobile is not supported on it.
+A relay:// URL writes method=grpc or method=socket. No port means 443. The
+port is the port of that transport. Choosing WebSocket does not build a
+mobile app; it only records method=socket and dials the existing WebSocket.
 
 A relay host is one daemon's mailbox on a relay: a host id plus an admission
 secret. ("smind relay workspace ..." is the deprecated name for "smind relay
@@ -339,7 +345,8 @@ smind mcp ls
 smind mcp rm <id>
 smind mcp enable <id>
 smind mcp disable <id>
-smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
+smind relay connect [--fingerprint <hex>] <relay-url>
+smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
 smind relay offer [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
 smind relay devices ls [--pending]
 smind relay devices approve <id>
