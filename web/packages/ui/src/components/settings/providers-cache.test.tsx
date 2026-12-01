@@ -1,6 +1,6 @@
 import { act } from "react";
 import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, beforeAll } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
 import "@/components/settings/providers-section";
@@ -8,6 +8,12 @@ import { claudeAccount, problemAccount } from "@/test/account-usage-fixtures";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 import type { Account } from "@/lib/types";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 /**
  * ADR-0032 AC8/AC9: Providers reads the same cache as Plan usage, so the
@@ -50,6 +56,9 @@ describe("providers cache integration", () => {
     const d = daemon([account(1, "anthropic", "work")], [problemAccount("expired")]);
     renderProviders(d);
     await flush();
+    // The account rows live in the provider's detail; open it from the list.
+    fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
+    await flush();
 
     // The danger state comes from the shared usage cache, not from a provider.test of the account.
     // The detail's run-readiness line asks provider.test (local, network-free) once per key on mount; the account row's
@@ -68,6 +77,9 @@ describe("providers cache integration", () => {
   it("providers surface performs zero usage refreshes", async () => {
     const d = daemon([account(1, "anthropic", "work")]);
     renderProviders(d);
+    await flush();
+    // The account rows live in the provider's detail; open it from the list.
+    fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
     await flush();
 
     // Mounting reads the daemon's cached list once and nothing else; no touch, no refresh.

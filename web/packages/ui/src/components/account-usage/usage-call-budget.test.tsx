@@ -1,11 +1,17 @@
-import { act, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi, beforeAll } from "vitest";
 
 import { SettingsScreen } from "@/components/settings/settings-screen";
 import { useUsageReports } from "@/hooks/use-usage-reports";
 import { claudeAccount, codexAccount } from "@/test/account-usage-fixtures";
 import { renderHookWithDaemon, renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 /**
  * ADR-0028 / ADR-0032 AC9: provider usage endpoints are rate-limited, so only an explicit surface may
@@ -71,6 +77,9 @@ describe("usage call budget", () => {
     expect(screen.getByTestId("settings-screen")).toBeInTheDocument();
     // Positive control: the Providers rows are on screen, and they read the usage cache (one cached read).
     if (sectionId === "providers") {
+      await act(async () => {
+        fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
+      });
       expect(screen.getByTestId("provider-row-1")).toBeInTheDocument();
       expect(daemon.count("cached")).toBe(1);
     }

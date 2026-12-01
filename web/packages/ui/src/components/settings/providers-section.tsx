@@ -1,15 +1,12 @@
-import { useState } from "react";
-
-import { AddFromRecipe } from "@/components/providers/add-from-recipe";
-import { AddProviderInstance } from "@/components/providers/add-provider-instance";
+import { createLazyPanel } from "@/lib/lazy-panel";
+import type { AddProviderDialogs as AddProviderDialogsType } from "@/components/providers/add-provider-dialogs";
+import { AddProviderMenu } from "@/components/providers/add-provider-menu";
 import { ProvidersScreen } from "@/components/providers/providers-screen";
 import {
   registerSettingsSection,
   type SettingsSectionContext,
 } from "@/components/settings/settings-registry";
 import { SettingsSectionTitle } from "@/components/settings/settings-title";
-import { credentialProviders } from "@/components/accounts-dialog";
-import { Button } from "@/components/ui/button";
 import { Icons } from "@/lib/icons";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useProvidersViewStore } from "@/stores/providers-view-store";
@@ -17,70 +14,26 @@ export { groupAccountsByProvider, removeWarning, providerConsumer } from "@/lib/
 export type { ProviderGroup, ProviderConsumer } from "@/lib/providers-groups";
 
 /**
- * Settings -> Providers: the master/detail screen (plan
- * docs/plans/active/providers-login-and-tab.md, AC-A1..A11) -- a
- * provider nav on the left, a detail pane on the right. The connect/
- * rename/credential/remove flows move into the detail pane.
+ * Settings -> Providers (issue 1080): a list page with one Add provider menu, drilling down into a provider detail.
  */
+// The Add provider panels (connect flow, instance form, recipe catalog) load when a dialog first opens.
+export const { Panel: AddProviderDialogs, preload: preloadAddProviderDialogs } = createLazyPanel<Parameters<typeof AddProviderDialogsType>[0]>(
+  () => import("@/components/providers/add-provider-dialogs").then((m) => m.AddProviderDialogs),
+);
+
 function ProvidersSection({ client }: SettingsSectionContext) {
   const { providersOrFallback: providers } = useProviderCatalog();
-  const selectedProviderId = useProvidersViewStore((s) => s.selectedProviderId);
-  const requestConnect = useProvidersViewStore((s) => s.requestConnect);
-  const [addOpen, setAddOpen] = useState(false);
-  // The two Add-* panels are exclusive: opening one closes the other, so the title area never stacks two forms.
-  const [recipeOpen, setRecipeOpen] = useState(false);
-  // Connect the selected provider when it can connect; the other bucket, a
-  // CLI provider or no selection fall back to the first credential provider.
-  const credentials = credentialProviders(providers);
-  const target = credentials.find((p) => p.id === selectedProviderId) ?? credentials[0];
+  const view = useProvidersViewStore((s) => s.view);
+  const openAddDialog = useProvidersViewStore((s) => s.openAddDialog);
+  const addDialog = useProvidersViewStore((s) => s.addDialog);
   return (
     <div className="flex flex-col gap-4" data-testid="settings-section-providers">
       <SettingsSectionTitle
         title="Providers"
-        actions={
-          <div className="flex flex-wrap items-center justify-end gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              data-testid="providers-add-instance-toggle"
-              aria-expanded={addOpen}
-              onClick={() => {
-                setRecipeOpen(false);
-                setAddOpen((v) => !v);
-              }}
-            >
-              <Icons.providerGeneric aria-hidden className="size-3.5" />
-              Add instance
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              data-testid="providers-add-recipe-toggle"
-              aria-expanded={recipeOpen}
-              onClick={() => {
-                setAddOpen(false);
-                setRecipeOpen((v) => !v);
-              }}
-            >
-              <Icons.recipe aria-hidden className="size-3.5" />
-              Add from recipe
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              data-testid="providers-connect-toggle"
-              disabled={!target}
-              onClick={() => target && requestConnect(target.id)}
-            >
-              <Icons.add aria-hidden className="size-3.5" />
-              Connect account
-            </Button>
-          </div>
-        }
+        actions={view === "list" ? <AddProviderMenu onOpen={openAddDialog} /> : undefined}
       />
-      {addOpen ? <AddProviderInstance hasClient={client !== null} /> : null}
-      {recipeOpen ? <AddFromRecipe hasClient={client !== null} onClose={() => setRecipeOpen(false)} /> : null}
       <ProvidersScreen client={client} />
+      {addDialog !== null ? <AddProviderDialogs client={client} providers={providers} /> : null}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { act } from "react";
-import { fireEvent, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { fireEvent, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, beforeAll } from "vitest";
 
 import {
   groupAccountsByProvider,
@@ -13,6 +13,12 @@ import type { ProviderInfo, RunSummary } from "@/lib/types";
 import { useProvidersViewStore } from "@/stores/providers-view-store";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import { renderWithDaemon } from "@/test/render-with-daemon";
+import { preloadProviderDetail } from "@/components/providers/providers-screen";
+import { preloadAddProviderDialogs } from "@/components/settings/providers-section";
+beforeAll(async () => {
+  // The detail page and the Add provider panels are code-split: load them so the first render shows them.
+  await Promise.all([preloadProviderDetail(), preloadAddProviderDialogs()]);
+});
 
 const PROVIDERS: ProviderInfo[] = [
   { id: "claude-native", label: "Claude Code", credentialKind: "oauth", accountProvider: "anthropic" },
@@ -39,10 +45,21 @@ function renderSection(daemon: FakeUsageDaemon) {
   renderWithDaemon(<>{section.render({ client: daemon.client, events: daemon.events })}</>, daemon);
 }
 
-/** Selects a provider in the nav (both nav variants render in jsdom, so the first match). */
+/**
+ * Opens a provider's detail from the list: backs out of any open detail first, then clicks its list row. With no
+ * accounts the screen shows the empty state (no list rows), so it selects through the store instead.
+ */
 async function selectProvider(id: string) {
+  const back = screen.queryByTestId("provider-detail-back");
+  if (back) {
+    await act(async () => {
+      fireEvent.click(back);
+    });
+  }
+  const row = screen.queryByTestId(`provider-list-row-${id}`);
   await act(async () => {
-    fireEvent.click(screen.getAllByTestId(`provider-nav-item-${id}`)[0]);
+    if (row) fireEvent.click(row);
+    else useProvidersViewStore.getState().select(id);
   });
 }
 
@@ -103,8 +120,11 @@ describe("providers-section", () => {
       account(1, "anthropic", "work-claude"),
       account(2, "openai", "codex-work"),
     ]);
-    // One provider nav item per runtime provider; the first is selected by default.
-    expect(screen.getAllByTestId("provider-nav-item-claude-native")[0]).toHaveAttribute("aria-current", "true");
+    // The list page shows one row per runtime provider; picking one opens its detail with its accounts.
+    expect(screen.getByTestId("provider-list-row-claude-native")).toBeInTheDocument();
+    expect(screen.getByTestId("provider-list-row-codex-native")).toBeInTheDocument();
+    expect(screen.queryByTestId("provider-detail")).not.toBeInTheDocument();
+    await selectProvider("claude-native");
     expect(screen.getByTestId("provider-row-1")).toHaveTextContent("work-claude");
     await selectProvider("codex-native");
     expect(screen.getByTestId("provider-row-2")).toHaveTextContent("codex-work");
@@ -161,6 +181,7 @@ describe("providers-section", () => {
 
   it("shows the auth-type badge per row and runs provider.test from a row", async () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
+    await selectProvider("claude-native");
     expect(screen.getByText("OAuth")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("provider-test-anthropic"));
@@ -221,6 +242,7 @@ describe("removeWarning", () => {
 describe("providers-section actions", () => {
   it("renames inline via account.rename and applies the result", async () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
+    await selectProvider("claude-native");
 
     await chooseMenuItem(1, "Rename");
     fireEvent.change(screen.getByTestId("provider-rename-input-1"), { target: { value: "renamed" } });
@@ -236,6 +258,7 @@ describe("providers-section actions", () => {
   it("updates a credential via account.updateCredential with the pasted value and optional baseUrl", async () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
     client.onAccountMutation = (_m, _p, a) => ({ ...a, credentialType: "api_key" });
+    await selectProvider("claude-native");
 
     await chooseMenuItem(1, "Update credential");
     fireEvent.change(screen.getByTestId("provider-credential-input-1"), { target: { value: "sk-new" } });
@@ -257,6 +280,7 @@ describe("providers-section actions", () => {
       account(1, "anthropic", "work-claude"),
       account(2, "anthropic", "alt"),
     ]);
+    await selectProvider("claude-native");
 
     client.runs = [run("a", "claude-native", "running"), run("b", "claude-native", "running")];
     await chooseMenuItem(1, "Remove");
@@ -276,6 +300,7 @@ describe("providers-section actions", () => {
 
   it("shows the last-account failure branch in the remove warning", async () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
+    await selectProvider("claude-native");
 
     client.runs = [run("a", "claude-native", "running")];
     await chooseMenuItem(1, "Remove");
@@ -292,6 +317,7 @@ describe("providers-section actions", () => {
     client.providers = { providers: PROVIDERS };
     renderSection(client);
     await flush();
+    await selectProvider("claude-native");
     expect(screen.getByText("work-claude")).toBeInTheDocument();
 
     client.accounts = [account(1, "anthropic", "renamed-elsewhere")];
@@ -312,16 +338,15 @@ describe("providers-section actions", () => {
 });
 
 describe("providers-section connect flows", () => {
-  it("Connect account disclosure opens the shared ConnectAccountPanel and adds through it", async () => {
+  it("Connect account opens the shared ConnectAccountPanel and adds through it", async () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
 
-    // The detail pane is the primary content; no connect form until asked.
+    // The list page is the primary content; no connect form until asked.
     expect(screen.queryByTestId("connect-close")).not.toBeInTheDocument();
 
-    // The header action targets the selected provider: Kimi is api-key, so
-    // the shared panel opens its form (no login starts for an api-key provider).
+    // Kimi is api-key, so the shared panel opens its form (no login starts for an api-key provider).
     await selectProvider("kimi");
-    fireEvent.click(screen.getByTestId("providers-connect-toggle"));
+    fireEvent.click(screen.getByTestId("provider-connect-kimi"));
     await flush();
     expect(screen.getByLabelText("Credential")).toBeInTheDocument();
     expect(client.calls.filter((c) => c.method === "account.oauthStart")).toHaveLength(0);
@@ -364,22 +389,38 @@ describe("providers-section connect flows", () => {
   });
 });
 
-describe("Connect account header button", () => {
-  it("header connect falls back to the first credential provider for a cli selection", async () => {
-    await renderLoaded([account(1, "anthropic", "work")]);
-    await selectProvider("glm");
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("providers-connect-toggle"));
-    });
-    expect(useProvidersViewStore.getState().connectProviderId).toBe("claude-native");
-  });
+describe("Add provider menu", () => {
+  async function openEntry(entry: "account" | "instance" | "recipe") {
+    // Radix menus open on pointerdown, the way chooseMenuItem drives them.
+    fireEvent.pointerDown(screen.getByTestId("providers-add-menu"), { button: 0, ctrlKey: false });
+    fireEvent.click(await screen.findByTestId(`providers-add-${entry}`));
+    await flush();
+  }
 
-  it("header connect is disabled without a credential provider", async () => {
-    await renderLoaded([], [{ id: "glm", label: "GLM", kind: "cli" }]);
-    const button = screen.getByTestId("providers-connect-toggle");
-    expect(button).toBeDisabled();
-    fireEvent.click(button);
+  it("add_provider_menu_entries_open_dialogs", async () => {
+    await renderLoaded([account(1, "anthropic", "work-claude")]);
+
+    await openEntry("account");
+    const accountDialog = await screen.findByTestId("providers-dialog-account");
+    expect(within(accountDialog).getByTestId("connect-panel-heading")).toBeInTheDocument();
+    // "Connect an account" asks for the provider: nothing is pre-selected, so a picker is shown.
+    expect(within(accountDialog).getByRole("combobox", { name: "Provider" })).toBeInTheDocument();
     expect(useProvidersViewStore.getState().connectProviderId).toBeNull();
+    expect(screen.queryByTestId("providers-dialog-instance")).not.toBeInTheDocument();
+    fireEvent.click(within(accountDialog).getByTestId("connect-close"));
+    await flush();
+    expect(screen.queryByTestId("providers-dialog-account")).not.toBeInTheDocument();
+
+    await openEntry("instance");
+    const instanceDialog = await screen.findByTestId("providers-dialog-instance");
+    expect(within(instanceDialog).getByTestId("provider-add-instance")).toBeInTheDocument();
+    useProvidersViewStore.getState().closeAddDialog();
+    await flush();
+    expect(screen.queryByTestId("providers-dialog-instance")).not.toBeInTheDocument();
+
+    await openEntry("recipe");
+    const recipeDialog = await screen.findByTestId("providers-dialog-recipe");
+    expect(within(recipeDialog).getByTestId("provider-add-recipe")).toBeInTheDocument();
   });
 });
 
@@ -408,15 +449,17 @@ describe("provider instances", () => {
   }
 
   async function openAddArea() {
+    fireEvent.pointerDown(screen.getByTestId("providers-add-menu"), { button: 0, ctrlKey: false });
     await act(async () => {
-      fireEvent.click(screen.getByTestId("providers-add-instance-toggle"));
+      fireEvent.click(await screen.findByTestId("providers-add-instance"));
     });
     await flush();
   }
 
   it("lists an instance next to the built-ins with its extends, config dir, source line and a Test button", async () => {
     await renderWithInstances();
-    expect(screen.getAllByTestId("provider-nav-item-claude-work")[0]).toHaveTextContent("Claude work");
+    // No accounts, so the empty state lists one card per provider, the instance included.
+    expect(screen.getByTestId("provider-empty-card-claude-work")).toHaveTextContent("Claude work");
     await selectProvider("claude-work");
     const detail = screen.getByTestId("provider-detail");
     expect(detail).toHaveTextContent("Instance of Claude Code");
@@ -451,8 +494,8 @@ describe("provider instances", () => {
     const adds = daemon.calls.filter((c) => c.method === "provider.addInstance");
     expect(adds).toHaveLength(1);
     expect(adds[0].params).toEqual({ extends: "claude-native", id: "claude-spare", label: "Claude spare", dir: "/home/u/.claude-spare" });
-    // provider.updated re-read the catalog: the instance is a nav row; its chip stays in place as "added" (nothing moves).
-    expect(screen.getAllByTestId("provider-nav-item-claude-spare")[0]).toHaveTextContent("Claude spare");
+    // provider.updated re-read the catalog: the instance is a provider row; its chip stays in place as "added" (nothing moves).
+    expect(screen.getByTestId("provider-empty-card-claude-spare")).toHaveTextContent("Claude spare");
     expect(screen.getByTestId("provider-suggestion-claude-spare")).toBeDisabled();
     expect(screen.getByTestId("provider-suggestion-claude-spare")).toHaveAccessibleName("Claude spare added");
     expect(screen.getByTestId("provider-suggestion-codex-alt")).toBeInTheDocument();
@@ -469,7 +512,7 @@ describe("provider instances", () => {
     await flush();
     expect(screen.getByTestId("provider-add-error")).toHaveTextContent("providers.custom[0].id: already in use");
     expect(screen.getByTestId("provider-suggestion-claude-spare")).toBeEnabled();
-    expect(screen.queryByTestId("provider-nav-item-claude-spare")).toBeNull();
+    expect(screen.queryByTestId("provider-empty-card-claude-spare")).toBeNull();
   });
 
   it("the manual form sends the typed extends/id/label/dir for a directory that is not suggested", async () => {
@@ -490,7 +533,7 @@ describe("provider instances", () => {
     await flush();
     const adds = daemon.calls.filter((c) => c.method === "provider.addInstance");
     expect(adds.map((c) => c.params)).toEqual([{ extends: "codex-native", id: "codex-lab", label: "Codex lab", dir: "~/labs/codex" }]);
-    expect(screen.getAllByTestId("provider-nav-item-codex-lab")[0]).toBeInTheDocument();
+    expect(screen.getByTestId("provider-empty-card-codex-lab")).toBeInTheDocument();
   });
 
   it("does not ask the daemon for suggestions until the Add instance area is opened", async () => {
@@ -500,18 +543,19 @@ describe("provider instances", () => {
     expect(daemon.countCalls("provider.dirSuggestions")).toBe(1);
   });
 
-  it("Add from recipe opens its panel and closes the Add instance panel", async () => {
+  it("Add from recipe replaces the Add instance dialog with its own", async () => {
     await renderWithInstances();
     await openAddArea();
     expect(screen.getByTestId("provider-add-instance")).toBeInTheDocument();
     expect(screen.queryByTestId("provider-add-recipe")).toBeNull();
+    // One dialog at a time: choosing the recipe entry swaps the open dialog.
     await act(async () => {
-      fireEvent.click(screen.getByTestId("providers-add-recipe-toggle"));
+      useProvidersViewStore.getState().openAddDialog("recipe");
     });
     await flush();
     expect(screen.getByTestId("provider-add-recipe")).toBeInTheDocument();
     expect(screen.queryByTestId("provider-add-instance")).toBeNull();
-    expect(screen.getByTestId("providers-add-recipe-toggle")).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByTestId("providers-add-instance-toggle")).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByTestId("providers-dialog-instance")).toBeNull();
+    expect(screen.getByTestId("providers-dialog-recipe")).toBeInTheDocument();
   });
 });

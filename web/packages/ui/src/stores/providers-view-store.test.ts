@@ -13,7 +13,7 @@ describe("useProvidersViewStore", () => {
     store.select("anthropic");
     const after = useProvidersViewStore.getState();
     expect(after.selectedProviderId).toBe("anthropic");
-    expect(after.mobileView).toBe("detail");
+    expect(after.view).toBe("detail");
     expect(after.query).toBe("");
     expect(after.filter).toBe("all");
   });
@@ -22,7 +22,7 @@ describe("useProvidersViewStore", () => {
     selectProvider("openai");
     useProvidersViewStore.getState().back();
     const state = useProvidersViewStore.getState();
-    expect(state.mobileView).toBe("list");
+    expect(state.view).toBe("list");
     expect(state.selectedProviderId).toBe("openai");
   });
 
@@ -38,7 +38,7 @@ describe("useProvidersViewStore", () => {
     useProvidersViewStore.getState().requestRelogin(7, "claude-native");
     const state = useProvidersViewStore.getState();
     expect(state.selectedProviderId).toBe("claude-native");
-    expect(state.mobileView).toBe("detail");
+    expect(state.view).toBe("detail");
     expect(state.reloginAccountId).toBe(7);
     useProvidersViewStore.getState().clearRelogin();
     expect(useProvidersViewStore.getState().reloginAccountId).toBeNull();
@@ -54,7 +54,7 @@ describe("useProvidersViewStore", () => {
     store.reset();
     expect(useProvidersViewStore.getState()).toMatchObject({
       selectedProviderId: null,
-      mobileView: "list",
+      view: "list",
       query: "",
       filter: "all",
       sort: "status",

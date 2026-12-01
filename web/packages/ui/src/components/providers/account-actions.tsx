@@ -9,6 +9,7 @@ import type { SettingsSectionContext } from "@/components/settings/settings-regi
 import { removeWarning } from "@/lib/providers-groups";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
 import { useConfirmAction } from "@/hooks/use-confirm-action";
 import { Input } from "@/components/ui/input";
@@ -43,7 +44,7 @@ export function TestButton({
   );
 }
 
-/** Inline label edit (sketch §4's "edit opens inline in the row"): one input + Save/Cancel, saving via account.rename. */
+/** The rename step as a small dialog (issue 1080 B2): names the account it renames, saves via account.rename. */
 export function RenameForm({
   account,
   onSaved,
@@ -75,40 +76,56 @@ export function RenameForm({
   }
 
   return (
-    <div className="flex flex-col gap-1" data-testid={`provider-rename-form-${account.id}`}>
-      <div className="flex items-center gap-2">
-        <Input
-          autoFocus
-          aria-label="Account label"
-          value={label}
-          onChange={(e) => setLabel(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") void save();
-            if (e.key === "Escape") onCancel();
-          }}
-          data-testid={`provider-rename-input-${account.id}`}
-          className="h-6"
-        />
-        <Button
-          size="xs"
-          disabled={pending || !label.trim()}
-          data-testid={`provider-rename-save-${account.id}`}
-          onClick={() => void save()}
-        >
-          {pending ? "Saving…" : "Save"}
-        </Button>
-        <Button
-          variant="ghost"
-          size="xs"
-          disabled={pending}
-          data-testid={`provider-rename-cancel-${account.id}`}
-          onClick={onCancel}
-        >
-          Cancel
-        </Button>
-      </div>
-      {error && <FormError message={error} size="sm" />}
-    </div>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        // A save in flight keeps the dialog open: closing it would hide a failure the user is waiting on.
+        if (!open && !pending) onCancel();
+      }}
+    >
+      <DialogContent data-testid={`provider-rename-dialog-${account.id}`}>
+        <DialogHeader className="text-left">
+          <DialogTitle>Rename account</DialogTitle>
+          <DialogDescription asChild>
+            <div>
+              Renaming <span className="font-medium text-foreground">{account.label}</span> — the label
+              shown in lists and diagnostics.
+            </div>
+          </DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col gap-1" data-testid={`provider-rename-form-${account.id}`}>
+          <Input
+            autoFocus
+            aria-label="Account label"
+            value={label}
+            onChange={(e) => setLabel(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") void save();
+              if (e.key === "Escape") onCancel();
+            }}
+            data-testid={`provider-rename-input-${account.id}`}
+          />
+          {error && <FormError message={error} size="sm" />}
+        </div>
+        <DialogFooter>
+          <Button
+            variant="outline"
+            disabled={pending}
+            data-testid={`provider-rename-cancel-${account.id}`}
+            onClick={onCancel}
+          >
+            Cancel
+          </Button>
+          <Button
+            disabled={pending || !label.trim()}
+            data-testid={`provider-rename-save-${account.id}`}
+            onClick={() => void save()}
+          >
+            {pending ? "Saving…" : "Save"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -207,6 +224,7 @@ export function RemoveAccountDialog({
   account,
   providers,
   accounts,
+  usesCliLogin,
   onRemoved,
   onOpenChange,
 }: {
@@ -215,6 +233,8 @@ export function RemoveAccountDialog({
   account: Account;
   providers: ProviderInfo[];
   accounts: Account[];
+  /** Runs on this provider use the CLI's own login, not an smind account (computed by the caller from the catalog). */
+  usesCliLogin: boolean;
   onRemoved: () => void;
   onOpenChange: (open: boolean) => void;
 }) {
@@ -255,7 +275,14 @@ export function RemoveAccountDialog({
           </span>
           {warning === null ? (
             <span>Checking running tasks…</span>
-          ) : warning.runningCount > 0 ? (
+          ) : warning.lastAccount ? (
+            <span data-testid={`provider-remove-fallback-${account.id}`}>
+              {usesCliLogin
+                ? "After removing it, the next run uses the CLI login."
+                : "After removing it, runs on this provider have no account."}
+            </span>
+          ) : null}
+          {warning === null ? null : warning.runningCount > 0 ? (
             warning.lastAccount ? (
               <span className="text-warning-text" data-testid={`provider-remove-warning-${account.id}`}>
                 {warning.runningCount} running {warning.runningCount === 1 ? "task" : "tasks"} will
