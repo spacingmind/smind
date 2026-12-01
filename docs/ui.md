@@ -12,7 +12,7 @@ primitive reference), [workspaces.md](workspaces.md),
 |---|---|---|
 | Web UI | `web/packages/ui/` | React + Vite; built into `internal/server/dist` and embedded in the daemon binary (`bun run build`) |
 | Desktop shell | `desktop/` | Tauri app (`desktop/src-tauri`) that loads the same UI built with `build:desktop` into `desktop/ui/app`; a thin client over the daemon |
-| Hosted web client | `web/packages/ui/src/hosted/` | the same UI served over the relay, built with `build:hosted` (`web/packages/relay-client`, `web/packages/relay-web`); see [remote-access.md](remote-access.md) |
+| Hosted web client | `web/packages/ui/src/hosted/` | the same UI served over the relay, built with `build:hosted` (`web/packages/relay-client`, `web/packages/relay-web`); reconnect status is a compact native modal `<dialog>` over a `--color-overlay` `::backdrop` so the inert app stays visible behind it; see [remote-access.md](remote-access.md) |
 | Mobile | `mobile/` | Expo app, separate codebase |
 
 The web workspace root is `web/` (bun workspaces). Source layout under

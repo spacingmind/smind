@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { Input } from "@/components/ui/input";
 
-export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, onRetry }: {
+export function RelayStatusCard({ state, compact = false, onSubmitPassword, onUnpair, onRepair, onRetry }: {
   state: ControllerState;
+  compact?: boolean;
   onSubmitPassword: (p: string) => void;
   onUnpair: () => void;
   onRepair: () => void;
@@ -90,6 +91,10 @@ export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, o
         <Button onClick={onUnpair}>Remove pairing</Button>
       </>;
       break;
+  }
+
+  if (compact) {
+    return <div data-testid="relay-status" className="flex flex-col gap-4">{content}</div>;
   }
 
   return <main data-testid="relay-status"

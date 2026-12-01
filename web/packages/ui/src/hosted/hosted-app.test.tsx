@@ -140,7 +140,11 @@ it("hosted_app_keeps_app_and_shows_reconnect_card", async () => {
     expect(screen.getByTestId("app-stub")).toBe(app);
     // Any state after a first connection but "connected" keeps the modal status (the app is never clickable while down).
     if (state.kind !== "connected") {
-      expect(screen.getByTestId("relay-reconnect-overlay").tagName).toBe("DIALOG");
+      const dialog = screen.getByTestId("relay-reconnect-overlay");
+      expect(dialog.tagName).toBe("DIALOG");
+      expect(dialog.className).not.toContain("h-full");
+      expect(dialog.className).not.toContain("w-full");
+      expect(screen.getByTestId("relay-status").tagName).toBe("DIV");
       if (state.kind === "reconnecting") expect(screen.getByTestId("relay-status")).toHaveTextContent("Reconnecting");
     } else expect(screen.queryByTestId("relay-reconnect-overlay")).not.toBeInTheDocument();
   }

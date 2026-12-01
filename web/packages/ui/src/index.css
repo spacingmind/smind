@@ -770,6 +770,9 @@
   html {
     @apply font-sans;
     }
+  dialog::backdrop {
+    background: var(--color-overlay);
+    }
 }
 
 /*

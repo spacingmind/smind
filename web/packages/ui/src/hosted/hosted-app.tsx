@@ -91,15 +91,16 @@ export function HostedApp() {
   }
   if (!controller) return null;
 
-  const status = <RelayStatusCard state={state}
+  // Retain the exact App instance while making connection loss visible. The
+  // disconnected shell is inert beneath the status card, including for keyboard users.
+  const keepApp = state.kind === "connected" || (everConnected.current && (state.kind === "connecting" || state.kind === "reconnecting"));
+  const status = <RelayStatusCard state={state} compact={keepApp}
     onSubmitPassword={(password) => controller.submitPassword(password)}
     onUnpair={() => { void controller.unpair(); }}
     onRepair={() => { void controller.unpair(); }}
     onRetry={() => { void controller.resume().catch(() => {}); }} />;
 
-  // Retain the exact App instance while making connection loss visible. The
-  // disconnected shell is inert beneath the status card, including for keyboard users.
-  if (state.kind === "connected" || (everConnected.current && (state.kind === "connecting" || state.kind === "reconnecting"))) {
+  if (keepApp) {
     // Any non-connected state after a first connection (reconnecting, or connecting while a password
     // rate limit or a retry runs) keeps the same modal status: the app is never clickable while the link is down.
     const down = state.kind !== "connected";
@@ -180,7 +181,7 @@ function ReconnectStatusDialog({ children }: { children: ReactNode }) {
   }, []);
   return createPortal(
     <dialog ref={ref} data-testid="relay-reconnect-overlay" data-slot="dialog-content"
-      className="pointer-events-auto inset-0 m-0 h-full w-full max-h-none max-w-none overflow-y-auto bg-transparent p-0">
+      className="pointer-events-auto m-auto max-w-[calc(100%-2rem)] rounded-2xl border bg-background p-6 text-foreground shadow-md">
       {children}
     </dialog>,
     document.body,

@@ -84,3 +84,12 @@ it("status_card_failed_offers_retry_and_unpair", () => {
   expect(screen.getByRole("alert").textContent).toBe("Incompatible version");
   expect(screen.getByText("Update sMind on your machine or reload this page.")).toBeInTheDocument();
 });
+
+it("status_card_compact_mode_omits_full_viewport_surface", () => {
+  render(<RelayStatusCard state={{ kind: "reconnecting", attempt: 2 }} compact {...callbacks()} />);
+  const el = screen.getByTestId("relay-status");
+  expect(el.tagName).toBe("DIV");
+  expect(el.className).not.toContain("min-h-svh");
+  expect(el.className).not.toContain("bg-background");
+  expect(screen.getByRole("status")).toHaveTextContent("Connection lost. Reconnecting… (attempt 2)");
+});
