@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 
 
 import { SetupSection } from "@/components/first-run/setup-section";
+import { TailscaleRow } from "@/components/settings/tailscale-row";
 import { RelayDevicesGroup } from "@/components/settings/relay-devices-group";
 import { DiagnosticsGroup } from "@/components/settings/diagnostics-group";
 import { registerSettingsSection } from "@/components/settings/settings-registry";
@@ -227,6 +228,9 @@ function DaemonSection() {
       <DiagnosticsGroup />
       <SetupSection />
       <RelayDevicesGroup />
+      <SettingsGroup title="Network">
+        <TailscaleRow />
+      </SettingsGroup>
     </div>
   );
 }
@@ -241,6 +245,9 @@ registerSettingsSection({
     render: () => isDesktop ? <DaemonSection /> : (
       <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
         <RelayDevicesGroup />
+        <SettingsGroup title="Network">
+          <TailscaleRow />
+        </SettingsGroup>
       </div>
     ),
 });

@@ -1537,6 +1537,48 @@ export interface DaemonForge {
   cli: boolean;
 }
 
+// ---- Tailscale listener (issue 1084): daemon.tailscale.get / .set / daemon.setPassword ----------------------------------
+
+/** `daemon.tailscale.get`'s state: the listener's runtime shape. "unavailable" = no tailnet address was detected (Tailscale missing or not running); "waiting" = enabled but the address has not appeared yet. */
+export type TailscaleState = "on" | "off" | "waiting" | "unavailable";
+
+/** `daemon.tailscale.get`'s answer (no secrets): everything the Settings row shows. */
+export interface TailscaleStatus {
+  /** The persisted `server.tailscale.enabled` intent, not the runtime state. */
+  enabled: boolean;
+  state: TailscaleState;
+  /** URL-ready host:port ("100.64.1.2:4648" or "[fd7a:...]:4648"); null until a tailnet address is bound. */
+  address: string | null;
+  /** The detected tailnet IP itself; null when none. */
+  ip: string | null;
+  /** Best-effort PATH probe: whether the tailscale binary is installed on the daemon's machine. */
+  installed: boolean;
+  /** Whether the daemon has a password set (`server.passwordHash`). */
+  hasPassword: boolean;
+  /** Whether THIS connection may call daemon.tailscale.set (false over the relay). */
+  canSet: boolean;
+  /** Live connections riding the tailnet listener. */
+  connections: number;
+  /** "main" when the main listener already binds every interface: the row is read-only and says so. */
+  locked: null | "main";
+}
+
+/** `daemon.tailscale.set`'s answer: the status after the change, or (disabling while connections ride the listener, with no `confirmed`) `confirmationRequired` true plus the unchanged status. */
+export interface TailscaleSetResult {
+  confirmationRequired: boolean;
+  status: TailscaleStatus;
+}
+
+/** `daemon.setPassword` (issue 1084) params: the new password, write-only -- never rendered, logged or cached. */
+export interface DaemonSetPasswordParams {
+  password: string;
+}
+
+/** `daemon.setPassword`'s answer. */
+export interface DaemonSetPasswordResult {
+  ok: boolean;
+}
+
 /** `forge.status` (ADR-0039 §8): the daemon host's `gh` and its signed-in hosts. Never carries a token or a path. */
 export interface ForgeHostStatus {
   host: string;
