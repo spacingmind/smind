@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ProviderList } from "@/components/providers/provider-list";
@@ -56,6 +56,13 @@ describe("ProviderList", () => {
     }
     fireEvent.click(screen.getByTestId("provider-list-row-kimi"));
     expect(onSelect).toHaveBeenCalledWith("kimi");
+
+    // Empty groups are hidden: with only ready rows there is no Needs attention / Not set up header.
+    cleanup();
+    render(<ProviderList rows={many(2)} query="" onQueryChange={() => {}} onSelect={() => {}} />);
+    expect(screen.getByTestId("provider-group-ready")).toHaveTextContent("Ready (2)");
+    expect(screen.queryByTestId("provider-group-attention")).toBeNull();
+    expect(screen.queryByTestId("provider-group-setup")).toBeNull();
   });
 
   it("provider_list_search_no_match_and_clear", () => {
