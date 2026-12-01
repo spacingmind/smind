@@ -161,7 +161,12 @@ CREATE TABLE IF NOT EXISTS runs (
     -- ADR-0053 PR C: when a skeleton run's excerpt tier was pruned by
     -- retention (NULL = present). The run's rows, final text and usage stay,
     -- so every reader keeps serving the skeleton.
-    excerpts_pruned_at TIMESTAMP
+    excerpts_pruned_at TIMESTAMP,
+    -- ADR-0057 §4: git tree ids of the worktree at the start and end of the
+    -- turn. '' = not captured. tree_status is '' | 'ok' | 'too_large'.
+    tree_before TEXT NOT NULL DEFAULT '',
+    tree_after TEXT NOT NULL DEFAULT '',
+    tree_status TEXT NOT NULL DEFAULT ''
 );
 
 -- ADR-0057: a chat forked from a finished turn of another chat of the same
@@ -189,6 +194,15 @@ CREATE TABLE IF NOT EXISTS chat_claude_totals (
     totals_json TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_chat_claude_totals ON chat_claude_totals(chat_id, at);
+
+-- ADR-0057 §4: one undo per turn. A second undo is refused because the row exists.
+CREATE TABLE IF NOT EXISTS turn_undos (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id),
+    undone_at TIMESTAMP NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    files_json TEXT NOT NULL DEFAULT '',
+    outcome TEXT NOT NULL DEFAULT ''
+);
 
 CREATE TABLE IF NOT EXISTS run_events (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

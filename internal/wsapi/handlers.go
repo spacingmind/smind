@@ -80,6 +80,7 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"chat.get":                 handleChatGet(wm, db),
 		"chat.fork":                handleChatFork(wm, reg, db),
 		"chat.forkSeed":            handleChatForkSeed(db),
+		"turn.undo":                handleTurnUndo(reg),
 		"chat.rename":              handleChatRename(wm),
 		"chat.archive":             handleChatArchive(wm, reg),
 		"chat.queueList":           handleChatQueueList(reg),

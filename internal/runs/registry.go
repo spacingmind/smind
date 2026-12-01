@@ -89,6 +89,8 @@ type Registry struct {
 	forwardHook func(e taskrunner.Event)
 	// testSteer replaces the provider steer write (nil in production).
 	testSteer func(ctx context.Context, chatID int64, provider taskrunner.Provider, text string) (taskrunner.SteerAck, error)
+	// turnCaptureTimeout overrides the snapshot budget in tests (0 = default).
+	turnCaptureTimeout time.Duration
 
 	// browserGate answers "may a run of this workspace get the browser?" (the
 	// workspace switch, a later PR); nil means no. Guarded by mu.

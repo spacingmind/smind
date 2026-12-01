@@ -50,8 +50,9 @@ import { sendWithAttachments } from '../attachSend';
 import { lineAttachmentsFromRun } from '../lineAttachments';
 import { applyFullHistoryResult, fullHistoryParams, historySourceInfo, HistorySourceInfo, RunLogsResult } from '../historySource';
 import { createThumbLoader } from '../thumbLoader';
-import { AttachmentsInfo, ChatInfo, defaultChatId, fetchDaemonInfo, fetchRunAttachment, forkChat, getTask, listProviders, listRunsForTask, ProviderInfo, revealPermissionHeredoc, revealToolHeredoc, RunSummary, Task } from '../api';
-import { taskNote } from '../vcs';
+import { AttachmentsInfo, ChatInfo, defaultChatId, fetchDaemonInfo, fetchRunAttachment, forkChat, getTask, listProviders, listRunsForTask, ProviderInfo, revealPermissionHeredoc, revealToolHeredoc, RunSummary, Task, turnUndo } from '../api';
+import { taskHasGit, taskNote } from '../vcs';
+import { UNDO_FILES_CONFIRM, undoFilesVisible, undoRefusalText } from '../undoFiles';
 import { firstSendProvider } from '../firstSend';
 import { withRunPrompt } from '../promptLine';
 import { taskHref } from '../navigation/routes';
@@ -691,6 +692,41 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
   const onForkPress = useCallback(() => {
     void handleFork();
   }, [handleFork]);
+  const [undoing, setUndoing] = useState(false);
+  const undoingRef = useRef(false);
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const handleUndo = useCallback(async () => {
+    if (undoingRef.current || latestRun === null) return;
+    undoingRef.current = true;
+    setUndoing(true);
+    setUndoError(null);
+    try {
+      const dry = await turnUndo(conn, latestRun.ID, { dryRun: true });
+      if (!mounted.current) return;
+      if (dry.outcome === 'refused' && dry.reason !== 'shared_worktree') {
+        setUndoError(undoRefusalText(dry.reason));
+        return;
+      }
+      const shared = dry.reason === 'shared_worktree';
+      const ok = await confirmNative(
+        'Undo files from this turn',
+        `${shared ? `${undoRefusalText('shared_worktree')} ` : ''}${UNDO_FILES_CONFIRM}`,
+        'Undo files',
+        true,
+      );
+      if (!ok || !mounted.current) return;
+      const done = await turnUndo(conn, latestRun.ID, { confirmShared: shared });
+      if (mounted.current && done.outcome === 'refused') setUndoError(undoRefusalText(done.reason));
+    } catch (err) {
+      if (mounted.current) setUndoError(err instanceof Error ? err.message : String(err));
+    } finally {
+      undoingRef.current = false;
+      if (mounted.current) setUndoing(false);
+    }
+  }, [conn, latestRun]);
+  const onUndoPress = useCallback(() => {
+    void handleUndo();
+  }, [handleUndo]);
   const openOriginal = useCallback(() => {
     if (forkView.fork) router.push(taskHref({ ID: taskId, Title: title ?? 'Task' }, forkView.fork.parentChatId));
   }, [forkView.fork, router, taskId, title]);
@@ -841,7 +877,19 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
                 ) : undefined
               }
               ListFooterComponent={
-                canForkRun(state.run) && liveRunId === null && chatId !== null ? <ForkAction onPress={onForkPress} busy={forking} error={forkError} /> : undefined
+                canForkRun(state.run) && liveRunId === null && chatId !== null ? (
+                  <ForkAction
+                    onPress={onForkPress}
+                    busy={forking}
+                    error={forkError ?? undoError}
+                    undoBusy={undoing}
+                    onUndo={
+                      state.run && undoFilesVisible(state.run.Status, liveRunId !== null) && task && taskHasGit(task)
+                        ? onUndoPress
+                        : undefined
+                    }
+                  />
+                ) : undefined
               }
               ListEmptyComponent={state.run === null ? <ZeroRunEmptyState providers={providers} forked={forkView.fork !== null} /> : emptyTranscript}
               contentInsetAdjustmentBehavior="automatic"

@@ -12,6 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/workspace"
 )
 
 // Run events retention (docs/plans/completed/run-events-retention.md): finished
@@ -254,6 +255,7 @@ func (p *Pruner) pruneRun(ctx context.Context, id string, cutoff time.Time) (row
 			time.Sleep(p.pause)
 		}
 		p.reg.dropResident(id)
+		p.dropTurnRefs(ctx, id)
 		return total, true, nil
 	}
 	row, err := p.st.GetRun(id)
@@ -286,7 +288,24 @@ func (p *Pruner) pruneRun(ctx context.Context, id string, cutoff time.Time) (row
 		}
 		time.Sleep(p.pause)
 	}
+	p.dropTurnRefs(ctx, id)
 	return total, false, nil
+}
+
+// dropTurnRefs removes the turn's snapshot refs when retention prunes the
+// run. The run row stays. A missing worktree or a missing ref is ignored.
+func (p *Pruner) dropTurnRefs(ctx context.Context, id string) {
+	row, err := p.st.GetRun(id)
+	if err != nil {
+		return
+	}
+	task, err := p.st.GetTask(row.TaskID)
+	if err != nil || task.WorktreePath == nil || *task.WorktreePath == "" {
+		return
+	}
+	if err := workspace.DeleteTurnRefs(ctx, *task.WorktreePath, id); err != nil {
+		log.Printf("runs: retention: turn refs %s: %v", id, err)
+	}
 }
 
 // dropResident drops a run's resident history without marking it pruned: the

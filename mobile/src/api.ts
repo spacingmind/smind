@@ -323,6 +323,35 @@ export async function forkChat(conn: RelayConnection, chatId: number, runId: str
   return (await conn.call('chat.fork', { chatId, atRunId: runId, mode })) as ChatInfo;
 }
 
+/** One path in a turn.undo result. The daemon never includes file contents. */
+export interface TurnUndoPath {
+  path: string;
+  action?: string;
+  reason?: string;
+}
+
+/** turn.undo's result: restored, dry_run, or refused. */
+export interface TurnUndoResult {
+  outcome: string;
+  reason?: string;
+  dryRun?: boolean;
+  partial?: boolean;
+  paths?: TurnUndoPath[];
+}
+
+/** turn.undo: restore the files one turn changed. Humans only. A dry run writes nothing. */
+export async function turnUndo(
+  conn: RelayConnection,
+  runId: string,
+  opts?: { dryRun?: boolean; confirmShared?: boolean },
+): Promise<TurnUndoResult> {
+  return (await conn.call('turn.undo', {
+    runId,
+    dryRun: opts?.dryRun === true,
+    confirmShared: opts?.confirmShared === true,
+  })) as TurnUndoResult;
+}
+
 /** chat.forkSeed: the seed a seeded fork was given; "" for any other chat. */
 export async function forkSeed(conn: RelayConnection, chatId: number): Promise<string> {
   const result = (await conn.call('chat.forkSeed', { chatId })) as { seed?: string };

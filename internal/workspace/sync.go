@@ -100,7 +100,11 @@ func (m *Manager) Push(ctx context.Context, id int64) (PushResult, error) {
 		args = append(args, "-u")
 		res.UpstreamCreated = true
 	}
-	args = append(args, remote, pushRefspec(branch, dest))
+	spec := pushRefspec(branch, dest)
+	if err := RefuseNonBranchPush(spec); err != nil {
+		return PushResult{}, err
+	}
+	args = append(args, remote, spec)
 
 	ctx, cancel := context.WithTimeout(ctx, prPushTimeout)
 	defer cancel()
@@ -169,10 +173,10 @@ func forkPRRecorded(ctx context.Context, dir, branch string) bool {
 	return err == nil && strings.TrimSpace(out) == "true"
 }
 
-// pushRefspec is the one refspec Push sends: a plain ref to ref, never forced
-// (no leading '+').
+// pushRefspec is the one refspec Push sends: a plain branch ref, never forced
+// (no leading '+') and never a refs/smind snapshot.
 func pushRefspec(branch, dest string) string {
-	return "refs/heads/" + branch + ":refs/heads/" + dest
+	return HeadsOnlyRefspec(branch, dest)
 }
 
 // pushDest is the branch Push updates on the remote: the task's pull request

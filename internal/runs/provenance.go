@@ -84,6 +84,7 @@ func (reg *Registry) captureProvenance(parent context.Context, r *run, atStart b
 	if err := reg.st.UpdateRunProvenance(r.id, p); err != nil {
 		log.Printf("runs: provenance: run %s: persist: %v", r.id, err)
 	}
+	reg.captureTurnTree(parent, r, atStart)
 
 	r.mu.Lock()
 	defer r.mu.Unlock()

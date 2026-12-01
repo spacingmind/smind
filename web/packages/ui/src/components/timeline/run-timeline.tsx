@@ -49,6 +49,7 @@ export const RunTimeline = memo(function RunTimeline({
   onRetry,
   onRerun,
   onFork,
+  onUndoFiles,
   onRetryPrompt,
   onEditPrompt,
   onContinue,
@@ -66,6 +67,8 @@ export const RunTimeline = memo(function RunTimeline({
   onRerun?: (run: RunEntry) => void;
   /** chat.fork this turn into a new chat; offered on a finished turn only, omitted hides the action. */
   onFork?: (run: RunEntry) => void;
+  /** turn.undo for this turn; offered on a finished turn only, omitted hides the action. */
+  onUndoFiles?: (run: RunEntry) => void;
   /** "Edit & retry": runs an edited copy of this prompt in a new chat; omitted hides the action. */
   onRetryPrompt?: (run: RunEntry) => void;
   /** Loads this run's prompt into the composer; omitted hides the action. */
@@ -160,6 +163,14 @@ export const RunTimeline = memo(function RunTimeline({
                 icon={<Icons.fork aria-hidden />}
                 data-testid="run-fork"
                 onClick={() => onFork(run)}
+              />
+            )}
+            {onUndoFiles && run.status === "done" && (
+              <MessageAction
+                label="Undo files"
+                icon={<Icons.reset aria-hidden />}
+                data-testid="run-undo-files"
+                onClick={() => onUndoFiles(run)}
               />
             )}
           </MessageActions>

@@ -43,6 +43,7 @@ var HumanOnlyRPCs = []string{
 	"relay.device.revoke",
 	"chat.fork",
 	"chat.forkSeed",
+	"turn.undo",
 	"profile.create",
 	"profile.update",
 	"profile.rolePack.apply",
@@ -87,6 +88,7 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"host"}, verbs: []string{"approve", "reject"}},
 	{path: []string{"relay", "devices"}, verbs: []string{"approve", "revoke"}},
 	{path: []string{"task", "chat"}, verbs: []string{"fork"}, bare: true},
+	{path: []string{"turn"}, verbs: []string{"undo"}, bare: true},
 	{path: []string{"profile"}, verbs: []string{"add", "edit"}, bare: true},
 	{path: []string{"profile", "seed"}, flag: "--apply", bare: true},
 	// ADR-0062 section 2b: not bare, because `npm config set` and

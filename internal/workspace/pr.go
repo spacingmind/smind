@@ -272,7 +272,11 @@ func (m *Manager) PushUpdate(ctx context.Context, id int64, remoteBranch string)
 // refs/heads/<local>:refs/heads/<remote>`. No force flag, no `+` in the
 // refspec, so a remote that moved on is rejected rather than overwritten.
 func prPush(ctx context.Context, dir, local, remote string) error {
-	return prGit(ctx, prPushTimeout, dir, netGitArgs(ctx, dir, originRemote, "push", originRemote, "refs/heads/"+local+":refs/heads/"+remote)...)
+	spec := pushRefspec(local, remote)
+	if err := RefuseNonBranchPush(spec); err != nil {
+		return err
+	}
+	return prGit(ctx, prPushTimeout, dir, netGitArgs(ctx, dir, originRemote, "push", originRemote, spec)...)
 }
 
 // pushCleanBranch materializes a throwaway worktree checked out on a fresh

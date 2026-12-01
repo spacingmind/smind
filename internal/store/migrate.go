@@ -737,6 +737,30 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "tasks", "in_place", "INTEGER NOT NULL DEFAULT 0")
 		},
 	},
+	{
+		// ADR-0057 §4: per-turn file snapshots and the undo audit row.
+		// Empty strings are "not captured"; pre-existing runs have no undo.
+		name: "turn_file_undo",
+		apply: func(db *sql.DB) error {
+			for _, c := range []struct{ col, ddl string }{
+				{"tree_before", "TEXT NOT NULL DEFAULT ''"},
+				{"tree_after", "TEXT NOT NULL DEFAULT ''"},
+				{"tree_status", "TEXT NOT NULL DEFAULT ''"},
+			} {
+				if err := addColumnIfMissing(db, "runs", c.col, c.ddl); err != nil {
+					return err
+				}
+			}
+			_, err := db.Exec(`CREATE TABLE IF NOT EXISTS turn_undos (
+				run_id TEXT PRIMARY KEY REFERENCES runs(id),
+				undone_at TIMESTAMP NOT NULL,
+				actor TEXT NOT NULL DEFAULT '',
+				files_json TEXT NOT NULL DEFAULT '',
+				outcome TEXT NOT NULL DEFAULT ''
+			)`)
+			return err
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

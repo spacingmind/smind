@@ -10,12 +10,28 @@ import { AppTheme } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeProvider';
 import { TextButton } from '../../ui/TextButton';
 
-export const ForkAction = memo(function ForkAction({ onPress, busy, error }: { onPress: () => void; busy: boolean; error: string | null }) {
+export const ForkAction = memo(function ForkAction({
+  onPress,
+  busy,
+  error,
+  onUndo,
+  undoBusy,
+}: {
+  onPress: () => void;
+  busy: boolean;
+  error: string | null;
+  /** Present only on a finished turn whose files can be undone. */
+  onUndo?: () => void;
+  undoBusy?: boolean;
+}) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   return (
     <View style={styles.row}>
       <TextButton label={busy ? 'Forking…' : 'Fork from here'} onPress={onPress} disabled={busy} style={styles.button} />
+      {onUndo ? (
+        <TextButton label={undoBusy ? 'Undoing…' : 'Undo files'} onPress={onUndo} disabled={busy || undoBusy === true} style={styles.button} />
+      ) : null}
       {error !== null ? (
         <Text style={styles.error} accessibilityRole="text" selectable>
           {error}
