@@ -291,9 +291,12 @@ async function drive(page, harness) {
   await questionError(page, harness);
 }
 
+const smokeOrigin = `http://127.0.0.1:${process.env.SMOKE_PORT ?? 8931}`;
+
 export default {
   name: 'permission-cards',
-  harness: { args: ['-window-max', '1'], fakeAgent: true },
+  // The relay refuses a browser origin that is not named. The static server binds this port.
+  harness: { args: ['-window-max', '1', '-allowed-origin', smokeOrigin], fakeAgent: true },
   full: true,
   run: async ({ browser, url, harness }) => {
     const context = await browser.newContext({ ...lib.contextViewport(), colorScheme: 'light', ignoreHTTPSErrors: true });
