@@ -274,10 +274,10 @@ function TabsContent({
       data-orientation={ctx.orientation}
       hidden={!isActive}
       tabIndex={isActive ? 0 : undefined}
-      // The panel is a keyboard stop (tabIndex 0), so it must draw a visible ring for keyboard focus: focus-visible keeps
-      // it away from mouse clicks, and the inset shadow sits over the scrolling log instead of around the whole pane (B-11).
+      // The panel is a keyboard stop (tabIndex 0), so it must draw a visible ring for keyboard focus. focus-visible keeps
+      // it away from mouse clicks; the shadow colour is the same ring token the tab triggers use (B-11).
       className={cn(
-        "flex-1 text-ui-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset",
+        "flex-1 text-ui-base focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
         className
       )}
       {...props}
