@@ -453,7 +453,22 @@ type GLMAgentConfig struct {
 const MaxGLMTurns = 10000
 
 // ServerConfig controls the HTTP server (ADR-0031 D8).
+// TailscaleConfig controls the live, dedicated tailnet listener.
+type TailscaleConfig struct {
+	Enabled bool `yaml:"enabled"`
+}
+
+// SetTailscaleEnabled uses the same serialized, validated YAML write as Set.
+// The dedicated RPC is the API write door; config.set keeps this key read-only.
+func SetTailscaleEnabled(enabled bool) error {
+	return mutate(func(root *yaml.Node) error {
+		setNode(root, []string{"server", "tailscale", "enabled"}, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!bool", Value: strconv.FormatBool(enabled)})
+		return nil
+	})
+}
+
 type ServerConfig struct {
+	Tailscale TailscaleConfig `yaml:"tailscale"`
 	// Port defaults to 4648. It is the port of the default listen address;
 	// Listen, when set, wins (the two may not disagree).
 	Port int `yaml:"port"`

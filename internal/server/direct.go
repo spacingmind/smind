@@ -11,11 +11,13 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/tailnet"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
 
@@ -26,11 +28,13 @@ import (
 // no login and no sessions; Host validation and the loopback-only token still
 // apply.
 type directAuth struct {
-	hash     string // bcrypt; "" means password login is not enabled
-	sessions *auth.SessionStore
-	limiter  *auth.LoginLimiter
-	hosts    *auth.HostPolicy
-	token    string // the daemon's standing token
+	mu        sync.RWMutex
+	tailscale *TailscaleManager
+	hash      string // bcrypt; "" means password login is not enabled
+	sessions  *auth.SessionStore
+	limiter   *auth.LoginLimiter
+	hosts     *auth.HostPolicy
+	token     string // the daemon's standing token
 
 	// bcryptSlots bounds concurrent password checks: each costs ~250 ms of
 	// CPU and the limiter only learns about a failure after it happened.
@@ -138,13 +142,13 @@ func sameOrigin(r *http.Request) bool {
 // served to a true loopback caller: TCP peer loopback, a Host naming this
 // machine, no proxy headers, no foreign Origin.
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
-	if s.direct.hash != "" {
+	if s.direct.HasPassword() {
 		writeJSON(w, http.StatusForbidden, map[string]string{
 			"error": "a password is configured: the daemon token is not served; sign in with POST /api/login",
 		})
 		return
 	}
-	if !auth.IsTrueLoopback(r) || !sameOrigin(r) {
+	if (!auth.IsTrueLoopback(r) && !s.direct.tailnetRequest(r)) || !sameOrigin(r) {
 		writeJSON(w, http.StatusForbidden, map[string]string{
 			"error": "the daemon token is only served to a local client; log in with POST /api/login",
 		})
@@ -166,8 +170,9 @@ type loginRequest struct {
 // token (never the daemon token) is what /ws then accepts.
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	d := s.direct
+	hash, sessions, limiter := d.passwordState()
 	w.Header().Set("Cache-Control", "no-store")
-	if d.hash == "" {
+	if hash == "" {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "password login is not enabled on this daemon"})
 		return
 	}
@@ -178,7 +183,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ip := auth.PeerIP(r)
-	if ok, wait := d.limiter.Allow(ip); !ok {
+	if ok, wait := limiter.Allow(ip); !ok {
 		tooMany(w, wait)
 		return
 	}
@@ -203,13 +208,13 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, time.Second)
 		return
 	}
-	if !auth.CheckPassword(d.hash, req.Password) {
-		d.limiter.Fail(ip)
+	if !auth.CheckPassword(hash, req.Password) {
+		limiter.Fail(ip)
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid password"})
 		return
 	}
-	d.limiter.Success(ip)
-	token, expires := d.sessions.Issue()
+	limiter.Success(ip)
+	token, expires := sessions.Issue()
 	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expiresAt": expires.UTC().Format(time.RFC3339)})
 }
 
@@ -233,37 +238,40 @@ func tooMany(w http.ResponseWriter, wait time.Duration) {
 //     that a proxy or log could capture.
 func (s *Server) authorizeWS(r *http.Request) bool {
 	d := s.direct
-	if d.sessions != nil {
+	hash, sessions, _ := d.passwordState()
+	if sessions != nil {
 		for _, tok := range bearerTokens(r) {
-			if d.sessions.Valid(tok) {
+			if sessions.Valid(tok) {
 				return true
 			}
 		}
 	}
-	if !auth.IsTrueLoopback(r) {
+	if !auth.IsTrueLoopback(r) && !(hash == "" && d.tailnetRequest(r)) {
 		return false
 	}
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") &&
 		subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(h, "Bearer ")), []byte(d.token)) == 1 {
 		return true
 	}
-	if d.hash != "" {
+	if hash != "" {
 		return false
 	}
 	return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(d.token)) == 1
 }
 
 // RelayPasswordGate adapts the daemon password to the relay hub: relay devices
-// must present it in their device_hello (ADR-0031 P13c). The password is fixed
-// when the daemon starts (changing it needs a restart, which ends every relay
-// session too), and Check is the same bcrypt check POST /api/login uses.
+// must present it in their device_hello (ADR-0031 P13c). Check consults the
+// live hash, using the same bcrypt check as POST /api/login.
 func (s *Server) RelayPasswordGate() relayPasswordGate { return relayPasswordGate{s.direct} }
 
 type relayPasswordGate struct{ d *directAuth }
 
-func (g relayPasswordGate) Required() bool { return g.d.hash != "" }
+func (g relayPasswordGate) Required() bool { return g.d.HasPassword() }
 
-func (g relayPasswordGate) Check(password string) bool { return auth.CheckPassword(g.d.hash, password) }
+func (g relayPasswordGate) Check(password string) bool {
+	hash, _, _ := g.d.passwordState()
+	return auth.CheckPassword(hash, password)
+}
 
 // bearerTokens lists the tokens a request presents in headers: the
 // Authorization bearer and any "smind.bearer.*" offered subprotocol.
@@ -280,4 +288,46 @@ func bearerTokens(r *http.Request) []string {
 		}
 	}
 	return out
+}
+
+// SetPasswordHash arms login live. All readers take a consistent snapshot of
+// the hash and its lazily allocated session store and limiter.
+func (d *directAuth) SetPasswordHash(hash string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if hash != "" && d.sessions == nil {
+		d.sessions = auth.NewSessionStore(auth.SessionTTL, nil)
+		d.limiter = auth.NewLoginLimiter(nil)
+	}
+	d.hash = hash
+}
+
+func (d *directAuth) passwordState() (string, *auth.SessionStore, *auth.LoginLimiter) {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.hash, d.sessions, d.limiter
+}
+
+func (d *directAuth) HasPassword() bool {
+	hash, _, _ := d.passwordState()
+	return hash != ""
+}
+
+func (d *directAuth) tailnetRequest(r *http.Request) bool {
+	d.mu.RLock()
+	manager := d.tailscale
+	d.mu.RUnlock()
+	if manager == nil || auth.HasProxyHeaders(r) || !sameOrigin(r) {
+		return false
+	}
+	local, ok := r.Context().Value(http.LocalAddrContextKey).(net.Addr)
+	if !ok {
+		return false
+	}
+	address := manager.OpenAddress()
+	if address == "" || local.String() != address {
+		return false
+	}
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	return err == nil && tailnet.Contains(net.ParseIP(peer))
 }
