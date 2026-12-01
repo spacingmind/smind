@@ -299,7 +299,16 @@ func (d *directAuth) SetPasswordHash(hash string) {
 		d.sessions = auth.NewSessionStore(auth.SessionTTL, nil)
 		d.limiter = auth.NewLoginLimiter(nil)
 	}
+	if d.hash != hash && d.sessions != nil {
+		d.sessions = auth.NewSessionStore(auth.SessionTTL, nil) // sessions of the old password end
+	}
 	d.hash = hash
+}
+
+func (d *directAuth) tailscaleManager() *TailscaleManager {
+	d.mu.RLock()
+	defer d.mu.RUnlock()
+	return d.tailscale
 }
 
 func (d *directAuth) passwordState() (string, *auth.SessionStore, *auth.LoginLimiter) {

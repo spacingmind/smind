@@ -226,7 +226,12 @@ func (s *Server) SetTailscaleManager(manager *TailscaleManager) {
 }
 
 // ArmPassword arms password authentication without restarting listeners.
-func (s *Server) ArmPassword(hash string) { s.direct.SetPasswordHash(hash) }
+func (s *Server) ArmPassword(hash string) {
+	s.direct.SetPasswordHash(hash)
+	if m := s.direct.tailscaleManager(); m != nil {
+		m.DropConnections() // admitted without a password: they sign in again
+	}
+}
 
 // HasPassword reports the live authentication state.
 func (s *Server) HasPassword() bool { return s.direct.HasPassword() }

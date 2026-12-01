@@ -118,6 +118,7 @@ export function TailscaleRow() {
     setPasswordError(null);
     password.mutate(nextPassword, {
       onSuccess: () => {
+        password.reset();
         setPasswordOpen(false);
         setNextPassword("");
         setConfirmPassword("");

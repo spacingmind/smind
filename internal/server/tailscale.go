@@ -128,6 +128,11 @@ func (m *TailscaleManager) reconcileLocked() {
 	if m.ln != nil && m.ip.Equal(ip) {
 		return
 	}
+	if mainIP := net.ParseIP(m.opts.Host); mainIP != nil && mainIP.Equal(ip) {
+		// The main listener already binds this exact address (the manual setup): nothing to add, nothing to retry.
+		m.closeLocked()
+		return
+	}
 	m.closeLocked()
 	if ip == nil {
 		return
@@ -163,6 +168,26 @@ func (m *TailscaleManager) openLocked(ln net.Listener, ip net.IP) {
 			}
 		}
 	})
+}
+
+// DropConnections closes every live connection on the tailnet listener (the listener stays open): used when a
+// password is armed, so a peer admitted while none was set does not stay connected.
+func (m *TailscaleManager) DropConnections() {
+	m.mu.Lock()
+	ln := m.ln
+	m.mu.Unlock()
+	if ln == nil {
+		return
+	}
+	ln.mu.Lock()
+	conns := make([]*tailnetConn, 0, len(ln.conns))
+	for c := range ln.conns {
+		conns = append(conns, c)
+	}
+	ln.mu.Unlock()
+	for _, c := range conns {
+		_ = c.Close()
+	}
 }
 
 func (m *TailscaleManager) closeLocked() {

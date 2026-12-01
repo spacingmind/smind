@@ -18,7 +18,7 @@ import (
 func newTailnetTestManager(t *testing.T) (*TailscaleManager, *http.Server) {
 	t.Helper()
 	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "tailnet") }), ReadHeaderTimeout: time.Second}
-	m := NewTailscaleManager(TailscaleOptions{Serve: srv.Serve, Host: "127.0.0.1", Port: 0, ListenersDir: t.TempDir(), Detect: func() tailnet.Net { return tailnet.Net{IPv4: []net.IP{net.ParseIP("127.0.0.1")}, Installed: true} }})
+	m := NewTailscaleManager(TailscaleOptions{Serve: srv.Serve, Host: "127.0.0.2", Port: 0, ListenersDir: t.TempDir(), Detect: func() tailnet.Net { return tailnet.Net{IPv4: []net.IP{net.ParseIP("127.0.0.1")}, Installed: true} }})
 	t.Cleanup(func() { m.Close(); _ = srv.Close() })
 	return m, srv
 }
@@ -162,5 +162,17 @@ func TestTailscaleStartupAndShutdown(t *testing.T) {
 	waitTailnet(t, func() bool { return m.OpenAddress() == "" })
 	if _, err := m.SetEnabled(true, false); !errors.Is(err, ErrTailscaleStopped) {
 		t.Fatal(err)
+	}
+}
+
+// The manual pre-feature setup: server.listen is already the tailnet IP:port. Nothing to add and nothing to retry.
+func TestTailscaleMainListenerOnTailnetIPOpensNothing(t *testing.T) {
+	m, _ := newTailnetTestManager(t)
+	m.opts.Host = "127.0.0.1" // the fake detector's address
+	if _, err := m.SetEnabled(true, false); err != nil {
+		t.Fatal(err)
+	}
+	if m.OpenAddress() != "" {
+		t.Fatalf("opened a second listener on the main listener's address: %s", m.OpenAddress())
 	}
 }

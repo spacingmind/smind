@@ -302,3 +302,18 @@ func Test_daemon_set_password_rejects_weak_password(t *testing.T) {
 		t.Fatal("weak password changed state")
 	}
 }
+
+// SMIND_PASSWORD wins at every start, so a dialog password would silently stop working after a restart: refuse.
+func Test_daemon_set_password_refused_when_env_password_set(t *testing.T) {
+	e, _ := newTailscaleEnv(t)
+	t.Setenv("SMIND_PASSWORD", "from-the-environment")
+	armed := false
+	e.api.SetPasswordArmer(func(string) { armed = true })
+	before := e.file(t)
+	if res, err := daemonPasswordCall(e, localRC(), "a-long-enough-password"); err == nil || res != nil {
+		t.Fatal("accepted while SMIND_PASSWORD is set")
+	}
+	if armed || string(before) != string(e.file(t)) {
+		t.Fatal("changed state")
+	}
+}

@@ -109,3 +109,25 @@ func TestTailscaleEnabledDoesNotRelaxListenRefusal(t *testing.T) {
 		t.Fatal("LAN listen accepted without password")
 	}
 }
+
+// The LocalAddr clause: a tailnet-range peer that did NOT arrive through the open tailnet listener (main listener,
+// loopback or LAN local address) never gets the token.
+func TestAPITokenRefusedWhenLocalAddrIsNotTheTailnetListener(t *testing.T) {
+	s := newTestServer(t, daemonToken)
+	m, _ := newTailnetTestManager(t)
+	enableTailnet(t, m)
+	s.SetTailscaleManager(m)
+	for _, local := range []string{"127.0.0.1:4648", "192.168.1.10:4648", "100.64.9.9:4648"} {
+		la, err := net.ResolveTCPAddr("tcp", local)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := tailnetRequest(t, m)
+		r = r.WithContext(context.WithValue(r.Context(), http.LocalAddrContextKey, la))
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, r)
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("local %s: %d %s", local, rec.Code, rec.Body)
+		}
+	}
+}

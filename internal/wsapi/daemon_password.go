@@ -3,6 +3,7 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"os"
 
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
@@ -28,6 +29,9 @@ func handleDaemonSetPassword(h *daemonHooks) handlerFunc {
 			return refuse("refused: relay", forbidden(m+" is only available on a direct connection, not over the relay"))
 		case !rc.atMachine():
 			return refuse("refused: non-loopback", forbidden(m+" needs a direct local (loopback) connection, not one forwarded by a proxy"))
+		}
+		if _, env := os.LookupEnv("SMIND_PASSWORD"); env {
+			return refuse("refused: SMIND_PASSWORD set", &rpcCodeError{code: codeInvalid, msg: m + ": the password comes from SMIND_PASSWORD on this daemon; change it there"})
 		}
 		var p struct {
 			Password string `json:"password"`
