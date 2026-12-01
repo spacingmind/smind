@@ -25,7 +25,7 @@ export function buildProviderRows(input: {
 }): ProviderRowData[] {
   const now = input.now ?? new Date();
   return input.items.flatMap((item) => {
-    if (item.kind === "other") return [];
+    if (item.id === "other") return [];
     const info = input.providers.find((p) => p.id === item.id) ?? null;
     if (info === null) return [];
     const test = input.health[item.id];
