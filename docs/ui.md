@@ -125,6 +125,18 @@ function in `mobile/src/navigation/` (pairing, connection status, app).
 Native controls come from `@expo/ui`. Mobile talks to the daemon through the
 relay with end-to-end encryption ([remote-access.md](remote-access.md)).
 
+Design tokens live in one file, `mobile/src/theme.ts` (`lightTheme` /
+`darkTheme`, resolved by `theme/ThemeProvider.tsx`; spacing follows
+Tailwind's numeric scale, [design.md](design.md) §4). The colours share the
+same reference-derived token family as the web tokens in
+`web/packages/ui/src/index.css`, with two deliberate deviations kept from the
+mobile redesign: `status` is an AA text tier (light `#166b32` / `#a85f00` /
+`#c42b2b` for success / warning / danger; the dark values match the web tokens)
+beside the `statusDot` fill tier, and `foregroundSubtle` alpha is 0.65 / 0.64
+instead of the web's 60% so small text keeps AA contrast. `unread` is a
+mobile-only cue with no web token (`plugins/themeMap.ts`).
+`mobile/src/__tests__/theme.test.ts` pins the values and the AA floors.
+
 ## Review rules for UI changes
 
 A UI change is not done on passing tests alone:
