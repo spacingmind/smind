@@ -112,6 +112,12 @@ func handleHandoffSubmit(wm *workspace.Manager, reg *runs.Registry) handlerFunc 
 		if p.Outcome == store.HandoffDelivered && p.Candidate.Commit == "" {
 			return nil, fmt.Errorf("handoff.submit: outcome delivered requires candidate.commit")
 		}
+		if p.Outcome == store.HandoffDelivered {
+			v := store.HandoffVerification(p.Verification)
+			if len(v.Verified)+len(v.Untested)+len(v.Failed)+len(v.Unknown) == 0 {
+				return nil, fmt.Errorf("handoff.submit: outcome delivered requires verification: keep what you verified, what you did not test, what failed and what is unknown separate")
+			}
+		}
 		if p.Candidate.Commit != "" {
 			if err := checkHandoffCandidate(wm, st.TaskID, h.Candidate); err != nil {
 				return nil, fmt.Errorf("handoff.submit: %w", err)

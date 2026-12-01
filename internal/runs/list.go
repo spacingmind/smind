@@ -108,11 +108,16 @@ func (reg *Registry) ListTaskHistory(taskID int64) []RunSummary {
 	}
 	reg.withStoredUsage(stored)
 	// #1068: the budget's "not enforced" honesty depends on whether the run
-	// ever reported a cost, which withStoredUsage just filled in.
+	// ever reported a cost, which withStoredUsage just filled in (a run
+	// with no usage row at all reported none).
 	for i := range stored {
 		if l := stored[i].Limits; l != nil {
+			var cost *float64
+			if u := stored[i].Usage; u != nil {
+				cost = u.CostUSD
+			}
 			c := *l
-			c.NotEnforced = c.notEnforced(stored[i].Provider, stored[i].Status, stored[i].Usage.CostUSD)
+			c.NotEnforced = c.notEnforced(stored[i].Provider, stored[i].Status, cost)
 			stored[i].Limits = &c
 		}
 	}

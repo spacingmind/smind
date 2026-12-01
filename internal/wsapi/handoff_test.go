@@ -116,6 +116,7 @@ func TestHandoff_RequiredFieldsPerOutcome(t *testing.T) {
 		{"delivered", func(p map[string]any) { delete(p, "summary") }, "summary"},
 		{"delivered", func(p map[string]any) { delete(p, "residualRisk") }, "residualRisk"},
 		{"delivered", func(p map[string]any) { delete(p, "ownership") }, "ownership"},
+		{"delivered", func(p map[string]any) { delete(p, "verification") }, "verification"},
 		{"reopen_request", func(p map[string]any) { delete(p, "evidence") }, "evidence"},
 		{"reopen_request", func(p map[string]any) { delete(p, "consequence") }, "consequence"},
 		{"reopen_request", func(p map[string]any) { delete(p, "decisionNeeded") }, "decisionNeeded"},
