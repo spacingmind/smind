@@ -15,6 +15,16 @@ address. The WebSocket API on top is the same either way (`docs/architecture.md`
 - State-changing HTTP requests must be same-origin (`internal/server/direct.go`). Non-browser clients send no `Origin` and pass.
 - Set the password with `smind set-password`.
 
+### Tailscale listener
+
+Settings → Daemon has a **Tailscale** switch (accepted in the [proposals discussion](https://github.com/spacingmind/smind/discussions/1083)). Turning it on makes the daemon reachable from the tailnet without editing `server.listen`:
+
+- Detection is an interface scan: an interface named `tailscale*` or carrying an address in `fd7a:115c:a1e0::/48` contributes its `100.64.0.0/10` IPv4 (and ULA IPv6) address. The daemon never runs the tailscale binary; a PATH lookup only labels *not installed*.
+- One extra listener is bound to the detected tailnet IP on the daemon's port, live (no restart), and registered in the `listeners/` deny-list directory for the agent browser. The bind address is the detected IP or nothing — never a wildcard — and loopback keeps working as before. The switch persists as `server.tailscale.enabled` (readable through `config.get`, writable only through the RPC below, applied at startup) and rebinds when the address appears, changes or goes away.
+- **A password is not required for this listener** — the one scoped exception to the rule above, accepted in the discussion: it applies only to an address inside the Tailscale ranges bound by this feature. Every other non-loopback `server.listen` still refuses to start without a password. While the listener is open with no password set, `GET /api/token` also serves a request that arrives through it (the local address is the bound tailnet IP, the peer is inside the tailnet ranges, no proxy headers, same origin), so any device in the tailnet can connect and use the daemon; Settings shows that warning with a one-click **Set a password** (`daemon.setPassword`, human-only, loopback-only, bcrypt, live) for as long as it is true. Setting a password also disconnects the devices admitted through the tailnet listener and ends earlier sessions, so they sign in again; with `SMIND_PASSWORD` set on the daemon the RPC refuses (the environment password wins at every start). The "peer is inside the tailnet ranges" check relies on Tailscale's own firewall rules to keep tailnet-range sources off other interfaces.
+- `daemon.tailscale.get` (any authenticated non-agent client, relay included) reports the state — `on` with the address to type into a phone (`http://<ip>:<port>`), `off`, `waiting` (enabled, no tailnet address), `unavailable` (not installed or not running) — and `daemon.tailscale.set` flips it. Both change attempts are human-only and loopback-only exactly like `config.set` (ADR-0062) and leave one audit line each. Turning the listener off while devices are connected through it asks for confirmation first.
+- A phone or browser on the tailnet then connects directly: fetch the token from `/api/token` (no password set) or sign in with `POST /api/login` (password set), and speak `/ws` like a local client. The relay keeps working alongside, unchanged.
+
 ## The relay
 
 A relay is a dumb pipe. The daemon dials out to it, a client dials in, and the relay forwards opaque frames between them. It

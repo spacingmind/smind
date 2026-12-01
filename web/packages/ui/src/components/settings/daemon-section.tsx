@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 
 
 import { SetupSection } from "@/components/first-run/setup-section";
@@ -227,7 +227,21 @@ function DaemonSection() {
       <DiagnosticsGroup />
       <SetupSection />
       <RelayDevicesGroup />
+      <TailscaleGroup />
     </div>
+  );
+}
+
+// Not needed at first paint: its code (row, dialogs, RPC hooks) loads when Settings -> Daemon opens.
+const TailscaleRow = lazy(() => import("@/components/settings/tailscale-row").then((m) => ({ default: m.TailscaleRow })));
+
+function TailscaleGroup() {
+  return (
+    <SettingsGroup title="Network">
+      <Suspense fallback={null}>
+        <TailscaleRow />
+      </Suspense>
+    </SettingsGroup>
   );
 }
 
@@ -241,6 +255,7 @@ registerSettingsSection({
     render: () => isDesktop ? <DaemonSection /> : (
       <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
         <RelayDevicesGroup />
+        <TailscaleGroup />
       </div>
     ),
 });

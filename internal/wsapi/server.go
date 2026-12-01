@@ -85,7 +85,8 @@ func (t wsTransport) Close() error { return t.ws.Close() }
 // connection uses. Every other caller (existing tests, wsclient) only needs
 // the http.Handler and should keep using Handler below.
 type API struct {
-	clones *cloneHost
+	daemonHooks *daemonHooks
+	clones      *cloneHost
 	// gate derives the picker gates (provider_gate.go).
 	gate *gateSource
 
@@ -330,6 +331,12 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pruner := runs.NewPruner(reg, db, retentionDays)
 	hs["runs.prune"] = handleRunsPrune(pruner)
 	hs["config.get"] = handleConfigGet()
+	hooks := &daemonHooks{}
+	hs["daemon.tailscale.get"] = handleTailscaleGet(hooks)
+	hs["daemon.tailscale.set"] = handleTailscaleSet(hooks, func(key string) {
+		bus.Publish(Event{Topic: TopicConfigUpdated, Payload: map[string]string{"key": key}})
+	})
+	hs["daemon.setPassword"] = handleDaemonSetPassword(hooks)
 	hs["config.set"] = handleConfigSet(func(key string) {
 		bus.Publish(Event{Topic: TopicConfigUpdated, Payload: map[string]string{"key": key}})
 	})
@@ -531,7 +538,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
+	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
 	api.clones = newCloneHost(wm)
 	hs["workspace.clone"] = api.clones.start
 	hs["workspace.clone.cancel"] = api.clones.cancel
