@@ -31,9 +31,10 @@ type ModeInfo struct {
 }
 
 // claudeGatewayAutoReason is the refusal for auto mode on a gateway instance
-// (#1061 AC13, D7). "Pick it explicitly" means the human per-instance opt-in,
-// not selecting the mode. bypassPermissions is never offered as a substitute.
-const claudeGatewayAutoReason = "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or pick it explicitly if your gateway forwards the check"
+// (#1061 AC13, D7). Naming the mode here is refused; the human route back is
+// the per-instance allowGatewayAuto opt-in, which is what the reason names.
+// bypassPermissions is never offered as a substitute.
+const claudeGatewayAutoReason = "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check"
 
 // Claude Code's permission mode ids -- the CLI's own --permission-mode
 // values (refs/paseo/.../providers/claude/agent.ts's DEFAULT_MODES).
