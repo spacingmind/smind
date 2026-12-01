@@ -98,20 +98,26 @@ async function openProviders(app: any) {
   await expect(page.getByTestId('providers-screen')).toBeVisible()
 }
 
+/** A tall window shows the whole list; done BEFORE a menu opens so its position is computed for the final size. */
+async function grow(page: Page) {
+  const vp = page.viewportSize()!
+  const height = vp.width > 600 ? 1400 : 2000
+  if (vp.height < height) await page.setViewportSize({ width: vp.width, height })
+}
+
 async function shot(page: Page, name: string, testInfo: TestInfo) {
   if (!OUT) return
-  const vp = page.viewportSize()!
-  await page.setViewportSize({ width: vp.width, height: vp.width > 600 ? 1400 : 2000 }) // a tall window shows the whole list
+  await grow(page)
   // Health answers in: no row may still read Checking, or two themes would capture different groupings.
   await expect(page.getByText('Checking…')).toHaveCount(0)
-  // Settled: every running animation finished and two frames painted, so no mid-animation capture.
+  // Settled: every running animation finished and two frames painted, so no mid-animation capture; scrolled to the top.
   await page.evaluate(async () => {
     await Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))
+    document.querySelectorAll('*').forEach((e) => { if (e.scrollTop) e.scrollTop = 0 })
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   fs.mkdirSync(OUT, { recursive: true })
   await page.screenshot({ path: path.join(OUT, `${name}-${testInfo.project.name}.png`) })
-  await page.setViewportSize(vp)
 }
 
 const noHorizontalScroll = (page: Page) =>
@@ -161,6 +167,7 @@ test('PU-04 Add provider menu opens each panel as a dialog', async ({ app }, tes
   await stub(app.page, MIXED)
   await openProviders(app)
   const menu = app.page.getByTestId('providers-add-menu')
+  if (OUT) await grow(app.page)
   await menu.click()
   await shot(app.page, '12-add-menu', testInfo)
   await app.page.getByTestId('providers-add-account').click()
