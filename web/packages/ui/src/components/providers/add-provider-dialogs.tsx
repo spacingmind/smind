@@ -28,11 +28,12 @@ export function AddProviderDialogs({ client, providers }: { client: WsClient | n
   const copy = COPY[kind];
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
-      <DialogContent data-testid={`providers-dialog-${kind}`} className="max-h-[85vh] w-full max-w-xl overflow-y-auto max-sm:max-w-none">
+      <DialogContent data-testid={`providers-dialog-${kind}`} className="max-h-[85vh] w-full max-w-xl overflow-x-hidden overflow-y-auto max-sm:max-w-none">
         <DialogHeader className="text-left">
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
+        <div className="min-w-0 [&_*]:min-w-0 [&_p]:break-words">
         {kind === "account" ? (
           <ConnectAccountPanel
             client={client}
@@ -45,6 +46,7 @@ export function AddProviderDialogs({ client, providers }: { client: WsClient | n
         ) : (
           <AddFromRecipe hasClient={client !== null} onClose={close} />
         )}
+        </div>
       </DialogContent>
     </Dialog>
   );

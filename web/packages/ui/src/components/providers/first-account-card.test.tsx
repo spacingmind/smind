@@ -65,6 +65,6 @@ describe("FirstAccountCard", () => {
     renderWithDaemon(<ProvidersScreen client={d.client} />, d);
     await flush();
     await flush();
-    expect(screen.getByTestId("first-account-card")).toHaveTextContent(/No providers available|Loading providers|Set up a provider/);
+    expect(screen.getByTestId("first-account-card")).toHaveTextContent(/No providers available|Loading providers|Your providers/);
   });
 });

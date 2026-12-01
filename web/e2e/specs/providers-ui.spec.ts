@@ -9,7 +9,7 @@ const OUT = process.env.PROV_FRAMES_DIR
 
 type Scenario = {
   /** account.list answer; 'fail' fails the first call (then recovers when `recoverAfterRetry`). */
-  accounts: 'mixed' | 'none' | 'fail'
+  accounts: 'mixed' | 'single' | 'none' | 'fail'
   /** provider.test answers by provider id. */
   tests?: Record<string, { ok: boolean; detail: string }>
   /** Extra provider.list rows and per-id patches. */
@@ -60,8 +60,11 @@ async function stub(page: Page, scn: Scenario | null) {
         const req = msg.id ? calls.get(msg.id) : undefined
         if (req && msg.result !== undefined) {
           if (req.m === 'account.list') {
+            const one = { id: 1, provider: 'anthropic', label: 'work@example.com', credentialType: 'oauth', createdAt: NOW, updatedAt: NOW, hasIdentity: true }
             msg.result =
-              scn.accounts === 'mixed'
+              scn.accounts === 'single'
+                ? [one]
+                : scn.accounts === 'mixed'
                 ? [
                     { id: 1, provider: 'anthropic', label: 'work@example.com', credentialType: 'oauth', createdAt: NOW, updatedAt: NOW, hasIdentity: true },
                     { id: 2, provider: 'anthropic', label: 'personal', credentialType: 'oauth', createdAt: NOW, updatedAt: NOW, hasIdentity: true },
@@ -232,4 +235,19 @@ test('PU-frames detail states', async ({ app }, testInfo) => {
     await shot(app.page, name, testInfo)
     await app.page.getByTestId('provider-detail-back').click()
   }
+})
+
+test('PU-08 remove-account dialog names the account and the fallback', async ({ app }, testInfo) => {
+  await stub(app.page, { ...MIXED, accounts: 'single' })
+  await openProviders(app)
+  await app.page.getByTestId('provider-list-row-claude-native').click()
+  await app.page.getByTestId('provider-row-menu-1').click()
+  await app.page.getByTestId('provider-row-remove-1').click()
+  const dialog = app.page.getByRole('dialog').filter({ hasText: 'Remove account' })
+  await expect(dialog).toContainText('work@example.com')
+  await expect(dialog).toContainText('the next run uses the CLI login')
+  await shot(app.page, '16-remove-account', testInfo)
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(app.page.getByTestId('settings-section-providers')).toBeVisible()
 })

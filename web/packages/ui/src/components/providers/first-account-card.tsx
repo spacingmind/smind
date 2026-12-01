@@ -32,9 +32,9 @@ export function FirstAccountCard({
   return (
     <div data-testid="first-account-card" className="grid gap-3">
       <div className="flex flex-col gap-0.5">
-        <h4 className="text-ui-lg font-medium">Set up a provider so agents can sign in</h4>
+        <h4 className="text-ui-lg font-medium">Your providers</h4>
         <p className="text-ui-sm text-muted-foreground">
-          Accounts also let sMind route the /v1 proxy across your subscriptions and keys.
+          Providers that use their own CLI login work without an account here; accounts also let sMind route the /v1 proxy across your subscriptions and keys.
         </p>
       </div>
       {rows.length === 0 ? (
