@@ -261,14 +261,17 @@ export function ProviderDetail({
             <StatusDot status="neutral" className="size-2" />
             {proxyConsumer ? "No proxy account" : "Not connected"}
           </span>
-          <Button
-            variant="default"
-            size="xs"
-            data-testid={`provider-connect-${item.id}`}
-            onClick={() => useProvidersViewStore.getState().requestConnect(item.id)}
-          >
-            {`Connect ${item.label}`}
-          </Button>
+          {/* The status banner already carries the one Sign in action for a not-signed-in provider. */}
+          {summary?.state === "not_signed_in" ? null : (
+            <Button
+              variant="default"
+              size="xs"
+              data-testid={`provider-connect-${item.id}`}
+              onClick={() => useProvidersViewStore.getState().requestConnect(item.id)}
+            >
+              {`Connect ${item.label}`}
+            </Button>
+          )}
         </div>
       ) : (
         <AccountsCard

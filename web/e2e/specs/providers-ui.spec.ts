@@ -97,14 +97,18 @@ async function openProviders(app: any) {
 
 async function shot(page: Page, name: string, testInfo: TestInfo) {
   if (!OUT) return
-  await page.waitForLoadState('networkidle')
+  const vp = page.viewportSize()!
+  await page.setViewportSize({ width: vp.width, height: vp.width > 600 ? 1400 : 2000 }) // a tall window shows the whole list
+  // Health answers in: no row may still read Checking, or two themes would capture different groupings.
+  await expect(page.getByText('Checking…')).toHaveCount(0)
   // Settled: every running animation finished and two frames painted, so no mid-animation capture.
   await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)))
+    await Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined)))
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
   })
   fs.mkdirSync(OUT, { recursive: true })
   await page.screenshot({ path: path.join(OUT, `${name}-${testInfo.project.name}.png`) })
+  await page.setViewportSize(vp)
 }
 
 const noHorizontalScroll = (page: Page) =>
