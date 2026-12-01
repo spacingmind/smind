@@ -55,14 +55,14 @@ const RunPurposeProbe = "probe"
 
 func insertTask(db execer, t Task) (Task, error) {
 	res, err := db.Exec(
-		`INSERT INTO tasks (workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, budget_usd, in_place)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO tasks (workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, budget_usd, in_place, size)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.WorkspaceID, int64PtrToNull(t.SpaceID), int64PtrToNull(t.ParentTaskID), t.Title, t.Status,
 		stringPtrToNull(t.WorktreePath), stringPtrToNull(t.Branch),
 		t.CreatedAt, t.UpdatedAt, timePtrToNull(t.ArchivedAt), t.Kind,
 		nullString(t.BaseRef), nullString(t.BaseSha), t.BranchOwned,
 		nullString(t.PRForge), nullString(t.PRRepo), nullInt(t.PRNumber), nullString(t.PRURL), nullString(t.PRHeadRef),
-		t.UntrustedSource, float64PtrToNull(t.BudgetUSD), t.InPlace,
+		t.UntrustedSource, float64PtrToNull(t.BudgetUSD), t.InPlace, int64PtrToNull(t.Size),
 	)
 	if err != nil {
 		return Task{}, fmt.Errorf("insert task: %w", err)
@@ -348,6 +348,20 @@ func (s *Store) SetTaskBudget(id int64, v *float64) error {
 	return nil
 }
 
+// SetTaskSize sets (v != nil) or clears (v == nil) tasks.size on task id
+// (#1068, ADR-0027 R8). The score is advisory: range validation lives with
+// the caller, and nothing in the daemon ever gates a run on it.
+func (s *Store) SetTaskSize(id int64, v *int64) error {
+	res, err := s.db.Exec(`UPDATE tasks SET size = ? WHERE id = ?`, int64PtrToNull(v), id)
+	if err != nil {
+		return fmt.Errorf("set task %d size: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("set task %d size: %w", id, sql.ErrNoRows)
+	}
+	return nil
+}
+
 // ListArchivedTasks returns workspaceID's archived non-system tasks, newest
 // archive first (ADR-0039 section 9's Archived view).
 func (s *Store) ListArchivedTasks(workspaceID int64) ([]Task, error) {
@@ -453,7 +467,7 @@ func (s *Store) DeleteTask(id int64) error {
 }
 
 // taskCols is the column list scanTask reads.
-const taskCols = "id, workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, setup_status, setup_error, setup_log, port, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, branch_deleted_at, budget_usd, in_place"
+const taskCols = "id, workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, setup_status, setup_error, setup_log, port, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, branch_deleted_at, budget_usd, in_place, size"
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -464,16 +478,15 @@ func scanTask(row rowScanner) (Task, error) {
 	var spaceID, parentTaskID sql.NullInt64
 	var worktreePath, branch, setupStatus, setupError, setupLog, baseRef, baseSha sql.NullString
 	var prForge, prRepo, prURL, prHeadRef sql.NullString
-	var prNumber sql.NullInt64
+	var prNumber, port, size sql.NullInt64
 	var archivedAt, branchDeletedAt sql.NullTime
-	var port sql.NullInt64
 	var budgetUSD sql.NullFloat64
 
 	if err := row.Scan(&t.ID, &t.WorkspaceID, &spaceID, &parentTaskID, &t.Title, &t.Status,
 		&worktreePath, &branch, &t.CreatedAt, &t.UpdatedAt, &archivedAt,
 		&setupStatus, &setupError, &setupLog, &port, &t.Kind,
 		&baseRef, &baseSha, &t.BranchOwned,
-		&prForge, &prRepo, &prNumber, &prURL, &prHeadRef, &t.UntrustedSource, &branchDeletedAt, &budgetUSD, &t.InPlace); err != nil {
+		&prForge, &prRepo, &prNumber, &prURL, &prHeadRef, &t.UntrustedSource, &branchDeletedAt, &budgetUSD, &t.InPlace, &size); err != nil {
 		return Task{}, err
 	}
 
@@ -487,6 +500,7 @@ func scanTask(row rowScanner) (Task, error) {
 		v := budgetUSD.Float64
 		t.BudgetUSD = &v
 	}
+	t.Size = nullToInt64Ptr(size)
 	t.SetupStatus = setupStatus.String
 	t.SetupError = setupError.String
 	t.SetupLog = setupLog.String

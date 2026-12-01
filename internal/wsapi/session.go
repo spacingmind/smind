@@ -32,6 +32,7 @@ type runIdentity struct {
 var RunScopedMethods = []string{
 	"account.usage",
 	"chat.create", "chat.list", "chat.queueCancel", "chat.queueList",
+	"handoff.submit", "handoff.review",
 	"profile.get", "profile.list",
 	"provider.list",
 	"remote.hosts", "remote.read", "remote.select", "remote.write",

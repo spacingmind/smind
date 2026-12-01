@@ -156,6 +156,16 @@ type RunStatus struct {
 	// Attachments is the public metadata of the prompt's attachments
 	// (ADR-0038); never bytes. Omitted when the run had none.
 	Attachments []attach.Item `json:"attachments,omitempty"`
+
+	// Limits is the per-run limit contract the profile set (#1068,
+	// ADR-0027 R5): the caps and which of them this provider cannot
+	// enforce. Omitted when the profile set none.
+	Limits *RunLimits `json:"limits,omitempty"`
+
+	// Handoff is the run's structured handoff (#1068, ADR-0027 R6) when one
+	// was submitted, carrying the Lead's review when one was recorded.
+	// Omitted otherwise.
+	Handoff *RunHandoff `json:"handoff,omitempty"`
 }
 
 // RunUsage is RunStatus's usage totals. Every numeric field is nil when the

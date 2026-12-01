@@ -92,7 +92,8 @@ CREATE TABLE IF NOT EXISTS tasks (
     untrusted_source INTEGER NOT NULL DEFAULT 0, -- ADR-0039 section 7: 1 = fork PR / unknown forge; setup blocked until the user runs it
     branch_deleted_at TIMESTAMP, -- ADR-0039 section 9: set when archive deleted the task's local branch
     budget_usd REAL, -- ADR-0041 A5: opt-in USD cap on the tree's reported cost, root tasks only; NULL = no budget
-    stall_alerted_since TIMESTAMP -- stalled-tree alert: the stalledSince of the last episode alerted; NULL = never
+    stall_alerted_since TIMESTAMP, -- stalled-tree alert: the stalledSince of the last episode alerted; NULL = never
+    size INTEGER -- ADR-0027 R8 (#1068): optional complexity points (0-10, the protocol's five axes); NULL = unscored; never gates a run
 );
 
 CREATE TABLE IF NOT EXISTS chats (
@@ -167,6 +168,29 @@ CREATE TABLE IF NOT EXISTS runs (
     tree_before TEXT NOT NULL DEFAULT '',
     tree_after TEXT NOT NULL DEFAULT '',
     tree_status TEXT NOT NULL DEFAULT ''
+);
+
+-- ADR-0027 R6 (#1068): one structured handoff per run, submitted by the run
+-- itself near its end and reviewed (accepted/rejected + reason) by the Lead.
+-- candidate/verification are JSON columns; the review fields are '' / NULL
+-- until a review is recorded. A review is a report on the work, never a
+-- permission: nothing in the daemon reads it back as authorization.
+CREATE TABLE IF NOT EXISTS run_handoffs (
+    run_id TEXT PRIMARY KEY REFERENCES runs(id),
+    task_id INTEGER NOT NULL REFERENCES tasks(id),
+    outcome TEXT NOT NULL, -- delivered | reopen_request | dependency_request | blocked
+    summary TEXT NOT NULL,
+    candidate TEXT NOT NULL, -- JSON {commit, base, changedPaths}
+    verification TEXT NOT NULL, -- JSON {verified, untested, failed, unknown}
+    residual_risk TEXT NOT NULL DEFAULT '',
+    ownership TEXT NOT NULL DEFAULT '',
+    evidence TEXT NOT NULL DEFAULT '',
+    consequence TEXT NOT NULL DEFAULT '',
+    decision_needed TEXT NOT NULL DEFAULT '',
+    submitted_at TIMESTAMP NOT NULL,
+    review_outcome TEXT NOT NULL DEFAULT '', -- '' | accepted | rejected
+    review_reason TEXT NOT NULL DEFAULT '',
+    reviewed_at TIMESTAMP
 );
 
 -- ADR-0057: a chat forked from a finished turn of another chat of the same
@@ -268,7 +292,13 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     -- ADR-0055 (last, so a fresh install and a migrated one share column order):
     -- what a run does with an agent's question to the human:
     -- 'ask' | 'decline' | 'disabled'.
-    questions TEXT NOT NULL DEFAULT 'ask'
+    questions TEXT NOT NULL DEFAULT 'ask',
+    -- ADR-0027 R5 (#1068): per-profile limits, all NULL = unset. A profile
+    -- with all three unset behaves exactly as today; the budget has no
+    -- default (unset means no cap).
+    max_turns INTEGER,
+    budget_usd REAL,
+    max_concurrent_runs INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS mcp_servers (

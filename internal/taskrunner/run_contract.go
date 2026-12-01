@@ -1,6 +1,9 @@
 package taskrunner
 
-import "context"
+import (
+	"context"
+	"strconv"
+)
 
 // RunContract is the per-run seat contract (ADR-0041), attached to a run's
 // ctx so RunPrompt's signature stays unchanged. The runs registry builds it
@@ -18,6 +21,20 @@ type RunContract struct {
 	// DisallowedTools is the provider-level deny list for this run (claude
 	// only); policy, not content.
 	DisallowedTools []string
+
+	// MaxTurns caps this run's turns (ADR-0027 R5, #1068): 0 = no cap. It
+	// reaches claude-native as the SDK's WithMaxTurns and glm as the
+	// per-run --max-turns command flag (replacing any daemon-wide flag in
+	// place). codex-native gets nothing: the cap is reported "not
+	// enforced" on the run, never faked.
+	MaxTurns int
+
+	// MaxBudgetUSD caps this run's spend in USD (#1068): 0 = no cap. It
+	// reaches claude-native as WithMaxBudgetUSD; every other provider has
+	// no flag, and the daemon-side stop lives in internal/runs (a stop at
+	// the next usage event whose REPORTED cost exceeds it; unreported
+	// usage is never estimated, ADR-0020).
+	MaxBudgetUSD float64
 }
 
 // McpPolicy makes a run's MCP server set managed by the daemon: the name
@@ -76,4 +93,19 @@ func RunContractFrom(ctx context.Context) RunContract {
 // session.
 func roleInstructionsPreface(text string) string {
 	return "[Role instructions for this session]\n" + text + "\n[End of role instructions]\n\n"
+}
+
+// withGLMMaxTurns sets the per-run --max-turns flag on a GLM agent command
+// (#1068): an existing daemon-wide "--max-turns N" pair is replaced in
+// place (the profile's cap overrides the daemon-wide number for this run),
+// and a command without one gets the flag appended.
+func withGLMMaxTurns(command []string, maxTurns int) []string {
+	out := append([]string(nil), command...)
+	for i := 0; i+1 < len(out); i++ {
+		if out[i] == "--max-turns" {
+			out[i+1] = strconv.Itoa(maxTurns)
+			return out
+		}
+	}
+	return append(out, "--max-turns", strconv.Itoa(maxTurns))
 }

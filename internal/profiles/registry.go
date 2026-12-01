@@ -260,7 +260,27 @@ func (r *Registry) validate(p *store.AgentProfile) error {
 	if err := r.validateFailover(p); err != nil {
 		return err
 	}
+	if err := validateLimits(p); err != nil {
+		return err
+	}
 	return r.validateContract(p)
+}
+
+// validateLimits checks the ADR-0027 R5 per-profile limits (#1068): all
+// three are optional, but a set value must be a usable cap (a 0 or negative
+// cap would read as "enforced" while capping nothing). The budget has no
+// default: nil stays nil (no cap).
+func validateLimits(p *store.AgentProfile) error {
+	if p.MaxTurns != nil && *p.MaxTurns < 1 {
+		return fmt.Errorf("maxTurns must be at least 1 when set")
+	}
+	if p.BudgetUSD != nil && *p.BudgetUSD <= 0 {
+		return fmt.Errorf("budgetUsd must be positive when set")
+	}
+	if p.MaxConcurrentRuns != nil && *p.MaxConcurrentRuns < 1 {
+		return fmt.Errorf("maxConcurrentRuns must be at least 1 when set")
+	}
+	return nil
 }
 
 // validateFields is the provider-level part of validate.

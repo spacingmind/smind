@@ -548,6 +548,15 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 	if !ok {
 		return fmt.Errorf("taskrunner: no ACP command configured for provider %q", provider)
 	}
+	// ADR-0027 R5 (#1068): the profile's per-run turn cap reaches GLM as
+	// the per-run --max-turns command flag. A daemon-wide flag already in
+	// the configured command is replaced in place (the profile value
+	// overrides the daemon-wide number for this one run); a profile that
+	// sets none leaves the command alone. Other ACP providers keep their
+	// own command untouched.
+	if c := RunContractFrom(ctx); c.MaxTurns > 0 && provider == ProviderGLM {
+		command = withGLMMaxTurns(command, c.MaxTurns)
+	}
 
 	spec, haveSpec := r.providerRegistry().Get(string(provider))
 	wireMode, syntheticAutoApprove := resolveACPAutoAcceptMode(spec, haveSpec, perm.Mode)
@@ -1172,6 +1181,15 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	if c := RunContractFrom(ctx); c.Instructions != "" {
 		// ADR-0041: the seat's role text, on every spawn (resumed too).
 		opts = append(opts, claudecode.WithAppendSystemPrompt(c.Instructions))
+	}
+	// ADR-0027 R5 (#1068): the profile's per-run caps. The CLI enforces
+	// both itself; 0 (the contract's "no cap") passes no flag at all, so an
+	// unmanaged run's argv is unchanged.
+	if c := RunContractFrom(ctx); c.MaxTurns > 0 {
+		opts = append(opts, claudecode.WithMaxTurns(c.MaxTurns))
+	}
+	if c := RunContractFrom(ctx); c.MaxBudgetUSD > 0 {
+		opts = append(opts, claudecode.WithMaxBudgetUSD(c.MaxBudgetUSD))
 	}
 	d, _ := DeliveryFrom(ctx)
 	if dirs := append(append([]string(nil), d.AddDirs...), attachmentAddDirs(ctx, prompt)...); len(dirs) > 0 {

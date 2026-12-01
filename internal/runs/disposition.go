@@ -22,6 +22,12 @@ import (
 // cap: it is not finished, and a follow-up prompt ("continue") resumes it.
 const DispositionNeedsContinue = "needs-continue"
 
+// DispositionUnreported marks a contract run (its profile carries a seat
+// contract or any per-run limit, #1068) that ended normally with no
+// structured handoff: "done" was claimed in prose at most. A legacy run
+// without a contract never reports it.
+const DispositionUnreported = "unreported"
+
 // needsContinueStopReasons are the stop reasons that mean "cut off by a cap".
 // budget_exceeded is the ADR-0027 budget stop; no code emits it yet, but a run
 // that does must read as needing a continue (a budget raise, then "continue")
@@ -59,8 +65,9 @@ func DispositionFor(status Status, stopReason string) string {
 }
 
 // DispositionFacts is what DispositionOf derives a disposition from: the run's
-// terminal status and typed failure, and whether its chat has a stored agent
-// session to resume.
+// terminal status and typed failure, whether its chat has a stored agent
+// session to resume, and (#1068) whether the run's profile carries a seat
+// contract and whether a structured handoff was submitted for it.
 type DispositionFacts struct {
 	Status         Status
 	StopReason     string
@@ -70,30 +77,44 @@ type DispositionFacts struct {
 	// thing a "continue" resumes. An error run without one has nothing to resume.
 	HasSession bool
 	Now        time.Time
+	// Contract: the run's profile carries a seat contract (orchestration
+	// tools set) or any per-run limit (#1068). Only a contract run can
+	// report DispositionUnreported.
+	Contract bool
+	// Handoff: a structured handoff was submitted for this run (#1068).
+	Handoff bool
 }
 
-// DispositionOf is DispositionFor plus the resumable failures (J1): an error run
-// whose CLI died without a result (cli_exited) can be resumed from its stored
-// session, and so can a rate-limited one once its quota has reset. Every other
-// failure (permission denial or timeout, auth/config/provider errors, an
-// unclassified error) stays without a disposition: resuming would repeat it.
-// A rate limit with an unknown reset time stays with the existing retry and
-// wait machinery (the daemon never guesses the time). Without a stored session
-// no error run is resumable, same as daemon_restart_fresh.
+// DispositionOf is DispositionFor plus the resumable failures (J1) and the
+// #1068 handoff rules: a contract run that ended done with no handoff row is
+// "unreported" -- but a cap stop still wins over any handoff claim, because
+// DispositionFor runs first. Every other failure (permission denial or
+// timeout, auth/config/provider errors, an unclassified error) stays without
+// a disposition: resuming would repeat it. A rate limit with an unknown
+// reset time stays with the existing retry and wait machinery (the daemon
+// never guesses the time). Without a stored session no error run is
+// resumable, same as daemon_restart_fresh. A legacy profile (no contract)
+// keeps today's dispositions exactly: neither new rule applies to it.
 func DispositionOf(f DispositionFacts) string {
 	if d := DispositionFor(f.Status, f.StopReason); d != "" {
 		return d
 	}
-	if f.Status != StatusError || !f.HasSession {
+	if f.Status == StatusError {
+		if !f.HasSession {
+			return ""
+		}
+		switch f.FailureKind {
+		case failure.KindCLIExited:
+			return DispositionNeedsContinue
+		case failure.KindPlanWindowExhausted, failure.KindRateLimited:
+			if f.FailureResetAt != nil && !f.Now.Before(*f.FailureResetAt) {
+				return DispositionNeedsContinue
+			}
+		}
 		return ""
 	}
-	switch f.FailureKind {
-	case failure.KindCLIExited:
-		return DispositionNeedsContinue
-	case failure.KindPlanWindowExhausted, failure.KindRateLimited:
-		if f.FailureResetAt != nil && !f.Now.Before(*f.FailureResetAt) {
-			return DispositionNeedsContinue
-		}
+	if f.Status == StatusDone && f.Contract && !f.Handoff {
+		return DispositionUnreported
 	}
 	return ""
 }
