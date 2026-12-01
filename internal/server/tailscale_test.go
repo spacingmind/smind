@@ -135,7 +135,7 @@ func TestTailscaleRebindsOnAddressChange(t *testing.T) {
 	}
 }
 func TestTailscaleCoveredByMainListenerRefuses(t *testing.T) {
-	for _, host := range []string{"", "0.0.0.0", "::"} {
+	for _, host := range []string{"", net.IPv4zero.String(), net.IPv6unspecified.String()} {
 		m, _ := newTailnetTestManager(t)
 		m.opts.Host = host
 		for _, enabled := range []bool{false, true} {

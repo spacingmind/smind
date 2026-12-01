@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/crash"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/tailnet"
 )
@@ -87,7 +88,7 @@ func (m *TailscaleManager) Start(ctx context.Context) {
 			m.reconcileLocked()
 		}
 		m.mu.Unlock()
-		go func() {
+		crash.Go("server.tailscaleReconcile", func() {
 			defer m.Close()
 			for {
 				m.mu.Lock()
@@ -114,7 +115,7 @@ func (m *TailscaleManager) Start(ctx context.Context) {
 					m.mu.Unlock()
 				}
 			}
-		}()
+		})
 	})
 }
 
@@ -151,7 +152,7 @@ func (m *TailscaleManager) openLocked(ln net.Listener, ip net.IP) {
 	if m.opts.OnOpen != nil {
 		m.opts.OnOpen(ln.Addr().String())
 	}
-	go func() {
+	crash.Go("server.tailscaleServe", func() {
 		err := m.opts.Serve(tracked)
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -161,7 +162,7 @@ func (m *TailscaleManager) openLocked(ln net.Listener, ip net.IP) {
 				log.Printf("tailnet serve: %v", err)
 			}
 		}
-	}()
+	})
 }
 
 func (m *TailscaleManager) closeLocked() {
