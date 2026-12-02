@@ -19,6 +19,7 @@ automation.memory.get
 automation.resume
 automation.update
 browser.data.clear
+browser.session.stop
 browser.settings.get
 browser.settings.set
 chat.archive

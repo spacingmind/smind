@@ -5,6 +5,7 @@ import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
 import { TaskLineageChips } from "@/components/task-lineage";
+import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { AttachmentDropOverlay } from "@/components/composer/attachment-drop-overlay";
 import { Composer } from "@/components/composer/composer";
@@ -492,6 +493,7 @@ export function TaskDetailPane({
               </button>
             )}
             <McpServersIndicator servers={latestRun?.mcpServers} />
+            <BrowserSessionIndicator workspaceId={task.WorkspaceID} />
             <TaskLineageChips lineage={lineage} onJumpToTask={onJumpToTask} />
           </>
         }

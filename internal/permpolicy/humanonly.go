@@ -31,6 +31,7 @@ var HumanOnlyRPCs = []string{
 	"permission.grants.revoke",
 	"browser.settings.get",
 	"browser.settings.set",
+	"browser.session.stop",
 	"browser.data.clear",
 	"run.answerQuestion",
 	"inbox.resolve",

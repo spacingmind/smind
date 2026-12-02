@@ -421,6 +421,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	hs["browser.settings.get"] = browserLocalOnly("browser.settings.get", browserH.settingsGet)
 	hs["browser.settings.set"] = browserLocalOnly("browser.settings.set", browserH.settingsSet)
+	hs["browser.session.stop"] = browserLocalOnly("browser.session.stop", browserH.sessionStop)
 	hs["browser.data.clear"] = browserLocalOnly("browser.data.clear", browserH.dataClear)
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))

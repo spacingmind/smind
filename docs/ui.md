@@ -126,6 +126,19 @@ the still-usable list. Journeys PU-01..11 are in `web/e2e/specs/providers-ui.spe
 Not built: removing an instance or custom provider from the UI (no `provider.remove` RPC), model curation (shown-models
 checklist, custom model ids).
 
+## Desktop app menu
+
+The native File / Edit / View / Window / Help menu is built once
+(`desktop/src-tauri/src/menu.rs`). Three items follow the open task, from one
+pure function (`web/packages/ui/src/lib/app-menu-state.ts`): **New Tab** when a
+pane is focused, **Close Tab** when that pane's active tab is closable, and
+**Find** when a visible pane is a chat, a file or a terminal. The web sends
+that snapshot with `app_menu_set_state` only when it changes, and again when
+the window gains focus. The command takes item ids and booleans only. An
+unknown id is ignored, so the page cannot disable Quit or any other item, and
+a call from a window that is not focused is ignored because the menu is
+app-wide. Context menus stay on their own model.
+
 ## Mobile
 
 (ADR-0036.) `mobile/` is an Expo app. Routing is Expo Router's native stack:

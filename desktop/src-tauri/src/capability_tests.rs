@@ -50,6 +50,7 @@ fn capability_allowlist_exact() {
         "allow-app-update-install",
         "allow-app-quit",
         "allow-app-menu-action",
+        "allow-app-menu-set-state",
         "allow-context-menu-show",
         "allow-window-open-task",
         "allow-notify-test",
@@ -124,8 +125,11 @@ fn app_quit_is_allowlisted_and_registered() {
         .collect();
     assert!(perms.contains(&"allow-app-quit"));
     assert!(perms.contains(&"allow-app-menu-action"));
+    assert!(perms.contains(&"allow-app-menu-set-state"));
     assert!(BUILD_RS.contains("\"app_menu_action\""));
+    assert!(BUILD_RS.contains("\"app_menu_set_state\""));
     assert!(include_str!("lib.rs").contains("menu::app_menu_action"));
+    assert!(include_str!("lib.rs").contains("menu::app_menu_set_state"));
     assert!(BUILD_RS.contains("\"app_quit\""));
     assert!(include_str!("lib.rs").contains("commands::app_quit"));
 }
@@ -240,6 +244,7 @@ fn capability_task_window_allowlist_exact() {
         "allow-window-set-theme",
         "allow-window-open-task",
         "allow-context-menu-show",
+        "allow-app-menu-set-state",
         "core:window:allow-minimize",
         "core:window:allow-toggle-maximize",
         "core:window:allow-internal-toggle-maximize",
@@ -322,4 +327,28 @@ fn capability_task_window_grants_match_build_rs_commands() {
 fn window_open_task_is_declared_and_registered() {
     assert!(BUILD_RS.contains("\"window_open_task\""));
     assert!(include_str!("lib.rs").contains("windows::window_open_task"));
+}
+
+/// `#1059`: both windows may report menu enablement. The command is ids and
+/// booleans only, so a task window gets it and still does not get `app_menu_action`.
+#[test]
+fn app_menu_set_state_is_allowlisted_and_registered() {
+    for cap in [PROXY_CAPABILITY, TASK_CAPABILITY] {
+        let perms = perms_of(cap);
+        assert!(
+            perms.iter().any(|p| p == "allow-app-menu-set-state"),
+            "{cap}"
+        );
+        assert!(
+            !perms.iter().any(|p| p.contains('*')),
+            "wildcard permission"
+        );
+    }
+    assert!(BUILD_RS.contains("\"app_menu_set_state\""));
+    assert!(include_str!("lib.rs").contains("menu::app_menu_set_state"));
+    let task = perms_of(TASK_CAPABILITY);
+    assert!(
+        !task.iter().any(|p| p == "allow-app-menu-action"),
+        "a task window must not run app-menu actions"
+    );
 }

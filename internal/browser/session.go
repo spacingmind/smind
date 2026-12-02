@@ -89,7 +89,14 @@ type Tab struct {
 
 // Config configures one workspace session.
 type Config struct {
-	Workspace   string
+	Workspace string
+	// Host RECORDS which host the session's calls were assigned to (ADR-0061
+	// section 3): "desktop" when the daemon is local and the desktop host is
+	// registered and idle, "headless" otherwise. Until the desktop driver
+	// exists a "desktop" assignment still executes on the headless browser
+	// below, so this is a record of the routing decision, deliberately not
+	// part of the manager's config key.
+	Host        string
 	Launcher    Launcher
 	Launch      LaunchOpts
 	Policy      Policy
@@ -303,6 +310,30 @@ func (s *Session) Closed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.closed
+}
+
+// CurrentOrigin is the ORIGIN of the tab the agent works in (scheme, host,
+// port), "" when there is no tab or it cannot be read. That is all the
+// settings view may show of where the agent is: a page's paths, queries and
+// fragments are the page's own, never the indicator's (ADR-0061 section 10).
+func (s *Session) CurrentOrigin() string {
+	s.mu.Lock()
+	cur := s.current
+	closed := s.closed
+	s.mu.Unlock()
+	if closed || cur == "" {
+		return ""
+	}
+	ctx, cancel := s.bgCtx()
+	defer cancel()
+	t, err := s.tabInfo(ctx, cur)
+	if err != nil {
+		return ""
+	}
+	if o := originOf(t.URL); o != "(unknown)" {
+		return o
+	}
+	return ""
 }
 
 // begin marks activity and rejects use after close.
@@ -1095,7 +1126,8 @@ func cfgKey(c Config) string {
 	sort.Strings(deny)
 	la := append([]string(nil), c.Launch.AllowHosts...)
 	sort.Strings(la)
-	return fmt.Sprintf("%q|%q|%q|%d|%s|%d|%v|%v|%s", allow, deny, la, c.Launch.HeapMB, c.Launch.ProfileRoot, c.MaxTabs, c.IdleTimeout, c.CallTimeout, launcherKey(c.Launcher))
+	return fmt.Sprintf("%q|%q|%q|%d|%s|%s|%v|%d|%v|%v|%s",
+		allow, deny, la, c.Launch.HeapMB, c.Launch.ProfileRoot, c.Launch.Workspace, c.Launch.Persistent, c.MaxTabs, c.IdleTimeout, c.CallTimeout, launcherKey(c.Launcher))
 }
 
 // launcherKey identifies a launcher: a value launcher (the browser path) by
@@ -1234,6 +1266,19 @@ func (m *Manager) Live(workspace string) bool {
 	defer m.mu.Unlock()
 	s := m.sessions[workspace]
 	return s != nil && !s.Closed()
+}
+
+// Current returns the workspace's running session, or nil when it has none
+// (read-only callers: the settings view's current origin). Starting a session
+// is Get.
+func (m *Manager) Current(workspace string) *Session {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	s := m.sessions[workspace]
+	if s != nil && !s.Closed() {
+		return s
+	}
+	return nil
 }
 
 // Active reports how many sessions are running.

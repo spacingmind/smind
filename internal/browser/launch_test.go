@@ -176,6 +176,91 @@ func TestLauncherCloseKillsTreeAndRemovesProfile(t *testing.T) {
 	_ = inst.Close() // idempotent
 }
 
+// A persistent profile is one durable directory per workspace (ADR-0061
+// section 4): two workspaces never share one, the directory survives its
+// session's close, and the stale-profile sweep never touches it. An ephemeral
+// close removes only the ephemeral directory.
+func Test_data_store_per_workspace(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fake browser")
+	}
+	root := t.TempDir()
+	profiles := filepath.Join(root, "profiles")
+	if err := os.Mkdir(profiles, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fake := fakeChrome(t, root, false)
+	ctx := context.Background()
+
+	// Ephemeral (the default): a fresh directory, removed on close.
+	eph, err := ChromeLauncher{Path: fake}.Launch(ctx, LaunchOpts{ProfileRoot: profiles, ProxyAddr: testProxy})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ephDir, _ := profileAndPid(t, profiles)
+	if err := eph.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(ephDir); !os.IsNotExist(err) {
+		t.Fatal("an ephemeral profile is removed on close")
+	}
+
+	// The fake browser writes its pid file next to its user-data-dir
+	// asynchronously: wait for it, then assert on the directory.
+	waitUsed := func(d string) {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(d + ".pid"); err == nil {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatalf("%s was never used by a launch (no pid file)", d)
+	}
+
+	// Persistent: the workspace's own durable directory, kept on close. The
+	// fake browser's pid file next to it proves the launch really used it
+	// (wait for it BEFORE closing: the close kills the process).
+	for _, ws := range []string{"1", "2"} {
+		inst, err := ChromeLauncher{Path: fake}.Launch(ctx, LaunchOpts{ProfileRoot: profiles, Workspace: ws, Persistent: true, ProxyAddr: testProxy})
+		if err != nil {
+			t.Fatal(err)
+		}
+		waitUsed(filepath.Join(profiles, persistentPrefix+ws))
+		if err := inst.Close(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d1 := filepath.Join(profiles, persistentPrefix+"1")
+	d2 := filepath.Join(profiles, persistentPrefix+"2")
+	if d1 == d2 {
+		t.Fatal("two workspaces must not share a profile directory")
+	}
+	for _, d := range []string{d1, d2} {
+		if st, err := os.Stat(d); err != nil || !st.IsDir() {
+			t.Fatalf("the workspace's profile survives its session: %v", err)
+		}
+	}
+
+	// The sweep only reads ephemeral (smind-browser-) dirs: a durable profile,
+	// which has no owner process by design, is never removed by it.
+	SweepStaleProfiles(profiles)
+	for _, d := range []string{d1, d2} {
+		if _, err := os.Stat(d); err != nil {
+			t.Fatalf("a durable profile must survive the sweep: %v", err)
+		}
+	}
+
+	// A workspace id that could name another directory, or no id at all, is
+	// refused: a profile is per one workspace and never shared.
+	for _, bad := range []string{"../1", "a/b", ""} {
+		if _, err := (ChromeLauncher{Path: fake}).Launch(ctx, LaunchOpts{ProfileRoot: profiles, Workspace: bad, Persistent: true, ProxyAddr: testProxy}); err == nil {
+			t.Fatalf("workspace id %q must be refused", bad)
+		}
+	}
+}
+
 func TestLauncherKillsTheGroupEvenAfterTheLeaderExited(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("process groups")
