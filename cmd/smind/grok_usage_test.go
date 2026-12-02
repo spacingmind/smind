@@ -2,12 +2,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
+	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -56,7 +58,11 @@ func TestGrokNativeTaskRuns(t *testing.T) {
 	writeTestConfig(t, home, srv.URL)
 	client := dialTestClient(t, srv.URL)
 	id := newTestRepoTask(t, client)
-	code, out, stderr := sendCaptured(t, []string{"task", "send", strconv.FormatInt(id, 10), "grok-native", "fake prompt", "--detach"})
+	profile, err := st.CreateAgentProfile(store.AgentProfile{Name: "fake-grok", Provider: "grok-native", Model: "grok-4.7", ThinkingLevel: "low", PermissionMode: "default"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := sendCaptured(t, []string{"task", "send", strconv.FormatInt(id, 10), "fake prompt", "--profile", strconv.FormatInt(profile.ID, 10), "--detach"})
 	if code != 0 {
 		t.Fatalf("send: %d %s", code, stderr)
 	}
@@ -81,4 +87,27 @@ func TestGrokNativeTaskRuns(t *testing.T) {
 	if code != 0 || !strings.Contains(out, "30/60/7 tok (in/cache/out)") {
 		t.Fatalf("runs: %d %s %s", code, out, stderr)
 	}
+}
+
+func runFakeGrokCLI() {
+	has := func(flag, value string) bool {
+		for i, a := range os.Args {
+			if a == flag && i+1 < len(os.Args) && os.Args[i+1] == value {
+				return true
+			}
+		}
+		return false
+	}
+	for flag, value := range map[string]string{"-p": "-", "--output-format": "stream-json", "--model": "grok-4.7", "--reasoning-effort": "low", "--permission-mode": "default"} {
+		if !has(flag, value) {
+			os.Exit(95)
+		}
+	}
+	prompt, _ := io.ReadAll(os.Stdin)
+	if string(prompt) != "fake prompt" {
+		os.Exit(96)
+	}
+	fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-grok-session","model":"grok-4.7"}`)
+	fmt.Println(`{"type":"assistant","message":{"content":[{"type":"text","text":"fake reply"}]}}`)
+	fmt.Println(`{"type":"result","subtype":"success","usage":{"inputTokens":30,"cacheReadTokens":60,"outputTokens":7}}`)
 }

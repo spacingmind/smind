@@ -78,11 +78,10 @@ func buildSmind(t *testing.T) string {
 
 func TestMain(m *testing.M) {
 	if os.Getenv("SMIND_TEST_GROK_CLI") == "1" {
-		fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-grok-session","model":"grok-4.7"}`)
-		fmt.Println(`{"type":"assistant","message":{"content":[{"type":"text","text":"fake reply"}]}}`)
-		fmt.Println(`{"type":"result","subtype":"success","usage":{"inputTokens":30,"cacheReadTokens":60,"outputTokens":7}}`)
+		runFakeGrokCLI()
 		return
 	}
+
 	// The tests may run inside an agent run, whose markers would make run()
 	// refuse the human-only commands they exercise; tests that want a marker
 	// set it themselves.

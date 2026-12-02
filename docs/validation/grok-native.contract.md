@@ -53,15 +53,15 @@ mutations:
     change: Set normalized Usage.CachedInput to nil instead of the reported cacheReadTokens.
     expectFail: [TestGrokNativeResume]
   - id: cli-cache
-    file: cmd/smind/task.go
-    change: Change the CachedInputTokens JSON tag in runSummaryRow usage to a dash so decoding run.list drops cache reads.
+    file: cmd/smind/run_columns.go
+    change: Replace the if u.CachedInputTokens != nil branch condition in runUsageCell with false so cached input is omitted from display.
     expectFail: [TestGrokNativeRunUsageCell, TestGrokNativeTaskRuns]
 commands:
   - id: packages
     run: TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=2 go test -p 1 ./internal/providers ./internal/taskrunner ./cmd/smind -skip '^Test(OpenCodeChatOnly_Real_ToolStillAsksSmind|OpenCodeReal_PermissionRequestedAndAllowed)$'
     timeoutSec: 1800
 writeScope:
-  paths: [internal/taskrunner/grok.go, cmd/smind/task.go]
+  paths: [internal/taskrunner/grok.go, cmd/smind/run_columns.go]
 limits:
   maxMinutes: 45
   budgetUsd: 3
