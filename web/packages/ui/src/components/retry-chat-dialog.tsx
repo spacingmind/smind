@@ -31,6 +31,7 @@ export function RetryChatDialog({
   onRetried,
   permissionNote,
   attachmentNames,
+  onUndoFiles,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -49,6 +50,8 @@ export function RetryChatDialog({
   attachmentNames: string[];
   /** Called with the new chat on success (open its tab); also when only the chat could be created, once the user chose to open it. */
   onRetried: (chat: Chat) => void;
+  /** Offers file undo for this turn. Retrying itself does not change files. */
+  onUndoFiles?: () => void;
 }) {
   const action = useConfirmAction(open);
   const [prompt, setPrompt] = useState(initialPrompt);
@@ -160,6 +163,11 @@ export function RetryChatDialog({
         <p className="text-ui-sm text-foreground-muted" data-testid="retry-permission-note">
           {permissionNote}
         </p>
+        {onUndoFiles && (
+          <Button type="button" variant="outline" data-testid="undo-offered-on-retry" onClick={() => onUndoFiles()}>
+            Undo files from this turn
+          </Button>
+        )}
         <FormError message={partial?.message ?? action.error} testId="dialog-retry-chat-error" />
         <DialogFooter>
           <Button

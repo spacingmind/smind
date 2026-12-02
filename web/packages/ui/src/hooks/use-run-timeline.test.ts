@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useRunTimeline, buildTimeline } from "@/hooks/use-run-timeline";
+import { useRunTimeline, buildTimeline, type SubmitResult } from "@/hooks/use-run-timeline";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { RunLogEvent, RunSummary } from "@/lib/types";
@@ -66,7 +66,7 @@ describe("useRunTimeline", () => {
     resolveList(client, 0, []);
     await flush();
 
-    let submitted: Promise<{ kind: "started"; runId: string } | { kind: "queued"; queueItemId: number }> | undefined;
+    let submitted: Promise<SubmitResult> | undefined;
     let resolved: unknown;
     act(() => {
       submitted = result.current.submitPrompt("claude-native", "later, please");

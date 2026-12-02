@@ -1,7 +1,8 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ForkChatDialog, forkReasonLabel } from "@/components/fork-chat-dialog";
+import { RetryChatDialog } from "@/components/retry-chat-dialog";
 import type { Chat } from "@/lib/types";
 import { RpcError } from "@/lib/ws-client";
 import { FakeWsClient } from "@/test/fake-ws-client";
@@ -44,6 +45,38 @@ function forkCalls(client: FakeWsClient) {
 }
 
 describe("ForkChatDialog", () => {
+  it("undo_offered_on_fork_and_retry", () => {
+    const onUndoFiles = vi.fn();
+    const onFork = vi.fn(() => Promise.resolve(FORKED));
+    render(
+      <ForkChatDialog open onOpenChange={vi.fn()} chatTitle={CHAT.Title} runId="run-1" onFork={onFork} onUndoFiles={onUndoFiles} />,
+    );
+    fireEvent.click(screen.getByTestId("undo-offered-on-fork"));
+    expect(onUndoFiles).toHaveBeenCalledTimes(1);
+    expect(onFork).not.toHaveBeenCalled();
+    cleanup();
+
+    const onRetry = vi.fn(() => Promise.resolve(FORKED));
+    render(
+      <RetryChatDialog
+        open
+        onOpenChange={vi.fn()}
+        chatTitle={CHAT.Title}
+        turn={2}
+        initialPrompt="do the thing"
+        hasAnchor
+        onRetry={onRetry}
+        onRetried={vi.fn()}
+        permissionNote="It runs in the provider's default mode."
+        attachmentNames={[]}
+        onUndoFiles={onUndoFiles}
+      />,
+    );
+    fireEvent.click(screen.getByTestId("undo-offered-on-retry"));
+    expect(onUndoFiles).toHaveBeenCalledTimes(2);
+    expect(onRetry).not.toHaveBeenCalled();
+  });
+
   it("forks natively, hands the new chat back and closes", async () => {
     const { client, onForked, onOpenChange } = renderDialog();
     fireEvent.click(screen.getByTestId("dialog-fork-chat-confirm"));

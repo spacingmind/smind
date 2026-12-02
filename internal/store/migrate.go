@@ -737,6 +737,81 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "tasks", "in_place", "INTEGER NOT NULL DEFAULT 0")
 		},
 	},
+	{
+		// ADR-0057 §4: per-turn file snapshots and the undo audit row.
+		// Empty strings are "not captured"; pre-existing runs have no undo.
+		name: "turn_file_undo",
+		apply: func(db *sql.DB) error {
+			for _, c := range []struct{ col, ddl string }{
+				{"tree_before", "TEXT NOT NULL DEFAULT ''"},
+				{"tree_after", "TEXT NOT NULL DEFAULT ''"},
+				{"tree_status", "TEXT NOT NULL DEFAULT ''"},
+			} {
+				if err := addColumnIfMissing(db, "runs", c.col, c.ddl); err != nil {
+					return err
+				}
+			}
+			_, err := db.Exec(`CREATE TABLE IF NOT EXISTS turn_undos (
+				run_id TEXT PRIMARY KEY REFERENCES runs(id),
+				undone_at TIMESTAMP NOT NULL,
+				actor TEXT NOT NULL DEFAULT '',
+				files_json TEXT NOT NULL DEFAULT '',
+				outcome TEXT NOT NULL DEFAULT ''
+			)`)
+			return err
+		},
+	},
+	{
+		// ADR-0027 R5 (#1068): per-profile limits on agent_profiles. All
+		// three nullable, no default; existing rows stay NULL (unset), and
+		// a profile with all three unset behaves exactly as before.
+		name: "profile_limits",
+		apply: func(db *sql.DB) error {
+			for _, c := range []struct{ name, ddl string }{
+				{"max_turns", "INTEGER"},
+				{"budget_usd", "REAL"},
+				{"max_concurrent_runs", "INTEGER"},
+			} {
+				if err := addColumnIfMissing(db, "agent_profiles", c.name, c.ddl); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
+	{
+		// ADR-0027 R8 (#1068): optional complexity points on a task.
+		// Nullable, no default; existing rows stay NULL (unscored).
+		name: "task_size",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "tasks", "size", "INTEGER")
+		},
+	},
+	{
+		// ADR-0027 R6 (#1068): run_handoffs is a new table (also in
+		// schema.sql); this entry re-creates it should a database lack it.
+		name: "run_handoffs",
+		apply: func(db *sql.DB) error {
+			_, err := db.Exec(`CREATE TABLE IF NOT EXISTS run_handoffs (
+				run_id TEXT PRIMARY KEY REFERENCES runs(id),
+				task_id INTEGER NOT NULL REFERENCES tasks(id),
+				outcome TEXT NOT NULL,
+				summary TEXT NOT NULL,
+				candidate TEXT NOT NULL,
+				verification TEXT NOT NULL,
+				residual_risk TEXT NOT NULL DEFAULT '',
+				ownership TEXT NOT NULL DEFAULT '',
+				evidence TEXT NOT NULL DEFAULT '',
+				consequence TEXT NOT NULL DEFAULT '',
+				decision_needed TEXT NOT NULL DEFAULT '',
+				submitted_at TIMESTAMP NOT NULL,
+				review_outcome TEXT NOT NULL DEFAULT '',
+				review_reason TEXT NOT NULL DEFAULT '',
+				reviewed_at TIMESTAMP
+			)`)
+			return err
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

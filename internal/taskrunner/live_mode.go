@@ -19,6 +19,12 @@ import (
 // reason; on its own it changes nothing about what the session may do.
 const claudeAllowBypassFlag = "allow-dangerously-skip-permissions"
 
+// claudeReplayUserMessagesFlag is Claude Code's --replay-user-messages.
+// The CLI then echoes the user line, which anchors a mid-turn steer
+// (ADR-0021 amendment). It shares the WithExtraArgs map with the bypass
+// flag, because WithExtraArgs replaces the map.
+const claudeReplayUserMessagesFlag = "replay-user-messages"
+
 // ErrModeSwitchNotSupported is returned (wrapped) by SetPermissionMode for
 // a provider whose permission mode only applies when its session starts
 // -- Codex, whose approvalPolicy/sandbox ride on thread/start.
@@ -29,6 +35,9 @@ var ErrModeSwitchNotSupported = errors.New("switching permission mode mid-run is
 // without racing against RunPrompt closing events at turn end.
 type claudeSessionState struct {
 	client claudeBackend
+
+	// ctlMu serialises writes to the CLI's stdin (steer Query, set_permission_mode, set_model); one control line at a time.
+	ctlMu  sync.Mutex
 	sendMu sync.Mutex
 	closed bool
 	events chan<- Event
@@ -102,7 +111,10 @@ func (r *Runner) SetPermissionMode(ctx context.Context, chatID int64, provider P
 		if s == nil {
 			return fmt.Errorf("taskrunner: set permission mode: no live claude-native session for chat %d", chatID)
 		}
+		// Same stdin lock as a steer Query: the CLI reads one control line at a time.
+		s.ctlMu.Lock()
 		effective, err := s.client.SetPermissionModeEffective(ctx, mode)
+		s.ctlMu.Unlock()
 		if err != nil {
 			return fmt.Errorf("taskrunner: set permission mode on chat %d: %w", chatID, err)
 		}

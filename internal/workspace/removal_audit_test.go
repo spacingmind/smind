@@ -29,6 +29,8 @@ func Test_every_removal_call_site_is_classified(t *testing.T) {
 		"pr.go:pushCleanBranch":                    {count: 2, reason: "guarded by assertRemovable for the temporary worktree and its container"},
 		"task.go:CreateTask":                       {count: 2, reason: "undo paths guarded by assertRemovable through gitWorktreeRemove"},
 		"task.go:discardTask":                      {count: 1, reason: "guarded by assertRemovable through gitWorktreeRemove and skips InPlace tasks"},
+		"turntree.go:CaptureWorktreeTree":          {count: 1, reason: "removes only the temporary index file this function created with os.CreateTemp"},
+		"turntree.go:removeFinal":                  {count: 1, reason: "removes a final undo entry after Lstat refuses ordinary directories; callers guard parent paths against links and worktree escape"},
 	}
 	found := map[string][]string{}
 	entries, err := os.ReadDir(".")

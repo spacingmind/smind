@@ -295,6 +295,10 @@ export interface ProviderInfo {
   supportsAutoAccept?: boolean;
   /** Whether a running run's mode can be switched (run.setPermissionMode) -- false for Codex. */
   liveModeSwitch?: boolean;
+  /** True when a running turn accepts injected text (whenBusy steer). Absent on an older daemon. */
+  supportsSteer?: boolean;
+  /** True when whenBusy interrupt stops the turn through the provider. Only claude-native. */
+  supportsInterrupt?: boolean;
   /** ADR-0025: the provider's model catalog. Empty/absent when none is known (an ACP agent not probed yet). */
   models?: ModelInfo[];
   /** True once `models` came from the agent itself rather than a static catalog. */
@@ -593,16 +597,20 @@ export interface RunSummary {
 
 // internal/runs.WhenBusy's values (ADR-0021 §2), run.start's optional
 // `whenBusy` param: what the daemon does when the chat already has a
-// running run -- legacy reject (the default), queue the prompt, or
-// interrupt the live run. The queue/interrupt results come back as
-// RunStartResult's queued variant instead of a runId.
-export type WhenBusy = "reject" | "queue" | "interrupt";
+// running run -- legacy reject (the default), queue the prompt,
+// interrupt the live run, or steer (inject into the running turn).
+// Queue and a steer fallback come back as RunStartResult's queued
+// variant, which has no runId. A steer that landed is the steered variant.
+export type WhenBusy = "reject" | "queue" | "interrupt" | "steer";
 
-// Result of run.start (internal/wsapi/handlers.go's runStartResult and,
-// when the chat was busy and whenBusy was queue/interrupt, its
-// runQueuedResult -- ADR-0021 §2). Only reachable by explicitly passing
-// whenBusy, so a call without it stays the runId variant.
-export type RunStartResult = { runId: string } | { queued: true; queueItemId: number };
+// Result of run.start (internal/wsapi/handlers.go's runStartResult,
+// runSteeredResult, and, when the chat was busy, runQueuedResult).
+// A steered result carries both steered and runId: check steered before
+// treating runId as a new run. A queued fallback has no runId.
+export type RunStartResult =
+  | { steered: true; runId: string; steerId: string }
+  | { queued: true; queueItemId: number; model?: string; steerFallback?: string; steerFallbackReason?: string; steerId?: string }
+  | { runId: string; model?: string };
 
 // One entry in a chat.queueList result or chat.queueUpdated snapshot
 // (internal/wsapi/handlers.go's chatQueueItemParams, ADR-0021 §8) --
@@ -991,7 +999,8 @@ export type RunEventType =
   | "question_resolved"
   | "mcp_servers"
   | "usage"
-  | "raw";
+  | "raw"
+  | "user_steer";
 
 // One event in a run.logs response (internal/wsapi/handlers.go's
 // runLogEvent) -- the same fields the streamed events and terminal
@@ -1031,6 +1040,10 @@ export interface RunLogEvent extends Partial<RunToolCallEventParams> {
   mcpServers?: McpServerState[];
   /** Populated for a "usage" entry (ADR-0020) -- the run's usage, latest event wins. */
   usage?: RunUsage;
+  /** Populated for a "user_steer" entry. State is sent, echoed, queued, or failed. */
+  steerId?: string;
+  steerState?: string;
+  steerSource?: string;
 }
 
 /** Where a run's history came from: the full persisted log, a trimmed summary, or a rebuild from the provider's own session. */

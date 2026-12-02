@@ -125,8 +125,13 @@ written.
   (`chat.forkSeed` returns that text).
 - `kind: retry` is edit-and-retry: the anchor is the turn before the one being
   replaced, and the client sends the edited prompt next.
-
-Not built: per-turn file undo. No wsapi method or table for it exists.
+- `turn.undo {runId, dryRun?, confirmShared?}` restores the files one finished
+  turn changed, from git trees under `refs/smind/turns/` (never a revert
+  commit). It is human-only, not an MCP tool, and it does not change the chat,
+  the index, HEAD, or anything outside the worktree. A changed-since file, a
+  secret path, a moved HEAD, or a turn that committed refuses the whole undo.
+  The CLI is `smind turn undo <runId> [--dry-run] [--confirm-shared]`. Codex
+  still has no native fork until a probe, which this build does not run.
 
 ## Prompt attachments
 

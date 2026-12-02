@@ -131,6 +131,15 @@ describe('queue wire wrappers (ADR-0021 §9)', () => {
     expect(calls).toEqual([['run.start', { taskId: 42, provider: 'glm', prompt: 'hi', whenBusy: 'queue' }]]);
   });
 
+  it('startRunWhenBusy returns steered before treating runId as a new run', async () => {
+    const { conn } = fakeConnection((m) => {
+      if (m === 'run.start') return { steered: true, runId: 'r1', steerId: 's1' };
+      throw new Error(`unexpected method ${m}`);
+    });
+    const result = await startRunWhenBusy(conn, { taskId: 42, provider: 'claude-native', prompt: 'nudge', whenBusy: 'steer' });
+    expect(result).toEqual({ kind: 'steered', runId: 'r1', steerId: 's1' });
+  });
+
   it('startRunWhenBusy returns queued for {queued, queueItemId}', async () => {
     const { conn } = fakeConnection((m) => {
       if (m === 'run.start') return { queued: true, queueItemId: 9 };

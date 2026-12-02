@@ -56,6 +56,7 @@ interface RunLogEvent {
   /** Elided heredoc refs (wsapi toRunToolCallParams) -- the reveal toggle's feed. */
   toolCallId?: string;
   heredocs?: HeredocRef[];
+  steerState?: string;
 }
 
 /** Render one run.logs entry into zero or more lines. */
@@ -87,6 +88,8 @@ function renderLogEvent(ev: RunLogEvent, idx: number, runId?: string): TimelineL
     }
     case 'done':
       return [{ key: `e${idx}`, role: '', text: `done (${ev.stopReason ?? ''})` }];
+    case 'user_steer':
+      return [{ key: `e${idx}`, role: '', text: ev.steerState === 'queued' ? 'You steered — queued instead' : 'You steered' }];
     // question_request/question_resolved render through QuestionBoard the same way (ADR-0055).
     // permission_request/permission_resolved render through
     // PermissionBoard (Milestone 3 Item 2) -- summary plus tappable
@@ -116,5 +119,6 @@ export function lineFromAttachEvent(event: string, params: unknown, seq: number,
   const mapped = asLog[event];
   if (mapped) return renderLogEvent(mapped, seq, runId);
   if (event === 'done') return renderLogEvent({ type: 'done', stopReason: (p as { stopReason?: string }).stopReason }, seq, runId);
+  if (event === 'user_steer') return renderLogEvent({ type: 'user_steer', text: p.text, steerState: p.steerState }, seq, runId);
   return [];
 }

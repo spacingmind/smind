@@ -87,6 +87,10 @@ type Registry struct {
 	// calls it for every event before recording it, so a test can force a
 	// panic there.
 	forwardHook func(e taskrunner.Event)
+	// testSteer replaces the provider steer write (nil in production).
+	testSteer func(ctx context.Context, chatID int64, provider taskrunner.Provider, text string) (taskrunner.SteerAck, error)
+	// turnCaptureTimeout overrides the snapshot budget in tests (0 = default).
+	turnCaptureTimeout time.Duration
 
 	// browserGate answers "may a run of this workspace get the browser?" (the
 	// workspace switch, a later PR); nil means no. Guarded by mu.
@@ -508,6 +512,35 @@ type run struct {
 	// (those are never StatusRunning, so they never count).
 	treeRoot int64
 
+	// ancestors is the chain of task ids from this run's task up to the
+	// tree root (both ends included), resolved on the same pre-reg.mu walk
+	// as treeRoot and immutable thereafter. It is what the caller-subtree
+	// concurrency count (#1068) reads under reg.mu without another store
+	// pass. Nil on a rehydrated run (never StatusRunning, never counted).
+	ancestors []int64
+
+	// limits is the profile's per-run contract (#1068, ADR-0027 R5) as
+	// resolved at Start: nil when the profile set no limit. Immutable
+	// after Start; the budget stop reads BudgetUSD from it.
+	limits *RunLimits
+
+	// contract marks a run whose profile carries a seat contract or any
+	// per-run limit (#1068): a contract run that ends done with no handoff
+	// row reports the "unreported" disposition. Immutable after Start.
+	contract bool
+
+	// hasHandoff is set when this run's structured handoff arrives
+	// (handoff.submit, #1068) and handoff keeps its in-memory copy (plus
+	// the review recorded later). Guarded by mu. A daemon restart reads
+	// both back from run_handoffs.
+	hasHandoff bool
+	handoff    *RunHandoff
+
+	// writeScope is the run's declared write scope (#1068, R8): advisory,
+	// used only to warn a later start in the same tree about overlap.
+	// Immutable after Start.
+	writeScope []string
+
 	// runner is the Runner Start drove (will drive) this run with,
 	// captured so ListConfigOptions/SetConfigOption can reach the run's
 	// ACP session state after Start returns. Immutable after Start; nil
@@ -640,6 +673,11 @@ type run struct {
 	errMsg        string
 	stopRequested bool
 
+	// steer is the in-flight mid-turn steer (ADR-0021 amendment), nil when
+	// none has been written. Guarded by mu. A copy is recorded so a later
+	// state change does not rewrite the event already in history.
+	steer *taskrunner.SteerEvent
+
 	// perm is this run's provider-native permission settings (ADR-0019),
 	// set at Start and live-switchable thereafter via
 	// Registry.SetPermissionMode (Mode, applied through the provider's own
@@ -747,6 +785,7 @@ func (r *run) statusLocked() RunStatus {
 		Disposition: DispositionOf(DispositionFacts{
 			Status: r.status, StopReason: r.stopReason, FailureKind: r.failureKind,
 			FailureResetAt: r.failureResetAt, HasSession: r.hasSession, Now: time.Now(),
+			Contract: r.contract, Handoff: r.hasHandoff,
 		}),
 		Err:               r.errMsg,
 		PermissionMode:    r.perm.Mode,
@@ -766,6 +805,12 @@ func (r *run) statusLocked() RunStatus {
 		FailureKind:     r.failureKind,
 		FailureWindow:   r.failureWindow,
 	}
+	if r.limits != nil {
+		l := *r.limits
+		l.NotEnforced = l.notEnforced(r.provider, r.status, r.usageCost())
+		rs.Limits = &l
+	}
+	rs.Handoff = r.runHandoffView()
 	rs.FailureResetAt = cloneTimePtr(r.failureResetAt)
 	rs.FailureResetInferred = r.failureResetInferred
 	rs.FailureResetZone = r.failureResetZone
@@ -911,14 +956,23 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// The tree root is resolved from the store BEFORE reg.mu is taken:
 	// parent links are immutable while a run exists, and the store call
 	// must not run under the registry lock (it would serialize every
-	// start behind one store round trip).
-	treeRoot, rootTask, err := reg.treeRootTask(taskID)
+	// start behind one store round trip). The same walk yields the
+	// ancestor chain the caller-subtree count reads under the lock.
+	treeRoot, rootTask, ancestors, err := reg.treeRootTask(taskID)
 	if err != nil {
 		return "", err
 	}
 	// ADR-0041 A5: the tree budget, also before reg.mu. A queued agent
 	// item reaches here again at delivery, so it is re-checked then.
 	if err := reg.checkBudget(resolveStartOptions(opts).origin, rootTask); err != nil {
+		return "", err
+	}
+
+	// The profile's per-run limits (#1068, ADR-0027 R5) and the contract
+	// flag the disposition reads: resolved once here (immutable for the
+	// run), never under reg.mu.
+	limits, contract, err := reg.profileContractLimits(resolveStartOptions(opts).profileID)
+	if err != nil {
 		return "", err
 	}
 
@@ -967,6 +1021,10 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		subscribers:        make(map[int]*subQueue),
 		pendingPermissions: make(map[string]*pendingPermission),
 		treeRoot:           treeRoot,
+		ancestors:          ancestors,
+		limits:             limits,
+		contract:           contract,
+		writeScope:         resolveStartOptions(opts).writeScope,
 	}
 
 	// The "at most one running run per chat" guard and this run's
@@ -1011,6 +1069,17 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		if running := reg.runningInTreeLocked(treeRoot); running >= reg.maxConcurrentRunsPerTreeLocked() {
 			treeFull = &TreeBusyError{RootTaskID: treeRoot, Limit: reg.maxConcurrentRunsPerTreeLocked(), Running: running}
 			return
+		}
+		// #1068 (ADR-0027 R5): the caller-profile cap on running runs in
+		// the caller's own subtree, checked in the tree guard's own
+		// critical section so it is atomic with it and can never disagree.
+		// Only a start ON a strict descendant of the caller's task is
+		// capped: the caller's own follow-up runs are not children.
+		if o := resolveStartOptions(opts); o.callerTaskID != 0 && o.callerMaxRuns > 0 && strictDescendantOf(ancestors, o.callerTaskID) {
+			if running := reg.runningInSubtreeLocked(o.callerTaskID); running >= o.callerMaxRuns {
+				treeFull = &TreeBusyError{RootTaskID: o.callerTaskID, Limit: o.callerMaxRuns, Running: running}
+				return
+			}
 		}
 		reg.runs[id] = r
 		reg.cancelACPLoads(r.chatID)
@@ -1342,9 +1411,24 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				reg.applyRateLimit(r, e.RateLimit)
 				continue
 			}
+			// #1068 (ADR-0027 R5): the daemon-side budget stop for
+			// providers with no budget flag. Strictly before finish (the
+			// forwarder drains before finish reads stopReason), and only
+			// on a REPORTED cost -- unreported usage is never estimated.
+			if e.Type == taskrunner.EventTypeUsage {
+				reg.checkRunBudget(r, e.Usage)
+			}
 			if e.Type == taskrunner.EventTypeEffort {
 				reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
 				continue
+			}
+			// Claude replays user lines. A line equal to the pending steer
+			// becomes user_steer echoed; a line equal to the prompt is the
+			// human's own text and is dropped. ACP user lines are recorded.
+			if e.Type == taskrunner.EventTypeUserMessage && r.runner != nil && r.runner.IsClaude(r.provider) {
+				if reg.absorbClaudeUserLine(r, e.Text) {
+					continue
+				}
 			}
 			reg.record(r, e)
 		}
@@ -1928,6 +2012,10 @@ func cloneTimePtr(t *time.Time) *time.Time {
 func (reg *Registry) finish(r *run, err error) {
 	reg.finishWG.Add(1)
 	defer reg.finishWG.Done()
+	// An unacked steer is queued while the run is still running, before the
+	// terminal status, so deliverOne later in finish can start it and a
+	// write-error path cannot enqueue the same text again.
+	reg.enqueueUnackedSteer(r)
 	now := time.Now()
 
 	// Rows still buffered for the store (persistbuf.go) go out before anything
@@ -1955,6 +2043,11 @@ func (reg *Registry) finish(r *run, err error) {
 	switch {
 	case stopRequested:
 		status = StatusStopped
+	case stopReason == StopReasonBudgetExceeded:
+		// #1068 (ADR-0027 R5): the daemon cut the run at the budget cap.
+		// It ends done (no new status): the disposition and stop reason
+		// say what happened, and a budget raise plus "continue" resumes.
+		status = StatusDone
 	case err != nil:
 		status = StatusError
 		errMsg = err.Error()

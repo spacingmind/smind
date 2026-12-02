@@ -47,6 +47,49 @@ func TestSupportedProviders_ModeCatalogs(t *testing.T) {
 	}
 }
 
+func TestCatalog_SupportsSteerFlags(t *testing.T) {
+	for _, p := range SupportedProviders() {
+		switch p.ID {
+		case ProviderClaudeNative:
+			if !p.SupportsSteer || !p.SupportsInterrupt {
+				t.Errorf("claude-native steer=%v interrupt=%v, want both true", p.SupportsSteer, p.SupportsInterrupt)
+			}
+		case ProviderCodexNative:
+			if !p.SupportsSteer || p.SupportsInterrupt {
+				t.Errorf("codex-native steer=%v interrupt=%v, want steer only", p.SupportsSteer, p.SupportsInterrupt)
+			}
+		default:
+			if p.SupportsSteer || p.SupportsInterrupt {
+				t.Errorf("%s steer=%v interrupt=%v, want both false", p.ID, p.SupportsSteer, p.SupportsInterrupt)
+			}
+		}
+	}
+
+	reg := providers.New()
+	if err := reg.Register(providers.Spec{ID: "claude-instance", Label: "Instance", Extends: providers.IDClaudeNative}); err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Register(providers.Spec{ID: "custom-acp", Label: "Custom", Command: []string{"true"}}); err != nil {
+		t.Fatal(err)
+	}
+	inst, ok := reg.Get("claude-instance")
+	if !ok || !inst.SupportsSteer || !inst.SupportsInterrupt {
+		t.Fatalf("instance flags = %+v, want steer and interrupt inherited", inst)
+	}
+	custom, ok := reg.Get("custom-acp")
+	if !ok || custom.SupportsSteer || custom.SupportsInterrupt {
+		t.Fatalf("custom ACP flags = steer %v interrupt %v, want both false", custom.SupportsSteer, custom.SupportsInterrupt)
+	}
+	info := infoFromSpec(inst)
+	if !info.SupportsSteer || !info.SupportsInterrupt {
+		t.Fatalf("catalog instance = steer %v interrupt %v", info.SupportsSteer, info.SupportsInterrupt)
+	}
+	cinfo := infoFromSpec(custom)
+	if cinfo.SupportsSteer || cinfo.SupportsInterrupt {
+		t.Fatalf("catalog custom = steer %v interrupt %v", cinfo.SupportsSteer, cinfo.SupportsInterrupt)
+	}
+}
+
 func TestClaudeModes_AutoHiddenOnBedrockOrVertex(t *testing.T) {
 	for _, env := range []string{"CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX"} {
 		t.Run(env, func(t *testing.T) {

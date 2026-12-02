@@ -55,7 +55,7 @@ const treeRootWalkHopLimit = 32
 // lowest task id seen on it (or the task itself when it has no parent),
 // never loops.
 func (reg *Registry) treeRootOf(taskID int64) (int64, error) {
-	id, _, err := reg.treeRootTask(taskID)
+	id, _, _, err := reg.treeRootTask(taskID)
 	return id, err
 }
 
@@ -63,22 +63,33 @@ func (reg *Registry) treeRootOf(taskID int64) (int64, error) {
 // task with no parent).
 func (reg *Registry) TreeRoot(taskID int64) (int64, error) { return reg.treeRootOf(taskID) }
 
-// treeRootTask is treeRootOf that also returns the root's Task row. The
-// final step of the walk has already loaded it, so the tree budget check
-// (checkBudget) costs no extra GetTask; only the corrupt-cycle and
-// hop-limit fallbacks, which resolve to a task the walk did not end on,
-// read it once more.
-func (reg *Registry) treeRootTask(taskID int64) (int64, store.Task, error) {
+// treeAncestorsOf returns the chain of task ids from taskID up to its tree
+// root, inclusive of both ends (a root task's chain is just itself). Same
+// walk, same bounds as treeRootOf; for the caller-subtree concurrency
+// count (#1068), which needs "is this run's task a strict descendant of
+// the caller's task" without another store pass under the lock.
+func (reg *Registry) treeAncestorsOf(taskID int64) ([]int64, error) {
+	_, _, chain, err := reg.treeRootTask(taskID)
+	return chain, err
+}
+
+// treeRootTask is treeRootOf that also returns the root's Task row and the
+// ancestor chain (task, parent, ..., root). The final step of the walk has
+// already loaded it, so the tree budget check (checkBudget) costs no extra
+// GetTask; only the corrupt-cycle and hop-limit fallbacks, which resolve to
+// a task the walk did not end on, read it once more.
+func (reg *Registry) treeRootTask(taskID int64) (int64, store.Task, []int64, error) {
 	root := taskID
 	lowest := taskID
 	seen := map[int64]bool{taskID: true}
+	chain := []int64{taskID}
 	cur := taskID
-	fallback := func() (int64, store.Task, error) {
+	fallback := func() (int64, store.Task, []int64, error) {
 		t, err := reg.st.GetTask(lowest)
 		if err != nil {
-			return 0, store.Task{}, fmt.Errorf("runs: start: resolve tree root of task %d: %w", taskID, err)
+			return 0, store.Task{}, nil, fmt.Errorf("runs: start: resolve tree root of task %d: %w", taskID, err)
 		}
-		return lowest, t, nil
+		return lowest, t, chain, nil
 	}
 	for i := 0; i < treeRootWalkHopLimit; i++ {
 		if reg.treeRootStoreRead != nil {
@@ -86,10 +97,10 @@ func (reg *Registry) treeRootTask(taskID int64) (int64, store.Task, error) {
 		}
 		t, err := reg.st.GetTask(cur)
 		if err != nil {
-			return 0, store.Task{}, fmt.Errorf("runs: start: resolve tree root of task %d: %w", taskID, err)
+			return 0, store.Task{}, nil, fmt.Errorf("runs: start: resolve tree root of task %d: %w", taskID, err)
 		}
 		if t.ParentTaskID == nil || *t.ParentTaskID == 0 {
-			return root, t, nil
+			return root, t, chain, nil
 		}
 		parent := *t.ParentTaskID
 		if seen[parent] {
@@ -102,6 +113,7 @@ func (reg *Registry) treeRootTask(taskID int64) (int64, store.Task, error) {
 			lowest = parent
 		}
 		root = parent
+		chain = append(chain, parent)
 		cur = parent
 	}
 	// Chain deeper than the hop limit: treat it like a cycle, deterministically.
@@ -125,4 +137,55 @@ func (reg *Registry) runningInTreeLocked(rootTaskID int64) int {
 		}
 	}
 	return n
+}
+
+// runningInSubtreeLocked counts StatusRunning runs whose task is a STRICT
+// descendant of callerTaskID (#1068, ADR-0027's "rooted at the caller's
+// task" concurrency): the caller's own run (its task IS callerTaskID) never
+// counts. Runs carry their ancestor chain from Start, so this is the same
+// in-memory pass as runningInTreeLocked under the same reg.mu -- no second
+// lock, no store read, and it can never disagree with the tree guard.
+// Callers must hold reg.mu.
+func (reg *Registry) runningInSubtreeLocked(callerTaskID int64) int {
+	n := 0
+	for _, existing := range reg.runs {
+		if existing.taskID == callerTaskID {
+			continue
+		}
+		// ancestors is immutable after Start's registration, so it is safe
+		// to read under reg.mu without the run's own mu.
+		descendant := false
+		for _, id := range existing.ancestors {
+			if id == callerTaskID {
+				descendant = true
+				break
+			}
+		}
+		if !descendant {
+			continue
+		}
+		existing.mu.Lock()
+		running := existing.status == StatusRunning
+		existing.mu.Unlock()
+		if running {
+			n++
+		}
+	}
+	return n
+}
+
+// strictDescendantOf reports whether ancestors (a run's [task, ...root]
+// chain, ancestors[0] being the run's own task) makes that task a strict
+// descendant of callerTaskID: the caller's own task is never in its own
+// subtree, so a start there is not a child launch (#1068).
+func strictDescendantOf(ancestors []int64, callerTaskID int64) bool {
+	if len(ancestors) == 0 || ancestors[0] == callerTaskID {
+		return false
+	}
+	for _, id := range ancestors {
+		if id == callerTaskID {
+			return true
+		}
+	}
+	return false
 }

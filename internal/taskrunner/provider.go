@@ -124,6 +124,11 @@ type ProviderInfo struct {
 	// (run.setPermissionMode) -- false for Codex, whose mode only applies
 	// at thread start.
 	LiveModeSwitch bool `json:"liveModeSwitch,omitempty"`
+	// SupportsSteer reports whether a running turn accepts injected text
+	// (whenBusy steer). SupportsInterrupt reports whether whenBusy interrupt
+	// stops the turn through the provider. Both are additive.
+	SupportsSteer     bool `json:"supportsSteer,omitempty"`
+	SupportsInterrupt bool `json:"supportsInterrupt,omitempty"`
 	// PerModelThinkingOptions marks an ACP provider that advertises per-model
 	// thought_level config options (opt-in via providers.Spec.ACPOptions).
 	PerModelThinkingOptions bool `json:"perModelThinkingOptions,omitempty"`
@@ -225,6 +230,7 @@ func infoFromSpec(s providers.Spec) ProviderInfo {
 		ID: Provider(s.ID), Label: s.Label, Kind: ProviderKind(s.Kind),
 		CredentialKind: ProviderCredentialKind(s.CredentialKind), AccountProvider: s.AccountProvider,
 		Images: s.Images, SupportsAutoAccept: s.SupportsAutoAccept, LiveModeSwitch: s.LiveModeSwitch,
+		SupportsSteer: s.SupportsSteer, SupportsInterrupt: s.SupportsInterrupt,
 		PerModelThinkingOptions: s.ACPOptions.PerModelThinkingOptions,
 		Runner:                  string(s.Runner), Extends: s.Extends, Custom: s.Custom, Harness: string(s.Harness()),
 	}

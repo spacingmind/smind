@@ -139,6 +139,31 @@ type Task struct {
 	// reported cost of this task's tree, meaningful on a root task only.
 	// nil = no budget.
 	BudgetUSD *float64 `json:"budgetUsd,omitempty"`
+	// Size is the item's complexity points (ADR-0027 R8, the protocol's
+	// five axes scored 0-2 each): nil = unscored. Optional and advisory:
+	// nothing gates a run on it. SizeClassOf maps it to S/M/L/XL.
+	Size *int64 `json:"size,omitempty"`
+}
+
+// SizeClassOf maps the protocol's complexity points
+// (docs/WORKSPACE_PROTOCOL.md: five axes scored 0-2, total 0-10) to its size
+// classes: 0-2 S, 3-5 M, 6-8 L, 9-10 XL. Anything else (unset, negative,
+// over 10) maps to "" (unknown), never an error: the score is advisory and
+// never gates a run.
+func SizeClassOf(points *int64) string {
+	if points == nil || *points < 0 || *points > 10 {
+		return ""
+	}
+	switch {
+	case *points <= 2:
+		return "S"
+	case *points <= 5:
+		return "M"
+	case *points <= 8:
+		return "L"
+	default:
+		return "XL"
+	}
 }
 
 // Run is a persisted record of one internal/runs.Registry Run: a
@@ -328,8 +353,19 @@ type AgentProfile struct {
 	Skills             []string
 	ChildPolicy        string
 	ChildProfileIDs    []int64
-	CreatedAt          time.Time
-	UpdatedAt          time.Time
+	// The per-profile limits (ADR-0027 R5, #1068): all nil = unset, and a
+	// profile with all of them unset behaves exactly as today. MaxTurns
+	// caps one run's turns (Claude flag, GLM command flag, not enforceable
+	// on codex-native). BudgetUSD caps one run's reported cost in USD (the
+	// Claude flag; a daemon stop at the next reported usage event
+	// elsewhere; never estimated, no default). MaxConcurrentRuns caps the
+	// running runs in the caller's task subtree (the tree guard's critical
+	// section).
+	MaxTurns          *int64   `json:"maxTurns,omitempty"`
+	BudgetUSD         *float64 `json:"budgetUsd,omitempty"`
+	MaxConcurrentRuns *int64   `json:"maxConcurrentRuns,omitempty"`
+	CreatedAt         time.Time
+	UpdatedAt         time.Time
 	// Owner is the id of the plugin that contributes this profile (ADR-0042),
 	// nil for a user row. Owned profiles are never stored: they come from the
 	// ProfileOverlay, carry an ID at or above OwnedIDBase and are

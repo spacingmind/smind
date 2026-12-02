@@ -20,6 +20,7 @@ import (
 	"github.com/spacingmind/smind/internal/mcpservers"
 	"github.com/spacingmind/smind/internal/plugins"
 	"github.com/spacingmind/smind/internal/profiles"
+	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
@@ -80,6 +81,7 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"chat.get":                 handleChatGet(wm, db),
 		"chat.fork":                handleChatFork(wm, reg, db),
 		"chat.forkSeed":            handleChatForkSeed(db),
+		"turn.undo":                handleTurnUndo(reg),
 		"chat.rename":              handleChatRename(wm),
 		"chat.archive":             handleChatArchive(wm, reg),
 		"chat.queueList":           handleChatQueueList(reg),
@@ -620,6 +622,10 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			// BudgetUSD is the opt-in tree budget (ADR-0041 A5): human only,
 			// root tasks only.
 			BudgetUSD json.RawMessage `json:"budgetUsd"`
+			// Size (#1068, ADR-0027 R8) is the item's optional complexity
+			// points (0-10, the protocol's five axes). Advisory only:
+			// nothing ever gates a run on it. nil/absent = unscored.
+			Size *int64 `json:"size"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("task.create: invalid params: %w", err)
@@ -688,8 +694,23 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			opts = append(opts, workspace.WithPullRequest(int(*p.PRNum)))
 		}
 		task, err := wm.CreateTask(p.WorkspaceID, p.SpaceID, p.Title, opts...)
-		if err != nil || budget == nil {
+		if err != nil {
 			return task, err
+		}
+		// #1068 (R8): the optional complexity score rides the task row; it
+		// never gates anything, so an out-of-range value is refused only as
+		// data (the task itself already exists).
+		if p.Size != nil {
+			if *p.Size < 0 || *p.Size > 10 {
+				return nil, fmt.Errorf("task.create: size must be between 0 and 10 (the protocol's five axes), got %d", *p.Size)
+			}
+			if err := db.SetTaskSize(task.ID, p.Size); err != nil {
+				return nil, fmt.Errorf("task.create: task %d created but its size was not saved: %w", task.ID, err)
+			}
+			task.Size = p.Size
+		}
+		if budget == nil {
+			return viewTask(db, task)
 		}
 		if err := db.SetTaskBudget(task.ID, budget); err != nil {
 			return nil, fmt.Errorf("task.create: task %d created but its budget was not saved: %w", task.ID, err)
@@ -1306,13 +1327,44 @@ func handleChatQueueCancel(reg *runs.Registry) handlerFunc {
 }
 
 // runQueuedResult is the terminal result of task.prompt/run.start when the
-// chat was busy and whenBusy was queue/interrupt (ADR-0021 §2). Only
+// chat was busy and whenBusy was queue/interrupt (ADR-0021 §2), or when
+// whenBusy steer could not inject and fell back to the queue. Only
 // reachable by explicitly passing whenBusy, so old clients never see it.
+// A fallback has no runId: clients treat any result that carries runId as
+// a new run unless steered is set.
 type runQueuedResult struct {
 	Queued      bool  `json:"queued"`
 	QueueItemID int64 `json:"queueItemId"`
 	// Model is the model the queued item will launch with, resolved.
 	Model string `json:"model,omitempty"`
+	// SteerFallback is "queue" when a steer degraded to the queue.
+	// SteerFallbackReason says why. SteerID is that steer's id.
+	SteerFallback       string `json:"steerFallback,omitempty"`
+	SteerFallbackReason string `json:"steerFallbackReason,omitempty"`
+	SteerID             string `json:"steerId,omitempty"`
+}
+
+// runSteeredResult is the terminal result when whenBusy steer injected the
+// text into the running turn. The same run continues; nothing is attached.
+type runSteeredResult struct {
+	Steered bool   `json:"steered"`
+	RunID   string `json:"runId"`
+	SteerID string `json:"steerId"`
+}
+
+// startBusyResult returns the steered or queued result when the start did
+// not open a new run the caller should stream. ok is false for a normal start.
+func startBusyResult(out runs.StartOutcome) (any, bool) {
+	if out.Steered {
+		return runSteeredResult{Steered: true, RunID: out.RunID, SteerID: out.SteerID}, true
+	}
+	if out.Queued {
+		return runQueuedResult{
+			Queued: true, QueueItemID: out.QueueItemID, Model: out.Model,
+			SteerFallback: out.SteerFallback, SteerFallbackReason: out.SteerFallbackReason, SteerID: out.SteerID,
+		}, true
+	}
+	return nil, false
 }
 
 // taskPromptResult is the terminal result of a successful task.prompt (or
@@ -1330,6 +1382,15 @@ type taskPromptResult struct {
 // per docs/decisions/0008-structured-run-events.md.
 type taskChunkParams struct {
 	Text string `json:"text"`
+}
+
+// userSteerParams is the params payload of a "user_steer" event. The text
+// is the injected line; state is sent, echoed, queued, or failed.
+type userSteerParams struct {
+	Text        string `json:"text,omitempty"`
+	SteerID     string `json:"steerId,omitempty"`
+	SteerState  string `json:"steerState,omitempty"`
+	SteerSource string `json:"steerSource,omitempty"`
 }
 
 // runToolCallParams is the params payload of every "tool_call" event
@@ -1490,8 +1551,8 @@ func handleTaskPrompt(wm *workspace.Manager, runner *taskrunner.Runner, reg *run
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("task.prompt: %w", err)
 		}
-		if out.Queued {
-			return runQueuedResult{Queued: true, QueueItemID: out.QueueItemID, Model: out.Model}, nil
+		if res, ok := startBusyResult(out); ok {
+			return res, nil
 		}
 
 		return attachAndStream(ctx, rc, reg, out.RunID, true)
@@ -1508,6 +1569,9 @@ type runStartResult struct {
 	// (requested, profile, configured default); "" for a provider that keeps
 	// its own. The CLI prints it instead of guessing.
 	Model string `json:"model,omitempty"`
+	// Warnings (#1068, R8) are advisory notes about the started run (the
+	// write-scope overlap warning); empty when there is nothing to say.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // handleRunStart is task.prompt's first half on its own: it starts a Run
@@ -1573,6 +1637,11 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			// prompt always queue, held until then (the web "Wait until"
 			// action on a rate-limited run).
 			NotBefore *string `json:"notBefore"`
+			// WriteScope (#1068, R8) is the run's declared write scope
+			// (directories or files, relative, no ".."). Advisory only: a
+			// later start in the same tree with an overlapping scope gets
+			// a warning in this result, never a rejection.
+			WriteScope []string `json:"writeScope"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("run.start: invalid params: %w", err)
@@ -1650,15 +1719,30 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 		if notBefore != nil {
 			startOpts = append(startOpts, runs.WithNotBefore(*notBefore))
 		}
+		if len(p.WriteScope) > 0 {
+			if err := validateWriteScope(p.WriteScope); err != nil {
+				return nil, fmt.Errorf("run.start: %w", err)
+			}
+			startOpts = append(startOpts, runs.WithWriteScope(p.WriteScope))
+		}
+		if rc != nil && rc.runScoped {
+			// #1068 (ADR-0027 R5): a run-scoped caller's own profile may
+			// cap the running runs in its task subtree. The caller's task
+			// is daemon-known (rc.ident), never the params'. A caller
+			// whose profile sets no cap gets no check.
+			if seat, ok := callerSeatLimits(reg, profReg, rc); ok {
+				startOpts = append(startOpts, runs.WithCallerSubtree(rc.ident.taskID, seat))
+			}
+		}
 		out, err := reg.StartWhenBusy(context.Background(), wm, runner, p.TaskID, p.ChatID, p.Provider, p.Prompt, taskrunner.PermissionSettings{Mode: p.PermissionMode, AutoAccept: p.AutoAccept}, p.ThinkingLevel, p.WhenBusy, p.Source, p.FromTaskID, p.FromChatID, startOpts...)
 		if err != nil {
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
-		if out.Queued {
-			return runQueuedResult{Queued: true, QueueItemID: out.QueueItemID, Model: out.Model}, nil
+		if res, ok := startBusyResult(out); ok {
+			return res, nil
 		}
-		return runStartResult{RunID: out.RunID, Model: out.Model}, nil
+		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: out.Warnings}, nil
 	}
 }
 
@@ -1793,6 +1877,8 @@ func attachAndStream(ctx context.Context, rc *requestContext, reg *runs.Registry
 				rc.Emit("chunk", taskChunkParams{Text: e.Text})
 			case taskrunner.EventTypeUserMessage:
 				rc.Emit("user_message", taskChunkParams{Text: e.Text})
+			case taskrunner.EventTypeUserSteer:
+				rc.Emit("user_steer", userSteerParamsFrom(e))
 			case taskrunner.EventTypeThinking:
 				rc.Emit("thinking", taskChunkParams{Text: e.Text})
 			case taskrunner.EventTypeToolCall:
@@ -1932,6 +2018,11 @@ type runLogEvent struct {
 	// McpServers is populated for an "mcp_servers" entry -- see
 	// runMcpServersParams.
 	McpServers []taskrunner.McpServerState `json:"mcpServers,omitempty"`
+	// SteerID, SteerState, and SteerSource are populated for a "user_steer"
+	// entry (ADR-0021 steer). State is sent, echoed, queued, or failed.
+	SteerID     string `json:"steerId,omitempty"`
+	SteerState  string `json:"steerState,omitempty"`
+	SteerSource string `json:"steerSource,omitempty"`
 }
 
 // toRunLogEvent translates one taskrunner.Event into its run.logs wire
@@ -1999,9 +2090,36 @@ func toRunLogEvent(el *taskrunner.ToolCallElider, e taskrunner.Event) runLogEven
 			Reason:    string(e.PermissionResolution),
 			RuleID:    e.PermissionRuleID,
 		}
+	case taskrunner.EventTypeUserSteer:
+		ev := runLogEvent{Type: "user_steer", Text: e.Text}
+		if e.Steer != nil {
+			ev.SteerID = e.Steer.SteerID
+			ev.SteerState = e.Steer.State
+			ev.SteerSource = e.Steer.Source
+			if ev.Text == "" {
+				ev.Text = e.Steer.Text
+			}
+		}
+		return ev
 	default:
 		return runLogEvent{Type: "chunk", Text: e.Text}
 	}
+}
+
+// userSteerParamsFrom is the live "user_steer" payload. An empty event text
+// falls back to the steer record so the line is not dropped.
+func userSteerParamsFrom(e taskrunner.Event) userSteerParams {
+	p := userSteerParams{Text: e.Text}
+	if e.Steer == nil {
+		return p
+	}
+	p.SteerID = e.Steer.SteerID
+	p.SteerState = e.Steer.State
+	p.SteerSource = e.Steer.Source
+	if p.Text == "" {
+		p.Text = e.Steer.Text
+	}
+	return p
 }
 
 // runLogsResult is the terminal result of run.logs.
@@ -2728,6 +2846,11 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			Skills               []string        `json:"skills"`
 			ChildPolicy          string          `json:"childPolicy"`
 			ChildProfileIDs      []int64         `json:"childProfileIds"`
+			// The per-profile limits (#1068, ADR-0027 R5): nil = unset on
+			// create.
+			MaxTurns          *int64   `json:"maxTurns"`
+			BudgetUSD         *float64 `json:"budgetUsd"`
+			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -2735,7 +2858,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 		if err := rejectLegacyApprovalPolicy(p.LegacyApprovalPolicy); err != nil {
 			return nil, fmt.Errorf("profile.create: %w", err)
 		}
-		return profReg.Create(store.AgentProfile{
+		created, err := profReg.Create(store.AgentProfile{
 			AgentQuestions:     p.AgentQuestions != nil && *p.AgentQuestions,
 			Name:               p.Name,
 			Provider:           p.Provider,
@@ -2752,14 +2875,61 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			Skills:             p.Skills,
 			ChildPolicy:        p.ChildPolicy,
 			ChildProfileIDs:    p.ChildProfileIDs,
+			MaxTurns:           p.MaxTurns,
+			BudgetUSD:          p.BudgetUSD,
+			MaxConcurrentRuns:  p.MaxConcurrentRuns,
 		})
+		if err != nil {
+			return nil, err
+		}
+		return profileResult{AgentProfile: created, LimitsNotEnforced: profileLimitsNotEnforced(created)}, nil
 	}
+}
+
+// profileResult is the profile payload on every profile.* result: the
+// stored row plus the derived "not enforced" list of its limits (#1068,
+// ADR-0027 §3's "reported, never faked"). Additive: an old client ignores
+// the new field; the stored row marshals exactly as before.
+type profileResult struct {
+	store.AgentProfile
+	// LimitsNotEnforced names the profile's limits its provider cannot
+	// enforce: max_turns and budget_usd on codex-native. Empty when every
+	// set limit is enforced (or none is set).
+	LimitsNotEnforced []string `json:"limitsNotEnforced,omitempty"`
+}
+
+// profileLimitsNotEnforced derives a profile's not-enforced limits from its
+// provider (#1068): codex-native has no per-run turn flag and reports no
+// cost, so both a turn cap and a budget are reported, never faked. Claude
+// and the ACP providers enforce everything one way or another (a flag, or
+// the daemon's usage-event stop).
+func profileLimitsNotEnforced(p store.AgentProfile) []string {
+	spec, ok := providers.Default().Get(p.Provider)
+	if !ok || spec.Runner != providers.RunnerCodex {
+		return nil
+	}
+	var out []string
+	if p.MaxTurns != nil {
+		out = append(out, "max_turns")
+	}
+	if p.BudgetUSD != nil {
+		out = append(out, "budget_usd")
+	}
+	return out
 }
 
 // handleProfileList returns every agent profile, ordered by id.
 func handleProfileList(profReg *profiles.Registry) handlerFunc {
 	return func(_ context.Context, _ *requestContext, _ json.RawMessage) (any, error) {
-		return profReg.List()
+		all, err := profReg.List()
+		if err != nil {
+			return nil, err
+		}
+		out := make([]profileResult, 0, len(all))
+		for _, p := range all {
+			out = append(out, profileResult{AgentProfile: p, LimitsNotEnforced: profileLimitsNotEnforced(p)})
+		}
+		return out, nil
 	}
 }
 
@@ -2772,7 +2942,11 @@ func handleProfileGet(profReg *profiles.Registry) handlerFunc {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.get: invalid params: %w", err)
 		}
-		return profReg.Get(p.ID)
+		got, err := profReg.Get(p.ID)
+		if err != nil {
+			return nil, err
+		}
+		return profileResult{AgentProfile: got, LimitsNotEnforced: profileLimitsNotEnforced(got)}, nil
 	}
 }
 
@@ -2800,6 +2974,13 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			Skills               []string        `json:"skills"`
 			ChildPolicy          string          `json:"childPolicy"`
 			ChildProfileIDs      []int64         `json:"childProfileIds"`
+			// The per-profile limits (#1068, ADR-0027 R5). Absent (nil)
+			// keeps the stored value, so an older client's full-record
+			// replace cannot silently wipe a cap; pass 0 to clear one
+			// (validated: a set cap must be >= 1 / > 0).
+			MaxTurns          *int64   `json:"maxTurns"`
+			BudgetUSD         *float64 `json:"budgetUsd"`
+			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -2817,6 +2998,21 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			agentQ = *p.AgentQuestions
 		} else if cur, gerr := profReg.Get(p.ID); gerr == nil {
 			agentQ = cur.AgentQuestions
+		}
+		// #1068: the same keep-when-absent rule for the per-profile limits.
+		var maxTurns, maxConc *int64
+		var budget *float64
+		if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			maxTurns, budget, maxConc = cur.MaxTurns, cur.BudgetUSD, cur.MaxConcurrentRuns
+		}
+		if p.MaxTurns != nil {
+			maxTurns = nonZeroPtr(p.MaxTurns)
+		}
+		if p.BudgetUSD != nil {
+			budget = nonZeroFloatPtr(p.BudgetUSD)
+		}
+		if p.MaxConcurrentRuns != nil {
+			maxConc = nonZeroPtr(p.MaxConcurrentRuns)
 		}
 		updated, err := func() (store.AgentProfile, error) {
 			next := store.AgentProfile{
@@ -2837,6 +3033,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				Skills:             p.Skills,
 				ChildPolicy:        p.ChildPolicy,
 				ChildProfileIDs:    p.ChildProfileIDs,
+				MaxTurns:           maxTurns,
+				BudgetUSD:          budget,
+				MaxConcurrentRuns:  maxConc,
 			}
 			if p.ExpectedUpdatedAt != nil {
 				return profReg.UpdateIf(next, *p.ExpectedUpdatedAt)
@@ -2849,8 +3048,25 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			}
 			return nil, ownedRPCErr("profile.update", err)
 		}
-		return updated, nil
+		return profileResult{AgentProfile: updated, LimitsNotEnforced: profileLimitsNotEnforced(updated)}, nil
 	}
+}
+
+// nonZeroPtr maps an explicit 0 (a client clearing the value) onto nil
+// (unset); any other value passes through.
+func nonZeroPtr(p *int64) *int64 {
+	if *p == 0 {
+		return nil
+	}
+	return p
+}
+
+// nonZeroFloatPtr is nonZeroPtr for a float (0 = clear).
+func nonZeroFloatPtr(p *float64) *float64 {
+	if *p == 0 {
+		return nil
+	}
+	return p
 }
 
 // handleProfileDelete permanently removes the agent profile with the given

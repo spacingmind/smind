@@ -43,9 +43,10 @@ const (
 
 	// EventTypeUserMessage is a user-turn text chunk, populated by the ACP
 	// path's "user_message_chunk" (e.g. a multi-agent GLM/Kimi session
-	// synthesizing a follow-up user turn). Claude Code native does not
-	// produce this: its UserMessage echoes back the client's own prompt,
-	// which the UI already has -- there is nothing new to surface. See
+	// synthesizing a follow-up user turn) and by a Claude Code user-line
+	// echo (--replay-user-messages). The runs forwarder drops a Claude
+	// line that only repeats the prompt, and turns one that matches a
+	// pending steer into user_steer. See
 	// docs/decisions/0008-structured-run-events.md.
 	EventTypeUserMessage
 
@@ -132,6 +133,12 @@ const (
 	// answer, the answers.
 	EventTypeQuestionResolved
 
+	// EventTypeUserSteer records one mid-turn steer (ADR-0021 amendment).
+	// Steer carries the id, text, source and state. Appended after
+	// question_resolved so already-persisted rows keep their type numbers.
+	// The integer value is 15.
+	EventTypeUserSteer
+
 	// EventTypeEffort reports the effort a claude-native run is showing
 	// (#1061 AC11). Text is the level. EffortUnconfirmed is set when the
 	// CLI's system/init frame named no effort, so Text is the level the run
@@ -140,6 +147,26 @@ const (
 	// never recorded into the transcript.
 	EventTypeEffort
 )
+
+// SteerEvent is one mid-turn steer (ADR-0021). State is sent (written,
+// not yet acked), echoed (the provider showed it land), queued (it fell
+// back to the chat queue) or failed.
+type SteerEvent struct {
+	SteerID string    `json:"steerId"`
+	Text    string    `json:"text"`
+	Source  string    `json:"source"`
+	State   string    `json:"state"`
+	TurnID  string    `json:"turnId,omitempty"`
+	At      time.Time `json:"at"`
+}
+
+// SteerAck is what a successful steer write reports. EchoedNow is set when
+// the provider acks the injection itself (Codex turn/steer). Claude leaves
+// it false until the replayed user line arrives.
+type SteerAck struct {
+	EchoedNow bool
+	TurnID    string
+}
 
 // RateLimitSignal is the payload of EventTypeRateLimit.
 type RateLimitSignal struct {
@@ -278,6 +305,9 @@ type Event struct {
 	// Question is populated for EventTypeQuestionRequest and
 	// EventTypeQuestionResolved (ADR-0055).
 	Question *QuestionEvent
+
+	// Steer is populated for EventTypeUserSteer (ADR-0021 amendment).
+	Steer *SteerEvent
 
 	// ToolCallID identifies one tool call, populated for EventTypeToolCall.
 	// Correlates a "running" event with the later "success"/"failure"
