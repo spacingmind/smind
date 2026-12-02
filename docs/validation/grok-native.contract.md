@@ -23,7 +23,7 @@ acs:
     text: Existing ACP dispatch remains intact and living provider docs describe limitations.
     covers:
       tests: [TestGrokNativeKeepsACP]
-      commands: [packages]
+      commands: [packages, catalog-rpcs]
 tests:
   - name: TestGrokNativeResume
     run: TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=2 go test -p 1 ./internal/taskrunner -run '^TestGrokNativeResume$' -count=1
@@ -60,6 +60,9 @@ commands:
   - id: packages
     run: TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=2 go test -p 1 ./internal/crash ./internal/providers ./internal/taskrunner ./cmd/smind -skip '^Test(OpenCodeChatOnly_Real_ToolStillAsksSmind|OpenCodeReal_PermissionRequestedAndAllowed)$'
     timeoutSec: 1800
+  - id: catalog-rpcs
+    run: TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=2 go test -p 1 ./internal/wsapi -run '^Test(ProviderInstanceRPCs_RefuseAgentCallers|ProviderReload_AddsAndRemovesInstanceLive|ProviderList_ImagesField|Server_ProviderList_RoundTrip)$' -count=1
+    timeoutSec: 300
 writeScope:
   paths: [internal/taskrunner/grok.go, cmd/smind/run_columns.go]
 limits:
