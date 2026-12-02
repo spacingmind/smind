@@ -10,7 +10,7 @@ The post-build script nests every generated public file in `.vitepress/dist/docs
 
 ## Workers and routing
 
-`smind-docs` serves static assets on the zone route `spacingmind.com/docs*` (`docs-site/wrangler.docs.jsonc`). Cloudflare routes take precedence over a Worker's Custom Domain on the same hostname, so the landing Worker continues to own other paths. The route requires a proxied DNS record. Static Assets resolves the full request path: `/docs/` looks up `docs/index.html`, and `/docs/getting-started` looks up `docs/getting-started.html`. Automatic HTML handling redirects `/docs` to `/docs/`, retaining the query. A missing docs page returns the nested 404 page.
+`smind-docs` serves static assets on the zone route `spacingmind.com/docs*` (`docs-site/wrangler.docs.jsonc`). Cloudflare routes take precedence over a Worker's Custom Domain on the same hostname, so the landing Worker continues to own other paths. The route requires a proxied DNS record. Static Assets resolves the full request path: `/docs/` looks up `index.html` inside the generated docs subtree, and `/docs/getting-started` looks up `getting-started.html` in that same directory. Automatic HTML handling redirects `/docs` to `/docs/`, retaining the query. A missing docs page returns the nested 404 page.
 
 The old docs Custom Domain belongs to `smind-docs-redirect` (`docs-site/wrangler.redirect.jsonc`). Its tiny Worker returns a permanent 301 to the new origin and prefix, retaining pathname and query. The hostname is kept only in that configuration and its regression tests. This redirect preserves existing links; it does not proxy content.
 
