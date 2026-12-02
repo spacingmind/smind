@@ -426,6 +426,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	hs["browser.settings.get"] = browserLocalOnly("browser.settings.get", browserH.settingsGet)
 	hs["browser.settings.set"] = browserLocalOnly("browser.settings.set", browserH.settingsSet)
+	hs["browser.session.stop"] = browserLocalOnly("browser.session.stop", browserH.sessionStop)
 	hs["browser.data.clear"] = browserLocalOnly("browser.data.clear", browserH.dataClear)
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))
@@ -524,6 +525,13 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	admit := newSeatAdmission(reg, profReg, db)
 	profileListRaw := hs["profile.list"] // the plugin session must not get the seat-filtered form
 	hs["profile.list"] = admit.wrapProfileList(hs["profile.list"])
+	// #1068 (ADR-0027 R6): the structured handoff pair. handoff.submit is a
+	// reporting tool every contract run may call for its own run;
+	// handoff.review records the Lead's accepted/rejected, with no
+	// permission effect (the names deliberately match neither approve,
+	// deny nor respond, ADR-0017 #1).
+	hs["handoff.submit"] = handleHandoffSubmit(wm, reg)
+	hs["handoff.review"] = handleHandoffReview(reg, admit)
 	hs["daemon.info"] = handleDaemonInfo(info, reg)
 	hs["run.attachment"] = handleRunAttachment(reg)
 	hs["forge.repos"] = handleForgeRepos(gh)

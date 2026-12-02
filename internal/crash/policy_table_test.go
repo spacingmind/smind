@@ -19,6 +19,7 @@ import (
 // makes the loss visible (Go: contained and logged; GoThen: contained, with
 // the action). A new site must be added here, with a reason.
 var goSitePolicy = map[string]sitePolicy{
+	"taskrunner.grok.wait":             {"contain", "one CLI wait: a defer closes the output pipe and sends a failure on panic, so the run returns an error instead of hanging; logged"},
 	"wsapi.dispatch":                   {"contain", "one request: dispatch's own recover answers the caller with an internal error and the connection lives; this wrapper is a net"},
 	"runs.drive":                       {"contain", "drive's own recover records and finishes the run as an error; this wrapper is a net"},
 	"quota.fetch":                      {"contain", "one-shot usage fetch: a panic leaves the cached usage stale, as the recover() the poller already had; logged"},

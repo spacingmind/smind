@@ -107,6 +107,20 @@ func (reg *Registry) ListTaskHistory(taskID int64) []RunSummary {
 		return out
 	}
 	reg.withStoredUsage(stored)
+	// #1068: the budget's "not enforced" honesty depends on whether the run
+	// ever reported a cost, which withStoredUsage just filled in (a run
+	// with no usage row at all reported none).
+	for i := range stored {
+		if l := stored[i].Limits; l != nil {
+			var cost *float64
+			if u := stored[i].Usage; u != nil {
+				cost = u.CostUSD
+			}
+			c := *l
+			c.NotEnforced = c.notEnforced(stored[i].Provider, stored[i].Status, cost)
+			stored[i].Limits = &c
+		}
+	}
 	out = append(out, stored...)
 	sort.Slice(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
 	if len(out) > runListCap {
@@ -119,6 +133,15 @@ func (reg *Registry) ListTaskHistory(taskID int64) []RunSummary {
 // reconciliation ran at startup), without its event history. Usage is left
 // to withStoredUsage.
 func (reg *Registry) summaryFromRow(row store.Run) RunSummary {
+	contract := false
+	var limits *RunLimits
+	if row.ProfileID != 0 {
+		if p, err := reg.st.GetAgentProfile(row.ProfileID); err == nil {
+			contract = profileHasContract(p)
+			limits = runLimitsOf(p)
+		}
+	}
+	handoff, hasHandoff := reg.rowHandoff(row.ID, contract)
 	rs := RunSummary{
 		ID: row.ID, TaskID: row.TaskID, ChatID: row.ChatID,
 		Provider: taskrunner.Provider(row.Provider), Prompt: row.Prompt,
@@ -126,6 +149,7 @@ func (reg *Registry) summaryFromRow(row store.Run) RunSummary {
 		StopReason: row.StopReason, SideEffects: row.SideEffects, Disposition: DispositionOf(DispositionFacts{
 			Status: Status(row.Status), StopReason: row.StopReason, FailureKind: row.FailureKind, FailureResetAt: row.FailureResetAt,
 			HasSession: row.Status == string(StatusError) && resumableKind(row.FailureKind) && chatHasSession(reg.st, row.ChatID), Now: time.Now(),
+			Contract: contract, Handoff: hasHandoff,
 		}),
 		Err: row.ErrMsg, PermissionMode: row.PermissionMode, AutoAccept: row.AutoAccept,
 		Model: row.Model, Purpose: rowPurpose(row.Purpose), Origin: row.Origin,
@@ -136,7 +160,37 @@ func (reg *Registry) summaryFromRow(row store.Run) RunSummary {
 		FailureWindow:  row.FailureWindow,
 		FailureResetAt: cloneTimePtr(row.FailureResetAt), FailureResetInferred: row.FailureResetInferred, FailureResetZone: row.FailureResetZone,
 		BaseSHA: cloneStrPtr(row.BaseSHA), HeadSHA: cloneStrPtr(row.HeadSHA), Dirty: cloneBoolPtr(row.Dirty),
+		Handoff: handoff,
+	}
+	if limits != nil {
+		rs.Limits = limits
 	}
 	rs.FailureAction = failureActionOf(row.FailureKind, string(rs.Provider), row.Model, row.FailureWindow, row.FailureResetAt, nil, 0)
 	return rs
+}
+
+// usageCost is the run's latest reported cost (nil = none reported);
+// callers hold r.mu.
+func (r *run) usageCost() *float64 {
+	if r.usage == nil {
+		return nil
+	}
+	return r.usage.CostUSD
+}
+
+// rowHandoff loads a stored row's handoff (#1068) for the summary path: the
+// row itself (with any review) when one exists, and whether one exists at
+// all for the disposition's "reported" fact. Only a contract run pays the
+// lookup; a legacy run's disposition is unchanged and it has no handoff to
+// read. A store error reads as "no handoff" (the disposition degrades to
+// unreported, never to a wrong status).
+func (reg *Registry) rowHandoff(runID string, contract bool) (*RunHandoff, bool) {
+	if !contract {
+		return nil, false
+	}
+	h, err := reg.st.GetRunHandoff(runID)
+	if err != nil {
+		return nil, false
+	}
+	return handoffSummaryOf(h), true
 }

@@ -5,6 +5,7 @@ import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
 import { TaskLineageChips } from "@/components/task-lineage";
+import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { AttachmentDropOverlay } from "@/components/composer/attachment-drop-overlay";
 import { Composer } from "@/components/composer/composer";
@@ -15,6 +16,7 @@ import { FindBar } from "@/components/find/find-bar";
 import { ForkChatDialog } from "@/components/fork-chat-dialog";
 import { ForkContext } from "@/components/fork-context";
 import { RetryChatDialog } from "@/components/retry-chat-dialog";
+import { UndoFilesDialog } from "@/components/undo-files-dialog";
 import { McpServersIndicator } from "@/components/mcp-servers-indicator";
 import { PortChip, SetupBadge, SetupDetails, UntrustedBanner } from "@/components/task-setup";
 import { PermissionCard } from "@/components/permission/permission-card";
@@ -48,6 +50,7 @@ import { useLiveTask } from "@/hooks/use-live-task";
 import { useTaskLineage } from "@/hooks/use-task-lineage";
 import { useChatQueue } from "@/hooks/use-chat-queue";
 import { useForkChat } from "@/hooks/use-fork-chat";
+import { useUndoTurn } from "@/hooks/use-undo-turn";
 import { useForkSource } from "@/hooks/use-fork-source";
 import { retryPermission, retrySource, useRetryChat } from "@/hooks/use-retry-chat";
 import { useRunConfigOptions } from "@/hooks/use-run-config-options";
@@ -367,6 +370,14 @@ export function TaskDetailPane({
   const forkTurn = forkTarget && runs ? runs.findIndex((r) => r.id === forkTarget.runId) + 1 || undefined : undefined;
   const { fork: forkChat } = useForkChat(client);
   const forkRun = useCallback((run: RunEntry) => setForkTarget({ chatId: chat.ID, runId: run.id }), [chat.ID]);
+  const [undoRunId, setUndoRunId] = useState<string | null>(null);
+  const { undo: undoTurn } = useUndoTurn(client);
+  const offerUndo = taskHasGit(task);
+  const undoFiles = useCallback((run: RunEntry) => setUndoRunId(run.id), []);
+  const undoOpen = useCallback(
+    (opts: { dryRun?: boolean; confirmShared?: boolean }) => undoTurn(undoRunId ?? "", opts),
+    [undoTurn, undoRunId],
+  );
 
   // "Edit & retry": the run whose prompt the dialog edits (null = closed).
   // Same shape as the fork wiring above -- a stable callback so RunTimeline's
@@ -482,6 +493,7 @@ export function TaskDetailPane({
               </button>
             )}
             <McpServersIndicator servers={latestRun?.mcpServers} />
+            <BrowserSessionIndicator workspaceId={task.WorkspaceID} />
             <TaskLineageChips lineage={lineage} onJumpToTask={onJumpToTask} />
           </>
         }
@@ -589,6 +601,7 @@ export function TaskDetailPane({
                     onRetry={canRetryWithHigherEffort(run, providers) ? retryWithHigherEffort : undefined}
                     onRerun={rerun}
                     onFork={forkRun}
+                    onUndoFiles={offerUndo ? undoFiles : undefined}
                     onRetryPrompt={retryPrompt}
                     onEditPrompt={editPrompt}
                     onContinue={continueRun}
@@ -708,6 +721,7 @@ export function TaskDetailPane({
         otherRunningChat={otherRunningChat}
         onJumpToChat={onJumpToChat}
         configOptions={{ options: configOptions.options, error: configOptions.error, onSetOption: configOptions.setOption }}
+        supportsSteer={providers.find((p) => p.id === (runConfigState?.provider || chat.Provider || ""))?.supportsSteer === true}
       />
 
       {/*
@@ -726,6 +740,15 @@ export function TaskDetailPane({
         runId={forkTarget?.runId ?? ""}
         onFork={(mode) => (forkTarget ? forkChat(forkTarget.chatId, forkTarget.runId, mode) : Promise.reject(new Error("no turn selected")))}
         onForked={onOpenForkedChat}
+        onUndoFiles={offerUndo && forkTarget ? () => setUndoRunId(forkTarget.runId) : undefined}
+      />
+      <UndoFilesDialog
+        open={undoRunId !== null}
+        onOpenChange={(open) => {
+          if (!open) setUndoRunId(null);
+        }}
+        runId={undoRunId ?? ""}
+        onUndo={undoOpen}
       />
 
       {/*
@@ -760,6 +783,7 @@ export function TaskDetailPane({
             return retryChat({ taskId: task.ID, chat, runs, run: retryTarget, prompt, mode, permission, keepAttachments });
           }}
           onRetried={(child) => onOpenForkedChat?.(child)}
+          onUndoFiles={offerUndo ? () => setUndoRunId(retryTarget.id) : undefined}
         />
       )}
     </div>

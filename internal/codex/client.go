@@ -165,6 +165,16 @@ type turnStartResponse struct {
 	Turn turn `json:"turn"`
 }
 
+// turnSteerParams is a turn/steer request (ADR-0021 amendment).
+type turnSteerParams struct {
+	ThreadID       string      `json:"threadId"`
+	ExpectedTurnID string      `json:"expectedTurnId"`
+	Input          []userInput `json:"input"`
+}
+
+// ErrNoActiveTurn is returned when Steer is called with no turn in flight.
+var ErrNoActiveTurn = errors.New("codex: no active turn")
+
 type agentMessageDeltaNotification struct {
 	ThreadID string `json:"threadId"`
 	TurnID   string `json:"turnId"`
@@ -260,6 +270,12 @@ type Client struct {
 	// tokenUsage is each thread's latest tokenUsage.total this turn (the
 	// thread-cumulative figure), reset by Prompt; guarded by mu.
 	tokenUsage map[string]TokenUsage
+
+	// activeThread and activeTurn are the turn Prompt is waiting on, set
+	// after turn/start is accepted and cleared when Prompt returns. Guarded
+	// by mu. Steer sends activeTurn as expectedTurnId.
+	activeThread string
+	activeTurn   string
 }
 
 // updateSub tracks one thread's subscriber channel plus a WaitGroup of
@@ -580,6 +596,10 @@ func (c *Client) Prompt(ctx context.Context, threadID, text string, updates chan
 		c.mu.Lock()
 		delete(c.updateSubs, threadID)
 		delete(c.turnWaiters, threadID)
+		if c.activeThread == threadID {
+			c.activeThread = ""
+			c.activeTurn = ""
+		}
 		c.mu.Unlock()
 		sub.wg.Wait()
 		close(updates)
@@ -597,6 +617,10 @@ func (c *Client) Prompt(ctx context.Context, threadID, text string, updates chan
 	if err := json.Unmarshal(raw, &res); err != nil {
 		return "", fmt.Errorf("codex: turn/start: decode response: %w", err)
 	}
+	c.mu.Lock()
+	c.activeThread = threadID
+	c.activeTurn = res.Turn.ID
+	c.mu.Unlock()
 
 	select {
 	case result := <-waiter:
@@ -607,6 +631,34 @@ func (c *Client) Prompt(ctx context.Context, threadID, text string, updates chan
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
+}
+
+// Steer injects text into the turn Prompt is waiting on. expectedTurnId is
+// the id turn/start returned; a mismatch is an RPC error, not ErrNoActiveTurn.
+func (c *Client) Steer(ctx context.Context, text string) (string, error) {
+	c.mu.Lock()
+	threadID := c.activeThread
+	expectedTurnID := c.activeTurn
+	c.mu.Unlock()
+	if threadID == "" || expectedTurnID == "" {
+		return "", ErrNoActiveTurn
+	}
+	raw, err := c.conn.call(ctx, "turn/steer", turnSteerParams{
+		ThreadID:       threadID,
+		ExpectedTurnID: expectedTurnID,
+		Input:          []userInput{{Type: "text", Text: &text}},
+	})
+	if err != nil {
+		return "", fmt.Errorf("codex: turn/steer: %w", err)
+	}
+	var res turnStartResponse
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return "", fmt.Errorf("codex: turn/steer: decode response: %w", err)
+	}
+	if res.Turn.ID != "" {
+		return res.Turn.ID, nil
+	}
+	return expectedTurnID, nil
 }
 
 func (c *Client) handleAgentMessageDelta(raw json.RawMessage) {

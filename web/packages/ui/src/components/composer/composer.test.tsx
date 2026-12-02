@@ -975,6 +975,40 @@ describe("Composer server queue (ADR-0021 §9)", () => {
     expect(whenBusy).toEqual(["interrupt"]);
   });
 
+  it("steer_button_only_when_supported", async () => {
+    const whenBusy: (string | undefined)[] = [];
+    const { rerender } = renderComposer({
+      runningRunId: "run-1",
+      supportsSteer: true,
+      onSubmit: async (_provider, _prompt, _permission, _thinkingLevel, busy) => {
+        whenBusy.push(busy);
+        return { kind: "steered", runId: "run-1", steerId: "s1" };
+      },
+    });
+
+    fireEvent.change(textarea(), { target: { value: "nudge" } });
+    const steer = screen.getByTestId("chat-steer-button");
+    expect(steer).toBeInTheDocument();
+    expect(steer).not.toBeDisabled();
+    fireEvent.click(steer);
+    await flush();
+    expect(whenBusy).toEqual(["steer"]);
+
+    // Enter still queues. The steer cleared the draft, so type again.
+    fireEvent.change(textarea(), { target: { value: "later" } });
+    fireEvent.keyDown(textarea(), { key: "Enter" });
+    await flush();
+    expect(whenBusy).toEqual(["steer", "queue"]);
+
+    rerender({ runningRunId: "run-1", supportsSteer: false });
+    fireEvent.change(textarea(), { target: { value: "nudge" } });
+    expect(screen.queryByTestId("chat-steer-button")).not.toBeInTheDocument();
+
+    rerender({ runningRunId: null, supportsSteer: true });
+    fireEvent.change(textarea(), { target: { value: "nudge" } });
+    expect(screen.queryByTestId("chat-steer-button")).not.toBeInTheDocument();
+  });
+
   it("Send now button is absent when idle, and while running needs text", () => {
     const { rerender } = renderComposer({ runningRunId: null });
     fireEvent.change(textarea(), { target: { value: "hurry" } });

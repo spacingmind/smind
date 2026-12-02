@@ -58,6 +58,7 @@ credential/mode/model migration note to GLM users), not a silent swap.
 |---|---|---|
 | `claude-native` | Claude Code | `claude-native` |
 | `codex-native` | Codex | `codex-native` |
+| `grok-native` | Grok (native) | `grok-native` |
 | `glm` | GLM | `acp` |
 | `kimi` | Kimi | `acp` |
 | `opencode` | OpenCode | `acp` |
@@ -216,3 +217,36 @@ level, instructions, skills, rate-limit behaviour and child policy. The profile-
 ## Not built
 
 - ACP v2 alongside v1: the client speaks ACP protocol version 1 only (`internal/acp/client.go`) (ADR-0065 is a proposal).
+
+### Grok headless execution (`grok-native`, #1095)
+
+`grok-native` launches `grok -p - --output-format stream-json` in the task's working directory,
+with the prompt on stdin. It uses the CLI's own authentication and configuration. This is a
+separate provider from the existing custom ACP `grok` entry; no profiles are migrated.
+The installed CLI's headless stream is read-only NDJSON, not ACP.
+
+Each chat stores the stream's `session_id` as soon as the CLI reports it, including on a failed
+turn. Later turns of that chat pass `--resume <id>`; another chat or provider never reuses it.
+A failed resume is reported as a failed run rather than silently starting a fresh conversation.
+Profiles pass their model through `--model` and thinking level through `--reasoning-effort`
+(`minimal`, `low`, `medium`, `high`, `xhigh`, `max`; actual model support is decided by the CLI).
+
+Permission mode ids pass unchanged to `--permission-mode`: `default` (the default),
+`acceptEdits`, `plan`, `auto`, `dontAsk`, `bypassPermissions`. `auto` and `bypassPermissions`
+are marked auto-approving in the catalog. The separate auto-accept setting adds
+`--always-approve`. The headless stream cannot answer approval prompts or change mode
+mid-turn; the CLI enforces its native policy. Per-run MCP servers and smind browser tools
+are not wired for this provider. Text, thinking deltas and tool lifecycle events are streamed;
+partial-message mode is deliberately omitted because it would duplicate whole messages.
+
+A successful terminal result records per-invocation `usage.inputTokens` (uncached input),
+`cacheReadTokens`, `cacheWriteTokens`, `outputTokens` and `reasoningTokens` when present,
+with source `grok_result`. Counts are not session totals and are not differenced on resume.
+Missing counts stay unknown, and missing usage uses `not_reported`; cost is not estimated.
+`smind task runs` displays reported cache reads as `input/cache/output tok (in/cache/out)`.
+Runs whose CLI does not report cache reads keep the existing `input/output tok` display.
+Malformed output, missing results and nonzero exits fail the run; cancellation stops and
+reaps the CLI. Raw CLI stderr is not surfaced because it can contain prompts or credentials.
+
+Validation uses a fake executable only. Live Grok/API compatibility remains a Human check
+after 2026-12-04; the implementation has not made a live model request.

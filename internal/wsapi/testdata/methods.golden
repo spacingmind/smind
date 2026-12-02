@@ -19,6 +19,7 @@ automation.memory.get
 automation.resume
 automation.update
 browser.data.clear
+browser.session.stop
 browser.settings.get
 browser.settings.set
 chat.archive
@@ -51,6 +52,8 @@ forge.search
 forge.setToken
 forge.status
 fs.listDir
+handoff.review
+handoff.submit
 inbox.count
 inbox.list
 inbox.resolve
@@ -199,6 +202,7 @@ terminal.create
 terminal.list
 terminal.resize
 terminal.write
+turn.undo
 usage.learning
 usage.list
 usage.probe

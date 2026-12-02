@@ -102,6 +102,13 @@ export const TimelineRow = memo(function TimelineRow({
         </li>
       );
 
+    case "steer":
+      return (
+        <li data-testid="timeline-steer" data-item-kind="steer">
+          <p className="py-1 text-ui-sm text-foreground-muted">{item.text}</p>
+        </li>
+      );
+
     default:
       // An event type this build has never heard of. The daemon's enum is
       // append-only (ADR 0008), so this is a supported state: say what

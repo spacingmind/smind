@@ -15,7 +15,7 @@ func TestProfile_AgentQuestionsOptInIsExplicitAndKeptOnOmittedUpdate(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	p := created.(store.AgentProfile)
+	p := created.(profileResult)
 	if p.AgentQuestions {
 		t.Fatal("a profile created without agentQuestions must be off")
 	}
@@ -28,7 +28,9 @@ func TestProfile_AgentQuestionsOptInIsExplicitAndKeptOnOmittedUpdate(t *testing.
 		if err != nil {
 			t.Fatal(err)
 		}
-		return got.(store.AgentProfile)
+		// profileResult embeds the stored row; the wrapper only adds the
+		// derived limitsNotEnforced field (#1068).
+		return got.(profileResult).AgentProfile
 	}
 	if !upd(map[string]any{"agentQuestions": true}).AgentQuestions {
 		t.Fatal("naming agentQuestions: true must opt in")

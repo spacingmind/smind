@@ -49,6 +49,9 @@ func (m *Manager) checkpointAndRemoveWorktree(t store.Task) error {
 	if err := gitWorktreeCheckpoint(*t.WorktreePath); err != nil {
 		return fmt.Errorf("checkpoint task %d worktree: %w", t.ID, err)
 	}
+	if err := m.dropTurnRefs(t); err != nil {
+		return fmt.Errorf("checkpoint task %d worktree: %w", t.ID, err)
+	}
 
 	ws, err := m.store.GetWorkspace(t.WorkspaceID)
 	if err != nil {

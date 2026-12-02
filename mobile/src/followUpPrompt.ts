@@ -78,9 +78,10 @@ export async function sendFollowUpPrompt(
     deps.removeLines([userLine]);
     throw err;
   }
-  if (result.kind === 'queued') {
-    // The daemon parked the prompt in the chat's queue; its own UI row
-    // shows it, so the optimistic line stands down and nothing attaches.
+  if (result.kind === 'queued' || result.kind === 'steered') {
+    // Queued: the daemon's queue row shows it. Steered: the text joined the
+    // running turn, so attaching would open a second stream of the same run.
+    // Either way the optimistic line stands down.
     deps.removeLines([userLine]);
     return result;
   }

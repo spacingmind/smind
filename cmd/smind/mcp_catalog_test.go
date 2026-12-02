@@ -227,6 +227,34 @@ func TestMCPServer_InstructionsExplainWaitLoopAndModes(t *testing.T) {
 	}
 }
 
+// TestMCPCatalog_HandoffToolsAreNotApprovalTools pins #1068 (ADR-0027 R6)
+// beside ADR-0017 #1: both handoff tools are in the catalog, and neither
+// name (nor any future rename of one) may look like an approval tool --
+// handoff_review reviews work and must never be confused with resolving a
+// permission request.
+func TestMCPCatalog_HandoffToolsAreNotApprovalTools(t *testing.T) {
+	env := newMCPSession(t)
+	names := mcpToolNames(t, env.cs)
+
+	found := map[string]bool{}
+	for _, name := range names {
+		if !strings.Contains(name, "handoff") {
+			continue
+		}
+		for _, bad := range []string{"approve", "deny", "respond"} {
+			if strings.Contains(name, bad) {
+				t.Fatalf("handoff tool %q looks like an approval tool (%q); ADR-0017 #1 forbids the name", name, bad)
+			}
+		}
+		if name == "handoff_submit" || name == "handoff_review" {
+			found[name] = true
+		}
+	}
+	if !found["handoff_submit"] || !found["handoff_review"] {
+		t.Fatalf("tools/list = %v, want both handoff_submit and handoff_review", names)
+	}
+}
+
 // TestValidationRPCs_MCPCatalogueHasNoVerdictToolForLead pins ADR-0045: the
 // catalogue a Lead sees has no tool that writes, edits or waives a verdict
 // or merges. (The validator's own entry, added with the seat, is separate.)

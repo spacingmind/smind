@@ -167,7 +167,7 @@ func (reg *Registry) CheckTreeBudget(parentTaskID int64, origin string) error {
 	if !budgetedOrigin(origin) {
 		return nil
 	}
-	_, root, err := reg.treeRootTask(parentTaskID)
+	_, root, _, err := reg.treeRootTask(parentTaskID)
 	if err != nil {
 		return err
 	}

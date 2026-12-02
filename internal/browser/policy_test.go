@@ -29,6 +29,51 @@ func testPolicy(t *testing.T, allow ...string) Policy {
 	return p
 }
 
+// The desktop proxy origin (the desktop app's loopback proxy: a page there is
+// trusted and holds the app's IPC bridge) is reserved the way the daemon's own
+// listen address is, on every loopback spelling of its port, whatever the
+// allowlist. The port comes from the desktop host registration and is never
+// hard-coded; 0 (no registration yet) adds nothing.
+func Test_proxy_origin_not_navigable(t *testing.T) {
+	const port = 47123
+	pol, err := NewPolicy(nil, ProxyOriginDeny(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, u := range []string{
+		"http://127.0.0.1:47123/",
+		"http://localhost:47123/",
+		"http://[::1]:47123/",
+		"http://LOCALHOST:47123/app?x=1",
+	} {
+		if d := pol.CheckURL(u); d.Allowed {
+			t.Errorf("%s must be refused (the desktop proxy origin)", u)
+		}
+	}
+	// A different port on loopback stays allowed: only the origin is reserved.
+	for _, u := range []string{"http://127.0.0.1:47124/", "http://localhost:3000/"} {
+		if d := pol.CheckURL(u); !d.Allowed {
+			t.Errorf("%s stays allowed, got %q", u, d.Reason)
+		}
+	}
+	// Whatever the allowlist: a reserved origin cannot be opened back up.
+	allowed, err := NewPolicy([]string{"localhost"}, ProxyOriginDeny(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := allowed.CheckURL("http://localhost:47123/"); d.Allowed {
+		t.Error("an allowlist entry must not open the desktop proxy origin")
+	}
+	// An unknown proxy port (no registration) reserves nothing.
+	none, err := NewPolicy(nil, ProxyOriginDeny(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := none.CheckURL("http://127.0.0.1:47123/"); !d.Allowed {
+		t.Errorf("no known proxy port: nothing is reserved, got %q", d.Reason)
+	}
+}
+
 func TestCheckURLTable(t *testing.T) {
 	p := testPolicy(t, "10.0.0.5", "intranet.test", "8.8.8.8")
 	cases := []struct {

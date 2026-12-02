@@ -33,6 +33,8 @@ const (
 	// (internal/codex) -- not ACP, unlike GLM/Kimi; see internal/codex's
 	// package doc comment for why.
 	ProviderCodexNative Provider = "codex-native"
+	// ProviderGrokNative drives the Grok CLI headless stream, never ACP.
+	ProviderGrokNative Provider = "grok-native"
 )
 
 // ProviderKind classifies how a Provider's authentication is managed, for
@@ -119,19 +121,24 @@ type ProviderInfo struct {
 	// unset, in which case the provider's own default applies.
 	DefaultModel     string `json:"defaultModel,omitempty"`
 	ModelsDiscovered bool   `json:"modelsDiscovered,omitempty"`
-	// SupportsAutoAccept marks an ACP provider, which additionally takes
+	// SupportsAutoAccept marks a provider (ACP or Grok native) that additionally takes
 	// PermissionSettings.AutoAccept (approve every permission prompt).
 	SupportsAutoAccept bool `json:"supportsAutoAccept,omitempty"`
 	// LiveModeSwitch reports whether a running run's mode can be changed
 	// (run.setPermissionMode) -- false for Codex, whose mode only applies
 	// at thread start.
 	LiveModeSwitch bool `json:"liveModeSwitch,omitempty"`
+	// SupportsSteer reports whether a running turn accepts injected text
+	// (whenBusy steer). SupportsInterrupt reports whether whenBusy interrupt
+	// stops the turn through the provider. Both are additive.
+	SupportsSteer     bool `json:"supportsSteer,omitempty"`
+	SupportsInterrupt bool `json:"supportsInterrupt,omitempty"`
 	// PerModelThinkingOptions marks an ACP provider that advertises per-model
 	// thought_level config options (opt-in via providers.Spec.ACPOptions).
 	PerModelThinkingOptions bool `json:"perModelThinkingOptions,omitempty"`
 
 	// Runner is how the provider's turns run: "claude-native",
-	// "codex-native" or "acp" (an instance reports its base's). Kind above is
+	// "codex-native", "grok-native" or "acp" (an instance reports its base's). Kind above is
 	// the separate auth classification. Extends names the built-in provider
 	// an instance extends (empty otherwise); Custom marks a providers.custom
 	// entry (an ACP provider or an instance). All three are additive wire
@@ -140,7 +147,7 @@ type ProviderInfo struct {
 	Extends string `json:"extends,omitempty"`
 	Custom  bool   `json:"custom,omitempty"`
 	// Harness is the engine kind (ADR-0046): "claude-code",
-	// "codex-app-server" or "acp"; Runner's value under its ADR name (additive).
+	// "codex-app-server", "grok-cli" or "acp"; Runner's value under its ADR name (additive).
 	Harness string `json:"harness,omitempty"`
 
 	// Recipe names the catalog recipe an instance was made from, and the
@@ -230,6 +237,7 @@ func infoFromSpec(s providers.Spec) ProviderInfo {
 		ID: Provider(s.ID), Label: s.Label, Kind: ProviderKind(s.Kind),
 		CredentialKind: ProviderCredentialKind(s.CredentialKind), AccountProvider: s.AccountProvider,
 		Images: s.Images, SupportsAutoAccept: s.SupportsAutoAccept, LiveModeSwitch: s.LiveModeSwitch,
+		SupportsSteer: s.SupportsSteer, SupportsInterrupt: s.SupportsInterrupt,
 		PerModelThinkingOptions: s.ACPOptions.PerModelThinkingOptions,
 		Runner:                  string(s.Runner), Extends: s.Extends, Custom: s.Custom, Harness: string(s.Harness()),
 	}

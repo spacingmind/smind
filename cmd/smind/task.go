@@ -694,7 +694,7 @@ func renderTaskList(w io.Writer, tasks []store.Task) {
 }
 
 // cmdTaskSendUsage is printed on any argument error in cmdTaskSend.
-const cmdTaskSendUsage = "usage: smind task send <taskId> <provider> <prompt> [--chat <chatId>] [--mode <permissionMode>] [--auto-accept] [--model <model>] [--when-busy reject|queue|interrupt] [--thinking <level>] [--detach] [--verbose]\n       smind task send <taskId> <prompt> --profile <profileId> [--chat <chatId>] [--model <model>] [--when-busy reject|queue|interrupt] [--thinking <level>] [--detach] [--verbose]\n       (omit --profile to continue the chat's last profile; --profile none keeps the first form and drops it)"
+const cmdTaskSendUsage = "usage: smind task send <taskId> <provider> <prompt> [--chat <chatId>] [--mode <permissionMode>] [--auto-accept] [--model <model>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]\n       smind task send <taskId> <prompt> --profile <profileId> [--chat <chatId>] [--model <model>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]\n       (omit --profile to continue the chat's last profile; --profile none keeps the first form and drops it)"
 
 // unpinnedModelNote is the stderr note printed when a claude-native send names
 // no --model. resolved is the model the daemon's run.start reply says the run
@@ -934,10 +934,10 @@ func cmdTaskSend(args []string) int {
 	// default is reject (today's behavior) unless the flag says otherwise.
 	if whenBusy != "" {
 		switch whenBusy {
-		case "reject", "queue", "interrupt":
+		case "reject", "queue", "interrupt", "steer":
 			params["whenBusy"] = whenBusy
 		default:
-			fmt.Fprintf(os.Stderr, "task send: invalid --when-busy %q (want reject, queue, or interrupt)\n", whenBusy)
+			fmt.Fprintf(os.Stderr, "task send: invalid --when-busy %q (want reject, queue, interrupt, or steer)\n", whenBusy)
 			return 2
 		}
 	}
@@ -953,10 +953,14 @@ func cmdTaskSend(args []string) int {
 		}
 	}
 	var start struct {
-		RunID       string `json:"runId"`
-		Queued      bool   `json:"queued"`
-		QueueItemID int64  `json:"queueItemId"`
-		Model       string `json:"model"`
+		RunID               string `json:"runId"`
+		Queued              bool   `json:"queued"`
+		QueueItemID         int64  `json:"queueItemId"`
+		Model               string `json:"model"`
+		Steered             bool   `json:"steered"`
+		SteerID             string `json:"steerId"`
+		SteerFallback       string `json:"steerFallback"`
+		SteerFallbackReason string `json:"steerFallbackReason"`
 	}
 	err = client.Call(ctx, "run.start", params, &start)
 	if err != nil {
@@ -964,8 +968,16 @@ func cmdTaskSend(args []string) int {
 		return 1
 	}
 	fmt.Fprint(os.Stderr, unpinnedModelNote(provider, model, start.Model))
+	if start.Steered {
+		fmt.Fprintf(os.Stderr, "steered run %s (%s)\n", start.RunID, start.SteerID)
+		return 0
+	}
 	if start.Queued {
-		fmt.Fprintf(os.Stderr, "queued as item %d -- it runs when the chat's current run finishes (smind task queue ls to watch, task queue cancel %d to undo)\n", start.QueueItemID, start.QueueItemID)
+		if start.SteerFallback != "" {
+			fmt.Fprintf(os.Stderr, "queued as item %d (%s: %s) -- it runs when the chat's current run finishes (smind task queue ls to watch, task queue cancel %d to undo)\n", start.QueueItemID, start.SteerFallback, start.SteerFallbackReason, start.QueueItemID)
+		} else {
+			fmt.Fprintf(os.Stderr, "queued as item %d -- it runs when the chat's current run finishes (smind task queue ls to watch, task queue cancel %d to undo)\n", start.QueueItemID, start.QueueItemID)
+		}
 		if detach {
 			// stdout carries the reference a script can hand to `task wait`.
 			fmt.Printf("item:%d\n", start.QueueItemID)
@@ -2079,10 +2091,11 @@ type runSummaryRow struct {
 	// is the model the agent reported using, when it reported one.
 	Model string
 	Usage *struct {
-		Model        *string  `json:"model"`
-		InputTokens  *int64   `json:"inputTokens"`
-		OutputTokens *int64   `json:"outputTokens"`
-		CostUSD      *float64 `json:"costUsd"`
+		Model             *string  `json:"model"`
+		InputTokens       *int64   `json:"inputTokens"`
+		CachedInputTokens *int64   `json:"cachedInputTokens"`
+		OutputTokens      *int64   `json:"outputTokens"`
+		CostUSD           *float64 `json:"costUsd"`
 	} `json:"usage"`
 	FinishedAt *time.Time
 	Err        string

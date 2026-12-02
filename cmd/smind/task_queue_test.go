@@ -116,6 +116,67 @@ func TestTaskSend_WhenBusyFlag(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 }
 
+// TestCLI_TaskSendWhenBusySteer accepts --when-busy=steer. GLM does not
+// support steer, so a busy chat degrades to the queue (exit 0, not 2)
+// and the text is not started as a second run.
+func TestCLI_TaskSendWhenBusySteer(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	srvURL := newConfigOptionTestEnv(t, home)
+	writeTestConfig(t, home, srvURL)
+
+	client := dialTestClient(t, srvURL)
+	taskID := newTestRepoTask(t, client)
+	id := strconv.FormatInt(taskID, 10)
+
+	var task struct {
+		WorktreePath *string `json:"WorktreePath"`
+	}
+	if err := client.Call(context.Background(), "task.get", map[string]any{"id": taskID}, &task); err != nil {
+		t.Fatalf("task.get: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte("hang"), 0o644); err != nil {
+		t.Fatalf("write scenario: %v", err)
+	}
+
+	var busy struct {
+		RunID string `json:"runId"`
+	}
+	if err := client.Call(context.Background(), "run.start", map[string]any{
+		"taskId": taskID, "provider": "glm", "prompt": "busy",
+	}, &busy); err != nil {
+		t.Fatalf("run.start(busy): %v", err)
+	}
+	waitForRunStatus(t, client, busy.RunID, "running")
+
+	code := -1
+	stderr := captureStderr(t, func() {
+		captureStdout(t, func() { code = run([]string{"task", "send", id, "glm", "nudge", "--when-busy=steer"}) })
+	})
+	if code != 0 {
+		t.Fatalf("run(task send --when-busy=steer) = %d, want 0; stderr = %q", code, stderr)
+	}
+	if !strings.Contains(stderr, "queued") || !strings.Contains(stderr, "unsupported") {
+		t.Fatalf("stderr = %q, want a queued fallback with reason unsupported", stderr)
+	}
+
+	var queue struct {
+		Items []struct {
+			Prompt string `json:"Prompt"`
+			Status string `json:"Status"`
+		} `json:"items"`
+	}
+	if err := client.Call(context.Background(), "chat.queueList", map[string]any{"chatId": chatIDOfRun(t, client, busy.RunID)}, &queue); err != nil {
+		t.Fatalf("chat.queueList: %v", err)
+	}
+	if len(queue.Items) != 1 || queue.Items[0].Prompt != "nudge" || queue.Items[0].Status != "queued" {
+		t.Fatalf("queue = %+v, want one queued nudge", queue.Items)
+	}
+	if err := client.Call(context.Background(), "run.stop", map[string]any{"runId": busy.RunID}, nil); err != nil {
+		t.Fatalf("run.stop: %v", err)
+	}
+}
+
 // chatIDOfRun resolves a run's chat id via run.list.
 func chatIDOfRun(t *testing.T, client *wsclient.Client, runID string) int64 {
 	t.Helper()

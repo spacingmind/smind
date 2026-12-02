@@ -77,6 +77,11 @@ func buildSmind(t *testing.T) string {
 }
 
 func TestMain(m *testing.M) {
+	if os.Getenv("SMIND_TEST_GROK_CLI") == "1" {
+		runFakeGrokCLI()
+		return
+	}
+
 	// The tests may run inside an agent run, whose markers would make run()
 	// refuse the human-only commands they exercise; tests that want a marker
 	// set it themselves.

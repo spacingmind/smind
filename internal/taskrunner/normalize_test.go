@@ -61,14 +61,13 @@ func TestClaudeEvents(t *testing.T) {
 			},
 		},
 		{
-			// A user turn's text is either the human's own prompt echoed
-			// back or the envelope around tool results -- never new prose
-			// to render. See claudeEvents' doc comment.
-			name: "user text blocks are dropped, not turned into events",
+			// A user turn's text is emitted so a replayed steer can be
+			// anchored. The runs forwarder drops the prompt echo.
+			name: "user text blocks become user messages",
 			msg: claudecode.UserMessage{Content: []claudecode.ContentBlock{
 				claudecode.TextBlock{Text: "the original prompt"},
 			}},
-			want: nil,
+			want: []Event{{Type: EventTypeUserMessage, Text: "the original prompt"}},
 		},
 		{
 			// Regression: ToolResultBlock can arrive on an assistant

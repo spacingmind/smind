@@ -362,6 +362,7 @@ func TestRun_ProvenanceCapture_HungGit(t *testing.T) {
 	wm, st, task, reg, runner := newProvEnv(t, "")
 	old := provenanceTimeout
 	provenanceTimeout = 300 * time.Millisecond
+	reg.turnCaptureTimeout = 300 * time.Millisecond // the #1053 turn-tree capture also calls the hung git
 	t.Cleanup(func() { provenanceTimeout = old })
 	shim := t.TempDir()
 	// `sleep` is a child that outlives the killed shell and ends by itself.
@@ -420,6 +421,7 @@ func TestRun_ProvenanceCapture_HungGitDoesNotBlockStart(t *testing.T) {
 	wm, _, task, reg, runner := newProvEnv(t, "")
 	old := provenanceTimeout
 	provenanceTimeout = 2 * time.Second
+	reg.turnCaptureTimeout = 2 * time.Second // the #1053 turn-tree capture also calls the hung git
 	t.Cleanup(func() { provenanceTimeout = old })
 	shim := t.TempDir()
 	if err := os.WriteFile(filepath.Join(shim, "git"), []byte("#!/bin/sh\nsleep 4\n"), 0o755); err != nil {

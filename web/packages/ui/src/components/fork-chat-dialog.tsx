@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useConfirmAction } from "@/hooks/use-confirm-action";
 import type { ForkMode } from "@/hooks/use-fork-chat";
@@ -54,6 +55,7 @@ export function ForkChatDialog({
   runId,
   onFork,
   onForked,
+  onUndoFiles,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -66,6 +68,8 @@ export function ForkChatDialog({
   onFork: (mode: ForkMode) => Promise<Chat>;
   /** Called with the new chat on success (open its tab); optional so a bare pane can still fork. */
   onForked?: (chat: Chat) => void;
+  /** Offers file undo for this turn. Forking itself does not change files. */
+  onUndoFiles?: () => void;
 }) {
   const action = useConfirmAction(open);
   const [unavailable, setUnavailable] = useState<ForkUnavailable | null>(null);
@@ -124,6 +128,12 @@ export function ForkChatDialog({
           }
         });
       }}
-    />
+    >
+      {onUndoFiles && (
+        <Button type="button" variant="outline" data-testid="undo-offered-on-fork" onClick={() => onUndoFiles()}>
+          Undo files from this turn
+        </Button>
+      )}
+    </ConfirmDialog>
   );
 }

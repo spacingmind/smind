@@ -89,6 +89,7 @@ the agent tool's.
 | --- | --- | --- |
 | Claude Code | yes | yes |
 | Codex | no | no |
+| Grok (native) | no | no |
 | GLM | offered, text only | no |
 | Kimi | offered if the agent advertises MCP support | unknown |
 | OpenCode | offered if the agent advertises MCP support | yes |

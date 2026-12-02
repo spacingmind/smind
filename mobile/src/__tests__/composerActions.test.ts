@@ -31,6 +31,13 @@ describe('composerActions', () => {
     expect(composerActions({ liveRunId: 'r1', canSend: true, stopping: true }).sendNow.visible).toBe(true);
     expect(composerActions({ liveRunId: 'r1', canSend: false, stopping: true }).sendNow.visible).toBe(false);
   });
+  it('mobile_steer_action_only_when_supported', () => {
+    expect(composerActions({ liveRunId: 'r1', canSend: true, stopping: false, supportsSteer: true }).steer).toEqual({ visible: true });
+    expect(composerActions({ liveRunId: 'r1', canSend: true, stopping: false }).steer.visible).toBe(false);
+    expect(composerActions({ liveRunId: null, canSend: true, stopping: false, supportsSteer: true }).steer.visible).toBe(false);
+    expect(composerActions({ liveRunId: 'r1', canSend: false, stopping: false, supportsSteer: true }).steer.visible).toBe(false);
+    expect(composerActions({ liveRunId: 'r1', canSend: true, stopping: true, supportsSteer: true }).steer.visible).toBe(true);
+  });
   it('never shows Send now when not live', () => {
     for (const canSend of [true, false]) for (const stopping of [true, false]) expect(composerActions({ liveRunId: null, canSend, stopping }).sendNow.visible).toBe(false);
   });
