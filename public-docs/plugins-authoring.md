@@ -47,6 +47,13 @@ two RPCs (`echoPrompt` and `helloView`), an RPC-backed slash command (`/hello`),
 a `run.finished` hook that logs, a typed setting (`greeting`) and two panels
 (one served over an RPC, one from a view file).
 
+For a zero-process, data-only plugin (no external runtime required), see
+`plugin-examples/starter-pack/`: it ships a skill (`starter-pack:concise-review`),
+a read-only reviewer profile, a prompt-backed slash command (`/review-pr`), a
+light+dark theme (`Slate Sand`), a static `palette` panel, and an example MCP
+server declaration. CI installs and exercises every example under
+`plugin-examples/` via `TestExamples_InstallAndExercise`.
+
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
 repository root:
 

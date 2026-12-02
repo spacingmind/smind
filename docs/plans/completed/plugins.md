@@ -237,8 +237,8 @@ Found with `grep -rnE 'ProviderClaudeNative|ProviderCodexNative|ProviderGLM|Prov
 - [x] P0.1 (K1, daemon + AC37 daemon side)  [x] P0.2 (K2: web + mobile + Settings UI)
 - [x] PA.1 (merged #630)  [x] PA.2 (merged #631)  [x] PA.3 (merged #634)  [x] PA.4 (#635)  [x] PA.5 (mobile, PR in review)
 - [x] PB.1 (merged #643)  [x] PB.2 (merged #654)  [x] PB.3 (merged #661)  [x] PB.4 (merged #667)
-- [ ] PC.1  [ ] PC.2  [ ] PC.3
-- [ ] PD.1 (spec: [plugins-wave-d.md](plugins-wave-d.md), PD1-PD4)  [x] DOC.1 (PR in review)
+- [x] PC.1 (merged #712)  [x] PC.2 (merged #721)  [x] PC.3 (merged #790)
+- [ ] PD.1 (spec: [plugins-wave-d.md](plugins-wave-d.md), PD1-PD4)  [x] DOC.1 (merged; second example, example CI test and AC34-AC36 audit added in #1072)
 
 - 2026-10-25 K1 (P0.1 + AC37 daemon): new leaf package `internal/providers` (one `Spec` per provider; `Default()` registry that config load writes and runner, learning, runs and profiles read). Runner dispatch, modes, models, env and session handles, the wsapi health check, learning delivery and the run-registry guards all read it. `providers.custom` (ACP entries and `extends` instances) in `internal/config/providers_custom.go`; validated at load and by `provider.reload`, field named. New human-only RPCs: `provider.reload`, `provider.addInstance`, `provider.dirSuggestions` (run-scoped callers get `codeForbidden`). `acp.WithEnv` added for a custom provider's command env. Decisions made on the way: `provider.list` keeps `kind` (auth classification, "cli") and adds `runner`, `extends`, `custom`; an instance clears `accountProvider`/`credentialKind` (it uses a CLI login in its own dir, not a smind account row) and is not a reflector source; run usage, cooldowns and `usage.summary` group by the provider id string so an instance is its own key with no code change; smind-held account plan windows (internal/accounts, quota) remain per account row, an instance has none; `provider.setEnv`/`setDefaultModel` stay for the four built-ins only (an instance's dir is edited in config.yaml and applied with `provider.reload`).
 
