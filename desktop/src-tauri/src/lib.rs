@@ -32,6 +32,7 @@ mod editors;
 pub mod ipc_guard;
 mod lifecycle;
 mod menu;
+mod navigation;
 mod notify;
 mod notify_policy;
 mod notify_test;
@@ -281,11 +282,10 @@ pub fn run() {
                 }
             };
 
-            // AC3: navigation is restricted to the proxy's own origin --
-            // any other URL (an http(s) link inside the bundled UI, e.g.
-            // "sMind on GitHub") opens in the OS browser instead of
-            // navigating the window away from the app.
-            let nav_origin = proxy_url.origin();
+            // AC3: navigation is restricted to the proxy's own origin (no
+            // userinfo) -- non-proxy http(s) links open in the OS browser;
+            // every other scheme and `window.open` / `target=_blank` are refused.
+            let proxy_origin = ipc_guard::ProxyOrigin::new(port);
             // D1/D2.1: per-platform chrome, created hidden and shown
             // when the UI reports its first paint (or after the fallback).
             app.manage(window_chrome::ShowGate::default());
@@ -304,15 +304,8 @@ pub fn run() {
             // WKWebView's performDragOperation never reaches the page), and
             // nothing in the app listens for Tauri's DragDropEvent, so turn it
             // off and let the webview deliver HTML5 drops.
-            .disable_drag_drop_handler()
-            .on_navigation(move |url| {
-                if url.origin() == nav_origin {
-                    true
-                } else {
-                    let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
-                    false
-                }
-            });
+            .disable_drag_drop_handler();
+            let builder = navigation::guard_navigation(builder, proxy_origin);
             let win = window_chrome::configure(builder, window_chrome::load_surface(app.handle()))
                 .build()?;
             window_chrome::arm_fallback(app.handle());
