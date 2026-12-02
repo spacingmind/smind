@@ -49,6 +49,7 @@ describe("platform in a non-desktop build", () => {
     await expect(desktop.appUpdateInstall()).rejects.toThrow(/unavailable/i);
     expect(() => desktop.onAppUpdateProgress(() => {})()).not.toThrow();
     expect(() => desktop.onAppUpdateCheckRequested(() => {})()).not.toThrow();
+    await expect(desktop.appMenuSetState([{ id: "file-close-tab", enabled: false }])).rejects.toThrow(/unavailable/i);
   });
 });
 
@@ -85,6 +86,7 @@ describe("platform in a desktop build", () => {
           return undefined;
         case "notify_test":
         case "attention_focus_report":
+        case "app_menu_set_state":
           return undefined;
         default:
           throw new Error(`unexpected invoke command ${cmd}`);
@@ -147,6 +149,19 @@ describe("platform in a desktop build", () => {
     await desktop.attentionFocusReport({ taskId: 7, windowFocused: true, composerFocused: false });
     expect(invoke).toHaveBeenCalledWith("attention_focus_report", {
       report: { taskId: 7, windowFocused: true, composerFocused: false },
+    });
+
+    await desktop.appMenuSetState([
+      { id: "file-new-tab", enabled: true },
+      { id: "file-close-tab", enabled: false },
+      { id: "view-find", enabled: true },
+    ]);
+    expect(invoke).toHaveBeenCalledWith("app_menu_set_state", {
+      items: [
+        { id: "file-new-tab", enabled: true },
+        { id: "file-close-tab", enabled: false },
+        { id: "view-find", enabled: true },
+      ],
     });
   });
 

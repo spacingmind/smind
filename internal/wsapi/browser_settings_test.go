@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -143,6 +144,7 @@ func TestBrowserSettingsRefusedOverTheRelay(t *testing.T) {
 	for name, fn := range map[string]handlerFunc{
 		"browser.settings.get": browserLocalOnly("browser.settings.get", h.settingsGet),
 		"browser.settings.set": browserLocalOnly("browser.settings.set", h.settingsSet),
+		"browser.session.stop": browserLocalOnly("browser.session.stop", h.sessionStop),
 		"browser.data.clear":   browserLocalOnly("browser.data.clear", h.dataClear),
 	} {
 		for _, rc := range []*requestContext{{local: false}, nil} {
@@ -248,7 +250,7 @@ func TestBrowserSettings_EachLayerRefusesOnItsOwn(t *testing.T) {
 	h, fs, closed := settingsHost(t)
 	fs.rows[1] = store.BrowserSettings{WorkspaceID: 1, Enabled: false, AllowHosts: []string{"keep.test"}, ProfileMode: "ephemeral", UpdatedBy: "seed"}
 	before := fs.rows[1]
-	raw := map[string]handlerFunc{"browser.settings.get": h.settingsGet, "browser.settings.set": h.settingsSet, "browser.data.clear": h.dataClear}
+	raw := map[string]handlerFunc{"browser.settings.get": h.settingsGet, "browser.settings.set": h.settingsSet, "browser.session.stop": h.sessionStop, "browser.data.clear": h.dataClear}
 	// Control: a human local context succeeds for the same params, so a refusal below is the guard.
 	for m, fn := range raw {
 		if _, err := fn(context.Background(), settingsHumanRC, validBrowserParams(m, 1)); err != nil {
@@ -346,12 +348,14 @@ func TestBrowserSettings_ValidationTable(t *testing.T) {
 
 func TestBrowserSettings_ProfileModeAndParams(t *testing.T) {
 	t.Parallel()
-	h, _, _ := settingsHost(t)
-	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"persistent"}`); err == nil || !strings.Contains(err.Error(), "not available yet") {
-		t.Fatalf("persistent: %v", err)
+	h, fs, _ := settingsHost(t)
+	// A persistent profile is stored (ADR-0061 section 4): one durable
+	// directory per workspace, the human's explicit opt-in.
+	if v, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"persistent"}`); err != nil || v.ProfileMode != "persistent" || fs.rows[1].ProfileMode != "persistent" {
+		t.Fatalf("persistent: view %+v, store %+v, err %v", v, fs.rows[1], err)
 	}
-	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"shared"}`); err == nil {
-		t.Fatal("an unknown profile mode must be refused")
+	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"shared"}`); err == nil || !strings.Contains(err.Error(), "profileMode must be ephemeral or persistent") {
+		t.Fatalf("an unknown profile mode must be refused: %v", err)
 	}
 	if v, err := setCall(h, settingsHumanRC, `{"workspaceId":1,"profileMode":"ephemeral"}`); err != nil || v.ProfileMode != "ephemeral" {
 		t.Fatalf("ephemeral: %+v %v", v, err)
@@ -363,6 +367,46 @@ func TestBrowserSettings_ProfileModeAndParams(t *testing.T) {
 	}
 	if _, err := setCall(h, settingsHumanRC, `{"workspaceId":99,"enabled":true}`); err == nil || !strings.Contains(err.Error(), "unknown workspace") {
 		t.Fatalf("an unknown workspace: %v", err)
+	}
+}
+
+// The stored profile mode reaches the launch (ADR-0061 section 4): a
+// persistent workspace's session names the workspace's own durable directory;
+// an ephemeral one keeps the fresh-temp-dir default.
+func TestBrowserSettings_ProfileModeReachesTheLaunch(t *testing.T) {
+	e := newProcEnv(t)
+	ws := e.task.WorkspaceID
+	rc := &requestContext{local: true}
+	e.api.browser.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	e.api.browser.liveDeny = func(context.Context) ([]browser.Endpoint, error) { return nil, nil }
+	e.api.browser.launcher = func() (browser.Launcher, error) { return nil, nil }
+	var got browser.Config
+	e.api.browser.startSession = func(_ context.Context, cfg browser.Config) (*browser.Session, error) {
+		got = cfg
+		return nil, errors.New("fake: no browser")
+	}
+	set := func(mode string) {
+		t.Helper()
+		b, _ := json.Marshal(map[string]any{"workspaceId": ws, "enabled": true, "profileMode": mode})
+		if _, err := e.api.hs["browser.settings.set"](context.Background(), rc, b); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := context.Background()
+	// Persistent through the human-only RPC, then back to ephemeral.
+	set("persistent")
+	if _, err := e.api.browser.session(ctx, browser.Run{ID: "r", WorkspaceID: ws}); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("the fake startSession must run (and fail): %v", err)
+	}
+	if !got.Launch.Persistent || got.Launch.Workspace != strconv.FormatInt(ws, 10) {
+		t.Fatalf("a persistent workspace's session uses the durable per-workspace profile: %+v", got.Launch)
+	}
+	set("ephemeral")
+	if _, err := e.api.browser.session(ctx, browser.Run{ID: "r", WorkspaceID: ws}); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("ephemeral: %v", err)
+	}
+	if got.Launch.Persistent || got.Launch.Workspace != "" {
+		t.Fatalf("an ephemeral session keeps the fresh-profile default: %+v", got.Launch)
 	}
 }
 
@@ -412,6 +456,33 @@ func TestBrowserSettings_SetClosesTheSessionAndRecordsTheActor(t *testing.T) {
 	}
 	if fs.rows[2].UpdatedBy != "device:phone-1" {
 		t.Fatalf("the actor derivation for a device id: %q", fs.rows[2].UpdatedBy)
+	}
+}
+
+// browser.session.stop (the task header's Stop control, AC15/AC19) ends the
+// workspace's running session and changes NO setting: the switch, the
+// allowlist and the profile mode stay exactly as they were.
+func Test_stop_ends_the_session(t *testing.T) {
+	t.Parallel()
+	h, fs, closed := settingsHost(t)
+	fs.rows[1] = store.BrowserSettings{WorkspaceID: 1, Enabled: true, AllowHosts: []string{"keep.test"}, ProfileMode: "ephemeral", UpdatedBy: "seed"}
+	stop := func(body string) error {
+		_, err := h.sessionStop(context.Background(), settingsHumanRC, json.RawMessage(body))
+		return err
+	}
+	if err := stop(`{"workspaceId":1}`); err != nil {
+		t.Fatal(err)
+	}
+	if len(*closed) != 1 || (*closed)[0] != 1 {
+		t.Fatalf("stop ends the workspace's session: %v", *closed)
+	}
+	// The settings row is untouched by it.
+	if r := fs.rows[1]; !r.Enabled || !slices.Equal(r.AllowHosts, []string{"keep.test"}) || r.ProfileMode != "ephemeral" || r.UpdatedBy != "seed" {
+		t.Fatalf("stop must change no setting: %+v", r)
+	}
+	// An unknown workspace is refused.
+	if err := stop(`{"workspaceId":9}`); err == nil || !strings.Contains(err.Error(), "unknown workspace") {
+		t.Fatalf("an unknown workspace: %v", err)
 	}
 }
 
@@ -714,6 +785,101 @@ func TestBrowserHost_SessionCreationRechecksAndOrdersAgainstASettingsChange(t *t
 	_ = fs
 }
 
+// The session path routes through the desktop host registry (AC17): a
+// CONNECTED desktop host is only recorded (no driver exists yet: the headless
+// session still executes the call), and a registration that dropped fails the
+// call closed without ever calling the headless launcher.
+func TestBrowserSession_DesktopHostDropFailsClosed(t *testing.T) {
+	t.Parallel()
+	h, _, _ := settingsHost(t)
+	h.gate = func(int64) bool { return true }
+	h.allow = func(int64) []string { return nil }
+	h.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	h.launcher = func() (browser.Launcher, error) { return nil, nil }
+	h.daemonLocal = func() bool { return true }
+	h.desktop = &browser.DesktopRegistration{}
+	if err := h.desktop.Register(47123); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	var hosts []string
+	h.startSession = func(_ context.Context, cfg browser.Config) (*browser.Session, error) {
+		starts++
+		hosts = append(hosts, cfg.Host)
+		return nil, errors.New("fake: no browser")
+	}
+	ctx := context.Background()
+	run := browser.Run{ID: "r", WorkspaceID: 1}
+	// While the host is connected the call is assigned to it, and with no
+	// desktop driver the headless session still runs it.
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("a connected desktop host still uses the headless session: %v", err)
+	}
+	if starts != 1 || hosts[0] != browser.HostDesktop {
+		t.Fatalf("the assignment is recorded on the session: starts=%d hosts=%v", starts, hosts)
+	}
+	// The host drops: the call fails closed and the launcher is not called.
+	h.desktop.Drop()
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "desktop browser host disconnected") {
+		t.Fatalf("a dropped desktop host must fail the call: %v", err)
+	}
+	if starts != 1 {
+		t.Fatalf("the headless launcher was called for a call whose desktop host is gone: %d calls", starts)
+	}
+	// Afterwards routing is evaluated afresh: no registration, headless.
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("after the failure the headless host takes the call: %v", err)
+	}
+	if starts != 2 || hosts[1] != browser.HostHeadless {
+		t.Fatalf("the next call routes to the headless host: starts=%d hosts=%v", starts, hosts)
+	}
+	// A remote daemon never takes the desktop branch, whatever is registered.
+	if err := h.desktop.Register(47123); err != nil {
+		t.Fatal(err)
+	}
+	h.daemonLocal = func() bool { return false }
+	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
+		t.Fatalf("a remote daemon must keep using the headless session: %v", err)
+	}
+	if hosts[len(hosts)-1] != browser.HostHeadless {
+		t.Fatalf("a remote daemon is assigned the headless host: %v", hosts)
+	}
+}
+
+// The desktop registration's port reserves the proxy origin in the workspace
+// policy: registered, its origin is not navigable; with no registration (or
+// an unknown port) nothing is reserved.
+func TestBrowserSession_RegisteredProxyPortIsDenied(t *testing.T) {
+	t.Parallel()
+	h, _, _ := settingsHost(t)
+	h.allow = func(int64) []string { return nil }
+	h.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	h.desktop = &browser.DesktopRegistration{}
+	pol, _, err := h.policyFor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := pol.CheckURL("http://127.0.0.1:47123/"); !d.Allowed {
+		t.Fatalf("no registration: nothing is reserved, got %q", d.Reason)
+	}
+	if err := h.desktop.Register(47123); err != nil {
+		t.Fatal(err)
+	}
+	pol, _, err = h.policyFor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := pol.CheckURL("http://127.0.0.1:47123/"); d.Allowed {
+		t.Fatal("the registered proxy origin must not be navigable")
+	}
+	if d := pol.CheckURL("http://localhost:47123/"); d.Allowed {
+		t.Fatal("the proxy origin is refused on every loopback spelling")
+	}
+	if d := pol.CheckURL("http://127.0.0.1:47124/"); !d.Allowed {
+		t.Fatalf("another port on loopback stays allowed: %q", d.Reason)
+	}
+}
+
 func TestDenyListResolvesAHostnameListenAddress(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("SMIND_HOME", dir)
@@ -853,5 +1019,35 @@ func TestBrowserSettingsViewReportsSessionLive(t *testing.T) {
 	raw, _ := json.Marshal(get())
 	if !strings.Contains(string(raw), `"sessionLive":false`) {
 		t.Fatalf("the field is always present: %s", raw)
+	}
+}
+
+// The view carries the current ORIGIN only while a session is live: scheme,
+// host and port, never a path, query or page text, and "" with no session.
+func TestBrowserSettingsViewReportsTheCurrentOrigin(t *testing.T) {
+	t.Parallel()
+	h, _, _ := settingsHost(t)
+	get := func() browserSettingsView {
+		res, err := h.settingsGet(context.Background(), settingsHumanRC, json.RawMessage(`{"workspaceId":1}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.(browserSettingsView)
+	}
+	h.sessionLive = func(int64) bool { return true }
+	h.currentURL = func(int64) string { return "http://127.0.0.1:3000" }
+	v := get()
+	if !v.SessionLive || v.CurrentURL != "http://127.0.0.1:3000" {
+		t.Fatalf("a live session carries its origin: %+v", v)
+	}
+	// No session: the origin is empty, whatever the hook would say.
+	h.sessionLive = func(int64) bool { return false }
+	v = get()
+	if v.SessionLive || v.CurrentURL != "" {
+		t.Fatalf("no session, no origin: %+v", v)
+	}
+	raw, _ := json.Marshal(v)
+	if !strings.Contains(string(raw), `"currentURL":""`) {
+		t.Fatalf("the field is always present and empty: %s", raw)
 	}
 }

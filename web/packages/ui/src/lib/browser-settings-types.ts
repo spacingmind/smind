@@ -36,6 +36,11 @@ export interface BrowserSettingsView {
   providers: BrowserProviderReach[];
   /** This workspace has a running browser session: an agent is using it now. */
   sessionLive: boolean;
+  /**
+   * Only while a session is live: the ORIGIN of the page the agent is on (scheme, host and port),
+   * never a path, query or page text. Empty when no session is live.
+   */
+  currentURL: string;
   updatedAt?: string;
   updatedBy?: string;
 }
