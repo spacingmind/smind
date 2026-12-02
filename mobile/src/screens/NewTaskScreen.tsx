@@ -30,6 +30,7 @@ import { gateNotice, isHardGate, selectionGate } from '../providerGate';
 import { recallSelection, rememberSelection } from '../newTaskPrefs';
 import { issueMessage, spacesFor } from '../newTaskForm';
 import { taskHref } from '../navigation/routes';
+import { Badge } from '../ui/Badge';
 import { Card } from '../ui/Card';
 import { EmptyState } from '../ui/EmptyState';
 import { TextButton } from '../ui/TextButton';
@@ -156,22 +157,32 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
     [openTask],
   );
 
+  // Recheck at the action boundary as well as disabling the native buttons.
+  const selectionGuard = useCallback(() => {
+    const currentGate = selectionGate(provider, selection?.model ?? '', Date.now());
+    if (!currentGate || !isHardGate(currentGate)) return true;
+    setError(gateNotice(currentGate, Date.now(), true, provider).text);
+    return false;
+  }, [provider, selection]);
+
   const handleCreate = useCallback(async () => {
+    if (!selectionGuard()) return;
     setBusy(true);
     setError('');
     if (selection) rememberSelection(selection);
     hapticFor('send');
     after(await submitNewTask(conn, input, ready?.providers ?? []));
-  }, [after, conn, input, ready, selection]);
+  }, [after, conn, input, ready, selection, selectionGuard]);
 
   const handleRetry = useCallback(async () => {
     if (!created) return;
+    if (!selectionGuard()) return;
     setBusy(true);
     setError('');
     if (selection) rememberSelection(selection);
     hapticFor('send');
     after(await retryFirstRun(conn, created, input, ready?.providers ?? []));
-  }, [after, conn, created, input, ready, selection]);
+  }, [after, conn, created, input, ready, selection, selectionGuard]);
 
   const submit = useMemo(() => singleFlight(handleCreate), [handleCreate]);
   const retry = useMemo(() => singleFlight(handleRetry), [handleRetry]);
@@ -294,7 +305,12 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
               </Picker>
             </UiHost>
           </FieldRow>
-          {gate ? <GateNotice notice={gateNotice(gate, Date.now(), true)} busy={clearing} onClear={clearCooldown} /> : null}
+          {provider.plugin ? (
+            <View style={styles.pluginBadge}>
+              <Badge>{`plugin ${provider.plugin}`}</Badge>
+            </View>
+          ) : null}
+          {gate ? <GateNotice notice={gateNotice(gate, Date.now(), true, provider)} busy={clearing} onClear={clearCooldown} /> : null}
           {note ? (
             <Text style={styles.note} testID="provider-note">
               {note}
@@ -343,7 +359,7 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
       {created ? (
         <View style={styles.partialActions}>
           <UiHost style={styles.submitHost}>
-            <Button variant="filled" label={busy ? 'Retrying…' : 'Retry first prompt'} onPress={retry} disabled={busy} style={{ height: 44 }} />
+            <Button variant="filled" label={busy ? 'Retrying…' : 'Retry first prompt'} onPress={retry} disabled={busy || isHardGate(gate)} style={{ height: 44 }} />
           </UiHost>
           <TextButton label="Open task" onPress={() => openTask(created)} />
         </View>
@@ -366,6 +382,7 @@ function makeStyles(theme: AppTheme) {
     container: { flex: 1, backgroundColor: theme.background },
     content: { padding: theme.spacing[4], gap: theme.spacing[4] },
     formCard: { gap: theme.spacing[3] },
+    pluginBadge: { alignSelf: 'flex-start' },
     controlHost: { alignSelf: 'stretch' },
     inputBox: {
       backgroundColor: theme.input.background,

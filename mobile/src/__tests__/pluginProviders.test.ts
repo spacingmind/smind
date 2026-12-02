@@ -6,11 +6,11 @@ import { defaultSelection, providerLabel, providerNote, providerOptions, selectM
 import { gateNotice, isHardGate, selectionGate } from '../providerGate';
 import { fakeConnection } from './pluginFixtures';
 
-// Wire-shaped fixtures also exercise metadata before the mobile types learn it.
+// Wire-shaped fixtures keep optional slot fields and unexpected secret values covered.
 const plugin = {
   id: 'acme/agent', label: 'Acme Agent', plugin: 'acme', runner: 'acp',
   secretSlots: [{ name: 'token', label: 'API token', required: true }, { name: 'extra', label: 'Extra key', required: false }, { name: 'region' }],
-  secrets: [{ name: 'token', env: 'TOKEN', set: true, fingerprint: 'ab12', value: 'private-test-value' }],
+  secrets: [{ name: 'token', env: 'TOKEN', set: true, fingerprint: 'ab12', ...{ value: 'private-test-value' } }],
 } satisfies ProviderInfo & Record<string, unknown>;
 const builtin: ProviderInfo = { id: 'codex-native', label: 'Codex' };
 const current = { provider: builtin.id, model: '', mode: '', effort: '' };
@@ -63,6 +63,15 @@ describe('AD21 mobile plugin providers', () => {
     const gate: ProviderGate = { reason: 'plugin_unavailable', advisory: true };
     expect(isHardGate(gate)).toBe(true);
     expect(gateNotice(gate, NOW, true)).toMatchObject({ badge: 'Plugin unavailable', hard: true, action: { kind: 'hint', text: expect.stringContaining('web Settings > Plugins') } });
+  });
+
+  it('blocks every model for a daemon plugin gate and tolerates partial inactive metadata', () => {
+    const gate: ProviderGate = { reason: 'plugin_unavailable', action: { kind: 'enable_plugin', label: 'Enable plugin acme' } };
+    const p = { ...plugin, gate, modelGates: { fast: { reason: 'out_of_plan', advisory: true } } };
+    expect(selectionGate(p, 'fast', NOW)).toEqual(gate);
+    expect(selectProviderChecked([p, builtin], p.id, current, undefined, NOW)).toBe(current);
+    expect(selectionGate({ ...plugin, pluginState: 'global_off' }, '', NOW)?.reason).toBe('plugin_unavailable');
+    expect(selectionGate({ ...plugin, inactive: true }, '', NOW)?.reason).toBe('plugin_unavailable');
   });
 
   it('routes plugin secret sign-in to web Providers or CLI and derives missing required secrets', () => {
