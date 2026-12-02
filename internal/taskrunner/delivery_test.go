@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -64,7 +65,14 @@ func TestClaudeRun_NoSkillsNoOption(t *testing.T) {
 	// delivery must launch with the very same argv.
 	wm2, task2 := newTestTask(t, "echo-args")
 	runWith(t, claudeNativeRunner(t, wm2), task2, ProviderClaudeNative, "hi", &Delivery{})
-	if got := readArgs(t, task2); strings.Join(got, "\n") != strings.Join(baseline, "\n") {
+	// The SDK emits the WithExtraArgs map (bypass + replay-user-messages
+	// flags) in map-iteration order, so compare the argv as a sorted set.
+	sorted := func(a []string) string {
+		c := append([]string(nil), a...)
+		sort.Strings(c)
+		return strings.Join(c, "\n")
+	}
+	if got := readArgs(t, task2); sorted(got) != sorted(baseline) {
 		t.Fatalf("empty delivery changed argv:\n%q\nvs\n%q", got, baseline)
 	}
 }
