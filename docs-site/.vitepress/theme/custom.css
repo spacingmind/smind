@@ -832,3 +832,31 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Keep scrolling inside the mobile menu at its boundary. */
+.VPNavScreen {
+  overscroll-behavior: contain;
+}
+
+.lp-not-found {
+  max-width: 36rem;
+  margin: 0 auto;
+  padding: 6rem 1.5rem;
+  text-align: center;
+}
+.lp-not-found h1 {
+  margin-bottom: 1.25rem;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.lp-not-found > p:not(.lp-eyebrow) {
+  margin-bottom: 1.5rem;
+  color: var(--muted-foreground);
+  line-height: 1.75;
+}
+.lp-not-found .lp-download {
+  min-height: 2.75rem;
+  margin-left: 0;
+}
