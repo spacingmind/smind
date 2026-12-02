@@ -228,7 +228,7 @@ export function ProviderRow({
 }: RowShellProps & { provider: BrowserProvider; separator: boolean }) {
   const selection = provider.modelSelection;
   let detail: ReactNode;
-  if (shell.gate && !provider.unavailableReason) {
+  if (shell.gate && (!provider.unavailableReason || shell.gate.reason === "plugin_unavailable")) {
     detail = null;
   } else if (provider.unavailableReason) {
     detail = (
@@ -255,11 +255,14 @@ export function ProviderRow({
     detail = count === 0 ? "Default model" : count === 1 ? "1 model" : `${count} models`;
   }
   return (
-    <RowShell {...shell} testId={`model-provider-${provider.id}`} className={cn(separator && "border-t border-border rounded-t-none")}>
+    <RowShell {...shell} testId={`model-provider-${provider.id}`} className={cn(separator && "border-t border-border rounded-t-none", provider.plugin && shell.gate && "flex-wrap")}>
       <ProviderIcon provider={provider.id} className={cn("shrink-0 text-foreground-muted", isHardGate(shell.gate) && "opacity-60")} />
       <span className={cn("min-w-0 shrink-0 truncate text-ui-base text-foreground", isHardGate(shell.gate) && "opacity-60")}>{provider.label}</span>
-      {shell.gate && !provider.unavailableReason ? (
-        <GateSlot gate={shell.gate} rowId={shell.id} gateKey={shell.gateKey ?? provider.id} active={shell.active} now={shell.now ?? Date.now()} onAction={shell.onGateAction} />
+      <OwnerBadge owner={provider.plugin} link={false} />
+      {shell.gate && (!provider.unavailableReason || shell.gate.reason === "plugin_unavailable") ? (
+        <span className={provider.plugin ? "order-last flex min-w-0 basis-full" : "contents"}>
+          <GateSlot gate={shell.gate} rowId={shell.id} gateKey={shell.gateKey ?? provider.id} active={shell.active} now={shell.now ?? Date.now()} onAction={shell.onGateAction} />
+        </span>
       ) : (
         <span className="flex min-w-0 flex-1 items-center justify-end gap-1 truncate text-ui-sm text-foreground-muted">
           {detail}
@@ -344,11 +347,14 @@ export function ModelRowItem({
       : row.providerLabel
     : row.description;
   return (
-    <RowShell {...shell} testId={`model-row-${row.key}`} selected={selected}>
+    <RowShell {...shell} testId={`model-row-${row.key}`} selected={selected} className={cn(row.plugin && shell.gate && "flex-wrap")}>
       <ProviderIcon provider={row.provider} className={cn("shrink-0 text-foreground-muted", isHardGate(shell.gate) && "opacity-60")} />
       <span className={cn("max-w-[55%] shrink-0 truncate text-ui-base text-foreground", isHardGate(shell.gate) && "opacity-60")}>{row.modelLabel}</span>
+      <OwnerBadge owner={row.plugin} link={false} />
       {shell.gate ? (
-        <GateSlot gate={shell.gate} rowId={shell.id} gateKey={shell.gateKey ?? row.key} active={shell.active} now={shell.now ?? Date.now()} onAction={shell.onGateAction} />
+        <span className={row.plugin ? "order-last flex min-w-0 basis-full" : "contents"}>
+          <GateSlot gate={shell.gate} rowId={shell.id} gateKey={shell.gateKey ?? row.key} active={shell.active} now={shell.now ?? Date.now()} onAction={shell.onGateAction} />
+        </span>
       ) : (
         <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{description}</span>
       )}

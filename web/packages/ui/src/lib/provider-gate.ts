@@ -70,6 +70,7 @@ export function gateDetail(g: ProviderGate, now: number = Date.now()): string {
       const at = g.until ? Date.parse(g.until) : NaN;
       return Number.isNaN(at) ? "" : `until ${formatCooldownUntil(at, now)}`;
     }
+    case "plugin_unavailable":
     case "not_signed_in":
     case "unsupported_by_harness":
     case "model_not_in_plan":
