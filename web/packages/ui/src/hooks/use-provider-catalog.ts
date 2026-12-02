@@ -34,10 +34,10 @@ export function providerListQueryOptions(client: WsClientLike | null, includeIna
 }
 
 /**
- * The daemon's provider catalog, ONE cache entry per connection (ADR-0032
+ * The daemon's provider catalog, one cache entry per active/inactive variant per connection (ADR-0032
  * AC10): every surface that needs `provider.list` mounts this hook instead of
  * its own fetch, so composer, sidebar, task headers and Settings share the
- * same answer. The raw `ProviderListResult` is cached; `providers` is the
+ * same active answer; Settings shares the includeInactive variant. The raw `ProviderListResult` is cached; `providers` is the
  * daemon's own list (empty while loading or after a failure -- a failed list
  * never throws to the UI), and `providersOrFallback` is what surfaces that
  * must stay usable render.

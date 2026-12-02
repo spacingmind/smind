@@ -33,7 +33,7 @@ describe('listProviders', () => {
     const { conn, calls } = fakeConnection(() => ({ providers: [{ id: 'glm', label: 'GLM' }] }));
     const providers = await listProviders(conn);
     expect(providers).toEqual([{ id: 'glm', label: 'GLM' }]);
-    expect(calls).toEqual([['provider.list', undefined]]);
+    expect(calls).toEqual([['provider.list', { includeInactive: true }]]);
   });
 });
 

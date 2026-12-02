@@ -55,6 +55,20 @@ describe("plugin providers", () => {
     await waitFor(() => expect(screen.getByTestId("plugin-providers-acme")).toHaveTextContent("acme/agent · Acme Agent · Active"));
     expect(screen.getByTestId("plugin-providers-acme")).toHaveTextContent("API token (token) · Required");
   });
+  it("keeps missing required plugin keys ahead of a successful executable health check", async () => {
+    const info = { ...provider, gate: { reason: "not_signed_in" }, secrets: [] };
+    const daemon = new FakeUsageDaemon([]);
+    daemon.providers = { providers: [info] };
+    renderWithDaemon(<ProvidersScreen client={daemon.client} />, daemon);
+    expect(await screen.findByTestId("provider-empty-state-acme/agent")).toHaveTextContent("Key not set");
+    expect(screen.queryByText(/CLI login$/, { selector: "a" })).toBeNull();
+    expect(screen.getByTestId("first-account-open-acme/agent")).toBeInTheDocument();
+  });
+  it("labels slots with omitted required metadata as Optional", async () => {
+    setup({ secretSlots: [{ name: "extra", label: "Extra key" }] });
+    await screen.findByText("Plugin ACP provider");
+    expect(screen.getByTestId("provider-secret-acme/agent-extra")).toHaveTextContent("Extra key · Optional");
+  });
   it("links ownership on the list row without nesting buttons", () => {
     const items = buildProviderNav({ providers: [provider], accounts: [], toneOf: () => undefined });
     const [row] = buildProviderRows({ items, providers: [provider], health: {}, rpcFailed: new Set() });
@@ -93,7 +107,8 @@ describe("plugin providers", () => {
     await screen.findByText("Plugin ACP provider · inactive");
     expect(screen.getByTestId("plugin-provider-inactive")).toHaveTextContent(pluginState === "global_off" ? "Plugins are off" : "Plugin disabled");
     expect(screen.getByTestId("provider-secret-replace-token")).toBeDisabled();
-    fireEvent.click(screen.getByRole("button", { name: "Enable plugin acme" }));
+    expect(screen.getByRole("button", { name: pluginState === "global_off" ? "Enable plugins" : "Enable plugin acme" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: pluginState === "global_off" ? "Enable plugins" : "Enable plugin acme" }));
     expect(takePluginFocus()).toBe("acme");
   });
   it("uses a generic glyph and safely round-trips a stale slash id in a settings URL", () => {

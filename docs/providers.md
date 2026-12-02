@@ -250,3 +250,29 @@ reaps the CLI. Raw CLI stderr is not surfaced because it can contain prompts or 
 
 Validation uses a fake executable only. Live Grok/API compatibility remains a Human check
 after 2026-12-04; the implementation has not made a live model request.
+
+## Plugin provider availability (#1071)
+
+Plugin ACP provider ids are `<plugin>/<provider>`. Installed inactive rows are
+available via `provider.list {includeInactive: true}`; they carry `plugin`,
+`inactive`, `pluginState`, `secretSlots` and a hard `plugin_unavailable` gate.
+Missing required secrets instead produce `not_signed_in`. Send rejects an
+unavailable id with typed `provider_unavailable` before creating a run.
+Disable/remove and global-off stop the existing child group with `cli_exited`
+and a plugin-labelled note. Updating a plugin leaves its in-flight child alone.
+Removal deletes provider secrets; disable preserves them and historical usage.
+
+Web Settings shows ownership, manifest configuration and write-only secret
+controls. Mobile's new-task picker shows ownership and read-only slot status,
+keeps inactive providers visible and directs enable/secret actions to the web
+or CLI. It never calls `provider.setSecret`. CLI `provider set-secret` reads
+stdin; MCP provider listing carries plugin ownership and gates. A plugin-owned
+profile cannot fall back to another plugin provider; a fallback profile must
+explicitly name an available plugin provider.
+
+The public authoring reference documents the manifest keys and scrubbed
+version-only health probe. `plugin-examples/hello-provider` exercises ACP with
+scripted output and no model or network. Regression coverage lives in
+`plugin_provider_pd2b_test.go`, `failover_plugin_test.go`, web
+`plugin-providers.test.tsx` / `picker-plugin-gates.test.tsx`, mobile
+`pluginProviders.test.ts`, and the docs drift/example tests.

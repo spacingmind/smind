@@ -45,7 +45,7 @@ export function FirstAccountCard({
         {rows.map((row) => {
           const { summary } = row;
           const canConnect = connectable.has(row.id);
-          const needsGuide = summary.state === "not_installed" || (row.kind === "cli" && summary.state === "not_signed_in");
+          const needsGuide = !row.plugin && (summary.state === "not_installed" || (row.kind === "cli" && summary.state === "not_signed_in"));
           return (
             <li
               key={row.id}

@@ -15,7 +15,7 @@ import type { ProviderInfo, ProviderSecretInfo } from "@/lib/types";
  */
 export function ProviderSecrets({ info, hasClient }: { info: ProviderInfo; hasClient: boolean }): JSX.Element | null {
   const secrets = info.plugin ? [
-    ...(info.secretSlots ?? []).map((slot) => ({ ...slot, env: slot.name, set: false, ...info.secrets?.find((secret) => secret.name === slot.name) })),
+    ...(info.secretSlots ?? []).map((slot) => ({ ...slot, required: slot.required ?? false, env: slot.name, set: false, ...info.secrets?.find((secret) => secret.name === slot.name) })),
     ...(info.secrets ?? []).filter((secret) => !info.secretSlots?.some((slot) => slot.name === secret.name)),
   ] : info.secrets;
   if (!secrets?.length) return null;

@@ -195,8 +195,10 @@ enables the plugin, or turns plugins on. The manifest reference and what the
 agent can do on the machine are in
 [Plugin-contributed providers](plugins-authoring.md#plugin-contributed-providers).
 
-A run keeps what it was started with. Disabling a plugin, removing it or turning
-the global setting off changes what the next run gets.
+A provider run keeps its existing child when the plugin is updated. Disabling
+or removing the plugin, or turning the global setting off, stops that child
+and ends the run with `cli_exited` and a note naming the plugin. Other plugin
+contributions already passed to a run keep their starting snapshot.
 
 If you already have a profile with the name a plugin would use, yours wins and
 `smind plugin show <id> --json` lists the plugin's profile under `conflicts`.

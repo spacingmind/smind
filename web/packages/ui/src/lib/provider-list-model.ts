@@ -24,6 +24,8 @@ export interface ProviderSummaryInput {
   id: string;
   label: string;
   inactive?: boolean;
+  /** A plugin required slot is unset; an executable health probe cannot make it ready. */
+  pluginSecretMissing?: boolean;
   pluginState?: "disabled" | "global_off";
   /** The nav kind: "cli" for CLI-login providers, "oauth"/"api-key" for account-backed ones, "other" for the unmapped bucket. */
   kind: "oauth" | "api-key" | "cli" | "other";
@@ -95,6 +97,10 @@ export function providerSummary(input: ProviderSummaryInput): ProviderSummary {
     state: "error", status: "Inactive",
     text: input.pluginState === "global_off" ? "Plugins are off" : "Plugin disabled",
     tone: "danger", group: "attention",
+  };
+  if (input.pluginSecretMissing) return {
+    state: "not_signed_in", status: "Key not set", text: "Key not set",
+    tone: "warning", group: "attention",
   };
   const now = input.now ?? Date.now();
   if (input.cooldownUntil !== null && input.cooldownUntil > now) {

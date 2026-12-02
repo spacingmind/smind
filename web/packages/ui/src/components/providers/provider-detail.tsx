@@ -199,8 +199,8 @@ export function ProviderDetail({
       {info?.plugin ? (
         <>
           {info.inactive ? <div role="status" className="flex flex-wrap items-center gap-2 text-ui-sm" data-testid="plugin-provider-inactive">
-            <span>{info.pluginState === "global_off" ? "Plugins are off" : "Plugin disabled"}. Enable the plugin before using this provider.</span>
-            <Button size="xs" onClick={() => openPluginDetail(info.plugin!)}>Enable plugin {info.plugin}</Button>
+            <span>{info.pluginState === "global_off" ? "Plugins are off. Enable plugins before using this provider." : "Plugin disabled. Enable the plugin before using this provider."}</span>
+            <Button size="xs" onClick={() => openPluginDetail(info.plugin!)}>{info.pluginState === "global_off" ? "Enable plugins" : `Enable plugin ${info.plugin}`}</Button>
           </div> : null}
           <SettingsGroup title="Plugin provider" description="Configured by the plugin manifest.">
             <SettingsRow label="Command" description={<code>{info.pluginCommand?.map((arg) => JSON.stringify(arg)).join(" ") || "Not specified"}</code>} />
