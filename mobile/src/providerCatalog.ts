@@ -6,7 +6,7 @@
 // discipline). Mirrors Paseo's provider-selection/preferences shape.
 
 import { ModeInfo, ModelInfo, ProviderInfo } from './api';
-import { gateSuffix, isHardGate, liveGate, selectionGate } from './providerGate';
+import { gateSuffix, isHardGate, PLUGIN_ENABLE_HINT, PLUGIN_SECRET_HINT, selectionGate } from './providerGate';
 
 export interface NewTaskSelection {
   provider: string;
@@ -49,7 +49,7 @@ export function defaultSelection(providers: ProviderInfo[], remembered?: Remembe
   if (providers.length === 0) return null;
   // A hard-gated provider (signed out, cooling down...) is not a starting point while another one can run; if every
   // provider is gated the first still opens the form and the notice explains.
-  const open = (p: ProviderInfo) => !isHardGate(liveGate(p.gate, now));
+  const open = (p: ProviderInfo) => !isHardGate(selectionGate(p, '', now));
   const rememberedOk = remembered?.provider ? providers.find((p) => p.id === remembered.provider && open(p)) : undefined;
   const id = rememberedOk?.id ?? (providers.find(open) ?? providers[0]).id;
   return selectProvider(providers, id, remembered);
@@ -64,7 +64,7 @@ export function selectProviderChecked(
   now: number = Date.now(),
 ): NewTaskSelection {
   const p = providers.find((x) => x.id === providerId);
-  if (p && isHardGate(liveGate(p.gate, now))) return current;
+  if (p && isHardGate(selectionGate(p, '', now))) return current;
   const next = selectProvider(providers, providerId, remembered);
   return { ...next, effort: keepEffort(p, next.model, current.effort) };
 }
@@ -77,7 +77,7 @@ export function selectModelChecked(p: ProviderInfo | undefined, current: NewTask
 
 /** Provider picker options: label, with " — <reason>" for a live gate (the native Picker cannot disable one item on iOS). */
 export function providerOptions(providers: ProviderInfo[], now: number = Date.now()): Array<{ value: string; label: string }> {
-  return providers.map((p) => ({ value: p.id, label: providerLabel(p) + gateSuffix(liveGate(p.gate, now)) }));
+  return providers.map((p) => ({ value: p.id, label: providerLabel(p) + gateSuffix(selectionGate(p, '', now)) }));
 }
 
 /** Switching provider re-resolves model+mode for that provider (remembered else defaults). */
@@ -104,9 +104,10 @@ export function catalogOrFallback(served: ProviderInfo[] | null): ProviderInfo[]
   return served !== null && served.length > 0 ? served : FALLBACK_PROVIDERS;
 }
 
-/** label ?? id. */
+/** Catalog label (or id), with plugin ownership when present. */
 export function providerLabel(p: ProviderInfo): string {
-  return p.label ?? p.id;
+  const label = p.label ?? p.id;
+  return p.plugin ? `${label} · plugin ${p.plugin}` : label;
 }
 
 /**
@@ -117,6 +118,16 @@ export function providerLabel(p: ProviderInfo): string {
  */
 export function providerNote(p: ProviderInfo | undefined): string | null {
   if (!p) return null;
+  if (p.plugin) {
+    const inactive = p.inactive || p.pluginState || p.gate?.reason === 'plugin_unavailable';
+    const state = p.pluginState === 'global_off' ? 'Plugins are off' : inactive ? 'Plugin disabled' : 'Active';
+    const slots = (p.secretSlots ?? []).map((slot) => {
+      const label = slot.label ? `${slot.label} (${slot.name})` : slot.name;
+      const set = p.secrets?.some((secret) => secret.name === slot.name && secret.set);
+      return `${label} · ${slot.required ? 'Required' : 'Optional'} · ${set ? 'Set' : 'Not set'}`;
+    });
+    return [state, ...slots, ...(inactive ? [PLUGIN_ENABLE_HINT] : []), ...(slots.length ? [PLUGIN_SECRET_HINT] : [])].join('\n');
+  }
   const secrets = p.secrets ?? [];
   if (!p.recipe && !p.unverified && secrets.length === 0) return null;
   const parts: string[] = [];
