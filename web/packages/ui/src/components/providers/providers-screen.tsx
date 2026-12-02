@@ -74,7 +74,8 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
     previousView.current = view;
     if (view === "detail" && previous !== "detail") detailRef.current?.focus();
     if (view === "list" && previous === "detail" && selectedId !== null) {
-      screenRef.current?.querySelector<HTMLElement>(`[data-testid="provider-list-row-${selectedId}"]`)?.focus();
+      Array.from(screenRef.current?.querySelectorAll<HTMLElement>("[data-testid]") ?? [])
+        .find((element) => element.dataset.testid === `provider-list-row-${selectedId}`)?.focus();
     }
   }, [view, selectedId]);
 

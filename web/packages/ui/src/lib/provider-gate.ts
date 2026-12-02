@@ -35,6 +35,8 @@ export function gateReasonText(
   now: number = Date.now(),
 ): string {
   switch (g.reason) {
+    case "plugin_unavailable":
+      return "Plugin unavailable";
     case "not_signed_in":
       return "Signed out";
     case "unsupported_by_harness":
@@ -83,6 +85,7 @@ export function gateBadge(g: ProviderGate): {
   status: StatusBadgeStatus;
 } {
   const labels: Record<string, string> = {
+    plugin_unavailable: "Plugin unavailable",
     not_signed_in: "Signed out",
     out_of_plan: "Plan used up",
     cooling_down: "Cooling down",
@@ -100,6 +103,7 @@ export function gateBadge(g: ProviderGate): {
 }
 
 const ACTION_LABELS: Record<string, string> = {
+  enable_plugin: "Enable plugin",
   sign_in: "Sign in",
   clear_cooldown: "Clear",
   switch_profile: "Switch",
@@ -109,5 +113,5 @@ const ACTION_LABELS: Record<string, string> = {
 
 /** The control's short label, undefined when the picker has nothing to run for this action (wait_until, unknown kinds). */
 export function gateActionLabel(g: ProviderGate): string | undefined {
-  return g.action ? ACTION_LABELS[g.action.kind] : undefined;
+  return g.action?.kind === "enable_plugin" ? g.action.label : g.action ? ACTION_LABELS[g.action.kind] : undefined;
 }

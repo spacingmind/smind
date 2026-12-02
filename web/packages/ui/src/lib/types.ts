@@ -259,6 +259,13 @@ export type ProviderRunner = "claude-native" | "codex-native" | "acp";
 export interface ProviderInfo {
   /** A string, not a closed union: the four built-ins plus every providers.custom entry (ADR-0042). */
   id: string;
+  plugin?: string;
+  icon?: string;
+  secretSlots?: Array<{ name: string; label?: string; required?: boolean }>;
+  pluginCommand?: string[];
+  pluginEnvKeys?: string[];
+  inactive?: boolean;
+  pluginState?: "disabled" | "global_off";
   /** Which runner executes this provider's runs. Absent on a daemon older than the provider registry. */
   runner?: ProviderRunner;
   /** Instances only: the provider (a built-in, or an earlier ACP entry) this one runs through, with its own overlay. */
@@ -320,7 +327,11 @@ export interface ProviderInfo {
 }
 
 /** The picker gate reasons (ADR-0050 twin of the run failure classes). A client renders an unknown reason as its action label and does not select it. */
+export type FailureActionKind = "sign_in" | "enable_plugin" | "clear_cooldown" | "switch_profile" | "pick_model" | "pick_provider" | (string & {});
+export type GateReason = ProviderGateReason;
+
 export type ProviderGateReason =
+  | "plugin_unavailable"
   | "not_signed_in"
   | "out_of_plan"
   | "cooling_down"
@@ -329,7 +340,7 @@ export type ProviderGateReason =
 
 /** The run failure `action` shape, shared by the picker gate: an unknown `kind` renders as its `label`. */
 export interface GateAction {
-  kind: string;
+  kind: FailureActionKind;
   target?: string;
   label: string;
   models?: string[];
@@ -348,6 +359,8 @@ export interface ProviderGate {
 /** One `secrets` entry: the secret's stored name, the env name it feeds, whether a value is stored, and the last 4 hex of its SHA-256 when one is. */
 export interface ProviderSecretInfo {
   name: string;
+  label?: string;
+  required?: boolean;
   env: string;
   set: boolean;
   fingerprint?: string;

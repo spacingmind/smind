@@ -96,3 +96,8 @@ export function accountProviderLabel(accountProvider: string, providers?: readon
 export function providerShortName(id: string): string {
   return providerIdentity(id)?.shortName ?? id;
 }
+
+/** Settings links encode the full id, including a plugin provider's slash. */
+export function providerSettingsTarget(id: string): string {
+  return `settings:providers?provider=${encodeURIComponent(id)}`;
+}

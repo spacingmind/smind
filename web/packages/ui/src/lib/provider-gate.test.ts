@@ -10,6 +10,13 @@ const future = new Date(NOW + 2 * 3600_000).toISOString();
 const past = new Date(NOW - 60_000).toISOString();
 
 describe("provider gate helpers", () => {
+  it("plugin unavailable is a hard danger gate with an enable action", () => {
+    const gate = { reason: "plugin_unavailable", action: { kind: "enable_plugin", target: "settings:plugins?plugin=acme", label: "Enable plugin acme" } };
+    expect(isHardGate(gate)).toBe(true);
+    expect(gateReasonText(gate)).toBe("Plugin unavailable");
+    expect(gateBadge(gate)).toEqual({ label: "Plugin unavailable", status: "danger" });
+    expect(gateActionLabel(gate)).toBe("Enable plugin acme");
+  });
   it("an advisory gate is not hard; every other gate is, an unknown reason included", () => {
     expect(isHardGate({ reason: "not_signed_in" })).toBe(true);
     expect(isHardGate({ reason: "not_signed_in", advisory: true })).toBe(false);
