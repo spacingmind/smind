@@ -12,12 +12,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
@@ -182,22 +182,22 @@ func checkHandoffCandidate(wm *workspace.Manager, taskID int64, cand store.Hando
 	if cand.Base == "" && len(cand.ChangedPaths) > 0 {
 		return fmt.Errorf("changedPaths require candidate.base, a 40-character SHA")
 	}
-	out, err := exec.Command("git", "-C", dir, "cat-file", "-e", cand.Commit+"^{commit}").CombinedOutput()
+	_, err = gitstate.DefaultRunner(context.Background(), dir, "cat-file", "-e", cand.Commit+"^{commit}")
 	if err != nil {
-		return fmt.Errorf("candidate commit %s does not exist in task %d's worktree: %s", cand.Commit, taskID, strings.TrimSpace(string(out)))
+		return fmt.Errorf("candidate commit %s does not exist in task %d's worktree: %v", cand.Commit, taskID, err)
 	}
 	if cand.Base == "" {
 		return nil // no paths were claimed, so there is no diff to match
 	}
-	if _, err := exec.Command("git", "-C", dir, "cat-file", "-e", cand.Base+"^{commit}").CombinedOutput(); err != nil {
+	if _, err := gitstate.DefaultRunner(context.Background(), dir, "cat-file", "-e", cand.Base+"^{commit}"); err != nil {
 		return fmt.Errorf("candidate base %s does not exist in task %d's worktree", cand.Base, taskID)
 	}
-	diff, err := exec.Command("git", "-C", dir, "diff", "--name-only", cand.Base, cand.Commit).Output()
+	diff, err := gitstate.DefaultRunner(context.Background(), dir, "diff", "--name-only", cand.Base, cand.Commit)
 	if err != nil {
-		return fmt.Errorf("cannot diff %s..%s in task %d's worktree: %s", cand.Base, cand.Commit, taskID, strings.TrimSpace(string(diff)))
+		return fmt.Errorf("cannot diff %s..%s in task %d's worktree: %s", cand.Base, cand.Commit, taskID, strings.TrimSpace(diff))
 	}
 	changed := map[string]bool{}
-	for _, line := range strings.Split(strings.TrimSpace(string(diff)), "\n") {
+	for _, line := range strings.Split(strings.TrimSpace(diff), "\n") {
 		if line != "" {
 			changed[line] = true
 		}
