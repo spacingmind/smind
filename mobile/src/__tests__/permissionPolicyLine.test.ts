@@ -35,6 +35,18 @@ describe('permissionPolicyLine', () => {
 
     expect(permissionCommand({ policy: { normalized } })).toBe(normalized);
     expect(permissionCommand({ command: 'git status' })).toBe('git status');
+    expect(
+      permissionCommand({
+        command: 'git push origin main',
+        gitRule: {
+          id: 'git-push',
+          class: 'always-ask',
+          label: 'git push always needs your approval',
+          command: 'git push origin main',
+          perCall: true,
+        },
+      }),
+    ).toBeNull();
     expect(permissionCommand({})).toBeNull();
   });
 });

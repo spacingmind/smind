@@ -356,7 +356,20 @@ describe('respondToPermissionAlways (scoped tap, fake connection)', () => {
   it('sends nothing for a git-rule request even if an offer is present', async () => {
     const { conn, calls } = fakeConnection(() => ({}));
     const board = new PermissionBoard();
-    board.requestReceived('run-3', { ...REQ_G, requestId: 'g', detail: { ...REQ_G.detail, gitRule: { id: 'x' } } });
+    board.requestReceived('run-3', {
+      ...REQ_G,
+      requestId: 'g',
+      detail: {
+        ...REQ_G.detail,
+        gitRule: {
+          id: 'git-push',
+          class: 'always-ask',
+          label: 'git push always needs your approval',
+          command: 'git push',
+          perCall: true,
+        },
+      },
+    });
     await respondToPermissionAlways(conn, board, 'g', false);
     expect(calls).toEqual([]);
   });
