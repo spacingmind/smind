@@ -17,9 +17,13 @@ var claudeLevels = []ThinkingLevel{ThinkingLevelOff, ThinkingLevelStandard, Thin
 func levelChoices(catalog ProviderInfo, kind providers.Runner, model string) (choices []string, known bool) {
 	switch kind {
 	case providers.RunnerClaude:
+		// Thinking words always, then the efforts this model advertises
+		// (#1061 AC9). An unknown id, or a model with no Efforts (an instance
+		// model the catalog cannot resolve), keeps the thinking words only.
 		for _, l := range claudeLevels {
 			choices = append(choices, string(l))
 		}
+		choices = append(choices, claudeModelEffortIDs(catalog, model)...)
 		return choices, true
 	case providers.RunnerCodex:
 		if model == "" {
@@ -138,4 +142,35 @@ func isClaudeLevel(l ThinkingLevel) bool {
 		}
 	}
 	return false
+}
+
+// claudeModelEffortIDs is the effort ids model advertises. An empty model
+// uses the catalog's default-flagged model. An unknown id, or a model with
+// no Efforts, returns nothing: the caller then offers only the thinking words.
+func claudeModelEffortIDs(catalog ProviderInfo, model string) []string {
+	if model == "" {
+		for _, m := range catalog.Models {
+			if m.Default {
+				model = m.ID
+				break
+			}
+		}
+	}
+	if model == "" {
+		return nil
+	}
+	for _, m := range catalog.Models {
+		if m.ID != model {
+			continue
+		}
+		if len(m.Efforts) == 0 {
+			return nil
+		}
+		ids := make([]string, len(m.Efforts))
+		for i, e := range m.Efforts {
+			ids[i] = e.ID
+		}
+		return ids
+	}
+	return nil
 }

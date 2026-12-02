@@ -464,6 +464,10 @@ export interface RunEntry {
    * retryWithHigherEffort below for how a *new* run gets a higher tier).
    */
   thinkingLevel: ThinkingLevel;
+  /** The effort the run header shows (issue 1061 AC11); absent when the run asked for none. */
+  appliedEffort?: string;
+  /** True when appliedEffort is the requested level because the CLI reported none (D6). */
+  effortUnconfirmed?: boolean;
   /** ADR-0025: the model the run was asked to use, "" for the provider's default. */
   model?: string;
   /**
@@ -966,6 +970,7 @@ function toRunEntry(r: RunSummary): RunEntry {
     permissionMode: r.PermissionMode,
     autoAccept: r.AutoAccept,
     thinkingLevel: r.ThinkingLevel,
+    ...(r.AppliedEffort ? { appliedEffort: r.AppliedEffort, effortUnconfirmed: r.EffortUnconfirmed || undefined } : {}),
     model: r.Model ?? "",
     origin: r.origin || undefined,
     ...(r.attachments && r.attachments.length > 0 ? { attachments: r.attachments } : {}),
@@ -1195,6 +1200,7 @@ export function useRunTimeline(
         if (has) patch(setRuns, runId, provenance);
         // A terminal run.status for a known run carries the rate-limit failure (ADR-0041); only a kind-bearing payload patches it.
         if (p.failureKind) patch(setRuns, runId, failureOf(p));
+        if (p.appliedEffort) patch(setRuns, runId, { appliedEffort: p.appliedEffort, effortUnconfirmed: p.effortUnconfirmed });
         return;
       }
       const session = sessionRef.current;

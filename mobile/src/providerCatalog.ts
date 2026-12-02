@@ -141,9 +141,13 @@ export function modelOptions(p: ProviderInfo | undefined, now: number = Date.now
   ];
 }
 
-/** The catalog's modes; auto-approves ones say so. No synthetic Default: defaultMode is preselected. */
-export function modeOptions(p: ProviderInfo | undefined): Array<{ value: string; label: string }> {
-  return (p?.modes ?? []).map((m: ModeInfo) => ({ value: m.id, label: m.autoApproves ? `${m.label} (auto-approves)` : m.label }));
+/** The catalog's modes; auto-approves ones say so. A disabled mode stays listed with its reason and is not selectable (#1061 AC16). No synthetic Default: defaultMode is preselected. */
+export function modeOptions(p: ProviderInfo | undefined): Array<{ value: string; label: string; enabled?: boolean }> {
+  return (p?.modes ?? []).map((m: ModeInfo) => {
+    const label = m.autoApproves ? `${m.label} (auto-approves)` : m.label;
+    if (!m.disabled) return { value: m.id, label };
+    return { value: m.id, label: m.disabledReason ? `${label} — ${m.disabledReason}` : label, enabled: false };
+  });
 }
 
 const EFFORT_LABELS: Record<string, string> = {
@@ -167,9 +171,27 @@ function modelEfforts(p: ProviderInfo | undefined, modelId: string): { efforts: 
   return { efforts: m?.efforts ?? [], defaultEffort: m?.defaultEffort };
 }
 
-/** Empty when the model lists no efforts; else a Default row (named after defaultEffort) then one row per effort. */
+const CLAUDE_THINKING_WORDS = ['off', 'standard', 'extended'] as const;
+
+/** Claude (the built-in and its instances). Hidden thinking omits the control, matching the web composer. */
+function claudeFamily(p: ProviderInfo): boolean {
+  return p.runner === 'claude-native' || p.extends === 'claude-native' || p.id === 'claude-native';
+}
+
+/**
+ * Codex: empty when the model lists no efforts; else a Default row (named after defaultEffort) then one row per effort.
+ * Claude: a Default row, the thinking words, then the model's advertised effort ids (the catalog already applied the gateway subset, #1061 AC12).
+ */
 export function effortOptions(p: ProviderInfo | undefined, modelId: string): Array<{ value: string; label: string }> {
   const { efforts, defaultEffort } = modelEfforts(p, modelId);
+  if (p && claudeFamily(p)) {
+    if (p.thinking === 'hidden') return [];
+    return [
+      { value: '', label: 'Default' },
+      ...CLAUDE_THINKING_WORDS.map((id) => ({ value: id, label: effortLabel(id) })),
+      ...efforts.map((e) => ({ value: e.id, label: effortLabel(e.id) })),
+    ];
+  }
   if (efforts.length === 0) return [];
   return [
     { value: '', label: defaultEffort ? `Default (${effortLabel(defaultEffort)})` : 'Default' },

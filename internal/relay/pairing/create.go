@@ -7,9 +7,15 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"github.com/spacingmind/smind/internal/relay/connecturi"
 )
 
 const DefaultWebURL = "https://app.spacingmind.com/"
+
+// ErrPublicRelayMobile means this connection is the public desktop host.
+// Mobile pairing is not available there, and no :444 URL is printed.
+var ErrPublicRelayMobile = errors.New("mobile pairing is not available on the public host yet")
 
 const LinkWarning = "Treat this link like a password: anyone with it can reach this daemon through the relay.\n" +
 	"To revoke it, run `smind relay host rotate <id>` (then `smind relay connect` again with the new secret).\n" +
@@ -48,6 +54,13 @@ func GRPCWebAddress(native string) (string, error) {
 	port, err := strconv.Atoi(portString)
 	if err != nil || port < 1 || port >= 65535 {
 		return "", errors.New("invalid relay port")
+	}
+	// Port 443 must not become 444. The public host has no mobile pairing.
+	if port == 443 {
+		if connecturi.IsOfficial(native) {
+			return "", ErrPublicRelayMobile
+		}
+		return "", errors.New("refusing to invent a mobile address for a relay on port 443")
 	}
 	return net.JoinHostPort(host, strconv.Itoa(port+1)), nil
 }

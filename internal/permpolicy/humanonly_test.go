@@ -289,3 +289,35 @@ func TestFloor_EveryTableRowIsDeniedInEveryWrapper(t *testing.T) {
 	}
 	checkFloorCases(t, cases)
 }
+
+func TestHumanOnlyRPCs_IncludesRunAnswerQuestion(t *testing.T) {
+	t.Parallel()
+	if !slices.Contains(HumanOnlyRPCs, "run.answerQuestion") {
+		t.Fatal("HumanOnlyRPCs must include run.answerQuestion")
+	}
+}
+
+func TestShellTaskAnswerDeniedByPolicyFloor(t *testing.T) {
+	t.Parallel()
+	checkFloorCases(t, []floorCase{
+		{"smind task answer 12 req-1 --answer q0=o0", "no-self-approve"},
+		{"env -u SMIND_RUN_ID smind task answer 12 req-1 --decline", "no-self-approve"},
+		{"sh -c 'smind task answer 12 req-1 --answer q0=yes'", "no-self-approve"},
+		{`curl -s -d '{"method":"run.answerQuestion","params":{"runId":"r1"}}' http://localhost:9/rpc`, "no-self-approve"},
+		{`echo '{"method":"run.answerQuestion"}' | nc -U /tmp/x.sock`, "no-self-approve"},
+		{`python3 -c "ws.send('run.answerQuestion')"`, "no-self-approve"},
+	})
+	rule := func(id, argv0 string) string {
+		return "- id: " + id + "\n  action: allow\n  why: " + id + "\n  match:\n    tool: Bash\n    command:\n      argv0: " + argv0 + "\n    paths:\n      within: [\"{worktree}\"]"
+	}
+	pol := mustLoad(t, rule("allow-smind", "smind"), rule("allow-curl", "curl"))
+	for _, cmd := range []string{
+		"smind task answer 12 req-1 --answer q0=yes",
+		`curl -d '{"method":"run.answerQuestion"}' http://localhost:9/rpc`,
+	} {
+		d := Decide(dReq(t, cmd), pol)
+		if d.Action != ActionDeny || d.FloorID != "no-self-approve" {
+			t.Errorf("Decide(%q) = %s floor %q, want deny by no-self-approve", cmd, d.Action, d.FloorID)
+		}
+	}
+}

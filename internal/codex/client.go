@@ -28,8 +28,13 @@ type clientInfo struct {
 	Version string `json:"version"`
 }
 
+type initializeCapabilities struct {
+	ExperimentalAPI bool `json:"experimentalApi,omitempty"`
+}
+
 type initializeParams struct {
-	ClientInfo clientInfo `json:"clientInfo"`
+	ClientInfo   clientInfo              `json:"clientInfo"`
+	Capabilities *initializeCapabilities `json:"capabilities,omitempty"`
 }
 
 type threadStartParams struct {
@@ -220,10 +225,11 @@ type turnResult struct {
 // on a thread while answering the agent's command-execution/file-change
 // approval callbacks.
 type Client struct {
-	conn      *conn
-	policy    PermissionPolicy
-	logWriter io.Writer
-	env       []string // WithEnv: appended to the inherited environment
+	conn           *conn
+	policy         PermissionPolicy
+	questionPolicy QuestionPolicy
+	logWriter      io.Writer
+	env            []string // WithEnv: appended to the inherited environment
 
 	// approvalPolicy/sandbox are Codex's own AskForApproval and
 	// SandboxMode values sent on every thread/start and thread/resume (see
@@ -444,6 +450,8 @@ func New(command []string, opts ...Option) (*Client, error) {
 
 	conn.handleRequest("item/commandExecution/requestApproval", c.handleCommandExecutionApproval)
 	conn.handleRequest("item/fileChange/requestApproval", c.handleFileChangeApproval)
+	conn.handleRequest("item/tool/requestUserInput", c.handleRequestUserInput)
+	conn.handleRequest("mcpServer/elicitation/request", c.handleMcpElicitation)
 	conn.handleNotification("item/agentMessage/delta", c.handleAgentMessageDelta)
 	conn.handleNotification("turn/completed", c.handleTurnCompleted)
 	conn.handleNotification("thread/tokenUsage/updated", c.handleTokenUsageUpdated)
@@ -456,9 +464,13 @@ func New(command []string, opts ...Option) (*Client, error) {
 // required, and in that order, per a real working production client (see
 // docs/plans/active/provider-codex.md's Decisions for the cited source).
 func (c *Client) Initialize(ctx context.Context) error {
-	if _, err := c.conn.call(ctx, "initialize", initializeParams{
+	params := initializeParams{
 		ClientInfo: clientInfo{Name: "smind", Version: "0.1.0"},
-	}); err != nil {
+	}
+	if c.questionPolicy != nil {
+		params.Capabilities = &initializeCapabilities{ExperimentalAPI: true}
+	}
+	if _, err := c.conn.call(ctx, "initialize", params); err != nil {
 		return fmt.Errorf("codex: initialize: %w", err)
 	}
 	if err := c.conn.notify("initialized", struct{}{}); err != nil {

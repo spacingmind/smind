@@ -34,8 +34,8 @@ func TestHumanOnlyRPCTable_MatchesHandlers(t *testing.T) {
 			t.Errorf("%s has a handler now: drop it from permpolicy.PendingHumanOnlyRPCs", m)
 		}
 	}
-	mustExist := []string{"run.respondPermission", "inbox.resolve", "permission.revealHeredoc", "run.revealToolHeredoc",
-		"fleet.host.approve", "fleet.host.reject", "relay.device.approve", "relay.device.revoke", "relay.offer.create", "chat.fork", "chat.forkSeed", "turn.undo", "profile.create", "profile.update", "profile.rolePack.apply",
+	mustExist := []string{"run.respondPermission", "run.answerQuestion", "inbox.resolve", "permission.revealHeredoc", "run.revealToolHeredoc",
+		"fleet.host.approve", "fleet.host.reject", "relay.device.approve", "relay.device.revoke", "relay.offer.create", "relay.client.connect", "relay.host.url", "chat.fork", "chat.forkSeed", "turn.undo", "profile.create", "profile.update", "profile.rolePack.apply",
 		"run.answerPermission", "permission.grants.list", "permission.grants.revoke", "daemon.tailscale.set", "daemon.setPassword"}
 	for _, m := range mustExist {
 		if !slices.Contains(permpolicy.HumanOnlyRPCs, m) {

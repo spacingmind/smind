@@ -22,12 +22,7 @@ func DialNative(addr, fingerprint string) (relaypb.RelayClient, func(), error) {
 // grpc-web listener (pinned TLS); the returned func releases its idle
 // connections.
 func DialWeb(addr, fingerprint string) (relaypb.RelayClient, func(), error) {
-	cfg, err := pinnedTLS(fingerprint)
-	if err != nil {
-		return nil, nil, err
-	}
-	wc := newWebClient(addr, cfg)
-	return wc, wc.close, nil
+	return client.DialSocket(addr, fingerprint)
 }
 
 // NativeClient dials the relay's native-gRPC listener with the pinned

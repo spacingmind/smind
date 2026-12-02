@@ -128,6 +128,17 @@ type RunStatus struct {
 	// and-retry-effort.md's Item B).
 	ThinkingLevel taskrunner.ThinkingLevel
 
+	// AppliedEffort is the effort the run header shows (#1061 AC11): the
+	// level the CLI reported on system/init.effort, or the requested level
+	// when the CLI reported none. Empty when the run did not request an
+	// effort. Not persisted across a daemon restart (same as ThinkingLevel).
+	// The json names match the other untagged RunStatus fields (PascalCase)
+	// and omitempty keeps a run with no effort off the wire.
+	AppliedEffort string `json:"AppliedEffort,omitempty"`
+	// EffortUnconfirmed is true when AppliedEffort is the requested level
+	// because the CLI reported no applied effort (shown as "requested", D6).
+	EffortUnconfirmed bool `json:"EffortUnconfirmed,omitempty"`
+
 	// Model is the model this run was asked to use (ADR-0025), "" for the
 	// provider's default; persisted, so it survives a daemon restart.
 	Model string

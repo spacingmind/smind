@@ -46,6 +46,7 @@ describe("describeProfile", () => {
     expect(describeProfile(profile({ Model: "opus", PermissionMode: "plan", ThinkingLevel: "extended" }), PROVIDERS)).toBe(
       "Claude Code · Opus · Plan Mode · Extended",
     );
+    expect(describeProfile(profile({ ThinkingLevel: "xhigh" }), PROVIDERS)).toBe("Claude Code · Accept File Edits · Extra high");
   });
 
   it("falls back to the raw model id when the catalog lacks it, and appends Auto-accept", () => {

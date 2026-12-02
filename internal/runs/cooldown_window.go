@@ -17,8 +17,21 @@ type ProviderQuota interface {
 // SetProviderQuota wires the cache-only plan-window source; nil clears it.
 func (reg *Registry) SetProviderQuota(q ProviderQuota) {
 	reg.mu.Lock()
-	defer reg.mu.Unlock()
 	reg.providerQuota = q
+	fn := reg.quotaHook
+	reg.mu.Unlock()
+	if fn != nil {
+		fn()
+	}
+}
+
+// SetQuotaHook registers fn, called when the plan-window source changes so
+// picker gates refresh and arm any window-end timer. It must not block. nil
+// clears it.
+func (reg *Registry) SetQuotaHook(fn func()) {
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	reg.quotaHook = fn
 }
 
 func (reg *Registry) providerQuotaSource() ProviderQuota {

@@ -236,6 +236,11 @@ type Spec struct {
 	// InheritClaudeConfig marks a claude-code instance that uses ~/.claude
 	// instead of a private CLAUDE_CONFIG_DIR.
 	InheritClaudeConfig bool
+	// AllowGatewayAuto is the human opt-in that re-enables Claude's auto
+	// mode on a gateway instance (#1061 AC17, D7). Default false. Only a
+	// human may set it (ADR-0019 decision 6); the instance editor is the
+	// only writer.
+	AllowGatewayAuto bool
 
 	// Endpoint points an instance at a compatible API (ADR-0046).
 	Endpoint Endpoint
@@ -570,7 +575,7 @@ func resolve(s Spec, table []Spec) (Spec, error) {
 		inst.NoMCPServers = base.NoMCPServers || s.NoMCPServers
 		inst.Endpoint = s.Endpoint
 		inst.DisallowedTools = append(append([]string(nil), base.DisallowedTools...), s.DisallowedTools...)
-		inst.Thinking, inst.Recipe, inst.InheritClaudeConfig = s.Thinking, s.Recipe, s.InheritClaudeConfig
+		inst.Thinking, inst.Recipe, inst.InheritClaudeConfig, inst.AllowGatewayAuto = s.Thinking, s.Recipe, s.InheritClaudeConfig, s.AllowGatewayAuto
 		switch {
 		case s.Vendor != "":
 			inst.Vendor = s.Vendor

@@ -43,12 +43,13 @@ type taskSendInput struct {
 	PermissionMode string `json:"permissionMode,omitempty" jsonschema:"one of the provider's own permission mode ids (see provider.list); may not name an auto-approving mode"`
 	AutoAccept     bool   `json:"autoAccept,omitempty" jsonschema:"approve every permission prompt without asking a human (ACP providers only); may not be set by an orchestrating agent"`
 	Model          string `json:"model,omitempty" jsonschema:"optional model id for the run: any id from the chosen provider's catalog (see provider_list models; claude-native also takes any syntax-valid id such as sonnet or claude-opus-5-5). Omit for the provider default; overrides the profile's model"`
+	ThinkingLevel  string `json:"thinkingLevel,omitempty" jsonschema:"optional reasoning level. claude-native: off, standard, extended, or an effort id low, medium, high, xhigh, max (a gateway instance offers only low, medium, high). codex-native: one of the model's own effort ids. Omit for the provider or profile default. Not supported with host"`
 	ProfileID      *int64 `json:"profileId,omitempty" jsonschema:"optional id of a human-authored agent profile supplying the provider and permission settings; omit to continue the chat's last profile (a seat stays a seat); 0 = no profile"`
 	NotifyOnFinish *bool  `json:"notifyOnFinish,omitempty" jsonschema:"set false for a fire-and-forget child: the daemon will not wake you when it finishes; default true"`
 	WhenBusy       string `json:"whenBusy,omitempty" jsonschema:"what to do when the chat already has a running run: reject (error), queue (append, delivered at the next turn boundary -- the default), interrupt (stop the running run and deliver first), or steer (inject the text into the running turn when the provider supports it; otherwise the text is queued)"`
 	FromTaskID     *int64 `json:"fromTaskId,omitempty" jsonschema:"optional: your own task id, for the [message from task #T, chat #C] provenance header on the delivered prompt"`
 	FromChatID     *int64 `json:"fromChatId,omitempty" jsonschema:"optional: your own chat id, paired with fromTaskId"`
-	Host           any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Act on that host instead of this daemon. Direct only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon. With host, taskId is the remote task id and only taskId and prompt (plus optional provider, model, idempotencyKey) apply"`
+	Host           any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Act on that host instead of this daemon. Direct only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon. With host, taskId is the remote task id and only taskId and prompt (plus optional provider, model, idempotencyKey) apply; thinkingLevel is not supported"`
 	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"only with host: key from an earlier ambiguous or local_write_failed answer; reuse it to retry without sending twice"`
 	// Brief (#1068, R8) is the structured Lead brief, rendered into the
 	// prompt in a fixed template. Its writeScope is also recorded on the
@@ -170,6 +171,10 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 
 		provider := in.Provider
 		model := in.Model
+		// A reasoning level is not a permission decision (#1061 AC12): an
+		// explicit value overrides a profile pin, the same way model does.
+		// Omitted, the profile's own pin is what the run starts with.
+		thinking := in.ThinkingLevel
 		settings := taskrunner.PermissionSettings{Mode: in.PermissionMode, AutoAccept: in.AutoAccept}
 		explicitMode := in.PermissionMode != ""
 		explicitAutoAccept := in.AutoAccept
@@ -188,6 +193,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 				PermissionMode string `json:"PermissionMode"`
 				AutoAccept     bool   `json:"AutoAccept"`
 				Model          string `json:"Model"`
+				ThinkingLevel  string `json:"ThinkingLevel"`
 			}
 			if err := callWS(ctx, client, "task_send", "profile.get", map[string]any{"id": *in.ProfileID}, &profile); err != nil {
 				return nil, taskSendOutput{}, err
@@ -204,6 +210,9 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			if model == "" {
 				model = profile.Model
 			}
+			if thinking == "" {
+				thinking = profile.ThinkingLevel
+			}
 		} else if provider == "" && in.ChatID != nil {
 			// An already-bound chat pins the provider; a fresh chat does
 			// not, and run.start's bind-on-first-prompt needs one.
@@ -215,6 +224,10 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		}
 		if provider == "" {
 			return nil, taskSendOutput{}, fmt.Errorf("task_send: provider is required (or a profileId/chatId it can be inferred from)")
+		}
+		// Syntax only. The daemon rejects an id the model does not list.
+		if !taskrunner.ThinkingLevel(thinking).IsValid() {
+			return nil, taskSendOutput{}, fmt.Errorf("task_send: invalid thinkingLevel %q (want a lowercase level: off, standard, extended, or an effort id for claude-native; the model's own effort for codex-native)", thinking)
 		}
 
 		// The guard itself, only over caller-supplied settings -- a
@@ -277,6 +290,9 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		}
 		if model != "" {
 			params["model"] = model
+		}
+		if thinking != "" {
+			params["thinkingLevel"] = thinking
 		}
 		if in.ProfileID != nil {
 			params["profileId"] = *in.ProfileID

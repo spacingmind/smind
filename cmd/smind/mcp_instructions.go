@@ -64,6 +64,12 @@ The loop:
      account_blocked       the provider rejected how the account is used; do
                            not retry or fail over (a human checks the account;
                            the action may offer the fallback profile).
+     gateway_auto_unavailable auto mode's safety check was not available on
+                           this gateway: a human should use default or
+                           acceptEdits, or turn on the instance opt-in if the
+                           gateway forwards the check; do not retry the same
+                           mode and do not fall back to a more permissive mode
+                           (action use_default_mode).
      cli_exited            the CLI died; its session is stored: send
                            "continue".
    task wait exits 6 for the limit classes and 7 when a human must fix setup.

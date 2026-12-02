@@ -2,11 +2,6 @@ package relaytest
 
 import (
 	"context"
-	"crypto/sha256"
-	"crypto/tls"
-	"crypto/x509"
-	"encoding/hex"
-	"fmt"
 	"net"
 	"sync"
 	"testing"
@@ -171,27 +166,4 @@ func (r *Relay) Restart(t testing.TB) {
 		return true
 	})
 	r.run(nativeLis, webLis)
-}
-
-// pinnedTLS is the client TLS config pinning the relay certificate by
-// fingerprint, the same check internal/relay/client.Dial applies (no CA
-// chain, ADR-0011).
-func pinnedTLS(fingerprint string) (*tls.Config, error) {
-	fp, err := hex.DecodeString(fingerprint)
-	if err != nil || len(fp) != sha256.Size {
-		return nil, fmt.Errorf("relaytest: bad fingerprint")
-	}
-	return &tls.Config{
-		InsecureSkipVerify: true, // replaced by the pin below
-		VerifyPeerCertificate: func(rawCerts [][]byte, _ [][]*x509.Certificate) error {
-			// Leaf only, like client.Dial: extra chain certs are unauthenticated.
-			if len(rawCerts) > 0 {
-				if sum := sha256.Sum256(rawCerts[0]); string(sum[:]) == string(fp) {
-					return nil
-				}
-			}
-			return fmt.Errorf("relaytest: certificate fingerprint does not match pin")
-		},
-		MinVersion: tls.VersionTLS13,
-	}, nil
 }

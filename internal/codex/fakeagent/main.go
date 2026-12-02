@@ -115,7 +115,10 @@ func call(method string, params any) message {
 
 // noModelList (the "nomodellist" argument) makes model/list answer
 // method-not-found, like an older app-server.
-var noModelList bool
+var (
+	noModelList bool
+	initParams  json.RawMessage
+)
 
 // recordThreadModel writes the `model` a thread/start or thread/resume
 // carried to a "thread-model" file in cwd ("" when absent), so tests can
@@ -183,6 +186,7 @@ func main() {
 func handle(msg message, threadCwd *string) {
 	switch {
 	case msg.Method == "initialize":
+		initParams = append([]byte(nil), msg.Params...)
 		respond(msg.ID, map[string]any{})
 	case msg.Method == "initialized":
 		// Notification, no response.
@@ -204,6 +208,9 @@ func handle(msg message, threadCwd *string) {
 		loadedThreads[threadID] = true
 		threadStateMu.Unlock()
 		recordThreadInitMethod(params.Cwd, "thread/start")
+		if params.Cwd != "" && len(initParams) > 0 {
+			_ = os.WriteFile(filepath.Join(params.Cwd, "initialize-params"), initParams, 0o644)
+		}
 		dumpEnvOnce(params.Cwd)
 		recordThreadPolicy(params.Cwd, params.ApprovalPolicy, params.Sandbox)
 		recordThreadModel(params.Cwd, params.Model)
@@ -429,6 +436,123 @@ func runTurnScript(cwd string) {
 		return
 	}
 
+	if scenario == "request-user-input" || scenario == "request-user-input-decline" {
+		resp := call("item/tool/requestUserInput", map[string]any{
+			"threadId":   threadID,
+			"turnId":     turnID,
+			"itemId":     "fake-item-1",
+			"isBlocking": true,
+			"questions": []map[string]any{
+				{
+					"id":       "q_choice",
+					"header":   "Colour",
+					"question": "Pick a colour",
+					"isOther":  true,
+					"options": []map[string]any{
+						{"label": "Blue", "description": "cool"},
+						{"label": "Red", "description": "warm"},
+					},
+				},
+				{
+					"id":       "q_text",
+					"header":   "Reason",
+					"question": "Why?",
+					"isOther":  false,
+				},
+			},
+		})
+		recordRPCResponse(cwd, resp)
+		delta("done")
+		turnCompleted("completed")
+		return
+	}
+
+	if scenario == "request-user-input-secret" {
+		resp := call("item/tool/requestUserInput", map[string]any{
+			"threadId":   threadID,
+			"turnId":     turnID,
+			"itemId":     "fake-item-1",
+			"isBlocking": true,
+			"questions": []map[string]any{
+				{
+					"id":       "q_secret",
+					"header":   "Value",
+					"question": "Enter value",
+					"isSecret": true,
+				},
+			},
+		})
+		recordRPCResponse(cwd, resp)
+		delta("done")
+		turnCompleted("completed")
+		return
+	}
+
+	if scenario == "request-user-input-nonblocking" {
+		resp := call("item/tool/requestUserInput", map[string]any{
+			"threadId":   threadID,
+			"turnId":     turnID,
+			"itemId":     "fake-item-1",
+			"isBlocking": false,
+			"questions": []map[string]any{
+				{
+					"id":       "q_nb",
+					"header":   "Optional",
+					"question": "Anything to note?",
+				},
+			},
+		})
+		recordRPCResponse(cwd, resp)
+		delta("done")
+		turnCompleted("completed")
+		return
+	}
+
+	if scenario == "mcp-elicitation-form" {
+		resp := call("mcpServer/elicitation/request", map[string]any{
+			"threadId":   threadID,
+			"turnId":     turnID,
+			"serverName": "test-mcp",
+			"mode":       "form",
+			"message":    "Pick a deploy target",
+			"requestedSchema": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"env": map[string]any{
+						"type":  "string",
+						"title": "Environment",
+						"oneOf": []map[string]any{
+							{"const": "prod", "title": "Production"},
+							{"const": "stg", "title": "Staging"},
+						},
+					},
+					"count": map[string]any{"type": "integer", "title": "Count", "minimum": 1, "maximum": 5},
+				},
+				"required": []string{"env", "count"},
+			},
+		})
+		recordRPCResponse(cwd, resp)
+		delta("done")
+		turnCompleted("completed")
+		return
+	}
+
+	if scenario == "mcp-elicitation-url" {
+		resp := call("mcpServer/elicitation/request", map[string]any{
+			"threadId":      threadID,
+			"turnId":        turnID,
+			"serverName":    "test-mcp",
+			"mode":          "url",
+			"elicitationId": "el-1",
+			"url":           "https://example.com/auth",
+			"message":       "Sign in",
+		})
+		recordRPCResponse(cwd, resp)
+		delta("done")
+		turnCompleted("completed")
+		return
+	}
+
 	if scenario == "token-usage" || scenario == "token-usage-turn2" {
 		// A tool-looping turn: several model calls, each sending a
 		// thread/tokenUsage/updated whose `last` is that one call and whose
@@ -564,4 +688,15 @@ func recordTurnInput(cwd string, params json.RawMessage) {
 	}
 	defer f.Close()
 	_, _ = f.Write(append(append([]byte(nil), params...), '\n'))
+}
+
+func recordRPCResponse(cwd string, resp message) {
+	if cwd == "" {
+		return
+	}
+	data, err := json.Marshal(resp)
+	if err != nil {
+		return
+	}
+	_ = os.WriteFile(filepath.Join(cwd, "rpc-response"), data, 0o644)
 }

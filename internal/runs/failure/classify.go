@@ -37,6 +37,10 @@ const (
 	// KindAccountBlocked: the provider rejected how the account is used (for
 	// example a shared subscription); only a person can act.
 	KindAccountBlocked = "account_blocked"
+	// KindGatewayAutoUnavailable: Claude auto mode ran against a gateway that
+	// could not answer the safety check (#1061 AC16). Exact changelog
+	// phrases only (Claude Code 2.1.319, D3). A human changes the mode.
+	KindGatewayAutoUnavailable = "gateway_auto_unavailable"
 	// KindCLIExited: the CLI ended its stream without a result.
 	KindCLIExited = "cli_exited"
 )
@@ -129,6 +133,10 @@ var (
 	// reached" / "input is too long" refusals. Exact phrases only: an
 	// ambiguous "too long" text never classifies.
 	reContextWindow = regexp.MustCompile(`(?i)prompt is too long|context limit reached|input is too long`)
+	// Claude Code 2.1.319, exact clauses only (#1061 AC16, D3). A shorter
+	// "no safety check" fragment, or "The server-side auto mode classifier
+	// gave no verdict", must not match.
+	reGatewayAuto = regexp.MustCompile(`actions were refused because no safety check was available|calls the server can't check are asked about or denied, with no fallback to the built-in classifier`)
 	// Sources: refs/codex protocol error.rs ("Selected model is at capacity",
 	// "We're currently experiencing high demand", "rate limit exceeded: ..."),
 	// Anthropic overloaded_error (529).
@@ -203,6 +211,9 @@ func Classify(in Input, now time.Time) Result {
 	}
 	if reContextWindow.MatchString(in.Err) {
 		return Result{Kind: KindContextWindowExceeded}
+	}
+	if reGatewayAuto.MatchString(in.Err) {
+		return Result{Kind: KindGatewayAutoUnavailable}
 	}
 	if reTransient.MatchString(in.Err) {
 		return Result{Kind: KindTransient429, RetryAfter: retryHint(in, now)}

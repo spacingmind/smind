@@ -194,7 +194,7 @@ Usage:
   smind service logs [-f] [-n <lines>]                    tail the daemon's own log (daemon.log)
 
   smind relay [--listen <addr>] [--data-dir <dir>]        start the self-hostable E2EE relay
-  smind relay host new|ls|rm|rotate [<id>]                manage relay hosts (secret printed once)
+  smind relay host new|ls|rm|rotate [<id>]                manage relay hosts (prints a relay:// URL once)
   smind host add|ls|rm|invite|approve|reject|enable-reverse|disable-reverse|rename|test|route|audit   pair and manage connected hosts (needs fleet.enabled)
 
   smind workspace create <repoPath> <name> <policy>       register a workspace

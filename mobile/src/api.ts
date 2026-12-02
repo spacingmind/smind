@@ -387,6 +387,9 @@ export interface ModeInfo {
   label: string;
   description?: string;
   autoApproves?: boolean;
+  /** Set when the catalog lists the mode but a caller may not start it (#1061 AC16). */
+  disabled?: boolean;
+  disabledReason?: string;
 }
 
 export interface ModelInfo {
@@ -394,7 +397,7 @@ export interface ModelInfo {
   label: string;
   description?: string;
   default?: boolean;
-  /** Codex reasoning efforts this model lists (ids are what thinkingLevel carries); absent = no knob. */
+  /** Reasoning efforts this model lists. Codex: the thinkingLevel ids. Claude: the effort ids beside off/standard/extended (#1061 AC12); absent = thinking words only. */
   efforts?: { id: string; description?: string }[];
   defaultEffort?: string;
 }

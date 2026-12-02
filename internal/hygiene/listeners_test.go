@@ -94,6 +94,18 @@ var allowed = []allow{
 		"a table of malformed host:port specs the mirror parser must reject; parsed, never bound."},
 	{"internal/server/direct_test.go", regexp.MustCompile(`RemoteAddr = "192\.168\.1\."`), 1,
 		"builds a synthetic peer address (\"192.168.1.N\" + \":1\") for a request handed straight to the handler; no socket."},
+	{"cmd/smind/relay_connect_url_test.go", regexp.MustCompile(`":444"|":7402"`), 2,
+		"asserts a saved relay URL does not contain an invented port. The strings are search needles; nothing listens."},
+	{"cmd/smind/relay_host_url_test.go", regexp.MustCompile(`":444"|":7402"|":443"|":7400"|0\.0\.0\.0:7400`), 5,
+		"asserts host URLs do not invent a port, and feeds a recorded listener address of 0.0.0.0:7400 into the URL builder as data. Nothing listens."},
+	{"cmd/smind/relay_offer_public_test.go", regexp.MustCompile(`":444"`), 2,
+		"asserts an offer on port 443 does not print an invented :444. The string is a search needle; nothing listens."},
+	{"internal/relay/client/socket_test.go", regexp.MustCompile(`":444"|":7402"`), 1,
+		"asserts the WebSocket dial target does not add 1 to the port. The strings are search needles; nothing listens."},
+	{"internal/relay/connecturi/format_test.go", regexp.MustCompile(`":443"|":444"|":7402"|0\.0\.0\.0:7400|\[::\]:7400`), 5,
+		"asserts formatted URLs omit port 443 and do not invent a port, and passes wildcard listener addresses to ClientAddr as data. Nothing listens."},
+	{"internal/relay/connecturi/uri_test.go", regexp.MustCompile(`":444"|":7402"`), 1,
+		"asserts parsing method=socket keeps the URL port. The strings are search needles; nothing listens."},
 }
 
 // helperDirs are the Go packages that are test support, not product code: their non-_test.go files are scanned too.

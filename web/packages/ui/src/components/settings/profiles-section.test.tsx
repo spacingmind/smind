@@ -777,6 +777,59 @@ describe("profile editor with a provider instance", () => {
   });
 });
 
+describe("profile editor Claude effort", () => {
+  const providers = {
+    providers: [
+      {
+        id: "claude-native",
+        label: "Claude Code",
+        runner: "claude-native",
+        defaultMode: "acceptEdits",
+        modes: [{ id: "acceptEdits", label: "Accept File Edits" }],
+        models: [
+          { id: "opus", label: "Opus", default: true, efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }] },
+          { id: "gw", label: "Gateway", efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }] },
+        ],
+      },
+    ],
+  };
+
+  it("offers thinking words and the model's effort ids in the field select, and saves the effort", async () => {
+    const { daemon } = await renderWithProfiles([PROFILE], providers);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+    fireEvent.change(screen.getByTestId("profile-form-name"), { target: { value: "Deep" } });
+    const level = screen.getByTestId("profile-form-thinking-level");
+    expect(level).toHaveAttribute("aria-label", "Thinking level");
+    fireEvent.click(level);
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Composer default", "Off", "Standard", "Extended", "Low", "Medium", "High", "Extra high", "Max"]);
+    expect(screen.getByText("Thinking")).toBeInTheDocument();
+    expect(screen.getByText("Effort")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("option", { name: "High" }));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-submit"));
+    await flush();
+    expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({ provider: "claude-native", thinkingLevel: "high" });
+  });
+
+  it("drops an effort the newly selected model does not list", async () => {
+    await renderWithProfiles([PROFILE], providers);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-thinking-level"));
+    fireEvent.click(await screen.findByRole("option", { name: "Extra high" }));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-provider"));
+    { const profilesTab = screen.queryByTestId("model-profiles-tab"); if (profilesTab) fireEvent.click(profilesTab); }
+    const drill = screen.queryByTestId("model-provider-claude-native");
+    if (drill) fireEvent.click(drill);
+    fireEvent.click(await screen.findByTestId("model-row-claude-native:gw"));
+    await flush();
+    expect(screen.getByTestId("profile-form-thinking-level")).toHaveTextContent("Composer default");
+  });
+});
+
 describe("profile editor reasoning level for codex-native", () => {
   const providers = {
     providers: [
@@ -835,5 +888,38 @@ describe("profile editor reasoning level for codex-native", () => {
     fireEvent.click(screen.getByTestId("profile-form-submit"));
     await flush();
     expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({ provider: "claude-native", thinkingLevel: "" });
+  });
+
+  it("agent questions opt-in is gated to Codex/ACP providers and saves through profile.update", async () => {
+    const codexProfile = { ...PROFILE, ID: 2, Name: "Codex work", Provider: "codex-native", PermissionMode: "auto", ThinkingLevel: "", AgentQuestions: false };
+    const glmProfile = { ...PROFILE, ID: 3, Name: "GLM work", Provider: "glm", PermissionMode: "default", ThinkingLevel: "", AgentQuestions: true };
+    const { daemon } = await renderWithProfiles([PROFILE, codexProfile, glmProfile], providers);
+
+    // Claude native does not show the opt-in toggle.
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-1"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-1"));
+    await flush();
+    expect(screen.queryByTestId("profile-edit-form-1-agent-questions")).not.toBeInTheDocument();
+
+    // ACP provider shows the toggle with its existing stored state.
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-3"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-3"));
+    await flush();
+    expect(screen.getByTestId("profile-edit-form-3-agent-questions")).toHaveAttribute("data-state", "checked");
+
+    // Codex native shows the toggle and saves changes via profile.update.
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-2"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-2"));
+    await flush();
+    const toggle = screen.getByTestId("profile-edit-form-2-agent-questions");
+    expect(toggle).toHaveAttribute("data-state", "unchecked");
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByTestId("profile-edit-form-2-submit"));
+    await flush();
+
+    expect(daemon.calls.find((c) => c.method === "profile.update")?.params).toMatchObject({
+      id: 2,
+      agentQuestions: true,
+    });
   });
 });

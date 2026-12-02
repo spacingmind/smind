@@ -39,11 +39,13 @@ func (e *RPCError) Error() string {
 	return fmt.Sprintf("codex: rpc error %d: %s", e.Code, e.Message)
 }
 
-// ErrCodeInternalError is used for this package's own synthesized errors
-// (e.g. failPending on an unexpected subprocess exit) -- not a value Codex
-// itself is confirmed to send, just a reasonable generic code for a
-// client-side failure that never reached the wire as a real response.
-const ErrCodeInternalError = -32603
+// JSON-RPC error codes returned by this client's inbound handlers.
+const (
+	ErrCodeMethodNotFound  = -32601
+	ErrCodeInvalidParams   = -32602
+	ErrCodeInternalError   = -32603
+	ErrCodeRequestDeclined = -32000
+)
 
 // RequestHandler handles an inbound request from the agent, returning either
 // a result to marshal into the response or an RPCError.

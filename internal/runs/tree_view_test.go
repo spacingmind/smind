@@ -83,3 +83,37 @@ func TestTaskRunFacts_InterruptedMapsToError(t *testing.T) {
 		t.Fatalf("interrupted state = %q, want error", f.State)
 	}
 }
+
+func TestTreeView_EmitsWaitingQuestion(t *testing.T) {
+	t.Parallel()
+	reg, r, runID := startedRun(t, taskrunner.PermissionSettings{})
+	r.mu.Lock()
+	r.status = StatusRunning
+	r.mu.Unlock()
+
+	if f := reg.TaskRunFacts()[r.taskID]; f.State != tasktree.StateRunning || f.PendingQuestions != 0 {
+		t.Fatalf("before question: fact = %+v, want running with 0 pendingQuestions", f)
+	}
+
+	d := runPermissionDecider{reg: reg, r: r}
+	ch, reqID := askAsync(t, d, colourQ("Which colour?"))
+
+	f := reg.TaskRunFacts()[r.taskID]
+	if f.State != tasktree.StateWaitingQuestion || f.PendingQuestions != 1 {
+		t.Fatalf("while question pending: fact = %+v, want waiting_question with PendingQuestions=1", f)
+	}
+
+	if err := reg.RespondQuestion(runID, reqID, pickBlue()); err != nil {
+		t.Fatal(err)
+	}
+	<-ch
+
+	f = reg.TaskRunFacts()[r.taskID]
+	if f.State != tasktree.StateRunning || f.PendingQuestions != 0 {
+		t.Fatalf("after question answered: fact = %+v, want running with PendingQuestions=0", f)
+	}
+
+	r.mu.Lock()
+	r.status = StatusDone
+	r.mu.Unlock()
+}
