@@ -143,7 +143,7 @@ func (r *Runner) runGrokNative(ctx context.Context, provider Provider, chatID, w
 	scan.Buffer(make([]byte, 64*1024), 8*1024*1024)
 	var result *grokStreamEvent
 	var streamErr error
-	reportedModel := model
+	reportedModel := ""
 	for scan.Scan() {
 		var e grokStreamEvent
 		if err = json.Unmarshal(scan.Bytes(), &e); err != nil {

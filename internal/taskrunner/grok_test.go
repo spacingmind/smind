@@ -19,7 +19,11 @@ func fakeGrok() {
 	b, _ := json.Marshal(os.Args[1:])
 	_ = os.WriteFile("grok-args.json", b, 0600)
 	prompt, _ := os.ReadFile("grok-scenario")
-	fmt.Println(`{"type":"system","subtype":"init","session_id":"grok-session-1","model":"grok-4.7"}`)
+	if string(prompt) == "partial" {
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"grok-session-1","model":"unknown"}`)
+	} else {
+		fmt.Println(`{"type":"system","subtype":"init","session_id":"grok-session-1","model":"grok-4.7"}`)
+	}
 	switch string(prompt) {
 	case "hang":
 		fmt.Println(`{"type":"thinking","subtype":"delta","text":"ready"}`)
@@ -206,7 +210,7 @@ func TestGrokNativeUsage(t *testing.T) {
 				if u.Source != UsageSourceNotReported || u.Input != nil {
 					t.Fatalf("usage %+v", u)
 				}
-			} else if u.Input == nil || *u.Input != 0 || u.Output == nil || *u.Output != 4 {
+			} else if u.Model != nil || u.Input == nil || *u.Input != 0 || u.Output == nil || *u.Output != 4 {
 				t.Fatalf("usage %+v", u)
 			}
 		})
