@@ -9,9 +9,9 @@ import type { WsClientLike } from "@/lib/ws-client";
 import { useProviderFamilies } from "@/stores/provider-families-store";
 
 /** The one `provider.list` query definition: the hook and one-off readers (`ensureQueryData`) share it, so the key has a single fetcher. */
-export function providerListQueryOptions(client: WsClientLike | null) {
+export function providerListQueryOptions(client: WsClientLike | null, includeInactive = false) {
   return queryOptions({
-    queryKey: queryKeys.providerList(),
+    queryKey: includeInactive ? [...queryKeys.providerList(), { includeInactive: true }] : queryKeys.providerList(),
     enabled: client !== null,
     staleTime: Infinity,
     retry: false,
@@ -20,7 +20,7 @@ export function providerListQueryOptions(client: WsClientLike | null) {
     queryFn: async (): Promise<ProviderListResult> => {
       if (!client) throw new Error("no daemon connection");
       try {
-        const result = await client.call<ProviderListResult>("provider.list");
+        const result = await client.call<ProviderListResult>("provider.list", ...(includeInactive ? [{ includeInactive: true }] : []));
         if (!result) throw new Error("provider.list returned nothing");
         if (result.providers.length === 0) console.error("provider.list returned no providers, using fallback provider list");
         return result;
@@ -48,7 +48,7 @@ const NO_PROVIDERS: ProviderInfo[] = [];
 /** How long a picker waits on provider.list before it falls back to the built-in catalog. */
 const PROVIDER_LIST_TIMEOUT_MS = 8000;
 
-export function useProviderCatalog(): {
+export function useProviderCatalog(includeInactive = false): {
   providers: ProviderInfo[];
   providersOrFallback: ProviderInfo[];
   loaded: boolean;
@@ -56,13 +56,16 @@ export function useProviderCatalog(): {
   settled: boolean;
   error: Error | null;
 } {
-  const { client } = useDaemonConnection();
-  const query = useQuery(providerListQueryOptions(client));
+  const { client, events } = useDaemonConnection();
+  const query = useQuery(providerListQueryOptions(client, includeInactive));
+  useEffect(() => events?.subscribe("plugin.updated", () => {
+    void query.refetch({ cancelRefetch: false });
+  }), [events, query.refetch]);
   const providers = query.data?.providers ?? NO_PROVIDERS;
   const setFamilies = useProviderFamilies((s) => s.setFromCatalog);
   useEffect(() => {
-    if (query.data) setFamilies(providers);
-  }, [query.data, providers, setFamilies]);
+    if (query.data && !includeInactive) setFamilies(providers);
+  }, [query.data, providers, setFamilies, includeInactive]);
   // A daemon that never answers must not leave a picker on "Loading…" forever: the fallback catalog takes over.
   // Per connection: a new client waits (shows "Loading…") again before falling back.
   const [timedOutFor, setTimedOutFor] = useState<WsClientLike | null>(null);

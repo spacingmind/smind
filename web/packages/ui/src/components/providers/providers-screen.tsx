@@ -31,7 +31,7 @@ export const { Panel: ProviderDetail, preload: preloadProviderDetail } = createL
  * opens its detail with a breadcrumb and a back control, and focus returns to the row on back.
  */
 export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.Element {
-  const { providersOrFallback: providers, settled, error: catalogError } = useProviderCatalog();
+  const { providersOrFallback: providers, settled, error: catalogError } = useProviderCatalog(true);
   const narrow = useIsMobile();
   // Leaving Settings Providers leaves no stale selection/connect flags behind.
   useEffect(() => () => useProvidersViewStore.getState().reset(), []);

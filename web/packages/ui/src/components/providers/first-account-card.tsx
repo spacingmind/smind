@@ -1,5 +1,6 @@
 import type { JSX } from "react";
 
+import { OwnerBadge } from "@/components/plugins/owner-badge";
 import { credentialProviders } from "@/components/accounts-dialog";
 import { ProviderIcon } from "@/components/provider-icon";
 import { PROVIDER_INSTALL_DOC_URL } from "@/components/providers/provider-status-banner";
@@ -59,6 +60,7 @@ export function FirstAccountCard({
                   {summary.text}
                 </span>
               </span>
+              <OwnerBadge owner={row.plugin} />
               {canConnect && summary.state !== "ready" ? (
                 <Button size="sm" data-testid={`first-account-connect-${row.id}`} onClick={() => requestConnect(row.id)}>
                   {providers.find((p) => p.id === row.id)?.credentialKind === "oauth" ? `Connect ${row.label}` : `Add ${row.label} key`}

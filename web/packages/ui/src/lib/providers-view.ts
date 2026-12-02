@@ -31,7 +31,7 @@ export function buildProviderNav(input: {
 }): ProviderNavItem[] {
   const items = input.providers.map((info): ProviderNavItem => {
     // A providers.custom entry (instance or ACP agent) has no smind account row: it uses its own CLI login / config.
-    const isCli = info.kind === "cli" || info.custom === true;
+    const isCli = info.plugin !== undefined || info.kind === "cli" || info.custom === true;
     const accountIds = isCli
       ? []
       : input.accounts.filter((account) => account.provider === info.accountProvider).map((a) => a.id);

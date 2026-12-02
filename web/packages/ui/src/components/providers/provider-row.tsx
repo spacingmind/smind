@@ -1,3 +1,4 @@
+import { OwnerBadge } from "@/components/plugins/owner-badge";
 import type { JSX } from "react";
 
 import { Icons } from "@/lib/icons";
@@ -9,6 +10,7 @@ import { StatusDot } from "@/components/ui/status-dot";
 export interface ProviderRowData {
   id: string;
   label: string;
+  plugin?: string;
   kind: "oauth" | "api-key" | "cli" | "other";
   /** Recipe id, for the tag and the search. */
   recipe?: string;
@@ -23,8 +25,10 @@ export interface ProviderRowData {
 export function ProviderRow({ item, onSelect }: { item: ProviderRowData; onSelect: (id: string) => void }): JSX.Element {
   const { id, label, summary } = item;
   return (
-    <button
-      type="button"
+    <div
+      role="button"
+      tabIndex={0}
+      onKeyDown={(event) => { if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); onSelect(id); } }}
       data-testid={`provider-list-row-${id}`}
       onClick={() => onSelect(id)}
       className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/50"
@@ -33,6 +37,7 @@ export function ProviderRow({ item, onSelect }: { item: ProviderRowData; onSelec
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex min-w-0 flex-wrap items-center gap-1.5">
           <span className="min-w-0 truncate text-ui-base text-foreground">{label}</span>
+          <OwnerBadge owner={item.plugin} />
           {item.recipe ? (
             <StatusBadge status="neutral" data-testid={`provider-tag-recipe-${id}`}>
               recipe
@@ -58,6 +63,6 @@ export function ProviderRow({ item, onSelect }: { item: ProviderRowData; onSelec
         <StatusDot status={summary.tone} />
         <Icons.chevronRight className="size-4 text-foreground-muted" />
       </span>
-    </button>
+    </div>
   );
 }
