@@ -267,7 +267,8 @@ controls. Mobile's new-task picker shows ownership and read-only slot status,
 keeps inactive providers visible and directs enable/secret actions to the web
 or CLI. It never calls `provider.setSecret`. CLI `provider set-secret` reads
 stdin; `provider list --include-inactive` prints slot status and gate actions.
-MCP provider listing carries plugin ownership and gates. A plugin-owned
+MCP `provider_list` carries plugin ownership, slots and gates; its optional
+`includeInactive` flag also lists disabled rows and their enable actions. A plugin-owned
 profile cannot fall back to another plugin provider; a fallback profile must
 explicitly name an available plugin provider.
 
