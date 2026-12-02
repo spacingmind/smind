@@ -3,6 +3,14 @@
 ## [0.24.0](https://github.com/spacingmind/smind/compare/v0.23.0...v0.24.0) (2026-12-02)
 
 
+### ⚠ Behaviour changes to know before upgrading
+
+* **Plugin providers use `<plugin>/<provider>` ids.** A plugin can contribute ACP providers. The registered id is `<plugin>/<provider>` (for example `hello-provider/echo`). The plugin ids `smind` and `plugin` are reserved, so a plugin cannot take a prefix smind already uses. There is no shim that accepts an id without the plugin name (#1071).
+* **Gateway provider instances no longer inherit `auto`** (#1092). An instance's permission mode comes from its own resolved settings, never the daemon environment: an explicit `auto` is refused, an inherited `auto` runs as `acceptEdits` with a note in the transcript, and only the human-only per-instance `allowGatewayAuto` opt-in restores it.
+* **The Tailscale listener is opt-in and serves the login token to tailnet peers when no password is set** (#1085). Turning on Settings → Daemon → Tailscale binds a listener on the tailnet IP only. Without a password, any device on your tailnet that reaches it can get the daemon token; set a password (`smind set-password` or the same screen) if your tailnet is shared. Setting a password live ends existing sessions.
+* **New:** steer a running turn, undo a turn's file changes, per-profile limits and handoff (#1097); the `grok-native` provider (#1099); one `relay://` URL to connect a client (#1094); the browser host in the desktop app (macOS/Linux; Windows stays refused) (#1098).
+
+
 ### Features
 
 * **daemon:** add grok-native headless task execution ([#1099](https://github.com/spacingmind/smind/issues/1099)) ([c095a0f](https://github.com/spacingmind/smind/commit/c095a0ff6e4fc385162ef8d3f65848c7d583b8b2))
@@ -17,12 +25,6 @@
 ### Bug Fixes
 
 * **web:** provider logos, one status line, one back, model select size ([#1092](https://github.com/spacingmind/smind/issues/1092)) ([21a300f](https://github.com/spacingmind/smind/commit/21a300f7fb8b98e7ba50558f824de84db993bd26))
-
-## [Unreleased]
-
-### ⚠ Behaviour changes to know before upgrading
-
-* **Plugin providers use `<plugin>/<provider>` ids.** A plugin can contribute ACP providers. The registered id is `<plugin>/<provider>` (for example `hello-provider/echo`). The plugin ids `smind` and `plugin` are reserved, so a plugin cannot take a prefix smind already uses. There is no shim that accepts an id without the plugin name (#1071).
 
 ## [0.23.0](https://github.com/spacingmind/smind/compare/v0.22.0...v0.23.0) (2026-12-01)
 
