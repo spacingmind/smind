@@ -258,7 +258,7 @@ export interface DesktopApi {
   /** Runs a native-only app-menu item (`app_menu_action`) -- what the command palette's desktop entries use, since the undecorated Windows/Linux window has no menu bar. */
   menuAction(id: NativeMenuActionId): Promise<void>;
   /**
-   * Reports which native app-menu items can run (`app_menu_set_state`, #1059).
+   * Reports which native app-menu items can run (`app_menu_set_state`, issue 1059).
    * Ids and booleans only. Rust ignores an unknown id and a call from a window that is not focused.
    */
   appMenuSetState(items: readonly AppMenuStateItem[]): Promise<void>;

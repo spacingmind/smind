@@ -937,7 +937,7 @@ function AppShell({
   const taskState = selectedTask ? tabsByTask.get(selectedTask.ID) : undefined;
   const focusedPane = taskState ? findPaneById(taskState.root, taskState.focusedPaneId) : null;
   const paneCount = taskState ? collectAllPanes(taskState.root).length : 0;
-  // #1059: New Tab / Close Tab / Find on the native menu follow this window.
+  // issue 1059: New Tab / Close Tab / Find on the native menu follow this window.
   useAppMenuState(taskState);
   // Which of the selected task's chats already have a tab open, anywhere
   // in its split tree -- the "+" menu's reopen section (ADR-0016 P3) only

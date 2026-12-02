@@ -6,7 +6,7 @@ import type { TaskLayout } from "@/lib/split-tree";
 
 /**
  * Keeps the native app menu's New Tab / Close Tab / Find items in step with
- * this window's layout (#1059). A no-op in the browser build. Sends only when
+ * this window's layout (issue 1059). A no-op in the browser build. Sends only when
  * the snapshot changes, and again when this window gains focus so a task
  * window can replace what the previous window reported. The shell ignores a
  * call from a window that is not focused.

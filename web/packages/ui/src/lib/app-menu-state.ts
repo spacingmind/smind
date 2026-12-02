@@ -2,7 +2,7 @@ import type { TabKind } from "@/components/tab-registry";
 import { collectAllPanes, type TaskLayout } from "@/lib/split-tree";
 
 /**
- * The native app-menu items whose enabled flag follows the open task (#1059).
+ * The native app-menu items whose enabled flag follows the open task (issue 1059).
  * The ids are the Rust menu item ids, not action names. Anything else
  * (Quit, Hide, zoom, …) is not in this snapshot, so the page cannot disable it.
  */
