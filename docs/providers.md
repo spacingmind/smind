@@ -266,7 +266,8 @@ Web Settings shows ownership, manifest configuration and write-only secret
 controls. Mobile's new-task picker shows ownership and read-only slot status,
 keeps inactive providers visible and directs enable/secret actions to the web
 or CLI. It never calls `provider.setSecret`. CLI `provider set-secret` reads
-stdin; MCP provider listing carries plugin ownership and gates. A plugin-owned
+stdin; `provider list --include-inactive` prints slot status and gate actions.
+MCP provider listing carries plugin ownership and gates. A plugin-owned
 profile cannot fall back to another plugin provider; a fallback profile must
 explicitly name an available plugin provider.
 

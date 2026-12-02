@@ -48,7 +48,7 @@
     },
     {
       "name": "CLI-MCP",
-      "run": "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp; sh /Users/lounguyen/.smind/dogfood/1071-finish/prepare-validation.sh \"$PWD\"; go test ./cmd/smind -run 'Test(ProviderSetSecret_ReadsStdinNeverArgv|MCPProviderList_CarriesPluginAndGate)' -count=1",
+      "run": "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp; sh /Users/lounguyen/.smind/dogfood/1071-finish/prepare-validation.sh \"$PWD\"; go test ./cmd/smind -run 'Test(ProviderList_ShowsPluginColumn|ProviderSetSecret_ReadsStdinNeverArgv|MCPProviderList_CarriesPluginAndGate)' -count=1",
       "timeoutSec": 600
     },
     {

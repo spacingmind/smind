@@ -179,7 +179,7 @@ func TestProviderList_ShowsPluginColumn(t *testing.T) {
 			if method != "provider.list" || !reflect.DeepEqual(params, map[string]any{"includeInactive": true}) {
 				t.Fatalf("call: %s %#v", method, params)
 			}
-			return json.Unmarshal([]byte(`{"providers":[{"id":"glm","label":"GLM"},{"id":"acme/agent","label":"Acme","plugin":"acme","inactive":true,"pluginState":"disabled","gate":{"reason":"plugin_unavailable"}}]}`), out)
+			return json.Unmarshal([]byte(`{"providers":[{"id":"glm","label":"GLM"},{"id":"acme/agent","label":"Acme","plugin":"acme","inactive":true,"pluginState":"disabled","secretSlots":[{"name":"TOKEN","label":"API token","required":true},{"name":"EXTRA"}],"secrets":[{"name":"TOKEN","set":true,"value":"never-print-this-sentinel"}],"gate":{"reason":"plugin_unavailable","action":{"label":"Enable plugin acme","target":"settings:plugins?plugin=acme"}}}]}`), out)
 		}, func() {}, nil
 	}
 	t.Cleanup(func() { providerDial = old })
@@ -187,10 +187,13 @@ func TestProviderList_ShowsPluginColumn(t *testing.T) {
 	if code != 0 || errOut != "" {
 		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
 	}
-	for _, want := range []string{"glm  GLM\n", "acme/agent", "  (plugin acme)", "inactive (disabled)", "plugin_unavailable"} {
+	for _, want := range []string{"glm  GLM\n", "acme/agent", "  (plugin acme)", "inactive (disabled)", "plugin_unavailable", "action: Enable plugin acme (settings:plugins?plugin=acme)", "secret: API token (TOKEN) · required · set", "secret: EXTRA · optional · not set"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q in %q", want, out)
 		}
+	}
+	if strings.Contains(out, "never-print-this-sentinel") {
+		t.Fatal("secret value leaked into provider list")
 	}
 }
 

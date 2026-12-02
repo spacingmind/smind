@@ -70,8 +70,21 @@ func runProviderList(ctx context.Context, args []string, stdout, stderr io.Write
 			Plugin      string `json:"plugin"`
 			Inactive    bool   `json:"inactive"`
 			PluginState string `json:"pluginState"`
-			Gate        *struct {
+			SecretSlots []struct {
+				Name     string `json:"name"`
+				Label    string `json:"label"`
+				Required bool   `json:"required"`
+			} `json:"secretSlots"`
+			Secrets []struct {
+				Name string `json:"name"`
+				Set  bool   `json:"set"`
+			} `json:"secrets"`
+			Gate *struct {
 				Reason string `json:"reason"`
+				Action *struct {
+					Label  string `json:"label"`
+					Target string `json:"target"`
+				} `json:"action"`
 			} `json:"gate"`
 		} `json:"providers"`
 	}
@@ -91,6 +104,30 @@ func runProviderList(ctx context.Context, args []string, stdout, stderr io.Write
 			fmt.Fprintf(stdout, "  [%s]", p.Gate.Reason)
 		}
 		fmt.Fprintln(stdout)
+		if p.Gate != nil && p.Gate.Action != nil && p.Gate.Action.Label != "" {
+			fmt.Fprintf(stdout, "  action: %s", p.Gate.Action.Label)
+			if p.Gate.Action.Target != "" {
+				fmt.Fprintf(stdout, " (%s)", p.Gate.Action.Target)
+			}
+			fmt.Fprintln(stdout)
+		}
+		for _, slot := range p.SecretSlots {
+			requirement, state := "optional", "not set"
+			if slot.Required {
+				requirement = "required"
+			}
+			for _, secret := range p.Secrets {
+				if secret.Name == slot.Name && secret.Set {
+					state = "set"
+					break
+				}
+			}
+			label := slot.Name
+			if slot.Label != "" {
+				label = slot.Label + " (" + slot.Name + ")"
+			}
+			fmt.Fprintf(stdout, "  secret: %s · %s · %s\n", label, requirement, state)
+		}
 	}
 	return 0
 }
