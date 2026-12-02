@@ -31,7 +31,7 @@ export interface AutomationRails {
   memoryEnabled: boolean;
   memoryMaxBytes: number;
   pollMinutes?: number;
-  /** #1106: archive the fired task once its tree is finished. Default true for new automations. */
+  /** Archive the fired task once its tree is finished (issue 1106). Default true for new automations. */
   archiveWhenDone?: boolean;
 }
 
