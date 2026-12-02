@@ -71,6 +71,9 @@ func (r *Runner) openCodeEndpointEntries(spec providers.Spec, provider Provider)
 		"OPENCODE_DISABLE_SHARE=1",
 		"OPENCODE_DISABLE_LSP_DOWNLOAD=1",
 		"OPENCODE_DISABLE_MODELS_FETCH=1",
+		// v1 opencode reads OPENCODE_PERMISSION; v2 reads the permissions rules
+		// in OPENCODE_CONFIG_CONTENT. Keep both so either version asks smind.
+		"OPENCODE_PERMISSION="+`{"bash":"ask","edit":"ask"}`,
 	)
 	return entries, nil
 }
