@@ -81,6 +81,7 @@ fn main() {
             "window_open_task",
             "app_quit",
             "app_menu_action",
+            "app_menu_set_state",
             "context_menu_show",
             "notify_test",
             "attention_focus_report",

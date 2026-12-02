@@ -19,6 +19,14 @@ type LaunchOpts struct {
 	// ProfileRoot is the directory a fresh user-data-dir is made under; ""
 	// uses the system temp dir. A profile is never shared between sessions.
 	ProfileRoot string
+	// Workspace and Persistent name the workspace whose durable profile this
+	// session uses (ADR-0061 section 4): with Persistent set, one directory
+	// per workspace under ProfileRoot, KEPT on close (a login the human
+	// asked to keep survives the session, and is never shared with another
+	// workspace -- the directory is named by Workspace, a plain id). Without
+	// it every session gets a fresh temp dir, removed on close.
+	Workspace  string
+	Persistent bool
 	// AllowHosts are the exact hosts the person added (each is validated with
 	// NormalizeAllowHost). The proxy is the enforcement point; the browser's
 	// host-resolver rules built from this list are a residual defence: under a
@@ -118,14 +126,18 @@ type chromeInstance struct {
 	cmd        *exec.Cmd
 	kill       func()
 	profileDir string
-	once       sync.Once
-	exited     chan struct{}
+	// keepProfile: a persistent per-workspace profile is NOT removed on close
+	// (ADR-0061 section 4); every ephemeral one is.
+	keepProfile bool
+	once        sync.Once
+	exited      chan struct{}
 }
 
 func (i *chromeInstance) Conn() io.ReadWriteCloser { return i.conn }
 
 // Close kills the whole process tree (always, even if the leader already
-// exited: its children may not have) and removes the profile. Idempotent.
+// exited: its children may not have) and removes an ephemeral profile. A
+// persistent per-workspace profile is kept. Idempotent.
 func (i *chromeInstance) Close() error {
 	i.once.Do(func() {
 		i.kill() // kill first: a wedged browser must not be able to hold Close on its pipe
@@ -133,6 +145,9 @@ func (i *chromeInstance) Close() error {
 		select {
 		case <-i.exited:
 		case <-time.After(5 * time.Second):
+		}
+		if i.keepProfile {
+			return // the workspace's durable profile outlives this session
 		}
 		for n := 0; n < 20; n++ { // files can stay busy for a moment after the kill
 			if err := os.RemoveAll(i.profileDir); err == nil {
@@ -145,6 +160,37 @@ func (i *chromeInstance) Close() error {
 }
 
 const ownerFile = ".smind-owner"
+
+// profilePrefix names a session's fresh ephemeral user-data-dir.
+const profilePrefix = "smind-browser-"
+
+// persistentPrefix names the per-workspace durable profile directories. It is
+// deliberately NOT the ephemeral prefix, so SweepStaleProfiles never removes
+// one: a durable profile has no owner process by design, it is kept.
+const persistentPrefix = "profile-ws-"
+
+// profileDir decides and creates the directory one launch uses, and whether
+// the session keeps it on close: a fresh temp dir (removed on Close) for an
+// ephemeral session, or the workspace's own durable directory for a
+// persistent one. Two workspaces never share a directory: it is named by the
+// workspace id, which must be one plain name.
+func profileDir(o LaunchOpts) (dir string, keep bool, err error) {
+	if !o.Persistent {
+		d, merr := os.MkdirTemp(o.ProfileRoot, profilePrefix)
+		if merr != nil {
+			return "", false, fmt.Errorf("browser: profile dir: %w", merr)
+		}
+		return d, false, nil
+	}
+	if o.Workspace == "" || strings.ContainsAny(o.Workspace, "/\\") || strings.Contains(o.Workspace, "..") {
+		return "", false, fmt.Errorf("browser: a persistent profile needs one plain workspace id, not %q", o.Workspace)
+	}
+	d := filepath.Join(o.ProfileRoot, persistentPrefix+o.Workspace)
+	if merr := os.MkdirAll(d, 0o700); merr != nil {
+		return "", false, fmt.Errorf("browser: profile dir: %w", merr)
+	}
+	return d, true, nil
+}
 
 var sweepOnce sync.Map // profile root -> *sync.Once
 
@@ -159,14 +205,17 @@ func (l ChromeLauncher) Launch(ctx context.Context, o LaunchOpts) (Instance, err
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	// A fresh, private profile per session; it is removed on Close.
-	dir, err := os.MkdirTemp(o.ProfileRoot, profilePrefix)
+	// The profile directory (a fresh one per session, removed on Close; or
+	// the workspace's durable one, kept: see profileDir).
+	dir, keep, err := profileDir(o)
 	if err != nil {
-		return nil, fmt.Errorf("browser: profile dir: %w", err)
+		return nil, err
 	}
-	if err := ownerWriter(dir); err != nil {
-		_ = os.RemoveAll(dir)
-		return nil, fmt.Errorf("browser: profile owner file: %w", err)
+	if !keep {
+		if err := ownerWriter(dir); err != nil {
+			_ = os.RemoveAll(dir)
+			return nil, fmt.Errorf("browser: profile owner file: %w", err)
+		}
 	}
 	args, err := buildArgs(dir, o)
 	if err != nil {
@@ -180,12 +229,10 @@ func (l ChromeLauncher) Launch(ctx context.Context, o LaunchOpts) (Instance, err
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("browser: start %s: %w", filepath.Base(l.Path), err)
 	}
-	inst := &chromeInstance{conn: conn, cmd: cmd, kill: kill, profileDir: dir, exited: make(chan struct{})}
+	inst := &chromeInstance{conn: conn, cmd: cmd, kill: kill, profileDir: dir, keepProfile: keep, exited: make(chan struct{})}
 	go func() { _ = cmd.Wait(); close(inst.exited) }()
 	return inst, nil
 }
-
-const profilePrefix = "smind-browser-"
 
 // staleAfter is how old a profile dir with no readable owner must be before a
 // sweep removes it (a dir being created has no owner for a moment).

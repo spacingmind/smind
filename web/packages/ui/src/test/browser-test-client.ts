@@ -39,6 +39,7 @@ export function browserView(partial: Partial<BrowserSettingsView> = {}): Browser
       { id: "codex-native", label: "Codex", reach: "no", why: "Codex takes no per-run MCP servers", images: "yes" },
     ],
     sessionLive: false,
+    currentURL: "",
     ...partial,
   };
 }

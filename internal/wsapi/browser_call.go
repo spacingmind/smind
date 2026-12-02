@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -63,6 +64,21 @@ type browserHost struct {
 	reachList      func() []providers.BrowserReachEntry
 	// sessionLive says whether the workspace has a running browser session (the settings view).
 	sessionLive func(workspaceID int64) bool
+	// currentURL is the ORIGIN of that session's current page (the settings
+	// view's indicator): scheme, host and port, never a path, query or page
+	// text, and only while a session is live.
+	currentURL func(workspaceID int64) string
+	// desktop is the daemon's record of the one desktop browser host
+	// (browser.DesktopRegistration): empty until the desktop app's
+	// registration RPC exists, so every call routes to the headless host.
+	desktop *browser.DesktopRegistration
+	// daemonLocal says whether the daemon is local to a registered desktop
+	// host. Fail closed: false until the registration carries it (a remote
+	// daemon must never browse through someone's desktop app).
+	daemonLocal func() bool
+	// profileMode reads the workspace's stored profile mode ("ephemeral" or
+	// "persistent"; anything unreadable is the safe ephemeral default).
+	profileMode func(workspaceID int64) string
 	allow       func(workspaceID int64) []string
 	deny        func() ([]browser.Endpoint, error)
 	launcher    func() (browser.Launcher, error)
@@ -96,7 +112,23 @@ func newBrowserHost(db *store.Store, reg *runs.Registry) *browserHost {
 	h.endAllSessions = h.mgr.CloseAll
 	h.settings = db
 	h.sessionLive = func(ws int64) bool { return h.mgr.Live(sessionKey(ws)) }
+	h.currentURL = func(ws int64) string {
+		s := h.mgr.Current(sessionKey(ws))
+		if s == nil {
+			return ""
+		}
+		return s.CurrentOrigin()
+	}
 	h.closeSession = func(ws int64) { h.mgr.Close(sessionKey(ws)) }
+	h.desktop = &browser.DesktopRegistration{}
+	h.daemonLocal = func() bool { return false }
+	h.profileMode = func(ws int64) string {
+		s, err := h.settings.GetBrowserSettings(ws)
+		if err != nil || s.ProfileMode == "" {
+			return "ephemeral" // an unreadable setting keeps the safe default
+		}
+		return s.ProfileMode
+	}
 	h.killSwitch = config.BrowserDisabled
 	h.gate = reg.BrowserAllowed
 	h.live = reg.RunIsRunning
@@ -220,6 +252,27 @@ func (h *browserHost) session(ctx context.Context, run browser.Run) (*browser.Se
 	if !h.gate(run.WorkspaceID) {
 		return nil, errors.New("the browser is not enabled for this workspace")
 	}
+	// Host routing (ADR-0061 section 3, AC17). There is NO desktop driver
+	// yet: a "desktop" assignment still executes on the headless session
+	// below — only the DECISION is recorded on the session config, so the day
+	// the driver exists the same call already carries its assignment. A
+	// registration that dropped fails the call closed
+	// (browser.ErrDesktopHostGone): the headless launcher is never a silent
+	// fallback for a call that was assigned to the other host. A remote
+	// daemon never takes the desktop branch: daemonLocal is false without a
+	// local registration.
+	host := browser.HostHeadless
+	if h.desktop != nil {
+		// idle: the desktop host executes one call at a time and no call is
+		// executing on it (with no driver, none ever does); its own execution
+		// state, not this call site, will gate re-entrancy when the driver
+		// exists.
+		local := h.daemonLocal != nil && h.daemonLocal()
+		var err error
+		if host, err = h.desktop.Assigned(local, true, runtime.GOOS); err != nil {
+			return nil, err
+		}
+	}
 	l, err := h.launcher()
 	if err != nil {
 		return nil, err // an *UnavailableError: the broker turns it into the plain install text
@@ -228,10 +281,19 @@ func (h *browserHost) session(ctx context.Context, run browser.Run) (*browser.Se
 	if err != nil {
 		return nil, err
 	}
+	launch := browser.LaunchOpts{ProfileRoot: h.profileRoot, AllowHosts: allow}
+	if h.profileMode != nil && h.profileMode(run.WorkspaceID) == "persistent" {
+		// A persistent profile (ADR-0061 section 4): one durable directory
+		// per workspace, kept across sessions and never shared with another
+		// workspace (the launch names the directory by the workspace key).
+		launch.Workspace = sessionKey(run.WorkspaceID)
+		launch.Persistent = true
+	}
 	return h.startSession(ctx, browser.Config{
 		Workspace: sessionKey(run.WorkspaceID),
+		Host:      host, // the recorded routing decision, see the comment above
 		Launcher:  l,
-		Launch:    browser.LaunchOpts{ProfileRoot: h.profileRoot, AllowHosts: allow},
+		Launch:    launch,
 		Policy:    pol,
 	})
 }
@@ -244,6 +306,12 @@ func (h *browserHost) policyFor(ctx context.Context, ws int64) (browser.Policy, 
 	deny, err := h.deny()
 	if err != nil {
 		return browser.Policy{}, nil, err // fail closed: no session without the daemon's own address reserved
+	}
+	// The desktop proxy origin, when a desktop host is registered and named
+	// its port (0 means unknown and adds nothing): a page there is trusted
+	// and holds the app's IPC bridge, so it is never navigable.
+	if h.desktop != nil {
+		deny = append(deny, browser.ProxyOriginDeny(h.desktop.ProxyPort())...)
 	}
 	pol, err := browser.NewPolicy(allow, deny)
 	if err != nil {

@@ -82,3 +82,26 @@ export function useClearBrowserData(workspaceId: number | null) {
     },
   });
 }
+
+/**
+ * `browser.session.stop`: the human's stop control (the task header's indicator). Ends the
+ * workspace's running browser session and changes no setting — not the switch, not the allowlist,
+ * not the profile mode — so the agent's next call starts a fresh session under the same rules.
+ * Re-reads the view so the indicator follows the session's end.
+ */
+export function useStopBrowserSession(workspaceId: number | null) {
+  const { client } = useDaemonConnection();
+  const queryClient = useQueryClient();
+  return useMutation({
+    onMutate: async () => {
+      if (workspaceId !== null) await queryClient.cancelQueries({ queryKey: queryKeys.browserSettings(workspaceId) });
+    },
+    mutationFn: async (): Promise<void> => {
+      if (workspaceId === null) throw new Error("no workspace");
+      await requireClient(client).call("browser.session.stop", { workspaceId });
+    },
+    onSuccess: () => {
+      if (workspaceId !== null) void queryClient.invalidateQueries({ queryKey: queryKeys.browserSettings(workspaceId) });
+    },
+  });
+}

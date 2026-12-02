@@ -213,7 +213,7 @@ function BrowserSection() {
                 <div className="min-w-0 @2xl/profile:flex-1" data-testid="browser-profile-text">
                   <p className="text-ui-base text-foreground">Ephemeral profile</p>
                   <p className="text-ui-sm text-foreground-muted">
-                    Cookies and logins do not outlive a session. A persistent profile is not available yet.
+                    Cookies and logins do not outlive a session. A persistent profile keeps them for this workspace only — never another workspace, never your own browser.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 @2xl/profile:shrink-0">
