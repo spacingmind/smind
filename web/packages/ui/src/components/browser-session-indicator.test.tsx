@@ -64,7 +64,7 @@ describe("BrowserSessionIndicator (the task header's browser control)", () => {
   });
 
   it("the origin is shown only when the daemon answers one; the text never carries a path", async () => {
-    const d = renderIndicator((m) => (m === "browser.settings.get" ? browserView({ sessionLive: true }) : undefined));
+    renderIndicator((m) => (m === "browser.settings.get" ? browserView({ sessionLive: true }) : undefined));
     await waitFor(() => expect(screen.getByTestId("browser-session-indicator")).toBeInTheDocument());
     expect(screen.queryByTestId("browser-session-origin")).toBeNull();
     expect(screen.getByTestId("browser-session-text")).toHaveTextContent("agent is controlling the browser");
