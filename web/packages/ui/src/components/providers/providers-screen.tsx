@@ -31,7 +31,7 @@ export const { Panel: ProviderDetail, preload: preloadProviderDetail } = createL
  * opens its detail with a breadcrumb and a back control, and focus returns to the row on back.
  */
 export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.Element {
-  const { providersOrFallback: providers, settled, error: catalogError } = useProviderCatalog();
+  const { providersOrFallback: providers, settled, error: catalogError } = useProviderCatalog(true);
   const narrow = useIsMobile();
   // Leaving Settings Providers leaves no stale selection/connect flags behind.
   useEffect(() => () => useProvidersViewStore.getState().reset(), []);
@@ -74,7 +74,8 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
     previousView.current = view;
     if (view === "detail" && previous !== "detail") detailRef.current?.focus();
     if (view === "list" && previous === "detail" && selectedId !== null) {
-      screenRef.current?.querySelector<HTMLElement>(`[data-testid="provider-list-row-${selectedId}"]`)?.focus();
+      Array.from(screenRef.current?.querySelectorAll<HTMLElement>("[data-testid]") ?? [])
+        .find((element) => element.dataset.testid === `provider-list-row-${selectedId}`)?.focus();
     }
   }, [view, selectedId]);
 

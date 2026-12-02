@@ -2,7 +2,16 @@
 // a plain sentence plus the technical detail, and the deny reason field stays hidden until its toggle opens it.
 
 import { describe, expect, it } from 'vitest';
-import { errorCopy, resolvedCopy, showReasonField, showReasonToggle } from '../permissionCardView';
+import {
+  MAX_GIT_STAGED_SHOWN,
+  errorCopy,
+  gitRuleView,
+  resolvedCopy,
+  showReasonField,
+  showReasonToggle,
+  visiblePermissionOptions,
+} from '../permissionCardView';
+import type { PermissionDetail, PermissionOption } from '../permissionRequests';
 
 describe('permissionCardView', () => {
   it('resolved-copy-by-kind', () => {
@@ -65,5 +74,134 @@ describe('permissionCardView', () => {
   it('reason-toggle-only-with-reject', () => {
     expect(showReasonToggle(true)).toBe(true);
     expect(showReasonToggle(false)).toBe(false);
+  });
+
+  it('git-rule-view-push', () => {
+    const detail: PermissionDetail = {
+      kind: 'execute',
+      command: 'git push origin main',
+      gitRule: {
+        id: 'git-push',
+        class: 'always-ask',
+        label: 'git push always needs your approval',
+        command: 'git push origin main',
+        remote: 'origin',
+        branch: 'main',
+        perCall: true,
+      },
+    };
+    expect(gitRuleView(detail)).toEqual({
+      ruleLine: 'git push always needs your approval',
+      command: 'git push origin main',
+      targetLine: 'Remote origin · Branch main',
+      stagedFiles: [],
+      stagedMore: 0,
+      note: null,
+    });
+  });
+
+  it('git-rule-view-force-push', () => {
+    const detail: PermissionDetail = {
+      kind: 'execute',
+      command: 'git push --force origin release/v2',
+      gitRule: {
+        id: 'git-push-force',
+        class: 'always-ask',
+        label: 'Force push rewrites remote history and always needs your approval',
+        command: 'git push --force origin release/v2',
+        remote: 'origin',
+        branch: 'release/v2',
+        perCall: true,
+      },
+    };
+    expect(gitRuleView(detail)).toEqual({
+      ruleLine: 'Force push rewrites remote history and always needs your approval',
+      command: 'git push --force origin release/v2',
+      targetLine: 'Remote origin · Branch release/v2',
+      stagedFiles: [],
+      stagedMore: 0,
+      note: null,
+    });
+  });
+
+  it('git-rule-view-commit-with-staged-files-and-cap', () => {
+    const files = Array.from({ length: MAX_GIT_STAGED_SHOWN + 3 }, (_, i) => `src/file-${i + 1}.ts`);
+    const detail: PermissionDetail = {
+      kind: 'execute',
+      command: 'git commit -m "feat: add card"',
+      gitRule: {
+        id: 'git-commit',
+        class: 'commit',
+        label: 'git commit',
+        command: 'git commit -m "feat: add card"',
+        branch: 'smind/task-1051',
+        perCall: true,
+        stagedFiles: files,
+        stagedTruncated: true,
+      },
+    };
+    const view = gitRuleView(detail);
+    expect(view).toEqual({
+      ruleLine: 'git commit · asks before committing',
+      command: 'git commit -m "feat: add card"',
+      targetLine: 'Branch smind/task-1051',
+      stagedFiles: files.slice(0, MAX_GIT_STAGED_SHOWN),
+      stagedMore: 4, // 3 clipped locally + 1 for stagedTruncated
+      note: null,
+    });
+  });
+
+  it('git-rule-view-unparsed-note', () => {
+    const detail: PermissionDetail = {
+      kind: 'execute',
+      command: 'eval "git push"',
+      gitRule: {
+        id: 'git-unparsed',
+        class: 'unparsed-git',
+        label: 'Unparsed git command always needs your approval',
+        command: 'eval "git push"',
+        perCall: true,
+        note: 'could not fully parse this command; treated as a git operation',
+      },
+    };
+    expect(gitRuleView(detail)).toEqual({
+      ruleLine: 'Unparsed git command always needs your approval',
+      command: 'eval "git push"',
+      targetLine: null,
+      stagedFiles: [],
+      stagedMore: 0,
+      note: 'could not fully parse this command; treated as a git operation',
+    });
+  });
+
+  it('git-rule-view-absent-for-read-only-or-plain', () => {
+    expect(gitRuleView(undefined)).toBeNull();
+    expect(gitRuleView({ kind: 'execute', command: 'git status' })).toBeNull();
+    expect(gitRuleView({ kind: 'execute', command: 'ls -la' })).toBeNull();
+  });
+
+  it('visible-options-hide-always-choices-for-git-rule', () => {
+    const opts: PermissionOption[] = [
+      { id: 'a1', label: 'Allow', kind: 'allow_once' },
+      { id: 'a2', label: 'Always allow', kind: 'allow_always' },
+      { id: 'r1', label: 'Deny', kind: 'reject_once' },
+      { id: 'r2', label: 'Always deny', kind: 'reject_always' },
+    ];
+    expect(visiblePermissionOptions(opts, { kind: 'execute', command: 'git status' })).toEqual(opts);
+    const gitDetail: PermissionDetail = {
+      kind: 'execute',
+      command: 'git push',
+      gitRule: {
+        id: 'git-push',
+        class: 'always-ask',
+        label: 'git push always needs your approval',
+        command: 'git push',
+        perCall: true,
+      },
+    };
+    expect(visiblePermissionOptions(opts, gitDetail)).toEqual([
+      { id: 'a1', label: 'Allow', kind: 'allow_once' },
+      { id: 'r1', label: 'Deny', kind: 'reject_once' },
+    ]);
   });
 });

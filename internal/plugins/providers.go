@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/spacingmind/smind/internal/pluginagent"
 	"github.com/spacingmind/smind/internal/providers"
@@ -81,6 +82,27 @@ type InactiveProvider struct {
 	Icon   string `json:"icon,omitempty"`
 	// State is "disabled" or "global_off".
 	State string `json:"state"`
+}
+
+// ProviderState classifies why a "<plugin>/<provider>" id is not currently
+// registered: "disabled", "global_off", "removed", or "invalid". ok is false
+// when providerID is not a slash-namespaced plugin provider id.
+func (m *Manager) ProviderState(providerID string) (pluginID, state string, ok bool) {
+	pluginID, _, ok = strings.Cut(providerID, "/")
+	if !ok || pluginID == "" {
+		return "", "", false
+	}
+	p, err := m.st.GetPlugin(pluginID)
+	if err != nil {
+		return pluginID, "removed", true
+	}
+	if !m.GlobalEnabled() {
+		return pluginID, "global_off", true
+	}
+	if !p.Enabled {
+		return pluginID, "disabled", true
+	}
+	return pluginID, "invalid", true
 }
 
 // SyncProviders replaces reg's plugin layer with the providers of the active

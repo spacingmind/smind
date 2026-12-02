@@ -101,7 +101,7 @@ function composer(client: unknown) {
 }
 
 describe("shared catalog / profile / health cache", () => {
-  it("provider.list fetched once with composer, sidebar, task header and settings mounted", async () => {
+  it("provider.list fetched once per active/inactive catalog with all surfaces mounted", async () => {
     const d = new FakeUsageDaemon([]);
     d.providers = PROVIDERS as never;
     d.profiles = [profile(1, "UI work")];
@@ -122,7 +122,9 @@ describe("shared catalog / profile / health cache", () => {
     await flush();
 
     const count = (method: string) => d.calls.filter((c) => c.method === method).length;
-    expect(count("provider.list")).toBe(1);
+    expect(d.calls.filter((c) => c.method === "provider.list").map((c) => c.params)).toEqual([
+      undefined, { includeInactive: true },
+    ]);
     expect(count("profile.list")).toBe(1);
     // One local health check per key: each provider's own id (claude-native, codex-native, glm) plus the
     // account ids behind the Providers rows (anthropic, openai), run by the sidebar's ensure() and shared

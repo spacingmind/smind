@@ -379,12 +379,17 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	profReg.SetSkillResolver(plugins.Resolver{M: pluginMgr})
 	reg.SetPluginSkills(skilldelivery.New(pluginMgr, filepath.Join(config.Dir(), "plugin-projection")))
 	pluginEv := newPluginEvents(bus, pluginMgr)
+	pluginEv.runs = reg
+	pluginEv.gate = gs
+	gs.inactive = pluginMgr.InactiveProviders
+	reg.SetPluginProviderState(pluginMgr.ProviderState)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, pluginMgr.InactiveProviders)
 	// A plugin provider's secret joins the plugin log redactor the moment it is set.
 	refreshPluginSecret := func(spec providers.Spec) {
 		if spec.Plugin != "" {
 			pluginMgr.RefreshProviderSecrets(spec.Plugin)
 		}
+		gs.notifyIfChanged()
 	}
 	hs["provider.setSecret"] = handleProviderSetSecret(runner, db, bus, refreshPluginSecret)
 	hs["provider.clearSecret"] = handleProviderClearSecret(runner, db, bus, refreshPluginSecret)

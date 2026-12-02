@@ -415,6 +415,11 @@ export interface ProviderInfo {
   /** A string, not a closed set: the four built-ins plus every providers.custom entry (ADR-0042). */
   id: string;
   label?: string;
+  /** Plugin ownership and read-only manifest slot metadata (AD21). */
+  plugin?: string;
+  pluginState?: 'disabled' | 'global_off';
+  inactive?: boolean;
+  secretSlots?: { name: string; label?: string; required?: boolean }[];
   /** Which runner executes it; an instance (`extends`) runs through its base's. */
   runner?: 'claude-native' | 'codex-native' | 'acp';
   /** Instances only: the built-in this one is a second login of. */
@@ -443,7 +448,7 @@ export interface ProviderInfo {
 
 /** provider.list: {providers: [...]} unwrapped. */
 export async function listProviders(conn: RelayConnection): Promise<ProviderInfo[]> {
-  const result = (await conn.call('provider.list')) as { providers?: ProviderInfo[] };
+  const result = (await conn.call('provider.list', { includeInactive: true })) as { providers?: ProviderInfo[] };
   return result.providers ?? [];
 }
 

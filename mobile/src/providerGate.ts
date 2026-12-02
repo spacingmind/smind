@@ -9,9 +9,9 @@ import type { BadgeTone } from './ui/Badge';
 
 const TIME_REASONS = new Set(['out_of_plan', 'cooling_down']);
 
-/** Whether the daemon enforces the gate (no `advisory` flag). Unknown reasons count as hard. */
+/** Plugin unavailability is always hard; other gates follow advisory, including unknown reasons. */
 export function isHardGate(g: ProviderGate | undefined): boolean {
-  return g !== undefined && !g.advisory;
+  return g !== undefined && (g.reason === 'plugin_unavailable' || !g.advisory);
 }
 
 /** The gate unless a time gate's `until` has already passed (the daemon re-publishes on a change, not on expiry). */
@@ -25,6 +25,7 @@ export function liveGate(g: ProviderGate | undefined, now: number = Date.now()):
 }
 
 const BADGES: Record<string, string> = {
+  plugin_unavailable: 'Plugin unavailable',
   not_signed_in: 'Signed out',
   out_of_plan: 'Plan used up',
   cooling_down: 'Cooling down',
@@ -52,6 +53,8 @@ function resetLabel(until: string | undefined, now: number): string | null {
 export function gateText(g: ProviderGate, now: number = Date.now()): string {
   const action = g.action?.label;
   switch (g.reason) {
+    case 'plugin_unavailable':
+      return action ? `Plugin unavailable. ${action}` : 'Plugin unavailable';
     case 'not_signed_in':
       return action ? `Signed out. ${action}` : 'Signed out';
     case 'unsupported_by_harness':
@@ -85,10 +88,18 @@ export interface GateNotice {
 }
 
 /** What the notice under the provider/model fields shows. `canClear`: the session may call provider.clearCooldown (a human device). */
-export function gateNotice(g: ProviderGate, now: number, canClear: boolean): GateNotice {
+export function gateNotice(g: ProviderGate, now: number, canClear: boolean, provider?: ProviderInfo): GateNotice {
   const hard = isHardGate(liveGate(g, now));
-  const warn = g.advisory || TIME_REASONS.has(g.reason) || g.reason === 'model_not_in_plan';
+  const warn = (g.reason !== 'plugin_unavailable' && g.advisory) || TIME_REASONS.has(g.reason) || g.reason === 'model_not_in_plan';
   const notice: GateNotice = { badge: gateBadgeLabel(g), tone: warn ? 'warning' : 'destructive', text: gateText(g, now), hard };
+  if (g.reason === 'plugin_unavailable' || g.action?.kind === 'enable_plugin') {
+    notice.action = { kind: 'hint', text: PLUGIN_ENABLE_HINT };
+    return notice;
+  }
+  if (provider?.plugin && g.reason === 'not_signed_in') {
+    notice.action = { kind: 'hint', text: PLUGIN_SECRET_HINT };
+    return notice;
+  }
   switch (g.action?.kind) {
     case 'sign_in':
       notice.action = { kind: 'hint', text: 'Sign in on the desktop app (Settings > Providers).' };
@@ -102,9 +113,27 @@ export function gateNotice(g: ProviderGate, now: number, canClear: boolean): Gat
   return notice;
 }
 
-/** The gate that applies to (provider, model): the model's own, else the provider's (the default model '' inherits it). */
+export const PLUGIN_ENABLE_HINT = 'Enable the plugin on web Settings > Plugins.';
+export const PLUGIN_SECRET_HINT = 'Set secrets on web Settings > Providers or CLI: smind provider set-secret.';
+
+/** Metadata also blocks inactive plugins when an older daemon omits the gate. */
+function pluginGate(p: ProviderInfo): ProviderGate | undefined {
+  if (!p.plugin) return undefined;
+  if (p.inactive || p.pluginState) {
+    return { reason: 'plugin_unavailable', action: { kind: 'enable_plugin', label: PLUGIN_ENABLE_HINT } };
+  }
+  if (p.secretSlots?.some((slot) => slot.required && !p.secrets?.some((secret) => secret.name === slot.name && secret.set))) {
+    return { reason: 'not_signed_in', action: { kind: 'sign_in', label: PLUGIN_SECRET_HINT } };
+  }
+  return undefined;
+}
+
+/** Plugin availability applies to every model; built-ins retain their model-first gates. */
 export function selectionGate(p: ProviderInfo | undefined, model: string, now: number): ProviderGate | undefined {
   if (!p) return undefined;
+  if (p.gate?.reason === 'plugin_unavailable') return p.gate;
+  const metadata = pluginGate(p);
+  if (metadata) return metadata;
   return liveGate((model ? p.modelGates?.[model] : undefined) ?? p.gate, now);
 }
 

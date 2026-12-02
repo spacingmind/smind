@@ -1,3 +1,6 @@
+import { OwnerBadge } from "@/components/plugins/owner-badge";
+import { openPluginDetail } from "@/lib/plugin-focus";
+import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { Fragment, useEffect, useMemo, type JSX } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -43,6 +46,7 @@ const KIND_LABEL: Record<ProviderNavItem["kind"], string> = {
 
 /** The detail's subtitle: how the provider authenticates, or what a providers.custom entry is. */
 function kindLine(item: ProviderNavItem, info: ProviderInfo | null, providers: readonly ProviderInfo[]): string {
+  if (info?.plugin) return `Plugin ACP provider${info.inactive ? " · inactive" : ""}`;
   if (info?.extends) return `Instance of ${providerLabel(info.extends, providers)} · its own config directory`;
   if (info?.custom) return "Custom ACP provider";
   return KIND_LABEL[item.kind];
@@ -77,7 +81,7 @@ export function ProviderDetail({
   item: ProviderNavItem | null;
   client: WsClient | null;
 }): JSX.Element {
-  const { providersOrFallback: providers } = useProviderCatalog();
+  const { providersOrFallback: providers } = useProviderCatalog(true);
   const { rows } = useAccountRows();
   const { runTest, isTesting } = useRunProviderTest();
   const { clear: clearCooldown } = useClearProviderCooldown();
@@ -140,6 +144,8 @@ export function ProviderDetail({
           label: item.label,
           kind: item.kind,
           recipe: isRecipe,
+          inactive: info.inactive,
+          pluginState: info.pluginState,
           extendsLabel: info.extends !== undefined ? providerLabel(info.extends, providers) : null,
           usesCliLogin,
           accountsCount: itemRows.length,
@@ -155,6 +161,7 @@ export function ProviderDetail({
         <div className="flex items-center gap-2">
           {item.id === "other" ? null : <ProviderIcon provider={item.id} />}
           <h3 className="text-ui-lg font-medium">{item.label}</h3>
+          <OwnerBadge owner={info?.plugin} />
         </div>
         <p className="text-ui-sm text-muted-foreground">
           {/* What the provider IS, not how it is doing: the banner below is the one status line (issue 1088). */}
@@ -170,7 +177,7 @@ export function ProviderDetail({
             Accounts here route sMind's /v1 proxy; agent runs use the CLI's own login.
           </p>
         ) : null}
-        {summary ? (
+        {summary && !info?.plugin ? (
           <ProviderStatusBanner
             item={{ id: item.id, label: item.label, kind: item.kind, usesCliLogin }}
             summary={summary}
@@ -189,6 +196,19 @@ export function ProviderDetail({
           diagnostics open, the accounts card's action) resets when the
           selection changes; the panels have their own identity keys. */}
       <Fragment key={item.id}>
+      {info?.plugin ? (
+        <>
+          {info.inactive ? <div role="status" className="flex flex-wrap items-center gap-2 text-ui-sm" data-testid="plugin-provider-inactive">
+            <span>{info.pluginState === "global_off" ? "Plugins are off. Enable plugins before using this provider." : "Plugin disabled. Enable the plugin before using this provider."}</span>
+            <Button size="xs" onClick={() => openPluginDetail(info.plugin!)}>{info.pluginState === "global_off" ? "Enable plugins" : `Enable plugin ${info.plugin}`}</Button>
+          </div> : null}
+          <SettingsGroup title="Plugin provider" description="Configured by the plugin manifest.">
+            <SettingsRow label="Command" description={<code>{info.pluginCommand?.map((arg) => JSON.stringify(arg)).join(" ") || "Not specified"}</code>} />
+            <SettingsRow label="Environment keys" description={info.pluginEnvKeys?.join(", ") || "None"} />
+          </SettingsGroup>
+          <ProviderSecrets info={info} hasClient={client !== null} />
+        </>
+      ) : <>
       {connectOpen ? (
         <ConnectAccountPanel
           key={`connect-${item.id}`}
@@ -301,6 +321,7 @@ export function ProviderDetail({
           rerunPending={isTesting(item.id)}
         />
       ) : null}
+      </> }
       </Fragment>
     </div>
   );

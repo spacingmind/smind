@@ -13,7 +13,7 @@ import { memo, useMemo, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@expo/ui';
 import { HeredocReveal } from '../../api';
-import { errorCopy, resolvedCopy, showReasonField, showReasonToggle } from '../../permissionCardView';
+import { errorCopy, resolvedCopy, showReasonField, showReasonToggle, visiblePermissionOptions } from '../../permissionCardView';
 import { PermissionRequestState, clampRunes, denyReasonCounter, dispatchPermissionTap } from '../../permissionRequests';
 import { AppTheme } from '../../theme';
 import { useAppTheme } from '../../theme/ThemeProvider';
@@ -24,6 +24,7 @@ import { TextButton } from '../../ui/TextButton';
 import { UiHost } from '../../ui/UiHost';
 import { HeredocReveal as HeredocRevealToggles } from './HeredocReveal';
 import { GrantControl } from './GrantControl';
+import { PermissionGitRule } from './PermissionGitRule';
 import { PermissionPolicyLine } from './PermissionPolicyLine';
 
 const REASON_LABEL = 'Reason for denying (optional)';
@@ -42,9 +43,13 @@ export const PermissionCard = memo(function PermissionCard({
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const options = useMemo(
+    () => visiblePermissionOptions(request.options, request.detail),
+    [request.options, request.detail],
+  );
   const variants = useMemo(
-    () => permissionButtonVariants(request.options, request.detail?.kind),
-    [request.options, request.detail?.kind],
+    () => permissionButtonVariants(options, request.detail?.kind),
+    [options, request.detail?.kind],
   );
   const [reason, setReason] = useState('');
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -56,13 +61,14 @@ export const PermissionCard = memo(function PermissionCard({
   const reasonMinHeight = theme.type.body.lineHeight * 2 + reasonVerticalPadding;
   const reasonMaxHeight = theme.type.body.lineHeight * 3 + reasonVerticalPadding;
   const reasonHeight = Math.min(Math.max(reasonContentHeight + reasonVerticalPadding, reasonMinHeight), reasonMaxHeight);
-  const hasReject = request.options.some((o) => o.kind.startsWith('reject'));
+  const hasReject = options.some((o) => o.kind.startsWith('reject'));
   const error = request.error !== null ? errorCopy(request.error) : null;
   return (
     <Card style={styles.card}>
       <Text style={styles.summary} selectable>
         {request.summary}
       </Text>
+      <PermissionGitRule detail={request.detail} />
       <PermissionPolicyLine detail={request.detail} />
       {/* The body is only revealable while the request is pending (the daemon refuses afterwards). */}
       {onReveal && request.status === 'pending' && request.detail?.heredocs ? (
@@ -81,7 +87,7 @@ export const PermissionCard = memo(function PermissionCard({
       {request.status === 'pending' ? (
         <>
           <View style={styles.options}>
-            {request.options.map((opt, i) => {
+            {options.map((opt, i) => {
               // A long label gets its own full-width row; the button then grows
               // past the fixed height instead of being pinned to it. minHeight
               // is not in @expo/ui's UniversalStyle, so it rides the UiHost.

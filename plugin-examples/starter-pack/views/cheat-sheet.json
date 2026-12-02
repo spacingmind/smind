@@ -1,0 +1,30 @@
+{
+  "ui": 1,
+  "root": {
+    "type": "stack",
+    "children": [
+      { "type": "heading", "text": "Starter Pack Guide" },
+      {
+        "type": "markdown",
+        "text": "This palette panel is served directly from a static `ui:1` JSON file with no background process."
+      },
+      {
+        "type": "keyValue",
+        "items": [
+          { "key": "Skill", "value": "starter-pack:concise-review" },
+          { "key": "Profile", "value": "starter-pack:reviewer" },
+          { "key": "Command", "value": "/starter-pack:review-pr" },
+          { "key": "Theme", "value": "Slate Sand (light + dark)" }
+        ]
+      },
+      {
+        "type": "button",
+        "label": "Insert review checklist",
+        "action": {
+          "kind": "prompt",
+          "text": "Review the current diff using the concise-review checklist."
+        }
+      }
+    ]
+  }
+}

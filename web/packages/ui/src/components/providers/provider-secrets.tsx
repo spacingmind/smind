@@ -14,15 +14,19 @@ import type { ProviderInfo, ProviderSecretInfo } from "@/lib/types";
  * a new key is typed into a password field that lives only while the dialog is open.
  */
 export function ProviderSecrets({ info, hasClient }: { info: ProviderInfo; hasClient: boolean }): JSX.Element | null {
-  if (!info.secrets?.length) return null;
+  const secrets = info.plugin ? [
+    ...(info.secretSlots ?? []).map((slot) => ({ ...slot, required: slot.required ?? false, env: slot.name, set: false, ...info.secrets?.find((secret) => secret.name === slot.name) })),
+    ...(info.secrets ?? []).filter((secret) => !info.secretSlots?.some((slot) => slot.name === secret.name)),
+  ] : info.secrets;
+  if (!secrets?.length) return null;
   return (
     <SettingsGroup
       testId={`provider-secrets-${info.id}`}
       title="Keys"
-      description="Stored by the daemon. A key is never shown again."
+      description={info.inactive ? "Enable the plugin before changing keys. A key is never shown again." : "Stored by the daemon. A key is never shown again."}
     >
-      {info.secrets.map((s) => (
-        <SecretRow key={s.name} instanceId={info.id} secret={s} hasClient={hasClient} />
+      {secrets.map((s) => (
+        <SecretRow key={s.name} instanceId={info.id} secret={s} hasClient={hasClient && !info.inactive} />
       ))}
     </SettingsGroup>
   );
@@ -42,7 +46,7 @@ function SecretRow({ instanceId, secret, hasClient }: { instanceId: string; secr
   return (
     <SettingsRow
       testId={`provider-secret-${instanceId}-${secret.name}`}
-      label={<span className="font-mono">{secret.env}</span>}
+      label={<span className="font-mono">{secret.label ?? secret.env}{secret.required !== undefined ? ` · ${secret.required ? "Required" : "Optional"}` : ""}</span>}
       description={secret.set ? (secret.fingerprint ? `Set · ••••${secret.fingerprint}` : "Set") : "Not set"}
       control={
         <div className="flex items-center gap-2">

@@ -2649,11 +2649,20 @@ func handleProviderList(runner *taskrunner.Runner, reg *runs.Registry, gs *gateS
 			_ = json.Unmarshal(raw, &p)
 		}
 		if p.IncludeInactive && inactive != nil {
+			var gin gate.Inputs
+			now := time.Now()
+			if gs != nil {
+				gin = gs.inputs()
+			}
 			for _, ip := range inactive() {
-				res.Providers = append(res.Providers, providerListEntry{ProviderInfo: taskrunner.ProviderInfo{
+				entry := providerListEntry{ProviderInfo: taskrunner.ProviderInfo{
 					ID: taskrunner.Provider(ip.ID), Label: ip.Label, Custom: true, Runner: "acp", Harness: "acp",
 					Plugin: pluginOfID(ip.ID), Icon: ip.Icon, Inactive: true, PluginState: ip.State,
-				}})
+				}}
+				if gs != nil {
+					gs.fill(gin, &entry, now)
+				}
+				res.Providers = append(res.Providers, entry)
 			}
 		}
 		return res, nil

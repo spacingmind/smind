@@ -299,3 +299,13 @@ func TestPluginShow_PrintsProcessStatus(t *testing.T) {
 		t.Fatalf("%d\n%s", code, out)
 	}
 }
+
+func TestPluginShow_PrintsContributedProviders(t *testing.T) {
+	in := sampleInfo()
+	in.Consent.AcpProviders = []plugins.AcpEntry{{ID: "acme/agent", Label: "Acme agent", Command: []string{"bin/agent", "--acp"}}}
+	f := &fakePluginDaemon{handlers: map[string]func(map[string]any) (any, error){"plugin.get": func(map[string]any) (any, error) { return in, nil }}}
+	code, out, errOut := runPluginCLI(t, f, "", false, "show", "acme")
+	if code != 0 || !strings.Contains(out, "ACP provider: acme/agent: bin/agent --acp") {
+		t.Fatalf("code=%d out=%q err=%q", code, out, errOut)
+	}
+}

@@ -1,6 +1,7 @@
 package gate
 
 import (
+	"strings"
 	"time"
 
 	"github.com/spacingmind/smind/internal/routing"
@@ -19,6 +20,12 @@ type Provider struct {
 	// UnsetSecrets are the required provider secrets with no stored value: a
 	// launch fails on them (taskrunner launchEnvEntries).
 	UnsetSecrets []string
+	// Plugin is the owning plugin id when this provider is contributed by a
+	// plugin (ADR-0042 Wave D). Inactive marks an installed-but-inactive plugin
+	// provider (PluginState: "disabled" or "global_off").
+	Plugin      string
+	Inactive    bool
+	PluginState string
 }
 
 // Account is an account of a provider's AccountProvider.
@@ -61,6 +68,26 @@ func Derive(in Inputs, provider, model string, now time.Time) *Gate {
 	}
 	ctx := failure.ActionContext{Provider: p.ID, ProviderLabel: who, Model: model, Now: now}
 
+	if p.Inactive {
+		plugin := p.Plugin
+		if plugin == "" {
+			plugin, _, _ = strings.Cut(p.ID, "/")
+		}
+		label := "Enable plugin " + plugin
+		target := "settings:plugins?plugin=" + plugin
+		if p.PluginState == "global_off" {
+			label = "Turn on plugins in Settings to use plugin " + plugin
+			target = "settings:plugins"
+		}
+		return &Gate{
+			Reason: ReasonPluginUnavailable,
+			Action: &failure.Action{
+				Kind:   failure.ActionEnablePlugin,
+				Target: target,
+				Label:  label,
+			},
+		}
+	}
 	if p.Harness == "codex-app-server" && p.EndpointKind != "" && p.EndpointKind != "openai-responses" {
 		return &Gate{Reason: ReasonUnsupportedByHarness, Action: &failure.Action{
 			Kind:  failure.ActionPickProvider,

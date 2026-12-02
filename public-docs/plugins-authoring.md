@@ -8,8 +8,8 @@ order: 17
 # Writing a plugin
 
 This page is for people who write plugins. To install and manage them, read
-[Plugins](plugins.md). Everything here exists today except one thing in the
-design, plugins that add coding-agent providers, which is marked **planned**.
+[Plugins](plugins.md). A plugin can add MCP servers, skills, profiles, commands,
+themes, panels, a long-lived process, and ACP providers.
 
 A plugin is a directory with a `smind-plugin.json`. It can be data only (MCP
 servers, skills, profiles, prompt commands, themes and panels: nothing runs) or
@@ -46,6 +46,13 @@ in about 100 lines of Python 3 (standard library, no network). It has a process,
 two RPCs (`echoPrompt` and `helloView`), an RPC-backed slash command (`/hello`),
 a `run.finished` hook that logs, a typed setting (`greeting`) and two panels
 (one served over an RPC, one from a view file).
+
+For a zero-process, data-only plugin (no external runtime required), see
+`plugin-examples/starter-pack/`: it ships a skill (`starter-pack:concise-review`),
+a read-only reviewer profile, a prompt-backed slash command (`/review-pr`), a
+light+dark theme (`Slate Sand`), a static `palette` panel, and an example MCP
+server declaration. CI installs and exercises every example under
+`plugin-examples/` via `TestExamples_InstallAndExercise`.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
 repository root:
@@ -162,7 +169,7 @@ capability names. Every error names the field and the fix, and `install`, `enabl
 | `contributes.panels[]` | no | `id`, `title` (1-48 characters), optional `icon` (a Lucide name), `where` (`task`, `sidebar` or `palette`), optional `ui` (this smind understands `1`, the default) and `view`: exactly one of `file` (a `.json` view document inside the plugin, validated at install) or `rpc` (a name declared in `contributes.rpc`; needs `process`). At most 16 panels. See [Panels](#panels-data-only). |
 | `contributes.sidebar[]` | no | `id`, `title`, optional `icon`, and `opens`, the id of a declared panel. At most 16 items. |
 | `contributes.hooks[]` | no | `event` (`run.beforeStart` or `run.finished`) and optional `onError` (`open` or `closed`). Needs `process`. |
-| `contributes.providers[]` | no | Reserved. Entries are checked but do nothing. **Planned**, not built. |
+| `contributes.providers[]` | no | ACP providers. Each one is registered as `<plugin>/<provider>`. See [Plugin-contributed providers](#plugin-contributed-providers). |
 
 Names (`commands[].name`, `rpc[].name`, `themes[].id`, MCP server names) are 1-64
 characters of letters, digits, `.`, `_` and `-`, starting with a letter or digit.
@@ -191,6 +198,99 @@ A complete manifest that uses most of it:
   }
 }
 ```
+
+## Plugin-contributed providers
+
+A plugin can contribute ACP providers. The registered id is `<plugin>/<provider>`,
+for example `hello-provider/echo`. You send a prompt to that id the same way you
+send one to a built-in provider. The plugin ids `smind` and `plugin` are
+reserved, because those prefixes already belong to smind, and a manifest that
+uses one is rejected. There is no second id without the plugin name.
+
+The provider is in the catalog only while that plugin is enabled and
+`plugins.enabled` is true. A send to a `<plugin>/<provider>` id that is not
+registered is refused with `provider_unavailable` and a `state` of `disabled`
+(installed, not enabled), `global_off` (plugins are switched off), `removed`
+(nothing installed owns it) or `invalid`. No run is created. A picker that asks
+for inactive rows still shows an installed plugin provider and gates it with
+`plugin_unavailable`, including when the global switch is off. The action
+enables that plugin, or turns plugins on when the switch is the reason.
+
+### Manifest keys
+
+Every key a provider contribution accepts is in this table. Unknown keys are
+rejected and the error names the field. The same name can appear on more than
+one object; the Where column lists each one.
+
+<!-- BEGIN PROVIDER MANIFEST KEYS -->
+
+| Key | Where | Rules |
+|---|---|---|
+| `id` | provider, model, mode | Provider: 1-64 characters from `a-z`, `0-9` and `-`, starting with a letter, not a Windows device name. The registered id is `<plugin>/<id>`. Model: 1-100 characters from letters, digits and `. _ : / @ [ ] -`, not starting with `-`. Mode: 1-64 characters. Ids are unique within their list. |
+| `label` | provider, model, mode, secret | Provider label is required, 1-80 characters of plain text. On a model, mode or secret it is optional and at most 80 characters. |
+| `description` | provider, model, mode | Optional. At most 300 characters of plain text. |
+| `icon` | provider | Optional Lucide icon name, PascalCase, for example `Bot`. |
+| `harness` | provider | Omit it, or set `acp`. Plugin providers run through ACP. |
+| `acp` | provider | Required. How the agent process is started. |
+| `models` | provider | Optional static model list, at most 64 entries. At most one entry has `default` set. Marking one default does not by itself choose the model for a run. |
+| `modes` | provider | Optional static permission modes, at most 16. When this list is omitted, a run that names no mode leaves the agent in the mode it starts in. |
+| `defaultMode` | provider | Optional. Must be the `id` of one entry in `modes`. A run that names no mode uses it. |
+| `vendor` | provider | Optional. `generic`, `zai`, `anthropic` or `openai`. Omitted means the generic wording for rate-limit errors. |
+| `health` | provider | Optional text and a version check for `provider.test`. The test does not start a model. |
+| `command` | acp | Required argv, 1 to 32 strings, never a shell line. Each entry is at most 4 KiB and must not contain a NUL or a newline. The first entry is a bare program name looked up on the fixed PATH (`/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin` on macOS and Linux), or a clean relative path inside the plugin that contains a slash, such as `bin/agent`. Absolute paths, `.`, `..`, backslashes and anything under `data/` are refused. A file inside the plugin is checked again at spawn: it must be a regular executable file, and a symlink anywhere in that path is refused. The child's working directory is the task worktree, so a relative script name is not found there. |
+| `env` | acp | Optional literal variables, at most 16. Names are upper case, digits and underscores. Values are at most 4 KiB and must not contain a control character other than a tab. Credentials go in `secretEnv`. Names smind, a provider or a loader owns, and `PATH`, `HOME` and the proxy variables, are refused. |
+| `secretEnv` | acp | Optional secret slots, at most 8. The value is never written in the manifest. |
+| `inheritHome` | acp | Optional boolean. Omitted or false gives the agent a private `HOME` under the plugin's data directory. `true` gives it the daemon user's real home, and the consent summary says so. |
+| `supportsMcpServers` | acp | Optional boolean. Omitted or false means the agent receives no MCP servers. `true` means it receives the workspace's other MCP servers, never smind's own orchestration server and never that server's token. |
+| `name` | secret | Required variable name. Upper case, unique, and not also listed in `env`. A name may end in `_KEY` or `_TOKEN`. A name ending in `_PROXY` is refused. |
+| `required` | secret | Optional boolean. A required secret that is unset refuses the launch. An optional one that is unset is left out of the environment. |
+| `default` | model | Optional boolean. At most one model is marked default. |
+| `autoApproves` | mode | Optional boolean. When true, a run in this mode does not ask a person about the agent's permission requests. |
+| `install` | health | Optional plain text, at most 300 characters, shown as how to install the agent. |
+| `login` | health | Optional plain text, at most 300 characters, shown as how to sign in. There is no login flow. |
+| `versionArg` | health | Optional flag such as `--version`. `provider.test` may run the command with only this flag, in the plugin directory, with the scrubbed environment, and a short timeout. |
+| `minVersion` | health | Optional dotted number such as `1.2.0`. Requires `versionArg`. |
+
+<!-- END PROVIDER MANIFEST KEYS -->
+
+These keys are rejected, with a reason: `extends` (a plugin provider cannot
+extend another provider), `endpoint` (no endpoint overlay), `recipe` (no
+recipes), `usage` (no usage meter), `account` (no login flow; put text in
+`health.login`), `args` (put arguments in `acp.command`), `cwd` (the agent
+always runs in the task worktree) and `passthrough` (a plugin cannot read the
+daemon's environment).
+
+### What a plugin provider can do to your machine
+
+The agent is a program you chose to run. It runs as the same user as the
+daemon. smind does not put it in an OS sandbox.
+
+What smind does control is the environment of that child, which is built rather
+than copied from the daemon:
+
+- The environment is scrubbed. The child does not receive `SMIND_*` variables, the daemon token, or the rest of the daemon's environment. `PATH` is the fixed list above. `TMPDIR` is a private directory. Locale variables may be passed through.
+- `HOME` is a private directory under the plugin's data directory unless `inheritHome` is true. Consent shows that choice before you enable the plugin.
+- A secret stored with `provider_secrets` is write-only over the API: the value is never returned. It is placed only in the environment of this provider's agent child, for that provider's id. A long-lived plugin process, if the plugin also has one, does not receive it.
+- The agent receives no MCP servers unless `supportsMcpServers` is true, and even then it never receives smind's orchestration server or that server's token.
+- There is no OS sandbox. The command is checked and then executed. If someone can write the plugin directory in between, they can swap a program that lives in the plugin. The agent can read and write whatever the daemon's user can.
+
+### Walkthrough
+
+`plugin-examples/hello-provider` is a complete provider plugin. Its manifest
+contributes one provider, `echo`, so the id you send to is `hello-provider/echo`.
+`agent.py` is Python 3, standard library only. It speaks newline-delimited
+JSON-RPC 2.0: `initialize`, `session/new` (it advertises the mode `ask`), then
+`session/prompt`, which streams two text chunks, `Hello, ` and `world!`, and
+returns `stopReason` `end_turn`.
+
+The child runs in the task worktree, and `agent.py` sits at the plugin root, so
+the manifest cannot pass `agent.py` as a relative argument or as argv[0]. It
+starts `python3` and a one-line loader that finds the installed `agent.py` by
+walking up from the private `HOME`. That only works after `plugin install`
+(which copies the tree) and with `inheritHome` left unset. `plugin link` does
+not copy `agent.py` next to the data directory. The example's README has the
+install and send commands and the consent lines enable prints: code runs as
+you, and one ACP provider line names `hello-provider/echo` and its command.
 
 ## The process
 

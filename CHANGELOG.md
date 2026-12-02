@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+### ⚠ Behaviour changes to know before upgrading
+
+* **Plugin providers use `<plugin>/<provider>` ids.** A plugin can contribute ACP providers. The registered id is `<plugin>/<provider>` (for example `hello-provider/echo`). The plugin ids `smind` and `plugin` are reserved, so a plugin cannot take a prefix smind already uses. There is no shim that accepts an id without the plugin name (#1071).
+
 ## [0.23.0](https://github.com/spacingmind/smind/compare/v0.22.0...v0.23.0) (2026-12-01)
 
 ### ⚠ Behaviour changes to know before upgrading

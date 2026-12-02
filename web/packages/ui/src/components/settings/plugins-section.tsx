@@ -1,3 +1,4 @@
+import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 
 import { Checkbox } from "@/components/ui/checkbox";
@@ -603,6 +604,8 @@ function PluginRow({
 }
 
 function PluginDetail({ plugin: p, locked, onReviewUpdate }: { plugin: PluginInfo; locked: boolean; onReviewUpdate: () => void }) {
+  const { providers } = useProviderCatalog(true);
+  const contributedProviders = providers.filter((provider) => provider.plugin === p.id);
   const consent = p.consent;
   const changes = useMemo(() => (p.pending ? diffConsent(consent, p.pending.consent) : []), [consent, p.pending]);
   const mcp = consent.mcpServers ?? [];
@@ -632,6 +635,19 @@ function PluginDetail({ plugin: p, locked, onReviewUpdate }: { plugin: PluginInf
         <ConsentSummary consent={consent} testId={`plugin-consent-${p.id}`} />
       </section>
 
+      <section className="flex flex-col gap-1" data-testid={`plugin-providers-${p.id}`}>
+        <h4 className="text-ui-sm font-medium text-foreground">Providers</h4>
+        {contributedProviders.length === 0 ? <p className="text-ui-sm text-foreground-muted">No providers.</p> : (
+          <ul className="flex flex-col gap-2 text-ui-sm">
+            {contributedProviders.map((provider) => <li key={provider.id}>
+              <span className="font-mono">{provider.id}</span> · {provider.label ?? provider.id} · {provider.inactive ? "Inactive" : "Active"}
+              {(provider.secretSlots ?? []).map((slot) => <div key={slot.name} className="text-foreground-muted">
+                {slot.label ?? slot.name} ({slot.name}) · {slot.required ? "Required" : "Optional"}
+              </div>)}
+            </li>)}
+          </ul>
+        )}
+      </section>
       <section className="flex flex-col gap-1" data-testid={`plugin-contributions-${p.id}`}>
         <h4 className="text-ui-sm font-medium text-foreground">Contributions</h4>
         {!contributes ? (

@@ -155,7 +155,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// so an inherited auto on a gateway is dropped there, with the note,
 	// against the instance spec at delivery time (AC15).
 	requestedPerm := perm
-	p, err := prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
 	if err != nil {
 		return StartOutcome{}, err
 	}

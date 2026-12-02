@@ -1,18 +1,19 @@
 ---
 title: Plugins
-description: Add MCP servers, skills, agent profiles, prompt commands and themes from a plugin directory, and see what a plugin does before you turn it on.
-summary: "This page explains how to install and manage plugins in sMind (a preview feature): what a plugin can add, how to see what it does before enabling it, and how plugin processes run. It is for users and administrators."
+description: Add MCP servers, skills, agent profiles, prompt commands, themes and coding-agent providers from a plugin directory, and see what a plugin does before you turn it on.
+summary: "This page explains how to install and manage plugins in sMind (a preview feature): what a plugin can add, including ACP providers named <plugin>/<provider>, how to see what it does before enabling it, and how plugin processes run. It is for users and administrators."
 order: 13
 ---
 
 # Plugins
 
 Plugins are a preview. A plugin is a directory with a `smind-plugin.json`
-file. Today a plugin can add five things: MCP servers, skills, agent profiles,
-prompt commands and themes, and it can declare a long-lived process that smind
-starts (see [Plugin processes](#plugin-processes)). A plugin can also show
-declarative panels in the web app (see [Panels](#panels)). Nothing else a
-manifest declares (providers) has an effect yet.
+file. A plugin can add MCP servers, skills, agent profiles, prompt commands and
+themes, and it can declare a long-lived process that smind starts (see
+[Plugin processes](#plugin-processes)). A plugin can also show declarative
+panels in the web app (see [Panels](#panels)), and it can contribute ACP
+providers named `<plugin>/<provider>` (see
+[Plugin-contributed providers](#plugin-contributed-providers)).
 
 A plugin is trusted code you chose to run. An MCP server it adds starts as
 you, with your files and credentials, exactly like an MCP server you add by
@@ -179,8 +180,25 @@ deleted while the plugin is enabled.
   smind never writes a plugin skill into `~/.claude/skills`, a repository's
   `.claude/skills` or `.agents/skills`. Codex runs get no plugin skills.
 
-A run keeps what it was started with. Disabling a plugin, removing it or turning
-the global setting off changes what the next run gets.
+### Plugin-contributed providers
+
+A provider from a plugin is named `<plugin>/<provider>`, for example
+`hello-provider/echo`. It is listed, and a send to it is accepted, only while
+that plugin is enabled and plugins are on. Otherwise the send is refused with
+`provider_unavailable` before anything starts. The `state` is `disabled` (the
+plugin is installed but off), `global_off` (plugins are switched off),
+`removed` (nothing installed owns that id) or `invalid`.
+
+A picker that includes inactive providers still shows the row and gates it with
+`plugin_unavailable`, including when the global switch is off. The action
+enables the plugin, or turns plugins on. The manifest reference and what the
+agent can do on the machine are in
+[Plugin-contributed providers](plugins-authoring.md#plugin-contributed-providers).
+
+A provider run keeps its existing child when the plugin is updated. Disabling
+or removing the plugin, or turning the global setting off, stops that child
+and ends the run with `cli_exited` and a note naming the plugin. Other plugin
+contributions already passed to a run keep their starting snapshot.
 
 If you already have a profile with the name a plugin would use, yours wins and
 `smind plugin show <id> --json` lists the plugin's profile under `conflicts`.
@@ -513,8 +531,12 @@ are ever sent; anything else fails `unknown_rpc` without reaching the process.
   under the list and leaves the box alone. The same name and collision rules as
   prompt commands apply. The command palette does not list RPC commands yet.
 
-A small working plugin is in `plugin-examples/hello-process/` in the repository;
-[Writing a plugin](plugins-authoring.md) walks through it.
+Three working example plugins live under `plugin-examples/` in the repository:
+`plugin-examples/hello-process/` (process plugin with RPCs, a hook and panels),
+`plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`) and
+`plugin-examples/starter-pack/` (zero-process data-only plugin with a skill,
+profile, prompt command, light+dark theme, palette panel and MCP server);
+[Writing a plugin](plugins-authoring.md) walks through them.
 
 ## Further reading
 

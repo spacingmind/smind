@@ -145,6 +145,9 @@ func validateProfileSpec(pluginID string, p ProfileSpec) error {
 	if strings.TrimSpace(p.Provider) == "" {
 		return fmt.Errorf("profile %q needs a provider", p.Name)
 	}
+	if owner, _, hasSlash := strings.Cut(p.Provider, "/"); hasSlash && owner != pluginID {
+		return fmt.Errorf("plugin %s: profile %q may not use provider %q from another plugin %q", pluginID, p.Name, p.Provider, owner)
+	}
 	if len(p.Instructions) > 16<<10 {
 		return fmt.Errorf("profile %q instructions are over 16 KiB", p.Name)
 	}

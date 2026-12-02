@@ -24,6 +24,20 @@ export interface PermissionOption {
   kind: string;
 }
 
+/** Wire form of a git/gh approval rule carried on PermissionDetail (internal/taskrunner/gitrules_detail.go). */
+export interface GitRule {
+  id: string;
+  class: 'always-ask' | 'commit' | 'unparsed-git';
+  label: string;
+  command: string;
+  remote?: string;
+  branch?: string;
+  perCall: boolean;
+  stagedFiles?: string[];
+  stagedTruncated?: boolean;
+  note?: string;
+}
+
 /** The structured "what is this about" block of a permission request; the mobile subset of the web's detail map. */
 export interface PermissionDetail {
   kind?: string;
@@ -36,7 +50,7 @@ export interface PermissionDetail {
   /** Present only on a request the daemon offers as "always allow in this project" (never in the demo, never for a git rule). */
   grant?: GrantOffer;
   /** Present on a git-rule request; such a request is per call and never offers a grant (the daemon never sends both). */
-  gitRule?: unknown;
+  gitRule?: GitRule;
 }
 
 /** The wire params of a permission_request event/log-entry. */

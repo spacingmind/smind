@@ -107,6 +107,9 @@ type Registry struct {
 	gateFn      func(provider string, now time.Time) *gate.Gate
 	failureHook func(provider, model, kind string)
 	quotaHook   func()
+	// pluginProviderStateFn classifies why a missing "<plugin>/<provider>" id
+	// is unavailable ("disabled", "global_off", "removed", "invalid"). Guarded by mu.
+	pluginProviderStateFn func(providerID string) (pluginID, state string, ok bool)
 
 	// attachStore holds queued prompts' attachment sets (ADR-0038); nil
 	// when the feature is off. Guarded by mu.
@@ -669,9 +672,10 @@ type run struct {
 	finishedAt *time.Time
 	stopReason string
 	// sideEffects is the persisted classification of an interrupted run.
-	sideEffects   string
-	errMsg        string
-	stopRequested bool
+	sideEffects       string
+	errMsg            string
+	stopRequested     bool
+	pluginStoppedNote string
 
 	// steer is the in-flight mid-turn steer (ADR-0021 amendment), nil when
 	// none has been written. Guarded by mu. A copy is recorded so a later
@@ -933,7 +937,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := validateProbe(provider, opts); err != nil {
 		return "", err
 	}
-	p, err := prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
 	if err != nil {
 		return "", err
 	}
@@ -1257,7 +1261,7 @@ func (reg *Registry) explicitMode(opts []StartOption, mode string) bool {
 // and archiving, provider bind/match, the provider catalog, permission
 // settings (with default-mode normalization), and thinking level. Every
 // error is wrapped "runs: start: ..." exactly as before.
-func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode bool) (startParams, error) {
+func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode bool) (startParams, error) {
 	task, err := wm.GetTask(taskID)
 	if err != nil {
 		return startParams{}, fmt.Errorf("runs: start: %w", err)
@@ -1277,6 +1281,15 @@ func prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chat
 	}
 	if chat.ArchivedAt != nil {
 		return startParams{}, fmt.Errorf("runs: start: chat %d is archived", chat.ID)
+	}
+	// AD14: refuse a missing plugin provider for every caller before binding an
+	// unbound chat or spawning anything, leaving profiles/automations untouched.
+	checkProv := provider
+	if checkProv == "" && chat.Provider != nil {
+		checkProv = taskrunner.Provider(*chat.Provider)
+	}
+	if err := reg.checkPluginProviderAvailable(runner, checkProv); err != nil {
+		return startParams{}, err
 	}
 	if chat.Provider == nil {
 		if chat, err = wm.BindChatProvider(chat.ID, string(provider)); err != nil {
@@ -2024,6 +2037,7 @@ func (reg *Registry) finish(r *run, err error) {
 
 	r.mu.Lock()
 	stopRequested := r.stopRequested
+	pluginStoppedNote := r.pluginStoppedNote
 	stopReason := r.stopReason
 	usage := r.usage
 	toolCalls := len(r.toolCallIDs)
@@ -2031,6 +2045,11 @@ func (reg *Registry) finish(r *run, err error) {
 	cause := agentErrorCause(r.history)
 	rateSignal := r.rateSignal
 	r.mu.Unlock()
+
+	if pluginStoppedNote != "" {
+		reg.record(r, Event{Type: taskrunner.EventTypeSessionNote, Text: pluginStoppedNote})
+		reg.flushPersist(r)
+	}
 
 	// Idempotent re-upsert so the row reflects the final value. A run that
 	// never emitted usage gets no row.
@@ -2041,6 +2060,9 @@ func (reg *Registry) finish(r *run, err error) {
 	var status Status
 	var errMsg string
 	switch {
+	case pluginStoppedNote != "":
+		status = StatusError
+		errMsg = pluginStoppedNote
 	case stopRequested:
 		status = StatusStopped
 	case stopReason == StopReasonBudgetExceeded:
@@ -2104,7 +2126,9 @@ func (reg *Registry) finish(r *run, err error) {
 		// that says it hit a usage limit is still a rate limit, the more
 		// actionable of the two.
 		var cliExit *taskrunner.CLIExitError
-		if fail.Kind == "" && errors.As(err, &cliExit) {
+		if pluginStoppedNote != "" {
+			fail.Kind = failure.KindCLIExited
+		} else if fail.Kind == "" && errors.As(err, &cliExit) {
 			fail.Kind = failure.KindCLIExited
 		}
 		if fail.Kind != "" {

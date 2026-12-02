@@ -1,0 +1,35 @@
+{
+  "id": "hello-provider",
+  "name": "Hello (provider example)",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.15.0" },
+  "description": "A tiny ACP provider. Python 3, standard library only, no network, no model. The registered id is hello-provider/echo.",
+  "contributes": {
+    "providers": [
+      {
+        "id": "echo",
+        "label": "Echo",
+        "description": "Replies with two text chunks and ends the turn. No model and no network.",
+        "icon": "Bot",
+        "harness": "acp",
+        "vendor": "generic",
+        "defaultMode": "ask",
+        "acp": {
+          "command": [
+            "python3",
+            "-c",
+            "import os, pathlib, runpy, sys; home = pathlib.Path(os.environ['HOME']).resolve(); found = next((p / 'agent.py' for p in home.parents if (p / 'agent.py').is_file() and (p / 'smind-plugin.json').is_file()), None); sys.exit('hello-provider: agent.py not found above ' + str(home)) if found is None else runpy.run_path(str(found), run_name='__main__')"
+          ]
+        },
+        "models": [
+          { "id": "echo", "label": "Echo", "description": "The only scripted reply.", "default": true }
+        ],
+        "modes": [
+          { "id": "ask", "label": "Ask", "description": "The agent's starting mode." },
+          { "id": "code", "label": "Code", "description": "Named so a client can offer it. The script does not change behaviour." }
+        ]
+      }
+    ]
+  }
+}

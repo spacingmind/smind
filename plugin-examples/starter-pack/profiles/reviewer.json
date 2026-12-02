@@ -1,0 +1,10 @@
+{
+  "name": "reviewer",
+  "provider": "claude-native",
+  "permissionMode": "plan",
+  "notes": "Read-only code reviewer contributed by starter-pack.",
+  "onRateLimit": "wait",
+  "questions": "ask",
+  "instructions": "Review the branch diff using the concise-review skill. Report concrete issues with file paths and line numbers.",
+  "skills": ["starter-pack:concise-review"]
+}

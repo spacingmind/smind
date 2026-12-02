@@ -188,7 +188,7 @@ func (m *Manager) SyncHost() {
 	defer m.mu.Unlock()
 	rows, err := m.st.ListPlugins()
 	if err != nil {
-		slog.Warn("plugins: sync host", "err", err)
+		slog.Warn("plugins: sync host", "err", err) // audit:global
 		return
 	}
 	global := m.GlobalEnabled()

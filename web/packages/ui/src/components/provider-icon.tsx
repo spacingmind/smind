@@ -88,7 +88,7 @@ const BRAND_MARKS: Record<BrandMark, { d: string; viewBox?: string }> = {
 /** Whether the provider wears a real brand mark (its own SVG), not a fallback glyph or monogram. */
 export function useHasBrandMark(provider: string): boolean {
   const base = useProviderFamilies((s) => s.extendsById[provider]) ?? provider;
-  const mark = markOf(base);
+  const mark = provider.includes("/") ? undefined : markOf(base);
   return mark !== undefined && mark !== "agent";
 }
 
@@ -125,7 +125,7 @@ export function ProviderIcon({ provider, size = 16, className, testId = "provide
   // ("claude-code-acp", "codex-acp") still wears that family's mark, as before.
   // An instance (providers.custom `extends`) wears its base provider's mark whatever its own id is.
   const base = useProviderFamilies((s) => s.extendsById[provider]) ?? provider;
-  const mark = markOf(base);
+  const mark = provider.includes("/") ? undefined : markOf(base);
   const fallbackIcon =
     fallback === "usage" ? (
       <Icons.usage aria-hidden size={size} className={className} data-testid={testId ?? undefined} />

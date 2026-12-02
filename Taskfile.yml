@@ -104,6 +104,8 @@ tasks:
       - sh scripts/desktop-audit-build_test.sh
       - sh scripts/desktop-audit-smoke_test.sh
       - sh scripts/mobile-check-filter_test.sh
+      - sh scripts/plugin-label-audit.sh
+      - sh scripts/plugin-label-audit_test.sh
       - sh scripts/verify-classify_test.sh
       - sh scripts/verify_test.sh
 

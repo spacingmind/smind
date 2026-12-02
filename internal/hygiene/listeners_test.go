@@ -72,6 +72,8 @@ type allow struct {
 }
 
 var allowed = []allow{
+	{"web/e2e/plugin-provider-frames.mjs", regexp.MustCompile(`await server\.listen\(\)`), 1,
+		"Vite's listen() takes a port and restart flag, not a host. createServer sets server.host to 127.0.0.1 and port 0 before this call; the fixture never starts a daemon."},
 	{"cmd/smind/direct_cli_test.go", regexp.MustCompile(`0\.0\.0\.0`), 7,
 		"configuration editing (`smind set server.listen`), rejected-flag rows, and the refusal test: the daemon refuses a wildcard listen without a password BEFORE it binds and the test asserts nothing listens afterwards. The one test that really needs a daemon beyond loopback (the LAN-address subtest) is skipped unless CI or SMIND_TEST_LAN=1 (lanBindAllowed)."},
 	{"internal/config/edit_test.go", regexp.MustCompile(`0\.0\.0\.0|\[::\]|":4648"`), 20,

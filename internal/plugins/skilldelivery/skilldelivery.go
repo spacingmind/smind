@@ -62,7 +62,15 @@ func (d *Delivery) PluginSkillDelivery(provider taskrunner.Provider) taskrunner.
 		}
 		p, err := projection.ProjectFileSet(d.root, 0, files)
 		if err != nil || p.Dir == "" {
-			slog.Warn("plugin skills: projection failed; run proceeds without them", "err", err)
+			seen := map[string]bool{}
+			pluginIDs := make([]string, 0, len(skills))
+			for _, s := range skills {
+				if !seen[s.Plugin] {
+					seen[s.Plugin] = true
+					pluginIDs = append(pluginIDs, s.Plugin)
+				}
+			}
+			slog.Warn("plugin skills: projection failed; run proceeds without them", "plugins", strings.Join(pluginIDs, ","), "err", err)
 			return taskrunner.Delivery{}
 		}
 		return taskrunner.Delivery{AddDirs: []string{p.Dir}}

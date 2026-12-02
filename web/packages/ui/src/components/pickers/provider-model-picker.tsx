@@ -136,7 +136,7 @@ type BodyState =
   | { kind: "unavailable"; providerId: string; label: string };
 
 function isDisabledRow(row: PickerRow): boolean {
-  return row.kind === "provider" && !!row.provider.unavailableReason;
+  return row.kind === "provider" && !!row.provider.unavailableReason && row.provider.gate?.reason !== "plugin_unavailable";
 }
 
 /** The row's live gate: a provider row's own, a model row's own or inherited, a profile row's from its provider/model. */
@@ -244,12 +244,13 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     [providers, boundProvider],
   );
   const triggerArgs = { providers, selectedProvider, selectedModel, observedModel };
-  const label = resolveTriggerLabel(triggerArgs);
+  const stalePlugin = selectedProvider.includes("/") && !providers.some((provider) => provider.id === selectedProvider);
+  const label = stalePlugin ? `${selectedProvider} (plugin not installed)` : resolveTriggerLabel(triggerArgs);
   // One clock per render so every row agrees on whether a time gate has ended.
   const now = Date.now();
   const gated = (g: ProviderGate | undefined): ProviderGate | undefined => {
     const live = liveGate(g, now);
-    return live && !gatesBlock ? { ...live, advisory: true } : live;
+    return live && !gatesBlock && live.reason !== "plugin_unavailable" ? { ...live, advisory: true } : live;
   };
   const selectedProviderEntry = providers.find((x) => x.id === selectedProvider);
   const selectedRow =
@@ -257,7 +258,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       ? selectedProviderEntry.modelSelection.rows.find((r) => r.modelId === selectedModel)
       : undefined;
   const selectedGate = gated(selectedRow?.gate ?? selectedProviderEntry?.gate);
-  const baseTitle = resolveTriggerTitle(triggerArgs);
+  const baseTitle = stalePlugin ? label : resolveTriggerTitle(triggerArgs);
   const title = selectedGate ? `${baseTitle} — ${gateReasonText(selectedGate, now)}` : baseTitle;
   // The rail (desktop popover, several providers) stands in for the root list: no Back, the view is always a provider's.
   const railMode = !isMobile && visibleProviders.length > 1;
@@ -400,6 +401,10 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       return;
     }
     switch (gate.action?.kind) {
+      case "enable_plugin":
+        changeOpen(false);
+        window.dispatchEvent(new CustomEvent("smind:enable-provider-plugin", { detail: gate.action }));
+        return;
       case "sign_in":
         changeOpen(false);
         onOpenProviderSettings?.(providerId);

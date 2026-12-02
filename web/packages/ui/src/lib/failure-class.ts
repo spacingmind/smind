@@ -1,3 +1,4 @@
+import { setPluginFocus } from "@/lib/plugin-focus";
 import { failureSentence } from "@/lib/failure-text";
 import { selectProvider } from "@/stores/providers-view-store";
 
@@ -57,20 +58,22 @@ export interface SettingsTarget {
   sectionId: string;
   accountId?: number;
   provider?: string;
+  plugin?: string;
 }
 
 /** Reads `settings:<section>[?account=<id>|?provider=<id>]`; null for anything else. */
 export function parseSettingsTarget(target: string | undefined | null): SettingsTarget | null {
   if (!target) return null;
-  const m = /^settings:([a-z][a-z0-9-]*)(?:\?(account|provider)=([A-Za-z0-9._:-]+))?$/.exec(target);
+  const m = /^settings:([a-z][a-z0-9-]*)(?:\?(account|provider|plugin)=([^&#]+))?$/.exec(target);
   if (!m) return null;
   const out: SettingsTarget = { sectionId: m[1] };
+  let value: string;
+  try { value = decodeURIComponent(m[3] ?? ""); } catch { return null; }
   if (m[2] === "account") {
-    const id = Number(m[3]);
+    const id = Number(value);
     if (Number.isInteger(id) && id > 0) out.accountId = id;
-  } else if (m[2] === "provider") {
-    out.provider = m[3];
-  }
+  } else if (m[2] === "provider") out.provider = value;
+  else if (m[2] === "plugin") out.plugin = value;
   return out;
 }
 
@@ -78,6 +81,7 @@ export function parseSettingsTarget(target: string | undefined | null): Settings
 export function openFailureSettings(action: FailureAction | undefined): boolean {
   const target = parseSettingsTarget(action?.target);
   if (!target) return false;
+  if (target.sectionId === "plugins" && target.plugin) setPluginFocus(target.plugin);
   window.dispatchEvent(new CustomEvent("smind:open-settings", { detail: target }));
   return true;
 }

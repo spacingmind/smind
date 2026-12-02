@@ -11,7 +11,7 @@
 //! `main`'s alone); closing frees the pool slot. See
 //! `docs/plans/completed/desktop-multi-window.md` and the ADR-0013 amendment.
 
-use tauri::webview::{NewWindowResponse, WebviewWindowBuilder};
+use tauri::webview::WebviewWindowBuilder;
 use tauri::{AppHandle, Manager, State, WindowEvent};
 
 use crate::state::DesktopState;
@@ -153,23 +153,14 @@ fn create_task_window(
     task_id: i64,
 ) -> Result<(), String> {
     let url = task_url(&desktop.proxy_url, &desktop.proxy.secret, task_id);
-    let nav_origin = desktop.proxy_url.origin();
+    let proxy_origin = *app.state::<crate::ipc_guard::ProxyOrigin>().inner();
     let builder = WebviewWindowBuilder::new(app, label, tauri::WebviewUrl::External(url))
         .title("sMind")
         .inner_size(1100.0, 740.0)
         // Same as main: OS file drops reach the page as HTML5 drops (ADR-0038).
-        .disable_drag_drop_handler()
-        // Same navigation guard as main: only the loopback origin navigates; links open in the OS browser.
-        .on_navigation(move |url| {
-            if url.origin() == nav_origin {
-                true
-            } else {
-                let _ = tauri_plugin_opener::open_url(url.as_str(), None::<&str>);
-                false
-            }
-        })
-        // No unmanaged windows: `window.open` and target=_blank are refused.
-        .on_new_window(|_url, _features| NewWindowResponse::Deny);
+        .disable_drag_drop_handler();
+    // Same navigation guard and new-window deny as main.
+    let builder = crate::navigation::guard_navigation(builder, proxy_origin);
     let win = crate::window_chrome::configure(builder, crate::window_chrome::load_surface(app))
         .build()
         .map_err(|e| e.to_string())?;
@@ -356,9 +347,7 @@ mod tests {
     fn task_window_builder_denies_new_windows_and_guards_navigation() {
         let src = include_str!("windows.rs");
         let create = body(src, "fn create_task_window(");
-        assert!(create.contains(".on_new_window(|_url, _features| NewWindowResponse::Deny)"));
-        assert!(create.contains(".on_navigation("));
-        assert!(create.contains("url.origin() == nav_origin"));
+        assert!(create.contains("navigation::guard_navigation("));
         assert!(create.contains(".disable_drag_drop_handler()"));
         assert!(create.contains("window_chrome::configure("));
     }

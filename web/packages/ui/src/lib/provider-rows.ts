@@ -24,7 +24,7 @@ export function buildProviderRows(input: {
   now?: Date;
 }): ProviderRowData[] {
   const now = input.now ?? new Date();
-  return input.items.flatMap((item) => {
+  return input.items.flatMap<ProviderRowData>((item) => {
     if (item.id === "other") {
       // Accounts no provider maps still need a row: the user must be able to open, test and remove them.
       const count = item.accountIds.length;
@@ -51,16 +51,20 @@ export function buildProviderRows(input: {
       {
         id: item.id,
         label: item.label,
+        plugin: info.plugin,
         kind: item.kind,
         ...(info.recipe ? { recipe: info.recipe } : {}),
         ...(info.recipe && info.unverified ? { unverified: true } : {}),
         extendsLabel: info.extends !== undefined ? providerLabel(info.extends, input.providers) : null,
         summary: providerSummary({
+          inactive: info.inactive,
+          pluginSecretMissing: !!info.plugin && (info.gate?.reason === "not_signed_in" || !!info.secretSlots?.some((slot) => slot.required && !info.secrets?.some((secret) => secret.name === slot.name && secret.set))),
+          pluginState: info.pluginState,
           id: item.id,
           label: item.label,
           kind: item.kind,
           recipe: info.recipe !== undefined,
-          usesCliLogin: providerUsesCliLogin(item, info),
+          usesCliLogin: !info.plugin && providerUsesCliLogin(item, info),
           accountsCount: item.accountIds.length,
           modelsCount: info.models?.length ?? 0,
           test,

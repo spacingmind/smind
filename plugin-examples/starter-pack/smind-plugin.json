@@ -1,0 +1,42 @@
+{
+  "id": "starter-pack",
+  "name": "Starter Pack (data-only example)",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.15.0" },
+  "description": "A zero-process data-only plugin: a skill, an agent profile, a prompt-backed slash command, a light+dark theme, a palette panel, and an example MCP server.",
+  "contributes": {
+    "skills": ["skills/concise-review"],
+    "profiles": ["profiles/reviewer.json"],
+    "commands": [
+      {
+        "name": "review-pr",
+        "description": "Insert a concise pull-request review checklist prompt",
+        "prompt": "commands/review-pr.md"
+      }
+    ],
+    "themes": [
+      {
+        "id": "slate-sand",
+        "label": "Slate Sand",
+        "file": "themes/slate-sand.json"
+      }
+    ],
+    "panels": [
+      {
+        "id": "cheat-sheet",
+        "title": "Starter Pack Guide",
+        "icon": "BookOpen",
+        "where": "palette",
+        "view": { "file": "views/cheat-sheet.json" }
+      }
+    ],
+    "mcpServers": [
+      {
+        "name": "docs-example",
+        "transport": "http",
+        "url": "http://127.0.0.1:18765/mcp"
+      }
+    ]
+  }
+}

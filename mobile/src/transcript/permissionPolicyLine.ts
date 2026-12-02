@@ -24,7 +24,12 @@ export function permissionPolicyLine(detail: PermissionDetail | undefined): Perm
   };
 }
 
-/** The command line under the buttons: the policy's normalised form when present, else the raw command, in full either way. */
+/**
+ * The command line under the buttons: the policy's normalised form when present, else the raw command
+ * (suppressed when `detail.gitRule` already renders the parsed git command), in full either way.
+ */
 export function permissionCommand(detail: PermissionDetail | undefined): string | null {
-  return detail?.policy?.normalized || detail?.command || null;
+  if (detail?.policy?.normalized) return detail.policy.normalized;
+  if (detail?.gitRule) return null;
+  return detail?.command || null;
 }

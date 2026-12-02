@@ -7,6 +7,7 @@ import { providerLabel } from "@/lib/provider-catalog";
 import { compareMatchScores, scoreTextFields } from "./text-match";
 
 export interface ModelRow {
+  plugin?: string;
   /** Row identity — `${provider}:${modelId}`. Empty modelId is the provider's synthetic default row. */
   key: string;
   provider: string;
@@ -31,6 +32,7 @@ export type ProviderModelSelection =
 
 export interface BrowserProvider {
   id: string;
+  plugin?: string;
   label: string;
   modelSelection: ProviderModelSelection;
   /** Set when health says the provider cannot start a run; the reason shown next to the disabled row. */
@@ -105,19 +107,21 @@ export function buildBrowserProviders(
 ): BrowserProvider[] {
   return providers.map((info) => {
     const label = providerLabel(info.id, [info]);
+    const ownership = info.plugin ? { plugin: info.plugin } : {};
     if (options?.loading) {
-      const h = health[info.id];
+      const h = info.gate?.reason === "plugin_unavailable" ? undefined : health[info.id];
       const gate = info.gate ? { gate: info.gate } : {};
       return h && h.ok === false
-        ? { id: info.id, label, modelSelection: { kind: "loading" as const }, unavailableReason: h.detail || "Unavailable", ...gate }
-        : { id: info.id, label, modelSelection: { kind: "loading" as const }, ...gate };
+        ? { id: info.id, label, ...ownership, modelSelection: { kind: "loading" as const }, unavailableReason: h.detail || "Unavailable", ...gate }
+        : { id: info.id, label, ...ownership, modelSelection: { kind: "loading" as const }, ...gate };
     }
-    const rows: ModelRow[] = [buildSyntheticDefaultRow(info.id, label, resolveConfiguredDefault(info), options?.defaultRowLabel, info.gate)];
+    const rows: ModelRow[] = [{ ...buildSyntheticDefaultRow(info.id, label, resolveConfiguredDefault(info), options?.defaultRowLabel, info.gate), ...ownership }];
     for (const model of info.models ?? []) {
       rows.push({
         key: buildModelRowKey(info.id, model.id),
         provider: info.id,
         providerLabel: label,
+        ...ownership,
         modelId: model.id,
         modelLabel: model.label,
         description: model.description ?? model.id,
@@ -125,11 +129,11 @@ export function buildBrowserProviders(
         ...gateOf(info, model.id),
       });
     }
-    const h = health[info.id];
+    const h = info.gate?.reason === "plugin_unavailable" ? undefined : health[info.id];
     const gate = info.gate ? { gate: info.gate } : {};
     return h && h.ok === false
-      ? { id: info.id, label, modelSelection: { kind: "models", rows }, unavailableReason: h.detail || "Unavailable", ...gate }
-      : { id: info.id, label, modelSelection: { kind: "models", rows }, ...gate };
+      ? { id: info.id, label, ...ownership, modelSelection: { kind: "models", rows }, unavailableReason: h.detail || "Unavailable", ...gate }
+      : { id: info.id, label, ...ownership, modelSelection: { kind: "models", rows }, ...gate };
   });
 }
 

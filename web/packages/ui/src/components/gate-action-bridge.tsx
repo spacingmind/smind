@@ -1,3 +1,5 @@
+import { openFailureSettings } from "@/lib/failure-class";
+import type { GateAction } from "@/lib/types";
 import { useEffect } from "react";
 
 import { useClearProviderCooldown } from "@/hooks/use-clear-provider-cooldown";
@@ -17,8 +19,16 @@ export function GateActionBridge(): null {
         void clear(provider).catch(() => {});
       }
     };
+    const onEnable = (e: Event) => {
+      const action = (e as CustomEvent<GateAction>).detail;
+      if (action?.kind === "enable_plugin") openFailureSettings(action);
+    };
+    window.addEventListener("smind:enable-provider-plugin", onEnable);
     window.addEventListener(CLEAR_COOLDOWN_EVENT, onClear);
-    return () => window.removeEventListener(CLEAR_COOLDOWN_EVENT, onClear);
+    return () => {
+      window.removeEventListener("smind:enable-provider-plugin", onEnable);
+      window.removeEventListener(CLEAR_COOLDOWN_EVENT, onClear);
+    };
   }, [clear]);
   return null;
 }

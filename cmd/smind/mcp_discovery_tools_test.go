@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -461,4 +462,31 @@ func TestMCPProviderList_CooldownUntil(t *testing.T) {
 	if !seen {
 		t.Fatalf("no glm entry in %+v", out.Providers)
 	}
+}
+
+func TestMCPProviderList_CarriesPluginAndGate(t *testing.T) {
+	env := newMCPSession(t)
+	problems := providers.Default().SetPlugins(map[string][]providers.Spec{"acme": {{ID: "acme/agent", Plugin: "acme", Label: "Acme", Runner: providers.RunnerACP, Command: []string{"unused-fakeagent"}, SecretEnv: map[string]string{"ACME_KEY": "ACME_KEY"}, SecretSlots: []providers.SecretSlot{{Name: "ACME_KEY", Label: "Acme key", Required: true}}}}})
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	t.Cleanup(func() { providers.Default().SetPlugins(nil) })
+	var out providerListOutput
+	if callMCPTool(t, env.cs, "provider_list", map[string]any{}, &out) {
+		t.Fatal("provider_list failed")
+	}
+	for _, p := range out.Providers {
+		if p["id"] != "acme/agent" {
+			continue
+		}
+		if p["plugin"] != "acme" {
+			t.Fatalf("plugin lost: %+v", p)
+		}
+		gate, ok := p["gate"].(map[string]any)
+		if !ok || gate["reason"] != "not_signed_in" {
+			t.Fatalf("gate lost: %+v", p)
+		}
+		return
+	}
+	t.Fatalf("plugin provider missing: %+v", out)
 }

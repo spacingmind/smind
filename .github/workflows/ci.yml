@@ -70,6 +70,12 @@ jobs:
       - name: Check desktop version sync
         run: task check:versions
 
+      - name: Plugin examples and label audit
+        run: |
+          go test -v ./internal/wsapi -run '^TestExamples_InstallAndExercise$' -count=1
+          sh scripts/plugin-label-audit.sh
+          sh scripts/plugin-label-audit_test.sh
+
       # ADR-0052: the two cheap, security-relevant hosted checks. The hosted build itself (CSP, forbidden strings, size
       # budget) is the separate, non-required hosted-build.yml.
       - name: Hosted-build guard tests, and no hosted code in the embedded UI
