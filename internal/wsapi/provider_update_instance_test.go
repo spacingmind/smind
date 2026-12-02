@@ -102,6 +102,93 @@ func TestProviderUpdateInstance_RefusesAgentCaller(t *testing.T) {
 	}
 }
 
+// gatewayAutoReason is the D7 / AC13 sentence, kept in step with
+// taskrunner's claudeGatewayAutoReason (unexported there, so this is a
+// copy the test pins): the human route is the per-instance allowGatewayAuto
+// opt-in, not selecting the mode.
+const gatewayAutoReason = "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check"
+
+// TestInstanceAutoOptIn_HumanOnly is #1061 AC17: allowGatewayAuto rides
+// provider.updateInstance, which is already human-only. An agent caller,
+// including one that arrived over MCP (run-scoped, and the method is not on
+// RunScopedMethods), cannot set or clear it. A human write re-enables auto
+// on that instance's catalog; false removes the key and the gate returns.
+func TestInstanceAutoOptIn_HumanOnly(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "")
+	t.Setenv("CLAUDE_CODE_USE_VERTEX", "")
+	h := newSecretsHarness(t)
+	h.writeCustom(t, "    - id: claude-gw\n      label: Claude Gateway\n      extends: claude-native\n      env:\n          ANTHROPIC_BASE_URL: \"http://127.0.0.1:1\"\n")
+	before := h.file(t)
+	if disabled, reason, ok := gatewayAuto(t, h); !ok || !disabled || reason != gatewayAutoReason {
+		t.Fatalf("gateway auto before opt-in = disabled %v reason %q present %v", disabled, reason, ok)
+	}
+
+	sub := subscribeTopics(h.api, TopicProviderUpdated)
+	_, err := h.call(t, "provider.updateInstance", &requestContext{runScoped: true},
+		updateParams("claude-gw", "allowGatewayAuto", true))
+	if err == nil || codedError(err).Code != codeForbidden {
+		t.Fatalf("agent caller: err = %v, want forbidden", err)
+	}
+	if h.file(t) != before {
+		t.Fatal("an agent caller changed config.yaml")
+	}
+	if ev := queued(sub); len(ev) != 0 {
+		t.Fatalf("events = %v, want none", ev)
+	}
+	for _, m := range RunScopedMethods {
+		if m == "provider.updateInstance" {
+			t.Fatal("provider.updateInstance is on the run-scoped allowlist")
+		}
+	}
+
+	res, err := h.call(t, "provider.updateInstance", &requestContext{}, updateParams("claude-gw", "allowGatewayAuto", true))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := res.(providerUpdatedPayload); p.ID != "claude-gw" {
+		t.Fatalf("payload = %+v", p)
+	}
+	if !strings.Contains(h.file(t), "allowGatewayAuto: true") {
+		t.Fatalf("human write did not persist the key:\n%s", h.file(t))
+	}
+	if inst := h.listEntry(t, "claude-gw").Instance; inst == nil || !inst.AllowGatewayAuto {
+		t.Fatalf("instance overlay = %+v", h.listEntry(t, "claude-gw").Instance)
+	}
+	if disabled, reason, ok := gatewayAuto(t, h); !ok || disabled || reason != "" {
+		t.Fatalf("gateway auto after opt-in = disabled %v reason %q present %v", disabled, reason, ok)
+	}
+	// An agent still cannot revoke the opt-in.
+	opted := h.file(t)
+	_, err = h.call(t, "provider.updateInstance", &requestContext{runScoped: true},
+		updateParams("claude-gw", "allowGatewayAuto", false))
+	if err == nil || codedError(err).Code != codeForbidden {
+		t.Fatalf("agent revoke: err = %v, want forbidden", err)
+	}
+	if h.file(t) != opted {
+		t.Fatal("an agent caller cleared allowGatewayAuto")
+	}
+
+	if _, err := h.call(t, "provider.updateInstance", &requestContext{}, updateParams("claude-gw", "allowGatewayAuto", false)); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(h.file(t), "allowGatewayAuto") {
+		t.Fatalf("false did not remove the key:\n%s", h.file(t))
+	}
+	if disabled, reason, ok := gatewayAuto(t, h); !ok || !disabled || reason != gatewayAutoReason {
+		t.Fatalf("gateway auto after revoke = disabled %v reason %q present %v", disabled, reason, ok)
+	}
+}
+
+func gatewayAuto(t *testing.T, h *secretsHarness) (disabled bool, reason string, present bool) {
+	t.Helper()
+	for _, m := range h.listEntry(t, "claude-gw").Modes {
+		if m.ID == "auto" {
+			return m.Disabled, m.DisabledReason, true
+		}
+	}
+	return false, "", false
+}
+
 func TestProviderUpdateInstance_RecipeMadeUIMadeHandWritten(t *testing.T) {
 	h := newSecretsHarness(t)
 	if _, err := h.call(t, "provider.addFromRecipe", &requestContext{}, map[string]any{

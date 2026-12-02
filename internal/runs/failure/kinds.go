@@ -22,7 +22,7 @@ func IsLimitKind(kind string) bool {
 func IsHumanFix(kind string) bool {
 	return kind == KindAuthExpired || kind == KindModelNotInPlan ||
 		kind == KindContextWindowExceeded || kind == KindSessionBudgetExceeded || kind == KindTooManyDenials ||
-		kind == KindAccountBlocked
+		kind == KindAccountBlocked || kind == KindGatewayAutoUnavailable
 }
 
 // IsKnown reports whether kind is one of the kinds this daemon produces.
@@ -37,7 +37,7 @@ func AllKinds() []string {
 		KindPlanWindowExhausted, KindTransient429, KindRateLimited,
 		KindAuthExpired, KindModelNotInPlan,
 		KindContextWindowExceeded, KindSessionBudgetExceeded, KindTooManyDenials,
-		KindAccountBlocked,
+		KindAccountBlocked, KindGatewayAutoUnavailable,
 		KindCLIExited,
 	}
 }

@@ -22,7 +22,19 @@ type ModeInfo struct {
 	// classifier-driven "auto", Codex full-access). An orchestrating agent
 	// may not pick one of these on its own (ADR-0019 decision 6).
 	AutoApproves bool `json:"autoApproves,omitempty"`
+	// Disabled marks a mode the catalog still lists but a caller may not
+	// start (#1061 AC16): the picker shows it with DisabledReason. A
+	// gateway instance's auto mode is the one case today.
+	Disabled bool `json:"disabled,omitempty"`
+	// DisabledReason is the one-line reason a disabled mode is not offered.
+	DisabledReason string `json:"disabledReason,omitempty"`
 }
+
+// claudeGatewayAutoReason is the refusal for auto mode on a gateway instance
+// (#1061 AC13, D7). Naming the mode here is refused; the human route back is
+// the per-instance allowGatewayAuto opt-in, which is what the reason names.
+// bypassPermissions is never offered as a substitute.
+const claudeGatewayAutoReason = "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check"
 
 // Claude Code's permission mode ids -- the CLI's own --permission-mode
 // values (refs/paseo/.../providers/claude/agent.ts's DEFAULT_MODES).
@@ -53,14 +65,22 @@ const ACPModeDefault = "default"
 // first and is the default (ADR-0019 resolved decision 1): under plain
 // "default", the CLI was observed (2026-09-11) blocking file edits itself
 // in headless mode without ever emitting a can_use_tool request.
-func claudeModes() []ModeInfo {
+func claudeModes(spec providers.Spec) []ModeInfo {
 	modes := []ModeInfo{
 		{ID: ClaudeModeAcceptEdits, Label: "Accept File Edits", Description: "Automatically approves edit-focused tools without prompting"},
 		{ID: ClaudeModeDefault, Label: "Always Ask", Description: "Prompts for permission the first time a tool is used"},
 		{ID: ClaudeModePlan, Label: "Plan Mode", Description: "Analyze the codebase without executing tools or edits"},
 	}
+	// Bedrock/Vertex still omit auto entirely (the daemon-env rule). A
+	// gateway instance keeps the entry and marks it disabled, unless a
+	// human opted in (AC13, AC16, D7).
 	if claudeAutoModeAvailable() {
-		modes = append(modes, ModeInfo{ID: ClaudeModeAuto, Label: "Auto mode", Description: "Uses a model classifier to review permission prompts automatically", AutoApproves: true})
+		auto := ModeInfo{ID: ClaudeModeAuto, Label: "Auto mode", Description: "Uses a model classifier to review permission prompts automatically", AutoApproves: true}
+		if claudeInstanceHasCustomBaseURL(spec) && !spec.AllowGatewayAuto {
+			auto.Disabled = true
+			auto.DisabledReason = claudeGatewayAutoReason
+		}
+		modes = append(modes, auto)
 	}
 	return append(modes, ModeInfo{ID: ClaudeModeBypass, Label: "Bypass", Description: "Skip all permission prompts (use with caution)", AutoApproves: true})
 }
@@ -126,7 +146,7 @@ func acpBypassLike(id string) bool {
 func staticModes(s providers.Spec) (modes []ModeInfo, defaultMode string) {
 	switch s.Runner {
 	case providers.RunnerClaude:
-		return claudeModes(), ClaudeModeAcceptEdits
+		return claudeModes(s), ClaudeModeAcceptEdits
 	case providers.RunnerCodex:
 		return codexModes(), CodexModeAuto
 	}
@@ -232,14 +252,55 @@ func ValidatePermissionSettings(catalog ProviderInfo, s PermissionSettings) erro
 	if catalog.Runner == string(providers.RunnerACP) && !catalog.ModesDiscovered {
 		return nil
 	}
-	ids := make([]string, len(catalog.Modes))
-	for i, m := range catalog.Modes {
+	var ids []string
+	for _, m := range catalog.Modes {
 		if m.ID == s.Mode {
+			if m.Disabled {
+				// The reason names why (AC13). A disabled auto is not a
+				// generic unknown-mode error, and bypass stays choosable.
+				if m.DisabledReason != "" {
+					return fmt.Errorf("%s", m.DisabledReason)
+				}
+				return fmt.Errorf("permission mode %q is not available for provider %q", s.Mode, catalog.ID)
+			}
 			return nil
 		}
-		ids[i] = m.ID
+		if !m.Disabled {
+			ids = append(ids, m.ID)
+		}
 	}
 	return fmt.Errorf("invalid permission mode %q for provider %q (valid: %s)", s.Mode, catalog.ID, strings.Join(ids, ", "))
+}
+
+// ResolveMode applies the explicit/inherited rule to a permission mode
+// (#1061 AC15). An explicit mode the catalog marks disabled is an error
+// carrying that reason. An inherited one is dropped to catalog.DefaultMode
+// (Claude's acceptEdits, never a more permissive mode) and note says so.
+// A mode the catalog does not list is returned unchanged so validation can
+// reject it with the usual list.
+func ResolveMode(catalog ProviderInfo, mode string, explicit bool) (string, string, error) {
+	if mode == "" {
+		return "", "", nil
+	}
+	var match *ModeInfo
+	for i := range catalog.Modes {
+		if catalog.Modes[i].ID == mode {
+			match = &catalog.Modes[i]
+			break
+		}
+	}
+	if match == nil || !match.Disabled {
+		return mode, "", nil
+	}
+	if explicit {
+		if match.DisabledReason != "" {
+			return "", "", fmt.Errorf("%s", match.DisabledReason)
+		}
+		return "", "", fmt.Errorf("permission mode %q is not available for provider %q", mode, catalog.ID)
+	}
+	fallback := catalog.DefaultMode
+	note := fmt.Sprintf("permission mode %q is not available for %s; using %q. %s", mode, catalog.ID, fallback, match.DisabledReason)
+	return fallback, note, nil
 }
 
 // ModeAutoApproves reports whether s lets provider run tool calls with no

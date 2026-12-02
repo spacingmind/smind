@@ -8,8 +8,10 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 )
 
-// EffortInfo is one reasoning effort a Codex model advertises: ID is the
-// wire string turn/start's `effort` takes, Description the model's own words.
+// EffortInfo is one reasoning effort a model advertises. For Codex, ID is
+// the wire string turn/start's `effort` takes and Description the model's
+// own words. For Claude, ID is a static effort id (low/medium/high/xhigh/max,
+// #1061 AC9, D4) sent as the CLI's --effort.
 type EffortInfo struct {
 	ID          string `json:"id"`
 	Description string `json:"description,omitempty"`
@@ -24,9 +26,13 @@ type ModelInfo struct {
 	Label       string `json:"label"`
 	Description string `json:"description,omitempty"`
 	Default     bool   `json:"default,omitempty"`
-	// Efforts/DefaultEffort: a Codex model's supported reasoning efforts and
-	// the one a run without an explicit level gets (model/list); empty for
-	// every other provider.
+	// Efforts/DefaultEffort: the reasoning efforts this model advertises.
+	// Codex fills them from model/list (DefaultEffort is the one a run
+	// without an explicit level gets). Claude's static catalog fills
+	// Efforts from the conservative table in D4 (#1061 AC9): all five ids
+	// for Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.1 and the sonnet/opus/haiku
+	// aliases, and none for any other id. A run without an explicit Claude
+	// level still uses the provider default (no --effort).
 	Efforts       []EffortInfo `json:"efforts,omitempty"`
 	DefaultEffort string       `json:"defaultEffort,omitempty"`
 	// Source says where the entry came from (additive wire field):
@@ -64,7 +70,7 @@ const ClaudeModelDefault = "default"
 // resolves itself, plus the current full ids. A convenience, not an
 // allowlist -- see ValidateModel.
 func claudeModels() []ModelInfo {
-	return stampSource([]ModelInfo{
+	models := []ModelInfo{
 		{ID: "sonnet", Label: "Sonnet (latest)", Description: "Alias for the latest Sonnet"},
 		{ID: "opus", Label: "Opus (latest)", Description: "Alias for the latest Opus"},
 		{ID: "haiku", Label: "Haiku (latest)", Description: "Alias for the latest Haiku"},
@@ -72,7 +78,25 @@ func claudeModels() []ModelInfo {
 		{ID: "claude-opus-5-5", Label: "Opus 5.5"},
 		{ID: "claude-sonnet-5-5", Label: "Sonnet 5.5"},
 		{ID: "claude-haiku-5-5", Label: "Haiku 5.5"},
-	}, ModelSourceCatalog)
+	}
+	for i := range models {
+		models[i].Efforts = claudeStaticEfforts()
+	}
+	return stampSource(models, ModelSourceCatalog)
+}
+
+// claudeStaticEfforts is D4's conservative table: every current Claude model
+// and alias advertises all five effort ids. Callers copy the slice per model
+// so a later per-instance filter cannot alias one model's list onto another's.
+func claudeStaticEfforts() []EffortInfo {
+	src := []ThinkingLevel{
+		ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXHigh, ThinkingLevelMax,
+	}
+	out := make([]EffortInfo, len(src))
+	for i, id := range src {
+		out[i] = EffortInfo{ID: string(id)}
+	}
+	return out
 }
 
 func stampSource(models []ModelInfo, source string) []ModelInfo {

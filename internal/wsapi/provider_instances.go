@@ -274,8 +274,8 @@ func customModels(in *[]modelParam) *[]config.CustomModel {
 }
 
 // handleProviderUpdateInstance is provider.updateInstance: patch an
-// instance's models, additionalModels, disallowedTools and
-// inheritClaudeConfig in config.yaml (a byte-level patch of that entry only),
+// instance's models, additionalModels, disallowedTools,
+// inheritClaudeConfig and allowGatewayAuto in config.yaml (a byte-level patch of that entry only),
 // then apply it live. An absent field is left alone, an empty one removes
 // the key. Humans only: a run-scoped (agent) caller is refused.
 // refusePluginProvider is the typed read_only_owned refusal for a write to a
@@ -305,6 +305,7 @@ func handleProviderUpdateInstance(runner *taskrunner.Runner, bus *eventBus) hand
 			AdditionalModels    *[]modelParam `json:"additionalModels"`
 			DisallowedTools     *[]string     `json:"disallowedTools"`
 			InheritClaudeConfig *bool         `json:"inheritClaudeConfig"`
+			AllowGatewayAuto    *bool         `json:"allowGatewayAuto"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("provider.updateInstance: invalid params: %w", err)
@@ -322,6 +323,7 @@ func handleProviderUpdateInstance(runner *taskrunner.Runner, bus *eventBus) hand
 			AdditionalModels:    customModels(p.AdditionalModels),
 			DisallowedTools:     p.DisallowedTools,
 			InheritClaudeConfig: p.InheritClaudeConfig,
+			AllowGatewayAuto:    p.AllowGatewayAuto,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("provider.updateInstance: %w", err)

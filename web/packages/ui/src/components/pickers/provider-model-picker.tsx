@@ -751,6 +751,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       </Button>
     ) : (
       // Looks like the Settings form's Select trigger (components/ui/select.tsx), so a form row reads as one field.
+      // text-ui-base at every width (issue 1088): the Astryx form inputs are ui-base everywhere, so at 390 the select no longer reads larger than the controls beside it.
       <button
         type="button"
         data-testid={testId}
@@ -758,7 +759,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         title={title}
         data-gated={selectedGate?.reason}
         disabled={disabled}
-        className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input-border bg-input px-2.5 py-1 text-ui-lg whitespace-nowrap transition-colors outline-none hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused disabled:cursor-not-allowed disabled:opacity-50 md:text-ui-base"
+        className="flex h-8 w-full items-center justify-between gap-2 rounded-lg border border-input-border bg-input px-2.5 py-1 text-ui-base whitespace-nowrap transition-colors outline-none hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused disabled:cursor-not-allowed disabled:opacity-50"
         onClick={isMobile ? () => changeOpen(!open) : undefined}
       >
         <span className="flex min-w-0 items-center gap-1.5">

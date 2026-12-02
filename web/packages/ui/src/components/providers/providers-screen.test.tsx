@@ -1,6 +1,6 @@
 import { act } from "react";
 import { fireEvent, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, beforeAll } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, beforeAll, vi } from "vitest";
 
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import { renderWithDaemon } from "@/test/render-with-daemon";
@@ -161,6 +161,56 @@ describe("ProvidersScreen", () => {
     renderWithDaemon(<ProvidersScreen client={d.client} />, d);
     expect(screen.getByText("Loading…")).toBeInTheDocument();
     expect(screen.queryByTestId("providers-screen")).not.toBeInTheDocument();
+  });
+});
+
+describe("ProvidersScreen narrow (one back control, issue 1088)", () => {
+  // Same shape as settings-screen.test.tsx: useIsMobile reads window.innerWidth
+  // inside an effect, so each render is followed by a flush to let it settle.
+  const originalMatchMedia = window.matchMedia;
+  const originalInnerWidth = window.innerWidth;
+
+  beforeEach(() => {
+    useProvidersViewStore.getState().reset();
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 390 });
+    window.matchMedia = vi.fn().mockImplementation(
+      (query: string) =>
+        ({
+          matches: window.innerWidth < 768,
+          media: query,
+          onchange: null,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+          addListener: () => {},
+          removeListener: () => {},
+          dispatchEvent: () => false,
+        }) as unknown as MediaQueryList,
+    );
+  });
+
+  afterEach(() => {
+    window.matchMedia = originalMatchMedia;
+    Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: originalInnerWidth });
+  });
+
+  it("narrow hides the breadcrumb: the Settings header's back is the one back control", async () => {
+    const d = daemon();
+    renderWithDaemon(<ProvidersScreen client={d.client} />, d);
+    await flush();
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("provider-list-row-openai"));
+    });
+    await flush();
+    expect(screen.getByTestId("provider-detail")).toBeInTheDocument();
+    // No second back next to the header's: the breadcrumb is a wide-layout control.
+    expect(screen.queryByTestId("provider-detail-back")).not.toBeInTheDocument();
+    expect(screen.queryByRole("navigation", { name: "Breadcrumb" })).not.toBeInTheDocument();
+    // The one back still returns to the list: the Settings header's back runs the guard first.
+    await act(async () => {
+      expect(runSettingsBackGuard()).toBe(true);
+    });
+    expect(screen.getByTestId("provider-list")).toBeInTheDocument();
+    expect(screen.queryByTestId("provider-detail")).not.toBeInTheDocument();
   });
 });
 

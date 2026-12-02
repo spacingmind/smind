@@ -3,8 +3,12 @@ package taskrunner
 // ThinkingLevel is a run's reasoning level, scoped to the provider (and
 // model) it was validated for -- see ResolveLevel. For a Claude Code native
 // run it is off/standard/extended, applied through claude-agent-sdk-go's
-// thinking Options (see runClaudeNative). For a Codex native run it is one of
-// the model's own reasoning-effort ids as model/list advertises them
+// thinking Options, or one of the model's advertised effort ids
+// (low/medium/high/xhigh/max, #1061 AC8-AC9), applied as the CLI's --effort
+// and leaving thinking at the SDK default (see runClaudeNative). off stays
+// thinking-off and sends no effort, so an effort cannot be combined with
+// thinking off. For a Codex native run it is one of the model's own
+// reasoning-effort ids as model/list advertises them
 // (low/medium/high/xhigh/..., never translated), applied as turn/start's
 // `effort`. GLM/Kimi's equivalent is a live-session-scoped ACP ConfigOption
 // (internal/taskrunner/config_options.go), so every other provider drops the
@@ -32,7 +36,40 @@ const (
 	// (claudecode.WithThinkingBudget(extendedThinkingBudgetTokens)) for
 	// turns that need to reason at length before acting.
 	ThinkingLevelExtended ThinkingLevel = "extended"
+
+	// Claude effort ids (#1061 AC8, D4). They are an alternative to the
+	// thinking words above, sent as --effort, and only for a model whose
+	// catalog entry lists them. They are deliberately not Claude thinking
+	// words: a Codex model with no discovered efforts still rejects
+	// off/standard/extended and lets these ids through for the backend.
+	ThinkingLevelLow    ThinkingLevel = "low"
+	ThinkingLevelMedium ThinkingLevel = "medium"
+	ThinkingLevelHigh   ThinkingLevel = "high"
+	ThinkingLevelXHigh  ThinkingLevel = "xhigh"
+	ThinkingLevelMax    ThinkingLevel = "max"
 )
+
+// claudeEffortLevels is the full Claude effort vocabulary (D4). Membership
+// for a given model is the model's advertised Efforts, not this list.
+var claudeEffortLevels = []ThinkingLevel{
+	ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh, ThinkingLevelXHigh, ThinkingLevelMax,
+}
+
+// claudeSafeEffortLevels is the subset a gateway instance may advertise
+// (#1061 AC10, D5). xhigh and max stay off that subset.
+var claudeSafeEffortLevels = []ThinkingLevel{
+	ThinkingLevelLow, ThinkingLevelMedium, ThinkingLevelHigh,
+}
+
+// IsClaudeEffort reports whether l is one of the Claude effort ids.
+func IsClaudeEffort(l ThinkingLevel) bool {
+	for _, c := range claudeEffortLevels {
+		if c == l {
+			return true
+		}
+	}
+	return false
+}
 
 // extendedThinkingBudgetTokens is the fixed token budget
 // ThinkingLevelExtended passes to claudecode.WithThinkingBudget. 32000 is a

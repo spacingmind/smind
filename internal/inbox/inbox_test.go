@@ -18,16 +18,17 @@ import (
 )
 
 type fx struct {
-	svc       *Service
-	perms     []runs.PendingPermission
-	questions []runs.PendingQuestion
-	views     []validation.View
-	reviews   []Review
-	stall     map[int64]time.Time
-	pairs     []HostPair
-	issues    []HostLinkIssue
-	failed    []FailedRun
-	now       time.Time
+	svc               *Service
+	perms             []runs.PendingPermission
+	questions         []runs.PendingQuestion
+	resolvedQuestions []runs.ResolvedQuestion
+	views             []validation.View
+	reviews           []Review
+	stall             map[int64]time.Time
+	pairs             []HostPair
+	issues            []HostLinkIssue
+	failed            []FailedRun
+	now               time.Time
 }
 
 func newFx(t *testing.T) *fx {
@@ -39,13 +40,14 @@ func newFx(t *testing.T) *fx {
 	t.Cleanup(func() { _ = db.Close() })
 	f := &fx{now: time.Date(2026, 10, 27, 12, 0, 0, 0, time.UTC), stall: map[int64]time.Time{}}
 	f.svc = &Service{DB: db,
-		Permissions: func() []runs.PendingPermission { return f.perms },
-		Questions:   func() []runs.PendingQuestion { return f.questions },
-		Validations: func() ([]validation.View, error) { return f.views, nil },
-		Reviews:     func() ([]Review, error) { return f.reviews, nil },
-		Stalls:      func() map[int64]time.Time { return f.stall },
-		HostPairs:   func() []HostPair { return f.pairs },
-		FailedRuns:  func() []FailedRun { return f.failed },
+		Permissions:       func() []runs.PendingPermission { return f.perms },
+		Questions:         func() []runs.PendingQuestion { return f.questions },
+		ResolvedQuestions: func() []runs.ResolvedQuestion { return f.resolvedQuestions },
+		Validations:       func() ([]validation.View, error) { return f.views, nil },
+		Reviews:           func() ([]Review, error) { return f.reviews, nil },
+		Stalls:            func() map[int64]time.Time { return f.stall },
+		HostPairs:         func() []HostPair { return f.pairs },
+		FailedRuns:        func() []FailedRun { return f.failed },
 		HostLinkIssues: func() []HostLinkIssue {
 			return f.issues
 		},
@@ -452,6 +454,66 @@ func TestInbox_QuestionItemDerivedFromPending(t *testing.T) {
 	items, _ = f.svc.List(Filter{})
 	if len(items) != 0 {
 		t.Fatalf("a resolved question must leave the list: %s", keysOf(items))
+	}
+}
+
+func TestInbox_QuestionResolvedRowKeptWithTimestamp(t *testing.T) {
+	f := newFx(t)
+	q1 := question("qr1", "Which provider should this run use?")
+	q2 := question("qr2", "Proceed with deploy?")
+	f.questions = []runs.PendingQuestion{q1}
+
+	if active, err := f.svc.List(Filter{}); err != nil || len(active) != 1 || active[0].Key != "ques:qr1" {
+		t.Fatalf("while pending active = %+v, err = %v", active, err)
+	}
+
+	timeoutAt := f.now.Add(5 * time.Minute)
+	answeredAt := f.now.Add(7 * time.Minute)
+	f.questions = nil
+	f.resolvedQuestions = []runs.ResolvedQuestion{
+		{
+			RunID: "r1", TaskID: 1, ChatID: 1, RequestID: "qr1",
+			Request: &q1.Request, Resolution: taskrunner.QuestionResolvedTimeout, ResolvedAt: timeoutAt,
+		},
+		// Duplicate entry for qr1 must still produce only ONE row.
+		{
+			RunID: "r1", TaskID: 1, ChatID: 1, RequestID: "qr1",
+			Request: &q1.Request, Resolution: taskrunner.QuestionResolvedTimeout, ResolvedAt: timeoutAt,
+		},
+		{
+			RunID: "r1", TaskID: 1, ChatID: 1, RequestID: "qr2",
+			Request: &q2.Request, Resolution: taskrunner.QuestionResolvedByHuman, ResolvedAt: answeredAt,
+		},
+	}
+
+	if active, err := f.svc.List(Filter{}); err != nil || len(active) != 0 {
+		t.Fatalf("resolved questions must not stay in default active list: %+v err=%v", active, err)
+	}
+	if c, err := f.svc.Count(); err != nil || c.Total != 0 || c.Unseen != 0 {
+		t.Fatalf("resolved questions must not increment unseen/total count: %+v err=%v", c, err)
+	}
+
+	resolved, err := f.svc.List(Filter{States: []string{StateResolved}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(resolved) != 2 {
+		t.Fatalf("resolved rows = %d (%s), want exactly 2", len(resolved), keysOf(resolved))
+	}
+	byKey := map[string]Item{}
+	for _, it := range resolved {
+		byKey[it.Key] = it
+	}
+	r1 := byKey["ques:qr1"]
+	if r1.Kind != KindQuestion || r1.State != StateResolved || r1.Resolution != string(taskrunner.QuestionResolvedTimeout) || !r1.CreatedAt.Equal(timeoutAt) {
+		t.Fatalf("timed-out row = %+v, want StateResolved resolution=timeout CreatedAt=%v", r1, timeoutAt)
+	}
+	if r1.Links.QuestionRequestID != "qr1" || r1.Links.RunID != "r1" || !strings.Contains(r1.Summary, "Which provider") {
+		t.Fatalf("timed-out row links/summary = %+v", r1)
+	}
+	r2 := byKey["ques:qr2"]
+	if r2.Kind != KindQuestion || r2.State != StateResolved || r2.Resolution != string(taskrunner.QuestionResolvedByHuman) || !r2.CreatedAt.Equal(answeredAt) {
+		t.Fatalf("human-resolved row = %+v, want StateResolved resolution=human CreatedAt=%v", r2, answeredAt)
 	}
 }
 

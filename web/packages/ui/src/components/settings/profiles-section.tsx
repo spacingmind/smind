@@ -20,11 +20,13 @@ import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useProviderHealth } from "@/hooks/use-provider-health";
 import { useCreateProfile, useDeleteProfile, useProfiles, useUpdateProfile } from "@/hooks/use-profiles";
 import { AutoAcceptToggle } from "@/components/pickers/auto-accept-toggle";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ModeSelect } from "@/components/pickers/mode-select";
 import { ProviderModelPicker } from "@/components/pickers/provider-model-picker";
 import { ThinkingSelect } from "@/components/pickers/thinking-select";
 import { buildBrowserProviders } from "@/lib/model-browser";
 import { isDangerousMode, providerModes, supportsAutoAccept } from "@/lib/permission-modes";
+import { providerRunner } from "@/lib/provider-catalog";
 import { subscribeSettingsIntent, takeSettingsIntent, type ProfileSeed } from "@/lib/settings-intent";
 import { reasoningLevels, supportsThinking } from "@/lib/thinking-levels";
 import { describeProfile } from "@/lib/describe-profile";
@@ -49,13 +51,21 @@ interface ProfileFormState extends ProfileContractState {
   provider: string;
   permissionMode: string;
   autoAccept: boolean;
+  agentQuestions: boolean;
   thinkingLevel: string;
   /** ADR-0025: a model id from the provider's catalog; "" is the provider default. */
   model: string;
   notes: string;
 }
 
-const EMPTY_FORM: ProfileFormState = { name: "", provider: "claude-native", permissionMode: "", autoAccept: false, thinkingLevel: "", model: "", notes: "", ...EMPTY_CONTRACT };
+type ProfileWithQuestions = AgentProfile & { AgentQuestions?: boolean };
+
+function supportsAgentQuestions(provider: string, providers: ProviderInfo[]): boolean {
+  const runner = providerRunner(provider, providers);
+  return runner === "codex-native" || runner === "acp";
+}
+
+const EMPTY_FORM: ProfileFormState = { name: "", provider: "claude-native", permissionMode: "", autoAccept: false, agentQuestions: false, thinkingLevel: "", model: "", notes: "", ...EMPTY_CONTRACT };
 
 function formFromProfile(p: AgentProfile): ProfileFormState {
   return {
@@ -63,6 +73,7 @@ function formFromProfile(p: AgentProfile): ProfileFormState {
     provider: p.Provider,
     permissionMode: p.PermissionMode,
     autoAccept: p.AutoAccept,
+    agentQuestions: (p as ProfileWithQuestions).AgentQuestions === true,
     thinkingLevel: p.ThinkingLevel,
     model: p.Model ?? "",
     notes: p.Notes,
@@ -168,11 +179,12 @@ function ProfilesSection(_props: SettingsSectionContext) {
     if (openCard === null || !form.name.trim() || instructionsBytes(form.instructions) > INSTRUCTIONS_MAX_BYTES) return;
     setPending(true);
     setError(null);
-    const params = {
+    const params: Parameters<typeof createProfile.mutateAsync>[0] & { agentQuestions?: boolean } = {
       name: form.name.trim(),
       provider: form.provider,
       permissionMode: form.permissionMode,
       autoAccept: supportsAutoAccept(providers, form.provider) && form.autoAccept,
+      agentQuestions: supportsAgentQuestions(form.provider, providers) && form.agentQuestions,
       thinkingLevel: form.thinkingLevel,
       model: form.model,
       notes: form.notes,
@@ -183,7 +195,10 @@ function ProfilesSection(_props: SettingsSectionContext) {
     // it immediately; the profile.* event arriving too is idempotent.
     try {
       if (openCard === "new") await createProfile.mutateAsync(params);
-      else await updateProfile.mutateAsync({ id: openCard, ...params });
+      else {
+        const updateParams: Parameters<typeof updateProfile.mutateAsync>[0] & { agentQuestions?: boolean } = { id: openCard, ...params };
+        await updateProfile.mutateAsync(updateParams);
+      }
       closeCard();
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
@@ -417,7 +432,7 @@ function ProfileForm({
                 const thinkingLevel = levels !== null && !levels.some((l) => l.id === f.thinkingLevel) ? "" : f.thinkingLevel;
                 return provider === f.provider
                   ? { ...f, model, thinkingLevel }
-                  : { ...f, provider, permissionMode: "", autoAccept: false, model, thinkingLevel };
+                  : { ...f, provider, permissionMode: "", autoAccept: false, agentQuestions: false, model, thinkingLevel };
               })
             }
           />
@@ -452,6 +467,19 @@ function ProfileForm({
           checked={form.autoAccept}
           onChange={(checked) => setForm((f) => ({ ...f, autoAccept: checked }))}
         />
+      )}
+      {supportsAgentQuestions(form.provider, providers) && (
+        <label
+          className="flex items-center gap-2 text-ui-sm text-foreground-muted"
+          title="Allow this agent to ask clarifying questions during a run (Codex experimental API / ACP elicitation)."
+        >
+          <Checkbox
+            data-testid={`${idPrefix}-agent-questions`}
+            checked={form.agentQuestions}
+            onCheckedChange={(on) => setForm((f) => ({ ...f, agentQuestions: on === true }))}
+          />
+          Allow agent questions
+        </label>
       )}
       <textarea
         aria-label="Notes"

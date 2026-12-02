@@ -122,6 +122,8 @@ func TestCustomProvider_InstanceOverlayValidation_FieldNamed(t *testing.T) {
 		{"blank tool name", "providers:\n  custom:\n    - {id: a, extends: claude-native}\n    - {id: b, extends: claude-native, disallowedTools: [\"WebSearch\", \"\"]}\n", "providers.custom[1].disallowedTools[1]: required"},
 		{"first tool name blank", "providers:\n  custom:\n    - {id: a, extends: claude-native}\n    - {id: b, extends: claude-native, disallowedTools: [\"\"]}\n", "providers.custom[1].disallowedTools[0]: required"},
 		{"disallowedTools on codex", "providers:\n  custom:\n    - {id: a, extends: codex-native, disallowedTools: [WebSearch]}\n", "providers.custom[0].disallowedTools: only applies to an instance of claude-native"},
+		{"allowGatewayAuto on codex", "providers:\n  custom:\n    - {id: a, extends: codex-native, allowGatewayAuto: true}\n", "providers.custom[0].allowGatewayAuto: only applies to an instance of claude-native"},
+		{"allowGatewayAuto on an ACP entry", "providers:\n  custom:\n    - {id: a, command: /bin/true, allowGatewayAuto: true}\n", "providers.custom[0].allowGatewayAuto: only applies to an instance"},
 		{"models with additionalModels", "providers:\n  custom:\n    - {id: a, extends: claude-native, models: [{id: m1}], additionalModels: [{id: m2}]}\n", "providers.custom[0].additionalModels: not allowed together with models"},
 		{"bad additionalModels id", "providers:\n  custom:\n    - {id: a, extends: claude-native, additionalModels: [{id: \"-bad\"}]}\n", "providers.custom[0].additionalModels[0].id"},
 		{"duplicate overlay model id", "providers:\n  custom:\n    - {id: a, extends: claude-native, models: [{id: m1}, {id: m1}]}\n", "providers.custom[0].models[1].id: duplicate model id"},

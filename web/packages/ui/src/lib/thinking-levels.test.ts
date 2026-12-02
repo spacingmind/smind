@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { defaultEffortLabel, effortLabel, reasoningLevels, supportsThinking, THINKING_LEVELS } from "@/lib/thinking-levels";
+import { defaultEffortLabel, effortLabel, reasoningLevels, supportsThinking, THINKING_LEVELS, thinkingLevelLabel } from "@/lib/thinking-levels";
 
 describe("supportsThinking", () => {
   it("is true only for claude-native", () => {
@@ -56,14 +56,40 @@ describe("reasoningLevels", () => {
     expect(reasoningLevels("codex-native", "a", undefined)).toEqual([]);
   });
 
-  it("keeps Claude's vocabulary and omits other providers", () => {
+  it("keeps Claude's vocabulary when the model lists no efforts, and omits other providers", () => {
     expect(reasoningLevels("claude-native", "", providers)).toBe(THINKING_LEVELS);
     expect(reasoningLevels("glm", "", providers)).toBeNull();
   });
 
-  it("labels the default and unknown ids", () => {
+  it("lists Claude thinking words, then the model's advertised effort ids", () => {
+    const claude = [
+      {
+        id: "claude-native",
+        runner: "claude-native" as const,
+        models: [
+          { id: "opus", label: "Opus", default: true, efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }] },
+          { id: "gw", label: "Gateway", efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }] },
+          { id: "bare", label: "Bare" },
+        ],
+      },
+    ];
+    const opus = reasoningLevels("claude-native", "opus", claude)!;
+    expect(opus.map((l) => l.id)).toEqual(["off", "standard", "extended", "low", "medium", "high", "xhigh", "max"]);
+    expect(opus.map((l) => l.group)).toEqual(["Thinking", "Thinking", "Thinking", "Effort", "Effort", "Effort", "Effort", "Effort"]);
+    expect(reasoningLevels("claude-native", "", claude)!.map((l) => l.id)).toEqual(opus.map((l) => l.id));
+    expect(reasoningLevels("claude-native", "gw", claude)!.map((l) => l.id)).toEqual(["off", "standard", "extended", "low", "medium", "high"]);
+    const bare = reasoningLevels("claude-native", "bare", claude)!;
+    expect(bare).toBe(THINKING_LEVELS);
+    expect(reasoningLevels("claude-native", "missing", claude)).toBe(THINKING_LEVELS);
+  });
+
+  it("labels the default, an effort id, and unknown ids", () => {
     expect(defaultEffortLabel("codex-native", "a", providers)).toBe("Default (Medium)");
     expect(defaultEffortLabel("codex-native", "c", providers)).toBe("Default");
     expect(effortLabel("custom")).toBe("Custom");
+    expect(thinkingLevelLabel("")).toBe("Standard");
+    expect(thinkingLevelLabel("medium")).toBe("Medium");
+    expect(thinkingLevelLabel("xhigh")).toBe("Extra high");
+    expect(thinkingLevelLabel("max")).toBe("Max");
   });
 });

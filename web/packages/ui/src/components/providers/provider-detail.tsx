@@ -115,7 +115,6 @@ export function ProviderDetail({
 
   const idSet = new Set(item.accountIds);
   const itemRows = rows.filter((r) => idSet.has(r.account.id));
-  const attention = itemRows.filter((r) => r.badge.kind === "relogin" || r.badge.kind === "cooldown" || r.badge.kind === "error").length;
   const info = item.kind === "other" ? null : providers.find((p) => p.id === item.id) ?? null;
   // The connect panel never renders for the other bucket or cli items; the
   // three ways it can open are mutually exclusive (the store flags win over
@@ -158,15 +157,8 @@ export function ProviderDetail({
           <h3 className="text-ui-lg font-medium">{item.label}</h3>
         </div>
         <p className="text-ui-sm text-muted-foreground">
+          {/* What the provider IS, not how it is doing: the banner below is the one status line (issue 1088). */}
           {kindLine(item, info, providers)}
-          {itemRows.length > 0 ? (
-            <span data-testid="provider-detail-summary">
-              {` · ${itemRows.length} account${itemRows.length === 1 ? "" : "s"}`}
-              {attention > 0
-                ? ` · ${attention} need${attention === 1 ? "s" : ""} attention`
-                : " · all healthy"}
-            </span>
-          ) : null}
         </p>
         {item.kind === "other" ? (
           <p className="text-ui-sm text-muted-foreground">

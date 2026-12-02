@@ -28,8 +28,6 @@ import (
 	"sync"
 	"time"
 
-	"google.golang.org/grpc"
-
 	"github.com/spacingmind/smind/internal/relay/client"
 	"github.com/spacingmind/smind/internal/relay/devices"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
@@ -267,18 +265,17 @@ func (c *relayConn) sendControl(cf *relaypb.ControlFrame) error {
 // runConn runs one relay connection to its end (the control stream died, it
 // went silent for 75 s, or ctx ended).
 func (h *Hub) runConn(ctx context.Context, cfg Config, kp *e2ee.KeyPair, secret []byte) error {
-	grpcConn, admissionID, err := dialAndAdmit(cfg, DaemonKeyID(kp), secret)
+	rc, closeFn, admissionID, err := dialAndAdmit(cfg, DaemonKeyID(kp), secret)
 	if err != nil {
 		return err
 	}
-	defer grpcConn.Close()
-	return h.serveConn(ctx, cfg, grpcConn, admissionID)
+	defer closeFn()
+	return h.serveConn(ctx, cfg, rc, admissionID)
 }
 
-func (h *Hub) serveConn(ctx context.Context, cfg Config, grpcConn *grpc.ClientConn, admissionID string) error {
+func (h *Hub) serveConn(ctx context.Context, cfg Config, rc relaypb.RelayClient, admissionID string) error {
 	cctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	rc := relaypb.NewRelayClient(grpcConn)
 	ctl, err := client.OpenControl(cctx, rc, admissionID, cfg.WorkspaceID)
 	if err != nil {
 		return err

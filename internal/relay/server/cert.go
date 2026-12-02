@@ -96,6 +96,18 @@ func LoadOrCreateCert(dir string) (tls.Certificate, error) {
 	return tls.Certificate{Certificate: [][]byte{der}, PrivateKey: key}, nil
 }
 
+// StoredCertFingerprint reads the relay's persisted self-signed certificate
+// and returns its fingerprint. An absent certificate (a relay that serves a
+// CA certificate from --tls-cert, or a store that has not started) returns
+// "" so the URL leaves the fingerprint off and the daemon uses CA mode.
+func StoredCertFingerprint(dir string) string {
+	cert, err := tls.LoadX509KeyPair(filepath.Join(dir, certFile), filepath.Join(dir, keyFile))
+	if err != nil {
+		return ""
+	}
+	return CertFingerprint(cert)
+}
+
 // CertFingerprint returns the SHA-256 of the certificate's DER encoding,
 // hex-encoded — the value a daemon pins at pairing time (ADR-0011).
 func CertFingerprint(cert tls.Certificate) string {

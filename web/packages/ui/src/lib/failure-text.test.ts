@@ -4,7 +4,7 @@ import { HUMAN_ACTION_KINDS } from "@/lib/failure-class";
 import { FAILURE_FALLBACK_SENTENCE, FAILURE_SHORT_LABEL, failureSentence, failureShortLabel } from "@/lib/failure-text";
 
 describe("FAILURE_FALLBACK_SENTENCE", () => {
-  it("has one plain sentence for each of the ten classes", () => {
+  it("has one plain sentence for each of the eleven classes", () => {
     expect(Object.keys(FAILURE_FALLBACK_SENTENCE).sort()).toEqual(
       [
         "plan_window_exhausted",
@@ -16,6 +16,7 @@ describe("FAILURE_FALLBACK_SENTENCE", () => {
         "session_budget_exceeded",
         "too_many_denials",
         "account_blocked",
+        "gateway_auto_unavailable",
         "cli_exited",
       ].sort(),
     );
@@ -65,6 +66,7 @@ describe("FAILURE_SHORT_LABEL", () => {
       session_budget_exceeded: "Session budget used up",
       too_many_denials: "Stopped after too many denials",
       account_blocked: "Account blocked by the provider",
+      gateway_auto_unavailable: "Gateway safety check unavailable",
     });
     for (const label of Object.values(FAILURE_SHORT_LABEL)) {
       expect(label).toMatch(/^[A-Z]/);

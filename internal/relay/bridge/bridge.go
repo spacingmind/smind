@@ -2,10 +2,9 @@ package bridge
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
-
-	"google.golang.org/grpc"
 
 	"github.com/spacingmind/smind/internal/relay/client"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
@@ -54,21 +53,43 @@ func Run(ctx context.Context, cfg Config, kp *e2ee.KeyPair, api Server) error {
 	return NewHub(Options{LegacyDevices: true}).Run(ctx, cfg, kp, api)
 }
 
-// dialAndAdmit dials cfg's relay and completes admission, returning the raw
-// *grpc.ClientConn (caller owns closing it) and the admission ID.
-func dialAndAdmit(cfg Config, daemonKeyID string, secret []byte) (*grpc.ClientConn, string, error) {
-	conn, err := client.Dial(cfg.RelayAddress, cfg.Fingerprint)
+// dialAndAdmit dials cfg's relay and completes admission. The caller closes
+// the connection with the returned function. method socket dials the
+// WebSocket transport at RelayAddress; it does not add 1 to the port.
+func dialAndAdmit(cfg Config, daemonKeyID string, secret []byte) (relaypb.RelayClient, func(), string, error) {
+	rc, closeFn, err := dialRelay(cfg)
 	if err != nil {
-		return nil, "", fmt.Errorf("dial: %w", err)
+		return nil, nil, "", err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	admissionID, err := client.Admit(ctx, relaypb.NewRelayClient(conn), cfg.WorkspaceID, daemonKeyID, secret)
+	admissionID, err := client.Admit(ctx, rc, cfg.WorkspaceID, daemonKeyID, secret)
 	if err != nil {
-		conn.Close()
-		return nil, "", fmt.Errorf("admit: %w", err)
+		closeFn()
+		return nil, nil, "", fmt.Errorf("admit: %w", err)
 	}
-	return conn, admissionID, nil
+	return rc, closeFn, admissionID, nil
+}
+
+// dialRelay selects the transport stored on the config. An empty method is
+// grpc, which is what a config saved before method existed still means.
+func dialRelay(cfg Config) (relaypb.RelayClient, func(), error) {
+	switch cfg.Method {
+	case "", MethodGRPC:
+		conn, err := client.Dial(cfg.RelayAddress, cfg.Fingerprint)
+		if err != nil {
+			return nil, nil, fmt.Errorf("dial: %w", err)
+		}
+		return relaypb.NewRelayClient(conn), func() { _ = conn.Close() }, nil
+	case MethodSocket:
+		rc, closeFn, err := client.DialSocket(cfg.RelayAddress, cfg.Fingerprint)
+		if err != nil {
+			return nil, nil, fmt.Errorf("dial: %w", err)
+		}
+		return rc, closeFn, nil
+	default:
+		return nil, nil, errors.New("relay method must be grpc or socket")
+	}
 }
 
 // sleepCtx waits for d or ctx's cancellation, returning false in the latter

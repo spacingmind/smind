@@ -286,6 +286,21 @@ func TestBuild_CountsRunningWaitingFailedDone(t *testing.T) {
 	if (Counts{}) != b.Counts {
 		t.Fatalf("leaf counts = %+v, want zero", b.Counts)
 	}
+
+	// waiting_question counts and preserves pendingQuestions on the node.
+	qFacts := map[int64]RunFact{
+		1: {State: StateRunning},
+		2: {State: StateWaitingQuestion, RunningRunIDs: []string{"r2"}, PendingQuestions: 1},
+	}
+	qNodes, _ := Build([]Task{task(1, nil, false), task(2, pid(1), false)}, qFacts, nil, Root{WorkspaceID: 1})
+	qa := find(t, qNodes, 1)
+	if qa.Counts.WaitingQuestion != 1 {
+		t.Fatalf("waitingQuestion count = %d, want 1", qa.Counts.WaitingQuestion)
+	}
+	qb := find(t, qNodes, 2)
+	if qb.Run.State != StateWaitingQuestion || qb.Run.PendingQuestions != 1 {
+		t.Fatalf("qb.Run = %+v, want waiting_question with pendingQuestions=1", qb.Run)
+	}
 }
 
 // TestBuild_CycleTerminates: a corrupt parent_task_id cycle neither loops

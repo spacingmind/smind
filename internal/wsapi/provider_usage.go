@@ -52,10 +52,16 @@ type providerUsageResult struct {
 	Reports    []ProviderUsage `json:"reports"`
 }
 
-// AttachProviderUsage registers the human-only provider.usage RPC. It is not in
+// AttachProviderUsage registers the human-only provider.usage RPC and refreshes
+// picker gates when a completed fetch crosses an exhaustion edge. It is not in
 // RunScopedMethods and refuses a run-scoped caller. Call it before the API
 // serves any connection, like AttachUsage.
 func (a *API) AttachProviderUsage(pu *quota.ProviderUsage, inst ProviderUsageInstances) {
+	if pu != nil && a.gate != nil {
+		pu.SetOnFetch(func(string, quota.Result) {
+			a.gate.notifyIfChanged()
+		})
+	}
 	a.hs["provider.usage"] = handleProviderUsage(pu, inst)
 }
 

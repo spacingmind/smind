@@ -168,6 +168,7 @@ func (a *API) Close() {
 	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
+	a.gate.close()
 	if a.fleetAuditSweep != nil {
 		a.fleetAuditSweep()
 	}
@@ -297,6 +298,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	gs := newGateSource(acctReg, runner, reg, bus)
 	reg.SetGate(gs.deriveFn)
 	reg.SetFailureHook(gs.onFailure)
+	reg.SetQuotaHook(gs.notifyIfChanged)
 	acctReg.SetNotifier(busAccountNotifier{bus: bus, onChange: gs.credentialChanged})
 	coord := accounts.NewDefaultLoginCoordinator(acctReg)
 	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, coord, db, gh)
@@ -390,6 +392,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		pluginEv.providers = runner.Providers()
 		pluginEv.syncProviders() // plugin providers join the registry once, after config.providers.custom
 	}
+	gs.seed()
 	pluginMgr.SetOnChange(pluginEv.changed) // a crash, restart or failed breaker reaches clients as plugin.updated
 	for method, h := range pluginHandlers(pluginMgr, pluginEv) {
 		hs[method] = h
@@ -791,6 +794,7 @@ func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
 		Action:  s.FailureAction,
 		BaseSHA: derefStr(s.BaseSHA), HeadSHA: derefStr(s.HeadSHA), Dirty: s.Dirty,
 		ProfileID: s.ProfileID, FailoverOf: s.FailoverOf,
+		AppliedEffort: s.AppliedEffort, EffortUnconfirmed: s.EffortUnconfirmed,
 	}})
 }
 

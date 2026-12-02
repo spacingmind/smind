@@ -64,7 +64,7 @@ const CAP: Record<string, string> = {
 const RATE_LIMITED = 'rate_limited';
 
 /** The human-action failure classes (R3a AC1, C5a D3): a person must fix these, so they are never continued or retried from here. */
-const HUMAN_FIX_KINDS: ReadonlySet<string> = new Set(['context_window_exceeded', 'session_budget_exceeded', 'too_many_denials', 'account_blocked']);
+const HUMAN_FIX_KINDS: ReadonlySet<string> = new Set(['context_window_exceeded', 'session_budget_exceeded', 'too_many_denials', 'account_blocked', 'gateway_auto_unavailable']);
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 

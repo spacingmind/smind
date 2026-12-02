@@ -19,12 +19,15 @@ import (
 	"github.com/mattn/go-isatty"
 
 	"github.com/spacingmind/smind/internal/config"
+	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/relay/bridge"
+	"github.com/spacingmind/smind/internal/relay/connecturi"
 	"github.com/spacingmind/smind/internal/relay/devices"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
 	"github.com/spacingmind/smind/internal/relay/pairing"
 	"github.com/spacingmind/smind/internal/relay/server"
 	"github.com/spacingmind/smind/internal/securefile"
+	"github.com/spacingmind/smind/internal/wsapi"
 )
 
 // cmdRelay runs the self-hostable relay server (`smind relay`), or manages
@@ -35,10 +38,11 @@ import (
 //
 //	smind relay [--listen <addr>] [--data-dir <dir>] [--max-devices-per-host <n>] [--allowed-origin <origin> ...]
 //	           [--no-default-web-origin] [--tls-cert <pem> --tls-key <pem>]
-//	smind relay host new <id>    (prints the raw secret once)
+//	smind relay host new <id> [--method grpc|socket]    (prints a relay:// URL once)
 //	smind relay host ls
 //	smind relay host rm <id>
-//	smind relay host rotate <id> (prints the new raw secret once)
+//	smind relay host rotate <id> [--method grpc|socket] (prints a new relay:// URL once)
+//	smind relay connect [--fingerprint <hex>] <relay-url>
 //	smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
 //	smind relay offer [--window <duration>] [--max-devices <n>]
 //	smind relay devices ls [--pending] | approve <id> | revoke <id> | rename <id> <label>
@@ -207,41 +211,71 @@ const relayConnectNote = "Connecting registers this daemon once with the relay; 
 // the relay restarts to pick up a store change.
 const relayHostSecretNote = "Give this to the daemon's pairing flow; the relay stores only its hash."
 
+// cmdRelayHost enrolls, lists, removes, or rotates a relay host. new and
+// rotate print one relay:// URL. --method grpc|socket (default grpc) is
+// written as method= on that URL. The operator does not type the address,
+// the port, or the query. The verb switch stays in this function: the docs
+// command tree reads these case labels and rejects an unknown verb.
 func cmdRelayHost(args []string) int {
-	if len(args) == 0 {
-		printRelayUsage(os.Stderr)
+	dataDir := server.RelayDir()
+	listenersDir := filepath.Join(config.Dir(), "listeners")
+	stdout, stderr := os.Stdout, os.Stderr
+	fs := flag.NewFlagSet("relay host", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, "usage: smind relay host new|rotate <id> [--method grpc|socket]\n       smind relay host ls\n       smind relay host rm <id>\n")
+	}
+	methodFlag := fs.String("method", connecturi.MethodGRPC, "transport written into the relay URL: grpc or socket")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
-	dataDir := server.RelayDir()
-	switch args[0] {
+	if len(pos) == 0 {
+		printRelayUsage(stderr)
+		return 2
+	}
+	method := strings.TrimSpace(*methodFlag)
+	if method != connecturi.MethodGRPC && method != connecturi.MethodSocket {
+		fmt.Fprintln(stderr, "smind relay host: --method must be grpc or socket")
+		return 2
+	}
+	switch pos[0] {
 	case "new", "rotate":
-		if len(args) != 2 {
-			fmt.Fprintf(os.Stderr, "usage: smind relay host %s <id>\n", args[0])
+		if len(pos) != 2 {
+			fmt.Fprintf(stderr, "usage: smind relay host %s <id>\n", pos[0])
 			return 2
 		}
 		issue, verb := server.EnrollHost, "enrolled"
-		if args[0] == "rotate" {
+		if pos[0] == "rotate" {
 			issue, verb = server.RotateHost, "rotated (the old secret stops admitting once the relay restarts)"
 		}
-		secret, err := issue(dataDir, args[1])
+		secret, err := issue(dataDir, pos[1])
 		if err != nil {
 			log.Fatalf("relay: %v", err)
 		}
-		fmt.Printf("relay host %q %s. Raw secret (shown ONCE, not retrievable again):\n\n  %s\n\n%s\n", args[1], verb, secretHex(secret), relayHostSecretNote)
+		link, _, _, err := buildHostURLs(dataDir, listenersDir, pos[1], secretHex(secret), method)
+		if err != nil {
+			fmt.Fprintln(stderr, "smind relay host: could not write the relay link; nothing was printed")
+			return 1
+		}
+		fmt.Fprintf(stdout, "relay host %q %s. Raw secret (shown ONCE, not retrievable again):\n\n  %s\n\n%s\n%s\n\n%s\n", pos[1], verb, link, connecturi.SentenceGRPC, connecturi.SentenceSocket, relayHostSecretNote)
 		return 0
 	case "rm":
-		if len(args) != 2 {
-			fmt.Fprintln(os.Stderr, "usage: smind relay host rm <id>")
+		if len(pos) != 2 {
+			fmt.Fprintln(stderr, "usage: smind relay host rm <id>")
 			return 2
 		}
-		if err := server.RemoveHost(dataDir, args[1]); err != nil {
+		if err := server.RemoveHost(dataDir, pos[1]); err != nil {
 			log.Fatalf("relay: %v", err)
 		}
-		fmt.Printf("relay host %q removed (it stops admitting once the relay restarts)\n", args[1])
+		fmt.Fprintf(stdout, "relay host %q removed (it stops admitting once the relay restarts)\n", pos[1])
 		return 0
 	case "ls":
-		if len(args) != 1 {
-			fmt.Fprintln(os.Stderr, "usage: smind relay host ls")
+		if len(pos) != 1 {
+			fmt.Fprintln(stderr, "usage: smind relay host ls")
 			return 2
 		}
 		ids, err := server.ListHosts(dataDir)
@@ -250,18 +284,65 @@ func cmdRelayHost(args []string) int {
 		}
 		sort.Strings(ids)
 		if len(ids) == 0 {
-			fmt.Println("(no relay hosts enrolled)")
+			fmt.Fprintln(stdout, "(no relay hosts enrolled)")
 			return 0
 		}
 		for _, id := range ids {
-			fmt.Println(id)
+			fmt.Fprintln(stdout, id)
 		}
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "smind relay host: unknown subcommand %q\n\n", args[0])
-		printRelayUsage(os.Stderr)
+		fmt.Fprintf(stderr, "smind relay host: unknown subcommand %q\n\n", pos[0])
+		printRelayUsage(stderr)
 		return 2
 	}
+}
+
+// buildHostURLs writes both transports from one enrollment. shown is the URL
+// for method. The secret is only inside the URLs.
+func buildHostURLs(dataDir, listenersDir, id, secretHex, method string) (shown, grpcURL, socketURL string, err error) {
+	fp := server.StoredCertFingerprint(dataDir)
+	native, web := relayListenerAddrs(listenersDir)
+	grpcAddr, err := connecturi.ClientAddr(connecturi.MethodGRPC, native, web)
+	if err != nil {
+		return "", "", "", err
+	}
+	sockAddr, err := connecturi.ClientAddr(connecturi.MethodSocket, native, web)
+	if err != nil {
+		return "", "", "", err
+	}
+	grpcURL, err = connecturi.Format(grpcAddr, id, secretHex, fp, connecturi.MethodGRPC)
+	if err != nil {
+		return "", "", "", err
+	}
+	socketURL, err = connecturi.Format(sockAddr, id, secretHex, fp, connecturi.MethodSocket)
+	if err != nil {
+		return "", "", "", err
+	}
+	if method == connecturi.MethodSocket {
+		return socketURL, grpcURL, socketURL, nil
+	}
+	return grpcURL, grpcURL, socketURL, nil
+}
+
+func relayListenerAddrs(dir string) (native, web string) {
+	entries, err := listenerfiles.Read(dir, listenerfiles.ProcessAlive)
+	if err != nil {
+		return "", ""
+	}
+	for _, e := range entries {
+		switch e.Name {
+		case "relay":
+			if native == "" {
+				native = e.Addr
+			}
+		case "grpcweb":
+			if web == "" {
+				web = e.Addr
+			}
+		}
+	}
+	return native, web
 }
 
 // cmdRelayConnect implements `smind relay connect [--fingerprint <hex>]
@@ -292,11 +373,17 @@ type relayTLSProbe interface {
 	Fingerprint(address string) (string, error)
 }
 
-const relayConnectUsage = `usage: smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
+const relayConnectUsage = `usage: smind relay connect [--fingerprint <hex>] <relay-url>
+       smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
+
+Paste one relay:// URL. method=grpc (or omitted) dials native gRPC. method=socket
+dials the WebSocket at the URL's own host and port. No port means 443.
 
 A relay with a certificate from a public CA is verified normally. For a
 self-signed relay the certificate's fingerprint is shown and you confirm it
 (compare it with the one "smind relay" printed), or pass it as --fingerprint.
+The URL form does not prompt: a fingerprint in the URL is pinned, and no
+fingerprint uses the system roots.
 `
 
 func runRelayConnect(args []string, dir string, probe relayTLSProbe, stdin io.Reader, stdout, stderr io.Writer) int {
@@ -311,8 +398,15 @@ func runRelayConnect(args []string, dir string, probe relayTLSProbe, stdin io.Re
 		}
 		return 2
 	}
+	if len(pos) == 1 && strings.HasPrefix(strings.TrimSpace(pos[0]), "relay://") {
+		return connectRelayURL(strings.TrimSpace(pos[0]), strings.TrimSpace(*wantFP), dir, probe, stdout, stderr)
+	}
 	if len(pos) != 3 {
 		fs.Usage()
+		return 2
+	}
+	if strings.HasPrefix(pos[0], "relay://") {
+		fmt.Fprintln(stderr, "smind relay connect: pass the relay:// URL as the only argument")
 		return 2
 	}
 	address, hostID, secret := pos[0], pos[1], pos[2]
@@ -342,8 +436,70 @@ func runRelayConnect(args []string, dir string, probe relayTLSProbe, stdin io.Re
 		fmt.Fprintf(stderr, "smind relay connect: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "connected to relay %s (relay host %q, %s)\n\n`smind serve` will now dial this relay automatically. Run `smind relay offer` for a pairing link for a mobile device or the desktop app.\n\n%s\n\n%s\n", address, hostID, trust, relayLinkWarning, relayConnectNote)
+	finishRelayConnect(stdout, address, hostID, trust, "")
 	return 0
+}
+
+// connectRelayURL dials the URL's own host and port with the method written
+// in the URL. It does not prompt. A missing fingerprint that fails CA
+// verification saves nothing and does not pin.
+func connectRelayURL(raw, flagFP, dir string, probe relayTLSProbe, stdout, stderr io.Writer) int {
+	result, err := connecturi.Dial(raw, flagFP, probe, bridge.ErrNotVerified)
+	if err != nil {
+		return connectURLFail(err, raw, stderr)
+	}
+	if err := bridge.SaveConfig(dir, bridge.Config{
+		RelayAddress: result.Address,
+		WorkspaceID:  result.HostID,
+		SecretHex:    result.SecretHex,
+		Fingerprint:  result.Fingerprint,
+		Method:       result.Method,
+	}); err != nil {
+		fmt.Fprintln(stderr, "smind relay connect: could not save the relay link; nothing was saved")
+		return 1
+	}
+	transport := "native gRPC"
+	if result.Method == connecturi.MethodSocket {
+		transport = "WebSocket"
+	}
+	finishRelayConnect(stdout, result.Address, result.HostID, result.Trust, transport)
+	return 0
+}
+
+func finishRelayConnect(stdout io.Writer, address, hostID, trust, transport string) {
+	if transport == "" {
+		fmt.Fprintf(stdout, "connected to relay %s (relay host %q, %s)\n\n", address, hostID, trust)
+	} else {
+		fmt.Fprintf(stdout, "connected to relay %s (relay host %q, %s) using %s\n\n", address, hostID, trust, transport)
+	}
+	fmt.Fprintf(stdout, "`smind serve` will now dial this relay automatically. %s\n\n%s\n\n%s\n", relayConnectFollowup(address), relayLinkWarning, relayConnectNote)
+}
+
+func relayConnectFollowup(address string) string {
+	if connecturi.IsOfficial(address) {
+		return "The public host is desktop-only for now. Mobile is not supported on it."
+	}
+	return "Run `smind relay offer` for a pairing link for a mobile device or the desktop app."
+}
+
+func connectURLFail(err error, raw string, stderr io.Writer) int {
+	msg := err.Error()
+	if raw != "" && strings.Contains(msg, raw) {
+		msg = "that relay link could not be used; nothing was saved"
+	} else if link, perr := connecturi.Parse(raw); perr == nil && link.SecretHex != "" && strings.Contains(strings.ToLower(msg), link.SecretHex) {
+		msg = "that relay link could not be used; nothing was saved"
+	}
+	switch {
+	case errors.Is(err, connecturi.ErrBadLink), errors.Is(err, connecturi.ErrNoSecret), errors.Is(err, connecturi.ErrBadMethod):
+		fmt.Fprintf(stderr, "smind relay connect: %s\n", msg)
+		return 2
+	case errors.Is(err, connecturi.ErrUntrusted):
+		fmt.Fprintln(stderr, "smind relay connect: the relay certificate is not trusted and was not pinned; nothing was saved")
+		return 1
+	default:
+		fmt.Fprintf(stderr, "smind relay connect: %s\n", msg)
+		return 1
+	}
 }
 
 // resolveRelayTrust decides what to store as the relay's fingerprint and how
@@ -519,6 +675,10 @@ automatically; any other new device waits for "smind relay devices approve".
 		Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
 	}, base)
 	if err != nil {
+		if errors.Is(err, pairing.ErrPublicRelayMobile) {
+			fmt.Fprintln(stderr, "smind relay offer: mobile pairing is not available on the public host yet. The public host is desktop-only for now. Mobile is not supported on it.")
+			return 1
+		}
 		fmt.Fprintf(stderr, "smind relay offer: %v\n", err)
 		return 1
 	}
@@ -645,10 +805,11 @@ Usage:
                                                            only from https://app.spacingmind.com
                                                            --no-default-web-origin drops that default origin,
                                                            leaving only the ones you allowed
-  smind relay host new <id>                               enroll a relay host (secret printed once)
+  smind relay host new <id> [--method grpc|socket]        enroll a relay host and print a relay:// URL (default method grpc)
   smind relay host ls                                     list enrolled relay hosts
   smind relay host rm <id>                                remove a relay host
-  smind relay host rotate <id>                            issue a new secret (printed once; the old one stops admitting)
+  smind relay host rotate <id> [--method grpc|socket]     issue a new secret as a relay:// URL (the old one stops admitting)
+  smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
                                                            configure this daemon to use a relay
   smind relay offer [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
@@ -668,6 +829,11 @@ browser would (public CA, matching host name, not expired); if that works nothin
 is pinned. Otherwise (a self-signed relay, the default) it shows the certificate
 fingerprint and asks you to confirm it, or takes --fingerprint <hex>; it never
 pins a certificate silently.
+
+The public host is desktop-only for now. Mobile is not supported on it.
+A relay:// URL writes method=grpc or method=socket. No port means 443. The
+port is the port of that transport. Choosing WebSocket does not build a
+mobile app; it only records method=socket and dials the existing WebSocket.
 
 A relay host is one daemon's mailbox on a relay: a host id plus an admission
 secret. ("smind relay workspace ..." is the deprecated name for "smind relay
@@ -693,6 +859,68 @@ this daemon's workspaces through it.
 
 Connecting registers this daemon once with the relay; every paired client sees all of this daemon's workspaces, spaces and tasks; nothing is created in smind.
 `)
+}
+
+// relayClientConnect saves a pasted relay:// URL. The probe dials the URL's
+// host and port. The returned view has no secret field.
+func relayClientConnect(dir string) wsapi.RelayConnectFunc {
+	return func(raw string) (wsapi.RelayConnectView, error) {
+		result, err := connecturi.Dial(raw, "", bridge.TLSProbe{}, bridge.ErrNotVerified)
+		if err != nil {
+			return wsapi.RelayConnectView{}, err
+		}
+		if err := bridge.SaveConfig(dir, bridge.Config{
+			RelayAddress: result.Address,
+			WorkspaceID:  result.HostID,
+			SecretHex:    result.SecretHex,
+			Fingerprint:  result.Fingerprint,
+			Method:       result.Method,
+		}); err != nil {
+			return wsapi.RelayConnectView{}, errors.New("could not save the relay link; nothing was saved")
+		}
+		return wsapi.RelayConnectView{
+			RelayAddress: result.Address,
+			HostID:       result.HostID,
+			Method:       result.Method,
+			Fingerprint:  result.Fingerprint,
+			Trust:        result.Trust,
+		}, nil
+	}
+}
+
+// relayHostURL enrolls a relay host and returns the relay:// URLs for both
+// transports. The host does not type the address, the port, or the query.
+// Choosing socket records method=socket. It does not build a mobile app.
+func relayHostURL() wsapi.RelayHostURLFunc {
+	return func(id, method string) (wsapi.RelayHostURLView, error) {
+		if method == "" {
+			method = connecturi.MethodGRPC
+		}
+		if method != connecturi.MethodGRPC && method != connecturi.MethodSocket {
+			return wsapi.RelayHostURLView{}, connecturi.ErrBadMethod
+		}
+		id = strings.TrimSpace(id)
+		if id == "" || strings.Contains(id, "/") {
+			return wsapi.RelayHostURLView{}, errors.New("a host id is required")
+		}
+		dataDir := server.RelayDir()
+		secret, err := server.EnrollHost(dataDir, id)
+		if err != nil {
+			return wsapi.RelayHostURLView{}, errors.New("could not create the relay link")
+		}
+		shown, grpcURL, socketURL, err := buildHostURLs(dataDir, filepath.Join(config.Dir(), "listeners"), id, secretHex(secret), method)
+		if err != nil {
+			return wsapi.RelayHostURLView{}, errors.New("could not write the relay link")
+		}
+		return wsapi.RelayHostURLView{
+			Method:         method,
+			URL:            shown,
+			GRPCURL:        grpcURL,
+			SocketURL:      socketURL,
+			GRPCSentence:   connecturi.SentenceGRPC,
+			SocketSentence: connecturi.SentenceSocket,
+		}, nil
+	}
 }
 
 // relayOfferCreator defers all credential reads until wsapi has checked origin.

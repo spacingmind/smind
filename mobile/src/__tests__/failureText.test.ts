@@ -10,6 +10,7 @@ const KINDS = [
   'session_budget_exceeded',
   'too_many_denials',
   'account_blocked',
+  'gateway_auto_unavailable',
   'cli_exited',
   'plan_window_exhausted',
   'transient_429',

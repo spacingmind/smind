@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 
@@ -52,7 +53,7 @@ func newTaskSendRecorderMethods(t *testing.T) (func(map[string]any) map[string]j
 			case "provider.list":
 				result = map[string]any{"providers": []map[string]any{{"id": "glm"}}}
 			case "profile.get":
-				result = map[string]any{"Provider": "glm"}
+				result = map[string]any{"Provider": "glm", "ThinkingLevel": "medium"}
 			case "run.start":
 				var p map[string]json.RawMessage
 				_ = json.Unmarshal(env.Params, &p)
@@ -157,6 +158,36 @@ func TestMCPTaskSend_ProfileZeroForwardedWithoutProfileGet(t *testing.T) {
 		if m == "profile.get" {
 			t.Fatalf("profile.get was called for profileId 0: %v", methods())
 		}
+	}
+}
+
+// TestMCPTaskSend_ThinkingLevelForwarded pins #1061 AC12: an effort id
+// reaches run.start, an omission leaves the key absent, a profile pin is
+// copied when the caller names none, and an explicit level overrides the pin.
+func TestMCPTaskSend_ThinkingLevelForwarded(t *testing.T) {
+	send := newTaskSendRecorder(t)
+	got := send(map[string]any{"taskId": 1, "provider": "glm", "prompt": "hi", "thinkingLevel": "xhigh"})
+	if string(got["thinkingLevel"]) != `"xhigh"` {
+		t.Fatalf("run.start thinkingLevel = %s, want \"xhigh\"", got["thinkingLevel"])
+	}
+	got = send(map[string]any{"taskId": 1, "provider": "glm", "prompt": "hi"})
+	if _, present := got["thinkingLevel"]; present {
+		t.Fatalf("run.start has thinkingLevel = %s when omitted, want the key absent", got["thinkingLevel"])
+	}
+	got = send(map[string]any{"taskId": 1, "prompt": "hi", "profileId": 5})
+	if string(got["thinkingLevel"]) != `"medium"` {
+		t.Fatalf("profile pin thinkingLevel = %s, want \"medium\"", got["thinkingLevel"])
+	}
+	got = send(map[string]any{"taskId": 1, "prompt": "hi", "profileId": 5, "thinkingLevel": "max"})
+	if string(got["thinkingLevel"]) != `"max"` {
+		t.Fatalf("explicit thinkingLevel = %s, want \"max\"", got["thinkingLevel"])
+	}
+}
+
+func TestMCPTaskSend_RejectsMalformedThinkingLevel(t *testing.T) {
+	_, _, err := mcpTaskSend(nil)(context.Background(), nil, taskSendInput{TaskID: 1, Provider: "glm", Prompt: "hi", ThinkingLevel: "Bad Level"})
+	if err == nil || !strings.Contains(err.Error(), "invalid thinkingLevel") {
+		t.Fatalf("err = %v, want invalid thinkingLevel", err)
 	}
 }
 

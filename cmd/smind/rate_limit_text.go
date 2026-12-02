@@ -77,6 +77,8 @@ func failureText(kind, window string, resetAt *time.Time, inferred bool, action 
 		head = "too many denials"
 	case failure.KindAccountBlocked:
 		head = "account blocked by the provider"
+	case failure.KindGatewayAutoUnavailable:
+		head = "gateway auto unavailable"
 	default:
 		head = kind
 	}

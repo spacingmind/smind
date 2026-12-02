@@ -1,13 +1,9 @@
-package relaytest
+package client
 
-// webclient.go is a grpc-web implementation of relaypb.RelayClient: unary
-// RPCs over HTTP POST framing, the two bidi RPCs over the websocket framing
-// traefik/grpc-web's WithWebsockets(true) serves. It follows
-// internal/relay/server/grpcweb_test.go's hand-rolled client (which lives in
-// a _test file and cannot be imported) but returns errors as gRPC statuses and
-// implements grpc.BidiStreamingClient, so internal/relay/client.Admit,
-// OpenControl and OpenData -- and the E2EE layer on top -- run over it
-// unchanged.
+// socket.go is the daemon's grpc-web client: unary RPCs over HTTP POST, and
+// OpenControl and OpenData over the websocket transport the relay already
+// serves. The address is the socket listener (host:port from the relay:// URL).
+// Nothing here adds 1 to a native gRPC port.
 
 import (
 	"bufio"
@@ -32,6 +28,18 @@ import (
 
 	relaypb "github.com/spacingmind/smind/internal/relay/relaypb"
 )
+
+// DialSocket speaks grpc-web to target (host:port). fingerprint follows Dial:
+// empty verifies the certificate against the system roots; a hex SHA-256 pins
+// that leaf. The returned function closes idle connections.
+func DialSocket(target, fingerprint string, opts ...DialOption) (relaypb.RelayClient, func(), error) {
+	tlsCfg, err := tlsConfig(fingerprint, opts...)
+	if err != nil {
+		return nil, nil, err
+	}
+	wc := newWebClient(target, tlsCfg)
+	return wc, wc.close, nil
+}
 
 const (
 	webService = "/relay.v1.Relay/"

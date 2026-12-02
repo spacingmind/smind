@@ -8,7 +8,11 @@ new_network relay; net="$REPLY"
 relay="$(new_name relay)"; CONTAINERS+=("$relay")
 docker run -d --name "$relay" --network "$net" --network-alias relay "$IMAGE" smind relay >/dev/null
 poll 30 sh -c "docker logs '$relay' 2>&1 | grep -qi 'listening\|serving'" || fail "the relay did not start"
-secret="$(docker exec --user smind "$relay" smind relay host new h1 | awk '/^  [0-9a-f]{32,}$/ {print $1}')"
+# host new prints one relay:// URL. The secret is the secret query on that URL.
+if ! enrol="$(docker exec --user smind "$relay" smind relay host new h1)"; then
+  fail "could not enrol a relay host"
+fi
+secret="$(printf '%s\n' "$enrol" | sed -n 's/.*[?&]secret=\([0-9a-f]\{32,\}\).*/\1/p' | head -n 1)"
 [ -n "$secret" ] || fail "could not enrol a relay host"
 docker restart "$relay" >/dev/null # the relay reads its host store at start
 relay_restarted_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
