@@ -45,7 +45,7 @@ const footerColumns: { title: string; items: Link[] }[] = [
 
 const isExternal = (href: string) => /^https?:\/\//.test(href)
 const anchor = (l: Link, cls?: string) =>
-  h('a', { href: l.href, class: cls, ...(isExternal(l.href) ? { target: '_blank', rel: 'noopener' } : {}) }, l.text)
+  h('a', { href: isExternal(l.href) ? l.href : withBase(l.href), class: cls, ...(isExternal(l.href) ? { target: '_blank', rel: 'noopener' } : {}) }, l.text)
 
 function Footer(version: string, hasSidebar: boolean) {
   return h('footer', { class: ['lp-footer', { 'has-sidebar': hasSidebar }] }, [

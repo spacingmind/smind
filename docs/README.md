@@ -11,6 +11,7 @@ same PR. They are not dated plans or progress logs.
 | [providers.md](providers.md) | Provider registry, accounts, usage windows, routing |
 | [workspaces.md](workspaces.md) | Workspaces, tasks, worktrees, git and no-git projects |
 | [remote-access.md](remote-access.md) | Relay and end-to-end encryption, pairing, hosted web client |
+| [docs-site.md](docs-site.md) | Public docs URLs, Worker routing, build contract and Human cutover |
 | [ui.md](ui.md) | Web and desktop UI, design tokens, frame review rules |
 | [glossary.md](glossary.md) | One meaning per term |
 
