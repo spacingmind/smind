@@ -51,18 +51,22 @@ describe("ProviderDetail", () => {
     useProvidersViewStore.getState().reset();
   });
 
-  it("detail header summarizes account health", async () => {
+  it("the detail shows the current status in one place: the banner, not a second line under the title", async () => {
     const d = daemon([account(1, "anthropic"), account(2, "anthropic"), account(3, "anthropic")]);
     const view = renderWithDaemon(<ProviderDetail item={item({ accountIds: [1, 2, 3], tone: "danger", connected: true })} client={d.client} />, d);
-    view.queryClient().setQueryData(queryKeys.providerTest("anthropic"), openTestResult(false));
+    view.queryClient().setQueryData(queryKeys.providerTest("anthropic"), openTestResult(true));
     await flush();
-    expect(screen.getByTestId("provider-detail-summary")).toHaveTextContent("3 accounts");
-    // account 1+2+3: the provider-level failing test marks all three as needing attention.
-    expect(screen.getByTestId("provider-detail-summary")).toHaveTextContent("3 need attention");
-    const d2 = daemon([account(4, "kimi")]);
-    renderWithDaemon(<ProviderDetail item={item({ id: "kimi", label: "Kimi", kind: "api-key", accountProvider: "kimi", accountIds: [4], tone: "ok", connected: true })} client={d2.client} />, d2);
-    await flush();
-    expect(screen.getAllByTestId("provider-detail-summary")[1]).toHaveTextContent("1 account · all healthy");
+    // Under the title: what the provider IS (kind), never "all healthy" or an account count.
+    const subtitle = screen.getByTestId("provider-detail").querySelector("p.text-ui-sm");
+    expect(subtitle).toHaveTextContent("OAuth account");
+    expect(screen.queryByTestId("provider-detail-summary")).not.toBeInTheDocument();
+    expect(screen.queryByText(/all healthy/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/need attention/)).not.toBeInTheDocument();
+    // The banner is the one status line: ready, with the account count in the same sentence.
+    expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent(/Claude Code is ready/);
+    expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent(/3 accounts/);
+    // The account rows still carry their own per-account state.
+    expect(screen.getAllByTestId(/^provider-row-dot-\d$/).length).toBe(3);
   });
 
   it("detail shows the cli card for managed providers", async () => {

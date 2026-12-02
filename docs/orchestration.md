@@ -157,6 +157,29 @@ Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
 `host_down`, `host_refused`, `run_failed`. States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
+## Agent questions
+
+(ADR-0055.) An agent that needs a decision asks through a tool — Claude Code's
+`AskUserQuestion`, Codex's `item/tool/requestUserInput` and
+`mcpServer/elicitation/request` (form mode; url mode is declined), or an ACP
+agent's `elicitation/create`. smind maps every one onto the same question
+model (`internal/taskrunner/question.go`): caps on counts and text, secrets
+refused outright (nothing rendered, nothing stored), and a repeat guard keyed
+on the question's structure. The request parks the run like a permission; the
+human answers through the UI, `smind task answer`, or a decline with a note —
+never an agent (`run.answerQuestion` is on `permpolicy.HumanOnlyRPCs`, and the
+policy floor denies a shell that spells the command). The task tree shows
+`waiting_question` while a run waits; a resolved or timed-out question keeps
+one inbox row with its resolution and timestamp. A timeout declines with a
+note the agent reads.
+
+Codex questions are opt-in per profile (`agentQuestions`, default off, human
+only, plus `questions: ask`): only then does the Codex client advertise
+`capabilities.experimentalApi`. The exact decline encoding and
+`isBlocking: false` semantics are the documented fallback, not verified
+against a real app-server.
+
+
 ## Run failure classes
 
 (ADR-0050.) `internal/runs/failure` classifies a failed run from provider

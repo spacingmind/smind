@@ -49,7 +49,11 @@ type acpField struct {
 // table needed to map the answer back. A form it cannot model comes back with
 // Refuse set (the decider records it and declines).
 func buildACPQuestionRequest(req acp.ElicitationRequest) (QuestionRequest, []acpField) {
-	qr := QuestionRequest{Source: QuestionSourceACP}
+	return buildFormQuestionRequest(QuestionSourceACP, req)
+}
+
+func buildFormQuestionRequest(source string, req acp.ElicitationRequest) (QuestionRequest, []acpField) {
+	qr := QuestionRequest{Source: source}
 	refuse := func(why QuestionResolution) (QuestionRequest, []acpField) {
 		qr.Refuse = why
 		return qr, nil
@@ -215,8 +219,12 @@ type acpElicitationAdapter struct {
 }
 
 func (a acpElicitationAdapter) Decide(ctx context.Context, req acp.ElicitationRequest) (acp.ElicitationResponse, error) {
-	qr, fields := buildACPQuestionRequest(req)
-	out, err := a.decider.DecideQuestion(ctx, qr)
+	return decideFormElicitation(ctx, a.decider, QuestionSourceACP, req)
+}
+
+func decideFormElicitation(ctx context.Context, decider QuestionDecider, source string, req acp.ElicitationRequest) (acp.ElicitationResponse, error) {
+	qr, fields := buildFormQuestionRequest(source, req)
+	out, err := decider.DecideQuestion(ctx, qr)
 	if err != nil {
 		// A stopped run (the decider returns the run's context error while the
 		// per-call context here is a plain background one) or a cancelled call is

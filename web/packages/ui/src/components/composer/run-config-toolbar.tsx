@@ -515,15 +515,17 @@ function RunConfigToolbarMode({ showLabel = false }: { showLabel?: boolean } = {
 function RunConfigToolbarThinking({ showLabel = false }: { showLabel?: boolean } = {}) {
   const { state, actions, meta } = useRunConfig();
   // A pre-run control, omitted entirely (not just disabled) for a provider with no reasoning level: no
-  // dead control in the toolbar. Claude takes the fixed vocabulary; a codex model its own advertised
-  // efforts (disabled when it lists none). GLM/Kimi's own thinking-level control lives in this same row
-  // instead, once a live session exists (see run-config-options in task-detail), since that option
-  // list is only ever known after ACP's NewSession responds.
+  // dead control in the toolbar. Claude lists thinking words, then the model's advertised effort ids
+  // (issue 1061 AC12); a codex model lists only its own efforts (disabled when it lists none). GLM/Kimi's
+  // own thinking-level control lives in this same row instead, once a live session exists (see
+  // run-config-options in task-detail), since that option list is only ever known after ACP's
+  // NewSession responds.
   const levels = reasoningLevels(state.provider, state.model, meta.providers);
   if (levels === null) return null;
   if (supportsThinking(state.provider, meta.providers)) {
     return (
       <ThinkingSelect
+        levels={levels}
         value={levels.some((l) => l.id === state.thinkingLevel) ? state.thinkingLevel || "standard" : "standard"}
         onChange={(v) => actions.setThinkingLevel(v)}
         disabled={meta.disabled}

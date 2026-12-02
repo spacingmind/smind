@@ -30,9 +30,10 @@ export const CONTEXT_WINDOW_EXCEEDED = "context_window_exceeded";
 export const SESSION_BUDGET_EXCEEDED = "session_budget_exceeded";
 export const TOO_MANY_DENIALS = "too_many_denials";
 export const ACCOUNT_BLOCKED = "account_blocked";
+export const GATEWAY_AUTO_UNAVAILABLE = "gateway_auto_unavailable";
 
 /** The human-action classes (R3a): a person must start a fresh chat, raise the provider's session budget, review the permission policy or check a blocked account; never retried, never failed over. */
-export const HUMAN_ACTION_KINDS = new Set([CONTEXT_WINDOW_EXCEEDED, SESSION_BUDGET_EXCEEDED, TOO_MANY_DENIALS, ACCOUNT_BLOCKED]);
+export const HUMAN_ACTION_KINDS = new Set([CONTEXT_WINDOW_EXCEEDED, SESSION_BUDGET_EXCEEDED, TOO_MANY_DENIALS, ACCOUNT_BLOCKED, GATEWAY_AUTO_UNAVAILABLE]);
 
 const ACTIONABLE = new Set([
   AUTH_EXPIRED,
@@ -44,6 +45,7 @@ const ACTIONABLE = new Set([
   SESSION_BUDGET_EXCEEDED,
   TOO_MANY_DENIALS,
   ACCOUNT_BLOCKED,
+  GATEWAY_AUTO_UNAVAILABLE,
 ]);
 
 /** True for a class that has a next action to show (cli_exited keeps the footer's Continue). */
@@ -162,6 +164,9 @@ export function describeFailureCard(
     case ACCOUNT_BLOCKED:
       // No control: the action's switch_profile offers the fallback profile through the picker, so the label is the hint.
       return { tone: "danger", message: failureSentence(ACCOUNT_BLOCKED, action), hint: action?.label ?? null, countdown: null, control: null, controlLabel: null };
+    case GATEWAY_AUTO_UNAVAILABLE:
+      // No control: the label names the modes a gateway can run (issue 1061 AC16).
+      return { tone: "danger", message: failureSentence(GATEWAY_AUTO_UNAVAILABLE, action), hint: action?.label ?? null, countdown: null, control: null, controlLabel: null };
     case "cli_exited":
       return { tone: "warning", message: failureSentence("cli_exited", action), hint: null, countdown: null, control: null, controlLabel: null };
   }

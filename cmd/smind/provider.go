@@ -10,11 +10,12 @@ import (
 )
 
 const providerUsage = `Usage:
-  smind provider update <id> [--models a,b] [--add-models a,b] [--disallow T,U] [--inherit-claude-config=true|false]
+  smind provider update <id> [--models a,b] [--add-models a,b] [--disallow T,U] [--inherit-claude-config=true|false] [--allow-gateway-auto=true|false]
     --models                  replace the instance's model list ("" removes the field)
     --add-models              models added to the provider's own catalog ("" removes the field)
     --disallow                tools the instance may not call ("" removes the field)
     --inherit-claude-config   true/false: share ~/.claude instead of a private config directory
+    --allow-gateway-auto      true/false: re-enable auto mode on a gateway instance (human only)
 `
 
 // providerDial is a variable so tests can stub the daemon connection.
@@ -46,6 +47,7 @@ func runProviderUpdate(ctx context.Context, args []string, stdout, stderr io.Wri
 	addModels := fs.String("add-models", "", "comma-separated model ids added to the catalog")
 	disallow := fs.String("disallow", "", "comma-separated tool names the instance may not call")
 	inherit := fs.String("inherit-claude-config", "", "share ~/.claude instead of a private config directory")
+	gatewayAuto := fs.String("allow-gateway-auto", "", "re-enable auto mode on a gateway instance (human only)")
 	if err := fs.Parse(args[1:]); err != nil || fs.NArg() > 0 {
 		fmt.Fprint(stderr, providerUsage)
 		return 2
@@ -76,6 +78,14 @@ func runProviderUpdate(ctx context.Context, args []string, stdout, stderr io.Wri
 			return 2
 		}
 		params["inheritClaudeConfig"] = b
+	}
+	if given["allow-gateway-auto"] {
+		b, err := strconv.ParseBool(*gatewayAuto)
+		if err != nil {
+			fmt.Fprint(stderr, providerUsage)
+			return 2
+		}
+		params["allowGatewayAuto"] = b
 	}
 
 	call, closeFn, err := providerDial(ctx)

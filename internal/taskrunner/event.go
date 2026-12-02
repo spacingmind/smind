@@ -131,6 +131,14 @@ const (
 	// Question carries the same request id, the resolution and, for a human
 	// answer, the answers.
 	EventTypeQuestionResolved
+
+	// EventTypeEffort reports the effort a claude-native run is showing
+	// (#1061 AC11). Text is the level. EffortUnconfirmed is set when the
+	// CLI's system/init frame named no effort, so Text is the level the run
+	// asked for and the header shows it as "requested" (D6). Like
+	// EventTypeRateLimit it is for internal/runs to apply to the run and is
+	// never recorded into the transcript.
+	EventTypeEffort
 )
 
 // RateLimitSignal is the payload of EventTypeRateLimit.
@@ -334,6 +342,10 @@ type Event struct {
 
 	// RateLimit is set for EventTypeRateLimit only; ResetsAt zero = unknown.
 	RateLimit *RateLimitSignal
+
+	// EffortUnconfirmed is set only on EventTypeEffort when system/init
+	// carried no applied effort (#1061 D6). Text is then the requested level.
+	EffortUnconfirmed bool
 }
 
 // PermissionResolution categorizes how an EventTypePermissionResolved
