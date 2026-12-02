@@ -37,6 +37,10 @@ type providerSecretView struct {
 	Name string `json:"name"`
 	// Env is the env NAME the secret resolves into at launch.
 	Env string `json:"env"`
+	// Label is the human-facing slot label (declared by plugin providers).
+	Label string `json:"label,omitempty"`
+	// Required reports whether launching without this secret is refused.
+	Required bool `json:"required,omitempty"`
 	// Set reports whether a value is stored.
 	Set bool `json:"set"`
 	// Fingerprint is the last 4 hex of the value's sha256, when Set.
@@ -123,10 +127,26 @@ func providerSecretViews(runner *taskrunner.Runner, provider string) []providerS
 		names = append(names, envName)
 	}
 	sort.Strings(names)
+	slotByName := map[string]struct {
+		label    string
+		required bool
+	}{}
+	for _, sl := range spec.SecretSlots {
+		slotByName[sl.Name] = struct {
+			label    string
+			required bool
+		}{label: sl.Label, required: sl.Required}
+	}
+	hasSlots := len(spec.SecretSlots) > 0
 	out := make([]providerSecretView, 0, len(names))
 	for _, envName := range names {
 		secretName := spec.SecretEnv[envName]
-		e := providerSecretView{Name: secretName, Env: envName}
+		e := providerSecretView{Name: secretName, Env: envName, Required: true}
+		if hasSlots {
+			if sl, ok := slotByName[secretName]; ok {
+				e.Label, e.Required = sl.label, sl.required
+			}
+		}
 		if i, ok := info[secretName]; ok {
 			e.Set, e.Fingerprint = true, i.Fingerprint
 		}

@@ -8,6 +8,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/plugins"
 	"github.com/spacingmind/smind/internal/providers"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -49,6 +50,11 @@ type pluginEvents struct {
 	// providers is the registry whose plugin layer follows the active
 	// plugins (Wave D); nil in tests that do not wire one.
 	providers *providers.Registry
+	// runs is the active runs registry, stopped when a plugin is disabled,
+	// removed, or the global switch flips off (AD15).
+	runs *runs.Registry
+	// gate refreshes picker gates when plugin provider availability changes.
+	gate *gateSource
 
 	mu     sync.Mutex
 	mcp    map[int64]store.McpServer
@@ -117,9 +123,26 @@ func (e *pluginEvents) syncProviders() {
 	if e.providers == nil {
 		return
 	}
-	if e.mgr.SyncProviders(e.providers) {
+	changed := e.mgr.SyncProviders(e.providers)
+	if e.gate != nil {
+		if changed {
+			e.gate.seed()
+		} else {
+			e.gate.notifyIfChanged()
+		}
+	}
+	if changed {
 		e.bus.Publish(Event{Topic: TopicProviderUpdated, Payload: providerUpdatedPayload{}})
 	}
+}
+
+// stopRuns terminates any active runs using pluginID's providers (or every
+// plugin provider when pluginID == "").
+func (e *pluginEvents) stopRuns(pluginID, reason string) {
+	if e == nil || e.runs == nil {
+		return
+	}
+	e.runs.StopForPlugin(pluginID, reason)
 }
 
 // watch notices a flip of plugins.enabled (a config.yaml edit has no daemon
@@ -137,6 +160,10 @@ func (e *pluginEvents) watch(ctx context.Context, every time.Duration) {
 			e.mu.Unlock()
 			if flipped {
 				e.mgr.SyncHost() // processes stop when the switch goes off and start when it goes on
+				if !e.mgr.GlobalEnabled() {
+					e.syncProviders()
+					e.stopRuns("", "disabled (plugins.enabled off)")
+				}
 				e.changed("")
 			}
 		}

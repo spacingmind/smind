@@ -9,6 +9,7 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
+	"github.com/spacingmind/smind/internal/plugins"
 	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
@@ -26,13 +27,14 @@ type windowHolder struct{ w gate.WindowReader }
 // (accounts store, provider registry, cooldowns, the cached plan windows). It
 // never fetches usage (ADR-0028): see internal/gate.
 type gateSource struct {
-	acctReg *accounts.Registry
-	runner  *taskrunner.Runner
-	reg     *runs.Registry
-	bus     *eventBus
-	recent  *gate.Recent
-	windows atomic.Pointer[windowHolder]
-	closing atomic.Bool
+	acctReg  *accounts.Registry
+	runner   *taskrunner.Runner
+	reg      *runs.Registry
+	bus      *eventBus
+	recent   *gate.Recent
+	inactive func() []plugins.InactiveProvider
+	windows  atomic.Pointer[windowHolder]
+	closing  atomic.Bool
 
 	mu        sync.Mutex
 	lastSig   string
@@ -102,14 +104,25 @@ func (g *gateSource) inputs() gate.Inputs {
 func (g *gateSource) provider(id string) (gate.Provider, bool) {
 	spec, ok := g.runner.Providers().Get(id)
 	if !ok {
+		if g.inactive != nil {
+			for _, ip := range g.inactive() {
+				if ip.ID == id {
+					return gate.Provider{
+						ID: ip.ID, Label: ip.Label, Harness: "acp",
+						Plugin: ip.Plugin, Inactive: true, PluginState: ip.State,
+					}, true
+				}
+			}
+		}
 		return gate.Provider{}, false
 	}
 	p := gate.Provider{
 		ID: spec.ID, Label: spec.Label, Harness: string(spec.Harness()),
 		EndpointKind: string(spec.Endpoint.Kind), AccountProvider: spec.AccountProvider,
+		Plugin: spec.Plugin,
 	}
 	for _, s := range providerSecretViews(g.runner, id) {
-		if !s.Set {
+		if s.Required && !s.Set {
 			p.UnsetSecrets = append(p.UnsetSecrets, s.Name)
 		}
 	}

@@ -20,6 +20,7 @@ const (
 	// provider cooldown the human has reset, or pick another provider.
 	ActionClearCooldown = "clear_cooldown"
 	ActionPickProvider  = "pick_provider"
+	ActionEnablePlugin  = "enable_plugin"
 	// The human-action failure kinds' kinds: a fresh chat (the conversation
 	// outgrew the context window), the provider's own session budget, and the
 	// permission policy. A client renders Label for a kind it does not know.

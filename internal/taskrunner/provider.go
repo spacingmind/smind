@@ -5,7 +5,11 @@
 // regardless of which backend a given task's agent actually speaks.
 package taskrunner
 
-import "github.com/spacingmind/smind/internal/providers"
+import (
+	"sort"
+
+	"github.com/spacingmind/smind/internal/providers"
+)
 
 // Provider identifies which backend agent protocol drives a task's turn.
 type Provider string
@@ -156,14 +160,17 @@ type ProviderInfo struct {
 
 	// Plugin is the plugin that contributes the provider (ADR-0042 Wave D),
 	// Icon the Lucide name it asks for, SecretSlots its declared secret
-	// variables (names and labels, never values), PluginState "disabled" or
-	// "global_off" on an inactive row (provider.list includeInactive). All
-	// additive; empty for every other provider.
-	Plugin      string           `json:"plugin,omitempty"`
-	Icon        string           `json:"icon,omitempty"`
-	SecretSlots []SecretSlotInfo `json:"secretSlots,omitempty"`
-	Inactive    bool             `json:"inactive,omitempty"`
-	PluginState string           `json:"pluginState,omitempty"`
+	// variables (names and labels, never values), PluginCommand its argv,
+	// PluginEnvKeys its literal env keys (never values), PluginState
+	// "disabled" or "global_off" on an inactive row (provider.list
+	// includeInactive). All additive; empty for every other provider.
+	Plugin        string           `json:"plugin,omitempty"`
+	Icon          string           `json:"icon,omitempty"`
+	SecretSlots   []SecretSlotInfo `json:"secretSlots,omitempty"`
+	PluginCommand []string         `json:"pluginCommand,omitempty"`
+	PluginEnvKeys []string         `json:"pluginEnvKeys,omitempty"`
+	Inactive      bool             `json:"inactive,omitempty"`
+	PluginState   string           `json:"pluginState,omitempty"`
 
 	// Instance is an instance's own overlay as configured (not the merged
 	// catalog), for editing; nil for a non-instance provider. Additive.
@@ -235,6 +242,17 @@ func infoFromSpec(s providers.Spec) ProviderInfo {
 	}
 	if s.Plugin != "" {
 		info.Plugin, info.Icon = s.Plugin, s.Icon
+		if len(s.Command) > 0 {
+			info.PluginCommand = append([]string(nil), s.Command...)
+		}
+		if len(s.Env) > 0 {
+			keys := make([]string, 0, len(s.Env))
+			for k := range s.Env {
+				keys = append(keys, k)
+			}
+			sort.Strings(keys)
+			info.PluginEnvKeys = keys
+		}
 		for _, sl := range s.SecretSlots {
 			info.SecretSlots = append(info.SecretSlots, SecretSlotInfo{Name: sl.Name, Label: sl.Label, Required: sl.Required})
 		}

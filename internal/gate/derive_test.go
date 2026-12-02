@@ -304,6 +304,73 @@ func TestTwinTable_CoversEveryHumanFixAndLimitClass(t *testing.T) {
 	if _, ok := TwinOf(ReasonUnsupportedByHarness); ok {
 		t.Fatal("unsupported_by_harness has no run-failure twin")
 	}
+	if _, ok := TwinOf(ReasonPluginUnavailable); ok {
+		t.Fatal("plugin_unavailable has no run-failure twin")
+	}
+}
+
+func TestGate_PluginUnavailable_HardNoTwin(t *testing.T) {
+	f := base()
+	f.provider = Provider{
+		ID:          "acme/agent",
+		Label:       "Acme Agent",
+		Harness:     "acp",
+		Plugin:      "acme",
+		Inactive:    true,
+		PluginState: "disabled",
+	}
+	g := Derive(f.inputs(), "acme/agent", "", t0)
+	if g == nil {
+		t.Fatal("expected gate for inactive plugin provider")
+	}
+	if g.Reason != ReasonPluginUnavailable || !g.Hard() || g.Advisory || g.Until != nil {
+		t.Fatalf("gate = %+v, want hard plugin_unavailable with no until", g)
+	}
+	if g.Action == nil || g.Action.Kind != failure.ActionEnablePlugin || g.Action.Target != "settings:plugins?plugin=acme" || !strings.Contains(g.Action.Label, "plugin acme") {
+		t.Fatalf("action = %+v", g.Action)
+	}
+	if _, ok := TwinOf(ReasonPluginUnavailable); ok {
+		t.Fatal("plugin_unavailable must have no run-failure twin")
+	}
+
+	// Global switch off also derives hard plugin_unavailable with enable_plugin action.
+	f.provider.PluginState = "global_off"
+	g2 := Derive(f.inputs(), "acme/agent", "", t0)
+	if g2 == nil || g2.Reason != ReasonPluginUnavailable || !g2.Hard() || g2.Action == nil || g2.Action.Kind != failure.ActionEnablePlugin || !strings.Contains(g2.Action.Label, "plugin acme") {
+		t.Fatalf("global_off gate = %+v", g2)
+	}
+}
+
+func TestGate_PluginProvider_UnsetSecret_NotSignedIn(t *testing.T) {
+	f := base()
+	f.provider = Provider{
+		ID:           "acme/agent",
+		Label:        "Acme Agent",
+		Harness:      "acp",
+		Plugin:       "acme",
+		UnsetSecrets: []string{"ACME_API_KEY"},
+	}
+	g := Derive(f.inputs(), "acme/agent", "", t0)
+	if g == nil || g.Reason != ReasonNotSignedIn || !g.Hard() || g.Advisory {
+		t.Fatalf("gate = %+v, want hard not_signed_in", g)
+	}
+	if g.Action == nil || g.Action.Kind != failure.ActionSignIn || g.Action.Target != "settings:providers?provider=acme/agent" {
+		t.Fatalf("action = %+v", g.Action)
+	}
+}
+
+func TestGateTwins_NoTwinEntryRequired_ForPluginUnavailable(t *testing.T) {
+	if _, ok := TwinOf(ReasonPluginUnavailable); ok {
+		t.Fatal("plugin_unavailable must explicitly have no twin in twins map")
+	}
+	for _, kind := range []string{
+		failure.KindAuthExpired, failure.KindModelNotInPlan, failure.KindPlanWindowExhausted,
+		failure.KindTransient429, failure.KindRateLimited, failure.KindCLIExited,
+	} {
+		if r, ok := ReasonFor(kind); ok && r == ReasonPluginUnavailable {
+			t.Fatalf("failure class %s unexpectedly mapped to plugin_unavailable", kind)
+		}
+	}
 }
 
 // The gate is cache-only: it must not be able to reach a fetcher (ADR-0028).

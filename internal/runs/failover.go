@@ -245,6 +245,26 @@ func (reg *Registry) startFallbackSuccessor(r *run, prof store.AgentProfile) {
 		log.Printf("runs: fallback for run %s: profile %d uses the same provider %s; giving up", r.id, fb.ID, fb.Provider)
 		return
 	}
+	// AD17: a plugin-owned profile may never fall back to another plugin's
+	// provider; a human-authored profile may target a plugin provider only when
+	// it names it explicitly, and if that plugin provider is currently
+	// unavailable the fallback is skipped with a visible run note.
+	if fbPlugin, _, isPlugin := strings.Cut(fb.Provider, "/"); isPlugin {
+		if prof.Owner != nil && *prof.Owner != "" && *prof.Owner != fbPlugin {
+			note := "fallback profile " + fb.Name + " skipped: plugin " + *prof.Owner + " profile may not fall back to provider " + fb.Provider + " from plugin " + fbPlugin
+			reg.record(r, Event{Type: taskrunner.EventTypeSessionNote, Text: note})
+			log.Printf("runs: fallback for run %s: %s", r.id, note)
+			return
+		}
+		if _, runner, ok := reg.starterDeps(); ok && runner != nil {
+			if _, active := runner.Providers().Get(fb.Provider); !active {
+				note := "fallback profile " + fb.Name + " skipped: provider " + fb.Provider + " from plugin " + fbPlugin + " is unavailable"
+				reg.record(r, Event{Type: taskrunner.EventTypeSessionNote, Text: note})
+				log.Printf("runs: fallback for run %s: %s", r.id, note)
+				return
+			}
+		}
+	}
 	if until, cooling := reg.activeProviderCooldown(fb.Provider); cooling {
 		log.Printf("runs: fallback for run %s: provider %s is rate-limited until %s; giving up", r.id, fb.Provider, until.Format(time.RFC3339))
 		return

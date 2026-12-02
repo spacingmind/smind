@@ -233,7 +233,12 @@ func pluginHandlers(mgr *plugins.Manager, ev *pluginEvents) map[string]handlerFu
 		if err := pluginParams("plugin.disable", raw, &p); err != nil {
 			return nil, err
 		}
-		return mgr.Disable(p.ID)
+		in, err := mgr.Disable(p.ID)
+		if err == nil && ev != nil {
+			ev.syncProviders()
+			ev.stopRuns(p.ID, "disabled")
+		}
+		return in, err
 	})
 	guard("plugin.remove", func(_ context.Context, raw json.RawMessage) (any, error) {
 		var p struct {
@@ -242,6 +247,9 @@ func pluginHandlers(mgr *plugins.Manager, ev *pluginEvents) map[string]handlerFu
 		}
 		if err := pluginParams("plugin.remove", raw, &p); err != nil {
 			return nil, err
+		}
+		if ev != nil {
+			ev.stopRuns(p.ID, "removed")
 		}
 		if err := mgr.Remove(p.ID, p.KeepData); err != nil {
 			return nil, err

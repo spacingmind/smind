@@ -22,6 +22,7 @@ const (
 	ReasonCoolingDown          = "cooling_down"
 	ReasonUnsupportedByHarness = "unsupported_by_harness"
 	ReasonModelNotInPlan       = "model_not_in_plan"
+	ReasonPluginUnavailable    = "plugin_unavailable"
 )
 
 // Gate says why a row cannot run and what to do about it (additive wire).
@@ -51,7 +52,8 @@ var twins = map[string]string{
 }
 
 // TwinOf is the run failure class that is the reactive twin of a picker
-// reason; ok is false for a reason with none (unsupported_by_harness).
+// reason; ok is false for a reason with none (unsupported_by_harness,
+// plugin_unavailable).
 func TwinOf(reason string) (class string, ok bool) {
 	class, ok = twins[reason]
 	return class, ok
