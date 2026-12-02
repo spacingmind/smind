@@ -25,7 +25,19 @@
           "CLI-MCP"
         ],
         "frames": [
-          "provider-states"
+          "detail-active",
+          "detail-unset",
+          "detail-disabled",
+          "detail-global_off",
+          "list-active",
+          "list-unset",
+          "list-disabled",
+          "list-global_off",
+          "picker-active",
+          "picker-unset",
+          "picker-disabled",
+          "picker-global_off",
+          "picker-removed"
         ]
       }
     },
@@ -78,7 +90,14 @@
     }
   ],
   "mutations": [
-    {"id":"M4","file":"web/packages/ui/src/lib/provider-list-model.ts","change":"Remove the pluginSecretMissing early return from providerSummary so a successful executable probe wins","expectFail":["web-plugin-providers"]},
+    {
+      "id": "M4",
+      "file": "web/packages/ui/src/lib/provider-list-model.ts",
+      "change": "Remove the pluginSecretMissing early return from providerSummary so a successful executable probe wins",
+      "expectFail": [
+        "web-plugin-providers"
+      ]
+    },
     {
       "id": "M1",
       "file": "mobile/src/providerCatalog.ts",
@@ -106,9 +125,9 @@
   ],
   "frames": [
     {
-      "id": "provider-states",
-      "surface": "Web Settings Providers and picker",
-      "state": "active, unset required secret, disabled, global_off; light/dark pairs at both widths",
+      "id": "detail-active",
+      "surface": "Web plugin provider detail",
+      "state": "active",
       "viewport": [
         1280,
         390
@@ -117,7 +136,175 @@
         "light",
         "dark"
       ],
-      "harness": "FIXTURE HARNESS, do not run qaframes and do not install packages or browsers. export TMPDIR=/Volumes/SN7100/Coding/.local/tmp; sh /Users/lounguyen/.smind/dogfood/1071-finish/prepare-validation.sh \"$PWD\"; PLUGIN_FRAMES_OUT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames PW_CHROMIUM_PATH=/Users/lounguyen/Library/Caches/ms-playwright/chromium_headless_shell-1148/chrome-mac/headless_shell node web/e2e/plugin-provider-frames.mjs . Open and compare every light/dark pair at 1280 and 390. Real production components/styles, in-memory daemon only; no prompts, no credentials or daemon WebSocket. Lead captures in /Users/lounguyen/.smind/dogfood/1071-finish/frames."
+      "harness": "Run the fixture harness ONCE for all 13 frame items. FIXTURE HARNESS, do not run qaframes and do not install packages or browsers. export TMPDIR=/Volumes/SN7100/Coding/.local/tmp; sh /Users/lounguyen/.smind/dogfood/1071-finish/prepare-validation.sh \"$PWD\"; PLUGIN_FRAMES_OUT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames PW_CHROMIUM_PATH=/Users/lounguyen/Library/Caches/ms-playwright/chromium_headless_shell-1148/chrome-mac/headless_shell node web/e2e/plugin-provider-frames.mjs . Open and compare every light/dark pair at 1280 and 390. Real production components/styles, in-memory daemon only; no prompts, no credentials or daemon WebSocket. Lead captures in /Users/lounguyen/.smind/dogfood/1071-finish/frames. REQUIRED: independently open all FOUR detail-active-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "detail-unset",
+      "surface": "Web plugin provider detail",
+      "state": "unset",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR detail-unset-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "detail-disabled",
+      "surface": "Web plugin provider detail",
+      "state": "disabled",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR detail-disabled-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "detail-global_off",
+      "surface": "Web plugin provider detail",
+      "state": "global_off",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR detail-global_off-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "list-active",
+      "surface": "Web plugin provider list",
+      "state": "active",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR list-active-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "list-unset",
+      "surface": "Web plugin provider list",
+      "state": "unset",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR list-unset-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "list-disabled",
+      "surface": "Web plugin provider list",
+      "state": "disabled",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR list-disabled-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "list-global_off",
+      "surface": "Web plugin provider list",
+      "state": "global_off",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR list-global_off-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "picker-active",
+      "surface": "Web plugin provider picker",
+      "state": "active",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR picker-active-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "picker-unset",
+      "surface": "Web plugin provider picker",
+      "state": "unset",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR picker-unset-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "picker-disabled",
+      "surface": "Web plugin provider picker",
+      "state": "disabled",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR picker-disabled-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "picker-global_off",
+      "surface": "Web plugin provider picker",
+      "state": "global_off",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR picker-global_off-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
+    },
+    {
+      "id": "picker-removed",
+      "surface": "Web plugin provider picker",
+      "state": "removed",
+      "viewport": [
+        1280,
+        390
+      ],
+      "theme": [
+        "light",
+        "dark"
+      ],
+      "harness": "Reuse the single fixture capture from detail-active; do NOT rerun it per item. REQUIRED: independently open all FOUR picker-removed-{1280,390}-{light,dark}.png images and compare BOTH light/dark pairs. Capture alone does not pass. Evidence must cover this item at both widths. Optional contact sheet helper: FRAMES_ROOT=/Users/lounguyen/.smind/dogfood/1071-finish/validator-frames node /Users/lounguyen/.smind/dogfood/1071-finish/contact-sheets.mjs ; open the sheet(s) for this item (active/unset share a sheet; disabled/global_off share a sheet). These are a convenience only; all 52 source images must be inspected directly or through the sheets."
     }
   ],
   "commands": [
@@ -171,3 +358,5 @@ restored and passing tests rerun. Logs and frames are local evidence under
 
 Prior validations 148,149,151,152 remain historical evidence for #1056/#1072/#1051.
 Native #1051 device verification remains a Human item. Never merge this batch.
+
+Validation #154 passed functional/mutation/build checks but inspected only 8/52 frames. This contract version enumerates every required visual state explicitly so the follow-up must independently compare all pairs; implementation is unchanged.
