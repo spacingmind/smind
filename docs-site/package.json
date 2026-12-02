@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vitepress build",
+    "build": "vitepress build && node scripts/nest-dist.mjs",
     "dev": "vitepress dev",
     "preview": "vitepress preview --port 4173",
     "test": "node --test scripts/*.test.mjs"

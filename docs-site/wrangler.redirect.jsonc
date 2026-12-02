@@ -1,0 +1,9 @@
+{
+  "name": "smind-docs-redirect",
+  "main": "./redirect.mjs",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "docs.spacingmind.com", "custom_domain": true }],
+  "observability": { "enabled": false }
+}
