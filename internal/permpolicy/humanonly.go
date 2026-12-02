@@ -39,6 +39,8 @@ var HumanOnlyRPCs = []string{
 	"fleet.host.approve",
 	"fleet.host.reject",
 	"relay.offer.create",
+	"relay.client.connect",
+	"relay.host.url",
 	"relay.device.approve",
 	"relay.device.revoke",
 	"chat.fork",
