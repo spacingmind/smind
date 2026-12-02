@@ -25,6 +25,33 @@ Specs come from four sources, merged by `internal/providers.Registry`:
 
 Built-in ids may not be reused by a custom entry (`ReservedID`).
 
+### Provider layer v2 (ADR-0046): status and the GLM swap recommendation
+
+ADR-0046's ten decisions are implemented and dogfooded: spec + harness + overlay, typed env, the provider secret
+store, recipes as data, the recipe catalog in `recipes.yaml`, Codex endpoints, the vendor rate-limit profile, and the
+human-approved `provider.updateInstance` amendment. The ADR file stays Proposed in the frozen `docs/decisions/` archive
+until the Human records acceptance; the Lead's recommendation is to **accept all ten** — they describe shipped,
+validated behaviour.
+
+Decision 9's one open item — swapping the built-in `glm` provider from the ACP `glm-acp-agent` to Claude Code on Z.AI
+(the `zai-glm` recipe) — is recommended **dropped**: profiles do not migrate without user action, which the issue named
+as the condition for doing it. Three grounded reasons:
+
+1. **Credentials.** The built-in GLM runs `glm-acp-agent` with its own login; the recipe path needs an
+   `ANTHROPIC_AUTH_TOKEN` pasted into smind's secret store. Every existing GLM user provisions a key by hand.
+2. **Pinned models.** `ResolveModel` passes a profile's requested model through verbatim; ids discovered by the old
+   ACP catalog are not guaranteed on the Z.AI endpoint, so pinned profiles fail at run time instead of migrating.
+3. **Permission modes.** A stored mode is validated against the provider's catalog
+   (`ValidatePermissionSettings`); an ACP-only mode id (the synthetic auto-accept) does not exist under the
+   claude-code harness and is refused.
+
+The swap also buys no new capability: the `zai-glm` recipe already delivers Claude-Code-on-GLM as an instance
+("Z.AI GLM Coding Plan") for anyone who wants it, and `glm-acp-agent` keeps working. If the Human wants the default
+changed anyway, the migration needs its own issue (a one-release legacy window per the ADR plus a
+credential/mode/model migration note to GLM users), not a silent swap.
+
+
+
 ### Built-in providers
 
 | Id | Label | Runner |
@@ -86,7 +113,9 @@ Settings → Providers lists every provider with one summary line and a status w
 Not set up, and drills into a detail with a status banner and its one action. Precedence of the summary: cooling down,
 not installed, not signed in, error text, checking, ready. CLI-login providers (built-in CLI agents, instances) say
 "Ready · CLI login" and their accounts are optional (they route the `/v1` proxy only); "Not installed" is inferred from the
-`provider.test` text until a typed `installed` flag exists. Layout and frames: `docs/ui.md`.
+`provider.test` text until a typed `installed` flag exists. The detail shows the status once, in the banner; the row
+marks are the family logos where one exists (Claude, Codex, GLM/Z.AI, Kimi, OpenCode, Copilot, Cline, Cursor), the
+initial monogram otherwise. Layout and frames: `docs/ui.md`.
 
 ## Models
 
@@ -95,12 +124,27 @@ A chat or profile can pin a model; a model can be switched live where the provid
 unpinned: the configured `providers.<id>.defaultModel` is applied on every start path (ADR-0025).
 Defaults are managed with `smind config` and the provider default-model RPCs (`internal/wsapi/provider_default_model.go`).
 
+Claude reasoning effort (#1061): a claude-native `thinkingLevel` may be one of the model's advertised effort ids
+(`low|medium|high|xhigh|max`), sent to the CLI as `--effort` — distinct from the thinking-budget levels
+(`off|standard|extended`), which stay as they were. `ResolveLevel` gates per model: an explicit unsupported id is rejected
+naming the supported ones, an inherited one is dropped with a note, and a model that lists no efforts sends none. The applied
+effort is read back from the CLI's `system/init.effort` frame into the run header; a downgrade records a session note. An
+instance with a custom base URL offers only the safe subset `low|medium|high`.
+
 ## Permission modes
 
 Each provider declares a catalog of its own native permission modes; smind maps its modes onto them and, for ACP agents that have
 no native auto mode, adds a synthetic auto-accept mode that approves ACP permission requests itself (ADR-0019,
 `internal/providers/providers.go` `ACPAutoAcceptMode`). Every request still passes the policy engine and its floor
 (`internal/permpolicy`).
+
+A claude-native instance with a custom base URL (`endpoint.baseUrl` or `ANTHROPIC_BASE_URL` in its resolved env — the instance
+spec only, never the daemon's own env) lists `auto` **disabled with a reason** (#1061): naming it explicitly is refused with
+that message, an inherited `auto` drops to the instance default (`acceptEdits`, never anything more permissive) with a session
+note, and `bypassPermissions` is unchanged. A human can re-enable it per instance with the `allowGatewayAuto` opt-in
+(`provider.updateInstance`, human-only); the instance editor is the only writer. A gateway whose CLI cannot answer Anthropic's
+auto-mode safety check refuses actions; that refusal classifies as `gateway_auto_unavailable` — a human-fix failure whose action
+is to use `default` or `acceptEdits`.
 
 ## Accounts
 
@@ -127,6 +171,10 @@ them through `smind account usage` and the usage UI. Provider usage endpoints ar
   can start a persisted cooldown (`quota_cooldown`) without any extra call.
 - API-key accounts have no plan windows.
 
+Gate freshness (#1070): when a plan window (or any gate) has a known end time, the gate source arms one timer at the earliest
+pending edge and publishes `provider.updated` once when it passes — an open picker's stale gate clears itself without a poll and
+without any provider call. A second tick publishes nothing; the startup seed records the state without publishing.
+
 ## Routing
 
 `internal/routing.Router.Route(ctx, sessionKey, policy, candidateIDs)` picks the account for a proxied request:
@@ -144,7 +192,7 @@ them through `smind account usage` and the usage UI. Provider usage endpoints ar
 A failed run is classified by `internal/runs/failure` from a structured backend signal and/or the final error text (ADR-0050):
 
 `plan_window_exhausted`, `transient_429`, `auth_expired`, `model_not_in_plan`, `rate_limited`, `context_window_exceeded`,
-`session_budget_exceeded`, `too_many_denials`, `account_blocked`, `cli_exited`.
+`session_budget_exceeded`, `too_many_denials`, `account_blocked`, `cli_exited`, `gateway_auto_unavailable`.
 
 Each class maps to a next action shown to the human. A profile's `on_rate_limit` setting then decides what happens
 automatically (`internal/runs/failover.go`):

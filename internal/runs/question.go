@@ -66,13 +66,29 @@ func (d runPermissionDecider) notifyQuestionResolved(requestID, reason string) {
 	}
 }
 
-// questionHash identifies a question by its texts only, so a re-ask with the
-// options reordered or reworded still counts as the same question.
+// questionHash identifies a question request by its structure as well as its
+// text (question id, kind, allowOther, normalized text, and option ids/labels)
+// so two structurally different questions with identical text do not collide.
 func questionHash(req taskrunner.QuestionRequest) string {
 	h := sha256.New()
+	writeField := func(s string) {
+		fmt.Fprintf(h, "%d:%s\x00", len(s), s)
+	}
 	for _, q := range req.Questions {
-		h.Write([]byte(strings.ToLower(strings.TrimSpace(q.Text))))
-		h.Write([]byte{0})
+		writeField(q.ID)
+		writeField(string(q.Kind))
+		if q.AllowOther {
+			writeField("1")
+		} else {
+			writeField("0")
+		}
+		writeField(strings.ToLower(strings.TrimSpace(q.Text)))
+		fmt.Fprintf(h, "%d:", len(q.Options))
+		for _, o := range q.Options {
+			writeField(o.ID)
+			writeField(strings.ToLower(strings.TrimSpace(o.Label)))
+		}
+		h.Write([]byte{1})
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }
@@ -125,9 +141,10 @@ func declineOutcome(res taskrunner.QuestionResolution, note string) taskrunner.Q
 // recordQuestionResolved appends the resolved event. An answer is stored only
 // for a human-answered request (never for a refusal: ADR-0055 §6).
 func (d runPermissionDecider) recordQuestionResolved(requestID string, res taskrunner.QuestionResolution, ans *taskrunner.QuestionAnswer) {
+	now := time.Now().UTC()
 	d.reg.record(d.r, taskrunner.Event{
 		Type:     taskrunner.EventTypeQuestionResolved,
-		Question: &taskrunner.QuestionEvent{RequestID: requestID, Resolution: res, Answer: ans},
+		Question: &taskrunner.QuestionEvent{RequestID: requestID, Resolution: res, Answer: ans, At: &now},
 	})
 }
 
@@ -162,6 +179,18 @@ func (d runPermissionDecider) DecideQuestion(ctx context.Context, req taskrunner
 	if taskrunner.AsksForSecret(req) {
 		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedSecret, nil)
 		return declineOutcome(taskrunner.QuestionResolvedSecret, taskrunner.QuestionNoteSecret), nil
+	}
+
+	// Non-blocking Codex requests (isBlocking: false): show what was asked in
+	// history and resolve immediately without parking so nothing hangs.
+	if req.NonBlocking {
+		reqCopy := req
+		d.reg.record(d.r, taskrunner.Event{
+			Type:     taskrunner.EventTypeQuestionRequest,
+			Question: &taskrunner.QuestionEvent{RequestID: requestID, Request: &reqCopy},
+		})
+		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedNonBlocking, nil)
+		return taskrunner.QuestionOutcome{Resolution: taskrunner.QuestionResolvedNonBlocking}, nil
 	}
 
 	pq := &pendingQuestion{req: req, ch: make(chan taskrunner.QuestionAnswer, 1)}
@@ -319,6 +348,82 @@ func (reg *Registry) PendingQuestions() []PendingQuestion {
 	return out
 }
 
+// ResolvedQuestion is one question request that has resolved or timed out,
+// derived from in-memory run history so the inbox can keep one resolved row
+// carrying the resolution and event timestamp (ADR-0055 D10).
+type ResolvedQuestion struct {
+	RunID      string
+	TaskID     int64
+	ChatID     int64
+	RequestID  string
+	Request    *taskrunner.QuestionRequest
+	Resolution taskrunner.QuestionResolution
+	ResolvedAt time.Time
+}
+
+// ResolvedQuestions lists resolved/timed-out questions across in-memory runs,
+// ordered newest-first (then run, request id). Live pending questions are
+// excluded.
+func (reg *Registry) ResolvedQuestions() []ResolvedQuestion {
+	reg.mu.Lock()
+	rs := make([]*run, 0, len(reg.runs))
+	for _, r := range reg.runs {
+		rs = append(rs, r)
+	}
+	reg.mu.Unlock()
+
+	var out []ResolvedQuestion
+	for _, r := range rs {
+		r.mu.Lock()
+		reqs := map[string]*taskrunner.QuestionRequest{}
+		seen := map[string]bool{}
+		for _, e := range r.history {
+			if e.Question == nil {
+				continue
+			}
+			switch e.Type {
+			case taskrunner.EventTypeQuestionRequest:
+				if e.Question.Request != nil {
+					cp := *e.Question.Request
+					reqs[e.Question.RequestID] = &cp
+				}
+			case taskrunner.EventTypeQuestionResolved:
+				id := e.Question.RequestID
+				if _, stillPending := r.pendingQuestions[id]; stillPending || seen[id] {
+					continue
+				}
+				seen[id] = true
+				at := r.startedAt.UTC()
+				if e.Question.At != nil {
+					at = e.Question.At.UTC()
+				} else if r.finishedAt != nil {
+					at = r.finishedAt.UTC()
+				}
+				out = append(out, ResolvedQuestion{
+					RunID:      r.id,
+					TaskID:     r.taskID,
+					ChatID:     r.chatID,
+					RequestID:  id,
+					Request:    reqs[id],
+					Resolution: e.Question.Resolution,
+					ResolvedAt: at,
+				})
+			}
+		}
+		r.mu.Unlock()
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].ResolvedAt.Equal(out[j].ResolvedAt) {
+			return out[i].ResolvedAt.After(out[j].ResolvedAt)
+		}
+		if out[i].RunID != out[j].RunID {
+			return out[i].RunID < out[j].RunID
+		}
+		return out[i].RequestID < out[j].RequestID
+	})
+	return out
+}
+
 // questionRedactor scrubs what a human typed before it is kept in run history.
 var questionRedactor = redact.New(nil, nil)
 
@@ -390,9 +495,10 @@ func closeOrphanQuestions(st *store.Store) error {
 			if !open[reqID] {
 				continue
 			}
+			now := time.Now().UTC()
 			data, err := encodeEvent(taskrunner.Event{
 				Type:     taskrunner.EventTypeQuestionResolved,
-				Question: &taskrunner.QuestionEvent{RequestID: reqID, Resolution: taskrunner.QuestionResolvedDaemonRestart},
+				Question: &taskrunner.QuestionEvent{RequestID: reqID, Resolution: taskrunner.QuestionResolvedDaemonRestart, At: &now},
 			})
 			if err != nil {
 				return err
@@ -406,8 +512,8 @@ func closeOrphanQuestions(st *store.Store) error {
 	return nil
 }
 
-// elicitationEnabled reports whether an ACP run may advertise the elicitation
-// capability (ADR-0055 D4): a run whose profile explicitly opted in
+// elicitationEnabled reports whether an ACP or Codex run may advertise its
+// question capability (ADR-0055 D4): a run whose profile explicitly opted in
 // (agent_questions, off by default) and whose setting is `ask`. The default
 // `ask` alone is not an opt-in: it is what every existing profile has. A run
 // with no profile, a system run and a daemon-owned seat never advertise (they

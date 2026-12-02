@@ -174,7 +174,7 @@ func TestEnvValue_YAMLRoundTrip(t *testing.T) {
 }
 
 func TestProviderSpecs_SplitsLiteralSecretPassthrough(t *testing.T) {
-	list := []CustomProvider{{ID: "zai", Extends: "claude-native", Env: map[string]EnvValue{
+	list := []CustomProvider{{ID: "zai", Extends: "claude-native", AllowGatewayAuto: true, Env: map[string]EnvValue{
 		"ANTHROPIC_BASE_URL":   {Literal: "https://api.z.ai/api/anthropic"},
 		"ANTHROPIC_AUTH_TOKEN": {Secret: "zai-key"},
 		"ANTHROPIC_API_KEY":    {Passthrough: true},
@@ -185,6 +185,9 @@ func TestProviderSpecs_SplitsLiteralSecretPassthrough(t *testing.T) {
 	spec := ProviderSpecs(list)[0]
 	if len(spec.Env) != 1 || spec.Env["ANTHROPIC_BASE_URL"] != "https://api.z.ai/api/anthropic" {
 		t.Fatalf("Env = %v", spec.Env)
+	}
+	if !spec.AllowGatewayAuto {
+		t.Fatal("AllowGatewayAuto was not copied onto the spec")
 	}
 	if len(spec.SecretEnv) != 1 || spec.SecretEnv["ANTHROPIC_AUTH_TOKEN"] != "zai-key" {
 		t.Fatalf("SecretEnv = %v", spec.SecretEnv)

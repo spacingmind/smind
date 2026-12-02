@@ -19,18 +19,23 @@ type InstanceUpdate struct {
 	AdditionalModels    *[]CustomModel
 	DisallowedTools     *[]string
 	InheritClaudeConfig *bool
+	// AllowGatewayAuto re-enables Claude auto mode on a gateway instance
+	// (#1061 AC17, D7). Nil leaves the key; false removes it. Only a human
+	// reaches this field (ADR-0019 decision 6).
+	AllowGatewayAuto *bool
 }
 
 // UpdateProviderInstance patches the providers.custom entry id in
 // config.yaml (models, additionalModels, disallowedTools,
-// inheritClaudeConfig) and returns the entry as it is after the update and
+// inheritClaudeConfig, allowGatewayAuto) and returns the entry as it is after the update and
 // whether the file changed. Unlike mutate (which re-encodes the whole file
 // and drops blank lines), it splices the bytes of the changed key blocks
 // only: every other byte — other entries, comments, ordering — is identical.
 // The resulting entry is validated with the config-load rules, and the
 // patched bytes are decoded again and checked before anything is written.
 func UpdateProviderInstance(id string, u InstanceUpdate) (CustomProvider, bool, error) {
-	if u.Models == nil && u.AdditionalModels == nil && u.DisallowedTools == nil && u.InheritClaudeConfig == nil {
+	if u.Models == nil && u.AdditionalModels == nil && u.DisallowedTools == nil &&
+		u.InheritClaudeConfig == nil && u.AllowGatewayAuto == nil {
 		return CustomProvider{}, false, fmt.Errorf("provider %q: nothing to update", id)
 	}
 	raw, err := os.ReadFile(Path())
@@ -149,7 +154,8 @@ func verifyInstancePatch(origSeq *yaml.Node, patched []byte, idx int, cur, next 
 		return fmt.Errorf("entry %d is %q, want %q", idx, got.ID, cur.ID)
 	}
 	if !modelsEqual(got.Models, next.Models) || !modelsEqual(got.AdditionalModels, next.AdditionalModels) ||
-		!stringsEqual(got.DisallowedTools, next.DisallowedTools) || got.InheritClaudeConfig != next.InheritClaudeConfig {
+		!stringsEqual(got.DisallowedTools, next.DisallowedTools) || got.InheritClaudeConfig != next.InheritClaudeConfig ||
+		got.AllowGatewayAuto != next.AllowGatewayAuto {
 		return fmt.Errorf("the edited fields did not land as expected")
 	}
 	if got.Extends != cur.Extends || got.Label != cur.Label || got.Command != cur.Command ||
@@ -183,15 +189,19 @@ func applyInstanceUpdate(p *CustomProvider, u InstanceUpdate) {
 	if u.InheritClaudeConfig != nil {
 		p.InheritClaudeConfig = *u.InheritClaudeConfig
 	}
+	if u.AllowGatewayAuto != nil {
+		p.AllowGatewayAuto = *u.AllowGatewayAuto
+	}
 }
 
-// instanceFieldsEqual compares the four editable fields, nil and empty
-// counting as the same value (nothing stored vs stored empty).
+// instanceFieldsEqual compares the editable fields, nil and empty counting
+// as the same value (nothing stored vs stored empty).
 func instanceFieldsEqual(a, b CustomProvider) bool {
 	return modelsEqual(a.Models, b.Models) &&
 		modelsEqual(a.AdditionalModels, b.AdditionalModels) &&
 		stringsEqual(a.DisallowedTools, b.DisallowedTools) &&
-		a.InheritClaudeConfig == b.InheritClaudeConfig
+		a.InheritClaudeConfig == b.InheritClaudeConfig &&
+		a.AllowGatewayAuto == b.AllowGatewayAuto
 }
 
 func modelsEqual(a, b []CustomModel) bool {
@@ -247,6 +257,10 @@ func patchInstanceEntry(raw []byte, doc, entry *yaml.Node, cur, next CustomProvi
 	}
 	if cur.InheritClaudeConfig != next.InheritClaudeConfig {
 		patch("inheritClaudeConfig", boolValueNode(), !next.InheritClaudeConfig)
+	}
+	if cur.AllowGatewayAuto != next.AllowGatewayAuto {
+		// false removes the key, the same as inheritClaudeConfig (#1061 AC17).
+		patch("allowGatewayAuto", boolValueNode(), !next.AllowGatewayAuto)
 	}
 	if len(patches) == 0 {
 		return nil, fmt.Errorf("provider %q: nothing to update", id)

@@ -40,16 +40,20 @@ type CustomProvider struct {
 	Thinking string `yaml:"thinking"`
 	// InheritClaudeConfig marks a claude-code instance that uses ~/.claude
 	// instead of a private CLAUDE_CONFIG_DIR.
-	InheritClaudeConfig bool                `yaml:"inheritClaudeConfig"`
-	Command             string              `yaml:"command"`
-	Args                []string            `yaml:"args"`
-	Env                 map[string]EnvValue `yaml:"env"`
-	Models              []CustomModel       `yaml:"models"`
-	AdditionalModels    []CustomModel       `yaml:"additionalModels"`
-	DisallowedTools     []string            `yaml:"disallowedTools"`
-	Endpoint            *CustomEndpoint     `yaml:"endpoint"`
-	Modes               []CustomMode        `yaml:"modes"`
-	ACP                 *CustomACP          `yaml:"acp"`
+	InheritClaudeConfig bool `yaml:"inheritClaudeConfig"`
+	// AllowGatewayAuto is the human opt-in that re-enables Claude auto mode
+	// on a gateway instance (#1061 AC17, D7). Default false. Only a human
+	// may set it (ADR-0019 decision 6); agents cannot reach this key.
+	AllowGatewayAuto bool                `yaml:"allowGatewayAuto"`
+	Command          string              `yaml:"command"`
+	Args             []string            `yaml:"args"`
+	Env              map[string]EnvValue `yaml:"env"`
+	Models           []CustomModel       `yaml:"models"`
+	AdditionalModels []CustomModel       `yaml:"additionalModels"`
+	DisallowedTools  []string            `yaml:"disallowedTools"`
+	Endpoint         *CustomEndpoint     `yaml:"endpoint"`
+	Modes            []CustomMode        `yaml:"modes"`
+	ACP              *CustomACP          `yaml:"acp"`
 }
 
 // CustomACP carries an ACP-specific capability declaration for a custom
@@ -162,6 +166,9 @@ func validateInstance(p *CustomProvider, bases map[string]providers.Runner, fiel
 	}
 	if p.InheritClaudeConfig && runner != providers.RunnerClaude {
 		return fmt.Errorf("%s: only applies to an instance of %s", field("inheritClaudeConfig"), providers.IDClaudeNative)
+	}
+	if p.AllowGatewayAuto && runner != providers.RunnerClaude {
+		return fmt.Errorf("%s: only applies to an instance of %s", field("allowGatewayAuto"), providers.IDClaudeNative)
 	}
 	if err := validateInstanceCommand(p, runner, field); err != nil {
 		return err
@@ -351,6 +358,9 @@ func validateACPEntry(p *CustomProvider, field func(string) string) error {
 	if p.InheritClaudeConfig {
 		return fmt.Errorf("%s: only applies to an instance", field("inheritClaudeConfig"))
 	}
+	if p.AllowGatewayAuto {
+		return fmt.Errorf("%s: only applies to an instance", field("allowGatewayAuto"))
+	}
 	if strings.TrimSpace(p.Command) == "" {
 		return fmt.Errorf("%s: required", field("command"))
 	}
@@ -431,7 +441,7 @@ func ProviderSpecs(list []CustomProvider) []providers.Spec {
 			if p.Command != "" {
 				s.Command = append([]string{p.Command}, p.Args...)
 			}
-			s.Vendor, s.Thinking, s.Recipe, s.InheritClaudeConfig = p.Vendor, p.Thinking, p.Recipe, p.InheritClaudeConfig
+			s.Vendor, s.Thinking, s.Recipe, s.InheritClaudeConfig, s.AllowGatewayAuto = p.Vendor, p.Thinking, p.Recipe, p.InheritClaudeConfig, p.AllowGatewayAuto
 			if p.Endpoint != nil {
 				s.Endpoint = providers.Endpoint{Kind: providers.EndpointKind(p.Endpoint.Kind), BaseURL: p.Endpoint.BaseURL}
 			}

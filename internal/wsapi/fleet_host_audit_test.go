@@ -25,9 +25,15 @@ func (e *fleetEnv) auditCall(t *testing.T, rc *requestContext, params any) (flee
 
 func (e *fleetEnv) seedAudit(t *testing.T, rows ...store.FleetAuditRow) {
 	t.Helper()
+	// Now-relative, staggered by i seconds: the fleet audit sweeper
+	// (SetFleet starts it; 30-day retention) deletes anything older than
+	// now-30d on the very next tick, so a fixed date ages the seeds out and
+	// the read races the sweep (this bit CI from 2026-12-01, when the old
+	// fixed date 2026-11-01 crossed the retention boundary).
+	base := time.Now().Add(-time.Hour)
 	for i, r := range rows {
 		if r.TS.IsZero() {
-			r.TS = time.Date(2026, 11, 1, 10, i, 0, 0, time.UTC)
+			r.TS = base.Add(time.Duration(i) * time.Second)
 		}
 		if _, err := e.st.AppendFleetAudit(r); err != nil {
 			t.Fatal(err)

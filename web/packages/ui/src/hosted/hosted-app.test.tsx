@@ -196,8 +196,11 @@ it("hosted_app_does_not_mount_the_app_for_a_new_pairing_after_a_revoked_one", as
   act(() => controller.emit({ kind: "revoked" }));
   act(() => controller.emit({ kind: "unpaired" }));
   act(() => controller.emit({ kind: "connecting" }));
-  expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
-  expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
+  // The three emissions land in separate acts, so the unmount is state-driven,
+  // not synchronous: wait for it (CI under load rendered the stub a beat longer
+  // and the instant query saw it still mounted). Never a sleep - waitFor.
+  await waitFor(() => expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument());
+  await waitFor(() => expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your sMind"));
 });
 
 it("hosted_app_a_failed_controller_creation_shows_the_unsupported_notice", async () => {

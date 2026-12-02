@@ -1,15 +1,52 @@
+import type { ReactElement } from "react";
+
 import { Icons } from "@/lib/icons";
 import { pillTriggerClass } from "@/components/composer/pill-class";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
 import { THINKING_LEVELS } from "@/lib/thinking-levels";
 
-/** The shared thinking-level Select (Claude-only, see thinking-levels.ts): pill variant is the composer toolbar's trigger; field variant is a full-width form control. */
+type LevelRow = { id: string; label: string; help?: string; group?: string };
+
+function levelItem(t: LevelRow) {
+  return (
+    <SelectItem key={t.id === "" ? "unset" : t.id} value={t.id} title={t.help}>
+      {t.label}
+    </SelectItem>
+  );
+}
+
+/** Flat when no row names a group; otherwise each run of the same group sits under a heading (issue 1061 AC12). */
+function levelRows(levels: LevelRow[]) {
+  const rows: ReactElement[] = [];
+  for (let i = 0; i < levels.length; ) {
+    const group = levels[i]?.group;
+    if (!group) {
+      rows.push(levelItem(levels[i]!));
+      i++;
+      continue;
+    }
+    const start = i;
+    i++;
+    while (i < levels.length && levels[i]?.group === group) i++;
+    rows.push(
+      <SelectGroup key={group}>
+        <SelectLabel>{group}</SelectLabel>
+        {levels.slice(start, i).map((t) => levelItem(t))}
+      </SelectGroup>,
+    );
+  }
+  return rows;
+}
+
+/** The shared thinking-level Select: pill variant is the composer toolbar's trigger; field variant is a full-width form control. */
 export function ThinkingSelect({
   levels = THINKING_LEVELS,
   value,
@@ -22,7 +59,7 @@ export function ThinkingSelect({
   title,
   showLabel = false,
 }: {
-  levels?: { id: string; label: string; help?: string }[];
+  levels?: LevelRow[];
   value: string;
   onChange: (levelId: string) => void;
   disabled?: boolean;
@@ -44,18 +81,12 @@ export function ThinkingSelect({
         aria-label={label}
         title={title ?? current?.help}
         data-testid={testId}
-        className={variant === "pill" ? pillTriggerClass(showLabel) : "w-full"}
+        className={variant === "pill" ? pillTriggerClass(showLabel) : "w-full text-ui-base"}
       >
         {variant === "pill" && <Icons.thinking aria-hidden className="shrink-0" />}
         <SelectValue placeholder={placeholder ?? levels.find((t) => t.id === "")?.label ?? label} />
       </SelectTrigger>
-      <SelectContent>
-        {levels.map((t) => (
-          <SelectItem key={t.id} value={t.id} title={t.help}>
-            {t.label}
-          </SelectItem>
-        ))}
-      </SelectContent>
+      <SelectContent>{levelRows(levels)}</SelectContent>
     </Select>
   );
 }

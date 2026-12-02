@@ -125,6 +125,11 @@ export function RunFooter<T extends RunFooterRun>({
             <span className="truncate">{view.model}</span>
           </span>
         )}
+        {run.appliedEffort && (
+          <span data-testid="run-effort" className={SEGMENT}>
+            {run.effortUnconfirmed ? `effort ${run.appliedEffort} (requested)` : `effort ${run.appliedEffort}`}
+          </span>
+        )}
         {view.duration && (
           <span data-testid="run-elapsed" title={view.durationTitle ?? undefined} className={SEGMENT}>
             {view.duration}

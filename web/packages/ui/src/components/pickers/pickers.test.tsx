@@ -103,6 +103,24 @@ describe("ModeSelect", () => {
     expect(trigger).not.toHaveTextContent("Asks before running tools");
   });
 
+  it("a disabled mode shows its reason and does not select", async () => {
+    const reason =
+      "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check";
+    const onChange = vi.fn();
+    const modes = [...MODES, { id: "auto", label: "Auto mode", description: "Uses a classifier", autoApproves: true, disabled: true, disabledReason: reason }];
+    for (const variant of ["pill", "field"] as const) {
+      onChange.mockClear();
+      const view = render(<ModeSelect modes={modes} value="acceptEdits" onChange={onChange} variant={variant} />);
+      fireEvent.click(screen.getByLabelText("Permission mode"));
+      const opt = await screen.findByRole("option", { name: "Auto mode" });
+      expect(opt).toHaveAttribute("aria-disabled", "true");
+      expect(opt).toHaveTextContent(reason);
+      fireEvent.click(opt);
+      expect(onChange).not.toHaveBeenCalled();
+      view.unmount();
+    }
+  });
+
   it("items carry their description as title", async () => {
     render(<ModeSelect modes={MODES} value="acceptEdits" onChange={() => {}} variant="pill" />);
     expect(screen.getByLabelText("Permission mode")).toHaveAttribute("title", MODES[0].description);

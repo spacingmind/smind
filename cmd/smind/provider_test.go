@@ -89,6 +89,18 @@ func TestProviderUpdateCLI(t *testing.T) {
 		}
 	})
 
+	t.Run("gateway auto true", func(t *testing.T) {
+		seen := stubProvider(t, nil)
+		code, _, errOut := runProviderCmd("update", "x", "--allow-gateway-auto=true")
+		if code != 0 || errOut != "" {
+			t.Fatalf("code %d stderr %q", code, errOut)
+		}
+		want := map[string]any{"id": "x", "allowGatewayAuto": true}
+		if got := providerParams(t, seen); !reflect.DeepEqual(got, want) {
+			t.Errorf("params = %#v want %#v", got, want)
+		}
+	})
+
 	t.Run("inherit false", func(t *testing.T) {
 		seen := stubProvider(t, nil)
 		code, _, errOut := runProviderCmd("update", "x", "--inherit-claude-config=false")

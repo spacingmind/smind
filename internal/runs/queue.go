@@ -130,7 +130,11 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	if source == store.ChatQueueSourceRemote {
 		perm.AutoAccept = false
 	}
-	p, err := prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel))
+	// The queue stores the mode the caller named. Delivery runs Start again,
+	// so an inherited auto on a gateway is dropped there, with the note,
+	// against the instance spec at delivery time (AC15).
+	requestedPerm := perm
+	p, err := prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
 	if err != nil {
 		return StartOutcome{}, err
 	}
@@ -221,7 +225,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// never rejected for a busy chat. Delivery starts it once the time passes.
 	if nb := resolveStartOptions(opts).notBefore; nb != nil {
 		cfg, err := json.Marshal(chatQueueRunConfig{
-			Provider: string(provider), PermissionMode: perm.Mode, AutoAccept: perm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
+			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
 		})
 		if err != nil {
 			return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)
@@ -280,6 +284,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		perm:               perm,
 		thinkingLevel:      thinkingLevel,
 		model:              model,
+		modeNote:           p.modeNote,
 		purpose:            startPurpose(opts),
 		origin:             source,
 		originHost:         resolveStartOptions(opts).originHost,
@@ -410,7 +415,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 
 	cfg, err := json.Marshal(chatQueueRunConfig{
-		Provider: string(provider), PermissionMode: perm.Mode, AutoAccept: perm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
+		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
 	})
 	if err != nil {
 		return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)

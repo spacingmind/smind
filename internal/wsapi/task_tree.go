@@ -208,7 +208,7 @@ func toTreeFacts(facts map[int64]runs.TaskRunFact) map[int64]tasktree.RunFact {
 	out := make(map[int64]tasktree.RunFact, len(facts))
 	for id, f := range facts {
 		rf := tasktree.RunFact{
-			State: f.State, RunningRunIDs: f.RunningRunIDs, PendingPermissions: f.PendingPermissions, Disposition: f.Disposition,
+			State: f.State, RunningRunIDs: f.RunningRunIDs, PendingPermissions: f.PendingPermissions, PendingQuestions: f.PendingQuestions, Disposition: f.Disposition,
 			FailureKind: f.FailureKind, Window: f.FailureWindow, ResetInferred: f.FailureResetInferred, Action: f.FailureAction,
 		}
 		if f.FailureResetAt != nil {

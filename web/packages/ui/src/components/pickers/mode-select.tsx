@@ -49,7 +49,7 @@ export function ModeSelect({
         title={current?.description}
         data-testid={testId}
         data-danger={dangerous ? "true" : undefined}
-        className={variant === "pill" ? cn(pillTriggerClass(showLabel), "focus-visible:ring-3 focus-visible:ring-ring/50", dangerous && "text-warning-text hover:text-warning-text") : cn("w-full", dangerous && "text-warning-text")}
+        className={variant === "pill" ? cn(pillTriggerClass(showLabel), "focus-visible:ring-3 focus-visible:ring-ring/50", dangerous && "text-warning-text hover:text-warning-text") : cn("w-full text-ui-base", dangerous && "text-warning-text")}
       >
         {variant === "pill" &&
           (dangerous ? <Icons.permissionDanger aria-hidden className="shrink-0" /> : <Icons.permission aria-hidden className="shrink-0" />)}
@@ -61,14 +61,15 @@ export function ModeSelect({
           <SelectItem
             key={m.id}
             value={m.id}
-            title={m.description}
+            disabled={m.disabled === true}
+            title={m.disabledReason || m.description}
             className={m.autoApproves ? "text-warning-text" : undefined}
             icon={
               variant === "pill" ? (
                 m.autoApproves ? <Icons.permissionDanger aria-hidden className="text-foreground-muted" /> : <Icons.permission aria-hidden className="text-foreground-muted" />
               ) : undefined
             }
-            description={variant === "pill" ? m.description : undefined}
+            description={m.disabledReason ?? (variant === "pill" ? m.description : undefined)}
           >
             {m.label}
           </SelectItem>

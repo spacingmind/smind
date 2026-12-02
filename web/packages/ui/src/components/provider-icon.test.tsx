@@ -5,6 +5,12 @@ import { ProfileIcon, ProviderIcon } from "@/components/provider-icon";
 import { Icons } from "@/lib/icons";
 import { useProviderFamilies } from "@/stores/provider-families-store";
 
+/** The brand-mark families (issue 1088): each renders its own single-path SVG, distinct from every other mark. */
+const BRAND_FAMILIES = ["claude-native", "codex-native", "glm", "kimi", "opencode", "copilot", "cline", "cursor"] as const;
+
+const markPath = (provider: string) =>
+  render(<ProviderIcon provider={provider} />).container.querySelector('[data-testid="provider-glyph"] path')?.getAttribute("d");
+
 describe("provider-icon", () => {
   it.each(["claude-native", "codex-native", "something-unknown"])("renders an aria-hidden svg for %s", (provider) => {
     const { container } = render(<ProviderIcon provider={provider} />);
@@ -13,8 +19,28 @@ describe("provider-icon", () => {
     expect(svg).toHaveAttribute("aria-hidden", "true");
   });
 
-  it("agent-mark families render an aria-hidden monogram chip instead of the agent glyph", () => {
-    for (const provider of ["glm", "kimi", "opencode"]) {
+  it("every brand family wears its own distinct logo path, never a fallback", () => {
+    const paths = BRAND_FAMILIES.map((id) => markPath(id));
+    for (const [id, d] of BRAND_FAMILIES.map((id, i) => [id, paths[i]] as const)) {
+      expect(d, `${id} renders a brand mark path`).toBeTruthy();
+    }
+    expect(new Set(paths).size).toBe(BRAND_FAMILIES.length);
+    // Each is a real drawn mark, not the generic glyph in disguise.
+    const generic = render(<Icons.providerGeneric aria-hidden size={16} />).container.querySelector("path")?.getAttribute("d");
+    for (const d of paths) expect(d).not.toBe(generic);
+  });
+
+  it("the Z.AI mark (GLM) keeps its own 30x30 viewBox; the others draw in 24x24", () => {
+    const viewBox = (provider: string) =>
+      render(<ProviderIcon provider={provider} />).container.querySelector('[data-testid="provider-glyph"]')?.getAttribute("viewBox");
+    expect(viewBox("glm")).toBe("0 0 30 30");
+    for (const id of ["claude-native", "codex-native", "kimi", "opencode", "copilot", "cline", "cursor"]) {
+      expect(viewBox(id)).toBe("0 0 24 24");
+    }
+  });
+
+  it("agent-mark families (no logo) render an aria-hidden monogram chip instead of the agent glyph", () => {
+    for (const provider of ["goose", "antigravity"]) {
       const { container } = render(<ProviderIcon provider={provider} />);
       const chip = container.querySelector('[data-testid="provider-glyph"]');
       expect(chip).not.toBeNull();
@@ -25,8 +51,8 @@ describe("provider-icon", () => {
     }
   });
 
-  it("glm renders a G monogram, an unknown id the generic glyph, claude still the brand mark", () => {
-    const { container } = render(<ProviderIcon provider="glm" size={16} />);
+  it("goose renders a G monogram, an unknown id the generic glyph, claude still the brand mark, glm now the Z.AI logo", () => {
+    const { container } = render(<ProviderIcon provider="goose" size={16} />);
     const chip = container.querySelector('[data-testid="provider-glyph"]') as HTMLElement;
     expect(chip.tagName).toBe("SPAN");
     expect(chip).toHaveTextContent("G");
@@ -37,7 +63,8 @@ describe("provider-icon", () => {
     expect(unknown).toBe(generic);
     const mark = (provider: string) => render(<ProviderIcon provider={provider} />).container.querySelector("path")?.getAttribute("d");
     expect(mark("claude-native")).toBe(mark("anthropic"));
-    expect(mark("claude-native")).not.toBeNull();
+    expect(mark("glm")).toBeTruthy();
+    expect(mark("glm")).not.toBe(mark("claude-native"));
   });
 
   it("uses distinct marks for claude, codex and the fallback", () => {
@@ -78,13 +105,11 @@ describe("provider-icon", () => {
     expect(unknown.replace(/ data-testid="[^"]*"/, "")).toBe(generic);
   });
 
-  it("built-ins keep distinct marks: claude, codex and the monogram chip, never the generic one for glm and kimi", () => {
+  it("built-ins keep distinct marks: claude, codex, the Z.AI square and the Kimi logo, never the generic one", () => {
     const html = (p: string) => render(<ProviderIcon provider={p} size={16} />).container.innerHTML.replace(/ data-testid="[^"]*"/, "");
     const generic = render(<Icons.providerGeneric aria-hidden size={16} />).container.innerHTML;
     const agent = render(<Icons.agent aria-hidden size={16} />).container.innerHTML;
-    expect(new Set([html("claude-native"), html("codex-native"), html("glm")]).size).toBe(3);
-    expect(html("glm")).toContain(">G<");
-    expect(html("kimi")).toContain(">K<");
+    expect(new Set([html("claude-native"), html("codex-native"), html("glm"), html("kimi")]).size).toBe(4);
     expect(html("glm")).not.toBe(html("kimi"));
     expect(html("glm")).not.toBe(agent);
     for (const id of ["claude-native", "codex-native", "glm", "kimi"]) expect(html(id)).not.toBe(generic);
@@ -92,10 +117,17 @@ describe("provider-icon", () => {
   });
 
   // TestIcons_NewACPProvidersRegistered
-  it("new ACP providers wear their monogram initial, never the generic one", () => {
+  it("new ACP providers wear their family mark: a logo where one exists, the monogram initial otherwise, never the generic one", () => {
     const html = (p: string) => render(<ProviderIcon provider={p} size={16} />).container.innerHTML.replace(/ data-testid="[^"]*"/, "");
     const generic = render(<Icons.providerGeneric aria-hidden size={16} />).container.innerHTML;
-    const initials: Record<string, string> = { opencode: "O", copilot: "G", cline: "C", goose: "G", cursor: "C", antigravity: "A" };
+    // Logos (issue 1088): OpenCode, Copilot, Cline, Cursor draw their own svg.
+    for (const id of ["opencode", "copilot", "cline", "cursor"]) {
+      expect(html(id)).toContain("<svg");
+      expect(html(id)).not.toBe(generic);
+      expect(html(id)).not.toBe(html("zzz-unknown"));
+    }
+    // No canonical mark at 16px (yet): Goose and Antigravity keep the initial chip.
+    const initials: Record<string, string> = { goose: "G", antigravity: "A" };
     for (const [id, letter] of Object.entries(initials)) {
       expect(html(id)).toContain(`>${letter}<`);
       expect(html(id)).not.toBe(generic);
@@ -103,12 +135,12 @@ describe("provider-icon", () => {
     }
   });
 
-  it("an instance of glm wears glm's monogram, not the generic one", () => {
+  it("an instance of glm wears glm's logo, not the generic one", () => {
     const html = (p: string) => render(<ProviderIcon provider={p} size={16} />).container.innerHTML;
     useProviderFamilies.getState().setFromCatalog([{ id: "glm-work", extends: "glm", custom: true }]);
     try {
       expect(html("glm-work")).toBe(html("glm"));
-      expect(html("glm-work")).toContain(">G<");
+      expect(html("glm-work")).toContain("<svg");
     } finally {
       useProviderFamilies.getState().setFromCatalog([]);
     }
