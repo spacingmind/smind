@@ -44,9 +44,9 @@ func (r *Runner) steerClaude(ctx context.Context, chatID int64, text string) (St
 	if !ok {
 		return SteerAck{}, ErrNoLiveTurn
 	}
-	s.sendMu.Lock()
+	s.ctlMu.Lock()
 	err := q.Query(ctx, text)
-	s.sendMu.Unlock()
+	s.ctlMu.Unlock()
 	if err != nil {
 		return SteerAck{}, err
 	}

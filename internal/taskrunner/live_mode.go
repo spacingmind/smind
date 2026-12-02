@@ -35,6 +35,9 @@ var ErrModeSwitchNotSupported = errors.New("switching permission mode mid-run is
 // without racing against RunPrompt closing events at turn end.
 type claudeSessionState struct {
 	client claudeBackend
+
+	// ctlMu serialises writes to the CLI's stdin (steer Query, set_permission_mode, set_model); one control line at a time.
+	ctlMu  sync.Mutex
 	sendMu sync.Mutex
 	closed bool
 	events chan<- Event
@@ -109,9 +112,9 @@ func (r *Runner) SetPermissionMode(ctx context.Context, chatID int64, provider P
 			return fmt.Errorf("taskrunner: set permission mode: no live claude-native session for chat %d", chatID)
 		}
 		// Same stdin lock as a steer Query: the CLI reads one control line at a time.
-		s.sendMu.Lock()
+		s.ctlMu.Lock()
 		effective, err := s.client.SetPermissionModeEffective(ctx, mode)
-		s.sendMu.Unlock()
+		s.ctlMu.Unlock()
 		if err != nil {
 			return fmt.Errorf("taskrunner: set permission mode on chat %d: %w", chatID, err)
 		}

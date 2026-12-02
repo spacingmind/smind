@@ -87,9 +87,9 @@ func (r *Runner) setClaudeConfigOption(ctx context.Context, chatID int64, config
 		value = def
 	}
 	model := &value
-	s.sendMu.Lock()
+	s.ctlMu.Lock()
 	err := s.client.SetModel(ctx, model)
-	s.sendMu.Unlock()
+	s.ctlMu.Unlock()
 	if err != nil {
 		return nil, fmt.Errorf("taskrunner: set model on chat %d: %w", chatID, err)
 	}
