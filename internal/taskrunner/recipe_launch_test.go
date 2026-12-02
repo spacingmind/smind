@@ -146,7 +146,8 @@ func TestRecipe_ThinkingHiddenHidesOption(t *testing.T) {
 	plainExt := runRecipeTurn(t, r, task, task.ID+2, "zai-plain", ThinkingLevelExtended, testClaudeModel)
 	plainUnspec := runRecipeTurn(t, r, task, task.ID+3, "zai-plain", ThinkingLevelUnspecified, testClaudeModel)
 
-	if !slices.Equal(hiddenExt, hiddenUnspec) {
+	// The SDK emits the WithExtraArgs map in map-iteration order: compare as sets.
+	if !slices.Equal(slices.Sorted(slices.Values(hiddenExt)), slices.Sorted(slices.Values(hiddenUnspec))) {
 		t.Fatalf("hidden instance: Extended argv %q, want the Unspecified argv %q", hiddenExt, hiddenUnspec)
 	}
 	if slices.Equal(plainExt, plainUnspec) {
