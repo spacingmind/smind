@@ -9,7 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"syscall"
+
+	"github.com/spacingmind/smind/internal/fsutil"
 )
 
 // Turn snapshot refs (ADR-0057 §4). They live in the worktree's object store
@@ -201,7 +202,7 @@ func GuardPath(root, rel string) (string, error) {
 		if lerr != nil {
 			return "", lerr
 		}
-		if fi.Mode()&os.ModeSymlink != 0 {
+		if fsutil.IsLink(fi.Mode()) {
 			return "", ErrSymlink
 		}
 		if !fi.IsDir() {
@@ -224,7 +225,7 @@ func PathMatchesBlob(ctx context.Context, root string, eMode, sha, rel string) (
 	if lerr != nil {
 		return false, nil
 	}
-	if fi.Mode()&os.ModeSymlink != 0 {
+	if fsutil.IsLink(fi.Mode()) {
 		if eMode != "120000" {
 			return false, nil
 		}
@@ -245,7 +246,7 @@ func PathMatchesBlob(ctx context.Context, root string, eMode, sha, rel string) (
 	if execBit != (eMode == "100755") {
 		return false, nil
 	}
-	f, err := os.OpenFile(abs, os.O_RDONLY|syscall.O_NOFOLLOW, 0)
+	f, err := os.OpenFile(abs, os.O_RDONLY|fsutil.OpenNoFollow, 0)
 	if err != nil {
 		return false, nil
 	}
@@ -286,7 +287,7 @@ func RestoreEntry(ctx context.Context, root string, ent TreeEntry) error {
 	if ent.BeforeMode == "100755" {
 		mode = 0o755
 	}
-	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|syscall.O_NOFOLLOW, mode)
+	f, err := os.OpenFile(abs, os.O_WRONLY|os.O_CREATE|os.O_TRUNC|fsutil.OpenNoFollow, mode)
 	if err != nil {
 		return err
 	}
@@ -303,7 +304,7 @@ func removeFinal(abs string) error {
 	if err != nil {
 		return err
 	}
-	if fi.IsDir() && fi.Mode()&os.ModeSymlink == 0 {
+	if fi.IsDir() && !fsutil.IsLink(fi.Mode()) {
 		return fmt.Errorf("refusing to remove directory %s", abs)
 	}
 	return os.Remove(abs)
@@ -339,7 +340,7 @@ func ensureParents(root, rel string) (string, error) {
 		if lerr != nil {
 			return "", lerr
 		}
-		if fi.Mode()&os.ModeSymlink != 0 {
+		if fsutil.IsLink(fi.Mode()) {
 			return "", ErrSymlink
 		}
 		if !fi.IsDir() {
