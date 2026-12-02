@@ -4,6 +4,8 @@ package taskrunner
 type UsageSource string
 
 const (
+	// UsageSourceGrokResult is the Grok CLI stream-json terminal result.
+	UsageSourceGrokResult UsageSource = "grok_result"
 	// UsageSourceClaudeResult is the stream-json "result" message at the
 	// end of a claude-native turn.
 	UsageSourceClaudeResult UsageSource = "claude_result"

@@ -68,17 +68,18 @@ func compactCount(n int64) string {
 	return fmt.Sprintf("%.1fM", float64(n)/1_000_000)
 }
 
-// runUsageCell is the USAGE column: "<in>/<out> tok" plus " $cost".
+// runUsageCell is the USAGE column: input/output, or input/cache/output
+// when cache reads were reported, plus an optional reported cost.
 func runUsageCell(r runSummaryRow) string {
 	u := r.Usage
-	if u == nil || (u.InputTokens == nil && u.OutputTokens == nil && u.CostUSD == nil) {
+	if u == nil || (u.InputTokens == nil && u.CachedInputTokens == nil && u.OutputTokens == nil && u.CostUSD == nil) {
 		return "-"
 	}
 	cost := ""
 	if u.CostUSD != nil {
 		cost = fmt.Sprintf("$%.2f", *u.CostUSD)
 	}
-	if u.InputTokens == nil && u.OutputTokens == nil {
+	if u.InputTokens == nil && u.CachedInputTokens == nil && u.OutputTokens == nil {
 		return cost
 	}
 	cell := func(p *int64) string {
@@ -88,6 +89,9 @@ func runUsageCell(r runSummaryRow) string {
 		return compactCount(*p)
 	}
 	s := cell(u.InputTokens) + "/" + cell(u.OutputTokens) + " tok"
+	if u.CachedInputTokens != nil {
+		s = cell(u.InputTokens) + "/" + cell(u.CachedInputTokens) + "/" + cell(u.OutputTokens) + " tok (in/cache/out)"
+	}
 	if cost != "" {
 		s += " " + cost
 	}

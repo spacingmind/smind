@@ -56,10 +56,11 @@ func TestCompactCount(t *testing.T) {
 func TestRunUsageCell(t *testing.T) {
 	i, o, c := int64(1234), int64(56), 0.123
 	type U = struct {
-		Model        *string  `json:"model"`
-		InputTokens  *int64   `json:"inputTokens"`
-		OutputTokens *int64   `json:"outputTokens"`
-		CostUSD      *float64 `json:"costUsd"`
+		Model             *string  `json:"model"`
+		InputTokens       *int64   `json:"inputTokens"`
+		CachedInputTokens *int64   `json:"cachedInputTokens"`
+		OutputTokens      *int64   `json:"outputTokens"`
+		CostUSD           *float64 `json:"costUsd"`
 	}
 	m := "x"
 	cases := []struct {
