@@ -387,3 +387,31 @@ func TestAsksForSecret_OnlyInAnOptionDescription(t *testing.T) {
 		t.Error("false positive on a plain description")
 	}
 }
+
+func TestValidateQuestionAnswer_KeyedByIdNotText(t *testing.T) {
+	t.Parallel()
+	req := QuestionRequest{
+		Source: QuestionSourceCodex,
+		Questions: []Question{
+			{ID: "first", Text: "Pick one", Kind: QuestionSingle, Options: []QuestionOption{{ID: "o0", Label: "Alpha"}}},
+			{ID: "second", Text: "Pick one", Kind: QuestionText},
+		},
+	}
+	ans := QuestionAnswer{
+		Action: QuestionActionAnswer,
+		Answers: []QuestionAnswerItem{
+			{QuestionID: "first", OptionIDs: []string{"o0"}},
+			{QuestionID: "second", Text: "custom"},
+		},
+	}
+	if err := ValidateQuestionAnswer(req, ans); err != nil {
+		t.Fatalf("ValidateQuestionAnswer() error = %v", err)
+	}
+	codexResp := CodexUserInputAnswers(req, ans)
+	if got := codexResp.Answers["first"].Answers; len(got) != 1 || got[0] != "Alpha" {
+		t.Fatalf("first answer = %v, want [Alpha]", got)
+	}
+	if got := codexResp.Answers["second"].Answers; len(got) != 1 || got[0] != "custom" {
+		t.Fatalf("second answer = %v, want [custom]", got)
+	}
+}

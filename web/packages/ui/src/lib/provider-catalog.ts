@@ -52,20 +52,20 @@ export interface ProviderIdentity {
   accountProvider?: string;
   label: string;
   shortName: string;
-  /** Which mark the family wears: its own brand SVG, or the registry's agent glyph (what GLM and Kimi always wore). */
-  mark: "claude" | "codex" | "agent";
+  /** Which mark the family wears: its own brand SVG (Claude, Codex, GLM/Z.AI, Kimi, OpenCode, Copilot, Cline, Cursor — issue 1088), or the registry's agent glyph (Goose, Antigravity: the monogram chip in the UI). */
+  mark: "claude" | "codex" | "glm" | "kimi" | "opencode" | "copilot" | "cline" | "cursor" | "agent";
 }
 
 const IDENTITIES: readonly ProviderIdentity[] = [
   { key: "claude", runtimeId: "claude-native", accountProvider: "anthropic", label: "Claude Code", shortName: "Claude", mark: "claude" },
   { key: "codex", runtimeId: "codex-native", accountProvider: "openai", label: "Codex", shortName: "Codex", mark: "codex" },
-  { key: "glm", runtimeId: "glm", label: "GLM", shortName: "GLM", mark: "agent" },
-  { key: "kimi", runtimeId: "kimi", accountProvider: "kimi", label: "Kimi", shortName: "Kimi", mark: "agent" },
-  { key: "opencode", runtimeId: "opencode", label: "OpenCode", shortName: "OpenCode", mark: "agent" },
-  { key: "copilot", runtimeId: "copilot", label: "GitHub Copilot", shortName: "GitHub Copilot", mark: "agent" },
-  { key: "cline", runtimeId: "cline", label: "Cline", shortName: "Cline", mark: "agent" },
+  { key: "glm", runtimeId: "glm", label: "GLM", shortName: "GLM", mark: "glm" },
+  { key: "kimi", runtimeId: "kimi", accountProvider: "kimi", label: "Kimi", shortName: "Kimi", mark: "kimi" },
+  { key: "opencode", runtimeId: "opencode", label: "OpenCode", shortName: "OpenCode", mark: "opencode" },
+  { key: "copilot", runtimeId: "copilot", label: "GitHub Copilot", shortName: "GitHub Copilot", mark: "copilot" },
+  { key: "cline", runtimeId: "cline", label: "Cline", shortName: "Cline", mark: "cline" },
   { key: "goose", runtimeId: "goose", label: "Goose", shortName: "Goose", mark: "agent" },
-  { key: "cursor", runtimeId: "cursor", label: "Cursor", shortName: "Cursor", mark: "agent" },
+  { key: "cursor", runtimeId: "cursor", label: "Cursor", shortName: "Cursor", mark: "cursor" },
   { key: "antigravity", runtimeId: "antigravity", label: "Antigravity", shortName: "Antigravity", mark: "agent" },
 ];
 

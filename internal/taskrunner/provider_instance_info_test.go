@@ -12,7 +12,7 @@ func TestProviderInfo_InstanceOverlay(t *testing.T) {
 	r, _ := instanceRunner(t,
 		providers.Spec{ID: "rep", Extends: providers.IDClaudeNative, ModelsMode: providers.ModelsReplace,
 			Models:          []providers.Model{{ID: "glm-5.3", Label: "glm-5.3"}, {ID: "glm-x", Label: "GLM X", Description: "d", Default: true}},
-			DisallowedTools: []string{"WebSearch"}, InheritClaudeConfig: true},
+			DisallowedTools: []string{"WebSearch"}, InheritClaudeConfig: true, AllowGatewayAuto: true},
 		providers.Spec{ID: "add", Extends: providers.IDClaudeNative, ModelsMode: providers.ModelsAdd,
 			Models: []providers.Model{{ID: "extra"}}},
 	)
@@ -27,7 +27,7 @@ func TestProviderInfo_InstanceOverlay(t *testing.T) {
 	if !reflect.DeepEqual(rep.Instance.Models, wantModels) || rep.Instance.AdditionalModels != nil {
 		t.Fatalf("rep overlay = %+v", rep.Instance)
 	}
-	if !reflect.DeepEqual(rep.Instance.DisallowedTools, []string{"WebSearch"}) || !rep.Instance.InheritClaudeConfig {
+	if !reflect.DeepEqual(rep.Instance.DisallowedTools, []string{"WebSearch"}) || !rep.Instance.InheritClaudeConfig || !rep.Instance.AllowGatewayAuto {
 		t.Fatalf("rep overlay = %+v", rep.Instance)
 	}
 	add, ok := r.ProviderCatalogFor("add")

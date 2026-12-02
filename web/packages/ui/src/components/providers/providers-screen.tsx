@@ -6,6 +6,7 @@ import { buildProviderRows } from "@/lib/provider-rows";
 import { queryKeys } from "@/lib/query-keys";
 import type { WsClient } from "@/lib/ws-client";
 import { useAccountRows } from "@/hooks/use-account-rows";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useProviderHealth } from "@/hooks/use-provider-health";
 import { setSettingsBackGuard } from "@/lib/settings-back-guard";
@@ -31,6 +32,7 @@ export const { Panel: ProviderDetail, preload: preloadProviderDetail } = createL
  */
 export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.Element {
   const { providersOrFallback: providers, settled, error: catalogError } = useProviderCatalog();
+  const narrow = useIsMobile();
   // Leaving Settings Providers leaves no stale selection/connect flags behind.
   useEffect(() => () => useProvidersViewStore.getState().reset(), []);
   const { rows, loaded, error } = useAccountRows();
@@ -106,16 +108,20 @@ export function ProvidersScreen({ client }: { client: WsClient | null }): JSX.El
   if (view === "detail" && selected) {
     return (
       <div ref={screenRef} data-testid="providers-screen" data-layout="drilldown" className="flex flex-col gap-3">
-        <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
-          <Button variant="ghost" size="xs" data-testid="provider-detail-back" onClick={back}>
-            <Icons.back aria-hidden className="size-3.5" />
-            Providers
-          </Button>
-          <Icons.chevronRight aria-hidden className="size-3" />
-          <span aria-current="page" className="truncate text-foreground">
-            {selected.label}
-          </span>
-        </nav>
+        {/* One back control (issue 1088): wide keeps the breadcrumb, narrow keeps
+            the Settings header's back (the back guard pops the detail first). */}
+        {narrow ? null : (
+          <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-ui-sm text-muted-foreground">
+            <Button variant="ghost" size="xs" data-testid="provider-detail-back" onClick={back}>
+              <Icons.back aria-hidden className="size-3.5" />
+              Providers
+            </Button>
+            <Icons.chevronRight aria-hidden className="size-3" />
+            <span aria-current="page" className="truncate text-foreground">
+              {selected.label}
+            </span>
+          </nav>
+        )}
         <div ref={detailRef} tabIndex={-1} className="min-w-0 rounded-xl border bg-card outline-none">
           <ProviderDetail item={selected} client={client} />
         </div>

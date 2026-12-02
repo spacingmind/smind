@@ -1,6 +1,7 @@
 package failure
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -495,6 +496,45 @@ func TestClassify_ClaudeContextTextFixtures(t *testing.T) {
 	}
 }
 
+// TestClassify_GatewayAutoRefusalIsHumanFix is #1061 AC16: the two Claude
+// Code 2.1.319 clauses classify as a human-fix failure. A shorter fragment
+// and the "no verdict" sentence do not. A typed backend code still wins.
+func TestClassify_GatewayAutoRefusalIsHumanFix(t *testing.T) {
+	now := at(2026, 11, 1, 3, 0, 0)
+	for _, e := range []string{
+		"actions were refused because no safety check was available",
+		"calls the server can't check are asked about or denied, with no fallback to the built-in classifier",
+		"run failed: actions were refused because no safety check was available (gateway)",
+	} {
+		r := Classify(Input{Provider: "claude-native", Vendor: "anthropic", Err: e}, now)
+		if r.Kind != KindGatewayAutoUnavailable {
+			t.Fatalf("%q: got %+v, want %s", e, r, KindGatewayAutoUnavailable)
+		}
+	}
+	for _, e := range []string{
+		"The server-side auto mode classifier gave no verdict",
+		"no safety check was available",
+		"calls the server can't check",
+	} {
+		if r := Classify(Input{Vendor: "anthropic", Err: e}, now); r.Kind != "" {
+			t.Fatalf("%q: got %+v, want not classified", e, r)
+		}
+	}
+	if r := Classify(Input{Err: "actions were refused because no safety check was available", Code: CodeUnauthorized}, now); r.Kind != KindAuthExpired {
+		t.Fatalf("typed code: got %+v, want auth_expired", r)
+	}
+	if !IsHumanFix(KindGatewayAutoUnavailable) || ExitCode(KindGatewayAutoUnavailable) != 7 {
+		t.Fatal("gateway auto refusal must be a human-fix class (exit 7)")
+	}
+	act := NextAction(KindGatewayAutoUnavailable, ActionContext{})
+	if act == nil || act.Kind != ActionUseDefaultMode || act.Label != "Use default or acceptEdits" || act.Summary != Describe(KindGatewayAutoUnavailable) {
+		t.Fatalf("action = %+v", act)
+	}
+	if strings.Contains(act.Label, "bypassPermissions") || strings.Contains(Describe(KindGatewayAutoUnavailable), "bypass") {
+		t.Fatalf("the class must not offer bypass: %+v %q", act, Describe(KindGatewayAutoUnavailable))
+	}
+}
+
 func TestIsHumanFix_NewClasses(t *testing.T) {
 	for _, k := range []string{KindContextWindowExceeded, KindSessionBudgetExceeded, KindTooManyDenials} {
 		if !IsHumanFix(k) || !IsKnown(k) {
@@ -508,8 +548,8 @@ func TestIsHumanFix_NewClasses(t *testing.T) {
 
 func TestAllKinds_AreKnown(t *testing.T) {
 	all := AllKinds()
-	if len(all) != 10 {
-		t.Fatalf("AllKinds() = %v, want 10 kinds", all)
+	if len(all) != 11 {
+		t.Fatalf("AllKinds() = %v, want 11 kinds", all)
 	}
 	seen := map[string]bool{}
 	for _, k := range all {

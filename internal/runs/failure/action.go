@@ -26,6 +26,9 @@ const (
 	ActionNewChat      = "new_chat"
 	ActionRaiseBudget  = "raise_budget"
 	ActionReviewPolicy = "review_policy"
+	// ActionUseDefaultMode is the next step when auto mode's safety check
+	// was unavailable (#1061 AC16): use a mode the gateway can run.
+	ActionUseDefaultMode = "use_default_mode"
 )
 
 // Action is the concrete next step for a failed run (additive, omitempty on
@@ -121,6 +124,8 @@ func nextActionOf(kind string, c ActionContext) *Action {
 		return &Action{Kind: ActionRaiseBudget, Label: "Raise the session budget in the provider's settings, or start a fresh chat"}
 	case KindTooManyDenials:
 		return &Action{Kind: ActionReviewPolicy, Target: "settings:permission-policy", Label: "Review the permission policy"}
+	case KindGatewayAutoUnavailable:
+		return &Action{Kind: ActionUseDefaultMode, Label: "Use default or acceptEdits"}
 	case KindAccountBlocked:
 		if c.FallbackProfileID == 0 {
 			return nil
@@ -186,6 +191,8 @@ func Guidance(kind string) string {
 		return "The provider stopped the run after too many denied actions. A human should review the permission policy; do not retry the same run and do not widen permissions from inside the run."
 	case KindAccountBlocked:
 		return "The provider rejected how this account is being used (for example, a shared subscription). Do not retry and do not fail over: another run on the same account is refused the same way. A human checks the account's plan and how it is used; the action offers the fallback profile if one is set."
+	case KindGatewayAutoUnavailable:
+		return "Auto mode's safety check was not available on this gateway. A human should use default or acceptEdits, or turn on the instance opt-in if the gateway forwards the check. Do not retry the same mode and do not fall back to a more permissive mode."
 	case KindCLIExited:
 		return "The agent CLI ended without a result; its session is stored. Send a follow-up prompt such as \"continue\"."
 	}
@@ -216,6 +223,8 @@ func Describe(kind string) string {
 		return "The agent kept asking for actions that were denied, so the provider stopped the run."
 	case KindAccountBlocked:
 		return "The provider rejected this account's use under its plan terms."
+	case KindGatewayAutoUnavailable:
+		return "Actions were refused because no safety check was available."
 	case KindCLIExited:
 		return "The agent stopped before finishing; its session is saved, so you can continue where it left off."
 	}

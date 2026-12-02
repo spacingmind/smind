@@ -11,7 +11,11 @@ function legacyRunConfigStorageKey(taskId: number): string {
   return `smind:run-config:${taskId}`;
 }
 
-const THINKING_LEVEL_VALUES: readonly ThinkingLevel[] = ["", "off", "standard", "extended"];
+/** A stored level matches the daemon's syntax check (empty, or a lowercase token). Which ids a model lists is decided when the control renders, so an effort pin survives a reload (issue 1061 AC12). */
+function isStoredThinkingLevel(value: unknown): value is ThinkingLevel {
+  if (typeof value !== "string" || value.length > 32) return false;
+  return value === "" || /^[a-z][a-z0-9_.-]*$/.test(value);
+}
 
 /**
  * Validates a stored value, migrating the pre-ADR-0019 shape on the way:
@@ -30,7 +34,7 @@ export function parseRunConfigState(value: unknown): RunConfigState | null {
     typeof v.custom === "boolean" &&
     typeof v.provider === "string" &&
     v.provider !== "" &&
-    THINKING_LEVEL_VALUES.includes(v.thinkingLevel as ThinkingLevel) &&
+    isStoredThinkingLevel(v.thinkingLevel) &&
     (legacy || (typeof v.permissionMode === "string" && typeof v.autoAccept === "boolean"));
   if (!valid) return null;
   return {

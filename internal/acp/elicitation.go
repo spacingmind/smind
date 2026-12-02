@@ -122,11 +122,11 @@ type rawElicitItems struct {
 	AnyOf []rawConstTitle `json:"anyOf"`
 }
 
-// decodeElicitation parses a form request. A schema that is not an object, or
+// DecodeElicitation parses a form request. A schema that is not an object, or
 // a property that cannot be decoded, is reported through Unsupported (the
 // policy refuses) rather than an error, so one odd field never turns into a
 // silent protocol failure.
-func decodeElicitation(raw json.RawMessage) (ElicitationRequest, error) {
+func DecodeElicitation(raw json.RawMessage) (ElicitationRequest, error) {
 	var in rawElicitationRequest
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return ElicitationRequest{}, err
@@ -203,7 +203,7 @@ func (c *Client) handleElicitationCreate(ctx context.Context, raw json.RawMessag
 	if p == nil {
 		return nil, &RPCError{Code: ErrCodeMethodNotFound, Message: "method not found: elicitation/create"}
 	}
-	req, err := decodeElicitation(raw)
+	req, err := DecodeElicitation(raw)
 	if err != nil {
 		return nil, &RPCError{Code: ErrCodeInvalidParams, Message: "elicitation/create: " + err.Error()}
 	}

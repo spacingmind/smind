@@ -1,13 +1,16 @@
 package wsapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/spacingmind/smind/internal/gate"
+	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs/failure"
 )
@@ -201,5 +204,141 @@ func TestProviderGate_AccountChangeClearsRecentFailures(t *testing.T) {
 	}
 	if g := api.gate.deriveFn("kimi", time.Now()); g != nil {
 		t.Fatalf("gate = %+v, want cleared by the credential change", g)
+	}
+}
+
+type windowEdgeFetcher struct {
+	mu      sync.Mutex
+	usedPct float64
+	dur     time.Duration
+	forbid  atomic.Bool
+	calls   atomic.Int32
+}
+
+func (f *windowEdgeFetcher) set(usedPct float64, dur time.Duration) {
+	f.mu.Lock()
+	f.usedPct = usedPct
+	f.dur = dur
+	f.mu.Unlock()
+}
+
+func (f *windowEdgeFetcher) Fetch(context.Context, string) (quota.Report, error) {
+	f.calls.Add(1)
+	if f.forbid.Load() {
+		return quota.Report{}, context.Canceled
+	}
+	f.mu.Lock()
+	used := f.usedPct
+	resets := time.Now().Add(f.dur)
+	f.mu.Unlock()
+	return quota.Report{
+		Version: 1,
+		Status:  quota.StatusAvailable,
+		Windows: []quota.Window{{ID: "five_hour", Label: "5 hours", UsedPct: &used, ResetsAt: &resets}},
+	}, nil
+}
+
+type puQuota struct{ pu *quota.ProviderUsage }
+
+func (q puQuota) ExhaustedUntil(provider string, now time.Time) (time.Time, bool) {
+	if provider != "glm" {
+		return time.Time{}, false
+	}
+	return q.pu.Exhausted("glm", 100, now)
+}
+
+func (q puQuota) ExhaustedProviders(now time.Time) map[string]time.Time {
+	if u, ok := q.pu.Exhausted("glm", 100, now); ok {
+		return map[string]time.Time{"glm": u}
+	}
+	return map[string]time.Time{}
+}
+
+func TestProviderWindowEdgePublishesOneProviderUpdated(t *testing.T) {
+	t.Parallel()
+	api, srv, _ := newGateAPI(t)
+
+	fetcher := &windowEdgeFetcher{}
+	pu := quota.NewProviderUsage(fetcher)
+	t.Cleanup(pu.Close)
+	api.AttachProviderUsage(pu, fakeUsageInstances{{ID: "glm", Label: "GLM"}})
+	api.Runs.SetProviderQuota(puQuota{pu: pu})
+
+	events := make(chan struct{}, 16)
+	var total atomic.Int32
+	api.bus.setTap(func(e Event) {
+		if e.Topic == TopicProviderUpdated {
+			total.Add(1)
+			events <- struct{}{}
+		}
+	})
+	waitEvent := func(step string) {
+		t.Helper()
+		select {
+		case <-events:
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: timed out waiting for provider.updated", step)
+		}
+	}
+
+	// No pending edge: neither a gate check nor a below-threshold fetch publishes.
+	api.gate.notifyIfChanged()
+	fetcher.set(42, time.Hour)
+	pu.Touch(context.Background(), "glm")
+	pu.Forget("glm")
+	if got := total.Load(); got != 0 {
+		t.Fatalf("events with no pending edge = %d, want 0", got)
+	}
+
+	// An exhausted window whose end is still in the future publishes once on
+	// entry and nothing early on subsequent ticks before the edge.
+	fetcher.set(100, time.Hour)
+	pu.Touch(context.Background(), "glm")
+	waitEvent("enter future window")
+	if got := total.Load(); got != 1 {
+		t.Fatalf("events after entering future window = %d, want 1", got)
+	}
+	var g gate.Gate
+	if err := json.Unmarshal(providerNamed(t, listProviders(t, srv, "1"), "glm")["gate"], &g); err != nil {
+		t.Fatalf("glm gate while exhausted: %v", err)
+	}
+	if g.Reason != gate.ReasonOutOfPlan {
+		t.Fatalf("glm gate reason = %q, want %q", g.Reason, gate.ReasonOutOfPlan)
+	}
+	api.gate.notifyIfChanged()
+	api.gate.notifyIfChanged()
+	if got := total.Load(); got != 1 || len(events) != 0 {
+		t.Fatalf("future edge published early: total = %d, queued = %d", got, len(events))
+	}
+
+	// A window whose end passes clears the gate on its own with exactly one
+	// provider.updated, zero fetches, and nothing more on a second tick past the edge.
+	pu.Forget("glm")
+	fetcher.set(100, 150*time.Millisecond)
+	pu.Touch(context.Background(), "glm")
+	waitEvent("enter short window")
+	if got := total.Load(); got != 2 {
+		t.Fatalf("events after arming short window = %d, want 2", got)
+	}
+
+	callsBeforeEdge := fetcher.calls.Load()
+	fetcher.forbid.Store(true)
+
+	waitEvent("window edge expiry")
+	if got := total.Load(); got != 3 || len(events) != 0 {
+		t.Fatalf("events after window edge = %d (queued %d), want 3 (one for the edge)", got, len(events))
+	}
+	if got := fetcher.calls.Load(); got != callsBeforeEdge {
+		t.Fatalf("fetcher calls across window edge = %d, want %d (cache-only)", got, callsBeforeEdge)
+	}
+	if _, ok := providerNamed(t, listProviders(t, srv, "2"), "glm")["gate"]; ok {
+		t.Fatal("glm still gated in provider.list after window edge passed")
+	}
+
+	// A second tick past the same edge publishes nothing more.
+	api.gate.notifyIfChanged()
+	api.gate.notifyIfChanged()
+	if got := total.Load(); got != 3 || len(events) != 0 {
+		t.Fatalf("second tick past edge published again: total = %d, queued = %d", got, len(events))
 	}
 }

@@ -145,6 +145,30 @@ describe("ProviderInstanceEditors", () => {
     expect(screen.getByTestId("instance-models-codex-work")).toBeInTheDocument();
     expect(screen.queryByTestId("instance-tools-codex-work")).toBeNull();
     expect(screen.queryByTestId("instance-inherit-switch")).toBeNull();
+    expect(screen.queryByTestId("instance-gateway-auto-switch")).toBeNull();
+  });
+
+  it("hides the gateway auto switch on a direct Claude instance", () => {
+    setup(claudeInstance());
+    expect(screen.queryByTestId("instance-gateway-auto-switch")).toBeNull();
+  });
+
+  it("the gateway auto switch calls updateInstance with allowGatewayAuto", async () => {
+    const reason =
+      "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check";
+    const info: ProviderInfo = {
+      ...claudeInstance(),
+      modes: [{ id: "auto", label: "Auto mode", disabled: true, disabledReason: reason }],
+    };
+    const d = setup(info);
+    expect(screen.getByTestId("instance-gateway-auto-switch")).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByTestId("instance-gateway-auto-claude-work")).toHaveTextContent(reason);
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("instance-gateway-auto-switch"));
+    });
+    await flush();
+    expect(calls(d)).toEqual([{ id: "claude-work", allowGatewayAuto: true }]);
+    expect(d.providers.providers[0].instance?.allowGatewayAuto).toBe(true);
   });
 
   it("the inherit switch calls updateInstance immediately with inheritClaudeConfig", async () => {
