@@ -28,6 +28,20 @@ GitHub Copilot, Cline, Goose, Cursor and Antigravity. See
 Install the agent's own command first. smind does not install it for you,
 except that GLM downloads through `npx`.
 
+## Plugin-contributed providers
+
+A plugin can add providers besides the built-in list above. The id is
+`<plugin>/<provider>`, for example `hello-provider/echo` from
+`plugin-examples/hello-provider`. It appears in the provider list only while
+that plugin is enabled and plugins are on. A send to one that is disabled,
+removed, or unavailable because plugins are off is refused with
+`provider_unavailable` and a state of `disabled`, `global_off`, `removed` or
+`invalid`, and nothing starts. A picker row for an installed but inactive
+plugin provider is gated with `plugin_unavailable`. The manifest, the consent
+summary and what that agent can do on the machine are in
+[Plugin-contributed providers](plugins-authoring.md#plugin-contributed-providers).
+See also [Plugins](plugins.md#plugin-contributed-providers).
+
 Manage providers and accounts in the web UI under **Settings** → **Providers**,
 or with `smind account`.
 
