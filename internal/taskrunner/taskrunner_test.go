@@ -33,7 +33,10 @@ var fakeCodexAgentPath string
 // worktree-relative "scenario" file convention from fakeagent above serves
 // the same purpose here without needing it.
 func TestMain(m *testing.M) {
- if os.Getenv("TASKRUNNER_FAKE_GROK") == "1" { fakeGrok(); return }
+	if os.Getenv("TASKRUNNER_FAKE_GROK") == "1" {
+		fakeGrok()
+		return
+	}
 	// The Windows launcher test starts this binary as smind.exe in launcher
 	// mode; that role is recognised by claudecli.LaunchEnv and must win over
 	// the fake-CLI switch, which this process also inherits.

@@ -53,10 +53,11 @@ func TestRenderWaitSummary(t *testing.T) {
 	head, base := "1234567890", "7654321000"
 	row := runSummaryRow{ID: "abc", Status: "done", StopReason: "end_turn", Model: "sonnet", StartedAt: start, FinishedAt: &fin, BaseSHA: &base, HeadSHA: &head}
 	row.Usage = &struct {
-		Model        *string  `json:"model"`
-		InputTokens  *int64   `json:"inputTokens"`
-		OutputTokens *int64   `json:"outputTokens"`
-		CostUSD      *float64 `json:"costUsd"`
+		Model             *string  `json:"model"`
+		InputTokens       *int64   `json:"inputTokens"`
+		CachedInputTokens *int64   `json:"cachedInputTokens"`
+		OutputTokens      *int64   `json:"outputTokens"`
+		CostUSD           *float64 `json:"costUsd"`
 	}{InputTokens: &in, OutputTokens: &out, CostUSD: &cost}
 	got := renderWaitSummary(row, "all done", fin)
 	for _, w := range []string{"run abc done (end_turn) after 3m12s", "model sonnet", "1200 in / 340 out tokens / $0.12", "head 1234567 (base 7654321)", "\n\nall done"} {

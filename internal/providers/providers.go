@@ -29,6 +29,8 @@ const (
 	RunnerClaude Runner = "claude-native"
 	// RunnerCodex is Codex's app-server protocol.
 	RunnerCodex Runner = "codex-native"
+	// RunnerGrok is Grok CLI headless NDJSON (not ACP).
+	RunnerGrok Runner = "grok-native"
 	// RunnerACP is any Agent Client Protocol agent, spawned from a command.
 	RunnerACP Runner = "acp"
 )
@@ -42,6 +44,7 @@ const (
 	HarnessClaudeCode     Harness = "claude-code"
 	HarnessCodexAppServer Harness = "codex-app-server"
 	HarnessACP            Harness = "acp"
+	HarnessGrokCLI        Harness = "grok-cli"
 )
 
 // Harness is the harness kind of r ("" for an unknown runner).
@@ -51,6 +54,8 @@ func (r Runner) Harness() Harness {
 		return HarnessClaudeCode
 	case RunnerCodex:
 		return HarnessCodexAppServer
+	case RunnerGrok:
+		return HarnessGrokCLI
 	case RunnerACP:
 		return HarnessACP
 	}
@@ -61,6 +66,7 @@ func (r Runner) Harness() Harness {
 const (
 	IDClaudeNative = "claude-native"
 	IDCodexNative  = "codex-native"
+	IDGrokNative   = "grok-native"
 	IDGLM          = "glm"
 	IDKimi         = "kimi"
 	IDOpenCode     = "opencode"
@@ -318,6 +324,14 @@ func builtins() []Spec {
 			LiveModeSwitch: true, Images: "unknown", Command: acp.KimiCommand(), ToolEvents: true, Delivery: DeliveryPreface},
 		{ID: IDCodexNative, Label: "Codex", Runner: RunnerCodex, CredentialKind: "oauth", AccountProvider: "openai", Images: "yes",
 			Command: codex.DefaultCommand(), HealthCommand: []string{"codex"}},
+		{ID: IDGrokNative, Label: "Grok (native)", Runner: RunnerGrok, Kind: "cli", Images: "no", SupportsAutoAccept: true, ToolEvents: true,
+			Command: []string{"grok"}, HealthCommand: []string{"grok"},
+			Health:      Health{Login: "Authenticate with the grok CLI outside smind", Unverified: true},
+			DefaultMode: "default", Modes: []Mode{
+				{ID: "default", Label: "Ask"}, {ID: "acceptEdits", Label: "Accept edits"}, {ID: "plan", Label: "Plan"},
+				{ID: "auto", Label: "Auto review", AutoApproves: true}, {ID: "dontAsk", Label: "Pre-approved tools only"},
+				{ID: "bypassPermissions", Label: "Always approve", AutoApproves: true},
+			}},
 		{ID: IDOpenCode, Label: "OpenCode", Runner: RunnerACP, Kind: "cli", SupportsAutoAccept: true, LiveModeSwitch: true, Images: "yes",
 			Command: []string{"opencode", "acp"}, HealthCommand: []string{"opencode"}, ToolEvents: true, Delivery: DeliveryPreface,
 			// OpenCode auto-allows tools by default; this makes it ask so smind's permission modes apply.
