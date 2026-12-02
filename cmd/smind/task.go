@@ -2079,10 +2079,11 @@ type runSummaryRow struct {
 	// is the model the agent reported using, when it reported one.
 	Model string
 	Usage *struct {
-		Model        *string  `json:"model"`
-		InputTokens  *int64   `json:"inputTokens"`
-		OutputTokens *int64   `json:"outputTokens"`
-		CostUSD      *float64 `json:"costUsd"`
+		Model             *string  `json:"model"`
+		InputTokens       *int64   `json:"inputTokens"`
+		CachedInputTokens *int64   `json:"cachedInputTokens"`
+		OutputTokens      *int64   `json:"outputTokens"`
+		CostUSD           *float64 `json:"costUsd"`
 	} `json:"usage"`
 	FinishedAt *time.Time
 	Err        string

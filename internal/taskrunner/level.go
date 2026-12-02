@@ -16,6 +16,8 @@ var claudeLevels = []ThinkingLevel{ThinkingLevelOff, ThinkingLevelStandard, Thin
 // everything but Claude's own vocabulary through for the backend to judge.
 func levelChoices(catalog ProviderInfo, kind providers.Runner, model string) (choices []string, known bool) {
 	switch kind {
+	case providers.RunnerGrok:
+		return []string{"minimal", "low", "medium", "high", "xhigh", "max"}, true
 	case providers.RunnerClaude:
 		// Thinking words always, then the efforts this model advertises
 		// (#1061 AC9). An unknown id, or a model with no Efforts (an instance
@@ -123,7 +125,7 @@ func ResolveLevel(catalog ProviderInfo, kind providers.Runner, model string, lev
 		}
 		return "", fmt.Sprintf("reasoning level %q is not supported by %s (%s); using the provider default", level, name, catalog.ID), nil
 	}
-	if kind != providers.RunnerClaude && kind != providers.RunnerCodex {
+	if kind != providers.RunnerClaude && kind != providers.RunnerCodex && kind != providers.RunnerGrok {
 		return "", fmt.Sprintf("reasoning level %q ignored: %s runs take no reasoning level", level, catalog.ID), nil
 	}
 	if explicit {

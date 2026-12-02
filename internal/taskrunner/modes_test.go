@@ -26,6 +26,7 @@ func TestSupportedProviders_ModeCatalogs(t *testing.T) {
 	}{
 		ProviderClaudeNative: {"acceptEdits,default,plan,auto,bypassPermissions", "acceptEdits", false, true},
 		ProviderCodexNative:  {"auto,full-access", "auto", false, false},
+		ProviderGrokNative:   {"default,acceptEdits,plan,auto,dontAsk,bypassPermissions", "default", true, false},
 		ProviderGLM:          {"default", "default", true, true},
 		ProviderKimi:         {"default", "default", true, true},
 		"opencode":           {"default", "default", true, true},

@@ -252,6 +252,8 @@ func WithSessionStore(store SessionStore) Option {
 // how acp.New and claudecode.New already take it as an option rather than
 // a per-call argument.
 type Runner struct {
+	grokCommand []string // test override; production reads the registry command
+
 	wm *workspace.Manager
 
 	acpPermissionPolicy    acp.PermissionPolicy
@@ -526,6 +528,8 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 		return r.runACP(ctx, chatID, task.WorkspaceID, provider, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
 	case providers.RunnerClaude:
 		return r.runClaudeNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, decider, perm, thinkingLevel, model, events)
+	case providers.RunnerGrok:
+		return r.runGrokNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, perm, thinkingLevel, model, events)
 	case providers.RunnerCodex:
 		return r.runCodexNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
 	default:

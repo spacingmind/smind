@@ -14,10 +14,10 @@ import (
 func TestBuiltinsAreRegistered(t *testing.T) {
 	t.Parallel()
 	got := strings.Join(New().IDs(), ",")
-	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,kimi,opencode" {
+	if got != "antigravity,claude-native,cline,codex-native,copilot,cursor,glm,goose,grok-native,kimi,opencode" {
 		t.Fatalf("built-in ids = %s", got)
 	}
-	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity}, ",")
+	wantOrder := strings.Join([]string{IDClaudeNative, IDGLM, IDKimi, IDCodexNative, IDGrokNative, IDOpenCode, IDCopilot, IDCline, IDGoose, IDCursor, IDAntigravity}, ",")
 	if got := strings.Join(BuiltinIDs(), ","); got != wantOrder {
 		t.Fatalf("BuiltinIDs order = %s, want %s", got, wantOrder)
 	}
@@ -78,7 +78,7 @@ func TestSetCustom_RejectsAndChangesNothing(t *testing.T) {
 		if err := r.SetCustom(tc.specs); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%s: err = %v, want %q", name, err, tc.want)
 		}
-		if _, ok := r.Get("ok"); !ok || len(r.List()) != 11 {
+		if _, ok := r.Get("ok"); !ok || len(r.List()) != len(BuiltinIDs())+1 {
 			t.Fatalf("%s: a rejected set changed the registry: %v", name, r.IDs())
 		}
 	}

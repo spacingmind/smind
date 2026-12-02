@@ -60,6 +60,7 @@ var (
 // browserReach is keyed by built-in provider id, then class key. A row for every
 // built-in provider id is required by TestBrowserReachDriftEveryProviderHasARow.
 var browserReach = map[string]ReachRow{
+	IDGrokNative:   {Reach: ReachNo, Mechanism: "none", Why: "Grok headless runs take no per-run MCP servers"},
 	IDClaudeNative: reachClaude,
 	IDCodexNative:  {Reach: ReachNo, Mechanism: "none", Why: "Codex takes no per-run MCP servers"},
 	IDGLM:          {Reach: ReachConditional, Mechanism: "session/new mcpServers", Why: whyACP + "; GLM cannot read images, so only the text tools are useful"},
