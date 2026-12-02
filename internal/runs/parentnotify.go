@@ -35,6 +35,15 @@ func (reg *Registry) SetNotifyDebounce(d time.Duration) {
 	reg.notifyMu.Unlock()
 }
 
+// SetOnTreeEvaluated registers fn to be called after a run-end tree evaluation
+// (the same points the parent notifier sees). It runs outside notifyMu. fn must
+// not call back into notifyMu or deliverMu.
+func (reg *Registry) SetOnTreeEvaluated(fn func(taskID int64)) {
+	reg.notifyMu.Lock()
+	reg.treeEvaluated = fn
+	reg.notifyMu.Unlock()
+}
+
 // evaluateChildNotifications checks taskID and each ancestor for a quiet
 // subtree with unannounced child replies and queues one parent message for
 // each. Never call it with reg.mu or any run's mu held.
@@ -62,7 +71,12 @@ func (reg *Registry) evaluateChildNotificationsOpt(taskID int64, deliver bool) {
 		cur = *t.ParentTaskID
 	}
 	debounce := reg.notifyDebounce
+	hook := reg.treeEvaluated
 	reg.notifyMu.Unlock()
+
+	if hook != nil {
+		hook(taskID)
+	}
 
 	if len(chats) == 0 {
 		return
