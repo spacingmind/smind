@@ -58,7 +58,7 @@ mutations:
     expectFail: [TestGrokNativeRunUsageCell, TestGrokNativeTaskRuns]
 commands:
   - id: packages
-    run: TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=2 go test -p 1 ./internal/providers ./internal/taskrunner ./cmd/smind -skip '^Test(OpenCodeChatOnly_Real_ToolStillAsksSmind|OpenCodeReal_PermissionRequestedAndAllowed)$'
+    run: TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=2 go test -p 1 ./internal/crash ./internal/providers ./internal/taskrunner ./cmd/smind -skip '^Test(OpenCodeChatOnly_Real_ToolStillAsksSmind|OpenCodeReal_PermissionRequestedAndAllowed)$'
     timeoutSec: 1800
 writeScope:
   paths: [internal/taskrunner/grok.go, cmd/smind/run_columns.go]

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/spacingmind/smind/internal/crash"
 	"io"
 	"os"
 	"os/exec"
@@ -126,7 +127,11 @@ func (r *Runner) runGrokNative(ctx context.Context, provider Provider, chatID, w
 		return fmt.Errorf("grok-native start: %w", err)
 	}
 	waited := make(chan error, 1)
-	go func() { err := cmd.Wait(); writer.Close(); waited <- err }()
+	crash.Go("taskrunner.grok.wait", func() {
+		waitErr := fmt.Errorf("grok-native: CLI wait interrupted")
+		defer func() { writer.Close(); waited <- waitErr }()
+		waitErr = cmd.Wait()
+	})
 	send := func(e Event) {
 		select {
 		case events <- e:
