@@ -249,6 +249,42 @@ An unknown provider id under `providers.<id>` is an error. See
 | `automations.allowRemoteManage` | `false` | Lets a direct non-loopback connection create, enable, resume or fire automations. Relay sessions and agents are refused either way. |
 | `automations.allowUnattendedModes` | `false` | Lets an automation use `autoAccept` or a full-access permission mode. |
 
+### validation
+
+These keys are edited by the Human in `config.yaml` and read on each validation
+request; a restart is not needed.
+
+| Key | Default | Meaning |
+| --- | --- | --- |
+| `validation.profiles` | `[validator]` | Ordered profile names: `validator` or `validator-<suffix>`. Chooses the first eligible profile from a different model family than the Lead's last run, otherwise the first eligible profile. An empty list uses `[validator]`. |
+| `validation.freeValidatorWorkspaces` | `[]` | Workspace ids explicitly allowed to send validation data to free validators that train on request data. Applies to explicit selections too. Ids must be positive. |
+| `validation.maxBudgetUsd` | `5` | Ceiling for each contract's `limits.budgetUsd`; must be positive. |
+| `validation.defaultBudgetUsd` | `1.5` | Budget when omitted by the contract; positive and no greater than the ceiling. |
+
+For a machine with these profiles installed and open-source smind registered as
+workspace 4, the recommended opt-in configuration is:
+
+```yaml
+validation:
+  profiles: [validator-codex, validator, validator-oc-iceman]
+  freeValidatorWorkspaces: [4]
+```
+
+`validator-oc-beam` can also be explicitly selected or added to the ordered
+list. The standard role pack still seeds only `validator`; create the other
+validator profiles with the provider, model and permissions you intend.
+OpenCode Go models (`opencode-go/`), models marked `:free`, and profiles whose
+notes mark training on request data require the workspace allowlist. Only
+allow repositories whose data may be sent to those providers.
+
+An explicit `validatorProfile` on `validation.request` (or the Lead MCP tool
+`validation_request`) overrides the preference list, while keeping the seat,
+workspace and cooldown checks. Active rate-limit cooldowns and cached exhausted
+plan windows are skipped for automatic selection and refused for an explicit
+selection. If all candidates are ineligible, the request fails. Unknown profile
+names, non-seat names and invalid config also fail before a validator starts.
+The validation record, CLI show/list and web inbox display the chosen profile.
+
 ### plugins
 
 | Key | Default | Notes |

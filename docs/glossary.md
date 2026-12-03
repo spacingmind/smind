@@ -9,8 +9,8 @@ One meaning per term. The UI label wins; use these words in code, docs, issues a
 - **Workspace** — A project the daemon works in: one directory (a git repository, or a plain folder) plus its settings
   (default base, setup and teardown scripts, routing policy). Stored in `internal/store`; git operations live in
   `internal/workspace`. See [workspaces.md](workspaces.md).
-- **Task** — A unit of agent work inside a workspace. A git workspace gives each task its own worktree and branch; a
-  workspace without git uses the folder directly. A task can have a parent, which forms the **task tree**
+- **Task** — A unit of agent work inside a workspace. A git workspace defaults to a worktree and branch; a
+  workspace without git uses the folder directly. A `worktree: "none"` task uses its own scratch folder with no branch. A task can have a parent, which forms the **task tree**
   (`internal/tasktree`).
 - **Chat** — One conversation with an agent inside a task. A task can hold several chats; a chat can be forked.
 - **Run** — One prompt-to-answer turn of a chat. Runs end `done`, `error`, `stopped` or `interrupted`; a failed run

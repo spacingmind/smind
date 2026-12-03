@@ -170,3 +170,14 @@ A UI change is not done on passing tests alone:
    with a measured 30 s timeout.
 
 The multi-agent rules are in [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md).
+
+## Hosted reconnect status
+
+The hosted client's reconnect status (`web/packages/ui/src/hosted/hosted-app.tsx`,
+`ReconnectStatusDialog`) is a native modal `<dialog>` so it stays above any open
+app dialog and keeps input blocked while the relay is down. Its `::backdrop` uses
+the theme's overlay token (`--color-overlay`, injected as the `.rcb` rule at
+runtime to keep the hosted CSS ratchet) and the status renders as a compact
+centred card (`RelayStatusCard` with `compact`), so the app remains visible
+behind it in both themes. Focus returns to the previously focused element on
+recovery (HW-06/10/11/12).

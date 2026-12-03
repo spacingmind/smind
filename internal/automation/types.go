@@ -58,6 +58,7 @@ type Template struct {
 	BudgetUSD      float64 `json:"budgetUsd"`
 	MaxRunMinutes  int     `json:"maxRunMinutes"`
 	BaseRef        string  `json:"baseRef,omitempty"`
+	Worktree       string  `json:"worktree,omitempty"`
 }
 
 // Rails are the per-automation limits (ADR-0044 section 6).
@@ -69,6 +70,18 @@ type Rails struct {
 	MemoryMaxBytes      int  `json:"memoryMaxBytes"`
 	// PollMinutes is the poll interval of a polled source (default 5, floor 2).
 	PollMinutes int `json:"pollMinutes,omitempty"`
+	// ArchiveWhenDone archives the task a firing started once its tree is
+	// finished (no live run, no queued/pending work, every child archived).
+	// Default true for new automations; existing rows with the field absent
+	// stay false until edited.
+	ArchiveWhenDone *bool `json:"archiveWhenDone,omitempty"`
+}
+
+// ArchiveWhenDoneEnabled reports whether the fired task should be archived
+// once its tree is finished. Absent (nil) means false, which preserves
+// pre-#1106 automations.
+func (r Rails) ArchiveWhenDoneEnabled() bool {
+	return r.ArchiveWhenDone != nil && *r.ArchiveWhenDone
 }
 
 // SignalSpec is the signal definition. Cron uses Cron; github.workflow_run
@@ -209,6 +222,12 @@ func (d Def) Validate(lim Limits) error {
 	}
 	if t.MaxRunMinutes < 1 || t.MaxRunMinutes > ceilingRunMinutes {
 		return fmt.Errorf("template.maxRunMinutes must be 1-%d", ceilingRunMinutes)
+	}
+	if t.Worktree != "" && t.Worktree != "git" && t.Worktree != "none" {
+		return fmt.Errorf("template.worktree must be \"git\" or \"none\"")
+	}
+	if t.Worktree == "none" && strings.TrimSpace(t.BaseRef) != "" {
+		return fmt.Errorf("template.baseRef cannot be used with template.worktree \"none\"")
 	}
 	r := d.Rails
 	if r.MaxRunsPerHour < 1 || r.MaxRunsPerHour > ceilingMaxRuns {

@@ -1,5 +1,7 @@
 package workspace
 
+import "github.com/spacingmind/smind/internal/scratch"
+
 // ScratchCleaner removes the scratch dir of a closed task; best effort.
 type ScratchCleaner func(taskID int64)
 
@@ -26,6 +28,26 @@ func (m *Manager) getScratchCleaner() ScratchCleaner {
 	m.scratchMu.Lock()
 	defer m.scratchMu.Unlock()
 	return m.scratchCleaner
+}
+
+// SetScratchManager registers the scratch dir manager used to create
+// worktree:none task folders (issue #1107).
+func (m *Manager) SetScratchManager(sm *scratch.Manager) {
+	if m == nil {
+		return
+	}
+	m.scratchMu.Lock()
+	defer m.scratchMu.Unlock()
+	m.scratchMgr = sm
+}
+
+func (m *Manager) getScratchManager() *scratch.Manager {
+	if m == nil {
+		return nil
+	}
+	m.scratchMu.Lock()
+	defer m.scratchMu.Unlock()
+	return m.scratchMgr
 }
 
 // closedScratch calls the registered cleaner, if any, for each id.

@@ -3,7 +3,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import test from 'node:test'
 import {
-  AI_CRAWLERS,
+  BASE_PATH,
+  SITE_URL,
+  pageUrl,
+  markdownUrl,
   OG_IMAGE_HEIGHT,
   OG_IMAGE_URL,
   OG_IMAGE_WIDTH,
@@ -11,7 +14,6 @@ import {
   SIDEBAR_GROUPS,
   buildLlmsFullTxt,
   buildLlmsTxt,
-  buildRobotsTxt,
   extractFaq,
   jsonLd,
   parseFrontMatter,
@@ -21,6 +23,7 @@ import {
   sidebarGroups,
   version,
 } from '../lib/pages.mjs'
+import { internalLinkProblems } from '../lib/links.mjs'
 import { allInlineScriptHashes, docsCsp, docsHeadersFile, inlineScriptHashes } from '../lib/headers.mjs'
 
 const pages = readPages()
@@ -47,7 +50,7 @@ test('llms.txt lists every page', () => {
   const txt = buildLlmsTxt(pages)
   for (const p of pages) {
     assert.ok(txt.includes(`.md): ${p.fm.description}`), `${p.file}: description missing from llms.txt`)
-    assert.ok(txt.includes(`(https://docs.spacingmind.com${p.slug === 'index' ? '/index' : '/' + p.slug}.md)`), `${p.file}: link missing from llms.txt`)
+    assert.ok(txt.includes(`(https://spacingmind.com/docs${p.slug === 'index' ? '/index' : '/' + p.slug}.md)`), `${p.file}: link missing from llms.txt`)
   }
 })
 
@@ -95,7 +98,7 @@ test('og card', () => {
   assert.equal(png.readUInt32BE(20), OG_IMAGE_HEIGHT, 'PNG IHDR height')
   assert.equal(OG_IMAGE_WIDTH, 1200)
   assert.equal(OG_IMAGE_HEIGHT, 630)
-  assert.ok(OG_IMAGE_URL.startsWith('https://docs.spacingmind.com/'), OG_IMAGE_URL)
+  assert.ok(OG_IMAGE_URL.startsWith('https://spacingmind.com/docs/'), OG_IMAGE_URL)
   assert.ok(OG_IMAGE_URL.endsWith('/og-card.png'), OG_IMAGE_URL)
   for (const p of pages) {
     const graph = jsonLd(p)
@@ -128,11 +131,9 @@ test('version line from manifest', () => {
   assert.ok(!pages.some((p) => /This page describes the \d/.test(p.body)), 'no per-page hard-coded version line')
 })
 
-test('robots.txt allows the AI crawlers', () => {
-  assert.equal(AI_CRAWLERS.length, 8)
-  const robots = buildRobotsTxt()
-  for (const a of AI_CRAWLERS) assert.match(robots, new RegExp(`User-agent: ${a}\\nAllow: /\\n`))
-  assert.match(robots, /Sitemap: https:\/\/docs\.spacingmind\.com\/sitemap\.xml/)
+test('robots.txt belongs to the landing site', () => {
+  const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
+  assert.doesNotMatch(config, /buildRobotsTxt|['"]robots\.txt['"]/)
 })
 
 test('workflow shape: Cloudflare Worker deploy, no GitHub Pages', () => {
@@ -165,6 +166,7 @@ test('workflow shape: Cloudflare Worker deploy, no GitHub Pages', () => {
   assert.match(wf, /wrangler@\d+\.\d+\.\d+ deploy --config wrangler\.docs\.jsonc/)
   const deploy = wf.slice(wf.indexOf('- name: Deploy to Cloudflare'))
   assert.match(deploy, /if: steps\.mode\.outputs\.deploy == 'true' && steps\.secrets\.outputs\.present == 'true'/)
+  assert.match(deploy, /wrangler@4\.156\.0 deploy --config wrangler\.redirect\.jsonc/)
   // a called workflow sees its caller's event name, so the deploy decision must not depend on it
   assert.doesNotMatch(wf.replace(/^\s*#.*$/gm, ''), /github\.event_name/)
   // the secrets are mapped into the check step and the deploy step only, never the job or the build steps
@@ -181,7 +183,7 @@ test('Worker config: static assets only, the live Worker settings', () => {
   assert.equal(cfg.workers_dev, false)
   assert.equal(cfg.preview_urls, false)
   assert.equal(cfg.main, undefined, 'no Worker script')
-  assert.deepEqual(cfg.routes, [{ pattern: 'docs.spacingmind.com', custom_domain: true }])
+  assert.deepEqual(cfg.routes, [{ pattern: 'spacingmind.com/docs*', zone_name: 'spacingmind.com' }])
   assert.equal(cfg.assets.directory, './.vitepress/dist')
   assert.equal(cfg.assets.html_handling, 'auto-trailing-slash')
   assert.equal(cfg.assets.not_found_handling, '404-page')
@@ -206,10 +208,10 @@ test('the CSP lists the hash of every executable inline script, and only those',
 test('_headers: security headers everywhere, immutable caching only for the hashed assets', () => {
   const file = docsHeadersFile(["'sha256-AAAA'"])
   const [everything, assets] = file.trim().split('\n\n')
-  assert.ok(everything.startsWith('/*\n'))
+  assert.ok(everything.startsWith('/docs/*\n'))
   for (const h of ['Content-Security-Policy:', 'X-Content-Type-Options: nosniff', 'Referrer-Policy: strict-origin-when-cross-origin', 'X-Frame-Options: DENY', 'Permissions-Policy:']) assert.ok(everything.includes(h), h)
   assert.ok(!everything.includes('Cache-Control'))
-  assert.equal(assets, '/assets/*\n  Cache-Control: public, max-age=31536000, immutable')
+  assert.equal(assets, '/docs/assets/*\n  Cache-Control: public, max-age=31536000, immutable')
   assert.ok(!file.includes('interest-cohort'), 'no obsolete Permissions-Policy feature (Chrome logs a warning)')
 })
 
@@ -251,4 +253,42 @@ test('theme tokens are the product site tokens', () => {
   assert.match(css, /--vp-font-family-base:\s*'Geist Variable'/)
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'config.mts'), 'utf8')
   assert.ok(config.includes("appearance: 'dark'"), 'dark by default, like the product site')
+})
+
+test('base_path_every_internal_link_under_docs', () => {
+  assert.equal(BASE_PATH, '/docs/')
+  const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
+  assert.match(config, /base: BASE_PATH/)
+  assert.deepEqual(internalLinkProblems('<a href="/docs/guide">Guide</a><img src="/docs/assets/x.png"><a href="https://spacingmind.com/blog">Blog</a>'), [])
+  for (const bad of ['/guide', '/assets/x.js', '../escape', '/docs/../escape', '/docs-other/x', '&#47;escape']) {
+    assert.ok(internalLinkProblems(`<a href="${bad}">x</a>`).length, bad)
+  }
+  // The legacy hostname check applies to every built HTML byte, not just anchors.
+  assert.ok(internalLinkProblems('<meta content="https://' + 'docs' + '.spacingmind.com/guide">').length)
+})
+
+test('canonical_and_sitemap_use_main_domain', () => {
+  assert.equal(SITE_URL, 'https://spacingmind.com/docs')
+  for (const p of pages) {
+    const expected = `https://spacingmind.com/docs/${p.slug === 'index' ? '' : p.slug}`
+    assert.equal(pageUrl(p.slug), expected)
+    for (const graph of jsonLd(p).filter((g) => ['TechArticle', 'SoftwareApplication'].includes(g['@type']))) assert.equal(graph.url, expected)
+    const crumbs = jsonLd(p).find((g) => g['@type'] === 'BreadcrumbList')
+    for (const c of crumbs.itemListElement) assert.ok(c.item.startsWith('https://spacingmind.com/docs/'))
+  }
+  const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
+  assert.match(config, /sitemap: \{ hostname: SITE_URL \+ '\/' \}/)
+})
+
+test('llms_txt_links_under_docs', () => {
+  for (const p of pages) {
+    assert.ok(buildLlmsTxt(pages).includes(`(${markdownUrl(p.slug)})`))
+    assert.ok(buildLlmsFullTxt(pages).includes(`<!-- source: ${pageUrl(p.slug)} -->`))
+  }
+})
+
+test('markdown_alternates_under_docs', () => {
+  for (const p of pages) assert.equal(markdownUrl(p.slug), `https://spacingmind.com/docs/${p.slug}.md`)
+  const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
+  assert.match(config, /rel: 'alternate', type: 'text\/markdown', href: markdownUrl\(p.slug\)/)
 })

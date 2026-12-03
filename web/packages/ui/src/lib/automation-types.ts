@@ -22,6 +22,7 @@ export interface AutomationTemplate {
   budgetUsd: number;
   maxRunMinutes: number;
   baseRef?: string;
+  worktree?: "git" | "none";
 }
 
 export interface AutomationRails {
@@ -31,6 +32,8 @@ export interface AutomationRails {
   memoryEnabled: boolean;
   memoryMaxBytes: number;
   pollMinutes?: number;
+  /** Archive the fired task once its tree is finished (issue 1106). Default true for new automations. */
+  archiveWhenDone?: boolean;
 }
 
 /** The human-authored part: what `automation.create` takes and `automation.update` takes beside `id`. */

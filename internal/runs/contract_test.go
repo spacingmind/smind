@@ -232,3 +232,23 @@ func TestMergeDelivery_AddsPluginSkillsToLearnedOnes(t *testing.T) {
 		t.Fatalf("plugin-only = %+v", got)
 	}
 }
+
+func TestValidatorEnv_LegacyProfileStillGetsMCP(t *testing.T) {
+	_, st := newTestWorkspaceManager(t)
+	reg := newTestRegistry(t, st)
+	p, err := st.CreateAgentProfile(store.AgentProfile{Name: "validator-codex", Provider: "codex-native"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reg.SetRunEnvSource(func(taskID int64) (map[string]string, bool) {
+		return map[string]string{"SMIND_VERDICT_TOKEN": "private-once"}, taskID == 7
+	})
+	c := taskrunner.RunContractFrom(reg.withRunContract(context.Background(), &run{id: "run-42", taskID: 7, profileID: p.ID}))
+	if c.Mcp == nil || c.Mcp.Env["SMIND_VERDICT_TOKEN"] != "private-once" {
+		t.Fatal("validator env lost for legacy profile")
+	}
+	c = taskrunner.RunContractFrom(reg.withRunContract(context.Background(), &run{id: "other", taskID: 8, profileID: p.ID}))
+	if c.Mcp != nil {
+		t.Fatal("token handed to another task")
+	}
+}

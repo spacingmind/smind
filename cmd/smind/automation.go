@@ -19,6 +19,7 @@ const cmdAutomationUsage = `usage: smind automation <command>
       --name N --workspace <id> --profile <id> --model M --mode default
       --cron "17 19 * * *" | --workflow "Windows full suite" [--branch develop]
       --title T --prompt P [--budget 3] [--max-runs-per-hour 2] [--memory]
+      [--worktree git|none] [--archive-when-done=true|false]
   smind automation enable <id>                    arm it (nothing fires until automations.enabled is true in config.yaml)
   smind automation disable <id>                   turn it off
   smind automation resume <id>                    clear an auto-pause (failure counter and budget block too)
@@ -233,11 +234,12 @@ func autoShow(args []string, env pluginIO) int {
 }
 
 func autoCreate(args []string, env pluginIO) int {
-	var file, name, cron, workflow, branch, model, mode, title, prompt string
+	var file, name, cron, workflow, branch, model, mode, title, prompt, worktree string
 	var workspace, profile int64
 	var budget float64
 	var maxRuns int
 	var memory bool
+	archiveWhenDone := true
 	fs, _, code := autoParse("create", args, env, func(fs *flag.FlagSet) {
 		fs.StringVar(&file, "file", "", "")
 		fs.StringVar(&name, "name", "", "")
@@ -248,11 +250,13 @@ func autoCreate(args []string, env pluginIO) int {
 		fs.StringVar(&mode, "mode", "default", "")
 		fs.StringVar(&title, "title", "", "")
 		fs.StringVar(&prompt, "prompt", "", "")
+		fs.StringVar(&worktree, "worktree", "", "")
 		fs.Int64Var(&workspace, "workspace", 0, "")
 		fs.Int64Var(&profile, "profile", 0, "")
 		fs.Float64Var(&budget, "budget", 0, "")
 		fs.IntVar(&maxRuns, "max-runs-per-hour", 0, "")
 		fs.BoolVar(&memory, "memory", false, "")
+		fs.BoolVar(&archiveWhenDone, "archive-when-done", true, "")
 	})
 	if fs == nil {
 		return code
@@ -284,7 +288,10 @@ func autoCreate(args []string, env pluginIO) int {
 		if budget > 0 {
 			tpl["budgetUsd"] = budget
 		}
-		rails := map[string]any{"memoryEnabled": memory}
+		if worktree != "" {
+			tpl["worktree"] = worktree
+		}
+		rails := map[string]any{"memoryEnabled": memory, "archiveWhenDone": archiveWhenDone}
 		if maxRuns > 0 {
 			rails["maxRunsPerHour"] = maxRuns
 		}

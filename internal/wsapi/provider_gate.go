@@ -225,11 +225,6 @@ func (g *gateSource) snapshot(now time.Time) ([]byte, time.Time) {
 				fold(*mg.Until)
 			}
 		}
-		if g.reg != nil {
-			if u, ok := g.reg.ProviderWindowEnd(string(info.ID), now); ok {
-				fold(u)
-			}
-		}
 	}
 	b, _ := json.Marshal(sig)
 	return b, earliest

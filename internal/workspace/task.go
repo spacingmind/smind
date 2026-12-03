@@ -47,7 +47,8 @@ type createTaskParams struct {
 	prSupplied   bool
 	// prBaseRef is the PR's target branch as the forge reported it, set by
 	// CreateTask itself (never by an option) once it validated it.
-	prBaseRef string
+	prBaseRef    string
+	worktreeMode string // "git" (default) or "none"
 }
 
 // WithParentTask makes the new task a child of parentID, which CreateTask
@@ -57,8 +58,16 @@ func WithParentTask(parentID int64) CreateTaskOption {
 	return func(p *createTaskParams) { p.parentTaskID = &parentID }
 }
 
-// CreateTask creates a task under workspaceID, materializing a real git
-// worktree checked out on a new branch before any database row exists.
+// WithWorktreeMode sets the task worktree mode: "git" (default) creates a git
+// worktree/branch; "none" creates no branch or worktree and runs in a
+// per-task scratch folder (issue #1107).
+func WithWorktreeMode(mode string) CreateTaskOption {
+	return func(p *createTaskParams) { p.worktreeMode = mode }
+}
+
+// CreateTask creates a task under workspaceID. Git mode materializes a real
+// worktree before inserting the row; none mode allocates a task-owned scratch
+// cwd. Ordinary tasks in non-git workspaces run in place.
 //
 // Worktree layout: worktrees live under
 // <config.Dir()>/worktrees/<workspace-id>/<slug>, i.e. under smind's own
@@ -105,6 +114,16 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		return store.Task{}, fmt.Errorf("create task: %w", err)
 	}
 
+	if p.worktreeMode == "" {
+		p.worktreeMode = "git"
+	}
+	if p.worktreeMode != "git" && p.worktreeMode != "none" {
+		return store.Task{}, fmt.Errorf("create task: worktree must be \"git\" or \"none\"")
+	}
+
+	if p.worktreeMode == "none" {
+		return m.createNoWorktreeTask(ws, spaceID, title, p)
+	}
 	if ws.Vcs == store.VcsNone {
 		return m.createInPlaceTask(ws, spaceID, title, p)
 	}
@@ -296,7 +315,7 @@ func (m *Manager) createInPlaceTask(ws store.Workspace, spaceID *int64, title st
 			return store.Task{}, err
 		}
 	}
-	t, err := m.store.CreateTask(store.Task{WorkspaceID: ws.ID, SpaceID: spaceID, ParentTaskID: p.parentTaskID, Title: title, Status: "created", WorktreePath: &ws.Path, InPlace: true})
+	t, err := m.store.CreateTask(store.Task{WorkspaceID: ws.ID, SpaceID: spaceID, ParentTaskID: p.parentTaskID, Title: title, Status: "created", WorktreePath: &ws.Path, InPlace: true, WorktreeMode: "git"})
 	if err != nil {
 		return store.Task{}, fmt.Errorf("create task: %w", err)
 	}
@@ -310,6 +329,50 @@ func (m *Manager) createInPlaceTask(ws store.Workspace, spaceID *int64, title st
 	return t, nil
 }
 
+func (m *Manager) createNoWorktreeTask(ws store.Workspace, spaceID *int64, title string, p createTaskParams) (store.Task, error) {
+	if p.baseRef != "" || p.branch != "" || p.prSupplied {
+		return store.Task{}, fmt.Errorf("create task: refs require a git worktree task")
+	}
+	if p.parentTaskID != nil {
+		if err := m.validateParentDepth(ws.ID, *p.parentTaskID); err != nil {
+			return store.Task{}, err
+		}
+	}
+	sm := m.getScratchManager()
+	if sm == nil {
+		return store.Task{}, fmt.Errorf("create task: scratch manager not configured")
+	}
+	t, err := m.store.CreateTask(store.Task{WorkspaceID: ws.ID, SpaceID: spaceID, ParentTaskID: p.parentTaskID, Title: title, Status: "created", WorktreeMode: "none"})
+	if err != nil {
+		return store.Task{}, fmt.Errorf("create task: %w", err)
+	}
+	// Ensure scratch dir exists for this task and set WorktreePath to it.
+	if _, err := sm.Ensure(t.ID); err != nil {
+		_ = m.store.DeleteTask(t.ID)
+		return store.Task{}, fmt.Errorf("create task: scratch: %w", err)
+	}
+	scratchPath := sm.Dir(t.ID)
+	if err := m.store.SetTaskWorktreePath(t.ID, scratchPath); err != nil {
+		_, _ = sm.Remove(t.ID)
+		_ = m.store.DeleteTask(t.ID)
+		return store.Task{}, fmt.Errorf("create task: %w", err)
+	}
+	t.WorktreePath = &scratchPath
+	t.Branch = nil
+	t.InPlace = false
+	t.WorktreeMode = "none"
+	if _, err := m.createDefaultChat(t.ID); err != nil {
+		_, _ = sm.Remove(t.ID)
+		_ = m.store.DeleteTask(t.ID)
+		return store.Task{}, fmt.Errorf("create task %d: %w", t.ID, err)
+	}
+	if n := m.getNotifier(); n != nil {
+		n.NotifyTaskCreated(t)
+	}
+	m.notifyTask(t)
+	return t, nil
+}
+
 // discardTask undoes a just-created task whose port allocation failed: the
 // row, the worktree, and createdBranch.
 //
@@ -318,11 +381,14 @@ func (m *Manager) createInPlaceTask(ws store.Workspace, spaceID *int64, title st
 // out into the worktree). Only a branch we created may be force-deleted
 // here: `git branch -D` on a user's branch would destroy their work.
 func (m *Manager) discardTask(ws store.Workspace, t store.Task, createdBranch string) {
-	if !t.InPlace && t.WorktreePath != nil {
+	if !t.InPlace && !t.IsWorktreeNone() && t.WorktreePath != nil {
 		_ = gitWorktreeRemove(ws.Path, *t.WorktreePath, m.assertRemovable)
 	}
-	if !t.InPlace && createdBranch != "" {
+	if !t.InPlace && !t.IsWorktreeNone() && createdBranch != "" {
 		_ = runGit(ws.Path, "branch", "-D", createdBranch)
+	}
+	if t.IsWorktreeNone() {
+		m.closedScratch(t.ID)
 	}
 	_ = m.store.DeleteTask(t.ID)
 }

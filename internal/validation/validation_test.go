@@ -586,3 +586,27 @@ func TestValidator_FramesItemBlockedNoBrowserUnchanged(t *testing.T) {
 		t.Fatalf("pass without the frame item must name F1, got %v", err)
 	}
 }
+
+func TestValidationRecord_StoresValidatorProfile(t *testing.T) {
+	f := newFixture(t)
+	ct, err := f.svc.SubmitContract(f.taskID, []byte(goodDoc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _, err := f.svc.CreateValidation(f.taskID, ct.ID, sha1x, "validator-codex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored, err := f.db.GetValidation(v.ID)
+	if err != nil || stored.ValidatorProfile != "validator-codex" {
+		t.Fatalf("stored=%+v err=%v", stored, err)
+	}
+	view, err := f.svc.View(v.ID)
+	if err != nil || view.ValidatorProfile != "validator-codex" {
+		t.Fatalf("view=%+v err=%v", view, err)
+	}
+	list, err := f.svc.List(f.taskID)
+	if err != nil || len(list) != 1 || list[0].ValidatorProfile != "validator-codex" {
+		t.Fatalf("list=%+v err=%v", list, err)
+	}
+}

@@ -47,16 +47,16 @@ export function docsCsp(scriptHashes) {
     .join('; ')
 }
 
-/** The `_headers` file: security headers on everything, a year of immutable caching for the hashed build assets. */
+/** The `_headers` file: security headers on everything, a year of immutable caching for the hashed build assets under /docs/. */
 export function docsHeadersFile(scriptHashes) {
-  return `/*
+  return `/docs/*
   Content-Security-Policy: ${docsCsp(scriptHashes)}
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
 
-/assets/*
+/docs/assets/*
   Cache-Control: public, max-age=31536000, immutable
 `
 }

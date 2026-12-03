@@ -240,9 +240,9 @@ func fakeOpenAIServer(t *testing.T) *fakeOpenAI {
 // opencodeIsolation returns NAME=VALUE env entries that point the agent's
 // HOME and every XDG dir at a throwaway directory, and writes the
 // opencode.json configuring the "fake" provider (apiKey sentinel,
-// baseURL <baseURL>/v1). Deliberately no "permission" block: the ask
-// policy must come from the shipped OPENCODE_PERMISSION env (see
-// opencodeRealRunner), which is what the conformance test exercises.
+// baseURL <baseURL>/v1). The config also asks before shell/edit so smind's
+// permission policy applies on OpenCode v2; opencodeRealRunner still sets
+// OPENCODE_PERMISSION for v1 installs.
 func opencodeIsolation(t *testing.T, baseURL string) []string {
 	t.Helper()
 	home := t.TempDir()
@@ -252,6 +252,10 @@ func opencodeIsolation(t *testing.T, baseURL string) []string {
  "small_model": "fake/fake-model",
  "autoupdate": false,
  "share": "disabled",
+ "permissions": [
+  {"action": "shell", "resource": "*", "effect": "ask"},
+  {"action": "edit", "resource": "*", "effect": "ask"}
+ ],
  "provider": {
   "fake": {
    "npm": "@ai-sdk/openai-compatible",
@@ -286,8 +290,8 @@ func opencodeIsolation(t *testing.T, baseURL string) []string {
 
 // opencodeRealRunner registers opencodeRealProvider over the real
 // `opencode acp` command with envEntries as its environment, plus the
-// builtin opencode spec's own OPENCODE_PERMISSION value (the shipped ask
-// policy: `{"bash":"ask","edit":"ask"}`) so the test runs exactly what a
+// builtin opencode spec's shipped ask-policy env (OPENCODE_PERMISSION for v1,
+// OPENCODE_CONFIG_CONTENT permissions for v2) so the test runs exactly what a
 // stock smind install would spawn.
 func opencodeRealRunner(t *testing.T, wm *workspace.Manager, envEntries []string) *Runner {
 	t.Helper()
@@ -301,6 +305,9 @@ func opencodeRealRunner(t *testing.T, wm *workspace.Manager, envEntries []string
 		t.Fatal("builtin opencode spec carries no OPENCODE_PERMISSION env")
 	}
 	env["OPENCODE_PERMISSION"] = builtin.Env["OPENCODE_PERMISSION"]
+	if v := builtin.Env["OPENCODE_CONFIG_CONTENT"]; v != "" {
+		env["OPENCODE_CONFIG_CONTENT"] = v
+	}
 
 	r, _ := customRunner(t, wm, providers.Spec{
 		ID: string(opencodeRealProvider), Label: "OpenCode (real)",

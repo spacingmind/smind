@@ -285,6 +285,9 @@ func validateLimits(p *store.AgentProfile) error {
 
 // validateFields is the provider-level part of validate.
 func (r *Registry) validateFields(p *store.AgentProfile) error {
+	if p.DefaultWorktree != "" && p.DefaultWorktree != "git" && p.DefaultWorktree != "none" {
+		return fmt.Errorf("defaultWorktree must be git or none")
+	}
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("name is required")
 	}

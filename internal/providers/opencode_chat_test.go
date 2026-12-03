@@ -66,6 +66,17 @@ func TestOpenCodeChatConfig_ShapeIsolatesTheInstance(t *testing.T) {
 	if cfg["autoupdate"] != false || cfg["share"] != "disabled" {
 		t.Errorf("autoupdate = %v share = %v", cfg["autoupdate"], cfg["share"])
 	}
+	perms, ok := cfg["permissions"].([]any)
+	if !ok || len(perms) != 2 {
+		t.Fatalf("permissions = %v; want shell+edit ask rules", cfg["permissions"])
+	}
+	wantPerms := []map[string]any{{"action": "shell", "resource": "*", "effect": "ask"}, {"action": "edit", "resource": "*", "effect": "ask"}}
+	for i, want := range wantPerms {
+		got, _ := perms[i].(map[string]any)
+		if got["action"] != want["action"] || got["resource"] != want["resource"] || got["effect"] != want["effect"] {
+			t.Errorf("permissions[%d] = %v, want %v", i, got, want)
+		}
+	}
 }
 
 // The key is a reference, never a value: the config carries {env:NAME} and the

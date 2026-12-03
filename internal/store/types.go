@@ -99,7 +99,8 @@ type Task struct {
 	Status       string
 	WorktreePath *string
 	Branch       *string
-	InPlace      bool `json:"inPlace"`
+	InPlace      bool   `json:"inPlace"`
+	WorktreeMode string `json:"worktreeMode,omitempty"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	ArchivedAt   *time.Time
@@ -144,6 +145,14 @@ type Task struct {
 	// nothing gates a run on it. SizeClassOf maps it to S/M/L/XL.
 	Size *int64 `json:"size,omitempty"`
 }
+
+// IsWorktreeNone reports whether the task runs without a git worktree/branch
+// in its own scratch folder (issue #1107).
+func (t Task) IsWorktreeNone() bool { return t.WorktreeMode == "none" }
+
+// IsGitless reports whether git-only actions (diff, commit, push, PR) do not
+// apply: true for in-place vcs:none workspace tasks and for worktree:none tasks.
+func (t Task) IsGitless() bool { return t.InPlace || t.IsWorktreeNone() }
 
 // SizeClassOf maps the protocol's complexity points
 // (docs/WORKSPACE_PROTOCOL.md: five axes scored 0-2, total 0-10) to its size
@@ -327,7 +336,10 @@ type AgentProfile struct {
 	// Model is the profile's requested model (ADR-0025); "" (NULL) is the
 	// provider's default.
 	Model string
-	Notes string
+	// DefaultWorktree selects the worktree mode for tasks created for this
+	// seat/profile: "git" (default) or "none" (issue #1107).
+	DefaultWorktree string `json:"defaultWorktree,omitempty" yaml:"defaultWorktree,omitempty"`
+	Notes           string
 	// OnRateLimit is what should happen when a run launched with this
 	// profile hits a provider rate limit (ADR-0041 F2): "none" (default),
 	// "wait" or "fallback".
