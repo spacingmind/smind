@@ -172,6 +172,49 @@ describe("agent-monitoring projection", () => {
     });
     expect(unknown.rows[0].profileName).toBeNull();
     expect(unknown.rows[0].model).toBeNull();
+
+    // Scope regression: task A has no runs; task B has newest run/profile/model.
+    // A must stay fully unknown/null - no leakage from B.
+    const scopeResult = buildAgentMonitoring({
+      tree: tree([
+        node({ id: 100, title: "A", run: { state: "idle", runningRunIds: [], pendingPermissions: 0 } }),
+        node({ id: 101, title: "B", run: { state: "running", runningRunIds: ["run-b"], pendingPermissions: 0 } }),
+        node({ id: -5, remote: true, host: "h1", hostId: "host-h1", globalId: "h1:42", title: "remote-h1" }),
+        node({ id: -5, remote: true, host: "h2", hostId: "host-h2", globalId: "h2:42", title: "remote-h2" }),
+      ]),
+      runs: [
+        run({
+          ID: "run-b",
+          TaskID: 101,
+          Status: "running",
+          StartedAt: "2026-01-01T00:09:00Z",
+          FinishedAt: null,
+          ProfileID: 7,
+          Model: "model-b",
+          usage: { contextUsed: 10, contextSize: 100, source: "claude_result" },
+        }),
+      ],
+      profiles: [profile({ ID: 7, Name: "Profile B" })],
+      now: Date.parse("2026-01-01T00:10:00Z"),
+    });
+    const rowA = scopeResult.rows[0];
+    const rowB = scopeResult.rows[1];
+    expect(rowA.run).toBeNull();
+    expect(rowA.profileName).toBeNull();
+    expect(rowA.model).toBeNull();
+    expect(rowA.context).toBeNull();
+    expect(rowA.elapsedMs).toBeNull();
+    expect(rowB.run?.ID).toBe("run-b");
+    expect(rowB.profileName).toBe("Profile B");
+    expect(rowB.model).toBe("model-b");
+    // Remote mirrors with same negative id but different host/globalId must not collide.
+    const remoteH1 = scopeResult.rows[2];
+    const remoteH2 = scopeResult.rows[3];
+    expect(remoteH1.node.globalId).toBe("h1:42");
+    expect(remoteH2.node.globalId).toBe("h2:42");
+    expect(remoteH1.key).not.toBe(remoteH2.key);
+    expect(remoteH1.run).toBeNull();
+    expect(remoteH2.run).toBeNull();
   });
 
   it("agents_tab_row_state_usage_context_and_approvals", () => {
