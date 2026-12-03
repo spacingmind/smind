@@ -59,7 +59,7 @@ export function HeaderTaskTitle({ task, runState }: { task: Task; runState?: Run
             className="flex min-w-20 items-center gap-1.5 rounded-md px-1.5 py-1 text-ui-base font-medium text-foreground outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Icons.folder aria-hidden className="size-4 shrink-0 text-foreground-muted" />
-            <span className="min-w-0 truncate">{task.Title}</span>
+            <h1 className="min-w-0 truncate text-ui-base font-medium text-foreground">{task.Title}</h1>
             {celebrate && (
               <span data-testid="done-feedback" className="shrink-0 text-success">
                 <DoneCheck />
