@@ -91,7 +91,7 @@ test('J49 keyboard only: every Tab stop shows a focus ring, Permission mode and 
     else if (!info.ring) missing.push(info.id)
   }
   expect(stops.length, 'the tab walk reached real controls').toBeGreaterThan(10)
-  if (known.length) test.info().annotations.push({ type: 'known-b11', description: known.join(' | ') })
+  expect(known, 'known-b11 tab stops without a focus ring').toEqual([])
   // soft: the rest of the keyboard journey still runs when a stop has no ring
   expect.soft(missing, 'tab stops without an outline or box-shadow').toEqual([])
 

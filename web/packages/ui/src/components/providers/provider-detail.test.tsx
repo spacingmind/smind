@@ -154,7 +154,7 @@ describe("ProviderDetail", () => {
     // its one action is the sign-in guide (sign-in for these happens in the CLI itself).
     expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("Claude Code is not signed in");
     expect(screen.getByTestId("provider-status-action-claude-native")).toHaveTextContent("How to sign in");
-    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveAttribute("href", "https://docs.spacingmind.com/providers");
+    expect(screen.getByTestId("provider-status-action-claude-native")).toHaveAttribute("href", "https://spacingmind.com/docs/providers");
     await flush();
     await waitFor(() => expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("claude not on PATH"));
     expect(screen.getByTestId("provider-status-banner-claude-native").querySelector("[data-slot=status-dot]")).toHaveAttribute("data-status", "danger");

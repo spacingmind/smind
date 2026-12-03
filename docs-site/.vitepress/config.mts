@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 import { allInlineScriptHashes, docsHeadersFile } from '../lib/headers.mjs'
 import {
-  DOCS_DIR,
+  BASE_PATH,
   OG_IMAGE_ALT,
   OG_IMAGE_HEIGHT,
   OG_IMAGE_URL,
@@ -15,8 +15,8 @@ import {
   SITE_URL,
   buildLlmsFullTxt,
   buildLlmsTxt,
-  buildRobotsTxt,
   jsonLd,
+  markdownUrl,
   pagePath,
   pageTitle,
   pageUrl,
@@ -34,6 +34,7 @@ const v = version()
 const bySlug = new Map(pages.map((p) => [p.slug, p]))
 
 export default defineConfig({
+  base: BASE_PATH,
   title: SITE_NAME,
   titleTemplate: `:title | ${SITE_NAME}`,
   description: SITE_SUMMARY,
@@ -47,13 +48,13 @@ export default defineConfig({
   ignoreDeadLinks: [/^https?:\/\/localhost/],
   // Pages live outside docs-site/, so bare imports from them must resolve here.
   vite: { resolve: { alias: [{ find: /^vue(\/.*)?$/, replacement: path.resolve(__dirname, '../node_modules/vue$1') }] } },
-  sitemap: { hostname: SITE_URL },
+  sitemap: { hostname: SITE_URL + '/' },
   head: [
     // The product site's values: --background in light and dark.
     ['meta', { name: 'theme-color', content: '#f8f8f8', media: '(prefers-color-scheme: light)' }],
     ['meta', { name: 'theme-color', content: '#111111', media: '(prefers-color-scheme: dark)' }],
-    ['link', { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icon-192.png' }],
-    ['link', { rel: 'apple-touch-icon', href: '/icon-192.png' }],
+    ['link', { rel: 'icon', type: 'image/png', sizes: '192x192', href: BASE_PATH + 'icon-192.png' }],
+    ['link', { rel: 'apple-touch-icon', href: BASE_PATH + 'icon-192.png' }],
   ],
   themeConfig: {
     // Same links as the product site's header; Docs is this site.
@@ -132,7 +133,7 @@ export default defineConfig({
     const title = pageTitle(p)
     const tags: any[] = [
       ['link', { rel: 'canonical', href: url }],
-      ['link', { rel: 'alternate', type: 'text/markdown', href: `${url === SITE_URL + '/' ? SITE_URL + '/index' : url}.md` }],
+      ['link', { rel: 'alternate', type: 'text/markdown', href: markdownUrl(p.slug) }],
       ['meta', { property: 'og:type', content: p.slug === 'index' ? 'website' : 'article' }],
       ['meta', { property: 'og:site_name', content: SITE_NAME }],
       ['meta', { property: 'og:title', content: title }],
@@ -155,7 +156,6 @@ export default defineConfig({
   },
   buildEnd(config) {
     const out = config.outDir
-    fs.writeFileSync(path.join(out, 'robots.txt'), buildRobotsTxt())
     fs.copyFileSync(path.join(__dirname, '../assets/og-card.png'), path.join(out, 'og-card.png'))
     fs.copyFileSync(path.join(__dirname, '../assets/icon-192.png'), path.join(out, 'icon-192.png'))
     fs.writeFileSync(path.join(out, 'llms.txt'), buildLlmsTxt(pages))

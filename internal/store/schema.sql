@@ -72,6 +72,7 @@ CREATE TABLE IF NOT EXISTS tasks (
     status TEXT NOT NULL,
     worktree_path TEXT,
     in_place INTEGER NOT NULL DEFAULT 0,
+    worktree_mode TEXT NOT NULL DEFAULT 'git',
     branch TEXT,
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL,
@@ -298,7 +299,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     -- default (unset means no cap).
     max_turns INTEGER,
     budget_usd REAL,
-    max_concurrent_runs INTEGER
+    max_concurrent_runs INTEGER,
+    -- #1107: task worktree mode for tasks created for this seat/profile.
+    default_worktree TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS mcp_servers (

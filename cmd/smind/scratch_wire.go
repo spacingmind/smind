@@ -89,6 +89,7 @@ func wireScratch(cfg config.Config, db *store.Store, wm *workspace.Manager) (opt
 		}
 	}
 	wm.SetScratchCleaner(w.cleaner)
+	wm.SetScratchManager(w.mgr)
 	opts = []taskrunner.Option{taskrunner.WithScratch(w.mgr)}
 	if cfg.Agents.SharedCachesEnabled() {
 		home, _ := os.UserHomeDir()

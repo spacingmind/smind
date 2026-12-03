@@ -34,7 +34,7 @@ func (reg *Registry) captureProvenance(parent context.Context, r *run, atStart b
 		return
 	}
 	t, err := reg.st.GetTask(r.taskID)
-	if err != nil || t.InPlace {
+	if err != nil || t.IsGitless() {
 		return
 	}
 	ws, err := reg.st.GetWorkspace(t.WorkspaceID)

@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { StatusDot } from "@/components/ui/status-dot";
 
 /** The install guide the banner (and the empty state's card) links to: sign-in for CLI-login providers happens in the CLI itself. */
-export const PROVIDER_INSTALL_DOC_URL = "https://docs.spacingmind.com/providers";
+export const PROVIDER_INSTALL_DOC_URL = "https://spacingmind.com/docs/providers";
 
 export interface ProviderStatusBannerActions {
   /** Opens the sign-in flow (the view store's requestConnect). */

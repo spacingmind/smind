@@ -4,7 +4,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const SITE_URL = 'https://docs.spacingmind.com'
+export const BASE_PATH = '/docs/'
+export const SITE_URL = 'https://spacingmind.com/docs'
 export const SITE_NAME = 'sMind'
 export const SITE_SUMMARY =
   'sMind is an AI Agent Orchestration Platform: one Go binary with a web app, desktop app, command line and mobile access.'
@@ -13,17 +14,6 @@ export const OG_IMAGE_URL = SITE_URL + '/og-card.png'
 export const OG_IMAGE_WIDTH = 1200
 export const OG_IMAGE_HEIGHT = 630
 export const OG_IMAGE_ALT = 'sMind: space for your agents, free for you'
-
-export const AI_CRAWLERS = [
-  'GPTBot',
-  'OAI-SearchBot',
-  'ChatGPT-User',
-  'ClaudeBot',
-  'Claude-User',
-  'PerplexityBot',
-  'Google-Extended',
-  'Applebot-Extended',
-]
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const REPO_ROOT = path.resolve(here, '..', '..')
@@ -88,6 +78,7 @@ export function sidebarGroups(pages) {
 
 export const pagePath = (slug) => (slug === 'index' ? '/' : `/${slug}`)
 export const pageUrl = (slug) => SITE_URL + pagePath(slug)
+export const markdownUrl = (slug) => SITE_URL + (slug === 'index' ? '/index' : pagePath(slug)) + '.md'
 // A title that already carries the entity name (the home page) gets no suffix.
 export const pageTitle = (p) => (p.fm.title.includes(SITE_NAME) ? p.fm.title : `${p.fm.title} | ${SITE_NAME}`)
 
@@ -113,7 +104,7 @@ export function rawMarkdown(p, v = version()) {
 
 export function buildLlmsTxt(pages) {
   const out = [`# ${SITE_NAME}`, '', `> ${SITE_SUMMARY}`, '', `Version ${version()}. Every page is also available as raw Markdown at its URL plus \`.md\`; the full documentation is in ${SITE_URL}/llms-full.txt.`, '', '## Documentation', '']
-  for (const p of pages) out.push(`- [${p.fm.title}](${pageUrl(p.slug)}${p.slug === 'index' ? 'index' : ''}.md): ${p.fm.description}`)
+  for (const p of pages) out.push(`- [${p.fm.title}](${markdownUrl(p.slug)}): ${p.fm.description}`)
   return out.join('\n') + '\n'
 }
 
@@ -122,11 +113,6 @@ export function buildLlmsFullTxt(pages) {
   const parts = [`# ${SITE_NAME} documentation\n\n> ${SITE_SUMMARY}\n\nVersion ${v}.\n`]
   for (const p of pages) parts.push(`<!-- source: ${pageUrl(p.slug)} -->\n\n${rawMarkdown(p, v).trim()}\n`)
   return parts.join('\n---\n\n')
-}
-
-export function buildRobotsTxt() {
-  const groups = AI_CRAWLERS.map((a) => `User-agent: ${a}\nAllow: /\n`)
-  return `User-agent: *\nAllow: /\n\n${groups.join('\n')}\nSitemap: ${SITE_URL}/sitemap.xml\n`
 }
 
 // Q&A: a heading ending in "?" followed by its answer text, up to the next heading.

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/automation"
 	"github.com/spacingmind/smind/internal/runs"
+	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -197,5 +199,79 @@ func TestAutomationStarter_RunOutlivesTheCallersContext(t *testing.T) {
 	}
 	if got := e.summary(t, res.TaskID); got.Status != runs.StatusDone {
 		t.Fatalf("run status = %q (%s), want done: the caller's context cancelled the agent", got.Status, got.Err)
+	}
+}
+
+func TestAutomationTemplate_WorktreeNone_ArchiveWhenDone(t *testing.T) {
+	e := newStarterEnv(t)
+	sm := scratch.New(t.TempDir())
+	e.starter.wm.SetScratchManager(sm)
+	e.starter.wm.SetScratchCleaner(func(id int64) { _, _ = sm.Remove(id) })
+	prof := e.profile(t, store.AgentProfile{})
+	archive := true
+	def := automation.Def{Name: "scratch tick", WorkspaceID: e.ws.ID,
+		Signal:   automation.SignalSpec{Kind: automation.KindCron, Cron: "*/5 * * * *"},
+		Template: automation.Template{ProfileID: prof.ID, Model: "fake-model-a", Worktree: "none", TitleTemplate: "tick", PromptTemplate: "hello"},
+		Rails:    automation.Rails{ArchiveWhenDone: &archive}}
+	a, err := automation.Create(e.st, def, *e.lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eng := automation.New(automation.Deps{Store: e.st, Starter: e.starter, Memory: automation.Memory{Home: t.TempDir()},
+		Config:   func() automation.Config { return automation.Config{Enabled: true, Limits: *e.lim} },
+		Archiver: automationArchiver{wm: e.starter.wm, reg: e.reg},
+		TreeLive: func(id int64) (bool, error) {
+			_, queued, active, err := e.reg.ActiveRunForTask(id)
+			return queued || active, err
+		},
+	})
+	fire, err := eng.Fire(context.Background(), a.ID)
+	if err != nil || fire.TaskID == nil {
+		t.Fatalf("fire: %+v %v", fire, err)
+	}
+	id := *fire.TaskID
+	task, err := e.st.GetTask(id)
+	if err != nil || !task.IsWorktreeNone() || task.Branch != nil || task.BaseSha != "" {
+		t.Fatalf("task: %+v %v", task, err)
+	}
+	_ = e.summary(t, id)
+	// Drive reconciliation after the real fake-provider run settles.
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		eng.CheckArchiveWhenDone(id)
+		task, err = e.st.GetTask(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if task.ArchivedAt != nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("archiveWhenDone did not archive scratch task")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := os.Stat(sm.Dir(id)); !os.IsNotExist(err) {
+		t.Fatalf("scratch remains: %v", err)
+	}
+}
+
+func TestAutomationTemplate_WorktreeNone_ProfileDefaultAndGitOverride(t *testing.T) {
+	e := newStarterEnv(t)
+	sm := scratch.New(t.TempDir())
+	e.starter.wm.SetScratchManager(sm)
+	orch := true
+	prof := e.profile(t, store.AgentProfile{OrchestrationTools: &orch, ChildPolicy: "profiles"})
+	for _, tc := range []struct{ mode, want string }{{"", "none"}, {"git", "git"}} {
+		req := e.req(prof, automation.Template{Worktree: tc.mode, BudgetUSD: 2, Model: "fake-model-a"})
+		result, err := e.starter.Start(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = e.summary(t, result.TaskID)
+		task, err := e.st.GetTask(result.TaskID)
+		if err != nil || task.WorktreeMode != tc.want {
+			t.Fatalf("mode=%q task=%+v err=%v", tc.mode, task, err)
+		}
 	}
 }

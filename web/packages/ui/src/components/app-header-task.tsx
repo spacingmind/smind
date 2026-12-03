@@ -81,7 +81,9 @@ export function HeaderTaskTitle({ task, runState }: { task: Task; runState?: Run
           {git && <GitTokens git={git} />}
           {!taskHasGit(task) && (
             <p data-testid="in-place-notice-card" className="text-ui-sm text-foreground-muted">
-              Runs directly in your folder. Changes can't be undone yet.
+              {task.worktreeMode === "none"
+                ? "No worktree: this task does not change the repo."
+                : "Runs directly in your folder. Changes can't be undone yet."}
             </p>
           )}
           {task.WorktreePath && (
@@ -101,7 +103,7 @@ export function HeaderTaskTitle({ task, runState }: { task: Task; runState?: Run
           </div>
         </HoverCardContent>
       </HoverCard>
-      {!taskHasGit(task) && (
+      {!taskHasGit(task) && task.worktreeMode !== "none" && (
         <p data-testid="in-place-notice" className="hidden min-w-0 truncate text-ui-sm text-foreground-muted md:block">
           Runs directly in your folder. Changes can't be undone yet.
         </p>

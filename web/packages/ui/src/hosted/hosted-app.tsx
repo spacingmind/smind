@@ -105,7 +105,14 @@ export function HostedApp() {
     const down = state.kind !== "connected";
     return <>
       <div inert={down}><App connect={connectHosted} /></div>
-      {down && <ReconnectStatusDialog>{status}</ReconnectStatusDialog>}
+      {down && <ReconnectStatusDialog>
+        <RelayStatusCard state={state}
+          onSubmitPassword={(password) => controller.submitPassword(password)}
+          onUnpair={() => { void controller.unpair(); }}
+          onRepair={() => { void controller.unpair(); }}
+          onRetry={() => { void controller.resume().catch(() => {}); }}
+          compact />
+      </ReconnectStatusDialog>}
     </>;
   }
 
@@ -179,10 +186,13 @@ function ReconnectStatusDialog({ children }: { children: ReactNode }) {
     };
   }, []);
   return createPortal(
-    <dialog ref={ref} data-testid="relay-reconnect-overlay" data-slot="dialog-content"
-      className="pointer-events-auto inset-0 m-0 h-full w-full max-h-none max-w-none overflow-y-auto bg-transparent p-0">
-      {children}
-    </dialog>,
+    <>
+      <style>{".rcb::backdrop{background:var(--color-overlay)}"}</style>
+      <dialog ref={ref} data-testid="relay-reconnect-overlay" data-slot="dialog-content"
+        className="pointer-events-auto inset-0 m-0 h-full w-full max-h-none max-w-none overflow-y-auto bg-transparent p-0 flex items-center justify-center rcb">
+        {children}
+      </dialog>
+    </>,
     document.body,
   );
 }

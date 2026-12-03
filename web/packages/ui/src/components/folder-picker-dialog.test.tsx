@@ -162,7 +162,7 @@ describe("FolderPickerDialog", () => {
     });
     await flush();
 
-    expect(await screen.findByText(/permission denied/)).toBeInTheDocument();
+    expect(await screen.findByText("Permission denied.")).toBeInTheDocument();
     // The previous listing (home dir's entries) is still visible, not blanked.
     expect(screen.getByText("plain")).toBeInTheDocument();
     expect(screen.getByText("repo")).toBeInTheDocument();

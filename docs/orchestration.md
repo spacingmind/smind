@@ -227,3 +227,35 @@ branch on a class. Limit kinds drive cooldown and failover
 (`internal/runs/cooldown.go`, `failover.go`) and a seat's `onRateLimit: wait`
 re-queue; human-fix kinds surface in the inbox as `run_failed` with guidance
 text. The latest typed failure rides on the task-tree node.
+
+## Automations
+
+A template can set `worktree: "none"` for coordination ticks (#1107), or
+`"git"` for code work. If omitted it follows the profile's `defaultWorktree`
+(normally `git`; Supervisor profiles with orchestration tools and
+`childPolicy: profiles` default to `none`). CLI creation accepts
+`--worktree none`; the automation form also exposes the mode. `baseRef` requires
+an effective `git` mode. Explicit template mode overrides the profile default.
+
+With `worktree: "none"` and `rails.archiveWhenDone: true`, a finished automation
+tree archives normally and removes the task's scratch cwd. Scratch files are
+ephemeral and do not count as unmerged code work; keep durable automation notes
+in the automation memory block. Git tasks retain #1106's unmerged-work guard.
+
+(ADR-0044, `internal/automation`.) An automation is a human-authored rule that
+starts a task when a signal fires (cron, `github.workflow_run`, or manual). The
+daemon applies the rails on every evaluation: enabled/paused, dedupe, per-hour
+cap, single flight, budget, and auto-pause after consecutive failures. A
+firing creates a root task and records an audit row (fire, deduped, capped,
+paused, missed, disabled_kill_switch, failed); the fire row is linked to the
+started task and its final outcome.
+
+`rails.archiveWhenDone` (default `true` for new automations; existing
+automations keep `false` until edited) archives the fired task once its tree is
+finished: no run in the tree is running, waiting, queued, or holding a
+permission request or question, and every child task is archived. A task with
+commits beyond its base or a dirty worktree is kept and an audit row records
+`kept: unmerged work`; otherwise the task is archived through the same path as
+a human archive (worktree removed, branch kept) and an audit row records
+`archived`. The check runs on run end in the tree and once at daemon start for
+tasks left over.

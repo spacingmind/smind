@@ -102,6 +102,17 @@ type openCodeConfig struct {
 	EnabledProviders []string                    `json:"enabled_providers"`
 	Autoupdate       bool                        `json:"autoupdate"`
 	Share            string                      `json:"share"`
+	// Permissions force the agent to ask smind before mutating the host.
+	// OpenCode v2 uses "permissions" rules (shell/edit). OpenCode v1 used the
+	// OPENCODE_PERMISSION env var, which openCodeEndpointEntries still sets for
+	// older installs.
+	Permissions []openCodePermission `json:"permissions,omitempty"`
+}
+
+type openCodePermission struct {
+	Action   string `json:"action"`
+	Resource string `json:"resource"`
+	Effect   string `json:"effect"`
 }
 
 type openCodeProvider struct {
@@ -162,6 +173,12 @@ func OpenCodeChatConfig(s Spec, hasKey bool) (string, error) {
 		EnabledProviders: []string{key},
 		Autoupdate:       false,
 		Share:            "disabled",
+		// Ask smind before shell and file edits. v2 names these actions
+		// "shell" and "edit"; v1 used "bash"/"edit" via OPENCODE_PERMISSION.
+		Permissions: []openCodePermission{
+			{Action: "shell", Resource: "*", Effect: "ask"},
+			{Action: "edit", Resource: "*", Effect: "ask"},
+		},
 	}
 	out, err := json.Marshal(cfg)
 	if err != nil {
