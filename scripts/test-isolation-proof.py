@@ -17,7 +17,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
+from unittest import mock
 
 
 def eprint(*args: object) -> None:
@@ -46,7 +48,7 @@ def read_configured_root(config_path: Path, home: Path, repo: Path) -> tuple[Pat
         return None, f"config is not a file: {config_path}"
     cmd = ["go", "run", "scripts/read-worktree-root.go", str(config_path)]
     try:
-        proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True)
+        proc = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, timeout=30)
     except Exception as e:
         return None, f"read worktrees.root: {e}"
     if proc.returncode != 0:
@@ -124,7 +126,10 @@ def snapshot(root: Path) -> dict[str, dict[str, object]]:
         return {"__exists__": {"exists": True}, ".": {"mode": st.st_mode, "size": st.st_size, "mtime_ns": st.st_mtime_ns, "is_dir": False, "is_symlink": False}}
     manifest: dict[str, dict[str, object]] = {"__exists__": {"exists": True}}
     try:
-        for dirpath, dirnames, filenames in os.walk(walk_root, followlinks=False):
+        def _raise_walk_error(err: OSError) -> None:
+            raise err
+
+        for dirpath, dirnames, filenames in os.walk(walk_root, followlinks=False, onerror=_raise_walk_error):
             dirnames.sort()
             filenames.sort()
             base = Path(dirpath)
@@ -193,7 +198,7 @@ def capture_go_env() -> dict[str, str]:
             env[key] = val
             continue
         try:
-            out = subprocess.check_output(["go", "env", key], text=True).strip()
+            out = subprocess.check_output(["go", "env", key], text=True, timeout=30).strip()
         except Exception:
             out = ""
         if out:
@@ -202,23 +207,23 @@ def capture_go_env() -> dict[str, str]:
 
 
 def kill_process_group(proc: subprocess.Popen[bytes] | subprocess.Popen[str]) -> None:
-    if proc.poll() is not None:
-        return
+    pid = proc.pid
+    if proc.poll() is None:
+        try:
+            if os.name != "nt":
+                os.killpg(pid, signal.SIGTERM)
+            else:
+                proc.terminate()
+        except Exception:
+            pass
+        try:
+            proc.wait(timeout=5)
+        except Exception:
+            pass
+    # Clean up any stubborn children left in our own session group after grace.
     try:
         if os.name != "nt":
-            os.killpg(proc.pid, signal.SIGTERM)
-        else:
-            proc.terminate()
-    except Exception:
-        pass
-    try:
-        proc.wait(timeout=5)
-        return
-    except Exception:
-        pass
-    try:
-        if os.name != "nt":
-            os.killpg(proc.pid, signal.SIGKILL)
+            os.killpg(pid, signal.SIGKILL)
         else:
             proc.kill()
     except Exception:
@@ -250,7 +255,7 @@ def write_fake_go(bin_dir: Path, real_go: str, leak_root: Path, mode: str, sleep
     bin_dir.mkdir(parents=True, exist_ok=True)
     go = bin_dir / "go"
     script = f"""#!/usr/bin/env python3
-import os, sys, subprocess, time, pathlib
+import os, sys, subprocess, time, pathlib, signal
 args=sys.argv[1:]
 if args[:2]==['env','GOCACHE'] or args[:2]==['env','GOMODCACHE'] or args[:2]==['env','GOPATH']:
     os.execv({real_go!r}, [{real_go!r}]+args)
@@ -261,6 +266,7 @@ if args and args[0]=='test':
     leak.mkdir(parents=True, exist_ok=True)
     (leak/'f').write_text('x')
     if {mode!r}=='timeout':
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
         time.sleep({sleep_seconds})
     sys.exit(1 if {mode!r}!='pass' else 0)
 os.execv({real_go!r}, [{real_go!r}]+args)
@@ -279,7 +285,7 @@ def run_self_test_case(name: str, fn) -> None:
 
 def self_test() -> int:
     repo = repo_root()
-    real_go = subprocess.check_output(["/usr/bin/env", "sh", "-c", "command -v go"], text=True).strip()
+    real_go = subprocess.check_output(["/usr/bin/env", "sh", "-c", "command -v go"], text=True, timeout=30).strip()
     if not real_go:
         eprint("self-test failed: go not found")
         return 1
@@ -299,6 +305,22 @@ def self_test() -> int:
             if not changes:
                 raise AssertionError("mutation not detected")
         run_self_test_case("snapshot-diff", case_snapshot_diff)
+
+        def case_unreadable_subdirectory():
+            root = td / "unreadable"
+            blocked = root / "blocked"
+            blocked.mkdir(parents=True)
+            original_scandir = os.scandir
+
+            def scandir(path):
+                if Path(path) == blocked:
+                    raise PermissionError("synthetic unreadable subdirectory")
+                return original_scandir(path)
+
+            with mock.patch("os.scandir", side_effect=scandir):
+                if not snapshot_error(snapshot(root)):
+                    raise AssertionError("unreadable subdirectory silently ignored")
+        run_self_test_case("unreadable-subdirectory-fails-closed", case_unreadable_subdirectory)
 
         # Case 2: root discovery - actual HOME and explicit SMIND_HOME override, configured root
         def case_root_discovery():
@@ -390,6 +412,55 @@ def self_test() -> int:
                 raise AssertionError("drift not detected after timeout child")
         run_self_test_case("timeout-preserves-snapshot", case_timeout_child)
 
+        # A leader may exit on TERM while a child ignores it, or exit before
+        # cleanup starts. Both cases must clean the recorded session group.
+        def case_stubborn_child(leader_exits):
+            if os.name == "nt":
+                print("self-test skip: POSIX process-group cleanup")
+                return
+            pid_file = td / f"child-{leader_exits}.pid"
+            child_code = (
+                "import os, signal, time; from pathlib import Path; "
+                "signal.signal(signal.SIGTERM, signal.SIG_IGN); "
+                f"Path({str(pid_file)!r}).write_text(str(os.getpid())); "
+                "time.sleep(30)"
+            )
+            leader_code = (
+                "import subprocess, sys, time; from pathlib import Path; "
+                f"subprocess.Popen([sys.executable, '-c', {child_code!r}]); "
+                f"p = Path({str(pid_file)!r}); "
+                "\nwhile not p.exists(): time.sleep(0.01)\n"
+                + ("" if leader_exits else "time.sleep(30)")
+            )
+            proc = subprocess.Popen([sys.executable, "-c", leader_code], start_new_session=True)
+            child_pid = None
+            try:
+                deadline = time.monotonic() + 5
+                while not pid_file.exists() and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                child_pid = int(pid_file.read_text())
+                if leader_exits:
+                    proc.wait(timeout=5)
+                kill_process_group(proc)
+                deadline = time.monotonic() + 5
+                while time.monotonic() < deadline:
+                    try:
+                        os.kill(child_pid, 0)
+                    except ProcessLookupError:
+                        break
+                    time.sleep(0.05)
+                else:
+                    raise AssertionError(f"stubborn child {child_pid} survived group cleanup")
+            finally:
+                kill_process_group(proc)
+                if child_pid is not None:
+                    try:
+                        os.kill(child_pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+        run_self_test_case("stubborn-child-after-leader-term", lambda: case_stubborn_child(False))
+        run_self_test_case("stubborn-child-after-leader-exit", lambda: case_stubborn_child(True))
+
     print("self-test ok")
     return 0
 
@@ -397,7 +468,7 @@ def self_test() -> int:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--self-test", action="store_true", help="prove mutation detection on synthetic roots")
-    parser.add_argument("--timeout-seconds", type=int, default=None, help="timeout for the go test process group")
+    parser.add_argument("--timeout-seconds", type=int, default=1800, help="timeout for the go test process group")
     parser.add_argument("--go-arg", action="append", default=[], help="extra go test arg (repeatable)")
     parser.add_argument("--packages", nargs="*", default=["./..."], help="go test packages (default: ./...)")
     args = parser.parse_args()
