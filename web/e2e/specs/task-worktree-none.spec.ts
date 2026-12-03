@@ -33,7 +33,7 @@ test('scratch task option, notice and archive', async ({ app }, info) => {
   await app.openTask(title)
   await expect(page.getByTestId('app-header-task-branch')).toHaveCount(0)
   await expect(page.getByTestId('pr-chip')).toHaveCount(0)
-  await expect(page.getByTestId(app.narrow ? 'no-worktree-notice' : 'in-place-notice')).toContainText('No worktree: this task does not change the repo.')
+  await expect(page.getByTestId('no-worktree-notice')).toContainText('No worktree: this task does not change the repo.')
   await expect(page.getByRole('button', { name: 'Open Diff', exact: true })).toHaveCount(0)
   if (frames) await page.screenshot({ path: path.join(frames, `task-${info.project.name}.png`) })
   const rpc = await openRpc(daemon.url)

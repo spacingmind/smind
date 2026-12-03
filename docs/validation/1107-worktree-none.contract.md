@@ -12,7 +12,7 @@ acs:
     covers: { tests: [git-actions, git-poller, run-provenance] }
   - id: AC3
     text: "RPC, CLI, MCP, automation template, profile defaults and web expose scratch mode; automation archiveWhenDone works with it."
-    covers: { tests: [entrypoints, automation, profiles, web, browser], frames: [new-desktop, new-mobile, task-desktop, task-mobile] }
+    covers: { tests: [entrypoints, automation, profiles, web, browser], frames: [new-desktop, new-mobile, task-desktop, task-mobile], commands: [hosted-build] }
     visual: true
     visualReason: "The new-task option and scratch notice must render clearly on desktop and mobile."
   - id: AC4
@@ -42,6 +42,7 @@ frames:
   - { id: task-desktop, surface: "Task", state: "Scratch notice visible; no branch or PR chip", viewport: [1280, 800], theme: [light], harness: "web/e2e/specs/task-worktree-none.spec.ts, task-light-1280.png" }
   - { id: task-mobile, surface: "Task", state: "Scratch notice visible; no branch or PR chip", viewport: [390, 844], theme: [dark], harness: "web/e2e/specs/task-worktree-none.spec.ts, task-dark-390.png" }
 commands:
+  - { id: hosted-build, run: "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4; cd web/packages/ui && bun install --frozen-lockfile && bun run build:hosted", timeoutSec: 300 }
   - { id: docs, run: "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4; rg -n '1107|supersed|defaultWorktree|no-worktree' docs/workspaces.md docs/orchestration.md", timeoutSec: 30 }
   - { id: build, run: "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4; go build ./... && GOOS=windows go build ./...", timeoutSec: 600 }
   - { id: vet, run: "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4; go vet ./...", timeoutSec: 600 }

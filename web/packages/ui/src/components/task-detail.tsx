@@ -516,7 +516,7 @@ export function TaskDetailPane({
       />
 
       {task.worktreeMode === "none" && (
-        <p data-testid="no-worktree-notice" className="border-b px-3 py-2 text-ui-sm text-foreground-muted md:hidden">
+        <p data-testid="no-worktree-notice" className="border-b px-3 py-2 text-ui-sm text-foreground-muted">
           No worktree: this task does not change the repo.
         </p>
       )}

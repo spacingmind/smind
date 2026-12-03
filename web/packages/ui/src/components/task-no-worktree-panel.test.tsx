@@ -1,4 +1,4 @@
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { FakeWsClient } from "@/test/fake-ws-client";
@@ -27,7 +27,9 @@ const TASK: Task = {
 describe("no-worktree task panel", () => {
   it("shows no-worktree notice instead of git branch", async () => {
     render(<HeaderTaskTitle task={TASK} />);
-    expect(screen.getByTestId("in-place-notice")).toHaveTextContent("No worktree: this task does not change the repo.");
+    fireEvent.focus(screen.getByTestId("app-header-title"));
+    expect(await screen.findByTestId("in-place-notice-card")).toHaveTextContent("No worktree: this task does not change the repo.");
+    expect(screen.queryByTestId("app-header-task-branch")).not.toBeInTheDocument();
   });
 });
 
