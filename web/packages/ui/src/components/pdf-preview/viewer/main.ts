@@ -7,9 +7,9 @@
  * Input: one `load` message carrying the PDF bytes, from the parent window only. Output: ready / pages / page / error messages.
  * Annotations, scripting and XFA are off (see viewer-options.ts); a text layer is on so text can be selected and copied.
  */
-import { GlobalWorkerOptions, PasswordException, TextLayer, getDocument } from "pdfjs-dist";
-import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist";
-import workerSource from "pdfjs-dist/build/pdf.worker.min.mjs?raw";
+import { GlobalWorkerOptions, PasswordException, TextLayer, getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
+import type { PDFDocumentProxy, PDFPageProxy } from "pdfjs-dist/legacy/build/pdf.mjs";
+import workerSource from "pdfjs-dist/legacy/build/pdf.worker.min.mjs?raw";
 
 import { PDF_LIMITS } from "../limits";
 import { parseHostMessage, type PdfError, type ViewerMessage } from "../host-protocol";
