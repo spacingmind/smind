@@ -1,6 +1,10 @@
 import { screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
+import { FakeWsClient } from "@/test/fake-ws-client";
+import { DiffViewerPane } from "@/components/diff-viewer-pane";
+import { TabsEmptyState } from "@/components/tab-registry";
+import { PRPanelPane } from "@/components/pr-panel/pr-panel-pane";
 import { HeaderTaskTitle } from "@/components/app-header-task";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import type { Task } from "@/lib/types";
@@ -25,4 +29,17 @@ describe("no-worktree task panel", () => {
     render(<HeaderTaskTitle task={TASK} />);
     expect(screen.getByTestId("in-place-notice")).toHaveTextContent("No worktree: this task does not change the repo.");
   });
+});
+
+it("replaces Changes content and hides the Changes tab, branch, PR and push actions", () => {
+  const client = new FakeWsClient();
+  render(<>
+    <DiffViewerPane task={TASK} client={client} />
+    <TabsEmptyState task={TASK} onOpen={() => {}} />
+    <PRPanelPane taskId={TASK.ID} task={TASK} focused />
+  </>);
+  expect(screen.getByTestId("no-worktree-panel")).toHaveTextContent("No worktree: this task does not change the repo.");
+  expect(screen.queryByRole("button", { name: "Open Diff" })).not.toBeInTheDocument();
+  expect(screen.queryByTestId("pr-panel")).not.toBeInTheDocument();
+  expect(client.calls.some(c => /task\.(git|diff|files)$/.test(c.method))).toBe(false);
 });

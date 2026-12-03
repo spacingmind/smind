@@ -238,3 +238,23 @@ func TestTaskNew_CLI_NoWorktreeFlag(t *testing.T) {
 		t.Fatalf("scratch worktree %q missing: %v", worktree, err)
 	}
 }
+
+func TestTaskNew_CLI_ProfileDefaultWorktree(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	url := newConfigOptionTestEnv(t, home)
+	writeTestConfig(t, home, url)
+	wsID, _ := createStartOptionWorkspace(t, url)
+	client := dialTestClient(t, url)
+	var profile struct{ ID int64 }
+	if err := client.Call(context.Background(), "profile.create", map[string]any{"name": "scratch", "provider": "glm", "defaultWorktree": "none"}, &profile); err != nil {
+		t.Fatal(err)
+	}
+	code, out := runCaptured(t, []string{"task", "new", strconv.FormatInt(wsID, 10), "profile task", "--profile", strconv.FormatInt(profile.ID, 10)})
+	if code != 0 {
+		t.Fatalf("profile create: %d %s", code, out)
+	}
+	if strings.Contains(out, "branch\t") || !strings.Contains(taskNewLabeledLine(t, out, "worktree"), "scratch") {
+		t.Fatalf("profile default not used: %s", out)
+	}
+}

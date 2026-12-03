@@ -85,6 +85,13 @@ func checkProfile(st *store.Store, def Def, lim Limits) error {
 	if err != nil {
 		return fmt.Errorf("profile %d not found", def.Template.ProfileID)
 	}
+	worktree := def.Template.Worktree
+	if worktree == "" {
+		worktree = p.DefaultWorktree
+	}
+	if worktree == "none" && def.Template.BaseRef != "" {
+		return fmt.Errorf("template.baseRef requires a git worktree")
+	}
 	mode := def.Template.Mode
 	if mode == "" {
 		mode = p.PermissionMode

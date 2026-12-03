@@ -206,3 +206,41 @@ func TestProfileDefaultWorktree_SupervisorDefaultsNone(t *testing.T) {
 		t.Fatalf("lead DefaultWorktree = %q, want git", leaf.DefaultWorktree)
 	}
 }
+
+func TestProfileDefaultWorktree_MigrationAndExplicitOverrideSurviveReopen(t *testing.T) {
+	s := newTestStore(t)
+	orch := true
+	p, err := s.CreateAgentProfile(AgentProfile{Name: "explicit git supervisor", Provider: "glm", OrchestrationTools: &orch, ChildPolicy: "profiles", DefaultWorktree: "git"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(s.db); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetAgentProfile(p.ID)
+	if err != nil || got.DefaultWorktree != "git" {
+		t.Fatalf("explicit override lost after migration: %+v %v", got, err)
+	}
+	// Rows predating this feature have an empty stored default. Derive the Supervisor default.
+	if _, err := s.db.Exec(`UPDATE agent_profiles SET default_worktree = '' WHERE id = ?`, p.ID); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.GetAgentProfile(p.ID)
+	if err != nil || got.DefaultWorktree != "none" {
+		t.Fatalf("legacy Supervisor default: %+v %v", got, err)
+	}
+	// A database predating the column gets the same semantics.
+	if _, err := s.db.Exec(`ALTER TABLE agent_profiles DROP COLUMN default_worktree`); err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(s.db); err != nil {
+		t.Fatal(err)
+	}
+	got, err = s.GetAgentProfile(p.ID)
+	if err != nil || got.DefaultWorktree != "none" {
+		t.Fatalf("migrated Supervisor default: %+v %v", got, err)
+	}
+	if _, err := s.CreateAgentProfile(AgentProfile{Name: "bad", Provider: "glm", DefaultWorktree: "invalid"}); err == nil {
+		t.Fatal("invalid mode accepted")
+	}
+}

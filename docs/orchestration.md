@@ -199,6 +199,18 @@ text. The latest typed failure rides on the task-tree node.
 
 ## Automations
 
+A template can set `worktree: "none"` for coordination ticks (#1107), or
+`"git"` for code work. If omitted it follows the profile's `defaultWorktree`
+(normally `git`; Supervisor profiles with orchestration tools and
+`childPolicy: profiles` default to `none`). CLI creation accepts
+`--worktree none`; the automation form also exposes the mode. `baseRef` requires
+an effective `git` mode. Explicit template mode overrides the profile default.
+
+With `worktree: "none"` and `rails.archiveWhenDone: true`, a finished automation
+tree archives normally and removes the task's scratch cwd. Scratch files are
+ephemeral and do not count as unmerged code work; keep durable automation notes
+in the automation memory block. Git tasks retain #1106's unmerged-work guard.
+
 (ADR-0044, `internal/automation`.) An automation is a human-authored rule that
 starts a task when a signal fires (cron, `github.workflow_run`, or manual). The
 daemon applies the rails on every evaluation: enabled/paused, dedupe, per-hour

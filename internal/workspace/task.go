@@ -65,8 +65,9 @@ func WithWorktreeMode(mode string) CreateTaskOption {
 	return func(p *createTaskParams) { p.worktreeMode = mode }
 }
 
-// CreateTask creates a task under workspaceID, materializing a real git
-// worktree checked out on a new branch before any database row exists.
+// CreateTask creates a task under workspaceID. Git mode materializes a real
+// worktree before inserting the row; none mode allocates a task-owned scratch
+// cwd. Ordinary tasks in non-git workspaces run in place.
 //
 // Worktree layout: worktrees live under
 // <config.Dir()>/worktrees/<workspace-id>/<slug>, i.e. under smind's own
@@ -120,11 +121,11 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 		return store.Task{}, fmt.Errorf("create task: worktree must be \"git\" or \"none\"")
 	}
 
-	if ws.Vcs == store.VcsNone {
-		return m.createInPlaceTask(ws, spaceID, title, p)
-	}
 	if p.worktreeMode == "none" {
 		return m.createNoWorktreeTask(ws, spaceID, title, p)
+	}
+	if ws.Vcs == store.VcsNone {
+		return m.createInPlaceTask(ws, spaceID, title, p)
 	}
 
 	if p.parentTaskID != nil {
@@ -360,15 +361,15 @@ func (m *Manager) createNoWorktreeTask(ws store.Workspace, spaceID *int64, title
 	t.Branch = nil
 	t.InPlace = false
 	t.WorktreeMode = "none"
-	if n := m.getNotifier(); n != nil {
-		n.NotifyTaskCreated(t)
-	}
-	m.notifyTask(t)
 	if _, err := m.createDefaultChat(t.ID); err != nil {
 		_, _ = sm.Remove(t.ID)
 		_ = m.store.DeleteTask(t.ID)
 		return store.Task{}, fmt.Errorf("create task %d: %w", t.ID, err)
 	}
+	if n := m.getNotifier(); n != nil {
+		n.NotifyTaskCreated(t)
+	}
+	m.notifyTask(t)
 	return t, nil
 }
 

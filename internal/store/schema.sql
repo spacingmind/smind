@@ -301,7 +301,7 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     budget_usd REAL,
     max_concurrent_runs INTEGER,
     -- #1107: task worktree mode for tasks created for this seat/profile.
-    default_worktree TEXT NOT NULL DEFAULT 'git'
+    default_worktree TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS mcp_servers (

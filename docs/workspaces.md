@@ -34,7 +34,7 @@ default and recorded roots usable. A root inside the smind home, or containing
 the home or smind home, is refused at config load. `task.create` also accepts a base ref, a branch
 and a PR number (start from an existing branch or PR).
 
-A git-workspace task may also be created with `worktree: "none"` (issue #1107):
+A task may also be created with `worktree: "none"` (issue #1107):
 no branch, no git worktree. The run's working directory is its own empty
 scratch folder under smind's scratch root; the folder is removed when the task
 is archived. Git fields and git-only actions (diff, commit, push, PR) are
@@ -42,6 +42,31 @@ empty/refused with a typed error, but the task can still read the workspace
 repo by absolute path. Default stays `git`; `none` is recommended for
 coordination/automation/review tasks and is the default for Supervisor seats
 (OrchestrationTools + ChildPolicy `profiles`).
+
+Choose it through `task.create` / MCP `task_new` (`worktree: "none"`),
+`smind task new <workspaceId> <title> --no-worktree`, or the new-task form's
+**No worktree** option (off by default). RPC/MCP `profileId` and CLI
+`--profile <id>` select a profile's `defaultWorktree` (`git` or `none`) at
+creation (local MCP tasks); an explicit `worktree` overrides it. This only
+chooses isolation; it does not start a run or grant the profile's permissions. Choosing a profile
+for a later run does not move an existing task. Base refs, existing branches
+and PR starting points cannot be combined with `none`.
+
+This supersedes ADR-0063 choice 6 **for scratch tasks only** (Human,
+2026-12-03, #1107). Git tasks still use worktrees; running tasks in place on a
+git checkout and spaces without folders remain out of scope. For a non-git
+workspace, ordinary tasks still run in place; explicit `none` uses scratch.
+
+Scratch mode skips worktree setup/teardown and port allocation. It has no
+Changes tab or branch/PR chip, and shows “No worktree: this task does not
+change the repo.” Git-only RPCs return `not_tracked` (the Go manager returns
+`workspace.ErrNoVCS`); git/PR background polling and turn snapshots also skip
+it, even after `git init` inside scratch. Search and file operations work on
+the scratch folder. Archive/delete discard its files, including ignored files;
+restoring an archived task creates a fresh empty scratch folder. The workspace
+repo is never removed or checkpointed for these tasks. Scratch is isolation
+of the working directory, not a read-only filesystem sandbox: writes elsewhere
+still go through the normal permission policy.
 
 ## Git and no-git workspaces
 

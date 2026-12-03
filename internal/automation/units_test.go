@@ -364,8 +364,8 @@ func TestAutomationTemplate_WorktreeNone(t *testing.T) {
 
 	d2 := goodDef()
 	d2 = d2.WithDefaults()
-	if d2.Template.Worktree != "git" {
-		t.Fatalf("default Worktree = %q, want git", d2.Template.Worktree)
+	if d2.Template.Worktree != "" {
+		t.Fatalf("default Worktree = %q, want unset (inherit profile)", d2.Template.Worktree)
 	}
 
 	d3 := goodDef()

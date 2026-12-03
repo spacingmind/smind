@@ -515,6 +515,11 @@ export function TaskDetailPane({
         }
       />
 
+      {task.worktreeMode === "none" && (
+        <p data-testid="no-worktree-notice" className="border-b px-3 py-2 text-ui-sm text-foreground-muted md:hidden">
+          No worktree: this task does not change the repo.
+        </p>
+      )}
       <UntrustedBanner task={task} onTask={applyTask} />
       {chat.fork && (
         <NoticeBanner tone="info" testId="chat-fork-banner">

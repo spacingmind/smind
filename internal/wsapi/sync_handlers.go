@@ -3,6 +3,7 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -61,6 +62,9 @@ func (h *prHost) push(ctx context.Context, rc *requestContext, raw json.RawMessa
 
 	g, err := h.svc.Fresh(p.TaskID)
 	if err != nil {
+		if errors.Is(err, gitstate.ErrNotTracked) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("task.push: task %d not found or archived", p.TaskID)
 	}
 	if a := g.Actions["push"]; !a.Enabled {
@@ -108,6 +112,9 @@ func (h *prHost) updateFromBase(ctx context.Context, rc *requestContext, raw jso
 
 	g, err := h.svc.Fresh(p.TaskID)
 	if err != nil {
+		if errors.Is(err, gitstate.ErrNotTracked) {
+			return nil, err
+		}
 		return nil, fmt.Errorf("task.updateFromBase: task %d not found or archived", p.TaskID)
 	}
 	// up_to_date is advisory: the local base ref may be stale, so the RPC

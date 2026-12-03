@@ -56,6 +56,7 @@ type taskNewInput struct {
 	SpaceID      *int64 `json:"spaceId,omitempty" jsonschema:"optional space id within the workspace to group the task under"`
 	ParentTaskID *int64 `json:"parentTaskId,omitempty" jsonschema:"optional id of an existing task in the same workspace to make this task a child of"`
 	Title        string `json:"title" jsonschema:"title for the new task"`
+	ProfileID    int64  `json:"profileId,omitempty" jsonschema:"optional profile whose defaultWorktree selects task isolation; explicit worktree overrides it; does not start a run"`
 	// BaseRef/Branch/PRNumber are mutually exclusive ref modes; the
 	// jsonschema descriptions state the exclusion so the model sees it.
 	BaseRef  string `json:"baseRef,omitempty" jsonschema:"optional git ref (e.g. origin/develop) to branch the new task branch from at that ref's commit; mutually exclusive with branch and prNumber"`
@@ -102,6 +103,9 @@ type taskNewOutput struct {
 func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNewOutput] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in taskNewInput) (*mcp.CallToolResult, taskNewOutput, error) {
 		if mcpHostSet(in.Host) {
+			if in.Worktree != "" || in.ProfileID != 0 {
+				return nil, taskNewOutput{}, fmt.Errorf("task_new: worktree and profileId are supported for local task creation only")
+			}
 			out, err := remoteTaskNew(ctx, client, in)
 			return nil, out, err
 		}
@@ -120,6 +124,9 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		}
 		if in.PRNum != nil {
 			params["prNumber"] = *in.PRNum
+		}
+		if in.ProfileID != 0 {
+			params["profileId"] = in.ProfileID
 		}
 		if in.Worktree != "" {
 			params["worktree"] = in.Worktree

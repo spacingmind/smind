@@ -56,8 +56,8 @@ func scanAgentProfile(row rowScanner) (AgentProfile, error) {
 		p.MaxConcurrentRuns = &v
 	}
 	p.DefaultWorktree = defaultWorktree.String
-	if p.DefaultWorktree == "" {
-		p.DefaultWorktree = "git"
+	if err := normalizeDefaultWorktree(&p); err != nil {
+		return AgentProfile{}, err
 	}
 	return p, nil
 }
@@ -105,12 +105,8 @@ func (s *Store) CreateAgentProfile(p AgentProfile) (AgentProfile, error) {
 	if p.Questions == "" {
 		p.Questions = "ask"
 	}
-	if p.DefaultWorktree == "" {
-		if p.OrchestrationTools != nil && *p.OrchestrationTools && p.ChildPolicy == "profiles" {
-			p.DefaultWorktree = "none"
-		} else {
-			p.DefaultWorktree = "git"
-		}
+	if err := normalizeDefaultWorktree(&p); err != nil {
+		return AgentProfile{}, err
 	}
 
 	skills, err := jsonListText(p.Skills)
@@ -219,12 +215,8 @@ func (s *Store) updateAgentProfile(p AgentProfile, expected *time.Time) (AgentPr
 			p.Questions = "ask"
 		}
 	}
-	if p.DefaultWorktree == "" {
-		if p.OrchestrationTools != nil && *p.OrchestrationTools && p.ChildPolicy == "profiles" {
-			p.DefaultWorktree = "none"
-		} else {
-			p.DefaultWorktree = "git"
-		}
+	if err := normalizeDefaultWorktree(&p); err != nil {
+		return AgentProfile{}, err
 	}
 
 	skills, err := jsonListText(p.Skills)
@@ -355,6 +347,20 @@ func removeChildReference(tx *sql.Tx, id int64) error {
 		); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// normalizeDefaultWorktree applies the Supervisor default only when unset.
+func normalizeDefaultWorktree(p *AgentProfile) error {
+	if p.DefaultWorktree == "" {
+		p.DefaultWorktree = "git"
+		if p.OrchestrationTools != nil && *p.OrchestrationTools && p.ChildPolicy == "profiles" {
+			p.DefaultWorktree = "none"
+		}
+	}
+	if p.DefaultWorktree != "git" && p.DefaultWorktree != "none" {
+		return fmt.Errorf("defaultWorktree must be git or none")
 	}
 	return nil
 }

@@ -13,6 +13,7 @@ import {
   type StartFromAction,
 } from "@/components/new-task/start-from-state";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -263,7 +264,7 @@ export function CreateTaskDialog({
                 ...(noWorktree ? { worktree: "none", ...(parent ? { parentTaskId: parent.ID } : {}) } : parent ? subTaskParams(parent) : workspaceHasGit(workspace) ? startFromParams(startFrom) : {}),
               });
               // The issue rides into the new task's first prompt as composer draft text: the attachment drafts are keyed by chat id, which does not exist yet.
-              if (workspaceHasGit(workspace) && !parent && startFrom.mode === "issue" && startFrom.issue) seedIssueDraft(task.ID, startFrom.issue);
+              if (workspaceHasGit(workspace) && !parent && !noWorktree && startFrom.mode === "issue" && startFrom.issue) seedIssueDraft(task.ID, startFrom.issue);
               onCreated(task);
               setTitle("");
               return true;
@@ -287,11 +288,10 @@ export function CreateTaskDialog({
           </div>
           {workspaceHasGit(workspace) && (
             <label className="flex items-center gap-2 text-ui-base">
-              <input
-                type="checkbox"
+              <Checkbox
                 data-testid="dialog-new-task-no-worktree"
                 checked={noWorktree}
-                onChange={(e) => setNoWorktree(e.target.checked)}
+                onCheckedChange={(checked) => setNoWorktree(checked === true)}
               />
               No worktree (runs in scratch; no git branch or Changes)
             </label>
@@ -494,7 +494,7 @@ export function ArchiveTaskDialog({
   onArchived,
 }: {
   client: WsClient | null;
-  task: (Pick<Task, "ID" | "WorkspaceID" | "Title"> & Partial<Pick<Task, "inPlace">>) | null;
+  task: (Pick<Task, "ID" | "WorkspaceID" | "Title"> & Partial<Pick<Task, "inPlace" | "worktreeMode">>) | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onArchived: () => void;
@@ -562,7 +562,7 @@ export function ArchiveTaskDialog({
       description={
         <>
           <span className="font-medium text-foreground">{shown?.Title}</span>
-          <p className="mt-2">{shown && taskHasGit(shown) ? "Uncommitted work is checkpointed to the task branch before the worktree is removed." : "Your folder and its files stay in place."}</p>
+          <p className="mt-2">{shown && taskHasGit(shown) ? "Uncommitted work is checkpointed to the task branch before the worktree is removed." : shown?.worktreeMode === "none" ? "This task’s scratch folder and its files will be removed." : "Your folder and its files stay in place."}</p>
           {task && taskHasGit(task) && preview && (
             <div className="mt-3">
               <ArchiveRisks preview={preview} />

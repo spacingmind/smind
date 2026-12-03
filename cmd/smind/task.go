@@ -325,7 +325,7 @@ func cmdTask(args []string) int {
 }
 
 // cmdTaskNewUsage is printed on any argument error in cmdTaskNew.
-const cmdTaskNewUsage = "usage: smind task new <workspaceId> <title> [--space <spaceId>] [--parent <parentTaskId>] [--base <ref> | --branch <existingBranch> | --pr <number>] [--budget <usd>] [--no-worktree]"
+const cmdTaskNewUsage = "usage: smind task new <workspaceId> <title> [--space <spaceId>] [--parent <parentTaskId>] [--base <ref> | --branch <existingBranch> | --pr <number>] [--budget <usd>] [--profile <id>] [--no-worktree]"
 
 // cmdTaskNew accepts optional trailing flag pairs after the title:
 // "--space <spaceId>", "--parent <parentTaskId>", and the start-point
@@ -361,15 +361,16 @@ func cmdTaskNew(args []string) int {
 		flagValueUSD
 	)
 	flagKinds := map[string]int{
-		"--space":  flagValueID,
-		"--parent": flagValueID,
-		"--base":   flagValueRef,
-		"--branch": flagValueRef,
-		"--pr":     flagValuePR,
-		"--budget": flagValueUSD,
+		"--space":   flagValueID,
+		"--parent":  flagValueID,
+		"--profile": flagValueID,
+		"--base":    flagValueRef,
+		"--branch":  flagValueRef,
+		"--pr":      flagValuePR,
+		"--budget":  flagValueUSD,
 	}
 	rest := args[1:]
-	var spaceID, parentID, prNum *int64
+	var spaceID, parentID, prNum, profileID *int64
 	var baseRef, branch string
 	var budget *float64
 	noWorktree := false
@@ -396,6 +397,8 @@ func cmdTaskNew(args []string) int {
 			}
 			if flag == "--space" {
 				spaceID = &id
+			} else if flag == "--profile" {
+				profileID = &id
 			} else {
 				parentID = &id
 			}
@@ -476,6 +479,9 @@ func cmdTaskNew(args []string) int {
 	}
 	if budget != nil {
 		params["budgetUsd"] = *budget
+	}
+	if profileID != nil {
+		params["profileId"] = *profileID
 	}
 	if noWorktree {
 		params["worktree"] = "none"

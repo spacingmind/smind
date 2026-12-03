@@ -488,7 +488,7 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 		return fmt.Errorf("taskrunner: task %d has no worktree (never materialized by CreateTask, or already archived)", taskID)
 	}
 	worktreePath := *task.WorktreePath
-	gitless := task.InPlace
+	gitless := task.IsGitless()
 	if !gitless {
 		ws, err := r.wm.GetWorkspace(task.WorkspaceID)
 		gitless = err != nil || ws.Vcs == store.VcsNone

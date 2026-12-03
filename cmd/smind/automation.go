@@ -19,6 +19,7 @@ const cmdAutomationUsage = `usage: smind automation <command>
       --name N --workspace <id> --profile <id> --model M --mode default
       --cron "17 19 * * *" | --workflow "Windows full suite" [--branch develop]
       --title T --prompt P [--budget 3] [--max-runs-per-hour 2] [--memory]
+      [--worktree git|none] [--archive-when-done=true|false]
   smind automation enable <id>                    arm it (nothing fires until automations.enabled is true in config.yaml)
   smind automation disable <id>                   turn it off
   smind automation resume <id>                    clear an auto-pause (failure counter and budget block too)

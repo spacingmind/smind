@@ -147,9 +147,6 @@ func (d Def) WithDefaults() Def {
 	if d.Template.MaxRunMinutes == 0 {
 		d.Template.MaxRunMinutes = defaultRunMinutes
 	}
-	if d.Template.Worktree == "" {
-		d.Template.Worktree = "git"
-	}
 	if d.Signal.Kind == KindWorkflowRun {
 		if d.Signal.Branch == "" {
 			d.Signal.Branch = "develop"
@@ -226,7 +223,7 @@ func (d Def) Validate(lim Limits) error {
 	if t.MaxRunMinutes < 1 || t.MaxRunMinutes > ceilingRunMinutes {
 		return fmt.Errorf("template.maxRunMinutes must be 1-%d", ceilingRunMinutes)
 	}
-	if t.Worktree != "git" && t.Worktree != "none" {
+	if t.Worktree != "" && t.Worktree != "git" && t.Worktree != "none" {
 		return fmt.Errorf("template.worktree must be \"git\" or \"none\"")
 	}
 	if t.Worktree == "none" && strings.TrimSpace(t.BaseRef) != "" {

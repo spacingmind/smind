@@ -145,7 +145,7 @@ export interface AgentProfile {
   owner?: string | null;
   /** True for a plugin-owned profile: read-only for every caller. */
   readOnly?: boolean;
-  /** #1107: task worktree mode for tasks created for this seat/profile. */
+  /** Issue 1107: task worktree mode for tasks created for this seat/profile. */
   defaultWorktree?: "git" | "none" | "";
   CreatedAt: string;
   UpdatedAt: string;

@@ -1,6 +1,6 @@
 // Package workspace provides Workspace CRUD and Task lifecycle management
-// on top of internal/store, materializing each Task as a real git worktree
-// on disk rather than just a database row.
+// on top of internal/store, with git worktrees, scratch folders or in-place
+// folders according to workspace and task mode.
 package workspace
 
 import (

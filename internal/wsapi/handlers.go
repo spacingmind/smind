@@ -616,10 +616,11 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			// BaseRef/Branch/PRNumber pick the task's starting point
 			// (exactly one of the three; all omitted = off HEAD) --
 			// validated again inside workspace.CreateTask.
-			BaseRef  string `json:"baseRef"`
-			Branch   string `json:"branch"`
-			PRNum    *int64 `json:"prNumber"`
-			Worktree string `json:"worktree"`
+			BaseRef   string `json:"baseRef"`
+			Branch    string `json:"branch"`
+			PRNum     *int64 `json:"prNumber"`
+			Worktree  string `json:"worktree"`
+			ProfileID int64  `json:"profileId"`
 			// BudgetUSD is the opt-in tree budget (ADR-0041 A5): human only,
 			// root tasks only.
 			BudgetUSD json.RawMessage `json:"budgetUsd"`
@@ -675,6 +676,15 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 		if refModes > 1 {
 			return nil, fmt.Errorf("task.create: pass at most one of baseRef, branch, prNumber")
 		}
+		if p.ProfileID != 0 {
+			prof, err := db.GetAgentProfile(p.ProfileID)
+			if err != nil {
+				return nil, fmt.Errorf("task.create: profile: %w", err)
+			}
+			if p.Worktree == "" {
+				p.Worktree = prof.DefaultWorktree
+			}
+		}
 		var opts []workspace.CreateTaskOption
 		if p.Worktree != "" {
 			opts = append(opts, workspace.WithWorktreeMode(p.Worktree))
@@ -684,7 +694,7 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 		}
 		if p.BaseRef != "" {
 			opts = append(opts, workspace.WithBaseRef(p.BaseRef))
-		} else if refModes == 0 && p.ParentTaskID != nil && (rc == nil || !rc.runScoped) {
+		} else if p.Worktree != "none" && refModes == 0 && p.ParentTaskID != nil && (rc == nil || !rc.runScoped) {
 			// A human-created sub-task stacks on its parent's branch (G18);
 			// agents keep the workspace default base.
 			if b, ok := wm.ParentStackBase(*p.ParentTaskID); ok {
