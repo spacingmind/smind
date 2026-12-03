@@ -95,8 +95,7 @@ func TestMain(m *testing.M) {
 	if fakeAgentDir != "" {
 		_ = os.RemoveAll(fakeAgentDir)
 	}
-	cleanupHome()
-	os.Exit(code)
+	os.Exit(cleanupHome(code))
 }
 
 // smindEnv returns the subprocess environment that pins SMIND_HOME to

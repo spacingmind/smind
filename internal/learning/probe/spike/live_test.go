@@ -40,6 +40,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/testutil"
+
 	claudecode "github.com/spacingmind/claude-agent-sdk-go"
 )
 
@@ -72,12 +74,13 @@ func fxCleanup() {
 
 func TestMain(m *testing.M) {
 	sweepStale()
+	g := testutil.GuardHome()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
-	go func() { <-sig; fxCleanup(); os.Exit(130) }()
+	go func() { <-sig; fxCleanup(); os.Exit(g.Close(130)) }()
 	code := m.Run()
 	fxCleanup()
-	os.Exit(code)
+	os.Exit(g.Close(code))
 }
 
 // sweepStale removes leftovers of an earlier crashed run (older than five
