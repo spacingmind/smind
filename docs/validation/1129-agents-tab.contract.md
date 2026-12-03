@@ -186,7 +186,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "mixed-tree-390",
@@ -200,7 +200,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "unknown-context-1280",
@@ -214,7 +214,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "unknown-context-390",
@@ -228,7 +228,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "pending-approval-question-1280",
@@ -242,7 +242,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "pending-approval-question-390",
@@ -256,7 +256,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "failed-child-1280",
@@ -270,7 +270,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "failed-child-390",
@@ -284,7 +284,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "native-subagent-1280",
@@ -298,7 +298,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "native-subagent-390",
@@ -312,7 +312,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "archive-partial-failure-1280",
@@ -326,7 +326,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "archive-partial-failure-390",
@@ -340,7 +340,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "stale-1280",
@@ -354,7 +354,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "stale-390",
@@ -368,7 +368,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "reduced-motion-1280",
@@ -382,7 +382,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     },
     {
       "id": "reduced-motion-390",
@@ -396,7 +396,7 @@
         "light",
         "dark"
       ],
-      "harness": "fixture data only; no real prompts; repo qaframes harness"
+      "harness": "repo qaframes harness; scenarios docs/validation/1129-agents-tab.scenarios.json; seed docs/validation/1129-agents-tab.seed.json"
     }
   ],
   "commands": [
