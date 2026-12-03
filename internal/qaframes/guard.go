@@ -23,6 +23,7 @@ type Step struct {
 	Text      string `json:"text,omitempty"`
 	Key       string `json:"key,omitempty"`
 	Name      string `json:"name,omitempty"`
+	Script    string `json:"script,omitempty"`
 	Ms        int    `json:"ms,omitempty"`
 	TimeoutMs int    `json:"timeoutMs,omitempty"`
 	Frames    int    `json:"frames,omitempty"`

@@ -1,0 +1,20 @@
+{
+  "accent-default": [
+    { "do": "goto", "route": "#/" },
+    { "do": "wait", "ms": 1200 },
+    { "do": "eval", "script": "window.dispatchEvent(new CustomEvent('smind:open-settings',{detail:{sectionId:'appearance'}}))" },
+    { "do": "waitFor", "sel": "[data-testid='settings-section-appearance']", "timeoutMs": 10000 },
+    { "do": "wait", "ms": 500 },
+    { "do": "shot", "name": "idle" }
+  ],
+  "accent-blue": [
+    { "do": "goto", "route": "#/" },
+    { "do": "wait", "ms": 1200 },
+    { "do": "eval", "script": "window.dispatchEvent(new CustomEvent('smind:open-settings',{detail:{sectionId:'appearance'}}))" },
+    { "do": "waitFor", "sel": "[data-testid='settings-section-appearance']", "timeoutMs": 10000 },
+    { "do": "wait", "ms": 300 },
+    { "do": "click", "sel": "[data-testid='settings-accent-blue']" },
+    { "do": "wait", "ms": 400 },
+    { "do": "shot", "name": "idle" }
+  ]
+}
