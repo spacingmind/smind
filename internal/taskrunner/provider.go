@@ -136,6 +136,9 @@ type ProviderInfo struct {
 	// PerModelThinkingOptions marks an ACP provider that advertises per-model
 	// thought_level config options (opt-in via providers.Spec.ACPOptions).
 	PerModelThinkingOptions bool `json:"perModelThinkingOptions,omitempty"`
+	// TrainsOnData marks a provider whose requests train on user data. The
+	// workspace policy floor refuses it outside open-source workspaces.
+	TrainsOnData bool `json:"trainsOnData,omitempty"`
 
 	// Runner is how the provider's turns run: "claude-native",
 	// "codex-native", "grok-native" or "acp" (an instance reports its base's). Kind above is
@@ -239,6 +242,7 @@ func infoFromSpec(s providers.Spec) ProviderInfo {
 		Images: s.Images, SupportsAutoAccept: s.SupportsAutoAccept, LiveModeSwitch: s.LiveModeSwitch,
 		SupportsSteer: s.SupportsSteer, SupportsInterrupt: s.SupportsInterrupt,
 		PerModelThinkingOptions: s.ACPOptions.PerModelThinkingOptions,
+		TrainsOnData:            s.TrainsOnData,
 		Runner:                  string(s.Runner), Extends: s.Extends, Custom: s.Custom, Harness: string(s.Harness()),
 	}
 	info.Modes, info.DefaultMode = staticModes(s)

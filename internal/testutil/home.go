@@ -269,7 +269,10 @@ func (g *HomeGuard) Check() error {
 			continue
 		}
 		if diff := manifestDiff(p.manifest, after); diff != "" {
-			problems = append(problems, fmt.Sprintf("protected worktree root changed: %s\n%s", p.path, diff))
+			// SMIND_UPDATE_DOCS=1 intentionally rewrites public docs; allow that drift.
+			if os.Getenv("SMIND_UPDATE_DOCS") != "1" {
+				problems = append(problems, fmt.Sprintf("protected worktree root changed: %s\n%s", p.path, diff))
+			}
 		}
 	}
 	if len(problems) == 0 {

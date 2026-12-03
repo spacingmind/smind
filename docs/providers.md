@@ -211,8 +211,9 @@ retries held runs.
 ## Agent profiles
 
 A profile (`agent_profiles`, `internal/profiles`) is a named launch configuration: provider, model, permission mode, thinking
-level, instructions, skills, rate-limit behaviour and child policy. The profile-as-role contract for orchestration lives in
-`docs/orchestration.md`.
+level, instructions, skills, rate-limit behaviour, child policy and `trainsOnData`. The profile-as-role contract for
+orchestration lives in `docs/orchestration.md`. `trainsOnData` marks a profile whose provider/model trains on request
+data; the workspace policy floor refuses it outside an `open-source` workspace (see `docs/workspaces.md`).
 
 ## Not built
 

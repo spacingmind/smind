@@ -12,7 +12,8 @@ export function GitTokens({ git }: { git: TaskGit }) {
   if (ins > 0 || del > 0) {
     tokens.push(
       <span key="diff">
-        <span className="text-success">+{ins}</span> <span className="text-destructive">−{del}</span>
+        <span className="text-success dark:text-success-surface-foreground">+{ins}</span>{" "}
+        <span className="text-destructive">−{del}</span>
       </span>,
     );
   }

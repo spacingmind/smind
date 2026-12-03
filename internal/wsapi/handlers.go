@@ -76,6 +76,8 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"workspace.branches":       handleWorkspaceBranches(wm),
 		"workspace.defaultBase":    handleWorkspaceDefaultBase(wm),
 		"workspace.setDefaultBase": handleWorkspaceSetDefaultBase(wm),
+		"workspace.policy.get":     handleWorkspacePolicyGet(wm),
+		"workspace.policy.set":     handleWorkspacePolicySet(wm),
 		"chat.create":              handleChatCreate(wm),
 		"chat.list":                handleChatList(wm, db),
 		"chat.get":                 handleChatGet(wm, db),
@@ -115,7 +117,7 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"file.write":               handleFileWrite(wm),
 		"fs.listDir":               handleFsListDir(),
 		"profile.create":           handleProfileCreate(profReg),
-		"profile.list":             handleProfileList(profReg),
+		"profile.list":             handleProfileList(profReg, db),
 		"profile.get":              handleProfileGet(profReg),
 		"profile.update":           handleProfileUpdate(profReg),
 		"profile.rolePack.check":   handleProfileRolePackCheck(profReg),
@@ -2875,6 +2877,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			MaxTurns          *int64   `json:"maxTurns"`
 			BudgetUSD         *float64 `json:"budgetUsd"`
 			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
+			TrainsOnData      bool     `json:"trainsOnData"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -2903,6 +2906,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			MaxTurns:           p.MaxTurns,
 			BudgetUSD:          p.BudgetUSD,
 			MaxConcurrentRuns:  p.MaxConcurrentRuns,
+			TrainsOnData:       p.TrainsOnData,
 		})
 		if err != nil {
 			return nil, err
@@ -2921,6 +2925,12 @@ type profileResult struct {
 	// enforce: max_turns and budget_usd on codex-native. Empty when every
 	// set limit is enforced (or none is set).
 	LimitsNotEnforced []string `json:"limitsNotEnforced,omitempty"`
+	// Available is set for a caller whose workspace policy applies: false
+	// means this profile may not run in the caller's workspace. Omitted when
+	// no workspace policy context applies.
+	Available *bool `json:"available,omitempty"`
+	// UnavailableReason explains why Available is false.
+	UnavailableReason string `json:"reason,omitempty"`
 }
 
 // profileLimitsNotEnforced derives a profile's not-enforced limits from its
@@ -2943,16 +2953,50 @@ func profileLimitsNotEnforced(p store.AgentProfile) []string {
 	return out
 }
 
-// handleProfileList returns every agent profile, ordered by id.
-func handleProfileList(profReg *profiles.Registry) handlerFunc {
-	return func(_ context.Context, _ *requestContext, _ json.RawMessage) (any, error) {
+// handleProfileList returns every agent profile, ordered by id. When the caller
+// is run-scoped (or passes workspaceId) it also reports workspace-policy
+// availability for that workspace (issue #1137).
+func handleProfileList(profReg *profiles.Registry, st *store.Store) handlerFunc {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		var p struct {
+			WorkspaceID int64 `json:"workspaceId"`
+		}
+		if len(raw) > 0 {
+			_ = json.Unmarshal(raw, &p)
+		}
 		all, err := profReg.List()
 		if err != nil {
 			return nil, err
 		}
+		var pol store.WorkspacePolicy
+		hasPol := false
+		if st != nil {
+			wsID := p.WorkspaceID
+			if wsID == 0 && rc != nil && rc.runScoped && rc.ident.taskID != 0 {
+				if task, terr := st.GetTask(rc.ident.taskID); terr == nil {
+					wsID = task.WorkspaceID
+				}
+			}
+			if wsID != 0 {
+				if ws, werr := st.GetWorkspace(wsID); werr == nil {
+					pol = ws.Policy.Normalize()
+					hasPol = true
+				}
+			}
+		}
 		out := make([]profileResult, 0, len(all))
-		for _, p := range all {
-			out = append(out, profileResult{AgentProfile: p, LimitsNotEnforced: profileLimitsNotEnforced(p)})
+		for _, prof := range all {
+			pr := profileResult{AgentProfile: prof, LimitsNotEnforced: profileLimitsNotEnforced(prof)}
+			if hasPol {
+				providerTrains := false
+				if spec, ok := providers.Default().Get(prof.Provider); ok {
+					providerTrains = spec.TrainsOnData
+				}
+				avail, reason := pol.ProfileAvailability(prof, providerTrains)
+				pr.Available = &avail
+				pr.UnavailableReason = reason
+			}
+			out = append(out, pr)
 		}
 		return out, nil
 	}
@@ -3007,6 +3051,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			MaxTurns          *int64   `json:"maxTurns"`
 			BudgetUSD         *float64 `json:"budgetUsd"`
 			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
+			TrainsOnData      *bool    `json:"trainsOnData"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3024,6 +3069,12 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			agentQ = *p.AgentQuestions
 		} else if cur, gerr := profReg.Get(p.ID); gerr == nil {
 			agentQ = cur.AgentQuestions
+		}
+		trainsOnData := false
+		if p.TrainsOnData != nil {
+			trainsOnData = *p.TrainsOnData
+		} else if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			trainsOnData = cur.TrainsOnData
 		}
 		// #1068: the same keep-when-absent rule for the per-profile limits.
 		var maxTurns, maxConc *int64
@@ -3069,6 +3120,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				MaxTurns:           maxTurns,
 				BudgetUSD:          budget,
 				MaxConcurrentRuns:  maxConc,
+				TrainsOnData:       trainsOnData,
 			}
 			if p.ExpectedUpdatedAt != nil {
 				return profReg.UpdateIf(next, *p.ExpectedUpdatedAt)

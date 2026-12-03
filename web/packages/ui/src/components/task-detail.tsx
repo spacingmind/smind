@@ -703,6 +703,7 @@ export function TaskDetailPane({
       <Composer
         client={client}
         taskId={task.ID}
+        workspaceId={task.WorkspaceID}
         chatId={chat.ID}
         isDefaultChat={isDefaultChat}
         boundProvider={chat.Provider}

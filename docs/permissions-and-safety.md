@@ -100,7 +100,7 @@ The daemon decides who is calling from the connection:
 `permpolicy.HumanOnlyRPCs` (`internal/permpolicy/humanonly.go`) lists the
 methods only a human may call: answering permissions and questions, saved
 grants, `inbox.resolve`, heredoc reveals, host and device pairing,
-workspace clone, browser settings, `config.set`, the Tailscale listener
+workspace clone, browser settings, `config.set`, `workspace.policy.set`, the Tailscale listener
 switch (`daemon.tailscale.set`) and `daemon.setPassword`. Handlers refuse a run-scoped
 caller (`refuseAgent`, `refuseRunScoped` in `internal/wsapi`), a test keeps
 these methods off `RunScopedMethods`, and the floor rule `no-self-approve`
@@ -151,6 +151,17 @@ Claude runs also get git deny rules written into their settings
   `SMIND_HOME`. It is a cheap provider-side defence, not a boundary.
 - `internal/learning/redact` redacts audit rows and stored text.
 - The `no-secrets` floor rule refuses environment dumps and secret reads.
+
+## Workspace policy (issue #1137)
+
+Run starts are refused by the workspace's policy at one enforcement point
+(`runs.Registry`, every start path). The policy is stored per workspace:
+`dataClass`, allow/deny lists for profiles/providers/models, and defaults. A
+`trainsOnData` profile/provider is refused outside `open-source` (the floor;
+allow lists cannot override it). `workspace.policy.set` and the CLI
+`set|clear` are human-only (same gate as `config.set`); agents and run-scoped
+callers are refused. MCP `profile_list` reports availability and reason so
+agents can pick an allowed profile instead of retrying a refusal.
 
 ## Network and process guards
 
