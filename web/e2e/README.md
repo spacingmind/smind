@@ -37,6 +37,76 @@ Environment:
 - `.github/workflows/e2e-weekly-report.yml` (Mondays 04:23 UTC) downloads the timing artifacts of the last 20 runs and runs `flake-report.mjs --weekly`: flake rate and p50/p95 per spec, plus `Quarantine candidates` (more than 2 flaky runs in 20). With at least one candidate it opens or updates one `e2e-flaky` issue.
 - The report script has its own tests: `bun run test:scripts` (or `node --test web/e2e/scripts/*.test.mjs`).
 
+### PR subset measurement (AC5, 2026-12-03)
+
+**The required-check promotion bar is not met.** The last 100 completed workflow runs returned at collection time
+covered creation times **2026-11-29 12:44:38 UTC through 2026-12-03 12:54:17 UTC**. This is a snapshot, not a rolling
+claim about current CI. The [100-row ledger](../../docs/validation/1076-e2e-runner-history.csv) preserves run IDs,
+attempt, event, conclusion, durations, artifact IDs and retry counts; each row links to the original run.
+Raw API responses and downloaded reports were retained locally under `~/.smind/dogfood/ui-1082-1076-1077/history/`.
+
+| Population / metric | Observation |
+|---|---|
+| Workflow window | 100 runs: 97 PR, 3 scheduled; all attempt 1 |
+| PR outcomes | 84 success, 5 failure, 8 cancelled |
+| Completed PR job runtime (89 success/failure jobs) | p50 **7m14s (434 s)**; p95 **8m41s (521 s)** |
+| Successful PR job runtime (84 jobs) | p95 **8m21s (501 s)** |
+| Playwright step runtime (87 PR jobs that reached it) | p50 **5m35s (335 s)**; p95 **6m41s (401 s)** |
+| Retry-report coverage | 87/87 executed PR suites have both `results.json` and `flaky.json` |
+| Test executions, excluding skipped tests | 28,076 project/test cases; 6 passed only on retry; 30 remained unexpected failures |
+| Test-case flake rate | **6 / 28,076 = 0.0214%** (each project/test counts once, regardless of attempts) |
+| PR-run flake incidence | **6 / 87 = 6.90%** of executed PR suites contain at least one retry-pass |
+| Current consecutive successful PR conclusions | **34**, ignoring cancelled runs and schedules; **3** if retry-passes interrupt the streak |
+
+Two failed PR jobs ([46827122411](https://github.com/spacingmind/smind/actions/runs/46827122411),
+[46621573267](https://github.com/spacingmind/smind/actions/runs/46621573267)) failed the Build step and skipped
+Playwright. They remain in job runtime and failure counts, but have blank test counts in the ledger and are excluded
+from test/flake denominators. They are not treated as zero-flake suites. Cancelled PR jobs and scheduled full-matrix
+runs are excluded from all PR runtime percentiles and flake rates; the ledger retains them so exclusions are auditable.
+The test population evolves across commits; this measures the observed PR subset, not a fixed benchmark suite.
+
+All six retry-passes occurred in otherwise successful jobs, so success conclusions alone hide them:
+
+| Run | Test | Project | Attempt outcomes |
+|---|---|---|---|
+| [47089795769](https://github.com/spacingmind/smind/actions/runs/47089795769) | `providers-ui.spec.ts` PU-11 | light-1280 | failed → passed |
+| [47087165212](https://github.com/spacingmind/smind/actions/runs/47087165212) | `create-project-c1.spec.ts` UC-C1-08 | dark-390 | failed → passed |
+| [47041855074](https://github.com/spacingmind/smind/actions/runs/47041855074) | `routing.spec.ts` J47 warm | dark-390 | failed → passed |
+| [47028105976](https://github.com/spacingmind/smind/actions/runs/47028105976) | `astryx-w3b-select.spec.ts` W3B-01 | dark-390 | failed → passed |
+| [46981631093](https://github.com/spacingmind/smind/actions/runs/46981631093) | `create-project-c1.spec.ts` UC-C1-08 | dark-390 | failed → passed |
+| [46674969988](https://github.com/spacingmind/smind/actions/runs/46674969988) | `create-project-c1.spec.ts` UC-C1-08 | dark-390 | failed → passed |
+
+Method (read-only GitHub CLI/API; downloads require Actions artifact access):
+
+```sh
+gh run list --workflow e2e.yml --limit 100 \
+  --json databaseId,event,status,conclusion,createdAt,startedAt,updatedAt,headSha,url,attempt
+# For EACH run ID and its listed attempt (not a mixture of attempts):
+gh api "repos/spacingmind/smind/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100"
+gh api "repos/spacingmind/smind/actions/runs/$run_id/artifacts?per_page=100"
+# Select the unexpired artifact named e2e-timing-<run_id>; download and unzip:
+gh api "repos/spacingmind/smind/actions/artifacts/$artifact_id/zip" > timing.zip
+```
+
+Select the job named exactly `e2e`, rather than the `nightly-issue` job. Job runtime is `completed_at - started_at`
+(includes setup/build/browser installation/teardown, excludes queue time); the Playwright diagnostic uses the matching
+step's timestamps, not job time or the sum of parallel tests. Percentiles use nearest rank: sort ascending and take
+`ceil(p * N)` with one-based indexing. For the 89 completed PR jobs, p95 is rank 85. Count nested `suites[].specs[].tests[]`
+recursively in `results.json`: an executed test has results and is not `skipped`, a retry-pass has `status: "flaky"`.
+Cross-check each run's flaky count against `flaky.json` (all 87 match) and verify the report has exactly `light-1280`
+and `dark-390` projects. The six listed cases each have `failed, passed` results. Count the newest consecutive PR
+successes in descending `createdAt` order, stopping at the first failed PR; omit cancellations and schedules.
+To reproduce this snapshot later, query the ledger's fixed run IDs rather than a new moving window. Missing or expired
+future artifacts mean unknown retry coverage, never zero flakes.
+
+Promotion assessment: 20 consecutive successful conclusions **passes (34)**; if "green" also requires no retry, it
+**fails (3)**. Flake <2% **passes per test case (0.0214%) but fails per PR run (6.90%)**; both denominators are shown
+because the original bar does not name one. Whole-job p95 <6 min **fails (8m41s)**; even the isolated Playwright step
+fails (6m41s). Thus the bar fails under either flake interpretation. No repository setting or policy was changed.
+Recommendation for the Human: keep `e2e` non-required, reduce PR latency and repair recurring UC-C1-08 retries, then
+remeasure before promotion. The issue's earlier suggested 8-minute job target would still fail this window. The Human
+chooses the policy/denominator and flips the required check; this evidence PR addresses AC5 only, not all of #1076.
+
 ### Quarantine
 
 Put `@flaky` in a spec's title (`test('J19 tabs @flaky', ...)`). PRs run with `--grep-invert @flaky`, so it stops blocking them; the nightly passes no grep-invert and still runs it. Fix or delete it within 14 days; remove the tag when the weekly report no longer lists it.
