@@ -18,7 +18,6 @@ export function ChatHtmlExportDialog({
   runs: RunEntry[];
 }) {
   const [pending, setPending] = useState(false);
-  const html = buildChatHtml({ title, runs, exportedAt: new Date() });
   const runCount = runs.length;
   const turnCount = runs.reduce((n, r) => n + r.items.length, 0);
   const attachmentCount = runs.reduce((n, r) => n + (r.attachments?.length ?? 0), 0);
@@ -26,7 +25,10 @@ export function ChatHtmlExportDialog({
   const download = () => {
     setPending(true);
     try {
+      const html = buildChatHtml({ title, runs, exportedAt: new Date() });
       saveBlob(new Blob([html], { type: "text/html;charset=utf-8" }), chatHtmlDownloadName(title));
+    } catch (err) {
+      // leave dialog open; surface nothing more than the button re-enabling
     } finally {
       setPending(false);
       onOpenChange(false);

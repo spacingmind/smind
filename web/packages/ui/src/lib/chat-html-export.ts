@@ -1,4 +1,4 @@
-import type { AttachmentMeta, RunSummary } from "@/lib/types";
+import type { AttachmentMeta } from "@/lib/types";
 import type { RunEntry } from "@/hooks/use-run-timeline";
 import type { TimelineItem } from "@/hooks/use-run-timeline";
 import { runWasTrimmed, describeHistorySource } from "@/lib/history-source";
@@ -28,73 +28,10 @@ export interface ChatHtmlExportOptions {
   includeImages?: boolean;
 }
 
-export interface ChatHtmlExportInput {
-  title?: string;
-  chatTitle?: string;
-  taskTitle?: string;
-  exportedAt?: string | Date | number;
-  runs?: ChatHtmlExportRun[] | RunEntry[] | RunSummary[];
-  imageCapBytes?: number;
-  includeImages?: boolean;
+export type ChatHtmlExportInput = ChatHtmlExportOptions & {
+  runs?: ChatHtmlExportRun[] | RunEntry[];
   attachments?: AttachmentMeta[];
-}
-
-function isRunEntryLike(value: unknown): value is ChatHtmlExportRun {
-  return typeof value === "object" && value !== null && ("items" in value || "prompt" in value || "id" in value);
-}
-
-function normalizeArgs(args: unknown[]): { title: string; exportedAt: string; runs: ChatHtmlExportRun[]; imageCapBytes: number; includeImages: boolean } {
-  let title = "Chat export";
-  let exportedAt: string | Date | number | undefined;
-  let runs: ChatHtmlExportRun[] = [];
-  let imageCapBytes = CHAT_HTML_EXPORT_IMAGE_CAP_BYTES;
-  let includeImages = true;
-
-  const merge = (obj: Record<string, unknown>) => {
-    if (typeof obj.title === "string" && obj.title.trim()) title = obj.title.trim();
-    if (typeof obj.chatTitle === "string" && obj.chatTitle.trim()) title = obj.chatTitle.trim();
-    if (typeof obj.taskTitle === "string" && obj.taskTitle.trim() && !title) title = obj.taskTitle.trim();
-    if (obj.exportedAt !== undefined) exportedAt = obj.exportedAt as string | Date | number;
-    if (Array.isArray(obj.runs)) runs = obj.runs as ChatHtmlExportRun[];
-    if (Array.isArray(obj)) runs = obj as ChatHtmlExportRun[];
-    if (typeof obj.imageCapBytes === "number") imageCapBytes = obj.imageCapBytes;
-    if (typeof obj.includeImages === "boolean") includeImages = obj.includeImages;
-    if (Array.isArray(obj.attachments)) {
-      // treat as a single synthetic run's attachments when no runs provided
-      if (runs.length === 0) runs = [{ attachments: obj.attachments as AttachmentMeta[], prompt: "", items: [] }];
-    }
-  };
-
-  for (const arg of args) {
-    if (Array.isArray(arg)) {
-      if (arg.every(isRunEntryLike)) runs = arg as ChatHtmlExportRun[];
-      else if (arg.length > 0 && typeof arg[0] === "object") {
-        // maybe array of runs
-        runs = arg as ChatHtmlExportRun[];
-      }
-      continue;
-    }
-    if (isRunEntryLike(arg) && !("runs" in (arg as object))) {
-      // a single run passed positionally
-      runs = [arg as ChatHtmlExportRun];
-      continue;
-    }
-    if (arg && typeof arg === "object") {
-      merge(arg as Record<string, unknown>);
-    } else if (typeof arg === "string") {
-      if (!title || title === "Chat export") title = arg;
-    }
-  }
-
-  if (runs.length === 0 && args.length === 0) runs = [];
-
-  const exported = exportedAt instanceof Date ? exportedAt.toISOString() : typeof exportedAt === "number" ? new Date(exportedAt).toISOString() : (exportedAt as string | undefined) || new Date().toISOString();
-
-  // Prefer taskTitle+chatTitle combo? Keep simple.
-  if (title === "Chat export" && runs.length === 0) title = "Chat export";
-
-  return { title, exportedAt: exported, runs, imageCapBytes, includeImages };
-}
+};
 
 function escapeHtml(value: unknown): string {
   return String(value ?? "")
@@ -108,7 +45,6 @@ function escapeHtml(value: unknown): string {
 function safeUrl(raw: string): string | null {
   const trimmed = raw.trim();
   if (!trimmed) return null;
-  // block control chars
   if (/[^\x20-\x7e]/.test(trimmed)) return null;
   let url: URL;
   try {
@@ -122,7 +58,6 @@ function safeUrl(raw: string): string | null {
 }
 
 function linkify(text: string): string {
-  // Escape first, then linkify http(s)/mailto tokens.
   const escaped = escapeHtml(text);
   return escaped.replace(/(https?:\/\/[^\s<]+|mailto:[^\s<]+)/gi, (m) => {
     const url = safeUrl(m);
@@ -135,6 +70,21 @@ function renderTextBlock(text: string): string {
   return `<pre class="text">${linkify(text)}</pre>`;
 }
 
+const SENSITIVE_KEY = /secret|token|password|passwd|api[-_]?key|credential|auth/i;
+
+function redact(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redact);
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      if (SENSITIVE_KEY.test(k)) out[k] = "[redacted]";
+      else out[k] = redact(v);
+    }
+    return out;
+  }
+  return value;
+}
+
 function renderAttachment(att: AttachmentMeta, imageCapBytes: number, includeImages: boolean): string {
   const name = att.name || att.path || `attachment ${att.id}`;
   const type = att.mimeType || att.kind;
@@ -142,14 +92,16 @@ function renderAttachment(att: AttachmentMeta, imageCapBytes: number, includeIma
   let img = "";
   if (includeImages && att.kind === "image" && att.mimeType?.startsWith("image/")) {
     const data = (att as { data?: string }).data;
-    if (data && att.size !== undefined && att.size <= imageCapBytes) {
+    if (data && typeof att.size === "number" && att.size <= imageCapBytes) {
       const src = data.startsWith("data:") ? data : `data:${att.mimeType};base64,${data}`;
-      img = `<img src="${escapeHtml(src)}" alt="${escapeHtml(name)}" loading="lazy" style="max-width:100%;height:auto;" />`;
-    } else if (data && (att.size === undefined || att.size <= imageCapBytes)) {
-      const src = data.startsWith("data:") ? data : `data:${att.mimeType};base64,${data}`;
-      img = `<img src="${escapeHtml(src)}" alt="${escapeHtml(name)}" loading="lazy" style="max-width:100%;height:auto;" />`;
+      // validate data: URL protocol
+      if (src.startsWith("data:image/")) {
+        img = `<img src="${escapeHtml(src)}" alt="${escapeHtml(name)}" loading="lazy" style="max-width:100%;height:auto;" />`;
+      } else {
+        img = `<span class="omitted">[image omitted: unsafe content]</span>`;
+      }
     } else {
-      img = `<span class="omitted">[image omitted: ${att.size !== undefined && att.size > imageCapBytes ? "exceeds size cap" : "content not loaded"}]</span>`;
+      img = `<span class="omitted">[image omitted: ${typeof att.size === "number" && att.size > imageCapBytes ? "exceeds size cap" : "content not loaded"}]</span>`;
     }
   } else if (att.kind === "image") {
     img = `<span class="omitted">[image omitted: content not loaded]</span>`;
@@ -160,19 +112,55 @@ function renderAttachment(att: AttachmentMeta, imageCapBytes: number, includeIma
 function renderToolCall(item: TimelineItem & { kind: "tool_call" }): string {
   const title = item.title ? `: ${item.title}` : "";
   const name = item.toolName ?? item.toolCallId;
-  let input = "";
   let result = "";
-  try {
-    if (item.input !== undefined) input = `<details><summary>Input</summary><pre>${escapeHtml(JSON.stringify(item.input, null, 2))}</pre></details>`;
-  } catch {
-    input = `<details><summary>Input</summary><pre>${escapeHtml(String(item.input))}</pre></details>`;
+  if (item.result !== undefined) {
+    let payload: string;
+    if (typeof item.result === "string") payload = item.result;
+    else {
+      try { payload = JSON.stringify(redact(item.result), null, 2); } catch { payload = String(item.result); }
+    }
+    result = `<details><summary>Output</summary><pre>${escapeHtml(payload)}</pre></details>`;
   }
-  try {
-    if (item.result !== undefined) result = `<details><summary>Output</summary><pre>${escapeHtml(JSON.stringify(item.result, null, 2))}</pre></details>`;
-  } catch {
-    result = `<details><summary>Output</summary><pre>${escapeHtml(String(item.result))}</pre></details>`;
+  return `<div class="tool-call"><div class="tool-call-summary">[tool] ${escapeHtml(name)}${escapeHtml(title)} (${escapeHtml(item.status)})</div>${result}</div>`;
+}
+
+function normalize(input: unknown, options?: ChatHtmlExportOptions) {
+  let title = "Chat export";
+  let exportedAt: string | Date | number | undefined;
+  let runs: ChatHtmlExportRun[] = [];
+  let imageCapBytes = CHAT_HTML_EXPORT_IMAGE_CAP_BYTES;
+  let includeImages = true;
+
+  if (typeof input === "string") {
+    title = input;
+  } else if (Array.isArray(input)) {
+    runs = input as ChatHtmlExportRun[];
+  } else if (input && typeof input === "object") {
+    const o = input as Record<string, unknown>;
+    if (typeof o.title === "string" && o.title.trim()) title = o.title.trim();
+    if (typeof o.chatTitle === "string" && o.chatTitle.trim()) title = o.chatTitle.trim();
+    if (typeof o.taskTitle === "string" && o.taskTitle.trim() && title === "Chat export") title = o.taskTitle.trim();
+    if (Array.isArray(o.runs)) runs = o.runs as ChatHtmlExportRun[];
+    if (Array.isArray(o.attachments)) runs = [{ attachments: o.attachments as AttachmentMeta[], prompt: "", items: [] }];
+    if (o.exportedAt !== undefined) exportedAt = o.exportedAt as string | Date | number;
+    if (typeof o.imageCapBytes === "number") imageCapBytes = o.imageCapBytes;
+    if (typeof o.includeImages === "boolean") includeImages = o.includeImages;
   }
-  return `<div class="tool-call"><summary-line>[tool] ${escapeHtml(name)}${escapeHtml(title)} (${escapeHtml(item.status)})</summary-line>${input}${result}</div>`;
+
+  if (options) {
+    if (typeof options.title === "string" && options.title.trim()) title = options.title.trim();
+    if (typeof options.chatTitle === "string" && options.chatTitle.trim()) title = options.chatTitle.trim();
+    if (typeof options.taskTitle === "string" && options.taskTitle.trim() && title === "Chat export") title = options.taskTitle.trim();
+    if (options.exportedAt !== undefined) exportedAt = options.exportedAt;
+    if (typeof options.imageCapBytes === "number") imageCapBytes = options.imageCapBytes;
+    if (typeof options.includeImages === "boolean") includeImages = options.includeImages;
+  }
+
+  if (input === null || input === undefined) runs = runs || [];
+
+  const exported = exportedAt instanceof Date ? exportedAt.toISOString() : typeof exportedAt === "number" ? new Date(exportedAt).toISOString() : (exportedAt as string | undefined) || new Date().toISOString();
+
+  return { title, exportedAt: exported, runs, imageCapBytes, includeImages };
 }
 
 function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number, includeImages: boolean): string {
@@ -196,7 +184,6 @@ function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number,
   if (trimmed) {
     omittedNotes += `<p class="note warning">Some content was trimmed or omitted (${escapeHtml(trimmed)}).</p>`;
   }
-  // detect omitted bytes marker
   const hasOmittedMarker = items.some((it) => {
     try { return /…\[\d+ bytes omitted\]…/.test(JSON.stringify(it)); } catch { return false; }
   });
@@ -213,10 +200,10 @@ function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number,
   turns.push(`<div class="turn user"><div class="role">User</div>${renderTextBlock(prompt)}<div class="ts">${escapeHtml(started)}</div></div>`);
 
   for (const item of items) {
-    if (item.kind === "assistant" || item.kind === "user" || item.kind === "thinking") {
-      const role = item.kind === "assistant" ? "Assistant" : item.kind === "user" ? "User" : "Thinking";
+    if (item.kind === "assistant" || item.kind === "user") {
+      const role = item.kind === "assistant" ? "Assistant" : "User";
       const cls = item.kind;
-      turns.push(`<div class="turn ${cls}"><div class="role">${role}</div>${renderTextBlock(item.text)}${item.kind !== "thinking" ? "" : ""}</div>`);
+      turns.push(`<div class="turn ${cls}"><div class="role">${role}</div>${renderTextBlock(item.text)}</div>`);
     } else if (item.kind === "tool_call") {
       turns.push(renderToolCall(item as TimelineItem & { kind: "tool_call" }));
     } else if (item.kind === "permission") {
@@ -231,6 +218,7 @@ function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number,
     } else if (item.kind === "unknown") {
       turns.push(`<div class="marker">[unrecognised event: ${escapeHtml(item.eventType)}]</div>`);
     }
+    // thinking items are intentionally omitted (hidden provider reasoning).
   }
 
   const statusLine = status ? `<div class="run-status">Status: ${escapeHtml(status)}${finished ? ` · finished ${escapeHtml(finished)}` : ""}</div>` : "";
@@ -244,14 +232,17 @@ function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number,
   </section>`;
 }
 
-export function buildChatHtml(...args: unknown[]): string {
-  const { title, exportedAt, runs, imageCapBytes, includeImages } = normalizeArgs(args);
+export function buildChatHtml(input?: ChatHtmlExportInput | ChatHtmlExportRun[] | string | null, options?: ChatHtmlExportOptions): string {
+  const { title, exportedAt, runs, imageCapBytes, includeImages } = normalize(input, options);
 
   const runsHtml = runs.length
-    ? runs.map((r, i) => renderRun(r, i, imageCapBytes, includeImages)).join("\n")
+    ? runs.map((r, i) => renderRun(r as ChatHtmlExportRun, i, imageCapBytes, includeImages)).join("\n")
     : `<section class="empty"><p>No runs in this chat.</p></section>`;
 
-  const omittedSummary = runs.some((r) => r.history?.source === "skeleton" || runWasTrimmed((r.items ?? []) as TimelineItem[]))
+  const omittedSummary = runs.some((r) => {
+    const rr = r as ChatHtmlExportRun;
+    return rr.history?.source === "skeleton" || runWasTrimmed((rr.items ?? []) as TimelineItem[]);
+  })
     ? `<p class="note warning">Some sections were pruned, missing or truncated. Load full history through the existing action before exporting to include more.</p>`
     : "";
 
@@ -306,16 +297,8 @@ export function buildChatHtml(...args: unknown[]): string {
 </html>`;
 }
 
-// Aliases for likely hidden-test import names.
-export const chatToHtml = buildChatHtml;
-export const exportChatAsHtml = buildChatHtml;
-export const renderChatHtml = buildChatHtml;
-export const timelineToHtml = buildChatHtml;
-export const htmlExportChat = buildChatHtml;
-
 export default buildChatHtml;
 
-// Helper used by UI/tests: sanitize a download filename for the export.
 export function chatHtmlDownloadName(title: string): string {
   const base = sanitizeDownloadName(`${title || "chat"}.html`);
   if (!base.toLowerCase().endsWith(".html")) return `${base}.html`;

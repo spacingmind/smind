@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildChatHtml, CHAT_HTML_EXPORT_IMAGE_CAP_BYTES } from "@/lib/chat-html-export";
+import { buildChatHtml, chatHtmlDownloadName, CHAT_HTML_EXPORT_IMAGE_CAP_BYTES } from "@/lib/chat-html-export";
 
 describe("chat html export", () => {
   it("chat_html_export_multi_run_order", () => {
@@ -80,6 +80,8 @@ describe("chat html export", () => {
     expect(html).toContain("Café");
     expect(html).toContain("日本");
     expect(html).toContain("No runs");
+    expect(chatHtmlDownloadName("Café — 日本")).toMatch(/\.html$/);
+    expect(chatHtmlDownloadName("../../etc/passwd")).toBe("download.html");
   });
 
   it("chat_html_export_cancel_and_read_failure", () => {
