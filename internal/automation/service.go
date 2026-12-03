@@ -10,6 +10,10 @@ import (
 // Create validates def (defaults applied) and stores it DISABLED.
 func Create(st *store.Store, def Def, lim Limits) (store.Automation, error) {
 	def = def.WithDefaults()
+	if def.Rails.ArchiveWhenDone == nil {
+		v := true
+		def.Rails.ArchiveWhenDone = &v
+	}
 	if err := def.Validate(lim); err != nil {
 		return store.Automation{}, err
 	}
@@ -27,6 +31,15 @@ func Create(st *store.Store, def Def, lim Limits) (store.Automation, error) {
 // schedule re-primes and a budget block clears.
 func Update(st *store.Store, id int64, def Def, lim Limits) (store.Automation, error) {
 	def = def.WithDefaults()
+	if def.Rails.ArchiveWhenDone == nil {
+		// Preserve the stored value so an omitted field does not flip an
+		// existing automation (#1106: existing false until edited).
+		if old, err := st.GetAutomation(id); err == nil {
+			if oldDef, err := DefOf(old); err == nil {
+				def.Rails.ArchiveWhenDone = oldDef.Rails.ArchiveWhenDone
+			}
+		}
+	}
 	if err := def.Validate(lim); err != nil {
 		return store.Automation{}, err
 	}

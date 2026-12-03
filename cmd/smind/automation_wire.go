@@ -134,19 +134,75 @@ func automationConfig() automation.Config {
 		Limits: automation.Limits{MaxBudgetUSD: a.MaxBudgetUSD, AllowUnattendedModes: a.AllowUnattendedModes}}
 }
 
+type automationArchiver struct {
+	wm  *workspace.Manager
+	reg *runs.Registry
+}
+
+func (a automationArchiver) ArchiveTask(taskID int64) error {
+	release, err := a.reg.TryBeginArchive(taskID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	_, err = a.wm.ArchiveTask(taskID)
+	return err
+}
+
+func (a automationArchiver) HasUnmergedWork(taskID int64) (bool, error) {
+	return a.wm.TaskHasUnmergedWork(taskID)
+}
+
+func automationTreeLive(db *store.Store, reg *runs.Registry, taskID int64) (bool, error) {
+	busy, err := db.SubtreeBusy(taskID)
+	if err != nil || busy {
+		return true, err
+	}
+	facts := reg.TaskRunFacts()
+	stack := []int64{taskID}
+	seen := map[int64]bool{}
+	for len(stack) > 0 {
+		id := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if id == 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if f, ok := facts[id]; ok {
+			if len(f.RunningRunIDs) > 0 || f.PendingPermissions > 0 || f.PendingQuestions > 0 {
+				return true, nil
+			}
+		}
+		children, err := db.ListTasksByParent(id)
+		if err != nil {
+			return true, err
+		}
+		for _, c := range children {
+			if c.ArchivedAt == nil {
+				stack = append(stack, c.ID)
+			}
+		}
+	}
+	return false, nil
+}
+
 // wireAutomations builds the engine, binds it to the API (automation.fire) and
 // starts its ticker. The ticker idles while automations.enabled is false:
 // nothing polls and nothing fires. The returned func stops it.
 func wireAutomations(ctx context.Context, db *store.Store, api *wsapi.API, wm *workspace.Manager, runner *taskrunner.Runner, sources ...automation.Source) (stop func()) {
 	eng := automation.New(automation.Deps{
-		Store:   db,
-		Starter: automationStarter{wm: wm, reg: api.Runs, runner: runner, db: db, limits: func() automation.Limits { return automationConfig().Limits }},
-		Memory:  automation.Memory{Home: config.Dir()},
-		Sources: sources,
-		Config:  automationConfig,
-		Sink:    api.AutomationSink(),
+		Store:    db,
+		Starter:  automationStarter{wm: wm, reg: api.Runs, runner: runner, db: db, limits: func() automation.Limits { return automationConfig().Limits }},
+		Memory:   automation.Memory{Home: config.Dir()},
+		Sources:  sources,
+		Config:   automationConfig,
+		Sink:     api.AutomationSink(),
+		Archiver: automationArchiver{wm: wm, reg: api.Runs},
+		TreeLive: func(taskID int64) (bool, error) { return automationTreeLive(db, api.Runs, taskID) },
 	})
 	api.SetAutomations(eng)
+	api.Runs.SetOnTreeEvaluated(func(taskID int64) { eng.CheckArchiveWhenDone(taskID) })
+	eng.SweepArchiveWhenDone()
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})
 	crash.GoFatal("smind.automationRun", func() {
