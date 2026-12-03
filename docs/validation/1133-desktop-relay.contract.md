@@ -22,7 +22,6 @@ acs:
     text: Host UI can request desktop offers and docs explain pairing a second desktop on the public host.
     covers:
       commands: [web, docs]
-      frames: [desktop-create, desktop-offer]
 tests:
   - name: TestCreateURL_DesktopOfferOnPublicHostCarriesNativeAddress
     run: go test ./internal/relay/pairing -run '^TestCreateURL_DesktopOfferOnPublicHostCarriesNativeAddress$' -count=1
@@ -54,19 +53,6 @@ commands:
   - id: docs
     run: go test ./cmd/smind -run '^TestCLIReferenceMatchesHelp$' -count=1
     timeoutSec: 300
-frames:
-  - id: desktop-create
-    surface: Desktop host pairing dialog
-    state: before creating link
-    viewport: [1000]
-    theme: [light, dark]
-    harness: "In YOUR OWN worktree only: resolve its absolute path. Run RELAY_FRAMES_OUT=/Users/lounguyen/.smind/dogfood/1133/validator-frames node /Users/lounguyen/.smind/dogfood/1133/frames.mjs with that worktree as cwd. The harness imports production components using absolute paths resolved from cwd, starts a local Vite server and closes it in finally. It uses an in-memory RPC fixture, no daemon/relay files. Open light-create.png and dark-create.png and compare both. If dependencies are absent run bun install --cwd YOUR_ABSOLUTE_WORKTREE/web."
-  - id: desktop-offer
-    surface: Desktop host pairing dialog
-    state: link created
-    viewport: [1000]
-    theme: [light, dark]
-    harness: "Reuse the same capture; open light-offer.png and dark-offer.png under /Users/lounguyen/.smind/dogfood/1133/validator-frames. Confirm readable link, QR, password warning and approval explanation. No need to start another harness."
 writeScope:
   paths: [internal/relay/pairing, internal/wsapi/relay_offer.go, internal/wsapi/relay_offer_test.go, cmd/smind/relay.go, cmd/smind/relay_offer_test.go, desktop/daemon-client/src/relay, desktop/src-tauri/src/commands.rs, web/packages/ui/src/components/settings, public-docs/mobile-and-relay.md, public-docs/cli-reference.md]
 limits:
@@ -86,3 +72,16 @@ Validator MUST run only in its own scratch worktree. Resolve that worktree's
 absolute path first, use absolute file/manifest paths for all reads and edits,
 and never operate in the Lead worktree or live relay/config. Export
 TMPDIR=/Volumes/SN7100/Coding/.local/tmp and GOMAXPROCS=4. Serialize cargo builds.
+
+## Human checks (not run by validator)
+
+Validation 176 was blocked (`contract_unrunnable`) because qaframes/browser-driver
+frame capture could not resolve its Node module in the validator environment and
+the isolated harness daemon has no relay bridge. AC4 is still covered by the
+`web` and `docs` commands. A human should confirm the two UI states previously
+captured by the Lead in `~/.smind/dogfood/1133/` (light/dark create/offer frames):
+
+- **desktop-create** — Desktop host pairing dialog, before creating link, 1000px, light+dark.
+  Harness (from worktree root): `RELAY_FRAMES_OUT=/Users/lounguyen/.smind/dogfood/1133/validator-frames node /Users/lounguyen/.smind/dogfood/1133/frames.mjs` (imports production components with in-memory RPC fixture; no daemon/relay files). Inspect `light-create.png` and `dark-create.png`.
+- **desktop-offer** — Desktop host pairing dialog, link created, 1000px, light+dark.
+  Reuse same capture; inspect `light-offer.png` and `dark-offer.png` for readable link, QR, password warning and approval explanation.
