@@ -2239,7 +2239,7 @@ function TaskHoverCardBody({
       <p className="text-ui-sm text-muted-foreground">
         Last activity <span data-testid="task-hover-card-last-activity">{formatRelativeTime(task.UpdatedAt, now)}</span>
       </p>
-      <p data-testid="sidebar-task-status" className="text-ui-sm uppercase text-muted-foreground">
+      <p data-testid="sidebar-task-status" className="text-ui-sm text-muted-foreground">
         {status}
       </p>
       {limitHint && (
@@ -2371,6 +2371,7 @@ const TaskRow = memo(function TaskRow({
     limited: Boolean(limited),
     git,
     lifecycle: statusOverrides.get(task.ID) ?? task.Status,
+    attentionReason: reason,
   });
   const branch = taskHasGit(task) ? (git?.branch?.name ?? task.Branch) : null;
   // Hover/focus/menu-open state lives on a wrapper around THIS row only. The
