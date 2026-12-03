@@ -32,6 +32,14 @@ describe("HeaderTaskTitle", () => {
     expect(screen.getByTestId("automation-chip")).toHaveAttribute("title", "Started by automation: Nightly");
   });
 
+  it("renders the task title as a level-one heading (#1179)", () => {
+    render(<HeaderTaskTitle task={TASK} />);
+    const title = screen.getByTestId("app-header-title");
+    const h1 = title.querySelector("h1");
+    expect(h1).not.toBeNull();
+    expect(h1).toHaveTextContent("Fix the bug");
+  });
+
   it("AH-AC3 hover card shows branch, status, last activity", async () => {
     render(<HeaderTaskTitle task={TASK} />);
     expect(screen.queryByTestId("app-header-task-card")).not.toBeInTheDocument();

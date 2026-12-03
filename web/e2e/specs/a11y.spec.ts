@@ -164,3 +164,13 @@ test('B-05 axe color-contrast: Settings -> General', async ({ app }) => {
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getComputedTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))))
   await contrast(page, 'settings general')
 })
+
+test('axe: task view has no nested-interactive tabs and has a level-one heading (#1176, #1179)', async ({ app }) => {
+  const { page } = app
+  await app.openApp()
+  await app.openTask('idle-done')
+  await expect(page.getByTestId('app-main-content')).toBeVisible()
+  const results = await new AxeBuilder({ page }).withRules(['nested-interactive', 'page-has-heading-one']).analyze()
+  const bad = results.violations.map((v) => ({ id: v.id, impact: v.impact, nodes: v.nodes.length }))
+  expect(bad).toEqual([])
+})
