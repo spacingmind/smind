@@ -68,7 +68,7 @@ func TestOpenCodeReal_PermissionRequestedAndAllowed(t *testing.T) {
 	}
 
 	if decider.gotSummary == "" {
-		t.Fatal("decider was never called: OpenCode did not ask for the bash tool (the shipped OPENCODE_PERMISSION ask policy did not apply)")
+		t.Fatal("decider was never called: OpenCode did not ask for the bash tool (the shipped permission ask policy did not apply)")
 	}
 	var sawTool, sawText, sawDone bool
 	for _, e := range got {
