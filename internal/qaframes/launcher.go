@@ -186,8 +186,14 @@ func (l *RealLauncher) RunDriver(ctx context.Context, sup *Supervisor, b Browser
 	if err := os.WriteFile(js, driverJS, 0o600); err != nil {
 		return nil, err
 	}
+	pwDir := b.PlaywrightDir
+	if pwDir != "" {
+		if abs, err := filepath.Abs(pwDir); err == nil {
+			pwDir = abs
+		}
+	}
 	job, _ := json.Marshal(map[string]any{
-		"base": base, "chrome": b.Chrome, "playwrightDir": b.PlaywrightDir, "playwrightPkg": b.PlaywrightPkg,
+		"base": base, "chrome": b.Chrome, "playwrightDir": pwDir, "playwrightPkg": b.PlaywrightPkg,
 		"shots": shots, "allowSend": allowSend, "model": model,
 	})
 	cmd := exec.Command(b.Node, js)

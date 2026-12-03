@@ -92,6 +92,20 @@ Rules:
   provider calls by mounting, focusing or retrying; tests assert call counts.
 - New UI uses the shared stores and pickers rather than a private fetch.
 
+## Appearance
+
+The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or
+follow the system), the accent colour, the "Celebrate finished work" toggle, plugin themes and the interface/content/code
+font sizes.
+
+- **Accent colour.** Six hue swatches (Neutral, Blue, Green, Violet, Orange, Rose). Neutral is the default and keeps the
+  shipped neutral accent; other swatches override `--primary`, `--primary-foreground`, `--ring` and the matching
+  sidebar/Astryx accent tokens for the resolved scheme. The choice is one for the whole app, separate from light/dark,
+  persisted in `localStorage` (`smind:accent`, `lib/accent.ts`, `stores/accent-store.ts`, `components/accent-applier.tsx`).
+  `index.html` pre-paints the stored accent before first render to avoid a flash; a sync test keeps the pre-paint map
+  aligned with `ACCENT_SWATCHES`. Accent token values must keep AA contrast for primary/primary-foreground and readable
+  text/focus on both themes (`lib/accent.test.ts`).
+
 ## Settings → Providers
 
 A drill-down at every width (`components/providers/providers-screen.tsx`). The list page shows full-width rows, never an

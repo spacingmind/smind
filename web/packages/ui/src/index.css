@@ -770,6 +770,10 @@
   html {
     @apply font-sans;
     }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 28%, transparent);
+    color: var(--foreground);
+    }
 }
 
 /*
