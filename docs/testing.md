@@ -25,6 +25,11 @@ Two guards prevent regressions:
   leaked folders. Configured root parsing uses the Go helper
   `scripts/read-worktree-root.go` (reliable YAML parsing, no regex fallback).
 
+The comparison covers persistent filesystem metadata (paths, modes, sizes, and
+modification times), not content hashes or transient writes removed before the
+comparison. Concurrent edits inside existing worktrees also cause drift: a real-root
+proof needs a quiet interval. A failed comparison must not be reported as unchanged.
+
 ## Commands
 
 Run from the repository root:
