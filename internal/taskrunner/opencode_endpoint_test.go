@@ -238,9 +238,12 @@ func TestOpenCodeEndpoint_PlainInstanceUntouched(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(smindHome, "providers", "oc-plain")); !os.IsNotExist(err) {
 		t.Errorf("a plain instance created a private home: %v", err)
 	}
-	// And so does the built-in opencode provider.
-	if got, err := r.launchEnvEntries(providers.IDOpenCode); err != nil || len(envMapOf(got)["OPENCODE_CONFIG_CONTENT"]) != 0 {
-		t.Errorf("the built-in provider got a generated config: %v %v", got, err)
+	// And so does the built-in opencode provider: it may carry the shipped
+	// ask-policy config, but never the chat-endpoint generated config/private home.
+	if got, err := r.launchEnvEntries(providers.IDOpenCode); err != nil {
+		t.Fatal(err)
+	} else if c := envMapOf(got)["OPENCODE_CONFIG_CONTENT"]; strings.Contains(c, `"enabled_providers"`) {
+		t.Errorf("the built-in provider got a generated chat-endpoint config: %s", c)
 	}
 }
 

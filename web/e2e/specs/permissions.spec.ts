@@ -55,6 +55,7 @@ test('J12/A-08 the Inbox lists pending permission rows with Open task and the ba
   await inboxBtn.click()
   await expect(page.getByTestId('inbox-screen')).toBeVisible()
   await expect(page.getByTestId('inbox-unseen')).toContainText(/\d+ unseen/)
+  await expect.poll(() => unseen(page)).toBeGreaterThanOrEqual(4)
   const before = await unseen(page)
   expect(before).toBeGreaterThanOrEqual(4)
 
