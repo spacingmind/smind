@@ -69,7 +69,7 @@ commands:
     run: task lint && cd web/e2e && bun run typecheck && bun run lint
     timeoutSec: 300
 writeScope:
-  paths: [web/e2e, web/packages/ui/src/components/automations, web/packages/ui/src/components/pdf-preview, docs/ui.md]
+  paths: [web/e2e, web/packages/ui/src/components/automations, web/packages/ui/src/components/pdf-preview, web/packages/ui/vite.config.ts, web/packages/ui/vite.pdf-viewer.config.ts, web/packages/ui/scripts, docs/ui.md]
 limits:
   maxMinutes: 60
   budgetUsd: 1.5
@@ -78,3 +78,5 @@ Size M (5): scope 1, PR 1, risk 1, decisions 0, verification 2.
 Spec source #1077 and historical journey definitions docs/plans/completed/uat-ui.md lines J44/J55 (read-only archive). Scope J44 list/create form/history and J55 real PDF rendering/zoom/page controls only. J56 desktop, A-04/A-07 decisions, other leftovers/S-01/S-02 are out of scope. Refs #1077, not Fixes. Start from origin/develop; do not stack on #1082/#1076.
 Fixtures: existing Playwright app/daemon (isolated SMIND_HOME/HOME + UAT agent). No real prompt/provider, automation.fire, scheduler firing, live daemon or credentials. Seed rule with engine paused and disabled rule, never trigger it. Use local disposable task and valid multi-page PDF fixture, not mocked viewer messages or routes. Capture settled screenshots at 1280x800 and 390x844 light+dark; inspect personally. Fix only failures demonstrated by specs. Explain cause before production fix.
 Validator: cd into YOUR OWN absolute scratch worktree before any read or command and verify pwd + HEAD. Never run against Lead/Peer binary or worktree. Install web dependencies, build UI including pdf-viewer artifact with bun run --filter @smind/ui build, then build YOUR OWN Go fixture binary with an absolute output path under ~/.smind/dogfood and export absolute SMIND_BIN. Export PW_CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome if needed. Export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4 GOFLAGS=-p=2. Any Go tests use a new temporary SMIND_HOME (#1164). One heavy command at a time, foreground timeouts. Preserve evidence under ~/.smind/dogfood; never /tmp. Kill only recorded PIDs you start. Do not merge.
+
+Scope amendment after initial browser repro: J55 reports real opaque-origin CORS errors because the Astryx main-build plugin injects a cross-origin stylesheet link into copied public/pdf-viewer.html. Fix build integration without weakening sandbox/CSP; do not suppress browser errors. The e2e must assert actual readable page text, canvas zoom dimensions, and paging. No unrelated test casts or fixes; existing e2e-wide typecheck/lint baseline failures must be disclosed rather than hidden.
