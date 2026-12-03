@@ -7,7 +7,8 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { desktopOS, isDesktop } from "@/lib/platform";
-import { applyStoredPluginTheme } from "@/lib/plugin-theme";
+import { applyStoredAccent } from "@/lib/accent";
+import { applyStoredPluginTheme, currentScheme } from "@/lib/plugin-theme";
 import { installDesktopContextMenu } from "@/lib/desktop-context-menu";
 import { installDesktopWebviewDefaults } from "@/lib/desktop-webview";
 import { isTaskWindow } from "@/lib/task-window";
@@ -32,8 +33,9 @@ if (desktopOS) trackWindowActive();
 // D2 (desktop-native-feel plan): the webview zoom guard and the
 // context-menu policy -- each a no-op in the browser build.
 installDesktopWebviewDefaults();
-// A remembered plugin theme paints with the first frame (the daemon has not answered yet).
+// A remembered plugin theme and accent paint with the first frame (the daemon has not answered yet).
 applyStoredPluginTheme();
+applyStoredAccent(currentScheme());
 installDesktopContextMenu();
 
 createRoot(document.getElementById("root")!).render(

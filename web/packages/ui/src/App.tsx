@@ -83,6 +83,7 @@ import {
 import { useDaemonEvents } from "@/hooks/use-daemon-events";
 import { useNavHistory } from "@/hooks/use-nav-history";
 import type { NavEntry } from "@/lib/nav-history";
+import { AccentApplier } from "@/components/accent-applier";
 import { PluginThemeApplier } from "@/components/plugin-theme-applier";
 import { useSlashPaletteCommands } from "@/hooks/use-slash-palette-commands";
 import { findPanel, usePluginPanels } from "@/hooks/use-plugin-panels";
@@ -1855,6 +1856,7 @@ function AppShell({
       <PluginActionsBridge openPanel={openPluginPanel}>
         <div className="relative h-svh w-full">
         <PluginThemeApplier />
+        <AccentApplier />
         <GateActionBridge />
         <UsageModalRoot />
         <div

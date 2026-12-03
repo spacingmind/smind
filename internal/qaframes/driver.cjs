@@ -66,6 +66,7 @@ async function step(page, st, shot, res, job) {
       break;
     }
     case 'shot': await snap(page, shot, res, st.name || 'shot'); break;
+    case 'eval': await page.evaluate(st.script); break;
     case 'burst': {
       // timed screenshots at a fixed step while an action runs: the transition frames
       const n = Math.min(st.frames || 12, 12), gap = st.gapMs || 80, t0 = Date.now();
@@ -87,4 +88,4 @@ async function step(page, st, shot, res, job) {
     default: throw new Error('unknown step: ' + st.do);
   }
 }
-function describe(st) { return st.do + (st.sel ? ' ' + st.sel : st.text ? ' ' + JSON.stringify(st.text).slice(0, 40) : st.route ? ' ' + st.route : ''); }
+function describe(st) { return st.do + (st.sel ? ' ' + st.sel : st.text ? ' ' + JSON.stringify(st.text).slice(0, 40) : st.route ? ' ' + st.route : st.script ? ' eval' : ''); }

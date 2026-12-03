@@ -72,3 +72,21 @@ describe("AppearanceSection celebrate switch", () => {
     expect(readCelebrateFinishedWork()).toBe(true);
   });
 });
+
+describe("AppearanceSection accent picker", () => {
+  it("shows six accent swatches and persists the choice", () => {
+    render(<AppearanceSection />);
+    const group = screen.getByRole("radiogroup", { name: "Accent colour" });
+    expect(group).toBeInTheDocument();
+    const radios = screen.getAllByRole("radio");
+    // 6 accent swatches; other controls may not be radios
+    const accentRadios = radios.filter((r) => r.getAttribute("data-testid")?.startsWith("settings-accent-"));
+    expect(accentRadios).toHaveLength(6);
+    expect(screen.getByTestId("settings-accent-neutral")).toHaveAttribute("aria-checked", "true");
+
+    fireEvent.click(screen.getByTestId("settings-accent-blue"));
+    expect(screen.getByTestId("settings-accent-blue")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("settings-accent-neutral")).toHaveAttribute("aria-checked", "false");
+    expect(window.localStorage.getItem("smind:accent")).toBe("blue");
+  });
+});
