@@ -349,44 +349,86 @@ describe("agent-monitoring projection", () => {
 
   it("agents_tab_own_vs_subtree_usage_no_double_count", () => {
     const now = Date.parse("2026-01-01T00:10:00Z");
-    const own = usageTotals({ runs: 1, inputTokens: 100, cacheReadTokens: 50, outputTokens: 10 });
-    const subtree = usageTotals({ runs: 2, inputTokens: 200, cacheReadTokens: 100, outputTokens: 20, costUsd: 0.05 });
-    const n = {
-      ...node({
-        id: 1,
-        run: { state: "done", runningRunIds: [], pendingPermissions: 0 },
-        usage: { own, subtree, archivedDescendants: 0 },
-      }),
-    };
+    const own = usageTotals({ runs: 2, inputTokens: 500, cacheReadTokens: 200, cacheWriteTokens: 50, outputTokens: 20, costUsd: 0.05 });
+    const subtree = usageTotals({ runs: 5, inputTokens: 900, cacheReadTokens: 300, cacheWriteTokens: 70, outputTokens: 40, costUsd: 0.12 });
 
-    const result = buildAgentMonitoring({
-      tree: tree([n]),
+    // Mixed own rollup has no provider provenance/coverage; no aggregate cache share inference.
+    const mixed = buildAgentMonitoring({
+      tree: tree([
+        node({
+          id: 1,
+          run: { state: "done", runningRunIds: [], pendingPermissions: 0 },
+          usage: { own, subtree, archivedDescendants: 0 },
+        }),
+      ]),
       runs: [run({ ID: "r1", TaskID: 1, Status: "done", StartedAt: "2026-01-01T00:00:00Z", FinishedAt: "2026-01-01T00:01:00Z" })],
       profiles: [],
       now,
     });
-    const row = result.rows[0];
-    expect(row.ownUsage).toBe(own);
-    expect(row.subtreeUsage).toBe(subtree);
-    // cache share: 50 / (100+50) = 1/3 for own? Or based on which usage? The brief says "cachedShare:number|null" on the row - probably computed from the relevant usage context (own?). Let us check: "cachedShare:number|null" in row description: "ownUsage and subtreeUsage distinct originals, cachedShare:number|null" - could be for the row's primary context (own or selected run). Let us think: from daemon-normalized input semantics, cache share is typically cacheRead/(input+cacheRead). Common to show for the run/own context. I'll test with own's values: 50/(100+50)=1/3.
-    expect(row.cachedShare).not.toBeNull();
-    expect(typeof row.cachedShare).toBe("number");
-    expect(row.cachedShare as number).toBeCloseTo(50 / 150, 5);
+    const mixedRow = mixed.rows[0];
+    expect(mixedRow.ownUsage).toBe(own);
+    expect(mixedRow.subtreeUsage).toBe(subtree);
+    expect(mixedRow.cachedShare).toBeNull();
+    expect(mixedRow.cachedShareScope).toBeNull();
 
-    // Unknown input/cache => null, never zero.
-    const n2 = {
-      ...node({
-        id: 2,
-        usage: { own: usageTotals({ runs: 1, inputTokens: 100 }), subtree: usageTotals({ runs: 0 }), archivedDescendants: 0 },
-      }),
-    };
-    const r2 = buildAgentMonitoring({
-      tree: tree([n2]),
-      runs: [run({ ID: "r2", TaskID: 2 })],
+    // Codex: input includes cached (diffCodexUsage semantics). cached/input => 60/90.
+    const codex = buildAgentMonitoring({
+      tree: tree([node({ id: 2 })]),
+      runs: [
+        run({
+          ID: "r2",
+          TaskID: 2,
+          Status: "done",
+          usage: { source: "codex_token_usage", inputTokens: 90, cachedInputTokens: 60, outputTokens: 10 },
+        }),
+      ],
       profiles: [],
       now,
     });
-    expect(r2.rows[0].cachedShare).toBeNull();
+    expect(codex.rows[0].cachedShare).toBeCloseTo(60 / 90, 5);
+    expect(codex.rows[0].cachedShareScope).toBe("run");
+
+    // Claude: input excludes cached, cacheWrite separate. cached/(input+cached+cacheWrite) => 60/180.
+    const claude = buildAgentMonitoring({
+      tree: tree([node({ id: 3 })]),
+      runs: [
+        run({
+          ID: "r3",
+          TaskID: 3,
+          Status: "done",
+          usage: {
+            source: "claude_result",
+            inputTokens: 90,
+            cachedInputTokens: 60,
+            cacheWriteTokens: 30,
+            outputTokens: 10,
+          },
+        }),
+      ],
+      profiles: [],
+      now,
+    });
+    expect(claude.rows[0].cachedShare).toBeCloseTo(60 / 180, 5);
+    expect(claude.rows[0].cachedShareScope).toBe("run");
+
+    // Unknown/ACP sources and missing required values: unknown, never fabricated zero.
+    const unknownSource = buildAgentMonitoring({
+      tree: tree([node({ id: 4 })]),
+      runs: [run({ ID: "r4", TaskID: 4, usage: { source: "acp_prompt_usage", inputTokens: 90, cachedInputTokens: 60 } })],
+      profiles: [],
+      now,
+    });
+    expect(unknownSource.rows[0].cachedShare).toBeNull();
+    expect(unknownSource.rows[0].cachedShareScope).toBeNull();
+
+    const missingClaudeCacheWrite = buildAgentMonitoring({
+      tree: tree([node({ id: 5 })]),
+      runs: [run({ ID: "r5", TaskID: 5, usage: { source: "claude_result", inputTokens: 90, cachedInputTokens: 60 } })],
+      profiles: [],
+      now,
+    });
+    expect(missingClaudeCacheWrite.rows[0].cachedShare).toBeNull();
+    expect(missingClaudeCacheWrite.rows[0].cachedShareScope).toBeNull();
   });
 
   it("agents_tab_watched_job_separate_from_passive_monitor", () => {

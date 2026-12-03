@@ -20,6 +20,7 @@ export interface AgentTaskRow {
   ownUsage: TreeUsageTotals;
   subtreeUsage: TreeUsageTotals;
   cachedShare: number | null;
+  cachedShareScope: "run" | null;
   actions: readonly [];
 }
 
@@ -150,15 +151,37 @@ function computeContext(run: RunSummary | null): AgentMonitoringContext | null {
   return { used, limit, percent };
 }
 
-function computeCachedShare(own: TreeUsageTotals): number | null {
-  const input = own.inputTokens;
-  const cacheRead = own.cacheReadTokens;
-  if (typeof input !== "number" || !Number.isFinite(input) || input < 0) return null;
-  if (typeof cacheRead !== "number" || !Number.isFinite(cacheRead) || cacheRead < 0) return null;
-  const denom = input + cacheRead;
-  if (denom <= 0) return null;
-  const share = cacheRead / denom;
-  return Number.isFinite(share) ? share : null;
+function validNonNegative(n: unknown): n is number {
+  return typeof n === "number" && Number.isFinite(n) && n >= 0;
+}
+
+function computeCachedShare(run: RunSummary | null): { cachedShare: number | null; cachedShareScope: "run" | null } {
+  const usage = run?.usage;
+  if (!usage) return { cachedShare: null, cachedShareScope: null };
+  const source = usage.source;
+  const input = usage.inputTokens;
+  const cached = usage.cachedInputTokens;
+  const cacheWrite = usage.cacheWriteTokens;
+
+  if (source === "codex_token_usage") {
+    // Codex diffed totals keep input as total input including cached.
+    if (!validNonNegative(input) || !validNonNegative(cached)) return { cachedShare: null, cachedShareScope: null };
+    if (input <= 0 || cached > input) return { cachedShare: null, cachedShareScope: null };
+    return { cachedShare: cached / input, cachedShareScope: "run" };
+  }
+
+  if (source === "claude_result" || source === "grok_result") {
+    // Claude/Grok input excludes cached; cacheWrite is separate. All three required.
+    if (!validNonNegative(input) || !validNonNegative(cached) || !validNonNegative(cacheWrite)) {
+      return { cachedShare: null, cachedShareScope: null };
+    }
+    const denom = input + cached + cacheWrite;
+    if (denom <= 0) return { cachedShare: null, cachedShareScope: null };
+    return { cachedShare: cached / denom, cachedShareScope: "run" };
+  }
+
+  // acp_* / unknown sources: no safe aggregate/provenance semantics.
+  return { cachedShare: null, cachedShareScope: null };
 }
 
 // Keep structural read for future TS type alignment without editing shared types.
@@ -174,6 +197,7 @@ export function buildAgentMonitoring(input: BuildAgentMonitoringInput): AgentMon
     const selectedRun = pickRun(node, runs);
     const ownUsage = node.usage.own;
     const subtreeUsage = node.usage.subtree;
+    const { cachedShare, cachedShareScope } = computeCachedShare(selectedRun);
     return {
       kind: "task",
       key: rowKey(node),
@@ -186,7 +210,8 @@ export function buildAgentMonitoring(input: BuildAgentMonitoringInput): AgentMon
       progress: null,
       ownUsage,
       subtreeUsage,
-      cachedShare: computeCachedShare(ownUsage),
+      cachedShare,
+      cachedShareScope,
       actions: [],
     };
   });
