@@ -76,6 +76,9 @@ var ErrToolchain = errors.New("no toolchain")
 // ErrNoBrowser / ErrToolchain; any process it started is dead and the
 // temporary home is gone when it returns.
 func Run(ctx context.Context, o Options) (*Report, error) {
+	if abs, err := filepath.Abs(o.RepoRoot); err == nil {
+		o.RepoRoot = abs
+	}
 	if o.EvidenceRel == "" {
 		o.EvidenceRel = DefaultEvidenceRel
 	}
@@ -170,8 +173,12 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 				if len(steps) == 0 {
 					steps = defaultSteps()
 				}
+				shotDir := filepath.Join(evDir, fr.ID, fmt.Sprintf("%s-%d", th, w))
+				if abs, err := filepath.Abs(shotDir); err == nil {
+					shotDir = abs
+				}
 				shots = append(shots, DriverShot{
-					Key: fmt.Sprintf("%s|%d|%s", fr.ID, w, th), Dir: filepath.Join(evDir, fr.ID, fmt.Sprintf("%s-%d", th, w)),
+					Key: fmt.Sprintf("%s|%d|%s", fr.ID, w, th), Dir: shotDir,
 					Route: fr.Route, Viewport: []int{w, h}, Theme: th, Steps: steps,
 				})
 			}
