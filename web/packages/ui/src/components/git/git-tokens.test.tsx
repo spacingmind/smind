@@ -64,4 +64,11 @@ describe("GitTokens", () => {
     const { container } = render(<GitTokens git={git()} />);
     expect(container).toBeEmptyDOMElement();
   });
+
+  it("uses a high-contrast success token for insertions in dark mode (#1178)", () => {
+    render(<GitTokens git={git({ diff: { files: 1, insertions: 5, deletions: 0 } })} />);
+    const ins = screen.getByText("+5");
+    expect(ins.className).toContain("text-success");
+    expect(ins.className).toContain("dark:text-success-surface-foreground");
+  });
 });

@@ -22,7 +22,7 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
 export const BUDGET = {
   /** Entry chunk plus anything index.html preloads. Synced to origin/develop 6a6f124c3 (#1039, #1040, #1041, #1043); +1 B for the createPortal export the reconnect dialog needs (the measured floor after trimming; Human to confirm). */
   initialJsGzip: 1_252_989, // +83 B: the lazy import + Suspense that keeps the whole Tailscale row (issue 1084) out of the initial chunk (was +1,792 B eager)
-  initialCssGzip: 53_090,
+  initialCssGzip: 53_099, // +9 B: dark:text-success-surface-foreground for #1178 diff insertion contrast
 };
 
 const SCANNED_EXT = new Set([".js", ".css", ".html"]);
