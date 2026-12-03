@@ -45,6 +45,7 @@ function run(partial: Partial<RunSummary> & Pick<RunSummary, "ID" | "TaskID">): 
     PermissionMode: "",
     AutoAccept: false,
     ThinkingLevel: "",
+    Err: "",
     ...partial,
   };
 }
