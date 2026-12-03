@@ -1,0 +1,60 @@
+import { useState } from "react";
+
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { buildChatHtml, chatHtmlDownloadName } from "@/lib/chat-html-export";
+import { saveBlob } from "@/lib/download-file";
+import type { RunEntry } from "@/hooks/use-run-timeline";
+
+export function ChatHtmlExportDialog({
+  open,
+  onOpenChange,
+  title,
+  runs,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  runs: RunEntry[];
+}) {
+  const [pending, setPending] = useState(false);
+  const html = buildChatHtml({ title, runs, exportedAt: new Date() });
+  const runCount = runs.length;
+  const turnCount = runs.reduce((n, r) => n + r.items.length, 0);
+  const attachmentCount = runs.reduce((n, r) => n + (r.attachments?.length ?? 0), 0);
+
+  const download = () => {
+    setPending(true);
+    try {
+      saveBlob(new Blob([html], { type: "text/html;charset=utf-8" }), chatHtmlDownloadName(title));
+    } finally {
+      setPending(false);
+      onOpenChange(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-testid="chat-html-export-dialog">
+        <DialogHeader>
+          <DialogTitle>Export chat as HTML</DialogTitle>
+          <DialogDescription>One self-contained UTF-8 page. Selected transcript content may itself be sensitive.</DialogDescription>
+        </DialogHeader>
+        <div data-testid="chat-html-export-preview" className="flex flex-col gap-2 text-ui-sm">
+          <p data-testid="chat-html-export-summary">
+            {runCount} run{runCount === 1 ? "" : "s"}, {turnCount} timeline item{turnCount === 1 ? "" : "s"}, {attachmentCount} attachment{attachmentCount === 1 ? "" : "s"}.
+          </p>
+          <p className="text-foreground-muted">Pruned, missing or truncated sections are marked in the file.</p>
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" data-testid="chat-html-export-cancel" onClick={() => onOpenChange(false)} disabled={pending}>
+            Cancel
+          </Button>
+          <Button type="button" data-testid="chat-html-export-download" onClick={download} disabled={pending}>
+            {pending ? "Exporting…" : "Download HTML"}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}

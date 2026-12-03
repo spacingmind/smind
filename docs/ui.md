@@ -169,6 +169,10 @@ A UI change is not done on passing tests alone:
 6. `task lint` includes the web `tsc -b` typecheck; full-`<App>` web tests run
    with a measured 30 s timeout.
 
+## Chat export as HTML
+
+A selected chat can be exported as one self-contained UTF-8 HTML page (issue #1125). The action lives in the chat pane header (`Export HTML`) and opens a preview/summary dialog before downloading. The page is built client-side from the already-loaded runs, includes chat/task title, export time, ordered user/assistant turns across runs, tool output as native `<details>` disclosures, history-source markers for pruned/missing/truncated sections, and attachment names/types with already-loaded images inlined up to the image size cap. No daemon connection, external styles, fonts, scripts, trackers or network-fetched media are required; untrusted markup and unsafe link protocols are escaped. Empty chats, multiple runs, Unicode, large output, filename sanitization, cancellation and read failures leave the chat unchanged.
+
 The multi-agent rules are in [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md).
 
 ## Hosted reconnect status

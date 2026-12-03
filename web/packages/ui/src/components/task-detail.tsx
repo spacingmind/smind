@@ -54,6 +54,7 @@ import { useUndoTurn } from "@/hooks/use-undo-turn";
 import { useForkSource } from "@/hooks/use-fork-source";
 import { retryPermission, retrySource, useRetryChat } from "@/hooks/use-retry-chat";
 import { useRunConfigOptions } from "@/hooks/use-run-config-options";
+import { ChatHtmlExportDialog } from "@/components/chat-html-export-dialog";
 import { canRetryWithHigherEffort, useRunTimeline, type RunEntry } from "@/hooks/use-run-timeline";
 import { useRunFailoverIndex } from "@/hooks/use-run-failover-index";
 import { isRateLimitedRun } from "@/lib/rate-limit";
@@ -285,6 +286,7 @@ export function TaskDetailPane({
   const chatFind = useChatFind(follow.ref, `${itemCount}:${textLength}`);
 
   const [detailLevel, setDetailLevel] = useDetailLevel();
+  const [exportOpen, setExportOpen] = useState(false);
   // Chat Find walks the rendered DOM: tool rows folded into a summary are not in it, so while Find is open the automatic
   // collapse is off and a match inside a tool call is found (an explicit Overview stays as the user chose it).
   const renderedLevel = detailLevel === "auto" && chatFind.open ? "detailed" : detailLevel;
@@ -470,6 +472,7 @@ export function TaskDetailPane({
   return (
     <div className="@container/chat relative flex h-full flex-col" {...dropZone.handlers}>
       {attachDraft.limits && <AttachmentDropOverlay active={dropZone.dragging} />}
+      <ChatHtmlExportDialog open={exportOpen} onOpenChange={setExportOpen} title={chat.Title || task.Title} runs={(runs ?? []) as any} />
       {/*
        * The task's title, branch and status live in the app header (and its
        * hover card); this row keeps only what is specific to this chat.
@@ -498,20 +501,25 @@ export function TaskDetailPane({
           </>
         }
         actions={
-          showDetailToggle ? (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              title={DETAIL_LEVEL_TITLES[detailLevel]}
-              data-testid="detail-level-toggle"
-              data-level={detailLevel}
-              onClick={() => setDetailLevel(NEXT_DETAIL_LEVEL[detailLevel])}
-            >
-              Detail: {DETAIL_LEVEL_LABELS[detailLevel]}
-              <Icons.chevronDown aria-hidden className="size-3 opacity-60" />
+          <div className="flex items-center gap-2">
+            <Button type="button" variant="ghost" size="xs" data-testid="chat-export-html" onClick={() => setExportOpen(true)}>
+              Export HTML
             </Button>
-          ) : undefined
+            {showDetailToggle && (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                title={DETAIL_LEVEL_TITLES[detailLevel]}
+                data-testid="detail-level-toggle"
+                data-level={detailLevel}
+                onClick={() => setDetailLevel(NEXT_DETAIL_LEVEL[detailLevel])}
+              >
+                Detail: {DETAIL_LEVEL_LABELS[detailLevel]}
+                <Icons.chevronDown aria-hidden className="size-3 opacity-60" />
+              </Button>
+            )}
+          </div>
         }
       />
 
