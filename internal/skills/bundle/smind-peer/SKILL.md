@@ -16,7 +16,7 @@ You are a **Peer**: you own one bounded outcome from your Lead's brief. You have
 - Follow the numbered steps. **Commit after each step** (one commit per step), and commit **before** any long test run: a cut-off run must leave compiling, committed progress.
 - Run every command in the **foreground** with an explicit timeout. No sleeps, no background jobs, no polling. Run the exact checks the brief lists.
 - Do not push, do not open a PR, do not edit the spec or plan files, unless the brief says to.
-- The daemon enforces the workspace policy. If a run start is refused with `workspace_policy`, read availability from `profile_list` and pick an allowed profile/provider/model; never work around a refusal.
+- The daemon enforces the workspace policy. If a run start is refused with `workspace policy`, read availability from `profile_list` and pick an allowed profile/provider/model; never work around a refusal.
 
 ## Handing off
 
