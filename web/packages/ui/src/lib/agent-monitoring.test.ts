@@ -45,9 +45,9 @@ function run(partial: Partial<RunSummary> & Pick<RunSummary, "ID" | "TaskID">): 
     PermissionMode: "",
     AutoAccept: false,
     ThinkingLevel: "",
-    Err: "",
+    Err: "secret error should not leak",
     ...partial,
-  };
+  } as RunSummary;
 }
 
 function profile(partial: Partial<AgentProfile> & Pick<AgentProfile, "ID" | "Name">): AgentProfile {
@@ -101,6 +101,7 @@ describe("agent-monitoring projection", () => {
         FinishedAt: null,
         ProfileID: 7,
         Model: "claude-sonnet-4-5",
+        attachments: [{ kind: "file", name: "secret-attachment.txt", path: "/secret/path" } as unknown as NonNullable<RunSummary["attachments"]>[number]],
       }),
       run({
         ID: "run-newer-finished",
@@ -162,6 +163,15 @@ describe("agent-monitoring projection", () => {
     expect(remoteRow.run).toBeNull();
     expect(remoteRow.profileName).toBeNull();
     expect(remoteRow.model).toBeNull();
+
+    const serialized = JSON.stringify(result);
+    expect(serialized).not.toContain("secret prompt should not leak");
+    expect(serialized).not.toContain("secret error should not leak");
+    expect(serialized).not.toContain("secret-attachment.txt");
+    expect(serialized).not.toContain("/secret/path");
+    expect(rootRow.run).not.toHaveProperty("Prompt");
+    expect(rootRow.run).not.toHaveProperty("Err");
+    expect(rootRow.run).not.toHaveProperty("attachments");
 
     // Explicit unknown when profile/model absent (not inferred from tier/depth).
     const unknown = buildAgentMonitoring({

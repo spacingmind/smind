@@ -7,11 +7,16 @@ export interface AgentMonitoringContext {
   percent: number;
 }
 
+export type AgentMonitoringRun = Pick<
+  RunSummary,
+  "ID" | "TaskID" | "ChatID" | "Provider" | "Status" | "StartedAt" | "FinishedAt" | "Model" | "ProfileID" | "usage"
+>;
+
 export interface AgentTaskRow {
   kind: "task";
   key: string;
   node: TaskTreeNode;
-  run: RunSummary | null;
+  run: AgentMonitoringRun | null;
   profileName: string | null;
   model: string | null;
   elapsedMs: number | null;
@@ -21,7 +26,6 @@ export interface AgentTaskRow {
   subtreeUsage: TreeUsageTotals;
   cachedShare: number | null;
   cachedShareScope: "run" | null;
-  actions: readonly [];
 }
 
 export interface ProviderSubagentRow {
@@ -55,7 +59,6 @@ export interface BuildAgentMonitoringInput {
 }
 
 type RunStateLike = { state?: unknown; runningRunIds?: unknown };
-type NodeRunLike = TaskTreeNode["run"] & { pendingQuestions?: unknown };
 
 function isRemoteNode(node: TaskTreeNode): boolean {
   return node.remote === true || node.id < 0;
@@ -109,6 +112,22 @@ function pickRun(node: TaskTreeNode, runs: readonly RunSummary[]): RunSummary | 
   if (candidates.length === 0) return null;
   const sorted = [...candidates].sort((a, b) => compareRuns(a, b, node));
   return sorted[0] ?? null;
+}
+
+function sanitizeRun(run: RunSummary | null): AgentMonitoringRun | null {
+  if (!run) return null;
+  return {
+    ID: run.ID,
+    TaskID: run.TaskID,
+    ChatID: run.ChatID,
+    Provider: run.Provider,
+    Status: run.Status,
+    StartedAt: run.StartedAt,
+    FinishedAt: run.FinishedAt,
+    Model: run.Model,
+    ProfileID: run.ProfileID,
+    usage: run.usage,
+  };
 }
 
 function resolveProfileName(run: RunSummary | null, profiles: readonly AgentProfile[]): string | null {
@@ -184,16 +203,9 @@ function computeCachedShare(run: RunSummary | null): { cachedShare: number | nul
   return { cachedShare: null, cachedShareScope: null };
 }
 
-// Keep structural read for future TS type alignment without editing shared types.
-function _touchNodeRunShape(run: NodeRunLike): void {
-  void run.pendingQuestions;
-  void run.state;
-}
-
 export function buildAgentMonitoring(input: BuildAgentMonitoringInput): AgentMonitoringResult {
   const { tree, runs, profiles, now } = input;
   const rows: AgentTaskRow[] = tree.nodes.map((node) => {
-    _touchNodeRunShape(node.run as NodeRunLike);
     const selectedRun = pickRun(node, runs);
     const ownUsage = node.usage.own;
     const subtreeUsage = node.usage.subtree;
@@ -202,7 +214,7 @@ export function buildAgentMonitoring(input: BuildAgentMonitoringInput): AgentMon
       kind: "task",
       key: rowKey(node),
       node,
-      run: selectedRun,
+      run: sanitizeRun(selectedRun),
       profileName: resolveProfileName(selectedRun, profiles),
       model: resolveModel(selectedRun),
       elapsedMs: computeElapsedMs(selectedRun, now),
@@ -212,7 +224,6 @@ export function buildAgentMonitoring(input: BuildAgentMonitoringInput): AgentMon
       subtreeUsage,
       cachedShare,
       cachedShareScope,
-      actions: [],
     };
   });
 
