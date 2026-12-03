@@ -1,5 +1,5 @@
 # Builds the docs site (docs-site/, VitePress, reads public-docs/) and deploys it to Cloudflare as the static-assets Worker
-# `smind-docs` on docs.spacingmind.com (docs-site/wrangler.docs.jsonc). It used to be GitHub Pages (docs-pages.yml).
+# `smind-docs` at spacingmind.com/docs and its legacy-domain redirect Worker. It used to be GitHub Pages (docs-pages.yml).
 #
 # What runs when:
 #   - A pull request, and a push to develop on the docs paths: build, test and check the built pages only. Broken docs are caught
@@ -120,4 +120,6 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           WRANGLER_SEND_METRICS: "false"
-        run: npx --yes wrangler@4.156.0 deploy --config wrangler.docs.jsonc
+        run: |
+          npx --yes wrangler@4.156.0 deploy --config wrangler.docs.jsonc
+          npx --yes wrangler@4.156.0 deploy --config wrangler.redirect.jsonc
