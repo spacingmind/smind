@@ -39,7 +39,7 @@ function useShortcutLabel(): (action: string | undefined) => string | null {
 }
 
 export function CommandPalette() {
-  const { open, setOpen } = usePalette();
+  const { open, setOpen, initialQuery } = usePalette();
   const commands = useRegisteredCommands();
   const shortcutLabel = useShortcutLabel();
   useModalKeyboardLock(open);
@@ -83,14 +83,14 @@ export function CommandPalette() {
     if (!open) return;
     restoreFocusTo.current =
       document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setQuery("");
+    setQuery(initialQuery);
     setCategory("all");
     setHighlight(0);
     return () => {
       restoreFocusTo.current?.focus();
       restoreFocusTo.current = null;
     };
-  }, [open]);
+  }, [open, initialQuery]);
 
   // Typing narrows the list under the highlight, so clamp rather than
   // leaving it pointing past the end (where Enter would do nothing).
