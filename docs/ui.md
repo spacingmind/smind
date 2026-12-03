@@ -180,7 +180,12 @@ the theme's overlay token (`--color-overlay`, injected as the `.rcb` rule at
 runtime to keep the hosted CSS ratchet) and the status renders as a compact
 centred card (`RelayStatusCard` with `compact`), so the app remains visible
 behind it in both themes. Focus returns to the previously focused element on
-recovery (HW-06/10/11/12).
+recovery (HW-06/10/11/12). Contrast of the compact card's status text is
+guarded by the `reconnect_status_contrast` test in
+`web/packages/ui/src/hosted/hosted-app.test.tsx`, which measures
+`--foreground-muted` on `--card` in both themes via `lib/contrast.ts`
+(`parseThemeMaps`/`tokenContrast`); measured 6.00:1 (light) and 5.46:1 (dark),
+threshold 4.5:1.
 
 ## Blocked journey verification (J44, J55)
 
