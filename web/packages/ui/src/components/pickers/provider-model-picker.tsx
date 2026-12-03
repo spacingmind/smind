@@ -136,7 +136,10 @@ type BodyState =
   | { kind: "unavailable"; providerId: string; label: string };
 
 function isDisabledRow(row: PickerRow): boolean {
-  return row.kind === "provider" && !!row.provider.unavailableReason && row.provider.gate?.reason !== "plugin_unavailable";
+  if (row.kind === "provider") return !!row.provider.unavailableReason && row.provider.gate?.reason !== "plugin_unavailable";
+  if (row.kind === "model") return !!row.row.unavailableReason;
+  if (row.kind === "profile") return !!row.profile.unavailableReason;
+  return false;
 }
 
 /** The row's live gate: a provider row's own, a model row's own or inherited, a profile row's from its provider/model. */

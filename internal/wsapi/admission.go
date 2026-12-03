@@ -45,6 +45,7 @@ import (
 	"strings"
 
 	"github.com/spacingmind/smind/internal/profiles"
+	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
@@ -414,12 +415,41 @@ func (a *seatAdmission) wrapProfileList(next handlerFunc) handlerFunc {
 		if err != nil {
 			return nil, err
 		}
-		out := make([]store.AgentProfile, 0, len(all))
+		pol, hasPol := a.callerWorkspacePolicy(rc)
+		out := make([]profileResult, 0, len(all))
 		for _, p := range all {
-			if mayLaunch(seat, p) {
-				out = append(out, p)
+			if !mayLaunch(seat, p) {
+				continue
 			}
+			pr := profileResult{AgentProfile: p, LimitsNotEnforced: profileLimitsNotEnforced(p)}
+			if hasPol {
+				providerTrains := providerTrainsOnData(p.Provider)
+				avail, reason := pol.ProfileAvailability(p, providerTrains)
+				pr.Available = &avail
+				pr.UnavailableReason = reason
+			}
+			out = append(out, pr)
 		}
 		return out, nil
 	}
+}
+
+func providerTrainsOnData(provider string) bool {
+	spec, ok := providers.Default().Get(provider)
+	return ok && spec.TrainsOnData
+}
+
+func (a *seatAdmission) callerWorkspacePolicy(rc *requestContext) (store.WorkspacePolicy, bool) {
+	if a == nil || a.st == nil || rc == nil || !rc.runScoped || rc.ident.taskID == 0 {
+		return store.WorkspacePolicy{}, false
+	}
+	task, err := a.st.GetTask(rc.ident.taskID)
+	if err != nil {
+		return store.WorkspacePolicy{}, false
+	}
+	ws, err := a.st.GetWorkspace(task.WorkspaceID)
+	if err != nil {
+		return store.WorkspacePolicy{}, false
+	}
+	return ws.Policy.Normalize(), true
 }

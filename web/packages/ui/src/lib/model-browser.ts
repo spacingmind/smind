@@ -21,6 +21,8 @@ export interface ModelRow {
   resolvedDefaultLabel?: string;
   /** The gate of this row: the model's own gate, else the provider's (the default row inherits it too). */
   gate?: ProviderGate;
+  /** Workspace policy denial reason (issue 1137). */
+  unavailableReason?: string;
   /** Synthetic default row only: set when the owner named the row itself (`defaultRowLabel`), so the trigger shows that label. */
   customLabel?: boolean;
 }

@@ -227,9 +227,11 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 	replyChatID := reg.replyChatFor(wm, taskID, source, fromTaskID, fromChatID, notify)
 	profileID := resolveStartOptions(opts).profileID
-	if o := resolveStartOptions(opts); !o.profileSet && startPurpose(opts) == "" {
+	profileSet := resolveStartOptions(opts).profileSet
+	if !profileSet && startPurpose(opts) == "" {
 		profileID = reg.inheritedProfile(chatID)
 	}
+	profileID, model = reg.applyWorkspaceDefaults(p.task.WorkspaceID, profileID, profileSet, model)
 	// The model the run launches with, resolved here so the queue stores (and
 	// the run records) what will actually be passed to the CLI.
 	model, err = reg.resolveModel(runner, provider, model, profileID)
@@ -241,6 +243,9 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 	if err := taskrunner.ValidateModel(p.catalog, model); err != nil {
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
+	}
+	if err := reg.enforceWorkspacePolicy(p.task, provider, model, profileID); err != nil {
+		return StartOutcome{}, err
 	}
 
 	// A held prompt (WithNotBefore) is always queued: never started now and

@@ -1261,8 +1261,8 @@ describe("run-config pill (run-config IA)", () => {
       UpdatedAt: "2026-09-25T00:00:00Z",
     };
     // task-detail.tsx (the pill's agent-name lookup) and composer.tsx share ONE profile.list fetch
-    // (ADR-0032): resolving it answers both.
-    client.nth("profile.list", 0).resolve([profile]);
+    // (ADR-0032): resolving it answers both. Workspace-policy availability may add a scoped fetch.
+    for (const c of client.calls.filter((x) => x.method === "profile.list")) c.resolve([profile]);
     await flush();
 
     fireEvent.click(screen.getByTestId("composer-model-picker"));
@@ -1537,7 +1537,7 @@ describe("TaskDetailPane message hover actions", () => {
     const client = new FakeWsClient();
     const jumps: number[] = [];
     render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat onJumpToChat={(id) => jumps.push(id)} />);
-    client.nth("profile.list", 0).resolve([
+    const profiles = [
       {
         ID: 9,
         Name: "Backup GLM",
@@ -1550,7 +1550,8 @@ describe("TaskDetailPane message hover actions", () => {
         CreatedAt: "2024-01-01T00:00:00Z",
         UpdatedAt: "2024-01-01T00:00:00Z",
       } satisfies AgentProfile,
-    ]);
+    ];
+    for (const c of client.calls.filter((x) => x.method === "profile.list")) c.resolve(profiles);
     client.nth("run.list", 0).resolve([
       doneRun({ Status: "error", Err: "limit", StopReason: "", FailureKind: "rate_limited", FailureWindow: "5h", FailureResetAt: "2999-01-01T00:00:00Z", ProfileID: 7 }),
     ]);

@@ -180,3 +180,18 @@ file, 10 MiB total, 8000 px per image side, 20 file refs, 5 forge items.
 `forge.search` backs the PR/issue picker. A provider that cannot take images
 gets the file rendered by path or refuses with a clear error; Unverified: the
 exact per-provider degradation.
+
+## Workspace policy (issue #1137)
+
+Each workspace has a run-start policy: `dataClass` (`open-source` | `private` |
+`secret`, default `private`), allow/deny lists for profiles, providers and
+models (an empty allow list means all allowed), and `defaultProfileId` /
+`defaultModel`. The data-class floor refuses a profile/provider/model that
+trains on request data outside `open-source`; allow lists cannot override the
+floor. Refusals are typed (`workspace_policy`) and name the rule.
+
+Configuration is human-only: `workspace.policy.get` (any client) and
+`workspace.policy.set` (human-only, like `config.set`), plus
+`smind workspace policy show|set|clear`. MCP `profile_list` reports per-workspace
+`available` and `reason` for the caller's workspace so agents can pick an
+allowed profile.

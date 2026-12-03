@@ -18,6 +18,7 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -35,38 +36,40 @@ func TestMain(m *testing.M) {
 	if hosttest.Main() { // re-executed as a plugin process by the plugin tests
 		return
 	}
+	g := testutil.GuardHome()
 	dir, err := os.MkdirTemp("", "smind-wsapi-test-")
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(g.Close(1))
 	}
-	defer os.RemoveAll(dir)
 
 	fakeACPAgentPath = filepath.Join(dir, exeName("fakeagent"))
 	build := exec.Command("go", "build", "-o", fakeACPAgentPath, "../taskrunner/fakeagent")
 	build.Dir, err = os.Getwd()
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 	if out, err := build.CombinedOutput(); err != nil {
-		panic(fmt.Sprintf("build fakeagent: %v: %s", err, out))
+		fmt.Fprintf(os.Stderr, "build fakeagent: %v: %s\n", err, out)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 
 	fakeCodexAgentPath = filepath.Join(dir, exeName("codex-fakeagent"))
 	buildCodex := exec.Command("go", "build", "-o", fakeCodexAgentPath, "../codex/fakeagent")
 	buildCodex.Dir, err = os.Getwd()
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 	if out, err := buildCodex.CombinedOutput(); err != nil {
-		panic(fmt.Sprintf("build codex fakeagent: %v: %s", err, out))
+		fmt.Fprintf(os.Stderr, "build codex fakeagent: %v: %s\n", err, out)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
-
-	smindHome, err := os.MkdirTemp("", "smind-wsapi-home-")
-	if err != nil {
-		panic(err)
-	}
-	defer os.RemoveAll(smindHome)
-	os.Setenv("SMIND_HOME", smindHome)
 
 	// terminal.* tests spawn a real shell via internal/terminal's
 	// resolveShell, which honors $SHELL -- force it to a plain /bin/bash
@@ -80,7 +83,9 @@ func TestMain(m *testing.M) {
 		os.Setenv("SHELL", "/bin/bash")
 	}
 
-	os.Exit(m.Run())
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(g.Close(code))
 }
 
 // newTestWorkspaceManager also returns the underlying store: newTestWSServer

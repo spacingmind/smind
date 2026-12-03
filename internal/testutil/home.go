@@ -1,0 +1,396 @@
+package testutil
+
+import (
+	"fmt"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+
+	"gopkg.in/yaml.v3"
+
+	"github.com/spacingmind/smind/internal/fsutil"
+)
+
+// HomeGuard isolates the process home for a test suite and fails teardown if a
+// protected worktree root changed. TestMain cannot use t.TempDir, so the guard
+// uses os.MkdirTemp and explicit cleanup.
+type HomeGuard struct {
+	tempHome      string
+	tempSmindHome string
+	protected     []protectedRoot
+	problems      []string
+	orig          map[string]string
+	hadOrig       map[string]bool
+	closed        bool
+}
+
+type protectedRoot struct {
+	path     string
+	manifest rootManifest
+}
+
+type fileSig struct {
+	Mode    fs.FileMode
+	Size    int64
+	ModUnix int64
+	IsDir   bool
+}
+
+type rootManifest struct {
+	exists  bool
+	entries map[string]fileSig
+	err     string
+}
+
+// GuardHome captures real worktree roots before isolating SMIND_HOME, HOME and
+// USERPROFILE to temporary directories. It protects both the actual HOME/.smind
+// roots and explicit SMIND_HOME roots when they differ. It preserves Go caches
+// when HOME changes. Close compares protected manifests and returns a non-zero
+// exit code on drift or snapshot errors.
+func GuardHome() *HomeGuard {
+	realHome, _ := os.UserHomeDir()
+	realSmind := os.Getenv("SMIND_HOME")
+	roots, problems := realProtectedRoots(realHome, realSmind)
+	return newHomeGuard(roots, problems)
+}
+
+// GuardProtectedRoots isolates the process home and protects the given roots.
+// Tests use synthetic roots; production callers use GuardHome.
+func GuardProtectedRoots(roots ...string) *HomeGuard {
+	clean := make([]string, 0, len(roots))
+	seen := map[string]bool{}
+	for _, r := range roots {
+		if strings.TrimSpace(r) == "" {
+			continue
+		}
+		r = filepath.Clean(r)
+		if seen[r] {
+			continue
+		}
+		seen[r] = true
+		clean = append(clean, r)
+	}
+	return newHomeGuard(clean, nil)
+}
+
+func realProtectedRoots(realHome, explicitSmind string) ([]string, []string) {
+	seen := map[string]bool{}
+	var roots []string
+	var problems []string
+	add := func(p string) {
+		if strings.TrimSpace(p) == "" {
+			return
+		}
+		p = filepath.Clean(p)
+		if p == "." || p == string(filepath.Separator) {
+			return
+		}
+		if seen[p] {
+			return
+		}
+		seen[p] = true
+		roots = append(roots, p)
+	}
+	addSmind := func(smindHome string) {
+		if strings.TrimSpace(smindHome) == "" {
+			return
+		}
+		smindHome = filepath.Clean(smindHome)
+		add(filepath.Join(smindHome, "worktrees"))
+		cfgPath := filepath.Join(smindHome, "config.yaml")
+		r, err := configuredRootFromFile(cfgPath, realHome)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("read worktrees.root from %s: %v", cfgPath, err))
+			return
+		}
+		if r != "" {
+			add(r)
+		}
+	}
+
+	actualSmind := ""
+	if strings.TrimSpace(realHome) != "" {
+		actualSmind = filepath.Join(realHome, ".smind")
+		addSmind(actualSmind)
+	}
+	if strings.TrimSpace(explicitSmind) != "" {
+		explicit := filepath.Clean(explicitSmind)
+		if actualSmind == "" || explicit != filepath.Clean(actualSmind) {
+			addSmind(explicit)
+		}
+	}
+	return roots, problems
+}
+
+func configuredRootFromFile(path, realHome string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
+	}
+	var p struct {
+		Worktrees struct {
+			Root string `yaml:"root"`
+		} `yaml:"worktrees"`
+	}
+	if err := yaml.Unmarshal(data, &p); err != nil {
+		return "", err
+	}
+	r := strings.TrimSpace(p.Worktrees.Root)
+	if r == "" {
+		return "", nil
+	}
+	if r == "~" || strings.HasPrefix(r, "~/") {
+		if realHome == "" {
+			return "", fmt.Errorf("cannot expand ~ in worktrees.root: no home directory")
+		}
+		r = filepath.Join(realHome, strings.TrimPrefix(r, "~"))
+	}
+	if !filepath.IsAbs(r) {
+		return "", fmt.Errorf("worktrees.root is not absolute")
+	}
+	return filepath.Clean(r), nil
+}
+
+func newHomeGuard(roots []string, problems []string) *HomeGuard {
+	g := &HomeGuard{orig: map[string]string{}, hadOrig: map[string]bool{}, problems: append([]string(nil), problems...)}
+	for _, r := range roots {
+		g.protected = append(g.protected, protectedRoot{path: r, manifest: captureManifest(r)})
+	}
+	g.captureGoCaches()
+	g.tempHome = mustMkdirTemp("smind-test-home-")
+	g.tempSmindHome = filepath.Join(g.tempHome, ".smind")
+	if err := os.MkdirAll(g.tempSmindHome, 0o700); err != nil {
+		panic(fmt.Errorf("testutil.GuardHome: create temp smind home: %w", err))
+	}
+	for _, kv := range [][2]string{
+		{"HOME", g.tempHome},
+		{"USERPROFILE", g.tempHome},
+		{"XDG_CONFIG_HOME", filepath.Join(g.tempHome, ".config")},
+		{"XDG_DATA_HOME", filepath.Join(g.tempHome, ".local", "share")},
+		{"SMIND_HOME", g.tempSmindHome},
+	} {
+		g.setenv(kv[0], kv[1])
+	}
+	return g
+}
+
+func mustMkdirTemp(pattern string) string {
+	dir, err := os.MkdirTemp("", pattern)
+	if err != nil {
+		panic(fmt.Errorf("testutil.GuardHome: MkdirTemp: %w", err))
+	}
+	return dir
+}
+
+func (g *HomeGuard) captureGoCaches() {
+	for _, key := range []string{"GOCACHE", "GOMODCACHE", "GOPATH"} {
+		if os.Getenv(key) != "" {
+			continue
+		}
+		out, err := exec.Command("go", "env", key).Output()
+		if err != nil {
+			continue
+		}
+		if v := strings.TrimSpace(string(out)); v != "" {
+			g.setenv(key, v)
+		}
+	}
+}
+
+func (g *HomeGuard) setenv(key, value string) {
+	if _, ok := g.hadOrig[key]; !ok {
+		v, had := os.LookupEnv(key)
+		g.orig[key] = v
+		g.hadOrig[key] = had
+	}
+	_ = os.Setenv(key, value)
+}
+
+func (g *HomeGuard) restoreEnv() {
+	keys := make([]string, 0, len(g.hadOrig))
+	for k := range g.hadOrig {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		if g.hadOrig[k] {
+			_ = os.Setenv(k, g.orig[k])
+		} else {
+			_ = os.Unsetenv(k)
+		}
+	}
+}
+
+// TempHome returns the isolated HOME directory.
+func (g *HomeGuard) TempHome() string { return g.tempHome }
+
+// TempSmindHome returns the isolated SMIND_HOME directory.
+func (g *HomeGuard) TempSmindHome() string { return g.tempSmindHome }
+
+// Close restores the environment, removes the temporary home, compares protected
+// manifests, and returns exitCode or 1 when drift or snapshot errors are detected.
+func (g *HomeGuard) Close(exitCode int) int {
+	if g.closed {
+		return exitCode
+	}
+	g.closed = true
+	g.restoreEnv()
+	if g.tempHome != "" {
+		_ = os.RemoveAll(g.tempHome)
+	}
+	if err := g.Check(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		if exitCode == 0 {
+			exitCode = 1
+		}
+	}
+	return exitCode
+}
+
+// Check compares protected worktree roots against the manifests captured before
+// isolation. It never prints config contents or file contents.
+func (g *HomeGuard) Check() error {
+	var problems []string
+	problems = append(problems, g.problems...)
+	for _, p := range g.protected {
+		if p.manifest.err != "" {
+			problems = append(problems, fmt.Sprintf("protected worktree root snapshot error: %s: %s", p.path, p.manifest.err))
+			continue
+		}
+		after := captureManifest(p.path)
+		if after.err != "" {
+			problems = append(problems, fmt.Sprintf("protected worktree root snapshot error: %s: %s", p.path, after.err))
+			continue
+		}
+		if diff := manifestDiff(p.manifest, after); diff != "" {
+			// SMIND_UPDATE_DOCS=1 intentionally rewrites public docs; allow that drift.
+			if os.Getenv("SMIND_UPDATE_DOCS") != "1" {
+				problems = append(problems, fmt.Sprintf("protected worktree root changed: %s\n%s", p.path, diff))
+			}
+		}
+	}
+	if len(problems) == 0 {
+		return nil
+	}
+	return fmt.Errorf("testutil home guard: %s", strings.Join(problems, "\n"))
+}
+
+func captureManifest(root string) rootManifest {
+	root = filepath.Clean(root)
+	info, err := os.Lstat(root)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return rootManifest{exists: false, entries: map[string]fileSig{}}
+		}
+		return rootManifest{err: err.Error()}
+	}
+	// Resolve a symlinked root so writes to the target are detected.
+	walkRoot := root
+	if fsutil.IsLink(info.Mode()) {
+		resolved, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return rootManifest{err: fmt.Sprintf("resolve symlink root: %v", err)}
+		}
+		walkRoot = resolved
+		info, err = os.Stat(walkRoot)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return rootManifest{exists: false, entries: map[string]fileSig{}}
+			}
+			return rootManifest{err: err.Error()}
+		}
+	}
+	m := rootManifest{exists: true, entries: map[string]fileSig{}}
+	if !info.IsDir() {
+		m.entries["."] = sigFromInfo(info)
+		return m
+	}
+	walkErr := filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, rerr := filepath.Rel(walkRoot, path)
+		if rerr != nil {
+			return rerr
+		}
+		rel = filepath.ToSlash(rel)
+		if rel == "." {
+			return nil
+		}
+		info, ierr := d.Info()
+		if ierr != nil {
+			return ierr
+		}
+		m.entries[rel] = sigFromInfo(info)
+		return nil
+	})
+	if walkErr != nil {
+		return rootManifest{err: walkErr.Error()}
+	}
+	return m
+}
+
+func safeRel(root, path string) string {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return filepath.ToSlash(path)
+	}
+	return filepath.ToSlash(rel)
+}
+
+func sigFromInfo(info fs.FileInfo) fileSig {
+	mod := info.ModTime().UnixNano()
+	return fileSig{
+		Mode:    info.Mode(),
+		Size:    info.Size(),
+		ModUnix: mod,
+		IsDir:   info.IsDir(),
+	}
+}
+
+func manifestDiff(before, after rootManifest) string {
+	if !before.exists && !after.exists {
+		return ""
+	}
+	if before.exists != after.exists {
+		if after.exists {
+			return "  + <root> (created)"
+		}
+		return "  - <root> (deleted)"
+	}
+	var lines []string
+	keys := map[string]bool{}
+	for k := range before.entries {
+		keys[k] = true
+	}
+	for k := range after.entries {
+		keys[k] = true
+	}
+	all := make([]string, 0, len(keys))
+	for k := range keys {
+		all = append(all, k)
+	}
+	sort.Strings(all)
+	for _, k := range all {
+		b, bok := before.entries[k]
+		a, aok := after.entries[k]
+		switch {
+		case !bok:
+			lines = append(lines, "  + "+k)
+		case !aok:
+			lines = append(lines, "  - "+k)
+		case b != a:
+			lines = append(lines, "  ~ "+k)
+		}
+	}
+	if len(lines) > 20 {
+		lines = append(lines[:20], fmt.Sprintf("  ... and %d more", len(lines)-20))
+	}
+	return strings.Join(lines, "\n")
+}

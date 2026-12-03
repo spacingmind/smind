@@ -96,7 +96,7 @@ tasks:
     desc: Run Go and web tests
     deps: [test:web]
     cmds:
-      - go test ./...
+      - task: test:go
       - node --test 'desktop/scripts/*.test.mjs'
       - node --test 'docs-site/scripts/*.test.mjs'
       - sh scripts/install_test.sh
@@ -108,6 +108,12 @@ tasks:
       - sh scripts/plugin-label-audit_test.sh
       - sh scripts/verify-classify_test.sh
       - sh scripts/verify_test.sh
+
+  test:go:
+    desc: Run Go tests with worktree-isolation proof
+    cmds:
+      - python3 scripts/test-isolation-proof.py --self-test
+      - python3 scripts/test-isolation-proof.py
 
   docs:cli:
     desc: Regenerate the CLI summary blocks of public-docs/cli-reference.md from smind --help
