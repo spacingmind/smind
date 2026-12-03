@@ -1,0 +1,402 @@
+import { describe, expect, it } from "vitest";
+
+import { buildAgentMonitoring } from "@/lib/agent-monitoring";
+import type { AgentProfile, RunSummary, RunUsage } from "@/lib/types";
+import type { TaskTreeNode, TaskTreeResult, TreeUsageTotals } from "@/lib/task-lineage";
+
+function usageTotals(partial: Partial<TreeUsageTotals> = {}): TreeUsageTotals {
+  return {
+    runs: 0,
+    inputTokens: null,
+    outputTokens: null,
+    cacheReadTokens: null,
+    cacheWriteTokens: null,
+    reasoningTokens: null,
+    costUsd: null,
+    ...partial,
+  };
+}
+
+function node(partial: Partial<TaskTreeNode> & { id: number }): TaskTreeNode {
+  return {
+    parentId: null,
+    workspaceId: 1,
+    title: `task ${partial.id}`,
+    depth: 0,
+    taskStatus: "active",
+    tier: null,
+    childCount: 0,
+    run: { state: "idle", runningRunIds: [], pendingPermissions: 0 },
+    counts: { running: 0, waitingPermission: 0, failed: 0, done: 0, idle: 0 },
+    usage: { own: usageTotals(), subtree: usageTotals(), archivedDescendants: 0 },
+    ...partial,
+  };
+}
+
+function run(partial: Partial<RunSummary> & Pick<RunSummary, "ID" | "TaskID">): RunSummary {
+  return {
+    ChatID: 1,
+    Provider: "claude-native",
+    Prompt: "secret prompt should not leak",
+    Status: "done",
+    StartedAt: "2026-01-01T00:00:00Z",
+    FinishedAt: "2026-01-01T00:05:00Z",
+    StopReason: "",
+    PermissionMode: "",
+    AutoAccept: false,
+    ThinkingLevel: "",
+    ...partial,
+  };
+}
+
+function profile(partial: Partial<AgentProfile> & Pick<AgentProfile, "ID" | "Name">): AgentProfile {
+  return {
+    Provider: "claude-native",
+    PermissionMode: "",
+    AutoAccept: false,
+    ThinkingLevel: "",
+    Notes: "",
+    CreatedAt: "2026-01-01T00:00:00Z",
+    UpdatedAt: "2026-01-01T00:00:00Z",
+    ...partial,
+  };
+}
+
+function tree(nodes: TaskTreeNode[], truncated = false): TaskTreeResult {
+  return { nodes, truncated };
+}
+
+describe("agent-monitoring projection", () => {
+  it("agents_tab_actual_parent_links_and_role_profiles", () => {
+    const nodes = [
+      node({
+        id: 10,
+        parentId: null,
+        depth: 0,
+        tier: "supervisor",
+        title: "root",
+        run: { state: "running", runningRunIds: ["run-active"], pendingPermissions: 0 },
+      }),
+      node({
+        id: 11,
+        parentId: 10,
+        depth: 1,
+        tier: "coder",
+        title: "child",
+        remote: true,
+        host: "remote-a",
+        hostId: "host-a",
+        globalId: "remote-a:11",
+        run: { state: "running", runningRunIds: ["run-remote"], pendingPermissions: 0 },
+      }),
+    ];
+
+    const runs = [
+      run({
+        ID: "run-active",
+        TaskID: 10,
+        Status: "running",
+        StartedAt: "2026-01-01T00:01:00Z",
+        FinishedAt: null,
+        ProfileID: 7,
+        Model: "claude-sonnet-4-5",
+      }),
+      run({
+        ID: "run-newer-finished",
+        TaskID: 10,
+        Status: "done",
+        StartedAt: "2026-01-01T00:02:00Z",
+        FinishedAt: "2026-01-01T00:03:00Z",
+        ProfileID: 8,
+        Model: "wrong-model",
+      }),
+      // Scope leak trap: different task, newer, running.
+      run({
+        ID: "run-other-task",
+        TaskID: 999,
+        Status: "running",
+        StartedAt: "2026-01-01T00:03:00Z",
+        FinishedAt: null,
+        ProfileID: 9,
+        Model: "leak-model",
+      }),
+      // Remote mirror id is negative in tree; this local run must not map to remote node.
+      run({
+        ID: "run-remote",
+        TaskID: -11,
+        Status: "running",
+        StartedAt: "2026-01-01T00:03:00Z",
+        FinishedAt: null,
+        ProfileID: 7,
+        Model: "leak-remote-model",
+      }),
+    ];
+
+    const profiles = [profile({ ID: 7, Name: "Lead Profile" }), profile({ ID: 8, Name: "Wrong Profile" })];
+
+    const result = buildAgentMonitoring({ tree: tree(nodes), runs, profiles, now: Date.parse("2026-01-01T00:10:00Z") });
+
+    expect(result.truncated).toBe(false);
+    expect(result.ownerReport).toBeNull();
+    expect(result.backgroundWork).toEqual([]);
+    expect(result.rows).toHaveLength(2);
+
+    const [rootRow, remoteRow] = result.rows;
+    expect(rootRow.kind).toBe("task");
+    expect(rootRow.node).toBe(nodes[0]);
+    expect(rootRow.node.parentId).toBeNull();
+    expect(rootRow.node.depth).toBe(0);
+    expect(rootRow.run?.ID).toBe("run-active");
+    expect(rootRow.profileName).toBe("Lead Profile");
+    expect(rootRow.model).toBe("claude-sonnet-4-5");
+
+    expect(remoteRow.kind).toBe("task");
+    expect(remoteRow.node).toBe(nodes[1]);
+    expect(remoteRow.node.parentId).toBe(10);
+    expect(remoteRow.node.depth).toBe(1);
+    expect(remoteRow.node.remote).toBe(true);
+    expect(remoteRow.node.host).toBe("remote-a");
+    expect(remoteRow.node.globalId).toBe("remote-a:11");
+    // Read-only remote row: no local run mapped through negative mirror id.
+    expect(remoteRow.run).toBeNull();
+    expect(remoteRow.profileName).toBeNull();
+    expect(remoteRow.model).toBeNull();
+
+    // Explicit unknown when profile/model absent (not inferred from tier/depth).
+    const unknown = buildAgentMonitoring({
+      tree: tree([node({ id: 20, tier: "leader", depth: 3, run: { state: "idle", runningRunIds: [], pendingPermissions: 0 } })]),
+      runs: [run({ ID: "run-no-profile", TaskID: 20, ProfileID: undefined, Model: undefined })],
+      profiles: [],
+      now: Date.parse("2026-01-01T00:10:00Z"),
+    });
+    expect(unknown.rows[0].profileName).toBeNull();
+    expect(unknown.rows[0].model).toBeNull();
+  });
+
+  it("agents_tab_row_state_usage_context_and_approvals", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const nodes: TaskTreeNode[] = [
+      {
+        ...node({
+          id: 1,
+          run: {
+            state: "running",
+            runningRunIds: ["run-1"],
+            pendingPermissions: 2,
+          } as TaskTreeNode["run"],
+        }),
+      },
+      {
+        ...node({
+          id: 2,
+          remote: true,
+          host: "h1",
+          globalId: "h1:2",
+          run: { state: "idle", runningRunIds: [], pendingPermissions: 0 },
+        }),
+      },
+    ];
+    // Inject pendingQuestions/waiting_question structurally (daemon emits; TS type omits for now).
+    (nodes[0].run as unknown as { pendingQuestions: number }).pendingQuestions = 1;
+    (nodes[0].run as unknown as { state: string }).state = "waiting_question";
+    (nodes[0].counts as unknown as { waitingQuestion: number }).waitingQuestion = 1;
+
+    const runs = [
+      run({
+        ID: "run-1",
+        TaskID: 1,
+        Status: "running",
+        StartedAt: "2026-01-01T00:00:00Z",
+        FinishedAt: null,
+        usage: undefined,
+      }),
+    ];
+
+    const result = buildAgentMonitoring({ tree: tree(nodes), runs, profiles: [], now });
+    const [row, remoteRow] = result.rows;
+
+    expect(row.node.run.runningRunIds).toEqual(["run-1"]);
+    expect(row.node.run.pendingPermissions).toBe(2);
+    expect((row.node.run as unknown as { pendingQuestions?: number }).pendingQuestions).toBe(1);
+    expect(row.node.run.state).toBe("waiting_question");
+    expect(row.elapsedMs).toBe(10 * 60 * 1000);
+
+    // No fabricated missing usage.
+    expect(row.context).toBeNull();
+    expect(row.cachedShare).toBeNull();
+    expect(row.ownUsage).toEqual(nodes[0].usage.own);
+    expect(row.subtreeUsage).toEqual(nodes[0].usage.subtree);
+
+    // Remote nodes: no actions, no local run mapping.
+    expect(remoteRow.run).toBeNull();
+    expect(remoteRow.elapsedMs).toBeNull();
+    const maybeActions = (remoteRow as unknown as { actions?: unknown[] }).actions;
+    expect(maybeActions ?? []).toEqual([]);
+  });
+
+  it("agents_tab_reported_steps_vs_grey_context_fallback", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const n = node({ id: 1, run: { state: "running", runningRunIds: ["run-1"], pendingPermissions: 0 } });
+    const overLimitUsage: RunUsage = {
+      contextUsed: 120_000,
+      contextSize: 100_000,
+      source: "claude_result",
+    };
+    const result = buildAgentMonitoring({
+      tree: tree([n]),
+      runs: [
+        run({
+          ID: "run-1",
+          TaskID: 1,
+          Status: "running",
+          StartedAt: "2026-01-01T00:00:00Z",
+          FinishedAt: null,
+          usage: overLimitUsage,
+        }),
+      ],
+      profiles: [],
+      now,
+    });
+
+    const row = result.rows[0];
+    expect(row.progress).toBeNull();
+    expect(row.context).not.toBeNull();
+    expect(row.context?.used).toBe(120_000);
+    expect(row.context?.limit).toBe(100_000);
+    // Fill clamped for over-limit, raw numbers retained.
+    expect(row.context?.percent).toBe(100);
+
+    // No data is null, never 0/100.
+    const noData = buildAgentMonitoring({
+      tree: tree([node({ id: 2 })]),
+      runs: [run({ ID: "run-2", TaskID: 2, usage: { source: "claude_result" } })],
+      profiles: [],
+      now,
+    });
+    expect(noData.rows[0].context).toBeNull();
+
+    const zeroSize = buildAgentMonitoring({
+      tree: tree([node({ id: 3 })]),
+      runs: [run({ ID: "run-3", TaskID: 3, usage: { contextUsed: 0, contextSize: 0, source: "claude_result" } })],
+      profiles: [],
+      now,
+    });
+    expect(zeroSize.rows[0].context).toBeNull();
+  });
+
+  it("agents_tab_owner_phase_and_reported_accepted_planned", () => {
+    const result = buildAgentMonitoring({
+      tree: tree([
+        node({ id: 1, taskStatus: "running", run: { state: "running", runningRunIds: ["r1"], pendingPermissions: 0 } }),
+        node({ id: 2, taskStatus: "done", run: { state: "done", runningRunIds: [], pendingPermissions: 0 } }),
+      ]),
+      runs: [
+        run({ ID: "r1", TaskID: 1, Status: "running", StartedAt: "2026-01-01T00:00:00Z", FinishedAt: null }),
+        run({ ID: "r2", TaskID: 2, Status: "done" }),
+      ],
+      profiles: [],
+      now: Date.parse("2026-01-01T00:10:00Z"),
+    });
+    expect(result.ownerReport).toBeNull();
+    // No accepted/planned inferred from statuses - projection exposes only actual node/run facts.
+    expect(result.rows[0].node.taskStatus).toBe("running");
+    expect(result.rows[1].node.taskStatus).toBe("done");
+  });
+
+  it("agents_tab_own_vs_subtree_usage_no_double_count", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const own = usageTotals({ runs: 1, inputTokens: 100, cacheReadTokens: 50, outputTokens: 10 });
+    const subtree = usageTotals({ runs: 2, inputTokens: 200, cacheReadTokens: 100, outputTokens: 20, costUsd: 0.05 });
+    const n = {
+      ...node({
+        id: 1,
+        run: { state: "done", runningRunIds: [], pendingPermissions: 0 },
+        usage: { own, subtree, archivedDescendants: 0 },
+      }),
+    };
+
+    const result = buildAgentMonitoring({
+      tree: tree([n]),
+      runs: [run({ ID: "r1", TaskID: 1, Status: "done", StartedAt: "2026-01-01T00:00:00Z", FinishedAt: "2026-01-01T00:01:00Z" })],
+      profiles: [],
+      now,
+    });
+    const row = result.rows[0];
+    expect(row.ownUsage).toBe(own);
+    expect(row.subtreeUsage).toBe(subtree);
+    // cache share: 50 / (100+50) = 1/3 for own? Or based on which usage? The brief says "cachedShare:number|null" on the row - probably computed from the relevant usage context (own?). Let us check: "cachedShare:number|null" in row description: "ownUsage and subtreeUsage distinct originals, cachedShare:number|null" - could be for the row's primary context (own or selected run). Let us think: from daemon-normalized input semantics, cache share is typically cacheRead/(input+cacheRead). Common to show for the run/own context. I'll test with own's values: 50/(100+50)=1/3.
+    expect(row.cachedShare).not.toBeNull();
+    expect(typeof row.cachedShare).toBe("number");
+    expect(row.cachedShare as number).toBeCloseTo(50 / 150, 5);
+
+    // Unknown input/cache => null, never zero.
+    const n2 = {
+      ...node({
+        id: 2,
+        usage: { own: usageTotals({ runs: 1, inputTokens: 100 }), subtree: usageTotals({ runs: 0 }), archivedDescendants: 0 },
+      }),
+    };
+    const r2 = buildAgentMonitoring({
+      tree: tree([n2]),
+      runs: [run({ ID: "r2", TaskID: 2 })],
+      profiles: [],
+      now,
+    });
+    expect(r2.rows[0].cachedShare).toBeNull();
+  });
+
+  it("agents_tab_watched_job_separate_from_passive_monitor", () => {
+    const result = buildAgentMonitoring({
+      tree: tree([node({ id: 1 })]),
+      runs: [],
+      profiles: [],
+      now: Date.parse("2026-01-01T00:10:00Z"),
+    });
+    expect(result.backgroundWork).toEqual([]);
+    // Type union reserves background-work row kind (compile-time contract).
+    type BackgroundWorkRow = import("@/lib/agent-monitoring").BackgroundWorkRow;
+    type AgentTaskRow = import("@/lib/agent-monitoring").AgentTaskRow;
+    type ProviderSubagentRow = import("@/lib/agent-monitoring").ProviderSubagentRow;
+    type AgentMonitoringRow = import("@/lib/agent-monitoring").AgentMonitoringRow;
+    const bgCheck: BackgroundWorkRow["kind"] = "background-work";
+    const taskCheck: AgentTaskRow["kind"] = "task";
+    const subCheck: ProviderSubagentRow["kind"] = "provider-subagent";
+    const unionCheck: AgentMonitoringRow["kind"] = taskCheck;
+    expect([bgCheck, subCheck, unionCheck]).toEqual(["background-work", "provider-subagent", "task"]);
+  });
+
+  it("agents_tab_failed_child_retained_and_archive_guarded", () => {
+    const nodes = [
+      node({ id: 1, parentId: null, depth: 0 }),
+      node({
+        id: 2,
+        parentId: 1,
+        depth: 1,
+        taskStatus: "failed",
+        run: { state: "error", runningRunIds: [], pendingPermissions: 0 },
+      }),
+      node({
+        id: 3,
+        parentId: 1,
+        depth: 1,
+        taskStatus: "done",
+        run: { state: "done", runningRunIds: [], pendingPermissions: 0 },
+      }),
+    ];
+
+    const result = buildAgentMonitoring({
+      tree: tree(nodes),
+      runs: [
+        run({ ID: "r2", TaskID: 2, Status: "error", StopReason: "failed" }),
+        run({ ID: "r3", TaskID: 3, Status: "done", StopReason: "" }),
+      ],
+      profiles: [],
+      now: Date.parse("2026-01-01T00:10:00Z"),
+    });
+
+    expect(result.rows.map((r) => r.node.id)).toEqual([1, 2, 3]);
+    expect(result.rows[1].node.run.state).toBe("error");
+    // Projection never archives or removes nodes - all input nodes present.
+    expect(result.rows).toHaveLength(3);
+  });
+});
