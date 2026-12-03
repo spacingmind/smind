@@ -17,6 +17,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
+	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -128,6 +129,9 @@ func newConfigOptionTestEnvCap(t *testing.T, home string, maxRunsPerTree int, ag
 	t.Cleanup(func() { _ = s.Close() })
 
 	wm := workspace.New(s)
+	sm := scratch.New(filepath.Join(home, "scratch"))
+	wm.SetScratchManager(sm)
+	wm.SetScratchCleaner(func(id int64) { _, _ = sm.Remove(id) })
 	api, err := wsapi.New(wm, accounts.New(s), taskrunner.New(wm, taskrunner.WithACPCommand(taskrunner.ProviderGLM, append([]string{fakeAgent}, agentArgs...))), s, token)
 	if err != nil {
 		t.Fatalf("wsapi.New() error = %v", err)

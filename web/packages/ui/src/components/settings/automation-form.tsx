@@ -45,6 +45,7 @@ interface FormState {
   budgetUsd: string;
   maxRunMinutes: string;
   memoryEnabled: boolean;
+  worktree: "git" | "none";
 }
 
 function initialState(a: AutomationView | null): FormState {
@@ -68,6 +69,7 @@ function initialState(a: AutomationView | null): FormState {
       budgetUsd: "",
       maxRunMinutes: "",
       memoryEnabled: true,
+      worktree: "git",
     };
   }
   return {
@@ -89,6 +91,7 @@ function initialState(a: AutomationView | null): FormState {
     budgetUsd: String(a.template.budgetUsd),
     maxRunMinutes: String(a.template.maxRunMinutes),
     memoryEnabled: a.rails.memoryEnabled,
+    worktree: a.template.worktree === "none" ? "none" : "git",
   };
 }
 
@@ -114,6 +117,7 @@ function toDef(f: FormState, editing: AutomationView | null): AutomationDef {
       promptTemplate: f.promptTemplate,
       budgetUsd: num(f.budgetUsd),
       maxRunMinutes: num(f.maxRunMinutes),
+      ...(f.worktree === "none" ? { worktree: "none" } : {}),
     },
     rails: {
       maxRunsPerHour: num(f.maxRunsPerHour),
@@ -347,6 +351,17 @@ function AutomationForm({
         </span>
         <span>Signal text is data: a placeholder inserts a scalar field (an id, a branch, a sha), never instructions the agent should follow.</span>
       </div>
+      <Field label="Worktree" htmlFor="automation-worktree" hint="None runs in a scratch folder with no git branch (recommended for ticks).">
+        <Select value={form.worktree} onValueChange={(v) => set("worktree", v === "none" ? "none" : "git")}>
+          <SelectTrigger id="automation-worktree" data-testid="automation-worktree" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="git">git (default)</SelectItem>
+            <SelectItem value="none">none (scratch, no branch)</SelectItem>
+          </SelectContent>
+        </Select>
+      </Field>
 
       <GroupTitle>Rails</GroupTitle>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-3">

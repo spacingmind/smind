@@ -349,3 +349,29 @@ func TestCreate_StartsDisabled_RefusesUnattendedProfile(t *testing.T) {
 		t.Fatalf("with the opt-in: %v", err)
 	}
 }
+
+func TestAutomationTemplate_WorktreeNone(t *testing.T) {
+	lim := Limits{MaxBudgetUSD: 10}
+	d := goodDef()
+	d.Template.Worktree = "none"
+	d = d.WithDefaults()
+	if err := d.Validate(lim); err != nil {
+		t.Fatalf("worktree none rejected: %v", err)
+	}
+	if d.Template.Worktree != "none" {
+		t.Fatalf("Worktree = %q, want none", d.Template.Worktree)
+	}
+
+	d2 := goodDef()
+	d2 = d2.WithDefaults()
+	if d2.Template.Worktree != "git" {
+		t.Fatalf("default Worktree = %q, want git", d2.Template.Worktree)
+	}
+
+	d3 := goodDef()
+	d3.Template.Worktree = "none"
+	d3.Template.BaseRef = "origin/develop"
+	if err := d3.WithDefaults().Validate(lim); err == nil {
+		t.Fatal("worktree none with baseRef should be rejected")
+	}
+}

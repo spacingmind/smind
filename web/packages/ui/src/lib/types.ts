@@ -53,6 +53,7 @@ export type SetupStatus = "" | "running" | "ok" | "failed" | "blocked";
 
 export interface Task {
   inPlace: boolean;
+  worktreeMode?: "git" | "none";
   ID: number;
   WorkspaceID: number;
   SpaceID: number | null;
@@ -144,6 +145,8 @@ export interface AgentProfile {
   owner?: string | null;
   /** True for a plugin-owned profile: read-only for every caller. */
   readOnly?: boolean;
+  /** #1107: task worktree mode for tasks created for this seat/profile. */
+  defaultWorktree?: "git" | "none" | "";
   CreatedAt: string;
   UpdatedAt: string;
 }

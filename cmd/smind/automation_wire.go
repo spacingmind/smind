@@ -52,6 +52,9 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 	if req.Def.Template.BaseRef != "" {
 		opts = append(opts, workspace.WithBaseRef(req.Def.Template.BaseRef))
 	}
+	if req.Def.Template.Worktree == "none" {
+		opts = append(opts, workspace.WithWorktreeMode("none"))
+	}
 	task, err := s.wm.CreateTask(req.Automation.WorkspaceID, nil, req.Title, opts...)
 	if err != nil {
 		return automation.StartResult{}, fmt.Errorf("create task: %w", err)

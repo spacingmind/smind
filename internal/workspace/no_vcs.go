@@ -9,7 +9,7 @@ import (
 // ErrNoVCS identifies operations that require a git repository.
 var ErrNoVCS = errors.New("This folder is not tracked with git.")
 
-func taskIsGitless(t store.Task) bool { return t.InPlace }
+func taskIsGitless(t store.Task) bool { return t.IsGitless() }
 
 func (m *Manager) workspaceIsGitless(id int64) bool {
 	ws, err := m.store.GetWorkspace(id)

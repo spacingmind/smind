@@ -217,6 +217,7 @@ export function CreateTaskDialog({
   const [error, setError] = useState<string | null>(null);
   const [startFrom, dispatchStartFrom] = useReducer(startFromReducer, INITIAL_START_FROM);
   const [stackBase, setStackBase] = useState<StackBase>("parent");
+  const [noWorktree, setNoWorktree] = useState(false);
   const { defaultBase } = useStackDefaultBase(workspace.ID, open && workspaceHasGit(workspace));
 
   // Both options send `baseRef` explicitly; a parent without a branch sends only `parentTaskId`.
@@ -239,7 +240,7 @@ export function CreateTaskDialog({
           title={parent ? "New sub-task" : "New task"}
           // Anchored to the top: the Start-from step changes the body's height, and a centred dialog would jump with it.
           contentClassName="top-[12vh] translate-y-0"
-          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : workspaceHasGit(workspace) ? `A task worktree in ${workspace.Title || workspace.Path}.` : `A task in ${workspace.Title || workspace.Path}, run directly in the folder.`}
+          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : !workspaceHasGit(workspace) ? `A task in ${workspace.Title || workspace.Path}, run directly in the folder.` : noWorktree ? `A task in ${workspace.Title || workspace.Path}, run in a scratch folder (no git worktree).` : `A task worktree in ${workspace.Title || workspace.Path}.`}
           submitLabel="Create task"
           onOpenChange={onOpenChange}
           submitTestId="dialog-new-task-submit"
@@ -249,7 +250,7 @@ export function CreateTaskDialog({
               setError("Title is required.");
               return false;
             }
-            const missing = parent || !workspaceHasGit(workspace) ? null : startFromMissing(startFrom);
+            const missing = parent || !workspaceHasGit(workspace) || noWorktree ? null : startFromMissing(startFrom);
             if (missing) {
               setError(missing);
               return false;
@@ -259,7 +260,7 @@ export function CreateTaskDialog({
                 workspaceId: workspace.ID,
                 ...(spaceId !== "none" ? { spaceId: Number(spaceId) } : {}),
                 title: title.trim(),
-                ...(parent ? subTaskParams(parent) : workspaceHasGit(workspace) ? startFromParams(startFrom) : {}),
+                ...(noWorktree ? { worktree: "none", ...(parent ? { parentTaskId: parent.ID } : {}) } : parent ? subTaskParams(parent) : workspaceHasGit(workspace) ? startFromParams(startFrom) : {}),
               });
               // The issue rides into the new task's first prompt as composer draft text: the attachment drafts are keyed by chat id, which does not exist yet.
               if (workspaceHasGit(workspace) && !parent && startFrom.mode === "issue" && startFrom.issue) seedIssueDraft(task.ID, startFrom.issue);
@@ -284,7 +285,18 @@ export function CreateTaskDialog({
               autoFocus
             />
           </div>
-          {workspaceHasGit(workspace) && (parent ? (
+          {workspaceHasGit(workspace) && (
+            <label className="flex items-center gap-2 text-ui-base">
+              <input
+                type="checkbox"
+                data-testid="dialog-new-task-no-worktree"
+                checked={noWorktree}
+                onChange={(e) => setNoWorktree(e.target.checked)}
+              />
+              No worktree (runs in scratch; no git branch or Changes)
+            </label>
+          )}
+          {workspaceHasGit(workspace) && !noWorktree && (parent ? (
             <StackBaseControl workspaceId={workspace.ID} parent={parent} value={stackBase} onChange={setStackBase} />
           ) : (
             <StartFrom workspaceId={workspace.ID} state={startFrom} dispatch={dispatchPick} />

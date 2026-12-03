@@ -37,7 +37,7 @@ func (m *Manager) checkpointAndRemoveWorktree(t store.Task) error {
 	// ADR-0024 §4: a still-running setup script is killed first so it can't
 	// keep writing into a worktree that is about to be checkpointed.
 	m.cancelSetup(t.ID)
-	if t.InPlace {
+	if t.InPlace || t.IsWorktreeNone() {
 		return nil
 	}
 	if t.WorktreePath == nil || !dirExists(*t.WorktreePath) {

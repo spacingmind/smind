@@ -54,15 +54,18 @@ const RunPurposeUser = "user"
 const RunPurposeProbe = "probe"
 
 func insertTask(db execer, t Task) (Task, error) {
+	if t.WorktreeMode == "" {
+		t.WorktreeMode = "git"
+	}
 	res, err := db.Exec(
-		`INSERT INTO tasks (workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, budget_usd, in_place, size)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO tasks (workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, budget_usd, in_place, size, worktree_mode)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		t.WorkspaceID, int64PtrToNull(t.SpaceID), int64PtrToNull(t.ParentTaskID), t.Title, t.Status,
 		stringPtrToNull(t.WorktreePath), stringPtrToNull(t.Branch),
 		t.CreatedAt, t.UpdatedAt, timePtrToNull(t.ArchivedAt), t.Kind,
 		nullString(t.BaseRef), nullString(t.BaseSha), t.BranchOwned,
 		nullString(t.PRForge), nullString(t.PRRepo), nullInt(t.PRNumber), nullString(t.PRURL), nullString(t.PRHeadRef),
-		t.UntrustedSource, float64PtrToNull(t.BudgetUSD), t.InPlace, int64PtrToNull(t.Size),
+		t.UntrustedSource, float64PtrToNull(t.BudgetUSD), t.InPlace, int64PtrToNull(t.Size), t.WorktreeMode,
 	)
 	if err != nil {
 		return Task{}, fmt.Errorf("insert task: %w", err)
@@ -395,6 +398,15 @@ func (s *Store) ClearTaskPort(id int64) error {
 	return nil
 }
 
+// SetTaskWorktreePath records the task's worktree path and clears its branch.
+func (s *Store) SetTaskWorktreePath(id int64, worktreePath string) error {
+	_, err := s.db.Exec(`UPDATE tasks SET worktree_path = ?, branch = NULL, updated_at = ? WHERE id = ?`, worktreePath, time.Now().UTC(), id)
+	if err != nil {
+		return fmt.Errorf("set task %d worktree path: %w", id, err)
+	}
+	return nil
+}
+
 // RestoreTask undoes ArchiveTask: it clears archived_at, sets the status back
 // to "created" and records worktreePath (the worktree Restore recreated, which
 // may differ from the original). A live task already holding the task's port
@@ -467,7 +479,7 @@ func (s *Store) DeleteTask(id int64) error {
 }
 
 // taskCols is the column list scanTask reads.
-const taskCols = "id, workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, setup_status, setup_error, setup_log, port, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, branch_deleted_at, budget_usd, in_place, size"
+const taskCols = "id, workspace_id, space_id, parent_task_id, title, status, worktree_path, branch, created_at, updated_at, archived_at, setup_status, setup_error, setup_log, port, kind, base_ref, base_sha, branch_owned, pr_forge, pr_repo, pr_number, pr_url, pr_head_ref, untrusted_source, branch_deleted_at, budget_usd, in_place, size, worktree_mode"
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -481,12 +493,13 @@ func scanTask(row rowScanner) (Task, error) {
 	var prNumber, port, size sql.NullInt64
 	var archivedAt, branchDeletedAt sql.NullTime
 	var budgetUSD sql.NullFloat64
+	var worktreeMode sql.NullString
 
 	if err := row.Scan(&t.ID, &t.WorkspaceID, &spaceID, &parentTaskID, &t.Title, &t.Status,
 		&worktreePath, &branch, &t.CreatedAt, &t.UpdatedAt, &archivedAt,
 		&setupStatus, &setupError, &setupLog, &port, &t.Kind,
 		&baseRef, &baseSha, &t.BranchOwned,
-		&prForge, &prRepo, &prNumber, &prURL, &prHeadRef, &t.UntrustedSource, &branchDeletedAt, &budgetUSD, &t.InPlace, &size); err != nil {
+		&prForge, &prRepo, &prNumber, &prURL, &prHeadRef, &t.UntrustedSource, &branchDeletedAt, &budgetUSD, &t.InPlace, &size, &worktreeMode); err != nil {
 		return Task{}, err
 	}
 
@@ -501,6 +514,10 @@ func scanTask(row rowScanner) (Task, error) {
 		t.BudgetUSD = &v
 	}
 	t.Size = nullToInt64Ptr(size)
+	t.WorktreeMode = worktreeMode.String
+	if t.WorktreeMode == "" {
+		t.WorktreeMode = "git"
+	}
 	t.SetupStatus = setupStatus.String
 	t.SetupError = setupError.String
 	t.SetupLog = setupLog.String
@@ -649,7 +666,8 @@ func (s *Store) ListTasksNeedingBase() ([]Task, error) {
 	rows, err := s.db.Query(
 		`SELECT ` + taskCols + ` FROM tasks
 		 WHERE kind = 'task' AND archived_at IS NULL AND worktree_path IS NOT NULL
-		   AND (base_sha IS NULL OR base_sha = '') ORDER BY id`)
+		   AND (base_sha IS NULL OR base_sha = '')
+		   AND COALESCE(worktree_mode, 'git') != 'none' ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list tasks needing base: %w", err)
 	}

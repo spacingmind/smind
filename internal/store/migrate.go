@@ -726,6 +726,12 @@ var migrations = []migration{
 		},
 	},
 	{
+		name: "profile_default_worktree",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "default_worktree", "TEXT NOT NULL DEFAULT 'git'")
+		},
+	},
+	{
 		name: "workspace_vcs",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "workspaces", "vcs", "TEXT NOT NULL DEFAULT 'git'")
@@ -735,6 +741,12 @@ var migrations = []migration{
 		name: "task_in_place",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "tasks", "in_place", "INTEGER NOT NULL DEFAULT 0")
+		},
+	},
+	{
+		name: "task_worktree_mode",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "tasks", "worktree_mode", "TEXT NOT NULL DEFAULT 'git'")
 		},
 	},
 	{

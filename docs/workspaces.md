@@ -14,7 +14,7 @@ How projects, tasks and chats are organised on disk and in the daemon. Related:
 | Chat | one conversation of a task; chats of a task share its folder | `internal/workspace/chat.go` |
 | Run | one turn (prompt to answer) of a chat | `internal/runs` |
 
-A task in a git workspace gets its own `git worktree` on its own branch
+A task in a git workspace defaults to its own `git worktree` on its own branch
 (`smind/task-…`), created by `workspace.Manager.CreateTask`. Worktrees live
 under the worktree root, `<root>/<workspace-id>/<slug>`, never inside the
 project folder. The root is `worktrees.root` in `config.yaml` (absolute, `~`
@@ -33,6 +33,15 @@ path stored in a task row are refused; a broken `config.yaml` still leaves the
 default and recorded roots usable. A root inside the smind home, or containing
 the home or smind home, is refused at config load. `task.create` also accepts a base ref, a branch
 and a PR number (start from an existing branch or PR).
+
+A git-workspace task may also be created with `worktree: "none"` (issue #1107):
+no branch, no git worktree. The run's working directory is its own empty
+scratch folder under smind's scratch root; the folder is removed when the task
+is archived. Git fields and git-only actions (diff, commit, push, PR) are
+empty/refused with a typed error, but the task can still read the workspace
+repo by absolute path. Default stays `git`; `none` is recommended for
+coordination/automation/review tasks and is the default for Supervisor seats
+(OrchestrationTools + ChildPolicy `profiles`).
 
 ## Git and no-git workspaces
 

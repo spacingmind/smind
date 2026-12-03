@@ -233,7 +233,7 @@ func autoShow(args []string, env pluginIO) int {
 }
 
 func autoCreate(args []string, env pluginIO) int {
-	var file, name, cron, workflow, branch, model, mode, title, prompt string
+	var file, name, cron, workflow, branch, model, mode, title, prompt, worktree string
 	var workspace, profile int64
 	var budget float64
 	var maxRuns int
@@ -248,6 +248,7 @@ func autoCreate(args []string, env pluginIO) int {
 		fs.StringVar(&mode, "mode", "default", "")
 		fs.StringVar(&title, "title", "", "")
 		fs.StringVar(&prompt, "prompt", "", "")
+		fs.StringVar(&worktree, "worktree", "", "")
 		fs.Int64Var(&workspace, "workspace", 0, "")
 		fs.Int64Var(&profile, "profile", 0, "")
 		fs.Float64Var(&budget, "budget", 0, "")
@@ -283,6 +284,9 @@ func autoCreate(args []string, env pluginIO) int {
 		tpl := map[string]any{"profileId": profile, "model": model, "mode": mode, "titleTemplate": title, "promptTemplate": prompt}
 		if budget > 0 {
 			tpl["budgetUsd"] = budget
+		}
+		if worktree != "" {
+			tpl["worktree"] = worktree
 		}
 		rails := map[string]any{"memoryEnabled": memory}
 		if maxRuns > 0 {

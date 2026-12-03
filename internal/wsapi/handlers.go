@@ -616,9 +616,10 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			// BaseRef/Branch/PRNumber pick the task's starting point
 			// (exactly one of the three; all omitted = off HEAD) --
 			// validated again inside workspace.CreateTask.
-			BaseRef string `json:"baseRef"`
-			Branch  string `json:"branch"`
-			PRNum   *int64 `json:"prNumber"`
+			BaseRef  string `json:"baseRef"`
+			Branch   string `json:"branch"`
+			PRNum    *int64 `json:"prNumber"`
+			Worktree string `json:"worktree"`
 			// BudgetUSD is the opt-in tree budget (ADR-0041 A5): human only,
 			// root tasks only.
 			BudgetUSD json.RawMessage `json:"budgetUsd"`
@@ -675,6 +676,9 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			return nil, fmt.Errorf("task.create: pass at most one of baseRef, branch, prNumber")
 		}
 		var opts []workspace.CreateTaskOption
+		if p.Worktree != "" {
+			opts = append(opts, workspace.WithWorktreeMode(p.Worktree))
+		}
 		if p.ParentTaskID != nil {
 			opts = append(opts, workspace.WithParentTask(*p.ParentTaskID))
 		}
@@ -2855,6 +2859,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			Skills               []string        `json:"skills"`
 			ChildPolicy          string          `json:"childPolicy"`
 			ChildProfileIDs      []int64         `json:"childProfileIds"`
+			DefaultWorktree      string          `json:"defaultWorktree"`
 			// The per-profile limits (#1068, ADR-0027 R5): nil = unset on
 			// create.
 			MaxTurns          *int64   `json:"maxTurns"`
@@ -2884,6 +2889,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			Skills:             p.Skills,
 			ChildPolicy:        p.ChildPolicy,
 			ChildProfileIDs:    p.ChildProfileIDs,
+			DefaultWorktree:    p.DefaultWorktree,
 			MaxTurns:           p.MaxTurns,
 			BudgetUSD:          p.BudgetUSD,
 			MaxConcurrentRuns:  p.MaxConcurrentRuns,
@@ -2983,6 +2989,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			Skills               []string        `json:"skills"`
 			ChildPolicy          string          `json:"childPolicy"`
 			ChildProfileIDs      []int64         `json:"childProfileIds"`
+			DefaultWorktree      string          `json:"defaultWorktree"`
 			// The per-profile limits (#1068, ADR-0027 R5). Absent (nil)
 			// keeps the stored value, so an older client's full-record
 			// replace cannot silently wipe a cap; pass 0 to clear one
@@ -3023,6 +3030,12 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 		if p.MaxConcurrentRuns != nil {
 			maxConc = nonZeroPtr(p.MaxConcurrentRuns)
 		}
+		defaultWorktree := p.DefaultWorktree
+		if defaultWorktree == "" {
+			if cur, gerr := profReg.Get(p.ID); gerr == nil {
+				defaultWorktree = cur.DefaultWorktree
+			}
+		}
 		updated, err := func() (store.AgentProfile, error) {
 			next := store.AgentProfile{
 				AgentQuestions:     agentQ,
@@ -3042,6 +3055,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				Skills:             p.Skills,
 				ChildPolicy:        p.ChildPolicy,
 				ChildProfileIDs:    p.ChildProfileIDs,
+				DefaultWorktree:    defaultWorktree,
 				MaxTurns:           maxTurns,
 				BudgetUSD:          budget,
 				MaxConcurrentRuns:  maxConc,

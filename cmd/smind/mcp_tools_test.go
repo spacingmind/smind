@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
 
@@ -18,6 +19,7 @@ type taskForTest struct {
 	Status       string
 	WorktreePath *string
 	Branch       *string
+	WorktreeMode string
 }
 
 // TestMCPTools_TaskNewListRoundTrip proves task_new/task_list round-trip
@@ -227,5 +229,34 @@ func TestMCPTools_ChatNewList(t *testing.T) {
 	callMCPTool(t, env.cs, "chat_list", map[string]any{"taskId": taskID}, &after)
 	if len(after.Chats) != 2 {
 		t.Fatalf("chat_list after chat_new = %d chats, want 2", len(after.Chats))
+	}
+}
+
+func TestMCPTaskNew_WorktreeParam(t *testing.T) {
+	env := newMCPSession(t)
+	client := dialTestClient(t, env.srvURL)
+	wsID := createTestWorkspace(t, client)
+
+	var created struct {
+		Task taskForTest `json:"task"`
+	}
+	if isErr := callMCPTool(t, env.cs, "task_new", map[string]any{
+		"workspaceId": wsID,
+		"title":       "Coordination",
+		"worktree":    "none",
+	}, &created); isErr {
+		t.Fatal("task_new(worktree=none) returned an error result")
+	}
+	if created.Task.WorktreeMode != "none" {
+		t.Fatalf("WorktreeMode = %q, want none", created.Task.WorktreeMode)
+	}
+	if created.Task.Branch != nil {
+		t.Fatalf("Branch = %v, want nil", *created.Task.Branch)
+	}
+	if created.Task.WorktreePath == nil {
+		t.Fatalf("WorktreePath = nil, want scratch dir")
+	}
+	if _, err := os.Stat(*created.Task.WorktreePath); err != nil {
+		t.Fatalf("scratch dir %q missing: %v", *created.Task.WorktreePath, err)
 	}
 }

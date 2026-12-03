@@ -325,7 +325,7 @@ func cmdTask(args []string) int {
 }
 
 // cmdTaskNewUsage is printed on any argument error in cmdTaskNew.
-const cmdTaskNewUsage = "usage: smind task new <workspaceId> <title> [--space <spaceId>] [--parent <parentTaskId>] [--base <ref> | --branch <existingBranch> | --pr <number>] [--budget <usd>]"
+const cmdTaskNewUsage = "usage: smind task new <workspaceId> <title> [--space <spaceId>] [--parent <parentTaskId>] [--base <ref> | --branch <existingBranch> | --pr <number>] [--budget <usd>] [--no-worktree]"
 
 // cmdTaskNew accepts optional trailing flag pairs after the title:
 // "--space <spaceId>", "--parent <parentTaskId>", and the start-point
@@ -372,7 +372,16 @@ func cmdTaskNew(args []string) int {
 	var spaceID, parentID, prNum *int64
 	var baseRef, branch string
 	var budget *float64
-	for len(rest) >= 2 {
+	noWorktree := false
+	for len(rest) >= 1 {
+		if rest[len(rest)-1] == "--no-worktree" {
+			noWorktree = true
+			rest = rest[:len(rest)-1]
+			continue
+		}
+		if len(rest) < 2 {
+			break
+		}
 		flag, value := rest[len(rest)-2], rest[len(rest)-1]
 		kind, ok := flagKinds[flag]
 		if !ok {
@@ -437,6 +446,10 @@ func cmdTaskNew(args []string) int {
 		fmt.Fprintln(os.Stderr, "task new: pass at most one of --base, --branch, --pr")
 		return 2
 	}
+	if noWorktree && startModes > 0 {
+		fmt.Fprintln(os.Stderr, "task new: --no-worktree cannot be combined with --base, --branch, or --pr")
+		return 2
+	}
 
 	client, err := dialDaemon(context.Background())
 	if err != nil {
@@ -463,6 +476,9 @@ func cmdTaskNew(args []string) int {
 	}
 	if budget != nil {
 		params["budgetUsd"] = *budget
+	}
+	if noWorktree {
+		params["worktree"] = "none"
 	}
 
 	var task store.Task

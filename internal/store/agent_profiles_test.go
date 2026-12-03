@@ -169,3 +169,40 @@ func TestStore_UpdateAgentProfileIf(t *testing.T) {
 		t.Fatalf("unguarded update error = %v", err)
 	}
 }
+
+func TestProfileDefaultWorktree_SupervisorDefaultsNone(t *testing.T) {
+	st := newTestStore(t)
+	orch := true
+	p, err := st.CreateAgentProfile(AgentProfile{
+		Name:               "supervisor",
+		Provider:           "claude-native",
+		OrchestrationTools: &orch,
+		ChildPolicy:        "profiles",
+	})
+	if err != nil {
+		t.Fatalf("CreateAgentProfile: %v", err)
+	}
+	if p.DefaultWorktree != "none" {
+		t.Fatalf("DefaultWorktree = %q, want none", p.DefaultWorktree)
+	}
+	got, err := st.GetAgentProfile(p.ID)
+	if err != nil {
+		t.Fatalf("GetAgentProfile: %v", err)
+	}
+	if got.DefaultWorktree != "none" {
+		t.Fatalf("stored DefaultWorktree = %q, want none", got.DefaultWorktree)
+	}
+
+	leaf, err := st.CreateAgentProfile(AgentProfile{
+		Name:               "lead",
+		Provider:           "claude-native",
+		OrchestrationTools: &orch,
+		ChildPolicy:        "leaf",
+	})
+	if err != nil {
+		t.Fatalf("CreateAgentProfile lead: %v", err)
+	}
+	if leaf.DefaultWorktree != "git" {
+		t.Fatalf("lead DefaultWorktree = %q, want git", leaf.DefaultWorktree)
+	}
+}
