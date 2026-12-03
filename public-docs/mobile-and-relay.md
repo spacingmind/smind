@@ -11,17 +11,53 @@ order: 6
 > Google Play listing. For now you build the app from source and install it on
 > your own phone ([below](#build-and-run-the-app-from-source)).
 >
-> **No public relay exists either.** The phone talks to your daemon through a
-> relay, and for now you run your own. [Self-host the relay with Cloudflare
-> Tunnel](#self-host-the-relay-with-cloudflare-tunnel) is the easiest way to give
-> it an address your phone trusts. A relay run for smind users is planned for after
-> the app is published.
+> **The public relay is desktop-only.** `relay.spacingmind.com:443` speaks
+> native gRPC; phones and browsers cannot pair through it yet. For a phone,
+> [self-host a relay with Cloudflare Tunnel](#self-host-the-relay-with-cloudflare-tunnel)
+> or use a self-hosted relay with a trusted certificate and a WebSocket listener.
 
 The mobile app talks to your daemon through a **relay**: a small server that
 forwards encrypted traffic between your daemon and your phone. Your daemon
 dials out to the relay, so it works behind NAT and needs no open port on the
 daemon's side. Running a relay (ports, Docker, backups) is an operator task and
 lives in `docs/homelab.md` in the repository.
+
+## Pair a second desktop through the public relay
+
+On the daemon’s machine, connect using the `relay://` link supplied by the relay
+operator. It carries the host id, admission secret and certificate fingerprint;
+keep it private. For example, the public host uses
+`relay://relay.spacingmind.com/<host-id>?secret=<secret>&fingerprint=<hex>&method=grpc`.
+
+```sh
+smind relay connect '<relay:// link from the operator>'
+# Restart smind serve if it is already running.
+smind relay offer --desktop
+```
+
+In the second desktop app, open **Settings → Connections**, add a relay pairing
+link, paste the printed link, and review the relay address, daemon key and
+certificate setting before adding it. Use an updated desktop app on both sides.
+On the daemon’s desktop you can also open **Settings → Paired devices → Pair a
+desktop app** to create and copy the same kind of link.
+
+The desktop offer includes the native relay address exactly as configured (for
+example `relay.spacingmind.com:443`) and `method=grpc`. It also works with other
+native gRPC relays on port 443. The offer remains version 1: optional `native`
+and `method` JSON fields extend the existing format. Updated desktop clients
+still accept older offers containing only a gRPC-web URL and derive the native
+port by subtracting one. New desktop offers require an updated desktop client.
+
+The link is a password. Printing it opens the same ten-minute, one-device
+[approval window](#approve-the-device) as mobile pairing. Existing daemon-key
+checks, relay certificate pins and device revocation still apply. Without a
+fingerprint the desktop verifies the relay certificate against system roots.
+
+`smind relay offer` (mobile) and `smind relay offer --web` (browser) still refuse
+on the public host: “mobile pairing is not available on the public host yet.
+The public host is desktop-only for now. Mobile is not supported on it.” These
+clients need a relay with a WebSocket listener; desktop pairing does not create
+one or make the public host available to them.
 
 ## Build and run the app from source
 

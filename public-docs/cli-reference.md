@@ -276,7 +276,7 @@ Usage:
   smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
                                                            configure this daemon to use a relay
-  smind relay offer [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
+  smind relay offer [--desktop | --web] [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
                                                            print a pairing link (and QR code) for a mobile device or the desktop app
                                                            and open a pairing window (default 10m, 1 new device)
   smind relay devices ls [--pending]                      list paired devices (and those awaiting approval)
@@ -303,6 +303,9 @@ A relay host is one daemon's mailbox on a relay: a host id plus an admission
 secret. ("smind relay workspace ..." is the deprecated name for "smind relay
 host ...".) Host changes take effect when the relay restarts.
 
+"smind relay offer --desktop" carries the native gRPC address for a second desktop,
+including relay.spacingmind.com:443. Mobile and browser offers still refuse there.
+
 "smind relay offer" prints the pairing link on stdout; on a terminal, or with
 --qr, it also draws a QR code on stderr, and --png writes one to a file. Treat
 the link like a password: anyone with it can reach this daemon through the
@@ -324,6 +327,27 @@ this daemon's workspaces through it.
 Connecting registers this daemon once with the relay; every paired client sees all of this daemon's workspaces, spaces and tasks; nothing is created in smind.
 ```
 <!-- END GENERATED: smind relay --help -->
+
+### Pair another desktop over a native gRPC relay
+
+After `smind relay connect '<relay:// link from the operator>'`, restart the
+daemon if needed and run `smind relay offer --desktop`. For the public relay,
+the connection link uses `relay.spacingmind.com:443` and `method=grpc` (port 443
+may be omitted in the connection link). Keep the operator’s secret and pinned
+fingerprint intact.
+
+Paste the offer into **Settings → Connections** on the second, updated desktop
+app and confirm its relay address, daemon key and certificate setting. The
+hosting desktop can also create the offer with **Paired devices → Pair a
+desktop app**. `--desktop` cannot be combined with `--web` or `--web-url`.
+
+Desktop offers carry the configured native host:port and `method=grpc`, including
+on any 443 relay. Older desktop offers with gRPC-web URLs still parse. Mobile
+(default) and browser (`--web`) offers keep refusing on the public host with the
+existing desktop-only message; self-hosted relays with a WebSocket listener
+keep their mobile/browser flow. The approval window and link-secret precautions
+are the same for all devices. See [Mobile and relay pairing](mobile-and-relay.md#pair-a-second-desktop-through-the-public-relay).
+
 
 ## Commands the summary leaves out
 
@@ -349,7 +373,7 @@ smind mcp enable <id>
 smind mcp disable <id>
 smind relay connect [--fingerprint <hex>] <relay-url>
 smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
-smind relay offer [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
+smind relay offer [--desktop | --web] [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
 smind relay devices ls [--pending]
 smind relay devices approve <id>
 smind relay devices revoke <id>
