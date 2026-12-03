@@ -72,6 +72,13 @@ type Starter interface {
 	Stop(taskID int64, reason string) error
 }
 
+// Archiver archives an automation-fired task once its tree is finished
+// (#1106). HasUnmergedWork reports commits beyond base or a dirty worktree.
+type Archiver interface {
+	ArchiveTask(taskID int64) error
+	HasUnmergedWork(taskID int64) (bool, error)
+}
+
 // Sink receives the engine's events (ids only; no signal text).
 type Sink interface {
 	Fired(a store.Automation, row store.AutomationAudit)
@@ -105,13 +112,18 @@ type Source interface {
 
 // Deps wires an Engine.
 type Deps struct {
-	Store   *store.Store
-	Starter Starter
-	Memory  Memory
-	Sources []Source
-	Config  func() Config
-	Sink    Sink
-	Now     func() time.Time
+	Store    *store.Store
+	Starter  Starter
+	Memory   Memory
+	Sources  []Source
+	Config   func() Config
+	Sink     Sink
+	Now      func() time.Time
+	Archiver Archiver
+	// TreeLive reports whether taskID's tree has live work that blocks
+	// archiveWhenDone (#1106): running/waiting runs, queued prompts, or
+	// pending permission/question requests. Nil means unknown (conservative).
+	TreeLive func(taskID int64) (bool, error)
 }
 
 // Engine evaluates signals against the rails. Tick and Fire are serialised.
@@ -164,10 +176,11 @@ func (e *Engine) Tick(ctx context.Context) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	cfg := e.d.Config()
+	now := e.d.Now().UTC()
 	if !cfg.Enabled {
+		e.sweepArchiveWhenDoneLocked(now)
 		return
 	}
-	now := e.d.Now().UTC()
 	auts, err := e.d.Store.ListAutomations()
 	if err != nil {
 		log.Printf("automation: list: %v", err)
@@ -190,6 +203,7 @@ func (e *Engine) Tick(ctx context.Context) {
 			e.tickPoll(ctx, cfg, a, def, now)
 		}
 	}
+	e.sweepArchiveWhenDoneLocked(now)
 	if now.Sub(e.lastPrune) > 24*time.Hour {
 		e.lastPrune = now
 		if _, err := e.d.Store.PruneAutomationAudit(now.Add(-auditRetention)); err != nil {
@@ -503,4 +517,154 @@ func (e *Engine) recordFailure(id int64, detail string, taskID int64, now time.T
 			e.d.Sink.Paused(a, reason, taskID)
 		}
 	}
+}
+
+// CheckArchiveWhenDone evaluates archiveWhenDone for taskID and its
+// ancestors (#1106). It is safe to call from the run-end tree hook.
+func (e *Engine) CheckArchiveWhenDone(taskID int64) {
+	if e.d.Archiver == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.d.Now().UTC()
+	e.checkArchiveWhenDoneLocked(taskID, now)
+}
+
+// SweepArchiveWhenDone archives finished automation-fired tasks left over at
+// daemon start (#1106).
+func (e *Engine) SweepArchiveWhenDone() {
+	if e.d.Archiver == nil {
+		return
+	}
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.sweepArchiveWhenDoneLocked(e.d.Now().UTC())
+}
+
+func (e *Engine) sweepArchiveWhenDoneLocked(now time.Time) {
+	rows, err := e.d.Store.ListAutomationFiresPendingArchive()
+	if err != nil {
+		log.Printf("automation: archiveWhenDone sweep: %v", err)
+		return
+	}
+	for _, row := range rows {
+		if row.TaskID == nil {
+			continue
+		}
+		e.maybeArchiveFiredTaskLocked(row, now)
+	}
+}
+
+func (e *Engine) checkArchiveWhenDoneLocked(taskID int64, now time.Time) {
+	seen := map[int64]bool{}
+	cur := taskID
+	for i := 0; i < 256 && cur != 0 && !seen[cur]; i++ {
+		seen[cur] = true
+		row, ok, err := e.d.Store.AutomationAuditForTask(cur)
+		if err == nil && ok && row.TaskID != nil {
+			e.maybeArchiveFiredTaskLocked(row, now)
+		}
+		t, err := e.d.Store.GetTask(cur)
+		if err != nil || t.ParentTaskID == nil {
+			break
+		}
+		cur = *t.ParentTaskID
+	}
+}
+
+func (e *Engine) maybeArchiveFiredTaskLocked(fire store.AutomationAudit, now time.Time) {
+	if e.d.Archiver == nil || fire.TaskID == nil {
+		return
+	}
+	taskID := *fire.TaskID
+	t, err := e.d.Store.GetTask(taskID)
+	if err != nil || t.ArchivedAt != nil {
+		return
+	}
+	decided, err := e.d.Store.HasAutomationArchiveDecision(taskID)
+	if err != nil || decided {
+		return
+	}
+	a, err := e.d.Store.GetAutomation(fire.AutomationID)
+	if err != nil {
+		return
+	}
+	def, err := e.def(a)
+	if err != nil {
+		return
+	}
+	if !def.WithDefaults().Rails.ArchiveWhenDoneEnabled() {
+		return
+	}
+	finished, err := e.treeFinishedForArchive(taskID)
+	if err != nil || !finished {
+		return
+	}
+	unmerged, err := e.d.Archiver.HasUnmergedWork(taskID)
+	if err != nil {
+		// Conservative: if we cannot tell, keep the task.
+		unmerged = true
+	}
+	if unmerged {
+		e.recordArchiveDecision(a, fire, taskID, store.AuditKept, "kept: unmerged work", now)
+		return
+	}
+	if err := e.d.Archiver.ArchiveTask(taskID); err != nil {
+		log.Printf("automation %d: archiveWhenDone task %d: %v", a.ID, taskID, err)
+		return
+	}
+	e.recordArchiveDecision(a, fire, taskID, store.AuditArchived, "archiveWhenDone: tree finished", now)
+}
+
+func (e *Engine) recordArchiveDecision(a store.Automation, fire store.AutomationAudit, taskID int64, decision, reason string, now time.Time) {
+	_, err := e.d.Store.InsertAutomationAudit(store.AutomationAudit{
+		AutomationID: a.ID,
+		SignalKind:   fire.SignalKind,
+		Fingerprint:  fmt.Sprintf("%s:%s:%d", decision, fire.Fingerprint, taskID),
+		Decision:     decision,
+		Reason:       reason,
+		TaskID:       &taskID,
+		CreatedAt:    now,
+		FinishedAt:   &now,
+	})
+	if err != nil {
+		log.Printf("automation %d: archiveWhenDone audit task %d: %v", a.ID, taskID, err)
+		return
+	}
+	if e.d.Sink != nil {
+		e.d.Sink.Updated(a)
+	}
+}
+
+func (e *Engine) treeFinishedForArchive(taskID int64) (bool, error) {
+	if e.d.TreeLive != nil {
+		live, err := e.d.TreeLive(taskID)
+		if err != nil || live {
+			return false, err
+		}
+	} else {
+		busy, err := e.d.Store.SubtreeBusy(taskID)
+		if err != nil || busy {
+			return false, err
+		}
+	}
+	return e.descendantsArchived(taskID)
+}
+
+func (e *Engine) descendantsArchived(taskID int64) (bool, error) {
+	children, err := e.d.Store.ListTasksByParent(taskID)
+	if err != nil {
+		return false, err
+	}
+	for _, c := range children {
+		if c.ArchivedAt == nil {
+			return false, nil
+		}
+		ok, err := e.descendantsArchived(c.ID)
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
 }

@@ -274,7 +274,7 @@ function TabsContent({
       data-orientation={ctx.orientation}
       hidden={!isActive}
       tabIndex={isActive ? 0 : undefined}
-      className={cn("flex-1 text-ui-base outline-none", className)}
+      className={cn("flex-1 text-ui-base outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
       {...props}
     />
   )

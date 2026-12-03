@@ -70,6 +70,18 @@ type Rails struct {
 	MemoryMaxBytes      int  `json:"memoryMaxBytes"`
 	// PollMinutes is the poll interval of a polled source (default 5, floor 2).
 	PollMinutes int `json:"pollMinutes,omitempty"`
+	// ArchiveWhenDone archives the task a firing started once its tree is
+	// finished (no live run, no queued/pending work, every child archived).
+	// Default true for new automations; existing rows with the field absent
+	// stay false until edited.
+	ArchiveWhenDone *bool `json:"archiveWhenDone,omitempty"`
+}
+
+// ArchiveWhenDoneEnabled reports whether the fired task should be archived
+// once its tree is finished. Absent (nil) means false, which preserves
+// pre-#1106 automations.
+func (r Rails) ArchiveWhenDoneEnabled() bool {
+	return r.ArchiveWhenDone != nil && *r.ArchiveWhenDone
 }
 
 // SignalSpec is the signal definition. Cron uses Cron; github.workflow_run

@@ -91,4 +91,18 @@ describe("Tabs", () => {
     expect(activeTab.getAttribute("aria-controls")).toBe(panel.id)
     expect(panel.getAttribute("aria-labelledby")).toBe(activeTab.id)
   })
+
+  it("tabs_content_shows_focus_ring", () => {
+    render(
+      <Tabs defaultValue="one">
+        <TabsList>
+          <TabsTrigger value="one">One</TabsTrigger>
+        </TabsList>
+        <TabsContent value="one">Panel one</TabsContent>
+      </Tabs>,
+    )
+    const panel = screen.getByRole("tabpanel")
+    expect(panel.className).toContain("focus-visible:ring-2")
+    expect(panel.className).toContain("focus-visible:ring-ring")
+  })
 })

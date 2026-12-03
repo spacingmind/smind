@@ -238,6 +238,7 @@ func autoCreate(args []string, env pluginIO) int {
 	var budget float64
 	var maxRuns int
 	var memory bool
+	archiveWhenDone := true
 	fs, _, code := autoParse("create", args, env, func(fs *flag.FlagSet) {
 		fs.StringVar(&file, "file", "", "")
 		fs.StringVar(&name, "name", "", "")
@@ -254,6 +255,7 @@ func autoCreate(args []string, env pluginIO) int {
 		fs.Float64Var(&budget, "budget", 0, "")
 		fs.IntVar(&maxRuns, "max-runs-per-hour", 0, "")
 		fs.BoolVar(&memory, "memory", false, "")
+		fs.BoolVar(&archiveWhenDone, "archive-when-done", true, "")
 	})
 	if fs == nil {
 		return code
@@ -288,7 +290,7 @@ func autoCreate(args []string, env pluginIO) int {
 		if worktree != "" {
 			tpl["worktree"] = worktree
 		}
-		rails := map[string]any{"memoryEnabled": memory}
+		rails := map[string]any{"memoryEnabled": memory, "archiveWhenDone": archiveWhenDone}
 		if maxRuns > 0 {
 			rails["maxRunsPerHour"] = maxRuns
 		}

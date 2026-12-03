@@ -105,8 +105,12 @@ carries the offer in the fragment, so the hosting origin never receives it.
   lack `BarcodeDetector` and take the fallback).
 - Reconnecting: when the relay link drops the app stays mounted and a native modal `<dialog>` ("Reconnecting") covers it. It
   is shown in the browser top layer, so it also sits above a dialog that was already open (an ordinary overlay div cannot be
-  raised above a native modal with z-index). It blocks focus, clicks and keys for everything below and cannot be dismissed
-  with Escape; on recovery it closes, focus returns to the element that had it, and the app, including any open dialog and its typed state, is as it was. This covers the reconnecting and connecting states; if the daemon comes back asking for a password (or pairing is lost) the app is replaced by that card and open dialogs are not kept.
+  raised above a native modal with z-index). Its `::backdrop` is a translucent overlay (`--color-overlay`) so the app stays
+  visible behind it, and the status renders as a compact centred card rather than a full-screen surface. It blocks focus,
+  clicks and keys for everything below and cannot be dismissed with Escape; on recovery it closes, focus returns to the
+  element that had it, and the app, including any open dialog and its typed state, is as it was. This covers the reconnecting
+  and connecting states; if the daemon comes back asking for a password (or pairing is lost) the app is replaced by that
+  card and open dialogs are not kept.
 - Trust: a hosted page that holds keys is code the host serves. Unverified: the supported way for a self-hoster to avoid
   trusting the hosted origin (own relay and web build, own origin in the allowlist, default dropped).
 - Unverified: the exact production relay address and the operator-side abuse limits of the official relay.

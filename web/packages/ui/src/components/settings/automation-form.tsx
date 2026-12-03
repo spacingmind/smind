@@ -46,6 +46,7 @@ interface FormState {
   maxRunMinutes: string;
   memoryEnabled: boolean;
   worktree: "git" | "none";
+  archiveWhenDone: boolean;
 }
 
 function initialState(a: AutomationView | null): FormState {
@@ -70,6 +71,7 @@ function initialState(a: AutomationView | null): FormState {
       maxRunMinutes: "",
       memoryEnabled: true,
       worktree: "git",
+      archiveWhenDone: true,
     };
   }
   return {
@@ -92,6 +94,7 @@ function initialState(a: AutomationView | null): FormState {
     maxRunMinutes: String(a.template.maxRunMinutes),
     memoryEnabled: a.rails.memoryEnabled,
     worktree: a.template.worktree === "none" ? "none" : "git",
+    archiveWhenDone: a.rails.archiveWhenDone === true,
   };
 }
 
@@ -125,6 +128,7 @@ function toDef(f: FormState, editing: AutomationView | null): AutomationDef {
       pauseAfterFailures: num(f.pauseAfterFailures),
       memoryEnabled: f.memoryEnabled,
       memoryMaxBytes: editing?.rails.memoryMaxBytes ?? 0,
+      archiveWhenDone: f.archiveWhenDone,
     },
   };
 }
@@ -383,6 +387,10 @@ function AutomationForm({
         <label className="flex items-center gap-2 self-end pb-1.5 text-ui-base text-foreground">
           <Checkbox data-testid="automation-memory" checked={form.memoryEnabled} onCheckedChange={(on) => set("memoryEnabled", on === true)} />
           Memory <span className="text-ui-sm text-foreground-subtlest">(default on)</span>
+        </label>
+        <label className="flex items-center gap-2 self-end pb-1.5 text-ui-base text-foreground md:col-span-2">
+          <Checkbox data-testid="automation-archive-when-done" checked={form.archiveWhenDone} onCheckedChange={(on) => set("archiveWhenDone", on === true)} />
+          Archive task when done <span className="text-ui-sm text-foreground-subtlest">(default on)</span>
         </label>
       </div>
 

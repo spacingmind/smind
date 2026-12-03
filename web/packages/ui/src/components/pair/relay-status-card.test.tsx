@@ -71,6 +71,13 @@ it("status_card_revoked_and_needs_repair_offer_repair", () => {
   expect(handlers.onUnpair).not.toHaveBeenCalled();
 });
 
+it("status_card_compact_renders_a_card_not_a_full_screen", () => {
+  render(<RelayStatusCard state={{ kind: "reconnecting", attempt: 2 }} {...callbacks()} compact />);
+  const el = screen.getByTestId("relay-status");
+  expect(el.tagName).toBe("DIV");
+  expect(el).toHaveTextContent("Reconnecting");
+});
+
 it("status_card_failed_offers_retry_and_unpair", () => {
   const handlers = callbacks();
   const { rerender } = render(<RelayStatusCard state={{ kind: "failed", message: "Connection failed" }} {...handlers} />);

@@ -5,12 +5,13 @@ import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { Input } from "@/components/ui/input";
 
-export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, onRetry }: {
+export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, onRetry, compact = false }: {
   state: ControllerState;
   onSubmitPassword: (p: string) => void;
   onUnpair: () => void;
   onRepair: () => void;
   onRetry: () => void;
+  compact?: boolean;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const passwordId = useId();
@@ -92,6 +93,12 @@ export function RelayStatusCard({ state, onSubmitPassword, onUnpair, onRepair, o
       break;
   }
 
+  if (compact) {
+    return <div data-testid="relay-status"
+      className="flex w-full max-w-xs flex-col gap-4 rounded-2xl border bg-card p-6 text-foreground shadow-md">
+      {content}
+    </div>;
+  }
   return <main data-testid="relay-status"
     className="flex min-h-svh items-center justify-center bg-background p-6 text-foreground">
     <div className="flex w-full max-w-xs flex-col gap-4">{content}</div>
