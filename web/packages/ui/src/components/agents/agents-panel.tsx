@@ -19,7 +19,7 @@ interface WsClientLike {
 }
 
 function fmtElapsed(ms: number | null): string {
-  if (ms === null) return "elapsed unavailable";
+  if (ms === null) return "unavailable";
   if (ms < 1000) return `${ms}ms`;
   const sec = Math.floor(ms / 1000);
   if (sec < 60) return `${sec}s`;
@@ -236,7 +236,7 @@ export function AgentsPanelPane({
                     <span>own in {fmtTokens(row.ownUsage.inputTokens)} / out {fmtTokens(row.ownUsage.outputTokens)}</span>
                     <span>subtree cost {fmtCost(row.subtreeUsage.costUsd)}</span>
                     {row.node.run.pendingPermissions > 0 && <span>{row.node.run.pendingPermissions} pending approvals</span>}
-                    {pendingQuestions > 0 && <span>{pendingQuestions} pending questions</span>}
+                    {pendingQuestions > 0 && <span>{pendingQuestions} pending question{pendingQuestions === 1 ? "" : "s"}</span>}
                   </div>
                   {!remote && (
                     <div className="mt-2 flex gap-2">
