@@ -2,9 +2,9 @@ Moved to #1051 (2026-12-01).
 
 # Agent git-operation approval defaults (G13)
 
-Open: AC5 mobile permission card line; D1 (commit in acceptEdits/auto) awaits a Human decision
+AC5 mobile permission card line: done (#1051). D1 (commit in acceptEdits/auto) awaits a Human decision.
 
-**Status 2026-10-25 (plans hygiene): PARTIAL.** Shipped: daemon matcher, decider wiring, `gitRule` detail field, web card line and MCP no-PR test (#595), and claude-native `permissions.ask` (#596). Open: AC5 on mobile (the mobile permission card has no rule line, parsed command or staged-file list; needs a mobile permission-detail surface); D1 (commit allowed in acceptEdits/auto) is a Human decision and is deliberately not implemented. AC1-4, AC6 and AC7 are confirmed (the named tests exist on `origin/develop`).
+**Status 2026-12-04:** AC5 on mobile shipped (#1051): `mobile/src/screens/task/PermissionCard.tsx` renders `PermissionGitRule` (rule line, parsed command, remote/branch, capped staged-file list for commits) and strips `*_always` options when `gitRule` is set. D1 (commit allowed in acceptEdits/auto) remains a Human decision and is deliberately not implemented. AC1-7 confirmed.
 
 Size: M (5) — scope 2, PRs 1, risk 1, decisions 1, verify 1 (daemon policy + card line, screenshots)
 
@@ -139,10 +139,14 @@ transition frame.
 - [x] web card line + option filter + tests (Peer C, ACCEPTED)
 - [x] screenshots (Peer D capture, Lead reviewed)
 - [x] PR (daemon + web in one PR)
-- [ ] mobile card line: NOT done. Mobile renders only the summary and option
-  buttons (`mobile/src/permissionRequests.ts`, `transcript/permissionButtons.ts`)
-  and has no permission-detail surface; adding one is a mobile request-type
-  change owned by the mobile item. Follow-up.
+- [x] mobile card line: done (#1051). `mobile/src/screens/task/PermissionCard.tsx`
+  renders `PermissionGitRule` (rule line, parsed command, remote/branch, capped
+  staged-file list for commits) and `visiblePermissionOptions` strips the
+  `*_always` options when `gitRule` is set. Pure view function `gitRuleView`
+  in `mobile/src/permissionCardView.ts` has vitest coverage (push, force push,
+  commit with staged files, no-rule). Frames captured in both schemes at 390:
+  `permission-git-rule-{light,dark}.png` (commit) and
+  `permission-git-rule-push-{light,dark}.png` (push). Not verified on device.
 - [x] claude-native always-ask via `--settings` `permissions.ask` (Item M, ACCEPTED: Lead did it directly)
 - [ ] D1 (commit allowed in acceptEdits/auto): not implemented, needs the Human.
 

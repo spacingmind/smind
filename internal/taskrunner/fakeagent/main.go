@@ -795,7 +795,7 @@ func runPromptScript(promptMsg message, cwd string) {
 		return
 	}
 
-	if scenario == "permission-command" || scenario == "permission-command-nomatch" || scenario == "permission-git-commit" {
+	if scenario == "permission-command" || scenario == "permission-command-nomatch" || scenario == "permission-git-commit" || scenario == "permission-git-push" || scenario == "permission-git-push-force" {
 		// An execute-kind permission carrying a LONG multi-line shell command
 		// (a heredoc body, then a git status and a test run), so the daemon
 		// builds detail.command and, with a policy engine on, detail.policy
@@ -818,6 +818,14 @@ func runPromptScript(promptMsg message, cwd string) {
 		if scenario == "permission-git-commit" {
 			body.Reset()
 			body.WriteString("git commit -m test")
+		}
+		if scenario == "permission-git-push" {
+			body.Reset()
+			body.WriteString("git push origin main")
+		}
+		if scenario == "permission-git-push-force" {
+			body.Reset()
+			body.WriteString("git push --force origin main")
 		}
 		permResp := call("session/request_permission", map[string]any{
 			"sessionId": sessionID,
