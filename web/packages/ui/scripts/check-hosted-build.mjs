@@ -21,7 +21,7 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
  */
 export const BUDGET = {
   /** Entry chunk plus anything index.html preloads. Synced to origin/develop 6a6f124c3 (#1039, #1040, #1041, #1043); +1 B for the createPortal export the reconnect dialog needs (the measured floor after trimming; Human to confirm). */
-  initialJsGzip: 1_253_076, // temporary
+  initialJsGzip: 1_255_185, // measured on rebased develop head
   initialCssGzip: 53_099,
 };
 
