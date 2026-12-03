@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import { AgentsPanelPane } from "@/components/agents/agents-panel";
-import type { TaskTreeNode, TaskTreeResult } from "@/lib/task-lineage";
+import type { TaskTreeNode } from "@/lib/task-lineage";
 import type { AgentProfile, RunSummary, Task } from "@/lib/types";
 import { FakeWsClient } from "@/test/fake-ws-client";
 
