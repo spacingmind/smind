@@ -28,8 +28,9 @@ func TestMain(m *testing.M) {
 		fakeclaude.Run()
 		return
 	}
+	g := testutil.GuardHome()
 	os.Setenv(fakeClaudeEnv, "1")
-	os.Exit(m.Run())
+	os.Exit(g.Close(m.Run()))
 }
 
 type env struct {
