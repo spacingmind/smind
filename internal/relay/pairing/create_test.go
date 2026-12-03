@@ -68,3 +68,27 @@ func TestCreateURL_MobileOfferOnPublicHostRefused(t *testing.T) {
 		t.Fatal("legacy mobile offer changed")
 	}
 }
+
+func TestCreateURL_DesktopRejectsSocketConnection(t *testing.T) {
+	c := Connection{DaemonID: "daemon", PublicKey: bytes.Repeat([]byte{1}, 32), RelayAddress: "relay.example:7401", RelayMethod: "socket", SecretHex: strings.Repeat("ab", 32)}
+	raw, err := CreateURL(c, "", true)
+	if err == nil || raw != "" {
+		t.Fatal("socket address advertised as native gRPC")
+	}
+}
+
+func TestOfferRejectsInvalidNativeTransport(t *testing.T) {
+	for _, tc := range []struct{ address, method string }{
+		{"relay.example:443", "socket"}, {"relay.example:443", ""}, {"", "grpc"},
+		{"https://relay.example:443", "grpc"}, {"relay.example", "grpc"},
+		{"relay.example:0", "grpc"}, {"relay.example:65536", "grpc"},
+		{"user:SECRET@relay.example:443", "grpc"}, {"relay.example:443/path", "grpc"},
+		{"relay.example:443?SECRET", "grpc"},
+	} {
+		o := Offer{DaemonID: "daemon", PublicKey: bytes.Repeat([]byte{1}, 32), Relay: "https://relay.example:7401", NativeAddress: tc.address, Method: tc.method}
+		_, err := o.EncodePayload()
+		if err == nil || strings.Contains(err.Error(), "SECRET") {
+			t.Fatal("invalid native transport accepted or echoed")
+		}
+	}
+}
