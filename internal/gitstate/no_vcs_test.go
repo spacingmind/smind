@@ -21,14 +21,19 @@ func (s gitlessSource) GetWorkspace(id int64) (store.Workspace, error) {
 }
 
 func Test_in_place_task_is_not_tracked_and_the_poller_spawns_no_git(t *testing.T) {
-	for _, inplace := range []bool{true, false} {
-		t.Run(map[bool]string{true: "in_place", false: "workspace_none"}[inplace], func(t *testing.T) {
+	for _, kind := range []string{"in_place", "workspace_none", "worktree_none"} {
+		inplace := kind == "in_place"
+		t.Run(kind, func(t *testing.T) {
 			dir, branch := t.TempDir(), "main"
 			ts := store.Task{ID: 1, WorkspaceID: 1, Status: "created", InPlace: inplace, WorktreePath: &dir, Branch: &branch}
 			vcs := store.VcsNone
 			if inplace {
 				vcs = store.VcsGit
 			} // Task flag still wins after git init.
+			if kind == "worktree_none" {
+				ts.WorktreeMode = "none"
+				vcs = store.VcsGit
+			}
 			src := gitlessSource{newFakeSource(ts), vcs}
 			ledger, err := store.Open(filepath.Join(t.TempDir(), "ledger.db"))
 			if err != nil {

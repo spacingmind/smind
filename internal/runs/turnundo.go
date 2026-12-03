@@ -146,7 +146,7 @@ func (reg *Registry) UndoTurn(ctx context.Context, runID string, opt UndoOptions
 	if err != nil {
 		return UndoResult{}, err
 	}
-	if task.InPlace || task.WorktreePath == nil || *task.WorktreePath == "" {
+	if task.IsGitless() || task.WorktreePath == nil || *task.WorktreePath == "" {
 		return undoRefused("no_record", nil), nil
 	}
 	ws, err := reg.st.GetWorkspace(task.WorkspaceID)

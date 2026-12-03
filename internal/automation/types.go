@@ -58,6 +58,7 @@ type Template struct {
 	BudgetUSD      float64 `json:"budgetUsd"`
 	MaxRunMinutes  int     `json:"maxRunMinutes"`
 	BaseRef        string  `json:"baseRef,omitempty"`
+	Worktree       string  `json:"worktree,omitempty"`
 }
 
 // Rails are the per-automation limits (ADR-0044 section 6).
@@ -221,6 +222,12 @@ func (d Def) Validate(lim Limits) error {
 	}
 	if t.MaxRunMinutes < 1 || t.MaxRunMinutes > ceilingRunMinutes {
 		return fmt.Errorf("template.maxRunMinutes must be 1-%d", ceilingRunMinutes)
+	}
+	if t.Worktree != "" && t.Worktree != "git" && t.Worktree != "none" {
+		return fmt.Errorf("template.worktree must be \"git\" or \"none\"")
+	}
+	if t.Worktree == "none" && strings.TrimSpace(t.BaseRef) != "" {
+		return fmt.Errorf("template.baseRef cannot be used with template.worktree \"none\"")
 	}
 	r := d.Rails
 	if r.MaxRunsPerHour < 1 || r.MaxRunsPerHour > ceilingMaxRuns {

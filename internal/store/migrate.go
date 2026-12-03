@@ -812,6 +812,18 @@ var migrations = []migration{
 			return err
 		},
 	},
+	{
+		name: "profile_default_worktree",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "default_worktree", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
+	{
+		name: "task_worktree_mode",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "tasks", "worktree_mode", "TEXT NOT NULL DEFAULT 'git'")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

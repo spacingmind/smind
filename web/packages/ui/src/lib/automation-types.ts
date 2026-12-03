@@ -22,6 +22,7 @@ export interface AutomationTemplate {
   budgetUsd: number;
   maxRunMinutes: number;
   baseRef?: string;
+  worktree?: "git" | "none";
 }
 
 export interface AutomationRails {

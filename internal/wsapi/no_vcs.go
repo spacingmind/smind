@@ -8,7 +8,7 @@ type workspaceVCSReader interface {
 
 // taskHasNoVCS keeps task callers from invoking directory-only git helpers.
 func taskHasNoVCS(src workspaceVCSReader, t store.Task) bool {
-	if t.InPlace {
+	if t.IsGitless() {
 		return true
 	}
 	ws, err := src.GetWorkspace(t.WorkspaceID)

@@ -73,7 +73,9 @@ export const DRAFT_COMMIT_PROMPT =
  * base->worktree diff, and Item 19 restates that.
  */
 export function DiffViewerPane(props: Parameters<typeof GitDiffViewerPane>[0]) {
-  return taskHasGit(props.task) ? <GitDiffViewerPane {...props} /> : null;
+  return taskHasGit(props.task) ? <GitDiffViewerPane {...props} /> : props.task.worktreeMode === "none" ? (
+    <p data-testid="no-worktree-panel" className="p-4 text-ui-sm text-foreground-muted">No worktree: this task does not change the repo.</p>
+  ) : null;
 }
 
 function GitDiffViewerPane({

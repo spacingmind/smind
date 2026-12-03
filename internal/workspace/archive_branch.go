@@ -285,7 +285,7 @@ func (m *Manager) ArchiveTaskWith(id int64, opt ArchiveOptions) (store.Task, err
 	if err != nil {
 		return store.Task{}, fmt.Errorf("archive task: %w", err)
 	}
-	if t.InPlace {
+	if t.InPlace || t.IsWorktreeNone() {
 		return m.ArchiveTask(id)
 	}
 
@@ -543,6 +543,25 @@ func (m *Manager) RestoreTask(id int64) (store.Task, error) {
 			return store.Task{}, fmt.Errorf("restore task %d: in-place task has no folder", id)
 		}
 		t, err = m.store.RestoreTask(id, *t.WorktreePath)
+		if err != nil {
+			return store.Task{}, fmt.Errorf("restore task %d: %w", id, err)
+		}
+		if n := m.getNotifier(); n != nil {
+			n.NotifyTaskUpdated(t)
+		}
+		m.notifyTask(t)
+		return t, nil
+	}
+	if t.IsWorktreeNone() {
+		sm := m.getScratchManager()
+		if sm == nil {
+			return store.Task{}, fmt.Errorf("restore task %d: scratch manager not configured", id)
+		}
+		if _, err := sm.Ensure(t.ID); err != nil {
+			return store.Task{}, fmt.Errorf("restore task %d: scratch: %w", id, err)
+		}
+		scratchPath := sm.Dir(t.ID)
+		t, err = m.store.RestoreTask(id, scratchPath)
 		if err != nil {
 			return store.Task{}, fmt.Errorf("restore task %d: %w", id, err)
 		}

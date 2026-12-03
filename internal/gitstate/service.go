@@ -298,7 +298,7 @@ func (s *Service) List(workspaceID int64) ([]TaskGit, error) {
 	var ids []int64
 	gitless := 0
 	for _, t := range tasks {
-		if t.InPlace {
+		if t.IsGitless() {
 			gitless++
 			continue
 		}
@@ -496,7 +496,7 @@ func (s *Service) publish(taskID int64, g TaskGit) {
 func (s *Service) compute(taskID int64) (g TaskGit, ws int64, base string, err error) {
 	src := s.opts.Source
 	t, err := src.GetTask(taskID)
-	if err != nil || t.InPlace || t.Kind == store.TaskKindSystem || t.Status == "archived" {
+	if err != nil || t.IsGitless() || t.Kind == store.TaskKindSystem || t.Status == "archived" {
 		return TaskGit{}, 0, "", ErrNotTracked
 	}
 	w, err := src.GetWorkspace(t.WorkspaceID)
@@ -611,7 +611,7 @@ func (s *Service) NoteForgeCalls(host string, n int) { s.poller.NoteCalls(host, 
 // floor or hourly cap it returns *RefreshLimitedError.
 func (s *Service) Refresh(taskID int64) (TaskGit, error) {
 	t, err := s.opts.Source.GetTask(taskID)
-	if err != nil || t.InPlace || t.Kind == store.TaskKindSystem || t.Status == "archived" {
+	if err != nil || t.IsGitless() || t.Kind == store.TaskKindSystem || t.Status == "archived" {
 		return TaskGit{}, ErrNotTracked
 	}
 	if sourceTaskGitless(s.opts.Source, t) {
@@ -757,7 +757,7 @@ func canonicalKey(g TaskGit) string {
 
 // sourceTaskGitless consults metadata, never repository discovery.
 func sourceTaskGitless(src Source, t store.Task) bool {
-	if t.InPlace {
+	if t.IsGitless() {
 		return true
 	}
 	w, err := src.GetWorkspace(t.WorkspaceID)
