@@ -61,6 +61,7 @@ import { useUsagePreferences } from "@/hooks/use-usage-preferences";
 import { useCollapsedTasks } from "@/hooks/use-collapsed-tasks";
 import { useCollapsedNodes, type CollapsedNodes } from "@/hooks/use-collapsed-nodes";
 import { useRowActive } from "@/hooks/use-row-active";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useSidebarGroupMode } from "@/hooks/use-sidebar-group-mode";
 import { usePluginPanels } from "@/hooks/use-plugin-panels";
 import { describeTaskStatus } from "@/lib/task-status-label";
@@ -2345,6 +2346,7 @@ const TaskRow = memo(function TaskRow({
   workspaceName?: string;
 }) {
   const { attention, statusOverrides, runStatus, rateLimit, gitByTask, unread, onMarkUnread, pinned, onTogglePin, now } = useRowSignal();
+  const isMobile = useIsMobile();
   const hasChildren = childCount > 0;
   const reason = primaryAttentionReason(attention?.get(task.ID));
   const runState = runStatus.get(task.ID);
@@ -2616,7 +2618,7 @@ const TaskRow = memo(function TaskRow({
                 </button>
               </SidebarMenuSubButton>
             </HoverCardTrigger>
-            <HoverCardContent data-testid="task-hover-card" side="right" align="start">
+            <HoverCardContent data-testid="task-hover-card" side={isMobile ? "bottom" : "right"} align="start">
               <TaskHoverCardBody task={task} git={git} status={status} tier={tier} childCount={childCount} now={now} limitHint={limitHint} />
             </HoverCardContent>
           </HoverCard>
