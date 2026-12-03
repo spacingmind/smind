@@ -298,12 +298,18 @@ func cmdWorkspacePolicy(args []string) int {
 		}
 		if setFlags["allow-profiles"] {
 			v, perr := parseInt64CSV(allowProfiles)
-			if perr != nil { fmt.Fprintln(os.Stderr, perr); return 2 }
+			if perr != nil {
+				fmt.Fprintln(os.Stderr, perr)
+				return 2
+			}
 			pol.AllowProfiles = v
 		}
 		if setFlags["deny-profiles"] {
 			v, perr := parseInt64CSV(denyProfiles)
-			if perr != nil { fmt.Fprintln(os.Stderr, perr); return 2 }
+			if perr != nil {
+				fmt.Fprintln(os.Stderr, perr)
+				return 2
+			}
 			pol.DenyProfiles = v
 		}
 		if setFlags["allow-providers"] {

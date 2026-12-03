@@ -36,7 +36,7 @@ func handleWorkspacePolicySet(wm *workspace.Manager) handlerFunc {
 			return nil, forbidden("workspace.policy.set needs a direct local (loopback) connection, not one forwarded by a proxy")
 		}
 		var p struct {
-			WorkspaceID int64               `json:"workspaceId"`
+			WorkspaceID int64                 `json:"workspaceId"`
 			Policy      store.WorkspacePolicy `json:"policy"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {

@@ -657,7 +657,7 @@ jobs:
             -f event_type=smind-release -F "client_payload[tag]=$TAG"
           echo "dispatched smind-release ($TAG) to spacingmind/spacing-mind-landing-page"
 
-  # Production follows the release (ADR-0052): the hosted web client (app.spacingmind.com) and the docs (docs.spacingmind.com)
+  # Production follows the release (ADR-0052): the hosted web client (app.spacingmind.com) and the docs (spacingmind.com/docs)
   # are deployed to Cloudflare from the new tag, and only from a release (or by hand with their workflow_dispatch). They are
   # called here because a `release: published` trigger never fires for a release this workflow publishes with the default
   # GITHUB_TOKEN. Both are leaves: nothing needs them, so a failed deploy leaves the published release as it is (a rerun of the

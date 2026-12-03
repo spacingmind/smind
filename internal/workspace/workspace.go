@@ -1,6 +1,6 @@
 // Package workspace provides Workspace CRUD and Task lifecycle management
-// on top of internal/store, materializing each Task as a real git worktree
-// on disk rather than just a database row.
+// on top of internal/store, with git worktrees, scratch folders or in-place
+// folders according to workspace and task mode.
 package workspace
 
 import (
@@ -15,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
+	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -45,8 +46,11 @@ type Manager struct {
 
 	// scratchCleaner, if set via SetScratchCleaner (scratch_hook.go), is
 	// called with a task's id once its row is archived or deleted.
+	// scratchMgr, if set via SetScratchManager, creates per-task scratch
+	// dirs for worktree:none tasks (issue #1107).
 	scratchMu      sync.Mutex
 	scratchCleaner ScratchCleaner
+	scratchMgr     *scratch.Manager
 
 	// wt holds the worktrees: config (ADR-0024); portMu serialises port
 	// allocation.

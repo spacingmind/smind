@@ -15,7 +15,9 @@ func TestRunStart_TrainsOnDataRefusedOutsideOpenSource(t *testing.T) {
 	t.Run("composer_run_start", func(t *testing.T) {
 		t.Parallel()
 		e := newAttachEnv(t, "short-claude", false)
-		var prof struct{ ID int64 `json:"ID"` }
+		var prof struct {
+			ID int64 `json:"ID"`
+		}
 		e.mustCall(t, "profile.create", map[string]any{"name": "oc-free", "provider": "glm", "trainsOnData": true}, &prof)
 		env := e.start(t, map[string]any{"profileId": prof.ID})
 		if env.Error == nil || env.Error.Code != "workspace_policy" {
@@ -28,13 +30,17 @@ func TestRunStart_TrainsOnDataRefusedOutsideOpenSource(t *testing.T) {
 	t.Run("composer_task_prompt", func(t *testing.T) {
 		t.Parallel()
 		e := newAttachEnv(t, "short-claude", false)
-		var prof struct{ ID int64 `json:"ID"` }
+		var prof struct {
+			ID int64 `json:"ID"`
+		}
 		e.mustCall(t, "profile.create", map[string]any{"name": "oc-free2", "provider": "glm", "trainsOnData": true}, &prof)
 		_, err := e.db.SetWorkspacePolicy(e.task.WorkspaceID, store.WorkspacePolicy{
 			DataClass:        store.WorkspaceDataClassPrivate,
 			DefaultProfileID: &prof.ID,
 		})
-		if err != nil { t.Fatal(err) }
+		if err != nil {
+			t.Fatal(err)
+		}
 		env := e.call(t, "task.prompt", map[string]any{"taskId": e.task.ID, "provider": "glm", "prompt": "hi"})
 		if env.Error == nil || env.Error.Code != "workspace_policy" {
 			t.Fatalf("err = %+v", env.Error)
@@ -43,7 +49,9 @@ func TestRunStart_TrainsOnDataRefusedOutsideOpenSource(t *testing.T) {
 	t.Run("automation", func(t *testing.T) {
 		t.Parallel()
 		e := newAttachEnv(t, "short-claude", false)
-		var prof struct{ ID int64 `json:"ID"` }
+		var prof struct {
+			ID int64 `json:"ID"`
+		}
 		e.mustCall(t, "profile.create", map[string]any{"name": "oc-free3", "provider": "glm", "trainsOnData": true}, &prof)
 		_, err := e.api.Runs.Start(context.Background(), e.api.wm, e.api.runner, e.task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "", runs.WithProfile(prof.ID))
 		if err == nil || !strings.Contains(err.Error(), "workspace_policy") && !strings.Contains(err.Error(), "trains on request data") {
@@ -53,7 +61,9 @@ func TestRunStart_TrainsOnDataRefusedOutsideOpenSource(t *testing.T) {
 	t.Run("validator_seat", func(t *testing.T) {
 		t.Parallel()
 		e := newAttachEnv(t, "short-claude", false)
-		var prof struct{ ID int64 `json:"ID"` }
+		var prof struct {
+			ID int64 `json:"ID"`
+		}
 		e.mustCall(t, "profile.create", map[string]any{"name": "oc-free4", "provider": "glm", "trainsOnData": true}, &prof)
 		_, err := e.api.Runs.Start(context.Background(), e.api.wm, e.api.runner, e.task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "", runs.WithProfile(prof.ID))
 		if err == nil || !strings.Contains(err.Error(), "workspace_policy") && !strings.Contains(err.Error(), "trains on request data") {
@@ -65,14 +75,18 @@ func TestRunStart_TrainsOnDataRefusedOutsideOpenSource(t *testing.T) {
 func TestRunStart_AllowListCannotOverrideFloor(t *testing.T) {
 	t.Parallel()
 	e := newAttachEnv(t, "short-claude", false)
-	var prof struct{ ID int64 `json:"ID"` }
+	var prof struct {
+		ID int64 `json:"ID"`
+	}
 	e.mustCall(t, "profile.create", map[string]any{"name": "oc-free3", "provider": "glm", "trainsOnData": true}, &prof)
 	_, err := e.db.SetWorkspacePolicy(e.task.WorkspaceID, store.WorkspacePolicy{
-		DataClass:     store.WorkspaceDataClassPrivate,
-		AllowProfiles: []int64{prof.ID},
+		DataClass:      store.WorkspaceDataClassPrivate,
+		AllowProfiles:  []int64{prof.ID},
 		AllowProviders: []string{"glm"},
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	env := e.start(t, map[string]any{"profileId": prof.ID})
 	if env.Error == nil || env.Error.Code != "workspace_policy" {
 		t.Fatalf("err = %+v", env.Error)
@@ -89,7 +103,9 @@ func TestRunStart_DenyProviderRefused_Typed(t *testing.T) {
 		DataClass:     store.WorkspaceDataClassOpenSource,
 		DenyProviders: []string{"glm"},
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	env := e.start(t, map[string]any{"provider": "glm"})
 	if env.Error == nil || env.Error.Code != "workspace_policy" {
 		t.Fatalf("err = %+v", env.Error)
@@ -102,18 +118,24 @@ func TestRunStart_DenyProviderRefused_Typed(t *testing.T) {
 func TestRunStart_DefaultProfileAndModelApplied(t *testing.T) {
 	t.Parallel()
 	e := newAttachEnv(t, "short-claude", false)
-	var prof struct{ ID int64 `json:"ID"` }
+	var prof struct {
+		ID int64 `json:"ID"`
+	}
 	e.mustCall(t, "profile.create", map[string]any{"name": "defp", "provider": "glm", "model": "m1"}, &prof)
 	_, err := e.db.SetWorkspacePolicy(e.task.WorkspaceID, store.WorkspacePolicy{
 		DataClass:        store.WorkspaceDataClassOpenSource,
 		DefaultProfileID: &prof.ID,
 		DefaultModel:     "m1",
 	})
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	runID := e.startOK(t, map[string]any{})
 	e.waitRunDone(t, runID)
 	row, err := e.db.GetRun(runID)
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	if row.ProfileID != prof.ID {
 		t.Fatalf("profile = %d, want %d", row.ProfileID, prof.ID)
 	}
@@ -135,5 +157,3 @@ func TestWorkspacePolicySet_HumanOnly_AgentRefused(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
-
-

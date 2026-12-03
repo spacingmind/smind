@@ -1,7 +1,7 @@
 // The docs share the product site's look (spacingmind.com): Geist, the same
 // tokens, the same header and footer. The tokens live in custom.css.
 import { h } from 'vue'
-import { useData } from 'vitepress'
+import { useData, withBase } from 'vitepress'
 import DefaultTheme, { useSidebar } from 'vitepress/theme-without-fonts'
 import '@fontsource-variable/geist/wght.css'
 import '@fontsource-variable/geist-mono/wght.css'
@@ -45,7 +45,7 @@ const footerColumns: { title: string; items: Link[] }[] = [
 
 const isExternal = (href: string) => /^https?:\/\//.test(href)
 const anchor = (l: Link, cls?: string) =>
-  h('a', { href: l.href, class: cls, ...(isExternal(l.href) ? { target: '_blank', rel: 'noopener' } : {}) }, l.text)
+  h('a', { href: isExternal(l.href) ? l.href : withBase(l.href), class: cls, ...(isExternal(l.href) ? { target: '_blank', rel: 'noopener' } : {}) }, l.text)
 
 function Footer(version: string, hasSidebar: boolean) {
   return h('footer', { class: ['lp-footer', { 'has-sidebar': hasSidebar }] }, [
@@ -93,6 +93,12 @@ export default {
         const group = tc.smindGroups?.[page.value.relativePath.replace(/\.md$/, '')]
         return group ? h('p', { class: 'lp-eyebrow' }, group) : null
       },
+      'not-found': () => h('main', { class: 'lp-not-found' }, [
+        h('p', { class: 'lp-eyebrow' }, '404'),
+        h('h1', null, 'Page not found'),
+        h('p', null, 'This documentation page may have moved. Return to the overview or use search to find a topic.'),
+        h('a', { class: 'lp-download', href: withBase('/') }, 'Back to docs'),
+      ]),
       'layout-bottom': () => Footer(version, hasSidebar.value),
     })
   },

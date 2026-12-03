@@ -22,7 +22,9 @@ func TestWorkspacePolicyCLI_ShowSetClear(t *testing.T) {
 		t.Fatalf("show = %d: %q", code, out)
 	}
 
-	out = captureStdout(t, func() { code = run([]string{"workspace", "policy", "set", id, "--data-class", "open-source", "--deny-providers", "glm", "--default-model", "m1"}) })
+	out = captureStdout(t, func() {
+		code = run([]string{"workspace", "policy", "set", id, "--data-class", "open-source", "--deny-providers", "glm", "--default-model", "m1"})
+	})
 	if code != 0 || !strings.Contains(out, "dataClass: open-source") {
 		t.Fatalf("set = %d: %q", code, out)
 	}

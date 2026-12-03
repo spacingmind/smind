@@ -59,11 +59,19 @@ func TestRunStart_TrainsOnDataRefusedOutsideOpenSource(t *testing.T) {
 		writeTestConfig(t, home, srvURL)
 		client := dialTestClient(t, srvURL)
 		var ws store.Workspace
-		if err := client.Call(context.Background(), "workspace.create", map[string]any{"path": t.TempDir(), "title": "W", "routingPolicy": "hard"}, &ws); err != nil { t.Fatal(err) }
+		if err := client.Call(context.Background(), "workspace.create", map[string]any{"path": t.TempDir(), "title": "W", "routingPolicy": "hard"}, &ws); err != nil {
+			t.Fatal(err)
+		}
 		var task store.Task
-		if err := client.Call(context.Background(), "task.create", map[string]any{"workspaceId": ws.ID, "title": "t"}, &task); err != nil { t.Fatal(err) }
-		var prof struct{ ID int64 `json:"ID"` }
-		if err := client.Call(context.Background(), "profile.create", map[string]any{"name": "oc-free-cli", "provider": "glm", "permissionMode": "default", "trainsOnData": true}, &prof); err != nil { t.Fatal(err) }
+		if err := client.Call(context.Background(), "task.create", map[string]any{"workspaceId": ws.ID, "title": "t"}, &task); err != nil {
+			t.Fatal(err)
+		}
+		var prof struct {
+			ID int64 `json:"ID"`
+		}
+		if err := client.Call(context.Background(), "profile.create", map[string]any{"name": "oc-free-cli", "provider": "glm", "permissionMode": "default", "trainsOnData": true}, &prof); err != nil {
+			t.Fatal(err)
+		}
 		var code int
 		out := captureStderr(t, func() {
 			code = run([]string{"task", "send", strconv.FormatInt(task.ID, 10), "hello", "--profile", strconv.FormatInt(prof.ID, 10), "--detach"})

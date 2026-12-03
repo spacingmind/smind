@@ -1,4 +1,4 @@
-# Docs site: `public-docs/` on GitHub Pages at docs.spacingmind.com
+# Docs site: `public-docs/` on GitHub Pages (historical; current site: spacingmind.com/docs)
 
 > **Superseded hosting (2026-11-01):** this plan describes the GitHub Pages deployment it shipped with. The site is now a Cloudflare Worker (`smind-docs`), deployed by `.github/workflows/docs-deploy.yml` when a release is cut; `CNAME`, `.nojekyll` and the Pages workflow are gone. See ADR-0051, addendum 2026-11-01. The acceptance criteria and validation below are the record of the original Pages work.
 
@@ -11,13 +11,13 @@ The site is built from `public-docs/` with VitePress. There is no content fork: 
 ## Acceptance criteria
 
 AC1 `docs-site/` builds the 16 `public-docs/*.md` pages into static HTML (`docs-site/.vitepress/dist`) with `bun`/`npm` only; `srcDir` is `../public-docs`, nothing is copied into the repo. Sidebar and prev/next follow `order`.
-AC2 Every built page has its own `<title>` ("<title> | sMind by Spacing Mind"), `<meta name="description">` from front matter, `<link rel="canonical">` on `https://docs.spacingmind.com`, OpenGraph and Twitter tags, one `<h1>`, a `lastUpdated` time, and its body is in the HTML (no JS-only content).
+AC2 Every built page has its own `<title>` ("<title> | sMind by Spacing Mind"), `<meta name="description">` from front matter, `<link rel="canonical">` on the legacy docs subdomain (current canonical base: `https://spacingmind.com/docs`), OpenGraph and Twitter tags, one `<h1>`, a `lastUpdated` time, and its body is in the HTML (no JS-only content).
 AC3 `sitemap.xml` lists every page (canonical URLs, lastmod); `robots.txt` allows GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User, PerplexityBot, Google-Extended and Applebot-Extended explicitly and points to the sitemap.
 AC4 `/llms.txt` (llmstxt.org format: H1, blockquote summary, a link list with one-line summaries, in `order`) and `/llms-full.txt` (every page concatenated as Markdown) are served; each page also has a raw Markdown copy at `<page>.md`.
 AC5 JSON-LD: `SoftwareApplication` on the home page; `TechArticle` and `BreadcrumbList` on every page; `FAQPage` only on a page that has Q&A (none today unless a page adds a `## FAQ`-style question list; the code path is tested with a fixture).
 AC6 Every page has a `summary` front matter key (what it is, who it is for), rendered as a short paragraph under the H1 and included in the raw copies and llms files; every page shows a version line ("sMind <version> by Spacing Mind") derived from `.release-please-manifest.json`, never hard-coded per page. Entity naming is "sMind by Spacing Mind".
 AC7 Relative links into `../docs/...` (internal records) become absolute GitHub links in HTML and raw copies; the build fails on any other dead link.
-AC8 `.github/workflows/docs-pages.yml` builds on pushes to `develop` touching `public-docs/**`, `docs-site/**` or the workflow, on `release: published` and on `workflow_dispatch`; it deploys with `actions/upload-pages-artifact` and `actions/deploy-pages` with `pages: write` and `id-token: write`; the artifact contains `CNAME` = `docs.spacingmind.com`. A pull request that touches these paths runs the build only (no deploy). Pages and DNS are not enabled by this work.
+AC8 `.github/workflows/docs-pages.yml` builds on pushes to `develop` touching `public-docs/**`, `docs-site/**` or the workflow, on `release: published` and on `workflow_dispatch`; it deploys with `actions/upload-pages-artifact` and `actions/deploy-pages` with `pages: write` and `id-token: write`; the artifact contains `CNAME` = the legacy docs subdomain. A pull request that touches these paths runs the build only (no deploy). Pages and DNS are not enabled by this work.
 AC9 Drift test in `task test`/CI: every `public-docs` page has `title`, `description`, `summary` and `order`, and appears in the generated `llms.txt`; the generator is the same module the build uses.
 AC10 `task lint` and `task test` pass; the existing `public-docs` drift test still passes; the new workflow passes `actionlint` if installed.
 
@@ -54,7 +54,7 @@ PR1 this plan only. PR2 site, generators, workflow, summaries, drift test.
 
 - 2026-10-27 plan written (#682).
 - 2026-10-27 site, generators, workflow, summaries and drift test merged (#683); a later commit fixed `<!-- -->` generator markers rendering as text (`check-dist.mjs` now fails on `&lt;!--`).
-- 2026-10-27 Pages enabled by the Human; docs.spacingmind.com live (deploy green; `/`, `llms.txt`, `robots.txt`, `sitemap.xml` return 200; HTTPS certificate pending at the time).
+- 2026-10-27 Pages enabled by the Human; the legacy docs subdomain live (deploy green; `/`, `llms.txt`, `robots.txt`, `sitemap.xml` return 200; HTTPS certificate pending at the time).
 
 ## Validation
 

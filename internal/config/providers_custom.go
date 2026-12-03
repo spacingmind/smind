@@ -47,7 +47,7 @@ type CustomProvider struct {
 	AllowGatewayAuto bool `yaml:"allowGatewayAuto"`
 	// TrainsOnData marks a provider whose requests train on user data. The
 	// workspace policy floor refuses it outside open-source workspaces.
-	TrainsOnData bool `yaml:"trainsOnData"`
+	TrainsOnData     bool                `yaml:"trainsOnData"`
 	Command          string              `yaml:"command"`
 	Args             []string            `yaml:"args"`
 	Env              map[string]EnvValue `yaml:"env"`

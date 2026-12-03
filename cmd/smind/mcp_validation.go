@@ -50,13 +50,17 @@ func mcpValidationContractSubmit(client *wsclient.Client) mcp.ToolHandlerFor[val
 }
 
 type validationRequestInput struct {
-	ContractID int64  `json:"contractId,omitempty" jsonschema:"contract id; default your newest"`
-	CommitSHA  string `json:"commitSha,omitempty" jsonschema:"full 40-hex commit on your branch; default the branch head"`
+	ValidatorProfile string `json:"validatorProfile,omitempty" jsonschema:"validator seat name (validator or validator-suffix); default cross-family choice from validation.profiles"`
+	ContractID       int64  `json:"contractId,omitempty" jsonschema:"contract id; default your newest"`
+	CommitSHA        string `json:"commitSha,omitempty" jsonschema:"full 40-hex commit on your branch; default the branch head"`
 }
 
 func mcpValidationRequest(client *wsclient.Client) mcp.ToolHandlerFor[validationRequestInput, map[string]any] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in validationRequestInput) (*mcp.CallToolResult, map[string]any, error) {
 		params := map[string]any{}
+		if in.ValidatorProfile != "" {
+			params["validatorProfile"] = in.ValidatorProfile
+		}
 		if in.ContractID > 0 {
 			params["contractId"] = in.ContractID
 		}

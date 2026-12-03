@@ -139,6 +139,46 @@ type PreviewUncommitted struct {
 	Deleted int `json:"deleted"`
 }
 
+// TaskHasUnmergedWork reports whether task id has commits beyond its base or
+// uncommitted changes in its worktree (#1106 archiveWhenDone). It is
+// conservative: if git state cannot be determined, it returns true.
+func (m *Manager) TaskHasUnmergedWork(id int64) (bool, error) {
+	if m.taskGitless(id) {
+		return false, nil
+	}
+	t, err := m.store.GetTask(id)
+	if err != nil {
+		return true, fmt.Errorf("unmerged work: %w", err)
+	}
+	if t.ArchivedAt != nil {
+		return false, nil
+	}
+	if t.WorktreePath == nil || t.Branch == nil {
+		return false, nil
+	}
+	ws, err := m.store.GetWorkspace(t.WorkspaceID)
+	if err != nil {
+		return true, fmt.Errorf("unmerged work: %w", err)
+	}
+	if dirExists(*t.WorktreePath) {
+		files, _, _, err := uncommittedStat(*t.WorktreePath)
+		if err != nil {
+			return true, nil
+		}
+		if files > 0 {
+			return true, nil
+		}
+	}
+	g, err := m.freshGit(t, ws)
+	if err != nil {
+		return true, nil
+	}
+	if g.Commits == nil || g.Commits.AheadOfBase == nil {
+		return true, nil
+	}
+	return *g.Commits.AheadOfBase > 0, nil
+}
+
 // ArchivePreview summarizes what archiving task id puts at risk and whether
 // the branch could be deleted now without force. It never fetches and never
 // calls the forge.
@@ -245,7 +285,7 @@ func (m *Manager) ArchiveTaskWith(id int64, opt ArchiveOptions) (store.Task, err
 	if err != nil {
 		return store.Task{}, fmt.Errorf("archive task: %w", err)
 	}
-	if t.InPlace {
+	if t.InPlace || t.IsWorktreeNone() {
 		return m.ArchiveTask(id)
 	}
 
@@ -503,6 +543,25 @@ func (m *Manager) RestoreTask(id int64) (store.Task, error) {
 			return store.Task{}, fmt.Errorf("restore task %d: in-place task has no folder", id)
 		}
 		t, err = m.store.RestoreTask(id, *t.WorktreePath)
+		if err != nil {
+			return store.Task{}, fmt.Errorf("restore task %d: %w", id, err)
+		}
+		if n := m.getNotifier(); n != nil {
+			n.NotifyTaskUpdated(t)
+		}
+		m.notifyTask(t)
+		return t, nil
+	}
+	if t.IsWorktreeNone() {
+		sm := m.getScratchManager()
+		if sm == nil {
+			return store.Task{}, fmt.Errorf("restore task %d: scratch manager not configured", id)
+		}
+		if _, err := sm.Ensure(t.ID); err != nil {
+			return store.Task{}, fmt.Errorf("restore task %d: scratch: %w", id, err)
+		}
+		scratchPath := sm.Dir(t.ID)
+		t, err = m.store.RestoreTask(id, scratchPath)
 		if err != nil {
 			return store.Task{}, fmt.Errorf("restore task %d: %w", id, err)
 		}

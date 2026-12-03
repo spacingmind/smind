@@ -164,7 +164,11 @@ func validationLine(m map[string]any) string {
 	} else if why, _ := m["notReadyReason"].(string); why != "" {
 		ready += " (" + why + ")"
 	}
-	return fmt.Sprintf("validation %v · task %v · %v · commit %s · contract v%v · %s", m["id"], m["taskId"], m["status"], sha, m["contractVersion"], ready)
+	profile := ""
+	if name, _ := m["validatorProfile"].(string); name != "" {
+		profile = " · validator " + name
+	}
+	return fmt.Sprintf("validation %v · task %v · %v · commit %s · contract v%v · %s", m["id"], m["taskId"], m["status"], sha, m["contractVersion"], ready) + profile
 }
 
 func marshalIndent(v any) ([]byte, error) { return json.MarshalIndent(v, "", "  ") }

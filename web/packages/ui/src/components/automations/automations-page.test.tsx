@@ -402,3 +402,14 @@ describe("AutomationsPage", () => {
     expect(screen.getByTestId("automation-fire-result-1")).toHaveTextContent("Started task #55.");
   });
 });
+
+it.each([["none (scratch, no branch)", "none"], ["Git worktree", "git"]])("saves %s together with archiveWhenDone", async (label, mode) => {
+  const daemon = daemonWith();
+  await renderPage(daemon);
+  await fillForm();
+  await choose(screen.getByTestId("automation-worktree"), label);
+  await click(screen.getByTestId("automation-form-submit"));
+  const saved = callsOf(daemon, "automation.create")[0]?.params as { template: { worktree?: string }; rails: { archiveWhenDone?: boolean } };
+  expect(saved.template.worktree).toBe(mode);
+  expect(saved.rails.archiveWhenDone).toBe(true);
+});

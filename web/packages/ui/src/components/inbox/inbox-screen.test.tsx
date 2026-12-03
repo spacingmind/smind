@@ -42,6 +42,12 @@ function daemonWith(...items: ReturnType<typeof permissionItem>[]): InboxDaemon 
 }
 
 describe("InboxScreen", () => {
+  it("shows the profile that judged a validation", async () => {
+    const item = { ...verdictItem(), validatorProfile: "validator-codex" };
+    await renderInbox(daemonWith(item));
+    expect(within(screen.getByTestId("inbox-row-verdict:7")).getByText("Validator: validator-codex")).toBeVisible();
+  });
+
   it("InboxPage_GroupsInOrder: needs you now, validator verdicts, stalled", async () => {
     await renderInbox(daemonWith(stallItem(), verdictItem(), permissionItem()));
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);

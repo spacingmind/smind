@@ -1,10 +1,30 @@
 # Changelog
 
-## [Unreleased]
+## [0.24.0](https://github.com/spacingmind/smind/compare/v0.23.0...v0.24.0) (2026-12-02)
+
 
 ### ⚠ Behaviour changes to know before upgrading
 
 * **Plugin providers use `<plugin>/<provider>` ids.** A plugin can contribute ACP providers. The registered id is `<plugin>/<provider>` (for example `hello-provider/echo`). The plugin ids `smind` and `plugin` are reserved, so a plugin cannot take a prefix smind already uses. There is no shim that accepts an id without the plugin name (#1071).
+* **Gateway provider instances no longer inherit `auto`** (#1092). An instance's permission mode comes from its own resolved settings, never the daemon environment: an explicit `auto` is refused, an inherited `auto` runs as `acceptEdits` with a note in the transcript, and only the human-only per-instance `allowGatewayAuto` opt-in restores it.
+* **The Tailscale listener is opt-in and serves the login token to tailnet peers when no password is set** (#1085). Turning on Settings → Daemon → Tailscale binds a listener on the tailnet IP only. Without a password, any device on your tailnet that reaches it can get the daemon token; set a password (`smind set-password` or the same screen) if your tailnet is shared. Setting a password live ends existing sessions.
+* **New:** steer a running turn, undo a turn's file changes, per-profile limits and handoff (#1097); the `grok-native` provider (#1099); one `relay://` URL to connect a client (#1094); the browser host in the desktop app (macOS/Linux; Windows stays refused) (#1098).
+
+
+### Features
+
+* **daemon:** add grok-native headless task execution ([#1099](https://github.com/spacingmind/smind/issues/1099)) ([c095a0f](https://github.com/spacingmind/smind/commit/c095a0ff6e4fc385162ef8d3f65848c7d583b8b2))
+* **desktop:** native app menu state and the desktop browser host ([#1098](https://github.com/spacingmind/smind/issues/1098)) ([f8d8532](https://github.com/spacingmind/smind/commit/f8d8532a533c848b94983c58edd72d393db0c857))
+* **orchestration:** steer a running turn, per-turn file undo, per-profile limits and handoff ([#1097](https://github.com/spacingmind/smind/issues/1097)) ([24627f3](https://github.com/spacingmind/smind/commit/24627f38e6541908763b47856dba77a9ea92bbb5))
+* **plugins:** finish security and plugins batch ([#1101](https://github.com/spacingmind/smind/issues/1101)) ([9881cd3](https://github.com/spacingmind/smind/commit/9881cd311f0fb4705193738ffca9d34536788d15))
+* **relay:** connect with one relay:// URL ([#1094](https://github.com/spacingmind/smind/issues/1094)) ([b3d681b](https://github.com/spacingmind/smind/commit/b3d681b12049b8308bdf85e3882dfd891974bb6f))
+* Tailscale support in Settings → Daemon (per-host tailnet listener) ([#1085](https://github.com/spacingmind/smind/issues/1085)) ([e7087dd](https://github.com/spacingmind/smind/commit/e7087dda8c8bf6a92a14b9141446b962ac150675))
+* **web:** rework Settings → Providers (drill-down list, one action per state) ([#1086](https://github.com/spacingmind/smind/issues/1086)) ([1cbbc56](https://github.com/spacingmind/smind/commit/1cbbc56a4098f1e3d066e571682937cdadce7c31))
+
+
+### Bug Fixes
+
+* **web:** provider logos, one status line, one back, model select size ([#1092](https://github.com/spacingmind/smind/issues/1092)) ([21a300f](https://github.com/spacingmind/smind/commit/21a300f7fb8b98e7ba50558f824de84db993bd26))
 
 ## [0.23.0](https://github.com/spacingmind/smind/compare/v0.22.0...v0.23.0) (2026-12-01)
 

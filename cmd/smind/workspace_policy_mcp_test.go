@@ -24,12 +24,16 @@ func TestMCPProfileList_ShowsWorkspaceAvailabilityAndReason(t *testing.T) {
 	if err := client.Call(context.Background(), "task.create", map[string]any{"workspaceId": ws.ID, "title": "t"}, &task); err != nil {
 		t.Fatalf("task.create: %v", err)
 	}
-	var prof struct{ ID int64 `json:"ID"` }
+	var prof struct {
+		ID int64 `json:"ID"`
+	}
 	if err := client.Call(context.Background(), "profile.create", map[string]any{"name": "oc-free", "provider": "glm", "trainsOnData": true}, &prof); err != nil {
 		t.Fatalf("profile.create: %v", err)
 	}
 	// start a run so we can identify as it
-	var run struct{ RunID string `json:"runId"` }
+	var run struct {
+		RunID string `json:"runId"`
+	}
 	if err := client.Call(context.Background(), "run.start", map[string]any{"taskId": task.ID, "provider": "glm", "prompt": "sleep"}, &run); err != nil {
 		t.Fatalf("run.start: %v", err)
 	}
@@ -45,7 +49,9 @@ func TestMCPProfileList_ShowsWorkspaceAvailabilityAndReason(t *testing.T) {
 		t.Fatalf("profile.list: %v", err)
 	}
 	var profiles []map[string]any
-	if err := json.Unmarshal(raw, &profiles); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(raw, &profiles); err != nil {
+		t.Fatal(err)
+	}
 	found := false
 	for _, p := range profiles {
 		if id, _ := p["ID"].(float64); int64(id) == prof.ID {

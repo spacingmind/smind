@@ -93,6 +93,8 @@ export interface RunConfigContextValue {
     chatId: number | null;
     /** Set while a live-switch-capable run is active: the Mode/Auto-accept pills drive it instead of the next run's config. */
     liveRun: LiveRunControls | null;
+    /** Workspace policy for picker availability/defaults (issue #1137). */
+    workspacePolicy?: { dataClass: string; defaultProfileId: number | null; defaultModel: string; allowProfiles: number[]; denyProfiles: number[]; allowProviders: string[]; denyProviders: string[]; allowModels: string[]; denyModels: string[] } | null;
   };
 }
 
@@ -391,9 +393,10 @@ export function RunConfigToolbar({
         boundProvider,
         chatId,
         liveRun,
+        workspacePolicy: (workspacePolicy.data as any) ?? null,
       },
     };
-  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, providerHealth, onPickerOpen, liveRun]);
+  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
 
   useEffect(() => {
     onChange?.(value);
@@ -423,7 +426,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
   const { state, actions, meta } = useRunConfig();
   const browserProviders = useMemo(() => {
     const base = buildBrowserProviders(meta.providers, meta.health, { loading: meta.providersLoading });
-    const pol = workspacePolicy.data;
+    const pol = meta.workspacePolicy;
     if (!pol) return base;
     const denyP = new Set(pol.denyProviders ?? []);
     const allowP = new Set(pol.allowProviders ?? []);
@@ -444,7 +447,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
         : prov.modelSelection;
       return reason ? { ...prov, unavailableReason: reason, modelSelection } : { ...prov, modelSelection };
     });
-  }, [meta.providers, meta.health, meta.providersLoading, workspacePolicy.data]);
+  }, [meta.providers, meta.health, meta.providersLoading, meta.workspacePolicy]);
   const profileRows = useMemo<PickerProfileRow[]>(
     () =>
       meta.profiles.map((p) => ({

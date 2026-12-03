@@ -205,13 +205,17 @@ func (s *Store) DeleteAutomation(id int64) error {
 
 // Audit decisions (ADR-0044 section 6.7).
 const (
-	AuditFire        = "fire"
-	AuditDeduped     = "deduped"
-	AuditCapped      = "capped"
-	AuditPaused      = "paused"
-	AuditMissed      = "missed"
-	AuditKillSwitch  = "disabled_kill_switch"
-	AuditFailed      = "failed"
+	AuditFire       = "fire"
+	AuditDeduped    = "deduped"
+	AuditCapped     = "capped"
+	AuditPaused     = "paused"
+	AuditMissed     = "missed"
+	AuditKillSwitch = "disabled_kill_switch"
+	AuditFailed     = "failed"
+	// AuditArchived / AuditKept record the archiveWhenDone rail (#1106): the
+	// fired task was archived once its tree finished, or kept with a reason.
+	AuditArchived    = "archived"
+	AuditKept        = "kept"
 	maxAuditPayload  = 4096
 	auditKeepLastN   = 100
 	auditPruneBatch  = 5000
@@ -407,6 +411,28 @@ func (s *Store) AutomationLinksForTasks(ids []int64) (map[int64]AutomationLink, 
 		}
 	}
 	return out, nil
+}
+
+// HasAutomationArchiveDecision reports whether a fire-started task already has
+// an archiveWhenDone decision (#1106).
+func (s *Store) HasAutomationArchiveDecision(taskID int64) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM automation_audit WHERE task_id = ? AND decision IN ('archived','kept')`, taskID).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("check automation archive decision for task %d: %w", taskID, err)
+	}
+	return n > 0, nil
+}
+
+// ListAutomationFiresPendingArchive returns fire rows whose task has not yet
+// received an archiveWhenDone decision (#1106). The caller filters by the
+// automation's rail and tree state.
+func (s *Store) ListAutomationFiresPendingArchive() ([]AutomationAudit, error) {
+	return s.queryAudit(`SELECT ` + auditColumns + ` FROM automation_audit a
+		WHERE a.decision = 'fire' AND a.task_id IS NOT NULL
+		  AND EXISTS (SELECT 1 FROM tasks t WHERE t.id = a.task_id AND t.archived_at IS NULL)
+		  AND NOT EXISTS (SELECT 1 FROM automation_audit b WHERE b.automation_id = a.automation_id AND b.task_id = a.task_id AND b.decision IN ('archived','kept'))
+		ORDER BY a.id`)
 }
 
 // PruneAutomationAudit deletes audit rows older than before, but never the

@@ -220,6 +220,7 @@ type Registry struct {
 	notifyParent   bool
 	notifyDebounce time.Duration
 	notifyMaxHold  time.Duration
+	treeEvaluated  func(taskID int64)
 	// budgetMu guards budgetNotified: the roots whose tree budget crossing was
 	// already announced to their chat (ADR-0041 A5). In memory on purpose: a
 	// restart may announce a still-over-budget tree once more. Never held
