@@ -14,6 +14,7 @@ same PR. They are not dated plans or progress logs.
 | [docs-site.md](docs-site.md) | Public docs URLs, Worker routing, build contract and Human cutover |
 | [ui.md](ui.md) | Web and desktop UI, design tokens, frame review rules |
 | [glossary.md](glossary.md) | One meaning per term |
+| [testing.md](testing.md) | Test isolation, proof script and CI checks |
 
 Also here: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md) (the multi-agent working protocol), [ROADMAP.md](ROADMAP.md),
 [design.md](design.md) (visual design reference), and the release and platform notes

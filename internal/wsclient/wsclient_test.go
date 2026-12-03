@@ -17,6 +17,7 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -28,28 +29,30 @@ import (
 var fakeACPAgentPath string
 
 func TestMain(m *testing.M) {
+	g := testutil.GuardHome()
 	dir, err := os.MkdirTemp("", "smind-wsclient-test-")
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(g.Close(1))
 	}
-	defer os.RemoveAll(dir)
 
 	fakeACPAgentPath = filepath.Join(dir, exeName("fakeagent"))
 	build := exec.Command("go", "build", "-o", fakeACPAgentPath, "../taskrunner/fakeagent")
 	build.Dir, err = os.Getwd()
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 	if out, err := build.CombinedOutput(); err != nil {
-		panic(fmt.Sprintf("build fakeagent: %v: %s", err, out))
+		fmt.Fprintf(os.Stderr, "build fakeagent: %v: %s\n", err, out)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 
-	// CreateTask puts worktrees under config.Dir(); without this the tests
-	// wrote them into the developer's real ~/.smind (or ~/.spacingmind),
-	// unlike wsapi/runs/taskrunner whose TestMain already isolates it.
-	os.Setenv("SMIND_HOME", filepath.Join(dir, "smind-home"))
-
-	os.Exit(m.Run())
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(g.Close(code))
 }
 
 // testDaemon is a running wsapi.Handler-backed httptest server plus one

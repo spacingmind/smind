@@ -17,6 +17,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/taskrunner/fakeclaude"
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -36,36 +37,37 @@ func TestMain(m *testing.M) {
 		fakeclaude.Run()
 		return
 	}
+	g := testutil.GuardHome()
 	dir, err := os.MkdirTemp("", "smind-runs-test-")
 	if err != nil {
 		panic(err)
 	}
-	defer os.RemoveAll(dir)
 
 	fakeCodexAgentPath = filepath.Join(dir, exeName("codex-fakeagent"))
 	if out, err := exec.Command("go", "build", "-o", fakeCodexAgentPath, "../codex/fakeagent").CombinedOutput(); err != nil {
-		panic(err.Error() + ": " + string(out))
+		fmt.Fprintln(os.Stderr, err.Error()+": "+string(out))
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 
 	fakeACPAgentPath = filepath.Join(dir, exeName("fakeagent"))
 	build := exec.Command("go", "build", "-o", fakeACPAgentPath, "../taskrunner/fakeagent")
 	build.Dir, err = os.Getwd()
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 	if out, err := build.CombinedOutput(); err != nil {
-		panic(err.Error() + ": " + string(out))
+		fmt.Fprintln(os.Stderr, err.Error()+": "+string(out))
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
-
-	smindHome, err := os.MkdirTemp("", "smind-runs-home-")
-	if err != nil {
-		panic(err)
-	}
-	defer os.RemoveAll(smindHome)
-	os.Setenv("SMIND_HOME", smindHome)
 
 	os.Setenv(fakeClaudeEnv, "1") // inherited by the re-executed fake CLI
-	os.Exit(m.Run())
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(g.Close(code))
 }
 
 func newTestStore(t *testing.T) *store.Store {

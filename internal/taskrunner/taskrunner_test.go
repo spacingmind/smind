@@ -10,6 +10,7 @@ import (
 	"github.com/spacingmind/smind/internal/claudecli"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner/fakeclaude"
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -48,45 +49,49 @@ func TestMain(m *testing.M) {
 		return
 	}
 
+	g := testutil.GuardHome()
 	dir, err := os.MkdirTemp("", "smind-taskrunner-test-")
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(g.Close(1))
 	}
-	defer os.RemoveAll(dir)
 
 	fakeACPAgentPath = filepath.Join(dir, exeName("fakeagent"))
 	build := exec.Command("go", "build", "-o", fakeACPAgentPath, "./fakeagent")
 	build.Dir, err = os.Getwd()
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 	if out, err := build.CombinedOutput(); err != nil {
-		panic(fmt.Sprintf("build fakeagent: %v: %s", err, out))
+		fmt.Fprintf(os.Stderr, "build fakeagent: %v: %s\n", err, out)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 
 	fakeCodexAgentPath = filepath.Join(dir, exeName("codex-fakeagent"))
 	buildCodex := exec.Command("go", "build", "-o", fakeCodexAgentPath, "../codex/fakeagent")
 	buildCodex.Dir, err = os.Getwd()
 	if err != nil {
-		panic(err)
+		fmt.Fprintln(os.Stderr, err)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
 	if out, err := buildCodex.CombinedOutput(); err != nil {
-		panic(fmt.Sprintf("build codex fakeagent: %v: %s", err, out))
+		fmt.Fprintf(os.Stderr, "build codex fakeagent: %v: %s\n", err, out)
+		_ = os.RemoveAll(dir)
+		os.Exit(g.Close(1))
 	}
-
-	smindHome, err := os.MkdirTemp("", "smind-taskrunner-home-")
-	if err != nil {
-		panic(err)
-	}
-	defer os.RemoveAll(smindHome)
-	os.Setenv("SMIND_HOME", smindHome)
 
 	// Set once, for the lifetime of this (already-past-the-check) test
 	// process, so any subprocess it spawns via os.Executable() inherits it
 	// and runs as the fake CLI instead of re-running the test suite.
 	os.Setenv("TASKRUNNER_FAKE_CLAUDE_CLI", "1")
 
-	os.Exit(m.Run())
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(g.Close(code))
 }
 
 func newTestWorkspaceManager(t *testing.T) *workspace.Manager {
