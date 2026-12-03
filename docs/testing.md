@@ -25,6 +25,10 @@ Two guards prevent regressions:
   leaked folders. Configured root parsing uses the Go helper
   `scripts/read-worktree-root.go` (reliable YAML parsing, no regex fallback).
 
+Regression coverage for #1164 includes `internal/workspace.TestCreateTask_WorktreeStaysUnderIsolatedHome`,
+which asserts task worktrees resolve under the isolated default root rather than
+the real home.
+
 The comparison covers persistent filesystem metadata (paths, modes, sizes, and
 modification times), not content hashes or transient writes removed before the
 comparison. Concurrent edits inside existing worktrees also cause drift: a real-root
