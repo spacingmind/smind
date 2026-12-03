@@ -107,9 +107,9 @@ carries the offer in the fragment, so the hosting origin never receives it.
   is shown in the browser top layer, so it also sits above a dialog that was already open (an ordinary overlay div cannot be
   raised above a native modal with z-index). Its `::backdrop` is a translucent overlay (`--color-overlay`) so the app stays
   visible behind it, and the status renders as a compact centred card rather than a full-screen surface. The compact card's status text contrast is
-   guarded in both themes by the `reconnect_status_contrast` test
-   (`web/packages/ui/src/hosted/hosted-app.test.tsx`); measured 6.00:1 (light)
-   and 5.46:1 (dark) against the `--card` surface. It blocks focus,
+  guarded in both themes by the `reconnect_status_contrast` test
+  (`web/packages/ui/src/hosted/hosted-app.test.tsx`); measured 6.00:1 (light)
+  and 5.46:1 (dark) against the `--card` surface. It blocks focus,
   clicks and keys for everything below and cannot be dismissed with Escape; on recovery it closes, focus returns to the
   element that had it, and the app, including any open dialog and its typed state, is as it was. This covers the reconnecting
   and connecting states; if the daemon comes back asking for a password (or pairing is lost) the app is replaced by that
