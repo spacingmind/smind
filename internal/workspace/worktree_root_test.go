@@ -220,6 +220,34 @@ func TestCreateTask_ExistingReadOnlyRootFails(t *testing.T) {
 	}
 }
 
+// Regression for #1164: task worktrees must resolve under the isolated
+// SMIND_HOME, never the real home or a host-configured worktrees.root.
+func TestCreateTask_WorktreeStaysUnderIsolatedHome(t *testing.T) {
+	m, id, _ := rootEnv(t)
+	task, err := m.CreateTask(id, nil, "isolated")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if task.WorktreePath == nil {
+		t.Fatal("nil worktree path")
+	}
+	smindHome := os.Getenv("SMIND_HOME")
+	if smindHome == "" {
+		t.Fatal("SMIND_HOME not set")
+	}
+	want := filepath.Join(smindHome, "worktrees") + string(filepath.Separator)
+	if !strings.HasPrefix(*task.WorktreePath, want) {
+		t.Fatalf("worktree %q is outside isolated default root %q", *task.WorktreePath, want)
+	}
+	realHome, err := os.UserHomeDir()
+	if err == nil && realHome != "" && realHome != smindHome {
+		realDefault := filepath.Join(realHome, ".smind", "worktrees") + string(filepath.Separator)
+		if strings.HasPrefix(*task.WorktreePath, realDefault) {
+			t.Fatalf("worktree %q leaked under real home %q", *task.WorktreePath, realDefault)
+		}
+	}
+}
+
 func TestRestoreTask_ChangedRoot(t *testing.T) {
 	m, id, _ := rootEnv(t)
 	t.Setenv("HOME", t.TempDir())
