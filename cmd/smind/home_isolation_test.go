@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // processHome is the temp HOME TestMain pins for the whole test process;
@@ -27,38 +28,43 @@ var processHome, realHomeAtStart string
 // A re-exec'd helper child (daemon_crash_test.go, marked SMIND_CRASH_HELPER)
 // inherits the SMIND_HOME its parent test chose; it keeps that instead of a
 // fresh pin, so its daemon.log lands where the parent expects it.
-func isolateProcessHome() func() {
+func isolateProcessHome() func(int) int {
 	realHomeAtStart, _ = os.UserHomeDir()
-	for _, key := range []string{"GOCACHE", "GOMODCACHE", "GOPATH"} {
-		if os.Getenv(key) != "" {
-			continue
+	if os.Getenv("SMIND_CRASH_HELPER") != "" {
+		for _, key := range []string{"GOCACHE", "GOMODCACHE", "GOPATH"} {
+			if os.Getenv(key) != "" {
+				continue
+			}
+			out, err := exec.Command("go", "env", key).Output()
+			if err != nil {
+				continue
+			}
+			if v := strings.TrimSpace(string(out)); v != "" {
+				_ = os.Setenv(key, v)
+			}
 		}
-		out, err := exec.Command("go", "env", key).Output()
+		dir, err := os.MkdirTemp("", "smind-test-home-")
 		if err != nil {
-			continue
+			fmt.Fprintf(os.Stderr, "isolateProcessHome: %v\n", err)
+			os.Exit(1)
 		}
-		if v := strings.TrimSpace(string(out)); v != "" {
-			_ = os.Setenv(key, v)
+		processHome = dir
+		for _, kv := range [][2]string{
+			{"HOME", dir},
+			{"USERPROFILE", dir},
+			{"XDG_CONFIG_HOME", filepath.Join(dir, ".config")},
+			{"XDG_DATA_HOME", filepath.Join(dir, ".local", "share")},
+		} {
+			_ = os.Setenv(kv[0], kv[1])
+		}
+		return func(code int) int {
+			_ = os.RemoveAll(dir)
+			return code
 		}
 	}
-	dir, err := os.MkdirTemp("", "smind-test-home-")
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "isolateProcessHome: %v\n", err)
-		os.Exit(1)
-	}
-	processHome = dir
-	for _, kv := range [][2]string{
-		{"HOME", dir},
-		{"USERPROFILE", dir},
-		{"XDG_CONFIG_HOME", filepath.Join(dir, ".config")},
-		{"XDG_DATA_HOME", filepath.Join(dir, ".local", "share")},
-	} {
-		_ = os.Setenv(kv[0], kv[1])
-	}
-	if os.Getenv("SMIND_CRASH_HELPER") == "" {
-		_ = os.Setenv("SMIND_HOME", filepath.Join(dir, ".smind"))
-	}
-	return func() { _ = os.RemoveAll(dir) }
+	g := testutil.GuardHome()
+	processHome = g.TempHome()
+	return g.Close
 }
 
 // TestProcessHomeIsHermetic pins down what TestMain already did: UserHomeDir

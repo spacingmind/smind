@@ -8,20 +8,12 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
-// TestMain points config.Dir() (via SMIND_HOME) at a scratch directory for
-// the whole package, so CreateTask's worktrees land under a throwaway path
-// instead of the real ~/.smind.
 func TestMain(m *testing.M) {
-	dir, err := os.MkdirTemp("", "smind-workspace-test-")
-	if err != nil {
-		panic(err)
-	}
-	defer os.RemoveAll(dir)
-
-	os.Setenv("SMIND_HOME", dir)
-	os.Exit(m.Run())
+	g := testutil.GuardHome()
+	os.Exit(g.Close(m.Run()))
 }
 
 func TestManager_CreateTask(t *testing.T) {

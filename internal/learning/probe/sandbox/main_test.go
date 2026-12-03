@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // fakeCLIEnv switches the test binary into a stand-in `claude` CLI. The
@@ -29,7 +31,8 @@ func TestMain(m *testing.M) {
 		runFakeCLI()
 		return
 	}
-	os.Exit(m.Run())
+	g := testutil.GuardHome()
+	os.Exit(g.Close(m.Run()))
 }
 
 func runFakeCLI() {
