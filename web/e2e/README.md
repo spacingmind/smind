@@ -41,9 +41,38 @@ Environment:
 
 Put `@flaky` in a spec's title (`test('J19 tabs @flaky', ...)`). PRs run with `--grep-invert @flaky`, so it stops blocking them; the nightly passes no grep-invert and still runs it. Fix or delete it within 14 days; remove the tag when the weekly report no longer lists it.
 
-## Seeded-regression check
+## Mutation proof (AC7)
 
-To prove a spec is load-bearing, reintroduce the bug in `web/packages/ui/src`, rebuild (`bun run --filter @smind/ui build && go build -o <bin> ./cmd/smind`), and run the spec against that binary: it must fail. The PR that added the suite records this for A-02, B-01, A-01 and the Jump-to-latest overlap.
+To prove a spec is load-bearing, reintroduce the bug in `web/packages/ui/src` (or the daemon for A-12), rebuild
+(`bun run --filter @smind/ui build && go build -o $TMPDIR/smind-e2e-mut ./cmd/smind`), and run the targeted spec
+against that binary (`SMIND_BIN=$TMPDIR/smind-e2e-mut bunx playwright test specs/<file> --workers=2`): it must fail.
+Restore with `git checkout -- <files>`, rebuild, and rerun green. Every row below was run that way; the 2026-12-03
+pass left no diff outside `web/e2e/` (plus the `permissions.spec.ts` wait-for-all-arrived robustness tweak).
+
+| spec | lock | mutation reverted | RED observed | GREEN restored |
+|---|---|---|---|---|
+| `tabs.spec.ts` | A-02 | header terminal button opens the indexed `Terminal 2` tab again | `J19` fails both projects | yes (suite PR) |
+| `tabs.spec.ts` | B-01 | the `task.archived` selection move disabled | `J39` fails both | yes (suite PR) |
+| `narrow.spec.ts` | A-01 | CRUD dialogs mounted back inside the mobile Sheet | both `A-01` palette specs fail at 390 | yes (suite PR) |
+| `narrow.spec.ts` | pill | Jump-to-latest pill made `absolute` over the log | both pill specs fail (the first spec version passed; rewritten to assert real overlap) | yes (suite PR) |
+| `permissions.spec.ts` | A-08 | Open task skipped on permission rows (`!permission && hasTask`) | `J12/A-08` fails both | 2026-12-03 |
+| `queue-stop.spec.ts` | queue/stop class | `QueuedPrompts` returns `null` (queued row dropped) | `J13`, `J14` fail both | 2026-12-03 |
+| `tabs.spec.ts` | A-03 | `revealInDiff` back to a no-op (no Diff tab opened) | `J24/A-03` fails both | 2026-12-03 |
+| `tabs.spec.ts` | A-05 | `visibleEntries` returns the raw list (no folders-first, `.git` shown) | `J22/A-05` fails both | 2026-12-03 |
+| `routing.spec.ts` | B-02 | an unknown task degrades to the empty state (no `Task not found`, no hash clear) | both `J47` specs fail | 2026-12-03 |
+| `routing.spec.ts` | B-03 | the "Can't reach the daemon" row disabled (spinner stays) | `J51` fails both | 2026-12-03 |
+| `narrow.spec.ts` | A-09 | `[&>*]:min-w-0` removed from the folder-picker dialog | `A-09` fails at 390 | 2026-12-03 |
+| `narrow.spec.ts` | B-07 | the 36px classes removed (toggle, quick actions, group-mode radios) | `B-07` fails at 390; 1280 sizes unchanged | 2026-12-03 |
+| `narrow.spec.ts` | B-10 | invite field loses `title` and Copy loses `shrink-0` | `B-10` fails both | 2026-12-03 |
+| `narrow.spec.ts` | A-13 | diff header loses `whitespace-nowrap` and its width-driven stacking | `A-13` fails at 390 (stat on 4 text lines) | 2026-12-03 |
+| `a11y.spec.ts` | B-05 | light `--muted-foreground` back to `oklch(0.556 0 0)` | sidebar, Inbox and Settings scans fail at light-1280 (4.46:1) | 2026-12-03 |
+| `a11y.spec.ts` | B-08 | focus rings removed from Permission mode and `task-collapse-toggle` | `J49` fails | 2026-12-03 |
+| `toolcall.spec.ts` | A-10 | an edit tool call falls back to `inlineDiff(input)` only | `A-10` fails both (ACP diff content shows as raw JSON) | 2026-12-03 |
+| `toolcall.spec.ts` | A-12 | the session note replayed as a plain chunk (no blockquote) | `A-12` fails both (no blockquote on the replay path) | 2026-12-03 |
+
+Token redaction (`redactToken`) is covered by the vitest `never puts the access token in the error message` test, not by an e2e mutation, because the e2e routing spec never renders the raw URL. B-04, B-06, B-11, A-14 and A-15 have no e2e spec lock (B-11 is tolerated and not fixed; A-14/A-15 are open design questions), so no mutation is recorded for them.
+
+No spec needed strengthening in the 2026-12-03 pass beyond the `permissions.spec.ts` wait-for-all-arrived tweak: every reverted fix turned its own spec red on the first run.
 
 ## Hosted web client (specs-hosted)
 
