@@ -21,8 +21,10 @@ type HomeGuard struct {
 	tempHome      string
 	tempSmindHome string
 	protected     []protectedRoot
+	problems      []string
 	orig          map[string]string
 	hadOrig       map[string]bool
+	closed        bool
 }
 
 type protectedRoot struct {
@@ -40,20 +42,19 @@ type fileSig struct {
 type rootManifest struct {
 	exists  bool
 	entries map[string]fileSig
+	err     string
 }
 
-// GuardHome captures the real default worktrees root and configured
-// worktrees.root before isolating SMIND_HOME, HOME and USERPROFILE to temporary
-// directories. It preserves go build caches when HOME changes. Close compares
-// the protected manifests and returns a non-zero exit code on drift.
+// GuardHome captures real worktree roots before isolating SMIND_HOME, HOME and
+// USERPROFILE to temporary directories. It protects both the actual HOME/.smind
+// roots and explicit SMIND_HOME roots when they differ. It preserves Go caches
+// when HOME changes. Close compares protected manifests and returns a non-zero
+// exit code on drift or snapshot errors.
 func GuardHome() *HomeGuard {
 	realHome, _ := os.UserHomeDir()
 	realSmind := os.Getenv("SMIND_HOME")
-	if realSmind == "" && realHome != "" {
-		realSmind = filepath.Join(realHome, ".smind")
-	}
-	roots := realProtectedRoots(realHome, realSmind)
-	return newHomeGuard(roots)
+	roots, problems := realProtectedRoots(realHome, realSmind)
+	return newHomeGuard(roots, problems)
 }
 
 // GuardProtectedRoots isolates the process home and protects the given roots.
@@ -72,12 +73,13 @@ func GuardProtectedRoots(roots ...string) *HomeGuard {
 		seen[r] = true
 		clean = append(clean, r)
 	}
-	return newHomeGuard(clean)
+	return newHomeGuard(clean, nil)
 }
 
-func realProtectedRoots(realHome, realSmind string) []string {
+func realProtectedRoots(realHome, explicitSmind string) ([]string, []string) {
 	seen := map[string]bool{}
 	var roots []string
+	var problems []string
 	add := func(p string) {
 		if strings.TrimSpace(p) == "" {
 			return
@@ -92,28 +94,84 @@ func realProtectedRoots(realHome, realSmind string) []string {
 		seen[p] = true
 		roots = append(roots, p)
 	}
-	if realSmind != "" {
-		add(filepath.Join(realSmind, "worktrees"))
-		cfgPath := filepath.Join(realSmind, "config.yaml")
-		if cfg, err := config.LoadFile(cfgPath); err == nil {
-			if r, err := cfg.Worktrees.ResolveRoot(); err == nil {
-				add(r)
+	addSmind := func(smindHome string) {
+		if strings.TrimSpace(smindHome) == "" {
+			return
+		}
+		smindHome = filepath.Clean(smindHome)
+		add(filepath.Join(smindHome, "worktrees"))
+		cfgPath := filepath.Join(smindHome, "config.yaml")
+		cfg, err := config.LoadFile(cfgPath)
+		if err == nil {
+			r, rerr := cfg.Worktrees.ResolveRoot()
+			if rerr != nil {
+				problems = append(problems, fmt.Sprintf("resolve worktrees.root from %s: %v", cfgPath, rerr))
+				return
 			}
-		} else if r := configuredRootFromFile(cfgPath, realHome); r != "" {
-			// Fail closed on unreadable/invalid config: protect the configured
-			// root if it can be read without full validation. Never print config
-			// contents.
+			add(r)
+			return
+		}
+		if errorsIsNotExist(err) {
+			return
+		}
+		r, rerr := configuredRootFromFile(cfgPath, realHome)
+		if rerr != nil {
+			problems = append(problems, fmt.Sprintf("read worktrees.root from %s: %v", cfgPath, rerr))
+			return
+		}
+		if r != "" {
 			add(r)
 		}
 	}
-	_ = realHome
-	return roots
+
+	actualSmind := ""
+	if strings.TrimSpace(realHome) != "" {
+		actualSmind = filepath.Join(realHome, ".smind")
+		addSmind(actualSmind)
+	}
+	if strings.TrimSpace(explicitSmind) != "" {
+		explicit := filepath.Clean(explicitSmind)
+		if actualSmind == "" || explicit != filepath.Clean(actualSmind) {
+			addSmind(explicit)
+		}
+	}
+	return roots, problems
 }
 
-func configuredRootFromFile(path, realHome string) string {
+func errorsIsNotExist(err error) bool {
+	if err == nil {
+		return false
+	}
+	if os.IsNotExist(err) {
+		return true
+	}
+	// config.LoadFile wraps read errors; walk the chain for missing file.
+	type unwrapper interface{ Unwrap() error }
+	var u unwrapper
+	if e, ok := err.(unwrapper); ok {
+		u = e
+	}
+	for u != nil {
+		inner := u.Unwrap()
+		if os.IsNotExist(inner) {
+			return true
+		}
+		if e, ok := inner.(unwrapper); ok {
+			u = e
+		} else {
+			u = nil
+		}
+	}
+	return false
+}
+
+func configuredRootFromFile(path, realHome string) (string, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
-		return ""
+		if os.IsNotExist(err) {
+			return "", nil
+		}
+		return "", err
 	}
 	var p struct {
 		Worktrees struct {
@@ -121,26 +179,26 @@ func configuredRootFromFile(path, realHome string) string {
 		} `yaml:"worktrees"`
 	}
 	if err := yaml.Unmarshal(data, &p); err != nil {
-		return ""
+		return "", err
 	}
 	r := strings.TrimSpace(p.Worktrees.Root)
 	if r == "" {
-		return ""
+		return "", nil
 	}
 	if r == "~" || strings.HasPrefix(r, "~/") {
 		if realHome == "" {
-			return ""
+			return "", fmt.Errorf("cannot expand ~ in worktrees.root: no home directory")
 		}
 		r = filepath.Join(realHome, strings.TrimPrefix(r, "~"))
 	}
 	if !filepath.IsAbs(r) {
-		return ""
+		return "", fmt.Errorf("worktrees.root is not absolute")
 	}
-	return filepath.Clean(r)
+	return filepath.Clean(r), nil
 }
 
-func newHomeGuard(roots []string) *HomeGuard {
-	g := &HomeGuard{orig: map[string]string{}, hadOrig: map[string]bool{}}
+func newHomeGuard(roots []string, problems []string) *HomeGuard {
+	g := &HomeGuard{orig: map[string]string{}, hadOrig: map[string]bool{}, problems: append([]string(nil), problems...)}
 	for _, r := range roots {
 		g.protected = append(g.protected, protectedRoot{path: r, manifest: captureManifest(r)})
 	}
@@ -180,7 +238,7 @@ func (g *HomeGuard) captureGoCaches() {
 			continue
 		}
 		if v := strings.TrimSpace(string(out)); v != "" {
-			_ = os.Setenv(key, v)
+			g.setenv(key, v)
 		}
 	}
 }
@@ -216,8 +274,12 @@ func (g *HomeGuard) TempHome() string { return g.tempHome }
 func (g *HomeGuard) TempSmindHome() string { return g.tempSmindHome }
 
 // Close restores the environment, removes the temporary home, compares protected
-// manifests, and returns exitCode or 1 when drift is detected.
+// manifests, and returns exitCode or 1 when drift or snapshot errors are detected.
 func (g *HomeGuard) Close(exitCode int) int {
+	if g.closed {
+		return exitCode
+	}
+	g.closed = true
 	g.restoreEnv()
 	if g.tempHome != "" {
 		_ = os.RemoveAll(g.tempHome)
@@ -235,8 +297,17 @@ func (g *HomeGuard) Close(exitCode int) int {
 // isolation. It never prints config contents or file contents.
 func (g *HomeGuard) Check() error {
 	var problems []string
+	problems = append(problems, g.problems...)
 	for _, p := range g.protected {
+		if p.manifest.err != "" {
+			problems = append(problems, fmt.Sprintf("protected worktree root snapshot error: %s: %s", p.path, p.manifest.err))
+			continue
+		}
 		after := captureManifest(p.path)
+		if after.err != "" {
+			problems = append(problems, fmt.Sprintf("protected worktree root snapshot error: %s: %s", p.path, after.err))
+			continue
+		}
 		if diff := manifestDiff(p.manifest, after); diff != "" {
 			problems = append(problems, fmt.Sprintf("protected worktree root changed: %s\n%s", p.path, diff))
 		}
@@ -248,33 +319,57 @@ func (g *HomeGuard) Check() error {
 }
 
 func captureManifest(root string) rootManifest {
+	root = filepath.Clean(root)
 	info, err := os.Lstat(root)
 	if err != nil {
-		return rootManifest{exists: false, entries: map[string]fileSig{}}
+		if os.IsNotExist(err) {
+			return rootManifest{exists: false, entries: map[string]fileSig{}}
+		}
+		return rootManifest{err: err.Error()}
+	}
+	// Resolve a symlinked root so writes to the target are detected.
+	walkRoot := root
+	if info.Mode()&os.ModeSymlink != 0 {
+		resolved, err := filepath.EvalSymlinks(root)
+		if err != nil {
+			return rootManifest{err: fmt.Sprintf("resolve symlink root: %v", err)}
+		}
+		walkRoot = resolved
+		info, err = os.Stat(walkRoot)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return rootManifest{exists: false, entries: map[string]fileSig{}}
+			}
+			return rootManifest{err: err.Error()}
+		}
 	}
 	m := rootManifest{exists: true, entries: map[string]fileSig{}}
 	if !info.IsDir() {
 		m.entries["."] = sigFromInfo(info)
 		return m
 	}
-	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			rel := safeRel(root, path)
-			m.entries[rel] = fileSig{}
-			return nil
+	walkErr := filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
 		}
-		rel := safeRel(root, path)
+		rel, rerr := filepath.Rel(walkRoot, path)
+		if rerr != nil {
+			return rerr
+		}
+		rel = filepath.ToSlash(rel)
 		if rel == "." {
 			return nil
 		}
-		info, err := d.Info()
-		if err != nil {
-			m.entries[rel] = fileSig{}
-			return nil
+		info, ierr := d.Info()
+		if ierr != nil {
+			return ierr
 		}
 		m.entries[rel] = sigFromInfo(info)
 		return nil
 	})
+	if walkErr != nil {
+		return rootManifest{err: walkErr.Error()}
+	}
 	return m
 }
 
