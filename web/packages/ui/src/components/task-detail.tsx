@@ -472,7 +472,7 @@ export function TaskDetailPane({
   return (
     <div className="@container/chat relative flex h-full flex-col" {...dropZone.handlers}>
       {attachDraft.limits && <AttachmentDropOverlay active={dropZone.dragging} />}
-      <ChatHtmlExportDialog open={exportOpen} onOpenChange={setExportOpen} title={chat.Title || task.Title} runs={(runs ?? []) as any} />
+      <ChatHtmlExportDialog open={exportOpen} onOpenChange={setExportOpen} title={chat.Title || task.Title} runs={(runs ?? []) as RunEntry[]} />
       {/*
        * The task's title, branch and status live in the app header (and its
        * hover card); this row keeps only what is specific to this chat.
