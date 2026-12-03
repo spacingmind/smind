@@ -181,10 +181,38 @@ func TestPermissionDetail_EditToolShowsOldNewDiff(t *testing.T) {
 		"rawInput": map[string]string{"path": "a.go", "old_text": "foo\nbar\n", "new_text": "foo\nbaz\n"},
 	})
 	d := BuildPermissionDetail(t.TempDir(), raw)
-	if d == nil || d.Kind != "edit" || d.ReplacesExisting {
+	if d == nil || d.Kind != "edit" || !d.ReplacesExisting {
 		t.Fatalf("detail = %+v", d)
 	}
+	if d.ExistingLines == nil || *d.ExistingLines != 2 || d.ExistingBytes == nil || *d.ExistingBytes != len("foo\nbar\n") {
+		t.Fatalf("existing = %+v/%+v", d.ExistingLines, d.ExistingBytes)
+	}
 	if !strings.Contains(d.Diff, "-bar") || !strings.Contains(d.Diff, "+baz") {
+		t.Fatalf("diff = %q", d.Diff)
+	}
+}
+
+func TestPermissionDetail_EditContentDiffCarriesExistingFacts(t *testing.T) {
+	// ACP permission tool calls (as sent by the UAT agent) carry the diff in
+	// content[], not rawInput old_text/new_text. The detail must carry the same
+	// existing-file facts as the summary so the UI never says "new file".
+	oldText := "x := 1\n"
+	raw, _ := json.Marshal(map[string]any{
+		"title": "Edit src/app.go", "kind": "edit",
+		"locations": []map[string]any{{"path": "src/app.go"}},
+		"content":   []map[string]any{{"type": "diff", "path": "src/app.go", "oldText": oldText, "newText": "x := 2\n"}},
+	})
+	d := BuildPermissionDetail(t.TempDir(), raw)
+	if d == nil || d.Kind != "edit" || !d.ReplacesExisting {
+		t.Fatalf("detail = %+v", d)
+	}
+	if d.ExistingLines == nil || *d.ExistingLines != 1 || d.ExistingBytes == nil || *d.ExistingBytes != len(oldText) {
+		t.Fatalf("existing = %+v/%+v", d.ExistingLines, d.ExistingBytes)
+	}
+	if d.NewLines != 1 || d.NewBytes != len("x := 2\n") {
+		t.Fatalf("new = %d/%d", d.NewLines, d.NewBytes)
+	}
+	if !strings.Contains(d.Diff, "-x := 1") || !strings.Contains(d.Diff, "+x := 2") {
 		t.Fatalf("diff = %q", d.Diff)
 	}
 }
