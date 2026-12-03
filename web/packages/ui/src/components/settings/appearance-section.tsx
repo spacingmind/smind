@@ -3,14 +3,17 @@ import { registerSettingsSection } from "@/components/settings/settings-registry
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { StepGroup } from "@/components/ui/step-group";
 import { Switch } from "@/components/ui/switch";
+import { useAccentStore } from "@/stores/accent-store";
 import { useCelebrateFinishedWork } from "@/hooks/use-celebrate-finished-work";
 import { useFontSizes } from "@/hooks/use-font-sizes";
 import { usePluginThemes } from "@/hooks/use-plugin-contributions";
 import { useTheme } from "@/hooks/use-theme";
+import { ACCENT_SWATCHES } from "@/lib/accent";
 import { usePluginThemeStore } from "@/stores/plugin-theme-store";
 import type { FontSizes, FontSizeStep } from "@/lib/settings-preferences";
 import type { ThemePreference } from "@/lib/theme";
 import { Icons } from "@/lib/icons";
+import { cn } from "@/lib/utils";
 
 const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: "light", label: "Light" },
@@ -39,6 +42,8 @@ const FONT_SIZE_AXES: { axis: keyof FontSizes; label: string; description: strin
  */
 export function AppearanceSection() {
   const { preference, resolved, setPreference } = useTheme();
+  const accent = useAccentStore((s) => s.value);
+  const setAccent = useAccentStore((s) => s.set);
   const pluginThemes = usePluginThemes();
   const selectedTheme = usePluginThemeStore((state) => state.value);
   const setSelectedTheme = usePluginThemeStore((state) => state.set);
@@ -58,6 +63,38 @@ export function AppearanceSection() {
           label="App theme"
           description="Choose light, dark, or follow the system theme."
           control={<StepGroup groupLabel="theme" options={THEME_OPTIONS} value={preference} onChange={setPreference} />}
+        />
+        <SettingsRow
+          label="Accent colour"
+          description="Used for buttons, links and focus rings."
+          control={
+            <div role="radiogroup" aria-label="Accent colour" className="flex flex-wrap gap-2" data-testid="settings-accent-swatches">
+              {ACCENT_SWATCHES.map((swatch) => {
+                const selected = accent === swatch.id;
+                return (
+                  <button
+                    key={swatch.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={selected}
+                    aria-label={swatch.label}
+                    data-testid={`settings-accent-${swatch.id}`}
+                    title={swatch.label}
+                    onClick={() => setAccent(swatch.id)}
+                    className={cn(
+                      "size-8 rounded-full border-2 transition outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+                      selected ? "border-foreground" : "border-transparent hover:border-border-hover",
+                    )}
+                  >
+                    <span
+                      className="block size-full rounded-full border border-black/10 dark:border-white/10"
+                      style={{ backgroundColor: swatch.swatch }}
+                    />
+                  </button>
+                );
+              })}
+            </div>
+          }
         />
         <SettingsRow
           label="Celebrate finished work"
