@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
 import { AgentsPanelPane } from "@/components/agents/agents-panel";
@@ -108,15 +109,24 @@ async function renderPanel(opts: { runs?: RunSummary[]; events?: ReturnType<type
   const client = new FakeWsClient();
   const onJumpToTask = vi.fn();
   const events = opts.events === undefined ? null : opts.events;
-  render(<AgentsPanelPane client={client as any} task={opts.task ?? TASK} events={events as any} onJumpToTask={onJumpToTask} />);
-  await flush();
-  const runList = client.calls.filter((c) => c.method === "run.list");
-  if (runList[0]) {
-    await act(async () => {
-      runList[0].resolve(opts.runs ?? []);
-    });
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+  render(
+    <QueryClientProvider client={qc}>
+      <AgentsPanelPane client={client as any} task={opts.task ?? TASK} events={events as any} onJumpToTask={onJumpToTask} />
+    </QueryClientProvider>,
+  );
+  // Resolve task.tree and run.list (order may vary); wait until panel leaves loading state.
+  for (let i = 0; i < 20; i++) {
+    const trees = client.calls.filter((c) => c.method === "task.tree");
+    for (const t of trees) await act(async () => { t.resolve({ nodes: mockNodes, truncated: false }); });
+    const lists = client.calls.filter((c) => c.method === "run.list");
+    for (const l of lists) await act(async () => { l.resolve(opts.runs ?? []); });
     await flush();
+    if (!screen.queryByText(/Loading agents/i)) break;
   }
+  await waitFor(() => {
+    expect(screen.queryByText(/Loading agents/i)).not.toBeInTheDocument();
+  });
   return { client, onJumpToTask, events };
 }
 
@@ -196,13 +206,13 @@ describe("agents-panel", () => {
   it("agents_tab_native_subagent_run_link_and_replay", async () => {
     mockNodes = [node({ id: 1, title: "Root", run: { state: "running", runningRunIds: ["r1"], pendingPermissions: 0 } })];
     await renderPanel({ runs: [run({ ID: "r1", TaskID: 1, Status: "running", StartedAt: "2026-01-01T00:00:00Z", FinishedAt: null })] });
-    expect(screen.getByText(/no native subagent feed/i)).toBeInTheDocument();
+    expect(screen.getByText(/provider subagent feed: unavailable/i)).toBeInTheDocument();
   });
 
   it("agents_tab_watched_job_separate_from_passive_monitor", async () => {
     mockNodes = [node({ id: 1, title: "Root" })];
     await renderPanel({ runs: [] });
-    expect(screen.getByText(/no watched background jobs/i)).toBeInTheDocument();
+    expect(screen.getByText(/watched background jobs: unavailable/i)).toBeInTheDocument();
   });
 
   it("agents_tab_failed_child_retained_and_archive_guarded", async () => {
@@ -233,15 +243,19 @@ describe("agents-panel", () => {
 
     // cross-tree isolation: rerender with different task should not show old task title as same tree identity
     mockNodes = [node({ id: 9, title: "Other root" })];
-    render(<AgentsPanelPane client={client as any} task={{ ...TASK, ID: 9, Title: "Other root" }} events={events as any} onJumpToTask={vi.fn()} />);
-    await flush();
-    const runList = client.calls.filter((c) => c.method === "run.list");
-    const last = runList[runList.length - 1];
-    if (last) {
-      await act(async () => { last.resolve([]); });
+    const qc2 = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+    render(
+      <QueryClientProvider client={qc2}>
+        <AgentsPanelPane client={client as any} task={{ ...TASK, ID: 9, Title: "Other root" }} events={events as any} onJumpToTask={vi.fn()} />
+      </QueryClientProvider>,
+    );
+    for (let i = 0; i < 20; i++) {
+      for (const t of client.calls.filter((c) => c.method === "task.tree")) await act(async () => { t.resolve({ nodes: mockNodes, truncated: false }); });
+      for (const l of client.calls.filter((c) => c.method === "run.list")) await act(async () => { l.resolve([]); });
       await flush();
+      if (!screen.queryByText(/Loading agents/i)) break;
     }
-    expect(screen.getAllByText("Other root").length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getAllByText("Other root").length).toBeGreaterThan(0));
   });
 
   it("agents_tab_keyboard_reduced_motion_1280_and_390", async () => {
