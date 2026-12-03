@@ -1,6 +1,6 @@
 package pairing
 
-import "testing"
+import ("testing"; "bytes"; "strings"; "errors"; "net/url"; "encoding/base64"; "encoding/json")
 
 func TestValidateWebURL(t *testing.T) {
 	for _, raw := range []string{DefaultWebURL, "https://self.example/path", "http://localhost:5173/", "http://127.0.0.1/", "http://[::1]/"} {
@@ -13,4 +13,34 @@ func TestValidateWebURL(t *testing.T) {
 			t.Error("unsafe URL accepted")
 		}
 	}
+}
+
+func TestCreateURL_DesktopOfferOnPublicHostCarriesNativeAddress(t *testing.T) {
+ for _, address := range []string{"relay.spacingmind.com:443", "custom.example:443", "relay.example:7400", "[::1]:443"} {
+  t.Run(address, func(t *testing.T) {
+   c := Connection{DaemonID:"daemon", PublicKey:bytes.Repeat([]byte{1},32), RelayAddress:address, SecretHex:strings.Repeat("ab",32), Fingerprint:strings.Repeat("cd",32), WorkspaceID:"host"}
+   raw, err := CreateURL(c, "", true)
+   if err != nil { t.Fatal(err) }
+   got, err := ParseURL(raw)
+   if err != nil { t.Fatal(err) }
+   if got.NativeAddress != address || got.Method != "grpc" || got.RelayFingerprint != c.Fingerprint || got.WorkspaceID != c.WorkspaceID { t.Fatal("desktop transport or trust changed") }
+   u, _ := url.Parse(raw)
+   data, _ := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(u.Fragment,"offer="))
+   var wire map[string]any
+   if err := json.Unmarshal(data,&wire); err != nil { t.Fatal(err) }
+   if wire["v"] != float64(1) || wire["native"] != address || wire["method"] != "grpc" { t.Fatal("wrong wire transport") }
+  })
+ }
+}
+
+func TestCreateURL_MobileOfferOnPublicHostRefused(t *testing.T) {
+ c := Connection{DaemonID:"daemon", PublicKey:bytes.Repeat([]byte{1},32), RelayAddress:"relay.spacingmind.com:443", SecretHex:strings.Repeat("ab",32)}
+ for _, base := range []string{"", DefaultWebURL} {
+  if raw, err := CreateURL(c,base); !errors.Is(err,ErrPublicRelayMobile) || raw != "" { t.Fatal("public mobile/browser offer must refuse") }
+ }
+ c.RelayAddress = "relay.example:7400"
+ raw, err := CreateURL(c,DefaultWebURL)
+ if err != nil { t.Fatal(err) }
+ got, err := ParseURL(raw)
+ if err != nil || got.Relay != "https://relay.example:7401" || got.NativeAddress != "" || got.Method != "" { t.Fatal("legacy mobile offer changed") }
 }

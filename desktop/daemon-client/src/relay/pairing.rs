@@ -207,6 +207,38 @@ mod tests {
         }
     }
 
+    fn native_link(address: &str, method: &str) -> String {
+        let mut value: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(fixture_offer().encode_payload().unwrap()).unwrap()).unwrap();
+        value["native"] = serde_json::json!(address);
+        value["method"] = serde_json::json!(method);
+        format!("https://spacingmind.sh/pair#offer={}", URL_SAFE_NO_PAD.encode(serde_json::to_vec(&value).unwrap()))
+    }
+
+    #[test]
+    fn pairing_offer_native_address_used_verbatim() {
+        for address in ["relay.spacingmind.com:443", "other.example:443", "[::1]:443", "relay.example:65535"] {
+            let offer = Offer::parse_url(&native_link(address, "grpc")).unwrap();
+            assert_eq!(offer.native_grpc_address().unwrap(), address);
+            let pairing = crate::relay::pairing_store::RelayPairing::from_offer(&offer, offer.native_grpc_address().unwrap());
+            assert_eq!(pairing.relay_native_addr, address);
+            assert_eq!(pairing.relay_fingerprint, "deadbeef");
+            assert_eq!(Offer::parse_url(&offer.url("").unwrap()).unwrap(), offer);
+        }
+    }
+
+    #[test]
+    fn pairing_offer_legacy_grpc_web_derives_native() {
+        let offer = Offer::parse_url(FIXTURE_OFFER_URL).unwrap();
+        assert_eq!(offer.native_grpc_address().unwrap(), "relay.example.test:7400");
+    }
+
+    #[test]
+    fn pairing_offer_rejects_invalid_native_transport() {
+        for (address, method) in [("relay.example:443", "socket"), ("relay.example:443", ""), ("", "grpc"), ("https://relay.example:443", "grpc"), ("relay.example", "grpc"), ("relay.example:0", "grpc"), ("relay.example:65536", "grpc"), ("user:secret@relay.example:443", "grpc"), ("relay.example:443/path", "grpc"), ("relay.example:443?secret=private", "grpc")] {
+            assert!(Offer::parse_url(&native_link(address, method)).is_err(), "accepted invalid transport");
+        }
+    }
+
     #[test]
     fn encodes_the_exact_go_fixture_url() {
         let offer = fixture_offer();

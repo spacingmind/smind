@@ -217,3 +217,24 @@ func TestRelayOfferFixedFailures(t *testing.T) {
 		t.Fatal("window failure leaked offer/config")
 	}
 }
+
+func Test_relay_offer_create_desktop(t *testing.T) {
+ e := newProcEnv(t)
+ admin := newFakeAdmin()
+ calls := 0
+ e.api.SetRelayOffer(func(base string, desktop bool) (string,error) {
+  calls++
+  return pairing.CreateURL(pairing.Connection{DaemonID:"daemon", PublicKey:bytes.Repeat([]byte{1},32), RelayAddress:"relay.spacingmind.com:443", SecretHex:strings.Repeat("ab",32)},base,desktop)
+ },admin)
+ result,err := e.api.hs["relay.offer.create"](context.Background(),localRC(),json.RawMessage(`{"desktop":true}`))
+ if err != nil { t.Fatal(err) }
+ got,err := pairing.ParseURL(result.(relayOfferResult).URL)
+ if err != nil || got.NativeAddress != "relay.spacingmind.com:443" || got.Method != "grpc" { t.Fatal("desktop transport missing") }
+ for _,raw := range []string{`{"desktop":true,"web":true}`,`{"desktop":true,"webUrl":"https://example.com"}`} {
+  if _,err := e.api.hs["relay.offer.create"](context.Background(),localRC(),json.RawMessage(raw)); err == nil { t.Fatal("mixed target accepted") }
+ }
+ for _,rc := range []*requestContext{{local:true,strictLocal:true,channel:ChannelLoopback,runScoped:true},{local:true,channel:ChannelTLS},{local:false,channel:ChannelRelay}} {
+  if _,err := e.api.hs["relay.offer.create"](context.Background(),rc,json.RawMessage(`{"desktop":true}`)); err == nil { t.Fatal("desktop offer escaped human gate") }
+ }
+ if calls != 1 { t.Fatal("invalid request read credentials") }
+}
