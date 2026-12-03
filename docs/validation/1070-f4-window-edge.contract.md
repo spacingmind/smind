@@ -28,7 +28,7 @@ mutations:
     expectFail: [TestProviderWindowEdgePublishesOneProviderUpdated]
   - id: M2
     file: internal/wsapi/provider_gate.go
-    change: "drop the ProviderWindowEnd fold in snapshot so a provider-instance window edge is never armed"
+    change: "drop the fold of *e.Gate.Until in snapshot so no gate's own Until (including the provider-instance window) arms an edge timer"
     expectFail: [TestProviderWindowEdgePublishesOneProviderUpdated]
 commands:
   - id: C1
