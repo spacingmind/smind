@@ -135,6 +135,15 @@ function allText(): string {
 }
 
 describe("settings relay devices group", () => {
+  it("pair_desktop_local_action_opens_without_creating", async () => {
+    const d = relayDevicesDaemon({ devices: threeDevices() });
+    await renderGroup(d);
+    await screen.findByRole("button", { name: "Pair a desktop app" });
+    await click(screen.getByRole("button", { name: "Pair a desktop app" }));
+    expect(await screen.findByRole("dialog", { name: "Pair a desktop app" })).toBeInTheDocument();
+    expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
+  });
+
   it("pair_web_local_action_opens_without_creating", async () => {
     const d = relayDevicesDaemon();
     await renderGroup(d);
@@ -322,6 +331,7 @@ describe("settings relay devices group", () => {
     expect(screen.queryByTestId("relay-devices-refresh")).toBeNull();
     expect(screen.queryByTestId("relay-window-open")).toBeNull();
     expect(screen.queryByRole("button", { name: "Pair a web browser" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pair a desktop app" })).toBeNull();
     expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
     expect(screen.queryByTestId("relay-device-approve-11111111-aaaa")).toBeNull();
     expect(screen.queryByTestId("relay-device-revoke-22222222-bbbb")).toBeNull();
@@ -347,6 +357,7 @@ describe("settings relay devices group", () => {
 
     expect(screen.getByTestId("relay-devices-no-bridge")).toHaveTextContent("Relay is not set up on this daemon.");
     expect(screen.queryByRole("button", { name: "Pair a web browser" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Pair a desktop app" })).toBeNull();
     expect(d.calls.filter((c) => c.method === "relay.offer.create")).toHaveLength(0);
     expect(screen.queryByTestId("relay-devices-read-only")).toBeNull();
     expect(screen.queryByTestId("relay-window-open")).toBeNull();

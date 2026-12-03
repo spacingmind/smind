@@ -27,6 +27,7 @@ type Connection struct {
 	DaemonID                                          string
 	PublicKey                                         []byte
 	RelayAddress, SecretHex, Fingerprint, WorkspaceID string
+	RelayMethod                                       string
 }
 
 // ValidateWebURL accepts HTTPS or loopback HTTP, without server-visible
@@ -66,9 +67,23 @@ func GRPCWebAddress(native string) (string, error) {
 }
 
 // CreateURL is shared by the CLI and daemon. Empty base retains mobile links.
-func CreateURL(c Connection, base string) (string, error) {
+// An optional true desktop flag adds native gRPC transport fields.
+func CreateURL(c Connection, base string, desktop ...bool) (string, error) {
 	addr, err := GRPCWebAddress(c.RelayAddress)
-	if err != nil {
+	isDesktop := len(desktop) > 0 && desktop[0]
+	if isDesktop {
+		if c.RelayMethod != "" && c.RelayMethod != connecturi.MethodGRPC {
+			return "", errors.New("desktop pairing needs a native gRPC relay connection")
+		}
+		if err := validateNativeAddress(c.RelayAddress); err != nil {
+			return "", err
+		}
+		// Retain the legacy grpc-web URL when it can be derived. For a gRPC-only
+		// relay, keep a URL-shaped endpoint without inventing another port.
+		if err != nil {
+			addr = c.RelayAddress
+		}
+	} else if err != nil {
 		return "", err
 	}
 	secret, err := hex.DecodeString(c.SecretHex)
@@ -77,9 +92,28 @@ func CreateURL(c Connection, base string) (string, error) {
 	}
 	o := Offer{DaemonID: c.DaemonID, PublicKey: c.PublicKey, Relay: "https://" + addr,
 		RelayFingerprint: c.Fingerprint, Secret: secret, WorkspaceID: c.WorkspaceID}
+	if isDesktop {
+		o.NativeAddress = c.RelayAddress
+		o.Method = connecturi.MethodGRPC
+	}
 	result, err := o.URL(base)
 	if err != nil {
 		return "", errors.New("could not construct pairing offer")
 	}
 	return result, nil
+}
+
+// validateNativeAddress accepts only an explicit host:port, never URL parameters
+// or credentials. Errors intentionally omit the supplied value.
+func validateNativeAddress(address string) error {
+	host, port, err := net.SplitHostPort(address)
+	n, perr := strconv.Atoi(port)
+	if err != nil || perr != nil || host == "" || n < 1 || n > 65535 || strings.ContainsAny(host, "/?#@ \t\r\n") {
+		return errors.New("invalid native relay address")
+	}
+	u, err := url.Parse("https://" + address)
+	if err != nil || u.Host != address || u.User != nil || u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		return errors.New("invalid native relay address")
+	}
+	return nil
 }
