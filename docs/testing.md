@@ -12,45 +12,49 @@ configured `worktrees.root` when tests did not isolate `SMIND_HOME`.
 Two guards prevent regressions:
 
 - **Suite guard** (`internal/testutil.GuardHome`): used by `TestMain` in packages
-  that create workspace/task/store fixtures. It captures the real default
-  `~/.smind/worktrees` and configured `worktrees.root` before overriding env,
-  isolates `SMIND_HOME`, `HOME`, and `USERPROFILE` to temporary directories,
-  preserves Go caches, and fails teardown if the protected real roots changed.
-  It never prints config or file contents.
+  that create workspace/task/store fixtures. It captures real default and
+  configured worktree roots before overriding env (both actual `HOME/.smind`
+  and explicit `SMIND_HOME` when different), isolates `SMIND_HOME`, `HOME`, and
+  `USERPROFILE` to temporary directories, preserves Go caches, resolves symlink
+  roots, and fails closed on snapshot/config read errors. Teardown fails on add,
+  modify, or delete manifest drift. It never prints config or file contents.
 - **Proof script** (`scripts/test-isolation-proof.py`): snapshots real roots,
   runs Go tests with isolated temp `SMIND_HOME`/`HOME` and an explicit temp
   `worktrees.root`, then compares snapshots after the run. It fails on drift
-  even if the Go command fails. It never removes existing leaked folders.
+  even if the Go command fails, times out, or throws. It never removes existing
+  leaked folders. Configured root parsing uses the Go helper
+  `scripts/read-worktree-root.go` (reliable YAML parsing, no regex fallback).
 
 ## Commands
 
 Run from the repository root:
 
 ```bash
-# Synthetic mutation-detection self-test
+# Synthetic self-test (root discovery, env override/configured root, symlink target,
+# timeout/failing child preserving snapshot checks)
 python3 scripts/test-isolation-proof.py --self-test
 
-# Full-suite isolation proof (captures real roots, runs go test with isolated env)
+# Go suite with isolation proof (used by task test:go)
 python3 scripts/test-isolation-proof.py
 
 # Narrow proof for specific packages
 python3 scripts/test-isolation-proof.py --packages ./internal/workspace ./internal/wsapi ./internal/runs
+
+# Bounded proof run
+python3 scripts/test-isolation-proof.py --timeout-seconds 600 --packages ./...
 ```
 
-For manual Go test runs in this environment, use isolated env and bounded
-resources:
+Taskfile integration:
 
 ```bash
-TMPDIR=/Volumes/SN7100/Coding/.local/tmp \
-GOMAXPROCS=4 \
-SMIND_HOME=$(mktemp -d /Volumes/SN7100/Coding/.local/tmp/smind-home.XXXXXX) \
-go test -p 2 -timeout 600s ./...
+task test:go  # self-test + isolation proof wrapper for go test ./...
+task test     # web tests + test:go + desktop/docs/install/script checks
 ```
 
 ## CI integration
 
-The proof script is suitable for CI as a post-test or wrapper step around the Go
-suite on runners that have access to the real user home layout. Its exit code is
-non-zero when protected roots change or when the wrapped Go command fails. CI
-should keep the self-test (`--self-test`) as a cheap check that mutation
-detection still works.
+`.github/workflows/ci.yml` runs `task test`, which runs `task test:go` as the Go
+suite portion. `task test:go` runs `python3 scripts/test-isolation-proof.py --self-test`
+and then `python3 scripts/test-isolation-proof.py`, so the Go suite is executed
+once under isolation proof with snapshot comparison. Web tests and other task
+test checks remain unchanged.
