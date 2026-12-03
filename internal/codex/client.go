@@ -427,6 +427,22 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 	return out, nil
 }
 
+// WithThreadConfig overlays in-memory per-thread settings without changing the
+// model provider's endpoint config. Values travel over the app-server pipe,
+// never command-line arguments or the user's config.toml.
+func WithThreadConfig(overrides map[string]any) Option {
+	return func(c *Client) {
+		merged := make(map[string]any, len(c.threadConfig)+len(overrides))
+		for k, v := range c.threadConfig {
+			merged[k] = v
+		}
+		for k, v := range overrides {
+			merged[k] = v
+		}
+		c.threadConfig = merged
+	}
+}
+
 // New spawns command[0] with command[1:] as arguments and wires up a codex
 // app-server connection to it, registering this Client's approval-request
 // handlers. Call Initialize before anything else.

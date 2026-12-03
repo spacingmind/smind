@@ -351,6 +351,7 @@ function InboxRow({
           <span className="break-words text-ui-sm text-muted-foreground" data-testid={`inbox-summary-${item.key}`}>
             {item.summary}
           </span>
+          {item.kind === "verdict" && item.validatorProfile && <span className="break-all text-ui-sm text-muted-foreground">Validator: {item.validatorProfile}</span>}
           {item.kind === "review" && item.axes && item.axes.length > 0 && <ReviewRowAxes axes={item.axes} />}
           <span className="text-ui-sm text-muted-foreground">{formatRelativeTime(item.createdAt)}</span>
         </div>

@@ -141,3 +141,35 @@ func TestValidatorEnvFromOS(t *testing.T) {
 		t.Fatalf("env = %+v ok=%v err=%v", e, ok, err)
 	}
 }
+
+func TestValidationShow_PrintsValidatorProfile(t *testing.T) {
+	for _, command := range []string{"show", "list"} {
+		row := map[string]any{"id": 4, "validatorProfile": "validator-codex"}
+		var result any = row
+		if command == "list" {
+			result = []any{row}
+		}
+		code, out, errOut := runValCLI(t, &fakeValCaller{result: result}, nil, command, "4")
+		if code != 0 || !strings.Contains(out, "validator-codex") {
+			t.Fatalf("%s: exit=%d out=%q err=%q", command, code, out, errOut)
+		}
+	}
+}
+
+func TestMCPValidationRequest_ProfileSchema(t *testing.T) {
+	e := newMCPSession(t)
+	listed, err := e.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range listed.Tools {
+		if tool.Name == "validation_request" {
+			raw, _ := json.Marshal(tool.InputSchema)
+			if !strings.Contains(string(raw), `"validatorProfile"`) {
+				t.Fatalf("missing validatorProfile: %s", raw)
+			}
+			return
+		}
+	}
+	t.Fatal("missing validation_request")
+}

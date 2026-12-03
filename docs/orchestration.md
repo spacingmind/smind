@@ -116,12 +116,43 @@ merge-ready label.
    permissions, relay/E2EE or UI, the Lead submits a **validation contract**
    before code: front matter plus body with acceptance criteria, tests,
    mutations, frames and commands (size caps in `contract.go`).
-2. At each milestone the Lead requests a validator. The `validator` seat
+2. At each milestone the Lead requests a validator. A `validator` or
+   `validator-<suffix>` seat
    reads the exact commit and submits a **verdict**: `pass`, `fail` or
    `blocked`, bound to that commit (`verdict.go`; parsed strictly, 256 KiB cap).
 3. A verdict is stale after a push. The Lead cannot write or waive one.
 4. `mergeReady` is a label for the Human; smind never merges. A PR body cites
    the `validationId` or says "no contract: <reason>".
+
+`validation.request` and the Lead's MCP `validation_request` accept an optional
+`validatorProfile` name. Unknown names and non-validator seats return typed
+`invalid_params` errors before creating a validation or task. An explicit
+profile need not be in `validation.profiles`, but must pass the same free-data
+and cooldown checks. The role pack still seeds only `validator`.
+
+Without an explicit name, the daemon reads the ordered `validation.profiles`
+list (default `[validator]`) on each request. It skips providers with an active
+stored rate-limit cooldown or exhausted cached plan window, and skips free
+validators outside `validation.freeValidatorWorkspaces` (default `[]`). Among
+eligible profiles it picks the first whose model family differs from the
+requesting task's latest persisted user run; if none differs, or no run exists,
+it uses the first eligible profile. Families are `anthropic`, `openai`, `google`,
+`opencode-go/free`, `xai`, and `other`. Model names take precedence over harness
+names, so Claude through Antigravity remains Anthropic. All OpenCode Go models
+(`opencode-go/`), models marked `:free`, and profiles whose notes mark training
+on request data are conservatively subject to the workspace allowlist.
+An unknown configured profile or unreadable config fails the request; no
+eligible profile also fails, with no validator task created.
+
+The selected name is snapshotted as `validatorProfile` on the validation and
+shown by `smind validation show/list` and the web inbox verdict row. Old records
+without a stored name omit it. Profile renames or deletion do not rewrite history.
+Each validator still gets its own worktree at the exact SHA and its own one-time
+verdict token through the daemon-built MCP environment. Claude-native and
+OpenCode receive the existing MCP row; Codex-native validator runs receive that
+row through in-memory app-server thread config, including on resume. General
+Codex per-run MCP configuration remains outside this feature. Contract prose
+and Lead reasoning never enter the validator prompt.
 
 ## Steward seat
 

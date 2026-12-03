@@ -752,6 +752,7 @@ CREATE TABLE IF NOT EXISTS validations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     task_id INTEGER NOT NULL REFERENCES tasks(id),
     contract_id INTEGER NOT NULL REFERENCES validation_contracts(id),
+    validator_profile TEXT NOT NULL DEFAULT '',
     commit_sha TEXT NOT NULL,
     run_id TEXT NOT NULL DEFAULT '',
     validator_task_id INTEGER,

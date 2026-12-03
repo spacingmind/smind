@@ -279,3 +279,80 @@ func TestRunCodex_ManagedRunNotEnforcedNote(t *testing.T) {
 		t.Fatalf("not-enforced notes = %d, want 1", n)
 	}
 }
+
+// Each harness must deliver the validator-only MCP entry, including the
+// one-time token, to its fake provider rather than just build a policy object.
+func TestValidatorSeat_VerdictToolAvailable_CodexAndOpenCode(t *testing.T) {
+	env := seatEnv()
+	env["SMIND_VALIDATION_ID"] = "17"
+	env["SMIND_CONTRACT_ID"] = "12"
+	env["SMIND_VERDICT_TOKEN"] = "one-time-validator-sentinel"
+	ctx := policyCtx(&McpPolicy{Orchestration: true, Env: env})
+	t.Run("claude-native", func(t *testing.T) {
+		r, _, task := newClaudeMcpEnv(t)
+		_, wire := runClaudeCtx(t, r, task, ctx)
+		for k, v := range env {
+			if !strings.Contains(wire, k) || !strings.Contains(wire, v) {
+				t.Fatalf("MCP env missing %s", k)
+			}
+		}
+	})
+	t.Run("codex-native", func(t *testing.T) {
+		wm, task := newTestTask(t, "")
+		r := codexRunner(wm)
+		events := make(chan Event)
+		done := make(chan error, 1)
+		go func() {
+			done <- r.RunPrompt(ctx, task.ID, task.ID, ProviderCodexNative, "hi", denyAllDecider{}, PermissionSettings{}, "", "", events)
+		}()
+		got := drainEvents(events)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		raw, err := os.ReadFile(filepath.Join(*task.WorktreePath, "thread-config"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var wire struct {
+			Config struct {
+				Servers map[string]struct {
+					Env     map[string]string `json:"env"`
+					Command string            `json:"command"`
+					Args    []string          `json:"args"`
+				} `json:"mcp_servers"`
+			} `json:"config"`
+		}
+		if err := json.Unmarshal(raw, &wire); err != nil {
+			t.Fatal(err)
+		}
+		entry, ok := wire.Config.Servers["smind"]
+		if !ok || !reflect.DeepEqual(entry.Env, env) || entry.Command == "" || !reflect.DeepEqual(entry.Args, []string{"mcp", "serve"}) {
+			t.Fatal("validator MCP entry absent or incomplete")
+		}
+		for _, event := range got {
+			b, _ := json.Marshal(event)
+			if strings.Contains(string(b), env["SMIND_VERDICT_TOKEN"]) {
+				t.Fatal("verdict token leaked into events")
+			}
+		}
+	})
+	t.Run("opencode", func(t *testing.T) {
+		r, _, task, dump := newMcpTestEnv(t, "stdio,http")
+		WithACPCommand(Provider("opencode"), []string{fakeACPAgentPath})(r)
+		events := make(chan Event)
+		done := make(chan error, 1)
+		go func() {
+			done <- r.RunPrompt(ctx, task.ID, task.ID, Provider("opencode"), "hi", nil, PermissionSettings{}, "", "", events)
+		}()
+		drainEvents(events)
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+		wire := readMcpDump(t, dump)
+		for k, v := range env {
+			if !strings.Contains(wire, k) || !strings.Contains(wire, v) {
+				t.Fatalf("MCP env missing %s", k)
+			}
+		}
+	})
+}

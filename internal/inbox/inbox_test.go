@@ -850,3 +850,14 @@ func TestInbox_ReviewSupersessionUnchanged(t *testing.T) {
 		t.Fatalf("keys = %q, want the stale two-axis review to drop out", keysOf(items))
 	}
 }
+
+func TestValidationRecord_InboxCarriesValidatorProfile(t *testing.T) {
+	f := newFx(t)
+	v := verdict(7, 1, "pass", true, false)
+	v.ValidatorProfile = "validator-codex"
+	f.views = []validation.View{v}
+	items, err := f.svc.List(Filter{})
+	if err != nil || len(items) != 1 || items[0].ValidatorProfile != "validator-codex" {
+		t.Fatalf("items=%+v err=%v", items, err)
+	}
+}
