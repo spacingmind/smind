@@ -128,7 +128,7 @@ export function Composer({
   client: WsClientLike | null;
   /** null when no task is selected -- the composer renders, disabled, and says so. */
   taskId: number | null;
-  /** Workspace for policy availability/defaults (issue #1137). */
+  /** Workspace for policy availability/defaults (issue 1137). */
   workspaceId?: number | null;
   /** The open chat tab's id -- keys RunConfigToolbar's per-chat state (ADR-0016 P3). null alongside taskId when no chat is selected. */
   chatId: number | null;

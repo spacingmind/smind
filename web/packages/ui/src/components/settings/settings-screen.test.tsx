@@ -93,6 +93,7 @@ describe("SettingsScreen shell", () => {
       "settings-nav-saved-grants",
       "settings-nav-browser",
       "settings-nav-usage",
+      "settings-nav-workspace-policy",
     ]);
   });
 

@@ -93,7 +93,7 @@ export interface RunConfigContextValue {
     chatId: number | null;
     /** Set while a live-switch-capable run is active: the Mode/Auto-accept pills drive it instead of the next run's config. */
     liveRun: LiveRunControls | null;
-    /** Workspace policy for picker availability/defaults (issue #1137). */
+    /** Workspace policy for picker availability/defaults (issue 1137). */
     workspacePolicy?: { dataClass: string; defaultProfileId: number | null; defaultModel: string; allowProfiles: number[]; denyProfiles: number[]; allowProviders: string[]; denyProviders: string[]; allowModels: string[]; denyModels: string[] } | null;
   };
 }
@@ -211,7 +211,7 @@ export function RunConfigToolbar({
   onChange?: (value: RunConfigContextValue) => void;
   /** The running run's mode controls (see LiveRunControls); null/absent edits the next run's config. */
   liveRun?: LiveRunControls | null;
-  /** Workspace for policy availability/defaults (issue #1137). */
+  /** Workspace for policy availability/defaults (issue 1137). */
   workspaceId?: number | null;
   /** The row's parts in layout order, plus any live ACP option controls. */
   children?: ReactNode;
@@ -266,7 +266,7 @@ export function RunConfigToolbar({
     setState((prev) => (prev.provider === boundProvider ? prev : { ...prev, provider: boundProvider, permissionMode: "", autoAccept: false, model: "" }));
   }, [boundProvider]);
 
-  // Workspace policy default (issue #1137) takes priority over the global ★ default.
+  // Workspace policy default (issue 1137) takes priority over the global ★ default.
   useEffect(() => {
     if (hadPersisted.current || seededFromDefault.current) return;
     const pol = workspacePolicy.data;

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ProviderModelPicker, type PickerProfileRow } from "@/components/pickers/provider-model-picker";
@@ -39,8 +39,10 @@ describe("picker workspace policy", () => {
         onClearAgent={vi.fn()}
       />
     );
-    // open the picker by clicking trigger
-    screen.getByRole("button").click();
+    // open the picker and navigate to root so profile rows are visible
+    fireEvent.click(screen.getByTestId("composer-model-picker"));
+    const back = screen.queryByTestId("model-picker-back");
+    if (back) fireEvent.click(back);
     expect(screen.getByTestId("model-profile-row-2")).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByTestId("model-profile-reason-2")).toHaveTextContent("denied by workspace policy");
   });

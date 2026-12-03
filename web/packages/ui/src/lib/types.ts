@@ -149,9 +149,9 @@ export interface AgentProfile {
   /** ADR-0025: a model id from the provider's catalog, or "" for the provider's default (absent on an older daemon). */
   Model?: string;
   Notes: string;
-  /** Issue #1137: profile/provider trains on request data; refused outside open-source workspaces. */
+  /** Issue 1137: profile/provider trains on request data; refused outside open-source workspaces. */
   trainsOnData?: boolean;
-  /** Workspace-policy availability for the requesting workspace (issue #1137). */
+  /** Workspace-policy availability for the requesting workspace (issue 1137). */
   available?: boolean;
   reason?: string;
   /** ADR-0041 seat contract; all optional, absent/unset = a legacy profile. null = unmanaged. */

@@ -65,6 +65,8 @@ export const queryKeys = {
   /** `provider.recipes`: the catalog rows the add-provider flow offers as templates. */
   providerRecipes: () => ["provider.recipes"] as const,
   profileList: () => ["profile.list"] as const,
+  /** `profile.list` scoped to a workspace for policy availability (issue 1137). */
+  profileListForWorkspace: (workspaceId: number) => ["profile.list", { workspaceId }] as const,
   /** `profile.rolePack.check` (role-pack sync, PR 2): read when the Profiles section opens; never polled (ADR-0058 D4). */
   rolePackCheck: () => ["profile.rolePack.check"] as const,
   /** `plugin.list` (ADR-0042): the global switch and every plugin; live via the `plugin.updated` event. */
@@ -109,7 +111,7 @@ export const queryKeys = {
   policyAudit: () => ["policy", "audit"] as const,
   /** `permission.grants.list`: the saved "always allow in this project" grants; refetched on mount and after a revoke. */
   permissionGrants: () => ["permission", "grants"] as const,
-  /** `workspace.policy.get`: per-workspace run-start policy (issue #1137). */
+  /** `workspace.policy.get`: per-workspace run-start policy (issue 1137). */
   workspacePolicy: (workspaceId: number) => ["workspace.policy", workspaceId] as const,
   /** `skill.list`: bundled skills and the active plugins' `<plugin>:<skill>` entries. */
   skillList: () => ["skill.list"] as const,

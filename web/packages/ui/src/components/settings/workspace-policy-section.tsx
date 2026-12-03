@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { Icons } from "@/lib/icons";
 import { registerSettingsSection, type SettingsSectionContext } from "@/components/settings/settings-registry";
 import { SettingsEmptyCard, SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { SettingsWorkspacePicker } from "@/components/settings/settings-workspace-picker";
@@ -158,7 +159,7 @@ registerSettingsSection({
   label: "Workspace policy",
   description: "Control which profiles, providers and models can run in each workspace.",
   groupLabel: "Safety & usage",
-  icon: <span className="size-4" />,
+  icon: <Icons.permission aria-hidden className="size-3.5" />,
   order: 194,
   render: (ctx) => <WorkspacePolicySection {...ctx} />,
 });

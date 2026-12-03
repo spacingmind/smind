@@ -30,11 +30,11 @@ export function useProfiles() {
   });
 }
 
-/** Profiles with workspace-policy availability (issue #1137). */
+/** Profiles with workspace-policy availability (issue 1137). */
 export function useProfilesForWorkspace(workspaceId: number | null | undefined) {
   const { client } = useDaemonConnection();
   return useQuery({
-    queryKey: ["profile.list", "workspace", workspaceId ?? 0] as const,
+    queryKey: queryKeys.profileListForWorkspace(workspaceId ?? 0),
     enabled: client !== null && !!workspaceId,
     staleTime: 30_000,
     retry: false,

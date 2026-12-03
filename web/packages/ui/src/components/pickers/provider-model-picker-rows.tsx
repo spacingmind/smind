@@ -25,7 +25,7 @@ export interface PickerProfileRow {
   notes?: string;
   /** The plugin id that contributed this agent (ADR-0042); shown as a "from <plugin>" badge. */
   owner?: string | null;
-  /** Workspace policy availability (issue #1137). */
+  /** Workspace policy availability (issue 1137). */
   unavailableReason?: string;
 }
 
