@@ -10,6 +10,8 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/spacingmind/smind/internal/fsutil"
 )
 
 // HomeGuard isolates the process home for a test suite and fails teardown if a
@@ -287,7 +289,7 @@ func captureManifest(root string) rootManifest {
 	}
 	// Resolve a symlinked root so writes to the target are detected.
 	walkRoot := root
-	if info.Mode()&os.ModeSymlink != 0 {
+	if fsutil.IsLink(info.Mode()) {
 		resolved, err := filepath.EvalSymlinks(root)
 		if err != nil {
 			return rootManifest{err: fmt.Sprintf("resolve symlink root: %v", err)}

@@ -176,7 +176,7 @@ func TestHomeGuard_DetectsSymlinkTargetWrite(t *testing.T) {
 	target := filepath.Join(base, "target-root")
 	link := filepath.Join(base, "worktrees-link")
 	if err := os.MkdirAll(target, 0o755); err != nil { t.Fatal(err) }
-	if err := os.Symlink(target, link); err != nil { t.Skipf("symlink not supported: %v", err) }
+	Link(t, target, link)
 
 	g := GuardProtectedRoots(link)
 	t.Cleanup(func() { g.Close(0) })
