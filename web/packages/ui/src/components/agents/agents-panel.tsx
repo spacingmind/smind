@@ -136,6 +136,18 @@ export function AgentsPanelPane({
     });
   }, [lineage.nodes, runs, profiles, now]);
 
+  const stopRun = useCallback(
+    async (runId: string) => {
+      if (!client) return;
+      try {
+        await client.call("run.stop", { runId });
+      } catch (err) {
+        console.error("run.stop failed", err);
+      }
+    },
+    [client],
+  );
+
   if (!client) {
     return <EmptyState title="Not connected" description="Connect to a daemon to view agents." />;
   }
@@ -161,47 +173,64 @@ export function AgentsPanelPane({
             {runsError && <span className="rounded border border-destructive/30 px-2 py-0.5 text-destructive">Refresh error</span>}
           </div>
         </div>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          <span>Owner phase: {model.ownerReport ? String((model.ownerReport as any).phase ?? "reported") : "not reported"}</span>
+          <span>Accepted/planned: {model.ownerReport ? "reported" : "not reported"}</span>
+          <span>No native subagent feed</span>
+          <span>No watched background jobs</span>
+        </div>
       </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">
         {model.rows.length === 0 ? (
           <EmptyState title="No agents" description="No tasks in this tree." />
         ) : (
           <div className="space-y-1" role="tree" aria-label="Agent task tree">
-            {model.rows.map((row) => (
-              <div
-                key={row.key}
-                role="treeitem"
-                tabIndex={0}
-                className={cn(
-                  "rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring",
-                  (row.node.run.state as string) === "error" && "border-destructive/40",
-                )}
-                style={{ marginLeft: `${Math.min(row.node.depth, 6) * 16}px` }}
-                data-testid="agent-row"
-                data-task-id={row.node.id}
-              >
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{row.node.title || `Task ${row.node.id}`}</span>
-                  <span className={cn("inline-flex items-center rounded border px-1.5 py-0.5 text-[11px]", stateClass(row))}>
-                    {stateLabel(row)}
-                  </span>
-                  {row.profileName && <span className="rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.profileName}</span>}
-                  {row.model && <span className="text-xs text-muted-foreground">{row.model}</span>}
+            {model.rows.map((row) => {
+              const runId = row.run?.ID;
+              const canStop = !!runId && (row.node.run.state as string) === "running";
+              const pendingQuestions = (row.node.run as unknown as { pendingQuestions?: number }).pendingQuestions ?? 0;
+              return (
+                <div
+                  key={row.key}
+                  role="treeitem"
+                  tabIndex={0}
+                  className={cn(
+                    "rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring",
+                    (row.node.run.state as string) === "error" && "border-destructive/40",
+                  )}
+                  style={{ marginLeft: `${Math.min(row.node.depth, 6) * 16}px` }}
+                  data-testid="agent-row"
+                  data-task-id={row.node.id}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{row.node.title || `Task ${row.node.id}`}</span>
+                    <span className={cn("inline-flex items-center rounded border px-1.5 py-0.5 text-[11px]", stateClass(row))}>
+                      {stateLabel(row)}
+                    </span>
+                    {row.profileName && <span className="rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.profileName}</span>}
+                    {row.model && <span className="text-xs text-muted-foreground">{row.model}</span>}
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                    <span>elapsed {fmtElapsed(row.elapsedMs)}</span>
+                    <span>{contextLabel(row)}</span>
+                    <span>own in {fmtTokens(row.ownUsage.inputTokens)} / out {fmtTokens(row.ownUsage.outputTokens)}</span>
+                    <span>subtree cost {fmtCost(row.subtreeUsage.costUsd)}</span>
+                    {row.node.run.pendingPermissions > 0 && <span>{row.node.run.pendingPermissions} pending approvals</span>}
+                    {pendingQuestions > 0 && <span>{pendingQuestions} pending questions</span>}
+                  </div>
+                  <div className="mt-2 flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => onJumpToTask(row.node.id)}>
+                      Open chat
+                    </Button>
+                    {canStop && runId && (
+                      <Button size="sm" variant="outline" onClick={() => void stopRun(runId)}>
+                        Stop
+                      </Button>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
-                  <span>elapsed {fmtElapsed(row.elapsedMs)}</span>
-                  <span>{contextLabel(row)}</span>
-                  <span>own in {fmtTokens(row.ownUsage.inputTokens)} / out {fmtTokens(row.ownUsage.outputTokens)}</span>
-                  <span>subtree cost {fmtCost(row.subtreeUsage.costUsd)}</span>
-                  {row.node.run.pendingPermissions > 0 && <span>{row.node.run.pendingPermissions} pending approvals</span>}
-                </div>
-                <div className="mt-2 flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => onJumpToTask(row.node.id)}>
-                    Open chat
-                  </Button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

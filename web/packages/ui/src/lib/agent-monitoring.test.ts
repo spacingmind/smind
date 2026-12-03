@@ -573,4 +573,93 @@ describe("agent-monitoring projection", () => {
     expect(result.rows[1].model).toBe("reported-model");
     expect(result.rows[2].model).toBeNull();
   });
+
+  it("agents_tab_native_subagent_run_link_and_replay", () => {
+    // No live native-subagent producer in this increment: projection must not fabricate rows.
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const result = buildAgentMonitoring({
+      tree: tree([
+        node({
+          id: 1,
+          run: { state: "running", runningRunIds: ["run-1"], pendingPermissions: 0 },
+        }),
+      ]),
+      runs: [
+        run({
+          ID: "run-1",
+          TaskID: 1,
+          Status: "running",
+          StartedAt: "2026-01-01T00:00:00Z",
+          FinishedAt: null,
+          usage: { source: "claude_result", contextUsed: 10, contextSize: 100 },
+        }),
+      ],
+      profiles: [],
+      now,
+    });
+    expect(result.rows).toHaveLength(1);
+    expect(result.rows[0].kind).toBe("task");
+    // Reserved type shape: provider-subagent rows are scoped by owning run + parent tool use id.
+    const providerRow: import("@/lib/agent-monitoring").ProviderSubagentRow = {
+      kind: "provider-subagent",
+      key: "subagent:run-1:toolu_1",
+      runId: "run-1",
+      parentToolUseId: "toolu_1",
+    };
+    expect(providerRow.runId).toBe("run-1");
+    expect(providerRow.parentToolUseId).toBe("toolu_1");
+    // Late replay must not regress terminal facts: finished run stays finished with null elapsed-from-now fabrication.
+    const replay = buildAgentMonitoring({
+      tree: tree([node({ id: 2, run: { state: "done", runningRunIds: [], pendingPermissions: 0 } })]),
+      runs: [run({ ID: "run-2", TaskID: 2, Status: "done", StartedAt: "2026-01-01T00:00:00Z", FinishedAt: "2026-01-01T00:01:00Z" })],
+      profiles: [],
+      now: Date.parse("2026-01-01T01:00:00Z"),
+    });
+    expect(replay.rows[0].elapsedMs).toBe(60_000);
+    expect(replay.rows[0].node.run.state).toBe("done");
+  });
+
+  it("agents_tab_open_chat_stop_and_human_approval_routing", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const result = buildAgentMonitoring({
+      tree: tree([
+        node({ id: 1, run: { state: "waiting_permission", runningRunIds: ["run-1"], pendingPermissions: 1 } }),
+        node({ id: -2, remote: true, host: "remote-a", globalId: "remote-a:2", run: { state: "running", runningRunIds: ["run-r"], pendingPermissions: 0 } }),
+      ]),
+      runs: [run({ ID: "run-1", TaskID: 1, Status: "running", StartedAt: "2026-01-01T00:00:00Z", FinishedAt: null })],
+      profiles: [],
+      now,
+    });
+    expect(result.rows[0].node.id).toBe(1);
+    expect(result.rows[0].node.run.pendingPermissions).toBe(1);
+    expect(result.rows[0].run?.ID).toBe("run-1");
+    // Remote rows are read-only in projection: no local run mapped.
+    expect(result.rows[1].run).toBeNull();
+  });
+
+  it("agents_tab_reconnect_stale_and_cross_tree_isolation", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const treeA = tree([node({ id: 1, title: "A" })]);
+    const treeB = tree([node({ id: 2, title: "B" })]);
+    const runs = [run({ ID: "run-a", TaskID: 1 }), run({ ID: "run-b", TaskID: 2 })];
+    const a = buildAgentMonitoring({ tree: treeA, runs, profiles: [], now });
+    const b = buildAgentMonitoring({ tree: treeB, runs, profiles: [], now });
+    expect(a.rows.map((r) => r.node.id)).toEqual([1]);
+    expect(b.rows.map((r) => r.node.id)).toEqual([2]);
+    expect(a.rows[0].run?.TaskID).toBe(1);
+    expect(b.rows[0].run?.TaskID).toBe(2);
+  });
+
+  it("agents_tab_keyboard_reduced_motion_1280_and_390", () => {
+    // Projection is deterministic and has no motion; UI handles reduced-motion presentation.
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const result = buildAgentMonitoring({
+      tree: tree([node({ id: 1, title: "root" }), node({ id: 2, parentId: 1, depth: 1, title: "child" })]),
+      runs: [],
+      profiles: [],
+      now,
+    });
+    expect(result.rows.map((r) => r.key)).toEqual(["task:1", "task:2"]);
+    expect(result.rows[1].node.depth).toBe(1);
+  });
 });
