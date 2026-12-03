@@ -41,6 +41,7 @@ import { HomeLanding } from "@/components/home/home-landing";
 import { requestNewWorkspace } from "@/lib/app-events";
 import { useAppUpdate } from "@/lib/app-update";
 import { DiffViewerPane } from "@/components/diff-viewer-pane";
+import { AgentsPanelPane } from "@/components/agents/agents-panel";
 import { PRTabAutoOpen } from "@/components/pr-panel/pr-tab-auto-open";
 import { PluginPanelPane } from "@/components/plugin-panel/plugin-panel-pane";
 import { PluginActionsProvider, type PluginActions } from "@/components/plugin-panel/plugin-actions-context";
@@ -63,6 +64,7 @@ import { useRevealActiveTab } from "@/hooks/use-reveal-active-tab";
 import { useScrollEdges } from "@/hooks/use-scroll-edges";
 import {
   TAB_KINDS,
+  agentsTab,
   baseTabForKind,
   chatTab,
   chatTabKey,
@@ -693,6 +695,12 @@ function AppShell({
     openTab(selectedTask.ID, baseTabForKind(selectedTask.ID, kind), placement ?? "prefer");
   }
 
+  /** Opens (or activates) the task's Agents tab. */
+  function openAgentsTab(placement?: TabPlacement) {
+    if (!selectedTask) return;
+    openTab(selectedTask.ID, agentsTab(selectedTask.ID), placement ?? "prefer");
+  }
+
   /**
    * The one open path for a plugin panel (ADR-0042), shared by the "+" menu, the
    * command palette and the panel-actions provider: a sidebar panel -- or any
@@ -1032,6 +1040,8 @@ function AppShell({
         }
       } else if (pendingRoute.tab.kind === "pr") {
         openTab(match.ID, prTab(match.ID));
+      } else if (pendingRoute.tab.kind === "agents") {
+        openTab(match.ID, agentsTab(match.ID));
       } else {
         // Not just activate(): a deep link to e.g. .../diff must be able
         // to open that tab, not just activate an entry that may not exist
@@ -1498,6 +1508,7 @@ function AppShell({
       onSplit={() => {}}
       onRevealInDiff={revealInDiff}
       onOpenBase={openBaseTab}
+      onOpenAgents={openAgentsTab}
       onOpenPluginPanel={openPluginPanel}
       chats={chats}
       openChatIds={openChatIds}
@@ -1574,6 +1585,7 @@ function AppShell({
                 onResizeGroup={resizePaneGroup}
                 onRevealInDiff={revealInDiff}
                 onOpenBase={openBaseTab}
+                onOpenAgents={openAgentsTab}
                 onOpenPluginPanel={openPluginPanel}
                 chats={chats}
                 openChatIds={openChatIds}
@@ -2215,6 +2227,8 @@ interface SplitPaneCallbacks {
   onRevealInDiff: () => void;
   /** Opens (or activates) one of the base tab kinds -- Item 3's "+" menu and empty-state buttons. */
   onOpenBase: (kind: BaseTabKind, placement: TabPlacement) => void;
+  /** Opens (or activates) the Agents tab. */
+  onOpenAgents: (placement: TabPlacement) => void;
   /** "+" -> one of the active plugins' panels (ADR-0042): opens (or activates) its plugin tab. */
   onOpenPluginPanel: (panel: PluginPanel) => void;
   /** The task's own chats (ADR-0016 P3), for the "+" menu's reopen-existing-chat section -- null while chat.list is still in flight. */
@@ -2297,6 +2311,7 @@ function SplitTreeView({
         onSplit={(key, direction) => shared.onSplitTab(node.pane.id, key, direction)}
         onRevealInDiff={shared.onRevealInDiff}
         onOpenBase={shared.onOpenBase}
+        onOpenAgents={shared.onOpenAgents}
         onOpenPluginPanel={shared.onOpenPluginPanel}
         chats={shared.chats}
         openChatIds={shared.openChatIds}
@@ -2386,6 +2401,7 @@ function PaneTabStrip({
   onSplit,
   onRevealInDiff,
   onOpenBase,
+  onOpenAgents,
   onOpenPluginPanel,
   chats,
   openChatIds,
@@ -2424,6 +2440,8 @@ function PaneTabStrip({
   onRevealInDiff: () => void;
   /** Opens (or activates) one of the base tab kinds -- Item 3's "+" menu and empty-state buttons. */
   onOpenBase: (kind: BaseTabKind, placement: TabPlacement) => void;
+  /** Opens (or activates) the Agents tab. */
+  onOpenAgents: (placement: TabPlacement) => void;
   /** "+" -> one of the active plugins' panels (ADR-0042): opens (or activates) its plugin tab. */
   onOpenPluginPanel: (panel: PluginPanel) => void;
   chats: Chat[] | null;
@@ -2541,6 +2559,7 @@ function PaneTabStrip({
             onNewChat={() => onNewChat({ pane: paneId })}
             pluginPanels={pluginPanels}
             onOpenPluginPanel={onOpenPluginPanel}
+            onOpenAgents={() => onOpenAgents({ pane: paneId })}
             open={newTabMenuOpen}
             onOpenChange={onNewTabMenuOpenChange}
           />
@@ -2922,6 +2941,7 @@ function TabContent({
     diff: <DiffViewerPane client={client} task={task} events={events} chats={chats} />,
     pr: <PRPanelPane task={task} taskId={task.ID} focused={active} />,
     plugin: <PluginPanelPane pluginId={entry.pluginId ?? ""} panelId={entry.panelId ?? ""} taskId={task.ID} focused={active} />,
+    agents: <AgentsPanelPane client={client} task={task} events={events} onJumpToTask={onJumpToTask} />,
     terminal: (
       <TerminalPane
         client={client}
