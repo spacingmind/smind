@@ -60,6 +60,16 @@ export default defineConfig(({ mode, command }) => {
       stylexCache.post,
       react(),
       tailwindcss(), ...(hosted ? [hostedSecurityPlugin()] : []),
+      {
+        name: "smind-restore-pdf-viewer-html",
+        apply: "build" as const,
+        writeBundle(options: { dir?: string }) {
+          if (!options.dir) return;
+          const src = path.resolve(__dirname, "public/pdf-viewer.html");
+          const dest = path.join(options.dir, "pdf-viewer.html");
+          if (fs.existsSync(src) && fs.existsSync(path.dirname(dest))) fs.copyFileSync(src, dest);
+        },
+      },
     ],
     base: "./",
     define: { __SMIND_HOSTED__: JSON.stringify(hosted) },
