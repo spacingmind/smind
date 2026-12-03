@@ -59,7 +59,10 @@ interface PaletteContextValue {
   listCommands: () => RankedCommand[];
   subscribe: (listener: () => void) => () => void;
   open: boolean;
-  setOpen: (open: boolean) => void;
+  /** Opens (or closes) the palette; an optional initial query pre-fills the search field. */
+  setOpen: (open: boolean, initialQuery?: string) => void;
+  /** The query the palette should show when it next opens. */
+  initialQuery: string;
 }
 
 /** A standalone no-op default, so a component that registers commands still mounts bare in its own unit test -- same tradeoff as `useTheme` and `useActionHandler`. */
@@ -69,6 +72,7 @@ const PaletteContext = createContext<PaletteContextValue>({
   subscribe: () => () => {},
   open: false,
   setOpen: () => {},
+  initialQuery: "",
 });
 
 /** Ids + titles of everything registered, in order: what "did the visible command set change" means. */
@@ -82,7 +86,16 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   const sources = useRef(new Map<string, CommandSource>());
   const listeners = useRef(new Set<() => void>());
   const lastSignature = useRef("");
-  const [open, setOpen] = useState(false);
+  const [open, setOpenState] = useState(false);
+  const [initialQuery, setInitialQuery] = useState("");
+  const setOpen = useCallback((next: boolean, query?: string) => {
+    if (next) {
+      setInitialQuery(query ?? "");
+    } else {
+      setInitialQuery("");
+    }
+    setOpenState(next);
+  }, []);
 
   const orderedSources = useCallback(
     () => [...sources.current.values()].sort((a, b) => a.groupRank - b.groupRank),
@@ -116,8 +129,8 @@ export function PaletteProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<PaletteContextValue>(
-    () => ({ register, listCommands, subscribe, open, setOpen }),
-    [register, listCommands, subscribe, open],
+    () => ({ register, listCommands, subscribe, open, setOpen, initialQuery }),
+    [register, listCommands, subscribe, open, initialQuery],
   );
 
   return <PaletteContext.Provider value={value}>{children}</PaletteContext.Provider>;
