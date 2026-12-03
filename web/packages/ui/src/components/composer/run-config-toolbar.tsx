@@ -1,13 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { Icons } from "@/lib/icons";
 
 import { useObservedModel } from "@/hooks/use-observed-model";
+import { useProfilesForWorkspace } from "@/hooks/use-profiles";
 import { ProviderModelPicker, type PickerProfileRow } from "@/components/pickers/provider-model-picker";
 import { requestClearCooldown } from "@/lib/gate-events";
 import { readRunConfigPreference, writeRunConfigPreference } from "@/components/composer/run-config-preference";
 import { setSettingsIntent } from "@/lib/settings-intent";
 import { buildBrowserProviders, type ProviderHealth } from "@/lib/model-browser";
+import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
+import { queryKeys } from "@/lib/query-keys";
 import { useDefaultAgentStore } from "@/stores/default-agent-store";
 import { selectProvider } from "@/stores/providers-view-store";
 import {
@@ -89,6 +93,8 @@ export interface RunConfigContextValue {
     chatId: number | null;
     /** Set while a live-switch-capable run is active: the Mode/Auto-accept pills drive it instead of the next run's config. */
     liveRun: LiveRunControls | null;
+    /** Workspace policy for picker availability/defaults (issue 1137). */
+    workspacePolicy?: { dataClass: string; defaultProfileId: number | null; defaultModel: string; allowProfiles: number[]; denyProfiles: number[]; allowProviders: string[]; denyProviders: string[]; allowModels: string[]; denyModels: string[] } | null;
   };
 }
 
@@ -165,7 +171,7 @@ export function RunConfigToolbar({
   chatId,
   isDefaultChat = false,
   boundProvider = null,
-  profiles,
+  profiles: inputProfiles,
   providers,
   providersLoading = false,
   initialState = null,
@@ -174,6 +180,7 @@ export function RunConfigToolbar({
   onPickerOpen,
   onChange,
   liveRun = null,
+  workspaceId = null,
   children,
 }: {
   /** Keys the per-task legacy-migration lookup only now (ADR-0016 P3 moved the actual persisted state to the chat) -- still needed alongside chatId to form the storage key. null renders with EMPTY_STATE and persists nothing. */
@@ -204,6 +211,8 @@ export function RunConfigToolbar({
   onChange?: (value: RunConfigContextValue) => void;
   /** The running run's mode controls (see LiveRunControls); null/absent edits the next run's config. */
   liveRun?: LiveRunControls | null;
+  /** Workspace for policy availability/defaults (issue 1137). */
+  workspaceId?: number | null;
   /** The row's parts in layout order, plus any live ACP option controls. */
   children?: ReactNode;
 }) {
@@ -222,6 +231,25 @@ export function RunConfigToolbar({
   const lastSelection = useRef<{ taskId: number | null; chatId: number | null }>({ taskId, chatId });
   const hadPersisted = useRef<boolean>(readRunConfigPreference(taskId, chatId, isDefaultChat) !== null);
   const seededFromDefault = useRef(initialState !== null && !hadPersisted.current);
+  const scopedProfiles = useProfilesForWorkspace(workspaceId);
+  const profiles = useMemo(() => {
+    if (!scopedProfiles.data) return inputProfiles;
+    const byId = new Map(scopedProfiles.data.map((p) => [p.ID, p]));
+    return inputProfiles.map((p) => {
+      const s = byId.get(p.ID);
+      return s ? { ...p, available: s.available, reason: s.reason } : p;
+    });
+  }, [inputProfiles, scopedProfiles.data]);
+  const { client: wsClient } = useDaemonConnection();
+  const workspacePolicy = useQuery({
+    queryKey: queryKeys.workspacePolicy(workspaceId ?? 0),
+    enabled: wsClient !== null && !!workspaceId,
+    staleTime: 30_000,
+    queryFn: async () => {
+      if (!wsClient || !workspaceId) throw new Error("no daemon connection");
+      return wsClient.call<{ dataClass: string; defaultProfileId: number | null; defaultModel: string }>("workspace.policy.get", { workspaceId });
+    },
+  });
   if (lastSelection.current.taskId !== taskId || lastSelection.current.chatId !== chatId) {
     lastSelection.current = { taskId, chatId };
     hadPersisted.current = readRunConfigPreference(taskId, chatId, isDefaultChat) !== null;
@@ -238,6 +266,25 @@ export function RunConfigToolbar({
     setState((prev) => (prev.provider === boundProvider ? prev : { ...prev, provider: boundProvider, permissionMode: "", autoAccept: false, model: "" }));
   }, [boundProvider]);
 
+  // Workspace policy default (issue 1137) takes priority over the global ★ default.
+  useEffect(() => {
+    if (hadPersisted.current || seededFromDefault.current) return;
+    const pol = workspacePolicy.data;
+    if (!pol) return;
+    if (pol.defaultProfileId) {
+      if (profiles.length === 0) return;
+      const p = profiles.find((c) => c.ID === pol.defaultProfileId);
+      if (!p) return;
+      seededFromDefault.current = true;
+      setState((prev) => applyProfileFields(prev, p));
+      return;
+    }
+    if (pol.defaultModel) {
+      seededFromDefault.current = true;
+      setState((prev) => ({ ...prev, model: pol.defaultModel }));
+    }
+  }, [workspacePolicy.data, profiles]);
+
   // The ★ default agent (Settings -> Agents): a task that has never had a
   // run-config persisted for it starts from whichever profile is marked
   // default, once profiles have actually loaded (profile.list is async --
@@ -247,13 +294,15 @@ export function RunConfigToolbar({
   // agent" or a different agent.
   useEffect(() => {
     if (hadPersisted.current || seededFromDefault.current) return;
+    const pol = workspacePolicy.data;
+    if (pol?.defaultProfileId || pol?.defaultModel) return;
     const defaultAgentId = useDefaultAgentStore.getState().value;
     if (!defaultAgentId) return;
     const p = profiles.find((candidate) => String(candidate.ID) === defaultAgentId);
     if (!p) return;
     seededFromDefault.current = true;
     setState((prev) => applyProfileFields(prev, p));
-  }, [profiles]);
+  }, [profiles, workspacePolicy.data]);
 
   const applyProfile = useCallback(
     (profileId: string) => {
@@ -344,9 +393,10 @@ export function RunConfigToolbar({
         boundProvider,
         chatId,
         liveRun,
+        workspacePolicy: (workspacePolicy.data as any) ?? null,
       },
     };
-  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, providerHealth, onPickerOpen, liveRun]);
+  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
 
   useEffect(() => {
     onChange?.(value);
@@ -374,7 +424,30 @@ export function RunConfigToolbar({
 /** `showLabel` keeps a pill's label visible below sm (the home composer's chips); the task composer leaves it off. */
 function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolean } = {}) {
   const { state, actions, meta } = useRunConfig();
-  const browserProviders = useMemo(() => buildBrowserProviders(meta.providers, meta.health, { loading: meta.providersLoading }), [meta.providers, meta.health, meta.providersLoading]);
+  const browserProviders = useMemo(() => {
+    const base = buildBrowserProviders(meta.providers, meta.health, { loading: meta.providersLoading });
+    const pol = meta.workspacePolicy;
+    if (!pol) return base;
+    const denyP = new Set(pol.denyProviders ?? []);
+    const allowP = new Set(pol.allowProviders ?? []);
+    const denyM = new Set(pol.denyModels ?? []);
+    const allowM = new Set(pol.allowModels ?? []);
+    return base.map((prov) => {
+      const providerDenied = denyP.has(prov.id) || (allowP.size > 0 && !allowP.has(prov.id));
+      const reason = providerDenied ? `Provider "${prov.id}" is not allowed by workspace policy` : undefined;
+      const modelSelection = prov.modelSelection.kind === "models"
+        ? {
+            ...prov.modelSelection,
+            rows: prov.modelSelection.rows.map((r) => {
+              const modelDenied = denyM.has(r.modelId) || (allowM.size > 0 && r.modelId !== "" && !allowM.has(r.modelId));
+              const rReason = reason || (modelDenied ? `Model "${r.modelId}" is not allowed by workspace policy` : undefined);
+              return rReason ? { ...r, unavailableReason: rReason } : r;
+            }),
+          }
+        : prov.modelSelection;
+      return reason ? { ...prov, unavailableReason: reason, modelSelection } : { ...prov, modelSelection };
+    });
+  }, [meta.providers, meta.health, meta.providersLoading, meta.workspacePolicy]);
   const profileRows = useMemo<PickerProfileRow[]>(
     () =>
       meta.profiles.map((p) => ({
@@ -385,6 +458,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
         model: p.Model ?? "",
         notes: p.Notes || undefined,
         owner: p.owner ?? undefined,
+        unavailableReason: p.available === false ? p.reason || "Unavailable by workspace policy" : undefined,
       })),
     [meta.profiles, meta.providers],
   );

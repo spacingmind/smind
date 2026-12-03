@@ -260,6 +260,19 @@ task; at most 6 reviews per hour and 5 per task; USD 1.5 / 20 minutes per review
 auto-pause after 3 consecutive crashed or timed-out reviews until a Human-run review
 completes. Nothing here merges: a review is advice for the Human, who reads it and merges.
 
+## Workspace policy
+
+The daemon enforces the per-workspace run-start policy (issue #1137): data class
+(`open-source` / `private` / `secret`), allow/deny lists for profiles, providers
+and models, and defaults. A provider/model/profile that trains on request data is
+refused outside `open-source` (the floor; allow lists cannot override it). Refusals
+are typed (`workspace_policy`) and name the rule.
+
+Read availability from `profile_list` (`available` / `reason`) for the caller's
+workspace and pick an allowed profile/provider/model. Never work around a refusal.
+Only a Human may change the policy (`workspace.policy.set`, `smind workspace policy
+set|clear`).
+
 ## Process safety
 
 - Run sandbox daemons with an isolated `SMIND_HOME` and port. Never touch

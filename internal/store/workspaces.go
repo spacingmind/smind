@@ -2,7 +2,9 @@ package store
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -29,14 +31,15 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	if err := validateWorkspaceVcs(vcs); err != nil {
 		return Workspace{}, err
 	}
-	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs}
+	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, Policy: DefaultWorkspacePolicy()}
 	now := time.Now().UTC()
 	w.CreatedAt, w.UpdatedAt = now, now
 
 	res, err := s.db.Exec(
-		`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs)
-		 VALUES (?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs, data_class, allow_profiles, deny_profiles, allow_providers, deny_providers, allow_models, deny_models, default_profile_id, default_model)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		w.Path, w.Title, w.RoutingPolicy, w.CreatedAt, w.UpdatedAt, w.Vcs,
+		w.Policy.DataClass, "", "", "", "", "", "", nullInt64Ptr(w.Policy.DefaultProfileID), w.Policy.DefaultModel,
 	)
 	if err != nil {
 		return Workspace{}, fmt.Errorf("insert workspace: %w", err)
@@ -49,26 +52,96 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	return w, nil
 }
 
+const workspaceColumns = `id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs,
+	COALESCE(data_class, 'private'), COALESCE(allow_profiles, ''), COALESCE(deny_profiles, ''), COALESCE(allow_providers, ''), COALESCE(deny_providers, ''), COALESCE(allow_models, ''), COALESCE(deny_models, ''), default_profile_id, COALESCE(default_model, '')`
+
+func scanWorkspace(row rowScanner) (Workspace, error) {
+	var w Workspace
+	var allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels string
+	var defaultProfileID sql.NullInt64
+	if err := row.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs,
+		&w.Policy.DataClass, &allowProfiles, &denyProfiles, &allowProviders, &denyProviders, &allowModels, &denyModels, &defaultProfileID, &w.Policy.DefaultModel); err != nil {
+		return Workspace{}, err
+	}
+	w.HasSetupScript, w.HasTeardownScript = w.SetupScript != "", w.TeardownScript != ""
+	w.Policy.AllowProfiles = decodeInt64List(allowProfiles)
+	w.Policy.DenyProfiles = decodeInt64List(denyProfiles)
+	w.Policy.AllowProviders = decodeStringList(allowProviders)
+	w.Policy.DenyProviders = decodeStringList(denyProviders)
+	w.Policy.AllowModels = decodeStringList(allowModels)
+	w.Policy.DenyModels = decodeStringList(denyModels)
+	if defaultProfileID.Valid {
+		v := defaultProfileID.Int64
+		w.Policy.DefaultProfileID = &v
+	}
+	w.Policy = w.Policy.Normalize()
+	return w, nil
+}
+
+func decodeInt64List(s string) []int64 {
+	if s == "" {
+		return []int64{}
+	}
+	var out []int64
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		return []int64{}
+	}
+	if out == nil {
+		return []int64{}
+	}
+	return out
+}
+
+func decodeStringList(s string) []string {
+	if s == "" {
+		return []string{}
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(s), &out); err != nil {
+		return []string{}
+	}
+	if out == nil {
+		return []string{}
+	}
+	return out
+}
+
+func encodeInt64List(v []int64) (string, error) {
+	if len(v) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
+func encodeStringList(v []string) (string, error) {
+	if len(v) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
+}
+
 // GetWorkspace returns the workspace with the given id.
 func (s *Store) GetWorkspace(id int64) (Workspace, error) {
-	var w Workspace
-	err := s.db.QueryRow(
-		`SELECT id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs
-		 FROM workspaces WHERE id = ?`, id,
-	).Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs)
+	w, err := scanWorkspace(s.db.QueryRow(
+		`SELECT `+workspaceColumns+` FROM workspaces WHERE id = ?`, id,
+	))
 	if err != nil {
 		return Workspace{}, fmt.Errorf("get workspace %d: %w", id, err)
 	}
-	w.HasSetupScript, w.HasTeardownScript = w.SetupScript != "", w.TeardownScript != ""
 	return w, nil
 }
 
 // ListWorkspaces returns all workspaces, ordered by id.
 func (s *Store) ListWorkspaces() ([]Workspace, error) {
-	rows, err := s.db.Query(
-		`SELECT id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs
-		 FROM workspaces ORDER BY id`,
-	)
+	rows, err := s.db.Query(`SELECT ` + workspaceColumns + ` FROM workspaces ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("list workspaces: %w", err)
 	}
@@ -76,11 +149,10 @@ func (s *Store) ListWorkspaces() ([]Workspace, error) {
 
 	workspaces := make([]Workspace, 0)
 	for rows.Next() {
-		var w Workspace
-		if err := rows.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs); err != nil {
+		w, err := scanWorkspace(rows)
+		if err != nil {
 			return nil, fmt.Errorf("scan workspace: %w", err)
 		}
-		w.HasSetupScript, w.HasTeardownScript = w.SetupScript != "", w.TeardownScript != ""
 		workspaces = append(workspaces, w)
 	}
 	return workspaces, rows.Err()
@@ -204,4 +276,70 @@ func (s *Store) SetWorkspaceDefaultBase(id int64, branch string) error {
 		return fmt.Errorf("set workspace %d default base: %w", id, sql.ErrNoRows)
 	}
 	return nil
+}
+
+// ValidateWorkspacePolicy checks that a policy is well-formed.
+func ValidateWorkspacePolicy(p WorkspacePolicy) error {
+	switch p.DataClass {
+	case WorkspaceDataClassOpenSource, WorkspaceDataClassPrivate, WorkspaceDataClassSecret:
+	default:
+		return fmt.Errorf("invalid dataClass %q: must be open-source, private, or secret", p.DataClass)
+	}
+	if p.DefaultProfileID != nil && *p.DefaultProfileID < 0 {
+		return fmt.Errorf("defaultProfileId must not be negative")
+	}
+	return nil
+}
+
+// GetWorkspacePolicy returns the workspace's run-start policy.
+func (s *Store) GetWorkspacePolicy(id int64) (WorkspacePolicy, error) {
+	ws, err := s.GetWorkspace(id)
+	if err != nil {
+		return WorkspacePolicy{}, err
+	}
+	return ws.Policy.Normalize(), nil
+}
+
+// SetWorkspacePolicy replaces the workspace's run-start policy (issue #1137).
+func (s *Store) SetWorkspacePolicy(id int64, p WorkspacePolicy) (WorkspacePolicy, error) {
+	p = p.Normalize()
+	if err := ValidateWorkspacePolicy(p); err != nil {
+		return WorkspacePolicy{}, err
+	}
+	allowProfiles, err := encodeInt64List(p.AllowProfiles)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("encode allowProfiles: %w", err)
+	}
+	denyProfiles, err := encodeInt64List(p.DenyProfiles)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("encode denyProfiles: %w", err)
+	}
+	allowProviders, err := encodeStringList(p.AllowProviders)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("encode allowProviders: %w", err)
+	}
+	denyProviders, err := encodeStringList(p.DenyProviders)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("encode denyProviders: %w", err)
+	}
+	allowModels, err := encodeStringList(p.AllowModels)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("encode allowModels: %w", err)
+	}
+	denyModels, err := encodeStringList(p.DenyModels)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("encode denyModels: %w", err)
+	}
+	res, err := s.db.Exec(
+		`UPDATE workspaces SET data_class = ?, allow_profiles = ?, deny_profiles = ?, allow_providers = ?, deny_providers = ?, allow_models = ?, deny_models = ?, default_profile_id = ?, default_model = ?, updated_at = ? WHERE id = ?`,
+		p.DataClass, allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels, nullInt64Ptr(p.DefaultProfileID), strings.TrimSpace(p.DefaultModel), time.Now().UTC(), id,
+	)
+	if err != nil {
+		return WorkspacePolicy{}, fmt.Errorf("set workspace %d policy: %w", id, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return WorkspacePolicy{}, fmt.Errorf("set workspace %d policy: %w", id, sql.ErrNoRows)
+	}
+	p.DefaultModel = strings.TrimSpace(p.DefaultModel)
+	return p.Normalize(), nil
 }

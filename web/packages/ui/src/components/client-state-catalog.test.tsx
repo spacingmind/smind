@@ -125,7 +125,8 @@ describe("shared catalog / profile / health cache", () => {
     expect(d.calls.filter((c) => c.method === "provider.list").map((c) => c.params)).toEqual([
       undefined, { includeInactive: true },
     ]);
-    expect(count("profile.list")).toBe(1);
+    // Global profile list + workspace-scoped availability (issue 1137).
+    expect(count("profile.list")).toBe(2);
     // One local health check per key: each provider's own id (claude-native, codex-native, glm) plus the
     // account ids behind the Providers rows (anthropic, openai), run by the sidebar's ensure() and shared
     // by the picker and the dots: not zero, not one per surface.
@@ -390,6 +391,7 @@ describe("shared catalog requests (unanswered client)", () => {
     );
     await flush();
     expect(client.calls.filter((c) => c.method === "provider.list")).toHaveLength(1);
-    expect(client.calls.filter((c) => c.method === "profile.list")).toHaveLength(1);
+    // Global profile list + workspace-scoped availability (issue 1137).
+    expect(client.calls.filter((c) => c.method === "profile.list")).toHaveLength(2);
   });
 });

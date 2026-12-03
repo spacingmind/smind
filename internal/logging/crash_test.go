@@ -1,6 +1,7 @@
 package logging
 
 import (
+	"bytes"
 	"context"
 	"os"
 	"os/exec"
@@ -20,9 +21,14 @@ func runCrashHelper(t *testing.T, mode string, extraEnv ...string) error {
 	cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestCrashHelperProcess$", "-test.v")
 	cmd.Env = append(os.Environ(), "SMIND_CRASH_HELPER="+mode)
 	cmd.Env = append(cmd.Env, extraEnv...)
-	cmd.Stdout = os.Stderr
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
+	err := cmd.Run()
+	if err == nil {
+		t.Fatalf("crash helper exited zero\n%s", out.String())
+	}
+	return err
 }
 
 // TestCrashHelperProcess is the child side of the re-exec tests above. It

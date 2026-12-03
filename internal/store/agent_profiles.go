@@ -10,7 +10,7 @@ import (
 
 // agentProfileColumns is the agent_profiles SELECT column list;
 // scanAgentProfile's Scan argument order must stay in lockstep with it.
-const agentProfileColumns = "id, name, provider, permission_mode, auto_accept, thinking_level, model, notes, on_rate_limit, fallback_profile_id, orchestration_tools, instructions, skills, child_policy, child_profile_ids, questions, agent_questions, max_turns, budget_usd, max_concurrent_runs, default_worktree, created_at, updated_at"
+const agentProfileColumns = "id, name, provider, permission_mode, auto_accept, thinking_level, model, notes, on_rate_limit, fallback_profile_id, orchestration_tools, instructions, skills, child_policy, child_profile_ids, questions, agent_questions, max_turns, budget_usd, max_concurrent_runs, trains_on_data, default_worktree, created_at, updated_at"
 
 // scanAgentProfile scans one row selected with agentProfileColumns.
 func scanAgentProfile(row rowScanner) (AgentProfile, error) {
@@ -21,7 +21,7 @@ func scanAgentProfile(row rowScanner) (AgentProfile, error) {
 	var maxTurns, maxConc sql.NullInt64
 	var budgetUSD sql.NullFloat64
 	var defaultWorktree sql.NullString
-	if err := row.Scan(&p.ID, &p.Name, &p.Provider, &p.PermissionMode, &p.AutoAccept, &p.ThinkingLevel, &model, &p.Notes, &p.OnRateLimit, &fallback, &orch, &p.Instructions, &skills, &p.ChildPolicy, &childIDs, &p.Questions, &p.AgentQuestions, &maxTurns, &budgetUSD, &maxConc, &defaultWorktree, &p.CreatedAt, &p.UpdatedAt); err != nil {
+	if err := row.Scan(&p.ID, &p.Name, &p.Provider, &p.PermissionMode, &p.AutoAccept, &p.ThinkingLevel, &model, &p.Notes, &p.OnRateLimit, &fallback, &orch, &p.Instructions, &skills, &p.ChildPolicy, &childIDs, &p.Questions, &p.AgentQuestions, &maxTurns, &budgetUSD, &maxConc, &p.TrainsOnData, &defaultWorktree, &p.CreatedAt, &p.UpdatedAt); err != nil {
 		return AgentProfile{}, err
 	}
 	if orch.Valid {
@@ -39,6 +39,7 @@ func scanAgentProfile(row rowScanner) (AgentProfile, error) {
 		}
 	}
 	p.Model = model.String
+	p.DefaultWorktree = defaultWorktree.String
 	if fallback.Valid {
 		v := fallback.Int64
 		p.FallbackProfileID = &v
@@ -118,11 +119,11 @@ func (s *Store) CreateAgentProfile(p AgentProfile) (AgentProfile, error) {
 		return AgentProfile{}, fmt.Errorf("encode child profile ids: %w", err)
 	}
 	res, err := s.db.Exec(
-		`INSERT INTO agent_profiles (name, provider, permission_mode, auto_accept, thinking_level, model, notes, on_rate_limit, fallback_profile_id, orchestration_tools, instructions, skills, child_policy, child_profile_ids, questions, agent_questions, max_turns, budget_usd, max_concurrent_runs, default_worktree, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		`INSERT INTO agent_profiles (name, provider, permission_mode, auto_accept, thinking_level, model, notes, on_rate_limit, fallback_profile_id, orchestration_tools, instructions, skills, child_policy, child_profile_ids, questions, agent_questions, max_turns, budget_usd, max_concurrent_runs, trains_on_data, default_worktree, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		p.Name, p.Provider, p.PermissionMode, p.AutoAccept, p.ThinkingLevel, nullString(p.Model), p.Notes, p.OnRateLimit, nullInt64Ptr(p.FallbackProfileID),
 		nullOrchBool(p.OrchestrationTools), p.Instructions, skills, p.ChildPolicy, childIDs, p.Questions, p.AgentQuestions,
-		nullInt64Ptr(p.MaxTurns), float64PtrToNull(p.BudgetUSD), nullInt64Ptr(p.MaxConcurrentRuns), p.DefaultWorktree, p.CreatedAt, p.UpdatedAt,
+		nullInt64Ptr(p.MaxTurns), float64PtrToNull(p.BudgetUSD), nullInt64Ptr(p.MaxConcurrentRuns), p.TrainsOnData, p.DefaultWorktree, p.CreatedAt, p.UpdatedAt,
 	)
 	if err != nil {
 		return AgentProfile{}, fmt.Errorf("insert agent profile: %w", err)
@@ -235,11 +236,11 @@ func (s *Store) updateAgentProfile(p AgentProfile, expected *time.Time) (AgentPr
 	res, err := s.db.Exec(
 		`UPDATE agent_profiles SET name = ?, provider = ?, permission_mode = ?, auto_accept = ?, thinking_level = ?, model = ?, notes = ?, on_rate_limit = ?, fallback_profile_id = ?,
 		        orchestration_tools = ?, instructions = ?, skills = ?, child_policy = ?, child_profile_ids = ?, questions = ?, agent_questions = ?,
-		        max_turns = ?, budget_usd = ?, max_concurrent_runs = ?, default_worktree = ?, updated_at = ?
+		        max_turns = ?, budget_usd = ?, max_concurrent_runs = ?, trains_on_data = ?, default_worktree = ?, updated_at = ?
 		 `+where,
 		append([]any{p.Name, p.Provider, p.PermissionMode, p.AutoAccept, p.ThinkingLevel, nullString(p.Model), p.Notes, p.OnRateLimit, nullInt64Ptr(p.FallbackProfileID),
 			nullOrchBool(p.OrchestrationTools), p.Instructions, skills, p.ChildPolicy, childIDs, p.Questions, p.AgentQuestions,
-			nullInt64Ptr(p.MaxTurns), float64PtrToNull(p.BudgetUSD), nullInt64Ptr(p.MaxConcurrentRuns), p.DefaultWorktree, p.UpdatedAt}, args...)...,
+			nullInt64Ptr(p.MaxTurns), float64PtrToNull(p.BudgetUSD), nullInt64Ptr(p.MaxConcurrentRuns), p.TrainsOnData, p.DefaultWorktree, p.UpdatedAt}, args...)...,
 	)
 	if err != nil {
 		return AgentProfile{}, fmt.Errorf("update agent profile %d: %w", p.ID, err)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"os"
@@ -33,10 +34,11 @@ func TestDaemonLogCrashLandsInDaemonLog(t *testing.T) {
 		"SMIND_CRASH_HELPER=daemonlog",
 		"SMIND_HOME="+home,
 	)
-	cmd.Stdout = os.Stderr
-	cmd.Stderr = os.Stderr
+	var out bytes.Buffer
+	cmd.Stdout = &out
+	cmd.Stderr = &out
 	if err := cmd.Run(); err == nil {
-		t.Fatal("the panicking child must exit non-zero")
+		t.Fatalf("the panicking child must exit non-zero\n%s", out.String())
 	}
 	b, err := os.ReadFile(filepath.Join(home, "daemon.log"))
 	if err != nil {
