@@ -227,7 +227,7 @@ export function AddRelayLink({
   return (
     <form className="flex flex-col gap-2" onSubmit={handleReview} data-testid="relay-link-form" autoComplete="off">
       <p className="text-ui-base text-muted-foreground">
-        Paste the pairing link that <code className="font-mono text-ui-sm">smind relay offer</code> prints for your relay host.
+        Paste the pairing link that <code className="font-mono text-ui-sm">smind relay offer --desktop</code> prints for your relay host.
       </p>
       <Alert
         variant="warning"

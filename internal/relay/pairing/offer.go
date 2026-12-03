@@ -47,6 +47,10 @@ type Offer struct {
 	PublicKey []byte
 	// Relay is the relay endpoint URL the device should connect to.
 	Relay string
+	// NativeAddress and Method optionally identify the desktop native gRPC endpoint.
+	// Relay retains the legacy URL; version-1 offers without these fields still work.
+	NativeAddress string
+	Method        string
 	// WorkspaceID is the relay host (internal/relay/admission.Workspace)
 	// the device must present in its own Admit call to reach this daemon's
 	// data. Optional from Validate's perspective (like RelayFingerprint) so
@@ -85,13 +89,15 @@ type Offer struct {
 // wireOffer is the JSON shape that gets base64url'd into the fragment. Keys
 // are short because the whole payload has to fit in a scannable QR code.
 type wireOffer struct {
-	V   int    `json:"v"`
-	ID  string `json:"id"`
-	PK  string `json:"pk"`
-	Rly string `json:"relay"`
-	FP  string `json:"fp,omitempty"`
-	Sec string `json:"sec,omitempty"`
-	WS  string `json:"ws,omitempty"`
+	V      int    `json:"v"`
+	ID     string `json:"id"`
+	PK     string `json:"pk"`
+	Rly    string `json:"relay"`
+	Native string `json:"native,omitempty"`
+	Method string `json:"method,omitempty"`
+	FP     string `json:"fp,omitempty"`
+	Sec    string `json:"sec,omitempty"`
+	WS     string `json:"ws,omitempty"`
 }
 
 // Validate reports whether the offer carries everything pairing needs.
@@ -101,6 +107,11 @@ func (o Offer) Validate() error {
 	}
 	if _, err := e2ee.ParsePublicKey(o.PublicKey); err != nil {
 		return fmt.Errorf("%w: %s", ErrInvalidOffer, err)
+	}
+	if o.NativeAddress != "" || o.Method != "" {
+		if o.Method != "grpc" || validateNativeAddress(o.NativeAddress) != nil {
+			return fmt.Errorf("%w: invalid native relay transport", ErrInvalidOffer)
+		}
 	}
 	if strings.TrimSpace(o.Relay) == "" {
 		return fmt.Errorf("%w: missing relay endpoint", ErrInvalidOffer)
@@ -118,13 +129,15 @@ func (o Offer) EncodePayload() (string, error) {
 		return "", err
 	}
 	data, err := json.Marshal(wireOffer{
-		V:   OfferVersion,
-		ID:  o.DaemonID,
-		PK:  base64.RawURLEncoding.EncodeToString(o.PublicKey),
-		Rly: o.Relay,
-		FP:  o.RelayFingerprint,
-		Sec: base64.RawURLEncoding.EncodeToString(o.Secret),
-		WS:  o.WorkspaceID,
+		V:      OfferVersion,
+		ID:     o.DaemonID,
+		PK:     base64.RawURLEncoding.EncodeToString(o.PublicKey),
+		Rly:    o.Relay,
+		Native: o.NativeAddress,
+		Method: o.Method,
+		FP:     o.RelayFingerprint,
+		Sec:    base64.RawURLEncoding.EncodeToString(o.Secret),
+		WS:     o.WorkspaceID,
 	})
 	if err != nil {
 		return "", fmt.Errorf("encode offer: %w", err)
@@ -160,6 +173,8 @@ func DecodePayload(payload string) (Offer, error) {
 		DaemonID:         wire.ID,
 		PublicKey:        pk,
 		Relay:            wire.Rly,
+		NativeAddress:    wire.Native,
+		Method:           wire.Method,
 		RelayFingerprint: wire.FP,
 		Secret:           secret,
 		WorkspaceID:      wire.WS,

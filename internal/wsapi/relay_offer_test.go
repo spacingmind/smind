@@ -21,16 +21,16 @@ import (
 	"github.com/spacingmind/smind/internal/relay/pairing"
 )
 
-func realOfferURL(base string) (string, error) {
+func realOfferURL(base string, desktop bool) (string, error) {
 	return pairing.CreateURL(pairing.Connection{DaemonID: "daemon-test", PublicKey: bytes.Repeat([]byte{0x11}, 32),
-		RelayAddress: "relay.example.test:7400", SecretHex: strings.Repeat("ab", 32), WorkspaceID: "host-test"}, base)
+		RelayAddress: "relay.example.test:7400", SecretHex: strings.Repeat("ab", 32), WorkspaceID: "host-test"}, base, desktop)
 }
 
 func Test_relay_offer_create_direct_loopback(t *testing.T) {
 	e := newProcEnv(t)
 	admin := newFakeAdmin()
 	var calls atomic.Int32
-	e.api.SetRelayOffer(func(base string) (string, error) { calls.Add(1); return realOfferURL(base) }, admin)
+	e.api.SetRelayOffer(func(base string, desktop bool) (string, error) { calls.Add(1); return realOfferURL(base, desktop) }, admin)
 	srv := httptest.NewServer(e.api.Handler)
 	t.Cleanup(srv.Close)
 	for _, params := range []any{nil, map[string]any{"web": true}, map[string]any{"webUrl": "http://localhost:5173/self/"}} {
@@ -75,7 +75,7 @@ func Test_relay_offer_create_refuses_origins(t *testing.T) {
 	e := newProcEnv(t)
 	admin := newFakeAdmin()
 	var calls atomic.Int32
-	e.api.SetRelayOffer(func(base string) (string, error) { calls.Add(1); return realOfferURL(base) }, admin)
+	e.api.SetRelayOffer(func(base string, desktop bool) (string, error) { calls.Add(1); return realOfferURL(base, desktop) }, admin)
 	for name, rc := range map[string]*requestContext{
 		"run":          {local: true, strictLocal: true, channel: ChannelLoopback, runScoped: true},
 		"relay":        {local: false, strictLocal: true, channel: ChannelLoopback},
@@ -146,7 +146,7 @@ func Test_relay_offer_create_closed_surfaces(t *testing.T) {
 	e := newProcEnv(t, procPlugin{id: "evil", caps: allCaps, mode: "report"})
 	admin := newFakeAdmin()
 	var calls atomic.Int32
-	e.api.SetRelayOffer(func(base string) (string, error) { calls.Add(1); return realOfferURL(base) }, admin)
+	e.api.SetRelayOffer(func(base string, desktop bool) (string, error) { calls.Add(1); return realOfferURL(base, desktop) }, admin)
 	if res, err := e.hostCall(t, "evil", method, map[string]any{"web": true}); err == nil || res != nil {
 		t.Fatal("plugin reached offer")
 	}
@@ -196,7 +196,7 @@ func TestRelayOfferFixedFailures(t *testing.T) {
 	e := newProcEnv(t)
 	admin := newFakeAdmin()
 	calls := 0
-	e.api.SetRelayOffer(func(base string) (string, error) { calls++; return realOfferURL(base) }, admin)
+	e.api.SetRelayOffer(func(base string, desktop bool) (string, error) { calls++; return realOfferURL(base, desktop) }, admin)
 	for _, raw := range []string{`{"web":false}`, `{"webUrl":"https://user:SECRET@example.test"}`, `{"webUrl":"https://example.test#SECRET"}`, `{"webUrl":""}`, `{"web":123}`, `{SECRET`} {
 		_, err := e.api.hs["relay.offer.create"](context.Background(), localRC(), json.RawMessage(raw))
 		if err == nil || strings.Contains(err.Error(), "SECRET") {
@@ -206,7 +206,7 @@ func TestRelayOfferFixedFailures(t *testing.T) {
 	if calls != 0 || len(admin.callList()) != 0 {
 		t.Fatal("invalid params had effects")
 	}
-	e.api.SetRelayOffer(func(string) (string, error) { return "", errors.New("SECRET-CONFIG") }, admin)
+	e.api.SetRelayOffer(func(string, bool) (string, error) { return "", errors.New("SECRET-CONFIG") }, admin)
 	_, err := e.api.hs["relay.offer.create"](context.Background(), localRC(), nil)
 	if err == nil || strings.Contains(err.Error(), "SECRET") || len(admin.callList()) != 0 {
 		t.Fatal("creator failure leaked/opened window")
@@ -219,22 +219,32 @@ func TestRelayOfferFixedFailures(t *testing.T) {
 }
 
 func Test_relay_offer_create_desktop(t *testing.T) {
- e := newProcEnv(t)
- admin := newFakeAdmin()
- calls := 0
- e.api.SetRelayOffer(func(base string, desktop bool) (string,error) {
-  calls++
-  return pairing.CreateURL(pairing.Connection{DaemonID:"daemon", PublicKey:bytes.Repeat([]byte{1},32), RelayAddress:"relay.spacingmind.com:443", SecretHex:strings.Repeat("ab",32)},base,desktop)
- },admin)
- result,err := e.api.hs["relay.offer.create"](context.Background(),localRC(),json.RawMessage(`{"desktop":true}`))
- if err != nil { t.Fatal(err) }
- got,err := pairing.ParseURL(result.(relayOfferResult).URL)
- if err != nil || got.NativeAddress != "relay.spacingmind.com:443" || got.Method != "grpc" { t.Fatal("desktop transport missing") }
- for _,raw := range []string{`{"desktop":true,"web":true}`,`{"desktop":true,"webUrl":"https://example.com"}`} {
-  if _,err := e.api.hs["relay.offer.create"](context.Background(),localRC(),json.RawMessage(raw)); err == nil { t.Fatal("mixed target accepted") }
- }
- for _,rc := range []*requestContext{{local:true,strictLocal:true,channel:ChannelLoopback,runScoped:true},{local:true,channel:ChannelTLS},{local:false,channel:ChannelRelay}} {
-  if _,err := e.api.hs["relay.offer.create"](context.Background(),rc,json.RawMessage(`{"desktop":true}`)); err == nil { t.Fatal("desktop offer escaped human gate") }
- }
- if calls != 1 { t.Fatal("invalid request read credentials") }
+	e := newProcEnv(t)
+	admin := newFakeAdmin()
+	calls := 0
+	e.api.SetRelayOffer(func(base string, desktop bool) (string, error) {
+		calls++
+		return pairing.CreateURL(pairing.Connection{DaemonID: "daemon", PublicKey: bytes.Repeat([]byte{1}, 32), RelayAddress: "relay.spacingmind.com:443", SecretHex: strings.Repeat("ab", 32)}, base, desktop)
+	}, admin)
+	result, err := e.api.hs["relay.offer.create"](context.Background(), localRC(), json.RawMessage(`{"desktop":true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := pairing.ParseURL(result.(relayOfferResult).URL)
+	if err != nil || got.NativeAddress != "relay.spacingmind.com:443" || got.Method != "grpc" {
+		t.Fatal("desktop transport missing")
+	}
+	for _, raw := range []string{`{"desktop":true,"web":true}`, `{"desktop":true,"webUrl":"https://example.com"}`} {
+		if _, err := e.api.hs["relay.offer.create"](context.Background(), localRC(), json.RawMessage(raw)); err == nil {
+			t.Fatal("mixed target accepted")
+		}
+	}
+	for _, rc := range []*requestContext{{local: true, strictLocal: true, channel: ChannelLoopback, runScoped: true}, {local: true, channel: ChannelTLS}, {local: false, channel: ChannelE2EE}} {
+		if _, err := e.api.hs["relay.offer.create"](context.Background(), rc, json.RawMessage(`{"desktop":true}`)); err == nil {
+			t.Fatal("desktop offer escaped human gate")
+		}
+	}
+	if calls != 1 {
+		t.Fatal("invalid request read credentials")
+	}
 }

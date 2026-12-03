@@ -49,10 +49,12 @@ pub struct Offer {
     pub daemon_id: String,
     /// The daemon's long-lived X25519 public key, 32 raw bytes.
     pub public_key: [u8; 32],
-    /// The relay's grpc-web endpoint URL, e.g. `https://host:7401` — see
-    /// `crate::relay::client::derive_native_grpc_address` for why the
-    /// desktop client doesn't dial this address directly.
+    /// Legacy grpc-web URL (or HTTPS-shaped endpoint for a gRPC-only relay).
+    /// New desktop offers use native_address; old offers derive port - 1.
     pub relay: String,
+    /// Optional version-1 desktop transport; absent on legacy grpc-web offers.
+    pub native_address: String,
+    pub method: String,
     /// Relay workspace id this device must Admit under.
     pub workspace_id: String,
     /// Hex SHA-256 of the relay's pinned TLS cert, empty if unset.
@@ -69,6 +71,10 @@ struct WireOffer {
     relay: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     fp: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    native: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    method: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     sec: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -91,7 +97,24 @@ impl Offer {
         }
         url::Url::parse(&self.relay)
             .map_err(|e| PairingError::Invalid(format!("relay endpoint {:?}: {e}", self.relay)))?;
+        if (!self.native_address.is_empty() || !self.method.is_empty())
+            && (self.method != "grpc" || !valid_native_address(&self.native_address))
+        {
+            return Err(PairingError::Invalid(
+                "invalid native relay transport".into(),
+            ));
+        }
         Ok(())
+    }
+
+    /// Prefer the explicit desktop transport; old offers retain port-1 derivation.
+    pub fn native_grpc_address(&self) -> Result<String, String> {
+        self.validate().map_err(|e| e.to_string())?;
+        if self.native_address.is_empty() {
+            crate::relay::client::derive_native_grpc_address(&self.relay)
+        } else {
+            Ok(self.native_address.clone())
+        }
     }
 
     /// encode_payload returns the unpadded base64url JSON blob that goes
@@ -104,6 +127,8 @@ impl Offer {
             pk: URL_SAFE_NO_PAD.encode(self.public_key),
             relay: self.relay.clone(),
             fp: self.relay_fingerprint.clone(),
+            native: self.native_address.clone(),
+            method: self.method.clone(),
             sec: URL_SAFE_NO_PAD.encode(&self.secret),
             ws: self.workspace_id.clone(),
         };
@@ -143,6 +168,8 @@ impl Offer {
             daemon_id: wire.id,
             public_key,
             relay: wire.relay,
+            native_address: wire.native,
+            method: wire.method,
             relay_fingerprint: wire.fp,
             secret,
             workspace_id: wire.ws,
@@ -186,6 +213,30 @@ impl Offer {
     }
 }
 
+fn valid_native_address(address: &str) -> bool {
+    if address.chars().any(|c| c.is_whitespace() || c.is_control())
+        || address.contains(['/', '?', '#', '@', '\\'])
+    {
+        return false;
+    }
+    let Some((host, port)) = address.rsplit_once(':') else {
+        return false;
+    };
+    if host.is_empty() || port.parse::<u16>().map_or(true, |p| p == 0) {
+        return false;
+    }
+    // URL parsing validates DNS/IPv4/bracketed IPv6, without DNS or network I/O.
+    let Ok(url) = url::Url::parse(&format!("https://{address}")) else {
+        return false;
+    };
+    url.host_str().is_some()
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.path() == "/"
+        && url.query().is_none()
+        && url.fragment().is_none()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -201,6 +252,8 @@ mod tests {
             daemon_id: "daemon-fixture-1".into(),
             public_key: [0x11; 32],
             relay: "https://relay.example.test:7401".into(),
+            native_address: String::new(),
+            method: String::new(),
             relay_fingerprint: "deadbeef".into(),
             secret: vec![0xab; 32],
             workspace_id: "ws-fixture-1".into(),
@@ -208,18 +261,34 @@ mod tests {
     }
 
     fn native_link(address: &str, method: &str) -> String {
-        let mut value: serde_json::Value = serde_json::from_slice(&URL_SAFE_NO_PAD.decode(fixture_offer().encode_payload().unwrap()).unwrap()).unwrap();
+        let mut value: serde_json::Value = serde_json::from_slice(
+            &URL_SAFE_NO_PAD
+                .decode(fixture_offer().encode_payload().unwrap())
+                .unwrap(),
+        )
+        .unwrap();
         value["native"] = serde_json::json!(address);
         value["method"] = serde_json::json!(method);
-        format!("https://spacingmind.sh/pair#offer={}", URL_SAFE_NO_PAD.encode(serde_json::to_vec(&value).unwrap()))
+        format!(
+            "https://spacingmind.sh/pair#offer={}",
+            URL_SAFE_NO_PAD.encode(serde_json::to_vec(&value).unwrap())
+        )
     }
 
     #[test]
     fn pairing_offer_native_address_used_verbatim() {
-        for address in ["relay.spacingmind.com:443", "other.example:443", "[::1]:443", "relay.example:65535"] {
+        for address in [
+            "relay.spacingmind.com:443",
+            "other.example:443",
+            "[::1]:443",
+            "relay.example:65535",
+        ] {
             let offer = Offer::parse_url(&native_link(address, "grpc")).unwrap();
             assert_eq!(offer.native_grpc_address().unwrap(), address);
-            let pairing = crate::relay::pairing_store::RelayPairing::from_offer(&offer, offer.native_grpc_address().unwrap());
+            let pairing = crate::relay::pairing_store::RelayPairing::from_offer(
+                &offer,
+                offer.native_grpc_address().unwrap(),
+            );
             assert_eq!(pairing.relay_native_addr, address);
             assert_eq!(pairing.relay_fingerprint, "deadbeef");
             assert_eq!(Offer::parse_url(&offer.url("").unwrap()).unwrap(), offer);
@@ -229,13 +298,30 @@ mod tests {
     #[test]
     fn pairing_offer_legacy_grpc_web_derives_native() {
         let offer = Offer::parse_url(FIXTURE_OFFER_URL).unwrap();
-        assert_eq!(offer.native_grpc_address().unwrap(), "relay.example.test:7400");
+        assert_eq!(
+            offer.native_grpc_address().unwrap(),
+            "relay.example.test:7400"
+        );
     }
 
     #[test]
     fn pairing_offer_rejects_invalid_native_transport() {
-        for (address, method) in [("relay.example:443", "socket"), ("relay.example:443", ""), ("", "grpc"), ("https://relay.example:443", "grpc"), ("relay.example", "grpc"), ("relay.example:0", "grpc"), ("relay.example:65536", "grpc"), ("user:secret@relay.example:443", "grpc"), ("relay.example:443/path", "grpc"), ("relay.example:443?secret=private", "grpc")] {
-            assert!(Offer::parse_url(&native_link(address, method)).is_err(), "accepted invalid transport");
+        for (address, method) in [
+            ("relay.example:443", "socket"),
+            ("relay.example:443", ""),
+            ("", "grpc"),
+            ("https://relay.example:443", "grpc"),
+            ("relay.example", "grpc"),
+            ("relay.example:0", "grpc"),
+            ("relay.example:65536", "grpc"),
+            ("user:secret@relay.example:443", "grpc"),
+            ("relay.example:443/path", "grpc"),
+            ("relay.example:443?secret=private", "grpc"),
+        ] {
+            assert!(
+                Offer::parse_url(&native_link(address, method)).is_err(),
+                "accepted invalid transport"
+            );
         }
     }
 

@@ -365,7 +365,7 @@ func TestRelayOfferCreatorSharesCLI(t *testing.T) {
 	if code != 0 {
 		t.Fatal("CLI failed")
 	}
-	got, err := relayOfferCreator(dir)(pairing.DefaultWebURL)
+	got, err := relayOfferCreator(dir)(pairing.DefaultWebURL, false)
 	if err != nil || got != strings.TrimSpace(stdout) {
 		t.Fatal("shared constructor differs from CLI")
 	}
@@ -390,7 +390,7 @@ func Test_relay_offer_create_shares_cli_pairing(t *testing.T) {
 	if err := cl.Call(ctx, "relay.offer.create", map[string]any{"web": true}, &got); err != nil {
 		t.Fatal(err)
 	}
-	expected, err := relayOfferCreator(dir)(pairing.DefaultWebURL)
+	expected, err := relayOfferCreator(dir)(pairing.DefaultWebURL, false)
 	if err != nil || got.URL != expected || got.Warning != pairing.LinkWarning || got.Remaining != 1 {
 		t.Fatal("daemon offer differs from shared CLI constructor")
 	}
@@ -415,21 +415,33 @@ func TestRelayOfferRejectsWebCredentialsWithoutEcho(t *testing.T) {
 }
 
 func TestRelayOfferDesktop(t *testing.T) {
- dir := offerDir(t,12)
- cfg,_,err := bridge.LoadConfig(dir)
- if err != nil { t.Fatal(err) }
- cfg.RelayAddress = "relay.spacingmind.com:443"
- if err := bridge.SaveConfig(dir,cfg); err != nil { t.Fatal(err) }
- code,out,stderr := offer(t,dir,false,"--desktop")
- if code != 0 { t.Fatalf("desktop refused: %s",stderr) }
- got,err := pairing.ParseURL(urlOnly(t,out))
- if err != nil || got.NativeAddress != cfg.RelayAddress || got.Method != "grpc" { t.Fatal("desktop address changed") }
- for _, args := range [][]string{nil,{"--web"}} {
-  code,out,stderr = offer(t,dir,false,args...)
-  if code != 1 || out != "" || !strings.Contains(stderr,"mobile pairing is not available on the public host yet. The public host is desktop-only for now. Mobile is not supported on it.") { t.Fatal("public refusal changed") }
- }
- for _, args := range [][]string{{"--desktop","--web"},{"--desktop","--web-url","https://example.com"}} {
-  code,out,_ = offer(t,dir,false,args...)
-  if code != 2 || out != "" { t.Fatal("conflicting offer target accepted") }
- }
+	dir := offerDir(t, 12)
+	cfg, _, err := bridge.LoadConfig(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.RelayAddress = "relay.spacingmind.com:443"
+	if err := bridge.SaveConfig(dir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	code, out, stderr := offer(t, dir, false, "--desktop")
+	if code != 0 {
+		t.Fatalf("desktop refused: %s", stderr)
+	}
+	got, err := pairing.ParseURL(urlOnly(t, out))
+	if err != nil || got.NativeAddress != cfg.RelayAddress || got.Method != "grpc" {
+		t.Fatal("desktop address changed")
+	}
+	for _, args := range [][]string{nil, {"--web"}} {
+		code, out, stderr = offer(t, dir, false, args...)
+		if code != 1 || out != "" || !strings.Contains(stderr, "mobile pairing is not available on the public host yet. The public host is desktop-only for now. Mobile is not supported on it.") {
+			t.Fatal("public refusal changed")
+		}
+	}
+	for _, args := range [][]string{{"--desktop", "--web"}, {"--desktop", "--web-url", "https://example.com"}} {
+		code, out, _ = offer(t, dir, false, args...)
+		if code != 2 || out != "" {
+			t.Fatal("conflicting offer target accepted")
+		}
+	}
 }
