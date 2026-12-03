@@ -1,8 +1,10 @@
+import { readFileSync } from "node:fs";
 import { StrictMode } from "react";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { base64UrlEncode } from "@smind/relay-client/src/base64";
 import type { ControllerState, RelayController } from "@smind/relay-web";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { parseThemeMaps, tokenContrast } from "@/lib/contrast";
 
 import { FakeSocket } from "@/test/fake-socket";
 
@@ -149,6 +151,36 @@ it("hosted_app_keeps_app_and_shows_reconnect_card", async () => {
   expect(app).not.toBeInTheDocument();
   view.unmount();
   expect(controller.listeners.size).toBe(0);
+});
+
+it("reconnect_status_contrast", async () => {
+  const { light, dark } = parseThemeMaps(readFileSync("src/index.css", "utf8"));
+  controller.state = { kind: "connecting" };
+  render(<HostedApp />);
+  await screen.findByTestId("relay-status");
+  act(() => controller.emit({ kind: "connected" }));
+  await screen.findByTestId("app-stub");
+  act(() => controller.emit({ kind: "reconnecting", attempt: 1 }));
+
+  const card = screen.getByTestId("relay-status");
+  const textEl = screen.getByRole("status");
+  const surfaceUtil = card.className.match(/(?:^|\s)bg-([^\s]+)/)?.[1];
+  expect(surfaceUtil).toBeTruthy();
+  const surfaceToken = `--${surfaceUtil}`;
+  const textCandidates = textEl.className
+    .split(/\s+/)
+    .map((c) => c.match(/^text-(.+)$/)?.[1])
+    .filter((t): t is string => Boolean(t));
+  const textUtil = textCandidates.find((t) => light.has(`--${t}`) || dark.has(`--${t}`));
+  expect(textUtil).toBeTruthy();
+  const textToken = `--${textUtil}`;
+
+  for (const [themeName, vars] of [["light", light], ["dark", dark]] as const) {
+    const ratio = tokenContrast(vars, textToken, surfaceToken);
+    // eslint-disable-next-line no-console
+    console.log("reconnect_status_contrast", themeName, textToken, "on", surfaceToken, "=", ratio);
+    expect(ratio, `${themeName}: ${textToken} on ${surfaceToken}`).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 it("hosted_app_shows_pair_screen_when_the_key_needs_repair", async () => {
