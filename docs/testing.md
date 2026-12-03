@@ -63,3 +63,18 @@ suite portion. `task test:go` runs `python3 scripts/test-isolation-proof.py --se
 and then `python3 scripts/test-isolation-proof.py`, so the Go suite is executed
 once under isolation proof with snapshot comparison. Web tests and other task
 test checks remain unchanged.
+
+The Linux `ci` job also sets up explicit temporary isolation proof roots before
+the `Test` step: a temporary `SMIND_HOME` (with `worktrees.root` pointing at a
+separate temporary configured root containing a sentinel file) is exported through
+`GITHUB_ENV`, while `HOME` stays the runner's. This makes the configured
+original root explicit in the job log and keeps the protected-root comparison to
+a quiet, dedicated runner where the default `~/.smind/worktrees`, the temporary
+home's worktrees root, and the configured root are stable. A final
+`if: always()` step removes only that setup-owned directory (guarded to be
+non-empty and under `RUNNER_TEMP`); it never deletes external roots.
+
+Local runs on a busy developer machine can still fail the full-root comparison
+when other agents legitimately create or edit worktrees in the same roots during
+the run. That is expected and meaningful: it is not a leak and must not be
+suppressed or excluded. Rerun on a quiet machine or a dedicated CI runner.

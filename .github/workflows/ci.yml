@@ -61,6 +61,33 @@ jobs:
       - name: Build
         run: task build
 
+      - name: Set up isolation proof roots
+        id: isolation-proof-roots
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+          owned_dir="$(mktemp -d "${RUNNER_TEMP}/smind-ci-isolation-XXXXXX")"
+          smind_home_dir="${owned_dir}/smind-home"
+          worktrees_root_dir="${owned_dir}/worktrees-root"
+          mkdir -p "${smind_home_dir}" "${worktrees_root_dir}"
+          printf 'x' > "${worktrees_root_dir}/sentinel"
+          cat > "${smind_home_dir}/config.yaml" <<EOF
+          worktrees:
+            root: ${worktrees_root_dir}
+          EOF
+          echo "SMIND_HOME=${smind_home_dir}" >> "${GITHUB_ENV}"
+          echo "SMIND_CI_ISOLATION_OWNED_DIR=${owned_dir}" >> "${GITHUB_ENV}"
+          {
+            echo "owned_dir=${owned_dir}"
+            echo "smind_home=${smind_home_dir}"
+            echo "worktrees_root=${worktrees_root_dir}"
+          } >> "${GITHUB_OUTPUT}"
+          echo "isolation proof roots:"
+          echo "  runner home: ${HOME}"
+          echo "  SMIND_HOME: ${smind_home_dir}"
+          echo "  configured worktrees root: ${worktrees_root_dir}"
+
       - name: Test
         run: task test
 
@@ -83,3 +110,28 @@ jobs:
           cd web/packages/ui
           node --test scripts/*.test.mjs
           node scripts/check-hosted-build.mjs --production ../../../internal/server/dist
+
+      - name: Clean up isolation proof roots
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          owned_dir="${SMIND_CI_ISOLATION_OWNED_DIR:-}"
+          if [ -z "${owned_dir}" ] && [ -n "${GITHUB_OUTPUT:-}" ] && [ -f "${GITHUB_OUTPUT}" ]; then
+            owned_dir="$(sed -n 's/^owned_dir=//p' "${GITHUB_OUTPUT}" | tail -n 1)"
+          fi
+          : "${RUNNER_TEMP:?RUNNER_TEMP is required}"
+          if [ -z "${owned_dir}" ]; then
+            echo "owned_dir is empty; refusing cleanup" >&2
+            exit 1
+          fi
+          case "${owned_dir}" in
+            "${RUNNER_TEMP}"/*) ;;
+            *) echo "owned_dir is not under RUNNER_TEMP; refusing cleanup: ${owned_dir}" >&2; exit 1 ;;
+          esac
+          if [ "${owned_dir}" = "${RUNNER_TEMP}" ] || [ "${owned_dir}" = "/" ]; then
+            echo "owned_dir is a protected root; refusing cleanup" >&2
+            exit 1
+          fi
+          rm -rf -- "${owned_dir}"
+          echo "removed isolation proof root: ${owned_dir}"
