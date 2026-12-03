@@ -10,8 +10,6 @@ import (
 	"strings"
 
 	"gopkg.in/yaml.v3"
-
-	"github.com/spacingmind/smind/internal/config"
 )
 
 // HomeGuard isolates the process home for a test suite and fails teardown if a
@@ -101,22 +99,9 @@ func realProtectedRoots(realHome, explicitSmind string) ([]string, []string) {
 		smindHome = filepath.Clean(smindHome)
 		add(filepath.Join(smindHome, "worktrees"))
 		cfgPath := filepath.Join(smindHome, "config.yaml")
-		cfg, err := config.LoadFile(cfgPath)
-		if err == nil {
-			r, rerr := cfg.Worktrees.ResolveRoot()
-			if rerr != nil {
-				problems = append(problems, fmt.Sprintf("resolve worktrees.root from %s: %v", cfgPath, rerr))
-				return
-			}
-			add(r)
-			return
-		}
-		if errorsIsNotExist(err) {
-			return
-		}
-		r, rerr := configuredRootFromFile(cfgPath, realHome)
-		if rerr != nil {
-			problems = append(problems, fmt.Sprintf("read worktrees.root from %s: %v", cfgPath, rerr))
+		r, err := configuredRootFromFile(cfgPath, realHome)
+		if err != nil {
+			problems = append(problems, fmt.Sprintf("read worktrees.root from %s: %v", cfgPath, err))
 			return
 		}
 		if r != "" {
@@ -136,33 +121,6 @@ func realProtectedRoots(realHome, explicitSmind string) ([]string, []string) {
 		}
 	}
 	return roots, problems
-}
-
-func errorsIsNotExist(err error) bool {
-	if err == nil {
-		return false
-	}
-	if os.IsNotExist(err) {
-		return true
-	}
-	// config.LoadFile wraps read errors; walk the chain for missing file.
-	type unwrapper interface{ Unwrap() error }
-	var u unwrapper
-	if e, ok := err.(unwrapper); ok {
-		u = e
-	}
-	for u != nil {
-		inner := u.Unwrap()
-		if os.IsNotExist(inner) {
-			return true
-		}
-		if e, ok := inner.(unwrapper); ok {
-			u = e
-		} else {
-			u = nil
-		}
-	}
-	return false
 }
 
 func configuredRootFromFile(path, realHome string) (string, error) {
