@@ -784,7 +784,7 @@ export function AppSidebar({
     const selected = selectedTaskId == null ? undefined : allTasks.find((t) => t.ID === selectedTaskId);
     const target = (selected && list.find((w) => w.ID === selected.WorkspaceID)) || (list.length === 1 ? list[0] : undefined);
     if (target) setCrud({ kind: "task", workspace: target, spaceId: null });
-    else setPaletteOpen(true);
+    else setPaletteOpen(true, "New task");
   };
 
   const empty = !error && workspaces !== null && workspaces.length === 0;

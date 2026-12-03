@@ -1,4 +1,5 @@
 import { Icons } from "@/lib/icons";
+import { daemonSentence } from "@/lib/daemon-sentence";
 import { useEffect, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -61,7 +62,7 @@ export function FolderPickerDialog({
       // Deliberately don't clear `result` here: a failed navigation (e.g.
       // permission denied clicking into a row) shows the error inline but
       // leaves the last successful listing on screen, not a blank dialog.
-      setError(err instanceof Error ? err.message : String(err));
+      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
     } finally {
       setLoading(false);
     }
