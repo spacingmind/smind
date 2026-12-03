@@ -146,6 +146,12 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 		Locations []struct {
 			Path string `json:"path"`
 		} `json:"locations"`
+		Content []struct {
+			Type    string  `json:"type"`
+			Path    string  `json:"path"`
+			OldText *string `json:"oldText"`
+			NewText string  `json:"newText"`
+		} `json:"content"`
 		RawInput map[string]any `json:"rawInput"`
 	}
 	if err := json.Unmarshal(toolCall, &tc); err != nil {
@@ -172,12 +178,42 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 	if path == "" && len(tc.Locations) > 0 {
 		path = tc.Locations[0].Path
 	}
+	// ACP diff content (same shape permission_summary.go reads) carries the
+	// authoritative old/new text for edit tool calls.
+	for _, c := range tc.Content {
+		if c.Type == "diff" && c.OldText != nil {
+			if c.Path != "" {
+				path = c.Path
+			}
+			d := &PermissionDetail{Kind: "edit", Path: path}
+			oldText, newText := *c.OldText, c.NewText
+			d.NewBytes, d.NewLines = len(newText), countLines(newText)
+			eb, el := len(oldText), countLines(oldText)
+			d.ExistingBytes, d.ExistingLines = &eb, &el
+			d.ReplacesExisting = true
+			d.LargeShrink = el >= detailLargeShrinkMin && d.NewLines*2 < el
+			if isSensitiveName(path) {
+				d.Redacted = true
+				return d
+			}
+			d.Preview, d.Truncated = capPreview(newText)
+			var tr bool
+			d.Diff, tr = capDiff(unifiedDiff(oldText, newText))
+			d.Truncated = d.Truncated || tr
+			return d
+		}
+	}
+
 	d := &PermissionDetail{Kind: "write", Path: path}
 
 	if oldText, ok := str("old_text"); ok {
 		newText, _ := str("new_text")
 		d.Kind = "edit"
 		d.NewBytes, d.NewLines = len(newText), countLines(newText)
+		eb, el := len(oldText), countLines(oldText)
+		d.ExistingBytes, d.ExistingLines = &eb, &el
+		d.ReplacesExisting = true
+		d.LargeShrink = el >= detailLargeShrinkMin && d.NewLines*2 < el
 		if isSensitiveName(path) {
 			d.Redacted = true
 			return d

@@ -59,6 +59,15 @@ describe("PermissionDetailView in OptionsCard", () => {
     expect(screen.getByText("Content")).toBeTruthy();
   });
 
+  it("edit_overwrite_shows_existing_facts_not_new_file", () => {
+    // #1181: daemon detail must carry existing-file facts for ACP diff edits;
+    // the UI must not render "new file" when the edit overwrites an existing file.
+    renderCard({ kind: "edit", path: "src/app.go", replacesExisting: true, existingLines: 1, existingBytes: 7, newLines: 1, newBytes: 7, diff: "@@ -1 +1 @@\n-x := 1\n+x := 2" });
+    expect(screen.getByTestId("permission-detail-size").textContent).toBe("1 → 1 line · 0.0 KB → 0.0 KB");
+    expect(screen.queryByText(/new file/)).toBeNull();
+    expect(screen.getByTestId("permission-detail-replaces")).toBeTruthy();
+  });
+
   it("new_file_write_shows_content_open", () => {
     renderCard({ kind: "write", path: "new.txt", newLines: 2, newBytes: 24, preview: "hello\nworld" });
     const body = screen.getByTestId("permission-detail-body") as HTMLDetailsElement;
