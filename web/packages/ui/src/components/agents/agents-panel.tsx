@@ -29,8 +29,8 @@ function stateClass(row: AgentTaskRow): string {
   const s = row.node.run.state as string;
   if (s === "error") return "bg-destructive/10 text-destructive border-destructive/30";
   if (s === "running") return "bg-primary/10 text-primary border-primary/30";
-  if (s === "waiting_permission" || s === "waiting_question") return "bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/30";
-  if (s === "done") return "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/30";
+  if (s === "waiting_permission" || s === "waiting_question") return "bg-warning/10 text-warning-text border-warning/30";
+  if (s === "done") return "bg-success/10 text-success border-success/30";
   return "bg-muted text-muted-foreground border-border";
 }
 
@@ -165,15 +165,15 @@ export function AgentsPanelPane({
       <div className="border-b px-4 py-3">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-medium">Agents</h2>
-            <p className="text-xs text-muted-foreground">Live task tree for this work item.</p>
+            <h2 className="text-ui-sm font-medium">Agents</h2>
+            <p className="text-ui-xs text-muted-foreground">Live task tree for this work item.</p>
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex items-center gap-2 text-ui-xs">
             {stale && <span className="rounded border px-2 py-0.5 text-muted-foreground">Stale</span>}
             {runsError && <span className="rounded border border-destructive/30 px-2 py-0.5 text-destructive">Refresh error</span>}
           </div>
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-ui-xs text-muted-foreground">
           <span>Owner phase: {model.ownerReport ? String((model.ownerReport as any).phase ?? "reported") : "not reported"}</span>
           <span>Accepted/planned: {model.ownerReport ? "reported" : "not reported"}</span>
           <span>No native subagent feed</span>
@@ -195,7 +195,7 @@ export function AgentsPanelPane({
                   role="treeitem"
                   tabIndex={0}
                   className={cn(
-                    "rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring",
+                    "rounded-md border px-3 py-2 text-ui-sm focus:outline-none focus:ring-2 focus:ring-ring",
                     (row.node.run.state as string) === "error" && "border-destructive/40",
                   )}
                   style={{ marginLeft: `${Math.min(row.node.depth, 6) * 16}px` }}
@@ -204,13 +204,13 @@ export function AgentsPanelPane({
                 >
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{row.node.title || `Task ${row.node.id}`}</span>
-                    <span className={cn("inline-flex items-center rounded border px-1.5 py-0.5 text-[11px]", stateClass(row))}>
+                    <span className={cn("inline-flex items-center rounded border px-1.5 py-0.5 text-ui-xs", stateClass(row))}>
                       {stateLabel(row)}
                     </span>
-                    {row.profileName && <span className="rounded border px-1.5 py-0.5 text-[11px] text-muted-foreground">{row.profileName}</span>}
-                    {row.model && <span className="text-xs text-muted-foreground">{row.model}</span>}
+                    {row.profileName && <span className="rounded border px-1.5 py-0.5 text-ui-xs text-muted-foreground">{row.profileName}</span>}
+                    {row.model && <span className="text-ui-xs text-muted-foreground">{row.model}</span>}
                   </div>
-                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-ui-xs text-muted-foreground">
                     <span>elapsed {fmtElapsed(row.elapsedMs)}</span>
                     <span>{contextLabel(row)}</span>
                     <span>own in {fmtTokens(row.ownUsage.inputTokens)} / out {fmtTokens(row.ownUsage.outputTokens)}</span>
