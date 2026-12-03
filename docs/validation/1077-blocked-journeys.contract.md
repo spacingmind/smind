@@ -1,0 +1,78 @@
+---
+v: 1
+milestone: blocked-browser-journeys
+base: origin/develop
+planRef: '#1077'
+acs:
+  - id: J44
+    text: Automations list, create form and history work against the fixture daemon in light/dark at 1280/390, with no automation fired.
+    visual: true
+    covers:
+      tests: [J44_automations]
+      mutations: [automation-create]
+      frames: [J44-list, J44-form, J44-history]
+  - id: J55
+    text: A real two-page PDF opens from task Files in the sandboxed viewer; pages/text render and zoom/page controls work at all four theme/viewport combinations with no browser/CSP errors.
+    visual: true
+    covers:
+      tests: [J55_pdf_preview]
+      mutations: [pdf-viewer]
+      frames: [J55-preview]
+tests:
+  - name: J44_automations
+    run: cd web/e2e && E2E_FULL=1 bunx playwright test specs/blocked-journeys.spec.ts -g J44 --workers=1
+    timeoutSec: 240
+  - name: J55_pdf_preview
+    run: cd web/e2e && E2E_FULL=1 bunx playwright test specs/blocked-journeys.spec.ts -g J55 --workers=1
+    timeoutSec: 240
+mutations:
+  - id: automation-create
+    file: web/packages/ui/src/components/automations/automations-page.tsx
+    change: Temporarily prevent the New automation button from opening the create form (replace setEditing("new") with a no-op), rebuild UI and fixture binary, observe J44 fail, restore and rebuild.
+    expectFail: [J44_automations]
+  - id: pdf-viewer
+    file: web/packages/ui/src/components/pdf-preview/pdf-viewer-frame.tsx
+    change: Temporarily replace the iframe src with about:blank so the real PDF viewer never initializes; rebuild UI and binary, observe J55 fail on rendering, restore and rebuild.
+    expectFail: [J55_pdf_preview]
+frames:
+  - id: J44-list
+    surface: Automations page
+    state: Settled rule list with no firing
+    viewport: [1280, 800]
+    theme: [light, dark]
+    harness: E2E_FULL=1 JOURNEY_FRAMES_DIR under ~/.smind/dogfood, also capture 390x844
+  - id: J44-form
+    surface: New automation form
+    state: Create form open, no submit/fire
+    viewport: [390, 844]
+    theme: [light, dark]
+    harness: Same fixture suite, also capture 1280x800
+  - id: J44-history
+    surface: Automation history dialog
+    state: History opened from fixture rule
+    viewport: [390, 844]
+    theme: [light, dark]
+    harness: Same fixture suite, also capture 1280x800
+  - id: J55-preview
+    surface: Sandboxed PDF file preview
+    state: Real PDF rendered with page controls and readable text
+    viewport: [1280, 800]
+    theme: [light, dark]
+    harness: Same fixture suite, also capture 390x844
+commands:
+  - id: builds
+    run: go build ./... && GOOS=windows go build ./... && go vet ./...
+    timeoutSec: 300
+  - id: lint
+    run: task lint && cd web/e2e && bun run typecheck && bun run lint
+    timeoutSec: 300
+writeScope:
+  paths: [web/e2e, web/packages/ui/src/components/automations, web/packages/ui/src/components/pdf-preview, docs/ui.md]
+limits:
+  maxMinutes: 60
+  budgetUsd: 1.5
+---
+Size M (5): scope 1, PR 1, risk 1, decisions 0, verification 2.
+Spec source #1077 and historical journey definitions docs/plans/completed/uat-ui.md lines J44/J55 (read-only archive). Scope J44 list/create form/history and J55 real PDF rendering/zoom/page controls only. J56 desktop, A-04/A-07 decisions, other leftovers/S-01/S-02 are out of scope. Refs #1077, not Fixes. Start from origin/develop; do not stack on #1082/#1076.
+Fixtures: existing Playwright app/daemon (isolated SMIND_HOME/HOME + UAT agent). No real prompt/provider, automation.fire, scheduler firing, live daemon or credentials. Seed rule with engine paused and disabled rule, never trigger it. Use local disposable task and valid multi-page PDF fixture, not mocked viewer messages or routes. Capture settled screenshots at 1280x800 and 390x844 light+dark; inspect personally. Fix only failures demonstrated by specs. Explain cause before production fix.
+Validator: cd into YOUR OWN absolute scratch worktree before any read or command and verify pwd + HEAD. Never run against Lead/Peer binary or worktree. Install web dependencies, build UI including pdf-viewer artifact with bun run --filter @smind/ui build, then build YOUR OWN Go fixture binary with an absolute output path under ~/.smind/dogfood and export absolute SMIND_BIN. Export PW_CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome if needed. Export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4 GOFLAGS=-p=2. Any Go tests use a new temporary SMIND_HOME (#1164). One heavy command at a time, foreground timeouts. Preserve evidence under ~/.smind/dogfood; never /tmp. Kill only recorded PIDs you start. Do not merge.
