@@ -276,6 +276,10 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
     case "task.updated":
     case "task.archived":
     case "task.deleted": {
+      queryClient.setQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree(), (held) =>
+        held ? applyLifecycleEvent(held, topic, payload) : held,
+      );
+      void queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasksAll() });
       void queryClient.invalidateQueries({ queryKey: queryKeys.taskTreeAll() });
       return;
     }

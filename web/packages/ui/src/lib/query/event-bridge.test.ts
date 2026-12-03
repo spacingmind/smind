@@ -52,7 +52,8 @@ describe("applyDaemonEvent", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.runList() });
     // Every tree budget's spend (ADR-0041 A5): the ended run may belong to any task in a budgeted tree.
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskBudgetAll() });
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskTreeAll() });
+    expect(invalidate).toHaveBeenCalledTimes(4);
   });
 
   it("account.updated upserts the account list and re-reads the cached usage list", () => {
