@@ -1,0 +1,203 @@
+import type { AgentProfile, RunSummary } from "@/lib/types";
+import type { TaskTreeNode, TaskTreeResult, TreeUsageTotals } from "@/lib/task-lineage";
+
+export interface AgentMonitoringContext {
+  used: number;
+  limit: number;
+  percent: number;
+}
+
+export interface AgentTaskRow {
+  kind: "task";
+  key: string;
+  node: TaskTreeNode;
+  run: RunSummary | null;
+  profileName: string | null;
+  model: string | null;
+  elapsedMs: number | null;
+  context: AgentMonitoringContext | null;
+  progress: null;
+  ownUsage: TreeUsageTotals;
+  subtreeUsage: TreeUsageTotals;
+  cachedShare: number | null;
+  actions: readonly [];
+}
+
+export interface ProviderSubagentRow {
+  kind: "provider-subagent";
+  key: string;
+  runId: string;
+  parentToolUseId: string;
+  // No fake live producer: reserved identity only.
+}
+
+export interface BackgroundWorkRow {
+  kind: "background-work";
+  key: string;
+  // No live producer: reserved identity only.
+}
+
+export type AgentMonitoringRow = AgentTaskRow | ProviderSubagentRow | BackgroundWorkRow;
+
+export interface AgentMonitoringResult {
+  rows: AgentTaskRow[];
+  truncated: boolean;
+  ownerReport: null;
+  backgroundWork: readonly BackgroundWorkRow[];
+}
+
+export interface BuildAgentMonitoringInput {
+  tree: TaskTreeResult;
+  runs: readonly RunSummary[];
+  profiles: readonly AgentProfile[];
+  now: number;
+}
+
+type RunStateLike = { state?: unknown; runningRunIds?: unknown };
+type NodeRunLike = TaskTreeNode["run"] & { pendingQuestions?: unknown };
+
+function isRemoteNode(node: TaskTreeNode): boolean {
+  return node.remote === true || node.id < 0;
+}
+
+function rowKey(node: TaskTreeNode): string {
+  if (isRemoteNode(node)) {
+    const gid = typeof node.globalId === "string" && node.globalId.length > 0 ? node.globalId : `remote:${node.id}`;
+    return `task:${gid}`;
+  }
+  return `task:${node.id}`;
+}
+
+function parseTime(value: string | null | undefined): number | null {
+  if (typeof value !== "string" || value.length === 0) return null;
+  const ms = Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function isActiveReferencedRun(node: TaskTreeNode, run: RunSummary): boolean {
+  const ids = Array.isArray((node.run as RunStateLike).runningRunIds)
+    ? ((node.run as RunStateLike).runningRunIds as unknown[])
+    : [];
+  if (!ids.includes(run.ID)) return false;
+  return run.Status === "running";
+}
+
+function compareRuns(a: RunSummary, b: RunSummary, node: TaskTreeNode): number {
+  const aActive = isActiveReferencedRun(node, a);
+  const bActive = isActiveReferencedRun(node, b);
+  if (aActive !== bActive) return aActive ? -1 : 1;
+
+  const aStart = parseTime(a.StartedAt);
+  const bStart = parseTime(b.StartedAt);
+  if (aStart !== null && bStart !== null && aStart !== bStart) return bStart - aStart;
+  if (aStart !== null && bStart === null) return -1;
+  if (aStart === null && bStart !== null) return 1;
+
+  const aFinished = parseTime(a.FinishedAt);
+  const bFinished = parseTime(b.FinishedAt);
+  if (aFinished !== null && bFinished !== null && aFinished !== bFinished) return bFinished - aFinished;
+  if (aFinished !== null && bFinished === null) return -1;
+  if (aFinished === null && bFinished !== null) return 1;
+
+  return a.ID.localeCompare(b.ID);
+}
+
+function pickRun(node: TaskTreeNode, runs: readonly RunSummary[]): RunSummary | null {
+  if (isRemoteNode(node)) return null;
+  const candidates = runs.filter((r) => r.TaskID === node.id);
+  if (candidates.length === 0) return null;
+  const sorted = [...candidates].sort((a, b) => compareRuns(a, b, node));
+  return sorted[0] ?? null;
+}
+
+function resolveProfileName(run: RunSummary | null, profiles: readonly AgentProfile[]): string | null {
+  const id = run?.ProfileID;
+  if (typeof id !== "number" || !Number.isFinite(id) || id <= 0) return null;
+  const profile = profiles.find((p) => p.ID === id);
+  return typeof profile?.Name === "string" && profile.Name.length > 0 ? profile.Name : null;
+}
+
+function resolveModel(run: RunSummary | null): string | null {
+  const model = run?.Model;
+  return typeof model === "string" && model.length > 0 ? model : null;
+}
+
+function computeElapsedMs(run: RunSummary | null, now: number): number | null {
+  if (!run) return null;
+  const started = parseTime(run.StartedAt);
+  if (started === null) return null;
+  if (run.Status === "running") {
+    const elapsed = now - started;
+    return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
+  }
+  const finished = parseTime(run.FinishedAt);
+  if (finished !== null) {
+    const elapsed = finished - started;
+    return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
+  }
+  if (Number.isFinite(now)) {
+    const elapsed = now - started;
+    return elapsed >= 0 ? elapsed : null;
+  }
+  return null;
+}
+
+function computeContext(run: RunSummary | null): AgentMonitoringContext | null {
+  const usage = run?.usage;
+  const used = usage?.contextUsed;
+  const limit = usage?.contextSize;
+  if (typeof used !== "number" || !Number.isFinite(used) || used < 0) return null;
+  if (typeof limit !== "number" || !Number.isFinite(limit) || limit <= 0) return null;
+  const rawPercent = (used / limit) * 100;
+  const percent = Math.max(0, Math.min(100, rawPercent));
+  return { used, limit, percent };
+}
+
+function computeCachedShare(own: TreeUsageTotals): number | null {
+  const input = own.inputTokens;
+  const cacheRead = own.cacheReadTokens;
+  if (typeof input !== "number" || !Number.isFinite(input) || input < 0) return null;
+  if (typeof cacheRead !== "number" || !Number.isFinite(cacheRead) || cacheRead < 0) return null;
+  const denom = input + cacheRead;
+  if (denom <= 0) return null;
+  const share = cacheRead / denom;
+  return Number.isFinite(share) ? share : null;
+}
+
+// Keep structural read for future TS type alignment without editing shared types.
+function _touchNodeRunShape(run: NodeRunLike): void {
+  void run.pendingQuestions;
+  void run.state;
+}
+
+export function buildAgentMonitoring(input: BuildAgentMonitoringInput): AgentMonitoringResult {
+  const { tree, runs, profiles, now } = input;
+  const rows: AgentTaskRow[] = tree.nodes.map((node) => {
+    _touchNodeRunShape(node.run as NodeRunLike);
+    const selectedRun = pickRun(node, runs);
+    const ownUsage = node.usage.own;
+    const subtreeUsage = node.usage.subtree;
+    return {
+      kind: "task",
+      key: rowKey(node),
+      node,
+      run: selectedRun,
+      profileName: resolveProfileName(selectedRun, profiles),
+      model: resolveModel(selectedRun),
+      elapsedMs: computeElapsedMs(selectedRun, now),
+      context: computeContext(selectedRun),
+      progress: null,
+      ownUsage,
+      subtreeUsage,
+      cachedShare: computeCachedShare(ownUsage),
+      actions: [],
+    };
+  });
+
+  return {
+    rows,
+    truncated: tree.truncated,
+    ownerReport: null,
+    backgroundWork: [],
+  };
+}
