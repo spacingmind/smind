@@ -45,7 +45,16 @@ CREATE TABLE IF NOT EXISTS workspaces (
     setup_script TEXT,
     teardown_script TEXT,
     learning_mode TEXT NOT NULL DEFAULT 'off', -- 'off' | 'propose' (ADR-0026)
-    default_base TEXT -- ADR-0039: '' / NULL = auto-detect
+    default_base TEXT, -- ADR-0039: '' / NULL = auto-detect
+    data_class TEXT NOT NULL DEFAULT 'private',
+    allow_profiles TEXT NOT NULL DEFAULT '',
+    deny_profiles TEXT NOT NULL DEFAULT '',
+    allow_providers TEXT NOT NULL DEFAULT '',
+    deny_providers TEXT NOT NULL DEFAULT '',
+    allow_models TEXT NOT NULL DEFAULT '',
+    deny_models TEXT NOT NULL DEFAULT '',
+    default_profile_id INTEGER,
+    default_model TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS workspace_accounts (

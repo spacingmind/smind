@@ -282,6 +282,11 @@ type Spec struct {
 	ToolEvents bool   // the run streams tool-call events
 	Reflect    bool   // runs may feed the reflector
 	Delivery   string // DeliveryProjection | DeliveryPreface | ""
+
+	// TrainsOnData marks a provider whose requests train on user data. The
+	// workspace policy floor refuses it outside open-source workspaces
+	// (issue #1137).
+	TrainsOnData bool
 }
 
 // Harness is the harness kind of s.

@@ -25,6 +25,8 @@ export interface PickerProfileRow {
   notes?: string;
   /** The plugin id that contributed this agent (ADR-0042); shown as a "from <plugin>" badge. */
   owner?: string | null;
+  /** Workspace policy availability (issue #1137). */
+  unavailableReason?: string;
 }
 
 export interface RowShellProps {
@@ -203,16 +205,19 @@ export function ProfileRow({
   custom,
   ...shell
 }: RowShellProps & { profile: PickerProfileRow; checked: boolean; custom: boolean }) {
+  const reason = profile.unavailableReason;
   return (
-    <RowShell {...shell} testId={`model-profile-row-${profile.id}`} selected={checked}>
-      <ProfileIcon className="shrink-0 text-foreground-muted" />
-      <span className="max-w-[50%] shrink-0 truncate text-ui-base text-foreground">{profile.name}</span>
+    <RowShell {...shell} disabled={shell.disabled || !!reason} testId={`model-profile-row-${profile.id}`} selected={checked}>
+      <ProfileIcon className={cn("shrink-0 text-foreground-muted", reason && "opacity-60")} />
+      <span className={cn("max-w-[50%] shrink-0 truncate text-ui-base text-foreground", reason && "opacity-60")}>{profile.name}</span>
       <OwnerBadge owner={profile.owner} link={false} testId={`model-profile-owner-${profile.id}`} />
       {checked && custom && (
         <span className="shrink-0 rounded bg-muted px-1 text-ui-xs text-foreground-muted">custom</span>
       )}
       {shell.gate ? (
         <GateSlot gate={shell.gate} rowId={shell.id} gateKey={shell.gateKey ?? `profile-${profile.id}`} active={shell.active} now={shell.now ?? Date.now()} onAction={shell.onGateAction} />
+      ) : reason ? (
+        <span data-testid={`model-profile-reason-${profile.id}`} title={reason} className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{reason}</span>
       ) : (
         <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{profile.summary}</span>
       )}
@@ -341,24 +346,27 @@ export function ModelRowItem({
   onAction: () => void;
 }) {
   // ADR-0025: the "Default model" row (id "") sends no model; it has no description of its own.
+  const reason = row.unavailableReason;
   const description = qualified
     ? row.description
       ? `${row.providerLabel} · ${row.description}`
       : row.providerLabel
     : row.description;
   return (
-    <RowShell {...shell} testId={`model-row-${row.key}`} selected={selected} className={cn(row.plugin && shell.gate && "flex-wrap")}>
-      <ProviderIcon provider={row.provider} className={cn("shrink-0 text-foreground-muted", isHardGate(shell.gate) && "opacity-60")} />
-      <span className={cn("max-w-[55%] shrink-0 truncate text-ui-base text-foreground", isHardGate(shell.gate) && "opacity-60")}>{row.modelLabel}</span>
+    <RowShell {...shell} disabled={shell.disabled || !!reason} testId={`model-row-${row.key}`} selected={selected} className={cn(row.plugin && shell.gate && "flex-wrap")}>
+      <ProviderIcon provider={row.provider} className={cn("shrink-0 text-foreground-muted", (isHardGate(shell.gate) || reason) && "opacity-60")} />
+      <span className={cn("max-w-[55%] shrink-0 truncate text-ui-base text-foreground", (isHardGate(shell.gate) || reason) && "opacity-60")}>{row.modelLabel}</span>
       <OwnerBadge owner={row.plugin} link={false} />
       {shell.gate ? (
         <span className={row.plugin ? "order-last flex min-w-0 basis-full" : "contents"}>
           <GateSlot gate={shell.gate} rowId={shell.id} gateKey={shell.gateKey ?? row.key} active={shell.active} now={shell.now ?? Date.now()} onAction={shell.onGateAction} />
         </span>
+      ) : reason ? (
+        <span data-testid={`model-row-reason-${row.key}`} title={reason} className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{reason}</span>
       ) : (
         <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{description}</span>
       )}
-      {action && !isHardGate(shell.gate) && <ModelRowProfileButton row={row} action={action} onAct={onAction} />}
+      {action && !isHardGate(shell.gate) && !reason && <ModelRowProfileButton row={row} action={action} onAct={onAction} />}
       <CheckSlot show={selected} />
     </RowShell>
   );

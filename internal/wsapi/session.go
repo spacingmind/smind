@@ -43,7 +43,7 @@ var RunScopedMethods = []string{
 	"task.archive", "task.create", "task.diff", "task.get", "task.list", "task.tree",
 	"usage.summary",
 	"validation.contract.get", "validation.contract.submit", "validation.get", "validation.list", "validation.request", "validation.verdict.submit",
-	"workspace.list",
+	"workspace.list", "workspace.policy.get",
 }
 
 var runScopedSet = func() map[string]bool {

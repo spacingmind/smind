@@ -30,6 +30,21 @@ export function useProfiles() {
   });
 }
 
+/** Profiles with workspace-policy availability (issue #1137). */
+export function useProfilesForWorkspace(workspaceId: number | null | undefined) {
+  const { client } = useDaemonConnection();
+  return useQuery({
+    queryKey: ["profile.list", "workspace", workspaceId ?? 0] as const,
+    enabled: client !== null && !!workspaceId,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async (): Promise<AgentProfile[]> => {
+      if (!client || !workspaceId) throw new Error("no daemon connection");
+      return (await client.call<AgentProfile[]>("profile.list", { workspaceId })) ?? [];
+    },
+  });
+}
+
 const NO_PROFILES: AgentProfile[] = [];
 
 /** The cached profiles, `[]` (one stable array) until they load or if the list failed. */

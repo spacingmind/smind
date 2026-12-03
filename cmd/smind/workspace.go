@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 	"text/tabwriter"
 
 	"github.com/spacingmind/smind/internal/store"
@@ -14,7 +15,7 @@ import (
 
 func cmdWorkspace(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind workspace <create|ls|setup|readiness> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind workspace <create|ls|setup|readiness|policy> ...")
 		return 2
 	}
 	switch args[0] {
@@ -26,6 +27,8 @@ func cmdWorkspace(args []string) int {
 		return cmdWorkspaceSetup(args[1:])
 	case "readiness":
 		return cmdWorkspaceReadiness(args[1:])
+	case "policy":
+		return cmdWorkspacePolicy(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "smind workspace: unknown subcommand %q\n", args[0])
 		return 2
@@ -224,4 +227,166 @@ func readScriptFile(path string) (string, error) {
 		return "", fmt.Errorf("read %s: %w", path, err)
 	}
 	return string(b), nil
+}
+
+const workspacePolicyUsage = `usage: smind workspace policy show <workspaceId>
+       smind workspace policy set <workspaceId> [--data-class open-source|private|secret] [--allow-profiles 1,2] [--deny-profiles 1,2] [--allow-providers p1,p2] [--deny-providers p1,p2] [--allow-models m1,m2] [--deny-models m1,m2] [--default-profile ID] [--default-model MODEL]
+       smind workspace policy clear <workspaceId>`
+
+func cmdWorkspacePolicy(args []string) int {
+	if len(args) < 2 {
+		fmt.Fprintln(os.Stderr, workspacePolicyUsage)
+		return 2
+	}
+	verb := args[0]
+	id, err := strconv.ParseInt(args[1], 10, 64)
+	if err != nil || id <= 0 {
+		fmt.Fprintf(os.Stderr, "smind workspace policy: invalid workspaceId %q\n%s\n", args[1], workspacePolicyUsage)
+		return 2
+	}
+	fs := flag.NewFlagSet("workspace policy "+verb, flag.ContinueOnError)
+	fs.SetOutput(os.Stderr)
+	var dataClass, allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels, defaultModel string
+	var defaultProfile int64
+	fs.StringVar(&dataClass, "data-class", "", "workspace data class")
+	fs.StringVar(&allowProfiles, "allow-profiles", "", "comma-separated profile IDs (empty = all allowed)")
+	fs.StringVar(&denyProfiles, "deny-profiles", "", "comma-separated profile IDs")
+	fs.StringVar(&allowProviders, "allow-providers", "", "comma-separated provider IDs")
+	fs.StringVar(&denyProviders, "deny-providers", "", "comma-separated provider IDs")
+	fs.StringVar(&allowModels, "allow-models", "", "comma-separated model IDs")
+	fs.StringVar(&denyModels, "deny-models", "", "comma-separated model IDs")
+	fs.Int64Var(&defaultProfile, "default-profile", 0, "default profile ID")
+	fs.StringVar(&defaultModel, "default-model", "", "default model")
+	if err := fs.Parse(args[2:]); err != nil {
+		return 2
+	}
+
+	client, err := dialDaemon(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer client.Close()
+
+	switch verb {
+	case "show":
+		var pol store.WorkspacePolicy
+		if err := client.Call(context.Background(), "workspace.policy.get", map[string]any{"workspaceId": id}, &pol); err != nil {
+			fmt.Fprintf(os.Stderr, "workspace policy show: %v\n", err)
+			return 1
+		}
+		printWorkspacePolicy(os.Stdout, id, pol)
+		return 0
+	case "clear":
+		pol := store.DefaultWorkspacePolicy()
+		if err := client.Call(context.Background(), "workspace.policy.set", map[string]any{"workspaceId": id, "policy": pol}, &pol); err != nil {
+			fmt.Fprintf(os.Stderr, "workspace policy clear: %v\n", err)
+			return 1
+		}
+		printWorkspacePolicy(os.Stdout, id, pol)
+		return 0
+	case "set":
+		var pol store.WorkspacePolicy
+		if err := client.Call(context.Background(), "workspace.policy.get", map[string]any{"workspaceId": id}, &pol); err != nil {
+			fmt.Fprintf(os.Stderr, "workspace policy set: %v\n", err)
+			return 1
+		}
+		setFlags := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) { setFlags[f.Name] = true })
+		if setFlags["data-class"] {
+			pol.DataClass = dataClass
+		}
+		if setFlags["allow-profiles"] {
+			v, perr := parseInt64CSV(allowProfiles)
+			if perr != nil { fmt.Fprintln(os.Stderr, perr); return 2 }
+			pol.AllowProfiles = v
+		}
+		if setFlags["deny-profiles"] {
+			v, perr := parseInt64CSV(denyProfiles)
+			if perr != nil { fmt.Fprintln(os.Stderr, perr); return 2 }
+			pol.DenyProfiles = v
+		}
+		if setFlags["allow-providers"] {
+			pol.AllowProviders = splitCSV(allowProviders)
+		}
+		if setFlags["deny-providers"] {
+			pol.DenyProviders = splitCSV(denyProviders)
+		}
+		if setFlags["allow-models"] {
+			pol.AllowModels = splitCSV(allowModels)
+		}
+		if setFlags["deny-models"] {
+			pol.DenyModels = splitCSV(denyModels)
+		}
+		if setFlags["default-profile"] {
+			if defaultProfile <= 0 {
+				pol.DefaultProfileID = nil
+			} else {
+				v := defaultProfile
+				pol.DefaultProfileID = &v
+			}
+		}
+		if setFlags["default-model"] {
+			pol.DefaultModel = defaultModel
+		}
+		if err := client.Call(context.Background(), "workspace.policy.set", map[string]any{"workspaceId": id, "policy": pol}, &pol); err != nil {
+			fmt.Fprintf(os.Stderr, "workspace policy set: %v\n", err)
+			return 1
+		}
+		printWorkspacePolicy(os.Stdout, id, pol)
+		return 0
+	default:
+		fmt.Fprintf(os.Stderr, "smind workspace policy: unknown subcommand %q\n%s\n", verb, workspacePolicyUsage)
+		return 2
+	}
+}
+
+func printWorkspacePolicy(w io.Writer, id int64, pol store.WorkspacePolicy) {
+	pol = pol.Normalize()
+	fmt.Fprintf(w, "workspace: %d\n", id)
+	fmt.Fprintf(w, "dataClass: %s\n", pol.DataClass)
+	fmt.Fprintf(w, "allowProfiles: %s\n", joinInt64CSV(pol.AllowProfiles))
+	fmt.Fprintf(w, "denyProfiles: %s\n", joinInt64CSV(pol.DenyProfiles))
+	fmt.Fprintf(w, "allowProviders: %s\n", strings.Join(pol.AllowProviders, ","))
+	fmt.Fprintf(w, "denyProviders: %s\n", strings.Join(pol.DenyProviders, ","))
+	fmt.Fprintf(w, "allowModels: %s\n", strings.Join(pol.AllowModels, ","))
+	fmt.Fprintf(w, "denyModels: %s\n", strings.Join(pol.DenyModels, ","))
+	if pol.DefaultProfileID != nil {
+		fmt.Fprintf(w, "defaultProfileId: %d\n", *pol.DefaultProfileID)
+	} else {
+		fmt.Fprintf(w, "defaultProfileId: \n")
+	}
+	fmt.Fprintf(w, "defaultModel: %s\n", pol.DefaultModel)
+}
+
+func parseInt64CSV(s string) ([]int64, error) {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return []int64{}, nil
+	}
+	parts := strings.Split(s, ",")
+	out := make([]int64, 0, len(parts))
+	for _, p := range parts {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		v, err := strconv.ParseInt(p, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("invalid integer %q", p)
+		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+func joinInt64CSV(v []int64) string {
+	if len(v) == 0 {
+		return ""
+	}
+	parts := make([]string, len(v))
+	for i, x := range v {
+		parts[i] = strconv.FormatInt(x, 10)
+	}
+	return strings.Join(parts, ",")
 }

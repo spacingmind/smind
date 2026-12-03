@@ -180,6 +180,15 @@ only, plus `questions: ask`): only then does the Codex client advertise
 against a real app-server.
 
 
+## Workspace policy (issue #1137)
+
+Run starts are refused by the workspace's policy before launch. The policy is per
+workspace: `dataClass` (`open-source` | `private` | `secret`), allow/deny lists for
+profiles, providers and models, and defaults. A `trainsOnData` profile/provider is
+refused outside `open-source` (the floor; allow lists cannot override it). Refusals
+are typed (`workspace_policy`) and name the rule. `profile_list` reports per-workspace
+`available`/`reason` so agents can pick an allowed profile.
+
 ## Run failure classes
 
 (ADR-0050.) `internal/runs/failure` classifies a failed run from provider

@@ -44,7 +44,10 @@ type CustomProvider struct {
 	// AllowGatewayAuto is the human opt-in that re-enables Claude auto mode
 	// on a gateway instance (#1061 AC17, D7). Default false. Only a human
 	// may set it (ADR-0019 decision 6); agents cannot reach this key.
-	AllowGatewayAuto bool                `yaml:"allowGatewayAuto"`
+	AllowGatewayAuto bool `yaml:"allowGatewayAuto"`
+	// TrainsOnData marks a provider whose requests train on user data. The
+	// workspace policy floor refuses it outside open-source workspaces.
+	TrainsOnData bool `yaml:"trainsOnData"`
 	Command          string              `yaml:"command"`
 	Args             []string            `yaml:"args"`
 	Env              map[string]EnvValue `yaml:"env"`
@@ -409,7 +412,7 @@ func validateACPEntry(p *CustomProvider, field func(string) string) error {
 func ProviderSpecs(list []CustomProvider) []providers.Spec {
 	out := make([]providers.Spec, 0, len(list))
 	for _, p := range list {
-		s := providers.Spec{ID: p.ID, Label: strings.TrimSpace(p.Label), Extends: p.Extends}
+		s := providers.Spec{ID: p.ID, Label: strings.TrimSpace(p.Label), Extends: p.Extends, TrainsOnData: p.TrainsOnData}
 		for name, v := range p.Env {
 			switch {
 			case v.Secret != "":

@@ -221,6 +221,8 @@ workspace.defaultBase
 workspace.delete
 workspace.get
 workspace.list
+workspace.policy.get
+workspace.policy.set
 workspace.readiness
 workspace.setDefaultBase
 workspace.setScripts

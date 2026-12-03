@@ -47,6 +47,70 @@ const (
 	QuotaKindObserved = "observed"
 )
 
+// Workspace data classes (accepted Proposal #1135 / issue #1137). The floor:
+// a provider/model/profile that trains on request data is refused outside
+// open-source. Private is the default for existing and new workspaces.
+const (
+	WorkspaceDataClassOpenSource = "open-source"
+	WorkspaceDataClassPrivate    = "private"
+	WorkspaceDataClassSecret     = "secret"
+)
+
+// WorkspacePolicy is the per-workspace run-start policy (issue #1137). Empty
+// allow lists mean "all allowed"; deny wins over allow. The data-class floor
+// is enforced before lists and cannot be overridden by them.
+type WorkspacePolicy struct {
+	DataClass        string   `json:"dataClass"`
+	AllowProfiles    []int64  `json:"allowProfiles"`
+	DenyProfiles     []int64  `json:"denyProfiles"`
+	AllowProviders   []string `json:"allowProviders"`
+	DenyProviders    []string `json:"denyProviders"`
+	AllowModels      []string `json:"allowModels"`
+	DenyModels       []string `json:"denyModels"`
+	DefaultProfileID *int64   `json:"defaultProfileId,omitempty"`
+	DefaultModel     string   `json:"defaultModel"`
+}
+
+// DefaultWorkspacePolicy returns the policy for a workspace with no explicit
+// policy: private, no lists, no defaults. Existing workspaces read as this.
+func DefaultWorkspacePolicy() WorkspacePolicy {
+	return WorkspacePolicy{
+		DataClass:      WorkspaceDataClassPrivate,
+		AllowProfiles:  []int64{},
+		DenyProfiles:   []int64{},
+		AllowProviders: []string{},
+		DenyProviders:  []string{},
+		AllowModels:    []string{},
+		DenyModels:     []string{},
+	}
+}
+
+// Normalize fills zero values so the policy is always well-formed on the wire.
+func (p WorkspacePolicy) Normalize() WorkspacePolicy {
+	if p.DataClass == "" {
+		p.DataClass = WorkspaceDataClassPrivate
+	}
+	if p.AllowProfiles == nil {
+		p.AllowProfiles = []int64{}
+	}
+	if p.DenyProfiles == nil {
+		p.DenyProfiles = []int64{}
+	}
+	if p.AllowProviders == nil {
+		p.AllowProviders = []string{}
+	}
+	if p.DenyProviders == nil {
+		p.DenyProviders = []string{}
+	}
+	if p.AllowModels == nil {
+		p.AllowModels = []string{}
+	}
+	if p.DenyModels == nil {
+		p.DenyModels = []string{}
+	}
+	return p
+}
+
 // Workspace is a local filesystem root (typically a git repo checkout) with
 // a routing policy and a pool of candidate accounts for requests scoped to
 // it.
@@ -71,6 +135,9 @@ type Workspace struct {
 	// DefaultBase is the user's default-base-branch override (ADR-0039);
 	// "" = auto-detect.
 	DefaultBase string
+	// Policy controls which profiles/providers/models may run in this
+	// workspace (issue #1137). Zero value normalizes to the private default.
+	Policy WorkspacePolicy `json:"policy"`
 }
 
 // Space is an optional grouping layer within a workspace, carrying its own
@@ -364,8 +431,12 @@ type AgentProfile struct {
 	MaxTurns          *int64   `json:"maxTurns,omitempty"`
 	BudgetUSD         *float64 `json:"budgetUsd,omitempty"`
 	MaxConcurrentRuns *int64   `json:"maxConcurrentRuns,omitempty"`
-	CreatedAt         time.Time
-	UpdatedAt         time.Time
+	// TrainsOnData marks a profile whose provider/model trains on request
+	// data. The workspace policy floor refuses it outside open-source
+	// workspaces (issue #1137).
+	TrainsOnData bool      `json:"trainsOnData"`
+	CreatedAt    time.Time
+	UpdatedAt    time.Time
 	// Owner is the id of the plugin that contributes this profile (ADR-0042),
 	// nil for a user row. Owned profiles are never stored: they come from the
 	// ProfileOverlay, carry an ID at or above OwnedIDBase and are

@@ -45,6 +45,10 @@ Usage:
   smind workspace create <repoPath> <name> <policy>       register a workspace
   smind workspace ls                                      list workspaces
   smind workspace setup show|set|clear <workspaceId>      worktree setup/teardown scripts
+  smind workspace policy show|set|clear <workspaceId>     per-workspace run-start policy (data class, allow/deny, defaults)
+                                                           [--data-class open-source|private|secret] [--allow-profiles 1,2]
+                                                           [--deny-profiles 1,2] [--allow-providers p] [--deny-providers p]
+                                                           [--allow-models m] [--deny-models m] [--default-profile ID] [--default-model M]
   smind workspace readiness [workspaceId] [--json]        check whether a repo is ready for agents
                                                            [--setup-file F|-] [--teardown-file F|-]
 

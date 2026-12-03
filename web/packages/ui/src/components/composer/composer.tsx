@@ -31,7 +31,7 @@ import { resolveNextPermissionMode } from "@/components/composer/permission-mode
 import { useComposerDraft } from "@/components/composer/use-composer-draft";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useProviderHealth } from "@/hooks/use-provider-health";
-import { useProfileList } from "@/hooks/use-profiles";
+import { useProfileList, useProfilesForWorkspace } from "@/hooks/use-profiles";
 import type { SubmitResult } from "@/hooks/use-run-timeline";
 import { PromptTextarea } from "@/components/composer/prompt-textarea";
 import { RunConfigToolbar, type LiveRunControls, type RunConfigContextValue, type RunConfigState } from "@/components/composer/run-config-toolbar";
@@ -99,6 +99,7 @@ export function composerPlaceholder({
 export function Composer({
   client,
   taskId,
+  workspaceId = null,
   chatId,
   isDefaultChat,
   boundProvider,
@@ -127,6 +128,8 @@ export function Composer({
   client: WsClientLike | null;
   /** null when no task is selected -- the composer renders, disabled, and says so. */
   taskId: number | null;
+  /** Workspace for policy availability/defaults (issue #1137). */
+  workspaceId?: number | null;
   /** The open chat tab's id -- keys RunConfigToolbar's per-chat state (ADR-0016 P3). null alongside taskId when no chat is selected. */
   chatId: number | null;
   /** Whether chatId is taskId's default (oldest) chat -- migrates the pre-ADR-0016 per-task-only run-config key onto it. */
@@ -201,7 +204,9 @@ export function Composer({
   const { providersOrFallback: providers, settled: providersSettled } = useProviderCatalog();
   // The Profiles picker: empty when the daemon has none, so the composer's
   // pre-profiles defaults are exactly what an empty-profiles daemon gets.
-  const profiles = useProfileList();
+  const globalProfiles = useProfileList();
+  const scopedProfiles = useProfilesForWorkspace(workspaceId);
+  const profiles = scopedProfiles.data ?? globalProfiles;
   // Lazy provider.test results for the combined picker: fetched when it first opens, not on render.
   const providerHealth = useProviderHealth();
   // The run config itself lives in RunConfigToolbar's shared context
@@ -672,6 +677,7 @@ export function Composer({
           liveRun={liveRun}
           providerHealth={providerHealth.health}
           onPickerOpen={providerHealth.ensure}
+          workspaceId={workspaceId}
           onChange={(value) => {
             setRunConfig(value);
             onRunConfigChange?.(value.state);

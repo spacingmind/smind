@@ -942,13 +942,18 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		return "", err
 	}
 	taskID, chatID, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.prompt, p.perm, p.thinkingLevel
+	o := resolveStartOptions(opts)
+	profileID, model := reg.applyWorkspaceDefaults(p.task.WorkspaceID, o.profileID, o.profileSet, startModel(opts))
 	// Only after the request itself validated: the model the CLI launches with.
-	model, err := reg.resolveModel(runner, provider, startModel(opts), resolveStartOptions(opts).profileID)
+	model, err = reg.resolveModel(runner, provider, model, profileID)
 	if err != nil {
 		return "", err
 	}
 	if err := taskrunner.ValidateModel(p.catalog, model); err != nil {
 		return "", fmt.Errorf("runs: start: %w", err)
+	}
+	if err := reg.enforceWorkspacePolicy(p.task, provider, model, profileID); err != nil {
+		return "", err
 	}
 
 	// ADR-0024 §2: never start a run in a worktree whose setup script is
@@ -975,7 +980,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// The profile's per-run limits (#1068, ADR-0027 R5) and the contract
 	// flag the disposition reads: resolved once here (immutable for the
 	// run), never under reg.mu.
-	limits, contract, err := reg.profileContractLimits(resolveStartOptions(opts).profileID)
+	limits, contract, err := reg.profileContractLimits(profileID)
 	if err != nil {
 		return "", err
 	}
@@ -1010,7 +1015,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		origin:             resolveStartOptions(opts).origin,
 		interrupt:          resolveStartOptions(opts).interrupt,
 		replyChatID:        resolveStartOptions(opts).replyChatID,
-		profileID:          resolveStartOptions(opts).profileID,
+		profileID:          profileID,
 		failoverOf:         resolveStartOptions(opts).failoverOf,
 		attachments:        resolveStartOptions(opts).attachments,
 		attachStore:        resolveStartOptions(opts).attachStore,

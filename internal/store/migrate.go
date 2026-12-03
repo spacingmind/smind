@@ -812,6 +812,39 @@ var migrations = []migration{
 			return err
 		},
 	},
+	{
+		// Workspace policy (accepted Proposal #1135 / issue #1137): data-class
+		// floor plus allow/deny lists and defaults, stored on the workspace row.
+		// Existing workspaces default to private with empty lists.
+		name: "workspace_policy",
+		apply: func(db *sql.DB) error {
+			for _, c := range []struct{ col, ddl string }{
+				{"data_class", "TEXT NOT NULL DEFAULT 'private'"},
+				{"allow_profiles", "TEXT NOT NULL DEFAULT ''"},
+				{"deny_profiles", "TEXT NOT NULL DEFAULT ''"},
+				{"allow_providers", "TEXT NOT NULL DEFAULT ''"},
+				{"deny_providers", "TEXT NOT NULL DEFAULT ''"},
+				{"allow_models", "TEXT NOT NULL DEFAULT ''"},
+				{"deny_models", "TEXT NOT NULL DEFAULT ''"},
+				{"default_profile_id", "INTEGER"},
+				{"default_model", "TEXT NOT NULL DEFAULT ''"},
+			} {
+				if err := addColumnIfMissing(db, "workspaces", c.col, c.ddl); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
+	{
+		// Trains-on-data marks a profile whose provider/model trains on request
+		// data; the workspace policy floor refuses it outside open-source
+		// workspaces.
+		name: "agent_profile_trains_on_data",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "trains_on_data", "INTEGER NOT NULL DEFAULT 0")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

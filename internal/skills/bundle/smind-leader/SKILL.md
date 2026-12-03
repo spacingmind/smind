@@ -12,7 +12,7 @@ You are the **Lead**. The Human or a Steward briefs you directly. You own one wo
 
 ## Prerequisites
 
-Read the **smind** skill for the tool catalog. Call `workspace_list` and `profile_list` before launching anything: `profile_list` is exactly what you may launch, and its Notes carry the facts (cost, timing) about each Peer.
+Read the **smind** skill for the tool catalog. Call `workspace_list` and `profile_list` before launching anything: `profile_list` is exactly what you may launch, and its Notes carry the facts (cost, timing) about each Peer. The daemon enforces the workspace policy: `profile_list` reports each profile's `available`/`reason` for this workspace, and a refused run start returns `workspace_policy` naming the rule. Pick an allowed profile/provider/model; never work around a refusal.
 
 ## Phases
 

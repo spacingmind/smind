@@ -5,12 +5,28 @@
 
 import type { FailureAction } from "@/lib/failure-class";
 
+export type WorkspaceDataClass = "open-source" | "private" | "secret";
+
+export interface WorkspacePolicy {
+  dataClass: WorkspaceDataClass;
+  allowProfiles: number[];
+  denyProfiles: number[];
+  allowProviders: string[];
+  denyProviders: string[];
+  allowModels: string[];
+  denyModels: string[];
+  defaultProfileId: number | null;
+  defaultModel: string;
+}
+
 export interface Workspace {
   vcs: "git" | "none";
   ID: number;
   Path: string;
   Title: string;
   RoutingPolicy: string;
+  DataClass?: WorkspaceDataClass;
+  Policy?: WorkspacePolicy;
   /** Whether a worktree setup/teardown script is configured (ADR-0024); the script text itself is only returned by workspace.get. */
   HasSetupScript?: boolean;
   HasTeardownScript?: boolean;
@@ -132,6 +148,11 @@ export interface AgentProfile {
   /** ADR-0025: a model id from the provider's catalog, or "" for the provider's default (absent on an older daemon). */
   Model?: string;
   Notes: string;
+  /** Issue #1137: profile/provider trains on request data; refused outside open-source workspaces. */
+  trainsOnData?: boolean;
+  /** Workspace-policy availability for the requesting workspace (issue #1137). */
+  available?: boolean;
+  reason?: string;
   /** ADR-0041 seat contract; all optional, absent/unset = a legacy profile. null = unmanaged. */
   OrchestrationTools?: boolean | null;
   Instructions?: string;
