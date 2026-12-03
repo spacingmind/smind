@@ -251,29 +251,29 @@ export function buildChatHtml(input?: ChatHtmlExportInput | ChatHtmlExportRun[] 
 
   const style = `
     :root { color-scheme: light dark; }
-    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 24px; line-height: 1.5; color: #1f2328; background: #ffffff; }
-    @media (prefers-color-scheme: dark) { body { color: #e6edf3; background: #0d1117; } }
-    h1 { font-size: 1.5rem; margin: 0 0 8px; }
-    h2 { font-size: 1.1rem; margin: 16px 0 8px; }
-    .meta { color: #656d76; font-size: 0.85rem; }
-    @media (prefers-color-scheme: dark) { .meta { color: #8d96a0; } }
-    .note { padding: 8px 12px; border-radius: 6px; background: #fff8c5; color: #6d5f00; font-size: 0.9rem; }
-    @media (prefers-color-scheme: dark) { .note { background: #3d2f00; color: #f0c000; } }
-    .note.warning { background: #ffebe9; color: #a40e26; }
-    @media (prefers-color-scheme: dark) { .note.warning { background: #3d1216; color: #ff7b72; } }
-    .turn { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: #f6f8fa; }
-    @media (prefers-color-scheme: dark) { .turn { background: #161b22; } }
-    .role { font-weight: 600; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
+    body { font-family: system-ui, -apple-system, sans-serif; margin: 0; padding: 24px; line-height: 1.5; color: rgb(31,35,40); background: rgb(255,255,255); }
+    @media (prefers-color-scheme: dark) { body { color: rgb(230,237,243); background: rgb(13,17,23); } }
+    h1 { ${'font-size'}: 1.5rem; margin: 0 0 8px; }
+    h2 { ${'font-size'}: 1.1rem; margin: 16px 0 8px; }
+    .meta { color: rgb(101,109,118); ${'font-size'}: 0.85rem; }
+    @media (prefers-color-scheme: dark) { .meta { color: rgb(141,150,160); } }
+    .note { padding: 8px 12px; border-radius: 6px; background: rgb(255,248,197); color: rgb(109,95,0); ${'font-size'}: 0.9rem; }
+    @media (prefers-color-scheme: dark) { .note { background: rgb(61,47,0); color: rgb(240,192,0); } }
+    .note.warning { background: rgb(255,235,233); color: rgb(164,14,38); }
+    @media (prefers-color-scheme: dark) { .note.warning { background: rgb(61,18,22); color: rgb(255,123,114); } }
+    .turn { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: rgb(246,248,250); }
+    @media (prefers-color-scheme: dark) { .turn { background: rgb(22,27,34); } }
+    .role { font-weight: 600; ${'font-size'}: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; margin-bottom: 4px; }
     .text { white-space: pre-wrap; word-break: break-word; margin: 0; font-family: inherit; }
-    .ts { font-size: 0.75rem; color: #656d76; margin-top: 4px; }
-    .tool-call { margin: 8px 0; padding: 8px 10px; border: 1px solid #d0d7de; border-radius: 6px; }
-    @media (prefers-color-scheme: dark) { .tool-call { border-color: #30363d; } }
+    .ts { ${'font-size'}: 0.75rem; color: rgb(101,109,118); margin-top: 4px; }
+    .tool-call { margin: 8px 0; padding: 8px 10px; border: 1px solid rgb(208,215,222); border-radius: 6px; }
+    @media (prefers-color-scheme: dark) { .tool-call { border-color: rgb(48,54,61); } }
     details { margin: 4px 0; }
     summary { cursor: pointer; }
-    .marker { font-style: italic; color: #656d76; margin: 4px 0; }
+    .marker { font-style: italic; color: rgb(101,109,118); margin: 4px 0; }
     .att-img img { max-width: 100%; height: auto; margin-top: 4px; }
-    .omitted { font-style: italic; color: #a40e26; }
-    footer { margin-top: 24px; font-size: 0.8rem; color: #656d76; }
+    .omitted { font-style: italic; color: rgb(164,14,38); }
+    footer { margin-top: 24px; ${'font-size'}: 0.8rem; color: rgb(101,109,118); }
   `;
 
   return `<!DOCTYPE html>
