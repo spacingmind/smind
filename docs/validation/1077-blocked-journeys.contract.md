@@ -66,7 +66,7 @@ commands:
     run: go build ./... && GOOS=windows go build ./... && go vet ./...
     timeoutSec: 300
   - id: lint
-    run: task lint && cd web/e2e && bun run typecheck && bun run lint
+    run: task lint && cd web/e2e && bunx tsc --noEmit --strict --target ES2022 --module ESNext --moduleResolution Bundler --esModuleInterop --skipLibCheck specs/blocked-journeys.spec.ts fixtures/pdf.ts
     timeoutSec: 300
 writeScope:
   paths: [web/e2e, web/packages/ui/src/components/automations, web/packages/ui/src/components/pdf-preview, web/packages/ui/vite.config.ts, web/packages/ui/vite.pdf-viewer.config.ts, web/packages/ui/scripts, docs/ui.md]
@@ -80,3 +80,6 @@ Fixtures: existing Playwright app/daemon (isolated SMIND_HOME/HOME + UAT agent).
 Validator: cd into YOUR OWN absolute scratch worktree before any read or command and verify pwd + HEAD. Never run against Lead/Peer binary or worktree. Install web dependencies, build UI including pdf-viewer artifact with bun run --filter @smind/ui build, then build YOUR OWN Go fixture binary with an absolute output path under ~/.smind/dogfood and export absolute SMIND_BIN. Export PW_CHROMIUM_PATH=/Applications/Google Chrome.app/Contents/MacOS/Google Chrome if needed. Export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4 GOFLAGS=-p=2. Any Go tests use a new temporary SMIND_HOME (#1164). One heavy command at a time, foreground timeouts. Preserve evidence under ~/.smind/dogfood; never /tmp. Kill only recorded PIDs you start. Do not merge.
 
 Scope amendment after initial browser repro: J55 reports real opaque-origin CORS errors because the Astryx main-build plugin injects a cross-origin stylesheet link into copied public/pdf-viewer.html. Fix build integration without weakening sandbox/CSP; do not suppress browser errors. The e2e must assert actual readable page text, canvas zoom dimensions, and paging. No unrelated test casts or fixes; existing e2e-wide typecheck/lint baseline failures must be disclosed rather than hidden.
+
+Validation setup refinement after independent Lead reproduction: full e2e typecheck fails on pre-existing reducedMotion type in astryx-done-feedback.spec.ts:84 and full no-sleep lint fails on pre-existing waitForTimeout in astryx-w2-menus.spec.ts:52. These files are unchanged from origin/develop; do not cast away errors or broaden this PR to fix them. The lint command above requires task lint and strict targeted TypeScript for both new files. Also inspect new spec/fixture for banned fixed sleeps. Report the global e2e baseline failures, do not claim those checks pass.
+The redundant main Vite restore hook was rejected; ONLY the separate PDF build restores its own standalone HTML. Verify hosted output does not contain pdf-viewer.html, regular/desktop HTML equals public source, and sandbox/CSP remains unchanged.
