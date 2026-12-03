@@ -1,4 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ChatHtmlExportDialog } from "@/components/chat-html-export-dialog";
 
 import { buildChatHtml, chatHtmlDownloadName, CHAT_HTML_EXPORT_IMAGE_CAP_BYTES } from "@/lib/chat-html-export";
 
@@ -80,14 +83,18 @@ describe("chat html export", () => {
     expect(html).toContain("Café");
     expect(html).toContain("日本");
     expect(html).toContain("No runs");
+    expect(html).toContain("Selected transcript content may itself be sensitive.");
     expect(chatHtmlDownloadName("Café — 日本")).toMatch(/\.html$/);
     expect(chatHtmlDownloadName("../../")).toBe("download.html");
   });
 
   it("chat_html_export_cancel_and_read_failure", () => {
-    // builder is pure; cancel/read failure are UI concerns. Ensure builder does not throw on missing data.
     expect(() => buildChatHtml(null as any)).not.toThrow();
     expect(() => buildChatHtml()).not.toThrow();
     expect(buildChatHtml()).toContain("<!DOCTYPE html>");
+    const onOpenChange = vi.fn();
+    render(createElement(ChatHtmlExportDialog, { open: true, onOpenChange, title: "t", runs: [] }));
+    fireEvent.click(screen.getByTestId("chat-html-export-cancel"));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

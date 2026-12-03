@@ -92,7 +92,10 @@ function renderAttachment(att: AttachmentMeta, imageCapBytes: number, includeIma
   let img = "";
   if (includeImages && att.kind === "image" && att.mimeType?.startsWith("image/")) {
     const data = (att as { data?: string }).data;
-    if (data && typeof att.size === "number" && att.size <= imageCapBytes) {
+    const declaredOk = typeof att.size !== "number" || att.size <= imageCapBytes;
+    const dataBytes = data ? Math.ceil((data.length * 3) / 4) : 0;
+    const dataOk = !data || dataBytes <= imageCapBytes;
+    if (data && declaredOk && dataOk) {
       const src = data.startsWith("data:") ? data : `data:${att.mimeType};base64,${data}`;
       // validate data: URL protocol
       if (src.startsWith("data:image/")) {
