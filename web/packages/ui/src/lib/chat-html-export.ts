@@ -58,12 +58,23 @@ function safeUrl(raw: string): string | null {
 }
 
 function linkify(text: string): string {
-  const escaped = escapeHtml(text);
-  return escaped.replace(/(https?:\/\/[^\s<]+|mailto:[^\s<]+)/gi, (m) => {
-    const url = safeUrl(m);
-    if (!url) return m;
-    return `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${m}</a>`;
-  });
+  const urlRegex = /(https?:\/\/[^\s<]+|mailto:[^\s<]+)/gi;
+  let result = "";
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = urlRegex.exec(text)) !== null) {
+    result += escapeHtml(text.slice(lastIndex, match.index));
+    const rawUrl = match[0];
+    const safe = safeUrl(rawUrl);
+    if (safe) {
+      result += `<a href="${escapeHtml(safe)}" target="_blank" rel="noopener noreferrer">${escapeHtml(rawUrl)}</a>`;
+    } else {
+      result += escapeHtml(rawUrl);
+    }
+    lastIndex = match.index + rawUrl.length;
+  }
+  result += escapeHtml(text.slice(lastIndex));
+  return result;
 }
 
 function renderTextBlock(text: string): string {
@@ -71,6 +82,10 @@ function renderTextBlock(text: string): string {
 }
 
 const SENSITIVE_KEY = /secret|token|password|passwd|api[-_]?key|credential|auth/i;
+
+function redactText(value: string): string {
+  return value.replace(/\b(token|secret|password|passwd|api[-_]?key|credential)\s*[:=]\s*\S+/gi, "$1: [redacted]");
+}
 
 function redact(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redact);
@@ -118,7 +133,7 @@ function renderToolCall(item: TimelineItem & { kind: "tool_call" }): string {
   let result = "";
   if (item.result !== undefined) {
     let payload: string;
-    if (typeof item.result === "string") payload = item.result;
+    if (typeof item.result === "string") payload = redactText(item.result);
     else {
       try { payload = JSON.stringify(redact(item.result), null, 2); } catch { payload = String(item.result); }
     }
