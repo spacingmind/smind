@@ -61,8 +61,8 @@
   "commands": [
     {
       "id": "full",
-      "run": "Run the committed isolation proof script over go test -timeout 600s -p 2 ./... with TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4 and temporary SMIND_HOME; compare manifests of original ~/.smind/worktrees and configured worktrees.root before and after. First cd to your own absolute scratch worktree path.",
-      "timeoutSec": 1800
+      "run": "export TMPDIR=/Volumes/SN7100/Coding/.local/tmp GOMAXPROCS=4; python3 scripts/test-isolation-proof.py --timeout-seconds 1200",
+      "timeoutSec": 1300
     }
   ],
   "writeScope": {
@@ -71,7 +71,8 @@
       "cmd/smind/",
       "scripts/",
       ".github/",
-      "docs/"
+      "docs/",
+      "Taskfile.yml"
     ]
   },
   "limits": {
@@ -85,3 +86,5 @@ Size: L (6): scope 2, PRs 1, risk 2, decisions 0, verification 1.
 Spec: #1164. Acceptance and named tests above precede implementation.
 Production path resolution remains unchanged. No cleanup of existing leaked user folders.
 Validator must cd into its own absolute scratch worktree before running any command.
+
+Before every command, explicitly cd to the absolute scratch worktree path provided by your validator task. Never run checks from the daemon or Lead cwd. Preserve Go caches. Keep one heavy command at a time and use -p 2. Synthetic guard tests may use temporary HOME/SMIND_HOME; the full proof MUST discover the actual default and configured roots before isolating test processes. Concurrent sibling edits are a blocked isolation proof, never a pass; do not suppress or exclude them. Evidence compares metadata, not content hashes, and detects persistent additions/deletions/modifications at the comparison boundary.

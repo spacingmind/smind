@@ -138,18 +138,34 @@ func TestHomeGuard_ProtectsRealAndOverrideRoots(t *testing.T) {
 	fakeActualSmind := filepath.Join(fakeRealHome, ".smind")
 	actualDefaultRoot := filepath.Join(fakeActualSmind, "worktrees")
 	actualCustomRoot := filepath.Join(fakeRealHome, "actual-custom-root")
-	if err := os.MkdirAll(actualDefaultRoot, 0o755); err != nil { t.Fatal(err) }
-	if err := os.MkdirAll(actualCustomRoot, 0o755); err != nil { t.Fatal(err) }
-	if err := os.MkdirAll(fakeActualSmind, 0o755); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(fakeActualSmind, "config.yaml"), []byte("worktrees:\n  root: "+actualCustomRoot+"\n"), 0o644); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(actualDefaultRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(actualCustomRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(fakeActualSmind, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fakeActualSmind, "config.yaml"), []byte("worktrees:\n  root: "+actualCustomRoot+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	fakeExplicitSmind := filepath.Join(t.TempDir(), "smind-home")
 	explicitDefaultRoot := filepath.Join(fakeExplicitSmind, "worktrees")
 	explicitCustomRoot := filepath.Join(fakeRealHome, "explicit-custom-root")
-	if err := os.MkdirAll(explicitDefaultRoot, 0o755); err != nil { t.Fatal(err) }
-	if err := os.MkdirAll(explicitCustomRoot, 0o755); err != nil { t.Fatal(err) }
-	if err := os.MkdirAll(fakeExplicitSmind, 0o755); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(fakeExplicitSmind, "config.yaml"), []byte("worktrees:\n  root: ~/explicit-custom-root\n"), 0o644); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(explicitDefaultRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(explicitCustomRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(fakeExplicitSmind, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(fakeExplicitSmind, "config.yaml"), []byte("worktrees:\n  root: ~/explicit-custom-root\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 
 	os.Setenv("HOME", fakeRealHome)
 	os.Setenv("USERPROFILE", fakeRealHome)
@@ -160,50 +176,82 @@ func TestHomeGuard_ProtectsRealAndOverrideRoots(t *testing.T) {
 
 	for _, root := range []string{actualDefaultRoot, actualCustomRoot, explicitDefaultRoot, explicitCustomRoot} {
 		leak := filepath.Join(root, "1", "leak")
-		if err := os.MkdirAll(leak, 0o755); err != nil { t.Fatalf("MkdirAll(%s): %v", root, err) }
-		if err := os.WriteFile(filepath.Join(leak, "f"), []byte("x"), 0o644); err != nil { t.Fatalf("WriteFile(%s): %v", root, err) }
+		if err := os.MkdirAll(leak, 0o755); err != nil {
+			t.Fatalf("MkdirAll(%s): %v", root, err)
+		}
+		if err := os.WriteFile(filepath.Join(leak, "f"), []byte("x"), 0o644); err != nil {
+			t.Fatalf("WriteFile(%s): %v", root, err)
+		}
 	}
 	err := g.Check()
-	if err == nil { t.Fatal("Check() = nil, want drift") }
-	for _, root := range []string{actualDefaultRoot, actualCustomRoot, explicitDefaultRoot, explicitCustomRoot} {
-		if !strings.Contains(err.Error(), root) { t.Fatalf("Check() missing root %s: %v", root, err) }
+	if err == nil {
+		t.Fatal("Check() = nil, want drift")
 	}
-	if code := g.Close(0); code != 1 { t.Fatalf("Close(0) = %d, want 1", code) }
+	for _, root := range []string{actualDefaultRoot, actualCustomRoot, explicitDefaultRoot, explicitCustomRoot} {
+		if !strings.Contains(err.Error(), root) {
+			t.Fatalf("Check() missing root %s: %v", root, err)
+		}
+	}
+	if code := g.Close(0); code != 1 {
+		t.Fatalf("Close(0) = %d, want 1", code)
+	}
 }
 
 func TestHomeGuard_DetectsSymlinkTargetWrite(t *testing.T) {
 	base := t.TempDir()
 	target := filepath.Join(base, "target-root")
 	link := filepath.Join(base, "worktrees-link")
-	if err := os.MkdirAll(target, 0o755); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
 	Link(t, target, link)
 
 	g := GuardProtectedRoots(link)
 	t.Cleanup(func() { g.Close(0) })
 
 	leak := filepath.Join(target, "1", "leak")
-	if err := os.MkdirAll(leak, 0o755); err != nil { t.Fatal(err) }
-	if err := os.WriteFile(filepath.Join(leak, "f"), []byte("x"), 0o644); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(leak, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(leak, "f"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	err := g.Check()
-	if err == nil { t.Fatal("Check() = nil, want symlink target drift") }
-	if !strings.Contains(err.Error(), "protected worktree root changed") { t.Fatalf("Check() error = %v", err) }
-	if code := g.Close(0); code != 1 { t.Fatalf("Close(0) = %d, want 1", code) }
+	if err == nil {
+		t.Fatal("Check() = nil, want symlink target drift")
+	}
+	if !strings.Contains(err.Error(), "protected worktree root changed") {
+		t.Fatalf("Check() error = %v", err)
+	}
+	if code := g.Close(0); code != 1 {
+		t.Fatalf("Close(0) = %d, want 1", code)
+	}
 }
 
 func TestHomeGuard_ReportsSnapshotError(t *testing.T) {
 	root := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(root, "1"), 0o755); err != nil { t.Fatal(err) }
+	if err := os.MkdirAll(filepath.Join(root, "1"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	g := GuardProtectedRoots(root)
 	t.Cleanup(func() { _ = os.Chmod(root, 0o755); g.Close(0) })
-	if err := os.Chmod(root, 0o000); err != nil { t.Skipf("chmod not supported: %v", err) }
+	if err := os.Chmod(root, 0o000); err != nil {
+		t.Skipf("chmod not supported: %v", err)
+	}
 	t.Cleanup(func() { _ = os.Chmod(root, 0o755) })
 	err := g.Check()
 	if err == nil {
-		if _, statErr := os.ReadDir(root); statErr != nil { t.Fatal("Check() = nil, want snapshot error") }
+		if _, statErr := os.ReadDir(root); statErr != nil {
+			t.Fatal("Check() = nil, want snapshot error")
+		}
 		t.Skip("root can still read chmod 000 directory in this environment")
 	}
-	if !strings.Contains(err.Error(), "snapshot error") { t.Fatalf("Check() error = %v, want snapshot error", err) }
-	if code := g.Close(0); code != 1 { t.Fatalf("Close(0) = %d, want 1", code) }
+	if !strings.Contains(err.Error(), "snapshot error") {
+		t.Fatalf("Check() error = %v, want snapshot error", err)
+	}
+	if code := g.Close(0); code != 1 {
+		t.Fatalf("Close(0) = %d, want 1", code)
+	}
 }
 
 func TestHomeGuard_ConfigCustomRootAbsoluteAndTilde(t *testing.T) {
@@ -223,29 +271,49 @@ func TestHomeGuard_ConfigCustomRootAbsoluteAndTilde(t *testing.T) {
 	fakeHome := t.TempDir()
 	fakeSmind := filepath.Join(fakeHome, ".smind")
 	absRoot := filepath.Join(t.TempDir(), "abs-root")
-	for _, d := range []string{fakeSmind, absRoot} { if err := os.MkdirAll(d, 0o755); err != nil { t.Fatal(err) } }
-	if err := os.WriteFile(filepath.Join(fakeSmind, "config.yaml"), []byte("worktrees:\n  root: "+absRoot+"\n"), 0o644); err != nil { t.Fatal(err) }
+	for _, d := range []string{fakeSmind, absRoot} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(fakeSmind, "config.yaml"), []byte("worktrees:\n  root: "+absRoot+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	os.Setenv("HOME", fakeHome)
 	os.Setenv("USERPROFILE", fakeHome)
 	os.Setenv("SMIND_HOME", fakeSmind)
 	g := GuardHome()
 	t.Cleanup(func() { g.Close(0) })
-	if err := os.MkdirAll(filepath.Join(absRoot, "1", "leak"), 0o755); err != nil { t.Fatal(err) }
-	if err := g.Check(); err == nil || !strings.Contains(err.Error(), absRoot) { t.Fatalf("absolute root not protected: %v", err) }
+	if err := os.MkdirAll(filepath.Join(absRoot, "1", "leak"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := g.Check(); err == nil || !strings.Contains(err.Error(), absRoot) {
+		t.Fatalf("absolute root not protected: %v", err)
+	}
 	_ = g.Close(0)
 
 	// tilde
 	fakeHome2 := t.TempDir()
 	fakeSmind2 := filepath.Join(fakeHome2, ".smind")
 	tildeRoot := filepath.Join(fakeHome2, "tilde-root")
-	for _, d := range []string{fakeSmind2, tildeRoot} { if err := os.MkdirAll(d, 0o755); err != nil { t.Fatal(err) } }
-	if err := os.WriteFile(filepath.Join(fakeSmind2, "config.yaml"), []byte("worktrees:\n  root: ~/tilde-root\n"), 0o644); err != nil { t.Fatal(err) }
+	for _, d := range []string{fakeSmind2, tildeRoot} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(fakeSmind2, "config.yaml"), []byte("worktrees:\n  root: ~/tilde-root\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	os.Setenv("HOME", fakeHome2)
 	os.Setenv("USERPROFILE", fakeHome2)
 	os.Setenv("SMIND_HOME", fakeSmind2)
 	g2 := GuardHome()
 	t.Cleanup(func() { g2.Close(0) })
-	if err := os.MkdirAll(filepath.Join(tildeRoot, "1", "leak"), 0o755); err != nil { t.Fatal(err) }
-	if err := g2.Check(); err == nil || !strings.Contains(err.Error(), tildeRoot) { t.Fatalf("tilde root not protected: %v", err) }
+	if err := os.MkdirAll(filepath.Join(tildeRoot, "1", "leak"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := g2.Check(); err == nil || !strings.Contains(err.Error(), tildeRoot) {
+		t.Fatalf("tilde root not protected: %v", err)
+	}
 	_ = g2.Close(0)
 }
