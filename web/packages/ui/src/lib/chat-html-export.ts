@@ -300,7 +300,7 @@ export function buildChatHtml(input?: ChatHtmlExportInput | ChatHtmlExportRun[] 
 export default buildChatHtml;
 
 export function chatHtmlDownloadName(title: string): string {
-  const base = sanitizeDownloadName(`${title || "chat"}.html`);
+  const base = sanitizeDownloadName(title || "chat");
   if (!base.toLowerCase().endsWith(".html")) return `${base}.html`;
   return base;
 }
