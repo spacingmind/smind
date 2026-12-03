@@ -181,3 +181,14 @@ runtime to keep the hosted CSS ratchet) and the status renders as a compact
 centred card (`RelayStatusCard` with `compact`), so the app remains visible
 behind it in both themes. Focus returns to the previously focused element on
 recovery (HW-06/10/11/12).
+
+## Blocked journey verification (J44, J55)
+
+Verified by `web/e2e/specs/blocked-journeys.spec.ts` (all four Playwright projects with `E2E_FULL=1`).
+
+- **J44 Automations (issue #1077):** with the isolated fixture daemon, the test enables `automations.enabled` and `automations.paused` through loopback `config.set`, seeds a disabled cron automation via `automation.create` (explicitly disabled, unique name/profile per run), and verifies the real Automations list, the paused state, the New automation form (controls exercised, cron preview rendered, no submit/fire), and empty history for the seeded rule. The test deletes only its own automation/profile in `finally` before restoring config. No scheduler fire and no task prompts are sent.
+- **J55 PDF preview (issue #1077):** the test creates a task with no prompt, writes a valid two-page PDF into its worktree, opens the task Files deep link, clicks the PDF, and verifies the real sandboxed `pdf.js` iframe renders actual text layer content ("Page one of two"/"Page two of two"), canvas, page count 2, zoom in/out changes actual canvas width, PageUp/PageDown paging works including the narrow 390 layout, and the iframe sandbox allows scripts without `allow-same-origin`. The viewer uses the pinned `pdfjs-dist` legacy compatibility build and worker so the bundled Playwright Chromium has the standard-API polyfills the modern build assumes. It fails on unexpected console.error/pageerror and CSP securitypolicyviolation. No route or message stubs.
+
+Build fix: the Astryx/stylex build post-process (`linkStylesheetsForEveryPage`) injects a shared stylesheet link into every HTML file in `outDir`, which broke the sandboxed opaque-origin `public/pdf-viewer.html` with CORS errors. The separate PDF build (via `vite.pdf-viewer.config.ts` writeBundle hook) restores the standalone `public/pdf-viewer.html` after build output is written for the regular and desktop targets, keeping the viewer self-contained with its own inline styles and classic script, without weakening sandbox/CSP. Hosted builds do not ship `pdf-viewer.html` (hosted security removes it).
+
+Scope exclusions: J56 (desktop shell, needs a dev build), S-01/S-02 real-app verification, and other #1077 leftovers (A-14, A-15, B-11, decision-gated items) are not covered by this change.
