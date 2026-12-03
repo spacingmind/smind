@@ -227,9 +227,13 @@ pub async fn select_connection(
         .as_ref()
         .filter(|c| c.kind == smind_daemon_client::proxy::ConnectionKind::Ssh)
     {
-        crate::ssh_tunnel::ensure_tunnel(proxy, tunnels, conn).await?;
+        let start_err = crate::ssh_tunnel::ensure_tunnel(proxy, tunnels, conn)
+            .await
+            .err();
         // Removed while the tunnel was coming up: do not leave an orphan
-        // authenticated ssh child behind.
+        // authenticated ssh child behind, and report the removal even when
+        // the tunnel failed to start (the port-owner check can race a slow
+        // start on macOS CI).
         if !proxy
             .registry
             .lock()
@@ -240,6 +244,9 @@ pub async fn select_connection(
         {
             crate::ssh_tunnel::forget_tunnel(proxy, tunnels, id);
             return Err("this connection was removed".to_string());
+        }
+        if let Some(e) = start_err {
+            return Err(e);
         }
     }
     let mut registry = proxy.registry.lock().unwrap();
