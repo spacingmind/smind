@@ -1,18 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
+import { useAppearanceAccessibility } from "@/hooks/use-appearance-accessibility";
 import { useCelebrateFinishedWork } from "@/hooks/use-celebrate-finished-work";
 import type { RunStatusValue } from "@/lib/types";
 
 /** How long the check stays in the header: the 500 ms draw, then a short rest. */
 export const FINISHED_FEEDBACK_MS = 1200;
-
-function prefersReducedMotion(): boolean {
-  try {
-    return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
-}
 
 interface Observed {
   taskId: number;
@@ -36,8 +29,11 @@ export function useFinishedFeedback({
   merged: boolean;
 }): boolean {
   const { enabled } = useCelebrateFinishedWork();
+  const { reducedMotion } = useAppearanceAccessibility();
   const enabledRef = useRef(enabled);
   enabledRef.current = enabled;
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const previous = useRef<Observed | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showing, setShowing] = useState(false);
@@ -57,7 +53,7 @@ export function useFinishedFeedback({
       return;
     }
     const finished = (before.runState === "running" && runState === "done") || (!before.merged && merged);
-    if (!finished || !enabledRef.current || prefersReducedMotion()) return;
+    if (!finished || !enabledRef.current || reducedMotionRef.current) return;
     setShowing(true);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {

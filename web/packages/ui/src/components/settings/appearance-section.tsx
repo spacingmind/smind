@@ -4,13 +4,14 @@ import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layou
 import { StepGroup } from "@/components/ui/step-group";
 import { Switch } from "@/components/ui/switch";
 import { useAccentStore } from "@/stores/accent-store";
+import { useAppearanceAccessibility } from "@/hooks/use-appearance-accessibility";
 import { useCelebrateFinishedWork } from "@/hooks/use-celebrate-finished-work";
 import { useFontSizes } from "@/hooks/use-font-sizes";
 import { usePluginThemes } from "@/hooks/use-plugin-contributions";
 import { useTheme } from "@/hooks/use-theme";
 import { ACCENT_SWATCHES } from "@/lib/accent";
 import { usePluginThemeStore } from "@/stores/plugin-theme-store";
-import type { FontSizes, FontSizeStep } from "@/lib/settings-preferences";
+import type { FontSizes, FontSizeStep, MotionPreference } from "@/lib/settings-preferences";
 import type { ThemePreference } from "@/lib/theme";
 import { Icons } from "@/lib/icons";
 import { cn } from "@/lib/utils";
@@ -31,6 +32,12 @@ const FONT_SIZE_AXES: { axis: keyof FontSizes; label: string; description: strin
   { axis: "interface", label: "Interface", description: "Sidebar, menus and other UI chrome" },
   { axis: "content", label: "Content", description: "Chat and task prose" },
   { axis: "code", label: "Code", description: "Diffs, file contents and the terminal" },
+];
+
+const MOTION_OPTIONS: { value: MotionPreference; label: string }[] = [
+  { value: "system", label: "System" },
+  { value: "reduce", label: "Reduce" },
+  { value: "no-preference", label: "Allow" },
 ];
 
 /**
@@ -55,6 +62,7 @@ export function AppearanceSection() {
   const lacksScheme = chosen !== undefined && chosen.schemes[resolved] === undefined;
   const { fontSizes, setFontSize } = useFontSizes();
   const { enabled: celebrate, setEnabled: setCelebrate } = useCelebrateFinishedWork();
+  const { motionPreference, setMotionPreference, highContrast, setHighContrast } = useAppearanceAccessibility();
 
   return (
     <div className="flex flex-col gap-6" data-testid="settings-section-appearance">
@@ -98,13 +106,52 @@ export function AppearanceSection() {
         />
         <SettingsRow
           label="Celebrate finished work"
-          description="A calm check mark draws itself when a task finishes or your pull request merges. Off by default. Never shown when your system asks for reduced motion."
+          description="A calm check mark draws itself when a task finishes or your pull request merges. Off by default. Never shown when motion is reduced."
           control={
             <Switch
               checked={celebrate}
               onCheckedChange={setCelebrate}
               aria-label="Celebrate finished work"
               data-testid="appearance-celebrate-switch"
+            />
+          }
+        />
+      </SettingsGroup>
+
+      <SettingsGroup title="Accessibility">
+        <SettingsRow
+          label="Motion"
+          description="Honour the system reduced-motion setting by default, or override it for less or more motion."
+          control={
+            <StepGroup
+              groupLabel="motion"
+              options={MOTION_OPTIONS}
+              value={motionPreference}
+              onChange={setMotionPreference}
+            />
+          }
+        />
+        <SettingsRow
+          label="Pause animations"
+          description="Stop non-essential animations and transitions."
+          control={
+            <Switch
+              checked={motionPreference === "reduce"}
+              onCheckedChange={(checked) => setMotionPreference(checked ? "reduce" : "system")}
+              aria-label="Pause animations"
+              data-testid="appearance-pause-animations-switch"
+            />
+          }
+        />
+        <SettingsRow
+          label="High contrast"
+          description="Increase contrast in light and dark themes. Accent and density stay the same."
+          control={
+            <Switch
+              checked={highContrast}
+              onCheckedChange={setHighContrast}
+              aria-label="High contrast"
+              data-testid="appearance-high-contrast-switch"
             />
           }
         />

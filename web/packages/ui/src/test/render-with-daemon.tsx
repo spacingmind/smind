@@ -3,6 +3,7 @@ import { render, type RenderResult } from "@testing-library/react";
 import { Children, isValidElement, type ReactElement, type ReactNode } from "react";
 
 import { useDaemonEvents } from "@/hooks/use-daemon-events";
+import { AppearanceAccessibilityProvider } from "@/hooks/use-appearance-accessibility";
 import { DaemonQueryProvider, useDaemonQueryClient } from "@/lib/query/daemon-query-provider";
 import { createQueryClient } from "@/lib/query/query-client";
 import "@/test/query-scheduler";
@@ -31,7 +32,7 @@ export function DaemonHarness({
   useDaemonEvents(daemon.client, queryClient);
   return (
     <DaemonQueryProvider queryClient={queryClient} client={daemon.client} events={daemon.events}>
-      {children}
+      <AppearanceAccessibilityProvider>{children}</AppearanceAccessibilityProvider>
     </DaemonQueryProvider>
   );
 }
@@ -126,7 +127,7 @@ export function renderWithClientProp(ui: ReactElement): RenderResult {
         {client && typeof (client as { onNotification?: unknown }).onNotification === "function" ? (
           <ClientEventBridge client={client} queryClient={queryClient} />
         ) : null}
-        {element}
+        <AppearanceAccessibilityProvider>{element}</AppearanceAccessibilityProvider>
       </DaemonQueryProvider>
     );
   };

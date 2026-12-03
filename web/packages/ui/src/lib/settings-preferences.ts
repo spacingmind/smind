@@ -20,6 +20,10 @@ export interface FontSizes {
 
 export const DEFAULT_FONT_SIZES: FontSizes = { interface: "medium", content: "medium", code: "medium" };
 
+/** Motion preference: follow the OS by default, or override to reduce or allow more motion. */
+export type MotionPreference = "system" | "reduce" | "no-preference";
+export const DEFAULT_MOTION_PREFERENCE: MotionPreference = "system";
+
 const FONT_SIZE_STORAGE_KEY = "smind:settings:fontSizes";
 const DEFAULT_AGENT_STORAGE_KEY = "smind:settings:defaultAgentId";
 
@@ -116,4 +120,69 @@ export function writeStoredCelebrateFinishedWork(enabled: boolean): void {
   } catch {
     // Best-effort only.
   }
+}
+
+const MOTION_PREFERENCE_STORAGE_KEY = "smind:settings:motionPreference";
+
+function isMotionPreference(v: unknown): v is MotionPreference {
+  return v === "system" || v === "reduce" || v === "no-preference";
+}
+
+export function readStoredMotionPreference(): MotionPreference {
+  if (typeof window === "undefined") return DEFAULT_MOTION_PREFERENCE;
+  try {
+    const raw = window.localStorage.getItem(MOTION_PREFERENCE_STORAGE_KEY);
+    return isMotionPreference(raw) ? raw : DEFAULT_MOTION_PREFERENCE;
+  } catch {
+    return DEFAULT_MOTION_PREFERENCE;
+  }
+}
+
+export function writeStoredMotionPreference(pref: MotionPreference): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(MOTION_PREFERENCE_STORAGE_KEY, pref);
+  } catch {
+    // Best-effort only.
+  }
+}
+
+/** Resolves the effective reduced-motion state from the user preference and the OS setting. */
+export function resolveReducedMotion(pref: MotionPreference, systemPrefersReduced: boolean): boolean {
+  if (pref === "reduce") return true;
+  if (pref === "no-preference") return false;
+  return systemPrefersReduced;
+}
+
+/** Applies the effective reduced-motion state to <html> so CSS and JS read one source of truth. */
+export function applyReducedMotion(reduced: boolean): void {
+  if (typeof document === "undefined") return;
+  document.documentElement.dataset.reducedMotion = reduced ? "true" : "false";
+}
+
+const HIGH_CONTRAST_STORAGE_KEY = "smind:settings:highContrast";
+
+export function readStoredHighContrast(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(HIGH_CONTRAST_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export function writeStoredHighContrast(enabled: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(HIGH_CONTRAST_STORAGE_KEY, enabled ? "true" : "false");
+  } catch {
+    // Best-effort only.
+  }
+}
+
+/** Applies the high-contrast modifier to <html>. It's a modifier on light/dark, not a separate theme. */
+export function applyHighContrast(enabled: boolean): void {
+  if (typeof document === "undefined") return;
+  if (enabled) document.documentElement.dataset.highContrast = "true";
+  else delete document.documentElement.dataset.highContrast;
 }

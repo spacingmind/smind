@@ -59,17 +59,26 @@ html[data-desktop-os][data-window-active="false"] [data-slot="sidebar-inner"] sv
 
 /*
  * Reduce motion: the system setting removes the UI's own transitions and animations (the sidebar width, menus,
- * fades). A spinner keeps turning, since it is the only sign that work is going on.
+ * fades). A spinner keeps turning, since it is the only sign that work is going on. The app-level
+ * data-reduced-motion attribute lets Appearance override the OS (more or less motion).
  */
 @media (prefers-reduced-motion: reduce) {
-  html[data-desktop-os] *:not(.animate-spin),
-  html[data-desktop-os] *:not(.animate-spin)::before,
-  html[data-desktop-os] *:not(.animate-spin)::after {
+  html[data-desktop-os]:not([data-reduced-motion="false"]) *:not(.animate-spin),
+  html[data-desktop-os]:not([data-reduced-motion="false"]) *:not(.animate-spin)::before,
+  html[data-desktop-os]:not([data-reduced-motion="false"]) *:not(.animate-spin)::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+}
+html[data-desktop-os][data-reduced-motion="true"] *:not(.animate-spin),
+html[data-desktop-os][data-reduced-motion="true"] *:not(.animate-spin)::before,
+html[data-desktop-os][data-reduced-motion="true"] *:not(.animate-spin)::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 /*

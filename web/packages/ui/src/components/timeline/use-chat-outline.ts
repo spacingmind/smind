@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 
+import { useReducedMotion } from "@/hooks/use-appearance-accessibility";
 import {
   ACTIVE_ANCHOR_PX,
   buildOutlinePrompts,
@@ -37,14 +38,6 @@ function contentTop(scroll: HTMLElement, el: HTMLElement): number {
   return el.getBoundingClientRect().top - scroll.getBoundingClientRect().top + scroll.scrollTop;
 }
 
-function prefersReducedMotion(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    typeof window.matchMedia === "function" &&
-    window.matchMedia("(prefers-reduced-motion: reduce)").matches
-  );
-}
-
 /**
  * Drives the chat timeline rail. The active run lives in an external store the rail alone
  * subscribes to, so scrolling never re-renders the pane or any message; only the (rarely
@@ -54,6 +47,9 @@ export function useChatOutline<T extends HTMLElement>(
   scrollRef: RefObject<T | null>,
   runs: readonly { id: string; prompt: string }[] | null | undefined,
 ): ChatOutline {
+  const reducedMotion = useReducedMotion();
+  const reducedMotionRef = useRef(reducedMotion);
+  reducedMotionRef.current = reducedMotion;
   const [activePrompt] = useState(createActivePromptPublisher);
   const [fits, setFits] = useState({ overflow: false, wide: false });
   // While a smooth jump is in flight the scroll events pass through intermediate runs; the
@@ -162,7 +158,7 @@ export function useChatOutline<T extends HTMLElement>(
   );
 
   const jump = useCallback(
-    (runId: string) => scrollToRun(runId, prefersReducedMotion() ? "instant" : "smooth"),
+    (runId: string) => scrollToRun(runId, reducedMotionRef.current ? "instant" : "smooth"),
     [scrollToRun],
   );
   const scrub = useCallback((runId: string) => scrollToRun(runId, "instant"), [scrollToRun]);

@@ -59,6 +59,23 @@
           var accentTokens = (ACCENTS[accentId] || ACCENTS.neutral)[dark ? "dark" : "light"];
           for (var k in accentTokens) document.documentElement.style.setProperty(k, accentTokens[k]);
         }
+
+        // Appearance accessibility (lib/settings-preferences.ts): apply before first paint to avoid flashes.
+        var motionPref = "system";
+        var highContrast = false;
+        try {
+          var rawMotion = window.localStorage.getItem("smind:settings:motionPreference");
+          if (rawMotion === "system" || rawMotion === "reduce" || rawMotion === "no-preference") motionPref = rawMotion;
+          highContrast = window.localStorage.getItem("smind:settings:highContrast") === "true";
+        } catch (e) {}
+        var systemReduced = false;
+        try {
+          systemReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        } catch (e) {}
+        var reduced = motionPref === "reduce" || (motionPref !== "no-preference" && systemReduced);
+        document.documentElement.dataset.reducedMotion = reduced ? "true" : "false";
+        if (highContrast) document.documentElement.dataset.highContrast = "true";
+        else delete document.documentElement.dataset.highContrast;
       })();
     </script>
   </head>

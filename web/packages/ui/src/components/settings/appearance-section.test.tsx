@@ -16,6 +16,19 @@ afterEach(() => {
   reloadAllPreferenceStores();
   document.documentElement.className = "";
   document.documentElement.style.cssText = "";
+  delete document.documentElement.dataset.reducedMotion;
+  delete document.documentElement.dataset.highContrast;
+  window.matchMedia = ((query: string) =>
+    ({
+      matches: false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    }) as unknown as MediaQueryList) as unknown as typeof window.matchMedia;
 });
 
 /**
@@ -88,5 +101,59 @@ describe("AppearanceSection accent picker", () => {
     expect(screen.getByTestId("settings-accent-blue")).toHaveAttribute("aria-checked", "true");
     expect(screen.getByTestId("settings-accent-neutral")).toHaveAttribute("aria-checked", "false");
     expect(window.localStorage.getItem("smind:accent")).toBe("blue");
+  });
+});
+
+function setReducedMotion(reduce: boolean) {
+  window.matchMedia = ((query: string) =>
+    ({
+      matches: query.includes("prefers-reduced-motion") ? reduce : false,
+      media: query,
+      addEventListener() {},
+      removeEventListener() {},
+      addListener() {},
+      removeListener() {},
+      dispatchEvent: () => false,
+      onchange: null,
+    }) as unknown as MediaQueryList) as unknown as typeof window.matchMedia;
+}
+
+describe("AppearanceSection accessibility", () => {
+  it("appearance_reduced_motion_default_from_os", () => {
+    setReducedMotion(true);
+    render(<AppearanceSection />);
+    expect(document.documentElement.dataset.reducedMotion).toBe("true");
+    expect(screen.getByTestId("settings-motion-system")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("appearance_reduced_motion_override", () => {
+    setReducedMotion(true);
+    render(<AppearanceSection />);
+    fireEvent.click(screen.getByTestId("settings-motion-no-preference"));
+    expect(document.documentElement.dataset.reducedMotion).toBe("false");
+    fireEvent.click(screen.getByTestId("settings-motion-reduce"));
+    expect(document.documentElement.dataset.reducedMotion).toBe("true");
+  });
+
+  it("appearance_high_contrast_light_and_dark", () => {
+    render(<AppearanceSection />);
+    const sw = screen.getByRole("switch", { name: "High contrast" });
+    expect(sw).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(sw);
+    expect(document.documentElement.dataset.highContrast).toBe("true");
+    document.documentElement.classList.add("dark");
+    expect(document.documentElement.dataset.highContrast).toBe("true");
+    fireEvent.click(screen.getByRole("switch", { name: "High contrast" }));
+    expect(document.documentElement.dataset.highContrast).toBeUndefined();
+  });
+
+  it("appearance_animations_respect_preference", () => {
+    setReducedMotion(false);
+    render(<AppearanceSection />);
+    expect(document.documentElement.dataset.reducedMotion).toBe("false");
+    fireEvent.click(screen.getByTestId("settings-motion-reduce"));
+    expect(document.documentElement.dataset.reducedMotion).toBe("true");
+    fireEvent.click(screen.getByTestId("settings-motion-no-preference"));
+    expect(document.documentElement.dataset.reducedMotion).toBe("false");
   });
 });
