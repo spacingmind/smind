@@ -10,7 +10,7 @@ import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 // The encoder defaults to Latin-1. Preserve any UTF-8 characters in self-hosted URLs.
 qrcode.stringToBytes = (value) => Array.from(new TextEncoder().encode(value));
 
-function OfferQr({ url }: { url: string }) {
+function OfferQr({ url, desktop = false }: { url: string; desktop?: boolean }) {
   const matrix = useMemo(() => {
     try {
       const qr = qrcode(0, "M");
@@ -30,7 +30,7 @@ function OfferQr({ url }: { url: string }) {
   }, [url]);
   if (!matrix) return <p role="status">Could not generate a QR code. Copy the pairing link instead.</p>;
   return (
-    <svg role="img" aria-label="Browser pairing QR code" viewBox={`0 0 ${matrix.size} ${matrix.size}`} className="mx-auto h-auto w-full max-w-64" shapeRendering="crispEdges">
+    <svg role="img" aria-label={desktop ? "Desktop pairing QR code" : "Browser pairing QR code"} viewBox={`0 0 ${matrix.size} ${matrix.size}`} className="mx-auto h-auto w-full max-w-64" shapeRendering="crispEdges">
       <rect width={matrix.size} height={matrix.size} fill="var(--qr-paper)" />
       <path d={matrix.path} fill="var(--qr-ink)" />
     </svg>
@@ -45,7 +45,8 @@ interface WebOffer {
 }
 
 /** Mounted only while open: admission credentials must never enter a query cache. */
-export function WebPairDialog({ onClose }: { onClose: () => void }) {
+export function WebPairDialog({ onClose, desktop = false }: { onClose: () => void; desktop?: boolean }) {
+  const title = desktop ? "Pair a desktop app" : "Pair a web browser";
   const { client } = useDaemonConnection();
   const generation = useRef(0);
   const [webUrl, setWebUrl] = useState("");
@@ -80,7 +81,7 @@ export function WebPairDialog({ onClose }: { onClose: () => void }) {
     setError(null);
     setCopied(false);
     try {
-      const result = await client.call<WebOffer>("relay.offer.create", { web: true, ...(webUrl.trim() ? { webUrl: webUrl.trim() } : {}) });
+      const result = await client.call<WebOffer>("relay.offer.create", desktop ? { desktop: true } : { web: true, ...(webUrl.trim() ? { webUrl: webUrl.trim() } : {}) });
       if (request !== generation.current) return;
       // Parse only to name the code's host. Never navigate to or log this URL.
       const host = new URL(result.url).host;
@@ -92,7 +93,7 @@ export function WebPairDialog({ onClose }: { onClose: () => void }) {
       setExpired(false);
       setOffer({ ...result, host });
     } catch {
-      if (request === generation.current) setError("Could not create a browser pairing link. Use a direct connection on the daemon’s machine and check the web address.");
+      if (request === generation.current) setError(desktop ? "Could not create a desktop pairing link. Use a direct connection on the daemon’s machine and check the native gRPC relay connection." : "Could not create a browser pairing link. Use a direct connection on the daemon’s machine and check the web address.");
     } finally {
       if (request === generation.current) setPending(false);
     }
@@ -111,16 +112,16 @@ export function WebPairDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog open onOpenChange={(open) => { if (!open) close(); }}>
-      <DialogContent aria-label="Pair a web browser" data-testid="web-pair-dialog" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+      <DialogContent aria-label={title} data-testid="web-pair-dialog" className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader className="text-left">
-          <DialogTitle>Pair a web browser</DialogTitle>
-          <DialogDescription>Create a private link to connect a browser to this daemon.</DialogDescription>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>Create a private link to connect {desktop ? "another desktop app" : "a browser"} to this daemon.</DialogDescription>
         </DialogHeader>
         {offer ? (
           <div className="grid min-w-0 gap-3 text-ui-base">
-            <OfferQr url={offer.url} />
+            <OfferQr url={offer.url} desktop={desktop} />
             <p className="whitespace-pre-wrap text-muted-foreground">{offer.warning}</p>
-            <p className="break-words text-muted-foreground">This page’s code is served by {offer.host}; pair only if you trust it; you can host the same bundle yourself.</p>
+            {!desktop && <p className="break-words text-muted-foreground">This page’s code is served by {offer.host}; pair only if you trust it; you can host the same bundle yourself.</p>}
             <div className="grid min-w-0 gap-2">
               <label htmlFor="web-pair-link" className="font-medium">Pairing link</label>
               <textarea id="web-pair-link" aria-label="Pairing link" readOnly value={offer.url} rows={3} spellCheck={false} className="w-full min-w-0 resize-none rounded-lg border border-input-border bg-input p-2 font-mono text-ui-sm break-all" />
@@ -131,9 +132,11 @@ export function WebPairDialog({ onClose }: { onClose: () => void }) {
         ) : (
           <div className="grid gap-3 text-ui-base">
             {expired && <p role="status">Automatic approval has ended. The shared link still works with manual approval. Create a new offer to open another approval window.</p>}
+            {desktop ? <p className="text-muted-foreground">On the other desktop, open Settings → Connections, add a relay pairing link, and review the relay address and daemon key before adding it.</p> : <>
             <label htmlFor="web-pair-base" className="font-medium">Self-hosted web address (optional)</label>
             <Input id="web-pair-base" aria-label="Self-hosted web address (optional)" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} autoComplete="off" spellCheck={false} placeholder="https://app.spacingmind.com/" disabled={pending} />
             <p className="text-muted-foreground">Leave blank to use app.spacingmind.com. Use HTTPS, or HTTP on loopback, without a query or fragment.</p>
+            </>}
           </div>
         )}
         <FormError message={error} />

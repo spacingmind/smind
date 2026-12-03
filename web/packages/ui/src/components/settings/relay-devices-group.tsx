@@ -46,6 +46,7 @@ export function RelayDevicesGroup() {
   const readOnly = viaRelay || errorKind === "relay";
 
   const [pairingWeb, setPairingWeb] = useState(false);
+  const [pairingDesktop, setPairingDesktop] = useState(false);
   const [confirming, setConfirming] = useState<{ kind: "approve" | "revoke"; device: RelayDevice } | null>(null);
   const [renaming, setRenaming] = useState<RelayDevice | null>(null);
   const [label, setLabel] = useState("");
@@ -104,6 +105,9 @@ export function RelayDevicesGroup() {
     const devices = data.devices;
     body = (
       <>
+        <SettingsRow label="Desktop app" control={
+          <Button type="button" variant="ghost" size="sm" onClick={() => setPairingDesktop(true)}>Pair a desktop app</Button>
+        } />
         <SettingsRow label="Web browser" control={
           <Button type="button" variant="ghost" size="sm" onClick={() => setPairingWeb(true)}>Pair a web browser</Button>
         } />
@@ -223,9 +227,9 @@ export function RelayDevicesGroup() {
         {body}
       </SettingsGroup>
 
-      {pairingWeb && ready && !readOnly && data && errorKind !== "no-bridge" && (
+      {(pairingWeb || pairingDesktop) && ready && !readOnly && data && errorKind !== "no-bridge" && (
         <Suspense fallback={null}>
-          <WebPairDialog onClose={() => setPairingWeb(false)} />
+          <WebPairDialog desktop={pairingDesktop} onClose={() => { setPairingWeb(false); setPairingDesktop(false); }} />
         </Suspense>
       )}
 

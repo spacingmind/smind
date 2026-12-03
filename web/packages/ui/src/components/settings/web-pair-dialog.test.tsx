@@ -15,13 +15,13 @@ function offer(url = URL, expiresAt = new Date(Date.now() + 600_000).toISOString
   return { url, expires_at: expiresAt, remaining: 1, warning: WARNING };
 }
 
-function setup(call = vi.fn().mockResolvedValue(offer())) {
+function setup(call = vi.fn().mockResolvedValue(offer()), desktop = false) {
   const queryClient = createQueryClient();
   function Harness() {
     const [open, setOpen] = useState(true);
     return <>
       <button onClick={() => setOpen(true)}>Reopen pairing</button>
-      {open && <WebPairDialog onClose={() => setOpen(false)} />}
+      {open && <WebPairDialog desktop={desktop} onClose={() => setOpen(false)} />}
     </>;
   }
   const view = render(
@@ -189,4 +189,14 @@ describe("Settings browser pairing", () => {
     await click("Copy link");
     expect(writeText).toHaveBeenCalledExactlyOnceWith(url);
   });
+});
+
+it("pair_desktop_requests_native_offer_without_web_address", async () => {
+ const { call } = setup(vi.fn().mockResolvedValue(offer("https://spacingmind.sh/pair#offer=desktop")), true);
+ expect(screen.getByRole("dialog", {name:"Pair a desktop app"})).toBeInTheDocument();
+ expect(screen.queryByLabelText("Self-hosted web address (optional)")).not.toBeInTheDocument();
+ await click("Create pairing link");
+ expect(call).toHaveBeenCalledExactlyOnceWith("relay.offer.create", {desktop:true});
+ expect(screen.getByLabelText("Pairing link")).toHaveValue("https://spacingmind.sh/pair#offer=desktop");
+ expect(screen.queryByText(/This page’s code is served/)).not.toBeInTheDocument();
 });
