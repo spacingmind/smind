@@ -90,6 +90,9 @@ func Run(ctx context.Context, o Options) (*Report, error) {
 		return nil, err
 	}
 	evDir := filepath.Join(o.RepoRoot, filepath.FromSlash(o.EvidenceRel))
+	if abs, err := filepath.Abs(evDir); err == nil {
+		evDir = abs
+	}
 	rep := newReport(o.Frames, o.EvidenceRel, MapDiff(o.ChangedFiles))
 	finish := func(err error) (*Report, error) {
 		if werr := rep.Write(evDir); werr != nil && err == nil {
