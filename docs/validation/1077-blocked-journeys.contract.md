@@ -7,6 +7,7 @@ acs:
   - id: J44
     text: Automations list, create form and history work against the fixture daemon in light/dark at 1280/390, with no automation fired.
     visual: true
+    visualReason: Layout and control visibility must be inspected in both themes at desktop and narrow widths.
     covers:
       tests: [J44_automations]
       mutations: [automation-create]
@@ -14,6 +15,7 @@ acs:
   - id: J55
     text: A real two-page PDF opens from task Files in the sandboxed viewer; pages/text render and zoom/page controls work at all four theme/viewport combinations with no browser/CSP errors.
     visual: true
+    visualReason: Layout and control visibility must be inspected in both themes at desktop and narrow widths.
     covers:
       tests: [J55_pdf_preview]
       mutations: [pdf-viewer]
