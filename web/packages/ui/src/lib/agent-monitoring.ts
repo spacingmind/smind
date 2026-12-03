@@ -118,8 +118,10 @@ function resolveProfileName(run: RunSummary | null, profiles: readonly AgentProf
 }
 
 function resolveModel(run: RunSummary | null): string | null {
-  const model = run?.Model;
-  return typeof model === "string" && model.length > 0 ? model : null;
+  const reported = run?.usage?.model;
+  if (typeof reported === "string" && reported.length > 0) return reported;
+  const requested = run?.Model;
+  return typeof requested === "string" && requested.length > 0 ? requested : null;
 }
 
 function computeElapsedMs(run: RunSummary | null, now: number): number | null {
@@ -130,16 +132,11 @@ function computeElapsedMs(run: RunSummary | null, now: number): number | null {
     const elapsed = now - started;
     return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
   }
+  // Ended runs: duration is known only from FinishedAt. Never fabricate a growing timer.
   const finished = parseTime(run.FinishedAt);
-  if (finished !== null) {
-    const elapsed = finished - started;
-    return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
-  }
-  if (Number.isFinite(now)) {
-    const elapsed = now - started;
-    return elapsed >= 0 ? elapsed : null;
-  }
-  return null;
+  if (finished === null) return null;
+  const elapsed = finished - started;
+  return Number.isFinite(elapsed) && elapsed >= 0 ? elapsed : null;
 }
 
 function computeContext(run: RunSummary | null): AgentMonitoringContext | null {

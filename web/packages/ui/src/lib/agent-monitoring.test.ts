@@ -443,4 +443,82 @@ describe("agent-monitoring projection", () => {
     // Projection never archives or removes nodes - all input nodes present.
     expect(result.rows).toHaveLength(3);
   });
+
+  it("elapsed_ms_ended_runs_without_finish_are_unknown", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const statuses: RunSummary["Status"][] = ["done", "error", "stopped", "interrupted"];
+    const nodes = statuses.map((status, i) =>
+      node({ id: i + 1, run: { state: status === "interrupted" ? "error" : status, runningRunIds: [], pendingPermissions: 0 } }),
+    );
+    const runs = statuses.map((status, i) =>
+      run({
+        ID: `r-${status}`,
+        TaskID: i + 1,
+        Status: status,
+        StartedAt: "2026-01-01T00:00:00Z",
+        FinishedAt: null,
+      }),
+    );
+    const result = buildAgentMonitoring({ tree: tree(nodes), runs, profiles: [], now });
+    for (const row of result.rows) {
+      // Ended runs with unknown finish must not become ever-growing timers.
+      expect(row.elapsedMs).toBeNull();
+    }
+
+    const invalid = buildAgentMonitoring({
+      tree: tree([node({ id: 10 })]),
+      runs: [
+        run({ ID: "bad-start", TaskID: 10, Status: "done", StartedAt: "not-a-date", FinishedAt: "2026-01-01T00:01:00Z" }),
+      ],
+      profiles: [],
+      now,
+    });
+    expect(invalid.rows[0].elapsedMs).toBeNull();
+
+    const negative = buildAgentMonitoring({
+      tree: tree([node({ id: 11 })]),
+      runs: [
+        run({ ID: "neg", TaskID: 11, Status: "done", StartedAt: "2026-01-01T00:02:00Z", FinishedAt: "2026-01-01T00:01:00Z" }),
+      ],
+      profiles: [],
+      now,
+    });
+    expect(negative.rows[0].elapsedMs).toBeNull();
+  });
+
+  it("model_prefers_reported_usage_model_and_keeps_unknown_explicit", () => {
+    const now = Date.parse("2026-01-01T00:10:00Z");
+    const result = buildAgentMonitoring({
+      tree: tree([
+        node({ id: 1 }),
+        node({ id: 2 }),
+        node({ id: 3 }),
+      ]),
+      runs: [
+        run({
+          ID: "r1",
+          TaskID: 1,
+          Model: undefined,
+          usage: { model: "reported-model", source: "claude_result" },
+        }),
+        run({
+          ID: "r2",
+          TaskID: 2,
+          Model: "requested-model",
+          usage: { model: "reported-model", source: "claude_result" },
+        }),
+        run({
+          ID: "r3",
+          TaskID: 3,
+          Model: undefined,
+          usage: { source: "claude_result" },
+        }),
+      ],
+      profiles: [],
+      now,
+    });
+    expect(result.rows[0].model).toBe("reported-model");
+    expect(result.rows[1].model).toBe("reported-model");
+    expect(result.rows[2].model).toBeNull();
+  });
 });
