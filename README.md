@@ -19,7 +19,7 @@
 
 <p align="center">
   <a href="https://spacingmind.com">Website</a> |
-  <a href="https://docs.spacingmind.com">Docs</a> |
+  <a href="https://spacingmind.com/docs">Docs</a> |
   <a href="https://app.spacingmind.com/">Web app</a> |
   <a href="#install">Install</a> |
   <a href="#what-you-can-do">Features</a>
