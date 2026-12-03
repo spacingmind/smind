@@ -227,9 +227,13 @@ pub async fn select_connection(
         .as_ref()
         .filter(|c| c.kind == smind_daemon_client::proxy::ConnectionKind::Ssh)
     {
-        crate::ssh_tunnel::ensure_tunnel(proxy, tunnels, conn).await?;
+        let start_err = crate::ssh_tunnel::ensure_tunnel(proxy, tunnels, conn)
+            .await
+            .err();
         // Removed while the tunnel was coming up: do not leave an orphan
-        // authenticated ssh child behind.
+        // authenticated ssh child behind, and report the removal even when
+        // the tunnel failed to start (the port-owner check can race a slow
+        // start on macOS CI).
         if !proxy
             .registry
             .lock()
@@ -240,6 +244,9 @@ pub async fn select_connection(
         {
             crate::ssh_tunnel::forget_tunnel(proxy, tunnels, id);
             return Err("this connection was removed".to_string());
+        }
+        if let Some(e) = start_err {
+            return Err(e);
         }
     }
     let mut registry = proxy.registry.lock().unwrap();
@@ -333,7 +340,7 @@ fn parse_pairing_link(pairing_url: &str) -> Result<(relay::pairing::Offer, Strin
                 .to_string(),
         );
     }
-    let native_addr = relay::client::derive_native_grpc_address(&offer.relay)?;
+    let native_addr = offer.native_grpc_address()?;
     Ok((offer, native_addr))
 }
 
@@ -695,6 +702,8 @@ mod tests {
             daemon_id: "daemon-1".into(),
             public_key: [key; 32],
             relay: relay_url.into(),
+            native_address: String::new(),
+            method: String::new(),
             workspace_id: ws.into(),
             relay_fingerprint: fp.into(),
             secret: secret.to_vec(),
@@ -703,6 +712,19 @@ mod tests {
 
     fn link(o: &relay::pairing::Offer) -> String {
         o.url("").unwrap()
+    }
+
+    #[test]
+    fn desktop_native_pairing_preview_and_save_use_exact_address() {
+        let mut offer = offer(0x11, "public-host", "https://relay.spacingmind.com:443", FP, &[0xab; 32]);
+        offer.native_address = "relay.spacingmind.com:443".into();
+        offer.method = "grpc".into();
+        let (parsed, addr) = parse_pairing_link(&link(&offer)).unwrap();
+        assert_eq!(addr, "relay.spacingmind.com:443");
+        assert_eq!(parsed.relay_fingerprint, FP);
+        let pairing = relay::pairing_store::RelayPairing::from_offer(&parsed, addr);
+        assert_eq!(pairing.relay_native_addr, "relay.spacingmind.com:443");
+        assert_eq!(pairing.relay_fingerprint, FP);
     }
 
     fn good() -> relay::pairing::Offer {

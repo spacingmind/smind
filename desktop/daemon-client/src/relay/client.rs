@@ -47,16 +47,9 @@ const FRAME_CHANNEL_CAPACITY: usize = 64;
 const ADMIT_TIMEOUT: Duration = Duration::from_secs(10);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// derive_native_grpc_address converts a pairing offer's `relay` field
-/// (the relay's **grpc-web** address, e.g. `https://host:7401` — see
-/// `internal/relay/pairing`, mobile-only) to the relay's **native** gRPC
-/// address this desktop client actually dials, by the same "native port
-/// = grpc-web port ± 1" convention `cmd/smind/relay.go`'s
-/// `cmdRelayOffer`/`deriveGRPCWebAddress` already documents and relies
-/// on for the inverse direction. This is a known, narrow limitation
-/// (breaks for a non-default, non-adjacent port deployment), matching
-/// that existing accepted milestone-1 scope — not a new one, and not a
-/// protocol change.
+/// Compatibility fallback for offers without explicit native transport fields:
+/// convert the old grpc-web URL to native gRPC by subtracting one from its port.
+/// New desktop offers use Offer::native_grpc_address and carry host:port directly.
 pub fn derive_native_grpc_address(relay_grpc_web_url: &str) -> Result<String, String> {
     let url = url::Url::parse(relay_grpc_web_url)
         .map_err(|e| format!("relay address {relay_grpc_web_url:?}: {e}"))?;

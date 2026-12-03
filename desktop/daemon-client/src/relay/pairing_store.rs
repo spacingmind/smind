@@ -36,9 +36,8 @@ const PAIRING_FILE_VERSION: u32 = 1;
 pub struct RelayPairing {
     pub daemon_id: String,
     pub daemon_public_key: [u8; 32],
-    /// The relay's native gRPC address (host:port) — derived from the
-    /// offer's grpc-web address, not stored verbatim from it. See
-    /// `crate::relay::client::derive_native_grpc_address`.
+    /// The native gRPC host:port, explicit in desktop offers or derived
+    /// from a legacy offer’s grpc-web URL. Persistence is unchanged.
     pub relay_native_addr: String,
     pub relay_fingerprint: String,
     pub workspace_id: String,

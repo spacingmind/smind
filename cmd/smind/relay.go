@@ -44,7 +44,7 @@ import (
 //	smind relay host rotate <id> [--method grpc|socket] (prints a new relay:// URL once)
 //	smind relay connect [--fingerprint <hex>] <relay-url>
 //	smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
-//	smind relay offer [--window <duration>] [--max-devices <n>]
+//	smind relay offer [--desktop | --web] [--window <duration>] [--max-devices <n>]
 //	smind relay devices ls [--pending] | approve <id> | revoke <id> | rename <id> <label>
 //
 // A "relay host" is one daemon's mailbox on a relay (a host id plus an
@@ -566,6 +566,8 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 // keypair (generated on first use, see internal/relay/e2ee.LoadOrCreateKeyPair)
 // as the offer's public key.
 //
+// With --desktop the additive native/method fields carry the exact gRPC endpoint.
+// Legacy/mobile offers still use the grpc-web URL described below.
 // The offer's Relay field carries the relay's grpc-web address, not the
 // native-gRPC one `relay connect`/bridge.Config store for the daemon's own
 // dial: a mobile client speaks grpc-web only (see Item 2's plan notes on
@@ -600,11 +602,12 @@ func runRelayOffer(args []string, dir string, stdout, stderr io.Writer, stdoutIs
 	fs := flag.NewFlagSet("relay offer", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() {
-		fmt.Fprint(stderr, `usage: smind relay offer [--web] [--web-url <base>] [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
+		fmt.Fprint(stderr, `usage: smind relay offer [--desktop | --web] [--web-url <base>] [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
 
 Prints a pairing link for a mobile device or the desktop app. The link goes to
 stdout; with a terminal on stdout, or --qr, a QR code is drawn on stderr too.
 --png writes the QR code to a file (mode 0600; --force overwrites).
+--desktop prints a native gRPC pairing link for another desktop, including port 443 relays.
 --web prints a browser pairing link instead.
 --web-url <base> uses a self-hosted browser bundle and implies --web; the base
 must be HTTPS (HTTP only for localhost), without a query or fragment.
@@ -615,6 +618,7 @@ automatically; any other new device waits for "smind relay devices approve".
 
 `+relayLinkWarning+"\n")
 	}
+	desktop := fs.Bool("desktop", false, "print a native gRPC desktop pairing link")
 	web := fs.Bool("web", false, "print a browser pairing link")
 	webURL := fs.String("web-url", "", "browser bundle base URL (implies --web)")
 	qr := fs.Bool("qr", false, "also draw the QR code on stderr (the default when stdout is a terminal)")
@@ -655,6 +659,11 @@ automatically; any other new device waits for "smind relay devices approve".
 		base = defaultWebPairURL
 	}
 
+	if *desktop && (*web || webURLSet) {
+		fs.Usage()
+		return 2
+	}
+
 	cfg, ok, err := bridge.LoadConfig(dir)
 	if err != nil {
 		fmt.Fprintf(stderr, "smind relay offer: %v\n", err)
@@ -672,8 +681,8 @@ automatically; any other new device waits for "smind relay devices approve".
 	url, err := pairing.CreateURL(pairing.Connection{
 		DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(),
 		RelayAddress: cfg.RelayAddress, SecretHex: cfg.SecretHex,
-		Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
-	}, base)
+		Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID, RelayMethod: cfg.Method,
+	}, base, *desktop)
 	if err != nil {
 		if errors.Is(err, pairing.ErrPublicRelayMobile) {
 			fmt.Fprintln(stderr, "smind relay offer: mobile pairing is not available on the public host yet. The public host is desktop-only for now. Mobile is not supported on it.")
@@ -812,7 +821,7 @@ Usage:
   smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
                                                            configure this daemon to use a relay
-  smind relay offer [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
+  smind relay offer [--desktop | --web] [--window <duration>] [--max-devices <n>] [--qr] [--png <file> [--force]]
                                                            print a pairing link (and QR code) for a mobile device or the desktop app
                                                            and open a pairing window (default 10m, 1 new device)
   smind relay devices ls [--pending]                      list paired devices (and those awaiting approval)
@@ -838,6 +847,9 @@ mobile app; it only records method=socket and dials the existing WebSocket.
 A relay host is one daemon's mailbox on a relay: a host id plus an admission
 secret. ("smind relay workspace ..." is the deprecated name for "smind relay
 host ...".) Host changes take effect when the relay restarts.
+
+"smind relay offer --desktop" carries the native gRPC address for a second desktop,
+including relay.spacingmind.com:443. Mobile and browser offers still refuse there.
 
 "smind relay offer" prints the pairing link on stdout; on a terminal, or with
 --qr, it also draws a QR code on stderr, and --png writes one to a file. Treat
@@ -924,8 +936,8 @@ func relayHostURL() wsapi.RelayHostURLFunc {
 }
 
 // relayOfferCreator defers all credential reads until wsapi has checked origin.
-func relayOfferCreator(dir string) func(string) (string, error) {
-	return func(base string) (string, error) {
+func relayOfferCreator(dir string) func(string, bool) (string, error) {
+	return func(base string, desktop bool) (string, error) {
 		cfg, ok, err := bridge.LoadConfig(dir)
 		if err != nil || !ok {
 			return "", errors.New("relay configuration unavailable")
@@ -936,7 +948,7 @@ func relayOfferCreator(dir string) func(string) (string, error) {
 		}
 		return pairing.CreateURL(pairing.Connection{
 			DaemonID: bridge.DaemonKeyID(kp), PublicKey: kp.Public(), RelayAddress: cfg.RelayAddress,
-			SecretHex: cfg.SecretHex, Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID,
-		}, base)
+			SecretHex: cfg.SecretHex, Fingerprint: cfg.Fingerprint, WorkspaceID: cfg.WorkspaceID, RelayMethod: cfg.Method,
+		}, base, desktop)
 	}
 }
