@@ -176,7 +176,7 @@ func (s *Service) LatestContract(taskID int64) (ContractRecord, error) {
 // returns the one-time verdict token (the caller hands it only to the
 // validator's run; it is stored hashed). The run is bound with BindRun once
 // the seat starts it. One open validation per task.
-func (s *Service) CreateValidation(taskID, contractID int64, commitSHA string) (store.Validation, string, error) {
+func (s *Service) CreateValidation(taskID, contractID int64, commitSHA string, validatorProfile ...string) (store.Validation, string, error) {
 	if !IsSHA(commitSHA) {
 		return store.Validation{}, "", fe("commitSha", "must be a full 40-hex commit id")
 	}
@@ -189,7 +189,11 @@ func (s *Service) CreateValidation(taskID, contractID int64, commitSHA string) (
 		return store.Validation{}, "", fmt.Errorf("verdict token: %w", err)
 	}
 	token := hex.EncodeToString(buf)
-	v, err := s.DB.InsertValidation(store.Validation{TaskID: taskID, ContractID: contractID, CommitSHA: commitSHA, TokenHash: hashToken(token)}, s.now())
+	profile := ""
+	if len(validatorProfile) > 0 {
+		profile = validatorProfile[0]
+	}
+	v, err := s.DB.InsertValidation(store.Validation{ValidatorProfile: profile, TaskID: taskID, ContractID: contractID, CommitSHA: commitSHA, TokenHash: hashToken(token)}, s.now())
 	if err != nil {
 		return store.Validation{}, "", err
 	}
@@ -389,23 +393,24 @@ func copyFile(src, dst string) (string, error) {
 // View is a validation as read: its verdict and the computed merge-ready
 // label. MergeReady is derived on every read, never stored.
 type View struct {
-	ID              int64      `json:"id"`
-	TaskID          int64      `json:"taskId"`
-	ContractID      int64      `json:"contractId"`
-	ContractVersion int        `json:"contractVersion"`
-	ContractSha256  string     `json:"contractSha256"`
-	CommitSHA       string     `json:"commitSha"`
-	RunID           string     `json:"runId,omitempty"`
-	ValidatorTaskID *int64     `json:"validatorTaskId,omitempty"`
-	Status          string     `json:"status"` // running | pass | fail | blocked
-	Verdict         *Verdict   `json:"verdict,omitempty"`
-	ScopeViolation  bool       `json:"scopeViolation,omitempty"`
-	MergeReady      bool       `json:"mergeReady"`
-	Stale           bool       `json:"stale,omitempty"`
-	NotReadyReason  string     `json:"notReadyReason,omitempty"`
-	EvidenceDir     string     `json:"evidenceDir,omitempty"`
-	CreatedAt       time.Time  `json:"createdAt"`
-	FinishedAt      *time.Time `json:"finishedAt,omitempty"`
+	ValidatorProfile string     `json:"validatorProfile,omitempty"`
+	ID               int64      `json:"id"`
+	TaskID           int64      `json:"taskId"`
+	ContractID       int64      `json:"contractId"`
+	ContractVersion  int        `json:"contractVersion"`
+	ContractSha256   string     `json:"contractSha256"`
+	CommitSHA        string     `json:"commitSha"`
+	RunID            string     `json:"runId,omitempty"`
+	ValidatorTaskID  *int64     `json:"validatorTaskId,omitempty"`
+	Status           string     `json:"status"` // running | pass | fail | blocked
+	Verdict          *Verdict   `json:"verdict,omitempty"`
+	ScopeViolation   bool       `json:"scopeViolation,omitempty"`
+	MergeReady       bool       `json:"mergeReady"`
+	Stale            bool       `json:"stale,omitempty"`
+	NotReadyReason   string     `json:"notReadyReason,omitempty"`
+	EvidenceDir      string     `json:"evidenceDir,omitempty"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	FinishedAt       *time.Time `json:"finishedAt,omitempty"`
 }
 
 // View reads validation id with its merge-ready label.
@@ -457,7 +462,7 @@ func (s *Service) view(val store.Validation, newest bool) (View, error) {
 	if err != nil {
 		return View{}, fmt.Errorf("validation %d: contract: %w", val.ID, err)
 	}
-	v := View{ID: val.ID, TaskID: val.TaskID, ContractID: val.ContractID, ContractVersion: ct.Version, ContractSha256: ct.Sha256,
+	v := View{ValidatorProfile: val.ValidatorProfile, ID: val.ID, TaskID: val.TaskID, ContractID: val.ContractID, ContractVersion: ct.Version, ContractSha256: ct.Sha256,
 		CommitSHA: val.CommitSHA, RunID: val.RunID, ValidatorTaskID: val.ValidatorTaskID, Status: "running",
 		ScopeViolation: val.ScopeViolation, CreatedAt: val.CreatedAt, FinishedAt: val.FinishedAt}
 	if val.VerdictJSON == "" {

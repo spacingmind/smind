@@ -15,6 +15,7 @@ export type InboxKind =
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
 
 export interface InboxItem {
+  validatorProfile?: string;
   key: string;
   kind: InboxKind;
   taskId?: number;

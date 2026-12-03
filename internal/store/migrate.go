@@ -812,6 +812,9 @@ var migrations = []migration{
 			return err
 		},
 	},
+	{name: "validations.validator_profile", apply: func(db *sql.DB) error {
+		return addColumnIfMissing(db, "validations", "validator_profile", "TEXT NOT NULL DEFAULT ''")
+	}},
 	{
 		name: "profile_default_worktree",
 		apply: func(db *sql.DB) error {

@@ -60,17 +60,18 @@ var ErrNotAllowed = errors.New("not allowed")
 
 // Item is one inbox row.
 type Item struct {
-	Key          string     `json:"key"`
-	Kind         string     `json:"kind"`
-	TaskID       int64      `json:"taskId,omitempty"`
-	Title        string     `json:"title"`
-	Summary      string     `json:"summary"`
-	CreatedAt    time.Time  `json:"createdAt"`
-	State        string     `json:"state"`
-	SnoozedUntil *time.Time `json:"snoozedUntil,omitempty"`
-	Attention    string     `json:"attention"` // high | normal
-	Resolution   string     `json:"resolution,omitempty"`
-	Links        Links      `json:"links"`
+	ValidatorProfile string     `json:"validatorProfile,omitempty"`
+	Key              string     `json:"key"`
+	Kind             string     `json:"kind"`
+	TaskID           int64      `json:"taskId,omitempty"`
+	Title            string     `json:"title"`
+	Summary          string     `json:"summary"`
+	CreatedAt        time.Time  `json:"createdAt"`
+	State            string     `json:"state"`
+	SnoozedUntil     *time.Time `json:"snoozedUntil,omitempty"`
+	Attention        string     `json:"attention"` // high | normal
+	Resolution       string     `json:"resolution,omitempty"`
+	Links            Links      `json:"links"`
 	// Action is the next step of a run_failed item (failure.Action), omitted
 	// for every other kind.
 	Action *failure.Action `json:"action,omitempty"`
@@ -531,7 +532,7 @@ func verdictItem(v validation.View, title string) (Item, bool) {
 	if v.FinishedAt != nil {
 		created = *v.FinishedAt
 	}
-	return Item{Key: fmt.Sprintf("verdict:%d", v.ID), Kind: KindVerdict, TaskID: v.TaskID, Title: title, Summary: clip(summary, MaxSummary),
+	return Item{ValidatorProfile: v.ValidatorProfile, Key: fmt.Sprintf("verdict:%d", v.ID), Kind: KindVerdict, TaskID: v.TaskID, Title: title, Summary: clip(summary, MaxSummary),
 		CreatedAt: created, Attention: attention, Links: Links{TaskID: v.TaskID, ValidationID: v.ID}}, true
 }
 

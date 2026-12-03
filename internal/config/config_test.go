@@ -343,3 +343,40 @@ func TestWorktreesRoot_RefusesUnsafe(t *testing.T) {
 		t.Error("Load accepted root /")
 	}
 }
+
+func TestValidationConfig_ProfileDefaultsAndValidation(t *testing.T) {
+	c := Default().Validation
+	if len(c.Profiles) != 1 || c.Profiles[0] != "validator" || len(c.FreeValidatorWorkspaces) != 0 {
+		t.Fatalf("defaults: %+v", c)
+	}
+	c.Profiles = []string{"peer-codex"}
+	if c.Validate() == nil {
+		t.Fatal("non-seat accepted")
+	}
+	c.Profiles = []string{"validator-"}
+	if c.Validate() == nil {
+		t.Fatal("empty suffix accepted")
+	}
+	c.Profiles = []string{"validator-codex", "validator"}
+	c.FreeValidatorWorkspaces = []int64{4}
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	c.FreeValidatorWorkspaces = []int64{0}
+	if c.Validate() == nil {
+		t.Fatal("nonpositive workspace accepted")
+	}
+}
+
+func TestValidationConfig_LoadProfileOverrides(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	src := "validation:\n  profiles: [validator-codex, validator, validator-oc-iceman]\n  freeValidatorWorkspaces: [4]\n"
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(src), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load()
+	if err != nil || len(c.Validation.Profiles) != 3 || c.Validation.Profiles[0] != "validator-codex" || len(c.Validation.FreeValidatorWorkspaces) != 1 || c.Validation.FreeValidatorWorkspaces[0] != 4 {
+		t.Fatalf("config=%+v err=%v", c.Validation, err)
+	}
+}

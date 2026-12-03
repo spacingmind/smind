@@ -128,15 +128,16 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	}
 	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
 	c.MaxTurns, c.MaxBudgetUSD = profileRunLimits(p)
-	if text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 {
+	extraEnv, validator := reg.runEnv(r.taskID)
+	if !validator && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 {
 		return ctx
 	}
-	if extra, ok := reg.runEnv(r.taskID); ok {
+	if validator {
 		// ADR-0045: a validator run gets the built-in smind entry whatever
 		// its profile says; the entry's env switches `smind mcp serve` to
 		// the validator-only catalogue and carries the one-time token.
 		c.Mcp = &taskrunner.McpPolicy{Orchestration: true, Env: reg.mcpBaseEnv(r)}
-		for k, v := range extra {
+		for k, v := range extraEnv {
 			c.Mcp.Env[k] = v
 		}
 		return taskrunner.WithRunContract(ctx, c)

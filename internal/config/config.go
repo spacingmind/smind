@@ -146,6 +146,10 @@ const DefaultMaxAutomationBudgetUSD = 10.0
 
 // ValidationConfig bounds the validator seat's spend (ADR-0045 Q12).
 type ValidationConfig struct {
+	// Profiles is the ordered validator seat preference list. Default [validator].
+	Profiles []string `yaml:"profiles"`
+	// FreeValidatorWorkspaces explicitly allows validators that train on request data.
+	FreeValidatorWorkspaces []int64 `yaml:"freeValidatorWorkspaces"`
 	// MaxBudgetUsd is the ceiling for a contract's limits.budgetUsd.
 	// Default 5.
 	MaxBudgetUsd float64 `yaml:"maxBudgetUsd"`
@@ -156,6 +160,16 @@ type ValidationConfig struct {
 
 // Validate rejects a non-positive or inconsistent budget.
 func (v ValidationConfig) Validate() error {
+	for _, name := range v.Profiles {
+		if name != "validator" && !(strings.HasPrefix(name, "validator-") && len(name) > len("validator-")) {
+			return fmt.Errorf("validation.profiles: %q is not a validator seat name", name)
+		}
+	}
+	for _, id := range v.FreeValidatorWorkspaces {
+		if id <= 0 {
+			return fmt.Errorf("validation.freeValidatorWorkspaces: workspace ids must be positive")
+		}
+	}
 	if v.MaxBudgetUsd <= 0 {
 		return fmt.Errorf("validation.maxBudgetUsd must be > 0, got %v", v.MaxBudgetUsd)
 	}
@@ -715,7 +729,7 @@ func Default() Config {
 		Push:        PushConfig{Enabled: true},
 		Learning:    DefaultLearning(),
 		Automations: AutomationsConfig{MaxBudgetUSD: DefaultMaxAutomationBudgetUSD},
-		Validation:  ValidationConfig{MaxBudgetUsd: 5, DefaultBudgetUsd: 1.5},
+		Validation:  ValidationConfig{MaxBudgetUsd: 5, DefaultBudgetUsd: 1.5, Profiles: []string{"validator"}},
 		Fleet:       DefaultFleet(),
 		Log:         LogConfig{MaxSizeMB: DefaultLogMaxSizeMB, MaxFiles: DefaultLogMaxFiles},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},

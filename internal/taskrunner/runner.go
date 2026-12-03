@@ -1683,6 +1683,38 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 		return err
 	}
 	opts = append(opts, epOpts...)
+	// Validator credentials use the same daemon-built MCP row as other
+	// harnesses. Thread config stays in memory; never put the token in argv.
+	secrets := r.providerSecretValues(provider)
+	validatorMCP := false
+	if policy := RunContractFrom(ctx).Mcp; policy != nil && policy.Env["SMIND_VERDICT_TOKEN"] != "" {
+		rows, err := r.mcpRowsForDelivery(ctx, workspaceID, false, 0)
+		if err != nil {
+			return fmt.Errorf("taskrunner: codex validator mcp: %w", err)
+		}
+		for _, row := range rows {
+			if row.Name != smindMcpName {
+				continue
+			}
+			var args []string
+			var env map[string]string
+			if err := json.Unmarshal([]byte(row.Args), &args); err != nil {
+				return err
+			}
+			if err := json.Unmarshal([]byte(row.Env), &env); err != nil {
+				return err
+			}
+			opts = append(opts, codex.WithThreadConfig(map[string]any{"mcp_servers": map[string]any{
+				smindMcpName: map[string]any{"command": row.Command, "args": args, "env": env},
+			}}))
+			secrets = append(secrets, mcpSecrets([]store.McpServer{row})...)
+			validatorMCP = true
+		}
+		if !validatorMCP {
+			return fmt.Errorf("taskrunner: codex validator MCP entry missing")
+		}
+	}
+
 	launchEnv, err := r.launchEnvEntries(provider)
 	if err != nil {
 		return fmt.Errorf("taskrunner: %w", err)
@@ -1703,18 +1735,18 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	defer client.Close()
 
 	if err := client.Initialize(ctx); err != nil {
-		return fmt.Errorf("taskrunner: initialize codex agent: %w", scrubError(err, r.providerSecretValues(provider)))
+		return fmt.Errorf("taskrunner: initialize codex agent: %w", scrubError(err, secrets))
 	}
 	if len(LaunchEditsFrom(ctx).Env) > 0 {
 		r.sendSessionNote(ctx, events, "plugin env not applied: codex-native runs take no per-run environment")
 	}
-	if m := RunContractFrom(ctx).Mcp; m != nil && !m.BrowserOnly {
+	if m := RunContractFrom(ctx).Mcp; m != nil && !m.BrowserOnly && !validatorMCP {
 		r.sendSessionNote(ctx, events, "orchestration tools cannot be added or removed for codex-native runs (process-wide MCP config): the seat's tool policy is not enforced")
 	}
 	// A codex-native run takes no per-run MCP rows: the browser row is neither built nor announced.
 	if rows, err := r.mcpRowsForDelivery(ctx, workspaceID, false, 0); err != nil {
 		return fmt.Errorf("taskrunner: codex mcp servers: %w", err)
-	} else if len(rows) > 0 {
+	} else if len(rows) > 0 && !validatorMCP {
 		names := make([]string, len(rows))
 		for i, row := range rows {
 			names[i] = row.Name
@@ -1726,9 +1758,9 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 		case <-ctx.Done():
 		}
 	}
-	threadID, err := r.newOrResumeCodexThread(ctx, provider, chatID, client, worktreePath, r.providerSecretValues(provider), events)
+	threadID, err := r.newOrResumeCodexThread(ctx, provider, chatID, client, worktreePath, secrets, events)
 	if err != nil {
-		return fmt.Errorf("taskrunner: codex new thread: %w", scrubError(err, r.providerSecretValues(provider)))
+		return fmt.Errorf("taskrunner: codex new thread: %w", scrubError(err, secrets))
 	}
 	// Stored as soon as the thread exists, not only after a successful
 	// prompt -- same stop-doesn't-lose-the-handle reasoning as runACP.
@@ -1763,7 +1795,7 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	stopReason, err := client.Prompt(ctx, threadID, prompt, updates, codexOpts...)
 	<-forwardDone
 	if err != nil {
-		return fmt.Errorf("taskrunner: codex prompt: %w", scrubError(err, r.providerSecretValues(provider)))
+		return fmt.Errorf("taskrunner: codex prompt: %w", scrubError(err, secrets))
 	}
 	r.keepSessionHandle(chatID, provider, threadID)
 	r.sendUsage(ctx, events, r.codexTurnUsage(chatID, client, threadID))

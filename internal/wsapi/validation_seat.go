@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/runs"
@@ -27,12 +28,13 @@ const validationWatchPeriod = 2 * time.Second
 // run's one-time verdict token in memory only: it reaches the validator's MCP
 // entry through the runs registry's env hook and nothing else.
 type validationSeat struct {
-	svc     *validation.Service
-	wm      *workspace.Manager
-	db      *store.Store
-	reg     *runs.Registry
-	runner  *taskrunner.Runner
-	profReg *profiles.Registry
+	svc           *validation.Service
+	wm            *workspace.Manager
+	db            *store.Store
+	reg           *runs.Registry
+	runner        *taskrunner.Runner
+	profReg       *profiles.Registry
+	profileConfig func() (config.ValidationConfig, error)
 
 	mu     sync.Mutex
 	tokens map[int64]seatToken // by validator task id
@@ -81,12 +83,13 @@ func (s *validationSeat) forget(taskID int64) {
 }
 
 type requestResult struct {
-	ValidationID    int64  `json:"validationId"`
-	ContractID      int64  `json:"contractId"`
-	CommitSHA       string `json:"commitSha"`
-	ValidatorTaskID int64  `json:"validatorTaskId"`
-	ChatID          int64  `json:"chatId"`
-	RunID           string `json:"runId"`
+	ValidationID     int64  `json:"validationId"`
+	ContractID       int64  `json:"contractId"`
+	CommitSHA        string `json:"commitSha"`
+	ValidatorTaskID  int64  `json:"validatorTaskId"`
+	ChatID           int64  `json:"chatId"`
+	RunID            string `json:"runId"`
+	ValidatorProfile string `json:"validatorProfile"`
 }
 
 func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
@@ -95,9 +98,10 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		return nil, forbidden(m + " is not available")
 	}
 	var p struct {
-		TaskID     int64  `json:"taskId"`
-		ContractID int64  `json:"contractId"`
-		CommitSHA  string `json:"commitSha"`
+		TaskID           int64  `json:"taskId"`
+		ContractID       int64  `json:"contractId"`
+		CommitSHA        string `json:"commitSha"`
+		ValidatorProfile string `json:"validatorProfile"`
 	}
 	if err := pluginParams(m, raw, &p); err != nil {
 		return nil, err
@@ -151,7 +155,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		}
 	}
 
-	prof, err := s.validatorProfile()
+	prof, err := s.validatorProfile(lead, p.ValidatorProfile)
 	if err != nil {
 		return nil, &rpcCodeError{code: codeInvalid, msg: m + ": " + err.Error()}
 	}
@@ -164,7 +168,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		}
 	}
 
-	val, token, err := s.svc.CreateValidation(p.TaskID, rec.ID, sha)
+	val, token, err := s.svc.CreateValidation(p.TaskID, rec.ID, sha, prof.Name)
 	if err != nil {
 		return nil, validationErr(m, err)
 	}
@@ -232,20 +236,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		defer s.forget(vtask.ID)
 		w.Run(s.ctx, s.watchPeriod)
 	})
-	return requestResult{ValidationID: val.ID, ContractID: rec.ID, CommitSHA: sha, ValidatorTaskID: vtask.ID, ChatID: chat.ID, RunID: runID}, nil
-}
-
-func (s *validationSeat) validatorProfile() (store.AgentProfile, error) {
-	ps, err := s.profReg.List()
-	if err != nil {
-		return store.AgentProfile{}, err
-	}
-	for _, p := range ps {
-		if p.Name == validatorProfileName {
-			return p, nil
-		}
-	}
-	return store.AgentProfile{}, fmt.Errorf("no %q profile: run `smind profile seed roles`", validatorProfileName)
+	return requestResult{ValidationID: val.ID, ContractID: rec.ID, CommitSHA: sha, ValidatorTaskID: vtask.ID, ChatID: chat.ID, RunID: runID, ValidatorProfile: prof.Name}, nil
 }
 
 // probe reads the validator task's runs and queue.
