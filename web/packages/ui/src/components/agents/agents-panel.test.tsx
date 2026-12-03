@@ -168,7 +168,7 @@ describe("agents-panel", () => {
     });
     expect(screen.getByText(/waiting permission/i)).toBeInTheDocument();
     expect(screen.getByText(/2 pending approvals/i)).toBeInTheDocument();
-    expect(screen.getByText(/50%/)).toBeInTheDocument();
+    expect(screen.getByText(/context 50%/i)).toBeInTheDocument();
   });
 
   it("agents_tab_reported_steps_vs_grey_context_fallback", async () => {

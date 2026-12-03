@@ -60,7 +60,7 @@ function stateClass(row: AgentTaskRow): string {
 
 function contextLabel(row: AgentTaskRow): string {
   if (!row.context) return "context unavailable";
-  return `${Math.round(row.context.percent)}% (${fmtTokens(row.context.used)}/${fmtTokens(row.context.limit)})`;
+  return `context ${Math.round(row.context.percent)}% (${fmtTokens(row.context.used)}/${fmtTokens(row.context.limit)})`;
 }
 
 export function AgentsPanelPane({
