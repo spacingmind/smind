@@ -26,6 +26,8 @@ export function allInlineScriptHashes(htmlDocuments) {
   return [...new Set(htmlDocuments.flatMap(inlineScriptHashes))].sort()
 }
 
+export const AI_SEARCH_ORIGIN = 'https://search-for-agents.spacingmind.com'
+
 export function docsCsp(scriptHashes) {
   return [
     ["default-src", "'self'"],
@@ -34,8 +36,8 @@ export function docsCsp(scriptHashes) {
     ["style-src", "'self' 'unsafe-inline'"],
     ["img-src", "'self' data:"],
     ["font-src", "'self'"],
-    // The local search index and page chunks are fetched from the site itself.
-    ["connect-src", "'self'"],
+    // The local search index and page chunks are fetched from the site itself; AI search calls the Cloudflare search origin.
+    ["connect-src", "'self' https://search-for-agents.spacingmind.com"],
     ["worker-src", "'self' blob:"],
     ["manifest-src", "'self'"],
     ["base-uri", "'self'"],

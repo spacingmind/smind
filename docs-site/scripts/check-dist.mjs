@@ -51,6 +51,7 @@ if (fs.existsSync(path.join(root, '_headers'))) {
   }
   const scriptSrc = /script-src ([^;\n]*)/.exec(headers)?.[1] ?? ''
   need(!/'unsafe-eval'|'unsafe-inline'/.test(scriptSrc), "_headers: script-src must not allow 'unsafe-eval' or 'unsafe-inline'")
+  need(headers.includes("connect-src 'self' https://search-for-agents.spacingmind.com"), "_headers: connect-src must include the AI search origin")
   for (const f of fs.readdirSync(dist).filter((n) => n.endsWith('.html'))) {
     for (const hash of inlineScriptHashes(fs.readFileSync(path.join(dist, f), 'utf8'))) need(scriptSrc.includes(hash), `${f}: an inline script is not in the CSP (${hash})`)
   }
