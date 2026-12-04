@@ -172,9 +172,14 @@ try {
       await delay(1500);
 
       // switcher open - capture the switcher popover open (before drilling into model picker).
-      await page.locator('[data-testid="composer-switch-provider"]').first().click({timeout:5000});
+      const switchBtn = page.locator('[data-testid="composer-switch-provider"]').first();
+      await switchBtn.scrollIntoViewIfNeeded().catch(()=>{});
+      await switchBtn.click({timeout:5000});
       await delay(900);
-      await page.screenshot({path:`${out}/switcher-open-${width}-${theme}.png`});
+      // Ensure the switcher content is on screen (popover/sheet) before capture.
+      const switcherContent = page.locator('[data-testid="composer-switch-provider-content"], [data-radix-popper-content-wrapper]').last();
+      if (await switcherContent.count()) await switcherContent.scrollIntoViewIfNeeded().catch(()=>{});
+      await page.screenshot({path:`${out}/switcher-open-${width}-${theme}.png`, fullPage:false});
 
       // Open the model picker inside the switcher to stage unconfigured-test.
       const pickers = page.locator('[data-testid="composer-model-picker"]');
@@ -241,10 +246,12 @@ try {
         throw new Error(`could not stage unconfigured-test for ${width} ${theme}`);
       }
       await delay(900);
-      const stagedBanner = page.locator('[data-testid="composer-staged-switch"], [data-testid="composer-switch-banner"]').first();
-      if (await stagedBanner.count()) await stagedBanner.scrollIntoViewIfNeeded().catch(()=>{});
+      const stagedBanner = page.locator('[data-testid="composer-staged-switch"]').first();
+      if (await stagedBanner.count()) {
+        await stagedBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
+      }
       await delay(300);
-      await page.screenshot({path:`${out}/staged-${width}-${theme}.png`});
+      await page.screenshot({path:`${out}/staged-${width}-${theme}.png`, fullPage:false});
 
       // trigger real backend error (unconfigured provider / NotSignedIn gate)
       await page.locator('textarea[aria-label="Prompt"]').fill('test switch');
@@ -264,10 +271,12 @@ try {
         throw new Error(`unexpected error text for ${width} ${theme}: ${errText}`);
       }
       await delay(500);
-      const errBanner = page.locator('[data-testid="composer-staged-switch"], [data-testid="composer-switch-banner"], [data-testid="composer-switch-error"]').first();
-      if (await errBanner.count()) await errBanner.scrollIntoViewIfNeeded().catch(()=>{});
+      const errBanner = page.locator('[data-testid="composer-staged-switch"]').first();
+      if (await errBanner.count()) {
+        await errBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
+      }
       await delay(300);
-      await page.screenshot({path:`${out}/error-${width}-${theme}.png`});
+      await page.screenshot({path:`${out}/error-${width}-${theme}.png`, fullPage:false});
       await context.close();
       console.log('captured', width, theme);
     }
