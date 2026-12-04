@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
@@ -136,21 +137,11 @@ func (reg *Registry) notifyTaskIfQuiet(taskID int64) (chatID int64, queued bool)
 	if err != nil || ptask.ArchivedAt != nil {
 		return drop("parent task missing or archived")
 	}
-	prev, ok, err := reg.st.LatestRunForChat(target)
-	if err != nil {
-		return 0, false
-	}
+	target, prev, ok := reg.liveParentChat(target)
 	if !ok {
-		return drop("parent chat has no run to copy settings from")
+		return 0, false // Keep the child pending until a runnable parent exists.
 	}
-	cfgJSON, err := json.Marshal(chatQueueRunConfig{
-		Provider: prev.Provider, PermissionMode: prev.PermissionMode, AutoAccept: prev.AutoAccept, Model: prev.Model,
-		// The woken run keeps the seat: without the profile it would lose the
-		// role instructions and the orchestration MCP entry (found by the first
-		// in-smind dogfood run: a Lead woken by a child event could no longer call
-		// task_archive).
-		ProfileID: prev.ProfileID,
-	})
+	cfgJSON, err := parentWakeConfig(prev)
 	if err != nil {
 		return 0, false
 	}
@@ -259,4 +250,73 @@ func isBookkeepingEvent(t taskrunner.EventType) bool {
 		return true
 	}
 	return false
+}
+
+// liveParentChat follows a task's handover rather than the chat that originally
+// dispatched the child. Empty and archived chats cannot supply launch settings.
+func (reg *Registry) liveParentChat(replyChatID int64) (int64, store.Run, bool) {
+	chat, err := reg.st.GetChat(replyChatID)
+	if err != nil {
+		return 0, store.Run{}, false
+	}
+	task, err := reg.st.GetTask(chat.TaskID)
+	if err != nil || task.ArchivedAt != nil {
+		return 0, store.Run{}, false
+	}
+	chats, err := reg.st.ListChatsByTask(chat.TaskID, false)
+	if err != nil {
+		return 0, store.Run{}, false
+	}
+	latest := make(map[int64]store.Run)
+	blocked := make(map[string]bool)
+	for _, c := range chats {
+		r, ok, err := reg.st.LatestRunForChat(c.ID)
+		if err != nil {
+			return 0, store.Run{}, false
+		}
+		if !ok {
+			continue
+		}
+		latest[c.ID] = r
+		if r.Status == string(StatusError) && (failure.IsPlanLimit(r.FailureKind) || failure.IsHumanFix(r.FailureKind) || r.FailureKind == "rate_limited") {
+			if r.FailureResetAt == nil || r.FailureResetAt.After(time.Now()) {
+				blocked[r.Provider] = true
+			}
+		}
+	}
+	for i := len(chats) - 1; i >= 0; i-- {
+		c := chats[i]
+		r, ok := latest[c.ID]
+		if !ok || blocked[r.Provider] || r.Status == string(StatusError) {
+			continue
+		}
+		if _, cooling := reg.activeProviderCooldown(r.Provider); cooling {
+			continue
+		}
+		if _, held := reg.chatHeldForHuman(c.ID); held {
+			continue
+		}
+		return c.ID, r, true
+	}
+	return 0, store.Run{}, false
+}
+
+func parentWakeConfig(prev store.Run) ([]byte, error) {
+	return json.Marshal(chatQueueRunConfig{
+		Provider: prev.Provider, PermissionMode: prev.PermissionMode,
+		AutoAccept: prev.AutoAccept, Model: prev.Model,
+		// Keep the selected chat's seat and its orchestration tools.
+		ProfileID: prev.ProfileID,
+	})
+}
+
+// restoreFailedChildWake keeps the durable event, including coalesced blocks,
+// when the provider failed before it could act. Serialize with MarkDelivered:
+// a fast provider can finish before Start returns to queue delivery.
+func (reg *Registry) restoreFailedChildWake(r *run) {
+	reg.deliverMu.Lock()
+	defer reg.deliverMu.Unlock()
+	if err := reg.st.RequeueChildEventForRun(r.id); err != nil {
+		log.Printf("runs: restore child event for run %s: %v", r.id, err)
+	}
 }

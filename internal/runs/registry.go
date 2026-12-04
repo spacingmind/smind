@@ -2198,7 +2198,13 @@ func (reg *Registry) finish(r *run, err error) {
 
 	// ADR-0041 F2b: the profile's rate-limit policy. Before the parent
 	// notification: a queued retry keeps the subtree busy.
-	reg.applyRateLimitPolicy(r, fail)
+	failedChildWake := r.origin == store.ChatQueueSourceChildEvent && status == StatusError && toolCalls == 0 &&
+		(!r.streamedAtFinish || failure.IsPlanLimit(fail.Kind) || failure.IsHumanFix(fail.Kind))
+	if failedChildWake {
+		reg.restoreFailedChildWake(r)
+	} else {
+		reg.applyRateLimitPolicy(r, fail)
+	}
 
 	// ADR-0041 B3: tell the parent when this run settles its subtree. Before
 	// deliverOne, so a child with its own queued follow-up is not yet quiet.

@@ -4,12 +4,12 @@ milestone: child events survive provider handover
 base: origin/develop
 planRef: https://github.com/spacingmind/smind/issues/1182
 acs:
-  - id: live-chat
+  - id: LIVE-CHAT
     text: Child completion wakes the newest runnable chat on the parent task with that chat's provider, model and profile.
     covers:
       tests: [TestParentNotify_HandoverWakesNewestLiveChat]
       mutations: [old-reply-chat]
-  - id: durable-wake
+  - id: DURABLE-WAKE
     text: A wake that fails before doing work remains pending and can be delivered after handover without duplicating a successful delivery.
     covers:
       tests: [TestParentNotify_FailedWakeDoesNotConsumeEvent]
