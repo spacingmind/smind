@@ -2599,6 +2599,7 @@ function PaneTabStrip({
               onOpenFileToSide={onOpenFileToSide}
               onRevealInDiff={onRevealInDiff}
               onOpenFilesTab={() => onOpenBase("files", { pane: paneId })}
+              onOpenAgents={() => onOpenAgents({ pane: paneId })}
               events={events}
               chats={chats}
               runningChatsByTask={runningChatsByTask}
@@ -2867,6 +2868,7 @@ function TabContent({
   onOpenFileToSide,
   onRevealInDiff,
   onOpenFilesTab,
+  onOpenAgents,
   events,
   chats,
   runningChatsByTask,
@@ -2884,6 +2886,7 @@ function TabContent({
   onRevealInDiff: () => void;
   /** Brings this pane's Files tab forward (the deliverable cards' "+ N more files"). */
   onOpenFilesTab: () => void;
+  onOpenAgents: () => void;
   events: ReturnType<typeof useDaemonEvents>;
   chats: Chat[] | null;
   runningChatsByTask: ReadonlyMap<number, ReadonlySet<number>>;
@@ -2921,6 +2924,7 @@ function TabContent({
         onOpenFile={onOpenFile}
         onOpenDiffTab={taskHasGit(task) ? onRevealInDiff : undefined}
         onOpenFilesTab={onOpenFilesTab}
+        onOpenAgents={onOpenAgents}
         onJumpToTask={onJumpToTask}
         parentChat={parentChat ?? null}
         onOpenForkedChat={(forked) => onOpenChat(forked.ID)}

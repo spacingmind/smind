@@ -334,6 +334,7 @@ function PopoverContent({
   const layerOpen = open || phase === "animating" || phase === "shown"
   return createPortal(
     <AstryxPopover
+      label={props["aria-label"]}
       anchorRef={anchorRef as React.RefObject<HTMLElement>}
       content={
         <SurfaceMarker

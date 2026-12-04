@@ -15,6 +15,20 @@ model: a flat depth-first node list (capped at `tasktree.MaxNodes`, 500) with
 per-node run state, subtree usage rollups (archived descendants included) and
 live status counts. A live child of an archived parent becomes a root.
 
+The chat's work rail and the Agents tab navigate the same scoped child-task
+read model. A child opens its own task/chat tab layout, retaining its parent,
+workspace and run. Closing that tab only changes layout. The named **Spawned
+by <parent title>** breadcrumb returns to the parent. **View in Agents** opens
+the full view with the selected category focused.
+
+Child tasks are daemon-managed tasks with their own workspace/run identity.
+Provider-native subagents are observed work inside a provider session, not
+separate smind tasks. Background work represents commands or passive watches,
+which may have different wake-up behavior. The latter feeds and Todos are
+currently unsupported in this rail; absence is not a zero or a running claim.
+Presentation fixtures do not establish a provider event or lifecycle contract,
+and these navigation controls grant no additional stop authority.
+
 Run states on a node: `running`, `waiting_permission`, `done`, `error`,
 `stopped`, `idle`. A node also carries the latest typed failure and, when a
 run ended at a turn, token or budget cap, the disposition `needs-continue`

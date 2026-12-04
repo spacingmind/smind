@@ -1,16 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { ArchiveFinishedDialog } from "@/components/tree-action-dialogs";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
-import { useProfileList } from "@/hooks/use-profiles";
-import { buildAgentMonitoring, type AgentTaskRow } from "@/lib/agent-monitoring";
+import { useAgentMonitoring, useAgentTrackFocus } from "@/hooks/use-agent-monitoring";
+import { TrackRows } from "@/components/chat-tracks";
+import { childTrack, UNAVAILABLE_TRACKS, TRACK_LABELS } from "@/lib/chat-tracks";
+import { type AgentTaskRow } from "@/lib/agent-monitoring";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { queryKeys } from "@/lib/query-keys";
-import type { TaskTreeResult } from "@/lib/task-lineage";
-import type { RunSummary, Task } from "@/lib/types";
+import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { WsClient } from "@/lib/ws-client";
 
@@ -75,76 +76,9 @@ export function AgentsPanelPane({
   onJumpToTask: (taskId: number) => void;
 }) {
   const queryClient = useQueryClient();
-  const profiles = useProfileList();
-  const [stale, setStale] = useState(false);
+  const { model, treeQuery, stale, error: treeError, refresh } = useAgentMonitoring(client, task.ID, events);
+  const [category, selectCategory] = useAgentTrackFocus(task.ID);
   const [archiveFinishedOpen, setArchiveFinishedOpen] = useState(false);
-
-  const treeQuery = useQuery({
-    queryKey: queryKeys.taskTree(task.ID),
-    queryFn: async () => {
-      if (!client) throw new Error("not connected");
-      const res = await client.call("task.tree", { taskId: task.ID }) as TaskTreeResult;
-      return res;
-    },
-    enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
-  });
-
-  const runsQuery = useQuery({
-    queryKey: queryKeys.runList(),
-    queryFn: async () => {
-      if (!client) throw new Error("not connected");
-      const raw = await client.call("run.list") as RunSummary[];
-      return raw ?? [];
-    },
-    enabled: !!client,
-  });
-
-  useEffect(() => {
-    if (!events) return;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const schedule = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        timer = null;
-        void queryClient.invalidateQueries({ queryKey: queryKeys.taskTree(task.ID) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.runList() });
-        setStale(false);
-      }, 200);
-    };
-    const markStale = () => setStale(true);
-    const offs = [
-      "run.status",
-      "task.created",
-      "task.updated",
-      "task.archived",
-      "task.deleted",
-      "permission.pending",
-      "event.dropped",
-    ].map((t) => events.subscribe(t, schedule));
-    offs.push(events.subscribe("connection.closed", markStale));
-    offs.push(
-      events.subscribe("connection.ready", () => {
-        setStale(false);
-        schedule();
-      }),
-    );
-    return () => {
-      if (timer) clearTimeout(timer);
-      for (const off of offs) off();
-    };
-  }, [events, queryClient, task.ID]);
-
-  const now = Date.now();
-  const model = useMemo(() => {
-    const tree = treeQuery.data;
-    if (!tree?.nodes) return null;
-    return buildAgentMonitoring({
-      tree: { nodes: tree.nodes, truncated: tree.truncated },
-      runs: runsQuery.data ?? [],
-      profiles,
-      now,
-    });
-  }, [treeQuery.data, runsQuery.data, profiles, now]);
 
   const stopRun = useCallback(
     async (runId: string) => {
@@ -160,10 +94,13 @@ export function AgentsPanelPane({
     [client, queryClient, task.ID],
   );
 
-  if (!client) {
+  if (!client && !model) {
     return <EmptyState title="Not connected" description="Connect to a daemon to view agents." />;
   }
 
+  if (treeError && !model) {
+    return <div className="p-4 text-ui-sm"><p>Could not load child tasks. No count is reported.</p><Button size="sm" variant="outline" onClick={refresh}>Retry</Button></div>;
+  }
   if (treeQuery.isLoading || !model) {
     return (
       <div className="flex h-full items-center justify-center p-6">
@@ -172,7 +109,6 @@ export function AgentsPanelPane({
     );
   }
 
-  const treeError = treeQuery.error ?? runsQuery.error;
   const isRemote = (row: AgentTaskRow) => row.node.remote === true || row.node.id < 0;
 
   return (
@@ -185,7 +121,7 @@ export function AgentsPanelPane({
           </div>
           <div className="flex items-center gap-2 text-ui-xs">
             {stale && <span className="rounded border px-2 py-0.5 text-muted-foreground">Stale</span>}
-            {treeError && <span className="rounded border border-destructive/30 px-2 py-0.5 text-destructive">Refresh error</span>}
+            {treeError && <Button size="sm" variant="outline" onClick={refresh}>Refresh error · Retry</Button>}
             <Button size="sm" variant="outline" onClick={() => setArchiveFinishedOpen(true)}>
               Archive finished
             </Button>
@@ -198,7 +134,12 @@ export function AgentsPanelPane({
           <span>{model.backgroundWork.length > 0 ? `Watched background jobs: ${model.backgroundWork.length}` : "Watched background jobs: unavailable"}</span>
         </div>
       </div>
+      <div className="flex shrink-0 gap-2 overflow-x-auto border-b p-2" aria-label="Agent branches">
+        {(["children", "provider", "background", "todos"] as const).map((id) => <Button key={id} size="sm" variant={category === id ? "secondary" : "ghost"} aria-pressed={category === id} onClick={() => selectCategory(id)}>{TRACK_LABELS[id]}</Button>)}
+      </div>
       <div className="min-h-0 flex-1 overflow-auto p-2">
+        {category !== "children" ? <TrackRows track={UNAVAILABLE_TRACKS.find((t) => t.category === category)!} /> : <>
+        <p className="px-3 py-2 text-ui-xs text-muted-foreground" data-testid="agents-child-summary">Child tasks · {childTrack(model, task.ID, "ready").summary}</p>
         {model.rows.length === 0 ? (
           <EmptyState title="No agents" description="No tasks in this tree." />
         ) : (
@@ -255,6 +196,7 @@ export function AgentsPanelPane({
             })}
           </div>
         )}
+        </>}
       </div>
       <ArchiveFinishedDialog
         client={client as unknown as WsClient | null}

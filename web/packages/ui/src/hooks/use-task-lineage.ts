@@ -32,7 +32,10 @@ export function useTaskLineage(
   client: WsClientLike | null,
   task: Task,
   events: DaemonEvents | null | undefined,
+  /** Supplied by the pane to share the rail/Agents query; undefined keeps standalone callers working. */
+  sharedTree?: TaskTreeResult | null,
 ): TaskLineage {
+  const treeManaged = sharedTree !== undefined;
   const [parent, setParent] = useState<TaskLineage["parent"]>(null);
   const [tree, setTree] = useState<TaskTreeResult | null>(null);
 
@@ -64,6 +67,7 @@ export function useTaskLineage(
         })
         .catch((err) => console.error("task.get (parent) failed, keeping previous parent", err));
     }
+    if (treeManaged) return;
     client
       .call<TaskTreeResult>("task.tree", { taskId: current.ID })
       .then((result) => {
@@ -71,7 +75,7 @@ export function useTaskLineage(
         setTree(result);
       })
       .catch((err) => console.error("task.tree failed, keeping previous lineage", err));
-  }, [client]);
+  }, [client, treeManaged]);
 
   const parentId = task.ParentTaskID ?? null;
   useEffect(() => {
@@ -109,6 +113,7 @@ export function useTaskLineage(
     };
   }, [client, events, task.ID, parentId, fetchAll]);
 
-  const node = tree?.nodes[0] ?? null;
-  return { parent, node, children: tree ? childrenOf(tree.nodes, task.ID) : [], ...(tree ? { nodes: tree.nodes } : {}) };
+  const currentTree = treeManaged ? sharedTree : tree;
+  const node = currentTree?.nodes[0] ?? null;
+  return { parent, node, children: currentTree ? childrenOf(currentTree.nodes, task.ID) : [], ...(currentTree ? { nodes: currentTree.nodes } : {}) };
 }
