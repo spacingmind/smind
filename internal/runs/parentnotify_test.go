@@ -763,3 +763,20 @@ func TestParentNotify_StartFailureLeavesEventQueued(t *testing.T) {
 		t.Fatalf("wake chat = %d, want %d", r.ChatID, live.ID)
 	}
 }
+
+func TestParentNotify_ArchivedReplyChatFollowsHandover(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	live := e.handover(t)
+	if _, err := e.wm.ArchiveChat(e.parentChat.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.row(t, "archived-handover-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	waitUntil(t, "event after archiving original chat", func() bool { return len(e.events(t, live.ID)) == 1 })
+	it := waitDelivered(t, e, e.events(t, live.ID)[0].ID)
+	e.waitDone(t, *it.RunID)
+	if len(e.events(t, e.parentChat.ID)) != 0 {
+		t.Fatal("archived original chat was woken")
+	}
+}

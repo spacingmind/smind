@@ -7,7 +7,7 @@ acs:
   - id: LIVE-CHAT
     text: Child completion wakes the newest runnable chat on the parent task with that chat's provider, model and profile.
     covers:
-      tests: [TestParentNotify_HandoverWakesNewestLiveChat, TestParentNotify_HandoverDuringDebounce]
+      tests: [TestParentNotify_HandoverWakesNewestLiveChat, TestParentNotify_HandoverDuringDebounce, TestParentNotify_ArchivedReplyChatFollowsHandover]
       mutations: [old-reply-chat]
   - id: DURABLE-WAKE
     text: A wake that fails before doing work remains pending and can be delivered after handover without duplicating a successful delivery.
@@ -33,6 +33,10 @@ tests:
   - name: TestParentNotify_NoLiveChatStaysPendingUntilHandover
     run: >-
       cd "$(git rev-parse --show-toplevel)" && task_test_home="$(mktemp -d)" && env HOME="$task_test_home" SMIND_HOME="$task_test_home/.smind" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" go test ./internal/runs -run '^TestParentNotify_NoLiveChatStaysPendingUntilHandover$' -count=1
+    timeoutSec: 120
+  - name: TestParentNotify_ArchivedReplyChatFollowsHandover
+    run: >-
+      cd "$(git rev-parse --show-toplevel)" && task_test_home="$(mktemp -d)" && env HOME="$task_test_home" SMIND_HOME="$task_test_home/.smind" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" go test ./internal/runs -run '^TestParentNotify_ArchivedReplyChatFollowsHandover$' -count=1
     timeoutSec: 120
 mutations:
   - id: old-reply-chat

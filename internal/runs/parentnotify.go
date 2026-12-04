@@ -130,14 +130,17 @@ func (reg *Registry) notifyTaskIfQuiet(taskID int64) (chatID int64, queued bool)
 		return drop("")
 	}
 	chat, err := reg.st.GetChat(target)
-	if err != nil || chat.ArchivedAt != nil {
-		return drop("parent chat missing or archived")
+	if err != nil {
+		return drop("parent chat missing")
 	}
 	ptask, err := reg.st.GetTask(chat.TaskID)
 	if err != nil || ptask.ArchivedAt != nil {
 		return drop("parent task missing or archived")
 	}
 	target, prev, ok := reg.liveParentChat(target)
+	if chat.ArchivedAt != nil && (!ok || target < chat.ID) {
+		return drop("parent chat archived without a newer runnable chat")
+	}
 	if !ok {
 		return 0, false // Keep the child pending until a runnable parent exists.
 	}
