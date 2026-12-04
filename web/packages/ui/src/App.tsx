@@ -166,7 +166,8 @@ function reorderHit(paneId: string, tabKey: string, x: number, y: number): { pan
   const at = reorderIndicatorX(spans, slot);
   if (at === null) return null;
   // The slots next to the held tab itself would not move it: no indicator there (a bar beside the held chip suggests a move).
-  const from = Array.from(scroller.querySelectorAll<HTMLElement>('[role="tab"]')).findIndex((el) => el.getAttribute("data-tab-key") === tabKey);
+  const tabKeyOf = (el: HTMLElement) => el.getAttribute("data-tab-key") ?? el.closest<HTMLElement>("[data-tab-key]")?.getAttribute("data-tab-key") ?? null;
+  const from = Array.from(scroller.querySelectorAll<HTMLElement>('[role="tab"]')).findIndex((el) => tabKeyOf(el) === tabKey);
   return { paneId, slot, x: at, top: box.top, height: box.height, noop: from !== -1 && (slot === from || slot === from + 1) };
 }
 
@@ -2760,7 +2761,6 @@ function DraggableTabTrigger({
               aria-hidden="true"
               className={cn("hidden shrink-0 group-aria-selected/tab:block", isMovableKind(entry.kind) && showMoveAffordance ? "w-10" : "w-5")}
             />
-          </TabsTrigger>
           <span
             data-testid="workspace-tab-affordances"
             className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", drag.affordances ?? TAB_AFFORDANCE_REVEAL)}
@@ -2768,8 +2768,9 @@ function DraggableTabTrigger({
             {isMovableKind(entry.kind) && showMoveAffordance && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
+                  <span
+                    role="button"
+                    tabIndex={0}
                     aria-label={`Split ${entry.title}`}
                     data-testid="workspace-tab-split"
                     data-tab-key={entry.key}
@@ -2780,7 +2781,7 @@ function DraggableTabTrigger({
                     className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
                   >
                     <Icons.splitColumns aria-hidden="true" className="size-3" />
-                  </button>
+                  </span>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   <DropdownMenuItem data-testid="workspace-tab-split-left" onClick={() => onSplit(entry.key, "left")}>
@@ -2799,8 +2800,9 @@ function DraggableTabTrigger({
               </DropdownMenu>
             )}
             {entry.closable && (
-              <button
-                type="button"
+              <span
+                role="button"
+                tabIndex={0}
                 aria-label={`Close ${entry.title}`}
                 data-testid="workspace-tab-close"
                 data-tab-key={entry.key}
@@ -2819,9 +2821,10 @@ function DraggableTabTrigger({
                 className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
               >
                 <Icons.close aria-hidden="true" className="size-3" />
-              </button>
+              </span>
             )}
           </span>
+          </TabsTrigger>
         </div>
     </AppContextMenu>
   );
