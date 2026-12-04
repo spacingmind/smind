@@ -21,8 +21,8 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
  */
 export const BUDGET = {
   /** Entry chunk plus anything index.html preloads. Remeasured on combined UI PR head. */
-  initialJsGzip: 1_263_482,
-  initialCssGzip: 53_701,
+  initialJsGzip: 1_263_526,
+  initialCssGzip: 53_716,
 };
 
 const SCANNED_EXT = new Set([".js", ".css", ".html"]);
