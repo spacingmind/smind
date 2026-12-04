@@ -142,7 +142,14 @@ func (reg *Registry) notifyTaskIfQuiet(taskID int64) (chatID int64, queued bool)
 		return drop("parent chat archived without a newer runnable chat")
 	}
 	if !ok {
-		return 0, false // Keep the child pending until a runnable parent exists.
+		// Keep the event visible and durable even while every provider is
+		// unavailable. Delivery waits for a live chat and reselects settings.
+		target = chat.ID
+		var err error
+		prev, ok, err = reg.st.LatestRunForChat(target)
+		if err != nil || !ok {
+			return 0, false
+		}
 	}
 	cfgJSON, err := json.Marshal(parentWakeConfig(prev))
 	if err != nil {

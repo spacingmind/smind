@@ -85,8 +85,8 @@ parent chat (`internal/runs/parentnotify.go`, `childevent_text.go`).
   latest run reports an unresolved quota or authentication failure are skipped.
   The destination is checked again when a queued event is delivered.
 - A wake that fails before doing work keeps its durable queue item pending.
-  A later runnable parent turn retries delivery; if no chat was runnable when
-  the child finished, the parent's next turn revisits its pending children.
+  Events also stay queued while no parent chat can run. A later runnable
+  parent turn retries queued delivery and revisits any pending children.
   Successfully delivered events are not replayed.
 - Notifications are debounced so children finishing together coalesce
   (`orchestration.notifyDebounceSeconds`, default 20; `notifyParent`, default

@@ -12,7 +12,7 @@ acs:
   - id: DURABLE-WAKE
     text: A wake that fails before doing work remains pending and can be delivered after handover without duplicating a successful delivery.
     covers:
-      tests: [TestParentNotify_FailedWakeDoesNotConsumeEvent, TestParentNotify_StartFailureLeavesEventQueued, TestParentNotify_NoLiveChatStaysPendingUntilHandover]
+      tests: [TestParentNotify_FailedWakeDoesNotConsumeEvent, TestParentNotify_StartFailureLeavesEventQueued, TestParentNotify_NoLiveChatStaysPendingUntilHandover, TestFailover_ParentHearsSuccessorOnce]
 tests:
   - name: TestParentNotify_HandoverWakesNewestLiveChat
     run: >-
@@ -37,6 +37,10 @@ tests:
   - name: TestParentNotify_ArchivedReplyChatFollowsHandover
     run: >-
       cd "$(git rev-parse --show-toplevel)" && task_test_home="$(mktemp -d)" && env HOME="$task_test_home" SMIND_HOME="$task_test_home/.smind" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" go test ./internal/runs -run '^TestParentNotify_ArchivedReplyChatFollowsHandover$' -count=1
+    timeoutSec: 120
+  - name: TestFailover_ParentHearsSuccessorOnce
+    run: >-
+      cd "$(git rev-parse --show-toplevel)" && task_test_home="$(mktemp -d)" && env HOME="$task_test_home" SMIND_HOME="$task_test_home/.smind" GOCACHE="$(go env GOCACHE)" GOPATH="$(go env GOPATH)" go test ./internal/runs -run '^TestFailover_ParentHearsSuccessorOnce$' -count=1
     timeoutSec: 120
 mutations:
   - id: old-reply-chat

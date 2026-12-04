@@ -698,13 +698,20 @@ func TestParentNotify_NoLiveChatStaysPendingUntilHandover(t *testing.T) {
 	}
 	e.row(t, "pending-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
 	e.reg.evaluateChildNotifications(e.child.ID)
-	if e.notified(t, "pending-child") || len(e.events(t, e.parentChat.ID)) != 0 {
-		t.Fatal("event consumed despite no runnable parent")
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued || items[0].RunID != nil {
+		t.Fatalf("event consumed despite no runnable parent: %+v", items)
 	}
 	live := e.handover(t)
-	waitUntil(t, "pending child retried after handover", func() bool { return len(e.events(t, live.ID)) == 1 })
-	it := waitDelivered(t, e, e.events(t, live.ID)[0].ID)
+	it := waitDelivered(t, e, items[0].ID)
 	e.waitDone(t, *it.RunID)
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != live.ID {
+		t.Fatalf("wake chat = %d, want %d", r.ChatID, live.ID)
+	}
 }
 
 func TestParentNotify_HandoverDuringDebounce(t *testing.T) {
