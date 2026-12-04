@@ -75,7 +75,7 @@ describe("PDF preview in the file tab", () => {
   it("pdf_opens_in_file_tab_no_new_tabkind", async () => {
     // the tab is the existing file tab, keyed ${taskId}:file:${path}; the kind list is unchanged
     expect(fileTabKey(TASK.ID, "reports/q3.pdf")).toBe("7:file:reports/q3.pdf");
-    expect(Object.keys(TAB_KINDS).sort()).toEqual(["chat", "diff", "file", "files", "plugin", "pr", "terminal"]);
+    expect(Object.keys(TAB_KINDS).sort()).toEqual(["agents", "chat", "diff", "file", "files", "plugin", "pr", "terminal"]);
 
     const client = await openWithStat("reports/q3.pdf", stat());
     expect(client.nth("file.stat", 0).params).toEqual({ taskId: 7, path: "reports/q3.pdf" });

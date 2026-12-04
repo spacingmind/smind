@@ -168,6 +168,25 @@ function in `mobile/src/navigation/` (pairing, connection status, app).
 Native controls come from `@expo/ui`. Mobile talks to the daemon through the
 relay with end-to-end encryption ([remote-access.md](remote-access.md)).
 
+## Agents tab
+
+The task tab strip includes an **Agents** tab (`#/workspace/<ws>/task/<id>/agents`)
+that renders a live tree view for the selected task. It reads the existing
+`task.tree` read model, `run.list`, and profile names, then projects them through
+`web/packages/ui/src/lib/agent-monitoring.ts`.
+
+Per row it shows the task title, actual run state, resolved profile/model,
+elapsed time, context usage (labelled as context; unknown is `context unavailable`,
+never a fabricated 0%), own input/output token counts, subtree cost, and pending
+approval/question counts. Actions are limited to existing controls: **Open chat**
+jumps to the task and **Stop** calls `run.stop` for a running run. Remote rows
+remain read-only.
+
+This increment does not fabricate owner phase/accepted-planned progress or
+watched background jobs; the panel shows those slots as not reported/unavailable.
+Provider-native subagent and background-work row kinds are reserved in the
+projection but have no live producer yet (#1126/#1128/#1121 dependencies).
+
 ## Review rules for UI changes
 
 A UI change is not done on passing tests alone:

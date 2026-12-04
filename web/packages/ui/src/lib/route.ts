@@ -28,7 +28,7 @@ export interface Route {
     | { kind: "default" };
 }
 
-const BASE_KINDS: readonly Exclude<TabKind, "file" | "chat" | "plugin">[] = ["files", "diff", "terminal", "pr"];
+const BASE_KINDS: readonly Exclude<TabKind, "file" | "chat" | "plugin">[] = ["files", "diff", "terminal", "pr", "agents"];
 
 function isBaseKind(value: string): value is Exclude<TabKind, "file" | "chat" | "plugin"> {
   return (BASE_KINDS as readonly string[]).includes(value);

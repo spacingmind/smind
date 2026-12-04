@@ -20,6 +20,15 @@ Run states on a node: `running`, `waiting_permission`, `done`, `error`,
 run ended at a turn, token or budget cap, the disposition `needs-continue`
 (`internal/runs`, `disposition.go`).
 
+The web/desktop **Agents** tab projects this same `task.tree` data with
+`run.list` and profile names (`web/packages/ui/src/lib/agent-monitoring.ts`)
+for live monitoring. It uses actual parent links and profile labels; it never
+infers roles from depth. Reported owner phase/accepted-planned progress and
+explicit worker step reports are not fabricated: when no report producer exists
+the UI shows "not reported", and context fill is labelled as context/resource
+use, never task completion. Open chat/stop actions reuse existing task/run
+controls; the view adds no new approval or merge authority.
+
 ## Seats and roles
 
 | Role | Who | Does |

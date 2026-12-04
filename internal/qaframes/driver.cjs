@@ -85,6 +85,43 @@ async function step(page, st, shot, res, job) {
       await page.click(st.sendSel || '[aria-label="Send now"], [aria-label="Send"]');
       break;
     }
+    case 'mockRpc': {
+      const mocks = st.mocks || {};
+      const pick = (mock, req) => {
+        if (mock && typeof mock === 'object' && Array.isArray(mock.__cases)) {
+          for (const c of mock.__cases) {
+            const when = c.when || {};
+            const ok = Object.keys(when).every(k => JSON.stringify((req.params || {})[k]) === JSON.stringify(when[k]));
+            if (ok) return c.result;
+          }
+          return mock.__default !== undefined ? mock.__default : null;
+        }
+        return mock;
+      };
+      await page.routeWebSocket(/\/ws(\?|$)/, ws => {
+        ws.onMessage(msg => {
+          let req; try { req = JSON.parse(String(msg)); } catch { return; }
+          const id = req.id, method = req.method;
+          if (Object.prototype.hasOwnProperty.call(mocks, method)) {
+            ws.send(JSON.stringify({ id, result: pick(mocks[method], req) }));
+          } else {
+            const fallback = (method || '').endsWith('.list') ? [] : (method || '').endsWith('.get') ? null : null;
+            ws.send(JSON.stringify({ id, result: fallback }));
+          }
+        });
+      });
+      break;
+    }
+    case 'eval': {
+      await page.evaluate(st.script || '');
+      break;
+    }
+    case 'emulateMedia': {
+      const media = { colorScheme: shot.theme };
+      if (st.reducedMotion !== undefined && st.reducedMotion !== null) media.reducedMotion = st.reducedMotion ? 'reduce' : 'no-preference';
+      await page.emulateMedia(media);
+      break;
+    }
     default: throw new Error('unknown step: ' + st.do);
   }
 }

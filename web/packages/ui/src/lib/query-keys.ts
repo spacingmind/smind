@@ -41,6 +41,9 @@ export const queryKeys = {
   /** One root task's payload (`task.get`) carrying its tree-budget spend (ADR-0041 A5); refetched when a run ends and whenever the popover opens. */
   taskBudget: (taskId: number) => ["task.budget", { taskId }] as const,
   taskBudgetAll: () => ["task.budget"] as const,
+  /** One task's live tree (`task.tree`); scoped by task id for agent monitoring. */
+  taskTree: (taskId: number) => ["task.tree", { taskId }] as const,
+  taskTreeAll: () => ["task.tree"] as const,
   /** One task's git/PR state (`task.git`); live via the `task.git` event. */
   taskGit: (taskId: number) => ["task.git", { taskId }] as const,
   /** Every task's git/PR state in one workspace (`task.gitList`); the sidebar/header chips read it. */

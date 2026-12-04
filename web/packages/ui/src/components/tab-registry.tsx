@@ -34,10 +34,10 @@ import type { Chat, Task } from "@/lib/types";
  * number of these open at once, unlike files/diff/terminal has-at-most-one
  * bare `BASE_TAB_KINDS` entry.
  */
-export type TabKind = "chat" | "files" | "file" | "diff" | "terminal" | "pr" | "plugin";
+export type TabKind = "chat" | "files" | "file" | "diff" | "terminal" | "pr" | "plugin" | "agents";
 
 /** The non-file, non-chat kinds: the ones a task's strip is seeded with (Files/Diff/Terminal) and the empty state / "+" menu's base section can (re)open on demand. Chat tabs are opened via `chatTab`/the "+" menu's own chat section instead -- there can be any number of them, so they don't fit a single fixed-kind slot. Plugin tabs (`pluginTab`) are per-panel instances, not a fixed slot either. */
-export type BaseTabKind = Exclude<TabKind, "file" | "chat" | "pr" | "plugin">;
+export type BaseTabKind = Exclude<TabKind, "file" | "chat" | "pr" | "plugin" | "agents">;
 
 export const BASE_TAB_KINDS: readonly BaseTabKind[] = ["files", "diff", "terminal"];
 
@@ -84,6 +84,7 @@ export const TAB_KINDS: Record<TabKind, TabKindDescriptor> = {
   file: { closable: true, defaultTitle: "File", icon: Icons.file },
   pr: { closable: true, defaultTitle: "Pull request", icon: Icons.pullRequest },
   plugin: { closable: true, defaultTitle: "Plugin", icon: Icons.plugin },
+  agents: { closable: true, defaultTitle: "Agents", icon: Icons.agent },
 };
 
 /** The tab entry for one base kind -- the one constructor behind both the seed set and every "reopen Files/Diff/Terminal" affordance. */
@@ -100,6 +101,16 @@ export function prTabKey(taskId: number): string {
 /** The task's PR tab; `number` (when known) titles it "PR #7", else "Pull request". */
 export function prTab(taskId: number, number?: number): TabEntry {
   return { kind: "pr", key: prTabKey(taskId), taskId, title: number ? `PR #${number}` : TAB_KINDS.pr.defaultTitle, closable: TAB_KINDS.pr.closable };
+}
+
+/** The tab key of a task's Agents tab: one per task. */
+export function agentsTabKey(taskId: number): string {
+  return `${taskId}:agents`;
+}
+
+/** The task's Agents tab. */
+export function agentsTab(taskId: number): TabEntry {
+  return { kind: "agents", key: agentsTabKey(taskId), taskId, title: TAB_KINDS.agents.defaultTitle, closable: TAB_KINDS.agents.closable };
 }
 
 /**
@@ -379,6 +390,7 @@ export function NewTabButton({
   onNewChat,
   pluginPanels,
   onOpenPluginPanel,
+  onOpenAgents,
   open,
   onOpenChange,
 }: {
@@ -391,6 +403,8 @@ export function NewTabButton({
   /** The plugin panels the "+" menu may open (ADR-0042) -- omitted (or empty) when the daemon offers none, so no section renders. */
   pluginPanels?: PluginPanel[];
   onOpenPluginPanel?: (panel: PluginPanel) => void;
+  /** Opens (or activates) the task's Agents tab. */
+  onOpenAgents?: () => void;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -443,6 +457,19 @@ export function NewTabButton({
             </DropdownMenuItem>
           );
         })}
+        {onOpenAgents && (
+          <DropdownMenuItem
+            data-testid="tabs-new-tab-item"
+            data-kind="agents"
+            onClick={onOpenAgents}
+          >
+            {(() => {
+              const Icon = TAB_KINDS.agents.icon;
+              return <Icon aria-hidden className="size-3.5 opacity-70" />;
+            })()}
+            Open {TAB_KINDS.agents.defaultTitle}
+          </DropdownMenuItem>
+        )}
         {(pluginPanels?.length ?? 0) > 0 && (
           <>
             <DropdownMenuSeparator />
