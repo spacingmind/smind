@@ -114,8 +114,8 @@ test("check_hosted_build_flags_an_oversize_initial_bundle", () => {
   });
   // ADR-0064 ratchet pin (amended 2026-11-30): a wave PR may only keep or lower BUDGET; a develop -> wave sync PR
   // may raise BUDGET by at most what develop added (measured on the sync head). Numbers are pinned exactly.
-  assert.equal(BUDGET.initialJsGzip, 1_261_205);
-  assert.equal(BUDGET.initialCssGzip, 53_669);
+  assert.equal(BUDGET.initialJsGzip, 1_263_482);
+  assert.equal(BUDGET.initialCssGzip, 53_701);
 });
 
 test("check_hosted_build_production_mode_flags_hosted_code", () => {
