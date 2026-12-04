@@ -6,6 +6,8 @@ import DefaultTheme, { useSidebar } from 'vitepress/theme-without-fonts'
 import '@fontsource-variable/geist/wght.css'
 import '@fontsource-variable/geist-mono/wght.css'
 import './custom.css'
+import AiSearchNav from './AiSearchNav.vue'
+import AiChatBubble from './AiChatBubble.vue'
 import logoLight from './assets/smind-logo-light.png'
 import logoDark from './assets/smind-logo.png'
 
@@ -86,6 +88,7 @@ export default {
         h('img', { src: logoLight, alt: '', width: 32, height: 32, class: 'lp-logo-img lp-logo-light' }),
         h('img', { src: logoDark, alt: '', width: 32, height: 32, class: 'lp-logo-img lp-logo-dark' }),
       ],
+      'nav-bar-content-before': () => h(AiSearchNav),
       'nav-bar-content-after': () => DownloadButton('lp-download'),
       'nav-screen-content-after': () => DownloadButton('lp-download lp-download-block'),
       // Section name above the H1, like the eyebrow on the product site's section headings.
@@ -99,7 +102,7 @@ export default {
         h('p', null, 'This documentation page may have moved. Return to the overview or use search to find a topic.'),
         h('a', { class: 'lp-download', href: withBase('/') }, 'Back to docs'),
       ]),
-      'layout-bottom': () => Footer(version, hasSidebar.value),
+      'layout-bottom': () => [Footer(version, hasSidebar.value), h(AiChatBubble)],
     })
   },
 }
