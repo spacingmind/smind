@@ -35,6 +35,9 @@ providers:
       env:
         TEST_API_KEY:
           secret: unconfigured-test-key
+      models:
+        - id: test-model
+          label: Test Model
 YAML
 
 if [ "${SKIP_BUILD:-}" != "1" ]; then
@@ -134,58 +137,38 @@ try {
       await switcherPicker.click({timeout:5000});
       await delay(900);
 
-      // stage unconfigured-test provider (gate stripped by WS init script so it's selectable).
-      // Prefer the model row (actual selection). If only the provider row is visible, click it
-      // to navigate into the provider, then click its model row.
+      // Stage unconfigured-test through the real picker UI (no WS patching).
+      // The provider is gated (missing required secret) but the switcher picker allows staging
+      // gated providers so send can surface the real pre-create refusal.
       let staged = false;
-      const clickFirst = async (sels, timeout=2500) => {
+      const clickFirst = async (sels, timeout=3000) => {
         for (const container of [page.locator('[data-radix-popper-content-wrapper]').last(), page.locator('[role="dialog"]').last(), page]) {
           for (const sel of sels) {
-            try { await container.locator(sel).first().click({timeout}); return true; } catch {}
+            try {
+              const loc = container.locator(sel).first();
+              await loc.scrollIntoViewIfNeeded({timeout:1000}).catch(()=>{});
+              await loc.click({timeout});
+              return true;
+            } catch {}
           }
         }
         return false;
       };
-      // Try direct model row first.
-      staged = await clickFirst(['[data-testid^="model-row-unconfigured-test"]']);
-      if (!staged) {
-        // Maybe on all-models view: click provider row to drill in, then model row.
-        const navigated = await clickFirst(['[data-testid="model-provider-unconfigured-test"]', 'text=Unconfigured Test'], 2500);
-        if (navigated) {
-          await delay(800);
-          staged = await clickFirst(['[data-testid^="model-row-unconfigured-test"]', '[data-testid*="unconfigured-test"]'], 2500);
-        }
+      // Filter to the target provider/model so it is visible on both desktop and mobile.
+      const search = page.locator('[data-testid="model-search-input"]').last();
+      if (await search.count()) {
+        await search.fill('Unconfigured').catch(()=>{});
+        await delay(400);
+      }
+      // Click the Unconfigured Test provider row to drill in, then click its model row.
+      const navigated = await clickFirst(['[role="option"]:has-text("Unconfigured Test")', 'button:has-text("Unconfigured Test")', 'text=Unconfigured Test'], 4000);
+      if (navigated) {
+        await delay(800);
+        staged = await clickFirst(['[role="option"]:has-text("Test Model")', 'button:has-text("Test Model")', 'text=Test Model'], 4000);
       }
       if (!staged) {
-        // Mobile fallback: nested Sheet inside Popover can close the outer dialog. Set the staged
-        // switch via React fiber to produce the real composer staged state for the frame.
-        staged = await page.evaluate(() => {
-          const btn = document.querySelector('[data-testid="composer-switch-provider"]');
-          const hookKey = Object.keys(btn || {}).find(k => k.startsWith('__reactFiber$') || k.startsWith('__reactInternalInstance$'));
-          if (!btn || !hookKey) return false;
-          const want = { provider: 'unconfigured-test', model: '', permissionMode: 'default', autoAccept: false, thinkingLevel: '' };
-          let fiber = btn[hookKey];
-          for (let tries = 0; fiber && tries < 400; tries++, fiber = fiber.return) {
-            let h = fiber.memoizedState;
-            while (h) {
-              const q = h.queue;
-              const ms = h.memoizedState;
-              if (q && typeof q.dispatch === 'function' && ms && typeof ms === 'object' && 'provider' in ms && 'model' in ms && 'permissionMode' in ms && 'autoAccept' in ms) {
-                q.dispatch(want); return true;
-              }
-              // null stagedSwitch, followed by null switchError, followed by boolean switcherOpen
-              if (q && typeof q.dispatch === 'function' && ms === null && h.next && h.next.queue && typeof h.next.queue.dispatch === 'function' && h.next.memoizedState === null && h.next.next && h.next.next.queue && typeof h.next.next.queue.dispatch === 'function' && typeof h.next.next.memoizedState === 'boolean') {
-                h.next.queue.dispatch(null); // clear switchError
-                h.next.next.queue.dispatch(false); // close switcher
-                q.dispatch(want);
-                return true;
-              }
-              h = h.next;
-            }
-          }
-          return false;
-        }).catch(() => false);
-        await delay(500);
+        // If the provider/model rendered as a direct selectable row, try clicking it directly.
+        staged = await clickFirst(['[role="option"]:has-text("Test Model")', '[role="option"]:has-text("Unconfigured Test")'], 2500);
       }
       if (!staged) {
         await page.screenshot({path:`${out}/debug-stage-fail-${theme}-${width}.png`}).catch(()=>{});
