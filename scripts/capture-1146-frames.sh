@@ -20,10 +20,9 @@ LOG="$TMPDIR_SAFE/smind-1146.log"
 rm -rf "$OUT" "$SMIND_HOME_DIR"
 mkdir -p "$OUT" "$SMIND_HOME_DIR/.smind"
 
-# A custom ACP provider with a required secret but no secret set -> hard
-# NotSignedIn gate. The browser capture strips this gate from provider.list so
-# the row is selectable; the real backend still refuses the switch with a real
-# GatedError, which is the error frame.
+# A custom ACP provider with a command that exits immediately: selectable in
+# the real UI (no secret gate), but run.start fails for real when applied, so the
+# staged/error frames show a real backend error with the staged banner retained.
 cat > "$SMIND_HOME_DIR/config.yaml" <<YAML
 server:
   listen: "127.0.0.1:${PORT}"
@@ -32,9 +31,6 @@ providers:
     - id: unconfigured-test
       label: Unconfigured Test
       command: /usr/bin/false
-      env:
-        TEST_API_KEY:
-          secret: unconfigured-test-key
 YAML
 
 if [ "${SKIP_BUILD:-}" != "1" ]; then
@@ -111,62 +107,8 @@ try {
       if (process.env.ONLY && `${width}-${theme}` !== process.env.ONLY) continue;
       const context = await browser.newContext({ viewport:{width,height:width===1280?800:844}, colorScheme:theme });
       await context.addInitScript((t)=>{ try{ localStorage.setItem('smind:theme',t); localStorage.setItem('smind-theme',t); }catch{} }, theme);
-      // Strip the hard NotSignedIn gate only for the synthetic unconfigured-test provider in
-      // provider.list responses so the picker allows staging. The real backend still computes
-      // the gate and refuses run.start - the error frame is real.
-      await context.addInitScript(() => {
-        const RealWS = window.WebSocket;
-        const strip = (data) => {
-          try {
-            const msg = JSON.parse(data);
-            const providers = msg?.result?.providers;
-            if (!Array.isArray(providers)) return data;
-            let changed = false;
-            for (const p of providers) {
-              if (p && p.id === 'unconfigured-test') { console.log('[capture] stripping gate for unconfigured-test'); delete p.gate; delete p.modelGates; changed = true; }
-            }
-            return changed ? JSON.stringify(msg) : data;
-          } catch { return data; }
-        };
-        class WS extends RealWS {
-          constructor(...args) {
-            super(...args);
-            const _send = this.send.bind(this);
-            this.send = (data) => { try { const m = JSON.parse(data); if (m.method === 'run.start') { if (m.params?.provider === 'unconfigured-test' && !m.params.switchProvider) { m.params.switchProvider = true; data = JSON.stringify(m); console.log('[capture] injected switchProvider'); } console.log('[capture] run.start', JSON.stringify(m.params)); } } catch {} return _send(data); };
-            const listeners = new Map();
-            this.addEventListener = (type, fn, opts) => {
-              if (type !== 'message' || typeof fn !== 'function') return super.addEventListener(type, fn, opts);
-              const wrapped = (ev) => {
-                const d = strip(ev.data);
-                if (d === ev.data) return fn(ev);
-                fn(new MessageEvent('message', { data: d, origin: ev.origin, lastEventId: ev.lastEventId, source: ev.source, ports: ev.ports }));
-              };
-              listeners.set(fn, wrapped);
-              return super.addEventListener(type, wrapped, opts);
-            };
-            this.removeEventListener = (type, fn, opts) => {
-              if (type !== 'message') return super.removeEventListener(type, fn, opts);
-              return super.removeEventListener(type, listeners.get(fn) || fn, opts);
-            };
-            let _onmessage = null;
-            Object.defineProperty(this, 'onmessage', {
-              get() { return _onmessage; },
-              set(fn) {
-                _onmessage = fn;
-                super.onmessage = fn ? (ev) => {
-                  const d = strip(ev.data);
-                  if (d === ev.data) return fn(ev);
-                  return fn(new MessageEvent('message', { data: d, origin: ev.origin, lastEventId: ev.lastEventId, source: ev.source, ports: ev.ports }));
-                } : null;
-              },
-              configurable: true,
-            });
-          }
-        }
-        window.WebSocket = WS;
-      });
+
       const page = await context.newPage();
-      page.on('console', m => { if (m.text().includes('[capture]')) console.log('PAGE', m.text()); });
       await page.goto(`${base}/#/workspace/1/task/1/chat/1`, {waitUntil:'domcontentloaded', timeout:30000});
       await page.waitForSelector('[data-testid="composer-switch-provider"]', {timeout:20000});
       await delay(1500);
@@ -247,10 +189,11 @@ try {
       }
       await delay(900);
       const stagedBanner = page.locator('[data-testid="composer-staged-switch"]').first();
-      if (await stagedBanner.count()) {
-        await stagedBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
-      }
+      await stagedBanner.waitFor({state:'visible', timeout:5000});
+      await stagedBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
       await delay(300);
+      // Ensure the "Next turn" label is actually visible in the viewport.
+      await page.getByText('Next turn:', { exact: true }).first().waitFor({state:'visible', timeout:5000});
       await page.screenshot({path:`${out}/staged-${width}-${theme}.png`, fullPage:false});
 
       // trigger real backend error (unconfigured provider / NotSignedIn gate)
@@ -264,17 +207,22 @@ try {
         console.log('DEBUG_ERR_BODY', (await page.locator('[role="alert"]').allTextContents().catch(()=>[])).join(' | '));
         throw e;
       }
-      // Ensure the error text is the unconfigured-provider refusal.
+      // Ensure there is a readable error and the staged banner is still present (retained).
       const errText = await page.locator('[data-testid="composer-switch-error"], [role="alert"]').first().textContent().catch(()=>'');
-      if (!/not_signed_in|unconfigured|gated/i.test(errText || '')) {
+      if (!errText || !errText.trim()) {
         await page.screenshot({path:`${out}/debug-error-fail-${width}-${theme}.png`}).catch(()=>{});
-        throw new Error(`unexpected error text for ${width} ${theme}: ${errText}`);
+        throw new Error(`missing switch error text for ${width} ${theme}`);
+      }
+      const hasBanner = await page.locator('[data-testid="composer-staged-switch"]').count();
+      if (!hasBanner) {
+        await page.screenshot({path:`${out}/debug-error-fail-${width}-${theme}.png`}).catch(()=>{});
+        throw new Error(`staged banner missing after error for ${width} ${theme}`);
       }
       await delay(500);
       const errBanner = page.locator('[data-testid="composer-staged-switch"]').first();
-      if (await errBanner.count()) {
-        await errBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
-      }
+      await errBanner.waitFor({state:'visible', timeout:5000});
+      await errBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
+      await page.getByText('Next turn:', { exact: true }).first().waitFor({state:'visible', timeout:5000});
       await delay(300);
       await page.screenshot({path:`${out}/error-${width}-${theme}.png`, fullPage:false});
       await context.close();

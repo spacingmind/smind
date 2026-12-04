@@ -695,18 +695,16 @@ export function Composer({
           </p>
         )}
         {stagedSwitch && (
-          <div data-testid="composer-staged-switch" className="mx-3 mb-1 flex flex-wrap items-center gap-2 rounded-lg border border-input-border bg-surface-muted/40 px-3 py-2 text-ui-sm">
+          <div data-testid="composer-staged-switch" className="mx-3 mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border border-input-border bg-surface-muted/40 px-2.5 py-1.5 text-ui-sm sm:px-3 sm:py-2">
             <span className="font-medium text-foreground">Next turn:</span>
-            <span className="text-foreground-muted">
+            <span className="min-w-0 flex-1 text-foreground-muted">
               {providers.find((p) => p.id === stagedSwitch.provider)?.label ?? stagedSwitch.provider}
               {stagedSwitch.model ? ` / ${stagedSwitch.model}` : ""}
               {stagedSwitch.permissionMode ? ` · ${stagedSwitch.permissionMode}` : ""}
               {stagedSwitch.thinkingLevel ? ` · ${stagedSwitch.thinkingLevel}` : ""}
             </span>
+            <Button type="button" variant="ghost" size="sm" className="h-7 shrink-0 px-2 text-ui-xs" data-testid="composer-switch-cancel" onClick={() => { setStagedSwitch(null); setSwitchError(null); }}>Cancel</Button>
             {switchError && <span role="alert" data-testid="composer-switch-error" className="w-full text-ui-xs text-destructive">{switchError}</span>}
-            <div className="ml-auto flex items-center gap-1">
-              <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-ui-xs" data-testid="composer-switch-cancel" onClick={() => { setStagedSwitch(null); setSwitchError(null); }}>Cancel</Button>
-            </div>
           </div>
         )}
 
