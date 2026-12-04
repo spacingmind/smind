@@ -187,6 +187,50 @@ watched background jobs; the panel shows those slots as not reported/unavailable
 Provider-native subagent and background-work row kinds are reserved in the
 projection but have no live producer yet (#1126/#1128/#1121 dependencies).
 
+## Work rail above the composer
+
+The chat has a single-line **Child tasks** rail above its composer, in the same
+reading column as the transcript. It occupies layout space rather than floating
+over output, Jump to latest, permission/question cards or composer controls.
+At narrow widths the row scrolls horizontally and can receive keyboard focus;
+category buttons remain on one line. Details use a popover on wide screens and
+a bottom sheet below 768px, with Escape dismissal and focus returned to the pill.
+
+The rail and Agents tab share `useAgentMonitoring`, the daemon-scoped query
+cache, `task.tree`, `run.list` and the same child count projection. Counts cover
+reported descendants, excluding the owner; truncated trees are labelled partial.
+Running, failed, waiting permission and needs-continue states remain named.
+Reading a parent does not acknowledge or clear a child's failure. A disconnect
+marks retained rows stale until a fresh snapshot arrives; refresh errors keep
+prior rows and offer Retry. Initial loading, confirmed empty, stale and error
+are distinct. Late cancelled reads cannot overwrite a replacement snapshot;
+task and daemon changes have separate cache scopes.
+
+**Open in own tab** uses the child's existing task/chat tab layout. Its workspace,
+parent relationship and run are preserved; closing a tab changes layout only.
+The existing **Spawned by <parent title>** link names the return destination.
+**Archive finished** opens the existing server dry-run confirmation and submits
+its selected IDs. Active, queued and pending work stay guarded by the server;
+skipped tasks are named with their reasons, including work that became busy after
+the preview; skipped outcomes and per-task failures keep the dialog open. There
+is no auto-archive.
+
+**Other feeds · not reported** groups Provider subagents, Background work and
+Todos into one disclosure. Each is explicitly Unsupported, without a fabricated
+zero or live activity. The rail does not parse prose into todos or add provider
+events, lifecycle storage, command execution or stop authority. Four populated
+categories are covered by browser-only presentation fixtures, including a
+read-only provider result, passive watch versus wake-up command, and explicit
+todo completed/total. They are not connected to production feeds.
+
+A category selection focuses that branch in the shared Agents view; **View in
+Agents** opens its full tab. The Agents branch controls use the same availability
+states. Owner phase and worker steps remain optional/not reported. Context fill
+is labelled **Context resource use**, never completion and never a todo count.
+Browser evidence can be reproduced from any checkout with
+`CHAT_TRACKS_FRAMES_OUT="$HOME/.smind/dogfood/chat-tracks/frames" node web/e2e/chat-tracks-frames.mjs`.
+The harness serves that checkout on an ephemeral port and refuses sockets.
+
 ## Review rules for UI changes
 
 A UI change is not done on passing tests alone:

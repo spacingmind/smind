@@ -1,6 +1,7 @@
+import { ChatTracks } from "@/components/chat-tracks";
 import { taskHasGit } from "@/lib/vcs";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
@@ -59,6 +60,7 @@ import { canRetryWithHigherEffort, useRunTimeline, type RunEntry } from "@/hooks
 import { useRunFailoverIndex } from "@/hooks/use-run-failover-index";
 import { isRateLimitedRun } from "@/lib/rate-limit";
 import { limitedProvidersKey } from "@/lib/rate-limit-providers";
+import { agentTreeQueryOptions } from "@/hooks/use-agent-monitoring";
 import { queryKeys } from "@/lib/query-keys";
 import { runStartParams } from "@/lib/run-start";
 import type { RunFailover } from "@/components/timeline/run-failover-actions";
@@ -103,6 +105,7 @@ export function TaskDetailPane({
   onOpenFile,
   onOpenDiffTab,
   onOpenFilesTab,
+  onOpenAgents,
   onJumpToTask,
   onOpenForkedChat,
   parentChat,
@@ -128,6 +131,7 @@ export function TaskDetailPane({
   onOpenDiffTab?: () => void;
   /** Brings the task's Files tab forward -- the deliverable cards' "+ N more files" target. Optional: without it the summary is plain text. */
   onOpenFilesTab?: () => void;
+  onOpenAgents?: () => void;
   /** Selects another task (the lineage strip's parent/child jump targets). Optional: without it the strip renders but isn't click-through. */
   onJumpToTask?: (taskId: number) => void;
   /** Opens a chat.fork result as its own tab (App.tsx's openChatTab); without it a successful fork only lands via the chat list. */
@@ -143,7 +147,12 @@ export function TaskDetailPane({
   // Hierarchy strip (task-hierarchy-tiers PR-U2): parent breadcrumb, child
   // pills, subtree rollups. Never blocks the pane on load -- it renders
   // nothing until the lineage arrives.
-  const lineage = useTaskLineage(client, task, events);
+  // The rail owns the shared task.tree read. The meta-row lineage observes
+  // the same snapshot so its pills cannot disagree with the rail or Agents.
+  const { data: sharedTree } = useQuery({
+    ...agentTreeQueryOptions(client, task.ID), enabled: false,
+  });
+  const lineage = useTaskLineage(client, task, events, sharedTree ?? null);
   const { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory } = useRunTimeline(
     client,
     task.ID,
@@ -708,6 +717,7 @@ export function TaskDetailPane({
         </div>
       )}
 
+      <ChatTracks key={`${task.ID}:${chat.ID}`} client={client} task={task} chatId={chat.ID} events={events} disconnected={connectionStatus !== "connected"} onOpenTask={onJumpToTask} onOpenAgents={onOpenAgents} />
       <Composer
         client={client}
         taskId={task.ID}

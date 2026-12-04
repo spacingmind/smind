@@ -107,6 +107,11 @@ function makeEvents() {
 
 async function renderPanel(opts: { runs?: RunSummary[]; events?: ReturnType<typeof makeEvents> | null; task?: Task } = {}) {
   const client = new FakeWsClient();
+  // Shared run-list query uses its abort signal; the general fake defaults
+  // that cache read to empty. Supply this scenario's authoritative snapshot.
+  const call = client.call.bind(client);
+  client.call = ((method, params, options) => method === "run.list" && params === undefined && options?.signal
+    ? Promise.resolve(opts.runs ?? []) : call(method, params, options)) as typeof client.call;
   const onJumpToTask = vi.fn();
   const events = opts.events === undefined ? null : opts.events;
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
