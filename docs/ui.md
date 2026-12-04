@@ -211,7 +211,9 @@ parent relationship and run are preserved; closing a tab changes layout only.
 The existing **Spawned by <parent title>** link names the return destination.
 **Archive finished** opens the existing server dry-run confirmation and submits
 its selected IDs. Active, queued and pending work stay guarded by the server;
-skipped reasons and per-task failures remain visible. There is no auto-archive.
+skipped tasks are named with their reasons, including work that became busy after
+the preview; skipped outcomes and per-task failures keep the dialog open. There
+is no auto-archive.
 
 **Other feeds · not reported** groups Provider subagents, Background work and
 Todos into one disclosure. Each is explicitly Unsupported, without a fabricated

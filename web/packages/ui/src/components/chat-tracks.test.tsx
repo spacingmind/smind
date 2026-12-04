@@ -188,6 +188,12 @@ describe("chat tracks", () => {
     expect(
       await screen.findByTestId("archive-finished-failures"),
     ).toHaveTextContent("checkpoint failed");
+    expect(screen.getByTestId("archive-finished-kept")).toHaveTextContent("Index source files");
+    fireEvent.click(screen.getByTestId("dialog-archive-finished-confirm"));
+    const retry = await waitFor(() => client.nth("task.archiveFinished", 2));
+    await act(async () => retry.resolve({ dryRun: false, eligible: [], archived: [], skipped: [{ id: 6, title: "Define search contract", reason: "pending work arrived after preview" }], failed: [], remaining: 0 }));
+    expect(screen.getByTestId("archive-finished-kept")).toHaveTextContent("Define search contract — pending work arrived after preview");
+    expect(screen.getByTestId("dialog-archive-finished-confirm")).toBeVisible();
     expect(client.calls.some((c) => c.method === "run.stop")).toBe(false);
   });
   it("chat_tracks_provider_child_output_not_duplicated", () => {

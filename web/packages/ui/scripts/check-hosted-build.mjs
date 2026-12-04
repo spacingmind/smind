@@ -21,7 +21,7 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
  */
 export const BUDGET = {
   /** Entry chunk plus anything index.html preloads. Measured initialAssets sum at gzip level 9 for #1127 (child/work rail). */
-  initialJsGzip: 1_262_865,
+  initialJsGzip: 1_262_836,
   initialCssGzip: 53_664,
 };
 

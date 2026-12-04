@@ -130,7 +130,8 @@ describe("ArchiveFinishedDialog (PR-H11)", () => {
     });
 
     const kept = screen.getByTestId("archive-finished-kept");
-    expect(kept.textContent).toContain("1 finished task is kept");
+    expect(kept.textContent).toContain("1 task is kept");
+    expect(kept.textContent).toContain("Coder two");
     expect(kept.textContent).toContain("they still have unfinished sub-tasks");
   });
 

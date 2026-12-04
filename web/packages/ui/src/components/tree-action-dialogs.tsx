@@ -144,7 +144,9 @@ export function ArchiveFinishedDialog({
   // outcome.
   const dry = result;
   const eligible = dry?.eligible ?? [];
-  const kept = dry?.skipped ?? [];
+  const keptById = new Map((dry?.skipped ?? []).map((item) => [item.id, item]));
+  for (const item of outcome?.skipped ?? []) keptById.set(item.id, item);
+  const kept = [...keptById.values()];
 
   return (
     <Dialog open={open && ready} onOpenChange={onOpenChange}>
@@ -189,13 +191,16 @@ export function ArchiveFinishedDialog({
                       and {dry!.remaining} more beyond the 100-task limit
                     </p>
                   )}
-                  {kept.length > 0 && (
-                    <p data-testid="archive-finished-kept" className="mt-2 font-normal text-foreground-muted">
-                      {kept.length === 1 ? "1 finished task is kept" : `${kept.length} finished tasks are kept`}:{" "}
-                      {[...new Set(kept.map((k) => keptReason(k.reason)))].join("; ")}.
-                    </p>
-                  )}
                 </>
+              )}
+              {!loading && !error && kept.length > 0 && (
+                <div data-testid="archive-finished-kept" className="mt-2 font-normal text-foreground-muted">
+                  <p>{kept.length === 1 ? "1 task is kept" : `${kept.length} tasks are kept`}:</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {kept.slice(0, MAX_VISIBLE).map((item) => <li key={item.id}>{item.title} — {keptReason(item.reason)}</li>)}
+                    {kept.length > MAX_VISIBLE && <li>and {kept.length - MAX_VISIBLE} more</li>}
+                  </ul>
+                </div>
               )}
               {!loading && !error && !outcome && dry && eligible.length === 0 && (
                 <p data-testid="archive-finished-none" className="mt-2 font-normal text-foreground-muted">
@@ -224,7 +229,7 @@ export function ArchiveFinishedDialog({
                   // Pinned to what the dry run showed: a task that finished while the dialog was open is not archived unseen.
                   ids: eligible.map((e) => e.id),
                 });
-                if (done.failed.length > 0) {
+                if (done.failed.length > 0 || done.skipped.length > 0) {
                   setOutcome(done);
                 } else {
                   toast({ variant: "success", title: `Archived ${done.archived.length} finished sub-task${done.archived.length === 1 ? "" : "s"}` });
