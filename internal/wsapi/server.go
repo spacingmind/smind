@@ -411,7 +411,44 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range validationHandlers(valSvc) {
 		hs[method] = h
 	}
-	hs["validation.request"] = newValidationSeat(valSvc, wm, db, reg, runner, profReg).request
+	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
+		if gitSvc == nil || gh == nil || gh.c == nil || !ghctx.Available() {
+			return "", false, nil
+		}
+		tg, err := gitSvc.Get(taskID)
+		if err != nil {
+			// Not tracked / no git: unaffected.
+			return "", false, nil
+		}
+		if tg.PR == nil {
+			// No PR: we can only know "has GitHub remote" by probing the repo.
+			t, err := db.GetTask(taskID)
+			if err != nil || t.WorktreePath == nil {
+				return "", false, nil
+			}
+			if _, err := gh.c.Repo(ctx, *t.WorktreePath); err != nil {
+				return "", false, nil
+			}
+			return "none", true, nil
+		}
+		if tg.PR.HeadSha != sha {
+			return "none", true, nil
+		}
+		if tg.PR.Checks == nil {
+			return "none", true, nil
+		}
+		switch tg.PR.Checks.State {
+		case forge.ChecksSuccess:
+			return "success", true, nil
+		case forge.ChecksFailure:
+			return "failure", true, nil
+		case forge.ChecksPending:
+			return "pending", true, nil
+		default:
+			return "none", true, nil
+		}
+	}
+	hs["validation.request"] = newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI).request
 	stewardSvc := newStewardService(db, bus, valSvc)
 	stewardH := newStewardHost(stewardHostOptions{Svc: stewardSvc, Rails: &steward.Rails{Store: db, Config: configSteward}, Collect: newStewardCollector(db, valSvc, gitSvc).withConfig(configSteward).collect, WM: wm, DB: db, Reg: reg, Runner: runner, ProfReg: profReg})
 	for method, h := range stewardHandlers(stewardH) {

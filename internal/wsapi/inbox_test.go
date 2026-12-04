@@ -323,7 +323,7 @@ func TestInboxList_VerdictFromStoredValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	val, _, err := svc.CreateValidation(e.seatTask.ID, rec.ID, head)
+	val, _, err := svc.CreateValidation(e.seatTask.ID, rec.ID, head, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -354,7 +354,7 @@ func TestInboxList_StaleVerdictDropsOut_E2E(t *testing.T) {
 	e := newIdentEnv(t, "hang")
 	svc := newValidationService(e.db, nil)
 	rec, _ := svc.SubmitContract(e.seatTask.ID, []byte(vContractDoc))
-	val, _, err := svc.CreateValidation(e.seatTask.ID, rec.ID, strings.Repeat("b", 40))
+	val, _, err := svc.CreateValidation(e.seatTask.ID, rec.ID, strings.Repeat("b", 40), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

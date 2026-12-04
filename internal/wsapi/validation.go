@@ -103,6 +103,7 @@ type contractView struct {
 	Sha256   string              `json:"sha256"`
 	Contract validation.Contract `json:"contract"`
 	Body     string              `json:"body,omitempty"`
+	Warnings []string            `json:"warnings,omitempty"`
 	Current  bool                `json:"current"`
 }
 
@@ -110,7 +111,7 @@ func validationHandlers(svc *validation.Service) map[string]handlerFunc {
 	hs := map[string]handlerFunc{}
 
 	contractOf := func(rec validation.ContractRecord, withBody bool) contractView {
-		v := contractView{ID: rec.ID, TaskID: rec.TaskID, Version: rec.Version, Sha256: rec.Sha256, Contract: rec.Contract}
+		v := contractView{ID: rec.ID, TaskID: rec.TaskID, Version: rec.Version, Sha256: rec.Sha256, Contract: rec.Contract, Warnings: rec.Warnings}
 		if withBody {
 			v.Body = rec.Body
 		}
@@ -160,7 +161,7 @@ func validationHandlers(svc *validation.Service) map[string]handlerFunc {
 		if err != nil {
 			return nil, validationErr(m, err)
 		}
-		return contractView{ID: rec.ID, TaskID: rec.TaskID, Version: rec.Version, Sha256: rec.Sha256, Contract: rec.Contract, Current: true}, nil
+		return contractView{ID: rec.ID, TaskID: rec.TaskID, Version: rec.Version, Sha256: rec.Sha256, Contract: rec.Contract, Warnings: rec.Warnings, Current: true}, nil
 	}
 
 	hs["validation.contract.get"] = func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
