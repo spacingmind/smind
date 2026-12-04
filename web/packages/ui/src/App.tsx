@@ -2809,6 +2809,13 @@ function DraggableTabTrigger({
                   e.preventDefault();
                   onClose(entry.key);
                 }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    onClose(entry.key);
+                  }
+                }}
                 className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
               >
                 <Icons.close aria-hidden="true" className="size-3" />
