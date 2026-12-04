@@ -3278,7 +3278,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
       const cls = wrapper.className.split(/\s+/);
       expect(cls).toContain("opacity-0");
       expect(cls).toContain("pointer-events-none");
-      for (const condition of ["group-hover/tab", "group-focus-within/tab", "group-aria-selected/tab"]) {
+      for (const condition of ["group-hover/tab", "group-focus-within/tab", "group-has-[[aria-selected=true]]/tab"]) {
         expect(cls).toContain(`${condition}:opacity-100`);
         expect(cls).toContain(`${condition}:pointer-events-auto`);
       }
