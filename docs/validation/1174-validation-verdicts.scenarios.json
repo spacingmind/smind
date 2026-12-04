@@ -1,0 +1,442 @@
+{
+  "validation-card-task-1280": [
+    {
+      "do": "mockRpc",
+      "mocks": {
+        "workspace.tree": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "task.get": {
+          "ID": 1,
+          "WorkspaceID": 1,
+          "SpaceID": 1,
+          "Title": "Root lead",
+          "Status": "active",
+          "WorktreePath": "/tmp/w",
+          "Branch": "b",
+          "BaseRef": "develop",
+          "CreatedAt": "2026-12-03T22:00:00Z",
+          "UpdatedAt": "2026-12-03T22:00:00Z",
+          "ArchivedAt": null
+        },
+        "task.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "SpaceID": 1,
+            "Title": "Root lead",
+            "Status": "active",
+            "WorktreePath": "/tmp/w",
+            "Branch": "b",
+            "BaseRef": "develop",
+            "CreatedAt": "2026-12-03T22:00:00Z",
+            "UpdatedAt": "2026-12-03T22:00:00Z",
+            "ArchivedAt": null
+          }
+        ],
+        "task.git": {
+          "taskId": 1,
+          "untrusted": false,
+          "computedAt": "2026-12-03T22:00:00Z",
+          "pr": {
+            "number": 7,
+            "repo": "o/r",
+            "url": "https://github.com/o/r/pull/7",
+            "title": "Add thing",
+            "state": "open",
+            "draft": false,
+            "headRef": "b",
+            "headSha": "aaaaaaa",
+            "baseRef": "main",
+            "fromFork": false,
+            "mergeable": "mergeable",
+            "reviewDecision": "none",
+            "fetchedAt": "2026-12-03T22:00:00Z",
+            "stale": "",
+            "refreshAvailableAt": ""
+          }
+        },
+        "validation.list": [
+          {
+            "id": 1,
+            "taskId": 1,
+            "contractId": 1,
+            "contractVersion": 1,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "pass",
+            "mergeReady": true,
+            "createdAt": "2026-12-03T22:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "do": "goto",
+      "route": "#/workspace/1/task/1"
+    },
+    {
+      "do": "wait",
+      "ms": 1500
+    },
+    {
+      "do": "shot",
+      "name": "idle"
+    }
+  ],
+  "validation-card-task-390": [
+    {
+      "do": "mockRpc",
+      "mocks": {
+        "workspace.tree": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "task.get": {
+          "ID": 1,
+          "WorkspaceID": 1,
+          "SpaceID": 1,
+          "Title": "Root lead",
+          "Status": "active",
+          "WorktreePath": "/tmp/w",
+          "Branch": "b",
+          "BaseRef": "develop",
+          "CreatedAt": "2026-12-03T22:00:00Z",
+          "UpdatedAt": "2026-12-03T22:00:00Z",
+          "ArchivedAt": null
+        },
+        "task.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "SpaceID": 1,
+            "Title": "Root lead",
+            "Status": "active",
+            "WorktreePath": "/tmp/w",
+            "Branch": "b",
+            "BaseRef": "develop",
+            "CreatedAt": "2026-12-03T22:00:00Z",
+            "UpdatedAt": "2026-12-03T22:00:00Z",
+            "ArchivedAt": null
+          }
+        ],
+        "task.git": {
+          "taskId": 1,
+          "untrusted": false,
+          "computedAt": "2026-12-03T22:00:00Z",
+          "pr": {
+            "number": 7,
+            "repo": "o/r",
+            "url": "https://github.com/o/r/pull/7",
+            "title": "Add thing",
+            "state": "open",
+            "draft": false,
+            "headRef": "b",
+            "headSha": "aaaaaaa",
+            "baseRef": "main",
+            "fromFork": false,
+            "mergeable": "mergeable",
+            "reviewDecision": "none",
+            "fetchedAt": "2026-12-03T22:00:00Z",
+            "stale": "",
+            "refreshAvailableAt": ""
+          }
+        },
+        "validation.list": [
+          {
+            "id": 1,
+            "taskId": 1,
+            "contractId": 1,
+            "contractVersion": 1,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "pass",
+            "mergeReady": true,
+            "createdAt": "2026-12-03T22:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "do": "goto",
+      "route": "#/workspace/1/task/1"
+    },
+    {
+      "do": "wait",
+      "ms": 1500
+    },
+    {
+      "do": "shot",
+      "name": "idle"
+    }
+  ],
+  "validation-card-pr-1280": [
+    {
+      "do": "mockRpc",
+      "mocks": {
+        "workspace.tree": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "task.get": {
+          "ID": 1,
+          "WorkspaceID": 1,
+          "SpaceID": 1,
+          "Title": "Root lead",
+          "Status": "active",
+          "WorktreePath": "/tmp/w",
+          "Branch": "b",
+          "BaseRef": "develop",
+          "CreatedAt": "2026-12-03T22:00:00Z",
+          "UpdatedAt": "2026-12-03T22:00:00Z",
+          "ArchivedAt": null
+        },
+        "task.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "SpaceID": 1,
+            "Title": "Root lead",
+            "Status": "active",
+            "WorktreePath": "/tmp/w",
+            "Branch": "b",
+            "BaseRef": "develop",
+            "CreatedAt": "2026-12-03T22:00:00Z",
+            "UpdatedAt": "2026-12-03T22:00:00Z",
+            "ArchivedAt": null
+          }
+        ],
+        "task.git": {
+          "taskId": 1,
+          "untrusted": false,
+          "computedAt": "2026-12-03T22:00:00Z",
+          "pr": {
+            "number": 7,
+            "repo": "o/r",
+            "url": "https://github.com/o/r/pull/7",
+            "title": "Add thing",
+            "state": "open",
+            "draft": false,
+            "headRef": "b",
+            "headSha": "aaaaaaa",
+            "baseRef": "main",
+            "fromFork": false,
+            "mergeable": "mergeable",
+            "reviewDecision": "none",
+            "fetchedAt": "2026-12-03T22:00:00Z",
+            "stale": "",
+            "refreshAvailableAt": ""
+          }
+        },
+        "validation.list": [
+          {
+            "id": 1,
+            "taskId": 1,
+            "contractId": 1,
+            "contractVersion": 1,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "pass",
+            "mergeReady": true,
+            "createdAt": "2026-12-03T22:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "do": "goto",
+      "route": "#/workspace/1/task/1/pr"
+    },
+    {
+      "do": "wait",
+      "ms": 1500
+    },
+    {
+      "do": "shot",
+      "name": "idle"
+    }
+  ],
+  "validation-card-pr-390": [
+    {
+      "do": "mockRpc",
+      "mocks": {
+        "workspace.tree": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "task.get": {
+          "ID": 1,
+          "WorkspaceID": 1,
+          "SpaceID": 1,
+          "Title": "Root lead",
+          "Status": "active",
+          "WorktreePath": "/tmp/w",
+          "Branch": "b",
+          "BaseRef": "develop",
+          "CreatedAt": "2026-12-03T22:00:00Z",
+          "UpdatedAt": "2026-12-03T22:00:00Z",
+          "ArchivedAt": null
+        },
+        "task.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "SpaceID": 1,
+            "Title": "Root lead",
+            "Status": "active",
+            "WorktreePath": "/tmp/w",
+            "Branch": "b",
+            "BaseRef": "develop",
+            "CreatedAt": "2026-12-03T22:00:00Z",
+            "UpdatedAt": "2026-12-03T22:00:00Z",
+            "ArchivedAt": null
+          }
+        ],
+        "task.git": {
+          "taskId": 1,
+          "untrusted": false,
+          "computedAt": "2026-12-03T22:00:00Z",
+          "pr": {
+            "number": 7,
+            "repo": "o/r",
+            "url": "https://github.com/o/r/pull/7",
+            "title": "Add thing",
+            "state": "open",
+            "draft": false,
+            "headRef": "b",
+            "headSha": "aaaaaaa",
+            "baseRef": "main",
+            "fromFork": false,
+            "mergeable": "mergeable",
+            "reviewDecision": "none",
+            "fetchedAt": "2026-12-03T22:00:00Z",
+            "stale": "",
+            "refreshAvailableAt": ""
+          }
+        },
+        "validation.list": [
+          {
+            "id": 1,
+            "taskId": 1,
+            "contractId": 1,
+            "contractVersion": 1,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "pass",
+            "mergeReady": true,
+            "createdAt": "2026-12-03T22:00:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "do": "goto",
+      "route": "#/workspace/1/task/1/pr"
+    },
+    {
+      "do": "wait",
+      "ms": 1500
+    },
+    {
+      "do": "shot",
+      "name": "idle"
+    }
+  ]
+}
