@@ -39,6 +39,11 @@ tests:
   - name: TestValidationReads_OpenOverRelayAndScopedForAgents
     run: "go test ./internal/wsapi/ -run 'TestValidationReads_OpenOverRelayAndScopedForAgents' -count=1"
     timeoutSec: 300
-mutations: []
+mutations:
+  - id: verdict_color
+    file: "web/packages/ui/src/components/validation/validation-card.tsx"
+    change: "Render every verdict with neutral tone."
+    expectFail:
+      - validation_card_pass_fail_blocked_stale_scope
 frames: []
 ---
