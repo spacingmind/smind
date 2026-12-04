@@ -43,7 +43,7 @@ The web workspace root is `web/` (bun workspaces). Source layout under
   `web/packages/ui/scripts/check-hosted-build.mjs` enforces it (and the hosted
   CSP and bundle hash).
 - **Mobile is out of scope** of the migration.
-- Motion stays quiet; the only added effect is an opt-in "done" check mark.
+- Motion stays quiet by default. Settings → Appearance has an **Accessibility** section: Motion follows the OS `prefers-reduced-motion` setting by default and can be overridden to **Reduce** or **Allow**; **Pause animations** stops non-essential animations and transitions; **High contrast** is a modifier on the existing light and dark themes (accent and density still apply). The effective reduced-motion state is written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations, transitions, and the opt-in "done" check mark respect the effective preference.
 
 ## Design tokens and rules
 
@@ -95,8 +95,8 @@ Rules:
 ## Appearance
 
 The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or
-follow the system), the accent colour, the "Celebrate finished work" toggle, plugin themes and the interface/content/code
-font sizes.
+follow the system), the accent colour, the "Celebrate finished work" toggle, motion/high-contrast accessibility settings,
+plugin themes and the interface/content/code font sizes.
 
 - **Accent colour.** Six hue swatches (Neutral, Blue, Green, Violet, Orange, Rose). Neutral is the default and keeps the
   shipped neutral accent; other swatches override `--primary`, `--primary-foreground`, `--ring` and the matching
@@ -105,6 +105,11 @@ font sizes.
   `index.html` pre-paints the stored accent before first render to avoid a flash; a sync test keeps the pre-paint map
   aligned with `ACCENT_SWATCHES`. Accent token values must keep AA contrast for primary/primary-foreground and readable
   text/focus on both themes (`lib/accent.test.ts`).
+- **Accessibility.** Motion follows the OS `prefers-reduced-motion` setting by default and can be overridden to **Reduce**
+  or **Allow**; **Pause animations** stops non-essential animations and transitions. **High contrast** is a modifier on the
+  existing light and dark themes, not a separate theme, so accent and density still apply. The effective preference is
+  written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations,
+  transitions, and the opt-in "done" check mark respect the effective preference.
 
 ## Settings → Providers
 

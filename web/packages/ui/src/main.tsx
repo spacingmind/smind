@@ -6,6 +6,7 @@ import { DesktopPaintedSignal } from "@/components/desktop-painted-signal";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Toaster } from "@/components/ui/toast";
 import { ThemeProvider } from "@/hooks/use-theme";
+import { AppearanceAccessibilityProvider } from "@/hooks/use-appearance-accessibility";
 import { desktopOS, isDesktop } from "@/lib/platform";
 import { applyStoredAccent } from "@/lib/accent";
 import { applyStoredPluginTheme, currentScheme } from "@/lib/plugin-theme";
@@ -41,23 +42,25 @@ installDesktopContextMenu();
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ThemeProvider>
-      <TooltipProvider>
-        {HostedAppLazy ? (
-          <Suspense fallback={null}>
-            <HostedAppLazy />
-          </Suspense>
-        ) : FirstRunGate ? (
-          <Suspense fallback={null}>
-            <FirstRunGate>
-              <App />
-            </FirstRunGate>
-          </Suspense>
-        ) : (
-          <App />
-        )}
-        <DesktopPaintedSignal />
-        <Toaster />
-      </TooltipProvider>
+      <AppearanceAccessibilityProvider>
+        <TooltipProvider>
+          {HostedAppLazy ? (
+            <Suspense fallback={null}>
+              <HostedAppLazy />
+            </Suspense>
+          ) : FirstRunGate ? (
+            <Suspense fallback={null}>
+              <FirstRunGate>
+                <App />
+              </FirstRunGate>
+            </Suspense>
+          ) : (
+            <App />
+          )}
+          <DesktopPaintedSignal />
+          <Toaster />
+        </TooltipProvider>
+      </AppearanceAccessibilityProvider>
     </ThemeProvider>
   </StrictMode>,
 );

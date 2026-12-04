@@ -37,8 +37,11 @@ describe("DoneCheck", () => {
   });
 
   it("done_check_is_static_under_reduced_motion", () => {
-    const media = block(css.indexOf("@media (prefers-reduced-motion: reduce) {\n  " + RULE));
+    const mediaStart = css.indexOf("@media (prefers-reduced-motion: reduce) {");
+    expect(mediaStart).toBeGreaterThanOrEqual(0);
+    const media = block(mediaStart);
     expect(media).toContain(RULE);
     expect(media).toMatch(/animation:\s*none;/);
+    expect(css).toMatch(/html\[data-reduced-motion="true"\]\s+\[data-slot="done-check"\]\s+path/);
   });
 });

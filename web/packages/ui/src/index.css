@@ -1194,8 +1194,78 @@ html[data-tab-dragging="true"] * {
   animation: smind-done-check-draw 500ms cubic-bezier(0.25, 0.46, 0.45, 0.94) both;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-slot="done-check"] path {
+  html:not([data-reduced-motion="false"]) [data-slot="done-check"] path {
     animation: none;
     stroke-dashoffset: 0;
   }
+}
+html[data-reduced-motion="true"] [data-slot="done-check"] path {
+  animation: none;
+  stroke-dashoffset: 0;
+}
+
+/*
+ * Effective reduced motion (appearance accessibility): when the user or OS asks for less motion, disable non-essential
+ * animations and transitions. Spinners keep turning because they communicate ongoing work. The data-reduced-motion
+ * attribute is the app override; "false" explicitly allows motion even when the OS prefers reduced motion.
+ */
+@media (prefers-reduced-motion: reduce) {
+  html:not([data-reduced-motion="false"]) *:not(.animate-spin):not(.animate-spin *),
+  html:not([data-reduced-motion="false"]) *:not(.animate-spin):not(.animate-spin *)::before,
+  html:not([data-reduced-motion="false"]) *:not(.animate-spin):not(.animate-spin *)::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+html[data-reduced-motion="true"] *:not(.animate-spin):not(.animate-spin *),
+html[data-reduced-motion="true"] *:not(.animate-spin):not(.animate-spin *)::before,
+html[data-reduced-motion="true"] *:not(.animate-spin):not(.animate-spin *)::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+/*
+ * High contrast modifier (appearance accessibility): stronger borders and text in both themes. This is a modifier on
+ * light/dark, not a separate theme, so accent and density still apply. Values keep WCAG AA in both themes.
+ */
+html[data-high-contrast="true"] {
+  --muted-foreground: oklch(0.32 0 0);
+  --foreground-muted: color-mix(in oklab, var(--foreground) 88%, transparent);
+  --foreground-subtle: color-mix(in oklab, var(--foreground) 76%, transparent);
+  --foreground-subtlest: color-mix(in oklab, var(--foreground) 62%, transparent);
+  --border: rgba(13, 13, 13, 0.45);
+  --border-hover: rgba(13, 13, 13, 0.6);
+  --input: rgba(13, 13, 13, 0.45);
+  --sidebar-border: rgba(13, 13, 13, 0.45);
+  --ring: oklch(0.35 0 0);
+  --sidebar-ring: oklch(0.35 0 0);
+  /* Astryx-migrated primitives read these tokens. */
+  --color-border: rgba(13, 13, 13, 0.45);
+  --color-border-emphasized: rgba(13, 13, 13, 0.6);
+  --color-text-secondary: oklch(0.32 0 0);
+  --color-icon-secondary: oklch(0.32 0 0);
+  --color-text-disabled: color-mix(in oklab, oklch(0.269 0 0) 62%, transparent);
+  --color-icon-disabled: color-mix(in oklab, oklch(0.269 0 0) 62%, transparent);
+}
+html[data-high-contrast="true"].dark {
+  --muted-foreground: oklch(0.88 0 0);
+  --foreground-muted: color-mix(in oklab, var(--foreground) 92%, transparent);
+  --foreground-subtle: color-mix(in oklab, var(--foreground) 84%, transparent);
+  --foreground-subtlest: color-mix(in oklab, var(--foreground) 72%, transparent);
+  --border: rgba(255, 255, 255, 0.45);
+  --border-hover: rgba(255, 255, 255, 0.6);
+  --input: rgba(255, 255, 255, 0.45);
+  --sidebar-border: rgba(255, 255, 255, 0.45);
+  --ring: oklch(0.82 0 0);
+  --sidebar-ring: oklch(0.82 0 0);
+  --color-border: rgba(255, 255, 255, 0.45);
+  --color-border-emphasized: rgba(255, 255, 255, 0.6);
+  --color-text-secondary: oklch(0.88 0 0);
+  --color-icon-secondary: oklch(0.88 0 0);
+  --color-text-disabled: color-mix(in oklab, oklch(0.87 0 0) 72%, transparent);
+  --color-icon-disabled: color-mix(in oklab, oklch(0.87 0 0) 72%, transparent);
 }

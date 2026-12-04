@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { FINISHED_FEEDBACK_MS, useFinishedFeedback } from "./use-finished-feedback";
 import { useCelebrateFinishedWork } from "./use-celebrate-finished-work";
+import { useMotionPreferenceStore } from "@/stores/motion-preference-store";
+import { reloadAllPreferenceStores } from "@/stores/create-preference-store";
 import type { RunStatusValue } from "@/lib/types";
 
 function setReducedMotion(reduce: boolean) {
@@ -31,10 +33,12 @@ describe("useFinishedFeedback", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     window.localStorage.clear();
+    reloadAllPreferenceStores();
   });
   afterEach(() => {
     vi.useRealTimers();
     window.localStorage.clear();
+    reloadAllPreferenceStores();
   });
 
   it("finished_feedback_fires_once_on_done_when_on", () => {
@@ -66,5 +70,22 @@ describe("useFinishedFeedback", () => {
     reduced.hook.rerender({ ...reduced.props, runState: "done" });
     reduced.hook.rerender({ ...reduced.props, runState: "done", merged: true });
     expect(reduced.hook.result.current).toBe(false);
+  });
+
+  it("appearance_celebrate_respects_preference", () => {
+    setReducedMotion(false);
+    const pref = renderHook(() => useCelebrateFinishedWork());
+    act(() => pref.result.current.setEnabled(true));
+    const props = { taskId: 1 as number | null, runState: "running" as RunStatusValue | undefined, merged: false };
+    const hook = renderHook((p: typeof props) => useFinishedFeedback(p), { initialProps: props });
+
+    act(() => useMotionPreferenceStore.getState().set("reduce"));
+    hook.rerender({ ...props, runState: "done" });
+    expect(hook.result.current).toBe(false);
+
+    act(() => useMotionPreferenceStore.getState().set("no-preference"));
+    hook.rerender({ ...props, runState: "running" });
+    hook.rerender({ ...props, runState: "done" });
+    expect(hook.result.current).toBe(true);
   });
 });
