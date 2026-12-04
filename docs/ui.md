@@ -111,6 +111,10 @@ plugin themes and the interface/content/code font sizes.
   written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations,
   transitions, and the opt-in "done" check mark respect the effective preference.
 
+## Composer
+
+The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker stays scoped to the bound provider for normal model changes; "Switch provider" stages a different provider, model, thinking level, mode, and provider options for the next turn. The staged choice is shown in the composer and applied atomically when the next prompt is sent. If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, the staged choice is retained, and the composer shows the error so the user can retry or cancel. The staged state lives in the composer only, is human-only, and is cleared once applied.
+
 ## Settings → Providers
 
 A drill-down at every width (`components/providers/providers-screen.tsx`). The list page shows full-width rows, never an

@@ -5,7 +5,7 @@ import { AttachmentTray } from "@/components/composer/attachment-tray";
 import { ContextChipTray } from "@/components/composer/context-chip-tray";
 import { AttachMenu, type ForgeKind } from "@/components/composer/attach-menu";
 import { ForgePicker } from "@/components/composer/forge-picker";
-import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useDaemonForge } from "@/hooks/use-attachment-limits";
 import { useLastDefined } from "@/hooks/use-last-defined";
 import { FileMentionPopover } from "@/components/composer/file-mention-popover";
@@ -35,6 +35,9 @@ import { useProfileList, useProfilesForWorkspace } from "@/hooks/use-profiles";
 import type { SubmitResult } from "@/hooks/use-run-timeline";
 import { PromptTextarea } from "@/components/composer/prompt-textarea";
 import { RunConfigToolbar, type LiveRunControls, type RunConfigContextValue, type RunConfigState } from "@/components/composer/run-config-toolbar";
+import { ProviderModelPicker } from "@/components/pickers/provider-model-picker";
+import { buildBrowserProviders } from "@/lib/model-browser";
+import { providerModes } from "@/lib/permission-modes";
 import { RunConfigOptions } from "@/components/run-config-options";
 import { Button } from "@/components/ui/button";
 import { useActionHandler } from "@/keyboard/keyboard-provider";
@@ -164,6 +167,10 @@ export function Composer({
     previews?: AttachmentMeta[],
     /** ADR-0041 S2w: the applied agent profile's id, present only while the run config still equals that profile (see lib/run-profile.ts). */
     profileId?: number,
+    /** RFC 3339: hold the prompt in the chat's queue until then. */
+    notBefore?: string,
+    /** Switch the chat to provider for the next turn (issue 1146). */
+    switchProvider?: boolean,
   ) => Promise<SubmitResult>;
   onStop: (runId: string) => Promise<void>;
   /** Exposes the prompt textarea's DOM node -- what lets a plan review's "Chat about it" (Item 11) move focus into the composer without resolving the pending request. */
@@ -225,6 +232,9 @@ export function Composer({
   const [stopping, setStopping] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [formErrorWaiting, setFormErrorWaiting] = useState(false);
+  const [stagedSwitch, setStagedSwitch] = useState<{ provider: string; model: string; permissionMode: string; autoAccept: boolean; thinkingLevel: ThinkingLevel } | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
   const attach = useAttachmentDraft(taskId, chatId);
   const [caret, setCaret] = useState(0);
   // The caret to restore once the controlled value lands (after accepting a mention).
@@ -335,32 +345,57 @@ export function Composer({
             ...attachItems.map(draftPreview),
             ...refs.map((r, i): AttachmentMeta => ({ id: String(attachItems.length + i + 1), kind: "file_ref", ...r })),
           ];
+        const sendProvider = stagedSwitch?.provider ?? provider;
+        const sendModel = stagedSwitch ? stagedSwitch.model : model;
+        const sendPermission = stagedSwitch
+          ? { permissionMode: stagedSwitch.permissionMode, autoAccept: stagedSwitch.autoAccept }
+          : { permissionMode, autoAccept };
+        const sendThinking = stagedSwitch ? stagedSwitch.thinkingLevel : thinkingLevel;
         const result = await onSubmit(
-          provider,
+          sendProvider,
           outgoing,
-          { permissionMode, autoAccept },
-          reasoningLevels(provider, model, providers)?.some((l) => l.id === thinkingLevel) && thinkingLevel ? thinkingLevel : undefined,
+          sendPermission,
+          reasoningLevels(sendProvider, sendModel, providers)?.some((l) => l.id === sendThinking) && sendThinking ? sendThinking : undefined,
           whenBusy,
-          model || undefined,
+          sendModel || undefined,
           attachments,
           previews,
-          profileId,
+          stagedSwitch ? undefined : profileId,
+          undefined,
+          stagedSwitch ? true : undefined,
         );
         // The optimistic run entry now owns the thumbnails' object URLs, so the tray lets go without revoking.
         if (attachKey && attachItems.length > 0) useComposerAttachmentsStore.getState().release(attachKey, attachItems.map((i) => i.localId));
         if (attachKey) useComposerAttachmentsStore.getState().clearMentions(attachKey);
         if (attachKey && chips.length > 0) useComposerAttachmentsStore.getState().clearChips(attachKey);
+        if (stagedSwitch) {
+          runConfig?.actions.applyState({
+            baseAgentId: null,
+            custom: false,
+            provider: stagedSwitch.provider,
+            model: stagedSwitch.model,
+            permissionMode: stagedSwitch.permissionMode,
+            autoAccept: stagedSwitch.autoAccept,
+            thinkingLevel: stagedSwitch.thinkingLevel,
+          });
+          setStagedSwitch(null);
+          setSwitchError(null);
+        }
         if (result.kind === "queued") onQueued?.();
         return true;
       } catch (err) {
-        setFormError(attachmentErrorMessage(err, attachLimits));
-        setFormErrorWaiting(err instanceof RpcError && err.code === "folder_busy");
+        if (stagedSwitch) {
+          setSwitchError(err instanceof Error ? err.message : String(err));
+        } else {
+          setFormError(attachmentErrorMessage(err, attachLimits));
+          setFormErrorWaiting(err instanceof RpcError && err.code === "folder_busy");
+        }
         return false;
       } finally {
         setSubmitting(false);
       }
     },
-    [onSubmit, provider, permissionMode, autoAccept, thinkingLevel, model, providers, profileId, onQueued, attachItems, attachKey, attachLimits, chips],
+    [onSubmit, provider, permissionMode, autoAccept, thinkingLevel, model, providers, profileId, onQueued, attachItems, attachKey, attachLimits, chips, stagedSwitch, runConfig],
   );
 
   // A plain submit always hands the prompt to the daemon's queue whenBusy
@@ -659,6 +694,21 @@ export function Composer({
             {formError}
           </p>
         )}
+        {stagedSwitch && (
+          <div data-testid="composer-staged-switch" className="mx-3 mb-1 flex flex-wrap items-center gap-2 rounded-lg border border-input-border bg-surface-muted/40 px-3 py-2 text-ui-sm">
+            <span className="font-medium text-foreground">Next turn:</span>
+            <span className="text-foreground-muted">
+              {providers.find((p) => p.id === stagedSwitch.provider)?.label ?? stagedSwitch.provider}
+              {stagedSwitch.model ? ` / ${stagedSwitch.model}` : ""}
+              {stagedSwitch.permissionMode ? ` · ${stagedSwitch.permissionMode}` : ""}
+              {stagedSwitch.thinkingLevel ? ` · ${stagedSwitch.thinkingLevel}` : ""}
+            </span>
+            {switchError && <span role="alert" data-testid="composer-switch-error" className="w-full text-ui-xs text-destructive">{switchError}</span>}
+            <div className="ml-auto flex items-center gap-1">
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-ui-xs" data-testid="composer-switch-cancel" onClick={() => { setStagedSwitch(null); setSwitchError(null); }}>Cancel</Button>
+            </div>
+          </div>
+        )}
 
         {/*
          * The run-config toolbar (run-config IA): one compound component
@@ -754,6 +804,48 @@ export function Composer({
             {/* Below sm the chips take their own full-width row above attach and send (order-first); from sm up it is one row. */}
             <div className="flex flex-wrap items-center max-sm:order-first max-sm:w-full">
               <RunConfigToolbar.ModelPicker showLabel />
+              {boundProvider && (
+                <Popover open={switcherOpen} onOpenChange={setSwitcherOpen}>
+                  <PopoverTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-8 gap-1 rounded-lg px-2 text-ui-xs text-foreground-muted hover:text-foreground"
+                      data-testid="composer-switch-provider"
+                      title="Switch provider for the next turn"
+                    >
+                      <Icons.refresh aria-hidden className="size-3.5" />
+                      <span className="hidden sm:inline">Switch provider</span>
+                    </Button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-[22rem] p-0">
+                    <ProviderModelPicker
+                      providers={buildBrowserProviders(providers, providerHealth.health, { loading: !!client && !providersSettled })}
+                      selectedProvider={stagedSwitch?.provider ?? provider}
+                      selectedModel={stagedSwitch?.model ?? model}
+                      boundProvider={null}
+                      boundNotice={null}
+                      disabled={inactive}
+                      variant="field"
+                      showLabel
+                      onSelect={(p, m) => {
+                        const modes = providerModes(providers, p);
+                        setStagedSwitch({
+                          provider: p,
+                          model: m,
+                          permissionMode: modes[0]?.id ?? "",
+                          autoAccept: false,
+                          thinkingLevel: "",
+                        });
+                        setSwitchError(null);
+                        setSwitcherOpen(false);
+                      }}
+                      onOpen={providerHealth.ensure}
+                    />
+                  </PopoverContent>
+                </Popover>
+              )}
               <RunConfigToolbar.Thinking showLabel />
               <RunConfigToolbar.Mode showLabel />
             </div>

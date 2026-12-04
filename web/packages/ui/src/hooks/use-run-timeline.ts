@@ -574,6 +574,8 @@ interface TimelineState {
     profileId?: number,
     /** RFC 3339: hold the prompt in the chat's queue until then (the result is then always queued). */
     notBefore?: string,
+    /** Switch this chat to provider for the next turn (human only, issue 1146). */
+    switchProvider?: boolean,
   ) => Promise<SubmitResult>;
   /**
    * Actually stops runId server-side (run.stop) -- unlike task switch/
@@ -1111,6 +1113,7 @@ export function useRunTimeline(
       previews?: AttachmentMeta[],
       profileId?: number,
       notBefore?: string,
+      switchProvider?: boolean,
     ) => {
       const session = sessionRef.current;
       if (!client || taskId === null || chatId === null || !session) {
@@ -1119,7 +1122,7 @@ export function useRunTimeline(
 
       const result = await client.call<RunStartResult>(
         "run.start",
-        runStartParams({ taskId, chatId, provider, prompt, whenBusy, permission, thinkingLevel, model, profileId, attachments, notBefore }),
+        runStartParams({ taskId, chatId, provider, prompt, whenBusy, permission, thinkingLevel, model, profileId, attachments, notBefore, switchProvider }),
       );
       // A steer that landed keeps the same run. It carries runId, so this
       // check is first: appending a RunEntry or attaching would look like a new run.
