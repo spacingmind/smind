@@ -37,10 +37,10 @@ describe("tab reorder wiring (source pins on App.tsx)", () => {
   });
 
   it("the chip uses the drag classes from the draggable's isDragging, and its hover controls obey the drag-active flag", () => {
-    expect(app).toContain("const { listeners, setNodeRef, isDragging } = useDraggable({");
+    expect(app).toContain("const { listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({");
     expect(app).toContain("const drag = tabDragClasses({ isDragging, dragActive });");
-    // the chip keeps the strip's shrink-then-scroll sizing (wave) and adds the drag classes (this PR)
-    expect(app).toMatch(/className=\{cn\(\s*"group\/tab relative max-w-40 flex[^"]*flex-\[0_1_auto\][^"]*",\s*drag\.chip,\s*\)\}/);
+    // the tab trigger (the dnd-kit activator) carries the drag chip classes; the wrapper keeps the strip sizing.
+    expect(app).toMatch(/<TabsTrigger[\s\S]*?className=\{cn\(\s*"[^"]*max-w-40 gap-1.5[^"]*",\s*drag\.chip,\s*\)\}[\s\S]*?\{\.\.\.listeners\}/);
     expect(app).toContain("drag.affordances ?? TAB_AFFORDANCE_REVEAL");
     expect(app).toContain("dragActive={isDragActive}");
   });

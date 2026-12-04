@@ -2743,7 +2743,7 @@ function DraggableTabTrigger({
             value={entry.key}
             data-testid={`workspace-tab-${entry.kind}`}
             className={cn(
-              "max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24",
+              "group/tab max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24",
               drag.chip,
             )}
             {...listeners}
@@ -2758,7 +2758,7 @@ function DraggableTabTrigger({
              */}
             <span
               aria-hidden="true"
-              className={cn("hidden shrink-0 group-has-[[data-state=active]]/tab:block", isMovableKind(entry.kind) && showMoveAffordance ? "w-10" : "w-5")}
+              className={cn("hidden shrink-0 group-aria-selected/tab:block", isMovableKind(entry.kind) && showMoveAffordance ? "w-10" : "w-5")}
             />
           </TabsTrigger>
           <span
