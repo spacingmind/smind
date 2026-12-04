@@ -2736,16 +2736,16 @@ function DraggableTabTrigger({
         <div
           ref={setNodeRef}
           data-tab-key={entry.key}
-          className={cn(
-            "group/tab relative max-w-40 flex group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:has-[[data-state=active]]:min-w-24",
-            drag.chip,
-          )}
+          className="group/tab relative max-w-40 flex group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:has-[[data-state=active]]:min-w-24"
         >
           <TabsTrigger
             ref={setActivatorNodeRef}
             value={entry.key}
             data-testid={`workspace-tab-${entry.kind}`}
-            className="max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24"
+            className={cn(
+              "max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24",
+              drag.chip,
+            )}
             {...listeners}
           >
             <TabLabel entry={entry} number={number} />
