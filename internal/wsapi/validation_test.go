@@ -37,7 +37,7 @@ func newVEnv(t *testing.T) *vEnv {
 	res := e.call(t, lead, "validation.contract.submit", map[string]any{"taskId": e.seatTask.ID, "source": "inline", "body": vContractDoc})
 	e.contractID = int64(res["id"].(float64))
 	svc := newValidationService(e.db, nil)
-	val, token, err := svc.CreateValidation(e.seatTask.ID, e.contractID, strings.Repeat("a", 40), "")
+	val, token, err := svc.CreateValidation(e.seatTask.ID, e.contractID, strings.Repeat("a", 40), "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
