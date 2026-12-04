@@ -905,34 +905,38 @@ body {
   }
 }
 
-/* Map snippet CSS custom properties onto the site design tokens. */
+/* Map snippet CSS custom properties onto the site design tokens.
+ * Note: the snippet renders white text on --search-snippet-primary-color (Send button)
+ * and uses --chat-bubble-button-icon-color for the floating button icon, so we keep
+ * primary on the WCAG-AA teal accent (oklch(0.489 0.08 194.8), ~5.8:1 vs white) in both themes.
+ */
 search-modal-snippet,
 chat-bubble-snippet {
-  --search-snippet-background: var(--background);
+  --search-snippet-background: var(--popover);
   --search-snippet-surface: var(--card);
   --search-snippet-text-color: var(--foreground);
   --search-snippet-text-secondary: var(--muted-foreground);
+  --search-snippet-text-description: var(--muted-foreground);
   --search-snippet-border-color: var(--border);
-  --search-snippet-primary-color: var(--brand);
-  --search-snippet-primary-hover: var(--brand);
+  --search-snippet-primary-color: oklch(0.489 0.08 194.8);
+  --search-snippet-primary-hover: oklch(0.43 0.08 194.8);
   --search-snippet-hover-background: var(--accent);
-  --search-snippet-focus-ring: var(--brand);
-  --search-snippet-border-radius: var(--radius);
+  --search-snippet-focus-ring: color-mix(in oklab, var(--brand) 35%, transparent);
+  --search-snippet-user-message-bg: oklch(0.489 0.08 194.8);
+  --search-snippet-user-message-text: #ffffff;
+  --search-snippet-assistant-message-bg: var(--muted);
+  --search-snippet-assistant-message-text: var(--foreground);
+  --search-snippet-error-color: var(--destructive);
+  --search-snippet-border-radius: calc(var(--radius) + 4px);
   --search-snippet-font-family: var(--vp-font-family-base);
   --search-snippet-font-family-mono: var(--vp-font-family-mono);
   --search-snippet-z-modal: 1050;
-
-  --chat-bubble-background: var(--background);
-  --chat-bubble-card: var(--card);
-  --chat-bubble-popover: var(--popover);
-  --chat-bubble-foreground: var(--foreground);
-  --chat-bubble-muted-foreground: var(--muted-foreground);
-  --chat-bubble-border: var(--border);
-  --chat-bubble-brand: var(--brand);
-  --chat-bubble-primary: var(--primary);
-  --chat-bubble-primary-foreground: var(--primary-foreground);
-  --chat-bubble-radius: var(--radius);
-  --chat-bubble-font-family: var(--vp-font-family-base);
-  --chat-bubble-font-family-mono: var(--vp-font-family-mono);
   --chat-bubble-button-z-index: 25;
+  --chat-bubble-button-icon-color: #ffffff;
+}
+
+.dark search-modal-snippet,
+.dark chat-bubble-snippet {
+  --search-snippet-primary-hover: oklch(0.55 0.09 194.8);
+  --search-snippet-focus-ring: color-mix(in oklab, var(--brand) 40%, transparent);
 }

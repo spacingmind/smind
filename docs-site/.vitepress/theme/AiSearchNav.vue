@@ -28,6 +28,7 @@ async function openSearch() {
       el.setAttribute('api-url', apiUrl)
       el.setAttribute('placeholder', 'Search sMind docs...')
       el.setAttribute('theme', isDark.value ? 'dark' : 'light')
+      el.setAttribute('shortcut', '__disabled__')
       document.body.appendChild(el)
       modal.value = el
     } else {
@@ -55,9 +56,11 @@ watch(isDark, (v) => {
 })
 
 const handler = (e: KeyboardEvent) => {
+  if (e.defaultPrevented) return
   if ((e.metaKey || e.ctrlKey) && (e.key === 'k' || e.key === 'K')) {
+    const isCurrentlyOpen = Boolean(modal.value?.isModalOpen?.())
     const target = e.target as HTMLElement | null
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
+    if (!isCurrentlyOpen && target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return
     e.preventDefault()
     openSearch()
   }
