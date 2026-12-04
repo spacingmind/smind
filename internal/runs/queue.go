@@ -620,16 +620,11 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if item.Source == store.ChatQueueSourceChildEvent {
 			target, prev, live := reg.liveParentChat(chatID)
 			if !live {
+				// Durable until a runnable chat is available.
 				return
-			} // Durable until a runnable chat is available.
+			}
 			deliveryChatID = target
-			data, err := parentWakeConfig(prev)
-			if err != nil {
-				return
-			}
-			if err := json.Unmarshal(data, &cfg); err != nil {
-				return
-			}
+			cfg = parentWakeConfig(prev)
 		}
 		if _, busy := reg.runningRunForChat(deliveryChatID); busy {
 			return
@@ -690,6 +685,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 			var treeErr *TreeBusyError
 			var budgetErr *BudgetExceededError
 			if errors.As(err, &budgetErr) {
+				if item.Source == store.ChatQueueSourceChildEvent {
+					return
+				}
 				// The tree reached its budget since this agent item was
 				// queued. Cancel it (a human can resend after raising the
 				// cap) rather than leave it at the head to wedge the queue.

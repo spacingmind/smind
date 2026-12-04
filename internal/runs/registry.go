@@ -2209,6 +2209,7 @@ func (reg *Registry) finish(r *run, err error) {
 	// ADR-0041 B3: tell the parent when this run settles its subtree. Before
 	// deliverOne, so a child with its own queued follow-up is not yet quiet.
 	reg.evaluateChildNotifications(r.taskID)
+	reg.retryPendingChildren(r.taskID)
 
 	// Queue delivery (ADR-0021 §3): the finished run is recorded and every
 	// lock (reg.mu, r.mu) has been released by this point, so starting the

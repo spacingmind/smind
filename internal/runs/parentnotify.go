@@ -141,7 +141,7 @@ func (reg *Registry) notifyTaskIfQuiet(taskID int64) (chatID int64, queued bool)
 	if !ok {
 		return 0, false // Keep the child pending until a runnable parent exists.
 	}
-	cfgJSON, err := parentWakeConfig(prev)
+	cfgJSON, err := json.Marshal(parentWakeConfig(prev))
 	if err != nil {
 		return 0, false
 	}
@@ -268,6 +268,7 @@ func (reg *Registry) liveParentChat(replyChatID int64) (int64, store.Run, bool) 
 		return 0, store.Run{}, false
 	}
 	latest := make(map[int64]store.Run)
+	providerLatest := make(map[string]store.Run)
 	blocked := make(map[string]bool)
 	for _, c := range chats {
 		r, ok, err := reg.st.LatestRunForChat(c.ID)
@@ -278,7 +279,12 @@ func (reg *Registry) liveParentChat(replyChatID int64) (int64, store.Run, bool) 
 			continue
 		}
 		latest[c.ID] = r
-		if r.Status == string(StatusError) && (failure.IsPlanLimit(r.FailureKind) || failure.IsHumanFix(r.FailureKind) || r.FailureKind == "rate_limited") {
+		if prev, ok := providerLatest[r.Provider]; !ok || r.StartedAt.After(prev.StartedAt) {
+			providerLatest[r.Provider] = r
+		}
+	}
+	for _, r := range providerLatest {
+		if r.Status == string(StatusError) && (failure.IsPlanLimit(r.FailureKind) || r.FailureKind == failure.KindAuthExpired || r.FailureKind == failure.KindAccountBlocked) {
 			if r.FailureResetAt == nil || r.FailureResetAt.After(time.Now()) {
 				blocked[r.Provider] = true
 			}
@@ -301,13 +307,13 @@ func (reg *Registry) liveParentChat(replyChatID int64) (int64, store.Run, bool) 
 	return 0, store.Run{}, false
 }
 
-func parentWakeConfig(prev store.Run) ([]byte, error) {
-	return json.Marshal(chatQueueRunConfig{
+func parentWakeConfig(prev store.Run) chatQueueRunConfig {
+	return chatQueueRunConfig{
 		Provider: prev.Provider, PermissionMode: prev.PermissionMode,
 		AutoAccept: prev.AutoAccept, Model: prev.Model,
 		// Keep the selected chat's seat and its orchestration tools.
 		ProfileID: prev.ProfileID,
-	})
+	}
 }
 
 // restoreFailedChildWake keeps the durable event, including coalesced blocks,
@@ -318,5 +324,17 @@ func (reg *Registry) restoreFailedChildWake(r *run) {
 	defer reg.deliverMu.Unlock()
 	if err := reg.st.RequeueChildEventForRun(r.id); err != nil {
 		log.Printf("runs: restore child event for run %s: %v", r.id, err)
+	}
+}
+
+// A parent may have had no runnable chat when its children finished. Revisit
+// only its direct children after its next turn; do not replay unrelated trees.
+func (reg *Registry) retryPendingChildren(parentTaskID int64) {
+	children, err := reg.st.ListTasksByParent(parentTaskID)
+	if err != nil {
+		return
+	}
+	for _, child := range children {
+		reg.evaluateChildNotifications(child.ID)
 	}
 }
