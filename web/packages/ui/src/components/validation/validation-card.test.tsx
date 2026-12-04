@@ -26,15 +26,18 @@ describe("ValidationCard", () => {
     render(<ValidationCard validation={base} headSha={"a".repeat(40)} />);
     expect(screen.getByTestId("validation-card")).toBeTruthy();
     expect(screen.getByTestId("validation-verdict").textContent).toContain("pass");
+    expect(screen.getByTestId("validation-verdict").className).toContain("text-success");
     expect(screen.getByTestId("validation-merge-ready").textContent).toContain("Merge ready");
   });
   it("fail", () => {
     render(<ValidationCard validation={{ ...base, status: "fail", mergeReady: false, notReadyReason: "the latest verdict is not a pass" }} headSha={"a".repeat(40)} />);
     expect(screen.getByTestId("validation-verdict").textContent).toContain("fail");
+    expect(screen.getByTestId("validation-verdict").className).toContain("text-destructive");
   });
   it("blocked", () => {
     render(<ValidationCard validation={{ ...base, status: "blocked", mergeReady: false, notReadyReason: "the latest verdict is not a pass" }} headSha={"a".repeat(40)} />);
     expect(screen.getByTestId("validation-verdict").textContent).toContain("blocked");
+    expect(screen.getByTestId("validation-verdict").className).toContain("text-warning-text");
   });
   it("stale head", () => {
     render(<ValidationCard validation={{ ...base, mergeReady: false, notReadyReason: "stale: the branch head moved after this verdict" }} headSha={"b".repeat(40)} />);
