@@ -94,7 +94,17 @@ import { setTimeout as delay } from 'node:timers/promises';
 const out = process.env.CAPTURE_OUT;
 const port = process.env.CAPTURE_PORT;
 const base = `http://127.0.0.1:${port}`;
-const browser = await chromium.launch({ executablePath: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', headless: true });
+const { existsSync } = await import('node:fs');
+const chromeCandidates = [
+  process.env.CHROME_BIN,
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/google-chrome',
+  '/usr/bin/google-chrome-stable',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/chromium',
+].filter(Boolean);
+const executablePath = chromeCandidates.find(p => existsSync(p));
+const browser = await chromium.launch(executablePath ? { executablePath, headless: true } : { headless: true });
 try {
   for (const theme of ['light','dark']) {
     for (const width of [1280,390]) {
@@ -161,16 +171,17 @@ try {
       await page.waitForSelector('[data-testid="composer-switch-provider"]', {timeout:20000});
       await delay(1500);
 
-      // switcher open
+      // switcher open - capture the switcher popover open (before drilling into model picker).
       await page.locator('[data-testid="composer-switch-provider"]').first().click({timeout:5000});
       await delay(900);
-      // The switcher popover contains a ProviderModelPicker field; click the one that is not the main toolbar picker.
+      await page.screenshot({path:`${out}/switcher-open-${width}-${theme}.png`});
+
+      // Open the model picker inside the switcher to stage unconfigured-test.
       const pickers = page.locator('[data-testid="composer-model-picker"]');
       const pickerCount = await pickers.count();
       const switcherPicker = pickerCount > 1 ? pickers.nth(pickerCount - 1) : pickers.first();
       await switcherPicker.click({timeout:5000});
       await delay(900);
-      await page.screenshot({path:`${out}/switcher-open-${width}-${theme}.png`});
 
       // stage unconfigured-test provider (gate stripped by WS init script so it's selectable).
       // Prefer the model row (actual selection). If only the provider row is visible, click it
@@ -230,6 +241,9 @@ try {
         throw new Error(`could not stage unconfigured-test for ${width} ${theme}`);
       }
       await delay(900);
+      const stagedBanner = page.locator('[data-testid="composer-staged-switch"], [data-testid="composer-switch-banner"]').first();
+      if (await stagedBanner.count()) await stagedBanner.scrollIntoViewIfNeeded().catch(()=>{});
+      await delay(300);
       await page.screenshot({path:`${out}/staged-${width}-${theme}.png`});
 
       // trigger real backend error (unconfigured provider / NotSignedIn gate)
@@ -250,6 +264,9 @@ try {
         throw new Error(`unexpected error text for ${width} ${theme}: ${errText}`);
       }
       await delay(500);
+      const errBanner = page.locator('[data-testid="composer-staged-switch"], [data-testid="composer-switch-banner"], [data-testid="composer-switch-error"]').first();
+      if (await errBanner.count()) await errBanner.scrollIntoViewIfNeeded().catch(()=>{});
+      await delay(300);
       await page.screenshot({path:`${out}/error-${width}-${theme}.png`});
       await context.close();
       console.log('captured', width, theme);
