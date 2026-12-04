@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from 'vue'
+import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useData } from 'vitepress'
 
 const { isDark } = useData()
 const apiUrl = (import.meta as any).env?.VITE_AI_SEARCH_URL || 'https://search-for-agents.spacingmind.com'
 
-const bubble = ref<HTMLElement | null>(null)
+const bubble = ref<any>(null)
 const loaded = ref(false)
+let mountPromise: Promise<void> | null = null
 
 async function ensureLoaded() {
   if (loaded.value) return
@@ -17,34 +18,57 @@ async function ensureLoaded() {
 }
 
 async function mountBubble() {
-  await ensureLoaded()
-  if (bubble.value) return
-  const el = document.createElement('chat-bubble-snippet') as any
-  el.setAttribute('api-url', apiUrl)
-  el.setAttribute('placeholder', 'Ask about sMind...')
-  el.setAttribute('theme', isDark.value ? 'dark' : 'light')
-  document.body.appendChild(el)
-  bubble.value = el
+  if (mountPromise) return mountPromise
+  const run = async () => {
+    await ensureLoaded()
+    if (bubble.value) return
+    const el = document.createElement('chat-bubble-snippet') as any
+    el.setAttribute('api-url', apiUrl)
+    el.setAttribute('placeholder', 'Ask about sMind...')
+    el.setAttribute('theme', isDark.value ? 'dark' : 'light')
+    document.body.appendChild(el)
+    bubble.value = el
+  }
+  mountPromise = run()
+  try {
+    await mountPromise
+  } finally {
+    mountPromise = null
+  }
 }
+
+let timer: any = null
+const onInteract = () => { mountBubble().catch(() => {}) }
 
 function schedule() {
   if (typeof window === 'undefined') return
   const run = () => { mountBubble().catch(() => {}) }
   if ('requestIdleCallback' in window) {
-    (window as any).requestIdleCallback(run, { timeout: 2000 })
+    timer = (window as any).requestIdleCallback(run, { timeout: 2000 })
   } else {
-    setTimeout(run, 2000)
+    timer = setTimeout(run, 2000)
   }
 }
 
+watch(isDark, (v) => {
+  if (bubble.value) bubble.value.setAttribute('theme', v ? 'dark' : 'light')
+})
+
 onMounted(() => {
   schedule()
-  const onInteract = () => { mountBubble().catch(() => {}) }
   window.addEventListener('pointerdown', onInteract, { once: true })
   window.addEventListener('keydown', onInteract, { once: true })
-  watch(isDark, (v) => {
-    if (bubble.value) bubble.value.setAttribute('theme', v ? 'dark' : 'light')
-  })
+})
+
+onBeforeUnmount(() => {
+  try {
+    if (timer && 'cancelIdleCallback' in window) (window as any).cancelIdleCallback(timer)
+  } catch {}
+  try { clearTimeout(timer) } catch {}
+  window.removeEventListener('pointerdown', onInteract)
+  window.removeEventListener('keydown', onInteract)
+  try { bubble.value?.remove?.() } catch {}
+  bubble.value = null
 })
 </script>
 

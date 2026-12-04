@@ -909,17 +909,18 @@ body {
 search-modal-snippet,
 chat-bubble-snippet {
   --search-snippet-background: var(--background);
-  --search-snippet-card: var(--card);
-  --search-snippet-popover: var(--popover);
-  --search-snippet-foreground: var(--foreground);
-  --search-snippet-muted-foreground: var(--muted-foreground);
-  --search-snippet-border: var(--border);
-  --search-snippet-brand: var(--brand);
-  --search-snippet-primary: var(--primary);
-  --search-snippet-primary-foreground: var(--primary-foreground);
-  --search-snippet-radius: var(--radius);
+  --search-snippet-surface: var(--card);
+  --search-snippet-text-color: var(--foreground);
+  --search-snippet-text-secondary: var(--muted-foreground);
+  --search-snippet-border-color: var(--border);
+  --search-snippet-primary-color: var(--brand);
+  --search-snippet-primary-hover: var(--brand);
+  --search-snippet-hover-background: var(--accent);
+  --search-snippet-focus-ring: var(--brand);
+  --search-snippet-border-radius: var(--radius);
   --search-snippet-font-family: var(--vp-font-family-base);
   --search-snippet-font-family-mono: var(--vp-font-family-mono);
+  --search-snippet-z-modal: 1050;
 
   --chat-bubble-background: var(--background);
   --chat-bubble-card: var(--card);
@@ -934,5 +935,4 @@ chat-bubble-snippet {
   --chat-bubble-font-family: var(--vp-font-family-base);
   --chat-bubble-font-family-mono: var(--vp-font-family-mono);
   --chat-bubble-button-z-index: 25;
-  --search-snippet-z-modal: 1050;
 }

@@ -296,8 +296,9 @@ test('docsCsp includes ai search connect-src and strict script-src', () => {
 
 test('ai search theme tokens present', () => {
   const css = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'custom.css'), 'utf8')
-  assert.match(css, /--search-snippet-/)
-  assert.match(css, /--chat-bubble-button-z-index/)
+  assert.match(css, /--search-snippet-primary-color/)
+  assert.match(css, /--search-snippet-surface/)
+  assert.match(css, /--chat-bubble-button-z-index: 25/)
 })
 
 test('ai search source uses cloudflare origin and no external search script', () => {
