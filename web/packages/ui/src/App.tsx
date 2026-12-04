@@ -2682,7 +2682,7 @@ function DraggableTabTrigger({
   // `getByRole("tab", ...)` lookups (verified: it did, in this file's own
   // existing tests). Only `listeners` (the pointer handlers that actually
   // start a drag) are spread here.
-  const { listeners, setNodeRef, isDragging } = useDraggable({
+  const { listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: entry.key,
     data: { tabKey: entry.key, sourcePaneId: paneId, kind: entry.kind } satisfies DraggedTabData,
   });
@@ -2740,13 +2740,13 @@ function DraggableTabTrigger({
             "group/tab relative max-w-40 flex group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:has-[[data-state=active]]:min-w-24",
             drag.chip,
           )}
-          {...listeners}
         >
           <TabsTrigger
+            ref={setActivatorNodeRef}
             value={entry.key}
             data-testid={`workspace-tab-${entry.kind}`}
-            data-tab-key={entry.key}
             className="max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24"
+            {...listeners}
           >
             <TabLabel entry={entry} number={number} />
             {/*

@@ -186,6 +186,7 @@ function TabsTrigger({
   onMouseDown,
   onClick,
   onKeyDown,
+  ref,
   ...props
 }: React.ComponentProps<"button"> & {
   value: string
@@ -197,6 +198,7 @@ function TabsTrigger({
 
   return (
     <button
+      ref={ref}
       type="button"
       role="tab"
       id={triggerId}
