@@ -93,6 +93,35 @@
             "mergeReady": true,
             "createdAt": "2026-12-03T22:00:00Z"
           }
+        ],
+        "workspace.list": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     },
@@ -202,6 +231,35 @@
             "status": "pass",
             "mergeReady": true,
             "createdAt": "2026-12-03T22:00:00Z"
+          }
+        ],
+        "workspace.list": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
@@ -313,6 +371,35 @@
             "mergeReady": true,
             "createdAt": "2026-12-03T22:00:00Z"
           }
+        ],
+        "workspace.list": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
+          }
         ]
       }
     },
@@ -422,6 +509,35 @@
             "status": "pass",
             "mergeReady": true,
             "createdAt": "2026-12-03T22:00:00Z"
+          }
+        ],
+        "workspace.list": [
+          {
+            "ID": 1,
+            "Name": "Workspace",
+            "Path": "/tmp/w",
+            "Spaces": [
+              {
+                "ID": 1,
+                "WorkspaceID": 1,
+                "Name": "Space",
+                "Tasks": [
+                  {
+                    "ID": 1,
+                    "WorkspaceID": 1,
+                    "SpaceID": 1,
+                    "Title": "Root lead",
+                    "Status": "active",
+                    "WorktreePath": "/tmp/w",
+                    "Branch": "b",
+                    "BaseRef": "develop",
+                    "CreatedAt": "2026-12-03T22:00:00Z",
+                    "UpdatedAt": "2026-12-03T22:00:00Z",
+                    "ArchivedAt": null
+                  }
+                ]
+              }
+            ]
           }
         ]
       }
