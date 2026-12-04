@@ -24,6 +24,11 @@ const validatorProfileName = "validator"
 // validationWatchPeriod is how often a running validation is supervised.
 const validationWatchPeriod = 2 * time.Second
 
+// validationCI reports CI state for commit sha on task taskID. state is
+// ""|success|failure|pending|none; hasRemote reports whether the workspace
+// has a GitHub remote (false means the CI gate is inapplicable).
+type validationCI func(ctx context.Context, taskID int64, sha string) (state string, hasRemote bool, err error)
+
 // validationSeat starts validator runs for validation.request and keeps each
 // run's one-time verdict token in memory only: it reaches the validator's MCP
 // entry through the runs registry's env hook and nothing else.
@@ -35,6 +40,7 @@ type validationSeat struct {
 	runner        *taskrunner.Runner
 	profReg       *profiles.Registry
 	profileConfig func() (config.ValidationConfig, error)
+	ci            validationCI
 
 	mu     sync.Mutex
 	tokens map[int64]seatToken // by validator task id
@@ -50,8 +56,8 @@ type seatToken struct {
 	token        string
 }
 
-func newValidationSeat(svc *validation.Service, wm *workspace.Manager, db *store.Store, reg *runs.Registry, runner *taskrunner.Runner, profReg *profiles.Registry) *validationSeat {
-	s := &validationSeat{svc: svc, wm: wm, db: db, reg: reg, runner: runner, profReg: profReg,
+func newValidationSeat(svc *validation.Service, wm *workspace.Manager, db *store.Store, reg *runs.Registry, runner *taskrunner.Runner, profReg *profiles.Registry, ci validationCI) *validationSeat {
+	s := &validationSeat{svc: svc, wm: wm, db: db, reg: reg, runner: runner, profReg: profReg, ci: ci,
 		tokens: map[int64]seatToken{}, watchPeriod: validationWatchPeriod, ctx: context.Background()}
 	reg.SetRunEnvSource(s.runEnv)
 	return s
@@ -102,6 +108,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		ContractID       int64  `json:"contractId"`
 		CommitSHA        string `json:"commitSha"`
 		ValidatorProfile string `json:"validatorProfile"`
+		NoCIGate         bool   `json:"noCIGate"`
 	}
 	if err := pluginParams(m, raw, &p); err != nil {
 		return nil, err
@@ -155,6 +162,18 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		}
 	}
 
+	ciState := ""
+	if s.ci != nil {
+		state, hasRemote, ciErr := s.ci(ctx, p.TaskID, sha)
+		if ciErr != nil {
+			return nil, fmt.Errorf("%s: read CI state: %w", m, ciErr)
+		}
+		ciState = state
+		if hasRemote && !p.NoCIGate && (state == "pending" || state == "failure") {
+			return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: CI on %s is %s; wait for green CI, or pass noCIGate: true to request validation anyway", m, sha[:7], state)}
+		}
+	}
+
 	prof, err := s.validatorProfile(lead, p.ValidatorProfile)
 	if err != nil {
 		return nil, &rpcCodeError{code: codeInvalid, msg: m + ": " + err.Error()}
@@ -168,7 +187,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		}
 	}
 
-	val, token, err := s.svc.CreateValidation(p.TaskID, rec.ID, sha, prof.Name)
+	val, token, err := s.svc.CreateValidation(p.TaskID, rec.ID, sha, ciState, prof.Name)
 	if err != nil {
 		return nil, validationErr(m, err)
 	}
@@ -217,7 +236,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		opts = append(opts, runs.WithModel(prof.Model))
 	}
 	runID, err := s.reg.Start(context.Background(), s.wm, s.runner, vtask.ID, chat.ID, taskrunner.Provider(prof.Provider),
-		validation.BuildPrompt(rec, val.ID, sha),
+		validation.BuildPrompt(rec, val.ID, sha, ciState),
 		taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept},
 		taskrunner.ThinkingLevel(prof.ThinkingLevel), opts...)
 	if err != nil {

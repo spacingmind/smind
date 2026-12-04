@@ -65,5 +65,5 @@ Inspection: `task_status` and `task_wait` (also `failureKind`, `window`, `resetA
 
 Other hosts (only when connected hosts are on): `list_hosts`, and an optional `host` argument on `workspace_list`, `task_list`, `task_get`, `task_status` and `task_logs` reads a paired host directly (read-only, one hop: a task a peer created gets `hop_limit`). Errors start with a code; never retry on another host. `status_unknown` is not finished.
 Queue: `queue_list`, `queue_cancel`.
-Validation (a Lead, before coding and per milestone): `validation_contract_submit`, `validation_request`, `validation_get`. You cannot write or waive a verdict.
+Validation (a Lead, before coding when required: free-model Lead/Peer, size M/L, UI, or security/permission/secret/auth/data-deletion): `validation_contract_submit`, `validation_request`, `validation_get`. Request once on the final PR head after CI is green; re-request only after fixing a fail/blocked verdict. You cannot write or waive a verdict.
 Live settings: `task_set_mode`, `task_options`, `task_set_option`.

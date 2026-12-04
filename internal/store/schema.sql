@@ -766,6 +766,7 @@ CREATE TABLE IF NOT EXISTS validations (
     contract_id INTEGER NOT NULL REFERENCES validation_contracts(id),
     validator_profile TEXT NOT NULL DEFAULT '',
     commit_sha TEXT NOT NULL,
+    ci_state TEXT NOT NULL DEFAULT '',       -- '' | success | failure | pending | none (commit CI at request time)
     run_id TEXT NOT NULL DEFAULT '',
     validator_task_id INTEGER,
     scratch_dir TEXT NOT NULL DEFAULT '',

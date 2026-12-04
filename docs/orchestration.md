@@ -118,20 +118,36 @@ tools.
 
 ## Validators and validation contracts
 
-(ADR-0045.) `internal/validation` holds the contract, the verdict and the
-merge-ready label.
+(ADR-0045, #1193.) `internal/validation` holds the contract, the verdict and
+the merge-ready label. Validators judge what CI cannot: acceptance criteria
+traced to specific tests, mutations, frames, and diff scope.
 
-1. For L-size items and changes in `internal/wsapi`, store migrations,
-   permissions, relay/E2EE or UI, the Lead submits a **validation contract**
-   before code: front matter plus body with acceptance criteria, tests,
-   mutations, frames and commands (size caps in `contract.go`).
-2. At each milestone the Lead requests a validator. A `validator` or
-   `validator-<suffix>` seat
-   reads the exact commit and submits a **verdict**: `pass`, `fail` or
-   `blocked`, bound to that commit (`verdict.go`; parsed strictly, 256 KiB cap).
-3. A verdict is stale after a push. The Lead cannot write or waive one.
-4. `mergeReady` is a label for the Human; smind never merges. A PR body cites
-   the `validationId` or says "no contract: <reason>".
+1. **When required.** Request a validator for free-model Leads or Peers, size
+   M/L items, UI changes, and security/permission/secret/auth/data-deletion
+   changes. Size S by a strong Lead: CI green plus self-review is enough; the
+   PR body says `no validation: size S`.
+2. **Contract first.** The Lead submits a **validation contract** before code:
+   front matter plus body with acceptance criteria, named tests, mutations,
+   frames and commands (size caps in `contract.go`). List the named tests each
+   AC rests on and mutations; do not list broad suites CI already runs
+   (`go test ./...`, `task test`, `task lint`, full `bun run test`, the whole
+   e2e suite). `validation.contract.submit` warns on broad-suite commands and
+   rejects a test or command whose `cd` target does not resolve in the Lead's
+   worktree.
+3. **Once, on the final head.** Request validation once, on the final PR head,
+   after GitHub CI is green on that exact commit. `validation.request` refuses
+   while CI on that commit is pending or red, unless `noCIGate`/`--no-ci-gate`
+   is set. A repo without a GitHub remote is unaffected. Re-request only after
+   fixing a fail/blocked verdict.
+4. **Verdict.** A `validator` or `validator-<suffix>` seat reads the exact
+   commit and submits a **verdict**: `pass`, `fail` or `blocked`, bound to that
+   commit (`verdict.go`; parsed strictly, 256 KiB cap). The prompt states the
+   CI-first rule (green CI can evidence broad-suite commands; named tests,
+   mutations and frames are always run) and the environmental-failure rule
+   (base-ref/login/other-worktree failures are findings, not fails). A verdict
+   is stale after a push. The Lead cannot write or waive one.
+5. `mergeReady` is a label for the Human; smind never merges. A PR body cites
+   the `validationId` or says `no validation: size S`.
 
 `validation.request` and the Lead's MCP `validation_request` accept an optional
 `validatorProfile` name. Unknown names and non-validator seats return typed

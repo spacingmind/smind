@@ -12,7 +12,7 @@ import (
 
 func TestValidatorPrompt_ContainsOnlyStructuredFields(t *testing.T) {
 	rec := ContractRecord{ID: 12, Sha256: "abcd", Contract: parseGood(t).Contract, Body: "SECRET lead reasoning"}
-	p := BuildPrompt(rec, 5, sha1x)
+	p := BuildPrompt(rec, 5, sha1x, "success")
 	for _, want := range []string{"validation #5", sha1x, "AC1", "TestA", "M1", "internal/x/y.go", "C1", "F1", "validation_verdict_submit", "restored", "git checkout -- <file>"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q", want)
@@ -31,8 +31,28 @@ func TestValidatorPrompt_NeverContainsBodyOrLeadNotes(t *testing.T) {
 	b := a
 	b.Body = "completely different reasoning the lead wrote"
 	b.Contract.PlanRef = "docs/plans/active/secret.md#lead-notes"
-	if BuildPrompt(a, 1, sha1x) != BuildPrompt(b, 1, sha1x) {
+	if BuildPrompt(a, 1, sha1x, "") != BuildPrompt(b, 1, sha1x, "") {
 		t.Fatalf("the prompt depends on the body or the plan pointer")
+	}
+}
+
+func TestBuildPrompt_StatesCIFirstRule(t *testing.T) {
+	rec := ContractRecord{ID: 12, Sha256: "abcd", Contract: parseGood(t).Contract}
+	p := BuildPrompt(rec, 5, sha1x, "success")
+	for _, want := range []string{
+		"CI-first",
+		"broad-suite commands may be evidenced by the CI check result instead of being re-run",
+		"Named tests, mutations and frames are always run by you",
+		"Environmental failures",
+		"findings, not fails",
+		"CI on that commit: success",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("prompt missing %q", want)
+		}
+	}
+	if strings.Contains(BuildPrompt(rec, 5, sha1x, ""), "CI on that commit:") {
+		t.Error("prompt should omit CI state when unknown")
 	}
 }
 

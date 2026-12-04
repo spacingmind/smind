@@ -25,8 +25,8 @@ import (
 
 // registerMCPValidationTools adds the Lead's validation tools.
 func registerMCPValidationTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "validation_contract_submit", Description: "Store the validation contract for your task BEFORE implementing (ADR-0045): a file whose front matter lists the ACs, named tests, mutation checks, frames and commands a fresh-context validator will check. Pass path (relative to your worktree) or body. Returns {id, version, sha256}, or a field-path error to fix. A new submit is a new version; the validator judges the newest."}, mcpValidationContractSubmit(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "validation_request", Description: "Ask a fresh-context validator to judge your task's branch head (or a commitSha on it) against its newest contract. It runs in its own scratch worktree and never sees your reasoning; the daemon wakes you with a [child event] when it ends. Do not touch your worktree meanwhile. One at a time. Returns {validationId, ...}; read the result with validation_get. You cannot write, edit or waive a verdict."}, mcpValidationRequest(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "validation_contract_submit", Description: "Store the validation contract for your task BEFORE implementing (ADR-0045): a file whose front matter lists the ACs, named tests, mutation checks, frames and commands a fresh-context validator will check. List the named tests each AC rests on and mutations; do not list broad suites CI already runs (go test ./..., task test, task lint, full bun run test, whole e2e) - they are warned at submit. A test/command with an unresolvable cd target is rejected. Pass path (relative to your worktree) or body. Returns {id, version, sha256, warnings?}, or a field-path error to fix. A new submit is a new version; the validator judges the newest."}, mcpValidationContractSubmit(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "validation_request", Description: "Ask a fresh-context validator to judge your task's branch head (or a commitSha on it) against its newest contract. Request it once, on the final PR head, after GitHub CI is green on that exact commit; re-request only after fixing a fail/blocked verdict. Refused while CI on that commit is pending or red unless noCIGate is true (repos without a GitHub remote are unaffected). Required for free-model Leads/Peers, size M/L items, UI changes, and security/permission/secret/auth/data-deletion changes; size S by a strong Lead can rely on CI plus self-review. It runs in its own scratch worktree and never sees your reasoning; the daemon wakes you with a [child event] when it ends. Do not touch your worktree meanwhile. One at a time. Returns {validationId, ...}; read the result with validation_get. You cannot write, edit or waive a verdict."}, mcpValidationRequest(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "validation_get", Description: "Read a validation (validationId) or your task's validations, newest first: status pass|fail|blocked|running, the verdict with per-item evidence, and mergeReady (a label for the human to read: true only for a pass at the current branch head and newest contract; nothing acts on it)."}, mcpValidationGet(client))
 }
 
@@ -53,6 +53,7 @@ type validationRequestInput struct {
 	ValidatorProfile string `json:"validatorProfile,omitempty" jsonschema:"validator seat name (validator or validator-suffix); default cross-family choice from validation.profiles"`
 	ContractID       int64  `json:"contractId,omitempty" jsonschema:"contract id; default your newest"`
 	CommitSHA        string `json:"commitSha,omitempty" jsonschema:"full 40-hex commit on your branch; default the branch head"`
+	NoCIGate         bool   `json:"noCIGate,omitempty" jsonschema:"skip the CI-pending/red refusal (only for repos where CI is not the gate)"`
 }
 
 func mcpValidationRequest(client *wsclient.Client) mcp.ToolHandlerFor[validationRequestInput, map[string]any] {
@@ -66,6 +67,9 @@ func mcpValidationRequest(client *wsclient.Client) mcp.ToolHandlerFor[validation
 		}
 		if in.CommitSHA != "" {
 			params["commitSha"] = in.CommitSHA
+		}
+		if in.NoCIGate {
+			params["noCIGate"] = true
 		}
 		var out map[string]any
 		if err := callWS(ctx, client, "validation_request", "validation.request", params, &out); err != nil {

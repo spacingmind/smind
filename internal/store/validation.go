@@ -23,11 +23,12 @@ type ValidationContract struct {
 // Validation is one validator run bound to {contract, commit}. VerdictJSON is
 // "" until the verdict is written, and is never rewritten.
 type Validation struct {
-	ValidatorProfile string
 	ID               int64
 	TaskID           int64
 	ContractID       int64
+	ValidatorProfile string
 	CommitSHA        string
+	CIState          string // ""|success|failure|pending|none: commit CI known at request time
 	RunID            string
 	ValidatorTaskID  *int64
 	ScratchDir       string
@@ -88,14 +89,14 @@ func (s *Store) LatestValidationContract(taskID int64) (ValidationContract, erro
 	return scanValidationContract(s.db.QueryRow(`SELECT `+validationContractCols+` FROM validation_contracts WHERE task_id = ? ORDER BY version DESC LIMIT 1`, taskID))
 }
 
-const validationCols = `id, task_id, contract_id, commit_sha, run_id, validator_task_id, scratch_dir, token_hash,
-	verdict_json, verdict_status, scope_violation, created_at, finished_at, validator_profile`
+const validationCols = `id, task_id, contract_id, validator_profile, commit_sha, ci_state, run_id, validator_task_id, scratch_dir, token_hash,
+	verdict_json, verdict_status, scope_violation, created_at, finished_at`
 
 func scanValidation(row interface{ Scan(...any) error }) (Validation, error) {
 	var v Validation
 	var scope int
-	err := row.Scan(&v.ID, &v.TaskID, &v.ContractID, &v.CommitSHA, &v.RunID, &v.ValidatorTaskID, &v.ScratchDir, &v.TokenHash,
-		&v.VerdictJSON, &v.VerdictStatus, &scope, &v.CreatedAt, &v.FinishedAt, &v.ValidatorProfile)
+	err := row.Scan(&v.ID, &v.TaskID, &v.ContractID, &v.ValidatorProfile, &v.CommitSHA, &v.CIState, &v.RunID, &v.ValidatorTaskID, &v.ScratchDir, &v.TokenHash,
+		&v.VerdictJSON, &v.VerdictStatus, &scope, &v.CreatedAt, &v.FinishedAt)
 	v.ScopeViolation = scope != 0
 	return v, err
 }
@@ -115,9 +116,9 @@ func (s *Store) InsertValidation(v Validation, now time.Time) (Validation, error
 	if open > 0 {
 		return Validation{}, ErrValidationOpen
 	}
-	res, err := tx.Exec(`INSERT INTO validations (task_id, contract_id, commit_sha, run_id, validator_task_id, scratch_dir, token_hash, created_at, validator_profile)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		v.TaskID, v.ContractID, v.CommitSHA, v.RunID, v.ValidatorTaskID, v.ScratchDir, v.TokenHash, now.UTC(), v.ValidatorProfile)
+	res, err := tx.Exec(`INSERT INTO validations (task_id, contract_id, validator_profile, commit_sha, ci_state, run_id, validator_task_id, scratch_dir, token_hash, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		v.TaskID, v.ContractID, v.ValidatorProfile, v.CommitSHA, v.CIState, v.RunID, v.ValidatorTaskID, v.ScratchDir, v.TokenHash, now.UTC())
 	if err != nil {
 		return Validation{}, fmt.Errorf("insert validation: %w", err)
 	}

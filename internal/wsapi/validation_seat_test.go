@@ -69,7 +69,7 @@ func newSeatEnv(t *testing.T) *seatEnv {
 	}
 	e.svc = newValidationService(e.db, nil)
 	e.svc.EvidenceRoot = t.TempDir()
-	e.seat = newValidationSeat(e.svc, e.wm, e.db, e.api.Runs, newTestRunner(e.wm), profiles.New(e.db))
+	e.seat = newValidationSeat(e.svc, e.wm, e.db, e.api.Runs, newTestRunner(e.wm), profiles.New(e.db), nil)
 	e.seat.watchPeriod = 40 * time.Millisecond
 	e.api.hs["validation.request"] = e.seat.request
 	e.lead = &requestContext{runScoped: true, ident: runIdentity{runID: e.runID, taskID: e.seatTask.ID, chatID: e.chatID}}
@@ -267,7 +267,7 @@ func TestRequest_NeedsContractAndProfile(t *testing.T) {
 	t.Parallel()
 	e := newIdentEnv(t, "hang")
 	svc := newValidationService(e.db, nil)
-	seat := newValidationSeat(svc, e.wm, e.db, e.api.Runs, newTestRunner(e.wm), profiles.New(e.db))
+	seat := newValidationSeat(svc, e.wm, e.db, e.api.Runs, newTestRunner(e.wm), profiles.New(e.db), nil)
 	lead := &requestContext{runScoped: true, ident: runIdentity{runID: e.runID, taskID: e.seatTask.ID, chatID: e.chatID}}
 	raw, _ := json.Marshal(map[string]any{"taskId": e.seatTask.ID})
 	_, err := seat.request(context.Background(), lead, raw)
@@ -360,4 +360,39 @@ func waitForFile(t *testing.T, path string) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	t.Fatalf("%s never appeared", path)
+}
+
+func TestValidationRequest_RefusesPendingOrRedCI(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	for _, state := range []string{"pending", "failure"} {
+		e.seat.ci = func(_ context.Context, _ int64, _ string) (string, bool, error) { return state, true, nil }
+		_, err := e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID})
+		if err == nil {
+			t.Fatalf("state %s: expected refusal", state)
+		}
+		if !strings.Contains(err.Error(), state) {
+			t.Fatalf("state %s: err = %v", state, err)
+		}
+		// explicit opt-out bypasses the gate
+		r, err := e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID, "noCIGate": true})
+		if err != nil {
+			t.Fatalf("state %s with noCIGate: %v", state, err)
+		}
+		// clean up the open validation so the next iteration can create one
+		_ = e.svc.WriteBlocked(r.ValidationID, validation.ReasonCrashed, "test cleanup")
+	}
+}
+
+func TestValidationRequest_NoRemoteUnaffected(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	e.seat.ci = func(_ context.Context, _ int64, _ string) (string, bool, error) { return "", false, nil }
+	r, err := e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID})
+	if err != nil {
+		t.Fatalf("no-remote request should be unaffected: %v", err)
+	}
+	if r.ValidationID == 0 {
+		t.Fatal("expected a validation id")
+	}
 }

@@ -130,6 +130,39 @@ func TestContractSubmit_RejectsBudgetAboveCeiling(t *testing.T) {
 	}
 }
 
+func TestContractSubmit_WarnsOnBroadSuiteCommand(t *testing.T) {
+	f := newFixture(t)
+	for _, run := range []string{"go test ./...", "task test", "bun run test"} {
+		doc := strings.Replace(goodDoc, `run: "task test"`, `run: "`+run+`"`, 1)
+		rec, err := f.svc.SubmitContract(f.taskID, []byte(doc))
+		if err != nil {
+			t.Fatalf("SubmitContract(%s): %v", run, err)
+		}
+		if len(rec.Warnings) == 0 {
+			t.Fatalf("expected warning for %s", run)
+		}
+		joined := strings.Join(rec.Warnings, "\n")
+		if !strings.Contains(joined, run) || !strings.Contains(joined, "named tests") {
+			t.Errorf("warning %q missing %q or named tests", joined, run)
+		}
+	}
+}
+
+func TestContractSubmit_RejectsUnresolvableCommand(t *testing.T) {
+	f := newFixture(t)
+	doc := strings.Replace(goodDoc, `run: "task test"`, `run: "cd does-not-exist && task test"`, 1)
+	_, err := f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil {
+		t.Fatal("expected rejection for unresolvable cd target")
+	}
+	if !strings.Contains(err.Error(), "does-not-exist") {
+		t.Errorf("error = %q, want missing path named", err)
+	}
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("error %v should be ErrInvalid", err)
+	}
+}
+
 // ---- verdict ----
 
 func restored() *bool { b := true; return &b }
@@ -312,7 +345,7 @@ func (f fixture) started(t *testing.T) (store.Validation, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	val, token, err := f.svc.CreateValidation(f.taskID, rec.ID, sha1x)
+	val, token, err := f.svc.CreateValidation(f.taskID, rec.ID, sha1x, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +533,7 @@ func TestView_OnlyNewestValidationCanBeReady(t *testing.T) {
 		t.Fatal(err)
 	}
 	ct, _ := f.svc.LatestContract(f.taskID)
-	if _, _, err := f.svc.CreateValidation(f.taskID, ct.ID, sha1x); err != nil {
+	if _, _, err := f.svc.CreateValidation(f.taskID, ct.ID, sha1x, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ := f.svc.View(val.ID); v.MergeReady {
@@ -511,7 +544,7 @@ func TestView_OnlyNewestValidationCanBeReady(t *testing.T) {
 func TestCreateValidation_SingleFlightPerTask(t *testing.T) {
 	f := newFixture(t)
 	val, _ := f.started(t)
-	if _, _, err := f.svc.CreateValidation(f.taskID, val.ContractID, sha1x); !errors.Is(err, ErrValidationOpen) {
+	if _, _, err := f.svc.CreateValidation(f.taskID, val.ContractID, sha1x, "", ""); !errors.Is(err, ErrValidationOpen) {
 		t.Fatalf("err = %v, want ErrValidationOpen", err)
 	}
 }
@@ -593,7 +626,7 @@ func TestValidationRecord_StoresValidatorProfile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, _, err := f.svc.CreateValidation(f.taskID, ct.ID, sha1x, "validator-codex")
+	v, _, err := f.svc.CreateValidation(f.taskID, ct.ID, sha1x, "", "validator-codex")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -150,15 +150,24 @@ adversarially:
 - tests that don't test the behaviour.
 
 For material uncertainty a Peer may still be launched as an independent verifier
-of an exact commit. For L-size items and for changes in `internal/wsapi`, store
-migrations, permissions, relay/E2EE or UI, the Lead writes a **validation
-contract** before code and requests a **validator** per milestone (ADR-0045):
-the `validator` seat judges the exact commit against the stored contract in a
-fresh context and issues a structured pass/fail/blocked verdict bound to that
-commit. The Lead cannot write or waive a verdict, a verdict is stale after a
-push, and `mergeReady` is a label for the Human: smind never merges. The PR body
-cites the `validationId`, or says "no contract: <reason>". The contract's
-`planRef` names the spec: the Feature issue as `#123` or its full URL.
+of an exact commit. Request a **validator** only when at least one holds: a
+free-model Lead or Peer did the work; the item is size M or L; the PR changes
+UI; or the PR touches security, permissions, secrets, auth, or data deletion.
+Size S by a strong Lead: CI green plus self-review is enough; the PR body says
+`no validation: size S`.
+
+When a validator is required, the Lead writes a **validation contract** before
+code and requests validation once, on the final PR head, after GitHub CI is green
+on that exact commit (ADR-0045, #1193). The contract lists the named tests each
+AC rests on and mutations — not broad suites CI already runs. `validation.request`
+refuses while CI on that commit is pending or red unless `--no-ci-gate` is set; a
+repo without a GitHub remote is unaffected. The `validator` seat judges the exact
+commit against the stored contract in a fresh context and issues a structured
+pass/fail/blocked verdict bound to that commit. The Lead cannot write or waive a
+verdict, a verdict is stale after a push, and `mergeReady` is a label for the
+Human: smind never merges. Re-request only after fixing a fail/blocked verdict.
+The PR body cites the `validationId`, or says `no validation: size S`. The
+contract's `planRef` names the spec: the Feature issue as `#123` or its full URL.
 
 ## Verification checklist
 
