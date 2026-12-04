@@ -20,9 +20,10 @@ LOG="$TMPDIR_SAFE/smind-1146.log"
 rm -rf "$OUT" "$SMIND_HOME_DIR"
 mkdir -p "$OUT" "$SMIND_HOME_DIR/.smind"
 
-# A custom ACP provider with a command that exits immediately: selectable in
-# the real UI (no secret gate), but run.start fails for real when applied, so the
-# staged/error frames show a real backend error with the staged banner retained.
+# A custom ACP provider with a required secret but no secret set -> real
+# NotSignedIn gate. The switcher picker allows staging gated providers (advisory),
+# and the real backend refuses run.start pre-create with a readable gate error,
+# so the staged/error frames are real UI flow with no WS patching.
 cat > "$SMIND_HOME_DIR/config.yaml" <<YAML
 server:
   listen: "127.0.0.1:${PORT}"
@@ -31,6 +32,9 @@ providers:
     - id: unconfigured-test
       label: Unconfigured Test
       command: /usr/bin/false
+      env:
+        TEST_API_KEY:
+          secret: unconfigured-test-key
 YAML
 
 if [ "${SKIP_BUILD:-}" != "1" ]; then
@@ -121,7 +125,7 @@ try {
       // Ensure the switcher content is on screen (popover/sheet) before capture.
       const switcherContent = page.locator('[data-testid="composer-switch-provider-content"], [data-radix-popper-content-wrapper]').last();
       if (await switcherContent.count()) await switcherContent.scrollIntoViewIfNeeded().catch(()=>{});
-      await page.screenshot({path:`${out}/switcher-open-${width}-${theme}.png`, fullPage:false});
+      await page.screenshot({path:`${out}/switcher-open-${theme}-${width}.png`, fullPage:false});
 
       // Open the model picker inside the switcher to stage unconfigured-test.
       const pickers = page.locator('[data-testid="composer-model-picker"]');
@@ -184,7 +188,7 @@ try {
         await delay(500);
       }
       if (!staged) {
-        await page.screenshot({path:`${out}/debug-stage-fail-${width}-${theme}.png`}).catch(()=>{});
+        await page.screenshot({path:`${out}/debug-stage-fail-${theme}-${width}.png`}).catch(()=>{});
         throw new Error(`could not stage unconfigured-test for ${width} ${theme}`);
       }
       await delay(900);
@@ -194,7 +198,7 @@ try {
       await delay(300);
       // Ensure the "Next turn" label is actually visible in the viewport.
       await page.getByText('Next turn:', { exact: true }).first().waitFor({state:'visible', timeout:5000});
-      await page.screenshot({path:`${out}/staged-${width}-${theme}.png`, fullPage:false});
+      await page.screenshot({path:`${out}/staged-${theme}-${width}.png`, fullPage:false});
 
       // trigger real backend error (unconfigured provider / NotSignedIn gate)
       await page.locator('textarea[aria-label="Prompt"]').fill('test switch');
@@ -203,19 +207,19 @@ try {
       try {
         await page.waitForSelector('[data-testid="composer-switch-error"], [role="alert"]', {timeout:10000});
       } catch (e) {
-        await page.screenshot({path:`${out}/debug-error-fail-${width}-${theme}.png`}).catch(()=>{});
+        await page.screenshot({path:`${out}/debug-error-fail-${theme}-${width}.png`}).catch(()=>{});
         console.log('DEBUG_ERR_BODY', (await page.locator('[role="alert"]').allTextContents().catch(()=>[])).join(' | '));
         throw e;
       }
       // Ensure there is a readable error and the staged banner is still present (retained).
       const errText = await page.locator('[data-testid="composer-switch-error"], [role="alert"]').first().textContent().catch(()=>'');
       if (!errText || !errText.trim()) {
-        await page.screenshot({path:`${out}/debug-error-fail-${width}-${theme}.png`}).catch(()=>{});
+        await page.screenshot({path:`${out}/debug-error-fail-${theme}-${width}.png`}).catch(()=>{});
         throw new Error(`missing switch error text for ${width} ${theme}`);
       }
       const hasBanner = await page.locator('[data-testid="composer-staged-switch"]').count();
       if (!hasBanner) {
-        await page.screenshot({path:`${out}/debug-error-fail-${width}-${theme}.png`}).catch(()=>{});
+        await page.screenshot({path:`${out}/debug-error-fail-${theme}-${width}.png`}).catch(()=>{});
         throw new Error(`staged banner missing after error for ${width} ${theme}`);
       }
       await delay(500);
@@ -224,7 +228,7 @@ try {
       await errBanner.evaluate((el) => el.scrollIntoView({block:'center', inline:'nearest'})).catch(()=>{});
       await page.getByText('Next turn:', { exact: true }).first().waitFor({state:'visible', timeout:5000});
       await delay(300);
-      await page.screenshot({path:`${out}/error-${width}-${theme}.png`, fullPage:false});
+      await page.screenshot({path:`${out}/error-${theme}-${width}.png`, fullPage:false});
       await context.close();
       console.log('captured', width, theme);
     }

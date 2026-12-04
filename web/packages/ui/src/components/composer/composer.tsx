@@ -827,6 +827,7 @@ export function Composer({
                       disabled={inactive}
                       variant="field"
                       showLabel
+                      gatesBlock={false}
                       onSelect={(p, m) => {
                         const modes = providerModes(providers, p);
                         setStagedSwitch({
