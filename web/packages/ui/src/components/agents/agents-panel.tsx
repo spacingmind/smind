@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { ArchiveFinishedDialog } from "@/components/tree-action-dialogs";
 import { Button } from "@/components/ui/button";
@@ -9,6 +9,8 @@ import { useAgentMonitoring, useAgentTrackFocus } from "@/hooks/use-agent-monito
 import { TrackRows } from "@/components/chat-tracks";
 import { childTrack, UNAVAILABLE_TRACKS, TRACK_LABELS } from "@/lib/chat-tracks";
 import { type AgentTaskRow } from "@/lib/agent-monitoring";
+import { ValidationBadge } from "@/components/validation/validation-badge";
+import type { ValidationView } from "@/lib/validation-types";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { queryKeys } from "@/lib/query-keys";
 import type { Task } from "@/lib/types";
@@ -77,6 +79,15 @@ export function AgentsPanelPane({
 }) {
   const queryClient = useQueryClient();
   const { model, treeQuery, stale, error: treeError, refresh } = useAgentMonitoring(client, task.ID, events);
+  const validationsQuery = useQuery<ValidationView[]>({
+    queryKey: queryKeys.validationList(task.ID),
+    queryFn: async () => {
+      if (!client) throw new Error("not connected");
+      const raw = await client.call("validation.list", { taskId: task.ID });
+      return Array.isArray(raw) ? (raw as ValidationView[]) : [];
+    },
+    enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
+  });
   const [category, selectCategory] = useAgentTrackFocus(task.ID);
   const [archiveFinishedOpen, setArchiveFinishedOpen] = useState(false);
 
@@ -168,6 +179,11 @@ export function AgentsPanelPane({
                       {stateLabel(row)}
                     </span>
                     {row.profileName && <span className="rounded border px-1.5 py-0.5 text-ui-xs text-muted-foreground">{row.profileName}</span>}
+                    {row.node.depth === 0 && (
+                      <span data-testid="agent-validation-badge">
+                        <ValidationBadge validations={validationsQuery.data} />
+                      </span>
+                    )}
                     {row.model && <span className="text-ui-xs text-muted-foreground">{row.model}</span>}
                     {remote && <span className="rounded border px-1.5 py-0.5 text-ui-xs text-muted-foreground">Read-only remote</span>}
                   </div>

@@ -55,6 +55,9 @@ export const queryKeys = {
   workspaceTaskGitAll: () => ["task.gitList"] as const,
   /** `task.prDetails` for one task (the PR panel); read only while the PR tab is focused. */
   taskPRDetails: (taskId: number) => ["task.prDetails", { taskId }] as const,
+  /** `validation.list` for one task (validation verdicts, ADR-0045). */
+  validationList: (taskId: number) => ["validation.list", { taskId }] as const,
+  validationListAll: () => ["validation.list"] as const,
   /** `task.prPreview` for one task and base branch ("" = the task's base_ref); the Create PR dialog's prefill. */
   prPreview: (taskId: number, base: string) => ["task.prPreview", { taskId, base }] as const,
   prPreviewAll: () => ["task.prPreview"] as const,
