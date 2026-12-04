@@ -2615,9 +2615,9 @@ function PaneTabStrip({
   );
 }
 
-/** Split/close stay mounted and focusable but only show on hover, focus within, or the active tab (needs `group/tab` on the trigger). */
+/** Split/close stay mounted and focusable but only show on hover, focus within, or the active tab (needs `group/tab` on the wrapper). */
 const TAB_AFFORDANCE_REVEAL =
-  "pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-focus-within/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-aria-selected/tab:pointer-events-auto group-aria-selected/tab:opacity-100";
+  "pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-focus-within/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-has-[[aria-selected=true]]/tab:pointer-events-auto group-has-[[aria-selected=true]]/tab:opacity-100";
 
 /**
  * One tab strip entry: the tab trigger itself plus its "Split" and close
@@ -2761,6 +2761,7 @@ function DraggableTabTrigger({
               aria-hidden="true"
               className={cn("hidden shrink-0 group-aria-selected/tab:block", isMovableKind(entry.kind) && showMoveAffordance ? "w-10" : "w-5")}
             />
+          </TabsTrigger>
           <span
             data-testid="workspace-tab-affordances"
             className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", drag.affordances ?? TAB_AFFORDANCE_REVEAL)}
@@ -2824,7 +2825,6 @@ function DraggableTabTrigger({
               </span>
             )}
           </span>
-          </TabsTrigger>
         </div>
     </AppContextMenu>
   );
