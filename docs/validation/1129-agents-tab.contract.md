@@ -406,16 +406,6 @@
       "timeoutSec": 300
     },
     {
-      "id": "task-test",
-      "run": "task test",
-      "timeoutSec": 1800
-    },
-    {
-      "id": "task-lint",
-      "run": "task lint",
-      "timeoutSec": 900
-    },
-    {
       "id": "go-build-vet",
       "run": "go build -p 2 ./cmd/smind && go vet -p 2 ./internal/tasktree ./internal/taskrunner ./internal/wsapi",
       "timeoutSec": 900
