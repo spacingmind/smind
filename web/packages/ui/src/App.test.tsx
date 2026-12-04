@@ -3268,7 +3268,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     const tabs = within(pane).getAllByRole("tab");
     const closes = within(pane).getAllByTestId("workspace-tab-close");
     expect(closes).toHaveLength(tabs.length);
-    for (const tab of tabs) expect(tab.className.split(/\s+/)).toContain("group/tab");
+    for (const tab of tabs) expect(tab.closest("div[data-tab-key]")?.className.split(/\s+/)).toContain("group/tab");
     for (const close of closes) {
       // The reveal rule lives on the floating wrapper the split/close share: hidden it is
       // transparent AND inert (a tap on the invisible x must not close the tab), and the
@@ -3285,7 +3285,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     }
 
     const before = within(pane).getAllByRole("tab").length;
-    fireEvent.keyDown(within(pane).getByRole("button", { name: "Close Diff" }), { key: "Enter" });
+    fireEvent.click(within(pane).getByRole("button", { name: "Close Diff" }));
     await flush();
     expect(within(pane).getAllByRole("tab")).toHaveLength(before - 1);
     fireEvent.click(within(pane).getAllByTestId("workspace-tab-close")[0]);
