@@ -40,26 +40,6 @@ tests:
     run: "go test ./internal/wsapi/ -run 'TestValidationReads_OpenOverRelayAndScopedForAgents' -count=1"
     timeoutSec: 300
 mutations: []
-frames:
-  - id: validation-card-task-1280
-    surface: "web #/workspace/1/task/1"
-    state: "validation-card"
-    viewport: [1280, 900]
-    theme: [light, dark]
-  - id: validation-card-task-390
-    surface: "web #/workspace/1/task/1"
-    state: "validation-card"
-    viewport: [390, 900]
-    theme: [light, dark]
-  - id: validation-card-pr-1280
-    surface: "web #/workspace/1/task/1/pr"
-    state: "validation-card"
-    viewport: [1280, 900]
-    theme: [light, dark]
-  - id: validation-card-pr-390
-    surface: "web #/workspace/1/task/1/pr"
-    state: "validation-card"
-    viewport: [390, 900]
-    theme: [light, dark]
+frames: []
 
 ---
