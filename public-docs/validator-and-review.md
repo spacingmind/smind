@@ -40,22 +40,31 @@ front matter lists:
 - `tests`: named tests with the command to run.
 - `mutations`: one change to a file, and the named tests that must then fail.
 - `frames`: screens the validator must look at (for work with a UI).
-- `commands`: build, lint or full-suite commands whose exit status is recorded.
+- `commands`: build, lint or other commands whose exit status is recorded.
 - `limits`: a budget and a time limit for the validation.
 
-Unknown keys are an error, and the commands in a contract are text the
-validator runs under its own permission mode: a contract cannot widen what the
-validator may do. Contract size limits are checked when you submit.
+List the named tests each acceptance criterion rests on and mutations; do not
+list broad suites CI already runs (`go test ./...`, `task test`, `task lint`,
+full `bun run test`, the whole e2e suite). `validation contract submit` warns
+on broad-suite commands and rejects a test or command whose `cd` target does
+not resolve in the Lead's worktree. Unknown keys are an error, and the commands
+in a contract are text the validator runs under its own permission mode: a
+contract cannot widen what the validator may do. Contract size limits are
+checked when you submit.
 
 ## What the validator sees
 
-A Lead starts a validation with the `validation_request` tool. The daemon
-creates a new task and chat with no history, in a scratch worktree at the exact
-commit, so the validator never has the Lead's branch checked out. Its first
-prompt is built by the daemon from the stored contract, the diff and fixed
-instructions; the Lead adds no text. The validator does not see the Lead's
-chat, the contract's prose body or the pull request description. It does see
-the repository, so a change the contract does not mention becomes a finding.
+A Lead requests validation once, on the final PR head, after GitHub CI is green
+on that exact commit (`validation_request`; re-request only after fixing a
+fail/blocked verdict). `validation.request` refuses while CI on that commit is
+pending or red, unless `--no-ci-gate` is set; a repo without a GitHub remote
+is unaffected. The daemon creates a new task and chat with no history, in a
+scratch worktree at the exact commit, so the validator never has the Lead's
+branch checked out. Its first prompt is built by the daemon from the stored
+contract, the diff, the commit's CI state when known, and fixed instructions;
+the Lead adds no text. The validator does not see the Lead's chat, the
+contract's prose body or the pull request description. It does see the
+repository, so a change the contract does not mention becomes a finding.
 
 ## The verdict
 

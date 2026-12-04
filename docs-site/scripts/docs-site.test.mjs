@@ -287,6 +287,34 @@ test('llms_txt_links_under_docs', () => {
   }
 })
 
+test('docsCsp includes ai search connect-src and strict script-src', () => {
+  const csp = docsCsp(["'sha256-AAAA'"])
+  assert.ok(csp.includes("connect-src 'self' https://search-for-agents.spacingmind.com"))
+  const scriptSrc = /script-src ([^;]*)/.exec(csp)[1]
+  assert.doesNotMatch(scriptSrc, /unsafe-inline|unsafe-eval/)
+})
+
+test('ai search theme tokens present', () => {
+  const css = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'custom.css'), 'utf8')
+  assert.match(css, /--search-snippet-primary-color/)
+  assert.match(css, /--search-snippet-surface/)
+  assert.match(css, /--chat-bubble-button-z-index: 25/)
+})
+
+test('ai search source uses cloudflare origin and no external search script', () => {
+  const files = [
+    path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'index.ts'),
+    path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'AiSearchNav.vue'),
+    path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'AiChatBubble.vue'),
+    path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'custom.css'),
+    path.join(REPO_ROOT, 'docs-site', '.vitepress', 'config.mts'),
+    path.join(REPO_ROOT, 'docs-site', 'lib', 'headers.mjs'),
+  ]
+  const all = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n')
+  assert.ok(all.includes('https://search-for-agents.spacingmind.com'), 'missing AI search origin')
+  assert.ok(!all.includes('search.ai.cloudflare.com'), 'must not load scripts from search.ai.cloudflare.com')
+})
+
 test('markdown_alternates_under_docs', () => {
   for (const p of pages) assert.equal(markdownUrl(p.slug), `https://spacingmind.com/docs/${p.slug}.md`)
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')

@@ -15,6 +15,8 @@ const cmdValidationUsage = `usage: smind validation <command>
                                     store <file> (YAML front matter + markdown) as the task's next contract version
   smind validation contract show <taskId> [--json]
                                     the task's current contract
+  smind validation request <taskId> [--commit <sha>] [--no-ci-gate] [--json]
+                                    ask a fresh-context validator to judge the task's head (or --commit); refused while CI is pending/red unless --no-ci-gate
   smind validation list <taskId> [--json]
                                     the task's validations, newest first, with the merge-ready label
   smind validation show <id> [--json]
@@ -34,13 +36,26 @@ func cmdValidation(args []string) int {
 
 func runValidation(args []string, env validationIO) int {
 	asJSON := false
+	noCIGate := false
+	commitSHA := ""
 	var rest []string
-	for _, a := range args {
-		if a == "--json" {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch a {
+		case "--json":
 			asJSON = true
-			continue
+		case "--no-ci-gate":
+			noCIGate = true
+		case "--commit":
+			if i+1 >= len(args) {
+				fmt.Fprintln(env.errOut, "validation: --commit requires a value")
+				return 2
+			}
+			i++
+			commitSHA = args[i]
+		default:
+			rest = append(rest, a)
 		}
-		rest = append(rest, a)
 	}
 	usage := func() int { fmt.Fprintln(env.errOut, cmdValidationUsage); return 2 }
 	if len(rest) == 0 {
@@ -92,6 +107,11 @@ func runValidation(args []string, env validationIO) int {
 			emit(res)
 		} else {
 			fmt.Fprintf(env.out, "contract %v stored: task %v version %v sha256 %v\n", res["id"], res["taskId"], res["version"], res["sha256"])
+			if ws, ok := res["warnings"].([]any); ok {
+				for _, w := range ws {
+					fmt.Fprintf(env.errOut, "warning: %v\n", w)
+				}
+			}
 		}
 	case len(rest) == 3 && rest[0] == "contract" && rest[1] == "show":
 		task, ok := id(rest[2])
@@ -103,6 +123,27 @@ func runValidation(args []string, env validationIO) int {
 			return code
 		}
 		emit(res)
+	case len(rest) == 2 && rest[0] == "request":
+		task, ok := id(rest[1])
+		if !ok {
+			return 2
+		}
+		params := map[string]any{"taskId": task}
+		if commitSHA != "" {
+			params["commitSha"] = commitSHA
+		}
+		if noCIGate {
+			params["noCIGate"] = true
+		}
+		res, code := call("validation.request", params)
+		if code != 0 {
+			return code
+		}
+		if asJSON {
+			emit(res)
+		} else {
+			fmt.Fprintf(env.out, "validation %v requested: task %v commit %v (validator task %v, run %v)\n", res["validationId"], task, res["commitSha"], res["validatorTaskId"], res["runId"])
+		}
 	case len(rest) == 2 && rest[0] == "list":
 		task, ok := id(rest[1])
 		if !ok {

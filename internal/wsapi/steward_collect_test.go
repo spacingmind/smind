@@ -110,7 +110,7 @@ func TestStewardCollect_ContractAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := strings.Repeat("a", 40)
-	val, _, err := svc.CreateValidation(task.ID, rec.ID, sha)
+	val, _, err := svc.CreateValidation(task.ID, rec.ID, sha, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -277,7 +277,7 @@ func TestStewardCollect_FramesFromEvidenceReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	sha := strings.Repeat("b", 40)
-	val, _, err := svc.CreateValidation(task.ID, rec.ID, sha)
+	val, _, err := svc.CreateValidation(task.ID, rec.ID, sha, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

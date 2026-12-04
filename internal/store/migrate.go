@@ -860,6 +860,14 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "tasks", "worktree_mode", "TEXT NOT NULL DEFAULT 'git'")
 		},
 	},
+	{
+		// CI-first validation (#1193): record the commit's CI state at
+		// request time so the prompt and merge-ready label can see it.
+		name: "validation_ci_state",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "validations", "ci_state", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

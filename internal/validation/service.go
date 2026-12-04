@@ -12,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -73,7 +74,8 @@ type ContractRecord struct {
 	Version  int
 	Sha256   string
 	Contract Contract
-	Body     string // markdown, for humans; "" when omitted
+	Body     string   // markdown, for humans; "" when omitted
+	Warnings []string `json:"warnings,omitempty"` // non-fatal submit-time lint findings
 	Created  time.Time
 }
 
@@ -87,12 +89,21 @@ func (s *Service) SubmitContract(taskID int64, src []byte) (ContractRecord, erro
 	if err != nil {
 		return ContractRecord{}, err
 	}
+	warnings, err := s.lintContract(taskID, p.Contract)
+	if err != nil {
+		return ContractRecord{}, err
+	}
 	row, err := s.DB.InsertValidationContract(taskID, p.Sha256, string(p.JSON), p.Body, s.now())
 	if err != nil {
 		return ContractRecord{}, err
 	}
 	s.publish(taskID, 0, "contract")
-	return recordOf(row)
+	rec, err := recordOf(row)
+	if err != nil {
+		return ContractRecord{}, err
+	}
+	rec.Warnings = warnings
+	return rec, nil
 }
 
 func recordOf(row store.ValidationContract) (ContractRecord, error) {
@@ -175,8 +186,9 @@ func (s *Service) LatestContract(taskID int64) (ContractRecord, error) {
 // CreateValidation records a validation of taskID's contract at commitSHA and
 // returns the one-time verdict token (the caller hands it only to the
 // validator's run; it is stored hashed). The run is bound with BindRun once
-// the seat starts it. One open validation per task.
-func (s *Service) CreateValidation(taskID, contractID int64, commitSHA string, validatorProfile ...string) (store.Validation, string, error) {
+// the seat starts it. One open validation per task. ciState records the
+// commit's CI at request time (""|success|failure|pending|none), when known.
+func (s *Service) CreateValidation(taskID, contractID int64, commitSHA, ciState, validatorProfile string) (store.Validation, string, error) {
 	if !IsSHA(commitSHA) {
 		return store.Validation{}, "", fe("commitSha", "must be a full 40-hex commit id")
 	}
@@ -189,11 +201,7 @@ func (s *Service) CreateValidation(taskID, contractID int64, commitSHA string, v
 		return store.Validation{}, "", fmt.Errorf("verdict token: %w", err)
 	}
 	token := hex.EncodeToString(buf)
-	profile := ""
-	if len(validatorProfile) > 0 {
-		profile = validatorProfile[0]
-	}
-	v, err := s.DB.InsertValidation(store.Validation{ValidatorProfile: profile, TaskID: taskID, ContractID: contractID, CommitSHA: commitSHA, TokenHash: hashToken(token)}, s.now())
+	v, err := s.DB.InsertValidation(store.Validation{ValidatorProfile: validatorProfile, TaskID: taskID, ContractID: contractID, CommitSHA: commitSHA, CIState: ciState, TokenHash: hashToken(token)}, s.now())
 	if err != nil {
 		return store.Validation{}, "", err
 	}
@@ -393,13 +401,14 @@ func copyFile(src, dst string) (string, error) {
 // View is a validation as read: its verdict and the computed merge-ready
 // label. MergeReady is derived on every read, never stored.
 type View struct {
-	ValidatorProfile string     `json:"validatorProfile,omitempty"`
 	ID               int64      `json:"id"`
 	TaskID           int64      `json:"taskId"`
 	ContractID       int64      `json:"contractId"`
 	ContractVersion  int        `json:"contractVersion"`
 	ContractSha256   string     `json:"contractSha256"`
+	ValidatorProfile string     `json:"validatorProfile,omitempty"`
 	CommitSHA        string     `json:"commitSha"`
+	CIState          string     `json:"ciState,omitempty"` // commit CI at request time, when known
 	RunID            string     `json:"runId,omitempty"`
 	ValidatorTaskID  *int64     `json:"validatorTaskId,omitempty"`
 	Status           string     `json:"status"` // running | pass | fail | blocked
@@ -462,8 +471,8 @@ func (s *Service) view(val store.Validation, newest bool) (View, error) {
 	if err != nil {
 		return View{}, fmt.Errorf("validation %d: contract: %w", val.ID, err)
 	}
-	v := View{ValidatorProfile: val.ValidatorProfile, ID: val.ID, TaskID: val.TaskID, ContractID: val.ContractID, ContractVersion: ct.Version, ContractSha256: ct.Sha256,
-		CommitSHA: val.CommitSHA, RunID: val.RunID, ValidatorTaskID: val.ValidatorTaskID, Status: "running",
+	v := View{ID: val.ID, TaskID: val.TaskID, ContractID: val.ContractID, ContractVersion: ct.Version, ContractSha256: ct.Sha256,
+		ValidatorProfile: val.ValidatorProfile, CommitSHA: val.CommitSHA, CIState: val.CIState, RunID: val.RunID, ValidatorTaskID: val.ValidatorTaskID, Status: "running",
 		ScopeViolation: val.ScopeViolation, CreatedAt: val.CreatedAt, FinishedAt: val.FinishedAt}
 	if val.VerdictJSON == "" {
 		v.NotReadyReason = "no verdict yet"
@@ -493,4 +502,76 @@ func (s *Service) view(val store.Validation, newest bool) (View, error) {
 	v.MergeReady, v.NotReadyReason = ready, why
 	v.Stale = (head != "" && head != val.CommitSHA) || latest.ID != val.ContractID
 	return v, nil
+}
+
+var broadSuitePatterns = []struct {
+	re  *regexp.Regexp
+	msg string
+}{
+	{regexp.MustCompile(`(?m)(^|\s)(go\s+test\s+\./\.\.\.)(\s|$)`), "broad suite %q runs every Go package; list the named tests that cover the ACs instead"},
+	{regexp.MustCompile(`(?m)(^|\s)(task\s+test)(\s|$)`), "broad suite %q runs the full test suite; list the named tests that cover the ACs instead"},
+	{regexp.MustCompile(`(?m)(^|\s)(task\s+lint)(\s|$)`), "broad suite %q runs the full lint suite; CI already covers it, drop it or list the specific check instead"},
+	{regexp.MustCompile(`(?m)(^|\s)(bun\s+run\s+test)(\s*$|\s+-)`), "broad suite %q runs the full bun test suite; list the named tests that cover the ACs instead, or pass a file filter"},
+	{regexp.MustCompile(`(?m)(^|\s)(bun\s+test)(\s*$|\s+-)`), "broad suite %q runs the full bun test suite; list the named tests that cover the ACs instead, or pass a file filter"},
+	{regexp.MustCompile(`(?m)(^|\s)(task\s+e2e)(\s|$)`), "broad suite %q runs the whole e2e suite; CI already covers it, list the named scenarios or checks instead"},
+}
+
+var cdTargetRe = regexp.MustCompile(`(?:^|[;&|]\s*|\(\s*)cd\s+("[^"]+"|'[^']+'|[^\s;&|]+)`)
+
+func (s *Service) lintContract(taskID int64, c Contract) ([]string, error) {
+	var warnings []string
+	checkRun := func(kind, id, run string) error {
+		for _, p := range broadSuitePatterns {
+			if m := p.re.FindStringSubmatch(run); m != nil {
+				cmd := strings.TrimSpace(m[2])
+				warnings = append(warnings, fmt.Sprintf("%s %q: "+p.msg, kind, id, cmd))
+			}
+		}
+		return s.lintResolvable(taskID, kind, id, run)
+	}
+	for _, t := range c.Tests {
+		if err := checkRun("test", t.Name, t.Run); err != nil {
+			return nil, err
+		}
+	}
+	for _, cm := range c.Commands {
+		if err := checkRun("command", cm.ID, cm.Run); err != nil {
+			return nil, err
+		}
+	}
+	return warnings, nil
+}
+
+func (s *Service) lintResolvable(taskID int64, kind, id, run string) error {
+	if s.TaskDir == nil {
+		return nil
+	}
+	dir, err := s.TaskDir(taskID)
+	if err != nil {
+		return nil
+	}
+	for _, m := range cdTargetRe.FindAllStringSubmatch(run, -1) {
+		target := strings.Trim(m[1], "\"'")
+		if target == "" || target == "-" {
+			continue
+		}
+		var resolved string
+		if filepath.IsAbs(target) {
+			resolved = filepath.Clean(target)
+		} else {
+			resolved = filepath.Clean(filepath.Join(dir, target))
+		}
+		info, statErr := os.Stat(resolved)
+		if statErr != nil || !info.IsDir() {
+			return fe(kind+" "+id, "cd target %q does not resolve in the lead worktree (%s)", target, dir)
+		}
+		// Relative targets must stay inside the worktree.
+		if !filepath.IsAbs(target) {
+			rel, relErr := filepath.Rel(dir, resolved)
+			if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+				return fe(kind+" "+id, "cd target %q resolves outside the lead worktree", target)
+			}
+		}
+	}
+	return nil
 }

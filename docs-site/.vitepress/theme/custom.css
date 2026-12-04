@@ -860,3 +860,83 @@ body {
   min-height: 2.75rem;
   margin-left: 0;
 }
+
+/* ---- AI search (Cloudflare ai-search-snippet) nav trigger ---- */
+.ai-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  background: var(--card);
+  color: var(--muted-foreground);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background-color 0.15s;
+}
+.ai-search-trigger:hover {
+  color: var(--foreground);
+  border-color: var(--input);
+  background: var(--accent);
+}
+.ai-search-label {
+  display: none;
+}
+.ai-search-kbd {
+  display: none;
+  font-family: var(--vp-font-family-mono);
+  font-size: 0.75rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+}
+@media (min-width: 768px) {
+  .ai-search-label {
+    display: inline;
+  }
+  .ai-search-kbd {
+    display: inline;
+  }
+}
+
+/* Map snippet CSS custom properties onto the site design tokens.
+ * Note: the snippet renders white text on --search-snippet-primary-color (Send button)
+ * and uses --chat-bubble-button-icon-color for the floating button icon, so we keep
+ * primary on the WCAG-AA teal accent (oklch(0.489 0.08 194.8), ~5.8:1 vs white) in both themes.
+ */
+search-modal-snippet,
+chat-bubble-snippet {
+  --search-snippet-background: var(--popover);
+  --search-snippet-surface: var(--card);
+  --search-snippet-text-color: var(--foreground);
+  --search-snippet-text-secondary: var(--muted-foreground);
+  --search-snippet-text-description: var(--muted-foreground);
+  --search-snippet-border-color: var(--border);
+  --search-snippet-primary-color: oklch(0.489 0.08 194.8);
+  --search-snippet-primary-hover: oklch(0.43 0.08 194.8);
+  --search-snippet-hover-background: var(--accent);
+  --search-snippet-focus-ring: color-mix(in oklab, var(--brand) 35%, transparent);
+  --search-snippet-user-message-bg: oklch(0.489 0.08 194.8);
+  --search-snippet-user-message-text: #ffffff;
+  --search-snippet-assistant-message-bg: var(--muted);
+  --search-snippet-assistant-message-text: var(--foreground);
+  --search-snippet-error-color: var(--destructive);
+  --search-snippet-border-radius: calc(var(--radius) + 4px);
+  --search-snippet-font-family: var(--vp-font-family-base);
+  --search-snippet-font-family-mono: var(--vp-font-family-mono);
+  --search-snippet-z-modal: 1050;
+  --chat-bubble-button-z-index: 25;
+  --chat-bubble-button-icon-color: #ffffff;
+}
+
+.dark search-modal-snippet,
+.dark chat-bubble-snippet {
+  --search-snippet-primary-hover: oklch(0.55 0.09 194.8);
+  --search-snippet-focus-ring: color-mix(in oklab, var(--brand) 40%, transparent);
+}

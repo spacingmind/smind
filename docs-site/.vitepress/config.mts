@@ -49,6 +49,7 @@ export default defineConfig({
   // Pages live outside docs-site/, so bare imports from them must resolve here.
   vite: { resolve: { alias: [{ find: /^vue(\/.*)?$/, replacement: path.resolve(__dirname, '../node_modules/vue$1') }] } },
   sitemap: { hostname: SITE_URL + '/' },
+  vue: { template: { compilerOptions: { isCustomElement: (tag) => tag === 'search-modal-snippet' || tag === 'chat-bubble-snippet' } } },
   head: [
     // The product site's values: --background in light and dark.
     ['meta', { name: 'theme-color', content: '#f8f8f8', media: '(prefers-color-scheme: light)' }],
@@ -74,7 +75,6 @@ export default defineConfig({
     smindGroups: Object.fromEntries(sidebarGroups(pages).flatMap((g) => g.pages.map((p) => [p.slug, g.title]))),
     socialLinks: [{ icon: 'github', link: REPO_URL }],
     outline: { level: [2, 3] },
-    search: { provider: 'local' },
     editLink: { pattern: `${REPO_URL}/edit/develop/public-docs/:path`, text: 'Edit this page on GitHub' },
   },
   markdown: {
