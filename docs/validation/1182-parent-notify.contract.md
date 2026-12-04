@@ -1,0 +1,38 @@
+---
+v: 1
+milestone: child events survive provider handover
+base: origin/develop
+planRef: https://github.com/spacingmind/smind/issues/1182
+acs:
+  - id: live-chat
+    text: Child completion wakes the newest runnable chat on the parent task with that chat's provider, model and profile.
+    covers:
+      tests: [TestParentNotify_HandoverWakesNewestLiveChat]
+      mutations: [old-reply-chat]
+  - id: durable-wake
+    text: A wake that fails before doing work remains pending and can be delivered after handover without duplicating a successful delivery.
+    covers:
+      tests: [TestParentNotify_FailedWakeDoesNotConsumeEvent]
+tests:
+  - name: TestParentNotify_HandoverWakesNewestLiveChat
+    run: cd "$(git rev-parse --show-toplevel)" && go test ./internal/runs -run '^TestParentNotify_HandoverWakesNewestLiveChat$' -count=1
+    timeoutSec: 120
+  - name: TestParentNotify_FailedWakeDoesNotConsumeEvent
+    run: cd "$(git rev-parse --show-toplevel)" && go test ./internal/runs -run '^TestParentNotify_FailedWakeDoesNotConsumeEvent$' -count=1
+    timeoutSec: 120
+mutations:
+  - id: old-reply-chat
+    file: internal/runs/parentnotify.go
+    change: In liveParentChat, restrict candidate chats to the original replyChatID, restoring the old reply-chat wake instead of selecting the newest runnable chat.
+    expectFail: [TestParentNotify_HandoverWakesNewestLiveChat]
+frames: []
+commands: []
+writeScope:
+  paths: [internal/runs/parentnotify.go]
+limits:
+  budgetUsd: 1.5
+  maxMinutes: 30
+---
+Size: M (3): scope 1, PRs 1, risk 1, decisions 0, verification 0.
+Spec: issue #1182. No UI changes or frames. No retries of historical tasks.
+Keep the durable queue item on an unsuccessful wake; select a runnable chat at enqueue and delivery boundaries. No schema or public API changes.
