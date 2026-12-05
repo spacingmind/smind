@@ -137,16 +137,16 @@ func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quot
 	case providers.IDCodexNative:
 		client, err := codex.New(codex.DefaultCommand())
 		if err != nil {
-			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+			return quota.ErrorReport("error", time.Now()), quota.NewFetchError(err.Error())
 		}
 		if err := client.Initialize(ctx); err != nil {
 			client.Close()
-			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+			return quota.ErrorReport("error", time.Now()), quota.NewFetchError(err.Error())
 		}
 		limits, err := client.GetAccountRateLimits(ctx)
 		client.Close()
 		if err != nil {
-			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+			return quota.ErrorReport("error", time.Now()), quota.NewFetchError(err.Error())
 		}
 		raw, err := json.Marshal(limits)
 		if err != nil {

@@ -1,4 +1,5 @@
 import { UsageBody } from "@/components/account-usage/usage-body";
+import { useProviderUsage } from "@/hooks/use-provider-usage";
 import { ProviderPlanUsage } from "@/components/account-usage/provider-plan-usage";
 import { UsageControls } from "@/components/account-usage/usage-controls";
 import { useUsageSurface } from "@/components/account-usage/use-usage-surface";
@@ -17,6 +18,7 @@ import { closeUsageModal, useUsageModalOpen } from "@/hooks/use-usage-modal";
 function UsageModal() {
   const isMobile = useIsMobile();
   const surface = useUsageSurface({ touch: true });
+  const providerUsage = useProviderUsage({ touch: true });
   const body = (
     <div data-testid="usage-modal-body" className="min-h-0 flex-1 overflow-y-auto px-4 pb-4">
       <UsageBody
@@ -28,6 +30,7 @@ function UsageModal() {
         onRefreshOne={surface.refreshOne}
         onRetry={surface.retry}
         pinning={surface.pinning}
+        hasCliInstances={providerUsage.reports.length > 0}
       />
       <ProviderPlanUsage touch />
     </div>

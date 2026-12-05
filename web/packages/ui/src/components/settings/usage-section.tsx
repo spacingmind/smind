@@ -12,6 +12,7 @@ import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { StepGroup } from "@/components/ui/step-group";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
+import { useProviderUsage } from "@/hooks/use-provider-usage";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
 import { EM_DASH, formatCost, formatTokens, usageSince } from "@/lib/usage-format";
 import type { UsageGroupBy, UsageRange, UsageScope, UsageSummaryRow } from "@/lib/types";
@@ -131,6 +132,7 @@ export function sumColumn(rows: UsageSummaryRow[], field: TokenField): number | 
  */
 function PlanUsageBlock() {
   const surface = useUsageSurface({ touch: true });
+  const providerUsage = useProviderUsage({ touch: true });
   return (
     <SettingsGroup
       title="Plan usage"
@@ -147,6 +149,7 @@ function PlanUsageBlock() {
         onRefreshOne={surface.refreshOne}
         onRetry={surface.retry}
         pinning={surface.pinning}
+        hasCliInstances={providerUsage.reports.length > 0}
       />
       <ProviderPlanUsage touch />
     </SettingsGroup>

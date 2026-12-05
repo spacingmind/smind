@@ -112,7 +112,7 @@ func FetchAgy(ctx context.Context, run func(context.Context) ([]byte, error)) (R
 	}
 	out, err := run(ctx)
 	if err != nil {
-		return errorReport("error", now), &FetchError{msg: "error"}
+		return errorReport("error", now), NewFetchError(err.Error())
 	}
 	rep, ok := ParseAgyUsage(out, now)
 	if !ok {
@@ -144,7 +144,7 @@ func (f *agyInstanceFetcher) Fetch(ctx context.Context, instanceID string) (Repo
 	}
 	out, err := f.run(ctx)
 	if err != nil {
-		return errorReport("error", now), &FetchError{msg: "error"}
+		return errorReport("error", now), NewFetchError(err.Error())
 	}
 	rep, ok := ParseAgyUsage(out, now)
 	if !ok {
