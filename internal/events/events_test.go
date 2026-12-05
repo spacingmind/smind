@@ -308,6 +308,8 @@ func TestJournal_TransitionCostsAtMostTwoWrites(t *testing.T) {
 		// target _wc, which has no trigger.
 		if n := writes(); n > 2 {
 			t.Errorf("%s cost %d row writes, want at most 2 (the change + one journal row)", name, n)
+		} else if n < 2 {
+			t.Errorf("%s cost %d row writes: the journal row is missing (want the change + one journal row)", name, n)
 		}
 	}
 }

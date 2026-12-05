@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // ErrChildEventAlreadyNotified is returned by EnqueueChildEvent when every
@@ -142,6 +144,7 @@ func (s *Store) EnqueueChildEvent(in ChildEventInput) (item ChatQueueItem, appen
 	if err := tx.Commit(); err != nil {
 		return ChatQueueItem{}, false, fmt.Errorf("enqueue child event: commit: %w", err)
 	}
+	s.wakeEvents(1)
 	item, err = s.GetChatQueueItem(id)
 	return item, appended, err
 }
@@ -206,6 +209,9 @@ func enqueueChildEventTx(tx *sql.Tx, in ChildEventInput) (id int64, appended boo
 	default:
 		return 0, false, fmt.Errorf("find queued child event for chat %d: %w", in.ChatID, err)
 	}
+	if err := appendAll(tx, queueEventTx(tx, in.ChatID, id, "queued")); err != nil {
+		return 0, false, err
+	}
 	return id, appended, nil
 }
 
@@ -242,8 +248,25 @@ func (s *Store) LatestRunForChat(chatID int64) (Run, bool, error) {
 // RequeueChildEventForRun restores a failed wake's original durable item. The
 // claim on child runs stays attached to this item, preventing duplicate events.
 func (s *Store) RequeueChildEventForRun(runID string) error {
-	_, err := s.db.Exec(`UPDATE chat_queue SET status = 'queued', run_id = NULL,
- updated_at = ? WHERE source = ? AND status = 'delivered' AND run_id = ?`,
-		time.Now().UTC(), ChatQueueSourceChildEvent, runID)
-	return err
+	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		var itemID int64
+		if err := tx.QueryRow(`SELECT id FROM chat_queue WHERE source = ? AND status = 'delivered' AND run_id = ?`,
+			ChatQueueSourceChildEvent, runID).Scan(&itemID); err != nil {
+			if errors.Is(err, sql.ErrNoRows) {
+				return nil, nil
+			}
+			return nil, err
+		}
+		if _, err := tx.Exec(`UPDATE chat_queue SET status = 'queued', run_id = NULL,
+ updated_at = ? WHERE id = ?`, time.Now().UTC(), itemID); err != nil {
+			return nil, err
+		}
+		// The failed run no longer owns the item (#1218): the item is deliverable
+		// again, and a run that still carried it would make redelivery and the
+		// startup reconcile mark it delivered to the failed run.
+		if _, err := tx.Exec(`UPDATE runs SET queue_item_id = 0 WHERE id = ?`, runID); err != nil {
+			return nil, err
+		}
+		return queueEventByItemTx(tx, itemID, "queued"), nil
+	})
 }
