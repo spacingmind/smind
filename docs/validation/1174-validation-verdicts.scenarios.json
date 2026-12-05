@@ -122,6 +122,13 @@
               }
             ]
           }
+        ],
+        "space.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "Name": "Space"
+          }
         ]
       }
     },
@@ -131,7 +138,22 @@
     },
     {
       "do": "wait",
-      "ms": 1500
+      "ms": 4000
+    },
+    {
+      "do": "expectNotText",
+      "text": "Task 1 not found",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectNotText",
+      "text": "No validation yet",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectText",
+      "text": "Root lead",
+      "timeoutMs": 3000
     },
     {
       "do": "shot",
@@ -261,6 +283,13 @@
               }
             ]
           }
+        ],
+        "space.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "Name": "Space"
+          }
         ]
       }
     },
@@ -270,7 +299,22 @@
     },
     {
       "do": "wait",
-      "ms": 1500
+      "ms": 4000
+    },
+    {
+      "do": "expectNotText",
+      "text": "Task 1 not found",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectNotText",
+      "text": "No validation yet",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectText",
+      "text": "Root lead",
+      "timeoutMs": 3000
     },
     {
       "do": "shot",
@@ -400,6 +444,13 @@
               }
             ]
           }
+        ],
+        "space.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "Name": "Space"
+          }
         ]
       }
     },
@@ -409,7 +460,22 @@
     },
     {
       "do": "wait",
-      "ms": 1500
+      "ms": 4000
+    },
+    {
+      "do": "expectNotText",
+      "text": "Task 1 not found",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectNotText",
+      "text": "No validation yet",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectText",
+      "text": "Root lead",
+      "timeoutMs": 3000
     },
     {
       "do": "shot",
@@ -539,6 +605,13 @@
               }
             ]
           }
+        ],
+        "space.list": [
+          {
+            "ID": 1,
+            "WorkspaceID": 1,
+            "Name": "Space"
+          }
         ]
       }
     },
@@ -548,7 +621,22 @@
     },
     {
       "do": "wait",
-      "ms": 1500
+      "ms": 4000
+    },
+    {
+      "do": "expectNotText",
+      "text": "Task 1 not found",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectNotText",
+      "text": "No validation yet",
+      "timeoutMs": 3000
+    },
+    {
+      "do": "expectText",
+      "text": "Root lead",
+      "timeoutMs": 3000
     },
     {
       "do": "shot",

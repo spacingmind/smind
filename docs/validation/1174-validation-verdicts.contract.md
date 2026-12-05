@@ -40,7 +40,32 @@ tests:
     run: "go test ./internal/wsapi/ -run 'TestValidationReads_OpenOverRelayAndScopedForAgents' -count=1"
     timeoutSec: 300
 mutations: []
-frames: []
+frames:
+  - id: validation-card-task-1280
+    surface: "web #/workspace/1/task/1"
+    state: "validation-card"
+    viewport: [1280, 900]
+    theme: [light, dark]
+    harness: "repo qaframes harness; scenarios docs/validation/1174-validation-verdicts.scenarios.json"
+  - id: validation-card-task-390
+    surface: "web #/workspace/1/task/1"
+    state: "validation-card"
+    viewport: [390, 900]
+    theme: [light, dark]
+    harness: "repo qaframes harness; scenarios docs/validation/1174-validation-verdicts.scenarios.json"
+  - id: validation-card-pr-1280
+    surface: "web #/workspace/1/task/1/pr"
+    state: "validation-card"
+    viewport: [1280, 900]
+    theme: [light, dark]
+    harness: "repo qaframes harness; scenarios docs/validation/1174-validation-verdicts.scenarios.json"
+  - id: validation-card-pr-390
+    surface: "web #/workspace/1/task/1/pr"
+    state: "validation-card"
+    viewport: [390, 900]
+    theme: [light, dark]
+    harness: "repo qaframes harness; scenarios docs/validation/1174-validation-verdicts.scenarios.json"
+
 
 
 ---
