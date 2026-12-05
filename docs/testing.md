@@ -62,14 +62,27 @@ task test     # web tests + test:go + desktop/docs/install/script checks
 
 ## CI integration
 
-`.github/workflows/ci.yml` runs `task test`, which runs `task test:go` as the Go
-suite portion. `task test:go` runs `python3 scripts/test-isolation-proof.py --self-test`
-and then `python3 scripts/test-isolation-proof.py`, so the Go suite is executed
-once under isolation proof with snapshot comparison. Web tests and other task
-test checks remain unchanged.
+`.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
+the single aggregate status the develop ruleset requires (never rename it):
 
-The Linux `ci` job also sets up explicit temporary isolation proof roots before
-the `Test` step: a temporary `SMIND_HOME` (with `worktrees.root` pointing at a
+- `web`: web typecheck, the three vitest suites, the web build and the hosted-build guards.
+- `go (runs|wsapi|cmd-smind|rest)`: the Go suite in four shards (the three slowest
+  packages each get a shard, `rest` is everything else). Each shard runs
+  `python3 scripts/test-isolation-proof.py --packages ...`, so every Go package still
+  runs once under isolation proof with snapshot comparison. `GOCACHE` and `GOMODCACHE`
+  are restored per shard (`actions/cache`, a new key per run plus a prefix restore).
+- `misc`: `go vet`, gofmt, shellcheck, the script and desktop/docs node tests, version sync
+  and the plugin examples.
+- `ci`: fails unless `web`, `go` and `misc` all succeeded.
+
+`.github/workflows/mobile-check.yml` (check `typecheck, unit, integration`) is the other
+required check. Both workflows also run on `merge_group`, so the GitHub merge queue can
+validate a queued PR; under `merge_group` mobile-check diffs
+`merge_group.base_sha...head_sha`, and runs everything if the diff cannot be computed.
+`task test` still runs the whole suite locally.
+
+Each Go shard also sets up explicit temporary isolation proof roots before
+its `Test` step: a temporary `SMIND_HOME` (with `worktrees.root` pointing at a
 separate temporary configured root containing a sentinel file) is exported through
 `GITHUB_ENV`, while `HOME` stays the runner's. This makes the configured
 original root explicit in the job log and keeps the protected-root comparison to
