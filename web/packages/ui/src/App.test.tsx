@@ -1406,11 +1406,9 @@ describe("App routing", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // NOTE: the file view itself is not asserted: RightPanel's mount effect
-    // (closeFile on task.ID) clears the path the route restore just set on a
-    // cold mount, so the deep link lands on the Files tree. Reported upstream.
     expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
     expect(screen.getByTestId("right-panel-tab-files")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
   });
 

@@ -49,8 +49,11 @@ export function RightPanel({
   const tab: RightPanelTab = state.tab === "changes" && !hasGit ? "files" : state.tab;
   const [discardFor, setDiscardFor] = useState<null | "back">(null);
 
-  // A file belongs to a task: leaving the task leaves its file view.
+  // A file belongs to a task: leaving the task leaves its file view. Not on mount: a deep link may have just opened one.
+  const shownTask = useRef(task.ID);
   useEffect(() => {
+    if (shownTask.current === task.ID) return;
+    shownTask.current = task.ID;
     rightPanel.closeFile();
   }, [task.ID]);
 

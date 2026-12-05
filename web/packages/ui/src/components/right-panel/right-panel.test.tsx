@@ -86,6 +86,19 @@ describe("RightPanel docked", () => {
     expect(screen.getByTestId("explorer")).toBeInTheDocument();
   });
 
+  it("keeps a file opened before mount (a deep link), and drops it when the task changes", () => {
+    rightPanel.openFile("src/a.ts");
+    const { rerender } = mount(gitTask);
+    expect(screen.getByTestId("editor")).toHaveTextContent("src/a.ts");
+    rerender(
+      <TooltipProvider>
+        <RightPanel client={null} task={{ ...gitTask, ID: 8 }} chats={null} compact={false} />
+      </TooltipProvider>,
+    );
+    expect(rightPanel.get().filePath).toBeNull();
+    expect(screen.getByTestId("explorer")).toBeInTheDocument();
+  });
+
   it("reveal-in-diff from the tree switches to Changes", () => {
     mount(gitTask);
     act(() => rightPanel.show("files"));
