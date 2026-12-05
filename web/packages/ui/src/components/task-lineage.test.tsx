@@ -2,7 +2,7 @@ import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TaskLineageChips, TaskLineageHeader } from "@/components/task-lineage";
+import { TaskLineageChips, TaskLineageHeader, TaskSpawnedBy } from "@/components/task-lineage";
 import { usageChipText } from "@/lib/task-lineage";
 import { TaskDetailPane } from "@/components/task-detail";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
@@ -485,5 +485,29 @@ describe("TaskLineage remote children (fleet F4)", () => {
     const [local, remotePill] = screen.getAllByTestId("task-child-pill");
     expect(local.parentElement?.className).toContain("max-sm:hidden");
     expect(remotePill.parentElement?.className).not.toContain("max-sm:hidden");
+  });
+});
+
+describe("TaskSpawnedBy (#1220 follow-up: the way back sits above the composer)", () => {
+  const parentTask: Task = { ...TASK, ID: 1, Title: "Supervisor" };
+  it("renders a breadcrumb button that jumps to the parent", () => {
+    const onJump = vi.fn();
+    render(<TaskSpawnedBy lineage={{ parent: { task: parentTask, archived: false }, node: null, children: [] }} onJumpToTask={onJump} />);
+    const btn = screen.getByTestId("task-spawned-by");
+    expect(btn.textContent).toContain("Spawned by Supervisor");
+    fireEvent.click(btn);
+    expect(onJump).toHaveBeenCalledWith(1);
+  });
+  it("an archived parent is inert text, not a button", () => {
+    render(<TaskSpawnedBy lineage={{ parent: { task: parentTask, archived: true }, node: null, children: [] }} />);
+    expect(screen.getByTestId("task-spawned-by").tagName).toBe("SPAN");
+  });
+  it("renders nothing for a root task", () => {
+    const { container } = render(<TaskSpawnedBy lineage={{ parent: null, node: null, children: [] }} />);
+    expect(container.querySelector('[data-testid="task-spawned-by-row"]')).toBeNull();
+  });
+  it("the meta-row chips no longer carry the breadcrumb", () => {
+    render(<TaskLineageChips lineage={{ parent: { task: parentTask, archived: false }, node: null, children: [] }} />);
+    expect(screen.queryByTestId("task-spawned-by")).toBeNull();
   });
 });

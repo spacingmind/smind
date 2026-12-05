@@ -47,6 +47,40 @@ function type(testId: string, value: string) {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe("Settings -> GitHub desktop connection", () => {
+  it("GithubSection_RemoteConnection_NoThisMachineHint", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/platform", () => ({
+      isDesktop: true,
+      desktop: {
+        getCurrentConnection: () => Promise.resolve({ id: "url:example", kind: "url", label: "Tunnel", baseUrl: "http://example.com:9000" }),
+      },
+    }));
+    await import("@/components/settings/github-section");
+    const { listSettingsSections } = await import("@/components/settings/settings-registry");
+    const { renderWithClientProp: render } = await import("@/test/render-with-daemon");
+    const { FakeWsClient } = await import("@/test/fake-ws-client");
+    function Harness({ client }: { client: FakeWsClient }) {
+      const section = listSettingsSections().find((s) => s.id === "github")!;
+      return <>{section.render({ client: client as never })}</>;
+    }
+    const client = new FakeWsClient();
+    const view = render(<Harness client={client} />);
+    client.nth("forge.status", 0).resolve({
+      provider: "github",
+      canSetToken: true,
+      cli: { installed: true, version: "2.101.0" },
+      hosts: [],
+    });
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryByTestId("github-local-hint")).not.toBeInTheDocument();
+    view.unmount();
+    vi.doUnmock("@/lib/platform");
+  });
+});
+
 describe("Settings → GitHub", () => {
   it("is registered as a settings section", () => {
     expect(listSettingsSections().map((s) => s.id)).toContain("github");

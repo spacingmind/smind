@@ -1,8 +1,7 @@
 import { SidebarTrigger } from "@/components/ui/sidebar";
-import { WindowNavButtons } from "@/components/window-nav-buttons";
 import { useWindowState } from "@/hooks/use-window-state";
 import { desktopOS } from "@/lib/platform";
-import { NAV_TOGGLE_GAP_PX, toggleLeftPx } from "@/lib/window-chrome";
+import { toggleLeftPx } from "@/lib/window-chrome";
 
 /**
  * The desktop shell's window-level top-left overlay (ZCode's top overlay,
@@ -17,17 +16,7 @@ import { NAV_TOGGLE_GAP_PX, toggleLeftPx } from "@/lib/window-chrome";
  *
  * Render it inside the shell's `relative` row and inside `SidebarProvider`.
  */
-export function WindowSidebarToggle({
-  nav,
-}: {
-  /** The back/forward history pair; omit it where there is no navigation (the web shell). */
-  nav?: {
-    canBack: boolean;
-    canForward: boolean;
-    onBack: () => void;
-    onForward: () => void;
-  };
-}) {
+export function WindowSidebarToggle() {
   const { fullscreen } = useWindowState();
   return (
     <div
@@ -36,11 +25,6 @@ export function WindowSidebarToggle({
       style={{ left: toggleLeftPx(desktopOS, fullscreen) }}
     >
       <SidebarTrigger className="pointer-events-auto text-foreground-muted hover:text-foreground" />
-      {nav && (
-        <div className="pointer-events-auto" style={{ marginLeft: NAV_TOGGLE_GAP_PX }}>
-          <WindowNavButtons {...nav} />
-        </div>
-      )}
     </div>
   );
 }

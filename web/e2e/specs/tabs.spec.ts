@@ -29,14 +29,16 @@ test('J19/A-02 the header terminal button opens exactly one Terminal tab and the
   await expect(tabs).toHaveCount(1)
 })
 
-test('J24/A-03 the diff chip above the composer opens the Diff tab', async ({ app }) => {
+test('J24/A-03 the diff chip above the composer opens the right panel on Changes', async ({ app }) => {
   const { page } = app
   // idle-done is seeded with uncommitted changes (README.md edited, src/notes.txt untracked); this only reads them
   await openTaskByLink(app, { id: app.daemon.ids.tasks['idle-done'] }, 'idle-done')
   const chip = page.getByTestId('composer-diff-stat').first()
   await expect(chip).toHaveAttribute('aria-label', /^Open diff/)
   await chip.click()
-  await expect(page.getByTestId('workspace-tab-diff')).toHaveAttribute('aria-selected', 'true')
+  // docked at 1280, a full-screen sheet at 390: the Changes segment is the same in both
+  await expect(page.getByTestId('right-panel-tab-changes')).toHaveAttribute('aria-checked', 'true')
+  await expect(page.getByTestId('workspace-tab-diff')).toHaveCount(0)
   await expect(page.getByTestId('diff-viewer-pane')).toBeVisible()
   const list = page.getByTestId('diff-file-list')
   await expect(list).toContainText('README.md')

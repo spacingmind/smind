@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { Icons } from "@/lib/icons";
 import { AttachmentTray } from "@/components/composer/attachment-tray";
@@ -127,6 +127,7 @@ export function Composer({
   liveRun,
   dropActive = false,
   supportsSteer = false,
+  statusExtra,
 }: {
   client: WsClientLike | null;
   /** null when no task is selected -- the composer renders, disabled, and says so. */
@@ -191,6 +192,8 @@ export function Composer({
   dropActive?: boolean;
   /** The selected provider accepts whenBusy steer. The Steer button is absent when this is false. */
   supportsSteer?: boolean;
+  /** Extra chips for the status row under the card (the work tracks: child tasks, other feeds). */
+  statusExtra?: ReactNode;
   /** GLM/Kimi's live ACP config options for the currently-running run, if any -- rendered inside this row per run-config IA's "same row, not a separate control" requirement. */
   configOptions?: {
     options: ConfigOptionParams[];
@@ -735,7 +738,7 @@ export function Composer({
             ref={toolbarRef}
             tabIndex={-1}
             data-testid="composer-toolbar-row"
-            className="flex flex-wrap items-center px-2 pb-2 pt-1 focus-visible:ring-3 focus-visible:ring-ring/50 rounded-xl"
+            className="flex flex-wrap items-center px-2 pb-2 pt-1 pointer-fine:gap-1 focus-visible:ring-3 focus-visible:ring-ring/50 rounded-xl"
           >
             {attachLimits && (
               <>
@@ -800,7 +803,7 @@ export function Composer({
               </>
             )}
             {/* Below sm the chips take their own full-width row above attach and send (order-first); from sm up it is one row. */}
-            <div className="flex flex-wrap items-center max-sm:order-first max-sm:w-full">
+            <div className="flex flex-wrap items-center max-sm:order-first max-sm:w-full pointer-fine:gap-1">
               <RunConfigToolbar.ModelPicker showLabel />
               {boundProvider && (
                 <Popover open={switcherOpen} onOpenChange={setSwitcherOpen}>
@@ -931,6 +934,7 @@ export function Composer({
         onOpenDiff={onOpenDiff}
         otherRunningChat={otherRunningChat}
         onJumpToChat={onJumpToChat}
+        extra={statusExtra}
       />
     </form>
   );

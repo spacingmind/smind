@@ -28,12 +28,15 @@ function HeaderIconButton({
   testId,
   onClick,
   className,
+  pressed,
   children,
 }: {
   label: string;
   testId: string;
   onClick: () => void;
   className?: string;
+  /** For a toggle: whether it is on (aria-pressed). */
+  pressed?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -44,8 +47,9 @@ function HeaderIconButton({
           variant="ghost"
           size="icon-sm"
           aria-label={label}
+          aria-pressed={pressed}
           data-testid={testId}
-          className={cn(ICON_BUTTON, className)}
+          className={cn(ICON_BUTTON, pressed && "bg-hover text-foreground", className)}
           onClick={onClick}
         >
           {children}
@@ -110,6 +114,8 @@ export function AppHeader({
   client = null,
   events = null,
   onOpenTerminal,
+  onToggleRightPanel,
+  rightPanelOpen = false,
   updateState = { stage: "idle" },
   onOpenUpdate,
 }: {
@@ -133,6 +139,9 @@ export function AppHeader({
   events?: DaemonEvents | null;
   /** Opens (or focuses) the selected task's terminal tab. */
   onOpenTerminal?: () => void;
+  /** Toggles the right-side Files/Changes panel (issue 1222 B). */
+  onToggleRightPanel?: () => void;
+  rightPanelOpen?: boolean;
   updateState?: AppUpdateState;
   onOpenUpdate?: () => void;
 }) {
@@ -203,6 +212,11 @@ export function AppHeader({
           {task && onOpenTerminal && (
             <HeaderIconButton label="Open terminal" testId="app-header-terminal" onClick={onOpenTerminal}>
               <Icons.terminal aria-hidden />
+            </HeaderIconButton>
+          )}
+          {task && onToggleRightPanel && (
+            <HeaderIconButton label="Files and changes" testId="app-header-right-panel" pressed={rightPanelOpen} onClick={onToggleRightPanel}>
+              <Icons.rightPanel aria-hidden />
             </HeaderIconButton>
           )}
         </div>
