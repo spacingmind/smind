@@ -4,6 +4,8 @@ import (
 	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // CreateChat inserts a new chat under taskID, stamping created_at. provider
@@ -11,16 +13,22 @@ import (
 // (see BindChatProvider), agent_session is P2's to populate.
 func (s *Store) CreateChat(taskID int64, title string) (Chat, error) {
 	now := time.Now().UTC()
-	res, err := s.db.Exec(
-		`INSERT INTO chats (task_id, title, provider, agent_session, created_at) VALUES (?, ?, NULL, NULL, ?)`,
-		taskID, title, now,
-	)
+	var id int64
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`INSERT INTO chats (task_id, title, provider, agent_session, created_at) VALUES (?, ?, NULL, NULL, ?)`,
+			taskID, title, now,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("insert chat: %w", err)
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return nil, fmt.Errorf("chat id: %w", err)
+		}
+		return chatEventTx(tx, events.KindChatCreated, id, nil), nil
+	})
 	if err != nil {
-		return Chat{}, fmt.Errorf("insert chat: %w", err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Chat{}, fmt.Errorf("chat id: %w", err)
+		return Chat{}, err
 	}
 	return Chat{ID: id, TaskID: taskID, Title: title, CreatedAt: now}, nil
 }
@@ -71,7 +79,12 @@ func (s *Store) RenameChat(id int64, title string) (Chat, error) {
 	if _, err := s.GetChat(id); err != nil {
 		return Chat{}, fmt.Errorf("rename chat %d: %w", id, err)
 	}
-	if _, err := s.db.Exec(`UPDATE chats SET title = ? WHERE id = ?`, title, id); err != nil {
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(`UPDATE chats SET title = ? WHERE id = ?`, title, id); err != nil {
+			return nil, err
+		}
+		return chatEventTx(tx, events.KindChatUpdated, id, nil), nil
+	}); err != nil {
 		return Chat{}, fmt.Errorf("rename chat %d: %w", id, err)
 	}
 	return s.GetChat(id)
@@ -83,7 +96,16 @@ func (s *Store) RenameChat(id int64, title string) (Chat, error) {
 // archival time.
 func (s *Store) ArchiveChat(id int64) (Chat, error) {
 	now := time.Now().UTC()
-	if _, err := s.db.Exec(`UPDATE chats SET archived_at = ? WHERE id = ? AND archived_at IS NULL`, now, id); err != nil {
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(`UPDATE chats SET archived_at = ? WHERE id = ? AND archived_at IS NULL`, now, id)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, nil // already archived: no transition
+		}
+		return chatEventTx(tx, events.KindChatArchived, id, nil), nil
+	}); err != nil {
 		return Chat{}, fmt.Errorf("archive chat %d: %w", id, err)
 	}
 	return s.GetChat(id)
@@ -96,7 +118,16 @@ func (s *Store) ArchiveChat(id int64) (Chat, error) {
 // an already-set provider, so it's safe to call unconditionally on every
 // first-run path without racing a concurrent bind onto a different value.
 func (s *Store) BindChatProvider(id int64, provider string) (Chat, error) {
-	if _, err := s.db.Exec(`UPDATE chats SET provider = ? WHERE id = ? AND provider IS NULL`, provider, id); err != nil {
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(`UPDATE chats SET provider = ? WHERE id = ? AND provider IS NULL`, provider, id)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, nil // already bound: no transition
+		}
+		return chatEventTx(tx, events.KindChatUpdated, id, map[string]any{"provider": provider}), nil
+	}); err != nil {
 		return Chat{}, fmt.Errorf("bind chat %d provider: %w", id, err)
 	}
 	return s.GetChat(id)

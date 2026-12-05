@@ -41,7 +41,17 @@ func (s *Store) CreateTask(t Task) (Task, error) {
 	if t.Kind == "" {
 		t.Kind = TaskKindTask
 	}
-	return insertTask(s.db, t)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		var err error
+		if t, err = insertTask(tx, t); err != nil {
+			return nil, err
+		}
+		return taskEventTx(tx, events.KindTaskCreated, t.ID, map[string]any{"status": t.Status}), nil
+	})
+	if err != nil {
+		return Task{}, err
+	}
+	return t, nil
 }
 
 // Task kinds (tasks.kind, ADR-0026).
@@ -305,10 +315,15 @@ func (s *Store) UpdateTaskStatus(id int64, status string) (Task, error) {
 // task before calling -- this is a plain column write, not a validated move.
 func (s *Store) UpdateTaskSpace(id int64, spaceID *int64) (Task, error) {
 	now := time.Now().UTC()
-	_, err := s.db.Exec(
-		`UPDATE tasks SET space_id = ?, updated_at = ? WHERE id = ?`,
-		int64PtrToNull(spaceID), now, id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(
+			`UPDATE tasks SET space_id = ?, updated_at = ? WHERE id = ?`,
+			int64PtrToNull(spaceID), now, id,
+		); err != nil {
+			return nil, err
+		}
+		return taskEventTx(tx, events.KindTaskUpdated, id, map[string]any{"field": "space"}), nil
+	})
 	if err != nil {
 		return Task{}, fmt.Errorf("update task %d space: %w", id, err)
 	}
@@ -322,10 +337,19 @@ func (s *Store) UpdateTaskSpace(id int64, spaceID *int64) (Task, error) {
 // retried call.
 func (s *Store) ArchiveTask(id int64) (Task, error) {
 	now := time.Now().UTC()
-	_, err := s.db.Exec(
-		`UPDATE tasks SET status = 'archived', archived_at = ? WHERE id = ? AND status != 'archived'`,
-		now, id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`UPDATE tasks SET status = 'archived', archived_at = ? WHERE id = ? AND status != 'archived'`,
+			now, id,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, nil // already archived: no transition
+		}
+		return taskEventTx(tx, events.KindTaskArchived, id, nil), nil
+	})
 	if err != nil {
 		return Task{}, fmt.Errorf("archive task %d: %w", id, err)
 	}
@@ -419,19 +443,25 @@ func (s *Store) SetTaskWorktreePath(id int64, worktreePath string) error {
 // may differ from the original). A live task already holding the task's port
 // yields ErrPortTaken. It is a no-op error for a task that is not archived.
 func (s *Store) RestoreTask(id int64, worktreePath string) (Task, error) {
-	res, err := s.db.Exec(
-		`UPDATE tasks SET status = 'created', archived_at = NULL, worktree_path = ?, updated_at = ?
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`UPDATE tasks SET status = 'created', archived_at = NULL, worktree_path = ?, updated_at = ?
 		 WHERE id = ? AND archived_at IS NOT NULL`,
-		worktreePath, time.Now().UTC(), id,
-	)
+			worktreePath, time.Now().UTC(), id,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, sql.ErrNoRows
+		}
+		return taskEventTx(tx, events.KindTaskUpdated, id, map[string]any{"field": "restored"}), nil
+	})
 	if err != nil {
 		if strings.Contains(err.Error(), "UNIQUE") {
 			return Task{}, fmt.Errorf("restore task %d: %w", id, ErrPortTaken)
 		}
 		return Task{}, fmt.Errorf("restore task %d: %w", id, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return Task{}, fmt.Errorf("restore task %d: %w", id, sql.ErrNoRows)
 	}
 	return s.GetTask(id)
 }
@@ -452,7 +482,8 @@ func (s *Store) RestoreTask(id int64, worktreePath string) (Task, error) {
 // this only after that succeeds. Deleting a nonexistent task is a clear
 // not-found error (via GetTask), never a silent no-op.
 func (s *Store) DeleteTask(id int64) error {
-	if _, err := s.GetTask(id); err != nil {
+	doomed, err := s.GetTask(id)
+	if err != nil {
 		return fmt.Errorf("delete task %d: %w", id, err)
 	}
 	tx, err := s.db.Begin()
@@ -479,9 +510,22 @@ func (s *Store) DeleteTask(id int64) error {
 			return fmt.Errorf("delete task %d: %s: %w", id, step.name, err)
 		}
 	}
+	var evs []events.Event
+	if doomed.Kind != TaskKindSystem {
+		payload := map[string]any{}
+		if doomed.SpaceID != nil {
+			payload["spaceId"] = *doomed.SpaceID
+		}
+		evs = []events.Event{withIDs(jev(events.KindTaskDeleted, payload), doomed.WorkspaceID, id, "", 0)}
+	}
+	if err := appendAll(tx, evs); err != nil {
+		_ = tx.Rollback()
+		return fmt.Errorf("delete task %d: journal: %w", id, err)
+	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("delete task %d: commit: %w", id, err)
 	}
+	s.wakeEvents(len(evs))
 	return nil
 }
 
@@ -601,15 +645,21 @@ func nullString(v string) sql.NullString {
 // SetTaskBase records the branch task id is based on and the commit its
 // branch forked from (ADR-0039). Either may be "" (unknown).
 func (s *Store) SetTaskBase(id int64, ref, sha string) error {
-	res, err := s.db.Exec(
-		`UPDATE tasks SET base_ref = ?, base_sha = ?, updated_at = ? WHERE id = ?`,
-		nullString(ref), nullString(sha), time.Now().UTC(), id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`UPDATE tasks SET base_ref = ?, base_sha = ?, updated_at = ? WHERE id = ?`,
+			nullString(ref), nullString(sha), time.Now().UTC(), id,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, sql.ErrNoRows
+		}
+		return taskEventTx(tx, events.KindTaskUpdated, id, map[string]any{"field": "base"}), nil
+	})
 	if err != nil {
 		return fmt.Errorf("set task %d base: %w", id, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("set task %d base: %w", id, sql.ErrNoRows)
 	}
 	return nil
 }

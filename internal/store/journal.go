@@ -38,20 +38,33 @@ func (s *Store) writeJournaled(fn func(tx *sql.Tx) ([]events.Event, error)) erro
 	if err != nil {
 		return err
 	}
+	if err := appendAll(tx, evs); err != nil {
+		return err
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit: %w", err)
+	}
+	s.wakeEvents(len(evs))
+	return nil
+}
+
+// appendAll appends evs inside tx.
+func appendAll(tx *sql.Tx, evs []events.Event) error {
 	for _, e := range evs {
 		if _, err := events.Append(tx, e); err != nil {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
-	}
-	if len(evs) > 0 {
+	return nil
+}
+
+// wakeEvents signals the dispatcher after a commit that appended n events.
+func (s *Store) wakeEvents(n int) {
+	if n > 0 {
 		if w := s.eventWake.Load(); w != nil {
 			(*w)()
 		}
 	}
-	return nil
 }
 
 // jev builds a journal event; a marshal failure is impossible for the map and
@@ -80,11 +93,27 @@ func workspaceOfTaskTx(tx *sql.Tx, taskID int64) int64 {
 // read inside tx; nil when the task does not exist (nothing transitioned).
 func taskEventTx(tx *sql.Tx, kind string, id int64, payload map[string]any) []events.Event {
 	var ws int64
-	if err := tx.QueryRow(`SELECT workspace_id FROM tasks WHERE id = ?`, id).Scan(&ws); err != nil {
-		return nil
+	var kindCol string
+	if err := tx.QueryRow(`SELECT workspace_id, kind FROM tasks WHERE id = ?`, id).Scan(&ws, &kindCol); err != nil || kindCol == TaskKindSystem {
+		return nil // no such task, or a hidden system task (the notifiers drop those too)
 	}
 	if payload == nil {
 		payload = map[string]any{}
 	}
 	return []events.Event{withIDs(jev(kind, payload), ws, id, "", 0)}
+}
+
+// chatEventTx is the journal event of kind for chat id (nil for a missing chat
+// or a chat of a hidden system task).
+func chatEventTx(tx *sql.Tx, kind string, id int64, payload map[string]any) []events.Event {
+	var taskID int64
+	if err := tx.QueryRow(`SELECT task_id FROM chats WHERE id = ?`, id).Scan(&taskID); err != nil {
+		return nil
+	}
+	var ws int64
+	var kindCol string
+	if err := tx.QueryRow(`SELECT workspace_id, kind FROM tasks WHERE id = ?`, taskID).Scan(&ws, &kindCol); err != nil || kindCol == TaskKindSystem {
+		return nil
+	}
+	return []events.Event{withIDs(jev(kind, payload), ws, taskID, "", id)}
 }
