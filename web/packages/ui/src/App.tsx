@@ -284,16 +284,9 @@ function AppShell({
   // first connect can be retried (and its reconnect loop armed) without a reload.
   const [connectAttempt, setConnectAttempt] = useState(0);
 
-  // Desktop: switching the selected connection (local/remote/ssh/relay) fires
-  // `smind:connection-changed`. Re-run the connect effect so the /ws client
-  // dials the (new) upstream through the proxy instead of staying on the
-  // previous host's bridge.
-  useEffect(() => {
-    if (!isDesktop) return;
-    const handler = () => setConnectAttempt((n) => n + 1);
-    window.addEventListener("smind:connection-changed", handler);
-    return () => window.removeEventListener("smind:connection-changed", handler);
-  }, []);
+  // The /ws bridge for the previous connection is closed by the desktop shell
+  // (ProxyState::close_ws_bridges), which drops the socket and lets the
+  // reconnect loop re-dial against the new upstream.
   const retryConnect = useCallback(() => {
     setConnectError(null);
     setConnectTimedOut(false);
