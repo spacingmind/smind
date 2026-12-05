@@ -206,7 +206,9 @@ func TestAdmission_SendGrant_InheritsSettingsAndAllowsAutoApprove(t *testing.T) 
 		if it.ID == int64(qid) {
 			found = true
 			var cfg map[string]any
-			if err := json.Unmarshal([]byte(it.RunConfig), &cfg); err != nil { t.Fatal(err) }
+			if err := json.Unmarshal([]byte(it.RunConfig), &cfg); err != nil {
+				t.Fatal(err)
+			}
 			if cfg["permissionMode"] != "build" || cfg["autoAccept"] != true || cfg["model"] != "iceman-model" {
 				t.Fatalf("queued config lost settings: %v", cfg)
 			}
@@ -215,7 +217,9 @@ func TestAdmission_SendGrant_InheritsSettingsAndAllowsAutoApprove(t *testing.T) 
 			}
 		}
 	}
-	if !found { t.Fatalf("queued item %v not found", qid) }
+	if !found {
+		t.Fatalf("queued item %v not found", qid)
+	}
 
 	// (c) caller without a grant still cannot get auto-approving settings.
 	noGrantTarget := e.sibling(t)
