@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { PrChip } from "@/components/git/pr-chip";
 import { type DiffStat } from "@/lib/diff-stat";
 import { Icons } from "@/lib/icons";
@@ -94,6 +95,7 @@ export function ComposerStatusChips({
   onOpenDiff,
   otherRunningChat,
   onJumpToChat,
+  extra,
 }: {
   running: boolean;
   /** The live run is blocked on the user (an unanswered permission): the label says so, like the transcript footer did. */
@@ -109,6 +111,8 @@ export function ComposerStatusChips({
   /** The task's git/PR state (`useTaskGit`); undefined until it is known. */
   git?: TaskGit;
   onOpenDiff?: () => void;
+  /** Chips that share the row (the work tracks); the row renders for them alone too. */
+  extra?: ReactNode;
 }) {
   const diffStat: DiffStat | null = git?.diff
     ? { files: git.diff.files, additions: git.diff.insertions, deletions: git.diff.deletions }
@@ -123,7 +127,7 @@ export function ComposerStatusChips({
   const startedMs = startedAt ? Date.parse(startedAt) : NaN;
   const showElapsed = running && !reconnecting && Number.isFinite(startedMs);
   useTicker(running ? 1000 : null);
-  if (!running && !showDiff && !git?.pr && !showConflicts && !showOther) return null;
+  if (!running && !showDiff && !git?.pr && !showConflicts && !showOther && !extra) return null;
   return (
     <div data-testid="composer-status-chips" className="flex flex-wrap items-center gap-2">
       {running && (
@@ -153,6 +157,7 @@ export function ComposerStatusChips({
       {showDiff && <DiffStatChip stat={diffStat} onOpenDiff={onOpenDiff} />}
       {git?.pr && <PrChip pr={git.pr} />}
       {showConflicts && <ConflictsChip base={git?.conflict?.against || git?.base?.ref || "base"} onOpenDiff={onOpenDiff} />}
+      {extra}
     </div>
   );
 }

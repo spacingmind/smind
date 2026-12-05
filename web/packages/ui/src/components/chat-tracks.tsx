@@ -138,7 +138,7 @@ function TrackDisclosure({
   const trigger = (
     <button
       type="button"
-      className="shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-ui-xs hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex h-7 shrink-0 items-center whitespace-nowrap rounded-full border border-input-border bg-surface px-3 text-ui-caption text-foreground-muted transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {label}
     </button>
@@ -203,7 +203,7 @@ export function WorkRail({
       aria-label="Work tracks"
       data-testid="chat-tracks"
       tabIndex={0}
-      className="mx-auto flex w-full max-w-3xl shrink-0 items-center gap-2 overflow-x-auto whitespace-nowrap px-4 py-2 @[1100px]/chat:max-w-4xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      className="flex min-w-0 shrink items-center gap-2 overflow-x-auto whitespace-nowrap rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
       {available.map((track) => (
         <TrackDisclosure
@@ -296,7 +296,7 @@ export function ChatTracks({
   return (
     <div
       key={`${task.ID}:${chatId}`}
-      className="shrink-0"
+      className="flex min-w-0 shrink items-center"
       data-testid="chat-tracks-slot"
     >
       <WorkRail
