@@ -20,7 +20,7 @@ tests:
   - { name: TestValidationRequest_AfterInterruptedValidationAccepted, run: "cd \"$(git rev-parse --show-toplevel)\" && go test ./internal/wsapi -run '^TestValidationRequest_AfterInterruptedValidationAccepted$' -count=1", timeoutSec: 300 }
 mutations:
   - { id: M1, file: internal/wsapi/validation_seat.go, change: "Start with `cd <your own absolute worktree path> &&`. In reconcileAll make the body return immediately, so no startup reconcile runs. Finish with `git checkout -- internal/wsapi/validation_seat.go`.", expectFail: [TestValidationSeat_StartupClosesOrphanedValidation] }
-  - { id: M2, file: internal/wsapi/validation_seat.go, change: "Start with `cd <your own absolute worktree path> &&`. In reconcile skip the running-or-queued check so a live validator is closed as interrupted. Finish with `git checkout -- internal/wsapi/validation_seat.go`.", expectFail: [TestValidationSeat_StartupRewatchesLiveValidator] }
+  - { id: M2, file: internal/wsapi/validation_seat.go, change: "Start with `cd <your own absolute worktree path> &&`. In settle change the condition `if !ps.Running && (archived || !ps.Queued) {` to `if ps.Running || archived || !ps.Queued {`, so a live validator is closed as interrupted. Finish with `git checkout -- internal/wsapi/validation_seat.go`.", expectFail: [TestValidationSeat_StartupRewatchesLiveValidator] }
   - { id: M3, file: internal/wsapi/validation_seat.go, change: "Start with `cd <your own absolute worktree path> &&`. In request delete the call to s.reconcile for the task, so an open interrupted validation still refuses the request. Finish with `git checkout -- internal/wsapi/validation_seat.go`.", expectFail: [TestValidationRequest_AfterInterruptedValidationAccepted] }
 writeScope:
   paths:

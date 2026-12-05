@@ -32,4 +32,4 @@ the validation stays `running` and `validation.request` is refused (one open val
 Validator profile choice, the CI gate (#1193), parentnotify (#1182), any UI, new wsapi methods.
 
 ## Progress / Validation
-(filled in as work lands)
+Tests and the three mutations (M1-M3) were run by the Lead: each named test fails under its mutation and passes restored.
