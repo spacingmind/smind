@@ -33,6 +33,7 @@ type Config struct {
 	Fleet         FleetConfig         `yaml:"fleet"`
 	Log           LogConfig           `yaml:"log"`
 	Runs          RunsConfig          `yaml:"runs"`
+	Events        EventsConfig        `yaml:"events"`
 	Debug         DebugConfig         `yaml:"debug"`
 }
 
@@ -52,6 +53,21 @@ func BrowserDisabled() bool {
 	cfg, err := Load()
 	return err != nil || cfg.Browser.Disabled
 }
+
+// EventsConfig bounds the event journal (#1230, internal/events).
+type EventsConfig struct {
+	// RetentionDays keeps journal events this long. Default 7; Load rejects < 1.
+	RetentionDays int `yaml:"retentionDays"`
+	// MaxRows keeps at most this many journal events, oldest pruned first.
+	// Default 50000; Load rejects < 100.
+	MaxRows int `yaml:"maxRows"`
+}
+
+// Event journal defaults.
+const (
+	DefaultEventsRetentionDays = 7
+	DefaultEventsMaxRows       = 50000
+)
 
 // RunsConfig tunes how much run history the daemon keeps in memory.
 type RunsConfig struct {
@@ -732,6 +748,7 @@ func Default() Config {
 		Validation:  ValidationConfig{MaxBudgetUsd: 5, DefaultBudgetUsd: 1.5, Profiles: []string{"validator"}},
 		Fleet:       DefaultFleet(),
 		Log:         LogConfig{MaxSizeMB: DefaultLogMaxSizeMB, MaxFiles: DefaultLogMaxFiles},
+		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
 	}
 }
@@ -808,6 +825,12 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Log.MaxFiles; n < 1 {
 		return cfg, fmt.Errorf("config %s: log.maxFiles must be >= 1, got %d", path, n)
+	}
+	if n := cfg.Events.RetentionDays; n < 1 {
+		return cfg, fmt.Errorf("config %s: events.retentionDays must be >= 1, got %d", path, n)
+	}
+	if n := cfg.Events.MaxRows; n < 100 {
+		return cfg, fmt.Errorf("config %s: events.maxRows must be >= 100, got %d", path, n)
 	}
 	if n := cfg.Runs.HistoryBudgetMB; n < 1 {
 		return cfg, fmt.Errorf("config %s: runs.historyBudgetMB must be >= 1, got %d", path, n)
