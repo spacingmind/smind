@@ -39,9 +39,10 @@ The web workspace root is `web/` (bun workspaces). Source layout under
 - **Build.** Astryx compiles from source through its Vite plugin
   (`@astryxdesign/build/vite`, see `web/packages/ui/vite.config.ts`), with
   Tailwind 4 kept for layout and spacing in screens not yet moved.
-- **Size ratchet.** A wave PR may not grow the hosted bundle against its base;
-  `web/packages/ui/scripts/check-hosted-build.mjs` enforces it (and the hosted
-  CSP and bundle hash).
+- **No size gate.** The hosted bundle has no size budget (removed 2026-12-05 by
+  Human decision: a slightly larger bundle is acceptable and the gate cost a CI
+  round trip on most UI PRs). `web/packages/ui/scripts/check-hosted-build.mjs`
+  still checks the hosted CSP, the bundle hash and that no demo-only code ships.
 - **Mobile is out of scope** of the migration.
 - Motion stays quiet by default. Settings → Appearance has an **Accessibility** section: Motion follows the OS `prefers-reduced-motion` setting by default and can be overridden to **Reduce** or **Allow**; **Pause animations** stops non-essential animations and transitions; **High contrast** is a modifier on the existing light and dark themes (accent and density still apply). The effective reduced-motion state is written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations, transitions, and the opt-in "done" check mark respect the effective preference.
 
@@ -127,7 +128,7 @@ Provider marks (`components/provider-icon.tsx`): a family with a logo wears it �
 square), Kimi, OpenCode, GitHub Copilot, Cline, Cursor — monochrome via `currentColor`, so light and dark need no
 variants. Goose and Antigravity keep the initial-in-a-chip monogram (no canonical mark that reads at 16px), and any
 id the catalog does not know (a custom ACP agent) wears the generic provider glyph. The marks live in the initial
-bundle; the hosted size gate (`web/packages/ui/scripts/check-hosted-build.mjs`) covers them.
+bundle.
 
 The summary line follows a fixed precedence: cooling down until T, not installed, not signed in, the error text,
 checking, ready ("Ready · CLI login", "Ready · 2 accounts · 11 models"). "Not installed" is derived in the UI from the

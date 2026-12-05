@@ -1,13 +1,12 @@
 // checkHostedBuild over tiny synthetic dists: a good dist passes; a missing/weak CSP, a forbidden string, a stale
 // hash and an oversize initial bundle are each flagged.
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { BUDGET, LAYER_ORDER, checkHostedBuild, checkProductionBuild, layerOrderErrors } from "./check-hosted-build.mjs";
+import { LAYER_ORDER, checkHostedBuild, checkProductionBuild, layerOrderErrors } from "./check-hosted-build.mjs";
 import { bundleHash } from "./hosted-bundle-hash.mjs";
 import { cspMetaTag, headersFile, inlineScriptHashes } from "./hosted-csp.mjs";
 
@@ -97,25 +96,6 @@ test("check_hosted_build_flags_a_forbidden_string_and_a_stale_hash", () => {
   withDist({ _headers: null }, (dir) => {
     assert.ok(checkHostedBuild(dir).includes("_headers is missing"));
   });
-});
-
-test("check_hosted_build_flags_an_oversize_initial_bundle", () => {
-  // random bytes written as base64: incompressible, so gzip cannot sneak it under a small budget
-  const noise = () => randomBytes(4096).toString("base64");
-  withDist({ "assets/index-a.js": `console.log('entry');${noise()}` }, (dir) => {
-    const problems = checkHostedBuild(dir, { budget: { initialJsGzip: 100, initialCssGzip: 100 } });
-    assert.ok(problems.some((p) => p.startsWith("initial JS is") && p.includes("over the budget")), problems.join(" | "));
-    // the same dist, only a few KB, is fine under the real ratchet budget
-    assert.deepEqual(checkHostedBuild(dir), []);
-  });
-  // a lazy chunk index.html never references does not count toward the initial budget
-  withDist({ "assets/lazy-b.js": noise() }, (dir) => {
-    assert.deepEqual(checkHostedBuild(dir, { budget: { initialJsGzip: 100, initialCssGzip: 100 } }), []);
-  });
-  // ADR-0064 ratchet pin (amended 2026-11-30): a wave PR may only keep or lower BUDGET; a develop -> wave sync PR
-  // may raise BUDGET by at most what develop added (measured on the sync head). Numbers are pinned exactly.
-  assert.equal(BUDGET.initialJsGzip, 1_265_114);
-  assert.equal(BUDGET.initialCssGzip, 53_734);
 });
 
 test("check_hosted_build_production_mode_flags_hosted_code", () => {
