@@ -150,10 +150,7 @@ func (reg *Registry) NotifyRemoteChild(w store.FleetWatch, f RemoteChildFacts) e
 		}
 		return nil
 	}
-	cfgJSON, err := json.Marshal(chatQueueRunConfig{
-		Provider: prev.Provider, PermissionMode: prev.PermissionMode, AutoAccept: prev.AutoAccept, Model: prev.Model,
-		ProfileID: prev.ProfileID,
-	})
+	cfgJSON, err := json.Marshal(reg.stickyWakeConfig(prev))
 	if err != nil {
 		reg.notifyMu.Unlock()
 		return err
