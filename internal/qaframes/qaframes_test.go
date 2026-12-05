@@ -402,3 +402,29 @@ func TestFramesReport_MapsEveryContractFrame(t *testing.T) {
 		t.Errorf("report.md must list the unmapped file and every frame")
 	}
 }
+
+func TestFramesRun_ExpectNotText_FailsOnNotFound(t *testing.T) {
+	l := &fakeLauncher{}
+	l.driver = func(ctx context.Context, sup *Supervisor, shots []DriverShot) ([]DriverResult, error) {
+		var out []DriverResult
+		for _, s := range shots {
+			if err := os.MkdirAll(s.Dir, 0o755); err != nil {
+				return nil, err
+			}
+			out = append(out, DriverResult{Key: s.Key, Steps: []string{"mockRpc", "goto", "expectNotText \"not found\""}, Error: "unexpected text on page: not found"})
+		}
+		return out, nil
+	}
+	rep, err := Run(context.Background(), func() Options { o := baseOpts(t, l, browserEnv("")); o.Frames = []validation.Frame{{ID: "F1", Surface: "web /", State: "x", Viewport: []int{1280, 390}, Theme: []string{"light"}}}; return o }())
+	if err != nil {
+		t.Fatalf("Run: %v", err)
+	}
+	if rep.Status != StatusBlocked || rep.BlockedReason != ReasonRunFailed {
+		t.Fatalf("report = %s/%s, want blocked/run_failed", rep.Status, rep.BlockedReason)
+	}
+	for _, f := range rep.Frames {
+		if f.Status != StatusBlocked || f.BlockedReason != ReasonRunFailed {
+			t.Errorf("frame %s = %s/%s, want blocked/run_failed", f.ID, f.Status, f.BlockedReason)
+		}
+	}
+}

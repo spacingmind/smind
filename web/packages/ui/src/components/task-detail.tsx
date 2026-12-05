@@ -7,6 +7,9 @@ import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
 import { TaskLineageChips } from "@/components/task-lineage";
 import { ValidationBadge } from "@/components/validation/validation-badge";
+import { ValidationCard } from "@/components/validation/validation-card";
+import { ValidationHistory } from "@/components/validation/validation-history";
+import { useValidations } from "@/hooks/use-validations";
 import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { AttachmentDropOverlay } from "@/components/composer/attachment-drop-overlay";
@@ -207,6 +210,7 @@ export function TaskDetailPane({
   // pane keeps its own task.diff query. This is the one place the daemon is asked to keep the open task's
   // git state fresh (task.gitFocus): TaskDetail is mounted exactly while a task is open.
   const git = useTaskGit(task);
+  const validations = useValidations(task.ID);
   useTaskGitFocus(taskHasGit(task) ? task.ID : null);
 
   // Every run currently holding an unanswered permission request or agent
@@ -719,6 +723,12 @@ export function TaskDetailPane({
         </div>
       )}
 
+      {(validations.data?.length ?? 0) > 0 && (
+        <div className="px-4 py-2 space-y-2">
+          <ValidationCard taskId={task.ID} />
+          <ValidationHistory validations={validations.data ?? []} taskId={task.ID} />
+        </div>
+      )}
       <ChatTracks key={`${task.ID}:${chat.ID}`} client={client} task={task} chatId={chat.ID} events={events} disconnected={connectionStatus !== "connected"} onOpenTask={onJumpToTask} onOpenAgents={onOpenAgents} />
       <Composer
         client={client}

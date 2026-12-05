@@ -65,6 +65,11 @@ async function step(page, st, shot, res, job) {
       if (!body.includes(st.text)) throw new Error('expected text not on page: ' + st.text);
       break;
     }
+    case 'expectNotText': {
+      const body = await page.locator('body').innerText();
+      if (body.includes(st.text)) throw new Error('unexpected text on page: ' + st.text);
+      break;
+    }
     case 'shot': await snap(page, shot, res, st.name || 'shot'); break;
     case 'eval': await page.evaluate(st.script); break;
     case 'burst': {

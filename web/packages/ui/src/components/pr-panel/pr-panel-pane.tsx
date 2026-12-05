@@ -15,6 +15,7 @@ import { describePrError } from "@/components/git/pr-error";
 import { usePRDetails, useRefreshPRDetails } from "@/hooks/use-pr-details";
 import { useValidations } from "@/hooks/use-validations";
 import { ValidationCard } from "@/components/validation/validation-card";
+import { ValidationHistory } from "@/components/validation/validation-history";
 import { useSendPRToChat } from "@/hooks/use-send-pr-to-chat";
 import { useTaskGit } from "@/hooks/use-task-git";
 import { Icons } from "@/lib/icons";
@@ -165,6 +166,7 @@ function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean 
         <div data-testid="pr-validation-badge" className="border-b px-4 py-2">
           <div data-testid="validation-badge">
             <ValidationCard validations={validations.data ?? []} prHeadSha={git?.pr?.headSha} />
+            <ValidationHistory validations={validations.data ?? []} prHeadSha={git?.pr?.headSha} />
           </div>
         </div>
         <PRNotice details={details} />
