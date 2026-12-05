@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // ErrParentTaskMismatch and ErrParentTaskNotFound are returned by
@@ -282,10 +284,15 @@ func (s *Store) ListUngroupedTasksByWorkspace(workspaceID int64) ([]Task, error)
 // UpdateTaskStatus sets a task's status and returns the updated task.
 func (s *Store) UpdateTaskStatus(id int64, status string) (Task, error) {
 	now := time.Now().UTC()
-	_, err := s.db.Exec(
-		`UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?`,
-		status, now, id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(
+			`UPDATE tasks SET status = ?, updated_at = ? WHERE id = ?`,
+			status, now, id,
+		); err != nil {
+			return nil, err
+		}
+		return taskEventTx(tx, events.KindTaskStatus, id, map[string]any{"status": status}), nil
+	})
 	if err != nil {
 		return Task{}, fmt.Errorf("update task %d status: %w", id, err)
 	}

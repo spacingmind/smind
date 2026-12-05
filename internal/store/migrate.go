@@ -893,6 +893,20 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1218: the chat_queue item a run delivered (0 = none), so redelivery
+		// and startup reconcile never start a second run for one item. The
+		// events and event_consumers tables (#1230) are new, so schema.sql's
+		// CREATE TABLE IF NOT EXISTS covers every database.
+		name: "runs.queue_item_id",
+		apply: func(db *sql.DB) error {
+			if err := addColumnIfMissing(db, "runs", "queue_item_id", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+				return err
+			}
+			_, err := db.Exec(`CREATE INDEX IF NOT EXISTS idx_runs_queue_item_id ON runs(queue_item_id) WHERE queue_item_id != 0`)
+			return err
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and
