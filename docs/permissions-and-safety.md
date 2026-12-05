@@ -35,8 +35,18 @@ parks a pending request, publishes `permission.pending`, records
 
 - a human answer (`run.respondPermission`; `smind task approve|deny`; the
   inbox `permission` item),
-- the timeout (5 minutes by default; resolution `timeout`, a deny),
+- the timeout (5 minutes by default; resolution `timeout`, a deny that is never
+  reported as a human denial: claude-native gets a "timed out, not a human
+  denial" message; ACP and Codex only take an option, so for them the run log
+  and the run's `expiredPermissions` count carry the fact),
 - provider cancellation or run stop.
+
+Visibility: a pending request sends one `permission.pending` event, which the
+web card and the push notifier consume (push is deduplicated per request id).
+After a request expires it leaves the pending views, so the run status
+(`ExpiredPermissions`, `LastPermissionExpiredAt`), `task.tree`
+(`run.expiredPermissions`, kept for an hour), `smind task permissions` and the
+`task_permissions` tool list it as expired: a seat that keeps timing out shows.
 
 A remote run never auto-accepts. A system run (one with a purpose, such as a
 probe) is rejected at once.
@@ -60,6 +70,19 @@ anything it cannot fully parse or resolve is `ask`.
   project-defined code such as make or go test, only with an explicit opt-in on
   that grant). The daemon picks the class from compiled lists. Creating and revoking grants is human-only.
 - **Audit**: each decision writes a redacted audit row (`engine.go`).
+
+### A Lead pushes its own branch
+
+A routine `git push origin <task branch>` by a Lead needs no human once the
+Human opts in with the `lead-push-own-branch` rule from `smind policy init`
+(ADR-0047 §2; the rule is the Human's, smind never writes the policy file).
+Set `seats:` to the exact names of the Lead profiles you run. The rule is
+narrow: `git push origin <the task's own branch>` only, with the shell inside
+the task worktree. It does not cover another branch, `develop`/`main`/`master`,
+tags, `--force`, `--force-with-lease`, `--delete`, a bare `git push`, `HEAD`,
+another remote, `git -C`, or a `cd` out of the worktree; those stay `ask`, and the
+floor still denies force pushes and pushes to protected branches. Seat names are matched
+exactly, so a Lead profile missing from `seats:` still asks.
 
 ### Seat floor
 

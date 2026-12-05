@@ -50,6 +50,10 @@ type RunFact struct {
 	RunningRunIDs      []string
 	PendingPermissions int
 	PendingQuestions   int
+	// ExpiredPermissions/LastPermissionExpiredAt: recent requests that expired
+	// unanswered (#1206); the time is RFC 3339 UTC, empty when none.
+	ExpiredPermissions      int
+	LastPermissionExpiredAt string
 	// Disposition is "needs-continue" when the latest finished run ended done
 	// at a turn/token/budget cap (runs.DispositionFor); empty otherwise.
 	Disposition string
@@ -121,6 +125,10 @@ type NodeRun struct {
 	RunningRunIDs      []string `json:"runningRunIds"`
 	PendingPermissions int      `json:"pendingPermissions"`
 	PendingQuestions   int      `json:"pendingQuestions,omitempty"`
+	// ExpiredPermissions counts recent permission requests that expired with
+	// no answer (#1206); LastPermissionExpiredAt is RFC 3339 UTC. Omitted when none.
+	ExpiredPermissions      int    `json:"expiredPermissions,omitempty"`
+	LastPermissionExpiredAt string `json:"lastPermissionExpiredAt,omitempty"`
 	// Disposition is "needs-continue" for a node whose latest run is "done"
 	// but was cut off at a cap (additive, omitted otherwise).
 	Disposition string `json:"disposition,omitempty"`
@@ -347,6 +355,7 @@ func BuildWithRemote(tasks []Task, facts map[int64]RunFact, usage map[int64]Usag
 			Run: NodeRun{
 				State: factState(facts, t.ID), RunningRunIDs: runIDs,
 				PendingPermissions: f.PendingPermissions, PendingQuestions: f.PendingQuestions, Disposition: f.Disposition,
+				ExpiredPermissions: f.ExpiredPermissions, LastPermissionExpiredAt: f.LastPermissionExpiredAt,
 				FailureKind: f.FailureKind, Window: f.Window, ResetAt: f.ResetAt, ResetInferred: f.ResetInferred, Action: f.Action,
 			},
 			Counts: rec.counts,

@@ -80,6 +80,12 @@ func treeLine(n taskTreeNode, now time.Time) string {
 	case p > 1:
 		segs = append(segs, fmt.Sprintf("%d permissions", p))
 	}
+	switch e := n.Run.ExpiredPermissions; {
+	case e == 1:
+		segs = append(segs, "1 expired permission")
+	case e > 1:
+		segs = append(segs, fmt.Sprintf("%d expired permissions", e))
+	}
 	if n.Stalled {
 		segs = append(segs, "stalled")
 	}
