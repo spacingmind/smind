@@ -90,17 +90,22 @@ structured answer.
 ## Chat send grants (supervisor handoff)
 
 A Human may issue a revocable, same-workspace send grant that binds one supervisor
-task/profile to one named target task/chat (`chat.sendGrant.create`,
-`chat.sendGrant.revoke`, `chat.sendGrant.list`; human-only). The grant authorizes
-only a `run.start` follow-up on that chat. The caller must use the target chat's
+task/profile to one named target task/chat. The grant authorizes only a
+`run.start` follow-up on that chat. The caller must use the target chat's
 existing settings (no `profileId`, permission-mode, auto-accept, model or
 thinking-level override), must name the target `chatId`, and may not use
-`whenBusy=interrupt` or `whenBusy=steer`. Admission allows the
-send only for an active matching grant; delivery rechecks the grant before a
-queued item starts and cancels it if the grant was revoked. Repeated
-grant-authorized sends while the same grant already has a queued item do not
-duplicate pending work. The grant does not authorize stop, archive, permission
-answers, reparenting, or profile changes.
+`whenBusy=interrupt` or `whenBusy=steer`. Admission allows the send only for an
+active matching grant; delivery rechecks the grant before a queued item starts
+and cancels it if the grant was revoked. Repeated grant-authorized sends while
+the same grant already has a queued item do not duplicate pending work. The
+grant does not authorize stop, archive, permission answers, reparenting, or
+profile changes.
+
+Human entry points (human-only):
+- CLI: `smind permission chat-send create <supervisorTaskId> <supervisorProfileId> <targetTaskId> <targetChatId>`
+- CLI: `smind permission chat-send list <targetChatId>`
+- CLI: `smind permission chat-send revoke <id>`
+- WS API: `chat.sendGrant.create`, `chat.sendGrant.list`, `chat.sendGrant.revoke`.
 
 ## Human-only and loopback-only RPCs
 
