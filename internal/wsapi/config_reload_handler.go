@@ -95,10 +95,10 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 			}
 
 			// live: apply handler
-			applyErr := applyConfigKey(a, key, oldVal, newVal, newCfg)
+			applyErr := applyConfigKey(a, key, oldVal, newVal, newCfg, true)
 			if applyErr != nil {
 				// rollback
-				_ = applyConfigKey(a, key, newVal, oldVal, oldCfg)
+				_ = applyConfigKey(a, key, newVal, oldVal, oldCfg, false)
 				res.Failed = append(res.Failed, key)
 				res.Errors = append(res.Errors, key+": "+applyErr.Error())
 				a.configPrev[key] = oldVal
@@ -124,7 +124,7 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 	}
 }
 
-func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config) error {
+func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, runHook bool) error {
 	if a.ConfigReloadHandlers != nil {
 		if h, ok := a.ConfigReloadHandlers[key]; ok {
 			return h(a, key, oldVal, newVal, newCfg)
@@ -193,7 +193,7 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config) er
 		}
 	}
 	// test seam hook
-	if configReloadApplyHook != nil {
+	if runHook && configReloadApplyHook != nil {
 		if err := configReloadApplyHook(key, oldVal, newVal); err != nil {
 			return err
 		}

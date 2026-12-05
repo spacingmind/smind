@@ -604,6 +604,20 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
 	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
+	// Baseline for config.reload: the config the daemon started with.
+	if cfg, err := config.Load(); err == nil {
+		api.configPrevCfg = cfg
+	} else {
+		api.configPrevCfg = config.Default()
+	}
+	api.configPrev = map[string]string{}
+	for _, ck := range config.ConfigKeys() {
+		if ev, err := config.Effective(ck.Key); err == nil {
+			api.configPrev[ck.Key] = ev.Value
+		} else {
+			api.configPrev[ck.Key] = ck.Default
+		}
+	}
 	hs["config.reload"] = handleConfigReload(api, bus)
 	api.clones = newCloneHost(wm)
 	hs["workspace.clone"] = api.clones.start
