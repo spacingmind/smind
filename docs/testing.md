@@ -57,7 +57,8 @@ Taskfile integration:
 
 ```bash
 task test:go  # self-test + isolation proof wrapper for go test ./...
-task test     # web tests + test:go + desktop/docs/install/script checks
+task test     # affected-only when SMIND_TEST_BASE is set (verify.sh sets it), else the whole suite
+task test:all # web tests + test:go + desktop/docs/install/script checks
 ```
 
 ## CI integration
@@ -79,7 +80,14 @@ the single aggregate status the develop ruleset requires (never rename it):
 required check. Both workflows also run on `merge_group`, so the GitHub merge queue can
 validate a queued PR; under `merge_group` mobile-check diffs
 `merge_group.base_sha...head_sha`, and runs everything if the diff cannot be computed.
-`task test` still runs the whole suite locally.
+`select` runs `go run ./scripts/ciselect`: it diffs the PR against its base (the queue's
+`base_sha` under `merge_group`), maps changed files to Go packages plus every package that
+imports them (transitively; test importers one hop), and decides whether `web` (`vitest
+--changed`), `go` and `misc` run. Docs-only changes run nothing. Shared inputs (`go.mod`,
+`go.sum`, `Taskfile.yml`, workflows, `internal/testutil/`, web package manifests and test
+setup, an unclassified path, no base, every push to a trunk branch) run the full set. The
+job summary lists what ran. `scripts/verify.sh` uses the same selection (`VERIFY_BASE`,
+`VERIFY_FULL=1`).
 
 Each Go shard also sets up explicit temporary isolation proof roots before
 its `Test` step: a temporary `SMIND_HOME` (with `worktrees.root` pointing at a

@@ -46,25 +46,72 @@ jobs:
   # develop ruleset requires. Do not rename it.
   ci:
     if: always()
-    needs: [web, go, misc]
+    needs: [select, web, go, misc]
     runs-on: ubuntu-latest
     steps:
       - name: Aggregate
         env:
+          SELECT: ${{ needs.select.result }}
           WEB: ${{ needs.web.result }}
           GO: ${{ needs.go.result }}
           MISC: ${{ needs.misc.result }}
         run: |
-          echo "web=$WEB go=$GO misc=$MISC"
-          if [ "$WEB" != success ] || [ "$GO" != success ] || [ "$MISC" != success ]; then
+          echo "select=$SELECT web=$WEB go=$GO misc=$MISC"
+          # skipped is a pass: the selector chose not to run that job.
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          if [ "$SELECT" != success ] || ! ok "$WEB" || ! ok "$GO" || ! ok "$MISC"; then
             echo "a ci job did not succeed" >&2
             exit 1
           fi
 
+  # Affected-only selection (#1240): scripts/ciselect decides which of web, go
+  # and misc run. Anything it cannot classify, and every push to a trunk
+  # branch, runs the full set; the weekly full run is the backstop.
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.sel.outputs.go }}
+      go_packages: ${{ steps.sel.outputs.go_packages }}
+      web: ${{ steps.sel.outputs.web }}
+      misc: ${{ steps.sel.outputs.misc }}
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      - name: Pick the base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="origin/$BASE_REF" ;;
+            merge_group) base="$MG_BASE" ;;
+            *) base="" ;; # push: full set
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Select
+        id: sel
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: go run ./scripts/ciselect -base "$BASE" -summary "$GITHUB_STEP_SUMMARY" | tee -a "$GITHUB_OUTPUT"
+
   web:
+    needs: select
+    if: needs.select.outputs.web != 'none'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # vitest --changed needs the base commit
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
@@ -75,7 +122,21 @@ jobs:
         run: cd web && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
 
       - name: Test
-        run: cd web && bun run --filter '@smind/ui' test && bun run --filter '@smind/relay-client' test && bun run --filter '@smind/relay-web' test
+        env:
+          WEB_MODE: ${{ needs.select.outputs.web }}
+          BASE: ${{ needs.select.outputs.base }}
+        run: |
+          cd web
+          if [ "$WEB_MODE" = changed ]; then
+            # vitest --changed follows the import graph from the files that differ from the base.
+            bun run --filter '@smind/ui' test --changed "$BASE" --passWithNoTests
+            bun run --filter '@smind/relay-client' test --changed "$BASE" --passWithNoTests
+            bun run --filter '@smind/relay-web' test --changed "$BASE" --passWithNoTests
+          else
+            bun run --filter '@smind/ui' test
+            bun run --filter '@smind/relay-client' test
+            bun run --filter '@smind/relay-web' test
+          fi
 
       - name: Build the web UI and check the hosted-build guards
         run: |
@@ -85,6 +146,8 @@ jobs:
           node scripts/check-hosted-build.mjs --production ../../../internal/server/dist
 
   go:
+    needs: select
+    if: needs.select.outputs.go != 'none'
     name: go (${{ matrix.shard }})
     runs-on: ubuntu-latest
     strategy:
@@ -160,14 +223,26 @@ jobs:
 
       - name: Test
         env:
-          PACKAGES: ${{ matrix.packages }}
+          SHARD_PACKAGES: ${{ matrix.packages }}
+          GO_MODE: ${{ needs.select.outputs.go }}
+          SELECTED: ${{ needs.select.outputs.go_packages }}
         run: |
-          if [ -z "$PACKAGES" ]; then
-            # "rest": everything but the three slow shards. Packages with
-            # no Go files are skipped by go list.
-            PACKAGES="$(go list ./... | grep -vE '/(internal/runs|internal/wsapi|cmd/smind)(/|$)' | tr '\n' ' ')"
+          # The shard's universe: its own package tree, or for "rest" everything else.
+          if [ -n "$SHARD_PACKAGES" ]; then
+            universe="$(go list "$SHARD_PACKAGES")"
+          else
+            universe="$(go list ./... | grep -vE '/(internal/runs|internal/wsapi|cmd/smind)(/|$)')"
           fi
-          echo "$PACKAGES" | tr ' ' '\n' | sed 's/^/pkg: /'
+          if [ "$GO_MODE" = packages ]; then
+            selected="$(for p in $SELECTED; do go list "$p" 2>/dev/null; done)"
+            universe="$(printf '%s\n' "$universe" | grep -Fxf <(printf '%s\n' "$selected") || true)"
+          fi
+          if [ -z "$universe" ]; then
+            echo "nothing selected for shard ${{ matrix.shard }}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          PACKAGES="$(printf '%s\n' "$universe" | tr '\n' ' ')"
+          { echo "shard ${{ matrix.shard }} runs:"; printf '%s\n' "$universe" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
           python3 scripts/test-isolation-proof.py --self-test
           # shellcheck disable=SC2086
           python3 scripts/test-isolation-proof.py --packages $PACKAGES
@@ -198,6 +273,8 @@ jobs:
           echo "removed isolation proof root: ${owned_dir}"
 
   misc:
+    needs: select
+    if: needs.select.outputs.misc == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
