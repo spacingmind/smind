@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/validation"
+	"github.com/spacingmind/smind/internal/workspace"
 )
 
 const seatContractDoc = `---
@@ -394,5 +396,171 @@ func TestValidationRequest_NoRemoteUnaffected(t *testing.T) {
 	}
 	if r.ValidationID == 0 {
 		t.Fatal("expected a validation id")
+	}
+}
+
+// orphanValidation records an open validation the way a daemon restart leaves
+// it: a validator task (optionally) with no run and no queued prompt, and no
+// watch in this process.
+func (e *seatEnv) orphanValidation(t *testing.T, withValidatorTask bool) store.Validation {
+	t.Helper()
+	rec, err := e.svc.LatestContract(e.seatTask.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	val, _, err := e.svc.CreateValidation(e.seatTask.ID, rec.ID, e.head, "", "validator")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if withValidatorTask {
+		vt, err := e.wm.CreateTask(e.seatTask.WorkspaceID, e.seatTask.SpaceID, "orphan validator", workspace.WithParentTask(e.seatTask.ID), workspace.WithBaseRef(e.head))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := e.db.SetValidationValidatorTask(val.ID, vt.ID, *vt.WorktreePath); err != nil {
+			t.Fatal(err)
+		}
+	}
+	val, _ = e.db.GetValidation(val.ID)
+	return val
+}
+
+// restartedSeat is a fresh seat over the same database: no tokens, no watches.
+func (e *seatEnv) restartedSeat(ctx context.Context) *validationSeat {
+	s := newValidationSeat(e.svc, e.wm, e.db, e.api.Runs, newTestRunner(e.wm), profiles.New(e.db), nil)
+	s.watchPeriod = 40 * time.Millisecond
+	s.ctx = ctx
+	return s
+}
+
+func (e *seatEnv) wantInterrupted(t *testing.T, id int64) {
+	t.Helper()
+	v, err := e.svc.View(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Status != "blocked" || v.Verdict == nil || v.Verdict.BlockedReason != "interrupted" || v.MergeReady {
+		t.Fatalf("view = %+v verdict = %+v", v, v.Verdict)
+	}
+}
+
+func TestValidationSeat_StartupClosesOrphanedValidation(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	for _, withTask := range []bool{true, false} {
+		val := e.orphanValidation(t, withTask)
+		e.restartedSeat(context.Background()).reconcileAll()
+		e.wantInterrupted(t, val.ID)
+	}
+}
+
+func TestValidationSeat_ArchivedValidatorWithoutVerdictClosesBlocked(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	val := e.orphanValidation(t, true)
+	// a queued prompt would normally keep it alive; an archived validator never resumes
+	chat, err := e.wm.DefaultChat(*val.ValidatorTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.EnqueueChatPrompt(chat.ID, "continue", "", store.ChatQueueSourceAgent, 0, 0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.wm.ArchiveTask(*val.ValidatorTaskID); err != nil {
+		t.Fatal(err)
+	}
+	e.restartedSeat(context.Background()).reconcileAll()
+	e.wantInterrupted(t, val.ID)
+}
+
+func TestValidationSeat_StartupStopsLiveValidatorAndCloses(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	ctx1, cancel1 := context.WithCancel(context.Background())
+	e.seat.ctx = ctx1
+	r, err := e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cancel1() // the "old daemon" watch is gone; the validator run is still live
+	// wait until the old watch has released the validation (it owns it while it runs)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		e.seat.mu.Lock()
+		owned := e.seat.active[r.ValidationID]
+		e.seat.mu.Unlock()
+		if !owned {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the old watch did not stop after its context was cancelled")
+		}
+		runtime.Gosched()
+	}
+	chat, err := e.wm.DefaultChat(r.ValidatorTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := e.db.EnqueueChatPrompt(chat.ID, "continue", "", store.ChatQueueSourceAgent, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	e.restartedSeat(context.Background()).reconcileAll()
+
+	e.wantInterrupted(t, r.ValidationID)
+	waitRunEnd(t, e.api.Runs, r.RunID)
+	if rr, _ := e.db.GetRun(r.RunID); rr.Status == string(runs.StatusRunning) {
+		t.Fatalf("the validator run must be stopped: %+v", rr)
+	}
+	if it, _ := e.db.GetChatQueueItem(q.ID); it.Status != store.ChatQueueStatusCancelled {
+		t.Fatalf("the queued prompt must be cancelled: %+v", it)
+	}
+	items, _ := e.db.ListChatQueue(chat.ID)
+	for _, it := range items {
+		if it.Status == store.ChatQueueStatusQueued {
+			t.Fatalf("queue not empty: %+v", it)
+		}
+	}
+	if v, _ := e.svc.View(r.ValidationID); v.Verdict.Status == "pass" || v.MergeReady {
+		t.Fatalf("never a pass: %+v", v)
+	}
+}
+
+func TestValidationRequest_AfterInterruptedValidationAccepted(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	old := e.orphanValidation(t, true)
+	r, err := e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID})
+	if err != nil {
+		t.Fatalf("a request after an interrupted validation must be accepted: %v", err)
+	}
+	e.wantInterrupted(t, old.ID)
+	if r.ValidationID == old.ID || r.CommitSHA != e.head {
+		t.Fatalf("result = %+v", r)
+	}
+	// still one at a time
+	_, err = e.request(t, e.lead, map[string]any{"taskId": e.seatTask.ID})
+	if err == nil {
+		t.Fatalf("a second open validation must be refused")
+	}
+	e.stopValidator(t, r)
+	e.waitDone(t, r.ValidationID)
+}
+
+func TestValidationSeat_ReconcileLeavesAStartingRequestAlone(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	val := e.orphanValidation(t, false) // created just now, no validator task: a request still starting
+	e.seat.setActive(val.ID, true)
+	e.seat.reconcile(e.seatTask.ID, false)
+	e.seat.mu.Lock()
+	owned := e.seat.active[val.ID]
+	e.seat.mu.Unlock()
+	if !owned {
+		t.Fatalf("reconcile cleared the ownership flag of a request still starting")
+	}
+	if v, _ := e.svc.View(val.ID); v.Status != "running" {
+		t.Fatalf("a request still starting must not be closed: %+v", v)
 	}
 }

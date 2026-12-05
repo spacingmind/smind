@@ -22,7 +22,7 @@ const (
 )
 
 // Blocked reasons. A validator may submit validatorBlockedReasons; the daemon
-// alone writes timeout, budget, crashed and scope_violation.
+// alone writes timeout, budget, crashed, interrupted and scope_violation.
 const (
 	ReasonNoBrowser          = "no_browser"
 	ReasonNoToolchain        = "no_toolchain"
@@ -31,6 +31,7 @@ const (
 	ReasonTimeout            = "timeout"
 	ReasonBudget             = "budget"
 	ReasonCrashed            = "crashed"
+	ReasonInterrupted        = "interrupted" // a daemon restart left the validation open
 	ReasonScopeViolation     = "scope_violation"
 )
 
@@ -39,7 +40,7 @@ var validatorBlockedReasons = map[string]bool{
 }
 
 var daemonBlockedReasons = map[string]bool{
-	ReasonTimeout: true, ReasonBudget: true, ReasonCrashed: true, ReasonScopeViolation: true,
+	ReasonTimeout: true, ReasonBudget: true, ReasonCrashed: true, ReasonInterrupted: true, ReasonScopeViolation: true,
 }
 
 const (
