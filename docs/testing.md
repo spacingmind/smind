@@ -61,6 +61,39 @@ task test     # affected-only when SMIND_TEST_BASE is set (verify.sh sets it), e
 task test:all # web tests + test:go + desktop/docs/install/script checks
 ```
 
+## Test tiers
+
+| Tier | What it is | How to mark it | Runs |
+|---|---|---|---|
+| unit | Pure logic: no subprocess, listener, real WebSocket server, browser, git worktree, wall-clock wait or on-disk daemon. The default. | nothing | always; `go test -short` and `vitest --project unit` run only this tier |
+| integration | Starts a process (a fake ACP agent, git), a real wsapi or relay server, SQLite on disk, or a browser. | Go: `testutil.Integration(t)` first thing (skips under `-short`; no build tags). Web: name the file `*.int.test.ts[x]` (the `integration` vitest project of `@smind/ui`). | CI and verify.sh run both tiers by default |
+| e2e | The Playwright suite (`web/e2e`, `e2e.yml`). | its own directory | `e2e.yml` (path-filtered on PRs) and the weekly full run |
+
+Drift guards (they fail with the helper to use):
+
+- Go: `TestTierDrift_UnitTestsDoNotSpawnOrListen` (`internal/testutil`) fails for a `Test`
+  function whose own body calls `exec.Command`, `net.Listen`, `httptest.NewServer` and
+  friends without `testutil.Integration(t)`. `internal/testutil/testdata/tier_baseline.txt`
+  lists the older tests that predate the tiers; it only shrinks (marking a test makes its
+  baseline line stale, and the guard says so).
+- Go, speed: `go test -json ./... | go run ./scripts/tierslow` fails for a test over 1 s that
+  never logged the integration marker and is not in `scripts/tierslow/slow_baseline.txt`.
+  The weekly full run runs it as advisory (the baseline is empty until it is measured on a
+  quiet CI run); it needs a full run, so it is not a per-PR check.
+- Web: `src/test/tier-drift.test.ts` (`@smind/ui`) fails for a `*.test.ts[x]` that imports
+  `child_process`, `net`, `http`, `ws` or Playwright; rename it `*.int.test.ts[x]`.
+
+## Weekly full run
+
+`.github/workflows/weekly-full.yml` runs every tier in full on `develop` at 03:00 Sunday
+Asia/Ho_Chi_Minh (cron `0 20 * * 6` UTC, pinned by `scripts/weekly-full-schedule_test.sh`),
+and on `workflow_dispatch`: all Go packages, all vitest projects, the script tests, vet,
+the hosted-build guards and the full Playwright matrix (via `e2e.yml`). It opens or updates
+one issue labelled `weekly-full` with the failing tests and the run link, and closes it when
+a later run passes. A failure there that a PR did not show is a gap in the affected-only
+selection. `workflow_dispatch` with `inject_failure=true` is the dry run that proves the
+issue opens.
+
 ## CI integration
 
 `.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
