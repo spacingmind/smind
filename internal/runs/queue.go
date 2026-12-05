@@ -237,8 +237,11 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// ADR-0019 decision 6 at enqueue time (ADR-0021 §6): every non-human
 	// caller (orchestrator or agent) is barred from auto-approving
 	// permission configurations; only a human-authored profile may carry
-	// one, and a human source here is the interactive wire caller.
-	if source != store.ChatQueueSourceHuman && taskrunner.ModeAutoApproves(p.catalog, p.perm) {
+	// one, and a human source here is the interactive wire caller. A
+	// grant-authorized follow-up (Issue #1203) is exempt because its
+	// settings were resolved from the chat's inherited human-authored
+	// profile/last run (admission blocked caller overrides).
+	if sendGrantID == 0 && source != store.ChatQueueSourceHuman && taskrunner.ModeAutoApproves(p.catalog, p.perm) {
 		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list")
 	}
@@ -1151,6 +1154,15 @@ func WithProfile(id int64) StartOption {
 // run, so a seat stays a seat. 0 when the chat has no run yet, or when the
 // lookup fails (a send never fails because of it). An explicit
 // WithProfile(0) run records 0, so the next omitted send inherits "none".
+// InheritedProfile returns the profile ID a follow-up send with no explicit
+// profile inherits for chatID (Issue #1203 grant path uses this).
+func (reg *Registry) InheritedProfile(chatID int64) int64 { return reg.inheritedProfile(chatID) }
+
+// LatestChatRun returns the chat's most recent run, if any.
+func (reg *Registry) LatestChatRun(chatID int64) (store.Run, bool, error) {
+	return reg.st.LatestRunForChat(chatID)
+}
+
 func (reg *Registry) inheritedProfile(chatID int64) int64 {
 	last, ok, err := reg.st.LatestRunForChat(chatID)
 	if err != nil {

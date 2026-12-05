@@ -91,10 +91,12 @@ structured answer.
 
 A Human may issue a revocable, same-workspace send grant that binds one supervisor
 task/profile to one named target task/chat. The grant authorizes only a
-`run.start` follow-up on that chat. The caller must use the target chat's
-existing settings (no `profileId`, permission-mode, auto-accept, model or
-thinking-level override), must name the target `chatId`, and may not use
-`whenBusy=interrupt` or `whenBusy=steer`. Admission allows the send only for an
+`run.start` follow-up on that chat. The caller must not pick settings: admission
+rejects `profileId`/permission-mode/auto-accept/model/thinking-level overrides
+and `whenBusy=interrupt|steer`, and requires the target `chatId`. The daemon
+resolves the follow-up's settings from the chat's inherited human-authored
+profile, or (if none) the chat's most recent run, and records that profile; if
+neither exists the send is rejected. Admission allows the send only for an
 active matching grant; delivery rechecks the grant before a queued item starts
 and cancels it if the grant was revoked. Repeated grant-authorized sends while
 the same grant already has a queued item do not duplicate pending work. The

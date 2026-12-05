@@ -1805,6 +1805,41 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			}
 		}
 
+		if rc != nil && rc.sendGrantID != 0 {
+			// Grant-authorized follow-up (Issue #1203): caller must not pick
+			// settings. Resolve from the chat's inherited human-authored profile,
+			// or fall back to the most recent run's settings.
+			chatID := p.ChatID
+			profID := reg.InheritedProfile(chatID)
+			if profID > 0 {
+				prof, err := profReg.Get(profID)
+				if err != nil {
+					return nil, fmt.Errorf("run.start: grant follow-up: inherited profile %d: %w", profID, err)
+				}
+				p.Provider = taskrunner.Provider(prof.Provider)
+				p.PermissionMode = prof.PermissionMode
+				p.AutoAccept = prof.AutoAccept
+				p.Model = prof.Model
+				p.ThinkingLevel = taskrunner.ThinkingLevel(prof.ThinkingLevel)
+				pid := profID
+				p.ProfileID = &pid
+			} else {
+				last, ok, err := reg.LatestChatRun(chatID)
+				if err != nil || !ok {
+					return nil, fmt.Errorf("run.start: grant follow-up: target chat has no inherited profile or prior run settings")
+				}
+				p.Provider = taskrunner.Provider(last.Provider)
+				p.PermissionMode = last.PermissionMode
+				p.AutoAccept = last.AutoAccept
+				p.Model = last.Model
+				if last.ProfileID > 0 {
+					pid := last.ProfileID
+					p.ProfileID = &pid
+				} else {
+					p.ProfileID = nil
+				}
+			}
+		}
 		set, err := acceptAttachments(ctx, wm, reg, gh, p.TaskID, p.Attachments)
 		if err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)
