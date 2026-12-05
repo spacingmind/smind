@@ -723,10 +723,12 @@ export function TaskDetailPane({
         </div>
       )}
 
-      <div className="px-4 py-2 space-y-2">
-        <ValidationCard taskId={task.ID} />
-        <ValidationHistory validations={validations.data ?? []} taskId={task.ID} />
-      </div>
+      {(validations.data?.length ?? 0) > 0 && (
+        <div className="px-4 py-2 space-y-2">
+          <ValidationCard taskId={task.ID} />
+          <ValidationHistory validations={validations.data ?? []} taskId={task.ID} />
+        </div>
+      )}
       <ChatTracks key={`${task.ID}:${chat.ID}`} client={client} task={task} chatId={chat.ID} events={events} disconnected={connectionStatus !== "connected"} onOpenTask={onJumpToTask} onOpenAgents={onOpenAgents} />
       <Composer
         client={client}
