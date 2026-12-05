@@ -1,4 +1,5 @@
 import { UsageBody } from "@/components/account-usage/usage-body";
+import { ProviderPlanUsage } from "@/components/account-usage/provider-plan-usage";
 import { UsageControls } from "@/components/account-usage/usage-controls";
 import { useUsageSurface } from "@/components/account-usage/use-usage-surface";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -28,6 +29,7 @@ function UsageModal() {
         onRetry={surface.retry}
         pinning={surface.pinning}
       />
+      <ProviderPlanUsage touch />
     </div>
   );
   const header = (

@@ -170,12 +170,15 @@ type SteerAck struct {
 
 // RateLimitSignal is the payload of EventTypeRateLimit.
 type RateLimitSignal struct {
-	// Status is the backend's reported status ("rejected").
+	// Status is the backend's reported status ("rejected", "allowed", ...).
 	Status string
 	// ResetsAt is when the limit resets; zero means unknown.
 	ResetsAt time.Time
 	// Type is the backend's limit kind (e.g. "five_hour").
 	Type string
+	// Utilization is the backend's reported utilization fraction (0..1)
+	// for non-rejected events; zero when unknown.
+	Utilization float64
 }
 
 // McpServerState status values for Event.McpServers (ADR-0018): a server

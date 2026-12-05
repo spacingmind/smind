@@ -1,11 +1,14 @@
 package main
 
 import (
+	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/codex"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/runs"
@@ -91,6 +94,152 @@ func (s *zaiInstanceSource) Creds(instanceID string) (string, string, error) {
 		return "", "", quota.ErrInstanceNoKey
 	}
 	return url, val, nil
+}
+
+// cliInstanceSource lists the built-in CLI providers (Claude, Codex,
+// Antigravity) as plan-usage instances.
+type cliInstanceSource struct {
+	reg *providers.Registry
+}
+
+func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
+	ids := []string{providers.IDClaudeNative, providers.IDCodexNative, providers.IDAntigravity}
+	var out []wsapi.ProviderUsageInstance
+	for _, id := range ids {
+		spec, ok := s.reg.Get(id)
+		if !ok {
+			continue
+		}
+		label := spec.Label
+		if label == "" {
+			label = id
+		}
+		out = append(out, wsapi.ProviderUsageInstance{ID: id, Label: label})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// cliInstanceFetcher probes CLI providers for plan usage without reading
+// their stored logins.
+type cliInstanceFetcher struct {
+	reg *providers.Registry
+}
+
+func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quota.Report, error) {
+	switch instanceID {
+	case providers.IDClaudeNative:
+		// Claude usage arrives passively via rate_limit_events; nothing to
+		// probe. Report unavailable until a run records one.
+		return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "no plan windows yet"}}, nil
+	case providers.IDAntigravity:
+		return quota.FetchAgy(ctx, nil)
+	case providers.IDCodexNative:
+		client, err := codex.New(codex.DefaultCommand())
+		if err != nil {
+			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+		}
+		if err := client.Initialize(ctx); err != nil {
+			client.Close()
+			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+		}
+		limits, err := client.GetAccountRateLimits(ctx)
+		client.Close()
+		if err != nil {
+			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+		}
+		raw, err := json.Marshal(limits)
+		if err != nil {
+			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+		}
+		rep, ok := quota.ParseCodexRateLimits(raw, time.Now())
+		if !ok {
+			return quota.MalformedResult(time.Now())
+		}
+		return rep, nil
+	}
+	return quota.Report{}, quota.ErrInstanceUnsupported
+}
+
+// combinedUsageInstances merges several instance sources.
+type combinedUsageInstances struct {
+	sources []wsapi.ProviderUsageInstances
+}
+
+func (c *combinedUsageInstances) UsageInstances() []wsapi.ProviderUsageInstance {
+	seen := map[string]bool{}
+	var out []wsapi.ProviderUsageInstance
+	for _, s := range c.sources {
+		for _, in := range s.UsageInstances() {
+			if seen[in.ID] {
+				continue
+			}
+			seen[in.ID] = true
+			out = append(out, in)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out
+}
+
+// combinedInstanceFetcher dispatches to the right fetcher by instance.
+type combinedInstanceFetcher struct {
+	reg *providers.Registry
+	zai quota.InstanceFetcher
+	cli quota.InstanceFetcher
+}
+
+func (f *combinedInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quota.Report, error) {
+	if spec, ok := f.reg.Get(instanceID); ok && spec.Custom && spec.Vendor == providers.VendorZAI {
+		return f.zai.Fetch(ctx, instanceID)
+	}
+	return f.cli.Fetch(ctx, instanceID)
+}
+
+// providerUsageRecorderAdapter records Claude rate-limit signals into the
+// ProviderUsage cache as per-instance plan usage.
+type providerUsageRecorderAdapter struct {
+	pu *quota.ProviderUsage
+}
+
+func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, sig *taskrunner.RateLimitSignal) {
+	if a == nil || a.pu == nil || sig == nil {
+		return
+	}
+	used := sig.Utilization * 100
+	if used < 0 {
+		used = 0
+	}
+	if used > 100 {
+		used = 100
+	}
+	u := used
+	var resets *time.Time
+	if !sig.ResetsAt.IsZero() {
+		rt := sig.ResetsAt.UTC()
+		resets = &rt
+	}
+	id := sig.Type
+	if id == "" {
+		id = "five_hour"
+	}
+	label := "5-hour"
+	switch sig.Type {
+	case "five_hour":
+		label = "5-hour"
+	case "weekly":
+		label = "Weekly"
+	}
+	rep := quota.Report{Status: quota.StatusAvailable, FetchedAt: time.Now().UTC()}
+	uu := u
+	rep.Windows = append(rep.Windows, quota.Window{
+		ID:       id,
+		Label:    label,
+		UsedPct:  &uu,
+		ResetsAt: resets,
+		Tone:     quota.ToneFromUsedPct(&uu),
+	})
+	a.pu.Record(providerID, rep)
 }
 
 // providerQuotaAdapter feeds routing from the ProviderUsage cache only: it

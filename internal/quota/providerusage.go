@@ -123,6 +123,31 @@ func (u *ProviderUsage) Forget(instanceID string) {
 	u.mu.Unlock()
 }
 
+// Record stores a report for an instance without a network fetch, so a
+// passive signal (a CLI's rate_limit_event, an app-server read) can update
+// the cached plan usage. It notifies onFetch listeners.
+func (u *ProviderUsage) Record(instanceID string, rep Report) {
+	if !u.enabled {
+		return
+	}
+	e := u.entry(instanceID)
+	now := u.clock()
+	clone := cloneReport(rep)
+	if clone.FetchedAt.IsZero() {
+		clone.FetchedAt = now.UTC()
+	}
+	e.mu.Lock()
+	e.report = &clone
+	e.st.LastError = ""
+	e.st.ConsecutiveFailures = 0
+	e.st.NextAllowedAt = time.Time{}
+	e.st.LastAttemptAt = now
+	e.mu.Unlock()
+	if u.onFetch != nil {
+		u.onFetch(instanceID, u.Peek(instanceID))
+	}
+}
+
 func (u *ProviderUsage) isClosed() bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
