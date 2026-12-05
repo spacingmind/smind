@@ -34,31 +34,16 @@ const SOURCE_WORD: Record<ForgeHostStatus["source"], string> = {
  *  On desktop this is decided by the selected connection's kind (local vs remote/ssh/relay), not by the
  *  webview's hostname, which is the loopback proxy for every connection. In a plain browser build we
  *  fall back to the loopback hostname rule. */
-function useIsLocalDaemon(): { isLocal: boolean; ready: boolean } {
-  const [state, setState] = useState<{ isLocal: boolean; ready: boolean }>(() => {
-    if (isDesktop) return { isLocal: false, ready: false };
-    const host = typeof window !== "undefined" ? window.location.hostname : "";
-    const local = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
-    return { isLocal: local, ready: true };
-  });
+function useIsLocalDaemon() {
+  const [isLocal, setIsLocal] = useState(!isDesktop && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname === "[::1]" || window.location.hostname === "::1"));
+  const [ready, setReady] = useState(!isDesktop);
   useEffect(() => {
     if (!isDesktop) return;
     let cancelled = false;
-    desktop
-      .getCurrentConnection()
-      .then((c: { kind: string }) => {
-        if (cancelled) return;
-        setState({ isLocal: c.kind === "local", ready: true });
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setState({ isLocal: false, ready: true });
-      });
-    return () => {
-      cancelled = true;
-    };
+    desktop.getCurrentConnection().then((c: { kind: string }) => { if (!cancelled) { setIsLocal(c.kind === "local"); setReady(true); } }).catch(() => { if (!cancelled) { setIsLocal(false); setReady(true); } });
+    return () => { cancelled = true; };
   }, []);
-  return state;
+  return { isLocal, ready };
 }
 
 function HostRow({ host, onLogout }: { host: ForgeHostStatus; onLogout: (host: string) => void }) {
