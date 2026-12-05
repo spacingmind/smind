@@ -99,7 +99,8 @@ issue opens.
 `.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
 the single aggregate status the develop ruleset requires (never rename it):
 
-- `web`: web typecheck, the three vitest suites, the web build and the hosted-build guards.
+- `web-check`: web typecheck, the web build and the hosted-build guards.
+- `web-test (1..4)`: the vitest suites; `@smind/ui` is sharded 4 ways (`vitest --shard`), the two small packages run on shard 1. `web` aggregates both web jobs.
 - `go (runs|wsapi|cmd-smind|rest)`: the Go suite in four shards (the three slowest
   packages each get a shard, `rest` is everything else). Each shard runs
   `python3 scripts/test-isolation-proof.py --packages ...`, so every Go package still
