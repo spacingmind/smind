@@ -644,21 +644,31 @@ func (reg *Registry) deliverOne(chatID int64) {
 	defer reg.deliverMu.Unlock()
 
 	for i := 0; i < chatQueueDeliveryCap; i++ {
-		if _, busy := reg.runningRunForChat(chatID); busy {
-			return
-		}
-		if setupRunningForChat(wm, chatID) {
-			// Setup finish (ok or failed) delivers via DeliverQueued.
-			return
-		}
-		if _, held := reg.chatHeldForHuman(chatID); held {
-			// The chat's last run was interrupted and may have changed
-			// things: nothing starts by itself until a person sends a new
-			// run. Items stay queued.
-			return
-		}
 		item, ok, err := reg.st.NextQueued(chatID)
 		if err != nil || !ok {
+			return
+		}
+		var cfg chatQueueRunConfig
+		if err := json.Unmarshal([]byte(item.RunConfig), &cfg); err != nil {
+			cfg = chatQueueRunConfig{}
+		}
+		deliveryChatID := chatID
+		if item.Source == store.ChatQueueSourceChildEvent {
+			target, prev, live := reg.liveParentChat(chatID)
+			if !live {
+				// Durable until a runnable chat is available.
+				return
+			}
+			deliveryChatID = target
+			cfg = parentWakeConfig(prev)
+		}
+		if _, busy := reg.runningRunForChat(deliveryChatID); busy {
+			return
+		}
+		if setupRunningForChat(wm, deliveryChatID) {
+			return
+		}
+		if _, held := reg.chatHeldForHuman(deliveryChatID); held {
 			return
 		}
 
@@ -666,11 +676,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 		reg.deliveryAttempts[item.ID]++
 		reg.mu.Unlock()
 
-		var cfg chatQueueRunConfig
-		if err := json.Unmarshal([]byte(item.RunConfig), &cfg); err != nil {
-			cfg = chatQueueRunConfig{}
-		}
-		chat, err := wm.GetChat(chatID)
+		chat, err := wm.GetChat(deliveryChatID)
 		if err != nil {
 			reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, fmt.Sprintf("delivery failed: %v", err))
 			continue
@@ -707,7 +713,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
 		}
 		startOpts = append(startOpts, reg.attachmentStartOption(item.Attachments)...)
-		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, chatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
+		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, deliveryChatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
 		if err != nil {
 			var busyErr *ChatBusyError
 			var setupErr *SetupBusyError
@@ -715,6 +721,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 			var treeErr *TreeBusyError
 			var budgetErr *BudgetExceededError
 			if errors.As(err, &budgetErr) {
+				if item.Source == store.ChatQueueSourceChildEvent {
+					return
+				}
 				// The tree reached its budget since this agent item was
 				// queued. Cancel it (a human can resend after raising the
 				// cap) rather than leave it at the head to wedge the queue.
@@ -750,6 +759,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 				// and now; leave it queued -- if the archive completes the
 				// task is gone (redelivery will then fail loudly), and if
 				// the archive aborts the next finish/enqueue delivers it.
+				return
+			}
+			if item.Source == store.ChatQueueSourceChildEvent {
 				return
 			}
 			reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, fmt.Sprintf("delivery failed: %v", err))

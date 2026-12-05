@@ -215,3 +215,37 @@ func TestEnqueueChildEvent_AtomicOnFailure(t *testing.T) {
 		t.Fatal("run stayed claimed after failed enqueue")
 	}
 }
+
+func TestRequeueChildEventForRun_PreservesDurableItem(t *testing.T) {
+	t.Parallel()
+	f := newChildEventFixture(t, "r1", "r2")
+	item, _, err := f.s.EnqueueChildEvent(ChildEventInput{ChatID: f.chat.ID, RunIDs: []string{"r1", "r2"}, Block: "both children", RunConfig: "{}", Now: f.now})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.MarkDelivered(item.ID, "failed-wake"); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.s.RequeueChildEventForRun("other-run"); err != nil {
+		t.Fatal(err)
+	}
+	unchanged, _ := f.s.GetChatQueueItem(item.ID)
+	if unchanged.Status != ChatQueueStatusDelivered {
+		t.Fatal("unrelated run restored event")
+	}
+	for i := 0; i < 2; i++ {
+		if err := f.s.RequeueChildEventForRun("failed-wake"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := f.s.GetChatQueueItem(item.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Status != ChatQueueStatusQueued || got.RunID != nil || got.Prompt != item.Prompt || got.RunConfig != item.RunConfig {
+		t.Fatalf("requeued item = %+v", got)
+	}
+	if !f.notified(t, "r1") || !f.notified(t, "r2") {
+		t.Fatal("restoring the item released duplicate notification claims")
+	}
+}

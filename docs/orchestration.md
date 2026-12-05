@@ -93,6 +93,15 @@ parent chat (`internal/runs/parentnotify.go`, `childevent_text.go`).
   text, cut to 1024 characters; a well-formed leading json block (a Peer
   handoff) is kept whole up to 4096 bytes. The truncation marker points to
   `task_logs {runId}`.
+- Child events follow provider handovers: the newest unarchived chat with
+  runnable settings on the parent task receives the wake, using its own
+  provider, model, permissions and profile. Empty chats and providers whose
+  latest run reports an unresolved quota or authentication failure are skipped.
+  The destination is checked again when a queued event is delivered.
+- A wake that fails before doing work keeps its durable queue item pending.
+  Events also stay queued while no parent chat can run. A later runnable
+  parent turn retries queued delivery and revisits any pending children.
+  Successfully delivered events are not replayed.
 - Notifications are debounced so children finishing together coalesce
   (`orchestration.notifyDebounceSeconds`, default 20; `notifyParent`, default
   true).

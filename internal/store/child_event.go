@@ -238,3 +238,12 @@ func (s *Store) LatestRunForChat(chatID int64) (Run, bool, error) {
 	}
 	return r, true, nil
 }
+
+// RequeueChildEventForRun restores a failed wake's original durable item. The
+// claim on child runs stays attached to this item, preventing duplicate events.
+func (s *Store) RequeueChildEventForRun(runID string) error {
+	_, err := s.db.Exec(`UPDATE chat_queue SET status = 'queued', run_id = NULL,
+ updated_at = ? WHERE source = ? AND status = 'delivered' AND run_id = ?`,
+		time.Now().UTC(), ChatQueueSourceChildEvent, runID)
+	return err
+}

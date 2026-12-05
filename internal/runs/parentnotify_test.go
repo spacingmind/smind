@@ -599,3 +599,191 @@ func TestParentNotify_WokenRunKeepsTheParentsProfile(t *testing.T) {
 		t.Fatalf("run config profile = %d, want 42 (the parent's seat)", cfg.ProfileID)
 	}
 }
+
+// handover creates a runnable chat on a different provider, using the fake ACP
+// process so the test verifies an actual wake, not just its queued settings.
+func (e *notifyEnv) handover(t *testing.T) store.Chat {
+	t.Helper()
+	chat, err := e.wm.CreateChat(e.task.ID, "handover")
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := taskrunner.New(e.wm,
+		taskrunner.WithSessionStore(taskrunner.NewChatSessionStore(e.st)),
+		taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath}),
+		taskrunner.WithACPCommand(taskrunner.ProviderKimi, []string{fakeACPAgentPath, "models", "modes:session"}))
+	e.runner = runner
+	e.reg.SetStarter(e.wm, runner)
+	id, err := e.reg.Start(context.Background(), e.wm, runner, e.task.ID, chat.ID,
+		taskrunner.ProviderKimi, "take over", taskrunner.PermissionSettings{Mode: "default", AutoAccept: true}, "", WithProfile(42), WithModel("fake-model-b"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.waitDone(t, id)
+	return chat
+}
+
+func TestParentNotify_HandoverWakesNewestLiveChat(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	// No reset time: this failure cannot be handled by a cooldown timer.
+	if _, err := e.st.CreateRun(store.Run{ID: "dead-parent", TaskID: e.task.ID,
+		ChatID: e.parentChat.ID, Provider: "glm", Status: "error", FailureKind: "rate_limited",
+		StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	live := e.handover(t)
+	// Empty newer chats must not steal the event from the actual handover.
+	if _, err := e.wm.CreateChat(e.task.ID, "unused"); err != nil {
+		t.Fatal(err)
+	}
+	e.row(t, "handover-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	waitUntil(t, "event on live chat", func() bool { return len(e.events(t, live.ID)) == 1 })
+	it := waitDelivered(t, e, e.events(t, live.ID)[0].ID)
+	e.waitDone(t, *it.RunID)
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != live.ID || r.Provider != "kimi" || r.ProfileID != 42 || r.Model != "fake-model-b" || r.PermissionMode != "default" || !r.AutoAccept {
+		t.Fatalf("wake = %+v; want live chat %d with kimi and profile 42", r, live.ID)
+	}
+	if len(e.events(t, e.parentChat.ID)) != 0 {
+		t.Fatal("old chat was woken")
+	}
+}
+
+func TestParentNotify_FailedWakeDoesNotConsumeEvent(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	writeScenario(t, e.task, "quota-error")
+	e.row(t, "failed-wake-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	waitUntil(t, "wake attempt", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	itemID := e.events(t, e.parentChat.ID)[0].ID
+	// Wait for finish's durable recovery, not merely terminal run status.
+	e.waitForQueuedStatus(t, itemID, store.ChatQueueStatusQueued)
+	waitUntil(t, "failed wake restored to queue", func() bool {
+		r, ok, _ := e.st.LatestRunForChat(e.parentChat.ID)
+		it, _ := e.st.GetChatQueueItem(itemID)
+		return ok && r.Origin == store.ChatQueueSourceChildEvent && r.Status == "error" && it.Status == store.ChatQueueStatusQueued
+	})
+	writeScenario(t, e.task, "")
+	live := e.handover(t)
+	e.reg.DeliverQueued()
+	it := waitDelivered(t, e, itemID)
+	e.waitDone(t, *it.RunID)
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != live.ID || r.Provider != "kimi" {
+		t.Fatalf("recovered wake = %+v", r)
+	}
+	e.reg.DeliverQueued()
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || items[0].Status != store.ChatQueueStatusDelivered {
+		t.Fatalf("event lost or duplicated: %+v", items)
+	}
+}
+
+func TestParentNotify_NoLiveChatStaysPendingUntilHandover(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	if _, err := e.st.CreateRun(store.Run{ID: "no-live-parent", TaskID: e.task.ID,
+		ChatID: e.parentChat.ID, Provider: "glm", Status: "error", FailureKind: "rate_limited",
+		StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	e.row(t, "pending-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued || items[0].RunID != nil {
+		t.Fatalf("event consumed despite no runnable parent: %+v", items)
+	}
+	live := e.handover(t)
+	it := waitDelivered(t, e, items[0].ID)
+	e.waitDone(t, *it.RunID)
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != live.ID {
+		t.Fatalf("wake chat = %d, want %d", r.ChatID, live.ID)
+	}
+}
+
+func TestParentNotify_HandoverDuringDebounce(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	e.row(t, "debounced-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	item := e.events(t, e.parentChat.ID)[0]
+	live := e.handover(t)
+	// Make the held item due without a timing race or a long sleep.
+	if err := e.st.SetQueuedNotBefore(item.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	e.reg.DeliverQueued()
+	it := waitDelivered(t, e, item.ID)
+	e.waitDone(t, *it.RunID)
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != live.ID {
+		t.Fatalf("wake chat = %d, want %d", r.ChatID, live.ID)
+	}
+}
+
+func TestParentNotify_StartFailureLeavesEventQueued(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	broken, err := e.wm.CreateChat(e.task.ID, "bad settings")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.wm.BindChatProvider(broken.ID, string(taskrunner.ProviderClaudeNative)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.st.CreateRun(store.Run{ID: "bad-wake-settings", TaskID: e.task.ID,
+		ChatID: broken.ID, Provider: "claude-native", Status: "done", PermissionMode: "invalid-mode",
+		StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	e.row(t, "start-failure-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	items := e.events(t, broken.ID)
+	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued || items[0].RunID != nil {
+		t.Fatalf("failed Start consumed event: %+v", items)
+	}
+	live := e.handover(t)
+	it := waitDelivered(t, e, items[0].ID)
+	e.waitDone(t, *it.RunID)
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != live.ID {
+		t.Fatalf("wake chat = %d, want %d", r.ChatID, live.ID)
+	}
+}
+
+func TestParentNotify_ArchivedReplyChatFollowsHandover(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	live := e.handover(t)
+	if _, err := e.wm.ArchiveChat(e.parentChat.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.row(t, "archived-handover-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	e.reg.evaluateChildNotifications(e.child.ID)
+	waitUntil(t, "event after archiving original chat", func() bool { return len(e.events(t, live.ID)) == 1 })
+	it := waitDelivered(t, e, e.events(t, live.ID)[0].ID)
+	e.waitDone(t, *it.RunID)
+	if len(e.events(t, e.parentChat.ID)) != 0 {
+		t.Fatal("archived original chat was woken")
+	}
+}
