@@ -369,6 +369,7 @@ func (a *seatAdmission) admitRunStart(rc *requestContext, seat store.AgentProfil
 		Model          string `json:"model"`
 		ThinkingLevel  string `json:"thinkingLevel"`
 		ProfileID      int64  `json:"profileId"`
+		WhenBusy       string `json:"whenBusy"`
 	}
 	if json.Unmarshal(raw, &p) != nil {
 		return nil
@@ -406,7 +407,7 @@ func (a *seatAdmission) admitRunStart(rc *requestContext, seat store.AgentProfil
 	// Grant path (Issue #1203): a human-authorized follow-up to a named
 	// existing lead chat in the same workspace. No child relation, no
 	// permission/setting overrides, no reparenting/stop/archive authority.
-	grant, gerr := a.authorizedSendGrant(rc, seat, p.TaskID, p.ChatID, p.Provider, p.PermissionMode, p.AutoAccept, p.Model, p.ThinkingLevel, p.ProfileID)
+	grant, gerr := a.authorizedSendGrant(rc, seat, p.TaskID, p.ChatID, p.Provider, p.PermissionMode, p.AutoAccept, p.Model, p.ThinkingLevel, p.ProfileID, p.WhenBusy)
 	if gerr != nil {
 		return gerr
 	}
@@ -414,9 +415,12 @@ func (a *seatAdmission) admitRunStart(rc *requestContext, seat store.AgentProfil
 	return nil
 }
 
-func (a *seatAdmission) authorizedSendGrant(rc *requestContext, seat store.AgentProfile, targetTaskID, chatID int64, provider, permissionMode string, autoAccept bool, model, thinkingLevel string, profileID int64) (store.ChatSendGrant, error) {
+func (a *seatAdmission) authorizedSendGrant(rc *requestContext, seat store.AgentProfile, targetTaskID, chatID int64, provider, permissionMode string, autoAccept bool, model, thinkingLevel string, profileID int64, whenBusy string) (store.ChatSendGrant, error) {
 	if profileID != 0 || permissionMode != "" || autoAccept || model != "" || strings.TrimSpace(thinkingLevel) != "" {
 		return store.ChatSendGrant{}, errors.New("a grant-authorized follow-up must use the target chat's existing settings (omit profileId, permissionMode, autoAccept, model and thinkingLevel)")
+	}
+	if whenBusy == "interrupt" || whenBusy == "steer" {
+		return store.ChatSendGrant{}, fmt.Errorf("a grant-authorized follow-up may not use whenBusy=%s", whenBusy)
 	}
 	if chatID <= 0 {
 		return store.ChatSendGrant{}, errors.New("a grant-authorized follow-up must name the target chatId")

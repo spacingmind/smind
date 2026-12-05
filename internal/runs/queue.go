@@ -202,6 +202,23 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	if source == store.ChatQueueSourceRemote {
 		perm.AutoAccept = false
 	}
+	sendGrantID := resolveStartOptions(opts).sendGrantID
+	if sendGrantID > 0 {
+		if whenBusy == WhenBusyInterrupt || whenBusy == WhenBusySteer {
+			return StartOutcome{}, fmt.Errorf("runs: start: grant-authorized follow-ups may not use %s", whenBusy)
+		}
+		// Grant-authorized follow-ups inherit the target chat's existing
+		// settings (Issue #1203): caller overrides are denied at admission.
+		if chatID > 0 {
+			if last, ok, err := reg.st.LatestRunForChat(chatID); err == nil && ok {
+				perm = taskrunner.PermissionSettings{Mode: last.PermissionMode, AutoAccept: last.AutoAccept}
+				if last.Model != "" {
+					model = last.Model
+				}
+				opts = append(opts, WithProfile(last.ProfileID))
+			}
+		}
+	}
 	// The queue stores the mode the caller named. Delivery runs Start again,
 	// so an inherited auto on a gateway is dropped there, with the note,
 	// against the instance spec at delivery time (AC15).
@@ -226,7 +243,6 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		return StartOutcome{}, fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list")
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
-	sendGrantID := resolveStartOptions(opts).sendGrantID
 	if err := reg.requireActiveSendGrant(sendGrantID, taskID, chatID); err != nil {
 		return StartOutcome{}, err
 	}

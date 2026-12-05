@@ -56,6 +56,16 @@ func TestAdmission_SendGrant_AuthorizedFollowUp(t *testing.T) {
 		t.Fatalf("expected runId, got %v", out)
 	}
 
+	// grant-backed interrupt/steer are disallowed
+	wantErr(t, callWS(t, ws, "run.start", map[string]any{
+		"taskId": target.ID, "chatId": chat.ID, "provider": "glm", "prompt": "interrupt",
+		"whenBusy": "interrupt",
+	}), "may not use whenBusy=interrupt")
+	wantErr(t, callWS(t, ws, "run.start", map[string]any{
+		"taskId": target.ID, "chatId": chat.ID, "provider": "glm", "prompt": "steer",
+		"whenBusy": "steer",
+	}), "may not use whenBusy=steer")
+
 	// busy chat queues once
 	res2 := callWS(t, ws, "run.start", map[string]any{
 		"taskId": target.ID, "chatId": chat.ID, "provider": "glm", "prompt": "status?",
