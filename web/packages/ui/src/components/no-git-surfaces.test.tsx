@@ -56,7 +56,8 @@ it("no_git_surfaces_for_an_in_place_task", async () => {
     expect(!!screen.queryByTestId("commit-bar")).toBe(!inPlace);
     expect(!!screen.queryByTestId("git-actions")).toBe(!inPlace);
     expect(!!screen.queryByTestId("diff-viewer-pane")).toBe(!inPlace);
-    expect(!!screen.queryByRole("button", { name: "Open Diff" })).toBe(!inPlace);
+    // Files and Changes live in the right-side panel now, so the empty state no longer offers an "Open Diff" tab (issue 1222 B).
+    expect(screen.queryByRole("button", { name: "Open Diff" })).not.toBeInTheDocument();
     expect(screen.queryAllByTestId("in-place-notice")).toHaveLength(inPlace ? 1 : 0);
     if (inPlace) {
       expect(screen.getByTestId("in-place-notice")).toHaveTextContent("Runs directly in your folder. Changes can't be undone yet.");

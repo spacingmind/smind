@@ -39,7 +39,13 @@ export type TabKind = "chat" | "files" | "file" | "diff" | "terminal" | "pr" | "
 /** The non-file, non-chat kinds: the ones a task's strip is seeded with (Files/Diff/Terminal) and the empty state / "+" menu's base section can (re)open on demand. Chat tabs are opened via `chatTab`/the "+" menu's own chat section instead -- there can be any number of them, so they don't fit a single fixed-kind slot. Plugin tabs (`pluginTab`) are per-panel instances, not a fixed slot either. */
 export type BaseTabKind = Exclude<TabKind, "file" | "chat" | "pr" | "plugin" | "agents">;
 
-export const BASE_TAB_KINDS: readonly BaseTabKind[] = ["files", "diff", "terminal"];
+export const BASE_TAB_KINDS: readonly BaseTabKind[] = ["terminal"];
+
+/**
+ * Kinds the right-side panel (issue 1222 B) replaced: Files, Diff and file editors open there, never as tabs. They stay in the
+ * vocabulary only so an older persisted layout still parses; use-task-tabs drops such tabs on load and nothing creates them.
+ */
+export const PANEL_TAB_KINDS: ReadonlySet<TabKind> = new Set<TabKind>(["files", "file", "diff"]);
 
 /** One entry in a task's tab strip. */
 export interface TabEntry {

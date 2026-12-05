@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 
-import { chatTab, chatTabKey, isLegacyTaskTab, type TabEntry, type TabKind } from "@/components/tab-registry";
+import { chatTab, chatTabKey, isLegacyTaskTab, PANEL_TAB_KINDS, type TabEntry, type TabKind } from "@/components/tab-registry";
 import { prTabTaskId, writePRTabState } from "@/lib/pr-tab-state";
 import { readStored, STORAGE_KEYS, writeStored } from "@/lib/storage";
 import type { Chat } from "@/lib/types";
@@ -152,6 +152,24 @@ function createNodeId(prefix: "pane" | "group"): string {
  */
 const MAX_PERSISTED_TASKS = 50;
 
+/** Drops the Files/Diff/file tabs an older build persisted: the right-side panel replaced them (issue 1222 B). Same identity when there is none. */
+function dropPanelTabs(layout: TaskLayout): TaskLayout {
+  let root = layout.root;
+  let changed = false;
+  for (const pane of collectAllPanes(layout.root)) {
+    if (!pane.tabs.some((t) => PANEL_TAB_KINDS.has(t.kind))) continue;
+    changed = true;
+    root = updatePaneInTree(root, {
+      paneId: pane.id,
+      updater: (p) => {
+        const tabs = p.tabs.filter((t) => !PANEL_TAB_KINDS.has(t.kind));
+        return { ...p, tabs, activeKey: tabs.some((t) => t.key === p.activeKey) ? p.activeKey : (tabs[0]?.key ?? null) };
+      },
+    });
+  }
+  return changed ? { ...layout, root } : layout;
+}
+
 function readPersisted(): Map<number, TaskLayout> {
   const raw = readStored(
     STORAGE_KEYS.taskTabs,
@@ -162,7 +180,7 @@ function readPersisted(): Map<number, TaskLayout> {
   for (const [key, value] of Object.entries(raw)) {
     const taskId = Number(key);
     if (!Number.isFinite(taskId)) continue;
-    const layout = normalizeLayout(value);
+    const layout = dropPanelTabs(normalizeLayout(value));
     // Same cross-task-leakage guard as before the tree: a hand-edited or
     // stale-build blob whose tabs claim a different taskId than the map
     // key degrades this one task to reseed-on-next-visit.
