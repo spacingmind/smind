@@ -173,6 +173,21 @@ function in `mobile/src/navigation/` (pairing, connection status, app).
 Native controls come from `@expo/ui`. Mobile talks to the daemon through the
 relay with end-to-end encryption ([remote-access.md](remote-access.md)).
 
+## Files and Changes panel
+
+Files and Changes live in one docked panel on the right of the chat, not in the
+tab strip. A header button (**Files and changes**) and `Mod+Shift+E` toggle it.
+Its open state, width (420 px default, 320 to 720, never over half the content
+region) and active tab persist per window (`smind:right-panel`, one entry per
+window label). It is a flex sibling of the pane tree, so the chat never sits
+under it; it opens and closes by animating its own width with its content at a
+fixed width. The transcript's diff chip opens it on Changes; a file mention, a
+terminal file link, quick open or a file row open that file inside the panel
+(with a Back row to the tree). Old `#/…/files`, `#/…/diff` and `#/…/file/<path>`
+links open the panel; persisted Files/Diff/file tabs are dropped on load. Below
+768 px it is a full-screen sheet with a close button. Code:
+`components/right-panel/`, `lib/right-panel.ts`.
+
 ## Agents tab
 
 The task tab strip includes an **Agents** tab (`#/workspace/<ws>/task/<id>/agents`)
