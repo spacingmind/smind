@@ -1,5 +1,5 @@
 import { act, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import { TaskDetailPane } from "@/components/task-detail";
 import { FakeWsClient } from "@/test/fake-ws-client";
