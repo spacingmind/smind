@@ -14,6 +14,7 @@ import { App } from "@/App";
 import "@/test/query-scheduler";
 import { WsClient } from "@/lib/ws-client";
 import { FakeSocket } from "@/test/fake-socket";
+import { rightPanel } from "@/lib/right-panel";
 import type { Chat, Task, Workspace } from "@/lib/types";
 
 const WORKSPACE: Workspace = { vcs: "git",
@@ -93,27 +94,27 @@ function clickTaskRow(task: Task): void {
 }
 
 /**
- * Opens Diff's tab via the pane's "+" menu -- only Chat is seeded on first
+ * Opens Terminal's tab via the pane's "+" menu -- only Chat is seeded on first
  * visit now (dogfood default-tabs fix), same helper App.test.tsx defines.
  * Enter, not pointerdown -- see that file's comment on why pointerdown
  * never flips the trigger's data-state under this file's fake timers too.
  */
-async function openDiffTab(): Promise<void> {
+async function openTerminalTab(): Promise<void> {
   const trigger = screen.getByTestId("tabs-new-tab");
   trigger.focus();
   fireEvent.keyDown(trigger, { key: "Enter" });
   await flush();
-  fireEvent.click(screen.getByRole("menuitem", { name: "Open Diff" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Open Terminal" }));
   await flush();
 }
 
 /**
- * Splits Diff's tab to the right via the tab strip's own "Split" menu --
+ * Splits Terminal's tab to the right via the tab strip's own "Split" menu --
  * replaces the old single "Open to the side" button (Item 3's rewrite),
  * same helper App.test.tsx defines.
  */
-async function splitDiffTabRight(): Promise<void> {
-  const trigger = screen.getByRole("button", { name: "Split Diff" });
+async function splitTerminalTabRight(): Promise<void> {
+  const trigger = screen.getByRole("button", { name: "Split Terminal" });
   trigger.focus();
   fireEvent.keyDown(trigger, { key: "Enter" });
   await flush();
@@ -167,6 +168,7 @@ afterEach(() => {
   vi.useRealTimers();
   window.location.hash = "";
   window.localStorage.clear();
+  rightPanel.resetForTests();
   // Restores jsdom's own default (1024) so a leftover override can't reach
   // a later test in this same file via the shared jsdom window.
   Object.defineProperty(window, "innerWidth", { writable: true, configurable: true, value: 1024 });
@@ -261,10 +263,10 @@ describe("App compact layout (Item 21)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // Diff isn't seeded any more (dogfood default-tabs fix) -- open it,
-    // then split it (a movable kind) into a second pane, at desktop width.
-    await openDiffTab();
-    await splitDiffTabRight();
+    // Terminal isn't seeded (dogfood default-tabs fix) -- open it, then
+    // split it (a movable kind) into a second pane, at desktop width.
+    await openTerminalTab();
+    await splitTerminalTabRight();
 
     // The sidebar's own handle is a plain separator (data-slot
     // "sidebar-resize-handle"), so any react-resizable-panels handle is the
@@ -280,7 +282,7 @@ describe("App compact layout (Item 21)", () => {
 
     expect(splitHandle()).not.toBeInTheDocument();
     expect(screen.queryByTestId("workspace-tab-split")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Terminal" })).toBeInTheDocument();
 
     // Resize back up: the split reappears with the same tab, proving the
     // degrade was purely presentational.
@@ -336,5 +338,51 @@ describe("App compact header (app-header-and-tabs)", () => {
     expect(within(header).queryByTestId("open-in-editor")).not.toBeInTheDocument();
     // The terminal button is not behind the container query.
     expect(within(header).getByTestId("app-header-terminal").className).not.toContain("hidden");
+  });
+});
+
+describe("App right panel responsive (issue 1222 B)", () => {
+  async function selectTaskAt(width: number): Promise<{ resize: (w: number) => void }> {
+    const viewport = stubViewportWidth(1024);
+    const socket = new FakeSocket();
+    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
+    render(<App connect={connect} />);
+    await resolveSidebar(socket);
+    clickTaskRow(TASK);
+    await flush();
+    respondChatList(socket, TASK);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+    act(() => viewport.resize(width));
+    await flush();
+    return viewport;
+  }
+
+  it("RightPanel_390_FullScreenSheet", async () => {
+    const viewport = await selectTaskAt(390);
+
+    act(() => rightPanel.show("files"));
+    await flush();
+    expect(screen.getByTestId("right-panel-sheet")).toBeInTheDocument();
+    const close = screen.getByTestId("right-panel-close");
+    expect(close).toBeVisible();
+
+    fireEvent.click(close);
+    await flush();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+    expect(rightPanel.get().open).toBe(false);
+    expect(screen.queryByTestId("right-panel-sheet")).not.toBeInTheDocument();
+
+    // At desktop width the same call docks an aside instead of a sheet.
+    act(() => viewport.resize(1280));
+    await flush();
+    act(() => rightPanel.show("files"));
+    await flush();
+    expect(screen.queryByTestId("right-panel-sheet")).not.toBeInTheDocument();
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel").tagName).toBe("ASIDE");
   });
 });

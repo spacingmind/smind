@@ -7,7 +7,7 @@ order: 5
 
 # Git and pull requests
 
-Every task works on its own branch in its own git worktree. The Diff tab of a
+Every task works on its own branch in its own git worktree. The **Changes** tab of the right-side panel of a
 task is where you review changes, commit, publish the branch and open a pull
 request. Push, update, Create PR and the PR panel are in the web UI. Pull
 request actions need the GitHub CLI (`gh`) on the machine that runs the
@@ -41,7 +41,7 @@ smind task new 1 "Add export" --base origin/develop
 
 ## Publish, push and update from base
 
-Two buttons sit in the Diff tab header (below a narrow width they move into a
+Two buttons sit in the Changes tab header (below a narrow width they move into a
 "…" menu, where each entry ends in "…"):
 
 - **Publish branch** while the branch has never been pushed, then **Push**.
@@ -64,7 +64,7 @@ A button that cannot run is disabled, and its tooltip says why.
 
 ## Create a pull request
 
-When the task has no open pull request, the Diff tab header shows **Create PR…**.
+When the task has no open pull request, the Changes tab header shows **Create PR…**.
 It opens the **Create pull request** dialog:
 
 - The branch line shows the task branch and the size of the diff. Below it, the
@@ -144,7 +144,7 @@ back to the default base and says "Parent branch not pushed yet".
 
 ## Draft a commit message with the agent
 
-The Diff tab lists the task's changed files with a checkbox to stage each one.
+The Changes tab lists the task's changed files with a checkbox to stage each one.
 Under the list is the commit bar: a **Commit message…** box and a **Commit (N
 staged)** button.
 

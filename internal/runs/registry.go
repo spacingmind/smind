@@ -737,6 +737,13 @@ type run struct {
 	// id -- see runPermissionDecider and RespondPermission.
 	pendingPermissions map[string]*pendingPermission
 
+	// expiredPermissions counts this run's permission requests that expired
+	// unanswered (#1206) and lastExpiredAt is when the latest did, so a seat
+	// that keeps timing out stays visible after each request left the
+	// pending views. In memory only, like the other live-run facts.
+	expiredPermissions int
+	lastExpiredAt      time.Time
+
 	// pendingQuestions and questionAsks are ADR-0055's question state:
 	// the parked requests of this run by request id, and the recent asks the
 	// repeat guard counts. Both lazily initialised under mu (question.go).
@@ -775,6 +782,14 @@ func rowPurpose(p string) string {
 		return ""
 	}
 	return p
+}
+
+// noteExpiredPermission records that a request of this run expired unanswered.
+func (r *run) noteExpiredPermission(at time.Time) {
+	r.mu.Lock()
+	r.expiredPermissions++
+	r.lastExpiredAt = at
+	r.mu.Unlock()
 }
 
 func (r *run) statusLocked() RunStatus {
@@ -818,6 +833,8 @@ func (r *run) statusLocked() RunStatus {
 		rs.Limits = &l
 	}
 	rs.Handoff = r.runHandoffView()
+	rs.ExpiredPermissions = r.expiredPermissions
+	rs.LastPermissionExpiredAt = timePtrIfSet(r.lastExpiredAt)
 	rs.FailureResetAt = cloneTimePtr(r.failureResetAt)
 	rs.FailureResetInferred = r.failureResetInferred
 	rs.FailureResetZone = r.failureResetZone
@@ -1830,6 +1847,9 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		if !ok {
 			return "", "", fmt.Errorf("runs: permission request %q timed out with no reject option offered: %+v", requestID, options)
 		}
+		wait := d.waitFor()
+		d.r.noteExpiredPermission(time.Now())
+		log.Printf("runs: run %s: permission request %s (%s) expired unanswered after %s: resolved as a timeout, not a human denial", d.r.id, requestID, summary, wait)
 		d.reg.record(d.r, taskrunner.Event{
 			Type:                 taskrunner.EventTypePermissionResolved,
 			PermissionRequestID:  requestID,
@@ -1840,7 +1860,10 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		if policyOn {
 			d.reg.getPolicyEngine().RecordOutcome(d.policyRequest(requestID, summary, detail), permpolicy.OutcomeTimeoutDeny)
 		}
-		return optionID, "", nil
+		// The reason lets a provider that can carry a message (claude-native)
+		// say "timed out". ACP and Codex answer with an option only: the agent
+		// sees the reject choice, while the run log records the timeout.
+		return optionID, taskrunner.TimeoutReason(wait), nil
 
 	case <-ctx.Done():
 		// The provider's own per-request ctx was cancelled out from under

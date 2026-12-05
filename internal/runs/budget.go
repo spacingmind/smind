@@ -127,10 +127,7 @@ func (reg *Registry) notifyBudgetReached(be *BudgetExceededError) {
 	if err != nil || !ok {
 		return // nothing to copy run settings from, as for a child event
 	}
-	cfg, err := json.Marshal(chatQueueRunConfig{
-		Provider: prev.Provider, PermissionMode: prev.PermissionMode, AutoAccept: prev.AutoAccept, Model: prev.Model,
-		ProfileID: prev.ProfileID,
-	})
+	cfg, err := json.Marshal(reg.stickyWakeConfig(prev))
 	if err != nil {
 		return
 	}

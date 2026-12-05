@@ -35,13 +35,12 @@ test('TR-01 dragging a tab along its strip shows the indicator and reorders it; 
   test.skip((testInfo.project.use.viewport?.width ?? 1280) < 768, 'the compact layout has no drag-and-drop (no split tree), and the desktop window is never that narrow')
   const { page } = app
   await openTaskByLink(app, { id: app.daemon.ids.tasks['idle-done'] }, 'idle-done')
-  await openFromPlus(page, /diff/i)
-  await openFromPlus(page, /files/i)
+  await openFromPlus(page, /agents/i)
   await openFromPlus(page, /terminal/i)
-  expect(await order(page)).toEqual(['chat', 'diff', 'files', 'terminal'])
+  expect(await order(page)).toEqual(['chat', 'agents', 'terminal'])
 
   const from = await centre(page, 'terminal')
-  const diff = await centre(page, 'diff')
+  const diff = await centre(page, 'agents')
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
   await page.mouse.move(from.x - 20, from.y, { steps: 4 }) // past the 8px activation distance
@@ -53,7 +52,7 @@ test('TR-01 dragging a tab along its strip shows the indicator and reorders it; 
   await expect(page.getByTestId('tab-drop-indicator')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.body).cursor)).toBe('grabbing')
   await frame(page, testInfo, 'a-drag-started')
-  // Over the left half of the Diff tab: the indicator marks the slot before it.
+  // Over the left half of the Agents tab: the indicator marks the slot before it.
   await page.mouse.move(diff.box.x + 8, diff.y, { steps: 10 })
   const indicator = page.getByTestId('tab-drop-indicator')
   await expect(indicator).toBeVisible()
@@ -66,9 +65,9 @@ test('TR-01 dragging a tab along its strip shows the indicator and reorders it; 
   expect(hiddenControls.length).toBeGreaterThan(0)
   for (const opacity of hiddenControls) expect(opacity).toBe('0')
   // ...and its label is not clipped or covered: the whole text fits and nothing paints over it.
-  const label = page.getByTestId('workspace-tab-diff').locator('[data-tab-title]')
+  const label = page.getByTestId('workspace-tab-agents').locator('[data-tab-title]')
   expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 0.5)).toBe(true)
-  const probe = await page.getByTestId('workspace-tab-diff').evaluate((chip) => {
+  const probe = await page.getByTestId('workspace-tab-agents').evaluate((chip) => {
     const t = chip.querySelector('[data-tab-title]')!.getBoundingClientRect()
     const top = document.elementFromPoint(t.left + t.width - 2, t.top + t.height / 2)
     return { covered: !(top && chip.querySelector('[data-tab-title]')!.contains(top)), topTag: top?.tagName, topTestId: top?.getAttribute('data-testid') }
@@ -77,24 +76,24 @@ test('TR-01 dragging a tab along its strip shows the indicator and reorders it; 
   await frame(page, testInfo, 'b-drag-over-indicator')
   await page.mouse.up()
   await expect(indicator).toHaveCount(0)
-  await expect.poll(() => order(page)).toEqual(['chat', 'terminal', 'diff', 'files'])
+  await expect.poll(() => order(page)).toEqual(['chat', 'terminal', 'agents'])
   await expect(page.locator('html')).not.toHaveAttribute('data-tab-dragging', 'true')
   await expect(page.getByTestId('workspace-tab-terminal')).toHaveCSS('opacity', '1')
   await frame(page, testInfo, 'c-after-drop')
 
   await page.reload()
   await expect(page.locator('[data-testid="tab-scroller"] [role="tab"]').first()).toBeVisible()
-  expect(await order(page)).toEqual(['chat', 'terminal', 'diff', 'files'])
+  expect(await order(page)).toEqual(['chat', 'terminal', 'agents'])
 })
 
 test('TR-02 dropping a tab back where it was changes nothing, and Escape cancels a drag', async ({ app }, testInfo) => {
   test.skip((testInfo.project.use.viewport?.width ?? 1280) < 768, 'the compact layout has no drag-and-drop')
   const { page } = app
   await openTaskByLink(app, { id: app.daemon.ids.tasks['idle-done'] }, 'idle-done')
-  await openFromPlus(page, /diff/i)
-  await openFromPlus(page, /files/i)
+  await openFromPlus(page, /agents/i)
+  await openFromPlus(page, /terminal/i)
   const before = await order(page)
-  const files = await centre(page, 'files')
+  const files = await centre(page, 'terminal')
   await page.mouse.move(files.x, files.y)
   await page.mouse.down()
   await page.mouse.move(files.x + 10, files.y, { steps: 3 })
@@ -102,7 +101,7 @@ test('TR-02 dropping a tab back where it was changes nothing, and Escape cancels
   await page.mouse.up()
   expect(await order(page)).toEqual(before)
 
-  const diff = await centre(page, 'diff')
+  const diff = await centre(page, 'agents')
   await page.mouse.move(files.x, files.y)
   await page.mouse.down()
   await page.mouse.move(diff.box.x + 6, diff.y, { steps: 8 })

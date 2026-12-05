@@ -291,3 +291,20 @@ func TestTaskTreeLinePrintsStalled(t *testing.T) {
 		t.Fatal("MCP node map carries stalled for a node that is not stalled")
 	}
 }
+
+func TestTaskTreeLinePrintsExpiredPermissions(t *testing.T) {
+	now := time.Date(2026, 12, 5, 10, 0, 0, 0, time.UTC)
+	n := treeTestNode(4, 0, "Lead", nil, "idle")
+	n.Run.ExpiredPermissions = 3
+	if got, want := treeLine(n, now), "#4 Lead  -  idle  3 expired permissions  cost n/a"; got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+	if got := expiredPermissionsFrom(runLogsResult{Events: []runLogEvent{
+		{Type: "permission_request", RequestID: "a", Summary: "run Bash"},
+		{Type: "permission_resolved", RequestID: "a", Reason: "timeout"},
+		{Type: "permission_request", RequestID: "b"},
+		{Type: "permission_resolved", RequestID: "b", Reason: "human"},
+	}}); len(got) != 1 || got[0].RequestID != "a" || got[0].Summary != "run Bash" {
+		t.Fatalf("expired = %+v", got)
+	}
+}
