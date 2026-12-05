@@ -2311,16 +2311,6 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
 });
 
 describe("App tab context menu (Item 6)", () => {
-  async function openFileTabNamed(socket: FakeSocket, name: string): Promise<void> {
-    await openBaseTab("Files");
-    respondAll(socket, "file.list", [{ name, isDir: false, size: 1 }]);
-    await flush();
-    fireEvent.click(screen.getByTestId("file-row"));
-    await flush();
-    respondAll(socket, "file.read", { content: "hello" });
-    await flush();
-  }
-
   async function openTerminal(socket: FakeSocket): Promise<void> {
     await openBaseTab("Terminal");
     respond(socket, "terminal.list", []);
@@ -2335,7 +2325,7 @@ describe("App tab context menu (Item 6)", () => {
     fireEvent.contextMenu(screen.getByRole("tab", { name: new RegExp(title) }));
   }
 
-  it("shows Copy path (not Rename) on a file tab, and Rename (not Copy path) on a terminal tab", async () => {
+  it("shows Rename (not Copy path) on a terminal tab", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -2347,41 +2337,10 @@ describe("App tab context menu (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    await openFileTabNamed(socket, "README.md");
-    openMenuFor("README.md");
-    expect(screen.getByTestId("workspace-tab-menu-copy-path")).toBeInTheDocument();
-    expect(screen.queryByTestId("workspace-tab-menu-rename")).not.toBeInTheDocument();
-    fireEvent.keyDown(document, { key: "Escape" });
-
     await openTerminal(socket);
     openMenuFor("Terminal");
     expect(screen.getByTestId("workspace-tab-menu-rename")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-tab-menu-copy-path")).not.toBeInTheDocument();
-  });
-
-  it("copies a file tab's path to the clipboard", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    try {
-      const socket = new FakeSocket();
-      const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-      render(<App connect={connect} />);
-      await resolveSidebar(socket, [TASK_A]);
-      clickTaskRow(TASK_A);
-      await flush();
-      respondChatList(socket, TASK_A);
-      await flush();
-      respondAll(socket, "run.list", []);
-      await flush();
-      await openFileTabNamed(socket, "README.md");
-
-      openMenuFor("README.md");
-      fireEvent.click(screen.getByTestId("workspace-tab-menu-copy-path"));
-
-      expect(writeText).toHaveBeenCalledWith("README.md");
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 
   it("renames a terminal tab on Enter, and leaves it alone on Escape", async () => {
@@ -2431,23 +2390,21 @@ describe("App tab context menu (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // Strip order: Chat, Files, Diff, Terminal.
-    await openBaseTab("Files");
-    await openBaseTab("Diff");
+    // Strip order: Chat, Notes, Terminal.
+    await openNewChatTab(socket, TASK_A, "Notes");
     await openTerminal(socket);
 
-    openMenuFor("Diff");
+    openMenuFor("Notes");
     fireEvent.click(screen.getByTestId("workspace-tab-menu-close-left"));
     await flush();
     expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Files" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Terminal" })).toBeInTheDocument();
 
-    openMenuFor("Diff");
+    openMenuFor("Notes");
     fireEvent.click(screen.getByTestId("workspace-tab-menu-close-others"));
     await flush();
-    expect(screen.getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Terminal" })).not.toBeInTheDocument();
   });
 
@@ -2462,9 +2419,9 @@ describe("App tab context menu (Item 6)", () => {
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
-    openMenuFor("Diff");
+    openMenuFor("Terminal");
 
     expect(screen.getByTestId("workspace-tab-menu-split-left")).toBeInTheDocument();
     expect(screen.getByTestId("workspace-tab-menu-split-right")).toBeInTheDocument();
@@ -2635,9 +2592,8 @@ describe("App drag-to-split (Item 8)", { timeout: 20_000 }, () => {
   }
 
   /**
-   * `task` with Diff split into its own side pane and Terminal left in
-   * primary -- two draggable, movable tabs in two distinct panes, the
-   * fixture every test below drags between. Each test passes its own
+   * `task` with Terminal in the primary pane and a fresh empty side pane --
+   * the fixture every test below drags between. Each test passes its own
    * task (TASK_D/E/F) rather than sharing one: `lib/terminal-sessions.ts`
    * binds a session to `${taskId}:terminal` for the process lifetime of
    * this test file, so a second test reusing the same task id would skip
@@ -2652,9 +2608,12 @@ describe("App drag-to-split (Item 8)", { timeout: 20_000 }, () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    await openBaseTab("Diff");
-    await splitTabRight("Diff");
-
+    // A fresh empty second pane (Mod+\\, before a terminal can hold the
+    // focus), then Terminal into the primary pane through its own "+".
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "\\", code: "Backslash", ctrlKey: true });
+    });
+    await flush();
     const primaryPane = screen.getByTestId("primary-pane");
     const newTabTrigger = within(primaryPane).getByTestId("tabs-new-tab");
     newTabTrigger.focus();
