@@ -87,9 +87,8 @@ which their relative links point to. Their smind meaning:
   plugin cache.
 - `correct`: "agent instruction file" is this `AGENTS.md`; keep its rule table
   in an `## Enforced rules` section here.
-- `show-me-your-work`: keep the trail in the gitignored `docs/research/local/`
-  (for example `docs/research/local/trails/<topic>.tsv`), never `/tmp`;
-  commit it only when a PR reviewer needs it.
+- `show-me-your-work`: its default location applies (`decisions.tsv`, or
+  `.audit/<task-slug>.tsv`, in the task's worktree); both are gitignored.
 
 ## refs/
 

@@ -34,3 +34,7 @@ docs/research/local/
 web/packages/*/.wrangler/
 docs-site/.wrangler/
 /cmd/smind/smind
+
+# show-me-your-work decision trails (local by default)
+decisions.tsv
+.audit/
