@@ -39,9 +39,10 @@ The web workspace root is `web/` (bun workspaces). Source layout under
 - **Build.** Astryx compiles from source through its Vite plugin
   (`@astryxdesign/build/vite`, see `web/packages/ui/vite.config.ts`), with
   Tailwind 4 kept for layout and spacing in screens not yet moved.
-- **Size ratchet.** A wave PR may not grow the hosted bundle against its base;
-  `web/packages/ui/scripts/check-hosted-build.mjs` enforces it (and the hosted
-  CSP and bundle hash).
+- **No size gate.** The hosted bundle has no size budget (removed 2026-12-05 by
+  Human decision: a slightly larger bundle is acceptable and the gate cost a CI
+  round trip on most UI PRs). `web/packages/ui/scripts/check-hosted-build.mjs`
+  still checks the hosted CSP, the bundle hash and that no demo-only code ships.
 - **Mobile is out of scope** of the migration.
 - Motion stays quiet by default. Settings → Appearance has an **Accessibility** section: Motion follows the OS `prefers-reduced-motion` setting by default and can be overridden to **Reduce** or **Allow**; **Pause animations** stops non-essential animations and transitions; **High contrast** is a modifier on the existing light and dark themes (accent and density still apply). The effective reduced-motion state is written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations, transitions, and the opt-in "done" check mark respect the effective preference.
 
@@ -127,7 +128,7 @@ Provider marks (`components/provider-icon.tsx`): a family with a logo wears it �
 square), Kimi, OpenCode, GitHub Copilot, Cline, Cursor — monochrome via `currentColor`, so light and dark need no
 variants. Goose and Antigravity keep the initial-in-a-chip monogram (no canonical mark that reads at 16px), and any
 id the catalog does not know (a custom ACP agent) wears the generic provider glyph. The marks live in the initial
-bundle; the hosted size gate (`web/packages/ui/scripts/check-hosted-build.mjs`) covers them.
+bundle.
 
 The summary line follows a fixed precedence: cooling down until T, not installed, not signed in, the error text,
 checking, ready ("Ready · CLI login", "Ready · 2 accounts · 11 models"). "Not installed" is derived in the UI from the
@@ -191,12 +192,13 @@ watched background jobs; the panel shows those slots as not reported/unavailable
 Provider-native subagent and background-work row kinds are reserved in the
 projection but have no live producer yet (#1126/#1128/#1121 dependencies).
 
-## Work rail above the composer
+## Work rail under the composer
 
-The chat has a single-line **Child tasks** rail above its composer, in the same
-reading column as the transcript. It occupies layout space rather than floating
-over output, Jump to latest, permission/question cards or composer controls.
-At narrow widths the row scrolls horizontally and can receive keyboard focus;
+The chat's **Child tasks** and **Other feeds** chips sit in the status row
+directly under the composer card, beside the diff, PR and conflicts chips, in
+the same chip style. The row occupies layout space rather than floating over
+output, Jump to latest, permission/question cards or composer controls.
+At narrow widths the tracks scroll horizontally and can receive keyboard focus;
 category buttons remain on one line. Details use a popover on wide screens and
 a bottom sheet below 768px, with Escape dismissal and focus returned to the pill.
 
@@ -212,7 +214,9 @@ task and daemon changes have separate cache scopes.
 
 **Open in own tab** uses the child's existing task/chat tab layout. Its workspace,
 parent relationship and run are preserved; closing a tab changes layout only.
-The existing **Spawned by <parent title>** link names the return destination.
+The **Spawned by <parent title>** link names the return destination; it sits
+directly above the composer card (not in the meta row), so the way back is next
+to where the user types.
 **Archive finished** opens the existing server dry-run confirmation and submits
 its selected IDs. Active, queued and pending work stay guarded by the server;
 skipped tasks are named with their reasons, including work that became busy after

@@ -70,7 +70,7 @@ jobs:
       - name: Install web dependencies
         run: cd web && bun install --frozen-lockfile
 
-      # tsc, vite build --mode hosted, and check-hosted-build (forbidden strings, the whole CSP and _headers, the bundle hash, the size gate).
+      # tsc, vite build --mode hosted, and check-hosted-build (forbidden strings, the whole CSP and _headers, the bundle hash).
       - name: Build the hosted web client
         run: cd web/packages/ui && bun run build:hosted
 
