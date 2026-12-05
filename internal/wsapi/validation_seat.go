@@ -333,15 +333,14 @@ func (s *validationSeat) claim(id int64) bool {
 const startingGrace = time.Minute
 
 // reconcileAll runs at daemon startup: nothing is in flight yet, so every
-// open validation is either re-watched or closed.
+// open validation is stopped and closed.
 func (s *validationSeat) reconcileAll() { s.reconcile(0, true) }
 
-// reconcile settles the open validations of taskID (0: all) that no watch in
-// this process owns (#1204): a validator that is running or queued is watched
-// again (wall clock and budget); any other is closed with the daemon-owned
-// blocked verdict "interrupted". The daemon never writes a pass. The verdict
-// token is not persisted, so a re-watched validator cannot submit; it ends as
-// timeout, budget or crashed.
+// reconcile settles the open validations of taskID (0: all) that this process
+// does not own (#1204). The verdict token lives in memory only, so a validator
+// that survived the restart (a running run, a queued prompt) can never submit:
+// it is stopped, its queue cancelled, and the validation closed with the
+// daemon-owned blocked verdict "interrupted". The daemon never writes a pass.
 func (s *validationSeat) reconcile(taskID int64, startup bool) {
 	open, err := s.db.ListOpenValidations(taskID)
 	if err != nil {
@@ -356,12 +355,7 @@ func (s *validationSeat) reconcile(taskID int64, startup bool) {
 }
 
 func (s *validationSeat) settle(val store.Validation, startup bool) {
-	release := true
-	defer func() {
-		if release {
-			s.setActive(val.ID, false)
-		}
-	}()
+	defer s.setActive(val.ID, false)
 	closeIt := func(summary string) {
 		_ = s.svc.WriteBlocked(val.ID, validation.ReasonInterrupted, summary)
 	}
@@ -372,27 +366,25 @@ func (s *validationSeat) settle(val store.Validation, startup bool) {
 		return
 	}
 	vid := *val.ValidatorTaskID
-	ps := s.probe(vid)
-	archived := false
-	if vt, err := s.db.GetTask(vid); err == nil && vt.ArchivedAt != nil {
-		archived = true
+	live := false
+	// Cancel the queued prompts first so stopping the run cannot start the next one.
+	if chat, err := s.wm.DefaultChat(vid); err == nil {
+		if items, err := s.db.ListChatQueue(chat.ID); err == nil {
+			for _, it := range items {
+				if it.Status == store.ChatQueueStatusQueued {
+					live = true
+					_ = s.db.MarkCancelled(it.ID, store.ChatQueueCancelAuto, "validation interrupted by a daemon restart")
+				}
+			}
+		}
 	}
-	if !ps.Running && (archived || !ps.Queued) {
-		closeIt("the daemon restarted while the validator was running; request a new validation")
-		return
+	if s.probe(vid).Running {
+		live = true
+		s.stopTask(vid)
 	}
-	contract, err := s.svc.GetContract(val.ContractID)
-	if err != nil {
-		return
+	summary := "the daemon restarted while the validator was running; request a new validation"
+	if live {
+		summary = "the validator was stopped because its verdict token was lost in a daemon restart; request a new validation"
 	}
-	w := &validation.Watch{
-		Svc: s.svc, ValidationID: val.ID, ValidatorTaskID: vid,
-		MaxMinutes: contract.Contract.Limits.MaxMinutes, BudgetUSD: contract.Contract.Limits.BudgetUSD,
-		Probe: s.probe, Stop: func() { s.stopTask(vid) },
-	}
-	release = false
-	crash.GoFatal("wsapi.validationRewatch", func() {
-		defer s.setActive(val.ID, false)
-		w.Run(s.ctx, s.watchPeriod)
-	})
+	closeIt(summary)
 }

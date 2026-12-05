@@ -472,7 +472,7 @@ func TestValidationSeat_ArchivedValidatorWithoutVerdictClosesBlocked(t *testing.
 	e.wantInterrupted(t, val.ID)
 }
 
-func TestValidationSeat_StartupRewatchesLiveValidator(t *testing.T) {
+func TestValidationSeat_StartupStopsLiveValidatorAndCloses(t *testing.T) {
 	t.Parallel()
 	e := newSeatEnv(t)
 	ctx1, cancel1 := context.WithCancel(context.Background())
@@ -483,26 +483,33 @@ func TestValidationSeat_StartupRewatchesLiveValidator(t *testing.T) {
 	}
 	cancel1() // the "old daemon" watch is gone; the validator run is still live
 	time.Sleep(200 * time.Millisecond)
+	chat, err := e.wm.DefaultChat(r.ValidatorTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, err := e.db.EnqueueChatPrompt(chat.ID, "continue", "", store.ChatQueueSourceAgent, 0, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
 
-	ctx2, cancel2 := context.WithCancel(context.Background())
-	defer cancel2()
-	s2 := e.restartedSeat(ctx2)
-	s2.reconcileAll()
-	if v, _ := e.svc.View(r.ValidationID); v.Status != "running" {
-		t.Fatalf("a live validator must not be closed: %+v", v)
+	e.restartedSeat(context.Background()).reconcileAll()
+
+	e.wantInterrupted(t, r.ValidationID)
+	waitRunEnd(t, e.api.Runs, r.RunID)
+	if rr, _ := e.db.GetRun(r.RunID); rr.Status == string(runs.StatusRunning) {
+		t.Fatalf("the validator run must be stopped: %+v", rr)
 	}
-	s2.mu.Lock()
-	owned := s2.active[r.ValidationID]
-	s2.mu.Unlock()
-	if !owned {
-		t.Fatalf("the live validation was not re-watched")
+	if it, _ := e.db.GetChatQueueItem(q.ID); it.Status != store.ChatQueueStatusCancelled {
+		t.Fatalf("the queued prompt must be cancelled: %+v", it)
 	}
-	// the re-attached watch supervises it: the run ending without a verdict closes it
-	e.stopValidator(t, r)
-	e.waitDone(t, r.ValidationID)
-	v, _ := e.svc.View(r.ValidationID)
-	if v.Status != "blocked" || v.Verdict.BlockedReason != "crashed" {
-		t.Fatalf("view = %+v", v)
+	items, _ := e.db.ListChatQueue(chat.ID)
+	for _, it := range items {
+		if it.Status == store.ChatQueueStatusQueued {
+			t.Fatalf("queue not empty: %+v", it)
+		}
+	}
+	if v, _ := e.svc.View(r.ValidationID); v.Verdict.Status == "pass" || v.MergeReady {
+		t.Fatalf("never a pass: %+v", v)
 	}
 }
 

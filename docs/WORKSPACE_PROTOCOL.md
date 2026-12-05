@@ -167,12 +167,9 @@ pass/fail/blocked verdict bound to that commit. The Lead cannot write or waive a
 verdict, a verdict is stale after a push, and `mergeReady` is a label for the
 Human: smind never merges. Re-request only after fixing a fail/blocked verdict.
 A validation left open by a daemon restart (#1204) is settled at daemon startup and on the next
-`validation.request` for the task: a validator still running or queued is watched again (wall clock and
-budget); any other is closed with the daemon-owned `blocked` verdict, reason `interrupted` (never a pass), and
-the Lead may then request one new validation on the same head. A re-watched validator cannot submit a verdict
-(the one-time token is never persisted), so it ends as `timeout`, `budget` or `crashed`.
-The PR body cites the `validationId`, or says `no validation: size S`. The
-contract's `planRef` names the spec: the Feature issue as `#123` or its full URL.
+`validation.request` for the task: its validator (a running run, queued prompts) is stopped, because the one-time
+verdict token lived only in memory and is lost, and the validation is closed with the daemon-owned `blocked`
+verdict, reason `interrupted` (never a pass). The Lead may then request one new validation on the same head.
 
 ## Verification checklist
 
