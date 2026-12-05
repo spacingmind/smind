@@ -47,33 +47,14 @@ export function useDaemonQueryClient(identity: string = daemonWsBaseUrl()): Quer
  * silently reusing the previous host's cache. Re-reads on `smind:connection-changed`.
  */
 export function useDaemonConnectionIdentity(): string {
-  const [identity, setIdentity] = useState<string>(() =>
-    isDesktop ? "desktop:pending" : daemonWsBaseUrl(),
-  );
+  const [identity, setIdentity] = useState(isDesktop ? "desktop:pending" : daemonWsBaseUrl());
   useEffect(() => {
-    if (!isDesktop) {
-      setIdentity(daemonWsBaseUrl());
-      return;
-    }
+    if (!isDesktop) return setIdentity(daemonWsBaseUrl());
     let cancelled = false;
-    const load = () => {
-      desktop
-        .getCurrentConnection()
-        .then((c) => {
-          if (cancelled) return;
-          setIdentity(`desktop:${c.id}:${c.kind}:${c.baseUrl}`);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          setIdentity(daemonWsBaseUrl());
-        });
-    };
+    const load = () => desktop.getCurrentConnection().then((c) => { if (!cancelled) setIdentity("desktop:" + c.id + ":" + c.kind + ":" + c.baseUrl); }).catch(() => { if (!cancelled) setIdentity(daemonWsBaseUrl()); });
     load();
     window.addEventListener(CONNECTION_CHANGED_EVENT, load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(CONNECTION_CHANGED_EVENT, load);
-    };
+    return () => { cancelled = true; window.removeEventListener(CONNECTION_CHANGED_EVENT, load); };
   }, []);
   return identity;
 }
