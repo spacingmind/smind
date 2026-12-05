@@ -166,7 +166,8 @@ function reorderHit(paneId: string, tabKey: string, x: number, y: number): { pan
   const at = reorderIndicatorX(spans, slot);
   if (at === null) return null;
   // The slots next to the held tab itself would not move it: no indicator there (a bar beside the held chip suggests a move).
-  const from = Array.from(scroller.querySelectorAll<HTMLElement>('[role="tab"]')).findIndex((el) => el.getAttribute("data-tab-key") === tabKey);
+  const tabKeyOf = (el: HTMLElement) => el.getAttribute("data-tab-key") ?? el.closest<HTMLElement>("[data-tab-key]")?.getAttribute("data-tab-key") ?? null;
+  const from = Array.from(scroller.querySelectorAll<HTMLElement>('[role="tab"]')).findIndex((el) => tabKeyOf(el) === tabKey);
   return { paneId, slot, x: at, top: box.top, height: box.height, noop: from !== -1 && (slot === from || slot === from + 1) };
 }
 
@@ -2614,9 +2615,9 @@ function PaneTabStrip({
   );
 }
 
-/** Split/close stay mounted and focusable but only show on hover, focus within, or the active tab (needs `group/tab` on the trigger). */
+/** Split/close stay mounted and focusable but only show on hover, focus within, or the active tab (needs `group/tab` on the wrapper). */
 const TAB_AFFORDANCE_REVEAL =
-  "pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-focus-within/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-aria-selected/tab:pointer-events-auto group-aria-selected/tab:opacity-100";
+  "pointer-events-none opacity-0 group-hover/tab:pointer-events-auto group-hover/tab:opacity-100 group-focus-within/tab:pointer-events-auto group-focus-within/tab:opacity-100 group-has-[[aria-selected=true]]/tab:pointer-events-auto group-has-[[aria-selected=true]]/tab:opacity-100";
 
 /**
  * One tab strip entry: the tab trigger itself plus its "Split" and close
@@ -2682,7 +2683,7 @@ function DraggableTabTrigger({
   // `getByRole("tab", ...)` lookups (verified: it did, in this file's own
   // existing tests). Only `listeners` (the pointer handlers that actually
   // start a drag) are spread here.
-  const { listeners, setNodeRef, isDragging } = useDraggable({
+  const { listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: entry.key,
     data: { tabKey: entry.key, sourcePaneId: paneId, kind: entry.kind } satisfies DraggedTabData,
   });
@@ -2733,102 +2734,98 @@ function DraggableTabTrigger({
         onCloseAutoFocus: (e: Event) => e.preventDefault(),
       }}
     >
-        <TabsTrigger
+        <div
           ref={setNodeRef}
-          value={entry.key}
-          data-testid={`workspace-tab-${entry.kind}`}
           data-tab-key={entry.key}
-          className={cn(
-            "group/tab max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24",
-            drag.chip,
-          )}
-          {...listeners}
+          className="group/tab relative max-w-40 flex group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:has-[[data-state=active]]:min-w-24"
         >
-          <TabLabel entry={entry} number={number} />
-          {/*
-           * Split/close float over the tab's right edge (no reserved slot, so tabs
-           * sit tight) and appear on hover, keyboard focus within, or while active.
-           * Hidden they are inert (pointer-events-none) but stay mounted, and
-           * focusable for keyboard users. The active tab keeps an in-flow spacer
-           * for them so its title is never covered.
-           */}
-          <span
-            aria-hidden="true"
-            className={cn("hidden shrink-0 group-aria-selected/tab:block", isMovableKind(entry.kind) && showMoveAffordance ? "w-10" : "w-5")}
-          />
+          <TabsTrigger
+            ref={setActivatorNodeRef}
+            value={entry.key}
+            data-testid={`workspace-tab-${entry.kind}`}
+            className={cn(
+              "group/tab max-w-40 gap-1.5 group-data-[variant=flat]/tabs-list:min-w-16 group-data-[variant=flat]/tabs-list:flex-[0_1_auto] group-data-[variant=flat]/tabs-list:aria-selected:min-w-24",
+              drag.chip,
+            )}
+            {...listeners}
+          >
+            <TabLabel entry={entry} number={number} />
+            {/*
+             * Split/close float over the tab's right edge (no reserved slot, so tabs
+             * sit tight) and appear on hover, keyboard focus within, or while active.
+             * Hidden they are inert (pointer-events-none) but stay mounted, and
+             * focusable for keyboard users. The active tab keeps an in-flow spacer
+             * for them so its title is never covered.
+             */}
+            <span
+              aria-hidden="true"
+              className={cn("hidden shrink-0 group-aria-selected/tab:block", isMovableKind(entry.kind) && showMoveAffordance ? "w-10" : "w-5")}
+            />
+          </TabsTrigger>
           <span
             data-testid="workspace-tab-affordances"
             className={cn("absolute inset-y-0 right-1 flex items-center gap-0.5", drag.affordances ?? TAB_AFFORDANCE_REVEAL)}
           >
-      {isMovableKind(entry.kind) && showMoveAffordance && (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <span
-              role="button"
-              tabIndex={0}
-              aria-label={`Split ${entry.title}`}
-              data-testid="workspace-tab-split"
-              data-tab-key={entry.key}
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-              }}
-              className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
-            >
-              {/* aria-hidden: this span's own aria-label already names it; without
-                  hiding the icon too, it would be announced a second time as
-                  part of the *ancestor* TabsTrigger's accessible name. */}
-              <Icons.splitColumns aria-hidden="true" className="size-3" />
-            </span>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start">
-            <DropdownMenuItem data-testid="workspace-tab-split-left" onClick={() => onSplit(entry.key, "left")}>
-              Split left
-            </DropdownMenuItem>
-            <DropdownMenuItem data-testid="workspace-tab-split-right" onClick={() => onSplit(entry.key, "right")}>
-              Split right
-            </DropdownMenuItem>
-            <DropdownMenuItem data-testid="workspace-tab-split-up" onClick={() => onSplit(entry.key, "up")}>
-              Split up
-            </DropdownMenuItem>
-            <DropdownMenuItem data-testid="workspace-tab-split-down" onClick={() => onSplit(entry.key, "down")}>
-              Split down
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {entry.closable && (
-        <span
-          role="button"
-          tabIndex={0}
-          aria-label={`Close ${entry.title}`}
-          data-testid="workspace-tab-close"
-          data-tab-key={entry.key}
-          onClick={(e) => {
-            e.stopPropagation();
-            e.preventDefault();
-            onClose(entry.key);
-          }}
-          // A `role="button"` element gets none of a real
-          // <button>'s key handling for free, so Enter and Space
-          // are wired explicitly (uiux-audit.md §4 P1 item 9). It
-          // stays a span rather than becoming a <button> because
-          // it sits inside Radix's TabsTrigger, which is already
-          // a button -- nesting one inside another is invalid
-          // HTML and React warns about it.
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" && e.key !== " ") return;
-            e.stopPropagation();
-            e.preventDefault();
-            onClose(entry.key);
-          }}
-          className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
-        >
-          <Icons.close aria-hidden="true" className="size-3" />
-        </span>
-      )}
+            {isMovableKind(entry.kind) && showMoveAffordance && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <span
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Split ${entry.title}`}
+                    data-testid="workspace-tab-split"
+                    data-tab-key={entry.key}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      e.preventDefault();
+                    }}
+                    className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
+                  >
+                    <Icons.splitColumns aria-hidden="true" className="size-3" />
+                  </span>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem data-testid="workspace-tab-split-left" onClick={() => onSplit(entry.key, "left")}>
+                    Split left
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="workspace-tab-split-right" onClick={() => onSplit(entry.key, "right")}>
+                    Split right
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="workspace-tab-split-up" onClick={() => onSplit(entry.key, "up")}>
+                    Split up
+                  </DropdownMenuItem>
+                  <DropdownMenuItem data-testid="workspace-tab-split-down" onClick={() => onSplit(entry.key, "down")}>
+                    Split down
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            {entry.closable && (
+              <span
+                role="button"
+                tabIndex={0}
+                aria-label={`Close ${entry.title}`}
+                data-testid="workspace-tab-close"
+                data-tab-key={entry.key}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  e.preventDefault();
+                  onClose(entry.key);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.stopPropagation();
+                    e.preventDefault();
+                    onClose(entry.key);
+                  }
+                }}
+                className={cn("flex shrink-0 items-center rounded p-0.5 text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:ring-ring/50 focus-visible:ring-2 focus-visible:outline-none")}
+              >
+                <Icons.close aria-hidden="true" className="size-3" />
+              </span>
+            )}
           </span>
-        </TabsTrigger>
+        </div>
     </AppContextMenu>
   );
 }

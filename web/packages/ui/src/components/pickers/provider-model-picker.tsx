@@ -135,10 +135,21 @@ type BodyState =
   | { kind: "empty"; query: string }
   | { kind: "unavailable"; providerId: string; label: string };
 
-function isDisabledRow(row: PickerRow): boolean {
-  if (row.kind === "provider") return !!row.provider.unavailableReason && row.provider.gate?.reason !== "plugin_unavailable";
-  if (row.kind === "model") return !!row.row.unavailableReason;
-  if (row.kind === "profile") return !!row.profile.unavailableReason;
+function isDisabledRow(row: PickerRow, gatesBlock: boolean = true): boolean {
+  if (row.kind === "provider") {
+    if (!row.provider.unavailableReason) return false;
+    if (row.provider.gate?.reason === "plugin_unavailable") return false;
+    return gatesBlock;
+  }
+  if (row.kind === "model") {
+    if (!row.row.unavailableReason) return false;
+    if (row.row.gate?.reason === "plugin_unavailable") return false;
+    return gatesBlock;
+  }
+  if (row.kind === "profile") {
+    if (!row.profile.unavailableReason) return false;
+    return gatesBlock;
+  }
   return false;
 }
 
@@ -369,7 +380,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     () =>
       body.kind === "entries"
         ? [...body.band, ...body.entries].filter(
-            (e): e is PickerRow => e.kind !== "heading" && e.kind !== "profilesHeading" && !isDisabledRow(e),
+            (e): e is PickerRow => e.kind !== "heading" && e.kind !== "profilesHeading" && !isDisabledRow(e, gatesBlock),
           )
         : [],
     [body],
@@ -459,7 +470,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         onSelect(row.row.provider, row.row.modelId);
         return;
       case "provider":
-        if (isDisabledRow(row)) {
+        if (isDisabledRow(row, gatesBlock)) {
           return;
         }
         setView({ kind: "provider", providerId: row.provider.id, providerLabel: row.provider.label });
@@ -599,7 +610,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     return {
       id: rowDomId(entry.key),
       active: entry.key === activeKey,
-      disabled: isDisabledRow(entry),
+      disabled: isDisabledRow(entry, gatesBlock),
       gate,
       now,
       onGateAction: canRun ? () => runGateAction(gate, providerId) : undefined,

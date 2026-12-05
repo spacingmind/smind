@@ -908,9 +908,9 @@ func (reg *Registry) withStoredUsage(out []RunSummary) {
 // means "the task's default chat" (wm.DefaultChat), preserving every
 // pre-chats caller's behavior unchanged; a nonzero value must name a
 // non-archived chat belonging to taskID. A chat's provider binds on its
-// first run and is immutable after: an unbound chat is bound to provider
-// here (via wm.BindChatProvider), a chat already bound to a different
-// provider is rejected with a clear error, and a chat already bound to the
+// first run. Starting on a different provider is refused unless WithSwitchProvider
+// is set (#1146), in which case the chat is rebound atomically for that send and
+// restored if the send fails before the run is registered. A chat already bound to the
 // same provider proceeds normally. At most one run may be StatusRunning
 // per chat at a time -- a second Start for a chat that already has one
 // running is also rejected; different chats of the same task may run
@@ -938,9 +938,16 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := validateProbe(provider, opts); err != nil {
 		return "", err
 	}
-	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, startModel(opts), reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider)
 	if err != nil {
 		return "", err
+	}
+	restoreSwitched := func() {
+		if p.switchedChat != nil {
+			if rerr := reg.st.RestoreChatProvider(p.chatID, string(p.provider), *p.switchedChat); rerr != nil {
+				log.Printf("runs: restore chat %d provider after failed start: %v", p.chatID, rerr)
+			}
+		}
 	}
 	taskID, chatID, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.prompt, p.perm, p.thinkingLevel
 	o := resolveStartOptions(opts)
@@ -948,9 +955,11 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// Only after the request itself validated: the model the CLI launches with.
 	model, err = reg.resolveModel(runner, provider, model, profileID)
 	if err != nil {
+		restoreSwitched()
 		return "", err
 	}
 	if err := taskrunner.ValidateModel(p.catalog, model); err != nil {
+		restoreSwitched()
 		return "", fmt.Errorf("runs: start: %w", err)
 	}
 	if err := reg.enforceWorkspacePolicy(p.task, provider, model, profileID); err != nil {
@@ -960,6 +969,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// ADR-0024 §2: never start a run in a worktree whose setup script is
 	// still running (StartWhenBusy and the queue check this too).
 	if t, terr := wm.GetTask(taskID); terr == nil && t.SetupStatus == workspace.SetupRunning {
+		restoreSwitched()
 		return "", &SetupBusyError{TaskID: taskID}
 	}
 
@@ -970,11 +980,13 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// ancestor chain the caller-subtree count reads under the lock.
 	treeRoot, rootTask, ancestors, err := reg.treeRootTask(taskID)
 	if err != nil {
+		restoreSwitched()
 		return "", err
 	}
 	// ADR-0041 A5: the tree budget, also before reg.mu. A queued agent
 	// item reaches here again at delivery, so it is re-checked then.
 	if err := reg.checkBudget(resolveStartOptions(opts).origin, rootTask); err != nil {
+		restoreSwitched()
 		return "", err
 	}
 
@@ -983,6 +995,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// run), never under reg.mu.
 	limits, contract, err := reg.profileContractLimits(profileID)
 	if err != nil {
+		restoreSwitched()
 		return "", err
 	}
 
@@ -995,6 +1008,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 
 	id, err := newRunID()
 	if err != nil {
+		restoreSwitched()
 		return "", fmt.Errorf("runs: start: %w", err)
 	}
 
@@ -1096,26 +1110,32 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	}()
 	if archiving {
 		cancel()
+		restoreSwitched()
 		return "", fmt.Errorf("runs: start: %w", ErrTaskArchiving)
 	}
 	if syncingTask {
 		cancel()
+		restoreSwitched()
 		return "", fmt.Errorf("runs: start: %w", ErrTaskSyncing)
 	}
 	if folderBusy != nil {
 		cancel()
+		restoreSwitched()
 		return "", folderBusy
 	}
 	if busyRunID != "" {
 		cancel()
+		restoreSwitched()
 		return "", &ChatBusyError{ChatID: chatID, RunID: busyRunID}
 	}
 	if treeFull != nil {
 		cancel()
+		restoreSwitched()
 		return "", treeFull
 	}
 	if err := reg.registerAndDrive(r, runCtx, runner); err != nil {
 		cancel()
+		restoreSwitched()
 		return "", err
 	}
 	return id, nil
@@ -1206,6 +1226,9 @@ type startParams struct {
 	// orchestrator guard (ADR-0019 decision 6 at enqueue time,
 	// ADR-0021 §6) checks against.
 	catalog taskrunner.ProviderInfo
+	// switchedChat is the chat state before a provider switch applied by
+	// prepareStart. On any start failure after the switch, the caller restores it.
+	switchedChat *store.Chat
 }
 
 // resolveModel is the model a run launches with: requested, else the model of
@@ -1267,10 +1290,22 @@ func (reg *Registry) explicitMode(opts []StartOption, mode string) bool {
 // and archiving, provider bind/match, the provider catalog, permission
 // settings (with default-mode normalization), and thinking level. Every
 // error is wrapped "runs: start: ..." exactly as before.
-func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode bool) (startParams, error) {
+func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, model string, explicitLevel, explicitMode, switchProvider bool) (startParams, error) {
+	var switched *store.Chat
+	restore := func() {
+		if switched != nil {
+			if rerr := reg.st.RestoreChatProvider(switched.ID, string(provider), *switched); rerr != nil {
+				log.Printf("runs: restore chat %d provider after failed start: %v", switched.ID, rerr)
+			}
+		}
+	}
+	fail := func(e error) (startParams, error) {
+		restore()
+		return startParams{}, e
+	}
 	task, err := wm.GetTask(taskID)
 	if err != nil {
-		return startParams{}, fmt.Errorf("runs: start: %w", err)
+		return fail(fmt.Errorf("runs: start: %w", err))
 	}
 	// Shared by Start and StartWhenBusy, before any busy decision or
 	// registration. A failed re-check is advisory: the run can still start.
@@ -1278,15 +1313,15 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 		log.Printf("runs: re-check workspace %d VCS: %v", task.WorkspaceID, err)
 	}
 	if task.ArchivedAt != nil {
-		return startParams{}, fmt.Errorf("runs: start: task %d is archived", taskID)
+		return fail(fmt.Errorf("runs: start: task %d is archived", taskID))
 	}
 
 	chat, err := resolveChat(wm, taskID, chatID)
 	if err != nil {
-		return startParams{}, fmt.Errorf("runs: start: %w", err)
+		return fail(fmt.Errorf("runs: start: %w", err))
 	}
 	if chat.ArchivedAt != nil {
-		return startParams{}, fmt.Errorf("runs: start: chat %d is archived", chat.ID)
+		return fail(fmt.Errorf("runs: start: chat %d is archived", chat.ID))
 	}
 	// AD14: refuse a missing plugin provider for every caller before binding an
 	// unbound chat or spawning anything, leaving profiles/automations untouched.
@@ -1295,11 +1330,11 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 		checkProv = taskrunner.Provider(*chat.Provider)
 	}
 	if err := reg.checkPluginProviderAvailable(runner, checkProv); err != nil {
-		return startParams{}, err
+		return fail(err)
 	}
 	if chat.Provider == nil {
 		if chat, err = wm.BindChatProvider(chat.ID, string(provider)); err != nil {
-			return startParams{}, fmt.Errorf("runs: start: bind chat %d provider: %w", chat.ID, err)
+			return fail(fmt.Errorf("runs: start: bind chat %d provider: %w", chat.ID, err))
 		}
 	}
 	// Re-checked against chat as BindChatProvider actually left it, not
@@ -1310,23 +1345,39 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	// other's write silently no-ops and must still be rejected here rather
 	// than proceeding as if it had bound its own value.
 	if *chat.Provider != string(provider) {
-		return startParams{}, fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID)
+		if !switchProvider {
+			return fail(fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID))
+		}
+		if g := reg.gateFor(string(provider), time.Now()); g != nil && g.Hard() {
+			switch g.Reason {
+			case gate.ReasonNotSignedIn, gate.ReasonUnsupportedByHarness, gate.ReasonPluginUnavailable:
+				return fail(&GatedError{Provider: string(provider), Gate: *g})
+			}
+		}
+		prev, err := reg.st.SwitchChatProvider(chat.ID, *chat.Provider, string(provider))
+		if err != nil {
+			return fail(fmt.Errorf("runs: start: switch chat %d provider: %w", chat.ID, err))
+		}
+		switched = &prev
+		p := string(provider)
+		chat.Provider = &p
+		chat.AgentSession = nil
 	}
 
 	catalog, ok := runner.ProviderCatalogFor(provider)
 	if !ok {
-		return startParams{}, fmt.Errorf("runs: start: unknown provider %q", provider)
+		return fail(fmt.Errorf("runs: start: unknown provider %q", provider))
 	}
 	// Drop an inherited disabled mode before validation so it starts on the
 	// provider default instead of failing the run (AC15). An explicit one
 	// is refused with the catalog's reason (AC13).
 	mode, modeNote, err := taskrunner.ResolveMode(catalog, perm.Mode, explicitMode)
 	if err != nil {
-		return startParams{}, fmt.Errorf("runs: start: %w", err)
+		return fail(fmt.Errorf("runs: start: %w", err))
 	}
 	perm.Mode = mode
 	if err := taskrunner.ValidatePermissionSettings(catalog, perm); err != nil {
-		return startParams{}, fmt.Errorf("runs: start: %w", err)
+		return fail(fmt.Errorf("runs: start: %w", err))
 	}
 	// An empty mode resolves to the provider default -- for an ACP agent
 	// whose modes aren't discovered yet that's ACPModeDefault, which runACP
@@ -1338,21 +1389,21 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	}
 
 	if !thinkingLevel.IsValid() {
-		return startParams{}, fmt.Errorf("runs: start: invalid thinking level %q", thinkingLevel)
+		return fail(fmt.Errorf("runs: start: invalid thinking level %q", thinkingLevel))
 	}
 	if err := taskrunner.ValidateModel(catalog, model); err != nil {
-		return startParams{}, fmt.Errorf("runs: start: %w", err)
+		return fail(fmt.Errorf("runs: start: %w", err))
 	}
 	// An explicitly requested level must fit the provider and model it is
 	// sent to; an inherited one is dropped with a note when the run starts
 	// (taskrunner.RunPrompt), never refused here.
 	if explicitLevel {
 		if _, _, err := taskrunner.ResolveLevel(catalog, runner.RunnerKind(provider), model, thinkingLevel, true); err != nil {
-			return startParams{}, fmt.Errorf("runs: start: %w", err)
+			return fail(fmt.Errorf("runs: start: %w", err))
 		}
 	}
 
-	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, modeNote: modeNote, catalog: catalog}, nil
+	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, modeNote: modeNote, catalog: catalog, switchedChat: switched}, nil
 }
 
 // runningRunForChat reports whether chatID has a StatusRunning run, and

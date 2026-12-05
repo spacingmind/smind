@@ -1647,7 +1647,9 @@ describe("AppSidebar task tree (PR-U1)", () => {
     expect(rowOf(PARENT.ID).closest("li")!.contains(childRow)).toBe(true);
     // The parent carries the chevron and a supervisor tier label with
     // its child count; the child a plain coder label, no chevron.
-    expect(itemOf(PARENT.ID).querySelector('[data-testid="task-collapse-toggle"]')).toBeInTheDocument();
+    const toggle = itemOf(PARENT.ID).querySelector('[data-testid="task-collapse-toggle"]');
+    expect(toggle).toBeInTheDocument();
+    expect(toggle?.className).toContain("w-6"); // #1177: >=24px hit target
     // A child that is itself a parent (leader) carries a chevron; a leaf
     // grandchild does not.
     expect(itemOf(CHILD.ID).querySelector('[data-testid="task-collapse-toggle"]')).toBeInTheDocument();

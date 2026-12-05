@@ -102,6 +102,56 @@ func (s *Store) BindChatProvider(id int64, provider string) (Chat, error) {
 	return s.GetChat(id)
 }
 
+// SwitchChatProvider rebinds a chat to provider for its next turn. It clears
+// agent_session because a session handle belongs to the old provider. The
+// update is conditional on the chat currently being bound to from, so a stale
+// or racing switch cannot clobber a different state. It returns the chat as it
+// was before the switch so a caller can roll it back if the send fails after
+// the provider was applied.
+func (s *Store) SwitchChatProvider(id int64, from, to string) (Chat, error) {
+	before, err := s.GetChat(id)
+	if err != nil {
+		return Chat{}, fmt.Errorf("switch chat %d provider: %w", id, err)
+	}
+	if before.Provider == nil || *before.Provider != from {
+		return Chat{}, fmt.Errorf("switch chat %d provider: chat is bound to %v, not %q", id, before.Provider, from)
+	}
+	if from == to {
+		return before, nil
+	}
+	res, err := s.db.Exec(`UPDATE chats SET provider = ?, agent_session = NULL WHERE id = ? AND provider = ?`, to, id, from)
+	if err != nil {
+		return Chat{}, fmt.Errorf("switch chat %d provider: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return Chat{}, fmt.Errorf("switch chat %d provider rows: %w", id, err)
+	}
+	if n == 0 {
+		return Chat{}, fmt.Errorf("switch chat %d provider: chat changed concurrently", id)
+	}
+	return before, nil
+}
+
+// RestoreChatProvider undoes a SwitchChatProvider after a failed send. It only
+// restores when the chat is still bound to switchedTo, so it never clobbers a
+// later, successful switch.
+func (s *Store) RestoreChatProvider(id int64, switchedTo string, prev Chat) error {
+	var prevProvider any
+	if prev.Provider != nil {
+		prevProvider = *prev.Provider
+	}
+	var prevSession any
+	if prev.AgentSession != nil {
+		prevSession = *prev.AgentSession
+	}
+	_, err := s.db.Exec(`UPDATE chats SET provider = ?, agent_session = ? WHERE id = ? AND provider = ?`, prevProvider, prevSession, id, switchedTo)
+	if err != nil {
+		return fmt.Errorf("restore chat %d provider: %w", id, err)
+	}
+	return nil
+}
+
 // SetChatAgentSession stores sessionJSON (an opaque, provider-native session
 // handle -- see Chat.AgentSession's doc comment) on chatID, overwriting any
 // previous value. Nothing in P1 calls this; it exists so P2's runners have

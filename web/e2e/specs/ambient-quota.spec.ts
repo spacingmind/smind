@@ -153,7 +153,7 @@ async function openAndCloseComposer(page: Page) {
   await page.getByTestId('tabs-new-tab-new-chat').click()
   await expect.poll(() => tabs.count()).toBe(before + 1)
   // The close affordance only takes pointer events on the active tab, which the new chat is.
-  await page.locator('[role="tab"][aria-selected="true"]').getByTestId('workspace-tab-close').click()
+  await page.locator('[data-tab-key]:has([role="tab"][aria-selected="true"])').getByTestId('workspace-tab-close').click()
   await expect.poll(() => tabs.count()).toBe(before)
 }
 

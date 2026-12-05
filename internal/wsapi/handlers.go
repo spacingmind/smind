@@ -1658,9 +1658,18 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			// later start in the same tree with an overlapping scope gets
 			// a warning in this result, never a rejection.
 			WriteScope []string `json:"writeScope"`
+			// SwitchProvider (#1146) stages a provider/model switch for this
+			// chat's next turn and applies it atomically on this send. Human
+			// only; run-scoped and agent callers are refused like chat.fork.
+			SwitchProvider bool `json:"switchProvider"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("run.start: invalid params: %w", err)
+		}
+		if p.SwitchProvider {
+			if err := refuseAgent("run.start", rc); err != nil {
+				return nil, err
+			}
 		}
 		if err := rejectLegacyApprovalPolicy(p.LegacyApprovalPolicy); err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)
@@ -1740,6 +1749,9 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				return nil, fmt.Errorf("run.start: %w", err)
 			}
 			startOpts = append(startOpts, runs.WithWriteScope(p.WriteScope))
+		}
+		if p.SwitchProvider {
+			startOpts = append(startOpts, runs.WithSwitchProvider())
 		}
 		if rc != nil && rc.runScoped {
 			// #1068 (ADR-0027 R5): a run-scoped caller's own profile may

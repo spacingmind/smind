@@ -2239,7 +2239,7 @@ function TaskHoverCardBody({
       <p className="text-ui-sm text-muted-foreground">
         Last activity <span data-testid="task-hover-card-last-activity">{formatRelativeTime(task.UpdatedAt, now)}</span>
       </p>
-      <p data-testid="sidebar-task-status" className="text-ui-sm uppercase text-muted-foreground">
+      <p data-testid="sidebar-task-status" className="text-ui-sm text-muted-foreground">
         {status}
       </p>
       {limitHint && (
@@ -2371,6 +2371,7 @@ const TaskRow = memo(function TaskRow({
     limited: Boolean(limited),
     git,
     lifecycle: statusOverrides.get(task.ID) ?? task.Status,
+    attentionReason: reason,
   });
   const branch = taskHasGit(task) ? (git?.branch?.name ?? task.Branch) : null;
   // Hover/focus/menu-open state lives on a wrapper around THIS row only. The
@@ -2465,8 +2466,8 @@ const TaskRow = memo(function TaskRow({
               aria-expanded={!isCollapsed}
               data-testid="task-collapse-toggle"
               onClick={() => onToggleCollapse?.(task.ID)}
-              style={{ left: padLeft - ROW_GUTTER_PX }}
-              className="absolute inset-y-0 flex w-3 items-center justify-center rounded-sm text-muted-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring/50"
+              style={{ left: padLeft - ROW_GUTTER_PX - 6 }}
+              className="absolute inset-y-0 flex w-6 items-center justify-center rounded-sm text-muted-foreground outline-hidden focus-visible:ring-2 focus-visible:ring-ring/50"
             >
               <Icons.chevronRight className={cn("size-3 transition-transform", !isCollapsed && "rotate-90")} />
             </button>

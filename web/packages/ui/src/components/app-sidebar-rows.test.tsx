@@ -804,7 +804,9 @@ describe("title overflow and indentation (S7)", () => {
 
     for (const id of [ROOT.ID, LEADER.ID]) {
       const pad = parseInt(taskItem(id).style.paddingLeft, 10);
-      expect(toggleOf(id).style.left).toBe(`${pad - 12}px`);
+      // #1177: the toggle grew to a 24px hit area and shifts 6px further left
+      // into the gutter; it still sits directly left of the row's status slot.
+      expect(toggleOf(id).style.left).toBe(`${pad - 18}px`);
     }
   });
 
