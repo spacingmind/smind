@@ -6,6 +6,7 @@ import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
 import { TaskLineageChips } from "@/components/task-lineage";
+import { ValidationBadge } from "@/components/validation/validation-badge";
 import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { AttachmentDropOverlay } from "@/components/composer/attachment-drop-overlay";
@@ -507,6 +508,7 @@ export function TaskDetailPane({
             <McpServersIndicator servers={latestRun?.mcpServers} />
             <BrowserSessionIndicator workspaceId={task.WorkspaceID} />
             <TaskLineageChips lineage={lineage} onJumpToTask={onJumpToTask} />
+            <ValidationBadge taskId={task.ID} />
           </>
         }
         actions={

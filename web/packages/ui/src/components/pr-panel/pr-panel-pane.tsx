@@ -13,6 +13,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { describePrError } from "@/components/git/pr-error";
 import { usePRDetails, useRefreshPRDetails } from "@/hooks/use-pr-details";
+import { useValidations } from "@/hooks/use-validations";
+import { ValidationCard } from "@/components/validation/validation-card";
 import { useSendPRToChat } from "@/hooks/use-send-pr-to-chat";
 import { useTaskGit } from "@/hooks/use-task-git";
 import { Icons } from "@/lib/icons";
@@ -111,6 +113,7 @@ function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean 
   const git = useTaskGit(taskId);
   const query = usePRDetails(taskId, { focused });
   const refresh = useRefreshPRDetails(taskId);
+  const validations = useValidations(taskId);
   const send = useSendPRToChat(taskId);
   const [pendingCheckId, setPendingCheckId] = useState<string | null>(null);
   const details = query.data;
@@ -159,6 +162,11 @@ function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean 
     body = (
       <>
         <PRHeader details={details} onRefresh={() => refresh.refresh()} refreshing={refresh.isPending} settled={refresh.limited !== null} />
+        <div data-testid="pr-validation-badge" className="border-b px-4 py-2">
+          <div data-testid="validation-badge">
+            <ValidationCard validations={validations.data ?? []} prHeadSha={git?.pr?.headSha} />
+          </div>
+        </div>
         <PRNotice details={details} />
         {(refresh.error || (query.isError && query.error)) && (
           <div className="border-b px-4 py-2">
