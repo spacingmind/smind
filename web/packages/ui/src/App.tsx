@@ -32,15 +32,14 @@ import { InboxScreen } from "@/components/inbox/inbox-screen";
 import { PageChromeContext } from "@/hooks/use-page-chrome";
 import { SettingsDialog } from "@/components/settings/settings-dialog";
 import { TaskDetailPane } from "@/components/task-detail";
-import { FileExplorerPane } from "@/components/file-explorer-pane";
-import { FileEditorPane } from "@/components/file-editor-pane";
+import { RightPanel } from "@/components/right-panel/right-panel";
+import { rightPanel, useRightPanel } from "@/lib/right-panel";
 import { AppHeader } from "@/components/app-header";
 import { UpdateBadge } from "@/components/update-badge";
 import { isTaskWindow } from "@/lib/task-window";
 import { HomeLanding } from "@/components/home/home-landing";
 import { requestNewWorkspace } from "@/lib/app-events";
 import { useAppUpdate } from "@/lib/app-update";
-import { DiffViewerPane } from "@/components/diff-viewer-pane";
 import { AgentsPanelPane } from "@/components/agents/agents-panel";
 import { PRTabAutoOpen } from "@/components/pr-panel/pr-tab-auto-open";
 import { PluginPanelPane } from "@/components/plugin-panel/plugin-panel-pane";
@@ -70,7 +69,6 @@ import {
   chatTabKey,
   defaultTabsForTask,
   prTab,
-  fileTab,
   fileTabKey,
   filePathFromTabKey,
   NewTabButton,
@@ -272,6 +270,7 @@ function AppShell({
   // dock (Item 6) both stop being resizable panels -- see the compact
   // branch below.
   const isMobile = useIsMobile();
+  const rightPanelState = useRightPanel();
   const [client, setClient] = useState<WsClient | null>(null);
   const [connectError, setConnectError] = useState<string | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>("connecting");
@@ -658,23 +657,8 @@ function AppShell({
     if (!selectedTask) return;
     // A terminal link resolves asynchronously (file.stat): if the person switched tasks meanwhile, the file belongs to the old task and must not open in the new one.
     if (forTaskId !== undefined && forTaskId !== selectedTask.ID) return;
-    // Implicit open (file-tree click, a tool-call's click-through): prefer
-    // the side pane if the task already has one, but never yank a tab
-    // already placed -- openTab's own "prefer" placement is exactly this
-    // rule.
-    openTab(selectedTask.ID, fileTab(selectedTask.ID, path), "prefer");
-  }
-
-  /**
-   * The explorer's "Open to side" row action (Item 6/17): unlike
-   * `openFileTab`'s implicit "prefer", this always lands in the side pane,
-   * creating one if the task doesn't have one yet -- the explicit
-   * placement Item 6's own acceptance criteria distinguish from the
-   * implicit case.
-   */
-  function openFileTabToSide(path: string) {
-    if (!selectedTask) return;
-    openTab(selectedTask.ID, fileTab(selectedTask.ID, path), "side");
+    // A file opens in the right-side panel (issue 1222 B), never as a tab of the pane tree.
+    rightPanel.openFile(path);
   }
 
   /**
@@ -684,9 +668,7 @@ function AppShell({
    */
   function revealInDiff() {
     if (!selectedTask) return;
-    // Open (or activate) the base Diff tab: with the task's Diff tab
-    // closed, a bare activate() would be a no-op and the chip dead.
-    openBaseTab("diff");
+    rightPanel.show("changes");
   }
 
   /**
@@ -1029,7 +1011,10 @@ function AppShell({
       if (pendingRoute.tab.kind === "default") {
         // `#/task/<id>`: selecting the task is all there is to do; its default chat tab is seeded as for any selection.
       } else if (pendingRoute.tab.kind === "file") {
-        openTab(match.ID, fileTab(match.ID, pendingRoute.tab.path));
+        rightPanel.openFile(pendingRoute.tab.path);
+      } else if (pendingRoute.tab.kind === "files" || pendingRoute.tab.kind === "diff") {
+        // Old deep links: Files and Diff live in the right-side panel now (issue 1222 B).
+        rightPanel.show(pendingRoute.tab.kind === "diff" ? "changes" : "files");
       } else if (pendingRoute.tab.kind === "chat") {
         // The matched task's chats may not have loaded yet (useTaskChats
         // only starts fetching once selectTask above sets it as
@@ -1165,6 +1150,10 @@ function AppShell({
 
   const { open: paletteOpen, setOpen: setPaletteOpen } = usePalette();
   useActionHandler("palette.open", () => setPaletteOpen(!paletteOpen));
+  // Files and Changes panel (issue 1222 B): only with a task open, there is nothing to show without one.
+  useActionHandler("rightPanel.toggle", () => {
+    if (selectedTask) rightPanel.toggle();
+  });
 
   useActionHandler("app.quit", () => {
     desktop.quit().catch(() => {});
@@ -1435,6 +1424,8 @@ function AppShell({
         client={client}
         events={events}
         onOpenTerminal={focusOrOpenTerminal}
+        onToggleRightPanel={rightPanel.toggle}
+        rightPanelOpen={rightPanelState.open}
         updateState={appUpdate.state}
         onOpenUpdate={appUpdate.reopen}
       />
@@ -1504,7 +1495,6 @@ function AppShell({
       connectionStatus={connectionStatus}
       events={events}
       onOpenFile={openFileTab}
-      onOpenFileToSide={openFileTabToSide}
       onActivate={(key) => activate(selectedTask.ID, key)}
       onClose={(key) => closeTab(selectedTask.ID, key)}
       onCloseOthers={closeOtherTabsForTask}
@@ -1546,7 +1536,8 @@ function AppShell({
         // against the panel edges that ResizableHandle's own 4px width
         // already gives adjoining panes (reference-visual-parity plan P2). A lone
         // pane is frameless -- the content panel around it is its frame.
-        <div className={cn("h-full", paneCount > 1 && "p-1")}>
+        <div data-testid="task-workspace" className="flex h-full min-w-0">
+        <div className={cn("h-full min-w-0 flex-1", paneCount > 1 && "p-1")}>
           {isMobile ? (
             compactPrimaryStrip
           ) : (
@@ -1580,7 +1571,6 @@ function AppShell({
                 connectionStatus={connectionStatus}
                 events={events}
                 onOpenFile={openFileTab}
-                onOpenFileToSide={openFileTabToSide}
                 onActivate={(key) => activate(selectedTask.ID, key)}
                 onClose={(key) => closeTab(selectedTask.ID, key)}
                 onCloseOthers={closeOtherTabsForTask}
@@ -1619,6 +1609,9 @@ function AppShell({
               )}
             </DndContext>
           )}
+        </div>
+        {/* Files and Changes (issue 1222 B): a docked column beside the whole pane tree, a full-screen sheet when compact. */}
+        <RightPanel client={client} task={selectedTask} events={events} chats={chats} compact={isMobile} />
         </div>
       ) : (
         emptyStateElement
@@ -2086,9 +2079,9 @@ function ShellCommands({
       title: path.split("/").pop() || path,
       subtitle: path,
       keywords: [path],
-      run: () => onOpenTab(selectedTask.ID, fileTab(selectedTask.ID, path), "prefer"),
+      run: () => rightPanel.openFile(path),
     }));
-  }, [files, selectedTask, onOpenTab]);
+  }, [files, selectedTask]);
   useCommands("shell:files", 3, fileCommands);
   useSlashPaletteCommands();
 
@@ -2208,7 +2201,6 @@ interface SplitPaneCallbacks {
   connectionStatus: ConnectionStatus;
   events: ReturnType<typeof useDaemonEvents>;
   onOpenFile: (path: string, forTaskId?: number) => void;
-  onOpenFileToSide: (path: string) => void;
   onActivate: (key: string) => void;
   onClose: (key: string) => void;
   /** Item 6's tab context menu: close every other closable tab in key's pane, or every closable tab to its left/right. */
@@ -2298,7 +2290,6 @@ function SplitTreeView({
         connectionStatus={shared.connectionStatus}
         events={shared.events}
         onOpenFile={shared.onOpenFile}
-        onOpenFileToSide={shared.onOpenFileToSide}
         onActivate={shared.onActivate}
         onClose={shared.onClose}
         onCloseOthers={shared.onCloseOthers}
@@ -2388,7 +2379,6 @@ function PaneTabStrip({
   connectionStatus,
   events,
   onOpenFile,
-  onOpenFileToSide,
   onActivate,
   onClose,
   onCloseOthers,
@@ -2426,7 +2416,6 @@ function PaneTabStrip({
   connectionStatus: ConnectionStatus;
   events: ReturnType<typeof useDaemonEvents>;
   onOpenFile: (path: string, forTaskId?: number) => void;
-  onOpenFileToSide: (path: string) => void;
   onActivate: (key: string) => void;
   onClose: (key: string) => void;
   onCloseOthers: (key: string) => void;
@@ -2593,9 +2582,8 @@ function PaneTabStrip({
               active={activeKey === entry.key}
               connectionStatus={connectionStatus}
               onOpenFile={onOpenFile}
-              onOpenFileToSide={onOpenFileToSide}
               onRevealInDiff={onRevealInDiff}
-              onOpenFilesTab={() => onOpenBase("files", { pane: paneId })}
+              onOpenFilesTab={() => rightPanel.show("files")}
               onOpenAgents={() => onOpenAgents({ pane: paneId })}
               events={events}
               chats={chats}
@@ -2858,7 +2846,6 @@ function TabContent({
   active,
   connectionStatus,
   onOpenFile,
-  onOpenFileToSide,
   onRevealInDiff,
   onOpenFilesTab,
   onOpenAgents,
@@ -2875,7 +2862,6 @@ function TabContent({
   active: boolean;
   connectionStatus: ConnectionStatus;
   onOpenFile: (path: string, forTaskId?: number) => void;
-  onOpenFileToSide: (path: string) => void;
   onRevealInDiff: () => void;
   /** Brings this pane's Files tab forward (the deliverable cards' "+ N more files"). */
   onOpenFilesTab: () => void;
@@ -2924,18 +2910,10 @@ function TabContent({
         onOpenParentChat={(id) => onOpenChat(id)}
       />
     ) : null,
-    files: (
-      <FileExplorerPane
-        client={client}
-        task={task}
-        onOpenFile={onOpenFile}
-        onOpenFileToSide={onOpenFileToSide}
-        onRevealInDiff={taskHasGit(task) ? onRevealInDiff : undefined}
-        events={events}
-      />
-    ),
-    file: <FileEditorPane client={client} task={task} path={filePathFromTabKey(entry.key)} events={events} />,
-    diff: <DiffViewerPane client={client} task={task} events={events} chats={chats} />,
+    // Files, file editors and the diff live in the right-side panel (issue 1222 B); an older persisted tab of these kinds is dropped on load.
+    files: null,
+    file: null,
+    diff: null,
     pr: <PRPanelPane task={task} taskId={task.ID} focused={active} />,
     plugin: <PluginPanelPane pluginId={entry.pluginId ?? ""} panelId={entry.panelId ?? ""} taskId={task.ID} focused={active} />,
     agents: <AgentsPanelPane client={client} task={task} events={events} onJumpToTask={onJumpToTask} />,

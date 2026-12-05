@@ -36,6 +36,12 @@ function Wired({ onOpenDiff }: { client: FakeWsClient; onOpenDiff: () => void })
 }
 
 describe("ComposerStatusChips", () => {
+  it("renders the row for extra chips alone (the work tracks share it)", () => {
+    render(<ComposerStatusChips running={false} extra={<span data-testid="extra-chip">Child tasks · 0</span>} />);
+    expect(screen.getByTestId("composer-status-chips")).toBeTruthy();
+    expect(screen.getByTestId("extra-chip")).toBeTruthy();
+  });
+
   it("a zero diff count is muted text, not a faded status colour (contrast)", () => {
     render(
       <ComposerStatusChips

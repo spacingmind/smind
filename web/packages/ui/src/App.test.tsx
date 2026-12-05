@@ -1,5 +1,5 @@
 import { act } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/App";
@@ -11,6 +11,7 @@ import "@/test/query-scheduler";
 import { reloadAllPreferenceStores } from "@/stores/create-preference-store";
 import { openHoverCard } from "@/test/sidebar-helpers";
 import { resetTerminalSessions } from "@/lib/terminal-sessions";
+import { rightPanel } from "@/lib/right-panel";
 import type { Chat, RunLogsResult, RunSummary, Task, TerminalSessionStatus, Workspace } from "@/lib/types";
 
 // Every test here renders the whole <App> (sidebar, split panes, dnd-kit,
@@ -190,7 +191,7 @@ function clickTaskRow(task: Task): void {
  * activates whatever it just opened), so callers don't need a separate
  * focus+click to select it.
  */
-async function openBaseTab(label: "Files" | "Diff" | "Terminal"): Promise<void> {
+async function openBaseTab(label: "Terminal"): Promise<void> {
   // Enter, not pointerdown -- Radix's DropdownMenuTrigger opens on either,
   // but under this file's fake timers a bare fireEvent.pointerDown never
   // flips data-state to "open" (unclear why; keyboard activation is
@@ -218,8 +219,8 @@ async function splitTabRight(title: string): Promise<void> {
   await flush();
 }
 
-/** Selects task's row, opens its Files tab, expands nothing, and clicks the README.md row -- the file-open flow the tab registry tests build on. */
-async function openFileInTask(socket: FakeSocket, task: Task, content: string): Promise<void> {
+/** Selects task's row and opens its Terminal tab -- the generic "a second, closable tab" fixture now that Files/Diff/file editors live in the right-side panel, not the strip. */
+async function openTerminalInTask(socket: FakeSocket, task: Task): Promise<void> {
   clickTaskRow(task);
   await flush();
   respondChatList(socket, task);
@@ -227,13 +228,52 @@ async function openFileInTask(socket: FakeSocket, task: Task, content: string): 
   respondAll(socket, "run.list", []);
   await flush();
 
-  await openBaseTab("Files");
-  respondAll(socket, "file.list", [{ name: "README.md", isDir: false, size: 1 }]);
+  await openBaseTab("Terminal");
+}
+
+/** Every pane's outer wrapper, keyed by its data-pane-id. */
+function panesByIdTop(): Record<string, HTMLElement> {
+  const result: Record<string, HTMLElement> = {};
+  for (const el of Array.from(document.querySelectorAll<HTMLElement>("[data-pane-id]"))) {
+    result[el.dataset.paneId!] = el;
+  }
+  return result;
+}
+
+/**
+ * Opens a second chat tab titled `title` through a pane's "+" -> "New chat" (chat.create) -- the extra, closable, movable tab the pane/split tests need now that Files/Diff are not tabs and only one Terminal tab can exist. `scope` is the pane whose "+" to use (default: the only one on screen).
+ */
+async function openNewChatTab(socket: FakeSocket, task: Task, title: string, scope?: HTMLElement): Promise<void> {
+  const trigger = (scope ? within(scope) : screen).getByTestId("tabs-new-tab");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
   await flush();
-  fireEvent.click(screen.getByTestId("file-row"));
+  fireEvent.click(screen.getByTestId("tabs-new-tab-new-chat"));
   await flush();
-  respondAll(socket, "file.read", { content });
+  const n = socket.sent.filter((e) => e.method === "chat.create").length - 1;
+  respond(socket, "chat.create", { ...defaultChatFor(task), ID: task.ID * 100 + 50 + n, Title: title }, n);
   await flush();
+}
+
+/**
+ * Builds three panes in the selected task: Mod+\\ twice makes two fresh empty panes (not a Terminal split -- a focused terminal swallows pane shortcuts), then Terminal goes into the first via its own "+" and a chat "Notes" into the second. Returns [terminalPane, notesPane]; the primary pane keeps only Chat.
+ */
+async function buildThreePanes(socket: FakeSocket, task: Task): Promise<[HTMLElement, HTMLElement]> {
+  for (let i = 0; i < 2; i++) {
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "\\", code: "Backslash", ctrlKey: true });
+    });
+    await flush();
+  }
+  const [terminalId, notesId] = Object.keys(panesByIdTop()).filter((id) => id !== "primary");
+  const trigger = within(panesByIdTop()[terminalId!]!).getByTestId("tabs-new-tab");
+  trigger.focus();
+  fireEvent.keyDown(trigger, { key: "Enter" });
+  await flush();
+  fireEvent.click(screen.getByRole("menuitem", { name: "Open Terminal" }));
+  await flush();
+  await openNewChatTab(socket, task, "Notes", panesByIdTop()[notesId!]);
+  return [panesByIdTop()[terminalId!]!, panesByIdTop()[notesId!]!];
 }
 
 beforeEach(() => {
@@ -259,6 +299,8 @@ afterEach(() => {
   // reconnect instead of creating one (same reasoning as
   // terminal-pane.test.tsx's own afterEach).
   resetTerminalSessions();
+  // The right-side panel's state is a module-level store (lib/right-panel.ts); forget it so one test's open panel never leaks.
+  rightPanel.resetForTests();
 });
 
 describe("App", () => {
@@ -480,61 +522,51 @@ describe("App", () => {
     expect(socket2.sent.some((e) => e.method === "run.list")).toBe(true);
   });
 
-  it("the same file path opened in task A and task B yields two distinct tabs, both preserved across task switches", async () => {
+  it("a Terminal tab opened in task A and task B yields two distinct tabs, both preserved across task switches", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
     await resolveSidebar(socket, [TASK_A, TASK_B]);
 
-    await openFileInTask(socket, TASK_A, "# A");
-    expect(screen.getByTestId("file-editor-path")).toHaveTextContent("README.md");
-    expect(screen.getByRole("tab", { name: /README\.md/ })).toBeInTheDocument();
+    await openTerminalInTask(socket, TASK_A);
+    expect(screen.getByRole("tab", { name: /Terminal/ })).toBeInTheDocument();
 
-    // Switch to task B: fresh default tab set, no leaked file tab...
+    // Switch to task B: fresh default tab set, no leaked Terminal tab...
     clickTaskRow(TASK_B);
     await flush();
     respondChatList(socket, TASK_B);
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-    expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Terminal/ })).not.toBeInTheDocument();
 
-    // ...and the same path opens as B's own independent tab.
-    await openFileInTask(socket, TASK_B, "# B");
-    expect(screen.getByTestId("file-editor-path")).toHaveTextContent("README.md");
+    // ...and B opens its own independent one.
+    await openBaseTab("Terminal");
+    expect(screen.getByRole("tab", { name: /Terminal/ })).toBeInTheDocument();
 
-    // Switch back to A: its README.md tab survived, with A's content once
-    // its FileEditorPane remounts (per-task scoping, ADR 0004).
+    // Switch back to A: its Terminal tab survived.
     clickTaskRow(TASK_A);
     await flush();
     respondChatList(socket, TASK_A);
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-
-    const readmeTab = screen.getByRole("tab", { name: /README\.md/ });
-    readmeTab.focus();
-    fireEvent.click(readmeTab);
-    await flush();
-    respondAll(socket, "file.read", { content: "# A" });
-    await flush();
-    expect(screen.getByRole("tab", { name: /README\.md/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Terminal/ })).toBeInTheDocument();
   });
 
-  it("closing a file tab removes only that tab, leaving the other open base tabs intact", async () => {
+  it("closing a Terminal tab removes only that tab, leaving the Chat tab intact", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
     await resolveSidebar(socket, [TASK_A]);
 
-    await openFileInTask(socket, TASK_A, "# A");
+    await openTerminalInTask(socket, TASK_A);
 
-    fireEvent.click(screen.getByRole("button", { name: "Close README.md" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close Terminal" }));
     await flush();
 
-    expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Terminal/ })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Chat" })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Files" })).toBeInTheDocument();
   });
 
   it("a task with an errored run shows an attention dot, and selecting the task clears it", async () => {
@@ -764,41 +796,32 @@ describe("App keyboard shortcuts", () => {
       const connect = vi.fn().mockResolvedValue(new WsClient(socket));
       const view = render(<App connect={connect} />);
       await resolveSidebar(socket, [TASK_A]);
-      await openFileInTask(socket, TASK_A, "# A");
+      await openTerminalInTask(socket, TASK_A);
 
-      const close = screen.getByRole("button", { name: "Close README.md" });
+      const close = screen.getByRole("button", { name: "Close Terminal" });
       expect(close).not.toHaveAttribute("tabindex", "-1");
       close.focus();
       fireEvent.keyDown(close, { key });
       await flush();
 
-      expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
-      for (const name of ["Chat", "Files"]) {
-        expect(screen.getByRole("tab", { name })).toBeInTheDocument();
-      }
+      expect(screen.queryByRole("tab", { name: /Terminal/ })).not.toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: "Chat" })).toBeInTheDocument();
       view.unmount();
     }
   });
 
-  it("Ctrl+W closes the active file tab but leaves a non-closable base tab alone", async () => {
+  it("Ctrl+W closes the active Terminal tab and leaves the Chat tab", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
     await resolveSidebar(socket, [TASK_A]);
-    await openFileInTask(socket, TASK_A, "# A");
+    await openTerminalInTask(socket, TASK_A);
 
     await act(async () => {
       pressCtrl("w", "KeyW");
     });
     await flush();
-    expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
-
-    // Chat is active now and isn't closable -- the shortcut matches what
-    // the strip offers, rather than being a stronger way to remove a tab.
-    await act(async () => {
-      pressCtrl("w", "KeyW");
-    });
-    await flush();
+    expect(screen.queryByRole("tab", { name: /Terminal/ })).not.toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Chat" })).toBeInTheDocument();
   });
 
@@ -816,11 +839,11 @@ describe("App keyboard shortcuts", () => {
     await flush();
     expect(screen.getByRole("tab", { name: "Chat" })).toHaveAttribute("aria-selected", "true");
 
-    // Strip order after opening Diff via "+" (only Chat is seeded now):
-    // Chat, Diff. Opening it also activates it, so switch back to Chat
+    // Strip order after opening Terminal via "+" (only Chat is seeded now):
+    // Chat, Terminal. Opening it also activates it, so switch back to Chat
     // first -- otherwise the assertion below would pass even if the
     // shortcut itself did nothing.
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
     const chatTab = screen.getByRole("tab", { name: "Chat" });
     chatTab.focus();
     fireEvent.click(chatTab);
@@ -831,14 +854,14 @@ describe("App keyboard shortcuts", () => {
       pressCtrl("2", "Digit2", { altKey: true });
     });
     await flush();
-    expect(screen.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Terminal/ })).toHaveAttribute("aria-selected", "true");
 
     // A digit past the end of the strip is a no-op, not a crash.
     await act(async () => {
       pressCtrl("9", "Digit9", { altKey: true });
     });
     await flush();
-    expect(screen.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Terminal/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("Ctrl+] and Ctrl+[ step through tasks and wrap at both ends", async () => {
@@ -1132,16 +1155,16 @@ describe("App command palette", () => {
     });
     await flush();
     const input = screen.getByTestId("command-palette-input");
-    fireEvent.change(input, { target: { value: "Open Diff" } });
+    fireEvent.change(input, { target: { value: "Open Terminal" } });
     await act(async () => {
       fireEvent.keyDown(input, { key: "Enter" });
     });
     await flush();
 
-    expect(screen.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
   });
 
-  it("lists the selected task's changed files, and opening one opens its editor tab", async () => {
+  it("lists the selected task's changed files, and opening one opens its editor in the right panel", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -1173,7 +1196,10 @@ describe("App command palette", () => {
     respondAll(socket, "file.read", { content: "package main" });
     await flush();
 
-    expect(screen.getByRole("tab", { name: /main\.go/ })).toBeInTheDocument();
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
+    expect(screen.getByTestId("file-editor-path")).toHaveTextContent("src/main.go");
+    expect(screen.queryByRole("tab", { name: /main\.go/ })).not.toBeInTheDocument();
   });
 
   it("a task.files failure still leaves the palette usable", async () => {
@@ -1302,14 +1328,15 @@ describe("App routing", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // The route's tab is "diff", so Radix's own unmount-inactive-content
-    // behavior means the Chat pane (and its task-title heading) isn't
-    // rendered at all -- the sidebar's own active-row marker is what
-    // stands in for "this task got selected" here.
+    // A /diff deep link opens the right-side panel on Changes (no Diff tab
+    // exists any more); the sidebar's active-row marker stands in for
+    // "this task got selected".
     expect(
       document.querySelector(`[data-testid="sidebar-task-row"][data-task-id="${TASK_B.ID}"]`),
     ).toHaveAttribute("data-active", "true");
-    expect(screen.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-tab-changes")).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
   });
 
   it("mounting at the short task URL (a task window's first URL) selects that task", async () => {
@@ -1346,13 +1373,13 @@ describe("App routing", () => {
       `#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/chat/${defaultChatId}`,
     );
 
-    // Diff isn't seeded any more (dogfood default-tabs fix); opening it
-    // via "+" already updates the URL once...
-    await openBaseTab("Diff");
-    expect(window.location.hash).toBe(`#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/diff`);
+    // Terminal isn't seeded (dogfood default-tabs fix); opening it via "+"
+    // already updates the URL once...
+    await openBaseTab("Terminal");
+    expect(window.location.hash).toBe(`#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/terminal`);
 
-    // ...switching back to Chat and forward to Diff again proves it's the
-    // click, not just the open, that drives the URL.
+    // ...switching back to Chat and forward to Terminal again proves it's
+    // the click, not just the open, that drives the URL.
     const chatTab = screen.getByRole("tab", { name: "Chat" });
     chatTab.focus();
     fireEvent.click(chatTab);
@@ -1361,23 +1388,28 @@ describe("App routing", () => {
       `#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/chat/${defaultChatId}`,
     );
 
-    const diffTab = screen.getByRole("tab", { name: "Diff" });
-    diffTab.focus();
-    fireEvent.click(diffTab);
+    const terminalTab = screen.getByRole("tab", { name: "Terminal" });
+    terminalTab.focus();
+    fireEvent.click(terminalTab);
     await flush();
-    expect(window.location.hash).toBe(`#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/diff`);
+    expect(window.location.hash).toBe(`#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/terminal`);
   });
 
-  it("a file tab's URL round-trips its path", async () => {
+  it("a file deep link opens the right-side panel on Files, with no tab added to the strip", async () => {
+    window.location.hash = `#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/file/README.md`;
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
     await resolveSidebar(socket, [TASK_A]);
-    await openFileInTask(socket, TASK_A, "# A");
+    respondChatList(socket, TASK_A);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
 
-    expect(window.location.hash).toBe(
-      `#/workspace/${WORKSPACE.ID}/task/${TASK_A.ID}/file/README.md`,
-    );
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-tab-files")).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
   });
 
   it("back (a hashchange to an earlier URL) re-selects that task", async () => {
@@ -1477,7 +1509,7 @@ describe("App routing", () => {
     expect(GREETINGS[greetingBucket(new Date().getHours())]).toContain(screen.getByRole("heading", { level: 1 }).textContent);
   });
 
-  it("opening two file tabs, remounting the app, restores both and the active one", async () => {
+  it("opening a file in the panel, remounting the app, restores the open panel and adds no tab", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     const first = render(<App connect={connect} />);
@@ -1490,41 +1522,21 @@ describe("App routing", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // Files isn't seeded any more (dogfood default-tabs fix) -- open it
-    // once via "+"; picking a.md switches the active tab away from Files
-    // (Radix unmounts the inactive pane), so Files has to be reselected
-    // before the second pick -- refetching file.list each time, same as a
-    // real remount.
-    await openBaseTab("Files");
-    respondAll(socket, "file.list", [
-      { name: "a.md", isDir: false, size: 1 },
-      { name: "b.md", isDir: false, size: 1 },
-    ]);
+    fireEvent.click(screen.getByTestId("app-header-right-panel"));
+    await flush();
+    respondAll(socket, "file.list", [{ name: "a.md", isDir: false, size: 1 }]);
     await flush();
     fireEvent.click(document.querySelector(`[data-testid="file-row"][data-path="a.md"]`)!);
     await flush();
     respondAll(socket, "file.read", { content: "# a.md" });
     await flush();
-
-    // Radix activates a tab on mousedown (or on focus, in its default
-    // "automatic" mode) -- not on click.
-    const filesTab = screen.getByRole("tab", { name: "Files" });
-    fireEvent.mouseDown(filesTab, { button: 0 });
-    await flush();
-    respondAll(socket, "file.list", [
-      { name: "a.md", isDir: false, size: 1 },
-      { name: "b.md", isDir: false, size: 1 },
-    ]);
-    await flush();
-    fireEvent.click(document.querySelector(`[data-testid="file-row"][data-path="b.md"]`)!);
-    await flush();
-    respondAll(socket, "file.read", { content: "# b.md" });
-    await flush();
-    expect(screen.getByRole("tab", { name: /b\.md/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /a\.md/ })).not.toBeInTheDocument();
     first.unmount();
 
-    // A fresh mount, socket and connect -- as a real reload produces --
-    // against the same localStorage and location.hash.
+    // A fresh mount, as a real reload produces: the module state is gone,
+    // localStorage stays.
+    rightPanel.resetForTests();
     const socket2 = new FakeSocket();
     const connect2 = vi.fn().mockResolvedValue(new WsClient(socket2));
     render(<App connect={connect2} />);
@@ -1533,11 +1545,9 @@ describe("App routing", () => {
     await flush();
     respondAll(socket2, "run.list", []);
     await flush();
-    respondAll(socket2, "file.read", { content: "# b.md" });
-    await flush();
 
-    expect(screen.getByRole("tab", { name: /a\.md/ })).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /b\.md/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.queryByRole("tab", { name: /a\.md/ })).not.toBeInTheDocument();
   });
 });
 
@@ -1701,7 +1711,7 @@ describe("App sidebar resize", () => {
 });
 
 describe("App quick-open (Item 18)", () => {
-  it("Ctrl+P opens quick-open for the selected task, and Enter opens the chosen file as a tab", async () => {
+  it("Ctrl+P opens quick-open for the selected task, and Enter opens the chosen file in the right panel", async () => {
     vi.stubGlobal("navigator", { ...navigator, platform: "Linux x86_64" });
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
@@ -1728,7 +1738,9 @@ describe("App quick-open (Item 18)", () => {
     await flush();
 
     expect(screen.queryByTestId("quick-open")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /main\.go/ })).toBeInTheDocument();
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /main\.go/ })).not.toBeInTheDocument();
 
     vi.unstubAllGlobals();
   });
@@ -1763,9 +1775,9 @@ describe("App splits (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
-    const trigger = screen.getByRole("button", { name: "Split Diff" });
+    const trigger = screen.getByRole("button", { name: "Split Terminal" });
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "Enter" });
     await flush();
@@ -1776,7 +1788,7 @@ describe("App splits (Item 6)", () => {
     expect(screen.getByTestId("workspace-tab-split-down")).toBeInTheDocument();
   });
 
-  it("the file explorer's \"Open to side\" action opens directly into a new side pane -- a genuinely different placement than the row's own \"prefer\" click", async () => {
+  it("a tool-call's file click-through opens the file in the right panel, not as a tab in any pane", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -1786,64 +1798,6 @@ describe("App splits (Item 6)", () => {
     await flush();
     respondChatList(socket, TASK_A);
     await flush();
-    respondAll(socket, "run.list", []);
-    await flush();
-
-    // No side pane yet -- proves this isn't just "prefer" collapsing to
-    // primary because none exists.
-    expect(screen.queryByTestId("side-pane")).not.toBeInTheDocument();
-
-    await openBaseTab("Files");
-    respondAll(socket, "file.list", [{ name: "README.md", isDir: false, size: 1 }]);
-    await flush();
-
-    fireEvent.contextMenu(screen.getByTestId("file-row"));
-    fireEvent.click(screen.getByTestId("file-menu-open-to-side"));
-    await flush();
-    respondAll(socket, "file.read", { content: "# A" });
-    await flush();
-
-    const sidePane = screen.getByTestId("side-pane");
-    expect(within(sidePane).getByRole("tab", { name: /README\.md/ })).toBeInTheDocument();
-    expect(screen.getByTestId("file-editor-path")).toHaveTextContent("README.md");
-
-    // Primary keeps its own tabs -- the file did not also land there.
-    const primaryPane = screen.getByTestId("primary-pane");
-    expect(within(primaryPane).queryByRole("tab", { name: /README\.md/ })).not.toBeInTheDocument();
-  });
-
-  it("a tool-call's file click-through prefers an already-open side pane over primary", async () => {
-    const socket = new FakeSocket();
-    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-    render(<App connect={connect} />);
-    await resolveSidebar(socket, [TASK_A]);
-
-    clickTaskRow(TASK_A);
-    await flush();
-    respondChatList(socket, TASK_A);
-    await flush();
-    // TaskDetailPane mounts for "Chat" (the default active tab) and fires
-    // its own run.list here; left unanswered on purpose -- switching to
-    // Files below unmounts it before it resolves, which use-run-timeline's
-    // own cancellation guard already covers, and a fresh one is fetched
-    // once Chat is reactivated below.
-
-    await openBaseTab("Files");
-    respondAll(socket, "file.list", [{ name: "README.md", isDir: false, size: 1 }]);
-    await flush();
-    fireEvent.contextMenu(screen.getByTestId("file-row"));
-    fireEvent.click(screen.getByTestId("file-menu-open-to-side"));
-    await flush();
-    respondAll(socket, "file.read", { content: "# A" });
-    await flush();
-
-    // Back to Chat -- a fresh TaskDetailPane mount, with a run carrying a
-    // file-naming tool call.
-    const chatTab = screen.getByRole("tab", { name: "Chat" });
-    chatTab.focus();
-    fireEvent.click(chatTab);
-    await flush();
-
     const doneRun: RunSummary = {
       ID: "run-1",
       TaskID: TASK_A.ID,
@@ -1885,12 +1839,11 @@ describe("App splits (Item 6)", () => {
     respondAll(socket, "file.read", { content: "package internal" });
     await flush();
 
-    const sidePane = screen.getByTestId("side-pane");
-    expect(within(sidePane).getByRole("tab", { name: /a\.go/ })).toBeInTheDocument();
-    expect(within(sidePane).getByRole("tab", { name: /README\.md/ })).toBeInTheDocument();
-
-    const primaryPane = screen.getByTestId("primary-pane");
-    expect(within(primaryPane).queryByRole("tab", { name: /a\.go/ })).not.toBeInTheDocument();
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-file")).toBeInTheDocument();
+    expect(screen.getByTestId("file-editor-path")).toHaveTextContent("internal/a.go");
+    expect(screen.queryByTestId("side-pane")).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /a\.go/ })).not.toBeInTheDocument();
   });
 
   it("moving a terminal tab to the side pane detaches without stopping it -- no terminal.close, no second terminal.create -- the App-level scenario Item 6's side-dock commit (59617f8) promised in a follow-up commit that was never written", async () => {
@@ -1958,61 +1911,31 @@ describe("App splits (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // First split: Diff moves out of the default pane into a second pane.
-    await openBaseTab("Diff");
-    await splitTabRight("Diff");
-
-    const primaryPane = screen.getByTestId("primary-pane");
-
-    // Second split, from the default pane again: open Terminal there,
-    // then split it into its own (third) pane.
-    const newTabTrigger = within(primaryPane).getByTestId("tabs-new-tab");
-    newTabTrigger.focus();
-    fireEvent.keyDown(newTabTrigger, { key: "Enter" });
-    await flush();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open Terminal" }));
-    await flush();
-    respond(socket, "terminal.list", []);
-    await flush();
-    respond(socket, "terminal.create", { terminalId: "term-1" });
-    await flush();
-    respond(socket, "terminal.attach", { terminalId: "term-1" });
-    await flush();
-
-    const splitTerminalTrigger = within(primaryPane).getByRole("button", { name: "Split Terminal" });
-    splitTerminalTrigger.focus();
-    fireEvent.keyDown(splitTerminalTrigger, { key: "Enter" });
-    await flush();
-    fireEvent.click(screen.getByTestId("workspace-tab-split-down"));
-    await flush();
-
-    // The second split wraps the default pane's own tree position in a new
-    // group (a pane converting to a group at that spot), so its Tabs root
-    // remounts fresh -- re-query it rather than reuse the pre-split node.
+    await buildThreePanes(socket, TASK_B);
     const finalPrimaryPane = screen.getByTestId("primary-pane");
 
     // Three independent panes now exist -- the fixed primary-pane/side-pane
-    // testids only tell the common 0-or-1-split case apart, so the third
-    // pane is targeted via data-pane-id instead.
+    // testids only tell the common 0-or-1-split case apart, so the others
+    // are targeted via data-pane-id instead.
     const allPanes = Array.from(document.querySelectorAll("[data-pane-id]"));
     expect(allPanes).toHaveLength(3);
 
-    const diffPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Diff" }));
+    const notesPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Notes" }));
     const terminalPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Terminal" }));
-    expect(diffPane).toBeDefined();
+    expect(notesPane).toBeDefined();
     expect(terminalPane).toBeDefined();
-    expect(diffPane).not.toBe(terminalPane);
-    expect(diffPane).not.toBe(finalPrimaryPane);
+    expect(notesPane).not.toBe(terminalPane);
+    expect(notesPane).not.toBe(finalPrimaryPane);
     expect(terminalPane).not.toBe(finalPrimaryPane);
 
-    // Each pane really is independent -- neither Diff nor Terminal leaked
+    // Each pane really is independent -- neither Notes nor Terminal leaked
     // back into the default pane, which kept only Chat.
     expect(within(finalPrimaryPane).getByRole("tab", { name: "Chat" })).toBeInTheDocument();
-    expect(within(finalPrimaryPane).queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
+    expect(within(finalPrimaryPane).queryByRole("tab", { name: "Notes" })).not.toBeInTheDocument();
     expect(within(finalPrimaryPane).queryByRole("tab", { name: "Terminal" })).not.toBeInTheDocument();
   });
 
-  it("with 3 panes open, each pane's own \"+\" -> \"Open Files\" lands the new tab in that exact pane, not whichever non-default pane the old \"side\" sentinel would have picked first (Item 9)", async () => {
+  it("with 3 panes open, each pane's own \"+\" -> \"New chat\" lands the new tab in that exact pane, not whichever non-default pane the old \"side\" sentinel would have picked first (Item 9)", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -2025,58 +1948,23 @@ describe("App splits (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // Same 2-splits-deep fixture shape as Item 4's 3-pane test: Diff moves
-    // into a second pane (splitRight), then Terminal moves into a third
-    // (splitDown from the default pane again).
-    await openBaseTab("Diff");
-    await splitTabRight("Diff");
-
-    const primaryPane = screen.getByTestId("primary-pane");
-    const newTabTrigger = within(primaryPane).getByTestId("tabs-new-tab");
-    newTabTrigger.focus();
-    fireEvent.keyDown(newTabTrigger, { key: "Enter" });
-    await flush();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open Terminal" }));
-    await flush();
-    respond(socket, "terminal.list", []);
-    await flush();
-    respond(socket, "terminal.create", { terminalId: "term-1" });
-    await flush();
-    respond(socket, "terminal.attach", { terminalId: "term-1" });
-    await flush();
-
-    const splitTerminalTrigger = within(primaryPane).getByRole("button", { name: "Split Terminal" });
-    splitTerminalTrigger.focus();
-    fireEvent.keyDown(splitTerminalTrigger, { key: "Enter" });
-    await flush();
-    fireEvent.click(screen.getByTestId("workspace-tab-split-down"));
-    await flush();
-
+    await buildThreePanes(socket, TASK_C);
     const finalPrimaryPane = screen.getByTestId("primary-pane");
     const allPanes = Array.from(document.querySelectorAll("[data-pane-id]"));
     expect(allPanes).toHaveLength(3);
-    const diffPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Diff" }))!;
-    const terminalPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Terminal" }))!;
-    expect(diffPane).toBeDefined();
+    const notesPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Notes" }))! as HTMLElement;
+    const terminalPane = allPanes.find((el) => within(el as HTMLElement).queryByRole("tab", { name: "Terminal" }))! as HTMLElement;
+    expect(notesPane).toBeDefined();
     expect(terminalPane).toBeDefined();
 
-    // Files hasn't been opened anywhere yet -- open it from the Diff
-    // pane's own "+", which under the old "side" sentinel would have
-    // landed in whichever non-default pane collectAllPanes lists first
-    // (the terminal pane, per this tree's DFS order), not necessarily the
-    // one whose "+" was actually clicked.
-    const diffPaneNewTabTrigger = within(diffPane as HTMLElement).getByTestId("tabs-new-tab");
-    diffPaneNewTabTrigger.focus();
-    fireEvent.keyDown(diffPaneNewTabTrigger, { key: "Enter" });
-    await flush();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open Files" }));
-    await flush();
-    respondAll(socket, "file.list", []);
-    await flush();
+    // A third chat from the Notes pane's own "+" must land in that exact
+    // pane, not whichever non-default pane the old "side" sentinel would
+    // have picked first (the terminal pane, per this tree's DFS order).
+    await openNewChatTab(socket, TASK_C, "Extra", notesPane);
 
-    expect(within(diffPane as HTMLElement).getByRole("tab", { name: "Files" })).toBeInTheDocument();
-    expect(within(terminalPane as HTMLElement).queryByRole("tab", { name: "Files" })).not.toBeInTheDocument();
-    expect(within(finalPrimaryPane).queryByRole("tab", { name: "Files" })).not.toBeInTheDocument();
+    expect(within(notesPane).getByRole("tab", { name: "Extra" })).toBeInTheDocument();
+    expect(within(terminalPane).queryByRole("tab", { name: "Extra" })).not.toBeInTheDocument();
+    expect(within(finalPrimaryPane).queryByRole("tab", { name: "Extra" })).not.toBeInTheDocument();
   });
 });
 
@@ -2103,12 +1991,19 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     await flush();
   }
 
-  /** Splits Diff to the right of the primary pane, returning [primaryPaneId, sidePaneId]. Mirrors the file's existing splitTabRight flow. */
-  async function splitDiffToSide(): Promise<[string, string]> {
-    await openBaseTab("Diff");
-    await splitTabRight("Diff");
+  /** Splits Terminal to the right of the primary pane, returning [primaryPaneId, sidePaneId]. Mirrors the file's existing splitTabRight flow. */
+  async function splitTerminalToSide(): Promise<[string, string]> {
+    await openBaseTab("Terminal");
+    await splitTabRight("Terminal");
     const ids = Object.keys(panesById());
     const side = ids.find((id) => id !== "primary")!;
+    return ["primary", side];
+  }
+
+  /** Mod+\\ splits the focused pane with a fresh empty one and focuses it; returns [primaryPaneId, newPaneId]. The shortcut tests use this rather than a Terminal split, since a focused terminal swallows the pane shortcuts. */
+  async function splitEmptyToSide(): Promise<[string, string]> {
+    await press("\\", "Backslash");
+    const side = Object.keys(panesById()).find((id) => id !== "primary")!;
     return ["primary", side];
   }
 
@@ -2124,7 +2019,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    const [primaryId, sideId] = await splitDiffToSide();
+    const [primaryId, sideId] = await splitEmptyToSide();
     // Splitting a tab off focuses the pane it landed in (use-task-tabs.ts).
     expect(focusedPaneId()).toBe(sideId);
 
@@ -2147,37 +2042,30 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // Primary ends up [Chat, Files]; splitting Diff off leaves it there and
-    // carries only Diff into a fresh side pane.
-    await openBaseTab("Files");
-    const [primaryId, sideId] = await splitDiffToSide();
+    // Primary ends up [Chat, Notes]; splitting Terminal off leaves them
+    // there and carries only Terminal into a fresh side pane.
+    await openNewChatTab(socket, TASK_A, "Notes");
+    const [primaryId, sideId] = await splitTerminalToSide();
 
     // Give the side pane a second tab too, so "position 1" and "position
     // 2" mean something different in each pane.
-    const sidePaneNewTab = within(panesById()[sideId]!).getByTestId("tabs-new-tab");
-    sidePaneNewTab.focus();
-    fireEvent.keyDown(sidePaneNewTab, { key: "Enter" });
-    await flush();
-    fireEvent.click(screen.getByRole("menuitem", { name: "Open Terminal" }));
-    await flush();
-    respondAll(socket, "terminal.list", []);
-    await flush();
+    await openNewChatTab(socket, TASK_A, "Extra", panesById()[sideId]!);
 
     // Side is focused (the split above landed there); Mod+Alt+2 there
-    // means "the side pane's 2nd tab" -- Terminal, not Files.
+    // means "the side pane's 2nd tab" -- Extra, not Notes.
     expect(focusedPaneId()).toBe(sideId);
     await press("2", "Digit2", { altKey: true });
-    expect(within(panesById()[sideId]!).getByRole("tab", { name: "Terminal" })).toHaveAttribute(
+    expect(within(panesById()[sideId]!).getByRole("tab", { name: "Extra" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
 
     // Move focus to primary; the same Mod+Alt+2 now means primary's 2nd
-    // tab -- Files.
+    // tab -- Notes.
     await press("ArrowLeft", "ArrowLeft", { shiftKey: true });
     expect(focusedPaneId()).toBe(primaryId);
     await press("2", "Digit2", { altKey: true });
-    expect(within(panesById()[primaryId]!).getByRole("tab", { name: "Files" })).toHaveAttribute(
+    expect(within(panesById()[primaryId]!).getByRole("tab", { name: "Notes" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
@@ -2195,7 +2083,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    const [, sideId] = await splitDiffToSide();
+    const [, sideId] = await splitEmptyToSide();
     expect(focusedPaneId()).toBe(sideId);
 
     const composer = screen.getByLabelText("Prompt");
@@ -2222,7 +2110,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    const [primaryId, sideId] = await splitDiffToSide();
+    const [primaryId, sideId] = await splitEmptyToSide();
     expect(focusedPaneId()).toBe(sideId);
 
     // Rebind pane.focus.left away from its default -- the whole point of
@@ -2281,7 +2169,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    const [primaryId, sideId] = await splitDiffToSide();
+    const [primaryId, sideId] = await splitTerminalToSide();
     expect(focusedPaneId()).toBe(sideId);
 
     await press("w", "KeyW", { shiftKey: true });
@@ -2309,7 +2197,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     });
     await flush();
 
-    expect(screen.getByRole("menuitem", { name: "Open Files" })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: "Open Terminal" })).toBeInTheDocument();
   });
 
   it("Alt+Shift+] and Alt+Shift+[ cycle the focused pane's tabs and wrap", async () => {
@@ -2323,9 +2211,9 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-    await openBaseTab("Diff");
-    // Strip order: Chat, Diff -- Diff is active (openBaseTab activates it).
-    expect(screen.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true");
+    await openBaseTab("Terminal");
+    // Strip order: Chat, Terminal -- Terminal is active (openBaseTab activates it).
+    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
 
     await act(async () => {
       fireEvent.keyDown(document, { key: "]", code: "BracketRight", altKey: true, shiftKey: true });
@@ -2338,7 +2226,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
       fireEvent.keyDown(document, { key: "[", code: "BracketLeft", altKey: true, shiftKey: true });
     });
     await flush();
-    expect(screen.getByRole("tab", { name: "Diff" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Terminal" })).toHaveAttribute("aria-selected", "true");
   });
 
   it("Mod+Shift+M moves the focused pane's active tab to the next pane", async () => {
@@ -2353,9 +2241,9 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    const [primaryId, sideId] = await splitDiffToSide();
+    const [primaryId, sideId] = await splitTerminalToSide();
     const sidePane = panesById()[sideId]!;
-    expect(within(sidePane).getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(within(sidePane).getByRole("tab", { name: "Terminal" })).toBeInTheDocument();
     expect(focusedPaneId()).toBe(sideId);
 
     await press("m", "KeyM", { shiftKey: true });
@@ -2366,7 +2254,7 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
     // tree's sole remaining pane, not an ordinary sibling).
     const panesAfter = panesById();
     expect(Object.keys(panesAfter)).toEqual([primaryId]);
-    expect(within(panesAfter[primaryId]!).getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(within(panesAfter[primaryId]!).getByRole("tab", { name: "Terminal" })).toBeInTheDocument();
   });
 
   it("Mod+, opens Settings", async () => {
@@ -2421,16 +2309,6 @@ describe("App pane focus and pane/tab keyboard actions (Item 6)", () => {
 });
 
 describe("App tab context menu (Item 6)", () => {
-  async function openFileTabNamed(socket: FakeSocket, name: string): Promise<void> {
-    await openBaseTab("Files");
-    respondAll(socket, "file.list", [{ name, isDir: false, size: 1 }]);
-    await flush();
-    fireEvent.click(screen.getByTestId("file-row"));
-    await flush();
-    respondAll(socket, "file.read", { content: "hello" });
-    await flush();
-  }
-
   async function openTerminal(socket: FakeSocket): Promise<void> {
     await openBaseTab("Terminal");
     respond(socket, "terminal.list", []);
@@ -2445,7 +2323,7 @@ describe("App tab context menu (Item 6)", () => {
     fireEvent.contextMenu(screen.getByRole("tab", { name: new RegExp(title) }));
   }
 
-  it("shows Copy path (not Rename) on a file tab, and Rename (not Copy path) on a terminal tab", async () => {
+  it("shows Rename (not Copy path) on a terminal tab", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -2457,41 +2335,10 @@ describe("App tab context menu (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    await openFileTabNamed(socket, "README.md");
-    openMenuFor("README.md");
-    expect(screen.getByTestId("workspace-tab-menu-copy-path")).toBeInTheDocument();
-    expect(screen.queryByTestId("workspace-tab-menu-rename")).not.toBeInTheDocument();
-    fireEvent.keyDown(document, { key: "Escape" });
-
     await openTerminal(socket);
     openMenuFor("Terminal");
     expect(screen.getByTestId("workspace-tab-menu-rename")).toBeInTheDocument();
     expect(screen.queryByTestId("workspace-tab-menu-copy-path")).not.toBeInTheDocument();
-  });
-
-  it("copies a file tab's path to the clipboard", async () => {
-    const writeText = vi.fn().mockResolvedValue(undefined);
-    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
-    try {
-      const socket = new FakeSocket();
-      const connect = vi.fn().mockResolvedValue(new WsClient(socket));
-      render(<App connect={connect} />);
-      await resolveSidebar(socket, [TASK_A]);
-      clickTaskRow(TASK_A);
-      await flush();
-      respondChatList(socket, TASK_A);
-      await flush();
-      respondAll(socket, "run.list", []);
-      await flush();
-      await openFileTabNamed(socket, "README.md");
-
-      openMenuFor("README.md");
-      fireEvent.click(screen.getByTestId("workspace-tab-menu-copy-path"));
-
-      expect(writeText).toHaveBeenCalledWith("README.md");
-    } finally {
-      vi.unstubAllGlobals();
-    }
   });
 
   it("renames a terminal tab on Enter, and leaves it alone on Escape", async () => {
@@ -2541,23 +2388,21 @@ describe("App tab context menu (Item 6)", () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    // Strip order: Chat, Files, Diff, Terminal.
-    await openBaseTab("Files");
-    await openBaseTab("Diff");
+    // Strip order: Chat, Notes, Terminal.
+    await openNewChatTab(socket, TASK_A, "Notes");
     await openTerminal(socket);
 
-    openMenuFor("Diff");
+    openMenuFor("Notes");
     fireEvent.click(screen.getByTestId("workspace-tab-menu-close-left"));
     await flush();
     expect(screen.queryByRole("tab", { name: "Chat" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("tab", { name: "Files" })).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Terminal" })).toBeInTheDocument();
 
-    openMenuFor("Diff");
+    openMenuFor("Notes");
     fireEvent.click(screen.getByTestId("workspace-tab-menu-close-others"));
     await flush();
-    expect(screen.getByRole("tab", { name: "Diff" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Notes" })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: "Terminal" })).not.toBeInTheDocument();
   });
 
@@ -2572,9 +2417,9 @@ describe("App tab context menu (Item 6)", () => {
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
-    openMenuFor("Diff");
+    openMenuFor("Terminal");
 
     expect(screen.getByTestId("workspace-tab-menu-split-left")).toBeInTheDocument();
     expect(screen.getByTestId("workspace-tab-menu-split-right")).toBeInTheDocument();
@@ -2745,9 +2590,8 @@ describe("App drag-to-split (Item 8)", { timeout: 20_000 }, () => {
   }
 
   /**
-   * `task` with Diff split into its own side pane and Terminal left in
-   * primary -- two draggable, movable tabs in two distinct panes, the
-   * fixture every test below drags between. Each test passes its own
+   * `task` with Terminal in the primary pane and a fresh empty side pane --
+   * the fixture every test below drags between. Each test passes its own
    * task (TASK_D/E/F) rather than sharing one: `lib/terminal-sessions.ts`
    * binds a session to `${taskId}:terminal` for the process lifetime of
    * this test file, so a second test reusing the same task id would skip
@@ -2762,9 +2606,12 @@ describe("App drag-to-split (Item 8)", { timeout: 20_000 }, () => {
     respondAll(socket, "run.list", []);
     await flush();
 
-    await openBaseTab("Diff");
-    await splitTabRight("Diff");
-
+    // A fresh empty second pane (Mod+\\, before a terminal can hold the
+    // focus), then Terminal into the primary pane through its own "+".
+    await act(async () => {
+      fireEvent.keyDown(document, { key: "\\", code: "Backslash", ctrlKey: true });
+    });
+    await flush();
     const primaryPane = screen.getByTestId("primary-pane");
     const newTabTrigger = within(primaryPane).getByTestId("tabs-new-tab");
     newTabTrigger.focus();
@@ -2943,7 +2790,7 @@ describe("App settings view (dogfood Item 4)", () => {
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-    await openBaseTab("Files");
+    await openBaseTab("Terminal");
     const sidebar = document.querySelector("[data-slot='sidebar']")!;
     await act(async () => {
       fireEvent.keyDown(document, { key: "b", code: "KeyB", ctrlKey: true });
@@ -2964,7 +2811,7 @@ describe("App settings view (dogfood Item 4)", () => {
     fireEvent.click(screen.getByTestId("settings-close-button"));
     await flush();
     expect(sidebar).toHaveAttribute("data-state", "collapsed");
-    expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Terminal", selected: true })).toBeInTheDocument();
   });
 
   it("shell shortcuts are inert while settings is open: task.next does not change the selection", async () => {
@@ -3088,7 +2935,7 @@ describe("App settings view (dogfood Item 4)", () => {
 });
 
 describe("App chat column (dogfood Item 2)", () => {
-  it("the chat tab's timeline scrolls inside a centered max-width column, while the Files pane stays full-width", async () => {
+  it("the chat tab's timeline scrolls inside a centered max-width column, while the panel's Files view stays full-width", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -3104,7 +2951,8 @@ describe("App chat column (dogfood Item 2)", () => {
     expect(column.className).toContain("mx-auto");
     expect(column.className).toContain("max-w-3xl");
 
-    await openBaseTab("Files");
+    fireEvent.click(screen.getByTestId("app-header-right-panel"));
+    await flush();
     respondAll(socket, "file.list", []);
     await flush();
 
@@ -3245,7 +3093,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
 
   it("TB-AC1 tab list carries no box classes and active tab has the pill", async () => {
     await setup();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
     const list = within(screen.getByTestId("primary-pane")).getByRole("tablist");
     expect(list).toHaveAttribute("data-variant", "flat");
@@ -3263,7 +3111,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
 
   it("TB-AC2 close is in the DOM for every closable tab and only revealed on hover/focus/active", async () => {
     await setup();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
     const pane = screen.getByTestId("primary-pane");
     const tabs = within(pane).getAllByRole("tab");
@@ -3286,7 +3134,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     }
 
     const before = within(pane).getAllByRole("tab").length;
-    fireEvent.click(within(pane).getByRole("button", { name: "Close Diff" }));
+    fireEvent.click(within(pane).getByRole("button", { name: "Close Terminal" }));
     await flush();
     expect(within(pane).getAllByRole("tab")).toHaveLength(before - 1);
     fireEvent.click(within(pane).getAllByTestId("workspace-tab-close")[0]);
@@ -3334,7 +3182,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
       return rectOf.call(this);
     };
     try {
-      await openBaseTab("Diff");
+      await openBaseTab("Terminal");
       // The tab sits at 900..1000 of a 1000px strip seen through 250px: scrolled to the end (max 750), not left under the fade.
       expect(scroller.scrollLeft).toBe(750);
     } finally {
@@ -3344,14 +3192,14 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
 
   it("TB-AC7 single pane frame has no border/rounded; two panes keep rounded-lg border", async () => {
     await setup();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
     const frame = (): HTMLElement => screen.getByTestId("primary-pane").parentElement as HTMLElement;
     expect(frame().className).not.toContain("rounded-lg");
     expect(frame().className.split(/\s+/)).not.toContain("border");
     expect(frame().className).toContain("bg-panel");
 
-    await splitTabRight("Diff");
+    await splitTabRight("Terminal");
     expect(frame().className).toContain("rounded-lg");
     expect(frame().className.split(/\s+/)).toContain("border");
     const side = screen.getByTestId("side-pane").parentElement as HTMLElement;
@@ -3435,7 +3283,7 @@ describe("App tab affordances (UAT PR1)", () => {
       .filter((text) => text.startsWith(prefix));
   }
 
-  it("clicking the diff chip opens the Diff tab when it is not open (UAT A-03)", async () => {
+  it("RightPanel_DiffChip_OpensChangesTab", async () => {
     const socket = await setupSelectedTask();
     // The chip's numbers come from the task's shared git state (useTaskGit's task.git read).
     respondAll(socket, "task.git", {
@@ -3446,12 +3294,14 @@ describe("App tab affordances (UAT PR1)", () => {
     });
     await flush();
 
-    expect(screen.queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "closed");
     fireEvent.click(screen.getByRole("button", { name: /Open diff/ }));
     await flush();
 
-    const diffTab = within(screen.getByTestId("primary-pane")).getByRole("tab", { name: "Diff" });
-    expect(diffTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-tab-changes")).toHaveAttribute("aria-checked", "true");
+    // No Diff tab is ever added to the strip.
+    expect(screen.queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
   });
 
   it("the header terminal button opens exactly one Terminal tab and a second click opens no more (UAT A-02)", async () => {
@@ -3464,5 +3314,56 @@ describe("App tab affordances (UAT PR1)", () => {
     fireEvent.click(screen.getByTestId("app-header-terminal"));
     await flush();
     expect(tabTitlesStartingWith("Terminal")).toEqual(["Terminal"]);
+  });
+});
+
+describe("App right panel (issue 1222 B)", () => {
+  async function setupSelectedTask(): Promise<void> {
+    const socket = new FakeSocket();
+    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
+    render(<App connect={connect} />);
+    await resolveSidebar(socket, [TASK_A]);
+    clickTaskRow(TASK_A);
+    await flush();
+    respondChatList(socket, TASK_A);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+  }
+
+  const panelState = () => screen.getByTestId("right-panel").getAttribute("data-state");
+  const stored = () => JSON.parse(window.localStorage.getItem("smind:right-panel") ?? "null") as { main: { open: boolean; width: number; tab: string } } | null;
+
+  it("RightPanel_ToggleShortcut_PersistsPerWindow", async () => {
+    window.localStorage.clear();
+    await setupSelectedTask();
+    expect(panelState()).toBe("closed");
+
+    const toggleKey = async () => {
+      await act(async () => {
+        fireEvent.keyDown(document, { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true });
+      });
+      await flush();
+    };
+    await toggleKey();
+    expect(panelState()).toBe("open");
+    expect(stored()?.main).toMatchObject({ open: true, tab: "files" });
+    expect(typeof stored()?.main.width).toBe("number");
+
+    await toggleKey();
+    expect(panelState()).toBe("closed");
+    expect(stored()?.main.open).toBe(false);
+
+    // The header button toggles too.
+    fireEvent.click(screen.getByTestId("app-header-right-panel"));
+    await flush();
+    expect(panelState()).toBe("open");
+    expect(stored()?.main.open).toBe(true);
+
+    // A fresh render against the same storage restores the open panel.
+    cleanup();
+    rightPanel.resetForTests();
+    await setupSelectedTask();
+    expect(panelState()).toBe("open");
   });
 });
