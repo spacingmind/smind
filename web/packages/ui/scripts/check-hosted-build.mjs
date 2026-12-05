@@ -20,8 +20,8 @@ const HOSTED_CONNECT_SRC = cspDirectives([], { frameAncestors: false }).find(([k
  * A develop -> wave sync PR may raise BUDGET by at most what develop added (measured on the sync head, recorded in the PR body), never more.
  */
 export const BUDGET = {
-  /** Entry chunk plus anything index.html preloads. Per-PR ratchet: measured on origin/develop rebase head (#1129 agents tab). */
-  initialJsGzip: 1_264_398,
+  /** Entry chunk plus anything index.html preloads. Remeasured on the combined head of #1194 + #1197 + #1200. */
+  initialJsGzip: 1_265_110,
   initialCssGzip: 53_716,
 };
 
