@@ -32,6 +32,9 @@ chat.queueCancel
 chat.queueGet
 chat.queueList
 chat.rename
+chat.sendGrant.create
+chat.sendGrant.list
+chat.sendGrant.revoke
 config.get
 config.set
 daemon.info
