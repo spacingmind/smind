@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -482,7 +483,20 @@ func TestValidationSeat_StartupStopsLiveValidatorAndCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	cancel1() // the "old daemon" watch is gone; the validator run is still live
-	time.Sleep(200 * time.Millisecond)
+	// wait until the old watch has released the validation (it owns it while it runs)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		e.seat.mu.Lock()
+		owned := e.seat.active[r.ValidationID]
+		e.seat.mu.Unlock()
+		if !owned {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the old watch did not stop after its context was cancelled")
+		}
+		runtime.Gosched()
+	}
 	chat, err := e.wm.DefaultChat(r.ValidatorTaskID)
 	if err != nil {
 		t.Fatal(err)
