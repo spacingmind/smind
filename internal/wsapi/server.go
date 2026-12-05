@@ -16,8 +16,6 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
-	"github.com/spacingmind/smind/internal/routing"
-	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/ghctx"
@@ -31,6 +29,8 @@ import (
 	"github.com/spacingmind/smind/internal/plugins/skilldelivery"
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
+	"github.com/spacingmind/smind/internal/quota"
+	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
@@ -131,10 +131,10 @@ type API struct {
 	reloadStall   func(int) error
 	// ConfigReloadHandlers overrides the live apply function per key (tests).
 	ConfigReloadHandlers map[string]func(*API, string, string, string, config.Config) error
-	git     *gitstate.Service
-	focus   *focusRegistry
-	prFocus *focusRegistry
-	info    *DaemonInfo
+	git                  *gitstate.Service
+	focus                *focusRegistry
+	prFocus              *focusRegistry
+	info                 *DaemonInfo
 	// pushRegistered reports whether a device has a push registration; set by SetPush when enabled.
 	pushRegistered func(string) bool
 

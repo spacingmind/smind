@@ -128,7 +128,6 @@ func configAfterWrite(path string, stdout, stderr io.Writer) {
 	}
 }
 
-
 func configReloadCmd(stdout, stderr io.Writer) int {
 	client, err := dialDaemon(context.Background())
 	if err != nil {
@@ -137,11 +136,11 @@ func configReloadCmd(stdout, stderr io.Writer) int {
 	}
 	defer client.Close()
 	var res struct {
-		Applied           []string `json:"applied"`
-		RestartRequired   []string `json:"restartRequired"`
+		Applied            []string `json:"applied"`
+		RestartRequired    []string `json:"restartRequired"`
 		OverrideControlled []string `json:"overrideControlled"`
-		Failed            []string `json:"failed"`
-		Errors            []string `json:"errors"`
+		Failed             []string `json:"failed"`
+		Errors             []string `json:"errors"`
 	}
 	if err := client.Call(context.Background(), "config.reload", nil, &res); err != nil {
 		fmt.Fprintf(stderr, "smind config reload: %v\n", err)

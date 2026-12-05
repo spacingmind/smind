@@ -12,11 +12,11 @@ import (
 
 // configReloadResult is the response of config.reload.
 type configReloadResult struct {
-	Applied             []string `json:"applied"`
-	RestartRequired     []string `json:"restartRequired"`
-	OverrideControlled   []string `json:"overrideControlled"`
-	Failed              []string `json:"failed,omitempty"`
-	Errors              []string `json:"errors,omitempty"`
+	Applied            []string `json:"applied"`
+	RestartRequired    []string `json:"restartRequired"`
+	OverrideControlled []string `json:"overrideControlled"`
+	Failed             []string `json:"failed,omitempty"`
+	Errors             []string `json:"errors,omitempty"`
 }
 
 func handleConfigReload(a *API, bus *eventBus) handlerFunc {
@@ -51,11 +51,11 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 		oldCfg := a.configPrevCfg
 
 		res := configReloadResult{
-			Applied:           []string{},
-			RestartRequired:   []string{},
+			Applied:            []string{},
+			RestartRequired:    []string{},
 			OverrideControlled: []string{},
-			Failed:            []string{},
-			Errors:            []string{},
+			Failed:             []string{},
+			Errors:             []string{},
 		}
 
 		for _, ck := range config.ConfigKeys() {
@@ -115,11 +115,11 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 		}
 
 		return map[string]any{
-			"applied":             res.Applied,
-			"restartRequired":     res.RestartRequired,
-			"overrideControlled":  res.OverrideControlled,
-			"failed":              res.Failed,
-			"errors":              res.Errors,
+			"applied":            res.Applied,
+			"restartRequired":    res.RestartRequired,
+			"overrideControlled": res.OverrideControlled,
+			"failed":             res.Failed,
+			"errors":             res.Errors,
 		}, nil
 	}
 }
