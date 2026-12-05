@@ -74,8 +74,14 @@ export function RightPanel({
       onLeaveFile={leaveFile}
     />
   );
+  const closeButton = (
+    <Button variant="ghost" size="icon-sm" data-testid="right-panel-close" aria-label="Close panel" onClick={() => rightPanel.close()}>
+      <Icons.close aria-hidden />
+    </Button>
+  );
   const header = (
-    <div data-slot="right-panel-header" className="flex h-12 shrink-0 items-center gap-2 border-b px-2">
+    // Docked, the header lines up with the chat's tab strip beside it (36 px); the sheet has no strip next to it, so it is taller.
+    <div data-slot="right-panel-header" className={cn("flex shrink-0 items-center gap-2 border-b px-2", compact ? "h-12" : "h-9")}>
       {hasGit ? (
         <SegmentedControl<RightPanelTab>
           label="Panel view"
@@ -91,14 +97,13 @@ export function RightPanel({
         <span className="px-2 text-ui-base font-medium text-foreground">Files</span>
       )}
       <div className="min-w-0 flex-1" />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button variant="ghost" size="icon-sm" data-testid="right-panel-close" aria-label="Close panel" onClick={() => rightPanel.close()}>
-            <Icons.close aria-hidden />
-          </Button>
-        </TooltipTrigger>
-        <TooltipContent>Close panel</TooltipContent>
-      </Tooltip>
+      {/* No tooltip in the sheet: opening it focuses this button, and a tooltip would pop up clipped at the screen edge. */}
+      {compact ? closeButton : (
+        <Tooltip>
+          <TooltipTrigger asChild>{closeButton}</TooltipTrigger>
+          <TooltipContent side="bottom">Close panel</TooltipContent>
+        </Tooltip>
+      )}
     </div>
   );
   const dialog = (
@@ -227,6 +232,10 @@ function PanelBody({
             <Icons.back aria-hidden />
             Files
           </Button>
+          {/* The editor's own header truncates the name hard in a narrow panel: say which file this is here too. */}
+          <span data-testid="right-panel-file-path" title={filePath} className="min-w-0 flex-1 truncate pl-1 text-ui-sm text-foreground-muted">
+            {filePath}
+          </span>
         </div>
         <div className="min-h-0 flex-1">
           <FileEditorPane key={filePath} client={client} task={task} path={filePath} events={events} />
