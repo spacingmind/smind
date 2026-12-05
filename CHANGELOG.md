@@ -1,5 +1,55 @@
 # Changelog
 
+## [0.25.0](https://github.com/spacingmind/smind/compare/v0.24.0...v0.25.0) (2026-12-05)
+
+
+### Features
+
+* **automation:** archive fired tasks when tree is finished ([#1106](https://github.com/spacingmind/smind/issues/1106)) ([#1109](https://github.com/spacingmind/smind/issues/1109)) ([eb8763f](https://github.com/spacingmind/smind/commit/eb8763faf46094602d1a84661c67e7fa8be7105f))
+* **docs-site:** integrate Cloudflare AI Search modal and chat bubble UI ([#1199](https://github.com/spacingmind/smind/issues/1199)) ([2f9637c](https://github.com/spacingmind/smind/commit/2f9637cbf29701e04d8495b3515e75ffa00f0434))
+* **docs:** serve documentation at spacingmind.com/docs ([#1102](https://github.com/spacingmind/smind/issues/1102)) ([#1104](https://github.com/spacingmind/smind/issues/1104)) ([0382dd6](https://github.com/spacingmind/smind/commit/0382dd63ef13f62aa3105b830eec68c3cfed67c8))
+* **mobile:** show the git approval rule on the permission card ([#1190](https://github.com/spacingmind/smind/issues/1190)) ([29e4e60](https://github.com/spacingmind/smind/commit/29e4e60bed1607d766a560d3f6d7c880b1f4a09f))
+* **ui:** add reduced motion and high contrast appearance settings ([#1161](https://github.com/spacingmind/smind/issues/1161)) ([#1192](https://github.com/spacingmind/smind/issues/1192)) ([8274645](https://github.com/spacingmind/smind/commit/82746458abee0bdba7e89649655e54b83104dc97))
+* **ui:** add the Agents tab monitoring panel ([#1129](https://github.com/spacingmind/smind/issues/1129)) ([#1187](https://github.com/spacingmind/smind/issues/1187)) ([96eb2bb](https://github.com/spacingmind/smind/commit/96eb2bb9df3d1d345e8fcb52364919883e8f795f))
+* **ui:** bundle composer provider switch, validation verdicts and live child events ([d4ccc8d](https://github.com/spacingmind/smind/commit/d4ccc8d9cc1b0a859c2748e86363dc4cb07da7ca))
+* **ui:** choose an accent colour ([#1156](https://github.com/spacingmind/smind/issues/1156)) ([#1189](https://github.com/spacingmind/smind/issues/1189)) ([b581ac0](https://github.com/spacingmind/smind/commit/b581ac0a292c130b93024ab0a77d2378c42cc4d7))
+* **ui:** export a chat as one HTML page ([#1188](https://github.com/spacingmind/smind/issues/1188)) ([d4cf2b4](https://github.com/spacingmind/smind/commit/d4cf2b43c8fd70ad21a8cab7ae0d391b577f2f28))
+* **ui:** show child and work tracks above the composer ([#1127](https://github.com/spacingmind/smind/issues/1127)) ([#1198](https://github.com/spacingmind/smind/issues/1198)) ([fc90f37](https://github.com/spacingmind/smind/commit/fc90f37702c46cabc4a0e8cb490ce6e044caf054))
+* **ui:** show validation verdicts on the task and PR ([#1174](https://github.com/spacingmind/smind/issues/1174)) ([051e831](https://github.com/spacingmind/smind/commit/051e8314e5c5f6e3a6c05edec507a96d916a7d12))
+* **ui:** switch the provider for a chat's next turn ([#1146](https://github.com/spacingmind/smind/issues/1146)) ([7a8cd46](https://github.com/spacingmind/smind/commit/7a8cd46062687c0a3486fc955a2871b96a745f2d))
+* **validation:** choose validator profile per validation ([#1134](https://github.com/spacingmind/smind/issues/1134)) ([#1165](https://github.com/spacingmind/smind/issues/1165)) ([81e71f4](https://github.com/spacingmind/smind/commit/81e71f4b92edc2774566d20de3740b2472ff6ad0))
+* **validation:** judge what CI cannot, once per final head ([#1193](https://github.com/spacingmind/smind/issues/1193)) ([#1195](https://github.com/spacingmind/smind/issues/1195)) ([73b74b6](https://github.com/spacingmind/smind/commit/73b74b6d1fb9508c5a0c6954a5a757d438609e45))
+* **workspace:** per-workspace run-start policy with data-class floor ([#1137](https://github.com/spacingmind/smind/issues/1137)) ([#1166](https://github.com/spacingmind/smind/issues/1166)) ([dac5cd2](https://github.com/spacingmind/smind/commit/dac5cd2f34a2b2f111d5a355eb72aec32d7aa5af))
+* **workspace:** support tasks without git worktrees ([#1132](https://github.com/spacingmind/smind/issues/1132)) ([2b7f376](https://github.com/spacingmind/smind/commit/2b7f3767c6e0778db30555764252adce334a25ff))
+* **wsapi:** authorize supervisor follow-ups to existing lead chats ([#1203](https://github.com/spacingmind/smind/issues/1203)) ([#1205](https://github.com/spacingmind/smind/issues/1205)) ([a84fbaf](https://github.com/spacingmind/smind/commit/a84fbaf3d663a0798af1207311aae19db1cd63ba))
+
+
+### Bug Fixes
+
+* **docs:** improve missing-page recovery and mobile menu scrolling ([#1103](https://github.com/spacingmind/smind/issues/1103)) ([81799de](https://github.com/spacingmind/smind/commit/81799deb2713840196e86540f542bdfb2e0fcfd7))
+* **opencode:** apply v2 permission ask rules for conformance ([#1108](https://github.com/spacingmind/smind/issues/1108)) ([b2f79fe](https://github.com/spacingmind/smind/commit/b2f79fe587a79241032ef3047908cda2278d82c3)), closes [#1100](https://github.com/spacingmind/smind/issues/1100)
+* **relay:** pair desktops through native gRPC relays on 443 ([#1136](https://github.com/spacingmind/smind/issues/1136)) ([9e393bc](https://github.com/spacingmind/smind/commit/9e393bc1792d7b8527acdddd49c44ac00c45bf75))
+* **runs:** follow handover after the reply chat is archived ([48c7d3c](https://github.com/spacingmind/smind/commit/48c7d3c024c38ffab9509a09f9ccf745c2f60cdb))
+* **runs:** keep events queued while parent providers are unavailable ([4c7622c](https://github.com/spacingmind/smind/commit/4c7622c1912349c8754e44d67063fda2b388c660))
+* **runs:** retain child wakes and follow parent chat handovers ([73c666f](https://github.com/spacingmind/smind/commit/73c666fd707f1d2401c5f73a61925b78770db3a9))
+* **taskrunner:** carry existing-file facts in permission detail ([#1184](https://github.com/spacingmind/smind/issues/1184)) ([b621fc9](https://github.com/spacingmind/smind/commit/b621fc9fe5d2cba84e77219739c82efd2e61b5d5))
+* **tests:** isolate task worktrees from user homes ([#1164](https://github.com/spacingmind/smind/issues/1164)) ([#1173](https://github.com/spacingmind/smind/issues/1173)) ([37b9e5f](https://github.com/spacingmind/smind/commit/37b9e5f3bfdaf2bfb2316b2ef02bc5f711e4db56))
+* **ui:** a11y fixes for tabs, collapse toggle, and task heading ([2062b78](https://github.com/spacingmind/smind/commit/2062b7846d48feb092cc6b8ca523fbbe3871bfc2)), closes [#1176](https://github.com/spacingmind/smind/issues/1176) [#1177](https://github.com/spacingmind/smind/issues/1177) [#1179](https://github.com/spacingmind/smind/issues/1179)
+* **ui:** allow gated provider staging and harden 1146 capture ([f66f9ab](https://github.com/spacingmind/smind/commit/f66f9ab1aac6f06f60f4c962ab78ffa47e992368))
+* **ui:** allow staging gated provider switch and capture real refusal ([48078bf](https://github.com/spacingmind/smind/commit/48078bf3770e2b78e0d74fd04829b71750a3aa02))
+* **ui:** improve dark-mode contrast for diff insertion stats ([#1185](https://github.com/spacingmind/smind/issues/1185)) ([4e18c2e](https://github.com/spacingmind/smind/commit/4e18c2e00b49941aa9122565e45a126c886101be))
+* **ui:** keep tab close inside role=tab and fix reorder hit lookup ([d988944](https://github.com/spacingmind/smind/commit/d988944d1aa800df5ecf4d1474676f2b4c293010))
+* **ui:** keep tab drag opacity on trigger for e2e ([b14e6c7](https://github.com/spacingmind/smind/commit/b14e6c70f3c8a076babc501377c216e3d4db54cf))
+* **ui:** move tab affordances out of tab role for a11y ([6ccb4f3](https://github.com/spacingmind/smind/commit/6ccb4f369599fb44e67edf581915329ef8d6a91f))
+* **ui:** restore drag-to-split activator ref on tab trigger ([e6c29fd](https://github.com/spacingmind/smind/commit/e6c29fd55a4e28b602531a979d9a028df144c4a5))
+* **ui:** restore tab affordance reveal and reorder wiring test ([7a95fed](https://github.com/spacingmind/smind/commit/7a95fedc8538e44eabb04286bd8ed2b47aa60aab))
+* **ui:** show next-turn switch banner at 390px and capture real error flow ([7caadc0](https://github.com/spacingmind/smind/commit/7caadc0f8ed3c962506afb6b67a06c739e080ae6))
+* **ui:** show waiting-for-approval status in task hover card ([fdba529](https://github.com/spacingmind/smind/commit/fdba529349340f1dd72ed16ff4fdbd016389d54d)), closes [#1180](https://github.com/spacingmind/smind/issues/1180)
+* **ui:** UAT leftovers A-14, A-15, B-11 ([#1077](https://github.com/spacingmind/smind/issues/1077)) ([#1112](https://github.com/spacingmind/smind/issues/1112)) ([257b98b](https://github.com/spacingmind/smind/commit/257b98b37a9c6c3da390464cad0ee1eb08523e29))
+* **ui:** verify automations and PDF browser journeys ([#1172](https://github.com/spacingmind/smind/issues/1172)) ([7d88958](https://github.com/spacingmind/smind/commit/7d8895858b7db785ef4504741e4fbfec09f6f86f))
+* **web:** keep app visible behind reconnect status ([#1082](https://github.com/spacingmind/smind/issues/1082)) ([#1111](https://github.com/spacingmind/smind/issues/1111)) ([8cd7114](https://github.com/spacingmind/smind/commit/8cd7114673f3677f439eb828d793d537098306a2))
+* **wsapi:** F4 window edge publishes provider.updated ([#1070](https://github.com/spacingmind/smind/issues/1070)) ([#1144](https://github.com/spacingmind/smind/issues/1144)) ([74251ee](https://github.com/spacingmind/smind/commit/74251ee3f6150f0d6e79396132f3fbdebcfd9500))
+
 ## [0.24.0](https://github.com/spacingmind/smind/compare/v0.23.0...v0.24.0) (2026-12-02)
 
 
