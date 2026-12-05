@@ -14,6 +14,14 @@
       "skillPath": "skills/engineering/code-review/SKILL.md",
       "computedHash": "ce86b40a3d1648a0018b712f0c70704e6c2316b2a9b9e915ab116916a31273dc"
     },
+    "correct": {
+      "source": "cursor/plugins",
+      "ref": "main",
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "sourceType": "github",
+      "skillPath": "harness/pstack/claude-code/skills/correct/SKILL.md",
+      "computedHash": "63f55b279f1298d3cabe91999063920cdc2a2f16a671cb8fbd87ddecc7fde216"
+    },
     "diagnosing-bugs": {
       "source": "mattpocock/skills",
       "sourceType": "github",
@@ -231,11 +239,35 @@
       "skillPath": "skills/golang-testing/SKILL.md",
       "computedHash": ""
     },
+    "principle-encode-lessons-in-structure": {
+      "source": "cursor/plugins",
+      "ref": "main",
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "sourceType": "github",
+      "skillPath": "harness/pstack/claude-code/skills/principle-encode-lessons-in-structure/SKILL.md",
+      "computedHash": "164c25e039539bc5cc04f109f3596d723e40c68f9745cd35129b34d4fe3e706e"
+    },
+    "reflect": {
+      "source": "cursor/plugins",
+      "ref": "main",
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "sourceType": "github",
+      "skillPath": "harness/pstack/claude-code/skills/reflect/SKILL.md",
+      "computedHash": "711e7161356911762c9d5bc9356178bf0e3bb07f21fc9a0dec7fb807fbfda272"
+    },
     "retro": {
       "source": "mattpocock/skills",
       "sourceType": "github",
       "skillPath": "skills/engineering/retro/SKILL.md",
       "computedHash": "e260aefb7b75b3548a3ee9883afbf8808e521f2e86feec92399617894f83b7c2"
+    },
+    "show-me-your-work": {
+      "source": "cursor/plugins",
+      "ref": "main",
+      "commit": "a19705b938adff9da71d626b13e8c7901370f8ef",
+      "sourceType": "github",
+      "skillPath": "harness/pstack/claude-code/skills/show-me-your-work/SKILL.md",
+      "computedHash": "8f57b3c96b6d2f9cc3bfcc576ff48956a44163541e845f5917678d59f5c7544d"
     },
     "single-agent-loop": {
       "source": "anthropics/single-agent-loop-kit",

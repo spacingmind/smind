@@ -19,7 +19,7 @@ See [README.md](README.md) for what smind is and how to build/run it.
   them as local-only.
 - `refs/` — read-only reference clones of other projects for pattern lookup (see below).
 
-- `.agents/skills/` (symlinked into `.claude/skills/`, pinned in `skills-lock.json`) — agent skills: frontend (`web-design-guidelines`, `vercel-composition-patterns`, `vercel-react-best-practices`, `frontend-design`, `anti-ui-slop` — design direction + render-and-inspect finish gate, `emil-design-eng` — interaction polish and animation decisions), mobile (`expo-*`, `sleek-design-mobile-apps`, `vercel-react-native-skills`), Go (`golang-*`), process (`plan`, `adr`, `verify`, `diagnosing-bugs`, `writing-for-agents`, `retro`, `wizard`, `code-review`, `single-agent-loop` — audit/fold multi-agent setups, notes in `docs/plans/completed/single-loop/`). Agents that don't auto-load skills should read the relevant `SKILL.md` before UI work.
+- `.agents/skills/` (symlinked into `.claude/skills/`, pinned in `skills-lock.json`) — agent skills: frontend (`web-design-guidelines`, `vercel-composition-patterns`, `vercel-react-best-practices`, `frontend-design`, `anti-ui-slop` — design direction + render-and-inspect finish gate, `emil-design-eng` — interaction polish and animation decisions), mobile (`expo-*`, `sleek-design-mobile-apps`, `vercel-react-native-skills`), Go (`golang-*`), process (`plan`, `adr`, `verify`, `diagnosing-bugs`, `writing-for-agents`, `retro`, `wizard`, `code-review`, `single-agent-loop` — audit/fold multi-agent setups, notes in `docs/plans/completed/single-loop/`), learning (`reflect`, `correct`, `principle-encode-lessons-in-structure`, `show-me-your-work`). Agents that don't auto-load skills should read the relevant `SKILL.md` before UI work.
 
 ## Workflow rules
 
@@ -71,6 +71,24 @@ here, never edited into the skill files:
 - `GLOSSARY.md` is optional; when it is absent, skip it.
 - `code-review`'s fixed point defaults to `origin/develop`.
 - The vendor's repo-setup skill is not used; this section replaces it.
+
+`reflect`, `correct`, `principle-encode-lessons-in-structure` and
+`show-me-your-work` are vendored unmodified from pstack (MIT, see `NOTICE`),
+together with its harness adapter at `.agents/docs/harness/claude-code.md`,
+which their relative links point to. Their smind meaning:
+
+- Upstream tool, path and model names map through that adapter. Steps that
+  need a pstack skill not vendored here (`poteto-mode`, `unslop`, model rule
+  files) are skipped; say so in one line.
+- `reflect`: route each learning to a skill smind owns under `.agents/skills/`
+  (`plan`, `adr`, `verify`, ...) and edit it in a PR. A learning about a
+  vendored skill goes into this mapping, never into the skill file. A learning
+  about using smind itself goes to `smind learn` as a proposal. Never edit a
+  plugin cache.
+- `correct`: "agent instruction file" is this `AGENTS.md`; keep its rule table
+  in an `## Enforced rules` section here.
+- `show-me-your-work`: keep the trail local under `~/.smind/dogfood/<purpose>/`
+  (never `/tmp`); commit it only when a PR reviewer needs it.
 
 ## refs/
 
