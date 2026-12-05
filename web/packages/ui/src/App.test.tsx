@@ -1,5 +1,5 @@
 import { act } from "react";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/App";
@@ -2792,7 +2792,7 @@ describe("App settings view (dogfood Item 4)", () => {
     await flush();
     respondAll(socket, "run.list", []);
     await flush();
-    await openBaseTab("Files");
+    await openBaseTab("Terminal");
     const sidebar = document.querySelector("[data-slot='sidebar']")!;
     await act(async () => {
       fireEvent.keyDown(document, { key: "b", code: "KeyB", ctrlKey: true });
@@ -2813,7 +2813,7 @@ describe("App settings view (dogfood Item 4)", () => {
     fireEvent.click(screen.getByTestId("settings-close-button"));
     await flush();
     expect(sidebar).toHaveAttribute("data-state", "collapsed");
-    expect(screen.getByRole("tab", { name: "Files", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Terminal", selected: true })).toBeInTheDocument();
   });
 
   it("shell shortcuts are inert while settings is open: task.next does not change the selection", async () => {
@@ -2937,7 +2937,7 @@ describe("App settings view (dogfood Item 4)", () => {
 });
 
 describe("App chat column (dogfood Item 2)", () => {
-  it("the chat tab's timeline scrolls inside a centered max-width column, while the Files pane stays full-width", async () => {
+  it("the chat tab's timeline scrolls inside a centered max-width column, while the panel's Files view stays full-width", async () => {
     const socket = new FakeSocket();
     const connect = vi.fn().mockResolvedValue(new WsClient(socket));
     render(<App connect={connect} />);
@@ -2953,7 +2953,8 @@ describe("App chat column (dogfood Item 2)", () => {
     expect(column.className).toContain("mx-auto");
     expect(column.className).toContain("max-w-3xl");
 
-    await openBaseTab("Files");
+    fireEvent.click(screen.getByTestId("app-header-right-panel"));
+    await flush();
     respondAll(socket, "file.list", []);
     await flush();
 
@@ -3094,7 +3095,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
 
   it("TB-AC1 tab list carries no box classes and active tab has the pill", async () => {
     await setup();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
     const list = within(screen.getByTestId("primary-pane")).getByRole("tablist");
     expect(list).toHaveAttribute("data-variant", "flat");
@@ -3112,7 +3113,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
 
   it("TB-AC2 close is in the DOM for every closable tab and only revealed on hover/focus/active", async () => {
     await setup();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
     const pane = screen.getByTestId("primary-pane");
     const tabs = within(pane).getAllByRole("tab");
@@ -3135,7 +3136,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     }
 
     const before = within(pane).getAllByRole("tab").length;
-    fireEvent.click(within(pane).getByRole("button", { name: "Close Diff" }));
+    fireEvent.click(within(pane).getByRole("button", { name: "Close Terminal" }));
     await flush();
     expect(within(pane).getAllByRole("tab")).toHaveLength(before - 1);
     fireEvent.click(within(pane).getAllByTestId("workspace-tab-close")[0]);
@@ -3183,7 +3184,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
       return rectOf.call(this);
     };
     try {
-      await openBaseTab("Diff");
+      await openBaseTab("Terminal");
       // The tab sits at 900..1000 of a 1000px strip seen through 250px: scrolled to the end (max 750), not left under the fade.
       expect(scroller.scrollLeft).toBe(750);
     } finally {
@@ -3193,14 +3194,14 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
 
   it("TB-AC7 single pane frame has no border/rounded; two panes keep rounded-lg border", async () => {
     await setup();
-    await openBaseTab("Diff");
+    await openBaseTab("Terminal");
 
     const frame = (): HTMLElement => screen.getByTestId("primary-pane").parentElement as HTMLElement;
     expect(frame().className).not.toContain("rounded-lg");
     expect(frame().className.split(/\s+/)).not.toContain("border");
     expect(frame().className).toContain("bg-panel");
 
-    await splitTabRight("Diff");
+    await splitTabRight("Terminal");
     expect(frame().className).toContain("rounded-lg");
     expect(frame().className.split(/\s+/)).toContain("border");
     const side = screen.getByTestId("side-pane").parentElement as HTMLElement;
@@ -3284,7 +3285,7 @@ describe("App tab affordances (UAT PR1)", () => {
       .filter((text) => text.startsWith(prefix));
   }
 
-  it("clicking the diff chip opens the Diff tab when it is not open (UAT A-03)", async () => {
+  it("RightPanel_DiffChip_OpensChangesTab", async () => {
     const socket = await setupSelectedTask();
     // The chip's numbers come from the task's shared git state (useTaskGit's task.git read).
     respondAll(socket, "task.git", {
@@ -3295,12 +3296,14 @@ describe("App tab affordances (UAT PR1)", () => {
     });
     await flush();
 
-    expect(screen.queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "closed");
     fireEvent.click(screen.getByRole("button", { name: /Open diff/ }));
     await flush();
 
-    const diffTab = within(screen.getByTestId("primary-pane")).getByRole("tab", { name: "Diff" });
-    expect(diffTab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("right-panel")).toHaveAttribute("data-state", "open");
+    expect(screen.getByTestId("right-panel-tab-changes")).toHaveAttribute("aria-checked", "true");
+    // No Diff tab is ever added to the strip.
+    expect(screen.queryByRole("tab", { name: "Diff" })).not.toBeInTheDocument();
   });
 
   it("the header terminal button opens exactly one Terminal tab and a second click opens no more (UAT A-02)", async () => {
@@ -3313,5 +3316,56 @@ describe("App tab affordances (UAT PR1)", () => {
     fireEvent.click(screen.getByTestId("app-header-terminal"));
     await flush();
     expect(tabTitlesStartingWith("Terminal")).toEqual(["Terminal"]);
+  });
+});
+
+describe("App right panel (issue 1222 B)", () => {
+  async function setupSelectedTask(): Promise<void> {
+    const socket = new FakeSocket();
+    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
+    render(<App connect={connect} />);
+    await resolveSidebar(socket, [TASK_A]);
+    clickTaskRow(TASK_A);
+    await flush();
+    respondChatList(socket, TASK_A);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+  }
+
+  const panelState = () => screen.getByTestId("right-panel").getAttribute("data-state");
+  const stored = () => JSON.parse(window.localStorage.getItem("smind:right-panel") ?? "null") as { main: { open: boolean; width: number; tab: string } } | null;
+
+  it("RightPanel_ToggleShortcut_PersistsPerWindow", async () => {
+    window.localStorage.clear();
+    await setupSelectedTask();
+    expect(panelState()).toBe("closed");
+
+    const toggleKey = async () => {
+      await act(async () => {
+        fireEvent.keyDown(document, { key: "E", code: "KeyE", ctrlKey: true, shiftKey: true });
+      });
+      await flush();
+    };
+    await toggleKey();
+    expect(panelState()).toBe("open");
+    expect(stored()?.main).toMatchObject({ open: true, tab: "files" });
+    expect(typeof stored()?.main.width).toBe("number");
+
+    await toggleKey();
+    expect(panelState()).toBe("closed");
+    expect(stored()?.main.open).toBe(false);
+
+    // The header button toggles too.
+    fireEvent.click(screen.getByTestId("app-header-right-panel"));
+    await flush();
+    expect(panelState()).toBe("open");
+    expect(stored()?.main.open).toBe(true);
+
+    // A fresh render against the same storage restores the open panel.
+    cleanup();
+    rightPanel.resetForTests();
+    await setupSelectedTask();
+    expect(panelState()).toBe("open");
   });
 });
