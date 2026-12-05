@@ -25,7 +25,11 @@ const cmdPermissionUsage = `usage: smind permission show --reveal [--index N] [-
        smind permission grants revoke <grantId>
   saved "allow always in this project" decisions: the exact command, project,
   expiry, uses and status; revoke takes effect on the next request. A grant is
-  only ever created by a human answering a permission card.`
+  only ever created by a human answering a permission card.
+       smind permission chat-send create <supervisorTaskId> <supervisorProfileId> <targetTaskId> <targetChatId> [--json]
+       smind permission chat-send list <targetChatId> [--json]
+       smind permission chat-send revoke <grantId> [--json]
+  lets a supervisor task send follow-ups to one lead chat (human-only).`
 
 func cmdPermission(args []string) int {
 	return runPermission(context.Background(), args, osStdout, osStderr)
@@ -36,6 +40,9 @@ func cmdPermission(args []string) int {
 func runPermission(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) > 0 && args[0] == "grants" {
 		return runPermissionGrants(ctx, args[1:], stdout, stderr)
+	}
+	if len(args) > 0 && args[0] == "chat-send" {
+		return runPermissionChatSend(ctx, args[1:], stdout, stderr)
 	}
 	if len(args) == 0 || args[0] != "show" {
 		fmt.Fprintln(stderr, cmdPermissionUsage)
