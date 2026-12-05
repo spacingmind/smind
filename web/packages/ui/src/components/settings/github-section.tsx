@@ -34,25 +34,25 @@ const SOURCE_WORD: Record<ForgeHostStatus["source"], string> = {
  *  On desktop this is decided by the selected connection's kind (local vs remote/ssh/relay), not by the
  *  webview's hostname, which is the loopback proxy for every connection. In a plain browser build we
  *  fall back to the loopback hostname rule. */
-function useIsLocalDaemon(): { isLocal: boolean; ready: boolean; label: string } {
-  const [state, setState] = useState<{ isLocal: boolean; ready: boolean; label: string }>(() => {
-    if (isDesktop) return { isLocal: false, ready: false, label: "" };
+function useIsLocalDaemon(): { isLocal: boolean; ready: boolean } {
+  const [state, setState] = useState<{ isLocal: boolean; ready: boolean }>(() => {
+    if (isDesktop) return { isLocal: false, ready: false };
     const host = typeof window !== "undefined" ? window.location.hostname : "";
     const local = host === "localhost" || host === "127.0.0.1" || host === "[::1]" || host === "::1";
-    return { isLocal: local, ready: true, label: local ? "this machine" : "" };
+    return { isLocal: local, ready: true };
   });
   useEffect(() => {
     if (!isDesktop) return;
     let cancelled = false;
     desktop
       .getCurrentConnection()
-      .then((c: { kind: string; label?: string }) => {
+      .then((c: { kind: string }) => {
         if (cancelled) return;
-        setState({ isLocal: c.kind === "local", ready: true, label: c.label || (c.kind === "local" ? "this machine" : "") });
+        setState({ isLocal: c.kind === "local", ready: true });
       })
       .catch(() => {
         if (cancelled) return;
-        setState({ isLocal: false, ready: true, label: "" });
+        setState({ isLocal: false, ready: true });
       });
     return () => {
       cancelled = true;
@@ -111,7 +111,7 @@ function GithubSection() {
   const data = status.data;
   const installed = data?.cli.installed ?? false;
   const secure = data?.canSetToken ?? false;
-  const { isLocal, ready, label } = useIsLocalDaemon();
+  const { isLocal, ready } = useIsLocalDaemon();
   const fieldDisabled = !data || !installed || !secure || setToken.isPending;
   const hostInvalid = host.trim() !== "" && !HOST_PATTERN.test(host.trim());
   const signedInHosts = data?.hosts.filter((h) => h.authenticated) ?? [];
@@ -235,7 +235,7 @@ function GithubSection() {
 
           {ready && isLocal && installed && (
             <p className="text-ui-sm text-muted-foreground" data-testid="github-local-hint">
-              Or run <code className="font-mono">gh auth login</code> on {label || "this machine"}.
+              Or run <code className="font-mono">gh auth login</code> on this machine.
             </p>
           )}
         </>
