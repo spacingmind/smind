@@ -211,7 +211,7 @@ describe("tab chips and the strip (source pins on App.tsx)", () => {
     // short titles were cut ("…hat 2") although the strip had free space. Basis auto keeps each chip at its own natural width.
     expect(app).toContain("group-data-[variant=flat]/tabs-list:flex-[0_1_auto]");
     expect(app).not.toContain("tabs-list:flex-[0_1_10rem]");
-    expect(app).toContain("group/tab max-w-40"); // the 160px cap stays
+    expect(app).toContain("group/tab relative max-w-40"); // the 160px cap stays
   });
 
   it("tabs are 160px chips at most that shrink to 64px (96px when active) only on overflow, the list fills the scroller, the overflow menu is conditional", async () => {

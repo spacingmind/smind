@@ -326,7 +326,7 @@ describe("App compact header (app-header-and-tabs)", () => {
     expect(header.className).toContain("@container/app-header");
     expect(within(header).getByRole("button", { name: "Toggle Sidebar" })).toBeInTheDocument();
     expect(within(header).getByTestId("app-header-title")).toHaveTextContent("Fix the bug");
-    expect(within(header).getByTestId("app-header-title").querySelector("span.truncate")).not.toBeNull();
+    expect(within(header).getByTestId("app-header-title").querySelector(".truncate")).not.toBeNull();
     expect(within(header).getByTestId("app-header-task-menu")).toBeInTheDocument();
     expect(within(header).getByTestId("app-header-terminal")).toBeInTheDocument();
 

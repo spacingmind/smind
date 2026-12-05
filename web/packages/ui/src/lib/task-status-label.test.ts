@@ -12,6 +12,10 @@ describe("describeTaskStatus", () => {
   it("running wins over everything", () => {
     expect(d({ runState: "running", git: git({ merged: { state: "merged", via: "" } }) })).toBe("Running");
   });
+  it("running but waiting for approval shows Waiting for approval", () => {
+    expect(d({ runState: "running", attentionReason: "permission" })).toBe("Waiting for approval");
+    expect(d({ runState: "running", attentionReason: "permission", git: git({ merged: { state: "merged", via: "" } }) })).toBe("Waiting for approval");
+  });
   it("error: Failed, or Rate limited when limited", () => {
     expect(d({ runState: "error" })).toBe("Failed");
     expect(d({ runState: "error", limited: true })).toBe("Rate limited");

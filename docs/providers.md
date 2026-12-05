@@ -125,6 +125,8 @@ A chat or profile can pin a model; a model can be switched live where the provid
 unpinned: the configured `providers.<id>.defaultModel` is applied on every start path (ADR-0025).
 Defaults are managed with `smind config` and the provider default-model RPCs (`internal/wsapi/provider_default_model.go`).
 
+A chat is bound to the provider of its first run. The composer can stage a different provider for the next turn, together with model, thinking level, permission mode, and provider options. The switch is applied atomically when that prompt is sent: on success the chat is bound to the new provider and its provider-native session handle is cleared; on failure the chat stays unchanged and the staged choice remains in the composer for retry or cancel. Unconfigured providers and unsupported permission modes are refused before a run is created, with a readable reason. Switching is human-only and does not interrupt a running turn or switch a remote host (#1146).
+
 Claude reasoning effort (#1061): a claude-native `thinkingLevel` may be one of the model's advertised effort ids
 (`low|medium|high|xhigh|max`), sent to the CLI as `--effort` — distinct from the thinking-budget levels
 (`off|standard|extended`), which stay as they were. `ResolveLevel` gates per model: an explicit unsupported id is rejected

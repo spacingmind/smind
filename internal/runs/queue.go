@@ -155,15 +155,23 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// so an inherited auto on a gateway is dropped there, with the note,
 	// against the instance spec at delivery time (AC15).
 	requestedPerm := perm
-	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode))
+	p, err := reg.prepareStart(wm, runner, taskID, chatID, provider, prompt, perm, thinkingLevel, model, reg.explicitLevel(opts, thinkingLevel), reg.explicitMode(opts, perm.Mode), resolveStartOptions(opts).switchProvider)
 	if err != nil {
 		return StartOutcome{}, err
+	}
+	restoreSwitched := func() {
+		if p.switchedChat != nil {
+			if rerr := reg.st.RestoreChatProvider(p.chatID, string(p.provider), *p.switchedChat); rerr != nil {
+				log.Printf("runs: restore chat %d provider after failed start: %v", p.chatID, rerr)
+			}
+		}
 	}
 	// ADR-0019 decision 6 at enqueue time (ADR-0021 §6): every non-human
 	// caller (orchestrator or agent) is barred from auto-approving
 	// permission configurations; only a human-authored profile may carry
 	// one, and a human source here is the interactive wire caller.
 	if source != store.ChatQueueSourceHuman && taskrunner.ModeAutoApproves(p.catalog, p.perm) {
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list")
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
@@ -174,6 +182,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// send does, and that run ends the hold.
 	if source != store.ChatQueueSourceHuman {
 		if runID, held := reg.chatHeldForHuman(chatID); held {
+			restoreSwitched()
 			return StartOutcome{}, &HeldError{ChatID: chatID, RunID: runID}
 		}
 	}
@@ -189,11 +198,13 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// wait/fallback policy own them); an advisory gate never refuses.
 	if nonHumanSend(source, fromTaskID) {
 		if g := reg.gateFor(string(provider), time.Now()); g.Hard() && g.Reason != gate.ReasonOutOfPlan && g.Reason != gate.ReasonCoolingDown {
+			restoreSwitched()
 			return StartOutcome{}, &GatedError{Provider: string(provider), Gate: *g}
 		}
 	}
 	if until, ok := reg.activeProviderCooldown(string(provider)); ok {
 		if nonHumanSend(source, fromTaskID) {
+			restoreSwitched()
 			return StartOutcome{}, &ProviderCooldownError{Provider: string(provider), Until: until, Gate: reg.gateFor(string(provider), time.Now())}
 		}
 		cooldownUntil, cooling = until, true
@@ -213,10 +224,12 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		var err error
 		treeRoot, rootTask, ancestors, err = reg.treeRootTask(taskID)
 		if err != nil {
+			restoreSwitched()
 			return StartOutcome{}, err
 		}
 		rootDone = true
 		if err := reg.checkBudget(source, rootTask); err != nil {
+			restoreSwitched()
 			return StartOutcome{}, err
 		}
 	}
@@ -236,12 +249,15 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// the run records) what will actually be passed to the CLI.
 	model, err = reg.resolveModel(runner, provider, model, profileID)
 	if err != nil {
+		restoreSwitched()
 		return StartOutcome{}, err
 	}
 	if model == taskrunner.ClaudeModelDefault && runner.IsClaude(provider) && nonHumanSend(source, fromTaskID) {
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: model %q (the Claude CLI's own default, possibly Opus) is for a human to ask for: name a model", model)
 	}
 	if err := taskrunner.ValidateModel(p.catalog, model); err != nil {
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 	}
 	if err := reg.enforceWorkspacePolicy(p.task, provider, model, profileID); err != nil {
@@ -257,10 +273,12 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope,
 		})
 		if err != nil {
+			restoreSwitched()
 			return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)
 		}
 		item, err := reg.st.EnqueueChatPromptAt(chatID, prompt, string(cfg), source, 0, fromTaskID, fromChatID, attach.EncodeSet(resolveStartOptions(opts).attachments), nb)
 		if err != nil {
+			restoreSwitched()
 			return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 		}
 		reg.notifyQueueUpdated(chatID)
@@ -289,6 +307,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		var err error
 		ancestors, err = reg.treeAncestorsOf(taskID)
 		if err != nil {
+			restoreSwitched()
 			return StartOutcome{}, err
 		}
 		treeRoot = ancestors[len(ancestors)-1]
@@ -298,6 +317,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// contract-run flag, resolved once outside every lock.
 	limits, contract, err := reg.profileContractLimits(profileID)
 	if err != nil {
+		restoreSwitched()
 		return StartOutcome{}, err
 	}
 
@@ -360,6 +380,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	id, err := newRunID()
 	if err != nil {
 		cancel()
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 	}
 	r.id = id
@@ -373,6 +394,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		setupBusy = true
 		if whenBusy == WhenBusyReject {
 			cancel()
+			restoreSwitched()
 			return StartOutcome{}, &SetupBusyError{TaskID: taskID}
 		}
 	}
@@ -437,14 +459,17 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}()
 	if archiving {
 		cancel()
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", ErrTaskArchiving)
 	}
 	if syncingTask {
 		cancel()
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", ErrTaskSyncing)
 	}
 	if treeFull != nil {
 		cancel()
+		restoreSwitched()
 		return StartOutcome{}, treeFull
 	}
 
@@ -452,6 +477,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		// Idle: every mode starts immediately, exactly like Start's tail.
 		if err := reg.registerAndDrive(r, runCtx, runner); err != nil {
 			cancel()
+			restoreSwitched()
 			return StartOutcome{}, err
 		}
 		if cooling {
@@ -464,13 +490,20 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	cancel() // the speculative run struct is unused on this path.
 
 	if whenBusy == WhenBusySteer {
-		return reg.steerBusy(ctx, runner, chatID, provider, prompt, perm, thinkingLevel, model, source, fromTaskID, fromChatID, replyChatID, profileID, resolveStartOptions(opts).attachments, busyRunID, setupBusy || folderBusy != nil)
+		out, err := reg.steerBusy(ctx, runner, chatID, provider, prompt, perm, thinkingLevel, model, source, fromTaskID, fromChatID, replyChatID, profileID, resolveStartOptions(opts).attachments, busyRunID, setupBusy || folderBusy != nil)
+		if err != nil {
+			restoreSwitched()
+			return StartOutcome{}, err
+		}
+		return out, nil
 	}
 
 	if whenBusy == WhenBusyReject {
 		if folderBusy != nil {
+			restoreSwitched()
 			return StartOutcome{}, folderBusy
 		}
+		restoreSwitched()
 		return StartOutcome{}, &ChatBusyError{ChatID: chatID, RunID: busyRunID}
 	}
 
@@ -479,6 +512,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope,
 	})
 	if err != nil {
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)
 	}
 	priority := 0
@@ -487,12 +521,14 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 	item, err := reg.st.EnqueueChatPromptAttach(chatID, prompt, string(cfg), source, priority, fromTaskID, fromChatID, attach.EncodeSet(resolveStartOptions(opts).attachments))
 	if err != nil {
+		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 	}
 	reg.notifyQueueUpdated(chatID)
 
 	if whenBusy == WhenBusyInterrupt && busyRunID != "" {
 		if err := reg.Stop(busyRunID); err != nil {
+			restoreSwitched()
 			return StartOutcome{}, fmt.Errorf("runs: start: stop running run: %w", err)
 		}
 	}
@@ -608,21 +644,31 @@ func (reg *Registry) deliverOne(chatID int64) {
 	defer reg.deliverMu.Unlock()
 
 	for i := 0; i < chatQueueDeliveryCap; i++ {
-		if _, busy := reg.runningRunForChat(chatID); busy {
-			return
-		}
-		if setupRunningForChat(wm, chatID) {
-			// Setup finish (ok or failed) delivers via DeliverQueued.
-			return
-		}
-		if _, held := reg.chatHeldForHuman(chatID); held {
-			// The chat's last run was interrupted and may have changed
-			// things: nothing starts by itself until a person sends a new
-			// run. Items stay queued.
-			return
-		}
 		item, ok, err := reg.st.NextQueued(chatID)
 		if err != nil || !ok {
+			return
+		}
+		var cfg chatQueueRunConfig
+		if err := json.Unmarshal([]byte(item.RunConfig), &cfg); err != nil {
+			cfg = chatQueueRunConfig{}
+		}
+		deliveryChatID := chatID
+		if item.Source == store.ChatQueueSourceChildEvent {
+			target, prev, live := reg.liveParentChat(chatID)
+			if !live {
+				// Durable until a runnable chat is available.
+				return
+			}
+			deliveryChatID = target
+			cfg = parentWakeConfig(prev)
+		}
+		if _, busy := reg.runningRunForChat(deliveryChatID); busy {
+			return
+		}
+		if setupRunningForChat(wm, deliveryChatID) {
+			return
+		}
+		if _, held := reg.chatHeldForHuman(deliveryChatID); held {
 			return
 		}
 
@@ -630,11 +676,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 		reg.deliveryAttempts[item.ID]++
 		reg.mu.Unlock()
 
-		var cfg chatQueueRunConfig
-		if err := json.Unmarshal([]byte(item.RunConfig), &cfg); err != nil {
-			cfg = chatQueueRunConfig{}
-		}
-		chat, err := wm.GetChat(chatID)
+		chat, err := wm.GetChat(deliveryChatID)
 		if err != nil {
 			reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, fmt.Sprintf("delivery failed: %v", err))
 			continue
@@ -671,7 +713,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
 		}
 		startOpts = append(startOpts, reg.attachmentStartOption(item.Attachments)...)
-		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, chatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
+		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, deliveryChatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
 		if err != nil {
 			var busyErr *ChatBusyError
 			var setupErr *SetupBusyError
@@ -679,6 +721,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 			var treeErr *TreeBusyError
 			var budgetErr *BudgetExceededError
 			if errors.As(err, &budgetErr) {
+				if item.Source == store.ChatQueueSourceChildEvent {
+					return
+				}
 				// The tree reached its budget since this agent item was
 				// queued. Cancel it (a human can resend after raising the
 				// cap) rather than leave it at the head to wedge the queue.
@@ -714,6 +759,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 				// and now; leave it queued -- if the archive completes the
 				// task is gone (redelivery will then fail loudly), and if
 				// the archive aborts the next finish/enqueue delivers it.
+				return
+			}
+			if item.Source == store.ChatQueueSourceChildEvent {
 				return
 			}
 			reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, fmt.Sprintf("delivery failed: %v", err))
@@ -965,6 +1013,11 @@ type startOptions struct {
 	// only -- a later start in the same tree with an overlapping scope
 	// gets a warning, never a rejection.
 	writeScope []string
+
+	// switchProvider: the human asked to switch this bound chat to a
+	// different provider for the next turn. The actual rebind happens in
+	// prepareStart and is rolled back if the send fails.
+	switchProvider bool
 }
 
 // WithInheritedLevel marks the run's thinking level as inherited (a queued
@@ -1121,6 +1174,13 @@ func WithWriteScope(paths []string) StartOption {
 			o.writeScope = append([]string(nil), paths...)
 		}
 	}
+}
+
+// WithSwitchProvider makes the send switch the chat to provider for this turn
+// (human-only; the wsapi refuses run-scoped callers before reaching here).
+// prepareStart applies the switch; the caller rolls it back on failure.
+func WithSwitchProvider() StartOption {
+	return func(o *startOptions) { o.switchProvider = true }
 }
 
 // validateProbe is Start's pre-registration check of WithProbe.

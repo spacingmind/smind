@@ -19,6 +19,8 @@ export function runStartParams(o: {
   attachments?: AttachmentRequest[];
   /** RFC 3339: hold the prompt in the chat's queue until then (human callers only). */
   notBefore?: string;
+  /** Switch this chat to provider for the next turn (human only, issue 1146). */
+  switchProvider?: boolean;
 }): Record<string, unknown> {
   return {
     taskId: o.taskId,
@@ -33,5 +35,6 @@ export function runStartParams(o: {
     ...(o.profileId !== undefined ? { profileId: o.profileId } : {}),
     ...(o.attachments && o.attachments.length > 0 ? { attachments: o.attachments } : {}),
     ...(o.notBefore ? { notBefore: o.notBefore } : {}),
+    ...(o.switchProvider ? { switchProvider: true } : {}),
   };
 }

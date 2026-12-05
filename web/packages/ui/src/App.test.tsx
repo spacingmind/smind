@@ -767,7 +767,7 @@ describe("App keyboard shortcuts", () => {
       await openFileInTask(socket, TASK_A, "# A");
 
       const close = screen.getByRole("button", { name: "Close README.md" });
-      expect(close).toHaveAttribute("tabindex", "0");
+      expect(close).not.toHaveAttribute("tabindex", "-1");
       close.focus();
       fireEvent.keyDown(close, { key });
       await flush();
@@ -2782,9 +2782,10 @@ describe("App drag-to-split (Item 8)", { timeout: 20_000 }, () => {
 
   /** Registers stubbed rects for both panes' droppable wrappers (side-by-side, 400x300 each) and for `terminalTab` (the tab every test drags), returning nothing -- callers then call `dragTabTo`. */
   function stubTwoPaneRects(primaryPane: HTMLElement, sidePane: HTMLElement, terminalTab: HTMLElement): void {
+    const dragHandle = (terminalTab.closest("[data-tab-key]") as HTMLElement | null) ?? terminalTab;
     stubRect(primaryPane.parentElement!, { left: 0, top: 0, width: 400, height: 300 });
     stubRect(sidePane.parentElement!, { left: 400, top: 0, width: 400, height: 300 });
-    stubRect(terminalTab, { left: 50, top: 10, width: 60, height: 20 });
+    stubRect(dragHandle, { left: 50, top: 10, width: 60, height: 20 });
   }
 
   it("dropping a movable tab on another pane's left-edge zone splits it left", async () => {
@@ -3268,7 +3269,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     const tabs = within(pane).getAllByRole("tab");
     const closes = within(pane).getAllByTestId("workspace-tab-close");
     expect(closes).toHaveLength(tabs.length);
-    for (const tab of tabs) expect(tab.className.split(/\s+/)).toContain("group/tab");
+    for (const tab of tabs) expect(tab.closest("div[data-tab-key]")?.className.split(/\s+/)).toContain("group/tab");
     for (const close of closes) {
       // The reveal rule lives on the floating wrapper the split/close share: hidden it is
       // transparent AND inert (a tap on the invisible x must not close the tab), and the
@@ -3277,7 +3278,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
       const cls = wrapper.className.split(/\s+/);
       expect(cls).toContain("opacity-0");
       expect(cls).toContain("pointer-events-none");
-      for (const condition of ["group-hover/tab", "group-focus-within/tab", "group-aria-selected/tab"]) {
+      for (const condition of ["group-hover/tab", "group-focus-within/tab", "group-has-[[aria-selected=true]]/tab"]) {
         expect(cls).toContain(`${condition}:opacity-100`);
         expect(cls).toContain(`${condition}:pointer-events-auto`);
       }
@@ -3285,7 +3286,7 @@ describe("App tab strip (app-header-and-tabs TB)", () => {
     }
 
     const before = within(pane).getAllByRole("tab").length;
-    fireEvent.keyDown(within(pane).getByRole("button", { name: "Close Diff" }), { key: "Enter" });
+    fireEvent.click(within(pane).getByRole("button", { name: "Close Diff" }));
     await flush();
     expect(within(pane).getAllByRole("tab")).toHaveLength(before - 1);
     fireEvent.click(within(pane).getAllByTestId("workspace-tab-close")[0]);
