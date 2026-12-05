@@ -33,6 +33,16 @@ func (reg *Registry) SetMaxConcurrentRunsPerTree(n int) {
 	reg.mu.Unlock()
 }
 
+// MaxConcurrentRunsPerTree reports the effective per-tree running-run cap.
+func (reg *Registry) MaxConcurrentRunsPerTree() int {
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	if reg.maxConcurrentRunsPerTree > 0 {
+		return reg.maxConcurrentRunsPerTree
+	}
+	return defaultMaxConcurrentRunsPerTree
+}
+
 // maxConcurrentRunsPerTreeLocked returns the effective limit; callers must
 // hold reg.mu.
 func (reg *Registry) maxConcurrentRunsPerTreeLocked() int {

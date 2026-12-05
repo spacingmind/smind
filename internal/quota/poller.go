@@ -157,6 +157,23 @@ func New(s *store.Store, src AccountSource, f ReportFetcher, opts ...Option) *Po
 	return p
 }
 
+// SetEnabled updates the poller's enabled flag live.
+func (p *Poller) SetEnabled(enabled bool) {
+	p.mu.Lock()
+	p.enabled = enabled
+	p.mu.Unlock()
+}
+
+// SetTTL updates the cache TTL live (floor enforced).
+func (p *Poller) SetTTL(ttl time.Duration) {
+	p.mu.Lock()
+	if ttl < touchTTLFloor {
+		ttl = touchTTLFloor
+	}
+	p.ttl = ttl
+	p.mu.Unlock()
+}
+
 // Enabled reports whether the poller may fetch at all.
 func (p *Poller) Enabled() bool { return p.enabled }
 

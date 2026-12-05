@@ -195,6 +195,9 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
+	srv.API().SetQuotaPoller(poller)
+	srv.API().SetRouter(router)
+	srv.API().SetPassive(passive)
 	wireAttachments(srv.API(), wm, db)
 	// Push and fetch to an https origin use the forge login (ADR-0039 O9),
 	// per invocation and only while it is signed in.
@@ -262,6 +265,11 @@ func cmdServe(args []string) int {
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, automation.NewGitHubSource(db, srv.API().ForgeProvider))
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), cfg.Orchestration.StallAlertMinutes)
+	srv.API().SetStallReloader(func(minutes int) error {
+		stopStall()
+		stopStall = wireStallAlert(ctx, db, srv.API(), minutes)
+		return nil
+	})
 
 	stopLearning := wireLearning(ctx, learningWiring{
 		Cfg: cfg, DB: db, API: srv.API(), WM: wm, Runner: runner, Reg: srv.API().Runs,
