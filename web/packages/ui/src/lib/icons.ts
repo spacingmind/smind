@@ -187,6 +187,8 @@ export const Icons = {
   /** Split up / down. */
   splitRows: Rows2,
   openToSide: PanelRight,
+  /** The header toggle for the right-side Files/Changes panel. */
+  rightPanel: PanelRight,
   preview: Eye,
   openInEditor: Code,
 

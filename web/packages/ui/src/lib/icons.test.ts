@@ -97,6 +97,7 @@ describe("icon registry", () => {
         "refresh": "RefreshCw",
         "reset": "Undo2",
         "retry": "RotateCcw",
+        "rightPanel": "PanelRight",
         "search": "Search",
         "send": "ArrowUp",
         "sendNow": "Zap",

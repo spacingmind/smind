@@ -448,7 +448,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 			return "none", true, nil
 		}
 	}
-	hs["validation.request"] = newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI).request
+	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
+	valSeat.reconcileAll()
+	hs["validation.request"] = valSeat.request
 	stewardSvc := newStewardService(db, bus, valSvc)
 	stewardH := newStewardHost(stewardHostOptions{Svc: stewardSvc, Rails: &steward.Rails{Store: db, Config: configSteward}, Collect: newStewardCollector(db, valSvc, gitSvc).withConfig(configSteward).collect, WM: wm, DB: db, Reg: reg, Runner: runner, ProfReg: profReg})
 	for method, h := range stewardHandlers(stewardH) {

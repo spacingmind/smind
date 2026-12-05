@@ -1840,6 +1840,15 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				}
 			}
 		}
+		// A send that names no settings uses the chat's sticky profile (#1231):
+		// a mode named on an earlier send was a one-off and does not stick.
+		if p.ProfileID == nil && p.PermissionMode == "" && !p.AutoAccept && p.ChatID > 0 && (rc == nil || rc.sendGrantID == 0) {
+			if profID := reg.InheritedProfile(p.ChatID); profID > 0 {
+				if prof, err := profReg.Get(profID); err == nil && (p.Provider == "" || string(p.Provider) == prof.Provider) {
+					p.PermissionMode, p.AutoAccept = prof.PermissionMode, prof.AutoAccept
+				}
+			}
+		}
 		set, err := acceptAttachments(ctx, wm, reg, gh, p.TaskID, p.Attachments)
 		if err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)

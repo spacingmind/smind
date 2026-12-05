@@ -75,8 +75,7 @@ test('TO-02 many tabs shrink to 64px then scroll, with fades and an overflow men
   test.setTimeout(150_000)
   const { page } = app
   await openTaskByLink(app, { id: app.daemon.ids.tasks['idle-done'] }, 'idle-done')
-  await openFromPlus(page, /diff/i)
-  await openFromPlus(page, /files/i)
+  await openFromPlus(page, /agents/i)
   await openFromPlus(page, /terminal/i)
   const tabs = page.locator('[role="tab"]')
   // Add chats until the strip scrolls (at 390 a few are enough, at 1280 about twenty; 64px chips are the floor).

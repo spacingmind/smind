@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { baseTabForKind, chatTab, fileTab, pluginTab, pluginTabKey } from "@/components/tab-registry";
+import { baseTabForKind, chatTab, fileTab, pluginTab, pluginTabKey, terminalTab } from "@/components/tab-registry";
 import { useTaskTabs } from "@/hooks/use-task-tabs";
 import { readSplitRatios, rememberSplitRatio } from "@/lib/split-ratios";
 import { collectAllPanes, DEFAULT_PANE_ID, findPaneById, findPaneContainingTab, type SplitNode } from "@/lib/split-tree";
@@ -24,10 +24,10 @@ describe("useTaskTabs persistence", () => {
     const first = renderHook(() => useTaskTabs());
     act(() => {
       first.result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      first.result.current.openTab(1, fileTab(1, "src/app.ts"));
+      first.result.current.openTab(1, terminalTab(1, 2));
     });
     expect(findPaneById(first.result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)?.activeKey).toBe(
-      "1:file:src/app.ts",
+      "1:terminal:2",
     );
 
     // A fresh hook instance against the same localStorage, as a reload produces.
@@ -35,8 +35,8 @@ describe("useTaskTabs persistence", () => {
     const layout = second.result.current.tabsByTask.get(1);
     expect(layout).toBeDefined();
     const primary = findPaneById(layout!.root, DEFAULT_PANE_ID);
-    expect(primary?.activeKey).toBe("1:file:src/app.ts");
-    expect(primary?.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:file:src/app.ts"]);
+    expect(primary?.activeKey).toBe("1:terminal:2");
+    expect(primary?.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:terminal:2"]);
     expect(collectAllPanes(layout!.root)).toHaveLength(1);
   });
 
@@ -44,32 +44,62 @@ describe("useTaskTabs persistence", () => {
     const first = renderHook(() => useTaskTabs());
     act(() => {
       first.result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      first.result.current.openTab(1, baseTabForKind(1, "diff"));
-      first.result.current.openTab(1, fileTab(1, "a.ts"));
-      first.result.current.activate(1, "1:diff");
-      first.result.current.closeTab(1, "1:file:a.ts");
+      first.result.current.openTab(1, baseTabForKind(1, "terminal"));
+      first.result.current.openTab(1, terminalTab(1, 2));
+      first.result.current.activate(1, "1:terminal");
+      first.result.current.closeTab(1, "1:terminal:2");
     });
 
     const second = renderHook(() => useTaskTabs());
     const layout = second.result.current.tabsByTask.get(1)!;
     const primary = findPaneById(layout.root, DEFAULT_PANE_ID)!;
-    expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:diff"]);
-    expect(primary.activeKey).toBe("1:diff");
+    expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:terminal"]);
+    expect(primary.activeKey).toBe("1:terminal");
+  });
+
+  it("drops the Files, Diff and file tabs an older build persisted: the right-side panel replaced them (#1222 B)", () => {
+    window.localStorage.setItem(
+      STORAGE_KEYS.taskTabs,
+      JSON.stringify({
+        "1": {
+          root: {
+            kind: "pane",
+            pane: {
+              id: DEFAULT_PANE_ID,
+              tabs: [
+                { kind: "chat", key: "1:chat:1", taskId: 1, title: "Chat", closable: true, chatId: 1 },
+                { kind: "files", key: "1:files", taskId: 1, title: "Files", closable: true },
+                { kind: "diff", key: "1:diff", taskId: 1, title: "Diff", closable: true },
+                { kind: "file", key: "1:file:a.ts", taskId: 1, title: "a.ts", closable: true, path: "a.ts" },
+                { kind: "terminal", key: "1:terminal", taskId: 1, title: "Terminal", closable: true },
+              ],
+              activeKey: "1:diff",
+            },
+          },
+          focusedPaneId: DEFAULT_PANE_ID,
+        },
+      }),
+    );
+
+    const { result } = renderHook(() => useTaskTabs());
+    const primary = findPaneById(result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
+    expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:terminal"]);
+    expect(primary.activeKey).toBe("1:chat:1");
   });
 
   it("keeps two tasks' persisted state independent", () => {
     const first = renderHook(() => useTaskTabs());
     act(() => {
-      first.result.current.openTab(1, fileTab(1, "a.ts"));
-      first.result.current.openTab(2, fileTab(2, "b.ts"));
+      first.result.current.openTab(1, terminalTab(1, 2));
+      first.result.current.openTab(2, terminalTab(2, 2));
     });
 
     const second = renderHook(() => useTaskTabs());
     expect(findPaneById(second.result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)?.activeKey).toBe(
-      "1:file:a.ts",
+      "1:terminal:2",
     );
     expect(findPaneById(second.result.current.tabsByTask.get(2)!.root, DEFAULT_PANE_ID)?.activeKey).toBe(
-      "2:file:b.ts",
+      "2:terminal:2",
     );
   });
 
@@ -94,8 +124,8 @@ describe("useTaskTabs persistence", () => {
     const first = renderHook(() => useTaskTabs());
     act(() => {
       first.result.current.ensureTaskChats(1, DEFAULT_CHATS);
-      first.result.current.openTab(1, fileTab(1, "a.ts"));
-      first.result.current.splitTab(1, "1:file:a.ts", DEFAULT_PANE_ID, "right");
+      first.result.current.openTab(1, terminalTab(1, 2));
+      first.result.current.splitTab(1, "1:terminal:2", DEFAULT_PANE_ID, "right");
     });
     const sidePaneId = otherPaneId(first.result.current.tabsByTask.get(1)!.root)!;
 
@@ -104,8 +134,8 @@ describe("useTaskTabs persistence", () => {
     const primary = findPaneById(layout.root, DEFAULT_PANE_ID)!;
     const side = findPaneById(layout.root, sidePaneId)!;
     expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1"]);
-    expect(side.tabs.map((t) => t.key)).toEqual(["1:file:a.ts"]);
-    expect(side.activeKey).toBe("1:file:a.ts");
+    expect(side.tabs.map((t) => t.key)).toEqual(["1:terminal:2"]);
+    expect(side.activeKey).toBe("1:terminal:2");
   });
 
   it("ignores a persisted entry whose tab claims a different taskId than its map key", () => {
@@ -815,7 +845,7 @@ describe("ensureTaskChats", () => {
               id: DEFAULT_PANE_ID,
               tabs: [
                 { kind: "task", key: "1:task", taskId: 1, title: "Chat", closable: true },
-                { kind: "diff", key: "1:diff", taskId: 1, title: "Diff", closable: true },
+                { kind: "terminal", key: "1:terminal", taskId: 1, title: "Terminal", closable: true },
               ],
               activeKey: "1:task",
             },
@@ -829,7 +859,7 @@ describe("ensureTaskChats", () => {
     act(() => result.current.ensureTaskChats(1, DEFAULT_CHATS));
 
     const primary = findPaneById(result.current.tabsByTask.get(1)!.root, DEFAULT_PANE_ID)!;
-    expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:diff"]);
+    expect(primary.tabs.map((t) => t.key)).toEqual(["1:chat:1", "1:terminal"]);
     expect(primary.tabs[0]).toEqual(chatTab(1, DEFAULT_CHATS[0]!));
     expect(primary.activeKey).toBe("1:chat:1");
   });

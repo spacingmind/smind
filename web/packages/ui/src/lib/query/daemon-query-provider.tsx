@@ -1,7 +1,9 @@
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
+import { CONNECTION_CHANGED_EVENT } from "@/lib/local-paths";
+import { desktop, isDesktop } from "@/lib/platform";
 import { daemonWsBaseUrl, type WsClient } from "@/lib/ws-client";
 import { createQueryClient } from "./query-client";
 
@@ -33,6 +35,28 @@ export function useDaemonQueryClient(identity: string = daemonWsBaseUrl()): Quer
   }
   const { queryClient } = held.current;
   return queryClient;
+}
+
+/**
+ * The identity of the daemon the query cache is keyed on.
+ *
+ * On the web build this is the daemon's ws endpoint (the page origin). On the
+ * desktop build the proxy origin is identical for every connection, so the
+ * identity must also carry the selected connection's id/kind/base URL: a switch
+ * then hands the UI a fresh QueryClient (and clears the old one) instead of
+ * silently reusing the previous host's cache. Re-reads on `smind:connection-changed`.
+ */
+export function useDaemonConnectionIdentity(): string {
+  const [identity, setIdentity] = useState(isDesktop ? "desktop:pending" : daemonWsBaseUrl());
+  useEffect(() => {
+    if (!isDesktop) return setIdentity(daemonWsBaseUrl());
+    let cancelled = false;
+    const load = () => desktop.getCurrentConnection().then((c) => { if (!cancelled) setIdentity("desktop:" + c.id + ":" + c.kind + ":" + c.baseUrl); }).catch(() => { if (!cancelled) setIdentity(daemonWsBaseUrl()); });
+    load();
+    window.addEventListener(CONNECTION_CHANGED_EVENT, load);
+    return () => { cancelled = true; window.removeEventListener(CONNECTION_CHANGED_EVENT, load); };
+  }, []);
+  return identity;
 }
 
 /** The connection a daemon query talks to; both are null until the first connect. */
