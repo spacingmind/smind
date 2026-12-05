@@ -18,6 +18,8 @@ on:
       - ".github/workflows/e2e.yml"
   schedule:
     - cron: "17 3 * * *"
+  # weekly-full.yml runs the full matrix through this (github.event_name is the caller's).
+  workflow_call:
   workflow_dispatch:
     inputs:
       full:

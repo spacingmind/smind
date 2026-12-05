@@ -18,6 +18,9 @@ name: mobile-check
 on:
   pull_request:
     branches: [develop, master]
+  # GitHub merge queue (develop ruleset): this is a required check, so it must
+  # also run on the queue's merge-group ref or queued PRs never merge.
+  merge_group:
   workflow_dispatch:
 
 permissions:
@@ -46,12 +49,24 @@ jobs:
         env:
           BASE_REF: ${{ github.base_ref }}
           EVENT: ${{ github.event_name }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+          MG_HEAD: ${{ github.event.merge_group.head_sha }}
         run: |
-          if [ "$EVENT" != "pull_request" ]; then
+          case "$EVENT" in
+            pull_request) range="origin/$BASE_REF...HEAD" ;;
+            merge_group) range="$MG_BASE...$MG_HEAD" ;;
+            *)
+              echo "relevant=true" >> "$GITHUB_OUTPUT"
+              exit 0
+              ;;
+          esac
+          # No silent pass: when the diff cannot be computed, run everything.
+          if ! changed="$(git diff --name-only "$range")"; then
+            echo "cannot diff $range; running the full check"
             echo "relevant=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          if git diff --name-only "origin/$BASE_REF...HEAD" |
+          if printf '%s\n' "$changed" |
             grep -qE '^(mobile/|web/packages/relay-client/|web/packages/relay-web/|internal/relay/|internal/wsapi/|internal/push/|\.github/workflows/mobile-check\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else

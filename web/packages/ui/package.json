@@ -8,6 +8,8 @@
     "build:desktop": "tsc -b && VITE_SMIND_DESKTOP=1 vite build --outDir ../../../desktop/ui/app --emptyOutDir && vite build -c vite.pdf-viewer.config.ts --outDir ../../../desktop/ui/app && touch ../../../desktop/ui/app/.gitkeep",
     "typecheck": "tsc -b",
     "test": "NODE_OPTIONS=--no-experimental-webstorage vitest run",
+    "test:unit": "NODE_OPTIONS=--no-experimental-webstorage vitest run --project unit",
+    "test:integration": "NODE_OPTIONS=--no-experimental-webstorage vitest run --project integration",
     "build:hosted": "tsc -b && vite build --mode hosted && node scripts/check-hosted-build.mjs",
     "preview:hosted": "vite preview --mode hosted",
     "check:hosted": "node scripts/check-hosted-build.mjs",
