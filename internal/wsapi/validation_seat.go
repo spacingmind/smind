@@ -44,6 +44,7 @@ type validationSeat struct {
 
 	mu     sync.Mutex
 	tokens map[int64]seatToken // by validator task id
+	active map[int64]bool      // validation ids a watch (or a request in flight) owns in this process
 
 	watchPeriod time.Duration
 	// ctx bounds the watchers' lifetime (the daemon's).
@@ -58,7 +59,7 @@ type seatToken struct {
 
 func newValidationSeat(svc *validation.Service, wm *workspace.Manager, db *store.Store, reg *runs.Registry, runner *taskrunner.Runner, profReg *profiles.Registry, ci validationCI) *validationSeat {
 	s := &validationSeat{svc: svc, wm: wm, db: db, reg: reg, runner: runner, profReg: profReg, ci: ci,
-		tokens: map[int64]seatToken{}, watchPeriod: validationWatchPeriod, ctx: context.Background()}
+		tokens: map[int64]seatToken{}, active: map[int64]bool{}, watchPeriod: validationWatchPeriod, ctx: context.Background()}
 	reg.SetRunEnvSource(s.runEnv)
 	return s
 }
@@ -187,11 +188,16 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		}
 	}
 
+	// Close what a restart left open for this task, so one new validation is accepted.
+	s.reconcile(p.TaskID, false)
+
 	val, token, err := s.svc.CreateValidation(p.TaskID, rec.ID, sha, ciState, prof.Name)
 	if err != nil {
 		return nil, validationErr(m, err)
 	}
+	s.setActive(val.ID, true)
 	fail := func(err error) (any, error) {
+		s.setActive(val.ID, false)
 		_ = s.svc.WriteBlocked(val.ID, validation.ReasonCrashed, "the validator could not be started")
 		return nil, fmt.Errorf("%s: %w", m, err)
 	}
@@ -253,6 +259,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 	}
 	crash.GoFatal("wsapi.validationWatch", func() {
 		defer s.forget(vtask.ID)
+		defer s.setActive(val.ID, false)
 		w.Run(s.ctx, s.watchPeriod)
 	})
 	return requestResult{ValidationID: val.ID, ContractID: rec.ID, CommitSHA: sha, ValidatorTaskID: vtask.ID, ChatID: chat.ID, RunID: runID, ValidatorProfile: prof.Name}, nil
@@ -298,4 +305,94 @@ func (s *validationSeat) stopTask(taskID int64) {
 			_ = s.reg.Stop(r.ID)
 		}
 	}
+}
+
+func (s *validationSeat) setActive(id int64, on bool) {
+	s.mu.Lock()
+	if on {
+		s.active[id] = true
+	} else {
+		delete(s.active, id)
+	}
+	s.mu.Unlock()
+}
+
+// claim marks validation id as owned; false when it already was.
+func (s *validationSeat) claim(id int64) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.active[id] {
+		return false
+	}
+	s.active[id] = true
+	return true
+}
+
+// startingGrace is how long a validation without a validator task may be
+// "still starting" in a live daemon before reconcile treats it as orphaned.
+const startingGrace = time.Minute
+
+// reconcileAll runs at daemon startup: nothing is in flight yet, so every
+// open validation is either re-watched or closed.
+func (s *validationSeat) reconcileAll() { s.reconcile(0, true) }
+
+// reconcile settles the open validations of taskID (0: all) that no watch in
+// this process owns (#1204): a validator that is running or queued is watched
+// again (wall clock and budget); any other is closed with the daemon-owned
+// blocked verdict "interrupted". The daemon never writes a pass. The verdict
+// token is not persisted, so a re-watched validator cannot submit; it ends as
+// timeout, budget or crashed.
+func (s *validationSeat) reconcile(taskID int64, startup bool) {
+	open, err := s.db.ListOpenValidations(taskID)
+	if err != nil {
+		return
+	}
+	for _, val := range open {
+		if !s.claim(val.ID) {
+			continue
+		}
+		s.settle(val, startup)
+	}
+}
+
+func (s *validationSeat) settle(val store.Validation, startup bool) {
+	release := true
+	defer func() {
+		if release {
+			s.setActive(val.ID, false)
+		}
+	}()
+	closeIt := func(summary string) {
+		_ = s.svc.WriteBlocked(val.ID, validation.ReasonInterrupted, summary)
+	}
+	if val.ValidatorTaskID == nil {
+		if startup || time.Since(val.CreatedAt) > startingGrace {
+			closeIt("the daemon stopped before the validator started")
+		}
+		return
+	}
+	vid := *val.ValidatorTaskID
+	ps := s.probe(vid)
+	archived := false
+	if vt, err := s.db.GetTask(vid); err == nil && vt.ArchivedAt != nil {
+		archived = true
+	}
+	if !ps.Running && (archived || !ps.Queued) {
+		closeIt("the daemon restarted while the validator was running; request a new validation")
+		return
+	}
+	contract, err := s.svc.GetContract(val.ContractID)
+	if err != nil {
+		return
+	}
+	w := &validation.Watch{
+		Svc: s.svc, ValidationID: val.ID, ValidatorTaskID: vid,
+		MaxMinutes: contract.Contract.Limits.MaxMinutes, BudgetUSD: contract.Contract.Limits.BudgetUSD,
+		Probe: s.probe, Stop: func() { s.stopTask(vid) },
+	}
+	release = false
+	crash.GoFatal("wsapi.validationRewatch", func() {
+		defer s.setActive(val.ID, false)
+		w.Run(s.ctx, s.watchPeriod)
+	})
 }
