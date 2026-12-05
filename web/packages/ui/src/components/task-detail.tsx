@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
-import { TaskLineageChips } from "@/components/task-lineage";
+import { TaskLineageChips, TaskSpawnedBy } from "@/components/task-lineage";
 import { ValidationBadge } from "@/components/validation/validation-badge";
 import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
@@ -719,7 +719,8 @@ export function TaskDetailPane({
         </div>
       )}
 
-      <ChatTracks key={`${task.ID}:${chat.ID}`} client={client} task={task} chatId={chat.ID} events={events} disconnected={connectionStatus !== "connected"} onOpenTask={onJumpToTask} onOpenAgents={onOpenAgents} />
+      {/* The way back to the parent sits directly above the card; the work tracks share the status row under it. */}
+      <TaskSpawnedBy lineage={lineage} onJumpToTask={onJumpToTask} className="mx-auto w-full max-w-3xl px-4 pb-1.5 @[1100px]/chat:max-w-4xl" />
       <Composer
         client={client}
         taskId={task.ID}
@@ -748,6 +749,7 @@ export function TaskDetailPane({
         onJumpToChat={onJumpToChat}
         configOptions={{ options: configOptions.options, error: configOptions.error, onSetOption: configOptions.setOption }}
         supportsSteer={providers.find((p) => p.id === (runConfigState?.provider || chat.Provider || ""))?.supportsSteer === true}
+        statusExtra={<ChatTracks key={`${task.ID}:${chat.ID}`} client={client} task={task} chatId={chat.ID} events={events} disconnected={connectionStatus !== "connected"} onOpenTask={onJumpToTask} onOpenAgents={onOpenAgents} />}
       />
 
       {/*
