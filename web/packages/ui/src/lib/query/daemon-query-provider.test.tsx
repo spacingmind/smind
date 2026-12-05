@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { act, render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, render, renderHook } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
 
 import { DaemonQueryProvider, useDaemonQueryClient } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
@@ -57,5 +57,26 @@ describe("daemon query client", () => {
     expect(second).not.toBe(first);
     expect(second.getQueryData(queryKeys.accountList())).toBeUndefined();
     expect(first.getQueryData(queryKeys.accountList())).toBeUndefined();
+  });
+});
+
+describe("desktop connection switch", () => {
+  it("DesktopConnectionSwitch_ForgeStatusFromNewHost", async () => {
+    vi.resetModules();
+    vi.doMock("@/lib/platform", () => ({
+      isDesktop: true,
+      desktop: {
+        getCurrentConnection: () => Promise.resolve({ id: "local", kind: "local", label: "Local", baseUrl: "http://127.0.0.1:4648" }),
+      },
+    }));
+    const { useDaemonConnectionIdentity } = await import("@/lib/query/daemon-query-provider");
+    const { result, unmount } = renderHook(() => useDaemonConnectionIdentity());
+    await act(async () => {
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+    });
+    expect(result.current.startsWith("desktop:")).toBe(true);
+    expect(result.current).toContain("local");
+    unmount();
+    vi.doUnmock("@/lib/platform");
   });
 });

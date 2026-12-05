@@ -23,6 +23,7 @@ export type ActionId =
   | "palette.open"
   | "shortcuts.help"
   | "sidebar.toggle"
+  | "rightPanel.toggle"
   | "theme.cycle"
   | "composer.focus"
   | "run.interrupt"

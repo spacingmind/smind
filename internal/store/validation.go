@@ -250,3 +250,28 @@ func (s *Store) SetValidationValidatorTask(id, validatorTaskID int64, scratchDir
 	}
 	return nil
 }
+
+// ListOpenValidations returns the validations without a verdict, oldest first
+// (taskID 0: every task).
+func (s *Store) ListOpenValidations(taskID int64) ([]Validation, error) {
+	q := `SELECT ` + validationCols + ` FROM validations WHERE verdict_json = ''`
+	var args []any
+	if taskID > 0 {
+		q += ` AND task_id = ?`
+		args = append(args, taskID)
+	}
+	rows, err := s.db.Query(q+` ORDER BY id`, args...)
+	if err != nil {
+		return nil, fmt.Errorf("list open validations: %w", err)
+	}
+	defer rows.Close()
+	var out []Validation
+	for rows.Next() {
+		v, err := scanValidation(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list open validations: %w", err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}

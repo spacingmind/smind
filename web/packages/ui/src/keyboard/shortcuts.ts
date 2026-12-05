@@ -158,6 +158,14 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
     note: "Use this while a terminal has focus: Ctrl+B goes to the shell there",
   },
   {
+    id: "right-panel-toggle",
+    action: "rightPanel.toggle",
+    combo: "Mod+Shift+E",
+    section: "navigation",
+    label: "Toggle files and changes panel",
+    when: { global: true },
+  },
+  {
     id: "task-prev",
     action: "task.prev",
     combo: "Mod+[",
