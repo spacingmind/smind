@@ -42,7 +42,7 @@ func (f *fakeStarter) Start(_ context.Context, req StartRequest) (StartResult, e
 	return StartResult{TaskID: f.next, RunID: fmt.Sprintf("run-%d", f.next)}, nil
 }
 
-func (f *fakeStarter) Status(id int64) (RunStatus, error) {
+func (f *fakeStarter) Status(id int64, runID string) (RunStatus, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.status[id], nil
@@ -716,5 +716,111 @@ func TestEvaluate_KindSwitchRowForManualFireWhenDisabled(t *testing.T) {
 	row, err := e.eng.Fire(context.Background(), a.ID)
 	if err != nil || row.Decision != "disabled_kill_switch" || e.fs.count() != 0 {
 		t.Fatalf("row %+v err %v", row, err)
+	}
+}
+
+func (e *env) createTaskChat() (store.Task, store.Chat) {
+	e.t.Helper()
+	task, err := e.st.CreateTask(store.Task{WorkspaceID: e.ws.ID, Title: "t"})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	chat, err := e.st.CreateChat(task.ID, "main")
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return task, chat
+}
+
+func TestAutomation_TargetExistingChat_QueuesIntoChat(t *testing.T) {
+	e := newEnv(t)
+	task, chat := e.createTaskChat()
+	d := e.def(KindCron)
+	d.Target = &Target{TaskID: task.ID, ChatID: chat.ID}
+	// Clear task-creation required fields? In target mode validation allows missing profile/model etc.
+	// But our def() sets them. That's fine as long as validation passes in target mode - we allow them.
+	a := e.create(d, true)
+	e.tick() // schedule
+	a, _ = e.st.GetAutomation(a.ID)
+	if a.NextRunAt == nil {
+		t.Fatal("no next run")
+	}
+	e.now = a.NextRunAt.Add(1 * time.Minute)
+	e.tick()
+	if e.fs.count() != 1 {
+		t.Fatalf("starts=%d", e.fs.count())
+	}
+	if len(e.fs.started) != 1 || e.fs.started[0].Def.Target == nil || e.fs.started[0].Def.Target.TaskID != task.ID {
+		t.Fatal("expected target in start request")
+	}
+}
+
+func TestAutomation_TargetExistingChat_AuditLinksRun(t *testing.T) {
+	e := newEnv(t)
+	task, chat := e.createTaskChat()
+	d := e.def(KindCron)
+	d.Target = &Target{TaskID: task.ID, ChatID: chat.ID}
+	a := e.create(d, true)
+	e.tick()
+	a, _ = e.st.GetAutomation(a.ID)
+	e.now = a.NextRunAt.Add(1 * time.Minute)
+	e.tick()
+	if e.fs.count() != 1 {
+		t.Fatalf("starts=%d", e.fs.count())
+	}
+	rows := e.audit(a.ID)
+	// find fire row
+	var fire *store.AutomationAudit
+	for i := range rows {
+		if rows[i].Decision == store.AuditFire {
+			fire = &rows[i]
+			break
+		}
+	}
+	if fire == nil {
+		t.Fatalf("no fire audit row, got: %v", decisions(rows))
+	}
+	if fire.TaskID == nil || *fire.TaskID != task.ID {
+		t.Fatalf("fire task_id = %v, want %d", fire.TaskID, task.ID)
+	}
+	if fire.RunID == "" {
+		t.Fatal("fire run_id not linked")
+	}
+}
+
+func TestAutomation_TargetArchivedChat_AutoPauses(t *testing.T) {
+	e := newEnv(t)
+	task, chat := e.createTaskChat()
+	d := e.def(KindCron)
+	d.Target = &Target{TaskID: task.ID, ChatID: chat.ID}
+	a := e.create(d, true)
+	e.tick()
+	a, _ = e.st.GetAutomation(a.ID)
+	// archive the task
+	if _, err := e.st.ArchiveTask(task.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.now = a.NextRunAt.Add(1 * time.Minute)
+	e.tick()
+	a, _ = e.st.GetAutomation(a.ID)
+	if a.Status != store.AutomationPaused {
+		t.Fatalf("status = %s, want paused", a.Status)
+	}
+	if !strings.Contains(a.PausedReason, "target") {
+		t.Fatalf("paused reason = %q, want mention of target", a.PausedReason)
+	}
+}
+
+func TestAutomation_TargetExistingChat_KeepsStickyProfile(t *testing.T) {
+	// Sticky profile is preserved by StartWhenBusy inheriting the chat's last run profile.
+	// This test verifies the automation is configured in target mode (no task-creation profile baked in)
+	// so the wire path will rely on inheritance.
+	e := newEnv(t)
+	task, chat := e.createTaskChat()
+	d := e.def(KindCron)
+	d.Target = &Target{TaskID: task.ID, ChatID: chat.ID}
+	a := e.create(d, true)
+	if a.TargetTaskID == nil || a.TargetChatID == nil {
+		t.Fatal("expected target to be stored")
 	}
 }

@@ -893,6 +893,15 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		name: "automations.target_existing_chat",
+		apply: func(db *sql.DB) error {
+			if err := addColumnIfMissing(db, "automations", "target_task_id", "INTEGER REFERENCES tasks(id) ON DELETE SET NULL"); err != nil {
+				return err
+			}
+			return addColumnIfMissing(db, "automations", "target_chat_id", "INTEGER REFERENCES chats(id) ON DELETE SET NULL")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and
