@@ -103,6 +103,8 @@ type Registry struct {
 	bgRuns map[string]*browserRunState
 
 	providerQuota ProviderQuota // guarded by mu
+	// providerUsageRecorder stores passive CLI rate-limit signals per instance.
+	providerUsageRecorder ProviderUsageRecorder // guarded by mu
 	// gateFn, failureHook and quotaHook: the picker gate wiring (cooldown_window.go), guarded by mu.
 	gateFn      func(provider string, now time.Time) *gate.Gate
 	failureHook func(provider, model, kind string)
@@ -2084,9 +2086,21 @@ func (reg *Registry) record(r *run, e Event) {
 }
 
 // applyRateLimit keeps the latest rejected rate-limit signal on the run for
-// finish to classify with. Nil-safe; non-rejected signals are ignored.
+// finish to classify with. Non-rejected signals are recorded as passive plan
+// usage for the provider instance instead.
 func (reg *Registry) applyRateLimit(r *run, sig *taskrunner.RateLimitSignal) {
-	if sig == nil || sig.Status != "rejected" {
+	if sig == nil {
+		return
+	}
+	if sig.Status != "rejected" {
+		if r.provider == taskrunner.ProviderClaudeNative {
+			reg.mu.Lock()
+			rec := reg.providerUsageRecorder
+			reg.mu.Unlock()
+			if rec != nil {
+				rec.RecordClaudeRateLimit(string(r.provider), sig)
+			}
+		}
 		return
 	}
 	r.mu.Lock()

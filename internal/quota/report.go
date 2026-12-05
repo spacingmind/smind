@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// ErrorReport is the exported counterpart of errorReport.
+func ErrorReport(msg string, now time.Time) Report { return errorReport(msg, now) }
+
+// MalformedResult is the exported counterpart of malformedResult.
+func MalformedResult(now time.Time) (Report, error) { return malformedResult(now) }
+
 // ReportVersion is written into every stored report. A stored payload without
 // "v" is the legacy Usage shape and decodes to "no report".
 const ReportVersion = 2

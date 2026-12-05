@@ -37,6 +37,7 @@ import (
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/workspace"
+	"github.com/spacingmind/smind/internal/wsapi"
 )
 
 // cmdServe starts the daemon: HTTP API (proxy endpoints + /ws) plus the
@@ -187,10 +188,15 @@ func cmdServe(args []string) int {
 	srv.API().AttachUsage(poller, registry, passive)
 	srv.API().AttachGateWindows(router)
 	zsrc := &zaiInstanceSource{reg: providers.Default(), secrets: db}
-	pu := quota.NewProviderUsage(quota.NewZaiInstanceFetcher(zsrc, nil), quota.WithProviderUsageEnabled(uc.Enabled))
+	cliSrc := &cliInstanceSource{reg: providers.Default()}
+	combinedSrc := &combinedUsageInstances{sources: []wsapi.ProviderUsageInstances{zsrc, cliSrc}}
+	cliFetcher := &cliInstanceFetcher{reg: providers.Default()}
+	combinedFetcher := &combinedInstanceFetcher{reg: providers.Default(), zai: quota.NewZaiInstanceFetcher(zsrc, nil), cli: cliFetcher}
+	pu := quota.NewProviderUsage(combinedFetcher, quota.WithProviderUsageEnabled(uc.Enabled))
 	defer pu.Close()
-	srv.API().AttachProviderUsage(pu, zsrc)
+	srv.API().AttachProviderUsage(pu, combinedSrc)
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})
+	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu})
 	srv.API().Runs.SetMaxConcurrentRunsPerTree(cfg.Orchestration.MaxConcurrentRunsPerTree)
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
