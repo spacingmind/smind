@@ -122,6 +122,16 @@ parent chat (`internal/runs/parentnotify.go`, `childevent_text.go`).
 A refused launch returns a model-readable error. Remote-origin tasks have a
 hop limit of 1 and no host tools (see [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md)).
 
+## Supervisor handoff send grants
+
+A Human can grant a supervisor task/profile revocable authority to send a
+follow-up to one named existing lead chat in the same workspace (Issue #1203,
+Discussion #1202). The grant authorizes only `run.start` on that chat under the
+chat's existing settings. Admission allows the send for an active matching grant;
+queue delivery rechecks the grant and cancels a revoked queued item before it
+starts. A repeated grant-authorized send does not duplicate an already-queued
+item for the same grant.
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:

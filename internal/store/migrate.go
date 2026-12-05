@@ -868,6 +868,31 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "validations", "ci_state", "TEXT NOT NULL DEFAULT ''")
 		},
 	},
+	{
+		// Discussion #1202 / Issue #1203: a human-issued, revocable send grant
+		// for a named lead chat in the same workspace.
+		name: "chat_send_grants",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS chat_send_grants (
+					id INTEGER PRIMARY KEY AUTOINCREMENT,
+					workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+					supervisor_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+					supervisor_profile_id INTEGER NOT NULL REFERENCES agent_profiles(id) ON DELETE CASCADE,
+					target_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+					target_chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+					created_at TIMESTAMP NOT NULL,
+					revoked_at TIMESTAMP)`,
+				`CREATE INDEX IF NOT EXISTS idx_chat_send_grants_target ON chat_send_grants(target_chat_id, revoked_at)`,
+				`CREATE INDEX IF NOT EXISTS idx_chat_send_grants_supervisor ON chat_send_grants(supervisor_task_id, revoked_at)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

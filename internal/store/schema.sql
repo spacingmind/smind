@@ -1029,3 +1029,20 @@ CREATE TABLE IF NOT EXISTS browser_settings (
     updated_at   TIMESTAMP NOT NULL,
     updated_by   TEXT NOT NULL DEFAULT ''
 );
+
+-- chat_send_grants: a human-issued, revocable right for a supervisor task/profile
+-- to submit follow-ups to one named existing chat in the same workspace
+-- (Discussion #1202, Issue #1203). It authorizes only run.start (queue/start)
+-- on that chat; it grants no stop/archive/permission/reparent authority.
+CREATE TABLE IF NOT EXISTS chat_send_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    supervisor_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    supervisor_profile_id INTEGER NOT NULL REFERENCES agent_profiles(id) ON DELETE CASCADE,
+    target_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    target_chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    created_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_chat_send_grants_target ON chat_send_grants(target_chat_id, revoked_at);
+CREATE INDEX IF NOT EXISTS idx_chat_send_grants_supervisor ON chat_send_grants(supervisor_task_id, revoked_at);
