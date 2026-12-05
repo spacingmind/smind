@@ -46,7 +46,7 @@ describe("RightPanel docked", () => {
     mount(gitTask);
     const aside = screen.getByTestId("right-panel");
     expect(aside).toHaveAttribute("data-state", "closed");
-    expect(aside.className).toContain("w-0");
+    expect(aside.classList.contains("w-0")).toBe(true);
     expect(aside).toHaveAttribute("aria-hidden", "true");
     expect(screen.queryByTestId("explorer")).toBeNull();
   });
