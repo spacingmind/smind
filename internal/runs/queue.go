@@ -752,6 +752,18 @@ func (reg *Registry) deliverOne(chatID int64) {
 			return
 		}
 
+		// #1218: a run already carries this item (MarkDelivered failed after the
+		// run started, or the daemon died between the two): converge by marking
+		// it delivered, never by starting a second run.
+		if prevRun, started, err := reg.st.RunForQueueItem(item.ID); err == nil && started {
+			if err := reg.st.MarkDelivered(item.ID, prevRun); err != nil {
+				log.Printf("runs: mark queue item %d delivered (existing run %s): %v", item.ID, prevRun, err)
+				return
+			}
+			reg.notifyQueueUpdated(chatID)
+			continue
+		}
+
 		reg.mu.Lock()
 		reg.deliveryAttempts[item.ID]++
 		reg.mu.Unlock()
@@ -799,6 +811,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
 		}
 		startOpts = append(startOpts, reg.attachmentStartOption(item.Attachments)...)
+		startOpts = append(startOpts, withQueueItem(item.ID))
 		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, deliveryChatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
 		if err != nil {
 			var busyErr *ChatBusyError
@@ -1075,6 +1088,9 @@ type startOptions struct {
 	// explicit "no profile") wins over the chat's inherited profile.
 	profileSet bool
 	failoverOf string
+	// queueItemID: the chat_queue item this start delivers (#1218); persisted on
+	// the run row so redelivery and startup reconcile never start it twice.
+	queueItemID int64
 	// notBefore: see WithNotBefore.
 	notBefore *time.Time
 	notify    bool
@@ -1179,6 +1195,11 @@ func (reg *Registry) inheritedProfile(chatID int64) int64 {
 // (ADR-0041 F2b).
 func WithFailoverOf(runID string) StartOption {
 	return func(o *startOptions) { o.failoverOf = runID }
+}
+
+// withQueueItem records the chat_queue item the run delivers (#1218).
+func withQueueItem(id int64) StartOption {
+	return func(o *startOptions) { o.queueItemID = id }
 }
 
 // WithNotBefore makes StartWhenBusy enqueue the prompt held until t, even on
