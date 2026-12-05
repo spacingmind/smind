@@ -347,6 +347,11 @@ func (s *validationSeat) reconcile(taskID int64, startup bool) {
 		return
 	}
 	for _, val := range open {
+		// A validation a live request is still starting (no validator task yet) is that request's: never
+		// touch its ownership flag, which settle would clear on the way out.
+		if !startup && val.ValidatorTaskID == nil && time.Since(val.CreatedAt) <= startingGrace {
+			continue
+		}
 		if !s.claim(val.ID) {
 			continue
 		}

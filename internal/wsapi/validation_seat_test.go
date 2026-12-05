@@ -547,3 +547,20 @@ func TestValidationRequest_AfterInterruptedValidationAccepted(t *testing.T) {
 	e.stopValidator(t, r)
 	e.waitDone(t, r.ValidationID)
 }
+
+func TestValidationSeat_ReconcileLeavesAStartingRequestAlone(t *testing.T) {
+	t.Parallel()
+	e := newSeatEnv(t)
+	val := e.orphanValidation(t, false) // created just now, no validator task: a request still starting
+	e.seat.setActive(val.ID, true)
+	e.seat.reconcile(e.seatTask.ID, false)
+	e.seat.mu.Lock()
+	owned := e.seat.active[val.ID]
+	e.seat.mu.Unlock()
+	if !owned {
+		t.Fatalf("reconcile cleared the ownership flag of a request still starting")
+	}
+	if v, _ := e.svc.View(val.ID); v.Status != "running" {
+		t.Fatalf("a request still starting must not be closed: %+v", v)
+	}
+}
