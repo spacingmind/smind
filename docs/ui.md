@@ -191,12 +191,13 @@ watched background jobs; the panel shows those slots as not reported/unavailable
 Provider-native subagent and background-work row kinds are reserved in the
 projection but have no live producer yet (#1126/#1128/#1121 dependencies).
 
-## Work rail above the composer
+## Work rail under the composer
 
-The chat has a single-line **Child tasks** rail above its composer, in the same
-reading column as the transcript. It occupies layout space rather than floating
-over output, Jump to latest, permission/question cards or composer controls.
-At narrow widths the row scrolls horizontally and can receive keyboard focus;
+The chat's **Child tasks** and **Other feeds** chips sit in the status row
+directly under the composer card, beside the diff, PR and conflicts chips, in
+the same chip style. The row occupies layout space rather than floating over
+output, Jump to latest, permission/question cards or composer controls.
+At narrow widths the tracks scroll horizontally and can receive keyboard focus;
 category buttons remain on one line. Details use a popover on wide screens and
 a bottom sheet below 768px, with Escape dismissal and focus returned to the pill.
 
@@ -212,7 +213,9 @@ task and daemon changes have separate cache scopes.
 
 **Open in own tab** uses the child's existing task/chat tab layout. Its workspace,
 parent relationship and run are preserved; closing a tab changes layout only.
-The existing **Spawned by <parent title>** link names the return destination.
+The **Spawned by <parent title>** link names the return destination; it sits
+directly above the composer card (not in the meta row), so the way back is next
+to where the user types.
 **Archive finished** opens the existing server dry-run confirmation and submits
 its selected IDs. Active, queued and pending work stay guarded by the server;
 skipped tasks are named with their reasons, including work that became busy after
