@@ -2070,11 +2070,13 @@ func (reg *Registry) applyRateLimit(r *run, sig *taskrunner.RateLimitSignal) {
 		return
 	}
 	if sig.Status != "rejected" {
-		reg.mu.Lock()
-		rec := reg.providerUsageRecorder
-		reg.mu.Unlock()
-		if rec != nil {
-			rec.RecordClaudeRateLimit(string(r.provider), sig)
+		if r.provider == taskrunner.ProviderClaudeNative {
+			reg.mu.Lock()
+			rec := reg.providerUsageRecorder
+			reg.mu.Unlock()
+			if rec != nil {
+				rec.RecordClaudeRateLimit(string(r.provider), sig)
+			}
 		}
 		return
 	}
