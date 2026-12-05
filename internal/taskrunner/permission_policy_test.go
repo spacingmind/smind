@@ -56,3 +56,17 @@ func TestClaudeAdapter_PolicyDenyMessageCarriesFloorID(t *testing.T) {
 		t.Fatalf("plain decider msg = %q", msg)
 	}
 }
+
+// TestClaudeAdapter_TimeoutIsNotAHumanDenial: an expired request reaches the
+// model as a timeout, never "denied by human reviewer" (#1206).
+func TestClaudeAdapter_TimeoutIsNotAHumanDenial(t *testing.T) {
+	t.Parallel()
+	d := &reasonDecider{recordingDecider: recordingDecider{optionID: claudeOptionDeny}, reason: TimeoutReason(5 * 60e9)}
+	allow, _, msg, _, _, err := claudeDeciderAdapter{decider: d, cwd: t.TempDir()}.Decide(context.Background(), claudeBashReq("ls"))
+	if err != nil || allow {
+		t.Fatalf("allow=%v err=%v", allow, err)
+	}
+	if !IsTimeoutReason(msg) || strings.Contains(msg, "human reviewer") {
+		t.Fatalf("msg = %q; want a timeout message", msg)
+	}
+}

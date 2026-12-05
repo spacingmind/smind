@@ -66,6 +66,10 @@ type taskTreeNodeRun struct {
 	State              string   `json:"state"`
 	RunningRunIDs      []string `json:"runningRunIds"`
 	PendingPermissions int      `json:"pendingPermissions"`
+	// ExpiredPermissions counts recent permission requests that expired with
+	// no answer (#1206); LastPermissionExpiredAt is RFC 3339 UTC.
+	ExpiredPermissions      int    `json:"expiredPermissions,omitempty"`
+	LastPermissionExpiredAt string `json:"lastPermissionExpiredAt,omitempty"`
 	// Disposition is "needs-continue" for a done run that hit a cap.
 	Disposition string `json:"disposition,omitempty"`
 	// FailureKind is "rate_limited" when the latest run hit a provider quota;

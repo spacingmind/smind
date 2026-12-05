@@ -104,6 +104,12 @@ type RunStatus struct {
 	ProfileID  int64
 	FailoverOf string
 
+	// ExpiredPermissions counts this run's permission requests that expired
+	// with no answer (#1206); LastPermissionExpiredAt is when the latest did.
+	// Both omitted while none expired; in memory only.
+	ExpiredPermissions      int        `json:"ExpiredPermissions,omitempty"`
+	LastPermissionExpiredAt *time.Time `json:"LastPermissionExpiredAt,omitempty"`
+
 	// HistoryPrunedAt is when retention deleted this run's detailed events;
 	// nil while they exist. History/Tail then serve a summary.
 	HistoryPrunedAt *time.Time
