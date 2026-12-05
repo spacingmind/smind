@@ -59,4 +59,4 @@ limits: { budgetUsd: 4, maxMinutes: 60 }
 
 # #1222 B right-side panel validation contract
 
-Spec: docs/plans/active/1222-b-right-panel.md. Frames captured by the Lead under /Volumes/SN7100/Coding/.local/tmp/1222b-frames/. The hosted-build budget raise (CSS gzip) is the exact measured delta, in both check-hosted-build.mjs and its test.
+Spec: docs/plans/active/1222-b-right-panel.md. Frames captured by the Lead under /Volumes/SN7100/Coding/.local/tmp/1222b-frames/.
