@@ -362,39 +362,91 @@ func launchPolicy(seat store.AgentProfile) error {
 func (a *seatAdmission) admitRunStart(rc *requestContext, seat store.AgentProfile, raw json.RawMessage) error {
 	var p struct {
 		TaskID         int64  `json:"taskId"`
+		ChatID         int64  `json:"chatId"`
 		Provider       string `json:"provider"`
 		PermissionMode string `json:"permissionMode"`
 		AutoAccept     bool   `json:"autoAccept"`
 		Model          string `json:"model"`
+		ThinkingLevel  string `json:"thinkingLevel"`
 		ProfileID      int64  `json:"profileId"`
 	}
 	if json.Unmarshal(raw, &p) != nil {
 		return nil
 	}
-	if err := launchPolicy(seat); err != nil {
+	// Existing descendant dispatch path (unaffected): a seat may launch an
+	// allowed child profile only into its own subtree.
+	if err := a.requireChildTask(rc, p.TaskID); err == nil {
+		if err := launchPolicy(seat); err != nil {
+			return err
+		}
+		if p.ProfileID <= 0 {
+			return errors.New("a seat caller must pass profileId of a profile it may launch; raw provider, permissionMode and model are not allowed")
+		}
+		target, err := a.profs.Get(p.ProfileID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("profile %d not found", p.ProfileID)
+		}
+		if err != nil {
+			return forbidden("cannot load that profile")
+		}
+		if !mayLaunch(seat, target) {
+			if seat.ChildPolicy == "profiles" {
+				return fmt.Errorf("profile %d is not one of your child profiles (allowed: %s)", target.ID, joinIDs(seat.ChildProfileIDs))
+			}
+			return fmt.Errorf("profile %d is not one of your child profiles (childPolicy leaf allows only profiles without orchestration tools)", target.ID)
+		}
+		if p.Provider != target.Provider || p.PermissionMode != target.PermissionMode || p.AutoAccept != target.AutoAccept ||
+			(p.Model != "" && p.Model != target.Model) {
+			return fmt.Errorf("a seat caller may launch profile %d only as configured", target.ID)
+		}
+		return nil
+	} else if p.ProfileID > 0 {
 		return err
 	}
-	if p.ProfileID <= 0 {
-		return errors.New("a seat caller must pass profileId of a profile it may launch; raw provider, permissionMode and model are not allowed")
+	// Grant path (Issue #1203): a human-authorized follow-up to a named
+	// existing lead chat in the same workspace. No child relation, no
+	// permission/setting overrides, no reparenting/stop/archive authority.
+	grant, gerr := a.authorizedSendGrant(rc, seat, p.TaskID, p.ChatID, p.Provider, p.PermissionMode, p.AutoAccept, p.Model, p.ThinkingLevel, p.ProfileID)
+	if gerr != nil {
+		return gerr
 	}
-	target, err := a.profs.Get(p.ProfileID)
-	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("profile %d not found", p.ProfileID)
+	rc.sendGrantID = grant.ID
+	return nil
+}
+
+func (a *seatAdmission) authorizedSendGrant(rc *requestContext, seat store.AgentProfile, targetTaskID, chatID int64, provider, permissionMode string, autoAccept bool, model, thinkingLevel string, profileID int64) (store.ChatSendGrant, error) {
+	if profileID != 0 || permissionMode != "" || autoAccept || model != "" || strings.TrimSpace(thinkingLevel) != "" {
+		return store.ChatSendGrant{}, errors.New("a grant-authorized follow-up must use the target chat's existing settings (omit profileId, permissionMode, autoAccept, model and thinkingLevel)")
 	}
+	if chatID <= 0 {
+		return store.ChatSendGrant{}, errors.New("a grant-authorized follow-up must name the target chatId")
+	}
+	callerTask, err := a.st.GetTask(rc.ident.taskID)
 	if err != nil {
-		return forbidden("cannot load that profile")
+		return store.ChatSendGrant{}, forbidden("cannot resolve your task")
 	}
-	if !mayLaunch(seat, target) {
-		if seat.ChildPolicy == "profiles" {
-			return fmt.Errorf("profile %d is not one of your child profiles (allowed: %s)", target.ID, joinIDs(seat.ChildProfileIDs))
-		}
-		return fmt.Errorf("profile %d is not one of your child profiles (childPolicy leaf allows only profiles without orchestration tools)", target.ID)
+	targetTask, err := a.st.GetTask(targetTaskID)
+	if err != nil {
+		return store.ChatSendGrant{}, notChildTask(targetTaskID)
 	}
-	if p.Provider != target.Provider || p.PermissionMode != target.PermissionMode || p.AutoAccept != target.AutoAccept ||
-		(p.Model != "" && p.Model != target.Model) {
-		return fmt.Errorf("a seat caller may launch profile %d only as configured", target.ID)
+	if callerTask.WorkspaceID != targetTask.WorkspaceID {
+		return store.ChatSendGrant{}, notChildTask(targetTaskID)
 	}
-	return a.requireChildTask(rc, p.TaskID)
+	chat, err := a.st.GetChat(chatID)
+	if err != nil || chat.TaskID != targetTaskID {
+		return store.ChatSendGrant{}, notChildTask(targetTaskID)
+	}
+	if provider != "" && chat.Provider != nil && *chat.Provider != "" && *chat.Provider != provider {
+		return store.ChatSendGrant{}, fmt.Errorf("a grant-authorized follow-up must use the target chat's provider %q", *chat.Provider)
+	}
+	grant, ok, err := a.st.ActiveChatSendGrant(rc.ident.taskID, seat.ID, targetTaskID, chatID)
+	if err != nil {
+		return store.ChatSendGrant{}, forbidden("cannot resolve send grant")
+	}
+	if !ok {
+		return store.ChatSendGrant{}, fmt.Errorf("task %d is not one of your child tasks and no active send grant authorizes this follow-up", targetTaskID)
+	}
+	return grant, nil
 }
 
 // wrapProfileList narrows profile.list for a run-scoped caller with a managed

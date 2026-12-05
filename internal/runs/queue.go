@@ -63,6 +63,54 @@ type StartOutcome struct {
 	Warnings []string
 }
 
+// SendGrantRevokedError means a queued grant-authorized follow-up can no
+// longer be delivered because the grant was revoked.
+type SendGrantRevokedError struct{ GrantID int64 }
+
+func (e *SendGrantRevokedError) Error() string {
+	return fmt.Sprintf("runs: start: send grant %d was revoked before delivery", e.GrantID)
+}
+
+func (reg *Registry) requireActiveSendGrant(grantID, taskID, chatID int64) error {
+	if grantID <= 0 {
+		return nil
+	}
+	g, err := reg.st.GetChatSendGrant(grantID)
+	if err != nil {
+		return fmt.Errorf("runs: start: send grant: %w", err)
+	}
+	if g.RevokedAt != nil {
+		return &SendGrantRevokedError{GrantID: grantID}
+	}
+	if g.TargetTaskID != taskID || g.TargetChatID != chatID {
+		return fmt.Errorf("runs: start: send grant %d does not authorize task %d chat %d", grantID, taskID, chatID)
+	}
+	return nil
+}
+
+func (reg *Registry) queuedItemForSendGrant(chatID, grantID int64) (store.ChatQueueItem, bool) {
+	if grantID <= 0 {
+		return store.ChatQueueItem{}, false
+	}
+	items, err := reg.st.ListChatQueue(chatID)
+	if err != nil {
+		return store.ChatQueueItem{}, false
+	}
+	for _, it := range items {
+		if it.Status != store.ChatQueueStatusQueued {
+			continue
+		}
+		var cfg chatQueueRunConfig
+		if json.Unmarshal([]byte(it.RunConfig), &cfg) != nil {
+			continue
+		}
+		if cfg.SendGrantID == grantID {
+			return it, true
+		}
+	}
+	return store.ChatQueueItem{}, false
+}
+
 // chatQueueRunConfig is the JSON stored in chat_queue.run_config: the
 // exact start parameters the item will be delivered with.
 type chatQueueRunConfig struct {
@@ -93,6 +141,9 @@ type chatQueueRunConfig struct {
 	// WriteScope (#1068, R8): the run's declared write scope, advisory
 	// only, so the delivered run keeps warning later starts about it.
 	WriteScope []string `json:"writeScope,omitempty"`
+	// SendGrantID is a human-issued chat send grant authorizing this follow-up
+	// (Issue #1203). 0 = none. Delivery rechecks it.
+	SendGrantID int64 `json:"sendGrantId,omitempty"`
 }
 
 // SetStarter wires the dependencies delivery needs to start runs itself
@@ -175,6 +226,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		return StartOutcome{}, fmt.Errorf("runs: start: a non-human caller may not pick an auto-approving permission configuration (ADR-0019); ask a human, or use a human-authored profile: pass profileId of a human-authored profile with the mode you need (see profile_list), or choose a mode that is not marked autoApproves in provider_list")
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
+	sendGrantID := resolveStartOptions(opts).sendGrantID
+	if err := reg.requireActiveSendGrant(sendGrantID, taskID, chatID); err != nil {
+		return StartOutcome{}, err
+	}
 
 	// Item 7: a chat whose last run was interrupted and may have changed
 	// things waits for a person. An agent, orchestrator, plugin or paired
@@ -270,7 +325,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		o := resolveStartOptions(opts)
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
-			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope,
+			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID,
 		})
 		if err != nil {
 			restoreSwitched()
@@ -507,9 +562,15 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		return StartOutcome{}, &ChatBusyError{ChatID: chatID, RunID: busyRunID}
 	}
 
+	if sendGrantID > 0 {
+		if existing, ok := reg.queuedItemForSendGrant(chatID, sendGrantID); ok {
+			return StartOutcome{Queued: true, QueueItemID: existing.ID, Model: model}, nil
+		}
+	}
+
 	cfg, err := json.Marshal(chatQueueRunConfig{
 		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
-		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope,
+		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope, SendGrantID: sendGrantID,
 	})
 	if err != nil {
 		restoreSwitched()
@@ -685,6 +746,12 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if cfg.RetryTransient {
 			if until, cooling := reg.activeProviderCooldown(cfg.Provider); cooling {
 				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, "provider "+cfg.Provider+" is cooling down until "+until.Format(time.RFC3339)+"; transient retry dropped")
+				continue
+			}
+		}
+		if cfg.SendGrantID != 0 {
+			if err := reg.requireActiveSendGrant(cfg.SendGrantID, chat.TaskID, chatID); err != nil {
+				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, err.Error())
 				continue
 			}
 		}
@@ -1018,6 +1085,10 @@ type startOptions struct {
 	// different provider for the next turn. The actual rebind happens in
 	// prepareStart and is rolled back if the send fails.
 	switchProvider bool
+
+	// sendGrantID is a human-issued chat send grant authorizing this follow-up
+	// (Issue #1203). 0 = no grant.
+	sendGrantID int64
 }
 
 // WithInheritedLevel marks the run's thinking level as inherited (a queued
@@ -1093,6 +1164,12 @@ func WithNotBefore(t time.Time) StartOption {
 // notification: false means no reply chat is recorded (fire-and-forget).
 func WithNotifyOnFinish(notify bool) StartOption {
 	return func(o *startOptions) { o.notify, o.notifySet = notify, true }
+}
+
+// WithSendGrant marks the start as authorized by a human-issued chat send
+// grant (Issue #1203). Delivery rechecks that the grant is still active.
+func WithSendGrant(id int64) StartOption {
+	return func(o *startOptions) { o.sendGrantID = id }
 }
 
 // replyChatFor is ADR-0041 B3's "which chat" rule: the sender's chat when a

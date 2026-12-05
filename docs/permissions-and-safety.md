@@ -87,6 +87,20 @@ structured answer.
 - Secrets are refused, not collected.
 - The question shows as an inbox `question` item ([orchestration.md](orchestration.md)).
 
+## Chat send grants (supervisor handoff)
+
+A Human may issue a revocable, same-workspace send grant that binds one supervisor
+task/profile to one named target task/chat (`chat.sendGrant.create`,
+`chat.sendGrant.revoke`, `chat.sendGrant.list`; human-only). The grant authorizes
+only a `run.start` follow-up on that chat. The caller must use the target chat's
+existing settings (no `profileId`, permission-mode, auto-accept, model or
+thinking-level override) and must name the target `chatId`. Admission allows the
+send only for an active matching grant; delivery rechecks the grant before a
+queued item starts and cancels it if the grant was revoked. Repeated
+grant-authorized sends while the same grant already has a queued item do not
+duplicate pending work. The grant does not authorize stop, archive, permission
+answers, reparenting, or profile changes.
+
 ## Human-only and loopback-only RPCs
 
 The daemon decides who is calling from the connection:

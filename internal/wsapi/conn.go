@@ -62,6 +62,9 @@ type requestContext struct {
 	// behind a proxy; config.set and the server.* rows of config.get need this
 	// stricter fact (ADR-0062, ADR-0031 D8).
 	strictLocal bool
+	// sendGrantID is set by admission when a run-scoped run.start is
+	// authorized by a human-issued chat send grant (Issue #1203).
+	sendGrantID int64
 }
 
 // atMachine reports a direct local connection by the person at the daemon's

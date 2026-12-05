@@ -54,6 +54,11 @@ var HumanOnlyRPCs = []string{
 	// workspace.policy.set (issue #1137) changes which agents may run in a
 	// workspace: an agent cannot widen its own workspace policy.
 	"workspace.policy.set",
+	// chat.sendGrant.* (Issue #1203): a human grants/revokes a supervisor's
+	// authority to send follow-ups to a named lead chat.
+	"chat.sendGrant.create",
+	"chat.sendGrant.revoke",
+	"chat.sendGrant.list",
 }
 
 // PendingHumanOnlyRPCs are the entries of HumanOnlyRPCs whose handlers are not

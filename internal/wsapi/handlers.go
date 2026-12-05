@@ -89,6 +89,9 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"chat.queueList":           handleChatQueueList(reg),
 		"chat.queueCancel":         handleChatQueueCancel(reg),
 		"chat.queueGet":            handleChatQueueGet(reg),
+		"chat.sendGrant.create":    handleChatSendGrantCreate(db),
+		"chat.sendGrant.revoke":    handleChatSendGrantRevoke(db),
+		"chat.sendGrant.list":      handleChatSendGrantList(db),
 		"task.prompt":              handleTaskPrompt(wm, runner, reg, gh),
 		"run.start":                handleRunStart(wm, runner, reg, profReg, gh),
 		"run.list":                 handleRunList(reg, db),
@@ -1342,6 +1345,75 @@ func handleChatQueueCancel(reg *runs.Registry) handlerFunc {
 	}
 }
 
+func handleChatSendGrantCreate(db *store.Store) handlerFunc {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		if err := refuseRunScoped("chat.sendGrant.create", rc); err != nil {
+			return nil, err
+		}
+		var p struct {
+			SupervisorTaskID    int64 `json:"supervisorTaskId"`
+			SupervisorProfileID int64 `json:"supervisorProfileId"`
+			TargetTaskID        int64 `json:"targetTaskId"`
+			TargetChatID        int64 `json:"targetChatId"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("chat.sendGrant.create: invalid params: %w", err)
+		}
+		if p.SupervisorTaskID <= 0 || p.SupervisorProfileID <= 0 || p.TargetTaskID <= 0 || p.TargetChatID <= 0 {
+			return nil, fmt.Errorf("chat.sendGrant.create: supervisorTaskId, supervisorProfileId, targetTaskId and targetChatId are required")
+		}
+		g, err := db.CreateChatSendGrant(p.SupervisorTaskID, p.SupervisorProfileID, p.TargetTaskID, p.TargetChatID)
+		if err != nil {
+			return nil, fmt.Errorf("chat.sendGrant.create: %w", err)
+		}
+		return g, nil
+	}
+}
+
+func handleChatSendGrantRevoke(db *store.Store) handlerFunc {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		if err := refuseRunScoped("chat.sendGrant.revoke", rc); err != nil {
+			return nil, err
+		}
+		var p struct {
+			ID int64 `json:"id"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("chat.sendGrant.revoke: invalid params: %w", err)
+		}
+		if p.ID <= 0 {
+			return nil, fmt.Errorf("chat.sendGrant.revoke: id is required")
+		}
+		g, err := db.RevokeChatSendGrant(p.ID)
+		if err != nil {
+			return nil, fmt.Errorf("chat.sendGrant.revoke: %w", err)
+		}
+		return g, nil
+	}
+}
+
+func handleChatSendGrantList(db *store.Store) handlerFunc {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		if err := refuseRunScoped("chat.sendGrant.list", rc); err != nil {
+			return nil, err
+		}
+		var p struct {
+			TargetChatID int64 `json:"targetChatId"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("chat.sendGrant.list: invalid params: %w", err)
+		}
+		if p.TargetChatID <= 0 {
+			return nil, fmt.Errorf("chat.sendGrant.list: targetChatId is required")
+		}
+		gs, err := db.ListChatSendGrants(p.TargetChatID)
+		if err != nil {
+			return nil, fmt.Errorf("chat.sendGrant.list: %w", err)
+		}
+		return gs, nil
+	}
+}
+
 // runQueuedResult is the terminal result of task.prompt/run.start when the
 // chat was busy and whenBusy was queue/interrupt (ADR-0021 §2), or when
 // whenBusy steer could not inject and fell back to the queue. Only
@@ -1760,6 +1832,9 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			// whose profile sets no cap gets no check.
 			if seat, ok := callerSeatLimits(reg, profReg, rc); ok {
 				startOpts = append(startOpts, runs.WithCallerSubtree(rc.ident.taskID, seat))
+			}
+			if rc.sendGrantID != 0 {
+				startOpts = append(startOpts, runs.WithSendGrant(rc.sendGrantID))
 			}
 		}
 		out, err := reg.StartWhenBusy(context.Background(), wm, runner, p.TaskID, p.ChatID, p.Provider, p.Prompt, taskrunner.PermissionSettings{Mode: p.PermissionMode, AutoAccept: p.AutoAccept}, p.ThinkingLevel, p.WhenBusy, p.Source, p.FromTaskID, p.FromChatID, startOpts...)
