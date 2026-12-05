@@ -16,6 +16,8 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/routing"
+	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/ghctx"
@@ -119,6 +121,16 @@ type API struct {
 	bus          *eventBus
 	// stalled feeds task.tree's stalled marker (SetStalledSource).
 	stalled *stalledSource
+
+	// config reload state.
+	configPrev    map[string]string
+	configPrevCfg config.Config
+	quotaPoller   *quota.Poller
+	router        *routing.Router
+	passive       *quota.Passive
+	reloadStall   func(int) error
+	// ConfigReloadHandlers overrides the live apply function per key (tests).
+	ConfigReloadHandlers map[string]func(*API, string, string, string, config.Config) error
 	git     *gitstate.Service
 	focus   *focusRegistry
 	prFocus *focusRegistry
@@ -592,6 +604,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
 	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
+	hs["config.reload"] = handleConfigReload(api, bus)
 	api.clones = newCloneHost(wm)
 	hs["workspace.clone"] = api.clones.start
 	hs["workspace.clone.cancel"] = api.clones.cancel

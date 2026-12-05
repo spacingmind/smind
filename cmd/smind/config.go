@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,7 @@ const cmdConfigUsage = `usage:
   smind config get [path]          show one setting (or all) as stored in config.yaml
   smind config set <path> <value>  change a setting (comments in config.yaml are kept)
   smind config unset <path>        remove a setting, restoring its default
+  smind config reload              re-read config.yaml and apply live keys
 
 settable paths: server.port, server.listen, server.hostnames, fleet.enabled, plugins.enabled, learning.enabled, automations.paused,
   providers.<id>.defaultModel (id: claude-native, codex-native, glm, kimi),
@@ -47,6 +49,8 @@ func runConfig(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%s updated in %s\n", args[1], config.Path())
 		configAfterWrite(args[1], stdout, stderr)
 		return 0
+	case "reload":
+		return configReloadCmd(stdout, stderr)
 	case "unset":
 		if len(args) != 2 {
 			fmt.Fprintf(stderr, "smind config unset: want <path>\n%s\n", cmdConfigUsage)
@@ -122,4 +126,47 @@ func configAfterWrite(path string, stdout, stderr io.Writer) {
 	if strings.HasPrefix(path, "server.") && os.Getenv(config.EnvListen) != "" && path == "server.listen" {
 		fmt.Fprintf(stderr, "note: $%s overrides server.listen when the daemon runs\n", config.EnvListen)
 	}
+}
+
+
+func configReloadCmd(stdout, stderr io.Writer) int {
+	client, err := dialDaemon(context.Background())
+	if err != nil {
+		fmt.Fprintf(stderr, "smind config reload: %v\n", err)
+		return 1
+	}
+	defer client.Close()
+	var res struct {
+		Applied           []string `json:"applied"`
+		RestartRequired   []string `json:"restartRequired"`
+		OverrideControlled []string `json:"overrideControlled"`
+		Failed            []string `json:"failed"`
+		Errors            []string `json:"errors"`
+	}
+	if err := client.Call(context.Background(), "config.reload", nil, &res); err != nil {
+		fmt.Fprintf(stderr, "smind config reload: %v\n", err)
+		return 1
+	}
+	fmt.Fprintln(stdout, "applied:")
+	for _, k := range res.Applied {
+		fmt.Fprintf(stdout, "  %s\n", k)
+	}
+	fmt.Fprintln(stdout, "restartRequired:")
+	for _, k := range res.RestartRequired {
+		fmt.Fprintf(stdout, "  %s\n", k)
+	}
+	fmt.Fprintln(stdout, "overrideControlled:")
+	for _, k := range res.OverrideControlled {
+		fmt.Fprintf(stdout, "  %s\n", k)
+	}
+	if len(res.Failed) > 0 {
+		fmt.Fprintln(stdout, "failed:")
+		for _, k := range res.Failed {
+			fmt.Fprintf(stdout, "  %s\n", k)
+		}
+		for _, e := range res.Errors {
+			fmt.Fprintf(stderr, "%s\n", e)
+		}
+	}
+	return 0
 }

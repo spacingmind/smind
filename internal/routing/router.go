@@ -106,6 +106,18 @@ func New(s *store.Store, reg *accounts.Registry, reader quota.Reader, opts ...Op
 	return r
 }
 
+// SetUsageRouting toggles exhaustion-aware routing live.
+func (r *Router) SetUsageRouting(enabled bool) {
+	r.usageRouting = enabled
+}
+
+// SetExhaustThresholdPct sets the threshold live (validated).
+func (r *Router) SetExhaustThresholdPct(pct int) {
+	if pct >= 1 && pct <= 100 {
+		r.thresholdPct = pct
+	}
+}
+
 // Route returns the account that should handle a request for sessionKey.
 //
 // If a routing decision for sessionKey exists, hasn't expired, and its

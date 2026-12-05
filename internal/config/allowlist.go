@@ -29,6 +29,10 @@ type ConfigKey struct {
 	Writable bool
 	// Restart says a change needs a daemon restart to take effect.
 	Restart bool
+	// Reload is the reload behaviour of this key: "live" (applied by
+	// config.reload without a restart) or "restart" (reported as
+	// restart-required, never applied live).
+	Reload string
 	// LoopbackOnly marks the network-topology rows (the server.* keys):
 	// config.get returns them only to a loopback connection.
 	LoopbackOnly bool
@@ -48,45 +52,51 @@ const kindFloat keyKind = 100
 // come from Default() and the Default* constants, not from prose.
 var configKeys = []ConfigKey{
 	// Writable: config.set and config.get (human-only, loopback-only).
-	{Key: "automations.enabled", Kind: kindBool, Default: "false", Writable: true,
+	{Key: "automations.enabled", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "Turning automations on arms the engine: it polls schedules and fires runs without you asking."},
-	{Key: "automations.paused", Kind: kindBool, Default: "false", Writable: true,
+	{Key: "automations.paused", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "Pausing the engine records every signal as paused and fires nothing until you resume."},
-	{Key: "plugins.enabled", Kind: kindBool, Default: "false", Writable: true,
+	{Key: "plugins.enabled", Kind: kindBool, Default: "false", Writable: true, Reload: "live",
 		Confirm: "Turning plugins on lets installed plugin code run inside the daemon; each plugin still needs its own consent."},
-	{Key: "fleet.enabled", Kind: kindBool, Default: "false", Writable: true, Restart: true,
+	{Key: "fleet.enabled", Kind: kindBool, Default: "false", Writable: true, Restart: true, Reload: "restart",
 		Confirm: "Turning the fleet on opens links to peer hosts you have paired; it applies after the daemon restarts."},
-	{Key: "learning.enabled", Kind: kindBool, Default: "true", Writable: true, Restart: true, Env: EnvLearning,
+	{Key: "learning.enabled", Kind: kindBool, Default: "true", Writable: true, Restart: true, Reload: "restart", Env: EnvLearning,
 		Confirm: "Turning learning on lets sMind collect run evidence and distill skills in workspaces that opted in."},
 
 	// Read-only: config.get only; a human edits the file or uses the CLI.
-	{Key: "server.tailscale.enabled", Kind: kindBool, Default: "false"},
-	{Key: "browser.disabled", Kind: kindBool, Default: "false", Env: EnvBrowserDisabled},
-	{Key: "automations.allowUnattendedModes", Kind: kindBool, Default: "false"},
-	{Key: "automations.maxBudgetUsd", Kind: kindFloat, Default: strconv.FormatFloat(DefaultMaxAutomationBudgetUSD, 'f', -1, 64)},
-	{Key: "automations.allowRemoteManage", Kind: kindBool, Default: "false"},
-	{Key: "plugins.allowRemoteManage", Kind: kindBool, Default: "false"},
-	{Key: "relay.legacyDevices", Kind: kindBool, Default: "false"},
-	{Key: "relay.maxDevices", Kind: kindInt, Default: strconv.Itoa(DefaultRelayMaxDevices)},
-	{Key: "accountUsage.enabled", Kind: kindBool, Default: "true"},
-	{Key: "accountUsage.ttlSeconds", Kind: kindInt, Default: strconv.Itoa(MinAccountUsageTTLSeconds)},
-	{Key: "accountUsage.routing", Kind: kindBool, Default: "true"},
-	{Key: "accountUsage.exhaustThresholdPct", Kind: kindInt, Default: "100"},
-	{Key: "accountUsage.passive", Kind: kindBool, Default: "true"},
-	{Key: "validation.maxBudgetUsd", Kind: kindFloat, Default: "5"},
-	{Key: "validation.defaultBudgetUsd", Kind: kindFloat, Default: "1.5"},
-	{Key: "orchestration.maxDepth", Kind: kindInt, Default: "2"},
-	{Key: "orchestration.maxConcurrentRunsPerTree", Kind: kindInt, Default: "4"},
-	{Key: "orchestration.notifyParent", Kind: kindBool, Default: "true"},
-	{Key: "orchestration.stallAlertMinutes", Kind: kindInt, Default: "15"},
-	{Key: "steward.enabled", Kind: kindBool, Default: "false"},
-	{Key: "steward.twoAxis", Kind: kindBool, Default: "false"},
+	{Key: "server.tailscale.enabled", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "browser.disabled", Kind: kindBool, Default: "false", Env: EnvBrowserDisabled, Reload: "live"},
+	{Key: "automations.allowUnattendedModes", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "automations.maxBudgetUsd", Kind: kindFloat, Default: strconv.FormatFloat(DefaultMaxAutomationBudgetUSD, 'f', -1, 64), Reload: "live"},
+	{Key: "automations.allowRemoteManage", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "plugins.allowRemoteManage", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "relay.legacyDevices", Kind: kindBool, Default: "false", Reload: "restart"},
+	{Key: "relay.maxDevices", Kind: kindInt, Default: strconv.Itoa(DefaultRelayMaxDevices), Reload: "restart"},
+	{Key: "accountUsage.enabled", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "accountUsage.ttlSeconds", Kind: kindInt, Default: strconv.Itoa(MinAccountUsageTTLSeconds), Reload: "live"},
+	{Key: "accountUsage.routing", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "accountUsage.exhaustThresholdPct", Kind: kindInt, Default: "100", Reload: "live"},
+	{Key: "accountUsage.passive", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "validation.maxBudgetUsd", Kind: kindFloat, Default: "5", Reload: "live"},
+	{Key: "validation.defaultBudgetUsd", Kind: kindFloat, Default: "1.5", Reload: "live"},
+	{Key: "orchestration.maxDepth", Kind: kindInt, Default: "2", Reload: "live"},
+	{Key: "orchestration.maxConcurrentRunsPerTree", Kind: kindInt, Default: "4", Reload: "live"},
+	{Key: "orchestration.notifyParent", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "orchestration.stallAlertMinutes", Kind: kindInt, Default: "15", Reload: "live"},
+	{Key: "steward.enabled", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "steward.twoAxis", Kind: kindBool, Default: "false", Reload: "live"},
 
 	// Loopback-only: network topology, read by a loopback config.get only.
-	{Key: "server.port", Kind: kindInt, Default: strconv.Itoa(DefaultPort), LoopbackOnly: true},
-	{Key: "server.listen", Kind: kindString, Default: "127.0.0.1:" + strconv.Itoa(DefaultPort), LoopbackOnly: true, Env: EnvListen},
-	{Key: "server.hostnames", Kind: kindList, Default: "", LoopbackOnly: true, Env: EnvHostnames},
+	{Key: "server.port", Kind: kindInt, Default: strconv.Itoa(DefaultPort), LoopbackOnly: true, Reload: "restart"},
+	{Key: "server.listen", Kind: kindString, Default: "127.0.0.1:" + strconv.Itoa(DefaultPort), LoopbackOnly: true, Env: EnvListen, Reload: "restart"},
+	{Key: "server.hostnames", Kind: kindList, Default: "", LoopbackOnly: true, Env: EnvHostnames, Reload: "restart"},
 }
+
+// Reload behaviour constants, as stored in ConfigKey.Reload.
+const (
+	ReloadLive    = "live"
+	ReloadRestart = "restart"
+)
 
 // ConfigKeys returns the allowlist, sorted by key (a copy).
 func ConfigKeys() []ConfigKey {
@@ -234,4 +244,42 @@ func decodedValue(doc map[string]any, key string) (string, bool) {
 		return "", false
 	}
 	return fmt.Sprint(cur), true
+}
+
+// DefaultEffective returns the effective value a key would have with no
+// config file: the default, with any environment override applied. It is the
+// baseline config.reload compares against on its first run.
+func DefaultEffective(key string) (string, error) {
+	ck, ok := LookupConfigKey(key)
+	if !ok {
+		return "", fmt.Errorf("unknown config key %q", key)
+	}
+	if ev, ok := envEffective(ck); ok {
+		return ev.Value, nil
+	}
+	return ck.Default, nil
+}
+
+// FileValue returns the on-disk value of key (without environment
+// overrides) and whether it was present. An unreadable file is an error.
+func FileValue(key string) (string, bool, error) {
+	ck, ok := LookupConfigKey(key)
+	if !ok {
+		return "", false, fmt.Errorf("unknown config key %q", key)
+	}
+	data, err := os.ReadFile(Path())
+	if err != nil && !os.IsNotExist(err) {
+		return "", false, fmt.Errorf("%w: %w", ErrConfigUnreadable, err)
+	}
+	var doc map[string]any
+	if len(data) > 0 {
+		if err := yaml.Unmarshal(data, &doc); err != nil {
+			return "", false, fmt.Errorf("%w: %w", ErrConfigUnreadable, err)
+		}
+	}
+	v, present := decodedValue(doc, key)
+	if present && ck.Kind == kindBool {
+		v = normalizeBool(v)
+	}
+	return v, present, nil
 }
