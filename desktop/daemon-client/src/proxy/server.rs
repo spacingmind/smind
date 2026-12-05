@@ -76,6 +76,12 @@ pub struct ProxyState {
     /// running `ssh -N -L` tunnel, keyed by `ssh`-kind connection id. Owned
     /// and kept current by the desktop's tunnel manager.
     ssh_local: Mutex<std::collections::HashMap<String, String>>,
+    /// Bumped whenever the selected connection changes: every live `/ws`
+    /// bridge subscribes and breaks out of its pump loop when the value
+    /// changes, so a connection switch drops the (now stale) sockets and
+    /// lets the webview re-dial against the new upstream instead of
+    /// continuing to talk to the previous host.
+    ws_gen: tokio::sync::watch::Sender<u64>,
 }
 
 impl ProxyState {
@@ -91,6 +97,10 @@ impl ProxyState {
             local_password: Mutex::new(None),
             gate_client: crate::proxy::bounded::client(GATE_TIMEOUT),
             ssh_local: Mutex::new(std::collections::HashMap::new()),
+            ws_gen: {
+                let (tx, _) = tokio::sync::watch::channel(0u64);
+                tx
+            },
         })
     }
 
@@ -126,6 +136,20 @@ impl ProxyState {
 
     pub fn clear_ssh_local(&self, connection_id: &str) {
         self.ssh_local.lock().unwrap().remove(connection_id);
+    }
+
+    /// close_ws_bridges bumps the generation counter every live `/ws` bridge
+    /// subscribes to, so each bridge breaks out of its pump loop and the
+    /// browser socket closes. Called by `connections_select` after the
+    /// registry and watcher have moved to the new connection.
+    pub fn close_ws_bridges(&self) {
+        self.ws_gen.send_modify(|v| *v += 1);
+    }
+
+    /// ws_gen_subscribe returns a receiver for the generation counter (used by
+    /// the `/ws` bridge tasks).
+    pub fn ws_gen_subscribe(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.ws_gen.subscribe()
     }
 
     /// upstream_base is the URL requests for `conn` are actually sent to:
@@ -542,7 +566,10 @@ async fn proxy_ws(
     };
     if conn.kind == ConnectionKind::Relay {
         return match state.current_relay() {
-            Some(handle) => ws.on_upgrade(move |socket| bridge_relay(socket, handle)),
+            Some(handle) => {
+                let gen_rx = state.ws_gen_subscribe();
+                ws.on_upgrade(move |socket| bridge_relay(socket, handle, gen_rx))
+            }
             None => (
                 StatusCode::BAD_GATEWAY,
                 "smind desktop: relay connection not active",
@@ -647,7 +674,8 @@ async fn proxy_ws(
         Some(p) => ws.protocols([p]),
         None => ws,
     };
-    ws.on_upgrade(move |socket| bridge(socket, upstream))
+    let gen_rx = state.ws_gen_subscribe();
+    ws.on_upgrade(move |socket| bridge(socket, upstream, gen_rx))
 }
 
 /// bridge pumps frames in both directions between the browser-side
@@ -656,7 +684,7 @@ async fn proxy_ws(
 /// existing `daemon-client::client` connection already relies on (see
 /// ADR-0012), just used here for the browser's own connection instead
 /// of the notification watcher's.
-async fn bridge<S>(socket: WebSocket, upstream: tokio_tungstenite::WebSocketStream<S>)
+async fn bridge<S>(socket: WebSocket, upstream: tokio_tungstenite::WebSocketStream<S>, mut gen_rx: tokio::sync::watch::Receiver<u64>)
 where
     S: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
 {
@@ -665,6 +693,9 @@ where
 
     loop {
         tokio::select! {
+            _ = gen_rx.changed() => {
+                break;
+            }
             msg = down_rx.next() => {
                 let Some(Ok(m)) = msg else { break };
                 let closing = matches!(m, AxumMessage::Close(_));
@@ -699,12 +730,15 @@ where
 /// relay tunnel `crate::relay::client::spawn` already keeps alive
 /// (reconnecting with backoff on its own) -- ending this browser
 /// connection never tears the relay transport down.
-async fn bridge_relay(socket: WebSocket, handle: RelayHandle) {
+async fn bridge_relay(socket: WebSocket, handle: RelayHandle, mut gen_rx: tokio::sync::watch::Receiver<u64>) {
     let mut inbound = handle.subscribe();
     let (mut down_tx, mut down_rx) = socket.split();
 
     loop {
         tokio::select! {
+            _ = gen_rx.changed() => {
+                break;
+            }
             msg = down_rx.next() => {
                 let Some(Ok(m)) = msg else { break };
                 let bytes = match m {
@@ -839,7 +873,10 @@ mod tests {
         let app = Router::new().route(
             "/ws",
             axum::routing::get(move |ws: WebSocketUpgrade| async move {
-                ws.on_upgrade(move |s| bridge_relay(s, handle))
+                let (gen_tx, gen_rx) = tokio::sync::watch::channel(0u64);
+                // Keep the sender alive for the lifetime of the test server.
+                tokio::spawn(async move { let _keep = gen_tx; std::future::pending::<()>().await; });
+                ws.on_upgrade(move |s| bridge_relay(s, handle, gen_rx))
             }),
         );
         tokio::spawn(async move {

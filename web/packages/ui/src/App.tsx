@@ -88,7 +88,7 @@ import { PluginThemeApplier } from "@/components/plugin-theme-applier";
 import { useSlashPaletteCommands } from "@/hooks/use-slash-palette-commands";
 import { findPanel, usePluginPanels } from "@/hooks/use-plugin-panels";
 import type { PluginPanel } from "@/lib/plugin-panel-types";
-import { DaemonQueryProvider, useDaemonQueryClient } from "@/lib/query/daemon-query-provider";
+import { DaemonQueryProvider, useDaemonConnectionIdentity, useDaemonQueryClient } from "@/lib/query/daemon-query-provider";
 import { GateActionBridge } from "@/components/gate-action-bridge";
 import { openUsageModal } from "@/hooks/use-usage-modal";
 import { useInitialValue } from "@/hooks/use-initial-value";
@@ -282,6 +282,10 @@ function AppShell({
   // Bumped by the sidebar's Retry: re-runs the connect effect below, so a failed
   // first connect can be retried (and its reconnect loop armed) without a reload.
   const [connectAttempt, setConnectAttempt] = useState(0);
+
+  // The /ws bridge for the previous connection is closed by the desktop shell
+  // (ProxyState::close_ws_bridges), which drops the socket and lets the
+  // reconnect loop re-dial against the new upstream.
   const retryConnect = useCallback(() => {
     setConnectError(null);
     setConnectTimedOut(false);
@@ -418,7 +422,8 @@ function AppShell({
       },
     },
   });
-  const queryClient = useDaemonQueryClient();
+  const connectionIdentity = useDaemonConnectionIdentity();
+  const queryClient = useDaemonQueryClient(connectionIdentity);
   const events = useDaemonEvents(client, queryClient);
   const { attention, runStatus, rateLimit, runningChatsByTask, loaded: runsLoaded } = useTaskAttention(client, selectedTask?.ID ?? null, events);
   // ADR-0016 P3: the selected task's own chats, live -- the "+" menu's
@@ -1765,16 +1770,7 @@ function AppShell({
         </div>
       ) : (
         <div className="relative flex h-svh w-full">
-          {windowToggle && (
-            <WindowSidebarToggle
-              nav={{
-                canBack: nav.canBack,
-                canForward: nav.canForward,
-                onBack: () => void nav.back(),
-                onForward: () => void nav.forward(),
-              }}
-            />
-          )}
+          {windowToggle && <WindowSidebarToggle />}
           {/*
            * The sidebar-vs-content split: a plain flex row (ZCode's model),
            * not react-resizable-panels. The panel clips the shadcn Sidebar
