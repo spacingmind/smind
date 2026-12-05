@@ -20,6 +20,7 @@ const cmdAutomationUsage = `usage: smind automation <command>
       --cron "17 19 * * *" | --workflow "Windows full suite" [--branch develop]
       --title T --prompt P [--budget 3] [--max-runs-per-hour 2] [--memory]
       [--worktree git|none] [--archive-when-done=true|false]
+      Or target an existing chat: add --task <id> --chat <id> (no profile/model/mode/budget/worktree needed)
   smind automation enable <id>                    arm it (nothing fires until automations.enabled is true in config.yaml)
   smind automation disable <id>                   turn it off
   smind automation resume <id>                    clear an auto-pause (failure counter and budget block too)
@@ -129,6 +130,7 @@ type autoRow struct {
 	Signal              map[string]any `json:"signal"`
 	Template            map[string]any `json:"template"`
 	Rails               map[string]any `json:"rails"`
+	Target              map[string]any `json:"target"`
 	Status              string         `json:"status"`
 	PausedReason        string         `json:"pausedReason"`
 	ConsecutiveFailures int            `json:"consecutiveFailures"`
@@ -217,6 +219,9 @@ func autoShow(args []string, env pluginIO) int {
 		return 0
 	}
 	fmt.Fprintf(env.out, "#%d %s  [%s]\nsignal: %s\n", a.ID, a.Name, autoState(a), autoSignal(a))
+	if a.Target != nil && len(a.Target) > 0 {
+		fmt.Fprintf(env.out, "target: task #%v chat #%v\n", a.Target["taskId"], a.Target["chatId"])
+	}
 	if a.PausedReason != "" {
 		fmt.Fprintf(env.out, "PAUSED: %s\n  resume with: smind automation resume %d\n", a.PausedReason, a.ID)
 	}
@@ -236,6 +241,7 @@ func autoShow(args []string, env pluginIO) int {
 func autoCreate(args []string, env pluginIO) int {
 	var file, name, cron, workflow, branch, model, mode, title, prompt, worktree string
 	var workspace, profile int64
+	var targetTask, targetChat int64
 	var budget float64
 	var maxRuns int
 	var memory bool
@@ -253,6 +259,8 @@ func autoCreate(args []string, env pluginIO) int {
 		fs.StringVar(&worktree, "worktree", "", "")
 		fs.Int64Var(&workspace, "workspace", 0, "")
 		fs.Int64Var(&profile, "profile", 0, "")
+		fs.Int64Var(&targetTask, "task", 0, "")
+		fs.Int64Var(&targetChat, "chat", 0, "")
 		fs.Float64Var(&budget, "budget", 0, "")
 		fs.IntVar(&maxRuns, "max-runs-per-hour", 0, "")
 		fs.BoolVar(&memory, "memory", false, "")
@@ -284,18 +292,31 @@ func autoCreate(args []string, env pluginIO) int {
 			fmt.Fprintln(env.errOut, "automation create: pass exactly one of --cron or --workflow (or --file)")
 			return 2
 		}
-		tpl := map[string]any{"profileId": profile, "model": model, "mode": mode, "titleTemplate": title, "promptTemplate": prompt}
-		if budget > 0 {
-			tpl["budgetUsd"] = budget
-		}
-		if worktree != "" {
-			tpl["worktree"] = worktree
+		tpl := map[string]any{"titleTemplate": title, "promptTemplate": prompt}
+		if targetTask > 0 || targetChat > 0 {
+			if targetTask <= 0 || targetChat <= 0 {
+				fmt.Fprintln(env.errOut, "automation create: --task and --chat must be set together")
+				return 2
+			}
+		} else {
+			tpl["profileId"] = profile
+			tpl["model"] = model
+			tpl["mode"] = mode
+			if budget > 0 {
+				tpl["budgetUsd"] = budget
+			}
+			if worktree != "" {
+				tpl["worktree"] = worktree
+			}
 		}
 		rails := map[string]any{"memoryEnabled": memory, "archiveWhenDone": archiveWhenDone}
 		if maxRuns > 0 {
 			rails["maxRunsPerHour"] = maxRuns
 		}
 		def = map[string]any{"name": name, "workspaceId": workspace, "signal": sig, "template": tpl, "rails": rails}
+		if targetTask > 0 && targetChat > 0 {
+			def["target"] = map[string]any{"taskId": targetTask, "chatId": targetChat}
+		}
 	}
 	var a autoRow
 	if err := env.call("create", "automation.create", def, &a); err != nil {

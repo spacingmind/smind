@@ -310,12 +310,18 @@ ephemeral and do not count as unmerged code work; keep durable automation notes
 in the automation memory block. Git tasks retain #1106's unmerged-work guard.
 
 (ADR-0044, `internal/automation`.) An automation is a human-authored rule that
-starts a task when a signal fires (cron, `github.workflow_run`, or manual). The
-daemon applies the rails on every evaluation: enabled/paused, dedupe, per-hour
-cap, single flight, budget, and auto-pause after consecutive failures. A
-firing creates a root task and records an audit row (fire, deduped, capped,
-paused, missed, disabled_kill_switch, failed); the fire row is linked to the
-started task and its final outcome.
+starts a task when a signal fires (cron, `github.workflow_run`, or manual), or
+queues a prompt into an existing task chat (`target.taskId`, `target.chatId`).
+In target mode each fire queues the rendered prompt into that chat with
+`whenBusy: queue` and source `automation`, the chat keeps its sticky profile,
+and a target that is archived or deleted auto-pauses the automation (no
+fallback to creating a task). Only a human can create or retarget an
+automation; agents/seats are refused. CLI: `smind automation create ... --task <id> --chat <id>`.
+The daemon applies the rails on every evaluation: enabled/paused, dedupe,
+per-hour cap, single flight, budget, and auto-pause after consecutive failures.
+A firing records an audit row (fire, deduped, capped, paused, missed,
+disabled_kill_switch, failed); in target mode the audit is linked to the
+delivered run when it starts.
 
 `rails.archiveWhenDone` (default `true` for new automations; existing
 automations keep `false` until edited) archives the fired task once its tree is
