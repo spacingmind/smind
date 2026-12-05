@@ -74,6 +74,7 @@ describe("desktop connection switch", () => {
     await act(async () => {
       for (let i = 0; i < 6; i++) await Promise.resolve();
     });
+    expect(result.current.startsWith("desktop:")).toBe(true);
     expect(result.current).toContain("local");
     unmount();
     vi.doUnmock("@/lib/platform");

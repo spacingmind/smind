@@ -37,13 +37,14 @@ const SOURCE_WORD: Record<ForgeHostStatus["source"], string> = {
 function useIsLocalDaemon() {
   const [isLocal, setIsLocal] = useState(!isDesktop && (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1" || window.location.hostname === "[::1]" || window.location.hostname === "::1"));
   const [ready, setReady] = useState(!isDesktop);
+  const [label, setLabel] = useState("");
   useEffect(() => {
     if (!isDesktop) return;
     let cancelled = false;
-    desktop.getCurrentConnection().then((c: { kind: string }) => { if (!cancelled) { setIsLocal(c.kind === "local"); setReady(true); } }).catch(() => { if (!cancelled) { setIsLocal(false); setReady(true); } });
+    desktop.getCurrentConnection().then((c: { kind: string; label?: string }) => { if (!cancelled) { setIsLocal(c.kind === "local"); setReady(true); setLabel(c.label || (c.kind === "local" ? "this machine" : "")); } }).catch(() => { if (!cancelled) { setIsLocal(false); setReady(true); } });
     return () => { cancelled = true; };
   }, []);
-  return { isLocal, ready };
+  return { isLocal, ready, label };
 }
 
 function HostRow({ host, onLogout }: { host: ForgeHostStatus; onLogout: (host: string) => void }) {
@@ -96,7 +97,7 @@ function GithubSection() {
   const data = status.data;
   const installed = data?.cli.installed ?? false;
   const secure = data?.canSetToken ?? false;
-  const { isLocal, ready } = useIsLocalDaemon();
+  const { isLocal, ready, label } = useIsLocalDaemon();
   const fieldDisabled = !data || !installed || !secure || setToken.isPending;
   const hostInvalid = host.trim() !== "" && !HOST_PATTERN.test(host.trim());
   const signedInHosts = data?.hosts.filter((h) => h.authenticated) ?? [];
@@ -150,7 +151,7 @@ function GithubSection() {
           )}
           {installed && data.cli.version && (
             <p className="text-ui-sm text-muted-foreground" data-testid="github-cli-version">
-              gh {data.cli.version} on the daemon host
+              gh {data.cli.version} on {label || "the daemon host"}
             </p>
           )}
 
