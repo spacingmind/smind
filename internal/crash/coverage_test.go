@@ -170,7 +170,7 @@ var recoverSites = map[string][]string{
 	"internal/runs/observer.go":       {"runs.observer"},
 	"internal/runs/delivery.go":       {"runs.deliveryPrepare", "runs.pluginSkillDelivery"},
 	"internal/server/proxy.go":        {"server.quotaObserve"},
-	"internal/push/notifier.go":       {"push.notify"},
+	"internal/push/notifier.go":       {"push.drain", "push.notify"},
 	"internal/quota/poller.go":        {"quota.pollerFetch"},
 	"internal/quota/providerusage.go": {"quota.providerUsageFetch"},
 }

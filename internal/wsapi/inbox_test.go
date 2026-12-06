@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -364,5 +365,69 @@ func TestInboxList_StaleVerdictDropsOut_E2E(t *testing.T) {
 	raw, _ := budgetCall(t, e.api, &requestContext{local: true}, "inbox.list", map[string]any{})
 	if strings.Contains(string(raw), "verdict:") {
 		t.Fatalf("a verdict for another commit is stale and must not be listed: %s", raw)
+	}
+}
+
+// TestInbox_UpdatesWithoutPolling verifies E5 (#1274): the inbox updates from
+// the event journal consumer when a matching state transition commits, and
+// performs zero periodic polling while subscribed and idle.
+func TestInbox_UpdatesWithoutPolling(t *testing.T) {
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	head, err := workspace.GitHead(context.Background(), *e.seatTask.WorktreePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := newValidationService(e.db, nil)
+	rec, err := svc.SubmitContract(e.seatTask.ID, []byte(vContractDoc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	val, _, err := svc.CreateValidation(e.seatTask.ID, rec.ID, head, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.WriteBlocked(val.ID, "crashed", "x"); err != nil {
+		t.Fatal(err)
+	}
+
+	var deriveCalls atomic.Int64
+	e.api.SetStalledSource(func() map[int64]time.Time {
+		deriveCalls.Add(1)
+		return nil
+	})
+	// Capture the initial fingerprint (with the blocked verdict present).
+	e.api.inbox.check()
+
+	disp := events.NewDispatcher(e.db.DB(), events.Retention{})
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	if err := disp.Register(ctx, e.api.InboxConsumer(), events.FromLatest); err != nil {
+		t.Fatal(err)
+	}
+	e.db.SetEventWake(disp.Notify)
+	t.Cleanup(func() { e.db.SetEventWake(nil) })
+	go disp.Run(ctx)
+
+	ec := newEventConn(t, dialWS(t, e.srv, "tok"))
+	ec.subscribe("inbox-sub", TopicInboxChanged)
+
+	// Part 1: archiving the task appends task.archived to the journal; the
+	// inbox consumer pokes inboxHost after commit and publishes inbox.changed.
+	if _, err := e.db.ArchiveTask(e.seatTask.ID); err != nil {
+		t.Fatal(err)
+	}
+	ev := ec.nextEvent(5 * time.Second)
+	if ev.Topic != TopicInboxChanged {
+		t.Fatalf("event topic = %q, want %q", ev.Topic, TopicInboxChanged)
+	}
+
+	// Part 2: while subscribed and idle for > 2 s (the retired poll period),
+	// the inbox must not poll.
+	time.Sleep(inboxDebounce * 2) // sleep-ok: let the debounce window settle before counting idle polls
+	deriveCalls.Store(0)
+	time.Sleep(2300 * time.Millisecond) // sleep-ok: negative window exceeding the retired 2 s poll period
+	if got := deriveCalls.Load(); got != 0 {
+		t.Fatalf("idle derive calls over 2.3s = %d, want 0 (periodic poll must be disabled)", got)
 	}
 }

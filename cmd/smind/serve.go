@@ -265,11 +265,18 @@ func cmdServe(args []string) int {
 	// ADR-0039 §4: the git state loop idles until a client subscribes to task.git.
 	// Run events retention: first pass two minutes after start, then daily.
 	srv.API().Pruner.Start(ctx)
-	// Event journal (#1230, E0): the dispatcher prunes by events.retentionDays /
-	// events.maxRows and wakes on each journalling commit. No consumer is
-	// registered yet (the bus is fed from the journal in E1), so it only keeps
-	// the journal bounded.
+	// Event journal (#1230 E0, #1274 E5): the dispatcher prunes by
+	// events.retentionDays / events.maxRows, wakes on each journalling commit,
+	// and feeds the durable inbox and push consumers.
 	evDisp := events.NewDispatcher(db.DB(), events.Retention{Days: cfg.Events.RetentionDays, MaxRows: cfg.Events.MaxRows})
+	if err := evDisp.Register(ctx, srv.API().InboxConsumer(), events.FromLatest); err != nil {
+		log.Printf("events: register inbox consumer: %v", err)
+	}
+	if pushRT.consumer != nil {
+		if err := evDisp.Register(ctx, pushRT.consumer, events.FromLatest); err != nil {
+			log.Printf("events: register push consumer: %v", err)
+		}
+	}
 	db.SetEventWake(evDisp.Notify)
 	// E1 (#1272): the live bus reads the journal while events.busFromJournal is
 	// on; config.reload flips it at runtime.

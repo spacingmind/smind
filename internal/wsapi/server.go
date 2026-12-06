@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -298,8 +299,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// carries the poller's cached PR state (ADR-0039 section 9).
 	wm.SetGitFacts(gitSvc.Fresh)
 	wm.SetPRLookup(gitSvc.LookupPR)
+	inboxRef := &atomic.Pointer[inboxHost]{}
 	wm.SetNotifier(busWorkspaceNotifier{bus: bus, db: db, git: gitSvc})
-	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc})
+	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc, inbox: inboxRef})
 	profReg.SetNotifier(busProfileNotifier{bus: bus})
 	mcpReg.SetNotifier(busMcpServerNotifier{bus: bus})
 
@@ -458,7 +460,13 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))
 	reg.AddObserver(browserH)
-	inboxH := newInboxHost(db, bus, reg, newValidationService(db, bus), stalled, fleetInboxPairs(db, configFleetEnabled))
+	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, configFleetEnabled))
+	inboxRef.Store(inboxH)
+	origValPublish := valSvc.Publish
+	valSvc.Publish = func(taskID, id int64, status string) {
+		origValPublish(taskID, id, status)
+		inboxH.Poke()
+	}
 	// The inbox's review rows come from the steward reviews: one current
 	// (newest, finished) review per live task, with only the fields the
 	// summary is allowed to carry.
@@ -829,9 +837,18 @@ func (b busMcpServerNotifier) NotifyMcpServerDeleted(id int64) {
 // busRunNotifier adapts the shared event bus to runs.Notifier, translating
 // each Registry lifecycle notification into its ADR-0005 wire payload.
 type busRunNotifier struct {
-	bus *eventBus
-	db  *store.Store
-	git *gitstate.Service
+	bus   *eventBus
+	db    *store.Store
+	git   *gitstate.Service
+	inbox *atomic.Pointer[inboxHost]
+}
+
+func (b busRunNotifier) pokeInbox() {
+	if b.inbox != nil {
+		if h := b.inbox.Load(); h != nil {
+			h.Poke()
+		}
+	}
 }
 
 func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
@@ -875,6 +892,7 @@ func (b busRunNotifier) NotifyPermissionPending(runID string, taskID, chatID int
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, Summary: summary,
 		Options: toPermissionOptionParams(options),
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyPermissionResolved(runID string, taskID, chatID int64, requestID, optionID, reason string) {
@@ -884,6 +902,7 @@ func (b busRunNotifier) NotifyPermissionResolved(runID string, taskID, chatID in
 	b.bus.Publish(Event{Topic: TopicPermissionResolved, Payload: permissionResolvedPayload{
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, OptionID: optionID, Reason: reason,
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyQuestionPending(runID string, taskID, chatID int64, requestID string, req taskrunner.QuestionRequest) {
@@ -893,6 +912,7 @@ func (b busRunNotifier) NotifyQuestionPending(runID string, taskID, chatID int64
 	b.bus.Publish(Event{Topic: TopicQuestionPending, Payload: questionPendingPayload{
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, Request: req,
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyQuestionResolved(runID string, taskID, chatID int64, requestID, reason string) {
@@ -902,6 +922,7 @@ func (b busRunNotifier) NotifyQuestionResolved(runID string, taskID, chatID int6
 	b.bus.Publish(Event{Topic: TopicQuestionResolved, Payload: questionResolvedPayload{
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, Reason: reason,
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyChatQueueUpdated(chatID int64, items []store.ChatQueueItem) {

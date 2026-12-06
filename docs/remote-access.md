@@ -130,5 +130,12 @@ The daemon sends mobile notifications through `internal/push` (ADR-0040).
 - Registration happens over the E2EE channel: `push.register`, `push.unregister`, `push.status`; `push.test` is an operator
   action (`internal/wsapi/push.go`).
 - Kinds a device can subscribe to: `permission`, `question`, `needs_continue`, `done`, `error`, `stalled`. A question push says
-  an agent asked and never what. The notifier dedupes and rate limits per device.
+  an agent asked and never what. The notifier rate limits per device.
+- **Sources and durable dedupe (E5, #1274):** Push is a durable consumer (`push`) of the event journal (`internal/events`)
+  with its own cursor in `event_consumers` and a SQLite `push_outbox` table (`internal/push/outbox.go`,
+  `internal/push/consumer.go`). Terminal `run.status` transitions are written into `push_outbox` in the same transaction
+  as the cursor advance; live-only events (`permission`, `question`, `stalled`, `automation.paused`) enqueue into the
+  same outbox. Deduplication is enforced by `push_outbox.dedupe_key` (keyed on the notification key, shared across
+  notifiers and restarts), and pending rows are drained on daemon startup so a notification survives a restart and is
+  delivered once.
 - Needs a development build of the mobile app, not Expo Go.

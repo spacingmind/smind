@@ -128,6 +128,7 @@ func (a *API) PublishTaskStalled(taskID int64, title string, minutes int, since 
 	a.bus.Publish(Event{Topic: TopicTaskStalled, Payload: stalledPayload{
 		TaskID: taskID, Title: title, Minutes: minutes, Since: since.UTC().Format(time.RFC3339),
 	}})
+	a.inbox.Poke()
 }
 
 // buildTaskTree is task.tree's read pass (one store pass, one usage
