@@ -99,11 +99,11 @@ export interface DaemonStatus {
   gitFound: boolean | null;
   /** Set when a prerequisite is missing (AC8), e.g. Git for Windows. */
   prerequisiteMessage: string | null;
-  /** The managed daemon refused to open a database created by a newer smind (issue 1260). */
+  /** The managed daemon refused to open a database created by a newer smind (#1260). */
   schemaTooNew?: SchemaTooNewInfo | null;
 }
 
-/** Details of a schema-too-new daemon refusal (issue 1260). */
+/** Details of a schema-too-new daemon refusal (#1260). */
 export interface SchemaTooNewInfo {
   message: string;
   dbPath: string;

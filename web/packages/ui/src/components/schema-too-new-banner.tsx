@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { NoticeBanner } from "@/components/ui/notice-banner";
 import { desktop, isDesktop, type SchemaTooNewInfo } from "@/lib/platform";
 
-/** Banner shown when the managed daemon refused to open a database created by a newer smind (issue 1260). */
+/** Banner shown when the managed daemon refused to open a database created by a newer smind (#1260). */
 export function SchemaTooNewBanner({ info }: { info: SchemaTooNewInfo }) {
   return (
     <NoticeBanner tone="error" testId="schema-too-new-banner">
