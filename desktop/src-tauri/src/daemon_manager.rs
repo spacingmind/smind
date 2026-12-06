@@ -592,8 +592,8 @@ pub async fn auto_start(app: AppHandle) {
         return;
     }
     let status = compute_status(&app, &state).await;
-    if status.schema_too_new.is_some() {
-        let msg = schema_too_new_user_message(status.schema_too_new.as_ref().unwrap());
+    if let Some(info) = &status.schema_too_new {
+        let msg = schema_too_new_user_message(info);
         log::warn!("daemon auto-start: schema too new, not restarting: {msg}");
         emit_progress(&app, "error", msg);
         return;
