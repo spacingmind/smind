@@ -261,6 +261,9 @@ type Registry struct {
 	// retryGrace is added to a rate limit's reset instant for a "wait"
 	// retry (ADR-0041 F2b); tests lower it.
 	retryGrace time.Duration
+	// rateLimitWaitMax is the longest reset a profile's onRateLimit: wait
+	// holds a retry for (#1208); 0 = defaultRateLimitWaitMax.
+	rateLimitWaitMax time.Duration
 
 	// wakeMu guards wakeTimer: the single timer that delivers a held queue
 	// item (chat_queue.not_before, ADR-0041) when its time arrives. Taken
@@ -3034,11 +3037,22 @@ func clipErrMsg(s string) string {
 	return s[:n]
 }
 
-// limitRefusal returns the refusal text when a run that ended "done" did no
-// work and its whole answer is Claude Code's usage-limit refusal: claude-native
-// only, no tool calls, no tokens reported, a short trailing text that
-// failure.IsLimitRefusal accepts. Otherwise "".
+// limitRefusal returns the refusal text when a run that ended "done" ended on
+// a usage-limit notice. claude-native: it did no work (no tool calls, no
+// tokens reported) and its whole answer is Claude Code's refusal, a short text
+// failure.IsLimitRefusal accepts. antigravity (#1208): its trailing text is the
+// short "Individual quota reached ... Resets in ..." notice (failure.IsQuotaNotice);
+// work done before it does not matter, the next turn cannot run. Otherwise "".
 func (reg *Registry) limitRefusal(r *run, usage *taskrunner.Usage, toolCalls int) string {
+	if string(r.provider) == providers.IDAntigravity {
+		r.mu.Lock()
+		text := strings.TrimSpace(trailingAgentText(r.history))
+		r.mu.Unlock()
+		if failure.IsQuotaNotice(text) {
+			return text
+		}
+		return ""
+	}
 	if !providers.IsClaude(string(r.provider)) || toolCalls > 0 {
 		return ""
 	}

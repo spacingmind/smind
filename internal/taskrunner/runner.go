@@ -21,6 +21,7 @@ import (
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/providers"
+	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/version"
@@ -724,9 +725,22 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 		lastUsageUpdate acp.UsageUpdate
 		gotUsageUpdate  bool
 	)
+	// A provider rate limit the agent keeps retrying by itself (an ACP
+	// session_info_update retry meta with retryAfterMs) is not worth waiting
+	// for past failure.StopRetryAfter: the turn is cancelled and the run ends
+	// as a classified plan limit with that reset (#1208).
+	promptCtx, cancelPrompt := context.WithCancelCause(ctx)
+	defer cancelPrompt(nil)
 	crash.GoFatal("taskrunner.forwardACPUpdates", func() {
 		defer close(forwardDone)
 		for u := range updates {
+			if m, ok := acpRetryStop(u); ok {
+				select {
+				case events <- Event{Type: EventTypeRateLimit, RateLimit: &RateLimitSignal{Status: "rejected", ResetsAt: time.Now().Add(m.RetryAfter)}}:
+				case <-ctx.Done():
+				}
+				cancelPrompt(&RateLimitRetryError{RetryAfter: m.RetryAfter})
+			}
 			if uu, ok := acp.ParseUsageUpdate(u); ok {
 				lastUsageUpdate, gotUsageUpdate = uu, true
 			}
@@ -786,9 +800,13 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 			KeepsTurnOpen: acpDeferTurnPredicate(dt),
 		}))
 	}
-	stopReason, err := client.Prompt(ctx, sessionID, prompt, updates, promptOpts...)
+	stopReason, err := client.Prompt(promptCtx, sessionID, prompt, updates, promptOpts...)
 	<-forwardDone
 	if err != nil {
+		var rl *RateLimitRetryError
+		if errors.As(context.Cause(promptCtx), &rl) && ctx.Err() == nil {
+			err = rl
+		}
 		return fmt.Errorf("taskrunner: %s prompt: %w", provider, scrubError(err, secrets))
 	}
 	r.keepSessionHandle(chatID, provider, sessionID)
@@ -950,6 +968,27 @@ func (r *Runner) sendSessionNote(ctx context.Context, events chan<- Event, note 
 	case events <- Event{Type: EventTypeSessionNote, Text: note}:
 	case <-ctx.Done():
 	}
+}
+
+// RateLimitRetryError ends an ACP turn whose agent reported, in-band, that a
+// provider rate limit resets in RetryAfter and it would only keep retrying.
+type RateLimitRetryError struct{ RetryAfter time.Duration }
+
+func (e *RateLimitRetryError) Error() string {
+	return fmt.Sprintf("provider rate limit: the agent reported a retry in %s; usage limit reached, stopping instead of retrying", e.RetryAfter.Round(time.Second))
+}
+
+// acpRetryStop reports whether u is a session_info_update whose retry meta
+// names a provider rate limit past the stop threshold.
+func acpRetryStop(u acp.SessionUpdate) (failure.RetryMeta, bool) {
+	if u.Type != "session_info_update" {
+		return failure.RetryMeta{}, false
+	}
+	m, ok := failure.ParseRetryMeta(u.Raw)
+	if !ok || m.RetryAfter < failure.StopRetryAfter {
+		return failure.RetryMeta{}, false
+	}
+	return m, true
 }
 
 // acpEvent translates one ACP SessionUpdate into its taskrunner.Event.

@@ -22,6 +22,12 @@ const fallbackTailMax = 4096
 // own clock.
 const defaultRetryGrace = 30 * time.Second
 
+// defaultRateLimitWaitMax is how far out a reset may be for onRateLimit: wait
+// to hold a retry (#1208). A reset past it (a weekly or multi-day window) is
+// not waited on silently: the run stays failed, so the follower is notified
+// and the inbox shows it, and a person or the supervisor picks the next step.
+const defaultRateLimitWaitMax = 6 * time.Hour
+
 // retryPreface leads the prompt of an automatic "wait" retry: the failed
 // attempt may already have changed the worktree.
 const retryPreface = "(Retrying after a provider rate limit. Your earlier attempt may have made partial progress: check git status and git log, then continue.)\n\n"
@@ -148,6 +154,14 @@ func (reg *Registry) enqueueTransientRetry(r *run, fail failure.Result) {
 func (reg *Registry) enqueueRateLimitRetry(r *run, fail failure.Result) {
 	now := time.Now()
 	if fail.ResetAt == nil || !fail.ResetAt.After(now) {
+		return
+	}
+	wait := reg.rateLimitWaitMax
+	if wait <= 0 {
+		wait = defaultRateLimitWaitMax
+	}
+	if fail.ResetAt.Sub(now) > wait {
+		log.Printf("runs: onRateLimit wait for run %s: reset %s is more than %s away; not holding a retry (the failure notifies the follower)", r.id, fail.ResetAt.Format(time.RFC3339), wait)
 		return
 	}
 	notBefore := fail.ResetAt.Add(reg.retryGrace)
