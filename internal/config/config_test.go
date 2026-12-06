@@ -296,6 +296,20 @@ func TestStallAlertMinutesNegativeRejected(t *testing.T) {
 	}
 }
 
+func TestProgressDigestSecondsDefaultAndValidation(t *testing.T) {
+	if got := Default().Orchestration.ProgressDigestSeconds; got != 30 {
+		t.Fatalf("Default() progressDigestSeconds = %d, want 30", got)
+	}
+	cfg, err := loadOrchestrationYAML(t, "orchestration:\n  progressDigestSeconds: 5\n")
+	if err != nil || cfg.Orchestration.ProgressDigestSeconds != 5 {
+		t.Fatalf("explicit 5: %d, %v", cfg.Orchestration.ProgressDigestSeconds, err)
+	}
+	_, err = loadOrchestrationYAML(t, "orchestration:\n  progressDigestSeconds: 0\n")
+	if err == nil || !strings.Contains(err.Error(), "orchestration.progressDigestSeconds must be >= 1, got 0") {
+		t.Fatalf("Load() error = %v, want the progressDigestSeconds error", err)
+	}
+}
+
 // TestConfig_AutomationsDefaults pins ADR-0044's global switch: off by
 // default, a $10 per-run ceiling, no opt-ins.
 func TestConfig_AutomationsDefaults(t *testing.T) {
