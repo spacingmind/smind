@@ -17,7 +17,7 @@ acs:
     text: "A lead/peer/validator run that ends done without a json handoff or validation verdict is reported to its follower as an escalation (stopped without handoff), not as done."
     covers: { tests: [TestRunEnd_NoHandoff_EscalatesToFollower], mutations: [M4] }
   - id: AC5
-    text: "Diff review: read every changed file line by line: cmd/smind/main.go, cmd/smind/serve.go, cmd/smind/serve_drain_test.go, cmd/smind/stop.go, docs/orchestration.md, internal/config/allowlist.go, internal/config/config.go, internal/inbox/inbox.go, internal/inbox/interrupted_test.go, internal/runs/autoresume.go, internal/runs/childevent_text.go, internal/runs/drain.go, internal/runs/drain_resume_test.go, internal/runs/hold.go, internal/runs/parentnotify.go, internal/runs/queue.go, internal/runs/registry.go, internal/runs/settled.go, internal/server/drain_test.go, internal/server/server.go, internal/store/autoresume.go, internal/store/chat_queue.go, internal/wsapi/config_reload_handler.go, internal/wsapi/git_handlers_test.go, internal/wsapi/inbox.go, internal/wsapi/server.go, internal/wsapi/validation_restart_test.go. Nothing else is touched, no host-affecting code."
+    text: "Diff review: read every changed file in git diff origin/develop...HEAD line by line (cmd/smind, internal/runs, store, server, wsapi, inbox, config, docs/orchestration.md). No host-affecting code, nothing outside these areas."
     covers: { tests: [TestRestart_InterruptedRun_ResumedOnceAutomatically] }
 tests:
   - { name: TestDrain_RejectsNewRunsKeepsQueue, run: "go test ./internal/runs -run '^TestDrain_RejectsNewRunsKeepsQueue$' -count=1", timeoutSec: 600 }
