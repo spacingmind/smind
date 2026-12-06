@@ -28,8 +28,8 @@ func TestClaudeSettings_AskRulesUnchanged(t *testing.T) {
 	want := ClaudeAlwaysAskRules()
 	for _, mode := range []string{ClaudeModeAuto, ClaudeModeAcceptEdits, ClaudeModeDefault, ClaudeModePlan} {
 		s := decodeAskSettings(t, claudeSettings(mode, t.TempDir(), nil))
-		if len(s) != 1 {
-			t.Fatalf("%s: top-level keys = %v, want only permissions", mode, s)
+		if _, ok := s["permissions"]; !ok {
+			t.Fatalf("%s: top-level keys = %v, want permissions", mode, s)
 		}
 		perms, _ := s["permissions"].(map[string]any)
 		if len(perms) != 2 || perms["deny"] == nil {
@@ -234,5 +234,19 @@ func TestClaudeSettings_DenyRules_FollowSmindHomeOverride(t *testing.T) {
 	t.Setenv("SMIND_HOME", "/srv/home-c")
 	if !hasRule(denyList(t, claudeSettings(ClaudeModeAuto, config.Dir(), nil)), "Read(//srv/home-c/token)") {
 		t.Fatal("config.Dir() override not reflected")
+	}
+}
+
+// TestClaudeSettings_CodeModeKillSwitch: the inline --settings always pins
+// CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 so seats never inherit a global Code
+// Mode opt-in (issue #1224). The key is present in every mode.
+func TestClaudeSettings_CodeModeKillSwitch(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"", ClaudeModeAuto, ClaudeModeAcceptEdits, ClaudeModeDefault, ClaudeModePlan, ClaudeModeBypass} {
+		s := decodeAskSettings(t, claudeSettings(mode, t.TempDir(), nil))
+		env, _ := s["env"].(map[string]any)
+		if got, _ := env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"].(string); got != "0" {
+			t.Fatalf("mode %q: CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = %q, want %q (settings=%v)", mode, got, "0", s)
+		}
 	}
 }

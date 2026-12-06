@@ -17,7 +17,7 @@ import (
 // task-hierarchy plan (§4.2/§4.3): task_tree (one call for every task
 // with status/usage/permissions, nested) and task_wait's childrenOf mode.
 func registerMCPTreeTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_tree", Description: "See a workspace's whole task hierarchy in one call: every task (or one task and its descendants) as nested nodes -- each carrying id, parentId, title, depth, tier (supervisor/leader/coder), run state, pending permission count, per-descendant status counts, usage rollups (tokens/cost summed over the subtree; null means nothing reported, never 0), and its children. A node with stalled: true (and stalledSince) is a seat whose tree has had no run or queued prompt for the configured idle time while work is unfinished: look at it, do not wait on it. Pass exactly one of workspaceId or taskId. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately. A root with a human-set budget also carries budgetUsd, budgetSpentUsd (reported cost only; runs that reported none are not counted: budgetPartial/budgetUnknownRuns), budgetRemainingUsd and overBudget: once overBudget, new agent-launched runs and tasks in that tree are refused (budget_exceeded) until a human raises the budget -- you cannot change it."}, mcpTaskTree(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_tree", Description: "Show task hierarchy as nested nodes. Params: workspaceId or taskId (exactly one), compact (true => only id,title,state,counts,children). Keys (full): id,parentId,workspaceId,title,depth,taskStatus,tier,childCount,run,counts,usage,children (+budget/stalled fields when present). Compact keys: id,title,state,counts,children. Also returns truncated, summary."}, mcpTaskTree(client))
 }
 
 // taskTreeInput is task_tree's argument shape: exactly one of
@@ -25,6 +25,7 @@ func registerMCPTreeTools(srv *mcp.Server, client *wsclient.Client) {
 type taskTreeInput struct {
 	WorkspaceID int64 `json:"workspaceId,omitempty" jsonschema:"id of the workspace whose whole task tree to return"`
 	TaskID      int64 `json:"taskId,omitempty" jsonschema:"id of a task to return with its descendants (instead of workspaceId)"`
+	Compact     bool  `json:"compact,omitempty" jsonschema:"when true, return only id,title,state,counts,children per node"`
 }
 
 // taskTreeFlat mirrors the daemon's task.tree wire result.
@@ -120,7 +121,11 @@ func mcpTaskTree(client *wsclient.Client) mcp.ToolHandlerFor[taskTreeInput, task
 		if err := callWS(ctx, client, "task_tree", "task.tree", params, &flat); err != nil {
 			return nil, taskTreeOutput{}, err
 		}
-		return nil, nestTaskTree(flat), nil
+		out := nestTaskTree(flat)
+		if in.Compact {
+			out = compactTaskTree(out, true)
+		}
+		return nil, out, nil
 	}
 }
 
@@ -130,6 +135,51 @@ func mcpTaskTree(client *wsclient.Client) mcp.ToolHandlerFor[taskTreeInput, task
 // children slice yields the nesting; a node whose parent is not in the
 // returned set (a root, or an orphan whose parent lives outside the set)
 // starts a new root.
+func compactTaskTree(out taskTreeOutput, compact bool) taskTreeOutput {
+	if !compact {
+		return out
+	}
+	var walk func([]map[string]any) []map[string]any
+	walk = func(nodes []map[string]any) []map[string]any {
+		if nodes == nil {
+			return []map[string]any{}
+		}
+		res := make([]map[string]any, 0, len(nodes))
+		for _, n := range nodes {
+			m := map[string]any{
+				"id":     n["id"],
+				"title":  n["title"],
+				"state":  compactNodeState(n),
+				"counts": n["counts"],
+			}
+			children, _ := n["children"].([]map[string]any)
+			m["children"] = walk(children)
+			res = append(res, m)
+		}
+		return res
+	}
+	out.Roots = walk(out.Roots)
+	return out
+}
+
+func compactNodeState(n map[string]any) any {
+	// Prefer live run state; fall back to task status.
+	if run, ok := n["run"].(map[string]any); ok {
+		if s, _ := run["state"].(string); s != "" {
+			return s
+		}
+	}
+	if run, ok := n["run"].(taskTreeNodeRun); ok {
+		if run.State != "" {
+			return run.State
+		}
+	}
+	if s, _ := n["taskStatus"].(string); s != "" {
+		return s
+	}
+	return ""
+}
+
 func nestTaskTree(flat taskTreeFlat) taskTreeOutput {
 	byID := make(map[int64]map[string]any, len(flat.Nodes))
 	var roots []map[string]any

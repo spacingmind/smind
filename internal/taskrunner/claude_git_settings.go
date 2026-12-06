@@ -18,6 +18,10 @@ import (
 // through --permission-prompt-tool to the permission decider, which annotates
 // the card (gitrules.go).
 //
+// It also pins CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 so a seat never inherits a
+// user's global Code Mode opt-in (issue #1224); smind's claude-native path is
+// not validated against Code Mode.
+//
 // Limit: --settings is fixed when the CLI starts. A live switch into
 // bypassPermissions (SetPermissionMode) keeps asking for these operations
 // until the next turn respawns the CLI (the CLI applies ask rules in bypass
@@ -28,7 +32,10 @@ func claudeSettings(mode, home string, secretEnvNames []string) string {
 	if mode != ClaudeModeBypass {
 		perms["ask"] = ClaudeAlwaysAskRules()
 	}
-	b, err := json.Marshal(map[string]any{"permissions": perms})
+	b, err := json.Marshal(map[string]any{
+		"permissions": perms,
+		"env":         map[string]string{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"},
+	})
 	if err != nil {
 		return ""
 	}
