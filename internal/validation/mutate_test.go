@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 const mutSrc = "package x\n\nfunc Add(a, b int) int { return a + b }\n"
@@ -183,6 +185,7 @@ func TestMutate_RejectsMultiFileChange(t *testing.T) {
 }
 
 func TestMutate_IsolatedHome_SharedGoCache(t *testing.T) {
+	testutil.Integration(t)
 	dir := mutRepo(t)
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
