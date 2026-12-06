@@ -289,3 +289,39 @@ func (d *Dispatcher) Run(ctx context.Context) {
 		}
 	}
 }
+
+// Head returns the highest seq ever appended (0 for an empty history); it
+// survives pruning because it reads the AUTOINCREMENT counter.
+func Head(ctx context.Context, q interface {
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}) (int64, error) {
+	var head int64
+	err := q.QueryRowContext(ctx, `SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'), 0)`).Scan(&head)
+	return head, err
+}
+
+// ReadRange returns the events with after < seq <= upTo in seq order, at most
+// limit of them. It is the read side of client resume (E2): a reconnecting
+// client asks what changed since the last seq it applied.
+func ReadRange(ctx context.Context, q interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+}, after, upTo int64, limit int) ([]Event, error) {
+	rows, err := q.QueryContext(ctx,
+		`SELECT seq, id, kind, v, workspace_id, task_id, run_id, chat_id, correlation, causation, wake, payload, created_at
+		 FROM events WHERE seq > ? AND seq <= ? ORDER BY seq LIMIT ?`, after, upTo, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		var e Event
+		var wake, payload string
+		if err := rows.Scan(&e.Seq, &e.ID, &e.Kind, &e.V, &e.WorkspaceID, &e.TaskID, &e.RunID, &e.ChatID, &e.Correlation, &e.Causation, &wake, &payload, &e.CreatedAt); err != nil {
+			return nil, err
+		}
+		e.Wake, e.Payload = Wake(wake), []byte(payload)
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}

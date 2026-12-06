@@ -58,10 +58,12 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
 - **Events** are notification messages with no `id`: `{"event": {"topic", "seq", "payload"}}`. A client calls
   `events.subscribe` / `events.unsubscribe` with topic names (`task.status`, `run.status`, `permission.pending`, lifecycle
   topics for tasks, chats and profiles, and more) (ADR-0005, ADR-0009).
-- **Delivery** is live-only: no replay. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
+- **Delivery** is live-only on the wire (no payload replay), and a client can resume from the journal: see "Client resume"
+  below, which replaces the ADR-0005 live-only rule for journaled topics. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
   synthetic `event.dropped` so the client refetches. With the default `events.busFromJournal: false`, `seq` is per connection
   and a client re-derives state with list RPCs after a reconnect. With the flag on, see "Live bus from the journal" below:
-  `seq` is the journal seq and overflow sends `resync`.
+  `seq` is the journal seq and overflow sends `resync`. With the flag off, or on an older daemon, a client that reconnects
+  re-reads everything (the pre-E2 behaviour).
 - **Principals**: some methods (grants, links, secrets) are human-only and refused to agent callers
   (`internal/permpolicy`, `internal/wsapi`).
 
@@ -108,10 +110,34 @@ notifier hooks of the domain packages publish straight to the bus, as before. On
   event with no journal row (`permission.pending`, `question.*`, `profile.*`, `account.*`, `provider.updated`, ...) still
   publishes directly and carries `seq: 0`, meaning live-only and not resumable, until a later stage journals it.
 - **Overflow** sends `{"topic": "resync", "seq": N, "payload": {"seq": N, "count": C}}` instead of `event.dropped`, where `N`
-  is the last journal seq written to that connection (resume after it). Today's clients map `resync` to `event.dropped`.
+  is the last journal seq written to that connection (resume after it). Clients still dispatch `resync` as `event.dropped` to
+  their refetch listeners and also resubscribe from `N` (see "Client resume").
 - **Flipping the flag** at runtime starts the consumer at the journal head (older rows are never replayed) and, when turning off,
   first drains the rows committed while on. A transition committed in the instant of a flip can be seen by neither path or
   both; clients refetch on the `config.updated` event that follows a reload.
+
+## Client resume (E2)
+
+Client resume replaces the ADR-0005 live-only rule for journaled topics: a client that slept or lost its socket asks the
+daemon what it missed instead of refetching everything. ADRs stay frozen; this section is the current rule.
+
+- **Request.** `events.subscribe {topics, afterSeq?}`. The answer is `{topics, journal, seq}`: `journal` says the connection's
+  `seq` values are journal seqs (the flag is on), `seq` is the journal head at subscribe time. Both are absent or false on the
+  per-connection-counter path, where `afterSeq` is ignored and the client falls back to a full re-read.
+- **Resume, not replay.** Because payloads are rebuilt from the tables (E1), the daemon does not replay payloads. When
+  `retention floor <= afterSeq <= head` it queues ONE notification in order with the live events:
+  `{"topic": "resume", "seq": head, "payload": {"fromSeq", "seq", "changes": [{topic, workspaceId?, taskId?, runId?, chatId?, spaceId?}]}}`.
+  `changes` lists, by id and de-duplicated, the journal rows after `afterSeq` that match the subscribed topics.
+- **Resync.** `afterSeq` below the floor (pruned rows), above the head (a replaced database) or more than 5000 rows behind gets
+  `resync {seq: head, count: 0, reason: "floor" | "tooMany"}` instead.
+- **Client.** The web client keeps the last applied journal seq per daemon (per query cache). On a reconnect it sends
+  `afterSeq`; the cache refetches only the keys the `changes` touch (`web/packages/ui/src/lib/query/resume.ts`), plus the keys
+  of topics that are not journaled yet (`seq: 0`, live-only until E4), which cannot be resumed and re-read their own keys. A
+  `resync` with a reason re-reads the keys every journaled topic feeds. There is no blanket invalidate. A hole in the seq
+  stream is not a loss signal (filtered and coalesced rows never reach a connection); loss is `resync` or a reconnect.
+- **Relay.** The relay carries frames opaque, so `afterSeq` and the `resume`/`resync` notifications pass through unchanged;
+  `RelayConnection` also tracks the last seq and resubscribes with `afterSeq` after its own reconnect, and `RelaySocket`
+  forwards `resume` and the `resync` meta to the UI's `WsClient`.
 
 ## Clients
 

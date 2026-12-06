@@ -23,7 +23,7 @@ class FakeConn implements RelayConnectionLike {
   subs: Array<(e: Ev) => void> = [];
   /** Per-topic registrations made through subscribe(), in order. */
   subTopics: Array<{ topics: string[]; cb: (e: Ev) => void }> = [];
-  droppedCbs: Array<(n: number) => void> = [];
+  droppedCbs: Array<(n: number, resync?: { seq: number; reason?: string }) => void> = [];
   /** events.subscribe answers: the daemon's real RPC, answered here without being recorded in calls. */
   subscribeRpcs: unknown[] = [];
   rejectUnknown = new Set<string>();
@@ -61,7 +61,14 @@ class FakeConn implements RelayConnectionLike {
       this.subTopics = this.subTopics.filter((x) => x.cb !== cb);
     };
   }
-  onDropped(cb: (n: number) => void) {
+  resumeCbs: Array<(e: { topic: string; seq?: number; payload: unknown }) => void> = [];
+  onResume(cb: (e: { topic: string; seq?: number; payload: unknown }) => void) {
+    this.resumeCbs.push(cb);
+    return () => {
+      this.resumeCbs = this.resumeCbs.filter((x) => x !== cb);
+    };
+  }
+  onDropped(cb: (n: number, resync?: { seq: number; reason?: string }) => void) {
     this.droppedCbs.push(cb);
     return () => {
       this.droppedCbs = this.droppedCbs.filter((x) => x !== cb);
@@ -189,6 +196,20 @@ describe('RelaySocket', () => {
     // a released topic can be subscribed again
     await client.call('events.subscribe', { topics: ['b'] });
     expect(conn.subTopics.map((r) => r.topics[0])).toEqual(['a', 'c', 'b']);
+  });
+
+  it('relay_socket_forwards_resume_and_resync_for_client_resume', async () => {
+    const { conn, client } = setup();
+    const got: Array<{ topic: string; seq: number; payload: unknown }> = [];
+    client.onNotification((n) => got.push(n));
+    conn.resumeCbs[0]({ topic: 'resume', seq: 15, payload: { fromSeq: 12, seq: 15, changes: [] } });
+    conn.droppedCbs[0](0, { seq: 30, reason: 'floor' });
+    await tick();
+    // WsClient maps resync onto event.dropped and keeps the resync meta for the resume logic.
+    expect(got).toEqual([
+      { topic: 'resume', seq: 15, payload: { fromSeq: 12, seq: 15, changes: [] } },
+      { topic: 'event.dropped', seq: 30, payload: { count: 0, resync: { seq: 30, reason: 'floor' } } },
+    ]);
   });
 
   it('relay_socket_forwards_event_dropped', async () => {

@@ -26,6 +26,8 @@ export const queryKeys = {
   runAttachment: (runId: string, id: string) => ["run.attachment", { runId, id }] as const,
   /** The task worktree's path index (`task.searchIndex`) the composer's `@` mention ranks; refreshed when a run ends. */
   taskSearchIndex: (taskId: number) => ["task.searchIndex", { taskId }] as const,
+  /** Partial key: every task's path index (a prefix, for a resync after a reconnect). */
+  taskSearchIndexAll: () => ["task.searchIndex"] as const,
   /** One `forge.search` answer (the PR/issue picker), scoped to a task (the composer) or a workspace (the New Task dialog). */
   forgeSearch: (scope: ForgeScope, kind: "pr" | "issue", query: string) =>
     ["forge.search", { ...scope, kind, query }] as const,

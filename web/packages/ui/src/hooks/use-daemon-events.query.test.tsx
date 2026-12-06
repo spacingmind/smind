@@ -9,16 +9,16 @@ import type { DaemonNotification, WsClient } from "@/lib/ws-client";
 import type { ReactNode } from "react";
 
 /** A client whose `events.subscribe` stays pending until `answerSubscribe()`, and that can push notifications. */
-function fakeClient() {
+function fakeClient(subscribeAnswer: unknown = null) {
   const order: string[] = [];
   const listeners = new Set<(n: DaemonNotification) => void>();
   let answer: () => void = () => {};
   const client = {
-    call: vi.fn((method: string) => {
+    call: vi.fn((method: string, _params?: unknown) => {
       order.push(method);
       if (method !== "events.subscribe") return Promise.resolve(null);
       return new Promise((resolve) => {
-        answer = () => resolve(null);
+        answer = () => resolve(subscribeAnswer);
       });
     }),
     onNotification: (fn: (n: DaemonNotification) => void) => {
@@ -30,7 +30,7 @@ function fakeClient() {
     client,
     order,
     answerSubscribe: () => act(async () => answer()),
-    push: (topic: string, payload: unknown) => act(() => listeners.forEach((l) => l({ topic, payload } as DaemonNotification))),
+    push: (topic: string, payload: unknown, seq = 0) => act(() => listeners.forEach((l) => l({ topic, seq, payload } as DaemonNotification))),
   };
 }
 
@@ -62,6 +62,60 @@ describe("useDaemonEvents -> query cache", () => {
     expect(invalidate).not.toHaveBeenCalled();
     await second.answerSubscribe();
     expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("EventBridge_NoFullInvalidateOnResume: a journal-mode reconnect resumes after the last applied seq and never invalidates everything", async () => {
+    const qc = createQueryClient();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const first = fakeClient({ journal: true, seq: 10 });
+    const second = fakeClient({ journal: true, seq: 15 });
+    let current = first.client;
+    const { rerender } = renderHook(() => useDaemonEvents(current, qc));
+    await first.answerSubscribe();
+    first.push("task.status", { taskId: 4, status: "running" }, 12);
+
+    current = second.client;
+    rerender();
+    // The new subscribe carries the last journal seq applied on the old connection.
+    expect(second.client.call).toHaveBeenCalledWith("events.subscribe", expect.objectContaining({ afterSeq: 12 }));
+    await second.answerSubscribe();
+    // No blanket invalidate: the answer alone re-reads nothing, the resume names the keys.
+    expect(invalidate).not.toHaveBeenCalled();
+    second.push("resume", { fromSeq: 12, seq: 15, changes: [{ topic: "run.status", runId: "r1", taskId: 4, chatId: 1 }] }, 15);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.runList() });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskSearchIndex(4) });
+    expect(invalidate.mock.calls.every(([filters]) => filters?.queryKey !== undefined)).toBe(true);
+    // The tree has no change in this resume, so it is not re-read.
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+  });
+
+  it("a queue-overflow resync resubscribes from its seq; a resync with a reason re-reads the journaled keys without resubscribing", async () => {
+    const qc = createQueryClient();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const daemon = fakeClient({ journal: true, seq: 10 });
+    renderHook(() => useDaemonEvents(daemon.client, qc));
+    await daemon.answerSubscribe();
+    daemon.push("run.status", { runId: "r", taskId: 4, chatId: 1, status: "running" }, 20);
+    daemon.push("event.dropped", { count: 3, resync: { seq: 20 } }, 20);
+    expect(daemon.client.call).toHaveBeenLastCalledWith("events.subscribe", expect.objectContaining({ afterSeq: 20 }));
+    const calls = (daemon.client.call as ReturnType<typeof vi.fn>).mock.calls.length;
+    daemon.push("event.dropped", { count: 0, resync: { seq: 30, reason: "floor" } }, 30);
+    expect((daemon.client.call as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+  });
+
+  it("a reconnect to a daemon without the journal bus still invalidates everything", async () => {
+    const qc = createQueryClient();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    const first = fakeClient({ journal: false });
+    const second = fakeClient({ journal: false });
+    let current = first.client;
+    const { rerender } = renderHook(() => useDaemonEvents(current, qc));
+    await first.answerSubscribe();
+    current = second.client;
+    rerender();
+    await second.answerSubscribe();
+    expect(invalidate).toHaveBeenCalledWith();
   });
 
   it("a same-daemon reconnect drops the cached health answers so they are re-tested", async () => {

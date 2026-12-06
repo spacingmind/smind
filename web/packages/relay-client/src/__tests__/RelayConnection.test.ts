@@ -202,6 +202,35 @@ describe('RelayConnection.subscribe', () => {
     await vi.waitFor(() => expect(counts).toEqual([44]));
   });
 
+  it('resync passes its seq and reason to onDropped, and resume reaches onResume (client resume, E2)', async () => {
+    const { conn, daemon } = await makePair();
+    const dropped: Array<[number, unknown]> = [];
+    const resumes: RelayEvent[] = [];
+    conn.onDropped((n, resync) => dropped.push([n, resync]));
+    conn.onResume((e) => resumes.push(e));
+    daemon.pushNotification('resync', { seq: 30, count: 0, reason: 'floor' }, 30);
+    daemon.pushNotification('resume', { fromSeq: 12, seq: 15, changes: [] }, 15);
+    await vi.waitFor(() => expect(resumes).toHaveLength(1));
+    expect(dropped).toEqual([[0, { seq: 30, reason: 'floor' }]]);
+    expect(resumes[0]).toEqual({ topic: 'resume', seq: 15, payload: { fromSeq: 12, seq: 15, changes: [] } });
+  });
+
+  it('a resubscribe after a reconnect carries afterSeq, the last journal seq applied (relay pass-through, E2)', async () => {
+    const { conn, daemon } = await makePair();
+    const unsubscribe = conn.subscribe(['task.status'], () => undefined);
+    const [first] = await daemon.waitForRequests(1);
+    expect(first.params).toEqual({ topics: ['task.status'] });
+    daemon.respond(first.id!, { topics: ['task.status'], journal: true, seq: 10 });
+    daemon.pushNotification('task.status', { taskId: 3, status: 'running' }, 12);
+    await new Promise((r) => setTimeout(r, 25));
+
+    (conn as unknown as { resubscribe(): void }).resubscribe();
+    const reqs = await daemon.waitForRequests(2);
+    expect(reqs[1].method).toBe('events.subscribe');
+    expect(reqs[1].params).toEqual({ topics: ['task.status'], afterSeq: 12 });
+    unsubscribe();
+  });
+
   it('coalesces overlapping subscriptions and only unsubscribes topics when the last callback goes', async () => {
     const { conn, daemon } = await makePair();
     const seen1: string[] = [];

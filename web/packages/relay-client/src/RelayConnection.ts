@@ -49,6 +49,12 @@ export interface RelayEvent {
   payload: unknown;
 }
 
+/** What a `resync` notification carries beyond its count (client resume, E2): the journal seq to resume after and, when set, why the daemon could not serve a resume. */
+export interface ResyncInfo {
+  seq: number;
+  reason?: string;
+}
+
 /** Options for a single call(): onEvent receives this call's request-scoped interim events ({id, event, params} messages, e.g. run.attach's streamed chunks). */
 export interface CallOptions {
   onEvent?: (event: string, params: unknown) => void;
@@ -495,7 +501,18 @@ export class RelayConnection {
   private pending = new Map<string, PendingCall>();
   private topicCallbacks = new Map<string, Set<(event: RelayEvent) => void>>();
   /** Listeners for the daemon's synthetic event.dropped (see onDropped). */
-  private droppedListeners = new Set<(count: number) => void>();
+  private droppedListeners = new Set<(count: number, resync?: ResyncInfo) => void>();
+  /** Listeners for the daemon's `resume` answer to a resuming events.subscribe (see onResume). */
+  private resumeListeners = new Set<(event: RelayEvent) => void>();
+  /**
+   * Client resume (E2): whether the daemon's seqs are journal seqs (its events.subscribe answered
+   * `journal: true`) and the last one applied. A reconnect resubscribes with `afterSeq: lastSeq`, so the
+   * daemon names what changed instead of the client refetching everything. Relays carry the params opaque.
+   */
+  private journal = false;
+  private lastSeq = 0;
+  /** The largest seq seen on this stream, kept until the subscribe answer says whether seqs are journal seqs. */
+  private seenSeq = 0;
   private closed = false;
   private stateValue: ConnectionState;
   private connectedCount = 0;
@@ -688,9 +705,19 @@ export class RelayConnection {
    * view built from pushed snapshots refetches. event.dropped is not a topic
    * (subscribing to it would make events.subscribe fail), so it has its own hook.
    */
-  onDropped(cb: (count: number) => void): () => void {
+  onDropped(cb: (count: number, resync?: ResyncInfo) => void): () => void {
     this.droppedListeners.add(cb);
     return () => this.droppedListeners.delete(cb);
+  }
+
+  /**
+   * Calls cb with the daemon's `resume` notification: the answer to a resuming events.subscribe, naming
+   * by id what changed after the client's last applied journal seq ({fromSeq, seq, changes}). Like
+   * event.dropped it is not a subscribable topic.
+   */
+  onResume(cb: (event: RelayEvent) => void): () => void {
+    this.resumeListeners.add(cb);
+    return () => this.resumeListeners.delete(cb);
   }
 
   /** Tears down the stream for good; pending and future call()s reject, topic callbacks stop and no reconnect follows. Idempotent. */
@@ -700,6 +727,7 @@ export class RelayConnection {
     this.rejectPending(new Error('relay: connection is closed'));
     this.topicCallbacks.clear();
     this.droppedListeners.clear();
+    this.resumeListeners.clear();
     this.session?.transport.detach();
     this.connecting?.detach();
     this.stream?.close();
@@ -746,17 +774,28 @@ export class RelayConnection {
     return promise;
   }
 
-  private fireSubscriptionRPC(method: string, topics: string[]): void {
+  private fireSubscriptionRPC(method: string, topics: string[], afterSeq?: number): void {
     if (this.closed || this.stateValue.kind !== 'connected') return;
-    this.request(method, { topics }, undefined, true).catch(() => {
-      // A failed subscribe just means this callback never fires; an
-      // unsubscribe that races a closed connection is equally ignorable.
-    });
+    const params: Record<string, unknown> = { topics };
+    if (afterSeq !== undefined) params.afterSeq = afterSeq;
+    this.request(method, params, undefined, true).then(
+      (answer) => {
+        if (method !== 'events.subscribe') return;
+        const a = answer as { journal?: unknown; seq?: unknown } | null;
+        this.journal = a?.journal === true;
+        this.lastSeq = this.journal ? Math.max(Number(a?.seq) || 0, this.seenSeq) : 0;
+      },
+      () => {
+        // A failed subscribe just means this callback never fires; an
+        // unsubscribe that races a closed connection is equally ignorable.
+      },
+    );
   }
 
   private resubscribe(): void {
     const topics = [...this.topicCallbacks.keys()];
-    if (topics.length > 0) this.fireSubscriptionRPC('events.subscribe', topics);
+    if (topics.length === 0) return;
+    this.fireSubscriptionRPC('events.subscribe', topics, this.journal && this.lastSeq > 0 ? this.lastSeq : undefined);
   }
 
   // --- receive path ---
@@ -794,11 +833,23 @@ export class RelayConnection {
         seq: env.event.seq,
         payload: env.event.payload,
       };
-      // `resync` is the journal-fed bus's overflow signal (E1); until client resume
-      // (E2) it is handled exactly like event.dropped.
+      if (typeof relayEvent.seq === 'number' && relayEvent.seq > 0 && relayEvent.topic !== 'event.dropped' && relayEvent.topic !== 'resync') {
+        this.seenSeq = Math.max(this.seenSeq, relayEvent.seq);
+        if (this.journal) this.lastSeq = Math.max(this.lastSeq, relayEvent.seq);
+      }
+      if (relayEvent.topic === 'resume') {
+        for (const cb of [...this.resumeListeners]) cb(relayEvent);
+        return;
+      }
+      // `resync` is the journal-fed bus's overflow signal (E1), or the answer to a resuming
+      // subscribe the daemon could not serve (E2, with a reason); both mean what event.dropped
+      // always meant to a listener, and the resync meta rides along for clients that resume.
       if (relayEvent.topic === 'event.dropped' || relayEvent.topic === 'resync') {
-        const count = Number((relayEvent.payload as { count?: number } | undefined)?.count ?? 0);
-        for (const cb of [...this.droppedListeners]) cb(count);
+        const p = relayEvent.payload as { count?: number; seq?: number; reason?: string } | undefined;
+        const count = Number(p?.count ?? 0);
+        const resync: ResyncInfo | undefined =
+          relayEvent.topic === 'resync' ? { seq: Number(p?.seq ?? 0), reason: typeof p?.reason === 'string' && p.reason !== '' ? p.reason : undefined } : undefined;
+        for (const cb of [...this.droppedListeners]) cb(count, resync);
         return;
       }
       const set = this.topicCallbacks.get(relayEvent.topic);

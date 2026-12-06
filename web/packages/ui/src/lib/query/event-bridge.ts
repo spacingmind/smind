@@ -14,6 +14,7 @@ import { queryKeys } from "@/lib/query-keys";
 import { applyLifecycleEvent, LIFECYCLE_TOPICS, type WorkspaceWithTree } from "@/lib/workspace-tree";
 import type { Account, AgentProfile, ForgeStatus, RunStatusEventPayload, TaskGit, TaskGitEventPayload, TaskGitListResult } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
+import { applyResume, applyResync } from "@/lib/query/resume";
 
 /**
  * The daemon-event -> query-cache bridge (ADR-0032 decision 1). It is the one
@@ -313,7 +314,17 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       void queryClient.invalidateQueries({ queryKey: queryKeys.forgeReposAll() });
       return;
     }
+    case "resume":
+      // Client resume (E2): the daemon named what changed after our last applied seq; refetch only those keys.
+      applyResume(queryClient, payload);
+      return;
     case "event.dropped":
+      // A resync the daemon answered a resuming subscribe with: it cannot say what changed, so re-read every key a
+      // journaled topic feeds (still not the whole cache).
+      if (typeof (payload as { resync?: { reason?: unknown } } | null)?.resync?.reason === "string") {
+        applyResync(queryClient);
+        return;
+      }
       // The daemon dropped events for this connection (its per-connection queue overflowed): the tree may
       // have missed a create or a delete entirely, so ADR 0009's reconciliation rule is a full re-read.
       void queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTree() });

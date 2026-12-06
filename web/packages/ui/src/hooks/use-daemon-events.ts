@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef } from "react";
 import type { QueryClient } from "@tanstack/react-query";
 
 import { applyDaemonEvent } from "@/lib/query/event-bridge";
+import { resumeStateOf, type ResyncInfo, type SubscribeAnswer } from "@/lib/query/resume";
 import { queryKeys } from "@/lib/query-keys";
 import type { DaemonNotification, WsClient } from "@/lib/ws-client";
 import { LIFECYCLE_TOPICS } from "@/lib/workspace-tree";
@@ -101,18 +102,19 @@ const TOPICS = [
  * against an older daemon keeps every event the daemon does know. Any other failure just means no live
  * events this connection (the caller's re-read is the source of truth).
  */
-export async function subscribeTolerant(client: WsClient, topics: string[]): Promise<void> {
+export async function subscribeTolerant(client: WsClient, topics: string[], afterSeq?: number): Promise<SubscribeAnswer | undefined> {
   let rest = topics;
   while (rest.length > 0) {
     try {
-      await client.call("events.subscribe", { topics: rest });
-      return;
+      const answer = await client.call<SubscribeAnswer | null>("events.subscribe", afterSeq === undefined ? { topics: rest } : { topics: rest, afterSeq });
+      return answer ?? undefined;
     } catch (err) {
       const unknown = /unknown topic "([^"]+)"/.exec(err instanceof Error ? err.message : String(err))?.[1];
-      if (!unknown || !rest.includes(unknown)) return;
+      if (!unknown || !rest.includes(unknown)) return undefined;
       rest = rest.filter((t) => t !== unknown);
     }
   }
+  return undefined;
 }
 
 /** Registration surface returned by useDaemonEvents -- topic-filtered, with per-listener try/catch isolation. */
@@ -142,22 +144,44 @@ export function useDaemonEvents(client: WsClient | null, queryClient?: QueryClie
   useEffect(() => {
     if (!client) return;
     // A new client after an earlier one is a reconnect: the cache outlived the transport and missed
-    // every event in the gap, so it is invalidated -- but only once the new subscription is in
-    // place, or an event between the re-read and the subscribe would be lost for good.
+    // every event in the gap. When the daemon journals its events and we hold the last seq we applied,
+    // the subscribe carries `afterSeq` and the daemon answers with a `resume` (or `resync`) notification
+    // that the bridge turns into a refetch of only the affected keys (E2). Otherwise (an older daemon, the
+    // journal bus off, nothing applied yet) everything is invalidated as before -- but only once the new
+    // subscription is in place, or an event between the re-read and the subscribe would be lost for good.
     const reconnected = lastClient.current !== null && lastClient.current !== client;
     lastClient.current = client;
+    const resume = queryClient ? resumeStateOf(queryClient) : null;
+    const afterSeq = reconnected && resume?.journal && resume.lastSeq > 0 ? resume.lastSeq : undefined;
+    // Seqs that arrive before the subscribe answer says whether they are journal seqs.
+    let seenSeq = 0;
     // A failed subscribe just means no live events this connection; the invalidation still runs
     // (the re-read is the source of truth), and nothing here surfaces as an error state.
-    subscribeTolerant(client, TOPICS).then(() => {
+    subscribeTolerant(client, TOPICS, afterSeq).then((answer) => {
+      if (resume) {
+        resume.journal = answer?.journal === true;
+        resume.lastSeq = resume.journal ? Math.max(Number(answer?.seq) || 0, seenSeq) : 0;
+      }
       if (reconnected && queryClient) {
         // The daemon may have restarted with a fixed PATH or credential: its health answers are
-        // re-tested (the footer's ensure() notices the gap); everything else is re-read.
+        // re-tested (the footer's ensure() notices the gap).
         queryClient.removeQueries({ queryKey: queryKeys.providerTestAll() });
-        void queryClient.invalidateQueries();
+        if (afterSeq === undefined || answer?.journal !== true) void queryClient.invalidateQueries();
       }
     });
 
     const off = client.onNotification((n: DaemonNotification) => {
+      if (n.seq > 0 && n.topic !== "event.dropped") {
+        seenSeq = Math.max(seenSeq, n.seq);
+        if (resume?.journal) resume.lastSeq = Math.max(resume.lastSeq, n.seq);
+      }
+      // A queue overflow: resume from the last seq written to this connection, so the daemon names what the
+      // dropped events were about instead of the cache re-reading everything. A resync the daemon answered a
+      // subscribe with carries a reason and is not resubscribed (that would loop).
+      const resync = (n.payload as { resync?: ResyncInfo } | null)?.resync;
+      if (n.topic === "event.dropped" && resync && resync.reason === undefined && resume?.journal) {
+        void subscribeTolerant(client, TOPICS, Math.min(resync.seq, resume.lastSeq));
+      }
       // ADR-0032: this is the single event -> query-cache bridge; it runs before listeners so a
       // listener that reads the cache sees the event applied.
       if (queryClient) {
