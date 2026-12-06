@@ -635,6 +635,9 @@ func (reg *Registry) DeliverQueued() {
 	if reg.closing.Load() {
 		return
 	}
+	if reg.deliverQueuedHook != nil {
+		reg.deliverQueuedHook()
+	}
 	// Every pass re-arms the wake timer for the next held item, which also
 	// covers the startup call (ADR-0041 N1b).
 	defer reg.armQueueWake()

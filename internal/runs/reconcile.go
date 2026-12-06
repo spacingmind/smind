@@ -72,9 +72,6 @@ func (reg *Registry) Reconcile(args ...any) {
 			cancel()
 		}
 		r.mu.Lock()
-		if r.status != StatusRunning && r.status != StatusStopped {
-			// already terminal by cancel; keep going
-		}
 		r.stopRequested = false
 		r.stopReason = reason
 		r.status = StatusInterrupted
@@ -104,6 +101,12 @@ func (reg *Registry) Reconcile(args ...any) {
 	// Deliver queued items once.
 	reg.DeliverQueued()
 }
+
+// SetNotifyPendingHook installs a callback invoked when NotifyPendingChildren runs.
+func (reg *Registry) SetNotifyPendingHook(fn func()) { reg.notifyPendingHook = fn }
+
+// SetDeliverQueuedHook installs a callback invoked when DeliverQueued runs.
+func (reg *Registry) SetDeliverQueuedHook(fn func()) { reg.deliverQueuedHook = fn }
 
 // ProcessTable is the liveness source for a reconcile pass.
 type ProcessTable interface {

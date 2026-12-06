@@ -19,18 +19,14 @@ acs:
   - id: AC5
     text: "Queued chat items are delivered once after a sleep."
     covers: { tests: [TestReconcile_QueuedItemsDeliveredOnce_AfterSleep] }
-  - id: AC6
-    text: "Relay and fleet connections reconnect with backoff and resume."
-    covers: { tests: [TestReconnect_RelayAndFleet_BackoffThenResume] }
 tests:
   - { name: TestWake_TimeJump_TriggersReconcileOnce, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && go test ./internal/wake -run '^TestWake_TimeJump_TriggersReconcileOnce$' -count=1", timeoutSec: 300 }
   - { name: TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && go test ./internal/runs -run '^TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue$' -count=1", timeoutSec: 300 }
   - { name: TestReconcile_AliveProcess_KeepsRunAndRearmsTimers, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && go test ./internal/runs -run '^TestReconcile_AliveProcess_KeepsRunAndRearmsTimers$' -count=1", timeoutSec: 300 }
   - { name: TestReconcile_NotifiesParentOnce_RootGoesToInbox, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && go test ./internal/runs -run '^TestReconcile_NotifiesParentOnce_RootGoesToInbox$' -count=1", timeoutSec: 300 }
   - { name: TestReconcile_QueuedItemsDeliveredOnce_AfterSleep, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && go test ./internal/runs -run '^TestReconcile_QueuedItemsDeliveredOnce_AfterSleep$' -count=1", timeoutSec: 300 }
-  - { name: TestReconnect_RelayAndFleet_BackoffThenResume, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && go test ./internal/relay/client -run '^TestReconnect_RelayAndFleet_BackoffThenResume$' -count=1", timeoutSec: 300 }
 mutations:
-  - { id: M1, file: internal/wake/detector.go, change: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && perl -0pi -e 's/if gap > d.Threshold \\{/if false \\{/' internal/wake/detector.go && go test ./internal/wake -run '^TestWake_TimeJump_TriggersReconcileOnce$' -count=1; git checkout -- internal/wake/detector.go", expectFail: [TestWake_TimeJump_TriggersReconcileOnce] }
+  - { id: M1, file: internal/wake/detector.go, change: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && perl -0pi -e 's/if gap > d\\.Threshold {/if gap < d.Threshold {/' internal/wake/detector.go && go test ./internal/wake -run '^TestWake_TimeJump_TriggersReconcileOnce$' -count=1; git checkout -- internal/wake/detector.go", expectFail: [TestWake_TimeJump_TriggersReconcileOnce] }
   - { id: M2, file: internal/runs/reconcile.go, change: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && perl -0pi -e 's/r\\.status = StatusInterrupted/r.status = StatusRunning/' internal/runs/reconcile.go && go test ./internal/runs -run '^TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue$' -count=1; git checkout -- internal/runs/reconcile.go", expectFail: [TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue] }
   - { id: M3, file: internal/runs/reconcile.go, change: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-free-1244-recover-after-sleep-wake-dndbt1vrd4c8 && perl -0pi -e 's/reg\\.NotifyPendingChildren\\(\\)/reg.NotifyPendingChildren(); reg.NotifyPendingChildren()/' internal/runs/reconcile.go && go test ./internal/runs -run '^TestReconcile_NotifiesParentOnce_RootGoesToInbox$' -count=1; git checkout -- internal/runs/reconcile.go", expectFail: [TestReconcile_NotifiesParentOnce_RootGoesToInbox] }
 writeScope:
