@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"sort"
 	"sync"
+	"sync/atomic"
 
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
@@ -440,6 +441,13 @@ type mcpServerDeletedPayload struct {
 type Event struct {
 	Topic   string
 	Payload any
+	// Seq is the journal seq of the row this event came from; 0 for an event
+	// with no journal row. Only meaningful when journalMode is set.
+	Seq int64
+	// journalMode records that the bus was in journal mode when the event was
+	// published: the pump then stamps Seq on the wire (0 = live-only) instead of
+	// the per-connection counter.
+	journalMode bool
 }
 
 // subscriber is one connection's registration on the event bus: the
@@ -450,8 +458,11 @@ type subscriber struct {
 	topics  map[string]bool
 	queue   []Event
 	dropped int
-	closed  bool
-	signal  chan struct{} // cap 1; nudged on push/close, never blocks
+	// droppedJournal latches that a dropped event was published in journal
+	// mode, so the pump answers with resync instead of event.dropped.
+	droppedJournal bool
+	closed         bool
+	signal         chan struct{} // cap 1; nudged on push/close, never blocks
 }
 
 func newSubscriber() *subscriber {
@@ -511,6 +522,9 @@ func (s *subscriber) offer(e Event) {
 				break
 			}
 		}
+		if s.queue[dropIdx].journalMode {
+			s.droppedJournal = true
+		}
 		s.queue = append(s.queue[:dropIdx], s.queue[dropIdx+1:]...)
 		s.dropped++
 	}
@@ -525,20 +539,29 @@ func (s *subscriber) offer(e Event) {
 // since the last drain (rendered by the pump as an "event.dropped"
 // notification), or ok=false once closed and drained.
 func (s *subscriber) next() (e Event, dropped int, ok bool) {
+	e, dropped, _, ok = s.nextResync()
+	return e, dropped, ok
+}
+
+// nextResync is next plus whether the latched drops involved journal-mode
+// events (the pump then sends resync{seq} instead of event.dropped).
+func (s *subscriber) nextResync() (e Event, dropped int, resync, ok bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	dropped = s.dropped
+	resync = s.droppedJournal
 	s.dropped = 0
+	s.droppedJournal = false
 	if len(s.queue) > 0 {
 		e, s.queue = s.queue[0], s.queue[1:]
-		return e, dropped, true
+		return e, dropped, resync, true
 	}
 	// Closed and drained: ok=false so pumpEvents falls into its wait(ctx)
 	// branch instead of spinning -- returning s.closed here (true once
 	// closed) made this look like "an event is ready" forever, so the
 	// pump never blocked and never noticed ctx firing: a 100%-CPU
 	// goroutine leaked per closed connection (2026-09-12 dogfood finding).
-	return e, dropped, false
+	return e, dropped, resync, false
 }
 
 // close marks the subscriber done; the pump exits once drained.
@@ -575,6 +598,10 @@ type eventBus struct {
 	// synchronously on the publisher's goroutine, so it MUST NOT block: no
 	// network I/O, no waiting on locks held across I/O.
 	tap func(Event)
+	// journal is events.busFromJournal: while set, the journaled topics come
+	// from the dispatcher consumer (stamped with the journal seq) and the
+	// notifier hooks skip them (PublishNotifier).
+	journal atomic.Bool
 }
 
 // setTap installs (or, with nil, removes) the tap.
@@ -606,6 +633,27 @@ func (b *eventBus) unregister(s *subscriber) {
 // locking happens inside offer, never under b.mu, so a full-queue
 // subscriber can't hold up publishes to the others.
 func (b *eventBus) Publish(e Event) {
+	e.journalMode = b.journal.Load()
+	b.fanOut(e)
+}
+
+// PublishNotifier is Publish for the notifier hooks of the journaled kinds:
+// while the journal feeds the bus it drops the event, because the dispatcher
+// consumer publishes the same transition from its journal row.
+func (b *eventBus) PublishNotifier(e Event) {
+	if b.journal.Load() && journaledTopics[e.Topic] {
+		return
+	}
+	b.Publish(e)
+}
+
+// publishJournaled publishes an event built from journal row e.Seq.
+func (b *eventBus) publishJournaled(e Event) {
+	e.journalMode = true
+	b.fanOut(e)
+}
+
+func (b *eventBus) fanOut(e Event) {
 	b.mu.Lock()
 	subs := make([]*subscriber, 0, len(b.subs))
 	for s := range b.subs {
@@ -715,18 +763,35 @@ type eventDroppedPayload struct {
 // connection's own context) fires.
 func (c *conn) pumpEvents(ctx context.Context, sub *subscriber) {
 	seq := int64(0)
+	// lastJournal is the journal seq of the last journal-mode event written:
+	// where a resync tells the client to resume.
+	lastJournal := int64(0)
 	for {
-		e, dropped, ok := sub.next()
+		e, dropped, resync, ok := sub.nextResync()
 		if dropped > 0 {
-			seq++
-			c.writeEventNotification(eventNotification{
-				Topic: "event.dropped", Seq: seq, Payload: eventDroppedPayload{Count: dropped},
-			})
+			if resync {
+				c.writeEventNotification(eventNotification{
+					Topic: TopicResync, Seq: lastJournal, Payload: resyncPayload{Seq: lastJournal, Count: dropped},
+				})
+			} else {
+				seq++
+				c.writeEventNotification(eventNotification{
+					Topic: "event.dropped", Seq: seq, Payload: eventDroppedPayload{Count: dropped},
+				})
+			}
 		}
 		if !ok {
 			if !sub.wait(ctx) {
 				return
 			}
+			continue
+		}
+		if e.journalMode {
+			// The journal seq (0 for a topic with no journal row: live-only).
+			if e.Seq > lastJournal {
+				lastJournal = e.Seq
+			}
+			c.writeEventNotification(eventNotification{Topic: e.Topic, Seq: e.Seq, Payload: e.Payload})
 			continue
 		}
 		seq++

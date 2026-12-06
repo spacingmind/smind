@@ -313,3 +313,40 @@ func TestJournal_TransitionCostsAtMostTwoWrites(t *testing.T) {
 		}
 	}
 }
+
+// afterRec is a consumer with an AfterCommit hook that records what it saw.
+type afterRec struct {
+	recorder
+	after []events.Event
+}
+
+func (a *afterRec) AfterCommit(_ context.Context, batch []events.Event) {
+	a.after = append(a.after, batch...)
+}
+
+// TestDispatcher_AfterCommitSeesOnlyCommittedBatches: AfterCommit runs once per
+// committed batch and never for a batch whose Handle failed and rolled back.
+func TestDispatcher_AfterCommitSeesOnlyCommittedBatches(t *testing.T) {
+	s := openStore(t, filepath.Join(t.TempDir(), "smind.db"))
+	defer s.Close()
+	d := events.NewDispatcher(s.DB(), events.Retention{})
+	s.SetEventWake(d.Notify)
+	c := &afterRec{recorder: recorder{name: "after", fail: errors.New("boom")}}
+	if err := d.Register(context.Background(), c, events.FromLatest); err != nil {
+		t.Fatal(err)
+	}
+	seedTask(t, s)
+	if _, err := d.DispatchOnce(context.Background()); err == nil {
+		t.Fatal("want the Handle error")
+	}
+	if len(c.after) != 0 {
+		t.Fatalf("AfterCommit ran for a rolled-back batch: %d events", len(c.after))
+	}
+	c.fail = nil
+	if _, err := d.DispatchOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.after) == 0 || len(c.after) != len(c.got) {
+		t.Fatalf("AfterCommit saw %d events, Handle %d", len(c.after), len(c.got))
+	}
+}

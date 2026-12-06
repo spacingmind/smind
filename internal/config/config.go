@@ -61,6 +61,11 @@ type EventsConfig struct {
 	// MaxRows keeps at most this many journal events, oldest pruned first.
 	// Default 50000; Load rejects < 100.
 	MaxRows int `yaml:"maxRows"`
+	// BusFromJournal feeds the live wsapi bus from the journal (E1, #1272):
+	// journaled topics reach clients through the dispatcher, stamped with the
+	// journal seq, instead of straight from the notifier hooks. Default false;
+	// live-reloadable (config.reload).
+	BusFromJournal bool `yaml:"busFromJournal"`
 }
 
 // Event journal defaults.

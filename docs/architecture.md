@@ -58,9 +58,10 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
 - **Events** are notification messages with no `id`: `{"event": {"topic", "seq", "payload"}}`. A client calls
   `events.subscribe` / `events.unsubscribe` with topic names (`task.status`, `run.status`, `permission.pending`, lifecycle
   topics for tasks, chats and profiles, and more) (ADR-0005, ADR-0009).
-- **Delivery** is live-only: no replay. `seq` is per connection and subscription, so a client detects gaps and re-derives state
-  with list RPCs after a reconnect. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
-  synthetic `event.dropped` so the client refetches.
+- **Delivery** is live-only: no replay. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
+  synthetic `event.dropped` so the client refetches. With the default `events.busFromJournal: false`, `seq` is per connection
+  and a client re-derives state with list RPCs after a reconnect. With the flag on, see "Live bus from the journal" below:
+  `seq` is the journal seq and overflow sends `resync`.
 - **Principals**: some methods (grants, links, secrets) are human-only and refused to agent callers
   (`internal/permpolicy`, `internal/wsapi`).
 
@@ -88,6 +89,29 @@ timing are unchanged (the bus is fed from the journal in E1).
   `ErrResyncRequired` (or its `ResyncRequired` hook) and is never skipped silently.
 - **Queue delivery (#1218)**: a run started from a chat queue item records `runs.queue_item_id`. Redelivery marks the item
   delivered when a run already carries it, and daemon start reconciles any such item, so one queued prompt never runs twice.
+
+## Live bus from the journal (E1)
+
+`events.busFromJournal` (default `false`, live-reloadable with `config.reload`) changes where live events come from. Off, the
+notifier hooks of the domain packages publish straight to the bus, as before. On:
+
+- **Where events come from.** The topics of the journal's kinds (`run.status|failover`, `task.*`, `chat.*`, `workspace.*`,
+  `space.*`) are published by a dispatcher consumer (`wsapi.bus`, its own cursor) from committed journal rows. The notifier
+  hooks stay in place but skip those topics, so each transition reaches a connection once. The consumer publishes after the
+  cursor commit, so a crash in that gap skips the batch for the live bus only (the journal still has it).
+- **Payloads are rebuilt, not replayed.** A journal row is ids plus one scalar. The consumer re-reads the current tables and
+  builds the same wire payload the notifier would (same builders, same filters: purpose runs and hidden system tasks are
+  dropped). Topic names and payloads are byte-identical to the off path; intermediate states collapse to the latest state
+  (several `run.status` rows of one run in a batch publish once). So **resume (E2) means invalidate and refetch by id**, not
+  payload replay.
+- **What `seq` means.** A journaled event carries its journal `seq`: global, increasing across topics, not per connection. An
+  event with no journal row (`permission.pending`, `question.*`, `profile.*`, `account.*`, `provider.updated`, ...) still
+  publishes directly and carries `seq: 0`, meaning live-only and not resumable, until a later stage journals it.
+- **Overflow** sends `{"topic": "resync", "seq": N, "payload": {"seq": N, "count": C}}` instead of `event.dropped`, where `N`
+  is the last journal seq written to that connection (resume after it). Today's clients map `resync` to `event.dropped`.
+- **Flipping the flag** at runtime starts the consumer at the journal head (older rows are never replayed) and, when turning off,
+  first drains the rows committed while on. A transition committed in the instant of a flip can be seen by neither path or
+  both; clients refetch on the `config.updated` event that follows a reload.
 
 ## Clients
 
