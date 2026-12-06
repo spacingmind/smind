@@ -136,7 +136,9 @@ func TestAutoAccept_InWorktreeEdit_StillAuto(t *testing.T) {
 		{"run Bash", execDetail("SMIND_HOME=/tmp/sbx smind serve --port 5999")},
 		{"run Read", nil},
 	} {
-		id, err := d.DecideDetailed(context.Background(), tc.summary, tc.detail, allowDenyOptions)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second) // a wrongly parked request must fail fast
+		id, err := d.DecideDetailed(ctx, tc.summary, tc.detail, allowDenyOptions)
+		cancel()
 		if err != nil || id != "allow-1" {
 			t.Errorf("%s %+v: got (%q,%v), want auto allow-1", tc.summary, tc.detail, id, err)
 		}

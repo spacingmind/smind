@@ -60,7 +60,8 @@ anything it cannot fully parse or resolve is `ask`.
 - **Floor** (`floor.go`): compiled-in deny rules that no policy file can
   override. Ids: `no-stash`, `no-force-push`, `no-merge`, `no-install-state`,
   `no-secrets`, `no-destructive-outside`, `no-curl-sh`, `no-real-home-tests`,
-  `no-add-all`, `no-self-approve`, `no-catastrophic`. The floor runs over every
+  `no-add-all`, `no-self-approve`, `no-catastrophic`, and the host floor ids of
+  "Auto-accept never leaves the worktree" below. The floor runs over every
   segment of a shell command, even when the command did not fully parse.
 - **Policy file** (`load.go`): rules with `allow` / `deny` / `ask`, capped in
   size and list length; an invalid file runs as floor + ask, never partially.
@@ -92,6 +93,59 @@ before the policy engine and before auto-accept
 (`internal/runs/seat_source.go`, `applySeatFloor`). It never parks a request
 and writes no policy audit rows; an allow the provider offered no
 allow-once option for becomes a deny.
+
+## Auto-accept never leaves the worktree
+
+(#1259.) Auto-accept (the ACP `autoAccept` toggle, a provider's synthetic
+auto-accept mode such as opencode `build+auto-accept` or Antigravity
+`full-access`, and claude-native `bypassPermissions`) speeds up routine work
+inside the task worktree. It never approves an action that reaches outside the
+task, whatever the seat (lead, peer, validator, supervisor) or provider.
+
+One function decides: `permpolicy.AutoAcceptFloor`
+(`internal/permpolicy/floor_smind.go`). It is the policy engine's own floor
+(`CheckFloor`, `CheckFloorPaths`) plus the host floor ids below, pure and
+compiled in, so it works with the engine on or off. `runPermissionDecider.decide`
+calls it before the auto-accept shortcut (`internal/runs/autoaccept_floor.go`).
+A compound command is split, and a hit in any segment is a hit.
+
+| Id | What it stops |
+|---|---|
+| `no-destructive-outside` | writing, moving or removing files outside the task worktree (the OS temp dir stays writable) |
+| `no-install-state` | `~/.smind`, other install state, `kill`/`pkill`/`launchctl` of the daemon |
+| `no-replace-binary` | writing to `~/.local/bin` or a file named `smind` outside the worktree, `go install`, `smind update` |
+| `no-daemon-control` | `smind stop`, `serve`, `restart`, `start`, `uninstall`. A throwaway daemon bound with `SMIND_HOME=<elsewhere>` in the same command is not stopped |
+| `no-smind-config` | `smind config`, `profile`, `permission`, `policy`, `set-password` and `workspace policy` changes (read verbs pass) |
+
+Under auto-accept it also asks when it cannot judge the request: a truncated or
+invisible command, a part of the command that does not parse, `eval`, a write
+tool with no path.
+
+What a hit does:
+
+- Engine off: the request parks for the Human like any other. Its
+  `permission_request` carries the floor id and reason (`detail.policy`), and a
+  `policy_audit` row records the seat, task, run and the redacted command with
+  decision `ask` (`smind policy audit`).
+- Engine on: a floor hit is a deny, as it always was, audited by the engine.
+- claude-native: the CLI decides when to ask, so `permissions.ask` rules for the
+  host floor ride on `--settings` in every mode, `bypassPermissions` included
+  (`ClaudeHostFloorAskRules`). The decider never auto-approves what the CLI
+  escalates.
+
+No seat is exempt. A supervisor's documented rights are RPCs (chat-send
+grants, `task_*`), not shell commands; they never include stopping or starting
+the daemon or replacing the binary.
+
+Limits: the floor reads commands, it is not a sandbox. A script the agent wrote
+and runs later, a program that runs text from its own source, and a provider
+mode where the CLI never asks the daemon (Codex `full-access`) are not seen.
+
+Schema guard: the database carries a schema generation (`PRAGMA user_version`,
+`store.SchemaVersion`). `store.Open` refuses a database stamped newer than the
+binary knows (`ErrSchemaTooNew`) before it touches it, so an older daemon, such
+as the desktop app's bundled one, exits with a clear message instead of running
+on a newer database. Binaries built before this guard do not stamp or check.
 
 ## Agent questions reach the human
 
