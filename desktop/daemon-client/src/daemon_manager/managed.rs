@@ -175,6 +175,34 @@ pub fn save(path: &Path, record: &ManagedRecord) -> std::io::Result<()> {
     fs::write(path, data)
 }
 
+/// The marker the daemon prints on stderr/log when it refuses to open a
+/// database whose schema is newer than this binary (#1260).
+pub const SCHEMA_TOO_NEW_MARKER: &str = "smind: schema too new:";
+
+/// The exit code the daemon uses for that refusal (#1260).
+pub const SCHEMA_TOO_NEW_EXIT_CODE: i32 = 78;
+
+/// schema_too_new_from_log reports whether a daemon log contains the
+/// schema-too-new marker.
+pub fn schema_too_new_from_log(log: &str) -> bool {
+    log.lines().any(|line| line.contains(SCHEMA_TOO_NEW_MARKER))
+}
+
+/// should_restart_after_exit decides whether a managed daemon that just
+/// exited should be started again. A schema-too-new exit means the local
+/// database was written by a newer smind: restarting would loop on the same
+/// refusal, so the app must stop and tell the user to update instead (#1260).
+/// Any other exit keeps today's restart behaviour.
+pub fn should_restart_after_exit(exit_code: Option<i32>, log_tail: &str) -> bool {
+    if exit_code == Some(SCHEMA_TOO_NEW_EXIT_CODE) {
+        return false;
+    }
+    if schema_too_new_from_log(log_tail) {
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,6 +281,21 @@ mod tests {
     }
 
     #[test]
+    #[test]
+    fn managed_daemon_schema_too_new_no_restart() {
+        let log = "2026/01/01 smind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1. It was written by a newer smind; update smind (or the desktop app) instead of opening it with this one";
+        assert!(!should_restart_after_exit(Some(SCHEMA_TOO_NEW_EXIT_CODE), ""));
+        assert!(!should_restart_after_exit(None, log));
+        assert!(!should_restart_after_exit(Some(1), log));
+    }
+
+    #[test]
+    fn managed_daemon_other_exit_restarts() {
+        assert!(should_restart_after_exit(Some(1), ""));
+        assert!(should_restart_after_exit(Some(0), "some other log line"));
+        assert!(should_restart_after_exit(None, "open store: permission denied"));
+    }
+
     fn verify_fresh_start_requires_an_owner_and_exe_match() {
         assert!(verify_fresh_start(None, true, Some("0.7.0"), "0.7.0").is_err());
         // Bug 1's exact shape: something is listening (the old unmanaged

@@ -73,6 +73,22 @@ pub struct DaemonStatus {
     /// Something owns the local port but `/healthz` did not answer: a
     /// non-smind or non-HTTP process. First-run disables "Run here".
     pub port_occupied: bool,
+    /// The managed daemon exited because the local database was written by a
+    /// newer smind (#1260). When set, the app must not restart it and should
+    /// tell the user to update. Carries the paths needed for that message.
+    pub schema_too_new: Option<SchemaTooNewInfo>,
+}
+
+/// Details of a schema-too-new refusal, surfaced to the UI (#1260).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaTooNewInfo {
+    /// The marker line from the daemon log/stderr.
+    pub message: String,
+    /// The database path the daemon refused to open.
+    pub db_path: String,
+    /// The daemon log path.
+    pub log_path: String,
 }
 
 /// ConnectionVersionInfo is the banner's data source for a connection that
@@ -576,6 +592,12 @@ pub async fn auto_start(app: AppHandle) {
         return;
     }
     let status = compute_status(&app, &state).await;
+    if status.schema_too_new.is_some() {
+        let msg = schema_too_new_user_message(status.schema_too_new.as_ref().unwrap());
+        log::warn!("daemon auto-start: schema too new, not restarting: {msg}");
+        emit_progress(&app, "error", msg);
+        return;
+    }
     let action = startup_decision(
         settings,
         local_selected,
@@ -906,6 +928,65 @@ fn macos_exe_matches(pid: u32, expected: &Path) -> bool {
         .unwrap_or(false)
 }
 
+fn log_path_for_platform(app: &AppHandle, platform: Platform) -> Option<PathBuf> {
+    match platform {
+        Platform::Macos => macos_layout(app).ok().map(|l| l.log_path),
+        Platform::Windows => {
+            #[cfg(target_os = "windows")]
+            {
+                windows_layout().ok().map(|l| l.log_path)
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                None
+            }
+        }
+        Platform::Unsupported => None,
+    }
+}
+
+fn extract_db_path_from_marker(line: &str) -> Option<String> {
+    let after = line.splitn(2, managed::SCHEMA_TOO_NEW_MARKER).nth(1)?.trim();
+    let marker = "schema is newer than this smind: ";
+    let rest = after.splitn(2, marker).nth(1)?;
+    let db = rest.split(" has schema version").next()?.trim();
+    if db.is_empty() {
+        None
+    } else {
+        Some(db.to_string())
+    }
+}
+
+fn read_schema_too_new(app: &AppHandle, platform: Platform) -> Option<SchemaTooNewInfo> {
+    let log_path = log_path_for_platform(app, platform)?;
+    let log = std::fs::read_to_string(&log_path).ok()?;
+    let line = log
+        .lines()
+        .rev()
+        .find(|l| l.contains(managed::SCHEMA_TOO_NEW_MARKER))?
+        .trim()
+        .to_string();
+    let db_path = extract_db_path_from_marker(&line).unwrap_or_default();
+    Some(SchemaTooNewInfo {
+        message: line,
+        db_path,
+        log_path: log_path.display().to_string(),
+    })
+}
+
+fn schema_too_new_user_message(info: &SchemaTooNewInfo) -> String {
+    let mut msg = String::from(
+        "The local smind database was created by a newer version of smind. Update this app to open it.",
+    );
+    if !info.db_path.is_empty() {
+        msg.push_str(&format!(" Database: {}", info.db_path));
+    }
+    if !info.log_path.is_empty() {
+        msg.push_str(&format!(" Log: {}", info.log_path));
+    }
+    msg
+}
+
 fn log_path_display(app: &AppHandle, platform: Platform) -> Option<String> {
     match platform {
         Platform::Macos => macos_layout(app)
@@ -1010,6 +1091,12 @@ async fn compute_status(app: &AppHandle, state: &DesktopState) -> DaemonStatus {
         .map(|d| version::compare(&app_version, d))
         .unwrap_or(version::Comparison::Unknown);
 
+    let schema_too_new = if !reachable {
+        read_schema_too_new(app, platform)
+    } else {
+        None
+    };
+
     DaemonStatus {
         platform,
         reachable,
@@ -1027,6 +1114,7 @@ async fn compute_status(app: &AppHandle, state: &DesktopState) -> DaemonStatus {
         prerequisite_message,
         local_service,
         port_occupied: port_owner.is_some() && !reachable,
+        schema_too_new,
     }
 }
 
