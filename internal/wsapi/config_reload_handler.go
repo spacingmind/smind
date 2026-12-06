@@ -163,6 +163,18 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.Runs != nil {
 			a.Runs.SetNotifyDebounce(time.Duration(n) * time.Second)
 		}
+	case "orchestration.follow.pendingLimitMinutes":
+		n, err := strconv.Atoi(newVal)
+		if err != nil || n < 1 {
+			return fmt.Errorf("invalid value %q", newVal)
+		}
+		if a.Runs != nil {
+			a.Runs.SetFollowPendingLimit(time.Duration(n) * time.Minute)
+		}
+	case "orchestration.follow.onSend":
+		if a.Runs != nil {
+			a.Runs.SetFollowOnSend(newVal == "true")
+		}
 	case "orchestration.stallAlertMinutes":
 		n, err := strconv.Atoi(newVal)
 		if err != nil || n < 0 {

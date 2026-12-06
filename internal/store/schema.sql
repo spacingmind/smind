@@ -1080,3 +1080,38 @@ CREATE TABLE IF NOT EXISTS event_consumers (
     cursor INTEGER NOT NULL DEFAULT 0,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- Follows (#1246, E3, Discussion #1229): who must hear about a target task's
+-- finished runs. A standing parent follow (dispatch NULL/'' and 0) is created
+-- with every child task and lives as long as the child; a per-send follow is
+-- created in the same transaction as the run row of a non-parent agent send (a
+-- #1203 grant send included) and settles once that dispatch is noticed.
+-- state: active | pending | settled | superseded | cancelled. since: only runs
+-- started at or after it are followed (the backfill cutoff). follow_notices
+-- holds one row per (follower task, run): notice_id is its primary key, so a
+-- replay or restart cannot enqueue a second notice.
+CREATE TABLE IF NOT EXISTS follows (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    follower_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    follower_chat_id INTEGER NOT NULL DEFAULT 0,
+    target_task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    dispatch_run_id TEXT NOT NULL DEFAULT '',
+    dispatch_item_id INTEGER NOT NULL DEFAULT 0,
+    origin TEXT NOT NULL,
+    kinds TEXT NOT NULL DEFAULT 'run',
+    state TEXT NOT NULL DEFAULT 'active',
+    follow_until TIMESTAMP,
+    pending_since TIMESTAMP,
+    since TIMESTAMP NOT NULL,
+    created_at TIMESTAMP NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_follows_target ON follows(target_task_id, state);
+CREATE INDEX IF NOT EXISTS idx_follows_follower ON follows(follower_task_id, state);
+CREATE TABLE IF NOT EXISTS follow_notices (
+    notice_id TEXT PRIMARY KEY,
+    follow_id INTEGER NOT NULL DEFAULT 0,
+    run_id TEXT NOT NULL,
+    state TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL
+);

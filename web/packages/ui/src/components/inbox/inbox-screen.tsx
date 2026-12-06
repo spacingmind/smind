@@ -45,6 +45,7 @@ function kindLabel(item: InboxItem): string {
   if (item.kind === "host_refused") return "Refused";
   if (item.kind === "host_down") return "Unreachable";
   if (item.kind === "run_failed") return "Run failed";
+  if (item.kind === "handoff_blocked") return "Blocked";
   return item.attention === "high" ? "Needs a decision" : "Passed";
 }
 
@@ -64,7 +65,7 @@ function KindIcon({ item }: { item: InboxItem }) {
           ? Icons.host
           : item.kind === "host_refused"
             ? Icons.permissionDanger
-            : item.kind === "run_failed"
+            : item.kind === "run_failed" || item.kind === "handoff_blocked"
               ? Icons.permissionDanger
               : Icons.verdict;
   return <Icon aria-hidden className="size-4" />;

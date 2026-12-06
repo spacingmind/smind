@@ -1,0 +1,280 @@
+package runs
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/workspace"
+)
+
+func (e *notifyEnv) noticeCount(t *testing.T, followerTask int64, runID string, state string) int {
+	t.Helper()
+	var n int
+	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM follow_notices WHERE notice_id = ? AND state = ?`,
+		store.FollowNoticeID(followerTask, runID), state).Scan(&n); err != nil {
+		t.Fatalf("read follow_notices: %v", err)
+	}
+	return n
+}
+
+func (e *notifyEnv) sendAs(t *testing.T, taskID int64, source string, fromTask, fromChat int64, opts ...StartOption) string {
+	t.Helper()
+	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, taskID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, source, fromTask, fromChat, opts...)
+	if err != nil {
+		t.Fatalf("StartWhenBusy() error = %v", err)
+	}
+	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
+	evalFollows(t, e.reg, taskID)
+	return out.RunID
+}
+
+// Follow_ParentDispatch_EquivalentToChildEvent: the parent-sent case produces
+// the exact text and timing the reply-chat notifier produced, now through the
+// standing follow (the run carries no reply chat and no parent_notified_at).
+func TestFollow_ParentDispatch_EquivalentToChildEvent(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour) // hold the item so it can be read before it delivers
+	runID := e.childRun(t, e.child.ID, StatusDone)
+
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 {
+		t.Fatalf("child_event items = %d, want 1: %+v", len(items), items)
+	}
+	run, err := e.st.GetRun(runID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, _ := e.st.GetTask(e.child.ID)
+	want := BuildChildEventBlock(e.reg.childEventFacts(child, run))
+	if items[0].Prompt != want {
+		t.Fatalf("notice text differs from today's child-event block:\n got %q\nwant %q", items[0].Prompt, want)
+	}
+	if !strings.Contains(items[0].Prompt, "run "+runID) {
+		t.Fatalf("notice does not name the dispatch run %s: %q", runID, items[0].Prompt)
+	}
+	if hold := items[0].NotBefore.Sub(items[0].CreatedAt); hold < 59*time.Minute || hold > 61*time.Minute {
+		t.Fatalf("debounce hold = %v, want about 1h", hold)
+	}
+	if run.ReplyChatID != 0 || run.ParentNotifiedAt != nil {
+		t.Fatalf("run reply_chat_id=%d parent_notified_at=%v, want the follow to carry it", run.ReplyChatID, run.ParentNotifiedAt)
+	}
+	if !e.notified(t, runID) {
+		t.Fatal("no notice recorded for the run")
+	}
+}
+
+// Follow_Parent_HumanSentChildRun_Notifies is G5: a child run started by a
+// human send (no sender ids) still tells the parent.
+func TestFollow_Parent_HumanSentChildRun_Notifies(t *testing.T) {
+	e := newNotifyEnv(t)
+	runID := e.sendAs(t, e.child.ID, store.ChatQueueSourceHuman, 0, 0)
+	waitUntil(t, "parent heard the human-sent child run", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	if !strings.Contains(e.events(t, e.parentChat.ID)[0].Prompt, "run "+runID) {
+		t.Fatalf("notice = %q, want it to name run %s", e.events(t, e.parentChat.ID)[0].Prompt, runID)
+	}
+}
+
+// Follow_GrantSend_NotifiesSupervisorOnFinish is G6: a supervisor that is not
+// the lead's parent sends to it through a #1203 grant and hears when it finishes.
+func TestFollow_GrantSend_NotifiesSupervisorOnFinish(t *testing.T) {
+	e := newNotifyEnv(t)
+	lead := e.newChild(t, e.child.ID, "Lead")
+	leadChat := e.chatOf(t, lead.ID)
+	prof, err := e.st.CreateAgentProfile(store.AgentProfile{Name: "supervisor", Provider: "glm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := e.st.CreateChatSendGrant(e.task.ID, prof.ID, lead.ID, leadChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID := e.sendAs(t, lead.ID, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID, WithSendGrant(g.ID), WithProfile(prof.ID))
+	waitUntil(t, "supervisor heard the lead finish", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	if !strings.Contains(e.events(t, e.parentChat.ID)[0].Prompt, "run "+runID) {
+		t.Fatalf("notice = %q, want it to name run %s", e.events(t, e.parentChat.ID)[0].Prompt, runID)
+	}
+	fs, err := e.st.ListFollowsOfFollower(e.task.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, f := range fs {
+		if f.TargetTaskID == lead.ID && f.Origin == store.FollowOriginGrant && f.DispatchRunID == runID && f.State == store.FollowSettled {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("no settled grant follow of the supervisor on the lead: %+v", fs)
+	}
+}
+
+// Peer_Handoff_ReachesLead is #1209: a peer's final report reaches its lead even
+// when a human, not the lead, sent the peer's prompt. (The handoff json block is
+// kept whole up to 4 KB by BuildChildEventBlock; childevent_text_test covers it.)
+func TestPeer_Handoff_ReachesLead(t *testing.T) {
+	e := newNotifyEnv(t)
+	peer := e.newChild(t, e.task.ID, "Peer")
+	runID := e.sendAs(t, peer.ID, store.ChatQueueSourceHuman, 0, 0)
+	waitUntil(t, "lead heard the peer", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	p := e.events(t, e.parentChat.ID)[0].Prompt
+	if !strings.Contains(p, "run "+runID) || !strings.Contains(p, "<child-response") {
+		t.Fatalf("notice = %q, want the run id and the peer's response", p)
+	}
+}
+
+// Follow_NoticeIdempotentAcrossRestart: replaying the whole journal, and the
+// startup sweep, enqueue nothing more.
+func TestFollow_NoticeIdempotentAcrossRestart(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	e.childRun(t, e.child.ID, StatusDone)
+	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
+		t.Fatalf("items = %d, want 1", n)
+	}
+	if _, err := e.st.DB().Exec(`UPDATE event_consumers SET cursor = 0 WHERE name = ?`, FollowConsumerName); err != nil {
+		t.Fatal(err)
+	}
+	e.st.SetEventWake(nil)
+	d := attachFollowDispatcher(t, e.st, e.reg)
+	if _, err := d.DispatchOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.reg.FollowConsumer().Sweep(context.Background())
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || strings.Count(items[0].Prompt, "run ") != 1 {
+		t.Fatalf("after replay + sweep: %+v, want still one notice", items)
+	}
+}
+
+// Follow_SupersededDispatch_StaleNotice: a newer send supersedes the older
+// dispatch; the older run's notice is recorded stale and enqueues nothing.
+func TestFollow_SupersededDispatch_StaleNotice(t *testing.T) {
+	e := newNotifyEnv(t)
+	lead := e.newChild(t, e.child.ID, "Lead")
+	leadChat := e.chatOf(t, lead.ID)
+	mk := func(id string, status string) {
+		fin := time.Now()
+		r := store.Run{ID: id, TaskID: lead.ID, ChatID: leadChat, Provider: "glm", Prompt: "p", Status: status, StartedAt: time.Now(), ReplyChatID: e.parentChat.ID}
+		if status != "running" {
+			r.FinishedAt = &fin
+		}
+		if _, err := e.st.CreateRun(r); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mk("old-dispatch", "running")
+	mk("new-dispatch", "running")
+	fs, _ := e.st.ListFollowsForTarget(lead.ID)
+	var superseded, active int
+	for _, f := range fs {
+		switch f.State {
+		case store.FollowSuperseded:
+			superseded++
+		case store.FollowActive:
+			active++
+		}
+	}
+	// the standing parent follow of Lead (its parent is Child) stays active too
+	if superseded != 1 || active != 2 {
+		t.Fatalf("follows superseded=%d active=%d, want 1 and 2 (new send + standing): %+v", superseded, active, fs)
+	}
+	if _, err := e.st.UpdateRunStatus("old-dispatch", "done", ptrTime(time.Now()), "", ""); err != nil {
+		t.Fatal(err)
+	}
+	evalFollows(t, e.reg, lead.ID)
+	if e.noticeCount(t, e.task.ID, "old-dispatch", store.NoticeStale) != 1 {
+		t.Fatal("old dispatch notice was not recorded stale")
+	}
+	if n := len(e.events(t, e.parentChat.ID)); n != 0 {
+		t.Fatalf("stale notice enqueued %d items", n)
+	}
+}
+
+func ptrTime(t time.Time) *time.Time { return &t }
+
+// Follow_PendingWork_SilentUntilSettled: while the target has queued work the
+// follow is pending and silent; once the work ends the notice goes, once.
+func TestFollow_PendingWork_SilentUntilSettled(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	grand := e.newChild(t, e.child.ID, "Grand")
+	writeScenario(t, grand, "hold")
+	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, grand.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceHuman, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForStatus(t, e.reg, out.RunID, StatusRunning, 5*time.Second)
+	runID := e.sendAs(t, e.child.ID, store.ChatQueueSourceHuman, 0, 0)
+	if n := len(e.events(t, e.parentChat.ID)); n != 0 {
+		t.Fatalf("parent heard while a descendant runs: %d items", n)
+	}
+	fs, _ := e.st.ListFollowsForTarget(e.child.ID)
+	if len(fs) != 1 || fs[0].State != store.FollowPending {
+		t.Fatalf("follow = %+v, want one pending standing follow", fs)
+	}
+	// the Child hears Grand on its own chat; deliver at once so it settles
+	e.reg.SetNotifyDebounce(0)
+	release(t, grand)
+	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
+	waitUntil(t, "parent heard once the subtree settled", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	waitUntil(t, "the run is noticed", func() bool { return e.notified(t, runID) })
+	if fs, _ = e.st.ListFollowsForTarget(e.child.ID); fs[0].State != store.FollowActive {
+		t.Fatalf("standing follow = %s after the notice, want active again", fs[0].State)
+	}
+}
+
+// A pending follow goes loud after orchestration.follow.pendingLimitMinutes.
+func TestFollow_PendingLimit_NoticeGoesAnyway(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	e.reg.SetFollowPendingLimit(time.Millisecond)
+	grand := e.newChild(t, e.child.ID, "Grand")
+	writeScenario(t, grand, "hold")
+	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, grand.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceHuman, 0, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitForStatus(t, e.reg, out.RunID, StatusRunning, 5*time.Second)
+	e.sendAs(t, e.child.ID, store.ChatQueueSourceHuman, 0, 0) // goes pending
+	time.Sleep(20 * time.Millisecond)
+	evalFollows(t, e.reg, e.child.ID)
+	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
+		t.Fatalf("items after the pending limit = %d, want 1", n)
+	}
+	release(t, grand)
+	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
+}
+
+// Archiving the target (or the follower) cancels its follows.
+func TestFollow_ArchiveCancels(t *testing.T) {
+	e := newNotifyEnv(t)
+	if _, err := e.st.ArchiveTask(e.child.ID); err != nil {
+		t.Fatal(err)
+	}
+	fs, _ := e.st.ListFollowsOfFollower(e.task.ID)
+	for _, f := range fs {
+		if f.TargetTaskID == e.child.ID && f.State != store.FollowCancelled {
+			t.Fatalf("follow on archived target = %s, want cancelled", f.State)
+		}
+	}
+}
+
+var _ = workspace.WithParentTask
+
+// orchestration.follow.onSend=false: a non-parent send adds no follow.
+func TestFollow_OnSendOff_NoPerSendFollow(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetFollowOnSend(false)
+	lead := e.newChild(t, e.child.ID, "Lead")
+	e.sendAs(t, lead.ID, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID)
+	fs, _ := e.st.ListFollowsOfFollower(e.task.ID)
+	for _, f := range fs {
+		if f.TargetTaskID == lead.ID {
+			t.Fatalf("per-send follow created with onSend off: %+v", f)
+		}
+	}
+}

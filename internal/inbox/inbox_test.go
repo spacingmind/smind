@@ -861,3 +861,21 @@ func TestValidationRecord_InboxCarriesValidatorProfile(t *testing.T) {
 		t.Fatalf("items=%+v err=%v", items, err)
 	}
 }
+
+// Follow_RootTaskBlocked_ReachesInbox (#1246): a root task's blocked handoff,
+// with no follower, is a high-attention handoff_blocked row.
+func TestInboxList_RootTaskBlockedHandoff(t *testing.T) {
+	f := newFx(t)
+	at := time.Date(2026, 10, 27, 9, 0, 0, 0, time.UTC)
+	f.svc.BlockedHandoffs = func() []BlockedHandoff {
+		return []BlockedHandoff{{RunID: "r1", TaskID: 3, Outcome: "blocked", Summary: "needs a decision", SubmittedAt: at}}
+	}
+	items, err := f.svc.List(Filter{Kinds: []string{KindHandoffBlocked}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || items[0].Key != "handoff:r1" || items[0].Attention != "high" || items[0].Links.TaskID != 3 ||
+		!strings.Contains(items[0].Summary, "blocked") || !strings.Contains(items[0].Summary, "needs a decision") {
+		t.Fatalf("items = %+v", items)
+	}
+}

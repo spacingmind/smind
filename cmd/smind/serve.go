@@ -206,6 +206,8 @@ func cmdServe(args []string) int {
 	srv.API().SetQuotaPoller(poller)
 	srv.API().SetRouter(router)
 	srv.API().SetPassive(passive)
+	srv.API().Runs.SetFollowPendingLimit(time.Duration(cfg.Orchestration.Follow.PendingLimitMinutes) * time.Minute)
+	srv.API().Runs.SetFollowOnSend(cfg.Orchestration.Follow.OnSend)
 	wireAttachments(srv.API(), wm, db)
 	// Push and fetch to an https origin use the forge login (ADR-0039 O9),
 	// per invocation and only while it is signed in.
@@ -264,7 +266,15 @@ func cmdServe(args []string) int {
 	// registered yet (the bus is fed from the journal in E1), so it only keeps
 	// the journal bounded.
 	evDisp := events.NewDispatcher(db.DB(), events.Retention{Days: cfg.Events.RetentionDays, MaxRows: cfg.Events.MaxRows})
+	// Follows (#1246, E3): the follow consumer turns run.settled and queue events
+	// into parent and per-send notices. First start after the migration begins at
+	// the journal head; the sweep covers runs that ended while no consumer ran.
+	followC := srv.API().Runs.FollowConsumer()
+	if err := evDisp.Register(ctx, followC, events.FromLatest); err != nil {
+		log.Fatalf("events: register follow consumer: %v", err)
+	}
 	db.SetEventWake(evDisp.Notify)
+	crash.GoFatal("follows.sweep", func() { followC.Sweep(ctx) })
 	crash.Go("events.dispatcher", func() { evDisp.Run(ctx) })
 	// ADR-0053: runs that were running at an upgrade or interrupted by a crash
 	// never reached finish; collapse their rows to skeleton form now.

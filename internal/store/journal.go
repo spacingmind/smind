@@ -117,3 +117,12 @@ func chatEventTx(tx *sql.Tx, kind string, id int64, payload map[string]any) []ev
 	}
 	return []events.Event{withIDs(jev(kind, payload), ws, taskID, "", id)}
 }
+
+// JournalRunSettled appends the run.settled event of a finished run: the
+// state is already recorded, so this only marks the point the follow consumer
+// may evaluate its target's subtree (#1246).
+func (s *Store) JournalRunSettled(taskID int64, runID string, chatID int64) error {
+	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		return []events.Event{withIDs(jev(events.KindRunSettled, map[string]any{}), workspaceOfTaskTx(tx, taskID), taskID, runID, chatID)}, nil
+	})
+}

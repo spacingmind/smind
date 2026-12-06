@@ -24,6 +24,25 @@ type Consumer interface {
 	Handle(ctx context.Context, tx *sql.Tx, batch []Event) error
 }
 
+// Processor is implemented by a consumer whose effect is more than one small
+// write of its own: a notifier that reads the whole store (and a registry's
+// locks) and enqueues through ordinary store methods. The dispatcher reads the
+// batch and commits, so no write lock is held while Process runs, then advances
+// the cursor in a second transaction once Process returned nil. Delivery is
+// at-least-once (a crash between the two replays the batch): Process must be
+// idempotent, the follow consumer is, through its unique notice ids.
+type Processor interface {
+	Name() string
+	Process(ctx context.Context, batch []Event) error
+}
+
+// PostCommitter is implemented by a consumer whose effect needs work after its
+// batch (and cursor) committed, such as waking a queue. AfterCommit runs once
+// per committed batch, outside the transaction.
+type PostCommitter interface {
+	AfterCommit()
+}
+
 // Resyncer is implemented by a consumer that can rebuild after a gap. The
 // dispatcher calls ResyncRequired(floor) and, when it returns nil, resumes the
 // consumer at the floor. A consumer without it stays blocked: every dispatch
@@ -80,8 +99,11 @@ type Dispatcher struct {
 	signal    chan struct{}
 
 	mu        sync.Mutex
-	consumers []Consumer
+	consumers []namedConsumer
 }
+
+// namedConsumer is a Consumer or a Processor.
+type namedConsumer interface{ Name() string }
 
 // NewDispatcher returns a dispatcher over db (the store's *sql.DB).
 func NewDispatcher(db *sql.DB, r Retention) *Dispatcher {
@@ -99,7 +121,7 @@ func (d *Dispatcher) Notify() {
 
 // Register adds c. A consumer with no stored cursor starts at start; one with a
 // stored cursor (a restart) resumes from it.
-func (d *Dispatcher) Register(ctx context.Context, c Consumer, start Start) error {
+func (d *Dispatcher) Register(ctx context.Context, c namedConsumer, start Start) error {
 	cursor := int64(0)
 	if start == FromLatest {
 		if err := d.db.QueryRowContext(ctx, `SELECT COALESCE((SELECT seq FROM sqlite_sequence WHERE name='events'), 0)`).Scan(&cursor); err != nil {
@@ -141,7 +163,7 @@ func Floor(ctx context.Context, q interface {
 // (joined with other consumers' errors); the others still run.
 func (d *Dispatcher) DispatchOnce(ctx context.Context) (int, error) {
 	d.mu.Lock()
-	cs := append([]Consumer(nil), d.consumers...)
+	cs := append([]namedConsumer(nil), d.consumers...)
 	d.mu.Unlock()
 	total := 0
 	var errs []error
@@ -163,14 +185,17 @@ func (d *Dispatcher) DispatchOnce(ctx context.Context) (int, error) {
 
 // deliver runs one batch for c in one transaction: read the cursor, check the
 // floor, load events past it, run the effect, advance the cursor.
-func (d *Dispatcher) deliver(ctx context.Context, c Consumer) (int, error) {
+func (d *Dispatcher) deliver(ctx context.Context, nc namedConsumer) (int, error) {
+	c, _ := nc.(Consumer)
+	p, _ := nc.(Processor)
+	name := nc.Name()
 	tx, err := d.db.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	var cursor int64
-	if err := tx.QueryRowContext(ctx, `SELECT cursor FROM event_consumers WHERE name = ?`, c.Name()).Scan(&cursor); err != nil {
+	if err := tx.QueryRowContext(ctx, `SELECT cursor FROM event_consumers WHERE name = ?`, name).Scan(&cursor); err != nil {
 		return 0, fmt.Errorf("read cursor: %w", err)
 	}
 	floor, err := Floor(ctx, tx)
@@ -178,7 +203,7 @@ func (d *Dispatcher) deliver(ctx context.Context, c Consumer) (int, error) {
 		return 0, err
 	}
 	if cursor < floor {
-		rs, ok := c.(Resyncer)
+		rs, ok := nc.(Resyncer)
 		if !ok {
 			return 0, ErrResyncRequired
 		}
@@ -186,7 +211,7 @@ func (d *Dispatcher) deliver(ctx context.Context, c Consumer) (int, error) {
 			return 0, fmt.Errorf("%w: %v", ErrResyncRequired, err)
 		}
 		cursor = floor
-		if _, err := tx.ExecContext(ctx, `UPDATE event_consumers SET cursor = ?, updated_at = ? WHERE name = ?`, cursor, time.Now().UTC(), c.Name()); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE event_consumers SET cursor = ?, updated_at = ? WHERE name = ?`, cursor, time.Now().UTC(), name); err != nil {
 			return 0, err
 		}
 	}
@@ -197,15 +222,35 @@ func (d *Dispatcher) deliver(ctx context.Context, c Consumer) (int, error) {
 	if len(batch) == 0 {
 		return 0, tx.Commit()
 	}
+	if p != nil {
+		// Release the write lock before the effect runs; advance after it.
+		if err := tx.Commit(); err != nil {
+			return 0, err
+		}
+		if err := p.Process(ctx, batch); err != nil {
+			return 0, fmt.Errorf("process: %w", err)
+		}
+		if _, err := d.db.ExecContext(ctx, `UPDATE event_consumers SET cursor = ?, updated_at = ? WHERE name = ? AND cursor < ?`,
+			batch[len(batch)-1].Seq, time.Now().UTC(), name, batch[len(batch)-1].Seq); err != nil {
+			return 0, err
+		}
+		if pc, ok := nc.(PostCommitter); ok {
+			pc.AfterCommit()
+		}
+		return len(batch), nil
+	}
 	if err := c.Handle(ctx, tx, batch); err != nil {
 		return 0, fmt.Errorf("handle: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `UPDATE event_consumers SET cursor = ?, updated_at = ? WHERE name = ?`,
-		batch[len(batch)-1].Seq, time.Now().UTC(), c.Name()); err != nil {
+		batch[len(batch)-1].Seq, time.Now().UTC(), name); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	if pc, ok := nc.(PostCommitter); ok {
+		pc.AfterCommit()
 	}
 	return len(batch), nil
 }

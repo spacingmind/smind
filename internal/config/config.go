@@ -728,13 +728,27 @@ type OrchestrationConfig struct {
 	// dispatch before task.tree marks it no_progress. Default 20; 0 turns the
 	// detector off; Load rejects negatives.
 	NoProgressMinutes int `yaml:"noProgressMinutes"`
+	// Follow tunes follows (#1246, Discussion #1229).
+	Follow FollowConfig `yaml:"follow"`
+}
+
+// FollowConfig is orchestration.follow.
+type FollowConfig struct {
+	// PendingLimitMinutes is how long a follow whose target still has queued
+	// work or busy children stays silent before its notice goes anyway.
+	// Default 30; Load rejects values < 1.
+	PendingLimitMinutes int `yaml:"pendingLimitMinutes"`
+	// OnSend turns the per-send follow on or off: a non-parent agent send (a
+	// #1203 grant send included) follows its run. The standing parent follow
+	// is always on. Default true.
+	OnSend bool `yaml:"onSend"`
 }
 
 // Default returns the built-in defaults.
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -809,6 +823,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.NotifyDebounceSeconds; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.notifyDebounceSeconds must be >= 0, got %d", path, n)
+	}
+	if n := cfg.Orchestration.Follow.PendingLimitMinutes; n < 1 {
+		return cfg, fmt.Errorf("config %s: orchestration.follow.pendingLimitMinutes must be >= 1, got %d", path, n)
 	}
 	if n := cfg.Orchestration.StallAlertMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.stallAlertMinutes must be >= 0, got %d", path, n)

@@ -46,6 +46,12 @@ func (s *Store) CreateTask(t Task) (Task, error) {
 		if t, err = insertTask(tx, t); err != nil {
 			return nil, err
 		}
+		if t.ParentTaskID != nil {
+			// #1246: the parent follows its child from the moment it exists.
+			if err := createStandingFollowTx(tx, *t.ParentTaskID, t.ID, now); err != nil {
+				return nil, err
+			}
+		}
 		return taskEventTx(tx, events.KindTaskCreated, t.ID, map[string]any{"status": t.Status}), nil
 	})
 	if err != nil {
@@ -347,6 +353,9 @@ func (s *Store) ArchiveTask(id int64) (Task, error) {
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
 			return nil, nil // already archived: no transition
+		}
+		if err := cancelFollowsForTaskTx(tx, id, now); err != nil {
+			return nil, err
 		}
 		return taskEventTx(tx, events.KindTaskArchived, id, nil), nil
 	})
