@@ -20,6 +20,7 @@ const (
 	ChatQueueSourceHuman        = "human"
 	ChatQueueSourceOrchestrator = "orchestrator"
 	ChatQueueSourceAgent        = "agent"
+	ChatQueueSourceAutomation   = "automation"
 	// ChatQueueSourceRemote is a prompt from a paired fleet host
 	// (ADR-0048); only the fleet adapter passes it.
 	ChatQueueSourceRemote = "remote"

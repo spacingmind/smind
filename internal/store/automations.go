@@ -43,23 +43,28 @@ type Automation struct {
 	PollCursor          string
 	PollNextAllowedAt   *time.Time
 	PollFailures        int
+	TargetTaskID        *int64
+	TargetChatID        *int64
 	CreatedAt           time.Time
 	UpdatedAt           time.Time
 }
 
 const automationColumns = `id, name, enabled, workspace_id, signal_kind, signal, filter, template, rails, status, paused_reason, paused_at,
-	consecutive_failures, budget_blocked, last_fired_at, next_run_at, poll_cursor, poll_next_allowed_at, poll_failures, created_at, updated_at`
+	consecutive_failures, budget_blocked, last_fired_at, next_run_at, poll_cursor, poll_next_allowed_at, poll_failures, target_task_id, target_chat_id, created_at, updated_at`
 
 func scanAutomation(sc rowScanner) (Automation, error) {
 	var a Automation
 	var pausedAt, lastFired, nextRun, pollNext sql.NullTime
+	var targetTaskID, targetChatID sql.NullInt64
 	err := sc.Scan(&a.ID, &a.Name, &a.Enabled, &a.WorkspaceID, &a.SignalKind, &a.Signal, &a.Filter, &a.Template, &a.Rails, &a.Status,
 		&a.PausedReason, &pausedAt, &a.ConsecutiveFailures, &a.BudgetBlocked, &lastFired, &nextRun, &a.PollCursor, &pollNext, &a.PollFailures,
+		&targetTaskID, &targetChatID,
 		&a.CreatedAt, &a.UpdatedAt)
 	if err != nil {
 		return Automation{}, err
 	}
 	a.PausedAt, a.LastFiredAt, a.NextRunAt, a.PollNextAllowedAt = nullTimeToPtr(pausedAt), nullTimeToPtr(lastFired), nullTimeToPtr(nextRun), nullTimeToPtr(pollNext)
+	a.TargetTaskID, a.TargetChatID = nullToInt64Ptr(targetTaskID), nullToInt64Ptr(targetChatID)
 	return a, nil
 }
 
@@ -80,9 +85,9 @@ func (s *Store) InsertAutomation(a Automation) (Automation, error) {
 			*f = "{}"
 		}
 	}
-	res, err := s.db.Exec(`INSERT INTO automations (name, enabled, workspace_id, signal_kind, signal, filter, template, rails, status, created_at, updated_at)
-		VALUES (?, 0, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
-		a.Name, a.WorkspaceID, a.SignalKind, a.Signal, a.Filter, a.Template, a.Rails, now, now)
+	res, err := s.db.Exec(`INSERT INTO automations (name, enabled, workspace_id, signal_kind, signal, filter, template, rails, status, target_task_id, target_chat_id, created_at, updated_at)
+		VALUES (?, 0, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
+		a.Name, a.WorkspaceID, a.SignalKind, a.Signal, a.Filter, a.Template, a.Rails, nullInt64Ptr(a.TargetTaskID), nullInt64Ptr(a.TargetChatID), now, now)
 	if err != nil {
 		if isUniqueViolation(err) {
 			return Automation{}, fmt.Errorf("insert automation %q: %w", a.Name, ErrAutomationExists)
@@ -143,8 +148,9 @@ func (s *Store) execAutomation(id int64, what, q string, args ...any) error {
 func (s *Store) UpdateAutomationDefinition(a Automation) error {
 	return s.execAutomation(a.ID, "update",
 		`UPDATE automations SET name = ?, workspace_id = ?, signal_kind = ?, signal = ?, filter = ?, template = ?, rails = ?,
+			target_task_id = ?, target_chat_id = ?,
 			budget_blocked = 0, next_run_at = NULL, updated_at = ? WHERE id = ?`,
-		a.Name, a.WorkspaceID, a.SignalKind, a.Signal, a.Filter, a.Template, a.Rails, time.Now().UTC(), a.ID)
+		a.Name, a.WorkspaceID, a.SignalKind, a.Signal, a.Filter, a.Template, a.Rails, nullInt64Ptr(a.TargetTaskID), nullInt64Ptr(a.TargetChatID), time.Now().UTC(), a.ID)
 }
 
 // SetAutomationEnabled flips the human's on/off switch. Enabling clears the

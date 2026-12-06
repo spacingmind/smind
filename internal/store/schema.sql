@@ -720,6 +720,8 @@ CREATE TABLE IF NOT EXISTS automations (
     poll_cursor TEXT NOT NULL DEFAULT '', -- polled sources: newest signal id already seen
     poll_next_allowed_at TIMESTAMP,
     poll_failures INTEGER NOT NULL DEFAULT 0,
+    target_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+    target_chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL,
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
