@@ -182,6 +182,58 @@ traced to specific tests, mutations, frames, and diff scope.
 5. `mergeReady` is a label for the Human; smind never merges. A PR body cites
    the `validationId` or says `no validation: size S`.
 
+### Mutation runner
+
+`smind validation mutate --task <taskId> [<mutationId>…]` (`internal/validation/mutate.go`,
+`cmd/smind/mutate_cli.go`) is the only sanctioned way for a Lead or validator to prove a test by
+mutation. It replaces ad-hoc `perl`/`sed` plus `git checkout`.
+
+- **Source.** Mutations and test commands come from the task's **stored** validation contract,
+  read through the daemon (`validation.contract.get`), never from a file the agent could write.
+  `--contract <file>` exists for local dry runs only: the file must resolve inside the worktree,
+  and there is no `contract.md` auto-discovery.
+- **Mutation.** A literal `find => replace` (or a unified diff hunk) on exactly one file inside
+  the worktree. `..`, absolute paths and symlinks that leave the worktree are `rejected`, as is a
+  diff that touches a second file.
+- **No shell.** Each contract test `run` is split into argv in Go and executed directly. Accepted:
+  `go test …`, `bunx vitest run …`, `bun run test …`, `bun run --filter <pkg> test …`,
+  `bun --cwd <relative dir> run test …`. Anything else, a shell metacharacter outside single quotes
+  (`` ; | & $ ` > < ( ) \ " `` and newline) or a code-running flag (`go test -exec/-toolexec/-overlay/-modfile/-o`,
+  `vitest --config/--root`) gives `rejected` before any file is touched. Single-quoted spans are literal,
+  so `-run '^TestA$|^TestB$'` works.
+- **Dirty target.** The target must be tracked and clean (`git status --porcelain -- <file>` empty), else
+  `rejected` with nothing touched. The runner restores the file's original bytes and mode itself; it
+  never runs `git checkout -- .` or `git clean`, so a Lead's uncommitted edits are safe.
+- **Environment.** `GOCACHE` and `GOMODCACHE` are taken from `go env` and passed explicitly (shared caches).
+  `HOME` and `SMIND_HOME` point at a per-mutation directory under `TMPDIR` that is deleted afterwards.
+- **Result.** One JSON line per mutation: `pass` (the test failed, the mutation was killed), `fail` (it
+  survived), `error` (timeout, panic, restore failure: never a kill) or `rejected`. `restored` says the
+  file is back to its original bytes. The validator copies the lines into verdict evidence.
+
+Declare mutation-checked tests as a plain `go test ./pkg -run '^TestName$' -count=1` (or vitest
+equivalent) in the contract; a `cd … && env …` shell line is rejected by the runner.
+
+**Policy rule (the Human applies it to `~/.smind/steward/policy.yaml`; the template documents it
+as a commented example, and smind never writes the file):**
+
+```yaml
+- id: lv-mutate
+  action: allow
+  why: "Run the contract mutation runner inside the task worktree"
+  match:
+    seats: [lead, validator]
+    tool: Bash
+    command:
+      argv0: smind
+      subcommand: "validation mutate"
+      args:
+        deny_flags: ["--contract", "--workdir"]
+    paths: {within: ["{worktree}"]}
+```
+
+`perl`, `sed`, compound commands and the `--contract`/`--workdir` flags stay unallowed.
+`smind policy test --seat validator "smind validation mutate --task 7"` dry-runs it.
+
 `validation.request` and the Lead's MCP `validation_request` accept an optional
 `validatorProfile` name. Unknown names and non-validator seats return typed
 `invalid_params` errors before creating a validation or task. An explicit
