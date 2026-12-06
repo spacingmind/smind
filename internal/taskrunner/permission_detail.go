@@ -62,9 +62,13 @@ type PermissionDetail struct {
 	// marker re-scans as a new heredoc and would swallow every command after
 	// it. RevealBodies are the raw bodies a human may reveal. All three stay in
 	// the daemon: json:"-" keeps them out of every payload and log.
-	PolicyCommand   string   `json:"-"`
-	PolicyTruncated bool     `json:"-"`
-	RevealBodies    []string `json:"-"`
+	PolicyCommand   string `json:"-"`
+	PolicyTruncated bool   `json:"-"`
+	// PolicyDoubt is set when the adapter could not extract what the engine
+	// judges (an execute call with no command): the request must ask, with
+	// this as the audit reason.
+	PolicyDoubt  string   `json:"-"`
+	RevealBodies []string `json:"-"`
 	// Policy is set by internal/runs when the permission policy engine
 	// decided or escalated the request (ADR-0047 §2): the matched rule
 	// (or floor) id, its why, and the normalised, heredoc-elided command,
@@ -132,6 +136,25 @@ type PolicyInfo struct {
 	Action     string `json:"action,omitempty"`
 }
 
+// rawCommandKeys are the rawInput keys an ACP agent puts a shell command in:
+// "command" (OpenCode, Claude-style agents) and "CommandLine" (Antigravity).
+var rawCommandKeys = []string{"command", "CommandLine", "commandLine", "cmd"}
+
+// rawPathKeys are the rawInput keys that name the file a write/edit touches.
+var rawPathKeys = []string{"path", "filePath", "file_path", "TargetFile", "AbsolutePath"}
+
+func rawString(raw map[string]any, keys []string) (string, bool) {
+	for _, k := range keys {
+		if s, ok := raw[k].(string); ok && strings.TrimSpace(s) != "" {
+			return s, true
+		}
+	}
+	return "", false
+}
+
+func rawCommand(raw map[string]any) (string, bool) { return rawString(raw, rawCommandKeys) }
+func rawPath(raw map[string]any) (string, bool)    { return rawString(raw, rawPathKeys) }
+
 // BuildPermissionDetail derives a PermissionDetail from an ACP permission
 // toolCall (raw ToolCallUpdate JSON). It returns nil when the call is not an
 // edit/execute or cannot be parsed.
@@ -161,12 +184,22 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 		s, ok := tc.RawInput[k].(string)
 		return s, ok
 	}
-	switch tc.Kind {
+	kind := tc.Kind
+	if kind != "execute" && kind != "edit" {
+		// Some ACP agents (Antigravity) leave kind empty or "other" on a shell
+		// call; its rawInput still names the command line.
+		if _, ok := rawCommand(tc.RawInput); ok && (kind == "" || kind == "other") {
+			kind = "execute"
+		}
+	}
+	switch kind {
 	case "execute":
 		d := &PermissionDetail{Kind: "execute"}
-		if cmd, ok := str("command"); ok {
+		if cmd, ok := rawCommand(tc.RawInput); ok {
 			d.setExecuteCommand(cmd)
 			d.GitRule = gitRuleInfoForTask(worktree, cmd, gitless)
+		} else {
+			d.PolicyDoubt = "no command in the tool call (rawInput has none of " + strings.Join(rawCommandKeys, ", ") + ")"
 		}
 		return d
 	case "edit":
@@ -174,7 +207,7 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 		return nil
 	}
 
-	path, _ := str("path")
+	path, _ := rawPath(tc.RawInput)
 	if path == "" && len(tc.Locations) > 0 {
 		path = tc.Locations[0].Path
 	}

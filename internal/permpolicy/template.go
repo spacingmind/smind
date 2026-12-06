@@ -92,7 +92,7 @@ rules: []
 #>   action: allow
 #>   why: "A Lead pushes its own task branch, never forced"
 #>   match:
-#>     seats: [lead]   # exact profile names: add every Lead profile you run, e.g. [lead, lead-claude-s]
+#>     seats: [lead]   # a role (lead, peer, validator, supervisor, steward) matches every profile named <role> or <role>-*; an exact profile name matches only itself
 #>     tool: Bash
 #>     command:
 #>       argv0: git

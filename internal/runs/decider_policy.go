@@ -45,6 +45,10 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 		// new heredoc and drop every command after it. A detail without
 		// PolicyCommand was not built by an adapter and has no elided form.
 		req.Command, req.Truncated = detail.Command, detail.Truncated
+		if detail.PolicyDoubt != "" {
+			// Fail closed: nothing was extracted, so the engine cannot judge it.
+			req.Doubt = detail.PolicyDoubt
+		}
 		if detail.PolicyCommand != "" || detail.PolicyTruncated {
 			req.Command, req.Truncated = detail.PolicyCommand, detail.PolicyTruncated
 		} else if len(detail.Heredocs) > 0 {
@@ -60,6 +64,8 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 		}
 		if detail.Path != "" {
 			req.Paths = []string{detail.Path}
+		} else {
+			req.Doubt = "no path in the tool call"
 		}
 	default:
 		if rest, ok := strings.CutPrefix(summary, "run "); ok {
