@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/permpolicy"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // mutModule is a git repo holding a tiny Go module with one passing test.
@@ -52,6 +53,7 @@ func pinGoCaches(t *testing.T) {
 }
 
 func TestMutate_ContractFromTaskStore(t *testing.T) {
+	testutil.Integration(t)
 	pinGoCaches(t)
 	dir := mutModule(t)
 	// A planted free contract must be ignored: the stored one is the source.

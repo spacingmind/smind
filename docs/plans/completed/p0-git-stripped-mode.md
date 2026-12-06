@@ -86,6 +86,7 @@ Class: **daemon** (stripped), **human** (baseline, the repository's hooks and dr
 | `workspace/task_ref.go`: `validateRefName`, `gitRefCommitExists`, `remoteConfigured`, `fetchRemoteBranchBestEffort`, `createTaskFromBranch` | `check-ref-format`, `rev-parse`, `remote get-url`, `fetch`, `worktree add` | daemon | task creation from a branch or PR is reachable from MCP; the fetch is best effort |
 | `steward/git.go`: `gitCmd`; `steward/standards_git.go` | `diff`, `log`, `rev-list`, `merge-base`, `ls-tree`, `cat-file` | daemon | steward reads |
 | `validation/digest.go`: `gitCmd`, direct exec | `status`, `rev-parse`, `merge-base` | daemon | the validator snapshot |
+| `validation/mutate.go`: `requireCleanTracked`, `applyPatch`, `gitChangedFiles` | `ls-files`, `status`, `apply` | daemon | mutation runner safety checks; routes through `validation.gitCmd` |
 | `gitstate/runner.go`: `DefaultRunner` | `status`, refs, `config` | daemon | the status the UI polls |
 | `learning/probe/sandbox/tripwire.go`: `git` | `status` | daemon | the probe tripwire reads an agent-edited sandbox |
 | `taskrunner/gitrules_detail.go`: `stagedFiles` | `diff --cached --name-only` | daemon | the git-rules check |
