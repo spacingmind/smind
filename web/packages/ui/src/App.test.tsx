@@ -460,6 +460,27 @@ describe("App", () => {
     expect(screen.getByText("Connected to daemon")).toBeInTheDocument();
   });
 
+  it("ReconnectBanner_RecoversWithoutReload", async () => {
+    const socket1 = new FakeSocket();
+    const socket2 = new FakeSocket();
+    const connect = vi.fn().mockResolvedValueOnce(new WsClient(socket1)).mockResolvedValueOnce(new WsClient(socket2));
+
+    render(<App connect={connect} />);
+    await flush();
+    expect(screen.getByText("Connected to daemon")).toBeInTheDocument();
+
+    socket1.emitClose();
+    await flush();
+    expect(screen.getByText(/reconnecting to daemon/i)).toBeInTheDocument();
+    expect(screen.queryByText("Connected to daemon")).not.toBeInTheDocument();
+
+    await advanceReconnectTimer();
+    await flush();
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(screen.getByText("Connected to daemon")).toBeInTheDocument();
+    expect(screen.queryByText(/reconnecting to daemon/i)).not.toBeInTheDocument();
+  });
+
   it("after a successful reconnect, AppSidebar re-fetches against the new client (proving it received a different client reference, not the same instance mutated in place)", async () => {
     const socket1 = new FakeSocket();
     const socket2 = new FakeSocket();
