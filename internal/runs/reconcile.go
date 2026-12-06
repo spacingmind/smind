@@ -21,11 +21,14 @@ func (reg *Registry) Reconcile(reason string, table ProcessTable) {
 		reason = StopReasonProcessGone
 	}
 	var alive func(string) bool
-	if table != nil {
+	if table == nil {
+		// Fail safe: a missing liveness source keeps every run.
+		alive = func(string) bool { return true }
+	} else {
 		alive = table.Alive
-	}
-	if alive == nil {
-		alive = func(string) bool { return false }
+		if alive == nil {
+			alive = func(string) bool { return true }
+		}
 	}
 
 	// Snapshot running runs.
