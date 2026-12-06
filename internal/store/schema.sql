@@ -1080,3 +1080,34 @@ CREATE TABLE IF NOT EXISTS event_consumers (
     cursor INTEGER NOT NULL DEFAULT 0,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- Chat compaction (#1151): a stored summary of a chat's older turns plus its
+-- recent turns verbatim, delivered once to the fresh provider session the next
+-- run starts. A VIEW over the chat's history: runs and run_events are never
+-- touched, so every compaction can be undone or redone. Additive; lands after
+-- the event-core schema PRs E3 (#1309) and E5 (#1302).
+-- seed is the exact text the next run prepends (summary + kept turns);
+-- seed_used_at is set when that run claimed it. prev_agent_session is the
+-- provider session handle the compaction replaced (cleared so the next run
+-- starts fresh), put back by a restore. omitted_json counts what the summary
+-- left out (tool calls and results, permission decisions) so nothing is
+-- dropped without a marker. Active = neither restored nor superseded.
+CREATE TABLE IF NOT EXISTS chat_compactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    created_at TIMESTAMP NOT NULL,
+    actor TEXT NOT NULL DEFAULT '',
+    summary TEXT NOT NULL,
+    seed TEXT NOT NULL,
+    kept_from_run_id TEXT NOT NULL DEFAULT '',
+    turns_summarised INTEGER NOT NULL,
+    turns_kept INTEGER NOT NULL,
+    size_bytes INTEGER NOT NULL,
+    token_estimate INTEGER NOT NULL,
+    omitted_json TEXT NOT NULL DEFAULT '{}',
+    prev_agent_session TEXT,
+    seed_used_at TIMESTAMP,
+    restored_at TIMESTAMP,
+    superseded_at TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_chat_compactions_chat ON chat_compactions(chat_id, id);
