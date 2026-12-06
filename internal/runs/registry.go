@@ -218,11 +218,11 @@ type Registry struct {
 
 	// notifyMu serialises parent-notification evaluation (ADR-0041 B3) and
 	// guards the notify* settings below. Never held with mu or deliverMu.
-	notifyMu            sync.Mutex
-	notifyParent        bool
-	notifyDebounce      time.Duration
-	notifyMaxHold       time.Duration
-	treeEvaluated       func(taskID int64)
+	notifyMu       sync.Mutex
+	notifyParent   bool
+	notifyDebounce time.Duration
+	notifyMaxHold  time.Duration
+	treeEvaluated  func(taskID int64)
 	// test hooks for reconcile observability
 	notifyPendingHook   func()
 	deliverQueuedHook   func()
