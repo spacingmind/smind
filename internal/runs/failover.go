@@ -168,7 +168,7 @@ func (reg *Registry) enqueueRetry(r *run, preface string, notBefore *time.Time, 
 	if err != nil {
 		return false
 	}
-	prompt := preface + stripRetryPreface(stripProvenanceHeader(r.prompt))
+	prompt := preface + stripTrailingWakeMeter(stripRetryPreface(stripProvenanceHeader(r.prompt)))
 	_, err = reg.st.EnqueueChatPromptAt(r.chatID, prompt, string(cfg), store.ChatQueueSourceOrchestrator, 0, 0, 0, "", notBefore)
 	switch {
 	case errors.Is(err, store.ErrQueueFull):
@@ -281,7 +281,7 @@ func (reg *Registry) startFallbackSuccessor(r *run, prof store.AgentProfile) {
 	}
 
 	tail, _ := reg.LastAgentText(r.id)
-	prompt := failoverPreface(string(r.provider)) + stripProvenanceHeader(r.prompt)
+	prompt := failoverPreface(string(r.provider)) + stripTrailingWakeMeter(stripProvenanceHeader(r.prompt))
 	if tail != "" {
 		prompt += "\n\n--- tail of the previous attempt's output (read-only context, may be incomplete) ---\n" + tailBytes(tail, fallbackTailMax)
 	}
