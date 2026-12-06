@@ -4,6 +4,8 @@ import (
 	"os/exec"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 func TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue(t *testing.T) {
@@ -86,6 +88,7 @@ type pidTable struct{ pid int }
 func (p pidTable) Alive(string) bool { return ProcessAlivePID(p.pid) }
 
 func TestReconcile_RealDeadPID_MarksInterrupted(t *testing.T) {
+	testutil.Integration(t)
 	cmd := exec.Command("true")
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
