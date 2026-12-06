@@ -178,10 +178,14 @@ func BuildCompaction(ctx context.Context, turns []CompactTurn, opt CompactOption
 		summary = clip(summary, room-len(" ..."))
 	}
 	seed := compactSeed(summary, marker, keptText)
+	keptFrom := ""
+	if len(kept) > 0 {
+		keptFrom = kept[0].RunID
+	}
 	return CompactResult{
 		Summary:         summary,
 		Seed:            seed,
-		KeptFromRunID:   kept[0].RunID,
+		KeptFromRunID:   keptFrom,
 		TurnsSummarised: len(older),
 		TurnsKept:       len(kept),
 		SizeBytes:       len(seed),
