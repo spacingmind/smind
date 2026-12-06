@@ -780,6 +780,15 @@ var migrations = []migration{
 		},
 	},
 	{
+		// E6 of Discussion #1229 (#1275): stuck-after override on a seat
+		// profile. Nullable, no default; existing rows stay NULL and fall
+		// back to their seat kind's default.
+		name: "profile_stuck_after",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "stuck_after_minutes", "INTEGER")
+		},
+	},
+	{
 		// ADR-0027 R8 (#1068): optional complexity points on a task.
 		// Nullable, no default; existing rows stay NULL (unscored).
 		name: "task_size",
