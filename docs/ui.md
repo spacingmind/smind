@@ -278,6 +278,21 @@ Browser evidence can be reproduced from any checkout with
 `CHAT_TRACKS_FRAMES_OUT="$HOME/.smind/dogfood/chat-tracks/frames" node web/e2e/chat-tracks-frames.mjs`.
 The harness serves that checkout on an ephemeral port and refuses sockets.
 
+## Chat compaction (issue #1151)
+
+The chat header has a **Compact** action (disabled while a run is running). It
+opens an inline panel: the number of recent turns to keep verbatim (default 6)
+and **Compact**; a refusal (nothing older than the window, a busy chat) shows in
+the panel. A compacted chat shows a banner under the header: when it happened,
+how many older turns were summarised and kept, the size in tokens, and that the
+full history stays stored. **View summary** opens the summary, the omission note
+(tool calls and permission decisions the summary does not describe) and, when
+the chat was compacted more than once, the history of compactions. **Restore**
+undoes the compaction and is disabled once a run started from the view.
+`web/e2e/chat-compaction-frames.mjs` captures the action, panel, banner and
+summary at 1280 and 390 in both themes from an isolated fixture
+(`CHAT_COMPACTION_FRAMES_OUT=<dir> node web/e2e/chat-compaction-frames.mjs`).
+
 ## Review rules for UI changes
 
 A UI change is not done on passing tests alone:
