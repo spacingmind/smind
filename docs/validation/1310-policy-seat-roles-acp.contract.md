@@ -34,7 +34,7 @@ acs:
     covers:
       tests: [TestACP_ExtractedCommand_FloorStillDenies]
   - id: DIFF-REVIEW
-    text: "Diff review: read line by line internal/permpolicy/seat.go, internal/permpolicy/decide.go, internal/permpolicy/template.go, internal/taskrunner/permission_detail.go, internal/runs/decider_policy.go, docs/permissions-and-safety.md and the three test files; confirm no other file changed (git diff --name-only against the merge base with origin/develop), no widening of any floor, and no way for an agent to pick its own role (role derives from the Human-created profile name)."
+    text: "Diff review: read every changed file line by line (seat.go, decide.go, template.go, permission_detail.go, decider_policy.go, the docs and 3 test files); no other file changed vs the merge base, no floor widened, no way for an agent to pick its own role."
     covers:
       tests: []
 tests:
