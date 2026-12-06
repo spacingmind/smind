@@ -1,0 +1,52 @@
+---
+v: 1
+milestone: "automation-chat-target-1251"
+base: "origin/develop"
+planRef: "https://github.com/spacingmind/smind/issues/1251"
+acs:
+  - id: STICKY
+    text: "A chat-target automation fired into a chat with a sticky profile delivers a run using that profile, permission mode and model."
+    covers:
+      tests: [TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery]
+      mutations: [M_STICKY]
+  - id: HUMANONLY
+    text: "Through wsapi, an agent or seat caller is refused on create with a target and on retarget of a human-made automation to a target."
+    covers:
+      tests: [TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget]
+      mutations: [M_HUMANONLY]
+  - id: UNDELIVERABLE
+    text: "A target-mode fire whose queue item can never be delivered ends failed or paused, never running."
+    covers:
+      tests: [TestAutomation_TargetDeleted_FiringNotLeftRunning]
+      mutations: [M_UNDELIVERABLE]
+tests:
+  - name: TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery
+    run: "go test ./cmd/smind/ -run '^TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery$' -count=1"
+    timeoutSec: 300
+  - name: TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget
+    run: "go test ./internal/wsapi/ -run '^TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget$' -count=1"
+    timeoutSec: 300
+  - name: TestAutomation_TargetDeleted_FiringNotLeftRunning
+    run: "go test ./cmd/smind/ -run '^TestAutomation_TargetDeleted_FiringNotLeftRunning$' -count=1"
+    timeoutSec: 300
+mutations:
+  - id: M_STICKY
+    file: cmd/smind/automation_wire.go
+    change: "`provider, perm, thinkingLevel, model, profileID = resolveAutomationTargetSticky(s, req.Def.Target.ChatID)` => ``"
+    expectFail: [TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery]
+  - id: M_HUMANONLY
+    file: internal/wsapi/automations.go
+    change: "`return nil, forbidden(\"automation targeting an existing chat is human-only\")` => ``"
+    expectFail: [TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget]
+  - id: M_UNDELIVERABLE
+    file: cmd/smind/automation_wire.go
+    change: "`if targetTaskOrChatGone(s, taskID) { return automation.RunStatus{State: \"error\"}, nil }` => ``"
+    expectFail: [TestAutomation_TargetDeleted_FiringNotLeftRunning]
+commands:
+  - id: C1
+    run: "gofmt -l cmd/smind/automation_wire.go internal/wsapi/automations.go"
+    timeoutSec: 120
+writeScope:
+  paths: []
+limits: { budgetUsd: 1.5, maxMinutes: 30 }
+---
