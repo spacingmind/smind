@@ -184,6 +184,7 @@ func (s *Store) ListFollowsOfFollower(followerTaskID int64) ([]Follow, error) {
 func (s *Store) ListFollowTargetsWithWork() ([]int64, error) {
 	rows, err := s.db.Query(`SELECT DISTINCT f.target_task_id FROM follows f
 		JOIN runs r ON r.task_id = f.target_task_id AND r.status != 'running' AND r.started_at >= f.since
+		  AND (r.status = 'interrupted' OR EXISTS (SELECT 1 FROM events ev WHERE ev.kind = 'run.settled' AND ev.run_id = r.id))
 		WHERE f.state IN (?, ?, ?)
 		  AND NOT EXISTS (SELECT 1 FROM follow_notices n WHERE n.notice_id = 'f' || f.follower_task_id || ':' || r.id)
 		ORDER BY f.target_task_id`, FollowActive, FollowPending, FollowSuperseded)
@@ -228,11 +229,15 @@ func FollowNoticeID(followerTaskID int64, runID string) string {
 // UnnoticedRunsForFollow returns the finished runs of f's target that f covers
 // and whose notice does not exist yet, oldest first. A standing follow covers
 // every run started at or after its cutoff; a per-send follow only its dispatch
-// (the run id, or the run that delivered its queue item). Runs that opted out
+// (the run id, or the run that delivered its queue item). A run counts once its
+// run.settled event exists (finish applied the retry policy and recorded it), so
+// a consumer woken by an unrelated event never judges a half-finished run; a
+// restart-interrupted run has none and counts at once. Runs that opted out
 // of notices (no_follow_notify) are left out.
 func (s *Store) UnnoticedRunsForFollow(f Follow) ([]Run, error) {
 	q := `SELECT ` + runColumns + ` FROM runs
 		WHERE task_id = ? AND status != 'running' AND started_at >= ? AND no_follow_notify = 0
+		  AND (status = 'interrupted' OR EXISTS (SELECT 1 FROM events ev WHERE ev.kind = 'run.settled' AND ev.run_id = runs.id))
 		  AND NOT EXISTS (SELECT 1 FROM follow_notices n WHERE n.notice_id = 'f' || ? || ':' || runs.id)`
 	args := []any{f.TargetTaskID, f.Since, f.FollowerTaskID}
 	if !f.Standing() {

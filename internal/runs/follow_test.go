@@ -185,6 +185,9 @@ func TestFollow_SupersededDispatch_StaleNotice(t *testing.T) {
 	if _, err := e.st.UpdateRunStatus("old-dispatch", "done", ptrTime(time.Now()), "", ""); err != nil {
 		t.Fatal(err)
 	}
+	if err := e.st.JournalRunSettled(lead.ID, "old-dispatch", leadChat); err != nil {
+		t.Fatal(err)
+	}
 	evalFollows(t, e.reg, lead.ID)
 	if e.noticeCount(t, e.task.ID, "old-dispatch", store.NoticeStale) != 1 {
 		t.Fatal("old dispatch notice was not recorded stale")

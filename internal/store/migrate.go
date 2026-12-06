@@ -934,6 +934,14 @@ var migrations = []migration{
 				FROM tasks t
 				WHERE t.parent_task_id IS NOT NULL AND t.archived_at IS NULL
 				  AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.target_task_id = t.id AND f.origin = 'parent')`, now, now, now)
+			if err != nil {
+				return err
+			}
+			// A finished run counts for a follow once its run.settled event exists;
+			// the runs the old notifier had not announced get theirs here.
+			_, err = db.Exec(`INSERT OR IGNORE INTO events (id, kind, v, workspace_id, task_id, run_id, chat_id, wake, payload, created_at)
+				SELECT 'backfill-' || r.id, 'run.settled', 1, 0, r.task_id, r.id, COALESCE(r.chat_id, 0), 'wake', '{}', ?
+				FROM runs r WHERE r.reply_chat_id IS NOT NULL AND r.parent_notified_at IS NULL AND r.status != 'running'`, now)
 			return err
 		},
 	},

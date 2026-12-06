@@ -710,18 +710,25 @@ func TestChatQueue_ModelPreserved(t *testing.T) {
 }
 
 // attachFollowDispatcher wires the follow consumer to the journal the way serve
-// does, but dispatches synchronously on every journalling commit so a test sees
-// the notice as soon as the state change that causes it commits.
+// does (a dispatch goroutine per journalling commit).
 func attachFollowDispatcher(t *testing.T, st *store.Store, reg *Registry) *events.Dispatcher {
 	t.Helper()
 	d := events.NewDispatcher(st.DB(), events.Retention{})
 	if err := d.Register(context.Background(), reg.FollowConsumer(), events.FromBeginning); err != nil {
 		t.Fatalf("register follow consumer: %v", err)
 	}
+	// Asynchronous like the daemon: a synchronous dispatch from inside a commit
+	// would re-enter deliverOne under deliverMu.
+	var mu sync.Mutex
 	st.SetEventWake(func() {
-		if _, err := d.DispatchOnce(context.Background()); err != nil && !reg.closing.Load() {
-			t.Logf("dispatch: %v", err)
-		}
+		go func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if reg.closing.Load() {
+				return
+			}
+			_, _ = d.DispatchOnce(context.Background())
+		}()
 	})
 	return d
 }
