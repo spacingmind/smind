@@ -33,6 +33,8 @@ type chatForkInfo struct {
 type chatView struct {
 	store.Chat
 	Fork *chatForkInfo `json:"fork,omitempty"`
+	// Compaction is the chat's active compacted view (#1151), omitted when it has none.
+	Compaction *chatCompactionInfo `json:"compaction,omitempty"`
 }
 
 func forkInfoOf(f store.ChatFork) *chatForkInfo {
@@ -45,11 +47,18 @@ func chatViewsOf(db *store.Store, taskID int64, chats []store.Chat) ([]chatView,
 	if err != nil {
 		return nil, err
 	}
+	compactions, err := db.ListActiveChatCompactionsByTask(taskID)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]chatView, len(chats))
 	for i, c := range chats {
 		out[i] = chatView{Chat: c}
 		if f, ok := forks[c.ID]; ok {
 			out[i].Fork = forkInfoOf(f)
+		}
+		if k, ok := compactions[c.ID]; ok {
+			out[i].Compaction = compactionInfoOf(k)
 		}
 	}
 	return out, nil
@@ -62,6 +71,13 @@ func chatViewOf(db *store.Store, c store.Chat) chatView {
 		v.Fork = forkInfoOf(f)
 	case !errors.Is(err, sql.ErrNoRows):
 		log.Printf("wsapi: chat %d: fork record: %v", c.ID, err)
+	}
+	switch k, err := db.ActiveChatCompaction(c.ID); {
+	case err == nil:
+		k.Seed = ""
+		v.Compaction = compactionInfoOf(k)
+	case !errors.Is(err, sql.ErrNoRows):
+		log.Printf("wsapi: chat %d: compaction record: %v", c.ID, err)
 	}
 	return v
 }

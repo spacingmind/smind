@@ -199,3 +199,23 @@ func (s *Store) UnclaimChatCompactionSeed(chatID int64) error {
 	}
 	return nil
 }
+
+// ListActiveChatCompactionsByTask returns the active compaction of each of a
+// task's chats by chat id, without the seeds.
+func (s *Store) ListActiveChatCompactionsByTask(taskID int64) (map[int64]ChatCompaction, error) {
+	rows, err := s.db.Query(`SELECT k.id, k.chat_id, k.created_at, k.actor, k.summary, '', k.kept_from_run_id, k.turns_summarised, k.turns_kept, k.size_bytes, k.token_estimate, k.omitted_json, k.prev_agent_session, k.seed_used_at, k.restored_at, k.superseded_at
+		FROM chat_compactions k JOIN chats c ON c.id = k.chat_id WHERE c.task_id = ? AND k.restored_at IS NULL AND k.superseded_at IS NULL`, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("list compactions for task %d: %w", taskID, err)
+	}
+	defer rows.Close()
+	out := map[int64]ChatCompaction{}
+	for rows.Next() {
+		c, err := scanChatCompaction(rows)
+		if err != nil {
+			return nil, err
+		}
+		out[c.ChatID] = c
+	}
+	return out, rows.Err()
+}

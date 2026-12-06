@@ -23,6 +23,9 @@ browser.session.stop
 browser.settings.get
 browser.settings.set
 chat.archive
+chat.compact
+chat.compactRestore
+chat.compactions
 chat.create
 chat.fork
 chat.forkSeed
