@@ -1369,6 +1369,11 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if chat.ArchivedAt != nil {
 		return fail(fmt.Errorf("runs: start: chat %d is archived", chat.ID))
 	}
+	// No explicit provider: inherit the chat's bound provider so the 2-positional
+	// CLI form (<taskId> <prompt>) can continue the chat's last profile/provider.
+	if provider == "" && chat.Provider != nil {
+		provider = taskrunner.Provider(*chat.Provider)
+	}
 	// AD14: refuse a missing plugin provider for every caller before binding an
 	// unbound chat or spawning anything, leaving profiles/automations untouched.
 	checkProv := provider

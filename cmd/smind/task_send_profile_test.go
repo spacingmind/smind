@@ -108,9 +108,9 @@ func TestTaskSend_WithoutProfileUnchanged(t *testing.T) {
 	if run.Provider != "glm" || run.PermissionMode != "plan" || run.ProfileID != 0 || run.Prompt != "hello there" {
 		t.Fatalf("run = %+v", run)
 	}
-	// Missing provider/prompt still prints the usage and exits 2.
-	if code, _, stderr := sendCaptured(t, []string{"task", "send", id, "glm"}); code != 2 || !strings.Contains(stderr, "usage: smind task send") {
-		t.Errorf("no prompt: code %d stderr %q", code, stderr)
+	// Missing required args still prints usage and exits 2.
+	if code, _, stderr := sendCaptured(t, []string{"task", "send", id}); code != 2 || !strings.Contains(stderr, "usage: smind task send") {
+		t.Errorf("missing args: code %d stderr %q", code, stderr)
 	}
 }
 
