@@ -165,6 +165,8 @@ func runValidation(args []string, env validationIO) int {
 			m, _ := it.(map[string]any)
 			fmt.Fprintln(env.out, validationLine(m))
 		}
+	case len(rest) >= 1 && rest[0] == "mutate":
+		return runValidationMutate(rest[1:], env)
 	case len(rest) == 2 && rest[0] == "show":
 		n, ok := id(rest[1])
 		if !ok {

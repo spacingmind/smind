@@ -113,4 +113,66 @@ rules: []
 #>   match:
 #>     tool: Bash
 #>     command: {argv0: gh, subcommand: "pr create"}
+#>
+#> # Read-only rules folded in from the #1225 policy proposal (task 1227).
+#> - id: lv-cd-worktree
+#>   action: allow
+#>   why: "cd inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command: {argv0: cd}
+#>     paths: {within: ["{worktree}"]}
+#> - id: lv-git-status
+#>   action: allow
+#>   why: "Read git status inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command: {argv0: git, subcommand: status}
+#>     paths: {within: ["{worktree}"]}
+#> - id: lv-git-diff
+#>   action: allow
+#>   why: "Read git diff inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command: {argv0: git, subcommand: diff}
+#>     paths: {within: ["{worktree}"]}
+#> - id: lv-git-log
+#>   action: allow
+#>   why: "Read git log inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command: {argv0: git, subcommand: log}
+#>     paths: {within: ["{worktree}"]}
+#> - id: lv-git-rev-parse
+#>   action: allow
+#>   why: "Read git rev-parse inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command: {argv0: git, subcommand: rev-parse}
+#>     paths: {within: ["{worktree}"]}
+#> - id: lv-git-show
+#>   action: allow
+#>   why: "Read git show inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command: {argv0: git, subcommand: show}
+#>     paths: {within: ["{worktree}"]}
+#>
+#> # Contract-driven mutation runner (issue #1248): the only sanctioned mutation path.
+#> - id: lv-mutate
+#>   action: allow
+#>   why: "Run the contract mutation runner inside the task worktree"
+#>   match:
+#>     seats: [lead, validator]
+#>     tool: Bash
+#>     command:
+#>       argv0: smind
+#>       subcommand: "validation mutate"
+#>     paths: {within: ["{worktree}"]}
 `
