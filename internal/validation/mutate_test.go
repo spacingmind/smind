@@ -47,6 +47,13 @@ func mutContract(change string) Contract {
 	}
 }
 
+func mutContractFR(find, replace string) Contract {
+	return Contract{
+		Tests:     []Test{{Name: "TestAdd", Run: "go test ./x -run '^TestAdd$' -count=1"}},
+		Mutations: []Mutation{{ID: "M1", File: "x/add.go", Find: find, Replace: replace, ExpectFail: []string{"TestAdd"}}},
+	}
+}
+
 func readFile(t *testing.T, p string) string {
 	t.Helper()
 	b, err := os.ReadFile(p)
@@ -94,7 +101,7 @@ func runMut(t *testing.T, dir string, c Contract, r TestRunner) MutationResult {
 func TestMutate_LiteralFindReplace_KilledWhenTestFails(t *testing.T) {
 	dir := mutRepo(t)
 	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
-	res := runMut(t, dir, mutContract("a + b => a - b"), f.run)
+	res := runMut(t, dir, mutContractFR("a + b", "a - b"), f.run)
 	if res.Status != "pass" || !res.Killed || res.Survived || !res.Restored {
 		t.Fatalf("result = %+v", res)
 	}
@@ -109,7 +116,7 @@ func TestMutate_LiteralFindReplace_KilledWhenTestFails(t *testing.T) {
 func TestMutate_SurvivingMutation_ReportedFail(t *testing.T) {
 	dir := mutRepo(t)
 	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "never-present"}
-	res := runMut(t, dir, mutContract("a + b => a - b"), f.run)
+	res := runMut(t, dir, mutContractFR("a + b", "a - b"), f.run)
 	if res.Status != "fail" || res.Killed || !res.Survived || !res.Restored {
 		t.Fatalf("result = %+v", res)
 	}
@@ -130,7 +137,7 @@ func TestMutate_AlwaysReverts_OnTimeoutAndPanic(t *testing.T) {
 			dir := mutRepo(t)
 			ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
 			defer cancel()
-			res := RunMutationsWithOptions(ctx, mutContract("a + b => a - b"), nil, MutateOptions{Workdir: dir, Runner: runner})[0]
+			res := RunMutationsWithOptions(ctx, mutContractFR("a + b", "a - b"), nil, MutateOptions{Workdir: dir, Runner: runner})[0]
 			if res.Status != "error" || res.Killed || res.Survived || !res.Restored {
 				t.Fatalf("result = %+v", res)
 			}
@@ -152,7 +159,7 @@ func TestMutate_RejectsPathOutsideWorktree(t *testing.T) {
 	}
 	for _, file := range []string{"../secret.go", "x/../../secret.go", outside, "x/link.go"} {
 		f := &fakeRunner{file: outside, bad: "a - b"}
-		c := mutContract("a + b => a - b")
+		c := mutContractFR("a + b", "a - b")
 		c.Mutations[0].File = file
 		res := runMut(t, dir, c, f.run)
 		if res.Status != "rejected" || len(f.calls) != 0 {
@@ -169,7 +176,9 @@ func TestMutate_RejectsMultiFileChange(t *testing.T) {
 	patch := "diff --git a/x/add.go b/x/add.go\n--- a/x/add.go\n+++ b/x/add.go\n@@ -3 +3 @@\n-func Add(a, b int) int { return a + b }\n+func Add(a, b int) int { return a - b }\n" +
 		"diff --git a/x/other.go b/x/other.go\n--- a/x/other.go\n+++ b/x/other.go\n@@ -3 +3 @@\n-var Other = 1\n+var Other = 2\n"
 	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
-	res := runMut(t, dir, mutContract(patch), f.run)
+	c := mutContractFR("", "")
+	c.Mutations[0].Patch = patch
+	res := runMut(t, dir, c, f.run)
 	if res.Status != "rejected" || !strings.Contains(res.Error, "exactly one file") || len(f.calls) != 0 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -178,7 +187,9 @@ func TestMutate_RejectsMultiFileChange(t *testing.T) {
 	}
 	// A single-file hunk is accepted and reverted.
 	one := "--- a/x/add.go\n+++ b/x/add.go\n@@ -3 +3 @@\n-func Add(a, b int) int { return a + b }\n+func Add(a, b int) int { return a - b }\n"
-	res = runMut(t, dir, mutContract(one), f.run)
+	c = mutContractFR("", "")
+	c.Mutations[0].Patch = one
+	res = runMut(t, dir, c, f.run)
 	if res.Status != "pass" || !res.Restored || gitStatus(t, dir) != "" {
 		t.Fatalf("single-file diff: %+v status %q", res, gitStatus(t, dir))
 	}
@@ -194,7 +205,7 @@ func TestMutate_IsolatedHome_SharedGoCache(t *testing.T) {
 		env = c.Env
 		return 1, "", nil
 	}
-	if res := runMut(t, dir, mutContract("a + b => a - b"), runner); res.Status != "pass" {
+	if res := runMut(t, dir, mutContractFR("a + b", "a - b"), runner); res.Status != "pass" {
 		t.Fatalf("result = %+v", res)
 	}
 	get := func(k string) string {
@@ -260,7 +271,7 @@ func TestMutate_RejectsShellCommand(t *testing.T) {
 	for _, run := range rejected {
 		dir := mutRepo(t)
 		f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
-		c := mutContract("a + b => a - b")
+		c := mutContractFR("a + b", "a - b")
 		c.Tests[0].Run = run
 		res := runMut(t, dir, c, f.run)
 		if res.Status != "rejected" || len(f.calls) != 0 || gitStatus(t, dir) != "" {
@@ -291,7 +302,7 @@ func TestMutate_RejectsDirtyTarget_KeepsEdits(t *testing.T) {
 	}
 	before := gitStatus(t, dir)
 	f := &fakeRunner{file: target, bad: "a - b"}
-	res := runMut(t, dir, mutContract("a + b => a - b"), f.run)
+	res := runMut(t, dir, mutContractFR("a + b", "a - b"), f.run)
 	if res.Status != "rejected" || !strings.Contains(res.Error, "uncommitted") || len(f.calls) != 0 {
 		t.Fatalf("result = %+v", res)
 	}
@@ -306,7 +317,7 @@ func TestMutate_RejectsDirtyTarget_KeepsEdits(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "x/new.go"), []byte(mutSrc), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	c := mutContract("a + b => a - b")
+	c := mutContractFR("a + b", "a - b")
 	c.Mutations[0].File = "x/new.go"
 	if res := runMut(t, dir, c, f.run); res.Status != "rejected" || !strings.Contains(res.Error, "not tracked") {
 		t.Fatalf("untracked: %+v", res)

@@ -192,9 +192,10 @@ mutation. It replaces ad-hoc `perl`/`sed` plus `git checkout`.
   read through the daemon (`validation.contract.get`), never from a file the agent could write.
   `--contract <file>` exists for local dry runs only: the file must resolve inside the worktree,
   and there is no `contract.md` auto-discovery.
-- **Mutation.** A literal `find => replace` (or a unified diff hunk) on exactly one file inside
-  the worktree. `..`, absolute paths and symlinks that leave the worktree are `rejected`, as is a
-  diff that touches a second file.
+- **Mutation.** Structured fields only: `file` plus a literal `find` and `replace`, or `file` plus
+  `patch` (a unified diff hunk), on exactly one file inside the worktree. Free-text `change` is a
+  description and is never parsed. `..`, absolute paths and symlinks that leave the worktree are
+  `rejected`, as is a diff that touches a second file. `find` must occur exactly once in the file.
 - **No shell.** Each contract test `run` is split into argv in Go and executed directly. Accepted:
   `go test …`, `bunx vitest run …`, `bun run test …`, `bun run --filter <pkg> test …`,
   `bun --cwd <relative dir> run test …`. Anything else, a shell metacharacter outside single quotes
@@ -211,7 +212,8 @@ mutation. It replaces ad-hoc `perl`/`sed` plus `git checkout`.
   file is back to its original bytes. The validator copies the lines into verdict evidence.
 
 Declare mutation-checked tests as a plain `go test ./pkg -run '^TestName$' -count=1` (or vitest
-equivalent) in the contract; a `cd … && env …` shell line is rejected by the runner.
+equivalent) in the contract, run from the worktree root with no `cd`, `-C` or absolute paths; a
+`cd … && env …` shell line is rejected by the runner.
 
 **Policy rule (the Human applies it to `~/.smind/steward/policy.yaml`; the template documents it
 as a commented example, and smind never writes the file):**

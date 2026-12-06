@@ -63,7 +63,7 @@ func TestMutate_ContractFromTaskStore(t *testing.T) {
 	}
 	f := &fakeValCaller{result: map[string]any{"id": 3, "taskId": 7, "version": 1, "contract": map[string]any{
 		"tests":     []any{map[string]any{"name": "TestAdd", "run": "go test ./x -run '^TestAdd$' -count=1"}},
-		"mutations": []any{map[string]any{"id": "M1", "file": "x/add.go", "change": "a + b => a - b", "expectFail": []any{"TestAdd"}}},
+		"mutations": []any{map[string]any{"id": "M1", "file": "x/add.go", "find": "a + b", "replace": "a - b", "expectFail": []any{"TestAdd"}}},
 	}}}
 	code, out, errOut := runValCLI(t, f, nil, "mutate", "--task", "7", "--workdir", dir, "M1")
 	if code != 0 || f.method != "validation.contract.get" || f.params["taskId"] != int64(7) {

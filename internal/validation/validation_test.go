@@ -29,7 +29,7 @@ tests:
   - { name: TestA, run: "go test ./x -run '^TestA$'", timeoutSec: 60 }
   - { name: TestQ, run: "go test ./x -run '^TestQ$'", quarantine: true }
 mutations:
-  - { id: M1, file: internal/x/y.go, change: "flip it", expectFail: [TestA] }
+  - { id: M1, file: internal/x/y.go, find: "old", replace: "new", expectFail: [TestA] }
 frames:
   - { id: F1, surface: "web /inbox", state: "one item", viewport: [1280, 390], theme: [light, dark] }
 commands:
@@ -331,6 +331,12 @@ func newFixture(t *testing.T) fixture {
 	head := sha1x
 	events := &[]string{}
 	scratch := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(scratch, "internal", "x"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(scratch, "internal", "x", "y.go"), []byte("old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	svc := &Service{DB: db, EvidenceRoot: filepath.Join(t.TempDir(), "validation"),
 		Head:    func(int64) (string, error) { return head, nil },
 		TaskDir: func(int64) (string, error) { return scratch, nil },
