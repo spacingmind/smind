@@ -761,20 +761,29 @@ const approvalPolicyRemovedMsg = "--approval-policy was removed; use --mode <mod
 func cmdTaskSend(args []string) int {
 	// Parsed by hand for the same reason as cmdTaskLogs: the prompt is
 	// free-form positional text, so stdlib flag parsing can't reliably
-	// separate it from flags.
+	// separate it from flags. Flags and positionals are accepted in any
+	// order; `--` ends flag parsing so a prompt may start with `-`.
 	var taskIDArg, provider, mode, chatArg, whenBusy, model, profileArg string
 	var autoAccept, detach, verbose bool
 	var thinking string
-	var promptParts []string
+	var positionals []string
+	flagsDone := false
 	for i := 0; i < len(args); i++ {
 		a := args[i]
+		if flagsDone {
+			positionals = append(positionals, a)
+			continue
+		}
 		switch {
+		case a == "--":
+			flagsDone = true
 		case a == "--detach":
 			detach = true
 		case a == "--verbose":
 			verbose = true
 		case a == "--thinking":
 			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "task send: --thinking requires a value")
 				fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 				return 2
 			}
@@ -784,6 +793,7 @@ func cmdTaskSend(args []string) int {
 			thinking = strings.TrimPrefix(a, "--thinking=")
 		case a == "--when-busy":
 			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "task send: --when-busy requires a value")
 				fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 				return 2
 			}
@@ -793,6 +803,7 @@ func cmdTaskSend(args []string) int {
 			whenBusy = strings.TrimPrefix(a, "--when-busy=")
 		case a == "--chat":
 			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "task send: --chat requires a value")
 				fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 				return 2
 			}
@@ -802,6 +813,7 @@ func cmdTaskSend(args []string) int {
 			chatArg = strings.TrimPrefix(a, "--chat=")
 		case a == "--mode":
 			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "task send: --mode requires a value")
 				fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 				return 2
 			}
@@ -811,6 +823,7 @@ func cmdTaskSend(args []string) int {
 			mode = strings.TrimPrefix(a, "--mode=")
 		case a == "--model":
 			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "task send: --model requires a value")
 				fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 				return 2
 			}
@@ -820,6 +833,7 @@ func cmdTaskSend(args []string) int {
 			model = strings.TrimPrefix(a, "--model=")
 		case a == "--profile":
 			if i+1 >= len(args) {
+				fmt.Fprintln(os.Stderr, "task send: --profile requires a value")
 				fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 				return 2
 			}
@@ -832,21 +846,17 @@ func cmdTaskSend(args []string) int {
 		case a == "--approval-policy" || strings.HasPrefix(a, "--approval-policy="):
 			fmt.Fprintf(os.Stderr, "task send: %s\n", approvalPolicyRemovedMsg)
 			return 2
-		case strings.HasPrefix(a, "-"):
+		case strings.HasPrefix(a, "-") && a != "-":
 			fmt.Fprintf(os.Stderr, "task send: unknown flag %q\n", a)
 			fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 			return 2
-		case taskIDArg == "":
-			taskIDArg = a
-		case provider == "":
-			provider = a
 		default:
-			promptParts = append(promptParts, a)
+			positionals = append(positionals, a)
 		}
 	}
 	// --profile (ADR-0041 S4a) drops the provider positional: the profile
-	// owns provider, permission mode and auto-accept, so what the loop took
-	// for the provider is the first word of the prompt.
+	// owns provider, permission mode and auto-accept.
+	var promptParts []string
 	var profileID int64
 	noProfile := profileArg == "none"
 	if profileArg != "" && !noProfile {
@@ -860,17 +870,27 @@ func cmdTaskSend(args []string) int {
 			fmt.Fprintf(os.Stderr, "task send: invalid --profile value %q (want a profile id or \"none\")\n", profileArg)
 			return 2
 		}
-		if provider != "" {
-			promptParts = append([]string{provider}, promptParts...)
-			provider = ""
-		}
-		if taskIDArg == "" || len(promptParts) == 0 {
+		if len(positionals) < 2 {
+			fmt.Fprintln(os.Stderr, "task send: missing taskId or prompt")
 			fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 			return 2
 		}
-	} else if taskIDArg == "" || provider == "" || len(promptParts) == 0 {
+		taskIDArg = positionals[0]
+		promptParts = positionals[1:]
+	} else if len(positionals) < 2 {
+		fmt.Fprintln(os.Stderr, "task send: missing taskId or prompt")
 		fmt.Fprintln(os.Stderr, cmdTaskSendUsage)
 		return 2
+	} else if len(positionals) == 2 {
+		// 2 positionals, no --profile: <taskId> <prompt> (provider inferred
+		// by the daemon from the chat/profile binding).
+		taskIDArg = positionals[0]
+		promptParts = []string{positionals[1]}
+	} else {
+		// 3+ positionals: <taskId> <provider> <prompt...>
+		taskIDArg = positionals[0]
+		provider = positionals[1]
+		promptParts = positionals[2:]
 	}
 	taskID, err := parseInt64(taskIDArg)
 	if err != nil {
@@ -1027,11 +1047,28 @@ const cmdTaskAttachUsage = "usage: smind task attach <runId> [--verbose]"
 func cmdTaskAttach(args []string) int {
 	var runID string
 	var verbose bool
+	flagsDone := false
 	for _, a := range args {
+		if flagsDone {
+			if runID != "" {
+				fmt.Fprintf(os.Stderr, "task attach: unexpected argument %q\n", a)
+				fmt.Fprintln(os.Stderr, cmdTaskAttachUsage)
+				return 2
+			}
+			runID = a
+			continue
+		}
 		switch {
+		case a == "--":
+			flagsDone = true
 		case a == "--verbose":
 			verbose = true
-		case strings.HasPrefix(a, "-"), runID != "":
+		case strings.HasPrefix(a, "-"):
+			fmt.Fprintf(os.Stderr, "task attach: unknown flag %q\n", a)
+			fmt.Fprintln(os.Stderr, cmdTaskAttachUsage)
+			return 2
+		case runID != "":
+			fmt.Fprintf(os.Stderr, "task attach: unexpected argument %q\n", a)
 			fmt.Fprintln(os.Stderr, cmdTaskAttachUsage)
 			return 2
 		default:
