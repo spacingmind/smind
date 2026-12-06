@@ -90,12 +90,22 @@ type taskRunFactSnapshot struct {
 // concerned; runs absent from memory (persisted only, or evicted) are
 // deliberately not reconstructed from the store.
 func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
+	// Before reg.mu: ProgressConsumer may take it on first use.
+	prog := reg.ProgressConsumer()
 	reg.mu.Lock()
 	noProgressAfter := reg.noProgressThreshold
 	now := time.Now()
 	snaps := make([]taskRunFactSnapshot, 0, len(reg.runs))
 	for _, r := range reg.runs {
 		r.mu.Lock()
+		// E6 (#1275): the #1210 flags come from the journal-fed progress
+		// consumer when it has this run; the in-memory heuristic is the
+		// fallback for a run whose summaries have not arrived yet.
+		noProgress := r.status == StatusRunning && noProgressLoop(r.recentToolCalls, now, noProgressAfter)
+		waitingDecisionFlag, wakeNoDispatchFlag := r.waitingDecision, r.wakeNoDispatch
+		if f, ok := prog.FlagsKnown(r.id, now); ok {
+			noProgress, waitingDecisionFlag, wakeNoDispatchFlag = f.NoProgress, f.WaitingDecision, f.WakeNoDispatch
+		}
 		snaps = append(snaps, taskRunFactSnapshot{
 			id:               r.id,
 			taskID:           r.taskID,
@@ -117,9 +127,9 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			action:               r.failureAction(),
 			finishedAt:           cloneTimePtr(r.finishedAt),
 
-			noProgress:      r.status == StatusRunning && noProgressLoop(r.recentToolCalls, now, noProgressAfter),
-			waitingDecision: r.waitingDecision,
-			wakeNoDispatch:  r.wakeNoDispatch,
+			noProgress:      noProgress,
+			waitingDecision: waitingDecisionFlag,
+			wakeNoDispatch:  wakeNoDispatchFlag,
 		})
 		r.mu.Unlock()
 	}

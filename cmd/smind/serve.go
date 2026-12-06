@@ -288,6 +288,11 @@ func cmdServe(args []string) int {
 	if err := evDisp.Register(ctx, followC, events.FromLatest); err != nil {
 		log.Fatalf("events: register follow consumer: %v", err)
 	}
+	// Progress and liveness (E6, #1275): the consumer derives the #1210 flags
+	// and stall liveness from run.progress summaries.
+	if err := evDisp.Register(ctx, srv.API().Runs.ProgressConsumer(), events.FromLatest); err != nil {
+		log.Fatalf("events: register progress consumer: %v", err)
+	}
 	db.SetEventWake(evDisp.Notify)
 	// E1 (#1272): the live bus reads the journal while events.busFromJournal is
 	// on; config.reload flips it at runtime.
