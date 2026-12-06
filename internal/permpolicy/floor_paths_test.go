@@ -42,7 +42,7 @@ func TestFloor_InstallStateDenied(t *testing.T) {
 		{"nohup pkill x", "no-install-state"},
 		{"cat /x/.smindfoo", ""},
 		{"echo smind", ""},
-		{"smind policy init", ""},
+		{"smind policy init", "no-smind-config"},
 		{"ls src/main.go", ""},
 		{"curl localhost:46480/x", ""},
 		{"ls " + wt + "/src", ""},

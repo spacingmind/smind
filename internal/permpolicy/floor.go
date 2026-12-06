@@ -22,7 +22,11 @@ var floorReasons = map[string]string{
 }
 
 func floorHit(id string) (FloorHit, bool) {
-	return FloorHit{ID: id, Reason: floorReasons[id]}, true
+	reason, ok := floorReasons[id]
+	if !ok {
+		reason = hostFloorReasons[id]
+	}
+	return FloorHit{ID: id, Reason: reason}, true
 }
 
 // CheckFloor runs every floor rule over every segment of a Bash command. It
@@ -59,7 +63,13 @@ func CheckFloor(req Request, p Parsed) (FloorHit, bool) {
 		if h, ok := fs.gitRules(); ok {
 			return h, true
 		}
+		if h, ok := fs.binaryRules(); ok {
+			return h, true
+		}
 		if h, ok := fs.pathRules(); ok {
+			return h, true
+		}
+		if h, ok := fs.smindCLIRules(); ok {
 			return h, true
 		}
 		if h, ok := fs.envRules(); ok {

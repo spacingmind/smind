@@ -148,7 +148,7 @@ func TestFloor_SelfApproveNearMissesAllowed(t *testing.T) {
 		{"smind profile seed roles --check", ""},
 		{"smind profile seed roles --diff lead", ""},
 		{"smind profile seed roles --apply-later", ""},
-		{"smind profile rm 3", ""},
+		{"smind profile rm 3", "no-smind-config"},
 		{"ssh h 'grep host approve notes.txt'", ""},
 		{"ssh h 'less permission.txt'", ""},
 		{"grep -rn \"smind profile edit\" docs", ""},

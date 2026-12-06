@@ -104,6 +104,9 @@ is a **deny** that names the rule id:
 | `no-real-home-tests` | tests that point `HOME` at your real home |
 | `no-add-all` | `git add -A`: stage named files, never the whole tree |
 | `no-self-approve` | an agent answering, approving or denying its own requests: `smind task approve\|deny\|answer`, `smind permission ...` (however wrapped, quoted or called by path), or a command that names a human-only daemon method such as `run.respondPermission` |
+| `no-daemon-control` | `smind stop`, `serve`, `restart`, `start`, `uninstall` (a throwaway daemon bound with `SMIND_HOME=<elsewhere>` in the same command is not stopped) |
+| `no-replace-binary` | writing to `~/.local/bin` or a file named `smind` outside the worktree, `go install`, `smind update` |
+| `no-smind-config` | `smind config`, `profile`, `permission`, `policy` and `set-password` changes, and `smind workspace policy` changes (read verbs such as `list`, `get`, `audit`, `test` pass) |
 | `no-catastrophic` | a catastrophic command: `rm -rf` of the filesystem root, your home or a system directory (`/`, `~`, `~/*`, `/etc`, `C:\`), formatting, zeroing or repartitioning a device (`mkfs`, `wipefs`, `dd of=/dev/…`, `diskutil eraseDisk`, `Format-Volume`), a fork bomb, a power-off (`shutdown`, `reboot`), however wrapped (`su -c`, `ssh host '…'`, `eval`, `echo '…' \| sh`) |
 
 `no-catastrophic` is deny-only and reads targets, not intentions: `rm -rf ./build`,
