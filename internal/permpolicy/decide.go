@@ -319,7 +319,7 @@ func bashUnitsGrantClass(req Request, units []unit) string {
 // empty matches anything; everything it names must hold.
 func matchRule(r Rule, req Request, seg *Segment, segPaths []string, cwd string) bool {
 	m := r.Match
-	if len(m.Seats) > 0 && !containsWord(m.Seats, req.Seat) {
+	if len(m.Seats) > 0 && !seatMatches(m.Seats, req.Seat) {
 		return false
 	}
 	if len(m.Workspaces) > 0 && !containsWord(m.Workspaces, req.Workspace) {

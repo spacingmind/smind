@@ -77,13 +77,17 @@ anything it cannot fully parse or resolve is `ask`.
 A routine `git push origin <task branch>` by a Lead needs no human once the
 Human opts in with the `lead-push-own-branch` rule from `smind policy init`
 (ADR-0047 §2; the rule is the Human's, smind never writes the policy file).
-Set `seats:` to the exact names of the Lead profiles you run. The rule is
+Set `seats:` to `[lead]`: a seat entry is a role (`lead`, `peer`, `validator`,
+`supervisor`, `steward`) or an exact profile name. A role matches every profile named
+`<role>` or `<role>-*` (`lead`, `lead-agy`, `lead-oc-iceman`); a name matches only that
+profile. The two are one OR test, so neither "wins" and rule order still never matters;
+a role never widens a floor, which runs first for every seat. The rule is
 narrow: `git push origin <the task's own branch>` only, with the shell inside
 the task worktree. It does not cover another branch, `develop`/`main`/`master`,
 tags, `--force`, `--force-with-lease`, `--delete`, a bare `git push`, `HEAD`,
 another remote, `git -C`, or a `cd` out of the worktree; those stay `ask`, and the
-floor still denies force pushes and pushes to protected branches. Seat names are matched
-exactly, so a Lead profile missing from `seats:` still asks.
+floor still denies force pushes and pushes to protected branches. A profile whose name
+starts with neither a role nor a listed name still asks.
 
 ### Seat floor
 
