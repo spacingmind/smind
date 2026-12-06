@@ -145,6 +145,11 @@ func (e *notifyEnv) row(t *testing.T, id string, taskID int64, status, stopReaso
 	}); err != nil {
 		t.Fatalf("CreateRun(%s) error = %v", id, err)
 	}
+	if status != "running" {
+		if err := e.st.JournalRunSettled(taskID, id, e.chatOf(t, taskID)); err != nil {
+			t.Fatalf("JournalRunSettled(%s) error = %v", id, err)
+		}
+	}
 }
 
 func TestParentNotify_DoneAndErrorEnqueueOneItem(t *testing.T) {
