@@ -136,7 +136,9 @@ func annotateStalled(nodes []tasktree.Node, since map[int64]time.Time) {
 // PublishTaskStalled emits the task.stalled bus event (the stall detector's
 // alert); the push tap and connected clients both consume it.
 func (a *API) PublishTaskStalled(taskID int64, title string, minutes int, since time.Time) {
-	a.bus.Publish(Event{Topic: TopicTaskStalled, Payload: stalledPayload{
+	// The stall episode is journaled (E6, #1275): while the journal feeds the
+	// bus the row publishes it once, so the notifier path stands down.
+	a.bus.PublishNotifier(Event{Topic: TopicTaskStalled, Payload: stalledPayload{
 		TaskID: taskID, Title: title, Minutes: minutes, Since: since.UTC().Format(time.RFC3339),
 	}})
 	a.inbox.Poke()
