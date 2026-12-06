@@ -89,6 +89,17 @@ another remote, `git -C`, or a `cd` out of the worktree; those stay `ask`, and t
 floor still denies force pushes and pushes to protected branches. A profile whose name
 starts with neither a role nor a listed name still asks.
 
+### ACP requests: command and path extraction
+
+An ACP permission request (Antigravity, OpenCode and the other built-in ACP providers)
+reaches the engine with the command or path read from the tool call's `rawInput`:
+`command` or `CommandLine` for a shell call (kind `execute`, or an empty kind with a
+command key), `path`, `filePath`, `TargetFile` or `AbsolutePath` for a file write. A
+compound command goes through the same parser as every other shell request, and the
+floors judge it first. When nothing can be extracted the request still asks (fail
+closed) and `smind policy audit` shows the reason (`no command in the tool call` or
+`no path in the tool call`).
+
 ### Seat floor
 
 A daemon-owned seat (a task started with a seat profile, such as the
