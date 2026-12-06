@@ -259,6 +259,30 @@ export interface Chat {
     mode: "native" | "seeded";
     lossy: boolean;
   };
+  /** #1151: the chat's active compacted view, present only while it has one (chat.list/get and chat.compact carry it). */
+  compaction?: ChatCompaction;
+}
+
+/**
+ * One compaction of a chat (#1151): a stored summary of the older turns plus the newest turns verbatim. A view over
+ * the history, never a deletion. `omitted` counts what the summary left out; `delivered` is true once a run started
+ * from the view (a restore is then refused). `seed` is only present when chat.compactions was asked for it.
+ */
+export interface ChatCompaction {
+  id: number;
+  createdAt: string;
+  actor: "human" | "auto";
+  summary: string;
+  seed?: string;
+  keptFromRunId: string;
+  turnsSummarised: number;
+  turnsKept: number;
+  sizeBytes: number;
+  tokenEstimate: number;
+  omitted: { turns?: number; toolCalls?: number; toolFailures?: number; permissionDecisions?: number };
+  delivered: boolean;
+  restoredAt?: string;
+  active: boolean;
 }
 
 // One of a provider's own permission modes (internal/taskrunner.ModeInfo,
