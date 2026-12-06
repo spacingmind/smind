@@ -87,6 +87,12 @@ func cmdServe(args []string) int {
 
 	db, err := store.Open(store.DefaultPath())
 	if err != nil {
+		if errors.Is(err, store.ErrSchemaTooNew) {
+			// Distinct exit so the desktop supervisor can stop retrying and show
+			// a clear "update the app" message instead of a restart loop (#1260).
+			fmt.Fprintln(os.Stderr, schemaTooNewMarker(err))
+			os.Exit(schemaTooNewExitCode)
+		}
 		log.Fatalf("open store: %v", err)
 	}
 	defer db.Close()
@@ -358,6 +364,21 @@ func cmdServe(args []string) int {
 	srv.Close()       // kill every still-running terminal session's shell/PTY
 	log.Printf("smind stopped")
 	return 0
+}
+
+const (
+	// schemaTooNewExitCode is the serve exit code when the local database was
+	// written by a newer smind. Distinct from a generic failure so a supervisor
+	// (the desktop app) can stop restarting and surface an update message (#1260).
+	schemaTooNewExitCode = 78
+	// schemaTooNewMarkerPrefix is the stable, machine-readable line prefix
+	// emitted on stderr before that exit. The rest of the line carries the
+	// store error (database path and schema versions).
+	schemaTooNewMarkerPrefix = "smind: schema too new:"
+)
+
+func schemaTooNewMarker(err error) string {
+	return schemaTooNewMarkerPrefix + " " + err.Error()
 }
 
 // takeSupervisorEnv reads SMIND_SUPERVISOR and removes it from the process

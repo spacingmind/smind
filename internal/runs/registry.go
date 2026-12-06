@@ -2107,7 +2107,7 @@ func (reg *Registry) record(r *run, e Event) {
 		}
 		if _, seen := r.toolCallIDs[e.ToolCallID]; !seen {
 			r.toolCallIDs[e.ToolCallID] = struct{}{}
-			r.recentToolCalls = noteToolProgressTarget(r.recentToolCalls, e)
+			r.recentToolCalls = noteToolProgressTarget(r.recentToolCalls, e, time.Now())
 		}
 	}
 	seq := r.nextEventSeq

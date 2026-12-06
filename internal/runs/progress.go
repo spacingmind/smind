@@ -22,6 +22,7 @@ const (
 type toolCallTarget struct {
 	key  string
 	kind progressKind
+	at   time.Time
 }
 
 const (
@@ -34,18 +35,18 @@ const (
 )
 
 // noProgressLoop reports whether a running run looks stuck in a busy-wait loop:
-// it has been running for at least threshold, and the last noProgressRepeatCount
-// distinct tool calls all targeted the same read/command (same tool name and
-// input), with no file write and no child dispatch among them. A single
-// long-running command is one tool call and is never a loop.
+// the last noProgressRepeatCount distinct tool calls all targeted the same
+// read/command (same tool name and input), with no file write and no child
+// dispatch among them, and that repeat streak has lasted at least threshold.
+// The duration is measured from the first call of the current repeat streak, or
+// from the last progress event (a file write or a child dispatch), whichever is
+// later -- never from the run start. A single long-running command is one tool
+// call and is never a loop.
 //
 // "Meaningful progress" is a new tool target, a file write, or a child dispatch;
 // repeating the same read/command is not. This is intentionally simple.
-func noProgressLoop(recent []toolCallTarget, startedAt time.Time, now time.Time, threshold time.Duration) bool {
+func noProgressLoop(recent []toolCallTarget, now time.Time, threshold time.Duration) bool {
 	if threshold <= 0 || len(recent) < noProgressRepeatCount {
-		return false
-	}
-	if now.Sub(startedAt) < threshold {
 		return false
 	}
 	tail := recent[len(recent)-noProgressRepeatCount:]
@@ -58,10 +59,41 @@ func noProgressLoop(recent []toolCallTarget, startedAt time.Time, now time.Time,
 			return false
 		}
 	}
-	return true
+	anchor := streakStart(recent)
+	if p := lastProgressEventAt(recent); p.After(anchor) {
+		anchor = p
+	}
+	return now.Sub(anchor) >= threshold
 }
 
-func noteToolProgressTarget(recent []toolCallTarget, e taskrunner.Event) []toolCallTarget {
+// streakStart returns the time of the first call in the current trailing
+// repeat streak (the same read/command target as the last call).
+func streakStart(recent []toolCallTarget) time.Time {
+	last := recent[len(recent)-1]
+	i := len(recent) - 1
+	for i > 0 {
+		prev := recent[i-1]
+		if prev.kind != progressReadCommand || prev.key != last.key {
+			break
+		}
+		i--
+	}
+	return recent[i].at
+}
+
+// lastProgressEventAt returns the time of the most recent file write or child
+// dispatch in recent, or the zero time if there is none.
+func lastProgressEventAt(recent []toolCallTarget) time.Time {
+	var t time.Time
+	for _, c := range recent {
+		if c.kind == progressWrite || c.kind == progressDispatch {
+			t = c.at
+		}
+	}
+	return t
+}
+
+func noteToolProgressTarget(recent []toolCallTarget, e taskrunner.Event, now time.Time) []toolCallTarget {
 	if e.Type != taskrunner.EventTypeToolCall || e.ToolCallID == "" {
 		return recent
 	}
@@ -74,7 +106,7 @@ func noteToolProgressTarget(recent []toolCallTarget, e taskrunner.Event) []toolC
 	}
 	kind := classifyProgressKind(name)
 	key := name + "\x00" + toolInputKey(e.ToolInput)
-	recent = append(recent, toolCallTarget{key: key, kind: kind})
+	recent = append(recent, toolCallTarget{key: key, kind: kind, at: now})
 	if len(recent) > noProgressWindow {
 		recent = append([]toolCallTarget(nil), recent[len(recent)-noProgressWindow:]...)
 	}

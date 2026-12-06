@@ -26,7 +26,11 @@ func segmentPaths(pl *platform, seg Segment, cwd string) ([]string, error) {
 			out = append(out, resolved)
 		}
 	}
+	skip, attached := scriptArgs(seg.Argv)
 	for i := 1; i < len(seg.Argv); i++ {
+		if skip[i] {
+			continue // program text of perl/sed, not a path
+		}
 		w := seg.Argv[i]
 		// A flag word contributes nothing of its own; --flag=value names the
 		// value only.
@@ -45,6 +49,16 @@ func segmentPaths(pl *platform, seg Segment, cwd string) ([]string, error) {
 			if pl.nonPathWord(w, err) {
 				continue
 			}
+			return nil, err
+		}
+		add(resolved)
+	}
+	for _, w := range attached { // sed -fFILE
+		if w == "" || pl.dynamicWord(w) {
+			continue
+		}
+		resolved, err := pl.resolve(w, cwd)
+		if err != nil {
 			return nil, err
 		}
 		add(resolved)

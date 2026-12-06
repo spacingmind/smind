@@ -1,6 +1,8 @@
 package validation
 
 import (
+	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -520,26 +522,102 @@ var cdTargetRe = regexp.MustCompile(`(?:^|[;&|]\s*|\(\s*)cd\s+("[^"]+"|'[^']+'|[
 
 func (s *Service) lintContract(taskID int64, c Contract) ([]string, error) {
 	var warnings []string
-	checkRun := func(kind, id, run string) error {
+	checkRun := func(kind, id, run string, requireParse bool) error {
 		for _, p := range broadSuitePatterns {
 			if m := p.re.FindStringSubmatch(run); m != nil {
 				cmd := strings.TrimSpace(m[2])
 				warnings = append(warnings, fmt.Sprintf("%s %q: "+p.msg, kind, id, cmd))
 			}
 		}
+		if requireParse {
+			if _, _, err := ParseTestCommand(run); err != nil {
+				return fe(kind+" "+id, "%v", err)
+			}
+		}
 		return s.lintResolvable(taskID, kind, id, run)
 	}
 	for _, t := range c.Tests {
-		if err := checkRun("test", t.Name, t.Run); err != nil {
+		if err := checkRun("test", t.Name, t.Run, true); err != nil {
 			return nil, err
 		}
 	}
 	for _, cm := range c.Commands {
-		if err := checkRun("command", cm.ID, cm.Run); err != nil {
+		if err := checkRun("command", cm.ID, cm.Run, false); err != nil {
+			return nil, err
+		}
+	}
+	for i, m := range c.Mutations {
+		if err := s.lintMutation(taskID, fmt.Sprintf("mutations[%d]", i), m); err != nil {
 			return nil, err
 		}
 	}
 	return warnings, nil
+}
+
+func (s *Service) lintMutation(taskID int64, p string, m Mutation) error {
+	hasPatch := strings.TrimSpace(m.Patch) != ""
+	hasFindReplace := strings.TrimSpace(m.Find) != "" || strings.TrimSpace(m.Replace) != ""
+	if !hasPatch && !hasFindReplace {
+		return fe(p, "mutation has no structured change: use `find`/`replace` (literal) or `patch` (unified diff hunk); free-text `change` is descriptive only. Example:\n  - id: M1\n    file: path/to/file.go\n    find: |\n      old text\n    replace: |\n      new text\n    expectFail: [TestName]\nTest commands run from the worktree root with no cd, -C or absolute paths.")
+	}
+	dir := ""
+	if s.TaskDir != nil {
+		if d, err := s.TaskDir(taskID); err == nil {
+			dir = d
+		}
+	}
+	if dir == "" {
+		return nil
+	}
+	full, err := resolveInsideMutate(dir, m.File)
+	if err != nil {
+		return fe(p+".file", "%s", err.Error())
+	}
+	st, err := os.Stat(full)
+	if err != nil || !st.Mode().IsRegular() {
+		return fe(p+".file", "does not exist in the task worktree")
+	}
+	if hasPatch {
+		if err := checkPatchApply(dir, m.File, m.Patch); err != nil {
+			return fe(p+".patch", "%s", err.Error())
+		}
+	} else {
+		if strings.TrimSpace(m.Find) == "" {
+			return fe(p+".find", "is required for a find/replace mutation")
+		}
+		data, err := os.ReadFile(full)
+		if err != nil {
+			return fe(p+".file", "cannot read: %v", err)
+		}
+		count := strings.Count(string(data), m.Find)
+		if count != 1 {
+			return fe(p+".find", "must occur exactly once in %s (found %d)", m.File, count)
+		}
+	}
+	return nil
+}
+
+func checkPatchApply(dir, file, patch string) error {
+	lines := strings.Split(patch, "\n")
+	for i, ln := range lines {
+		if strings.TrimSpace(ln) == "" {
+			lines[i] = " "
+		}
+	}
+	patchText := strings.Join(lines, "\n")
+	if !strings.HasSuffix(patchText, "\n") {
+		patchText += "\n"
+	}
+	if !strings.Contains(patchText, "---") {
+		patchText = fmt.Sprintf("--- a/%s\n+++ b/%s\n%s", file, file, patchText)
+	}
+	cmd := gitCmd(context.Background(), dir, "apply", "--check", "--whitespace=nowarn", "-")
+	cmd.Stdin = bytes.NewReader([]byte(patchText))
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("patch does not apply: %v: %s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 func (s *Service) lintResolvable(taskID int64, kind, id, run string) error {

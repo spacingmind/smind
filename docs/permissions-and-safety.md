@@ -109,6 +109,18 @@ compiled in, so it works with the engine on or off. `runPermissionDecider.decide
 calls it before the auto-accept shortcut (`internal/runs/autoaccept_floor.go`).
 A compound command is split, and a hit in any segment is a hit.
 
+Script arguments are program text, not paths. When the engine resolves the
+paths of a segment for `paths.within`, it skips the code of `perl` (`-e`/`-E`,
+also attached as in `-0pi -e`) and of `sed` (`-e`/`--expression`, or the first
+bare word when no `-e`/`-f` is given). A `sed -f`/`--file` script file is a path
+and is checked like any other. The model is deliberately minimal: any other
+flag keeps its words as paths, so a miss can only over-ask. File operands such
+as `file.go` in `perl -0pi -e 's/a/b/' file.go` are still checked against
+`paths.within`, so an operand outside the worktree still asks or is denied by
+the floor. The script's content is not constrained by the DSL (and the floor
+reads it with its own, unchanged rules); a rule that allows `perl` or `sed` is
+therefore only as safe as the files it scopes them to.
+
 | Id | What it stops |
 |---|---|
 | `no-destructive-outside` | writing, moving or removing files outside the task worktree (the OS temp dir stays writable) |
