@@ -73,6 +73,7 @@ var roleHistory = map[string]map[string][]string{
 	"validator": {
 		"instructions": {
 			"6a1ceb4d4a68c251ab09d81206220bc2e0a6058575fb9060693b0a4b074420a4",
+			"beabc3506ead40b30f3d266cefef2271407e4039af9b19e8f0b7df6ed8fcd199",
 		},
 		"notes": {
 			"a0a7f4d590be5bda445d7d8b71460ba5133ca91be25fba82e6ff8c8e615cc180",

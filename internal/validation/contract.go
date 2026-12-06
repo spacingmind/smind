@@ -86,9 +86,13 @@ type Test struct {
 
 // Mutation is one change after which a named test must fail.
 type Mutation struct {
-	ID         string   `yaml:"id" json:"id"`
-	File       string   `yaml:"file" json:"file"`
-	Change     string   `yaml:"change" json:"change"`
+	ID     string `yaml:"id" json:"id"`
+	File   string `yaml:"file" json:"file"`
+	Change string `yaml:"change" json:"change"`
+	// Find and Replace are an optional structured form of a literal
+	// find -> replace mutation. When both are empty, Change is parsed.
+	Find       string   `yaml:"find,omitempty" json:"find,omitempty"`
+	Replace    string   `yaml:"replace,omitempty" json:"replace,omitempty"`
 	ExpectFail []string `yaml:"expectFail" json:"expectFail"`
 }
 
@@ -285,6 +289,22 @@ func textField(p, s string, max int) error {
 	return nil
 }
 
+// textBlock allows newlines (for unified diff hunks) but no other control chars.
+func textBlock(p, s string, max int) error {
+	if strings.TrimSpace(s) == "" {
+		return fe(p, "is required")
+	}
+	if len(s) > max {
+		return fe(p, "is %d bytes, the cap is %d", len(s), max)
+	}
+	for _, r := range s {
+		if (r < 0x20 && r != '\n' && r != '\t' && r != '\r') || r == 0x7f {
+			return fe(p, "contains control characters")
+		}
+	}
+	return nil
+}
+
 // SafeRelPath reports whether p is a relative slash-or-backslash path with no
 // ".." segment, no drive letter and no empty or "." result.
 func SafeRelPath(p string) bool {
@@ -377,8 +397,16 @@ func normalize(c *Contract, lim Limits) error {
 		if !SafeRelPath(m.File) {
 			return fe(p+".file", "must be a relative path without ..")
 		}
-		if err := textField(p+".change", m.Change, 500); err != nil {
-			return err
+		if strings.TrimSpace(m.Find) == "" && strings.TrimSpace(m.Replace) == "" {
+			if err := textBlock(p+".change", m.Change, 500); err != nil {
+				return err
+			}
+		} else {
+			if m.Change != "" {
+				if err := textBlock(p+".change", m.Change, 500); err != nil {
+					return err
+				}
+			}
 		}
 		if len(m.ExpectFail) == 0 {
 			return fe(p+".expectFail", "needs at least one test that must fail")
