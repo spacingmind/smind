@@ -16,6 +16,7 @@ import { useAttachmentDraft } from "@/components/composer/use-attachment-draft";
 import { useAttachmentDrop } from "@/components/composer/use-attachment-drop";
 import type { RunConfigState } from "@/components/composer/run-config-toolbar";
 import { FindBar } from "@/components/find/find-bar";
+import { CompactionBanner, CompactPanel } from "@/components/chat-compaction";
 import { ForkChatDialog } from "@/components/fork-chat-dialog";
 import { ForkContext } from "@/components/fork-context";
 import { RetryChatDialog } from "@/components/retry-chat-dialog";
@@ -53,6 +54,7 @@ import { useLiveTask } from "@/hooks/use-live-task";
 import { useTaskLineage } from "@/hooks/use-task-lineage";
 import { useTaskRelations } from "@/hooks/use-task-relations";
 import { useChatQueue } from "@/hooks/use-chat-queue";
+import { useChatCompaction } from "@/hooks/use-chat-compaction";
 import { useForkChat } from "@/hooks/use-fork-chat";
 import { useUndoTurn } from "@/hooks/use-undo-turn";
 import { useForkSource } from "@/hooks/use-fork-source";
@@ -387,6 +389,8 @@ export function TaskDetailPane({
   const [forkTarget, setForkTarget] = useState<{ chatId: number; runId: string } | null>(null);
   const forkTurn = forkTarget && runs ? runs.findIndex((r) => r.id === forkTarget.runId) + 1 || undefined : undefined;
   const { fork: forkChat } = useForkChat(client);
+  const chatCompaction = useChatCompaction(client, chat);
+  const [compactOpen, setCompactOpen] = useState(false);
   const forkRun = useCallback((run: RunEntry) => setForkTarget({ chatId: chat.ID, runId: run.id }), [chat.ID]);
   const [undoRunId, setUndoRunId] = useState<string | null>(null);
   const { undo: undoTurn } = useUndoTurn(client);
@@ -522,6 +526,18 @@ export function TaskDetailPane({
             <Button type="button" variant="ghost" size="xs" data-testid="chat-export-html" onClick={() => setExportOpen(true)}>
               Export HTML
             </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="xs"
+              data-testid="chat-compact-action"
+              title="Summarise the older turns so the next run fits the context window; history stays stored"
+              aria-expanded={compactOpen}
+              disabled={!client || !!runningRun}
+              onClick={() => setCompactOpen((o) => !o)}
+            >
+              Compact
+            </Button>
             {showDetailToggle && (
               <Button
                 type="button"
@@ -573,6 +589,25 @@ export function TaskDetailPane({
             )}
           </span>
         </NoticeBanner>
+      )}
+      {compactOpen && (
+        <CompactPanel
+          busy={chatCompaction.busy}
+          error={chatCompaction.error}
+          hasCompaction={!!chatCompaction.compaction}
+          onCompact={chatCompaction.compact}
+          onClose={() => setCompactOpen(false)}
+        />
+      )}
+      {chatCompaction.compaction && (
+        <CompactionBanner
+          compaction={chatCompaction.compaction}
+          history={chatCompaction.history}
+          busy={chatCompaction.busy}
+          error={compactOpen ? null : chatCompaction.error}
+          onExpand={chatCompaction.refreshHistory}
+          onRestore={() => void chatCompaction.restore()}
+        />
       )}
       <SetupDetails client={client} task={task} onTask={applyTask} />
 
