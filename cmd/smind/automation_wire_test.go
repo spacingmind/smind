@@ -60,7 +60,7 @@ func newStarterEnv(t *testing.T) *starterEnv {
 	}
 	lim := &automation.Limits{MaxBudgetUSD: 10}
 	return &starterEnv{st: st, reg: api.Runs, ws: ws, lim: lim,
-		starter: automationStarter{wm: wm, reg: api.Runs, runner: runner, db: st, limits: func() automation.Limits { return *lim }, targetChat: map[int64]int64{}}}
+		starter: automationStarter{wm: wm, reg: api.Runs, runner: runner, db: st, limits: func() automation.Limits { return *lim }}}
 }
 
 func (e *starterEnv) req(profile store.AgentProfile, tpl automation.Template) automation.StartRequest {
