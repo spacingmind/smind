@@ -49,6 +49,12 @@ const StopReasonDaemonRestart = "daemon_restart"
 // run ended, but there is nothing to continue from.
 const StopReasonDaemonRestartFresh = "daemon_restart_fresh"
 
+// Wake-reconcile stop reasons (#1244): a run the reconcile pass found dead
+// after a sleep/wake or a lost connection. Both resume on "continue" when the
+// chat has a stored session.
+const StopReasonHostSleep = "host_sleep"
+const StopReasonProcessGone = "process_gone"
+
 // DispositionFor derives a run's disposition. It is empty for a run that is
 // still going, failed, was stopped, or finished normally: a run that ended
 // "done" at a cap needs a continue, and so does one the daemon's restart cut off
@@ -58,7 +64,8 @@ func DispositionFor(status Status, stopReason string) string {
 	switch {
 	case status == StatusDone && needsContinueStopReasons[stopReason]:
 		return DispositionNeedsContinue
-	case (status == StatusStopped || status == StatusInterrupted) && stopReason == StopReasonDaemonRestart:
+	case (status == StatusStopped || status == StatusInterrupted) && (stopReason == StopReasonDaemonRestart ||
+		stopReason == StopReasonHostSleep || stopReason == StopReasonProcessGone):
 		return DispositionNeedsContinue
 	}
 	return ""

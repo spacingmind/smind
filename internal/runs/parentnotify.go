@@ -185,7 +185,8 @@ func notifyEligible(r store.Run) bool {
 	case StatusDone, StatusError:
 		return true
 	case StatusStopped, StatusInterrupted:
-		return r.StopReason == StopReasonDaemonRestart
+		return r.StopReason == StopReasonDaemonRestart ||
+			r.StopReason == StopReasonHostSleep || r.StopReason == StopReasonProcessGone
 	}
 	return false
 }

@@ -36,6 +36,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/version"
+	"github.com/spacingmind/smind/internal/wake"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -262,6 +263,10 @@ func cmdServe(args []string) int {
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, automation.NewGitHubSource(db, srv.API().ForgeProvider))
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), cfg.Orchestration.StallAlertMinutes)
+
+	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason) })
+	go wakeDet.Run(ctx, 30*time.Second)
+	_ = wakeDet
 
 	stopLearning := wireLearning(ctx, learningWiring{
 		Cfg: cfg, DB: db, API: srv.API(), WM: wm, Runner: runner, Reg: srv.API().Runs,

@@ -672,6 +672,9 @@ type run struct {
 	status     Status
 	finishedAt *time.Time
 	stopReason string
+	// rearmedAt is set when a reconcile pass keeps this run alive and
+	// re-arms its timers (#1244).
+	rearmedAt time.Time
 	// sideEffects is the persisted classification of an interrupted run.
 	sideEffects       string
 	errMsg            string

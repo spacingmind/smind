@@ -93,6 +93,17 @@ func (s *Store) UpdateRunStatus(id, status string, finishedAt *time.Time, stopRe
 	return s.GetRun(id)
 }
 
+// UpdateRunSideEffects persists the side-effects classification of an
+// interrupted run. Used by a wake/reconcile pass that interrupts a single
+// run without going through MarkRunningRunsInterrupted.
+func (s *Store) UpdateRunSideEffects(id, sideEffects string) error {
+	_, err := s.db.Exec(`UPDATE runs SET side_effects = ? WHERE id = ?`, sideEffects, id)
+	if err != nil {
+		return fmt.Errorf("update run %q side effects: %w", id, err)
+	}
+	return nil
+}
+
 // UpdateRunPermission persists a run's live permission settings after a
 // mid-run switch (internal/runs.Registry.SetPermissionMode /
 // SetAutoAccept, ADR-0019) so the row a daemon restart rehydrates from
