@@ -280,6 +280,9 @@ func validateLimits(p *store.AgentProfile) error {
 	if p.MaxConcurrentRuns != nil && *p.MaxConcurrentRuns < 1 {
 		return fmt.Errorf("maxConcurrentRuns must be at least 1 when set")
 	}
+	if p.StuckAfterMinutes != nil && *p.StuckAfterMinutes < 1 {
+		return fmt.Errorf("stuckAfterMinutes must be at least 1 when set")
+	}
 	return nil
 }
 

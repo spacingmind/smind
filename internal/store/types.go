@@ -448,6 +448,10 @@ type AgentProfile struct {
 	MaxTurns          *int64   `json:"maxTurns,omitempty"`
 	BudgetUSD         *float64 `json:"budgetUsd,omitempty"`
 	MaxConcurrentRuns *int64   `json:"maxConcurrentRuns,omitempty"`
+	// StuckAfterMinutes overrides how long this seat may make no meaningful
+	// progress before it counts as stuck (E6, #1275). Nil = the seat kind's
+	// default in internal/profiles.
+	StuckAfterMinutes *int64 `json:"stuckAfterMinutes,omitempty"`
 	// TrainsOnData marks a profile whose provider/model trains on request
 	// data. The workspace policy floor refuses it outside open-source
 	// workspaces (issue #1137).

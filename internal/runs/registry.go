@@ -1089,10 +1089,13 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// The profile's per-run limits (#1068, ADR-0027 R5) and the contract
 	// flag the disposition reads: resolved once here (immutable for the
 	// run), never under reg.mu.
-	limits, contract, err := reg.profileContractLimits(profileID)
+	limits, contract, stuckAfter, err := reg.profileContract(profileID)
 	if err != nil {
 		restoreSwitched()
 		return "", err
+	}
+	if stuckAfter <= 0 {
+		stuckAfter = time.Duration(reg.noProgressNanos.Load())
 	}
 
 	// O1 provenance: the worktree dir the run's captures read, resolved
@@ -1147,7 +1150,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		limits:             limits,
 		contract:           contract,
 		writeScope:         resolveStartOptions(opts).writeScope,
-		stuckAfter:         time.Duration(reg.noProgressNanos.Load()),
+		stuckAfter:         stuckAfter,
 	}
 
 	// The "at most one running run per chat" guard and this run's
