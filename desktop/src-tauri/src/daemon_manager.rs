@@ -946,9 +946,10 @@ fn log_path_for_platform(app: &AppHandle, platform: Platform) -> Option<PathBuf>
 }
 
 fn extract_db_path_from_marker(line: &str) -> Option<String> {
-    let after = line.splitn(2, managed::SCHEMA_TOO_NEW_MARKER).nth(1)?.trim();
+    let (_, after) = line.split_once(managed::SCHEMA_TOO_NEW_MARKER)?;
+    let after = after.trim();
     let marker = "schema is newer than this smind: ";
-    let rest = after.splitn(2, marker).nth(1)?;
+    let (_, rest) = after.split_once(marker)?;
     let db = rest.split(" has schema version").next()?.trim();
     if db.is_empty() {
         None
@@ -974,6 +975,7 @@ fn read_schema_too_new(app: &AppHandle, platform: Platform) -> Option<SchemaTooN
     })
 }
 
+#[cfg(target_os = "macos")]
 fn schema_too_new_user_message(info: &SchemaTooNewInfo) -> String {
     let mut msg = String::from(
         "The local smind database was created by a newer version of smind. Update this app to open it.",

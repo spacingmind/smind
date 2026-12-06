@@ -9,10 +9,12 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spacingmind/smind/internal/testutil"
 	_ "modernc.org/sqlite"
 )
 
 func TestServe_SchemaTooNew_ExitCodeAndMarker(t *testing.T) {
+	testutil.Integration(t)
 	home := t.TempDir()
 	t.Setenv("SMIND_HOME", home)
 	writePortConfig(t, home, freePort(t))
