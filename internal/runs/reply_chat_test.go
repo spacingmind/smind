@@ -73,8 +73,10 @@ func TestReplyChat_SetOnlyForAgentSendFromParent(t *testing.T) {
 	e := newReplyEnv(t, "")
 	agent, human, orch := store.ChatQueueSourceAgent, store.ChatQueueSourceHuman, store.ChatQueueSourceOrchestrator
 
-	if got := e.send(t, e.child.ID, agent, e.task.ID, e.parentChat.ID); got != e.parentChat.ID {
-		t.Fatalf("agent send from parent: ReplyChatID = %d, want %d", got, e.parentChat.ID)
+	// #1246: the parent follows its children through the standing follow, so a
+	// parent's send carries no per-send follower chat.
+	if got := e.send(t, e.child.ID, agent, e.task.ID, e.parentChat.ID); got != 0 {
+		t.Fatalf("agent send from parent: ReplyChatID = %d, want 0 (standing follow)", got)
 	}
 	if got := e.send(t, e.child.ID, human, 0, 0); got != 0 {
 		t.Fatalf("human send: ReplyChatID = %d, want 0", got)
@@ -82,12 +84,12 @@ func TestReplyChat_SetOnlyForAgentSendFromParent(t *testing.T) {
 	if got := e.send(t, e.child.ID, orch, 0, 0); got != 0 {
 		t.Fatalf("orchestrator send: ReplyChatID = %d, want 0", got)
 	}
-	if got := e.send(t, e.child.ID, agent, e.sibling.ID, e.siblingCh.ID); got != 0 {
-		t.Fatalf("agent send from sibling: ReplyChatID = %d, want 0", got)
+	if got := e.send(t, e.child.ID, agent, e.sibling.ID, e.siblingCh.ID); got != e.siblingCh.ID {
+		t.Fatalf("agent send from sibling: ReplyChatID = %d, want %d (per-send follow)", got, e.siblingCh.ID)
 	}
-	// Human WITH the parent's ids (a profile send) does get the chat.
-	if got := e.send(t, e.child.ID, human, e.task.ID, e.parentChat.ID); got != e.parentChat.ID {
-		t.Fatalf("human send with parent ids: ReplyChatID = %d, want %d", got, e.parentChat.ID)
+	// A profile send (source human with ids) from the parent: standing follow.
+	if got := e.send(t, e.child.ID, human, e.task.ID, e.parentChat.ID); got != 0 {
+		t.Fatalf("human send with parent ids: ReplyChatID = %d, want 0", got)
 	}
 }
 
@@ -106,8 +108,8 @@ func TestReplyChat_ProfileSendFromParentHasReplyChat(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRun() error = %v", err)
 	}
-	if row.ReplyChatID != e.parentChat.ID {
-		t.Fatalf("ReplyChatID = %d, want %d", row.ReplyChatID, e.parentChat.ID)
+	if row.ReplyChatID != 0 {
+		t.Fatalf("ReplyChatID = %d, want 0 (the parent follows through the standing follow)", row.ReplyChatID)
 	}
 	if row.Prompt != "work" {
 		t.Fatalf("stored prompt = %q, want it verbatim (no provenance header)", row.Prompt)
@@ -139,10 +141,10 @@ func TestReplyChat_MustBelongToParent(t *testing.T) {
 func TestReplyChat_RootTaskNever(t *testing.T) {
 	t.Parallel()
 	e := newReplyEnv(t, "")
-	// e.task is a root task (no parent); an agent send from the sibling
-	// must not produce a reply chat.
-	if got := e.send(t, e.task.ID, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID); got != 0 {
-		t.Fatalf("root task: ReplyChatID = %d, want 0", got)
+	// e.task is a root task (no parent, so no standing follower); an agent send
+	// from the sibling follows its own dispatch.
+	if got := e.send(t, e.task.ID, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID); got != e.siblingCh.ID {
+		t.Fatalf("root task: ReplyChatID = %d, want %d", got, e.siblingCh.ID)
 	}
 }
 
@@ -152,8 +154,8 @@ func TestReplyChat_OptOut(t *testing.T) {
 	if got := e.send(t, e.child.ID, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID, WithNotifyOnFinish(false)); got != 0 {
 		t.Fatalf("notify=false: ReplyChatID = %d, want 0", got)
 	}
-	if got := e.send(t, e.child.ID, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID, WithNotifyOnFinish(true)); got != e.parentChat.ID {
-		t.Fatalf("notify=true: ReplyChatID = %d, want %d", got, e.parentChat.ID)
+	if got := e.send(t, e.child.ID, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID, WithNotifyOnFinish(true)); got != e.siblingCh.ID {
+		t.Fatalf("notify=true: ReplyChatID = %d, want %d", got, e.siblingCh.ID)
 	}
 }
 
@@ -168,7 +170,7 @@ func TestReplyChat_QueuedItemKeepsItAcrossDelivery(t *testing.T) {
 	chatID := e.chatIDOf(t, runA)
 	waitForHistoryLen(t, e.reg, runA, 1, 5*time.Second)
 
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, chatID, taskrunner.ProviderGLM, "b", taskrunner.PermissionSettings{}, "", WhenBusyQueue, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID)
+	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, chatID, taskrunner.ProviderGLM, "b", taskrunner.PermissionSettings{}, "", WhenBusyQueue, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID)
 	if err != nil {
 		t.Fatalf("StartWhenBusy(queue) error = %v", err)
 	}
@@ -191,8 +193,8 @@ func TestReplyChat_QueuedItemKeepsItAcrossDelivery(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRun() error = %v", err)
 	}
-	if row.ReplyChatID != e.parentChat.ID {
-		t.Fatalf("delivered run ReplyChatID = %d, want %d", row.ReplyChatID, e.parentChat.ID)
+	if row.ReplyChatID != e.siblingCh.ID {
+		t.Fatalf("delivered run ReplyChatID = %d, want %d", row.ReplyChatID, e.siblingCh.ID)
 	}
 	if rowA, err := e.st.GetRun(runA); err != nil || rowA.ReplyChatID != 0 {
 		t.Fatalf("run A ReplyChatID = %d (err %v), want 0", rowA.ReplyChatID, err)
@@ -202,7 +204,7 @@ func TestReplyChat_QueuedItemKeepsItAcrossDelivery(t *testing.T) {
 func TestReplyChat_RehydratedRunKeepsIt(t *testing.T) {
 	t.Parallel()
 	e := newReplyEnv(t, "")
-	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID)
+	out, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.child.ID, 0, taskrunner.ProviderGLM, "work", taskrunner.PermissionSettings{}, "", WhenBusyReject, store.ChatQueueSourceAgent, e.sibling.ID, e.siblingCh.ID)
 	if err != nil {
 		t.Fatalf("StartWhenBusy() error = %v", err)
 	}
@@ -214,14 +216,14 @@ func TestReplyChat_RehydratedRunKeepsIt(t *testing.T) {
 	if gerr != nil {
 		t.Fatalf("rehydrated registry has no run %s: %v", out.RunID, gerr)
 	}
-	if r.replyChatID != e.parentChat.ID {
-		t.Fatalf("rehydrated replyChatID = %d, want %d", r.replyChatID, e.parentChat.ID)
+	if r.replyChatID != e.siblingCh.ID {
+		t.Fatalf("rehydrated replyChatID = %d, want %d", r.replyChatID, e.siblingCh.ID)
 	}
 	if len(reg2.List(e.chatIDOf(t, out.RunID))) == 0 {
 		t.Fatal("rehydrated List() is empty")
 	}
 	row, err := e.st.GetRun(out.RunID)
-	if err != nil || row.ReplyChatID != e.parentChat.ID {
-		t.Fatalf("store row ReplyChatID = %d (err %v), want %d", row.ReplyChatID, err, e.parentChat.ID)
+	if err != nil || row.ReplyChatID != e.siblingCh.ID {
+		t.Fatalf("store row ReplyChatID = %d (err %v), want %d", row.ReplyChatID, err, e.siblingCh.ID)
 	}
 }

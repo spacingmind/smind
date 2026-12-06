@@ -82,6 +82,8 @@ var configKeys = []ConfigKey{
 	{Key: "orchestration.maxDepth", Kind: kindInt, Default: "2", Reload: "live"},
 	{Key: "orchestration.maxConcurrentRunsPerTree", Kind: kindInt, Default: "4", Reload: "live"},
 	{Key: "orchestration.notifyParent", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "orchestration.follow.pendingLimitMinutes", Kind: kindInt, Default: "30", Reload: "live"},
+	{Key: "orchestration.follow.onSend", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "orchestration.stallAlertMinutes", Kind: kindInt, Default: "15", Reload: "live"},
 	{Key: "events.busFromJournal", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "steward.enabled", Kind: kindBool, Default: "false", Reload: "live"},

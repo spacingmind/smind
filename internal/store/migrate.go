@@ -916,6 +916,35 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "automations", "target_chat_id", "INTEGER REFERENCES chats(id) ON DELETE SET NULL")
 		},
 	},
+	{
+		// #1246 (E3): follows and follow_notices are new tables (schema.sql
+		// covers every database). runs.no_follow_notify records a send's
+		// opt-out of the finish notice. Every existing child task gets its
+		// standing parent follow; the cutoff is its oldest run the old notifier
+		// had not announced yet, else now, so nothing is replayed or lost.
+		name: "follows.backfill",
+		apply: func(db *sql.DB) error {
+			if err := addColumnIfMissing(db, "runs", "no_follow_notify", "INTEGER NOT NULL DEFAULT 0"); err != nil {
+				return err
+			}
+			now := time.Now().UTC()
+			_, err := db.Exec(`INSERT INTO follows (follower_task_id, follower_chat_id, target_task_id, origin, kinds, state, since, created_at, updated_at)
+				SELECT t.parent_task_id, 0, t.id, 'parent', 'run', 'active',
+				       COALESCE((SELECT MIN(r.started_at) FROM runs r WHERE r.task_id = t.id AND r.reply_chat_id IS NOT NULL AND r.parent_notified_at IS NULL), ?), ?, ?
+				FROM tasks t
+				WHERE t.parent_task_id IS NOT NULL AND t.archived_at IS NULL
+				  AND NOT EXISTS (SELECT 1 FROM follows f WHERE f.target_task_id = t.id AND f.origin = 'parent')`, now, now, now)
+			if err != nil {
+				return err
+			}
+			// A finished run counts for a follow once its run.settled event exists;
+			// the runs the old notifier had not announced get theirs here.
+			_, err = db.Exec(`INSERT OR IGNORE INTO events (id, kind, v, workspace_id, task_id, run_id, chat_id, wake, payload, created_at)
+				SELECT 'backfill-' || r.id, 'run.settled', 1, 0, r.task_id, r.id, COALESCE(r.chat_id, 0), 'wake', '{}', ?
+				FROM runs r WHERE r.reply_chat_id IS NOT NULL AND r.parent_notified_at IS NULL AND r.status != 'running'`, now)
+			return err
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

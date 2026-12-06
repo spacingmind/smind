@@ -122,6 +122,8 @@ type chatQueueRunConfig struct {
 	// ReplyChatID is the parent chat to tell when the delivered run
 	// finishes (ADR-0041 B3), computed at enqueue time; 0 = none.
 	ReplyChatID int64 `json:"replyChatId,omitempty"`
+	// NoNotify keeps the delivered run out of the follow notices (#1246).
+	NoNotify bool `json:"noNotify,omitempty"`
 	// ProfileID is the agent profile the delivered run was launched with
 	// (ADR-0041 F2), recorded only; 0 = none.
 	ProfileID int64 `json:"profileId,omitempty"`
@@ -345,7 +347,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	if nb := resolveStartOptions(opts).notBefore; nb != nil {
 		o := resolveStartOptions(opts)
 		cfg, err := json.Marshal(chatQueueRunConfig{
-			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
+			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, NoNotify: !notify, ProfileID: profileID,
 			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 		})
 		if err != nil {
@@ -427,6 +429,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		origin:             source,
 		originHost:         resolveStartOptions(opts).originHost,
 		replyChatID:        replyChatID,
+		noNotify:           !notify,
 		profileID:          profileID,
 		interrupt:          resolveStartOptions(opts).interrupt,
 		attachments:        resolveStartOptions(opts).attachments,
@@ -591,8 +594,8 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	o := resolveStartOptions(opts)
 	cfg, err := json.Marshal(chatQueueRunConfig{
-		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
-		CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, NoNotify: !notify, ProfileID: profileID,
+		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 	})
 	if err != nil {
 		restoreSwitched()
@@ -800,6 +803,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if cfg.ReplyChatID != 0 {
 			startOpts = append(startOpts, WithReplyChat(cfg.ReplyChatID))
 		}
+		if cfg.NoNotify {
+			startOpts = append(startOpts, WithNotifyOnFinish(false))
+		}
 		if cfg.ProfileID != 0 {
 			startOpts = append(startOpts, WithProfile(cfg.ProfileID))
 		}
@@ -1002,7 +1008,7 @@ func (reg *Registry) cancelQueuedItem(id int64, kind, reason string) {
 	// this can run under deliverMu, which the notifier's delivery also takes.
 	if chat, err := reg.st.GetChat(item.ChatID); err == nil && !reg.closing.Load() {
 		taskID := chat.TaskID
-		crash.GoFatal("runs.evaluateChildNotifications", func() { reg.evaluateChildNotifications(taskID) })
+		crash.GoFatal("runs.fireTreeEvaluated", func() { reg.fireTreeEvaluated(taskID) })
 	}
 }
 
@@ -1243,17 +1249,19 @@ func WithSendGrant(id int64) StartOption {
 	return func(o *startOptions) { o.sendGrantID = id }
 }
 
-// replyChatFor is ADR-0041 B3's "which chat" rule: the sender's chat when a
-// send naming its sender (an agent send, or a profile send that kept its ids
-// under source=human) comes from the run task's own parent task, the chat belongs to
-// that parent and is not archived, and the caller did not opt out; else 0.
-// Lookup errors silently yield 0.
+// replyChatFor is the per-send follow rule (#1246): the follower chat of a send
+// naming its sender (an agent send, or a profile send that kept its ids under
+// source=human) when the sender's chat is live and the caller did not opt out;
+// else 0. The parent of the run's task is excluded: it already follows every
+// child through the standing follow, so a second follow would double the notice.
+// orchestration.follow.onSend=false turns per-send follows off. Lookup errors
+// silently yield 0.
 func (reg *Registry) replyChatFor(wm *workspace.Manager, taskID int64, source string, fromTaskID, fromChatID int64, notify bool) int64 {
-	if !notify || fromTaskID == 0 || fromChatID == 0 {
+	if !notify || fromTaskID == 0 || fromChatID == 0 || reg.followOnSend.Load() {
 		return 0
 	}
 	task, err := wm.GetTask(taskID)
-	if err != nil || task.ParentTaskID == nil || *task.ParentTaskID != fromTaskID {
+	if err != nil || fromTaskID == taskID || (task.ParentTaskID != nil && *task.ParentTaskID == fromTaskID) {
 		return 0
 	}
 	chat, err := wm.GetChat(fromChatID)

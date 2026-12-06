@@ -228,8 +228,13 @@ type Registry struct {
 	notifyMaxHold  time.Duration
 	treeEvaluated  func(taskID int64)
 	// test hooks for reconcile observability
-	notifyPendingHook   func()
-	deliverQueuedHook   func()
+	notifyPendingHook func()
+	deliverQueuedHook func()
+	// follows (#1246)
+	followPendingLimit  time.Duration
+	followOnSend        atomic.Bool // true = per-send follows are OFF (zero value: on)
+	followOnce          sync.Once
+	follow              *FollowConsumer
 	onAutomationDeliver func(auditID int64, taskID int64, runID string)
 	// budgetMu guards budgetNotified: the roots whose tree budget crossing was
 	// already announced to their chat (ADR-0041 A5). In memory on purpose: a
@@ -615,6 +620,8 @@ type run struct {
 	// replyChatID is the parent chat to notify when this run finishes
 	// (ADR-0041 B3); 0 = none. Set at start, immutable, persisted on the row.
 	replyChatID int64
+	// noNotify: the send opted out of the finish notice (#1246).
+	noNotify bool
 
 	// profileID is the agent profile the run was launched with (ADR-0041
 	// F2); 0 = none. Set at start, immutable, persisted on the row.
@@ -1081,6 +1088,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		origin:             resolveStartOptions(opts).origin,
 		interrupt:          resolveStartOptions(opts).interrupt,
 		replyChatID:        resolveStartOptions(opts).replyChatID,
+		noNotify:           resolveStartOptions(opts).notifySet && !resolveStartOptions(opts).notify,
 		profileID:          profileID,
 		failoverOf:         resolveStartOptions(opts).failoverOf,
 		queueItemID:        resolveStartOptions(opts).queueItemID,
@@ -1214,7 +1222,7 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 		ID: r.id, TaskID: r.taskID, ChatID: r.chatID, Provider: string(r.provider), Prompt: r.prompt,
 		Status: string(StatusRunning), StartedAt: r.startedAt,
 		PermissionMode: r.perm.Mode, AutoAccept: r.perm.AutoAccept, Model: r.model, Purpose: r.purpose, Origin: r.origin, Interrupt: r.interrupt,
-		ReplyChatID: r.replyChatID, ProfileID: r.profileID, FailoverOf: r.failoverOf, QueueItemID: r.queueItemID,
+		ReplyChatID: r.replyChatID, NoFollowNotify: r.noNotify, ProfileID: r.profileID, FailoverOf: r.failoverOf, QueueItemID: r.queueItemID,
 		Attachments: attach.EncodeSet(r.attachments),
 	}); err != nil {
 		reg.mu.Lock()
@@ -2364,8 +2372,12 @@ func (reg *Registry) finish(r *run, err error) {
 
 	// ADR-0041 B3: tell the parent when this run settles its subtree. Before
 	// deliverOne, so a child with its own queued follow-up is not yet quiet.
-	reg.evaluateChildNotifications(r.taskID)
-	reg.retryPendingChildren(r.taskID)
+	// #1246: the run.settled event wakes the follow consumer (E3), which
+	// notices the followers once the subtree is quiet.
+	if err := reg.st.JournalRunSettled(r.taskID, r.id, r.chatID); err != nil {
+		log.Printf("runs: journal run.settled for %s: %v", r.id, err)
+	}
+	reg.fireTreeEvaluated(r.taskID)
 
 	// Queue delivery (ADR-0021 §3): the finished run is recorded and every
 	// lock (reg.mu, r.mu) has been released by this point, so starting the

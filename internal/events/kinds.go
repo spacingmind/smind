@@ -15,8 +15,12 @@ type Kind struct {
 // Kind names. Each equals its wsapi topic today, but the registry keeps the
 // mapping explicit so a later kind can differ.
 const (
-	KindRunStatus        = "run.status"
-	KindRunFailover      = "run.failover"
+	KindRunStatus   = "run.status"
+	KindRunFailover = "run.failover"
+	// KindRunSettled is appended once a finished run has been fully recorded
+	// (retry policy applied, history kept): the moment the follow consumer may
+	// judge whether the target subtree is quiet. It is daemon-internal: no bus topic.
+	KindRunSettled       = "run.settled"
 	KindTaskStatus       = "task.status"
 	KindTaskCreated      = "task.created"
 	KindTaskUpdated      = "task.updated"
@@ -35,6 +39,7 @@ const (
 var kinds = map[string]Kind{
 	KindRunStatus:        {KindRunStatus, WakeNow, "run.status"},
 	KindRunFailover:      {KindRunFailover, WakeDigest, "run.failover"},
+	KindRunSettled:       {KindRunSettled, WakeNow, "run.settled"},
 	KindTaskStatus:       {KindTaskStatus, WakeDigest, "task.status"},
 	KindTaskCreated:      {KindTaskCreated, WakeDigest, "task.created"},
 	KindTaskUpdated:      {KindTaskUpdated, WakeSilent, "task.updated"},

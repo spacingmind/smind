@@ -296,8 +296,8 @@ func TestRunStart_FromIdsFilledFromIdentity(t *testing.T) {
 	row := runRow(t, e, callWS(t, ws, "run.start", map[string]any{
 		"taskId": child.ID, "provider": "glm", "prompt": "work", "source": "orchestrator",
 	}))
-	if row.ReplyChatID != e.chatID {
-		t.Fatalf("ReplyChatID = %d, want the caller's chat %d", row.ReplyChatID, e.chatID)
+	if row.ReplyChatID != 0 {
+		t.Fatalf("ReplyChatID = %d, want 0: the caller is the parent and follows through the standing follow (#1246)", row.ReplyChatID)
 	}
 	// The queued delivery path records the provenance: queue behind the same chat.
 	resp := callWS(t, ws, "run.start", map[string]any{

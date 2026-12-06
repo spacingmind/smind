@@ -2,6 +2,7 @@ package runs
 
 import (
 	"context"
+	"github.com/spacingmind/smind/internal/events"
 	"os"
 	"path/filepath"
 	"strings"
@@ -50,6 +51,7 @@ func newQueuedTestEnvArgs(t *testing.T, scenario string, agentArgs []string) *qu
 	}
 	reg := newTestRegistry(t, st)
 	reg.SetStarter(wm, runner)
+	attachFollowDispatcher(t, st, reg)
 	return &queuedTestEnv{wm: wm, st: st, task: task, chatID: 0, runner: runner, reg: reg}
 }
 
@@ -704,5 +706,38 @@ func TestChatQueue_ModelPreserved(t *testing.T) {
 	// A bad model is rejected at enqueue time, before anything is stored.
 	if _, err := e.reg.StartWhenBusy(context.Background(), e.wm, e.runner, e.task.ID, chatID, taskrunner.ProviderGLM, "c", taskrunner.PermissionSettings{}, "", WhenBusyQueue, store.ChatQueueSourceHuman, 0, 0, WithModel("--model")); err == nil {
 		t.Fatal("StartWhenBusy(queue, bad model) error = nil, want rejected")
+	}
+}
+
+// attachFollowDispatcher wires the follow consumer to the journal the way serve
+// does (a dispatch goroutine per journalling commit).
+func attachFollowDispatcher(t *testing.T, st *store.Store, reg *Registry) *events.Dispatcher {
+	t.Helper()
+	d := events.NewDispatcher(st.DB(), events.Retention{})
+	if err := d.Register(context.Background(), reg.FollowConsumer(), events.FromBeginning); err != nil {
+		t.Fatalf("register follow consumer: %v", err)
+	}
+	// Asynchronous like the daemon: a synchronous dispatch from inside a commit
+	// would re-enter deliverOne under deliverMu.
+	var mu sync.Mutex
+	st.SetEventWake(func() {
+		go func() {
+			mu.Lock()
+			defer mu.Unlock()
+			if reg.closing.Load() {
+				return
+			}
+			_, _ = d.DispatchOnce(context.Background())
+		}()
+	})
+	return d
+}
+
+// evalFollows evaluates taskID's follows now (the explicit re-check tests use to
+// make a negative assertion safe).
+func evalFollows(t *testing.T, reg *Registry, taskID int64) {
+	t.Helper()
+	if err := reg.FollowConsumer().EvaluateTask(context.Background(), taskID); err != nil {
+		t.Fatalf("EvaluateTask(%d) error = %v", taskID, err)
 	}
 }

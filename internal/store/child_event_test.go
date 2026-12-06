@@ -175,8 +175,8 @@ func TestEnqueueChildEvent_AppendsToQueuedItemAndPushesNotBefore(t *testing.T) {
 func TestEnqueueChildEvent_AlreadyNotifiedIsNoop(t *testing.T) {
 	t.Parallel()
 	f := newChildEventFixture(t, "r1")
-	if ok, err := f.s.ClaimRunParentNotified("r1", f.now); err != nil || !ok {
-		t.Fatalf("claim = %v, %v", ok, err)
+	if _, err := f.s.DB().Exec(`UPDATE runs SET parent_notified_at = ? WHERE id = 'r1'`, f.now.UTC()); err != nil {
+		t.Fatalf("claim: %v", err)
 	}
 	_, _, err := f.s.EnqueueChildEvent(ChildEventInput{ChatID: f.chat.ID, RunIDs: []string{"r1"}, Block: "B", RunConfig: "{}", Now: f.now, Debounce: time.Second, MaxHold: time.Minute})
 	if !errors.Is(err, ErrChildEventAlreadyNotified) {

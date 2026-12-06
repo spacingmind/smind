@@ -169,7 +169,7 @@ func TestUnpinnedClaude_AlwaysGetsExplicitModel_StickySeatWake(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "the woken seat's run", func() bool { return len(e.launches(t)) == 2 })
 	e.wantLaunches(t, "haiku", unpinnedDefault)
 
