@@ -215,3 +215,22 @@ func TestAutomationEvents_Topics(t *testing.T) {
 		}
 	}
 }
+
+func TestAutomation_TargetExistingChat_HumanOnly(t *testing.T) {
+	h := newAutoHarness(t)
+	av, err := h.call("automation.create", local(), h.def())
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := av.(automationView).ID
+	agent := &requestContext{runScoped: true, local: true, channel: ChannelLoopback}
+	// create refused for agent
+	_, err = h.call("automation.create", agent, h.def())
+	wantAutoForbidden(t, "create", err)
+	// update/retarget refused for agent
+	upd := h.def()
+	upd["id"] = id
+	upd["target"] = map[string]any{"taskId": 999, "chatId": 999}
+	_, err = h.call("automation.update", agent, upd)
+	wantAutoForbidden(t, "update", err)
+}
