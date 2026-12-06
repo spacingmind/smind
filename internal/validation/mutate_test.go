@@ -293,6 +293,26 @@ func TestMutate_RejectsShellCommand(t *testing.T) {
 	}
 }
 
+func TestMutate_StructuredFindReplace_Applies(t *testing.T) {
+	dir := mutRepo(t)
+	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
+	res := runMut(t, dir, mutContractFR("a + b", "a - b"), f.run)
+	if res.Status != "pass" || !res.Killed || res.Survived || !res.Restored {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestMutate_ChangeFieldIgnoredWhenFindPresent(t *testing.T) {
+	dir := mutRepo(t)
+	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
+	c := mutContractFR("a + b", "a - b")
+	c.Mutations[0].Change = "garbage => nonsense"
+	res := runMut(t, dir, c, f.run)
+	if res.Status != "pass" || !res.Killed || res.Survived || !res.Restored {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
 func TestMutate_RejectsDirtyTarget_KeepsEdits(t *testing.T) {
 	dir := mutRepo(t)
 	target := filepath.Join(dir, "x/add.go")

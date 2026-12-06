@@ -588,6 +588,69 @@ func TestFlagScopeViolation_MakesPassNotReady(t *testing.T) {
 	}
 }
 
+func TestContractSubmit_FreeTextChange_Rejected_WithExample(t *testing.T) {
+	f := newFixture(t)
+	doc := strings.Replace(goodDoc, `find: "old", replace: "new"`, `change: "flip it"`, 1)
+	_, err := f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil {
+		t.Fatal("expected rejection for free-text change")
+	}
+	if !strings.Contains(err.Error(), "mutations[0]") {
+		t.Errorf("error = %q, want field name", err)
+	}
+	if !strings.Contains(err.Error(), "Example") {
+		t.Errorf("error = %q, want example", err)
+	}
+	if !errors.Is(err, ErrInvalid) {
+		t.Errorf("error %v should be ErrInvalid", err)
+	}
+}
+
+func TestContractSubmit_FindNotUniqueOrMissing_Rejected(t *testing.T) {
+	f := newFixture(t)
+	// missing find
+	doc := strings.Replace(goodDoc, `find: "old", replace: "new"`, `find: "nope", replace: "x"`, 1)
+	_, err := f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil || !strings.Contains(err.Error(), "found 0") {
+		t.Fatalf("missing: %v", err)
+	}
+	// not unique
+	if err := os.WriteFile(filepath.Join(f.scratch, "internal", "x", "y.go"), []byte("old old\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	doc = strings.Replace(goodDoc, `find: "old", replace: "new"`, `find: "old", replace: "x"`, 1)
+	_, err = f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil || !strings.Contains(err.Error(), "found 2") {
+		t.Fatalf("not unique: %v", err)
+	}
+}
+
+func TestContractSubmit_TestCommandWithCdOrDashC_Rejected(t *testing.T) {
+	f := newFixture(t)
+	doc := strings.Replace(goodDoc, `run: "go test ./x -run '^TestA$'"`, `run: "cd x && go test ./x"`, 1)
+	_, err := f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil {
+		t.Fatal("expected rejection for cd")
+	}
+	if !strings.Contains(err.Error(), "shell metacharacter") {
+		t.Errorf("cd err = %q", err)
+	}
+	doc = strings.Replace(goodDoc, `run: "go test ./x -run '^TestA$'"`, `run: "go test -C x ./x"`, 1)
+	_, err = f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil || !strings.Contains(err.Error(), "-C") {
+		t.Fatalf("-C err = %v", err)
+	}
+}
+
+func TestContractSubmit_ExpectFailUnknownTest_Rejected(t *testing.T) {
+	f := newFixture(t)
+	doc := strings.Replace(goodDoc, "expectFail: [TestA]", "expectFail: [TestNope]", 1)
+	_, err := f.svc.SubmitContract(f.taskID, []byte(doc))
+	if err == nil || !strings.Contains(err.Error(), "not in tests") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestReadContractFile_InsideWorktreeOnly(t *testing.T) {
 	f := newFixture(t)
 	if err := os.WriteFile(filepath.Join(f.scratch, "c.contract.md"), []byte(goodDoc), 0o644); err != nil {
