@@ -53,9 +53,14 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 			// every command after it.
 			req.Doubt = "policy input missing"
 		}
-	case detail != nil && detail.Kind == "write":
+	case detail != nil && (detail.Kind == "write" || detail.Kind == "edit"):
 		req.Tool = "Write"
-		req.Paths = []string{detail.Path}
+		if detail.Kind == "edit" {
+			req.Tool = "Edit"
+		}
+		if detail.Path != "" {
+			req.Paths = []string{detail.Path}
+		}
 	default:
 		if rest, ok := strings.CutPrefix(summary, "run "); ok {
 			req.Tool, _, _ = strings.Cut(rest, " ")

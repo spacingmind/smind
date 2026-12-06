@@ -1744,7 +1744,17 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 	// A remote run (ADR-0048) never takes this shortcut: the callee's
 	// policy floor and standing rules must see every request, defence in
 	// depth on top of StartWhenBusy forcing AutoAccept off.
-	if !d.browser && d.autoAcceptActive() && d.r.origin != store.ChatQueueSourceRemote {
+	// Auto-accept never reaches outside the task (#1259): one floor decides
+	// that for every provider and seat, and a hit leaves the shortcut for the
+	// engine or the human.
+	var floorHit *permpolicy.FloorHit
+	autoAccept := !d.browser && d.autoAcceptActive() && d.r.origin != store.ChatQueueSourceRemote
+	if autoAccept {
+		if hit, ok := d.autoAcceptFloor(requestID, summary, detail); ok {
+			autoAccept, floorHit = false, &hit
+		}
+	}
+	if autoAccept {
 		if optionID, ok := firstOptionByKind(options, "allow_once", "allow_always"); ok {
 			d.reg.record(d.r, taskrunner.Event{
 				Type:                taskrunner.EventTypePermissionRequest,
@@ -1776,6 +1786,9 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 			return "", "", fmt.Errorf("runs: policy denied permission request %q: no reject option offered: %+v", requestID, options)
 		}
 		return optionID, denyReason, nil
+	}
+	if floorHit != nil && (detail == nil || detail.Policy == nil) {
+		detail = withPolicy(detail, floorInfo(*floorHit))
 	}
 	policyOn := detail != nil && detail.Policy != nil
 
@@ -1838,7 +1851,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 			if o, ok := optionByID(options, optionID); ok && strings.HasPrefix(o.Kind, "allow") {
 				outcome = permpolicy.OutcomeHumanAllow
 			}
-			d.reg.getPolicyEngine().RecordOutcome(d.policyRequest(requestID, summary, detail), outcome)
+			d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), outcome)
 		}
 		return optionID, answer.reason, nil
 
@@ -1870,7 +1883,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		})
 		d.notifyResolved(requestID, optionID, "timeout")
 		if policyOn {
-			d.reg.getPolicyEngine().RecordOutcome(d.policyRequest(requestID, summary, detail), permpolicy.OutcomeTimeoutDeny)
+			d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), permpolicy.OutcomeTimeoutDeny)
 		}
 		// The reason lets a provider that can carry a message (claude-native)
 		// say "timed out". ACP and Codex answer with an option only: the agent
