@@ -103,6 +103,34 @@ type ProcessTable interface {
 	Alive(runID string) bool
 }
 
+// ContextProcessTable reports a run as alive while its context has not been
+// cancelled. It is the conservative production default: a run whose process
+// died without cancelling its context is not detected, but no healthy run is
+// ever killed by a clock jump.
+type ContextProcessTable struct{ Reg *Registry }
+
+func (t ContextProcessTable) Alive(runID string) bool {
+	if t.Reg == nil {
+		return true
+	}
+	return t.Reg.RunAlive(runID)
+}
+
+// RunAlive reports whether runID is still known to the registry and has not
+// been cancelled.
+func (reg *Registry) RunAlive(runID string) bool {
+	r, err := reg.get(runID)
+	if err != nil {
+		return false
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.ctx == nil {
+		return r.status == StatusRunning
+	}
+	return r.ctx.Err() == nil && r.status == StatusRunning
+}
+
 // RearmedAt reports when the run's timers were last re-armed by a reconcile
 // pass (zero if never).
 func (r *run) RearmedAt() time.Time {
