@@ -125,10 +125,16 @@ type API struct {
 	// config reload state.
 	configPrev    map[string]string
 	configPrevCfg config.Config
-	quotaPoller   *quota.Poller
-	router        *routing.Router
-	passive       *quota.Passive
-	reloadStall   func(int) error
+	// configReloadMu serialises config.reload read-compare-apply-store sequences.
+	configReloadMu sync.Mutex
+	// configReloadApplyHook is the test seam (replaces the old package global).
+	configReloadApplyHook func(key, oldVal, newVal string) error
+	// ConfigReloadApplyHook is the exported alias of the test seam.
+	ConfigReloadApplyHook func(key, oldVal, newVal string) error
+	quotaPoller           *quota.Poller
+	router                *routing.Router
+	passive               *quota.Passive
+	reloadStall           func(int) error
 	// ConfigReloadHandlers overrides the live apply function per key (tests).
 	ConfigReloadHandlers map[string]func(*API, string, string, string, config.Config) error
 	git                  *gitstate.Service
