@@ -159,6 +159,9 @@ func (reg *Registry) rebuildCached(ctx context.Context, rb *native.Rebuilder, re
 	return out
 }
 
+// ChatHasRunningRun reports whether any run of chatID is running.
+func (reg *Registry) ChatHasRunningRun(chatID int64) bool { return reg.chatHasRunningRun(chatID) }
+
 // chatHasRunningRun reports whether any run of chatID is running.
 func (reg *Registry) chatHasRunningRun(chatID int64) bool {
 	reg.mu.Lock()
