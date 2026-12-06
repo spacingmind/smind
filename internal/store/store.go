@@ -32,6 +32,9 @@ type Store struct {
 	// overlay supplies plugin-owned rows (overlay.go).
 	overlayMu sync.RWMutex
 	overlay   Overlay
+
+	// eventWake is the journal's commit signal (journal.go).
+	eventWake eventWake
 }
 
 // DefaultPath returns the default smind.db location under the smind home dir.

@@ -22,6 +22,7 @@ import (
 	"github.com/spacingmind/smind/internal/automation"
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/events"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
@@ -38,6 +39,7 @@ import (
 	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/wake"
 	"github.com/spacingmind/smind/internal/workspace"
+	"github.com/spacingmind/smind/internal/wsapi"
 )
 
 // cmdServe starts the daemon: HTTP API (proxy endpoints + /ws) plus the
@@ -188,14 +190,22 @@ func cmdServe(args []string) int {
 	srv.API().AttachUsage(poller, registry, passive)
 	srv.API().AttachGateWindows(router)
 	zsrc := &zaiInstanceSource{reg: providers.Default(), secrets: db}
-	pu := quota.NewProviderUsage(quota.NewZaiInstanceFetcher(zsrc, nil), quota.WithProviderUsageEnabled(uc.Enabled))
+	cliSrc := &cliInstanceSource{reg: providers.Default()}
+	combinedSrc := &combinedUsageInstances{sources: []wsapi.ProviderUsageInstances{zsrc, cliSrc}}
+	cliFetcher := &cliInstanceFetcher{reg: providers.Default()}
+	combinedFetcher := &combinedInstanceFetcher{reg: providers.Default(), zai: quota.NewZaiInstanceFetcher(zsrc, nil), cli: cliFetcher}
+	pu := quota.NewProviderUsage(combinedFetcher, quota.WithProviderUsageEnabled(uc.Enabled))
 	defer pu.Close()
-	srv.API().AttachProviderUsage(pu, zsrc)
+	srv.API().AttachProviderUsage(pu, combinedSrc)
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})
+	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu})
 	srv.API().Runs.SetMaxConcurrentRunsPerTree(cfg.Orchestration.MaxConcurrentRunsPerTree)
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
+	srv.API().SetQuotaPoller(poller)
+	srv.API().SetRouter(router)
+	srv.API().SetPassive(passive)
 	wireAttachments(srv.API(), wm, db)
 	// Push and fetch to an https origin use the forge login (ADR-0039 O9),
 	// per invocation and only while it is signed in.
@@ -249,6 +259,13 @@ func cmdServe(args []string) int {
 	// ADR-0039 §4: the git state loop idles until a client subscribes to task.git.
 	// Run events retention: first pass two minutes after start, then daily.
 	srv.API().Pruner.Start(ctx)
+	// Event journal (#1230, E0): the dispatcher prunes by events.retentionDays /
+	// events.maxRows and wakes on each journalling commit. No consumer is
+	// registered yet (the bus is fed from the journal in E1), so it only keeps
+	// the journal bounded.
+	evDisp := events.NewDispatcher(db.DB(), events.Retention{Days: cfg.Events.RetentionDays, MaxRows: cfg.Events.MaxRows})
+	db.SetEventWake(evDisp.Notify)
+	crash.Go("events.dispatcher", func() { evDisp.Run(ctx) })
 	// ADR-0053: runs that were running at an upgrade or interrupted by a crash
 	// never reached finish; collapse their rows to skeleton form now.
 	crash.GoFatal("smind.finalizePending", func() { srv.API().Runs.FinalizePending(ctx) })
@@ -263,6 +280,11 @@ func cmdServe(args []string) int {
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, automation.NewGitHubSource(db, srv.API().ForgeProvider))
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), cfg.Orchestration.StallAlertMinutes)
+	srv.API().SetStallReloader(func(minutes int) error {
+		stopStall()
+		stopStall = wireStallAlert(ctx, db, srv.API(), minutes)
+		return nil
+	})
 
 	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason) })
 	go wakeDet.Run(ctx, 30*time.Second)

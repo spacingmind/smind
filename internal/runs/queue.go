@@ -144,6 +144,8 @@ type chatQueueRunConfig struct {
 	// SendGrantID is a human-issued chat send grant authorizing this follow-up
 	// (Issue #1203). 0 = none. Delivery rechecks it.
 	SendGrantID int64 `json:"sendGrantId,omitempty"`
+	// AutomationAuditID links a delivery to an automation fire audit row (#1225).
+	AutomationAuditID int64 `json:"automationAuditId,omitempty"`
 }
 
 // SetStarter wires the dependencies delivery needs to start runs itself
@@ -344,7 +346,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		o := resolveStartOptions(opts)
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
-			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID,
+			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 		})
 		if err != nil {
 			restoreSwitched()
@@ -587,9 +589,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		}
 	}
 
+	o := resolveStartOptions(opts)
 	cfg, err := json.Marshal(chatQueueRunConfig{
 		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
-		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope, SendGrantID: sendGrantID,
+		CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 	})
 	if err != nil {
 		restoreSwitched()
@@ -755,6 +758,18 @@ func (reg *Registry) deliverOne(chatID int64) {
 			return
 		}
 
+		// #1218: a run already carries this item (MarkDelivered failed after the
+		// run started, or the daemon died between the two): converge by marking
+		// it delivered, never by starting a second run.
+		if prevRun, started, err := reg.st.RunForQueueItem(item.ID); err == nil && started {
+			if err := reg.st.MarkDelivered(item.ID, prevRun); err != nil {
+				log.Printf("runs: mark queue item %d delivered (existing run %s): %v", item.ID, prevRun, err)
+				return
+			}
+			reg.notifyQueueUpdated(chatID)
+			continue
+		}
+
 		reg.mu.Lock()
 		reg.deliveryAttempts[item.ID]++
 		reg.mu.Unlock()
@@ -802,6 +817,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
 		}
 		startOpts = append(startOpts, reg.attachmentStartOption(item.Attachments)...)
+		startOpts = append(startOpts, withQueueItem(item.ID))
 		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, deliveryChatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
 		if err != nil {
 			var busyErr *ChatBusyError
@@ -859,6 +875,14 @@ func (reg *Registry) deliverOne(chatID int64) {
 		if err := reg.st.MarkDelivered(item.ID, runID); err != nil {
 			log.Printf("runs: mark queue item %d delivered (run %s): %v", item.ID, runID, err)
 			return
+		}
+		if cfg.AutomationAuditID > 0 {
+			reg.notifyMu.Lock()
+			fn := reg.onAutomationDeliver
+			reg.notifyMu.Unlock()
+			if fn != nil {
+				fn(cfg.AutomationAuditID, chat.TaskID, runID)
+			}
 		}
 		reg.notifyQueueUpdated(chatID)
 		return
@@ -1078,6 +1102,9 @@ type startOptions struct {
 	// explicit "no profile") wins over the chat's inherited profile.
 	profileSet bool
 	failoverOf string
+	// queueItemID: the chat_queue item this start delivers (#1218); persisted on
+	// the run row so redelivery and startup reconcile never start it twice.
+	queueItemID int64
 	// notBefore: see WithNotBefore.
 	notBefore *time.Time
 	notify    bool
@@ -1111,6 +1138,9 @@ type startOptions struct {
 	// sendGrantID is a human-issued chat send grant authorizing this follow-up
 	// (Issue #1203). 0 = no grant.
 	sendGrantID int64
+
+	// automationAuditID links a queued automation fire to its audit row (#1225).
+	automationAuditID int64
 }
 
 // WithInheritedLevel marks the run's thinking level as inherited (a queued
@@ -1184,11 +1214,21 @@ func WithFailoverOf(runID string) StartOption {
 	return func(o *startOptions) { o.failoverOf = runID }
 }
 
+// withQueueItem records the chat_queue item the run delivers (#1218).
+func withQueueItem(id int64) StartOption {
+	return func(o *startOptions) { o.queueItemID = id }
+}
+
 // WithNotBefore makes StartWhenBusy enqueue the prompt held until t, even on
 // an idle chat, instead of starting it or rejecting it for a busy chat. The
 // queue delivers it once t has passed. StartWhenBusy only; Start ignores it.
 func WithNotBefore(t time.Time) StartOption {
 	return func(o *startOptions) { o.notBefore = &t }
+}
+
+// WithAutomationAuditID links a queued automation fire to its audit row (#1225).
+func WithAutomationAuditID(id int64) StartOption {
+	return func(o *startOptions) { o.automationAuditID = id }
 }
 
 // WithNotifyOnFinish opts a child run in (default) or out of the parent

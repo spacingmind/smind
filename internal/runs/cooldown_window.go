@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/gate"
+	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
 // ProviderQuota answers, from a cache only (it must never fetch), whether a provider's plan window is used up.
@@ -23,6 +24,19 @@ func (reg *Registry) SetProviderQuota(q ProviderQuota) {
 	if fn != nil {
 		fn()
 	}
+}
+
+// ProviderUsageRecorder stores passive CLI rate-limit signals as plan usage
+// per provider instance. Implementations must not block.
+type ProviderUsageRecorder interface {
+	RecordClaudeRateLimit(providerID string, sig *taskrunner.RateLimitSignal)
+}
+
+// SetProviderUsageRecorder wires the passive recorder; nil clears it.
+func (reg *Registry) SetProviderUsageRecorder(rec ProviderUsageRecorder) {
+	reg.mu.Lock()
+	reg.providerUsageRecorder = rec
+	reg.mu.Unlock()
 }
 
 // SetQuotaHook registers fn, called when the plan-window source changes so

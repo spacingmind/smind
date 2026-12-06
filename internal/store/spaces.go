@@ -1,8 +1,11 @@
 package store
 
 import (
+	"database/sql"
 	"fmt"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // CreateSpace inserts a new space, stamping created_at/updated_at.
@@ -10,19 +13,25 @@ func (s *Store) CreateSpace(sp Space) (Space, error) {
 	now := time.Now().UTC()
 	sp.CreatedAt, sp.UpdatedAt = now, now
 
-	res, err := s.db.Exec(
-		`INSERT INTO spaces (workspace_id, title, env_data, created_at, updated_at)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`INSERT INTO spaces (workspace_id, title, env_data, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?)`,
-		sp.WorkspaceID, sp.Title, sp.EnvData, sp.CreatedAt, sp.UpdatedAt,
-	)
+			sp.WorkspaceID, sp.Title, sp.EnvData, sp.CreatedAt, sp.UpdatedAt,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("insert space: %w", err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return nil, fmt.Errorf("space id: %w", err)
+		}
+		sp.ID = id
+		return []events.Event{withIDs(jev(events.KindSpaceCreated, map[string]any{"spaceId": id}), sp.WorkspaceID, 0, "", 0)}, nil
+	})
 	if err != nil {
-		return Space{}, fmt.Errorf("insert space: %w", err)
+		return Space{}, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Space{}, fmt.Errorf("space id: %w", err)
-	}
-	sp.ID = id
 	return sp, nil
 }
 
@@ -58,7 +67,14 @@ func (s *Store) DeleteSpace(id int64) error {
 			return fmt.Errorf("delete space %d: %w", id, err)
 		}
 	}
-	if _, err := s.db.Exec(`DELETE FROM spaces WHERE id = ?`, id); err != nil {
+	var wsID int64
+	_ = s.db.QueryRow(`SELECT workspace_id FROM spaces WHERE id = ?`, id).Scan(&wsID)
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(`DELETE FROM spaces WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+		return []events.Event{withIDs(jev(events.KindSpaceDeleted, map[string]any{"spaceId": id}), wsID, 0, "", 0)}, nil
+	}); err != nil {
 		return fmt.Errorf("delete space %d: %w", id, err)
 	}
 	return nil

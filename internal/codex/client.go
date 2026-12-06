@@ -427,6 +427,75 @@ func (c *Client) ListModels(ctx context.Context) ([]ModelInfo, error) {
 	return out, nil
 }
 
+// CodexAccountRateLimits is the parsed form of the app-server's
+// account/rateLimits/read response. It carries the plan type and the
+// primary/secondary rate-limit windows the server reports.
+type CodexRateLimitWindow struct {
+	UsedPercent        int    `json:"usedPercent"`
+	WindowDurationMins *int64 `json:"windowDurationMins"`
+	ResetsAt           *int64 `json:"resetsAt"`
+}
+
+type CodexCreditsSnapshot struct {
+	HasCredits bool    `json:"hasCredits"`
+	Unlimited  bool    `json:"unlimited"`
+	Balance    *string `json:"balance"`
+}
+
+type CodexRateLimitSnapshot struct {
+	LimitID   *string               `json:"limitId"`
+	LimitName *string               `json:"limitName"`
+	PlanType  *string               `json:"planType"`
+	Primary   *CodexRateLimitWindow `json:"primary"`
+	Secondary *CodexRateLimitWindow `json:"secondary"`
+	Credits   *CodexCreditsSnapshot `json:"credits"`
+}
+
+type CodexAccountRateLimits struct {
+	AccountID            *string                           `json:"accountId"`
+	PlanType             *string                           `json:"planType"`
+	OrdinaryUsageAllowed *bool                             `json:"ordinaryUsageAllowed"`
+	RateLimits           CodexRateLimitSnapshot            `json:"rateLimits"`
+	RateLimitsByLimitID  map[string]CodexRateLimitSnapshot `json:"rateLimitsByLimitId"`
+}
+
+// GetAccountRateLimits calls the app-server's account/rateLimits/read method.
+func (c *Client) GetAccountRateLimits(ctx context.Context) (CodexAccountRateLimits, error) {
+	return c.readAccountRateLimits(ctx)
+}
+
+// ReadAccountRateLimits is an alias of GetAccountRateLimits.
+func (c *Client) ReadAccountRateLimits(ctx context.Context) (CodexAccountRateLimits, error) {
+	return c.readAccountRateLimits(ctx)
+}
+
+// AccountRateLimits is an alias of GetAccountRateLimits.
+func (c *Client) AccountRateLimits(ctx context.Context) (CodexAccountRateLimits, error) {
+	return c.readAccountRateLimits(ctx)
+}
+
+// GetRateLimits is an alias of GetAccountRateLimits.
+func (c *Client) GetRateLimits(ctx context.Context) (CodexAccountRateLimits, error) {
+	return c.readAccountRateLimits(ctx)
+}
+
+// RateLimits is an alias of GetAccountRateLimits.
+func (c *Client) RateLimits(ctx context.Context) (CodexAccountRateLimits, error) {
+	return c.readAccountRateLimits(ctx)
+}
+
+func (c *Client) readAccountRateLimits(ctx context.Context) (CodexAccountRateLimits, error) {
+	raw, err := c.conn.call(ctx, "account/rateLimits/read", nil)
+	if err != nil {
+		return CodexAccountRateLimits{}, fmt.Errorf("codex: account/rateLimits/read: %w", err)
+	}
+	var res CodexAccountRateLimits
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return CodexAccountRateLimits{}, fmt.Errorf("codex: account/rateLimits/read: decode response: %w", err)
+	}
+	return res, nil
+}
+
 // WithThreadConfig overlays in-memory per-thread settings without changing the
 // model provider's endpoint config. Values travel over the app-server pipe,
 // never command-line arguments or the user's config.toml.

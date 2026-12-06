@@ -170,6 +170,7 @@ type automationView struct {
 	Signal              automation.SignalSpec `json:"signal"`
 	Template            automation.Template   `json:"template"`
 	Rails               automation.Rails      `json:"rails"`
+	Target              *automation.Target    `json:"target,omitempty"`
 	Status              string                `json:"status"`
 	PausedReason        string                `json:"pausedReason"`
 	PausedAt            *string               `json:"pausedAt"`
@@ -199,6 +200,7 @@ func viewAutomation(a store.Automation) (automationView, error) {
 	d = d.WithDefaults()
 	v := automationView{
 		ID: a.ID, Name: a.Name, Enabled: a.Enabled, WorkspaceID: a.WorkspaceID, Signal: d.Signal, Template: d.Template, Rails: d.Rails,
+		Target: d.Target,
 		Status: a.Status, PausedReason: a.PausedReason, PausedAt: tsPtr(a.PausedAt), ConsecutiveFailures: a.ConsecutiveFailures,
 		BudgetBlocked: a.BudgetBlocked, LastFiredAt: tsPtr(a.LastFiredAt), NextRunAt: tsPtr(a.NextRunAt), MemoryEnabled: d.Rails.MemoryEnabled,
 		CreatedAt: a.CreatedAt.UTC().Format(time.RFC3339), UpdatedAt: a.UpdatedAt.UTC().Format(time.RFC3339),

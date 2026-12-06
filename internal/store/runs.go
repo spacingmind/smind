@@ -5,7 +5,20 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
+
+// runEventTx is the run.status journal event for run id, with its task, chat
+// and workspace ids read inside tx.
+func runEventTx(tx *sql.Tx, id string, payload map[string]any) []events.Event {
+	var taskID int64
+	var chatID sql.NullInt64
+	if err := tx.QueryRow(`SELECT task_id, chat_id FROM runs WHERE id = ?`, id).Scan(&taskID, &chatID); err != nil {
+		return nil // no such run: nothing transitioned
+	}
+	return []events.Event{withIDs(jev(events.KindRunStatus, payload), workspaceOfTaskTx(tx, taskID), taskID, id, chatID.Int64)}
+}
 
 // CreateRun inserts a new run row exactly as given -- unlike CreateTask,
 // this does not stamp StartedAt itself: the caller (internal/runs.Registry)
@@ -23,12 +36,22 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 	if r.ChatID != 0 {
 		chatID = sql.NullInt64{Int64: r.ChatID, Valid: true}
 	}
-	_, err := s.db.Exec(
-		`INSERT INTO runs (id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, approval_policy, model, purpose, origin, interrupt, attachments, reply_chat_id, profile_id, failover_of)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.ID, r.TaskID, chatID, r.Provider, r.Prompt, r.Status, r.StartedAt,
-		timePtrToNull(r.FinishedAt), r.StopReason, r.ErrMsg, r.PermissionMode, r.AutoAccept, nullString(r.Model), r.Purpose, r.Origin, r.Interrupt, r.Attachments, nullID(r.ReplyChatID), nullID(r.ProfileID), r.FailoverOf,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(
+			`INSERT INTO runs (id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, approval_policy, model, purpose, origin, interrupt, attachments, reply_chat_id, profile_id, failover_of, queue_item_id)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			r.ID, r.TaskID, chatID, r.Provider, r.Prompt, r.Status, r.StartedAt,
+			timePtrToNull(r.FinishedAt), r.StopReason, r.ErrMsg, r.PermissionMode, r.AutoAccept, nullString(r.Model), r.Purpose, r.Origin, r.Interrupt, r.Attachments, nullID(r.ReplyChatID), nullID(r.ProfileID), r.FailoverOf, r.QueueItemID,
+		); err != nil {
+			return nil, err
+		}
+		ws := workspaceOfTaskTx(tx, r.TaskID)
+		evs := []events.Event{withIDs(jev(events.KindRunStatus, map[string]any{"status": r.Status}), ws, r.TaskID, r.ID, r.ChatID)}
+		if r.FailoverOf != "" {
+			evs = append(evs, withIDs(jev(events.KindRunFailover, map[string]any{"from": r.FailoverOf}), ws, r.TaskID, r.ID, r.ChatID))
+		}
+		return evs, nil
+	})
 	if err != nil {
 		return Run{}, fmt.Errorf("insert run: %w", err)
 	}
@@ -83,10 +106,15 @@ func (s *Store) ListUnnotifiedChildRuns(since time.Time) ([]Run, error) {
 // UpdateRunStatus sets a run's terminal (or reconciled) status and returns
 // the updated row.
 func (s *Store) UpdateRunStatus(id, status string, finishedAt *time.Time, stopReason, errMsg string) (Run, error) {
-	_, err := s.db.Exec(
-		`UPDATE runs SET status = ?, finished_at = ?, stop_reason = ?, err_msg = ? WHERE id = ?`,
-		status, timePtrToNull(finishedAt), stopReason, errMsg, id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(
+			`UPDATE runs SET status = ?, finished_at = ?, stop_reason = ?, err_msg = ? WHERE id = ?`,
+			status, timePtrToNull(finishedAt), stopReason, errMsg, id,
+		); err != nil {
+			return nil, err
+		}
+		return runEventTx(tx, id, map[string]any{"status": status}), nil
+	})
 	if err != nil {
 		return Run{}, fmt.Errorf("update run %q status: %w", id, err)
 	}
@@ -109,10 +137,15 @@ func (s *Store) UpdateRunSideEffects(id, sideEffects string) error {
 // SetAutoAccept, ADR-0019) so the row a daemon restart rehydrates from
 // reflects the mode the run ended in, not the one it started in.
 func (s *Store) UpdateRunPermission(id, permissionMode string, autoAccept bool) error {
-	_, err := s.db.Exec(
-		`UPDATE runs SET permission_mode = ?, auto_accept = ? WHERE id = ?`,
-		permissionMode, autoAccept, id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(
+			`UPDATE runs SET permission_mode = ?, auto_accept = ? WHERE id = ?`,
+			permissionMode, autoAccept, id,
+		); err != nil {
+			return nil, err
+		}
+		return runEventTx(tx, id, map[string]any{"permissionMode": permissionMode, "autoAccept": autoAccept}), nil
+	})
 	if err != nil {
 		return fmt.Errorf("update run %q permission: %w", id, err)
 	}
@@ -205,15 +238,24 @@ func (s *Store) MarkRunningRunsInterrupted(interruptedStatus string, stopReason 
 		if sideEffects != nil {
 			fx = sideEffects(p.id)
 		}
-		res, err := s.db.Exec(
-			`UPDATE runs SET status = ?, stop_reason = CASE WHEN stop_reason = '' THEN ? ELSE stop_reason END, side_effects = ? WHERE id = ? AND status = 'running'`,
-			interruptedStatus, reason, fx, p.id)
+		var c int64
+		err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+			res, err := tx.Exec(
+				`UPDATE runs SET status = ?, stop_reason = CASE WHEN stop_reason = '' THEN ? ELSE stop_reason END, side_effects = ? WHERE id = ? AND status = 'running'`,
+				interruptedStatus, reason, fx, p.id)
+			if err != nil {
+				return nil, err
+			}
+			if c, err = res.RowsAffected(); err != nil {
+				return nil, fmt.Errorf("rows affected: %w", err)
+			}
+			if c == 0 {
+				return nil, nil
+			}
+			return runEventTx(tx, p.id, map[string]any{"status": interruptedStatus}), nil
+		})
 		if err != nil {
 			return n, fmt.Errorf("mark running runs interrupted: %w", err)
-		}
-		c, err := res.RowsAffected()
-		if err != nil {
-			return n, fmt.Errorf("mark running runs interrupted: rows affected: %w", err)
 		}
 		n += c
 	}
@@ -229,9 +271,14 @@ func (s *Store) UpdateRunFailure(id, kind, window string, resetAt *time.Time, in
 		u := resetAt.UTC()
 		resetAt = &u
 	}
-	if _, err := s.db.Exec(
-		`UPDATE runs SET failure_kind = ?, failure_window = ?, failure_reset_at = ?, failure_reset_inferred = ?, failure_reset_zone = ? WHERE id = ?`,
-		kind, window, timePtrToNull(resetAt), inferred, zone, id); err != nil {
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(
+			`UPDATE runs SET failure_kind = ?, failure_window = ?, failure_reset_at = ?, failure_reset_inferred = ?, failure_reset_zone = ? WHERE id = ?`,
+			kind, window, timePtrToNull(resetAt), inferred, zone, id); err != nil {
+			return nil, err
+		}
+		return runEventTx(tx, id, map[string]any{"failureKind": kind}), nil
+	}); err != nil {
 		return fmt.Errorf("update run %q failure: %w", id, err)
 	}
 	return nil

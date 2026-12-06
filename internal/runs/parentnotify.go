@@ -45,6 +45,14 @@ func (reg *Registry) SetOnTreeEvaluated(fn func(taskID int64)) {
 	reg.notifyMu.Unlock()
 }
 
+// SetOnAutomationDelivered registers fn to be called when a queued item with
+// AutomationAuditID is delivered (started). fn must not call back into runs locks.
+func (reg *Registry) SetOnAutomationDelivered(fn func(auditID int64, taskID int64, runID string)) {
+	reg.notifyMu.Lock()
+	reg.onAutomationDeliver = fn
+	reg.notifyMu.Unlock()
+}
+
 // evaluateChildNotifications checks taskID and each ancestor for a quiet
 // subtree with unannounced child replies and queues one parent message for
 // each. Never call it with reg.mu or any run's mu held.

@@ -1,0 +1,11 @@
+# Fixed-delay waits in UI tests (setTimeout/sleep with delay > 0). Ratchet: do not grow.
+# Prefer vi.useFakeTimers() + vi.advanceTimersByTimeAsync(), or await a condition (findBy*/waitFor).
+# Format: <path relative to web/packages/ui/src> <count>
+components/client-state-catalog.test.tsx 2
+components/composer/composer.test.tsx 2
+components/file-actions.test.tsx 1
+components/pr-panel/pr-panel.test.tsx 1
+components/settings/profiles-section.test.tsx 1
+components/timeline/deliverable-card.test.tsx 1
+components/ui/popover.test.tsx 1
+keyboard/desktop-shortcuts.test.tsx 1

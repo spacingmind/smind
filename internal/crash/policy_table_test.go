@@ -21,6 +21,7 @@ import (
 var goSitePolicy = map[string]sitePolicy{
 	"taskrunner.grok.wait":             {"contain", "one CLI wait: a defer closes the output pipe and sends a failure on panic, so the run returns an error instead of hanging; logged"},
 	"wsapi.dispatch":                   {"contain", "one request: dispatch's own recover answers the caller with an internal error and the connection lives; this wrapper is a net"},
+	"events.dispatcher":                {"contain", "E0 journal reader: it only prunes (no consumer is registered yet), so a panic leaves the journal unbounded until restart, logged; E1 registers the bus consumer and must revisit this to die"},
 	"runs.drive":                       {"contain", "drive's own recover records and finishes the run as an error; this wrapper is a net"},
 	"quota.fetch":                      {"contain", "one-shot usage fetch: a panic leaves the cached usage stale, as the recover() the poller already had; logged"},
 	"taskrunner.hookWatch":             {"contain", "advisory stall-note ticker for one claude run: a panic only stops the notes (the run, its events and the stop-and-wait defer are untouched; hooksDone is closed by a defer); logged"},

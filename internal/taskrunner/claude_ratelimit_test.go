@@ -28,11 +28,12 @@ func TestClaudeEvents_RateLimitRejectedYieldsSignal(t *testing.T) {
 	}
 }
 
-func TestClaudeEvents_RateLimitWarningYieldsNothing(t *testing.T) {
+func TestClaudeEvents_RateLimitNonRejectedYieldsSignal(t *testing.T) {
 	t.Parallel()
-	for _, status := range []string{"allowed_warning", "allowed"} {
-		if got := claudeEvents(rateLimitMsg(status, 1790000000)); len(got) != 0 {
-			t.Errorf("status %q: events = %+v, want none", status, got)
+	for _, status := range []string{"allowed", "allowed_warning", "warning", "ok"} {
+		got := claudeEvents(rateLimitMsg(status, 1790000000))
+		if len(got) != 1 || got[0].RateLimit == nil || got[0].RateLimit.Status != status {
+			t.Errorf("status %q: events = %+v, want one signal", status, got)
 		}
 	}
 }

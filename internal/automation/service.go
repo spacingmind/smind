@@ -20,6 +20,28 @@ func Create(st *store.Store, def Def, lim Limits) (store.Automation, error) {
 	if _, err := st.GetWorkspace(def.WorkspaceID); err != nil {
 		return store.Automation{}, fmt.Errorf("workspace %d not found", def.WorkspaceID)
 	}
+	if def.Target != nil {
+		t, err := st.GetTask(def.Target.TaskID)
+		if err != nil {
+			return store.Automation{}, fmt.Errorf("target task not found")
+		}
+		if t.ArchivedAt != nil {
+			return store.Automation{}, fmt.Errorf("target task is archived")
+		}
+		if t.WorkspaceID != def.WorkspaceID {
+			return store.Automation{}, fmt.Errorf("target task is not in the automation's workspace")
+		}
+		c, err := st.GetChat(def.Target.ChatID)
+		if err != nil {
+			return store.Automation{}, fmt.Errorf("target chat not found")
+		}
+		if c.ArchivedAt != nil {
+			return store.Automation{}, fmt.Errorf("target chat is archived")
+		}
+		if c.TaskID != def.Target.TaskID {
+			return store.Automation{}, fmt.Errorf("target chat does not belong to target task")
+		}
+	}
 	if err := checkProfile(st, def, lim); err != nil {
 		return store.Automation{}, err
 	}
@@ -46,6 +68,28 @@ func Update(st *store.Store, id int64, def Def, lim Limits) (store.Automation, e
 	if _, err := st.GetWorkspace(def.WorkspaceID); err != nil {
 		return store.Automation{}, fmt.Errorf("workspace %d not found", def.WorkspaceID)
 	}
+	if def.Target != nil {
+		t, err := st.GetTask(def.Target.TaskID)
+		if err != nil {
+			return store.Automation{}, fmt.Errorf("target task not found")
+		}
+		if t.ArchivedAt != nil {
+			return store.Automation{}, fmt.Errorf("target task is archived")
+		}
+		if t.WorkspaceID != def.WorkspaceID {
+			return store.Automation{}, fmt.Errorf("target task is not in the automation's workspace")
+		}
+		c, err := st.GetChat(def.Target.ChatID)
+		if err != nil {
+			return store.Automation{}, fmt.Errorf("target chat not found")
+		}
+		if c.ArchivedAt != nil {
+			return store.Automation{}, fmt.Errorf("target chat is archived")
+		}
+		if c.TaskID != def.Target.TaskID {
+			return store.Automation{}, fmt.Errorf("target chat does not belong to target task")
+		}
+	}
 	if err := checkProfile(st, def, lim); err != nil {
 		return store.Automation{}, err
 	}
@@ -56,10 +100,15 @@ func Update(st *store.Store, id int64, def Def, lim Limits) (store.Automation, e
 }
 
 func toRow(d Def, id int64) store.Automation {
-	return store.Automation{
+	row := store.Automation{
 		ID: id, Name: d.Name, WorkspaceID: d.WorkspaceID, SignalKind: d.Signal.Kind,
 		Signal: mustJSON(d.Signal), Filter: "{}", Template: mustJSON(d.Template), Rails: mustJSON(d.Rails),
 	}
+	if d.Target != nil {
+		row.TargetTaskID = &d.Target.TaskID
+		row.TargetChatID = &d.Target.ChatID
+	}
+	return row
 }
 
 // DefOf decodes a stored automation's definition.
@@ -74,6 +123,9 @@ func DefOf(a store.Automation) (Def, error) {
 	if err := json.Unmarshal([]byte(a.Rails), &d.Rails); err != nil {
 		return d, fmt.Errorf("decode rails: %w", err)
 	}
+	if a.TargetTaskID != nil && a.TargetChatID != nil {
+		d.Target = &Target{TaskID: *a.TargetTaskID, ChatID: *a.TargetChatID}
+	}
 	return d, nil
 }
 
@@ -81,6 +133,12 @@ func DefOf(a store.Automation) (Def, error) {
 // autoAccept, or an unattended permission mode the template inherits, is only
 // allowed with automations.allowUnattendedModes (ADR-0044 section 4).
 func checkProfile(st *store.Store, def Def, lim Limits) error {
+	if def.Target != nil {
+		return nil
+	}
+	if def.Template.ProfileID <= 0 {
+		return nil
+	}
 	p, err := st.GetAgentProfile(def.Template.ProfileID)
 	if err != nil {
 		return fmt.Errorf("profile %d not found", def.Template.ProfileID)

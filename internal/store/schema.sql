@@ -156,6 +156,9 @@ CREATE TABLE IF NOT EXISTS runs (
     -- after a rate limit ('' = none).
     profile_id INTEGER,
     failover_of TEXT NOT NULL DEFAULT '',
+    -- #1218: the chat_queue item this run delivered (0 = none). Redelivery and
+    -- startup reconcile read it so one item never starts two runs.
+    queue_item_id INTEGER NOT NULL DEFAULT 0,
     -- What an interrupted run may have changed: 'none' | 'some' | '' (unknown / not interrupted by a restart).
     side_effects TEXT NOT NULL DEFAULT '',
     -- Run events retention: when the run's detailed events were pruned (NULL =
@@ -717,6 +720,8 @@ CREATE TABLE IF NOT EXISTS automations (
     poll_cursor TEXT NOT NULL DEFAULT '', -- polled sources: newest signal id already seen
     poll_next_allowed_at TIMESTAMP,
     poll_failures INTEGER NOT NULL DEFAULT 0,
+    target_task_id INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+    target_chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL,
     created_at TIMESTAMP NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
@@ -1046,3 +1051,32 @@ CREATE TABLE IF NOT EXISTS chat_send_grants (
 );
 CREATE INDEX IF NOT EXISTS idx_chat_send_grants_target ON chat_send_grants(target_chat_id, revoked_at);
 CREATE INDEX IF NOT EXISTS idx_chat_send_grants_supervisor ON chat_send_grants(supervisor_task_id, revoked_at);
+
+-- Event journal (#1230, E0, Discussion #1229): one row per committed state
+-- transition, appended in the SAME transaction as the change (the outbox rule).
+-- seq is the global order; id a ULID. payload is JSON, at most 2 KB, ids and the
+-- changed scalar only (consumers re-read the rows). wake is the registry's
+-- policy for the kind: 'wake' | 'digest' | 'silent'. Retention keeps
+-- events.retentionDays and events.maxRows; event_consumers holds one durable
+-- cursor per consumer, advanced in the same transaction as that consumer's effect.
+CREATE TABLE IF NOT EXISTS events (
+    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+    id TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL,
+    v INTEGER NOT NULL DEFAULT 1,
+    workspace_id INTEGER NOT NULL DEFAULT 0,
+    task_id INTEGER NOT NULL DEFAULT 0,
+    run_id TEXT NOT NULL DEFAULT '',
+    chat_id INTEGER NOT NULL DEFAULT 0,
+    correlation TEXT NOT NULL DEFAULT '',
+    causation TEXT NOT NULL DEFAULT '',
+    wake TEXT NOT NULL,
+    payload TEXT NOT NULL DEFAULT '{}',
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at);
+CREATE TABLE IF NOT EXISTS event_consumers (
+    name TEXT PRIMARY KEY,
+    cursor INTEGER NOT NULL DEFAULT 0,
+    updated_at TIMESTAMP NOT NULL
+);

@@ -328,6 +328,8 @@ type Run struct {
 	// FailoverOf is the id of the run this one continues after a rate limit;
 	// "" = none.
 	FailoverOf string
+	// QueueItemID is the chat_queue item this run delivered (#1218); 0 = none.
+	QueueItemID int64
 	// HistoryPrunedAt is when the run's detailed events were pruned
 	// (retention); nil while they are present. Its text is GetRunFinalText.
 	HistoryPrunedAt *time.Time

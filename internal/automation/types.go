@@ -94,6 +94,14 @@ type SignalSpec struct {
 	Conclusions []string `json:"conclusions,omitempty"`
 }
 
+// Target pins a firing to an existing chat instead of creating a task
+// (ADR-0044 extension, #1225). When set, the fire queues a prompt into that
+// chat and ignores task-creation template fields.
+type Target struct {
+	TaskID int64 `json:"taskId"`
+	ChatID int64 `json:"chatId"`
+}
+
 // Def is the human-authored part of an automation, as the RPCs carry it.
 type Def struct {
 	Name        string     `json:"name"`
@@ -101,6 +109,7 @@ type Def struct {
 	Signal      SignalSpec `json:"signal"`
 	Template    Template   `json:"template"`
 	Rails       Rails      `json:"rails"`
+	Target      *Target    `json:"target,omitempty"`
 }
 
 // Limits are the daemon-wide ceilings and opt-ins from config.yaml.
