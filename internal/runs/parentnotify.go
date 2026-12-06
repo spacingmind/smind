@@ -202,7 +202,8 @@ func notifyEligible(r store.Run) bool {
 	case StatusDone, StatusError:
 		return true
 	case StatusStopped, StatusInterrupted:
-		return r.StopReason == StopReasonDaemonRestart
+		return r.StopReason == StopReasonDaemonRestart ||
+			r.StopReason == StopReasonHostSleep || r.StopReason == StopReasonProcessGone
 	}
 	return false
 }
@@ -260,6 +261,9 @@ func trailingAgentText(history []Event) string {
 func (reg *Registry) NotifyPendingChildren() {
 	if reg.closing.Load() {
 		return
+	}
+	if reg.notifyPendingHook != nil {
+		reg.notifyPendingHook()
 	}
 	ids, err := reg.st.TasksWithUnnotifiedReplies(time.Now().Add(-notifyStartupWindow))
 	if err != nil {

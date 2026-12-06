@@ -209,23 +209,6 @@ func TestRebuildSkippedWhileChatRunning(t *testing.T) {
 	}
 }
 
-func registerRunning(reg *Registry, id string, taskID, chatID int64, started time.Time) {
-	r := &run{id: id, taskID: taskID, chatID: chatID, status: StatusRunning, startedAt: started, subscribers: map[int]*subQueue{}, pendingPermissions: map[string]*pendingPermission{}, closedCh: make(chan struct{})}
-	r.cancel = func() {
-		r.mu.Lock()
-		r.status = StatusStopped
-		r.mu.Unlock()
-		select {
-		case <-r.closedCh:
-		default:
-			close(r.closedCh)
-		}
-	}
-	reg.mu.Lock()
-	reg.runs[id] = r
-	reg.mu.Unlock()
-}
-
 // A rebuilt heredoc body is shown only if it hashes to the descriptor the
 // skeleton kept for that index; otherwise the typed unavailable error.
 func TestRebuildHeredocHashChecked(t *testing.T) {

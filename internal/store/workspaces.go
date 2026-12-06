@@ -33,7 +33,9 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	if err := validateWorkspaceVcs(vcs); err != nil {
 		return Workspace{}, err
 	}
-	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, Policy: DefaultWorkspacePolicy()}
+	// LearningMode "off" is the stored default, so the returned row equals a re-read
+	// of it (the journal-fed bus rebuilds workspace.created from the table, E1).
+	w := Workspace{Path: path, Title: title, RoutingPolicy: routingPolicy, Vcs: vcs, LearningMode: LearningModeOff, Policy: DefaultWorkspacePolicy()}
 	now := time.Now().UTC()
 	w.CreatedAt, w.UpdatedAt = now, now
 

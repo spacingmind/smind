@@ -83,6 +83,7 @@ var configKeys = []ConfigKey{
 	{Key: "orchestration.maxConcurrentRunsPerTree", Kind: kindInt, Default: "4", Reload: "live"},
 	{Key: "orchestration.notifyParent", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "orchestration.stallAlertMinutes", Kind: kindInt, Default: "15", Reload: "live"},
+	{Key: "events.busFromJournal", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "steward.enabled", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "steward.twoAxis", Kind: kindBool, Default: "false", Reload: "live"},
 
