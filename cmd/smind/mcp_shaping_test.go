@@ -1,0 +1,87 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"testing"
+)
+
+func TestMCPRunList_LimitFields(t *testing.T) {
+	runs := []map[string]any{
+		{"id": "r3", "taskId": float64(1), "status": "done", "err": ""},
+		{"id": "r2", "taskId": float64(1), "status": "error", "err": "boom"},
+		{"id": "r1", "taskId": float64(1), "status": "running", "err": ""},
+	}
+	got := pickRunFields(capRunsLimit(runs, 2), []string{"id", "status"})
+	if len(got) != 2 {
+		t.Fatalf("len = %d, want 2", len(got))
+	}
+	if got[0]["id"] != "r3" || got[1]["id"] != "r2" {
+		t.Fatalf("order/limit wrong: %+v", got)
+	}
+	for i, row := range got {
+		if len(row) != 2 {
+			t.Fatalf("row %d keys = %v, want only id,status", i, row)
+		}
+		if _, ok := row["err"]; ok {
+			t.Fatalf("row %d still has err: %v", i, row)
+		}
+	}
+}
+
+func TestMCPTaskTree_Compact_Fields(t *testing.T) {
+	flat := taskTreeFlat{Nodes: []taskTreeNode{
+		{ID: 1, WorkspaceID: 9, Title: "root", Depth: 0, TaskStatus: "active", Run: taskTreeNodeRun{State: "running", RunningRunIDs: []string{"r1"}, PendingPermissions: 1}, Counts: taskTreeCounts{Running: 1, Done: 2}},
+		{ID: 2, ParentID: ptrInt64(1), WorkspaceID: 9, Title: "child", Depth: 1, TaskStatus: "active", Run: taskTreeNodeRun{State: "done"}, Counts: taskTreeCounts{Done: 1}},
+	}}
+	out := compactTaskTree(nestTaskTree(flat), true)
+	roots := out.Roots
+	if len(roots) != 1 {
+		t.Fatalf("roots len=%d", len(roots))
+	}
+	r := roots[0]
+	// compact keeps only id,title,state,counts (+children for structure)
+	for _, k := range []string{"id", "title", "state", "counts", "children"} {
+		if _, ok := r[k]; !ok {
+			t.Fatalf("missing key %s in %v", k, r)
+		}
+	}
+	for _, k := range []string{"workspaceId", "depth", "taskStatus", "tier", "childCount", "run", "usage"} {
+		if _, ok := r[k]; ok {
+			t.Fatalf("compact root still has %s: %v", k, r)
+		}
+	}
+	children := r["children"].([]map[string]any)
+	if len(children) != 1 {
+		t.Fatalf("children len=%d", len(children))
+	}
+	if children[0]["state"] != "done" {
+		t.Fatalf("child state=%v", children[0]["state"])
+	}
+}
+
+func ptrInt64(v int64) *int64 { return &v }
+
+func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
+	env := newMCPSession(t)
+	init := env.cs.InitializeResult()
+	// Host is described once in instructions (the consolidated Host param paragraph).
+	if strings.Count(init.Instructions, "Host param (described once; tool schemas just reference this):") != 1 {
+		t.Fatalf("host param should be described once in instructions")
+	}
+	// Tool schemas keep a one-line host param description (no long repeated host prose).
+	res, err := env.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(res.Tools)
+	if strings.Contains(string(b), "optional connected host: an alias or id string") {
+		t.Fatalf("tools/list still contains long host param description")
+	}
+	// Size assertion: tools/list + instructions payload stays trimmed (issue #1224 target >=25%).
+	total := len(b) + len(init.Instructions)
+	if total > 56000 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 56000", total)
+	}
+}

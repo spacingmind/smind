@@ -20,11 +20,11 @@ import (
 // output-shape note on taskNewOutput -- never a bare array, and an empty
 // list is empty, not null.
 func registerMCPDiscoveryTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "workspace_list", Description: "List every workspace (id, title, path) registered with the daemon -- the first call of the orchestration loop, since task_new needs a workspaceId."}, mcpWorkspaceList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_get", Description: "Get one task by id (id, title, status, branch, worktreePath, parentTaskId) -- the worktreePath is where to review a task's work with git. A root task with a human-set tree budget also carries budgetUsd, budgetSpentUsd, budgetPartial, budgetUnknownRuns, budgetRemainingUsd and overBudget (read-only; once over budget, agent launches in the tree are refused)."}, mcpTaskGet(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "run_list", Description: "List runs, newest first (at most 200), optionally filtered by taskId (across all of that task's chats), chatId, or status (e.g. \"running\"). Use this to recover a lost run id after task_send. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately."}, mcpRunList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "provider_list", Description: "List the daemon's supported providers, including plugin-contributed <plugin>/<provider> entries (includeInactive: true also shows installed disabled providers with their gate action and secret slots), each with its permission modes (id, autoApproves) and defaultMode. An orchestrator may not pick an auto-approving mode or autoAccept itself -- pass profileId (a human-authored profile) instead. A provider with cooldownUntil (RFC 3339 UTC) is rate limited until then: sends to it by an agent fail fast, so choose another provider. A provider or model with a gate {reason, until, action, advisory} cannot run now: plugin_unavailable, not_signed_in and unsupported_by_harness sends are refused (do not retry, do not fall back), cooling_down fails fast, out_of_plan and advisory gates warn only."}, mcpProviderList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "profile_list", Description: "List the human-authored agent profiles (id, name, provider, permissionMode, autoAccept, thinkingLevel, notes, and when set onRateLimit / fallbackProfileId / questions; plus the seat contract: role, orchestrationTools, childPolicy, childProfileIds, skills, hasInstructions -- never the instruction text). For a run-scoped caller, each profile also carries workspace-policy availability for the caller's workspace: available (bool) and reason when unavailable. Pass a profile's id as task_send's profileId to run with its settings; if task_send is refused by workspace policy, pick an available profile."}, mcpProfileList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "workspace_list", Description: "List workspaces. Keys: workspaces[{id,title,path}], host."}, mcpWorkspaceList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_get", Description: "Get one task by id. Keys: task{id,title,status,branch,worktreePath,parentTaskId,budgetUsd/budgetSpentUsd/budgetRemainingUsd/overBudget (root budget),...}."}, mcpTaskGet(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "run_list", Description: "List runs newest-first (capped). Params: taskId, chatId, status, limit, fields. Keys: runs[{id,taskId,chatId,status,stopReason,err,failureKind,window,resetAt,action,...}]."}, mcpRunList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "provider_list", Description: "List providers with modes/models/gates. Params: includeInactive. Keys: providers[{name,modes[{id,autoApproves}],defaultMode,models,cooldownUntil,gate,...}]."}, mcpProviderList(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "profile_list", Description: "List human-authored profiles. Keys: profiles[{id,name,provider,permissionMode,autoAccept,role,orchestrationTools,childPolicy,childProfileIds,skills,hasInstructions,onRateLimit,fallbackProfileId,available,reason,...}]."}, mcpProfileList(client))
 }
 
 // workspaceListOutput is workspace_list's structured output: every
@@ -36,7 +36,7 @@ type workspaceListOutput struct {
 
 // workspaceListInput is workspace_list's argument shape: only the optional host.
 type workspaceListInput struct {
-	Host any `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Read that host instead of this daemon. Direct reads only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon"`
+	Host any `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 }
 
 // mcpWorkspaceList wraps workspace.list (no params): every workspace the
@@ -61,7 +61,7 @@ func mcpWorkspaceList(client *wsclient.Client) mcp.ToolHandlerFor[workspaceListI
 // taskGetInput is task_get's argument shape (wrapping task.get).
 type taskGetInput struct {
 	ID   int64 `json:"id" jsonschema:"id of the task to fetch"`
-	Host any   `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Read that host instead of this daemon. Direct reads only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon"`
+	Host any   `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 }
 
 // taskGetOutput is task_get's structured output: the task under "task"
@@ -106,11 +106,18 @@ const mcpRunListCap = 200
 // (index 0 is the newest), which every run.list path guarantees, so the
 // cap drops from the tail -- the oldest -- end.
 func capRuns(runs []map[string]any) []map[string]any {
+	return capRunsLimit(runs, mcpRunListCap)
+}
+
+func capRunsLimit(runs []map[string]any, limit int) []map[string]any {
 	if runs == nil {
 		return []map[string]any{}
 	}
-	if len(runs) > mcpRunListCap {
-		runs = runs[:mcpRunListCap]
+	if limit <= 0 || limit > mcpRunListCap {
+		limit = mcpRunListCap
+	}
+	if len(runs) > limit {
+		runs = runs[:limit]
 	}
 	for _, row := range runs {
 		addFailureFields(row)
@@ -118,10 +125,35 @@ func capRuns(runs []map[string]any) []map[string]any {
 	return runs
 }
 
+func pickRunFields(runs []map[string]any, fields []string) []map[string]any {
+	if len(fields) == 0 {
+		return runs
+	}
+	allow := make(map[string]bool, len(fields))
+	for _, f := range fields {
+		if f != "" {
+			allow[f] = true
+		}
+	}
+	out := make([]map[string]any, 0, len(runs))
+	for _, row := range runs {
+		m := make(map[string]any, len(allow))
+		for k, v := range row {
+			if allow[k] {
+				m[k] = v
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
 type runListInput struct {
-	TaskID *int64 `json:"taskId,omitempty" jsonschema:"optional: restrict to one task's runs, across all of its chats"`
-	ChatID *int64 `json:"chatId,omitempty" jsonschema:"optional: restrict to one chat's runs"`
-	Status string `json:"status,omitempty" jsonschema:"optional: restrict to runs in exactly this status (\"running\", \"done\", \"error\", \"stopped\")"`
+	TaskID *int64   `json:"taskId,omitempty" jsonschema:"optional: restrict to one task's runs, across all of its chats"`
+	ChatID *int64   `json:"chatId,omitempty" jsonschema:"optional: restrict to one chat's runs"`
+	Status string   `json:"status,omitempty" jsonschema:"optional: restrict to runs in exactly this status (running, done, error, stopped)"`
+	Limit  int      `json:"limit,omitempty" jsonschema:"max runs to return (default 200, max 200)"`
+	Fields []string `json:"fields,omitempty" jsonschema:"optional allowlist of run fields to keep (e.g. id,taskId,status,stopReason,err,failureKind)"`
 }
 
 // runListOutput is run_list's structured output: the runs under "runs",
@@ -150,7 +182,9 @@ func mcpRunList(client *wsclient.Client) mcp.ToolHandlerFor[runListInput, runLis
 		if err := callWS(ctx, client, "run_list", "run.list", params, &runs); err != nil {
 			return nil, runListOutput{}, err
 		}
-		return nil, runListOutput{Runs: capRuns(runs)}, nil
+		runs = capRunsLimit(runs, in.Limit)
+		runs = pickRunFields(runs, in.Fields)
+		return nil, runListOutput{Runs: runs}, nil
 	}
 }
 
