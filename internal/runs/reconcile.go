@@ -66,21 +66,25 @@ func (reg *Registry) Reconcile(args ...any) {
 			r.mu.Unlock()
 			continue
 		}
-		r.stopRequested = false
-		r.stopReason = reason
-		r.status = StatusInterrupted
-		r.finishedAt = &now
-		// side effects
-		side := store.SideEffectsSome
-		if rows, err := reg.st.ListRunEvents(r.id); err == nil {
-			side = classifyRunSideEffects(rows)
-		}
-		r.sideEffects = side
 		cancel := r.cancel
 		r.mu.Unlock()
 		if cancel != nil {
 			cancel()
 		}
+		r.mu.Lock()
+		if r.status != StatusRunning && r.status != StatusStopped {
+			// already terminal by cancel; keep going
+		}
+		r.stopRequested = false
+		r.stopReason = reason
+		r.status = StatusInterrupted
+		r.finishedAt = &now
+		side := store.SideEffectsSome
+		if rows, err := reg.st.ListRunEvents(r.id); err == nil {
+			side = classifyRunSideEffects(rows)
+		}
+		r.sideEffects = side
+		r.mu.Unlock()
 		// persist
 		_, _ = reg.st.UpdateRunStatus(r.id, string(StatusInterrupted), &now, reason, "")
 		_ = reg.st.UpdateRunSideEffects(r.id, side)

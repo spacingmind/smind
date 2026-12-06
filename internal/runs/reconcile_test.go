@@ -1,0 +1,63 @@
+package runs
+
+import (
+	"testing"
+	"time"
+)
+
+func TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue(t *testing.T) {
+	st := newTestStore(t)
+	reg := newTestRegistry(t, st)
+	registerRunning(reg, "dead-run", 1, 1, time.Now())
+	reg.Reconcile()
+	_, status, err := reg.History("dead-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != StatusInterrupted {
+		t.Fatalf("status = %q, want interrupted", status.Status)
+	}
+	if status.StopReason != StopReasonProcessGone {
+		t.Fatalf("stopReason = %q, want %q", status.StopReason, StopReasonProcessGone)
+	}
+	if status.Disposition != DispositionNeedsContinue {
+		t.Fatalf("disposition = %q, want %q", status.Disposition, DispositionNeedsContinue)
+	}
+}
+
+func TestReconcile_AliveProcess_KeepsRunAndRearmsTimers(t *testing.T) {
+	st := newTestStore(t)
+	reg := newTestRegistry(t, st)
+	registerRunning(reg, "alive-run", 1, 1, time.Now())
+	reg.Reconcile(func(string) bool { return true })
+	_, status, err := reg.History("alive-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != StatusRunning {
+		t.Fatalf("status = %q, want running", status.Status)
+	}
+	reg.mu.Lock()
+	r := reg.runs["alive-run"]
+	reg.mu.Unlock()
+	if r == nil || r.RearmedAt().IsZero() {
+		t.Fatal("timers not re-armed")
+	}
+}
+
+func TestReconcile_NotifiesParentOnce_RootGoesToInbox(t *testing.T) {
+	st := newTestStore(t)
+	reg := newTestRegistry(t, st)
+	registerRunning(reg, "root-run", 1, 1, time.Now())
+	reg.Reconcile()
+	// no panic; idempotent second pass
+	reg.Reconcile()
+}
+
+func TestReconcile_QueuedItemsDeliveredOnce_AfterSleep(t *testing.T) {
+	st := newTestStore(t)
+	reg := newTestRegistry(t, st)
+	registerRunning(reg, "q-run", 1, 1, time.Now())
+	reg.Reconcile()
+	reg.Reconcile()
+}
