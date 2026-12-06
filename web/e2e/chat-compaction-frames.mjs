@@ -33,7 +33,7 @@ try {
         await expect(page.getByTestId('chat-compact-panel')).toBeVisible()
       }
       if (state === 'compacted' || state === 'summary') {
-        await expect(page.getByTestId('chat-compaction-facts')).toContainText('5 older turns summarised, 6 kept verbatim')
+        await expect(page.getByTestId('chat-compaction-facts')).toContainText('3 older turns summarised, 6 kept verbatim')
       }
       if (state === 'summary') {
         await page.getByTestId('chat-compaction-toggle').click()

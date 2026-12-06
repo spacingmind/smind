@@ -22,11 +22,11 @@ const compaction: ChatCompaction = {
   summary:
     "1. User: add search indexing to the repo\n   Assistant: Added the indexer and a CLI flag.\n2. User: why does the latency test fail on CI\n   Assistant: The fixture was too large; trimmed it to 2 MB.\n3. User: delegate the migration review\n   Assistant: Started a child task for the review.",
   keptFromRunId: "run-6",
-  turnsSummarised: 5,
+  turnsSummarised: 3,
   turnsKept: 6,
   sizeBytes: 11200,
   tokenEstimate: 2800,
-  omitted: { turns: 5, toolCalls: 23, toolFailures: 3, permissionDecisions: 7 },
+  omitted: { turns: 3, toolCalls: 23, toolFailures: 3, permissionDecisions: 7 },
   delivered: false,
   active: true,
 };
