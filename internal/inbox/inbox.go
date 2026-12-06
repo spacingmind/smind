@@ -24,13 +24,13 @@ import (
 
 // Item kinds.
 const (
-	KindPermission  = "permission"
-	KindQuestion    = "question"
-	KindVerdict     = "verdict"
-	KindReview      = "review"
-	KindStall       = "stall"
-	KindHostPair    = "host_pair"
-	KindHostDown    = "host_down"
+	KindPermission     = "permission"
+	KindQuestion       = "question"
+	KindVerdict        = "verdict"
+	KindReview         = "review"
+	KindStall          = "stall"
+	KindHostPair       = "host_pair"
+	KindHostDown       = "host_down"
 	KindHostRefused    = "host_refused"
 	KindRunFailed      = "run_failed"
 	KindRunInterrupted = "run_interrupted"
