@@ -294,6 +294,9 @@ func (p *Passive) Observe(r Response) {
 // callback is read without a lock.
 func (p *Passive) SetOnChange(fn func(accountID int64)) { p.onChange = fn }
 
+// SetEnabled updates the passive observer's enabled flag live.
+func (p *Passive) SetEnabled(enabled bool) { p.enabled = enabled }
+
 // reject starts or extends a cooldown for a declared rejection. It reports
 // whether a cooldown changed.
 func (p *Passive) reject(r Response, a *passiveAcct, rej Rejection, model string, at time.Time) bool {

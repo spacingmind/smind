@@ -7,7 +7,11 @@
 #
 #	scripts/verify.sh
 #
-# Overridable: VERIFY_TASK (the task command), VERIFY_TIMEOUT (seconds per
+# The test step is affected-only (the same selector as CI, scripts/ciselect):
+# it diffs against VERIFY_BASE (default origin/develop); VERIFY_FULL=1 runs the
+# whole suite.
+#
+# Overridable: VERIFY_BASE, VERIFY_FULL, VERIFY_TASK (the task command), VERIFY_TIMEOUT (seconds per
 # step, default 1800), VERIFY_OUT_DIR (output directory, default a fresh one
 # under $TMPDIR).
 set -u
@@ -68,6 +72,14 @@ elif command -v gtimeout >/dev/null 2>&1; then
 	tw="gtimeout $timeout_s"
 else
 	echo "note: no timeout(1); steps run without a time limit"
+fi
+
+if [ "${VERIFY_FULL:-}" = 1 ]; then
+	unset SMIND_TEST_BASE
+else
+	SMIND_TEST_BASE="${VERIFY_BASE:-origin/develop}"
+	export SMIND_TEST_BASE
+	echo "tests: affected-only against $SMIND_TEST_BASE (VERIFY_FULL=1 for the whole suite)"
 fi
 
 fail=0

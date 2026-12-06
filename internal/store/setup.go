@@ -1,10 +1,13 @@
 package store
 
 import (
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // ErrPortTaken is returned by ClaimTaskPort when another live (non-archived)
@@ -44,10 +47,20 @@ func (s *Store) UpdateTaskSetup(id int64, status, errMsg, log string) (Task, err
 		}
 		return v
 	}
-	if _, err := s.db.Exec(
-		`UPDATE tasks SET setup_status = ?, setup_error = ?, setup_log = ?, updated_at = ? WHERE id = ?`,
-		nul(status), nul(errMsg), nul(log), time.Now().UTC(), id,
-	); err != nil {
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		var prev sql.NullString
+		_ = tx.QueryRow(`SELECT setup_status FROM tasks WHERE id = ?`, id).Scan(&prev)
+		if _, err := tx.Exec(
+			`UPDATE tasks SET setup_status = ?, setup_error = ?, setup_log = ?, updated_at = ? WHERE id = ?`,
+			nul(status), nul(errMsg), nul(log), time.Now().UTC(), id,
+		); err != nil {
+			return nil, err
+		}
+		if prev.String == status {
+			return nil, nil // a log-tail refresh, not a setup transition
+		}
+		return taskEventTx(tx, events.KindTaskUpdated, id, map[string]any{"field": "setup", "setupStatus": status}), nil
+	}); err != nil {
 		return Task{}, fmt.Errorf("update task %d setup: %w", id, err)
 	}
 	return s.GetTask(id)

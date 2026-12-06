@@ -89,10 +89,11 @@ const TASK_F: Task = {
 
 /** Flushes pending microtasks, wrapped in `act` so React commits any resulting state updates before the caller asserts -- same helper other component test files use. */
 async function flush(): Promise<void> {
+  // A few microtask turns are enough for the hook chains in this file; bounded (no timer, no sleep).
   await act(async () => {
-    await Promise.resolve();
-    await Promise.resolve();
-    await Promise.resolve();
+    for (let i = 0; i < 10; i++) {
+      await Promise.resolve();
+    }
   });
 }
 
@@ -384,6 +385,7 @@ describe("App", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
+    await flush();
     expect(screen.getByText("Can't reach the daemon")).toBeInTheDocument();
     expect(screen.getByRole("alert")).toHaveTextContent("The daemon didn't answer within 8 s.");
 
@@ -394,6 +396,7 @@ describe("App", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
+    await flush();
     expect(screen.getByText("The daemon didn't answer within 8 s.")).toBeInTheDocument();
   });
 
@@ -411,6 +414,7 @@ describe("App", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
+    await flush();
     expect(screen.getByText("The daemon didn't answer within 8 s.")).toBeInTheDocument();
 
     await act(async () => {
@@ -429,6 +433,7 @@ describe("App", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(8_000);
     });
+    await flush();
 
     expect(screen.getByText("Connected to daemon")).toBeInTheDocument();
     expect(screen.queryByText("The daemon didn't answer within 8 s.")).not.toBeInTheDocument();

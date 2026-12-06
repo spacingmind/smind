@@ -52,7 +52,9 @@ func (s *realStarter) Start(ctx context.Context, req StartRequest) (StartResult,
 	return StartResult{TaskID: t.ID, RunID: fmt.Sprintf("run-%d", t.ID)}, nil
 }
 
-func (s *realStarter) Status(taskID int64) (RunStatus, error) { return s.fs.Status(taskID) }
+func (s *realStarter) Status(taskID int64, runID string) (RunStatus, error) {
+	return s.fs.Status(taskID, runID)
+}
 func (s *realStarter) Stop(taskID int64, reason string) error { return s.fs.Stop(taskID, reason) }
 
 func newArchiveEnv(t *testing.T) (*env, *fakeArchiver, *realStarter) {

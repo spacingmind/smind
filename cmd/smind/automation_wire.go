@@ -33,6 +33,39 @@ type automationStarter struct {
 }
 
 func (s automationStarter) Start(ctx context.Context, req automation.StartRequest) (automation.StartResult, error) {
+	// Target mode: queue into existing chat.
+	if req.Def.Target != nil {
+		t, err := s.wm.GetTask(req.Def.Target.TaskID)
+		if err != nil {
+			return automation.StartResult{}, fmt.Errorf("target task: %w", err)
+		}
+		if t.ArchivedAt != nil {
+			return automation.StartResult{}, fmt.Errorf("target task is archived")
+		}
+		if t.WorkspaceID != req.Automation.WorkspaceID {
+			return automation.StartResult{}, fmt.Errorf("target task is not in the automation's workspace")
+		}
+		c, err := s.wm.GetChat(req.Def.Target.ChatID)
+		if err != nil {
+			return automation.StartResult{}, fmt.Errorf("target chat: %w", err)
+		}
+		if c.ArchivedAt != nil {
+			return automation.StartResult{}, fmt.Errorf("target chat is archived")
+		}
+		if c.TaskID != req.Def.Target.TaskID {
+			return automation.StartResult{}, fmt.Errorf("target chat does not belong to target task")
+		}
+		// Queue into the target chat. StartWhenBusy will inherit sticky profile.
+		out, err := s.reg.StartWhenBusy(context.WithoutCancel(ctx), s.wm, s.runner, req.Def.Target.TaskID, req.Def.Target.ChatID,
+			"", req.Prompt, taskrunner.PermissionSettings{}, "", runs.WhenBusyQueue, store.ChatQueueSourceAutomation, 0, 0,
+			runs.WithOrigin(automation.OriginAutomation), runs.WithAutomationAuditID(req.AuditID))
+		if err != nil {
+			return automation.StartResult{TaskID: req.Def.Target.TaskID}, fmt.Errorf("queue into target chat: %w", err)
+		}
+		_ = out
+		return automation.StartResult{TaskID: req.Def.Target.TaskID, RunID: ""}, nil
+	}
+	// Existing behavior: create task + start run.
 	prof, err := s.db.GetAgentProfile(req.Def.Template.ProfileID)
 	if err != nil {
 		return automation.StartResult{}, fmt.Errorf("profile %d: %w", req.Def.Template.ProfileID, err)
@@ -82,35 +115,42 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 	return automation.StartResult{TaskID: task.ID, RunID: runID}, nil
 }
 
-func (s automationStarter) Status(taskID int64) (automation.RunStatus, error) {
-	if f, ok := s.reg.TaskRunFacts()[taskID]; ok && len(f.RunningRunIDs) > 0 {
-		st := "running"
-		if f.PendingPermissions > 0 {
-			st = "waiting_permission"
+func (s automationStarter) Status(taskID int64, runID string) (automation.RunStatus, error) {
+	if runID != "" {
+		// Check if the specific run is still running
+		if f, ok := s.reg.TaskRunFacts()[taskID]; ok {
+			for _, rid := range f.RunningRunIDs {
+				if rid == runID {
+					st := "running"
+					if f.PendingPermissions > 0 {
+						st = "waiting_permission"
+					}
+					return automation.RunStatus{State: st}, nil
+				}
+			}
 		}
-		return automation.RunStatus{State: st}, nil
-	}
-	hist := s.reg.ListTaskHistory(taskID)
-	if len(hist) == 0 {
-		return automation.RunStatus{State: "running"}, nil // not recorded yet
-	}
-	latest := hist[0]
-	for _, h := range hist[1:] {
-		if h.StartedAt.After(latest.StartedAt) {
-			latest = h
+		// Look up the specific run in history
+		hist := s.reg.ListTaskHistory(taskID)
+		for _, h := range hist {
+			if h.ID == runID {
+				out := automation.RunStatus{State: string(h.Status)}
+				if h.Status == runs.StatusRunning {
+					return out, nil
+				}
+				if text, err := s.reg.FinalAgentText(h.ID); err == nil {
+					out.FinalText = text
+				}
+				if known, unknown, err := s.db.TreeKnownCost(taskID); err == nil && (known > 0 || unknown == 0) {
+					out.CostUSD = &known
+				}
+				return out, nil
+			}
 		}
+		// Run not found in history yet; might still be starting
+		return automation.RunStatus{State: "running"}, nil
 	}
-	out := automation.RunStatus{State: string(latest.Status)}
-	if latest.Status == runs.StatusRunning {
-		return out, nil
-	}
-	if text, err := s.reg.FinalAgentText(latest.ID); err == nil {
-		out.FinalText = text
-	}
-	if known, unknown, err := s.db.TreeKnownCost(taskID); err == nil && (known > 0 || unknown == 0) {
-		out.CostUSD = &known
-	}
-	return out, nil
+	// No run ID yet (e.g., queued but not delivered). Keep the firing open.
+	return automation.RunStatus{State: "running"}, nil
 }
 
 func (s automationStarter) Stop(taskID int64, reason string) error {
@@ -207,6 +247,7 @@ func wireAutomations(ctx context.Context, db *store.Store, api *wsapi.API, wm *w
 	})
 	api.SetAutomations(eng)
 	api.Runs.SetOnTreeEvaluated(func(taskID int64) { eng.CheckArchiveWhenDone(taskID) })
+	api.Runs.SetOnAutomationDelivered(func(auditID, taskID int64, runID string) { _ = db.SetAutomationAuditTask(auditID, taskID, runID) })
 	eng.SweepArchiveWhenDone()
 	ctx, cancel := context.WithCancel(ctx)
 	done := make(chan struct{})

@@ -1612,14 +1612,16 @@ func claudeEvents(msg claudecode.Message) []Event {
 // prove they do.
 func ClaudeMessageEvents(msg claudecode.Message) []Event { return claudeEvents(msg) }
 
-// claudeRateLimitEvents turns a rate_limit_event into one EventTypeRateLimit
-// only when the CLI reports the limit as rejected; any other status is a
-// warning, not an event.
+// claudeRateLimitEvents turns a rate_limit_event into one EventTypeRateLimit.
+// Every event is kept (including non-rejected ones) so its window and reset
+// can be recorded per provider instance; only rejected events classify the
+// run as a failure (see internal/runs.applyRateLimit).
 func claudeRateLimitEvents(m claudecode.RateLimitEvent, raw claudecode.Message) []Event {
-	if m.RateLimitInfo.Status != "rejected" {
-		return nil
+	sig := &RateLimitSignal{
+		Status:      m.RateLimitInfo.Status,
+		Type:        m.RateLimitInfo.RateLimitType,
+		Utilization: m.RateLimitInfo.Utilization,
 	}
-	sig := &RateLimitSignal{Status: "rejected", Type: m.RateLimitInfo.RateLimitType}
 	if m.RateLimitInfo.ResetsAt > 0 {
 		sig.ResetsAt = time.Unix(m.RateLimitInfo.ResetsAt, 0).UTC()
 	}

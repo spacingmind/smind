@@ -1,0 +1,3 @@
+# Known slow (over the threshold) Go tests that are not marked testutil.Integration, as "package:Test".
+# Empty on purpose: a baseline measured on a loaded machine is noise (628 tests over 2 s at -p 2).
+# The weekly run reports them as advisory; fill this in from a quiet CI run, then drop continue-on-error.

@@ -103,6 +103,8 @@ type Registry struct {
 	bgRuns map[string]*browserRunState
 
 	providerQuota ProviderQuota // guarded by mu
+	// providerUsageRecorder stores passive CLI rate-limit signals per instance.
+	providerUsageRecorder ProviderUsageRecorder // guarded by mu
 	// gateFn, failureHook and quotaHook: the picker gate wiring (cooldown_window.go), guarded by mu.
 	gateFn      func(provider string, now time.Time) *gate.Gate
 	failureHook func(provider, model, kind string)
@@ -216,11 +218,12 @@ type Registry struct {
 
 	// notifyMu serialises parent-notification evaluation (ADR-0041 B3) and
 	// guards the notify* settings below. Never held with mu or deliverMu.
-	notifyMu       sync.Mutex
-	notifyParent   bool
-	notifyDebounce time.Duration
-	notifyMaxHold  time.Duration
-	treeEvaluated  func(taskID int64)
+	notifyMu            sync.Mutex
+	notifyParent        bool
+	notifyDebounce      time.Duration
+	notifyMaxHold       time.Duration
+	treeEvaluated       func(taskID int64)
+	onAutomationDeliver func(auditID int64, taskID int64, runID string)
 	// budgetMu guards budgetNotified: the roots whose tree budget crossing was
 	// already announced to their chat (ADR-0041 A5). In memory on purpose: a
 	// restart may announce a still-over-budget tree once more. Never held
@@ -382,6 +385,14 @@ func New(st *store.Store) (*Registry, error) {
 	}
 	if _, err := st.MarkRunningRunsInterrupted(string(StatusInterrupted), func(chatID int64) string { return restartStopReason(st, chatID) }, func(id string) string { return sideEffects[id] }); err != nil {
 		return nil, fmt.Errorf("runs: reconcile interrupted runs: %w", err)
+	}
+	// #1218: an item whose run exists but was never marked delivered (a crash
+	// between starting the run and the mark) converges now, before the startup
+	// DeliverQueued could start it a second time.
+	if n, err := st.ReconcileQueueDelivered(); err != nil {
+		return nil, fmt.Errorf("runs: reconcile queue items: %w", err)
+	} else if n > 0 {
+		log.Printf("runs: marked %d queue item(s) delivered whose run already existed", n)
 	}
 
 	rows, err := st.ListRecentRuns(finishedRetentionCap)
@@ -605,6 +616,8 @@ type run struct {
 	// failoverOf is the id of the run this one continues after a rate limit
 	// (ADR-0041 F2b); "" = none. Set at start, immutable, persisted.
 	failoverOf string
+	// queueItemID is the chat_queue item this run delivered (#1218); 0 = none.
+	queueItemID int64
 
 	// attachments is the accepted prompt attachment set (ADR-0038) and
 	// attachStore the store holding its files; set at start, immutable,
@@ -1049,6 +1062,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		replyChatID:        resolveStartOptions(opts).replyChatID,
 		profileID:          profileID,
 		failoverOf:         resolveStartOptions(opts).failoverOf,
+		queueItemID:        resolveStartOptions(opts).queueItemID,
 		attachments:        resolveStartOptions(opts).attachments,
 		attachStore:        resolveStartOptions(opts).attachStore,
 		isolation:          resolveStartOptions(opts).isolation,
@@ -1179,7 +1193,7 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 		ID: r.id, TaskID: r.taskID, ChatID: r.chatID, Provider: string(r.provider), Prompt: r.prompt,
 		Status: string(StatusRunning), StartedAt: r.startedAt,
 		PermissionMode: r.perm.Mode, AutoAccept: r.perm.AutoAccept, Model: r.model, Purpose: r.purpose, Origin: r.origin, Interrupt: r.interrupt,
-		ReplyChatID: r.replyChatID, ProfileID: r.profileID, FailoverOf: r.failoverOf,
+		ReplyChatID: r.replyChatID, ProfileID: r.profileID, FailoverOf: r.failoverOf, QueueItemID: r.queueItemID,
 		Attachments: attach.EncodeSet(r.attachments),
 	}); err != nil {
 		reg.mu.Lock()
@@ -2084,9 +2098,21 @@ func (reg *Registry) record(r *run, e Event) {
 }
 
 // applyRateLimit keeps the latest rejected rate-limit signal on the run for
-// finish to classify with. Nil-safe; non-rejected signals are ignored.
+// finish to classify with. Non-rejected signals are recorded as passive plan
+// usage for the provider instance instead.
 func (reg *Registry) applyRateLimit(r *run, sig *taskrunner.RateLimitSignal) {
-	if sig == nil || sig.Status != "rejected" {
+	if sig == nil {
+		return
+	}
+	if sig.Status != "rejected" {
+		if r.provider == taskrunner.ProviderClaudeNative {
+			reg.mu.Lock()
+			rec := reg.providerUsageRecorder
+			reg.mu.Unlock()
+			if rec != nil {
+				rec.RecordClaudeRateLimit(string(r.provider), sig)
+			}
+		}
 		return
 	}
 	r.mu.Lock()

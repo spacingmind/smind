@@ -26,6 +26,10 @@ const (
 // unparseable body). Its message is fixed vocabulary: it never contains a
 // token, a header or any part of a response body. The poller (PR-A2) backs off
 // on it and uses RetryAfter for a 429.
+// NewFetchError wraps a message in a *FetchError so callers outside the
+// package can report a specific, non-credential reason.
+func NewFetchError(msg string) *FetchError { return &FetchError{msg: msg} }
+
 type FetchError struct {
 	// Status is the HTTP status, 0 when the request got no response.
 	Status int

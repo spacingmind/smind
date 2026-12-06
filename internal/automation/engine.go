@@ -68,7 +68,7 @@ func (s RunStatus) Running() bool { return s.State == "running" || s.State == "w
 // cmd/smind and goes through the same workspace and runs path as the RPCs.
 type Starter interface {
 	Start(ctx context.Context, req StartRequest) (StartResult, error)
-	Status(taskID int64) (RunStatus, error)
+	Status(taskID int64, runID string) (RunStatus, error)
 	Stop(taskID int64, reason string) error
 }
 
@@ -356,6 +356,30 @@ func (e *Engine) evaluate(ctx context.Context, cfg Config, a store.Automation, d
 		return out
 	}
 
+	// Target mode: validate target still exists and is usable.
+	if a.TargetTaskID != nil && a.TargetChatID != nil {
+		t, err := e.d.Store.GetTask(*a.TargetTaskID)
+		if err != nil || t.ArchivedAt != nil || t.WorkspaceID != a.WorkspaceID {
+			reason := "target task is archived or deleted"
+			_ = e.d.Store.PauseAutomation(a.ID, reason, now)
+			a2, _ := e.d.Store.GetAutomation(a.ID)
+			if e.d.Sink != nil {
+				e.d.Sink.Paused(a2, reason, 0)
+			}
+			return deny(store.AuditPaused, reason)
+		}
+		c, err := e.d.Store.GetChat(*a.TargetChatID)
+		if err != nil || c.ArchivedAt != nil || c.TaskID != *a.TargetTaskID {
+			reason := "target chat is archived or deleted"
+			_ = e.d.Store.PauseAutomation(a.ID, reason, now)
+			a2, _ := e.d.Store.GetAutomation(a.ID)
+			if e.d.Sink != nil {
+				e.d.Sink.Paused(a2, reason, 0)
+			}
+			return deny(store.AuditPaused, reason)
+		}
+	}
+
 	// Fire. The row is written BEFORE the task starts, so a crash between the
 	// two leaves a visible fire row with no task (a failed run), never a silent
 	// loss, and its fingerprint is already recorded.
@@ -438,7 +462,7 @@ func (e *Engine) reconcile(a store.Automation, d Def, now time.Time) {
 			}
 			continue
 		}
-		st, err := e.d.Starter.Status(*row.TaskID)
+		st, err := e.d.Starter.Status(*row.TaskID, row.RunID)
 		if err != nil {
 			continue
 		}

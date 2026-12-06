@@ -41,8 +41,166 @@ jobs:
       # follow-up work) runs nightly and on demand in windows-full-suite.yml,
       # not here -- as a step it timed out at 15 min on every PR.
 
+  # The required check. ci used to be one 13+ min serial job; it is now a fan-out
+  # (web, four Go shards, misc) and `ci` is the single aggregate status the
+  # develop ruleset requires. Do not rename it.
   ci:
+    if: always()
+    needs: [select, web, go, misc]
     runs-on: ubuntu-latest
+    steps:
+      - name: Aggregate
+        env:
+          SELECT: ${{ needs.select.result }}
+          WEB: ${{ needs.web.result }}
+          GO: ${{ needs.go.result }}
+          MISC: ${{ needs.misc.result }}
+        run: |
+          echo "select=$SELECT web=$WEB go=$GO misc=$MISC"
+          # skipped is a pass: the selector chose not to run that job.
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          if [ "$SELECT" != success ] || ! ok "$WEB" || ! ok "$GO" || ! ok "$MISC"; then
+            echo "a ci job did not succeed" >&2
+            exit 1
+          fi
+
+  # Affected-only selection (#1240): scripts/ciselect decides which of web, go
+  # and misc run. Anything it cannot classify, and every push to a trunk
+  # branch, runs the full set; the weekly full run is the backstop.
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.sel.outputs.go }}
+      go_packages: ${{ steps.sel.outputs.go_packages }}
+      web: ${{ steps.sel.outputs.web }}
+      misc: ${{ steps.sel.outputs.misc }}
+      base: ${{ steps.base.outputs.base }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      - name: Pick the base commit
+        id: base
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          MG_BASE: ${{ github.event.merge_group.base_sha }}
+        run: |
+          case "$EVENT" in
+            pull_request) base="origin/$BASE_REF" ;;
+            merge_group) base="$MG_BASE" ;;
+            *) base="" ;; # push: full set
+          esac
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+
+      - name: Select
+        id: sel
+        env:
+          BASE: ${{ steps.base.outputs.base }}
+        run: go run ./scripts/ciselect -base "$BASE" -summary "$GITHUB_STEP_SUMMARY" | tee -a "$GITHUB_OUTPUT"
+
+  # web is two things in parallel: web-check (typecheck, build, hosted guards: ~3 min)
+  # and web-test, the vitest suites sharded 4 ways (@smind/ui alone was ~490 s on a
+  # runner in one process). Both feed the aggregate `web` result below.
+  web-check:
+    needs: select
+    if: needs.select.outputs.web != 'none'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install the web workspace
+        run: cd web && bun install --frozen-lockfile
+
+      - name: Typecheck
+        run: cd web && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
+
+      - name: Build the web UI and check the hosted-build guards
+        run: |
+          cd web && bun run --filter '@smind/ui' build
+          cd packages/ui
+          node --test scripts/*.test.mjs
+          node scripts/check-hosted-build.mjs --production ../../../internal/server/dist
+
+  web-test:
+    name: web-test (${{ matrix.shard }}/4)
+    needs: select
+    if: needs.select.outputs.web != 'none'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0 # vitest --changed needs the base commit
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install the web workspace
+        run: cd web && bun install --frozen-lockfile
+
+      - name: Test
+        env:
+          WEB_MODE: ${{ needs.select.outputs.web }}
+          BASE: ${{ needs.select.outputs.base }}
+          SHARD: ${{ matrix.shard }}/4
+        run: |
+          cd web
+          extra=""
+          if [ "$WEB_MODE" = changed ]; then
+            # vitest --changed follows the import graph from the files that differ from the base.
+            extra="--changed $BASE --passWithNoTests"
+          fi
+          # shellcheck disable=SC2086
+          bun run --filter '@smind/ui' test --shard "$SHARD" $extra
+          # The two small packages run once, on shard 1.
+          if [ "${{ matrix.shard }}" = 1 ]; then
+            # shellcheck disable=SC2086
+            bun run --filter '@smind/relay-client' test $extra
+            # shellcheck disable=SC2086
+            bun run --filter '@smind/relay-web' test $extra
+          fi
+
+  # Aggregate of the two web jobs: one result for `ci`.
+  web:
+    needs: [web-check, web-test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          CHECK: ${{ needs.web-check.result }}
+          TEST: ${{ needs.web-test.result }}
+        run: |
+          echo "web-check=$CHECK web-test=$TEST"
+          ok() { [ "$1" = success ] || [ "$1" = skipped ]; }
+          ok "$CHECK" && ok "$TEST"
+
+  go:
+    needs: select
+    if: needs.select.outputs.go != 'none'
+    name: go (${{ matrix.shard }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: runs
+            packages: ./internal/runs/...
+          - shard: wsapi
+            packages: ./internal/wsapi/...
+          - shard: cmd-smind
+            packages: ./cmd/smind/...
+          - shard: rest
+            packages: ""
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
 
@@ -52,14 +210,28 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: go.mod
+          # The cache below replaces setup-go's: that one is keyed on go.sum
+          # and only saved on a miss, so GOCACHE (compiled packages and test
+          # results) would almost never refresh.
+          cache: false
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+      - name: Locate the Go caches
+        id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
 
-      - name: Install Task
-        run: sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
-
-      - name: Build
-        run: task build
+      # GOCACHE: a unique key per run so each run saves its result, and a
+      # prefix restore so unchanged packages hit the build and test cache.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-${{ runner.os }}-${{ matrix.shard }}-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-${{ matrix.shard }}-
 
       - name: Set up isolation proof roots
         id: isolation-proof-roots
@@ -89,27 +261,30 @@ jobs:
           echo "  configured worktrees root: ${worktrees_root_dir}"
 
       - name: Test
-        run: task test
-
-      - name: Lint
-        run: task lint
-
-      - name: Check desktop version sync
-        run: task check:versions
-
-      - name: Plugin examples and label audit
+        env:
+          SHARD_PACKAGES: ${{ matrix.packages }}
+          GO_MODE: ${{ needs.select.outputs.go }}
+          SELECTED: ${{ needs.select.outputs.go_packages }}
         run: |
-          go test -v ./internal/wsapi -run '^TestExamples_InstallAndExercise$' -count=1
-          sh scripts/plugin-label-audit.sh
-          sh scripts/plugin-label-audit_test.sh
-
-      # ADR-0052: the two cheap, security-relevant hosted checks. The hosted build itself (CSP, forbidden strings, bundle
-      # hash) is the separate, non-required hosted-build.yml.
-      - name: Hosted-build guard tests, and no hosted code in the embedded UI
-        run: |
-          cd web/packages/ui
-          node --test scripts/*.test.mjs
-          node scripts/check-hosted-build.mjs --production ../../../internal/server/dist
+          # The shard's universe: its own package tree, or for "rest" everything else.
+          if [ -n "$SHARD_PACKAGES" ]; then
+            universe="$(go list "$SHARD_PACKAGES")"
+          else
+            universe="$(go list ./... | grep -vE '/(internal/runs|internal/wsapi|cmd/smind)(/|$)')"
+          fi
+          if [ "$GO_MODE" = packages ]; then
+            selected="$(for p in $SELECTED; do go list "$p" 2>/dev/null; done)"
+            universe="$(printf '%s\n' "$universe" | grep -Fxf <(printf '%s\n' "$selected") || true)"
+          fi
+          if [ -z "$universe" ]; then
+            echo "nothing selected for shard ${{ matrix.shard }}" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          PACKAGES="$(printf '%s\n' "$universe" | tr '\n' ' ')"
+          { echo "shard ${{ matrix.shard }} runs:"; printf '%s\n' "$universe" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+          python3 scripts/test-isolation-proof.py --self-test
+          # shellcheck disable=SC2086
+          python3 scripts/test-isolation-proof.py --packages $PACKAGES
 
       - name: Clean up isolation proof roots
         if: always()
@@ -135,3 +310,76 @@ jobs:
           fi
           rm -rf -- "${owned_dir}"
           echo "removed isolation proof root: ${owned_dir}"
+
+  misc:
+    needs: select
+    if: needs.select.outputs.misc == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Mark repo safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+          # The cache below replaces setup-go's: that one is keyed on go.sum
+          # and only saved on a miss, so GOCACHE (compiled packages and test
+          # results) would almost never refresh.
+          cache: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install Task
+        run: sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b /usr/local/bin
+
+      - name: Locate the Go caches
+        id: gocache
+        run: |
+          echo "build=$(go env GOCACHE)" >> "$GITHUB_OUTPUT"
+          echo "mod=$(go env GOMODCACHE)" >> "$GITHUB_OUTPUT"
+
+      # GOCACHE: a unique key per run so each run saves its result, and a
+      # prefix restore so unchanged packages hit the build and test cache.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: |
+            ${{ steps.gocache.outputs.build }}
+            ${{ steps.gocache.outputs.mod }}
+          key: go-${{ runner.os }}-misc-${{ hashFiles('go.sum') }}-${{ github.run_id }}
+          restore-keys: |
+            go-${{ runner.os }}-misc-${{ hashFiles('go.sum') }}-
+            go-${{ runner.os }}-misc-
+
+      - name: Script tests
+        run: |
+          node --test 'desktop/scripts/*.test.mjs'
+          node --test 'docs-site/scripts/*.test.mjs'
+          sh scripts/install_test.sh
+          sh scripts/task_setup_test.sh
+          sh scripts/desktop-audit-build_test.sh
+          sh scripts/desktop-audit-smoke_test.sh
+          sh scripts/mobile-check-filter_test.sh
+          sh scripts/plugin-label-audit.sh
+          sh scripts/plugin-label-audit_test.sh
+          sh scripts/verify-classify_test.sh
+          sh scripts/verify_test.sh
+
+      - name: Go vet and gofmt
+        run: |
+          go vet ./...
+          unformatted="$(git ls-files -z '*.go' | xargs -0 gofmt -l)"
+          test -z "$unformatted" || { echo "gofmt needed:" "$unformatted"; exit 1; }
+
+      - name: Shell lint
+        run: task lint:shell
+
+      - name: Check desktop version sync
+        run: task check:versions
+
+      - name: Plugin examples and label audit
+        run: |
+          go test -v ./internal/wsapi -run '^TestExamples_InstallAndExercise$' -count=1
+          sh scripts/plugin-label-audit.sh
+          sh scripts/plugin-label-audit_test.sh
