@@ -315,12 +315,14 @@ func TestParentNotify_QuiescenceBlocksWhileDescendantRunning(t *testing.T) {
 func TestParentNotify_QuiescenceBlocksWhileQueuedItem(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
-	e.row(t, "qi1", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	// The follow-up is queued before the run settles: the consumer runs
+	// asynchronously and must find the subtree busy.
 	hold := time.Now().Add(time.Hour)
 	item, err := e.st.EnqueueChatPromptAt(e.chatOf(t, e.child.ID), "follow-up", "{}", store.ChatQueueSourceHuman, 0, 0, 0, "", &hold)
 	if err != nil {
 		t.Fatalf("EnqueueChatPromptAt() error = %v", err)
 	}
+	e.row(t, "qi1", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
 	evalFollows(t, e.reg, e.child.ID)
 	if e.notified(t, "qi1") || len(e.events(t, e.parentChat.ID)) != 0 {
 		t.Fatal("notified while the child has a queued follow-up")

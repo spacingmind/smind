@@ -48,7 +48,7 @@ acs:
     covers: { tests: [TestKinds_RegistryDrift, TestCrashGoSitesHavePolicy, TestCrashGoStatementsCovered], frames: [] }
   - id: AC15
     text: "Inbox UI: the handoff_blocked kind has its own group and label on the web inbox."
-    covers: { tests: [handoff_blocked], frames: [] }
+    covers: { tests: [], commands: [C5], frames: [] }
   - id: AC16
     text: "A rejected or withdrawn send creates and keeps no follow."
     covers: { tests: [TestFollow_RejectedSendCreatesNoFollow], frames: [] }
@@ -91,19 +91,59 @@ tests:
   - { name: TestKinds_RegistryDrift, run: "go test ./internal/events -run '^TestKinds_RegistryDrift$' -count=1", timeoutSec: 600 }
   - { name: TestCrashGoSitesHavePolicy, run: "go test ./internal/crash -run '^TestCrashGoSitesHavePolicy$' -count=1", timeoutSec: 600 }
   - { name: TestCrashGoStatementsCovered, run: "go test ./internal/crash -run '^TestCrashGoStatementsCovered$' -count=1", timeoutSec: 600 }
-  - { name: handoff_blocked, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/components/inbox/inbox-screen.test.tsx -t handoff_blocked", timeoutSec: 600 }
 mutations:
-  - { id: M1, file: internal/runs/follow.go, change: "delete the `if f.State == store.FollowSuperseded { ... continue }` stale branch in evaluateTarget", expectFail: [TestFollow_SupersededDispatch_StaleNotice] }
-  - { id: M2, file: internal/runs/follow.go, change: "delete the `if busy { ... }` pending block in evaluateTarget so a busy subtree notices at once", expectFail: [TestFollow_PendingWork_SilentUntilSettled] }
-  - { id: M3, file: internal/runs/queue.go, change: "in replyChatFor, return 0 always", expectFail: [TestFollow_GrantSend_NotifiesSupervisorOnFinish] }
-  - { id: M4, file: internal/store/follows.go, change: "make the notice id unique per call (append time.Now().UnixNano()) so a replay is not recognised", expectFail: [TestFollow_NoticeIdempotentAcrossRestart] }
-  - { id: M5, file: internal/store/follows.go, change: "ListRootHandoffSignals: t.parent_task_id IS NULL becomes IS NOT NULL", expectFail: [TestFollow_RootTaskBlocked_ReachesInboxSource] }
+  - id: M1
+    file: internal/runs/follow.go
+    change: "the stale-notice branch never runs"
+    find: "if f.State == store.FollowSuperseded {"
+    replace: "if false && f.State == store.FollowSuperseded {"
+    expectFail: [TestFollow_SupersededDispatch_StaleNotice]
+  - id: M2
+    file: internal/runs/follow.go
+    change: "a busy subtree never stays pending"
+    find: "if busy {"
+    replace: "if false && busy {"
+    expectFail: [TestFollow_PendingWork_SilentUntilSettled]
+  - id: M3
+    file: internal/runs/queue.go
+    change: "a non-parent send creates no follower chat"
+    find: "return fromChatID"
+    replace: "return 0"
+    expectFail: [TestFollow_GrantSend_NotifiesSupervisorOnFinish]
+  - id: M4
+    file: internal/store/follows.go
+    change: "the notice id differs on every call, so a replay is not recognised"
+    find: "return fmt.Sprintf(\"f%d:%s\", followerTaskID, runID)"
+    replace: "return fmt.Sprintf(\"f%d:%s:%d\", followerTaskID, runID, time.Now().UnixNano())"
+    expectFail: [TestFollow_NoticeIdempotentAcrossRestart]
+  - id: M5
+    file: internal/store/follows.go
+    change: "root tasks no longer surface"
+    find: "WHERE t.parent_task_id IS NULL"
+    replace: "WHERE t.parent_task_id IS NOT NULL"
+    expectFail: [TestFollow_RootTaskBlocked_ReachesInboxSource]
+  - id: M6
+    file: internal/inbox/inbox.go
+    change: "the blocked row loses high attention"
+    find: "Attention: \"high\", Links: Links{TaskID: h.TaskID, RunID: h.RunID},"
+    replace: "Attention: \"normal\", Links: Links{TaskID: h.TaskID, RunID: h.RunID},"
+    expectFail: [TestInboxList_RootTaskBlockedHandoff]
+  - id: M7
+    file: internal/config/config.go
+    change: "the default pending limit changes"
+    find: "PendingLimitMinutes: 30, OnSend: true"
+    replace: "PendingLimitMinutes: 31, OnSend: true"
+    expectFail: [TestConfig_OrchestrationFollowDefaults]
+  - id: M8
+    file: internal/store/tasks.go
+    change: "a child gets no standing follow"
+    find: "if err := createStandingFollowTx(tx, *t.ParentTaskID, t.ID, now); err != nil {"
+    replace: "if err := error(nil); err != nil {"
+    expectFail: [TestFollow_StandingCreatedWithChild_CancelledOnArchive]
 frames: []
 commands:
   - { id: C4, run: "grep -q '^## Follows' docs/orchestration.md && ! grep -q '^## Child events and the daemon wake-up' docs/orchestration.md && grep -q 'orchestration.md#follows' docs/architecture.md && grep -q handoff_blocked public-docs/inbox.md && grep -q orchestration.follow.onSend public-docs/configuration.md", timeoutSec: 60 }
-  - { id: C1, run: "perl -0pi -e 's/\\treturn fromChatID\\n\\}/\\treturn 0\\n}/' internal/runs/queue.go && go test ./internal/runs -run '^TestFollow_GrantSend_NotifiesSupervisorOnFinish$' -count=1; git checkout -- internal/runs/queue.go", timeoutSec: 600 }
-  - { id: C2, run: "perl -0pi -e 's/Sprintf\\(\"f%d:%s\", followerTaskID, runID\\)/Sprintf(\"f%d:%s:%d\", followerTaskID, runID, time.Now().UnixNano())/' internal/store/follows.go && go test ./internal/runs -run '^TestFollow_NoticeIdempotentAcrossRestart$' -count=1; git checkout -- internal/store/follows.go", timeoutSec: 600 }
-  - { id: C3, run: "perl -0pi -e 's/t\\.parent_task_id IS NULL AND t\\.archived_at IS NULL AND t\\.kind/t.parent_task_id IS NOT NULL AND t.archived_at IS NULL AND t.kind/' internal/store/follows.go && go test ./internal/store -run '^TestFollow_RootTaskBlocked_ReachesInboxSource$' -count=1; git checkout -- internal/store/follows.go", timeoutSec: 600 }
+  - { id: C5, run: "cd web/packages/ui && NODE_OPTIONS=--no-experimental-webstorage bunx vitest run src/components/inbox/inbox-screen.test.tsx -t handoff_blocked", timeoutSec: 600 }
 limits: { budgetUsd: 3, maxMinutes: 50 }
 ---
 
