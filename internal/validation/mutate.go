@@ -357,21 +357,36 @@ var goTestDenyFlags = []string{"-exec", "-toolexec", "-overlay", "-modfile", "-o
 var vitestDenyFlags = []string{"--config", "-c", "--root", "-r", "--dir", "--outputFile", "--reporter", "--coverage"}
 
 func checkFlags(args, deny []string) error {
+	runValue := false
 	for _, a := range args {
+		if runValue {
+			runValue = false
+			continue
+		}
 		if strings.HasPrefix(a, "-") {
 			name := strings.TrimLeft(a, "-")
-			name, _, _ = strings.Cut(name, "=")
+			name, _, hasVal := strings.Cut(name, "=")
 			for _, d := range deny {
 				if name == strings.TrimLeft(d, "-") {
 					return fmt.Errorf("flag %s is not allowed", a)
 				}
 			}
+			if name == "run" || name == "skip" {
+				if !hasVal {
+					runValue = true
+				}
+			}
 			continue
 		}
-		if filepath.IsAbs(a) || strings.Contains(a, "..") {
-			if !strings.ContainsAny(a, "^$*+?[]|") { // a -run style pattern, not a path
-				return fmt.Errorf("argument %q must not be an absolute path or contain ..", a)
+		check := a
+		if strings.HasSuffix(check, "/...") {
+			check = strings.TrimSuffix(check, "/...")
+			if check == "" {
+				check = "."
 			}
+		}
+		if filepath.IsAbs(check) || strings.Contains(check, "..") {
+			return fmt.Errorf("argument %q must not be an absolute path or contain ..", a)
 		}
 	}
 	return nil
@@ -514,33 +529,14 @@ func patchTouchesOnly(patch, file string) error {
 }
 
 func parseMutationChange(m Mutation) (find, replace string, isDiff bool, patch string, err error) {
+	if strings.TrimSpace(m.Patch) != "" {
+		return "", "", true, m.Patch, nil
+	}
 	if strings.TrimSpace(m.Find) != "" || strings.TrimSpace(m.Replace) != "" {
 		return m.Find, m.Replace, false, "", nil
 	}
-	c := strings.TrimSpace(m.Change)
-	if c == "" {
-		return "", "", false, "", fmt.Errorf("mutation has no change")
-	}
-	if strings.Contains(c, "@@") || strings.HasPrefix(c, "---") || strings.HasPrefix(c, "diff --git") || strings.HasPrefix(c, "+++ ") {
-		return "", "", true, c, nil
-	}
-	for _, sep := range []string{" => ", " -> ", " → ", " =>", "=> ", "=>", " ->", "-> ", "->", " →"} {
-		if i := strings.Index(c, sep); i >= 0 {
-			left := strings.TrimSpace(c[:i])
-			right := strings.TrimSpace(c[i+len(sep):])
-			if left != "" {
-				return left, right, false, "", nil
-			}
-		}
-	}
-	if idx := strings.Index(c, "\n---\n"); idx >= 0 {
-		return strings.TrimSpace(c[:idx]), strings.TrimSpace(c[idx+5:]), false, "", nil
-	}
-	bts := extractBackticks(c)
-	if len(bts) >= 2 {
-		return bts[0], bts[1], false, "", nil
-	}
-	return "", "", false, "", fmt.Errorf("change is not a literal find/replace or unified diff hunk")
+	// Free-text `change` is a description only and is never parsed.
+	return "", "", false, "", fmt.Errorf("mutation has no structured change: use `find`/`replace` (literal) or `patch` (unified diff hunk); free-text `change` is descriptive only")
 }
 
 func extractBackticks(s string) []string {
@@ -570,14 +566,18 @@ func applyLiteral(full, find, replace string) error {
 	if find == "" {
 		return fmt.Errorf("find string is empty")
 	}
-	if !strings.Contains(s, find) {
+	count := strings.Count(s, find)
+	if count == 0 {
 		return fmt.Errorf("find string not found in file")
+	}
+	if count != 1 {
+		return fmt.Errorf("find string must occur exactly once (found %d)", count)
 	}
 	st, err := os.Stat(full)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(full, []byte(strings.ReplaceAll(s, find, replace)), st.Mode().Perm())
+	return os.WriteFile(full, []byte(strings.Replace(s, find, replace, 1)), st.Mode().Perm())
 }
 
 func applyPatch(workdir, file, patch string) error {

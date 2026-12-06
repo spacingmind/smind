@@ -88,11 +88,12 @@ type Test struct {
 type Mutation struct {
 	ID     string `yaml:"id" json:"id"`
 	File   string `yaml:"file" json:"file"`
-	Change string `yaml:"change" json:"change"`
-	// Find and Replace are an optional structured form of a literal
-	// find -> replace mutation. When both are empty, Change is parsed.
-	Find       string   `yaml:"find,omitempty" json:"find,omitempty"`
-	Replace    string   `yaml:"replace,omitempty" json:"replace,omitempty"`
+	Change string `yaml:"change,omitempty" json:"change,omitempty"`
+	// Find and Replace are a structured literal find -> replace mutation.
+	Find    string `yaml:"find,omitempty" json:"find,omitempty"`
+	Replace string `yaml:"replace,omitempty" json:"replace,omitempty"`
+	// Patch is a structured unified diff hunk.
+	Patch      string   `yaml:"patch,omitempty" json:"patch,omitempty"`
 	ExpectFail []string `yaml:"expectFail" json:"expectFail"`
 }
 
@@ -397,16 +398,29 @@ func normalize(c *Contract, lim Limits) error {
 		if !SafeRelPath(m.File) {
 			return fe(p+".file", "must be a relative path without ..")
 		}
-		if strings.TrimSpace(m.Find) == "" && strings.TrimSpace(m.Replace) == "" {
+		if m.Change != "" {
 			if err := textBlock(p+".change", m.Change, 500); err != nil {
 				return err
 			}
-		} else {
-			if m.Change != "" {
-				if err := textBlock(p+".change", m.Change, 500); err != nil {
-					return err
-				}
+		}
+		if m.Find != "" {
+			if err := textBlock(p+".find", m.Find, 10000); err != nil {
+				return err
 			}
+		}
+		if m.Replace != "" {
+			if err := textBlock(p+".replace", m.Replace, 10000); err != nil {
+				return err
+			}
+		}
+		if m.Patch != "" {
+			if err := textBlock(p+".patch", m.Patch, 10000); err != nil {
+				return err
+			}
+		}
+		if strings.TrimSpace(m.Change) == "" && strings.TrimSpace(m.Find) == "" &&
+			strings.TrimSpace(m.Replace) == "" && strings.TrimSpace(m.Patch) == "" {
+			return fe(p, "needs a change, find/replace or patch")
 		}
 		if len(m.ExpectFail) == 0 {
 			return fe(p+".expectFail", "needs at least one test that must fail")
