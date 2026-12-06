@@ -138,6 +138,10 @@ type Registry struct {
 	// systemFinishedOrder is finishedOrder for system runs (see retain).
 	systemFinishedOrder []string
 
+	// noProgressThreshold is how long a running run may loop with no meaningful
+	// progress before TaskRunFacts reports no_progress. 0 disables. Guarded by mu.
+	noProgressThreshold time.Duration
+
 	// observers receive RunFinished from finish (AddObserver). Guarded by
 	// observersMu, not mu: finish snapshots it without holding any lock.
 	observersMu     sync.Mutex
@@ -664,6 +668,17 @@ type run struct {
 	// on EventTypeToolCall events; its size is RunFinished.ToolCalls.
 	// Guarded by mu.
 	toolCallIDs map[string]struct{}
+
+	// recentToolCalls tracks recent distinct tool call targets for the
+	// no-progress loop detector (orchestration.noProgressMinutes). Guarded by mu.
+	recentToolCalls []toolCallTarget
+	// waitingDecision is set at finish when a done turn ended with a blocked
+	// handoff or a trailing question, so task.tree can report waiting_decision.
+	// Guarded by mu.
+	waitingDecision bool
+	// wakeNoDispatch is set at finish when an orchestrator wake/run ended
+	// without starting or queueing a child run.
+	wakeNoDispatch bool
 
 	// ctx is this run's own background context (the one Start derived via
 	// context.WithCancel and handed to drive/RunPrompt) -- cancel closes
@@ -2069,7 +2084,10 @@ func (reg *Registry) record(r *run, e Event) {
 		if r.toolCallIDs == nil {
 			r.toolCallIDs = make(map[string]struct{})
 		}
-		r.toolCallIDs[e.ToolCallID] = struct{}{}
+		if _, seen := r.toolCallIDs[e.ToolCallID]; !seen {
+			r.toolCallIDs[e.ToolCallID] = struct{}{}
+			r.recentToolCalls = noteToolProgressTarget(r.recentToolCalls, e)
+		}
 	}
 	seq := r.nextEventSeq
 	r.nextEventSeq++
@@ -2256,8 +2274,22 @@ func (reg *Registry) finish(r *run, err error) {
 	}
 
 	hasSession := status == StatusError && resumableKind(fail.Kind) && chatHasSession(reg.st, r.chatID)
+	var waitingDecisionFlag bool
+	var wakeNoDispatchFlag bool
+	if status != StatusRunning {
+		r.mu.Lock()
+		hist := append([]Event(nil), r.history...)
+		prompt, origin := r.prompt, r.origin
+		r.mu.Unlock()
+		if status == StatusDone {
+			waitingDecisionFlag = waitingDecision(hist)
+		}
+		wakeNoDispatchFlag = isOrchestratorWake(prompt, origin) && !hasChildDispatch(hist)
+	}
 	r.mu.Lock()
 	r.hasSession = hasSession
+	r.waitingDecision = waitingDecisionFlag
+	r.wakeNoDispatch = wakeNoDispatchFlag
 	r.failureKind, r.failureWindow, r.failureResetAt = fail.Kind, fail.Window, cloneTimePtr(fail.ResetAt)
 	r.failureResetInferred = fail.ResetInferred
 	r.failureResetZone = fail.ResetZone

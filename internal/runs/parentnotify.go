@@ -36,6 +36,15 @@ func (reg *Registry) SetNotifyDebounce(d time.Duration) {
 	reg.notifyMu.Unlock()
 }
 
+// SetNoProgressThreshold sets how long a running run may repeat the same
+// read/command with no meaningful progress before task.tree marks it
+// no_progress. 0 disables the detector.
+func (reg *Registry) SetNoProgressThreshold(d time.Duration) {
+	reg.mu.Lock()
+	reg.noProgressThreshold = d
+	reg.mu.Unlock()
+}
+
 // SetOnTreeEvaluated registers fn to be called after a run-end tree evaluation
 // (the same points the parent notifier sees). It runs outside notifyMu. fn must
 // not call back into notifyMu or deliverMu.

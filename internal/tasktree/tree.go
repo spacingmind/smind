@@ -41,10 +41,10 @@ type Task struct {
 type State string
 
 // RunFact is one task's latest-run snapshot: State is one of "running",
-// "waiting_permission", "waiting_question", "done", "error", "stopped",
-// "idle" (absent facts mean "idle"), RunningRunIDs the task's own running
-// runs (oldest-started first), and PendingPermissions / PendingQuestions
-// the task's own pending counts.
+// "waiting_permission", "waiting_question", "waiting_decision", "done",
+// "error", "stopped", "idle" (absent facts mean "idle"), RunningRunIDs the
+// task's own running runs (oldest-started first), and PendingPermissions /
+// PendingQuestions the task's own pending counts.
 type RunFact struct {
 	State              State
 	RunningRunIDs      []string
@@ -67,6 +67,16 @@ type RunFact struct {
 	ResetInferred bool
 	// Action is the failure's next step (failure.Action); nil when none.
 	Action *failure.Action
+
+	// NoProgress: the running run repeats the same read/command with no new
+	// tool target, file write or child dispatch for orchestration.noProgressMinutes.
+	NoProgress bool
+	// WaitingDecision: the latest done turn ended with a blocked handoff or a
+	// trailing question, so it needs a human decision.
+	WaitingDecision bool
+	// WakeNoDispatch: an orchestrator wake/run ended without starting or
+	// queueing a child run (no task_new/task_send tool call).
+	WakeNoDispatch bool
 }
 
 // Run state constants for RunFact.State / Node.Run.State.
@@ -74,6 +84,7 @@ const (
 	StateRunning           State = "running"
 	StateWaitingPermission State = "waiting_permission"
 	StateWaitingQuestion   State = "waiting_question"
+	StateWaitingDecision   State = "waiting_decision"
 	StateDone              State = "done"
 	StateError             State = "error"
 	StateStopped           State = "stopped"
@@ -141,6 +152,16 @@ type NodeRun struct {
 	ResetInferred bool `json:"resetInferred,omitempty"`
 	// Action is the failure's next step (failure.Action), omitted when none.
 	Action *failure.Action `json:"action,omitempty"`
+	// NoProgress marks a running run stuck in a busy-wait loop (same
+	// read/command repeated, no new tool target, file write or child dispatch)
+	// for orchestration.noProgressMinutes.
+	NoProgress bool `json:"noProgress,omitempty"`
+	// WaitingDecision marks a done turn that ended with a blocked handoff or a
+	// trailing question, so it needs a human decision.
+	WaitingDecision bool `json:"waitingDecision,omitempty"`
+	// WakeNoDispatch marks an orchestrator wake/run that ended without
+	// starting or queueing a child run.
+	WakeNoDispatch bool `json:"wakeNoDispatch,omitempty"`
 }
 
 // NodeUsage bundles a node's own usage, its subtree rollup (every
@@ -357,6 +378,7 @@ func BuildWithRemote(tasks []Task, facts map[int64]RunFact, usage map[int64]Usag
 				PendingPermissions: f.PendingPermissions, PendingQuestions: f.PendingQuestions, Disposition: f.Disposition,
 				ExpiredPermissions: f.ExpiredPermissions, LastPermissionExpiredAt: f.LastPermissionExpiredAt,
 				FailureKind: f.FailureKind, Window: f.Window, ResetAt: f.ResetAt, ResetInferred: f.ResetInferred, Action: f.Action,
+				NoProgress: f.NoProgress, WaitingDecision: f.WaitingDecision, WakeNoDispatch: f.WakeNoDispatch,
 			},
 			Counts: rec.counts,
 			Usage:  NodeUsage{Own: usage[t.ID], Subtree: rec.usage, ArchivedDescendants: rec.archived},

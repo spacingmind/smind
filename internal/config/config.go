@@ -723,13 +723,18 @@ type OrchestrationConfig struct {
 	// "tree stalled" notification (once per episode). Default 15; 0 turns the
 	// detector off; Load rejects negatives.
 	StallAlertMinutes int `yaml:"stallAlertMinutes"`
+	// NoProgressMinutes is how long a running run may repeat the same
+	// read/command with no new tool target, no file write and no child
+	// dispatch before task.tree marks it no_progress. Default 20; 0 turns the
+	// detector off; Load rejects negatives.
+	NoProgressMinutes int `yaml:"noProgressMinutes"`
 }
 
 // Default returns the built-in defaults.
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -807,6 +812,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.StallAlertMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.stallAlertMinutes must be >= 0, got %d", path, n)
+	}
+	if n := cfg.Orchestration.NoProgressMinutes; n < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.noProgressMinutes must be >= 0, got %d", path, n)
 	}
 	if ttl := cfg.AccountUsage.TTLSeconds; ttl < MinAccountUsageTTLSeconds {
 		return cfg, fmt.Errorf("config %s: accountUsage.ttlSeconds must be >= %d, got %d", path, MinAccountUsageTTLSeconds, ttl)
