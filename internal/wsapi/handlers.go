@@ -1840,6 +1840,15 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				}
 			}
 		}
+		// A send that names no settings uses the chat's sticky profile (#1231):
+		// a mode named on an earlier send was a one-off and does not stick.
+		if p.ProfileID == nil && p.PermissionMode == "" && !p.AutoAccept && p.ChatID > 0 && (rc == nil || rc.sendGrantID == 0) {
+			if profID := reg.InheritedProfile(p.ChatID); profID > 0 {
+				if prof, err := profReg.Get(profID); err == nil && (p.Provider == "" || string(p.Provider) == prof.Provider) {
+					p.PermissionMode, p.AutoAccept = prof.PermissionMode, prof.AutoAccept
+				}
+			}
+		}
 		set, err := acceptAttachments(ctx, wm, reg, gh, p.TaskID, p.Attachments)
 		if err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)
@@ -2288,6 +2297,10 @@ type runLogsResult struct {
 	// Attachments is the public metadata of the prompt's attachments
 	// (ADR-0038); never bytes.
 	Attachments []attach.Item `json:"attachments,omitempty"`
+	// ExpiredPermissions counts requests that expired unanswered (#1206);
+	// LastPermissionExpiredAt is RFC 3339 UTC. Omitted when none.
+	ExpiredPermissions      int    `json:"expiredPermissions,omitempty"`
+	LastPermissionExpiredAt string `json:"lastPermissionExpiredAt,omitempty"`
 	// ProfileID/FailoverOf: ADR-0041 F2 provenance, omitted when none.
 	ProfileID  int64  `json:"profileId,omitempty"`
 	FailoverOf string `json:"failoverOf,omitempty"`
@@ -2406,6 +2419,10 @@ func handleRunLogs(reg *runs.Registry) handlerFunc {
 			Attachments:       status.Attachments,
 			Events:            events,
 			historyFields:     label,
+		}
+		res.ExpiredPermissions = status.ExpiredPermissions
+		if status.LastPermissionExpiredAt != nil {
+			res.LastPermissionExpiredAt = status.LastPermissionExpiredAt.UTC().Format(time.RFC3339)
 		}
 		if status.HistoryPrunedAt != nil {
 			res.HistoryPruned, res.HistoryPrunedAt = true, status.HistoryPrunedAt.UTC().Format(time.RFC3339)

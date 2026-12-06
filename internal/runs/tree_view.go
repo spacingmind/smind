@@ -17,6 +17,11 @@ type TaskRunFact struct {
 	RunningRunIDs      []string
 	PendingPermissions int
 	PendingQuestions   int
+	// ExpiredPermissions counts requests that expired unanswered in the task's
+	// runs within RecentExpiryWindow, and LastPermissionExpiredAt is the latest
+	// such expiry (#1206): a seat that keeps timing out shows here.
+	ExpiredPermissions      int
+	LastPermissionExpiredAt *time.Time
 	// Disposition is the latest finished run's DispositionFor, when the task
 	// has no run going: "needs-continue" for a run that ended done at a cap.
 	Disposition string
@@ -46,6 +51,9 @@ type taskRunFactSnapshot struct {
 	pending          int
 	pendingQuestions int
 	hasSession       bool
+
+	expired     int
+	lastExpired time.Time
 
 	failureKind          string
 	failureWindow        string
@@ -79,6 +87,8 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			pending:          len(r.pendingPermissions),
 			pendingQuestions: len(r.pendingQuestions),
 			hasSession:       r.hasSession,
+			expired:          r.expiredPermissions,
+			lastExpired:      r.lastExpiredAt,
 
 			failureKind:          r.failureKind,
 			failureWindow:        r.failureWindow,
@@ -100,6 +110,8 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		pending          int
 		pendingQuestions int
 		hasRunning       bool
+		expired          int
+		lastExpired      time.Time
 	}
 	byTask := make(map[int64]*acc, len(snaps))
 	for _, s := range snaps {
@@ -110,6 +122,12 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		}
 		a.pending += s.pending
 		a.pendingQuestions += s.pendingQuestions
+		if s.expired > 0 && time.Since(s.lastExpired) <= RecentExpiryWindow {
+			a.expired += s.expired
+			if s.lastExpired.After(a.lastExpired) {
+				a.lastExpired = s.lastExpired
+			}
+		}
 		if s.status == StatusRunning {
 			a.hasRunning = true
 			a.running = append(a.running, s)
@@ -124,6 +142,7 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 	out := make(map[int64]TaskRunFact, len(byTask))
 	for taskID, a := range byTask {
 		f := TaskRunFact{PendingPermissions: a.pending, PendingQuestions: a.pendingQuestions, RunningRunIDs: []string{}}
+		f.ExpiredPermissions, f.LastPermissionExpiredAt = a.expired, timePtrIfSet(a.lastExpired)
 		if a.hasRunning {
 			// A running run is the task's live state; waiting_permission /
 			// waiting_question win while any run has a pending request (§4.1, ADR-0055 §3).
@@ -159,6 +178,17 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		out[taskID] = f
 	}
 	return out
+}
+
+// RecentExpiryWindow is how long an expired permission request keeps showing in
+// the task.tree facts after it expired.
+const RecentExpiryWindow = time.Hour
+
+func timePtrIfSet(t time.Time) *time.Time {
+	if t.IsZero() {
+		return nil
+	}
+	return &t
 }
 
 // mapStatusToState maps a run status to tasktree's state vocabulary;

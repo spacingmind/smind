@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"time"
 
 	claudecode "github.com/spacingmind/claude-agent-sdk-go"
 	"github.com/spacingmind/smind/internal/acp"
@@ -183,6 +185,20 @@ const (
 // for this pass (see docs/plans/active/permission-prompts.md's Decisions).
 const claudeFixedDenyMessage = "denied by human reviewer"
 
+// TimeoutReasonPrefix starts the deny reason of a permission request that
+// expired with no answer (#1206). A decider returns it as denyReason so an
+// adapter that can carry a message tells the agent "timed out", never
+// "denied by human reviewer": nobody denied it.
+const TimeoutReasonPrefix = "permission request timed out"
+
+// TimeoutReason is the deny reason for a request that went unanswered for wait.
+func TimeoutReason(wait time.Duration) string {
+	return fmt.Sprintf("%s: nobody answered within %s, so it was not approved; this is a timeout, not a human denial. Do not treat it as a refusal; retry later or ask the human to run it", TimeoutReasonPrefix, wait.Round(time.Second))
+}
+
+// IsTimeoutReason reports whether reason came from TimeoutReason.
+func IsTimeoutReason(reason string) bool { return strings.HasPrefix(reason, TimeoutReasonPrefix) }
+
 // claudeDeciderAdapter adapts a PermissionDecider to claudecode.PermissionPolicy.
 // Claude Code's can_use_tool request has no options list, only a tool
 // name/input to allow or deny, so this synthesizes the two-option shape
@@ -236,6 +252,9 @@ func (a claudeDeciderAdapter) Decide(ctx context.Context, req claudecode.CanUseT
 	}
 	if optionID == claudeOptionAllow {
 		return true, req.Input, "", nil, false, nil
+	}
+	if optionID == claudeOptionDeny && IsTimeoutReason(denyReason) {
+		return false, nil, denyReason, nil, false, nil
 	}
 	if optionID == claudeOptionDeny && denyReason != "" {
 		return false, nil, claudeFixedDenyMessage + ": " + denyReason, nil, false, nil

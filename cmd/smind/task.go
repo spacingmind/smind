@@ -1428,6 +1428,31 @@ func fetchPendingPermissions(ctx context.Context, client *wsclient.Client, runID
 	return pending, nil
 }
 
+// expiredPermission is a request that expired with no answer: the run saw a
+// timeout, not a human denial (#1206).
+type expiredPermission struct {
+	RequestID string `json:"requestId"`
+	Summary   string `json:"summary"`
+}
+
+// expiredPermissionsFrom lists the run's requests whose resolution is
+// "timeout", oldest first.
+func expiredPermissionsFrom(result runLogsResult) []expiredPermission {
+	summaries := map[string]string{}
+	for _, e := range result.Events {
+		if e.Type == "permission_request" {
+			summaries[e.RequestID] = e.Summary
+		}
+	}
+	var out []expiredPermission
+	for _, e := range result.Events {
+		if e.Type == "permission_resolved" && e.Reason == "timeout" {
+			out = append(out, expiredPermission{RequestID: e.RequestID, Summary: summaries[e.RequestID]})
+		}
+	}
+	return out
+}
+
 // pendingQuestion is one still-unresolved question_request entry.
 type pendingQuestion struct {
 	RequestID string
@@ -1461,6 +1486,18 @@ func fetchPendingQuestions(ctx context.Context, client *wsclient.Client, runID s
 	return pending, nil
 }
 
+// printExpiredPermissions says which requests expired unanswered, so a seat
+// that keeps timing out is visible after the requests left the pending list.
+func printExpiredPermissions(expired []expiredPermission) {
+	if len(expired) == 0 {
+		return
+	}
+	fmt.Printf("%d permission request(s) expired unanswered (a timeout, not a denial):\n", len(expired))
+	for _, e := range expired {
+		fmt.Printf("  %s  %s\n", e.RequestID, e.Summary)
+	}
+}
+
 // cmdTaskPermissions lists a run's still-pending permission requests --
 // the read half of the same gap task approve closes: without this, seeing
 // that a run needs a decision means either watching `task attach` live
@@ -1490,10 +1527,18 @@ func cmdTaskPermissions(args []string) int {
 		fmt.Fprintf(os.Stderr, "task permissions: %v\n", err)
 		return 1
 	}
+	var logs runLogsResult
+	if err := client.Call(context.Background(), "run.logs", map[string]any{"runId": runID}, &logs); err != nil {
+		fmt.Fprintf(os.Stderr, "task permissions: %v\n", err)
+		return 1
+	}
+	expired := expiredPermissionsFrom(logs)
 	if len(pending) == 0 && len(questions) == 0 {
 		fmt.Println("no pending permission requests or questions")
+		printExpiredPermissions(expired)
 		return 0
 	}
+	defer printExpiredPermissions(expired)
 	for _, p := range pending {
 		fmt.Print(renderPermissionRequest(runID, p.RequestID, p.Summary, p.Options, p.Detail))
 	}

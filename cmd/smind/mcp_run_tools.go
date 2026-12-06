@@ -359,6 +359,9 @@ func capRunes(s string, max int) string {
 type taskPermissionsOutput struct {
 	RunID   string                 `json:"runId"`
 	Pending []pendingPermissionOut `json:"pending"`
+	// Expired lists requests that expired unanswered (a timeout, never a
+	// human denial), so a seat that keeps timing out is visible (#1206).
+	Expired []expiredPermission `json:"expired"`
 }
 
 func mcpTaskPermissions(client *wsclient.Client) mcp.ToolHandlerFor[runIDInput, taskPermissionsOutput] {
@@ -371,7 +374,11 @@ func mcpTaskPermissions(client *wsclient.Client) mcp.ToolHandlerFor[runIDInput, 
 		if pending == nil {
 			pending = []pendingPermissionOut{}
 		}
-		return nil, taskPermissionsOutput{RunID: in.RunID, Pending: pending}, nil
+		expired := expiredPermissionsFrom(result)
+		if expired == nil {
+			expired = []expiredPermission{}
+		}
+		return nil, taskPermissionsOutput{RunID: in.RunID, Pending: pending, Expired: expired}, nil
 	}
 }
 
