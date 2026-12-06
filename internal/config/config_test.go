@@ -380,3 +380,25 @@ func TestValidationConfig_LoadProfileOverrides(t *testing.T) {
 		t.Fatalf("config=%+v err=%v", c.Validation, err)
 	}
 }
+
+func TestConfig_OrchestrationFollowDefaults(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	load := func(yaml string) (Config, error) {
+		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(yaml), 0o600); err != nil {
+			t.Fatalf("write config: %v", err)
+		}
+		return Load()
+	}
+	d := Default().Orchestration.Follow
+	if d.PendingLimitMinutes != 30 || !d.OnSend {
+		t.Fatalf("Default().Orchestration.Follow = %+v, want 30 minutes and onSend true", d)
+	}
+	cfg, err := load("orchestration:\n  follow:\n    pendingLimitMinutes: 5\n    onSend: false\n")
+	if err != nil || cfg.Orchestration.Follow.PendingLimitMinutes != 5 || cfg.Orchestration.Follow.OnSend {
+		t.Fatalf("load follow = %+v, %v", cfg.Orchestration.Follow, err)
+	}
+	if _, err := load("orchestration:\n  follow:\n    pendingLimitMinutes: 0\n"); err == nil {
+		t.Fatal("Load() accepted pendingLimitMinutes 0")
+	}
+}

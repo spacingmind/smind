@@ -483,3 +483,23 @@ describe("InboxScreen automation chip", () => {
     expect(within(view.getByTestId("inbox-row-perm:q1")).queryByTestId("automation-chip")).not.toBeInTheDocument();
   });
 });
+
+describe("InboxScreen handoff_blocked (#1246)", () => {
+  it("shows a root task's blocked handoff in its own group, labelled Blocked", async () => {
+    await renderInbox(
+      daemonWith({
+        key: "handoff:run-3",
+        kind: "handoff_blocked",
+        taskId: 5,
+        title: "Ship the thing",
+        summary: "The task reported blocked: needs a decision",
+        createdAt: "2026-11-01T09:00:00Z",
+        state: "new",
+        attention: "high",
+        links: { taskId: 5, runId: "run-3" },
+      } as InboxItem),
+    );
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual(["Blocked tasks"]);
+    expect(screen.getByTestId("inbox-kind-handoff:run-3")).toHaveTextContent("Blocked");
+  });
+});
