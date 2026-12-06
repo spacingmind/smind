@@ -216,21 +216,49 @@ func TestAutomationEvents_Topics(t *testing.T) {
 	}
 }
 
-func TestAutomation_TargetExistingChat_HumanOnly(t *testing.T) {
+func TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget(t *testing.T) {
+	// Isolate the target-specific check from the generic automation guard so
+	// the test pins the target rule itself.
+	old := automationHumanLocal
+	automationHumanLocal = func(method string, h handlerFunc) handlerFunc { return h }
+	t.Cleanup(func() { automationHumanLocal = old })
+
 	h := newAutoHarness(t)
+	// A real task/chat to target.
+	task, err := h.db.CreateTask(store.Task{WorkspaceID: h.ws.ID, Title: "target"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := h.db.CreateChat(task.ID, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	agent := &requestContext{runScoped: true, local: true, channel: ChannelLoopback}
+	// create with a target is refused for an agent caller
+	def := h.def()
+	def["target"] = map[string]any{"taskId": task.ID, "chatId": chat.ID}
+	_, err = h.call("automation.create", agent, def)
+	wantAutoForbidden(t, "create agent", err)
+	// ... and for a seat caller (also run-scoped)
+	seat := &requestContext{runScoped: true, local: true, channel: ChannelLoopback}
+	_, err = h.call("automation.create", seat, def)
+	wantAutoForbidden(t, "create seat", err)
+
+	// A human-made automation without a target.
 	av, err := h.call("automation.create", local(), h.def())
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := av.(automationView).ID
-	agent := &requestContext{runScoped: true, local: true, channel: ChannelLoopback}
-	// create refused for agent
-	_, err = h.call("automation.create", agent, h.def())
-	wantAutoForbidden(t, "create", err)
-	// update/retarget refused for agent
+
+	// retargeting it to a target is refused for an agent caller
 	upd := h.def()
 	upd["id"] = id
-	upd["target"] = map[string]any{"taskId": 999, "chatId": 999}
+	upd["target"] = map[string]any{"taskId": task.ID, "chatId": chat.ID}
 	_, err = h.call("automation.update", agent, upd)
-	wantAutoForbidden(t, "update", err)
+	wantAutoForbidden(t, "retarget agent", err)
+	// ... and for a seat caller
+	_, err = h.call("automation.update", seat, upd)
+	wantAutoForbidden(t, "retarget seat", err)
 }

@@ -64,7 +64,7 @@ func automationLimits() automation.Limits {
 	return automation.Limits{MaxBudgetUSD: c.MaxBudgetUSD, AllowUnattendedModes: c.AllowUnattendedModes}
 }
 
-func automationHumanLocal(method string, h handlerFunc) handlerFunc {
+var automationHumanLocal = func(method string, h handlerFunc) handlerFunc {
 	return func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		switch {
 		case rc == nil || rc.runScoped:
@@ -337,10 +337,15 @@ func automationHandlers(h *automationHost) map[string]handlerFunc {
 		return map[string]any{"memory": text}, nil
 	}
 
-	hs["automation.create"] = automationHumanLocal("automation.create", func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	hs["automation.create"] = automationHumanLocal("automation.create", func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var d automation.Def
 		if err := json.Unmarshal(raw, &d); err != nil {
 			return nil, &rpcCodeError{code: codeInvalid, msg: "automation.create: invalid params: " + err.Error()}
+		}
+		// Targeting an existing chat is human-only on top of the generic
+		// automation guard, so the rule does not depend on that guard.
+		if d.Target != nil && (rc == nil || rc.runScoped) {
+			return nil, forbidden("automation targeting an existing chat is human-only")
 		}
 		a, err := automation.Create(h.db, d, automationLimits())
 		if err != nil {
@@ -349,13 +354,18 @@ func automationHandlers(h *automationHost) map[string]handlerFunc {
 		h.updated(a.ID)
 		return viewAutomation(a)
 	})
-	hs["automation.update"] = automationHumanLocal("automation.update", func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	hs["automation.update"] = automationHumanLocal("automation.update", func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			ID int64 `json:"id"`
 			automation.Def
 		}
 		if err := json.Unmarshal(raw, &p); err != nil || p.ID <= 0 {
 			return nil, &rpcCodeError{code: codeInvalid, msg: "automation.update: id and the definition are required"}
+		}
+		// Targeting an existing chat is human-only on top of the generic
+		// automation guard, so the rule does not depend on that guard.
+		if p.Target != nil && (rc == nil || rc.runScoped) {
+			return nil, forbidden("automation targeting an existing chat is human-only")
 		}
 		a, err := automation.Update(h.db, p.ID, p.Def, automationLimits())
 		if err != nil {
