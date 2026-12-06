@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"syscall"
 	"time"
 
 	"github.com/spacingmind/smind/internal/store"
@@ -140,6 +141,51 @@ func registerRunning(reg *Registry, id string, taskID, chatID int64, started tim
 // RegisterRunningForTest registers a synthetic running run in reg. Test-only.
 func RegisterRunningForTest(reg *Registry, id string, taskID, chatID int64, started time.Time) {
 	registerRunning(reg, id, taskID, chatID, started)
+}
+
+// ProcessAlivePID reports whether the OS process with pid is still alive.
+func ProcessAlivePID(pid int) bool {
+	if pid <= 0 {
+		return true
+	}
+	err := syscall.Kill(pid, 0)
+	if err == nil {
+		return true
+	}
+	if err == syscall.EPERM {
+		return true
+	}
+	return false
+}
+
+// PIDProcessTable checks liveness via an OS pid resolved by PIDFor. Runs
+// without a pid fall back to context-based liveness.
+type PIDProcessTable struct {
+	Reg    *Registry
+	PIDFor func(runID string) int
+}
+
+func (t PIDProcessTable) Alive(runID string) bool {
+	if t.PIDFor != nil {
+		if pid := t.PIDFor(runID); pid > 0 {
+			return ProcessAlivePID(pid)
+		}
+	}
+	if t.Reg != nil {
+		return t.Reg.RunAlive(runID)
+	}
+	return true
+}
+
+// RunChatID returns the chat id for runID, or 0 if unknown.
+func (reg *Registry) RunChatID(runID string) int64 {
+	r, err := reg.get(runID)
+	if err != nil {
+		return 0
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.chatID
 }
 
 // RunAlive reports whether runID is still known to the registry and has not

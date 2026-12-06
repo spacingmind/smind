@@ -32,7 +32,7 @@ func TestWake_ServeWiring_KeepsLiveRunAndInterruptsDeadRun(t *testing.T) {
 
 	now := time.Now()
 	table := serveWiringTable{dead: map[string]bool{"dead-run": true}}
-	det := wireWakeReconcile(api, func() time.Time { return now }, table)
+	det := wireWakeReconcile(api, runner, func() time.Time { return now }, table)
 
 	runs.RegisterRunningForTest(api.Runs, "live-run", 1, 1, now)
 	runs.RegisterRunningForTest(api.Runs, "dead-run", 1, 1, now)

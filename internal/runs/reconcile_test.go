@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"os/exec"
 	"testing"
 	"time"
 )
@@ -79,6 +80,30 @@ func TestReconcile_QueuedItemsDeliveredOnce_AfterSleep(t *testing.T) {
 type aliveTable struct{}
 
 func (aliveTable) Alive(string) bool { return true }
+
+type pidTable struct{ pid int }
+
+func (p pidTable) Alive(string) bool { return ProcessAlivePID(p.pid) }
+
+func TestReconcile_RealDeadPID_MarksInterrupted(t *testing.T) {
+	cmd := exec.Command("true")
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	pid := cmd.Process.Pid
+	cmd.Wait()
+	st := newTestStore(t)
+	reg := newTestRegistry(t, st)
+	registerRunning(reg, "dead-pid-run", 1, 1, time.Now())
+	reg.Reconcile(StopReasonProcessGone, pidTable{pid: pid})
+	_, status, err := reg.History("dead-pid-run")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != StatusInterrupted {
+		t.Fatalf("status = %q, want interrupted", status.Status)
+	}
+}
 
 type deadTable struct{}
 

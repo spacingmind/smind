@@ -86,6 +86,19 @@ func (r *Runner) trackClaudeClient(chatID int64, client claudeBackend) {
 	r.trackClaudeSession(chatID, context.Background(), client, nil)
 }
 
+// RunPID returns the tracked provider process id for chatID, or 0 if none.
+func (r *Runner) RunPID(chatID int64) int {
+	r.sessionMu.Lock()
+	defer r.sessionMu.Unlock()
+	if s := r.claudeClients[chatID]; s != nil && s.client != nil {
+		type pidder interface{ PID() int }
+		if p, ok := s.client.(pidder); ok {
+			return p.PID()
+		}
+	}
+	return 0
+}
+
 func (r *Runner) untrackClaudeClient(chatID int64) {
 	r.sessionMu.Lock()
 	s := r.claudeClients[chatID]

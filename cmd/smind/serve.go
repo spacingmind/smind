@@ -285,7 +285,7 @@ func cmdServe(args []string) int {
 		return nil
 	})
 
-	wakeDet := wireWakeReconcile(srv.API(), time.Now, nil)
+	wakeDet := wireWakeReconcile(srv.API(), runner, time.Now, nil)
 	go wakeDet.Run(ctx, 30*time.Second)
 	_ = wakeDet
 
