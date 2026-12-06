@@ -13,26 +13,16 @@ import (
 // re-armed. Queued chat items are then delivered once. It is idempotent and
 // safe to call repeatedly (startup, after a wake, after a reconnect).
 //
-// Arguments are optional and may be passed in any order:
-//   - a string sets the reason recorded for dead runs (default
-//     StopReasonProcessGone);
-//   - a func(string) bool or a ProcessTable sets the liveness check
-//     (default: every running run is treated as dead, matching a fresh
-//     process start).
-func (reg *Registry) Reconcile(args ...any) {
-	reason := StopReasonProcessGone
+// reason defaults to StopReasonProcessGone when empty. table may be nil, in
+// which case every running run is treated as dead (matching a fresh process
+// start).
+func (reg *Registry) Reconcile(reason string, table ProcessTable) {
+	if reason == "" {
+		reason = StopReasonProcessGone
+	}
 	var alive func(string) bool
-	for _, a := range args {
-		switch v := a.(type) {
-		case string:
-			if v != "" {
-				reason = v
-			}
-		case func(string) bool:
-			alive = v
-		case ProcessTable:
-			alive = v.Alive
-		}
+	if table != nil {
+		alive = table.Alive
 	}
 	if alive == nil {
 		alive = func(string) bool { return false }

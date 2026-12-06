@@ -286,7 +286,7 @@ func cmdServe(args []string) int {
 		return nil
 	})
 
-	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason) })
+	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason, nil) })
 	go wakeDet.Run(ctx, 30*time.Second)
 
 	stopLearning := wireLearning(ctx, learningWiring{

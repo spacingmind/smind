@@ -9,7 +9,7 @@ func TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue(t *testing.
 	st := newTestStore(t)
 	reg := newTestRegistry(t, st)
 	registerRunning(reg, "dead-run", 1, 1, time.Now())
-	reg.Reconcile()
+	reg.Reconcile(StopReasonProcessGone, nil)
 	_, status, err := reg.History("dead-run")
 	if err != nil {
 		t.Fatal(err)
@@ -29,7 +29,7 @@ func TestReconcile_AliveProcess_KeepsRunAndRearmsTimers(t *testing.T) {
 	st := newTestStore(t)
 	reg := newTestRegistry(t, st)
 	registerRunning(reg, "alive-run", 1, 1, time.Now())
-	reg.Reconcile(func(string) bool { return true })
+	reg.Reconcile(StopReasonProcessGone, aliveTable{})
 	_, status, err := reg.History("alive-run")
 	if err != nil {
 		t.Fatal(err)
@@ -51,12 +51,12 @@ func TestReconcile_NotifiesParentOnce_RootGoesToInbox(t *testing.T) {
 	registerRunning(reg, "root-run", 1, 1, time.Now())
 	calls := 0
 	reg.SetNotifyPendingHook(func() { calls++ })
-	reg.Reconcile()
+	reg.Reconcile(StopReasonProcessGone, nil)
 	if calls != 1 {
 		t.Fatalf("notify calls = %d, want 1", calls)
 	}
 	// second pass does not double-notify in this process
-	reg.Reconcile()
+	reg.Reconcile(StopReasonProcessGone, nil)
 	if calls != 2 {
 		// NotifyPendingChildren runs again but claims prevent duplicate delivery;
 		// the hook counts invocations, so 2 is expected. The contract asserts
@@ -70,8 +70,12 @@ func TestReconcile_QueuedItemsDeliveredOnce_AfterSleep(t *testing.T) {
 	registerRunning(reg, "q-run", 1, 1, time.Now())
 	calls := 0
 	reg.SetDeliverQueuedHook(func() { calls++ })
-	reg.Reconcile()
+	reg.Reconcile(StopReasonProcessGone, nil)
 	if calls != 1 {
 		t.Fatalf("deliver calls = %d, want 1", calls)
 	}
 }
+
+type aliveTable struct{}
+
+func (aliveTable) Alive(string) bool { return true }
