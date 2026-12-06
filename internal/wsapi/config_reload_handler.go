@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/runs"
 )
 
 // configReloadResult is the response of config.reload.
@@ -182,6 +183,10 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		}
 		if a.reloadStall != nil {
 			return a.reloadStall(n)
+		}
+	case "chat.autoCompact", "chat.compactKeepTurns", "chat.compactBudget":
+		if a.Runs != nil {
+			a.Runs.SetCompactSettings(runs.CompactSettings{Auto: newCfg.Chat.AutoCompact, KeepTurns: newCfg.Chat.CompactKeepTurns, Budget: newCfg.Chat.CompactBudget})
 		}
 	case "events.busFromJournal":
 		if err := a.SetBusFromJournal(context.Background(), newCfg.Events.BusFromJournal); err != nil {
