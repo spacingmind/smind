@@ -32,7 +32,7 @@ acs:
     text: "Diff review 3/4, line by line, one finding per file (none counts): web/e2e/chat-compaction-frames.mjs; web/packages/ui/chat-compaction-frames.html; web/packages/ui/src/: components/chat-compaction.tsx, chat-compaction.test.tsx, task-detail.tsx; hooks/use-chat-compaction.ts; lib/types.ts; test/chat-compaction-frames.tsx."
     covers: { tests: [TestChatCompact_FullHistoryRestorable] }
   - id: AC10
-    text: "Diff review 4/4, line by line, one finding per file (none counts): docs/architecture.md, docs/orchestration.md, docs/ui.md; package.json (root test entry); docs/plans/active/1151-chat-compaction.contract.md."
+    text: "Diff review 4/4, line by line, one finding per file (none counts): docs/architecture.md, docs/orchestration.md, docs/ui.md; docs/plans/active/1151-chat-compaction.contract.md."
     covers: { tests: [TestChatCompact_FullHistoryRestorable] }
 tests:
   - { name: TestChatCompact_ReplacesOldTurnsWithSummary, run: "go test ./internal/runs -run '^TestChatCompact_ReplacesOldTurnsWithSummary$' -count=1", timeoutSec: 600 }
@@ -43,10 +43,10 @@ tests:
   - { name: TestChatCompact_RunStartDeliversView, run: "go test ./internal/runs -run '^TestChatCompact_RunStartDeliversView$' -count=1", timeoutSec: 600 }
   - { name: TestChatCompact_AutoOffByDefault_RunStart, run: "go test ./internal/runs -run '^TestChatCompact_AutoOffByDefault_RunStart$' -count=1", timeoutSec: 600 }
   - { name: TestChatCompact_AutoOffByDefault, run: "go test ./internal/config -run '^TestChatCompact_AutoOffByDefault$' -count=1", timeoutSec: 600 }
-  - { name: compact_action_calls_chat_compact_and_shows_the_banner, run: "bun run test src/components/chat-compaction.test.tsx -t compact_action_calls_chat_compact_and_shows_the_banner", timeoutSec: 600 }
-  - { name: summary_and_omission_note_are_shown_on_demand, run: "bun run test src/components/chat-compaction.test.tsx -t summary_and_omission_note_are_shown_on_demand", timeoutSec: 600 }
-  - { name: restore_calls_chat_compactRestore_and_clears_the_banner, run: "bun run test src/components/chat-compaction.test.tsx -t restore_calls_chat_compactRestore_and_clears_the_banner", timeoutSec: 600 }
-  - { name: restore_is_disabled_once_a_run_started_from_the_view, run: "bun run test src/components/chat-compaction.test.tsx -t restore_is_disabled_once_a_run_started_from_the_view", timeoutSec: 600 }
+  - { name: compact_action_calls_chat_compact_and_shows_the_banner, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t compact_action_calls_chat_compact_and_shows_the_banner", timeoutSec: 600 }
+  - { name: summary_and_omission_note_are_shown_on_demand, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t summary_and_omission_note_are_shown_on_demand", timeoutSec: 600 }
+  - { name: restore_calls_chat_compactRestore_and_clears_the_banner, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t restore_calls_chat_compactRestore_and_clears_the_banner", timeoutSec: 600 }
+  - { name: restore_is_disabled_once_a_run_started_from_the_view, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t restore_is_disabled_once_a_run_started_from_the_view", timeoutSec: 600 }
 mutations:
   - id: M1
     file: internal/store/chat_compactions.go
@@ -113,3 +113,5 @@ limits: { budgetUsd: 4, maxMinutes: 60 }
 # #1151 chat compaction validation contract
 
 Spec: Feature issue #1151 (manual compaction first; automatic behind chat.autoCompact, default off). The schema change is one additive table, `chat_compactions`; it lands after E3 (#1309) and E5 (#1302).
+
+Running the four vitest tests: the contract parser only accepts the `bun --cwd web/packages/ui run test <file> -t <name>` form and runs it with the directory set. Typed literally into a shell, bun 1.2.5 prints usage for it. The equivalent that works in a shell is `cd web/packages/ui` then `bun run test src/components/chat-compaction.test.tsx -t <name>`; run that if the literal form prints usage.
