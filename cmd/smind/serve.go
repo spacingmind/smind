@@ -300,6 +300,10 @@ func cmdServe(args []string) int {
 		return nil
 	})
 
+	wakeDet := wireWakeReconcile(srv.API(), runner, time.Now, nil)
+	go wakeDet.Run(ctx, 30*time.Second)
+	_ = wakeDet
+
 	stopLearning := wireLearning(ctx, learningWiring{
 		Cfg: cfg, DB: db, API: srv.API(), WM: wm, Runner: runner, Reg: srv.API().Runs,
 		Home: config.Dir(), Secrets: []string{token},

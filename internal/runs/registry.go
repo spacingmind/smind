@@ -222,11 +222,14 @@ type Registry struct {
 
 	// notifyMu serialises parent-notification evaluation (ADR-0041 B3) and
 	// guards the notify* settings below. Never held with mu or deliverMu.
-	notifyMu            sync.Mutex
-	notifyParent        bool
-	notifyDebounce      time.Duration
-	notifyMaxHold       time.Duration
-	treeEvaluated       func(taskID int64)
+	notifyMu       sync.Mutex
+	notifyParent   bool
+	notifyDebounce time.Duration
+	notifyMaxHold  time.Duration
+	treeEvaluated  func(taskID int64)
+	// test hooks for reconcile observability
+	notifyPendingHook   func()
+	deliverQueuedHook   func()
 	onAutomationDeliver func(auditID int64, taskID int64, runID string)
 	// budgetMu guards budgetNotified: the roots whose tree budget crossing was
 	// already announced to their chat (ADR-0041 A5). In memory on purpose: a
@@ -700,6 +703,9 @@ type run struct {
 	status     Status
 	finishedAt *time.Time
 	stopReason string
+	// rearmedAt is set when a reconcile pass keeps this run alive and
+	// re-arms its timers (#1244).
+	rearmedAt time.Time
 	// sideEffects is the persisted classification of an interrupted run.
 	sideEffects       string
 	errMsg            string
