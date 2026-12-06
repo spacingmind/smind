@@ -152,6 +152,32 @@ func (s *Store) ListValidations(taskID int64) ([]Validation, error) {
 	return out, rows.Err()
 }
 
+// ListValidationsByWorkspace returns every validation for tasks in workspaceID,
+// newest first (#1175).
+func (s *Store) ListValidationsByWorkspace(workspaceID int64) ([]Validation, error) {
+	rows, err := s.db.Query(
+		`SELECT v.id, v.task_id, v.contract_id, v.validator_profile, v.commit_sha, v.ci_state, v.run_id, v.validator_task_id, v.scratch_dir, v.token_hash,
+		        v.verdict_json, v.verdict_status, v.scope_violation, v.created_at, v.finished_at
+		 FROM validations v
+		 JOIN tasks t ON t.id = v.task_id
+		 WHERE t.workspace_id = ?
+		 ORDER BY v.id DESC`, workspaceID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list validations for workspace %d: %w", workspaceID, err)
+	}
+	defer rows.Close()
+	var out []Validation
+	for rows.Next() {
+		v, err := scanValidation(rows)
+		if err != nil {
+			return nil, fmt.Errorf("list validations for workspace %d: %w", workspaceID, err)
+		}
+		out = append(out, v)
+	}
+	return out, rows.Err()
+}
+
 // SetValidationRun records the validator's run, task and scratch directory
 // once the seat has started it (before any verdict exists).
 func (s *Store) SetValidationRun(id int64, runID string, validatorTaskID int64, scratchDir string) error {

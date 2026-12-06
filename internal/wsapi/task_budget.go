@@ -32,6 +32,13 @@ type taskView struct {
 	// none did.
 	AutomationID   *int64 `json:"automationId,omitempty"`
 	AutomationName string `json:"automationName,omitempty"`
+
+	// Task relations and issue-view metadata (#1175), derived on read from
+	// existing tables; omitted when empty.
+	Relations    []TaskRelation          `json:"relations,omitempty"`
+	IssueNumbers []int                   `json:"issueNumbers,omitempty"`
+	Validations  []TaskValidationSummary `json:"validations,omitempty"`
+	PRSummary    *TaskPRSummary          `json:"prSummary,omitempty"`
 }
 
 // annotateLatestRun fills LatestRunProfile* on views from two queries.

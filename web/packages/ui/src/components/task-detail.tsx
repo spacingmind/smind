@@ -6,6 +6,7 @@ import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 
 import { TaskLineageChips, TaskSpawnedBy } from "@/components/task-lineage";
+import { TaskRelatedSection } from "@/components/task-related-section";
 import { ValidationBadge } from "@/components/validation/validation-badge";
 import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
@@ -50,6 +51,7 @@ import { PaneHeader } from "@/components/ui/pane-header";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { useLiveTask } from "@/hooks/use-live-task";
 import { useTaskLineage } from "@/hooks/use-task-lineage";
+import { useTaskRelations } from "@/hooks/use-task-relations";
 import { useChatQueue } from "@/hooks/use-chat-queue";
 import { useForkChat } from "@/hooks/use-fork-chat";
 import { useUndoTurn } from "@/hooks/use-undo-turn";
@@ -108,6 +110,7 @@ export function TaskDetailPane({
   onOpenFilesTab,
   onOpenAgents,
   onJumpToTask,
+  onOpenIssue,
   onOpenForkedChat,
   parentChat,
   onOpenParentChat,
@@ -135,6 +138,8 @@ export function TaskDetailPane({
   onOpenAgents?: () => void;
   /** Selects another task (the lineage strip's parent/child jump targets). Optional: without it the strip renders but isn't click-through. */
   onJumpToTask?: (taskId: number) => void;
+  /** Opens the issue-centred view for a linked GitHub issue (#1175). */
+  onOpenIssue?: (issueNumber: number) => void;
   /** Opens a chat.fork result as its own tab (App.tsx's openChatTab); without it a successful fork only lands via the chat list. */
   onOpenForkedChat?: (chat: Chat) => void;
   /** The chat this one branched off (chat.fork.parentChatId looked up in the task's chats); the fork banner names it. */
@@ -154,6 +159,7 @@ export function TaskDetailPane({
     ...agentTreeQueryOptions(client, task.ID), enabled: false,
   });
   const lineage = useTaskLineage(client, task, events, sharedTree ?? null);
+  const taskRelations = useTaskRelations(client, task.ID, events);
   const { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory } = useRunTimeline(
     client,
     task.ID,
@@ -532,6 +538,12 @@ export function TaskDetailPane({
             )}
           </div>
         }
+      />
+      <TaskRelatedSection
+        relations={taskRelations.relations}
+        issueNumbers={taskRelations.issueNumbers}
+        onJumpToTask={onJumpToTask}
+        onOpenIssue={onOpenIssue}
       />
 
       {task.worktreeMode === "none" && (

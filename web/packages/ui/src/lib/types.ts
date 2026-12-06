@@ -113,6 +113,65 @@ export interface Task {
   budgetPartial?: boolean;
   budgetUnknownRuns?: number;
   overBudget?: boolean;
+  /** Task relations and issue-view metadata (#1175), derived on read. */
+  relations?: TaskRelation[];
+  issueNumbers?: number[];
+  validations?: TaskValidationSummary[];
+  prSummary?: TaskPRSummary;
+}
+
+export type TaskRelationType = "handoff" | "validates" | "continues" | "same-issue" | "same-pr" | "remote";
+
+export interface TaskRelation {
+  type: TaskRelationType;
+  direction: "outgoing" | "incoming" | "peer";
+  taskId?: number;
+  taskTitle: string;
+  taskStatus?: string;
+  archived?: boolean;
+  state?: string;
+  runId?: string;
+  chatId?: number;
+  commitSha?: string;
+  validationId?: number;
+  issueNumber?: number;
+  prNumber?: number;
+  hostAlias?: string;
+  remoteTaskId?: string;
+}
+
+export interface TaskRelationEdge {
+  fromTaskId: number;
+  toTaskId?: number;
+  type: TaskRelationType;
+  direction: "outgoing" | "incoming" | "peer";
+  targetTitle: string;
+  targetArchived?: boolean;
+  state?: string;
+  commitSha?: string;
+  validationId?: number;
+  issueNumber?: number;
+  prNumber?: number;
+  hostAlias?: string;
+  remoteTaskId?: string;
+}
+
+export interface TaskValidationSummary {
+  id: number;
+  taskId: number;
+  validatorTaskId?: number | null;
+  validatorProfile?: string;
+  commitSha: string;
+  status: string;
+  ciState?: string;
+}
+
+export interface TaskPRSummary {
+  number: number;
+  repo?: string;
+  url?: string;
+  title?: string;
+  state?: string;
 }
 
 // Mirrors internal/store.Space field-for-field -- same no-json-tags,

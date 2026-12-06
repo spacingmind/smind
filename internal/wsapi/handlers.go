@@ -747,16 +747,81 @@ func handleTaskList(wm *workspace.Manager, db *store.Store) handlerFunc {
 			Archived     bool   `json:"archived"`
 			// WithLatestRun (additive) fills latestRunProfileId/Name on every row.
 			WithLatestRun bool `json:"withLatestRun"`
+			// WithRelations (additive, #1175) fills relations/issueNumbers/validations/prSummary.
+			WithRelations bool `json:"withRelations"`
+			// IssueNumber (additive, #1175) returns every task (active and archived)
+			// linked to that issue number, with relations, validations and PR summaries.
+			IssueNumber int `json:"issueNumber"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("task.list: invalid params: %w", err)
 		}
+		if p.IssueNumber > 0 {
+			allTasks, err := db.ListTasksByWorkspace(p.WorkspaceID)
+			if err != nil {
+				return nil, fmt.Errorf("task.list: %w", err)
+			}
+			wr, err := computeWorkspaceRelations(db, p.WorkspaceID)
+			if err != nil {
+				return nil, fmt.Errorf("task.list: %w", err)
+			}
+			matched := make([]store.Task, 0)
+			for _, t := range allTasks {
+				has := t.PRNumber == int64(p.IssueNumber)
+				if !has {
+					for _, n := range wr.issuesByTask[t.ID] {
+						if n == p.IssueNumber {
+							has = true
+							break
+						}
+					}
+				}
+				if has {
+					matched = append(matched, t)
+				}
+			}
+			out, err := viewTasks(db, matched)
+			if err != nil {
+				return nil, err
+			}
+			if p.WithLatestRun && len(matched) > 0 {
+				if err := annotateLatestRun(db, p.WorkspaceID, out); err != nil {
+					return nil, err
+				}
+			}
+			for i := range out {
+				id := out[i].ID
+				if rels := wr.relations[id]; len(rels) > 0 {
+					out[i].Relations = rels
+				}
+				if nums := wr.issuesByTask[id]; len(nums) > 0 {
+					out[i].IssueNumbers = nums
+				}
+				if vals := wr.validationsBy[id]; len(vals) > 0 {
+					out[i].Validations = vals
+				}
+				if pr := wr.prByTask[id]; pr != nil {
+					out[i].PRSummary = pr
+				}
+			}
+			return out, nil
+		}
 		view := func(tasks []store.Task) ([]taskView, error) {
 			out, err := viewTasks(db, tasks)
-			if err != nil || !p.WithLatestRun || len(tasks) == 0 {
+			if err != nil {
 				return out, err
 			}
-			return out, annotateLatestRun(db, p.WorkspaceID, out)
+			if p.WithLatestRun && len(tasks) > 0 {
+				if err := annotateLatestRun(db, p.WorkspaceID, out); err != nil {
+					return nil, err
+				}
+			}
+			if p.WithRelations && len(tasks) > 0 {
+				if err := annotateTaskRelations(db, p.WorkspaceID, out, true); err != nil {
+					return nil, err
+				}
+			}
+			return out, nil
 		}
 		if p.Archived {
 			// The Archived view (ADR-0039 section 9): archived tasks only,
@@ -800,7 +865,15 @@ func handleTaskGet(wm *workspace.Manager, db *store.Store) handlerFunc {
 		if err != nil {
 			return nil, err
 		}
-		return viewTask(db, t)
+		v, err := viewTask(db, t)
+		if err != nil {
+			return nil, err
+		}
+		views := []taskView{v}
+		if err := annotateTaskRelations(db, t.WorkspaceID, views, true); err != nil {
+			return nil, err
+		}
+		return views[0], nil
 	}
 }
 

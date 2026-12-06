@@ -43,6 +43,10 @@ export const queryKeys = {
   taskBudgetAll: () => ["task.budget"] as const,
   /** One task's live tree (`task.tree`); scoped by task id for agent monitoring. */
   taskTree: (taskId: number) => ["task.tree", { taskId }] as const,
+  /** One task's derived relations (`task.get`, #1175). */
+  taskRelations: (taskId: number) => ["task.get", { id: taskId, relations: true }] as const,
+  /** Every task, validation and PR linked to one GitHub issue (`task.list` with `issueNumber`, #1175). */
+  issueTasks: (workspaceId: number, issueNumber: number) => ["task.list", { workspaceId, issueNumber }] as const,
   /** Client-only Agents branch selection, scoped to the daemon query cache. */
   agentTrackFocus: (taskId: number) => ["ui.agentTrackFocus", { taskId }] as const,
   taskTreeAll: () => ["task.tree"] as const,

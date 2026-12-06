@@ -1,5 +1,6 @@
 import type { StatusDotStatus } from "@/components/ui/status-dot";
 import { describeRateLimitReset, isRateLimitedRun } from "@/lib/rate-limit";
+import type { TaskRelationEdge } from "@/lib/types";
 import { formatTokens } from "@/lib/usage-format";
 
 // Wire shapes of the task.tree wsapi call (docs/plans/active/
@@ -82,6 +83,7 @@ export interface TaskTreeNode {
 export interface TaskTreeResult {
   nodes: TaskTreeNode[];
   truncated: boolean;
+  relations?: TaskRelationEdge[];
 }
 
 /** The nodes whose parentId is taskId, in the list's own (sibling id) order. */

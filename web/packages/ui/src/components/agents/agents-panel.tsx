@@ -10,6 +10,7 @@ import { TrackRows } from "@/components/chat-tracks";
 import { childTrack, UNAVAILABLE_TRACKS, TRACK_LABELS } from "@/lib/chat-tracks";
 import { type AgentTaskRow } from "@/lib/agent-monitoring";
 import { ValidationBadge } from "@/components/validation/validation-badge";
+import { relationStateTone, relationTypeLabel } from "@/components/task-related-section";
 import type { ValidationView } from "@/lib/validation-types";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { queryKeys } from "@/lib/query-keys";
@@ -71,11 +72,13 @@ export function AgentsPanelPane({
   task,
   events,
   onJumpToTask,
+  onOpenIssue,
 }: {
   client: WsClientLike | null;
   task: Task;
   events: DaemonEvents | null | undefined;
   onJumpToTask: (taskId: number) => void;
+  onOpenIssue?: (issueNumber: number) => void;
 }) {
   const queryClient = useQueryClient();
   const { model, treeQuery, stale, error: treeError, refresh } = useAgentMonitoring(client, task.ID, events);
@@ -195,6 +198,62 @@ export function AgentsPanelPane({
                     {row.node.run.pendingPermissions > 0 && <span>{row.node.run.pendingPermissions} pending approvals</span>}
                     {pendingQuestions > 0 && <span>{pendingQuestions} pending question{pendingQuestions === 1 ? "" : "s"}</span>}
                   </div>
+                  {(() => {
+                    const edges = (treeQuery.data?.relations ?? []).filter((e) => e.fromTaskId === row.node.id);
+                    if (edges.length === 0) return null;
+                    return (
+                      <div className="mt-2 flex flex-wrap items-center gap-1.5" data-testid="agent-row-relations">
+                        {edges.map((edge, idx) => {
+                          const canJump = typeof edge.toTaskId === "number" && edge.toTaskId > 0 && !edge.targetArchived && edge.type !== "remote";
+                          const label = `${relationTypeLabel(edge)} ${edge.targetTitle || (edge.toTaskId ? `#${edge.toTaskId}` : "")}`;
+                          const shortSha = edge.commitSha ? edge.commitSha.slice(0, 7) : "";
+                          return canJump ? (
+                            <button
+                              key={`${edge.fromTaskId}-${edge.type}-${edge.toTaskId ?? idx}-${idx}`}
+                              type="button"
+                              data-testid="agent-relation-edge"
+                              data-relation-type={edge.type}
+                              onClick={() => onJumpToTask(edge.toTaskId!)}
+                              className="inline-flex max-w-[18rem] items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-ui-caption text-foreground transition-colors hover:bg-hover"
+                            >
+                              <span className="truncate">{label}</span>
+                              {shortSha && <span className="font-mono text-muted-foreground">{shortSha}</span>}
+                              {edge.state && (
+                                <span className={cn("rounded border px-1", relationStateTone(edge.state))}>{edge.state}</span>
+                              )}
+                            </button>
+                          ) : (
+                            <span
+                              key={`${edge.fromTaskId}-${edge.type}-${edge.remoteTaskId ?? idx}-${idx}`}
+                              data-testid="agent-relation-edge"
+                              data-relation-type={edge.type}
+                              className="inline-flex max-w-[18rem] items-center gap-1 rounded-full border border-border bg-surface px-2 py-0.5 text-ui-caption text-foreground-muted"
+                            >
+                              <span className="truncate">{label}</span>
+                              {edge.hostAlias && <span className="text-muted-foreground">({edge.hostAlias})</span>}
+                              {edge.state && (
+                                <span className={cn("rounded border px-1", relationStateTone(edge.state))}>{edge.state}</span>
+                              )}
+                            </span>
+                          );
+                        })}
+                        {onOpenIssue &&
+                          Array.from(new Set(edges.map((e) => e.issueNumber).filter((n): n is number => typeof n === "number" && n > 0))).map(
+                            (issueNum) => (
+                              <button
+                                key={`edge-issue-${issueNum}`}
+                                type="button"
+                                data-testid="agent-relation-issue-link"
+                                onClick={() => onOpenIssue(issueNum)}
+                                className="inline-flex items-center gap-1 rounded-full border border-border bg-muted px-2 py-0.5 text-ui-caption font-medium text-foreground hover:bg-hover"
+                              >
+                                Issue #{issueNum}
+                              </button>
+                            ),
+                          )}
+                      </div>
+                    );
+                  })()}
                   {!remote && (
                     <div className="mt-2 flex gap-2">
                       <Button size="sm" variant="outline" onClick={() => onJumpToTask(row.node.id)}>

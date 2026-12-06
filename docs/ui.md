@@ -207,6 +207,30 @@ watched background jobs; the panel shows those slots as not reported/unavailable
 Provider-native subagent and background-work row kinds are reserved in the
 projection but have no live producer yet (#1126/#1128/#1121 dependencies).
 
+The Agents tab also shows non-parent/child relation edges (`handoff`,
+`validates`, `continues`, `same-issue`, `same-pr`, `remote`) from
+`task.tree`'s `relations` list alongside each agent row.
+
+## Task relations and issue-centred view
+
+Every task view displays a **Related** strip (`TaskRelatedSection`) directly
+under the chat meta header whenever the task has derived relations or linked
+GitHub issue numbers:
+
+- **Typed relation chips** (`handoff`, `validates` with commit short-SHA,
+  `continues`, `same-issue`, `same-pr`, `remote`) appear on both ends with
+  their current state. Clicking any local, non-archived chip jumps to that
+  task; remote and archived targets stay read-only.
+- **Issue chips** (`Issue #N`) open the **Issue-centred view**
+  (`IssueCentredView`), which queries `task.list` with `{ workspaceId,
+  issueNumber }` and lists every active and archived task, validation verdict,
+  and pull request for that GitHub issue in one place.
+
+Relations are computed on read from existing store tables (`run_handoffs`,
+`validations`, `tasks`, `task_pr_state`, `fleet_remote_tasks`) — they survive
+daemon restarts and derived `same-issue` / `same-pr` links are recomputed on
+read rather than stored twice.
+
 ## Work rail under the composer
 
 The chat's **Child tasks** and **Other feeds** chips sit in the status row

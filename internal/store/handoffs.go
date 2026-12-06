@@ -158,3 +158,58 @@ func scanRunHandoff(row rowScanner) (RunHandoff, error) {
 	h.ReviewedAt = nullToTimePtr(reviewedAt)
 	return h, nil
 }
+
+// RunHandoffWithChat pairs a stored handoff with the chat id of its run (when
+// the run row still exists), used to derive task handoff relations (#1175).
+type RunHandoffWithChat struct {
+	RunHandoff
+	ChatID *int64
+}
+
+// ListRunHandoffsByWorkspace returns every run_handoffs row for tasks in
+// workspaceID, newest submitted first, joined with runs.chat_id.
+func (s *Store) ListRunHandoffsByWorkspace(workspaceID int64) ([]RunHandoffWithChat, error) {
+	rows, err := s.db.Query(
+		`SELECT h.run_id, h.task_id, h.outcome, h.summary, h.candidate, h.verification,
+		        h.residual_risk, h.ownership, h.evidence, h.consequence, h.decision_needed,
+		        h.submitted_at, h.review_outcome, h.review_reason, h.reviewed_at, r.chat_id
+		 FROM run_handoffs h
+		 JOIN tasks t ON t.id = h.task_id
+		 LEFT JOIN runs r ON r.id = h.run_id
+		 WHERE t.workspace_id = ?
+		 ORDER BY h.submitted_at DESC, h.run_id DESC`, workspaceID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list run handoffs for workspace %d: %w", workspaceID, err)
+	}
+	defer rows.Close()
+	var out []RunHandoffWithChat
+	for rows.Next() {
+		var item RunHandoffWithChat
+		var cand, verify string
+		var reviewedAt sql.NullTime
+		var chatID sql.NullInt64
+		if err := rows.Scan(&item.RunID, &item.TaskID, &item.Outcome, &item.Summary, &cand, &verify,
+			&item.ResidualRisk, &item.Ownership, &item.Evidence, &item.Consequence, &item.DecisionNeeded,
+			&item.SubmittedAt, &item.ReviewOutcome, &item.ReviewReason, &reviewedAt, &chatID); err != nil {
+			return nil, fmt.Errorf("scan run handoff for workspace %d: %w", workspaceID, err)
+		}
+		if cand != "" {
+			if err := json.Unmarshal([]byte(cand), &item.Candidate); err != nil {
+				return nil, fmt.Errorf("decode handoff candidate for %s: %w", item.RunID, err)
+			}
+		}
+		if verify != "" {
+			if err := json.Unmarshal([]byte(verify), &item.Verify); err != nil {
+				return nil, fmt.Errorf("decode handoff verification for %s: %w", item.RunID, err)
+			}
+		}
+		item.ReviewedAt = nullToTimePtr(reviewedAt)
+		if chatID.Valid {
+			v := chatID.Int64
+			item.ChatID = &v
+		}
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

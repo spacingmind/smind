@@ -42,6 +42,7 @@ import { HomeLanding } from "@/components/home/home-landing";
 import { requestNewWorkspace } from "@/lib/app-events";
 import { useAppUpdate } from "@/lib/app-update";
 import { AgentsPanelPane } from "@/components/agents/agents-panel";
+import { ConnectedIssueCentredView } from "@/components/issue-centred-view";
 import { PRTabAutoOpen } from "@/components/pr-panel/pr-tab-auto-open";
 import { PluginPanelPane } from "@/components/plugin-panel/plugin-panel-pane";
 import { PluginActionsProvider, type PluginActions } from "@/components/plugin-panel/plugin-actions-context";
@@ -326,7 +327,7 @@ function AppShell({
   // the plan's "no router library introduction" decision; settings is not
   // deep-linkable and does not disturb the hash the task routing below
   // owns.
-  const [activeView, setActiveView] = useState<"workspace" | "inbox" | "automations" | "plugin">("workspace");
+  const [activeView, setActiveView] = useState<"workspace" | "inbox" | "automations" | "plugin" | "issue">("workspace");
   // Bumped on every request to open Settings, and used as the screen's key:
   // asking for a section while Settings is already open (shortcuts.help,
   // a deep link) remounts it onto that section instead of being ignored.
@@ -375,6 +376,22 @@ function AppShell({
   // mobile treatment as the inbox: the sidebar sheet closes first so its
   // exit animation never ghosts over the page.
   const [pluginPage, setPluginPage] = useState<{ pluginId: string; panelId: string } | null>(null);
+  const [issuePage, setIssuePage] = useState<{ workspaceId: number; issueNumber: number } | null>(null);
+  const openIssueView = useCallback(
+    (workspaceId: number, issueNumber: number) => {
+      const show = () => {
+        setIssuePage({ workspaceId, issueNumber });
+        setActiveView("issue");
+      };
+      if (isMobile) {
+        closeMobileSidebarRef.current?.();
+        window.setTimeout(show, 220);
+      } else {
+        show();
+      }
+    },
+    [isMobile],
+  );
   const openPluginPage = useCallback(
     (pluginId: string, panelId: string) => {
       const show = () => {
@@ -1316,7 +1333,7 @@ function AppShell({
   // workspace underneath.
   const navEntry = useMemo<NavEntry>(
     () => ({
-      view: activeView === "plugin" ? "workspace" : activeView,
+      view: activeView === "plugin" || activeView === "issue" ? "workspace" : activeView,
       taskId: selectedTask?.ID ?? null,
     }),
     [activeView, selectedTask?.ID],
@@ -1494,6 +1511,7 @@ function AppShell({
       task={selectedTask}
       client={client}
       onJumpToTask={jumpToTask}
+      onOpenIssue={(issueNumber) => selectedTask && openIssueView(selectedTask.WorkspaceID, issueNumber)}
       connectionStatus={connectionStatus}
       events={events}
       onOpenFile={openFileTab}
@@ -1591,6 +1609,7 @@ function AppShell({
                 onNewChat={openNewChat}
                 onOpenChat={openChatById}
                 onJumpToTask={jumpToTask}
+                onOpenIssue={(issueNumber) => selectedTask && openIssueView(selectedTask.WorkspaceID, issueNumber)}
                 onArchiveChat={archiveChatTab}
                 dragOverPaneId={dragOverPaneId}
                 dropPosition={dropPosition}
@@ -1704,6 +1723,22 @@ function AppShell({
             pluginId={pluginPage.pluginId}
             panelId={pluginPage.panelId}
             onNavigateBack={closeView}
+          />
+        </div>
+      )}
+      {activeView === "issue" && issuePage && (
+        <div className="absolute inset-0 z-40">
+          <ConnectedIssueCentredView
+            client={client}
+            workspaceId={issuePage.workspaceId}
+            workspaceTitle={allWorkspaces.find((w) => w.ID === issuePage.workspaceId)?.Title}
+            issueNumber={issuePage.issueNumber}
+            events={events}
+            onBack={closeView}
+            onJumpToTask={(taskId) => {
+              closeView();
+              void jumpToTask(taskId);
+            }}
           />
         </div>
       )}
@@ -2234,6 +2269,7 @@ interface SplitPaneCallbacks {
   onOpenChat: (chatId: number, placement?: TabPlacement) => void;
   /** Selects another task (the lineage strip's parent/child jumps, PR-U2). */
   onJumpToTask: (taskId: number) => void;
+  onOpenIssue?: (issueNumber: number) => void;
   /** Tab context menu's "Archive chat" (chat tabs only) -- opens the confirm dialog. */
   onArchiveChat: (entry: TabEntry) => void;
   /** The pane a drag is currently hovering over, if any (Item 8) -- drives which pane renders its drop-zone overlay. */
@@ -2289,6 +2325,7 @@ function SplitTreeView({
         task={shared.task}
         client={shared.client}
         onJumpToTask={shared.onJumpToTask}
+        onOpenIssue={shared.onOpenIssue}
         connectionStatus={shared.connectionStatus}
         events={shared.events}
         onOpenFile={shared.onOpenFile}
@@ -2398,6 +2435,7 @@ function PaneTabStrip({
   onNewChat,
   onOpenChat,
   onJumpToTask,
+  onOpenIssue,
   onArchiveChat,
   showMoveAffordance = true,
   dragOverPaneId = null,
@@ -2438,6 +2476,7 @@ function PaneTabStrip({
   onNewChat: (placement: TabPlacement) => void;
   onOpenChat: (chatId: number, placement?: TabPlacement) => void;
   onJumpToTask: (taskId: number) => void;
+  onOpenIssue?: (issueNumber: number) => void;
   onArchiveChat: (entry: TabEntry) => void;
   /** Item 21: the split tree is a desktop-only concept -- compact has nowhere for "split" to open a second pane, so it's hidden rather than left to open a split that never renders. */
   showMoveAffordance?: boolean;
@@ -2592,6 +2631,7 @@ function PaneTabStrip({
               runningChatsByTask={runningChatsByTask}
               onOpenChat={onOpenChat}
               onJumpToTask={onJumpToTask}
+              onOpenIssue={onOpenIssue}
             />
           </TabsContent>
         ))}
@@ -2856,6 +2896,7 @@ function TabContent({
   runningChatsByTask,
   onOpenChat,
   onJumpToTask,
+  onOpenIssue,
 }: {
   entry: TabEntry;
   client: WsClient | null;
@@ -2873,6 +2914,7 @@ function TabContent({
   runningChatsByTask: ReadonlyMap<number, ReadonlySet<number>>;
   onOpenChat: (chatId: number, placement?: TabPlacement) => void;
   onJumpToTask: (taskId: number) => void;
+  onOpenIssue?: (issueNumber: number) => void;
 }) {
   // ADR-0016 P3: this tab's own chat (undefined only for a stale tab whose
   // chat.list result hasn't loaded yet, or was deleted out from under it --
@@ -2907,6 +2949,7 @@ function TabContent({
         onOpenFilesTab={onOpenFilesTab}
         onOpenAgents={onOpenAgents}
         onJumpToTask={onJumpToTask}
+        onOpenIssue={onOpenIssue}
         parentChat={parentChat ?? null}
         onOpenForkedChat={(forked) => onOpenChat(forked.ID)}
         onOpenParentChat={(id) => onOpenChat(id)}
@@ -2918,7 +2961,7 @@ function TabContent({
     diff: null,
     pr: <PRPanelPane task={task} taskId={task.ID} focused={active} />,
     plugin: <PluginPanelPane pluginId={entry.pluginId ?? ""} panelId={entry.panelId ?? ""} taskId={task.ID} focused={active} />,
-    agents: <AgentsPanelPane client={client} task={task} events={events} onJumpToTask={onJumpToTask} />,
+    agents: <AgentsPanelPane client={client} task={task} events={events} onJumpToTask={onJumpToTask} onOpenIssue={onOpenIssue} />,
     terminal: (
       <TerminalPane
         client={client}

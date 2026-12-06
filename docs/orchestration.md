@@ -59,6 +59,28 @@ the UI shows "not reported", and context fill is labelled as context/resource
 use, never task completion. Open chat/stop actions reuse existing task/run
 controls; the view adds no new approval or merge authority.
 
+## Task relations
+
+Beyond parent → child trees, `internal/wsapi/task_relations.go` derives typed
+task relations on read from existing SQLite tables (no separate relations table
+or schema migration):
+
+- `handoff` — from `run_handoffs` + `runs` + `tasks.parent_task_id` (both ends,
+  carrying the review outcome or handoff outcome, run id, and chat id).
+- `validates` — from `validations.validator_task_id` → `validations.task_id`
+  (both ends, carrying `commitSha`, `validationId`, and verdict status).
+- `continues` — tasks in the same workspace sharing a non-in-place worktree or
+  branch, ordered by creation time (both ends).
+- `same-issue` / `same-pr` — derived on read from task titles, branches,
+  `tasks.pr_number`, and `task_pr_state.snapshot` PR links; recomputed on every
+  read so stale links disappear when metadata changes.
+- `remote` — from `fleet_remote_tasks` + `fleet_hosts`.
+
+`task.get` includes `relations`, `issueNumbers`, `validations`, and `prSummary`;
+`task.list` accepts additive `withRelations` and `issueNumber` filters (for the
+issue-centred view); and `task.tree` includes `relations` edges for the Agents
+tab.
+
 ## Seats and roles
 
 | Role | Who | Does |
