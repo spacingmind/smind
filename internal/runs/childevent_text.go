@@ -35,6 +35,9 @@ type ChildEventFacts struct {
 	LastText             string
 	// SideEffects is the interrupted run's classification (store.SideEffects*).
 	SideEffects string
+	// Unsettled is true when a lead, peer, or validator run ended without a
+	// json handoff (done/blocked/failed) or validation verdict (#1207).
+	Unsettled bool
 }
 
 // BuildChildEventBlock renders the status line plus the untrusted
@@ -42,11 +45,18 @@ type ChildEventFacts struct {
 // newline; without a handoff block it stays under 2 KiB, with one under 6 KiB.
 func BuildChildEventBlock(f ChildEventFacts) string {
 	state := f.Status
-	if f.Disposition != "" {
-		state += " (needs-continue)"
-	}
-	if f.StopReason == "daemon_restart" {
-		state += " (daemon restart)"
+	if f.Unsettled {
+		state = "escalation: stopped without handoff"
+		if f.StopReason != "" {
+			state += " (" + f.StopReason + ")"
+		}
+	} else {
+		if f.Disposition != "" {
+			state += " (needs-continue)"
+		}
+		if f.StopReason == "daemon_restart" {
+			state += " (daemon restart)"
+		}
 	}
 	parts := []string{state}
 	if f.SideEffects == store.SideEffectsSome {
