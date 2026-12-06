@@ -32,6 +32,9 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 			return nil, forbidden("config.reload needs a direct local (loopback) connection")
 		}
 
+		a.configReloadMu.Lock()
+		defer a.configReloadMu.Unlock()
+
 		newCfg, err := config.Load()
 		if err != nil {
 			return nil, configErr("config.reload", err)
@@ -66,10 +69,8 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 			}
 			newVal := ev.Value
 			oldVal := a.configPrev[key]
-			if oldVal == "" {
-				ov, _ := config.DefaultEffective(key)
-				oldVal = ov
-			}
+			// An empty previous value is compared as empty, not replaced by
+			// the default.
 
 			envControlled := ev.Source == "env"
 			fileVal, present, _ := config.FileValue(key)
@@ -90,7 +91,9 @@ func handleConfigReload(a *API, bus *eventBus) handlerFunc {
 
 			if ck.Reload == "restart" || ck.Restart {
 				res.RestartRequired = append(res.RestartRequired, key)
-				a.configPrev[key] = newVal
+				// Keep the baseline for restart-only keys at the daemon-start
+				// value: do not advance it on reload, so a pending change stays
+				// pending until the daemon restarts.
 				continue
 			}
 
@@ -193,13 +196,14 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		}
 	}
 	// test seam hook
-	if runHook && configReloadApplyHook != nil {
-		if err := configReloadApplyHook(key, oldVal, newVal); err != nil {
+	hook := a.configReloadApplyHook
+	if hook == nil {
+		hook = a.ConfigReloadApplyHook
+	}
+	if runHook && hook != nil {
+		if err := hook(key, oldVal, newVal); err != nil {
 			return err
 		}
 	}
 	return nil
 }
-
-// configReloadApplyHook is a test seam.
-var configReloadApplyHook func(key, oldVal, newVal string) error

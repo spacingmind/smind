@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"testing"
 
 	"github.com/spacingmind/smind/internal/config"
@@ -85,4 +86,55 @@ func TestConfigReload_HumanOnly(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected refusal")
 	}
+}
+
+func TestConfigReload_RestartOnlyKey_StaysPendingAcrossReloads(t *testing.T) {
+	e := newProcEnv(t)
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("fleet:\n  enabled: true\n"), 0o600)
+	raw, _ := json.Marshal(nil)
+	for i := 0; i < 2; i++ {
+		res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := res.(map[string]any)
+		if !slices.Contains(m["restartRequired"].([]string), "fleet.enabled") {
+			t.Fatalf("reload %d: not restartRequired: %+v", i, m)
+		}
+	}
+}
+
+func TestConfigReload_EmptyPreviousValue_ComparedAsEmpty(t *testing.T) {
+	e := newProcEnv(t)
+	e.api.configPrev["orchestration.maxConcurrentRunsPerTree"] = ""
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("plugins:\n  enabled: true\norchestration:\n  maxConcurrentRunsPerTree: 4\n"), 0o600)
+	raw, _ := json.Marshal(nil)
+	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := res.(map[string]any)
+	if !slices.Contains(m["applied"].([]string), "orchestration.maxConcurrentRunsPerTree") {
+		t.Fatalf("not applied: %+v", m)
+	}
+}
+
+func TestConfigReload_Concurrent_NoRace(t *testing.T) {
+	e := newProcEnv(t)
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("plugins:\n  enabled: true\n"), 0o600)
+	raw, _ := json.Marshal(nil)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			if _, err := e.api.hs["config.reload"](context.Background(), localRC(), raw); err != nil {
+				t.Errorf("reload: %v", err)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
 }
