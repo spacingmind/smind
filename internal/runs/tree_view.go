@@ -117,7 +117,7 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			action:               r.failureAction(),
 			finishedAt:           cloneTimePtr(r.finishedAt),
 
-			noProgress:      r.status == StatusRunning && noProgressLoop(r.recentToolCalls, r.startedAt, now, noProgressAfter),
+			noProgress:      r.status == StatusRunning && noProgressLoop(r.recentToolCalls, now, noProgressAfter),
 			waitingDecision: r.waitingDecision,
 			wakeNoDispatch:  r.wakeNoDispatch,
 		})
