@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/spacingmind/smind/internal/gitsafe"
 )
 
 // GitWorktrees gives each case a detached `git worktree` of Base under Root,
@@ -50,7 +52,13 @@ func (g GitWorktrees) Open(ctx context.Context, name, base string) (Sandbox, err
 }
 
 func (g GitWorktrees) git(ctx context.Context, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", g.Repo}, args...)...)
+	// Daemon-started git: stripped-mode overrides, scrubbed environment.
+	argv, err := gitsafe.StrippedArgs(ctx, g.Repo, append([]string{"-C", g.Repo}, args...)...)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "git", argv...)
+	cmd.Env = gitsafe.StrippedEnv(nil)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }

@@ -89,6 +89,7 @@ Class: **daemon** (stripped), **human** (baseline, the repository's hooks and dr
 | `validation/mutate.go`: `requireCleanTracked`, `applyPatch`, `gitChangedFiles` | `ls-files`, `status`, `apply` | daemon | mutation runner safety checks; routes through `validation.gitCmd` |
 | `gitstate/runner.go`: `DefaultRunner` | `status`, refs, `config` | daemon | the status the UI polls |
 | `learning/probe/sandbox/tripwire.go`: `git` | `status` | daemon | the probe tripwire reads an agent-edited sandbox |
+| `eval/worktree.go`: `git` | `worktree add`, `worktree remove` | daemon | the eval harness (#1153) makes one detached worktree per case; stripped args and environment |
 | `taskrunner/gitrules_detail.go`: `stagedFiles` | `diff --cached --name-only` | daemon | the git-rules check |
 | `wsapi/steward_collect.go`, `wsapi/steward_collect_twoaxis.go` | `rev-parse`, `ls-tree`, `grep -q` | daemon | steward collectors |
 | `wsapi/fleet_read.go`, `wsapi/fleet_write.go`, `wsapi/forge_auth.go` | `remote get-url`, `fetch` | daemon | fleet and forge reads; the fleet fetch is daemon-started |
