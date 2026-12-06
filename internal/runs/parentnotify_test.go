@@ -292,10 +292,12 @@ func TestParentNotify_QuiescenceBlocksWhileDescendantRunning(t *testing.T) {
 	e := newNotifyEnv(t)
 	grand := e.newChild(t, e.child.ID, "Grand")
 	now := time.Now()
-	e.row(t, "q1", e.child.ID, "done", "", "user", e.parentChat.ID, now)
+	// The grandchild is already running when the child's run settles: the
+	// consumer is asynchronous and must find the subtree busy.
 	if _, err := e.st.CreateRun(store.Run{ID: "g-run", TaskID: grand.ID, ChatID: e.chatOf(t, grand.ID), Provider: "glm", Prompt: "p", Status: "running", StartedAt: now, Purpose: "user"}); err != nil {
 		t.Fatalf("CreateRun() error = %v", err)
 	}
+	e.row(t, "q1", e.child.ID, "done", "", "user", e.parentChat.ID, now)
 	evalFollows(t, e.reg, e.child.ID)
 	if e.notified(t, "q1") || len(e.events(t, e.parentChat.ID)) != 0 {
 		t.Fatal("notified while a descendant run is running")
