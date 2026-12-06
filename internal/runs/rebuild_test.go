@@ -209,7 +209,6 @@ func TestRebuildSkippedWhileChatRunning(t *testing.T) {
 	}
 }
 
-
 // A rebuilt heredoc body is shown only if it hashes to the descriptor the
 // skeleton kept for that index; otherwise the typed unavailable error.
 func TestRebuildHeredocHashChecked(t *testing.T) {
