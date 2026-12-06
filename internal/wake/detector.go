@@ -31,7 +31,7 @@ func New(threshold time.Duration, now func() time.Time, reconcile func(string)) 
 // Tick observes the current time and, on a jump larger than Threshold,
 // calls Reconcile("host_sleep") once. Returns true when it triggered.
 func (d *Detector) Tick() bool {
-	now := d.Now()
+	now := d.Now().Round(0)
 	if !d.has {
 		d.Last = now
 		d.has = true
