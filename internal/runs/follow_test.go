@@ -132,6 +132,7 @@ func TestFollow_NoticeIdempotentAcrossRestart(t *testing.T) {
 	e := newNotifyEnv(t)
 	e.reg.SetNotifyDebounce(time.Hour)
 	e.childRun(t, e.child.ID, StatusDone)
+	waitUntil(t, "the first notice", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
 		t.Fatalf("items = %d, want 1", n)
 	}
@@ -215,6 +216,10 @@ func TestFollow_PendingWork_SilentUntilSettled(t *testing.T) {
 	if n := len(e.events(t, e.parentChat.ID)); n != 0 {
 		t.Fatalf("parent heard while a descendant runs: %d items", n)
 	}
+	waitUntil(t, "the follow goes pending", func() bool {
+		f, _ := e.st.ListFollowsForTarget(e.child.ID)
+		return len(f) == 1 && f[0].State == store.FollowPending
+	})
 	fs, _ := e.st.ListFollowsForTarget(e.child.ID)
 	if len(fs) != 1 || fs[0].State != store.FollowPending {
 		t.Fatalf("follow = %+v, want one pending standing follow", fs)
