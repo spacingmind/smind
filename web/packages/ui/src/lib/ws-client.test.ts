@@ -263,6 +263,18 @@ describe("notifications", () => {
     await expect(promise).resolves.toEqual([]);
   });
 
+  it("handles resync like event.dropped: it dispatches as event.dropped with the count", () => {
+    const socket = new FakeSocket();
+    const client = new WsClient(socket);
+    const seen: Array<{ topic: string; seq: number; payload: unknown }> = [];
+    client.onNotification((n) => seen.push(n));
+
+    // The journal-fed bus's overflow signal (E1): {seq, count}, seq = journal seq to resume after.
+    socket.emit({ event: { topic: "resync", seq: 10, payload: { seq: 10, count: 44 } } } as unknown as WireEnvelope);
+
+    expect(seen).toEqual([{ topic: "event.dropped", seq: 10, payload: { count: 44 } }]);
+  });
+
   it("still routes a request-stream event (id + string event field) to callStream's onEvent", async () => {
     const socket = new FakeSocket();
     const client = new WsClient(socket);

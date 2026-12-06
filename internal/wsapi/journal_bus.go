@@ -63,13 +63,17 @@ type journalBus struct {
 
 func (j *journalBus) Name() string { return journalBusConsumer }
 
-// Handle publishes the batch. It reads only; the cursor advances with the
-// dispatcher's transaction. While the flag is off it consumes and drops rows so
-// the cursor keeps up. Delivery is at-least-once: a crash before the commit
-// redelivers the batch, and the live bus has no dedupe (a client refetches by id).
-func (j *journalBus) Handle(_ context.Context, _ *sql.Tx, batch []events.Event) error {
+// Handle has no database effect: the cursor advances with the dispatcher's
+// transaction, and the publish happens in AfterCommit. While the flag is off the
+// rows are consumed and dropped so the cursor keeps up.
+func (j *journalBus) Handle(context.Context, *sql.Tx, []events.Event) error { return nil }
+
+// AfterCommit publishes the committed batch (events.AfterCommitter). It is
+// live-only: a crash between the cursor commit and this call skips the batch for
+// the bus, and clients refetch (E2 resumes from the journal).
+func (j *journalBus) AfterCommit(_ context.Context, batch []events.Event) {
 	if !j.bus.journal.Load() {
-		return nil
+		return
 	}
 	from := j.onFrom.Load()
 	// Rebuilding from the latest state makes earlier rows of the same entity in
@@ -93,7 +97,6 @@ func (j *journalBus) Handle(_ context.Context, _ *sql.Tx, batch []events.Event) 
 		}
 		j.bus.publishJournaled(Event{Topic: topic, Payload: payload, Seq: e.Seq})
 	}
-	return nil
 }
 
 // coalesceKey groups the kinds whose payload is the entity's latest state.

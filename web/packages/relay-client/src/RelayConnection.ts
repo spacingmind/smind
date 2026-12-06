@@ -794,7 +794,9 @@ export class RelayConnection {
         seq: env.event.seq,
         payload: env.event.payload,
       };
-      if (relayEvent.topic === 'event.dropped') {
+      // `resync` is the journal-fed bus's overflow signal (E1); until client resume
+      // (E2) it is handled exactly like event.dropped.
+      if (relayEvent.topic === 'event.dropped' || relayEvent.topic === 'resync') {
         const count = Number((relayEvent.payload as { count?: number } | undefined)?.count ?? 0);
         for (const cb of [...this.droppedListeners]) cb(count);
         return;
