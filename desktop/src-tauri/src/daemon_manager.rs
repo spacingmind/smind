@@ -592,8 +592,17 @@ pub async fn auto_start(app: AppHandle) {
         return;
     }
     let status = compute_status(&app, &state).await;
-    if let Some(info) = &status.schema_too_new {
-        let msg = schema_too_new_user_message(info);
+    let schema_log = log_path_for_platform(&app, detect_platform())
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .unwrap_or_default();
+    if !managed::should_restart_after_exit(None, &schema_log) {
+        let msg = status
+            .schema_too_new
+            .as_ref()
+            .map(schema_too_new_user_message)
+            .unwrap_or_else(|| {
+                "The local smind database was created by a newer version of smind. Update this app to open it.".to_string()
+            });
         log::warn!("daemon auto-start: schema too new, not restarting: {msg}");
         emit_progress(&app, "error", msg);
         return;
