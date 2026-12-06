@@ -95,7 +95,7 @@ func TestReconcile_RealDeadPID_MarksInterrupted(t *testing.T) {
 	st := newTestStore(t)
 	reg := newTestRegistry(t, st)
 	registerRunning(reg, "dead-pid-run", 1, 1, time.Now())
-	reg.Reconcile(StopReasonProcessGone, pidTable{pid: pid})
+	reg.Reconcile(StopReasonProcessGone, PIDProcessTable{PIDFor: func(string) int { return pid }})
 	_, status, err := reg.History("dead-pid-run")
 	if err != nil {
 		t.Fatal(err)
