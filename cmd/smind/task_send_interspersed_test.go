@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -55,5 +56,49 @@ func TestTaskSend_PromptStartingWithDashAfterDoubleDash(t *testing.T) {
 	}
 	if strings.TrimSpace(stdout) == "" {
 		t.Fatalf("expected run id in stdout, got %q", stdout)
+	}
+}
+
+func TestTaskSend_TwoPositionals_ContinuesLastProfile(t *testing.T) {
+	client, id := hangingTask(t)
+	profID := seedGLMProfile(t, client, map[string]any{"permissionMode": "plan"})
+	_ = seatThenStop(t, client, id, profID)
+
+	// Two positionals, no --profile: <taskId> <prompt> continues the chat's
+	// last profile/provider.
+	code, stdout, stderr := sendCaptured(t, []string{"task", "send", id, "continue this", "--detach"})
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	runID := strings.TrimSpace(stdout)
+	defer stopRun(t, client, runID)
+	waitForRunStatus(t, client, runID, "running")
+
+	run, err := daemonStoreFor(t, client).GetRun(runID)
+	if err != nil {
+		t.Fatalf("GetRun: %v", err)
+	}
+	wantID, _ := strconv.ParseInt(profID, 10, 64)
+	if run.Prompt != "continue this" || run.Provider != "glm" || run.ProfileID != wantID {
+		t.Fatalf("run prompt=%q provider=%q profile=%d want prompt=%q provider=glm profile=%d", run.Prompt, run.Provider, run.ProfileID, "continue this", wantID)
+	}
+}
+
+func TestTaskSend_ThreePositionals_ProviderAndPrompt(t *testing.T) {
+	client, id := hangingTask(t)
+	code, stdout, stderr := sendCaptured(t, []string{"task", "send", id, "glm", "hello world", "--detach"})
+	if code != 0 {
+		t.Fatalf("exit=%d stderr=%q stdout=%q", code, stderr, stdout)
+	}
+	runID := strings.TrimSpace(stdout)
+	defer stopRun(t, client, runID)
+	waitForRunStatus(t, client, runID, "running")
+
+	run, err := daemonStoreFor(t, client).GetRun(runID)
+	if err != nil {
+		t.Fatalf("GetRun: %v", err)
+	}
+	if run.Provider != "glm" || run.Prompt != "hello world" {
+		t.Fatalf("run provider=%q prompt=%q want provider=glm prompt=%q", run.Provider, run.Prompt, "hello world")
 	}
 }

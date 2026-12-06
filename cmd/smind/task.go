@@ -716,7 +716,7 @@ func renderTaskList(w io.Writer, tasks []store.Task) {
 }
 
 // cmdTaskSendUsage is printed on any argument error in cmdTaskSend.
-const cmdTaskSendUsage = "usage: smind task send <taskId> <provider> <prompt> [--chat <chatId>] [--mode <permissionMode>] [--auto-accept] [--model <model>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]\n       smind task send <taskId> <prompt> --profile <profileId> [--chat <chatId>] [--model <model>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]\n       (omit --profile to continue the chat's last profile; --profile none keeps the first form and drops it)"
+const cmdTaskSendUsage = "usage: smind task send <taskId> <provider> <prompt> [--chat <chatId>] [--mode <permissionMode>] [--auto-accept] [--model <model>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]\n       smind task send <taskId> <prompt> [--chat <chatId>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]  (continue the chat's last profile/provider)\n       smind task send <taskId> <prompt> --profile <profileId> [--chat <chatId>] [--model <model>] [--when-busy reject|queue|interrupt|steer] [--thinking <level>] [--detach] [--verbose]\n       (--profile none keeps the first form and drops the inherited profile)"
 
 // unpinnedModelNote is the stderr note printed when a claude-native send names
 // no --model. resolved is the model the daemon's run.start reply says the run
