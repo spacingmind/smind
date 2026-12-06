@@ -20,7 +20,7 @@ acs:
     text: "A root task's limit-kind failure (plan_window_exhausted) is exactly one inbox run_failed item keyed runfail:<runId>, and reading the inbox again adds no second item."
     covers: { tests: [TestRootFailure_LimitKind_ReachesInbox] }
   - id: AC6
-    text: "With onRateLimit: wait, a reset beyond the 6 hour threshold does not hold a retry: the run stays error/plan_window_exhausted, no retry item is queued, and the parent is notified; a reset inside the threshold still re-queues."
+    text: "With onRateLimit: wait, a reset beyond the 24 hour threshold does not hold a retry: the run stays error/plan_window_exhausted, no retry item is queued, and the parent is notified; a reset inside the threshold still re-queues."
     covers: { tests: [TestRateLimitWait_LongReset_FailsAndNotifies, TestRateLimitWait_ShortReset_StillRequeues] }
   - id: AC7
     text: "Diff review: scope is docs/orchestration.md, internal/runs/{failover.go,registry.go,quota_stop_test.go}, internal/runs/failure/{classify.go,resettext.go,resettext_test.go}, internal/taskrunner/{runner.go,acp_retry_stop_test.go}, internal/wsapi/run_failure_root_test.go and this contract; nothing under internal/runs/reconcile*.go or cmd/smind/wake_wiring.go changes; the antigravity change is provider-scoped (providers.IDAntigravity), the horizon cap is the only new gate on a classified reset, and the existing claude-native refusal path is unchanged."
