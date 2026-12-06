@@ -379,6 +379,13 @@ Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
 `host_down`, `host_refused`, `run_failed`, `handoff_blocked`. States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
+**Updates (E5, #1274):** The inbox is a durable consumer (`inbox`) of the event
+journal (`internal/events`), reacting to committed `run.status` and `task.*`
+transitions (plus live pokes for in-memory permission, question, validation,
+steward, stall and fleet events, and inbox setters) with a 250 ms debounce and
+no periodic 2 s poll. When the derived fingerprint changes, `wsapi` publishes
+`inbox.changed`.
+
 ## Agent questions
 
 (ADR-0055.) An agent that needs a decision asks through a tool — Claude Code's

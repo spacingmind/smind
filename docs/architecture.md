@@ -88,7 +88,8 @@ timing are unchanged (the bus is fed from the journal in E1).
   journal insert, in one commit.
 - **Dispatcher**: one reader goroutine reads `seq > cursor` for each registered consumer, woken by a non-blocking commit signal
   (a channel of one) and a 5 s fallback timer. A consumer's cursor (`event_consumers`) advances in the **same transaction** as
-  the consumer's effect, so a crash redelivers exactly the uncommitted batch.
+  the consumer's effect, so a crash redelivers exactly the uncommitted batch. Durable consumers registered in E5 (#1274):
+  `push` (`push_outbox`, restart-safe dedupe) and `inbox` (event-driven `inbox.changed` without the 2 s poll).
 - **Retention**: events are kept for `events.retentionDays` (default 7) and at most `events.maxRows` (default 50000); the
   dispatcher prunes at start and hourly. A consumer whose cursor falls below the retention floor gets
   `ErrResyncRequired` (or its `ResyncRequired` hook) and is never skipped silently.
