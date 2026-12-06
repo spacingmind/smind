@@ -31,7 +31,9 @@ export function UsageBody({
   onRefreshOne,
   onRetry,
   pinning = null,
-}: { view: UsageView; displayAs: UsageDisplayAs; onRetry: () => void; pinning?: UsagePinning | null } & UsageRefreshProps) {
+  hasCliInstances = false,
+  hasProviderInstances = false,
+}: { view: UsageView; displayAs: UsageDisplayAs; onRetry: () => void; pinning?: UsagePinning | null; hasCliInstances?: boolean; hasProviderInstances?: boolean } & UsageRefreshProps) {
   switch (view.kind) {
     case "unavailable":
     case "disabled":
@@ -51,7 +53,10 @@ export function UsageBody({
         </Alert>
       );
     case "ready":
-      if (view.reports.length === 0) return <UsageMessage testId="usage-empty-list">{usageCopy.empty}</UsageMessage>;
+      if (view.reports.length === 0 && !(hasCliInstances || hasProviderInstances)) {
+        return <UsageMessage testId="usage-empty-list">{usageCopy.empty}</UsageMessage>;
+      }
+      if (view.reports.length === 0) return null;
       return (
         <UsageList
           reports={view.reports}
