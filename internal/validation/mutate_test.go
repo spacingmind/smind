@@ -335,6 +335,25 @@ func TestMutate_RejectsAbsolutePackageWildcard(t *testing.T) {
 	}
 }
 
+func TestMutate_RejectsRegexLookingPath(t *testing.T) {
+	dir := mutRepo(t)
+	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
+	c := mutContractFR("a + b", "a - b")
+	c.Tests[0].Run = "go test ../x[0]/... -count=1"
+	res := runMut(t, dir, c, f.run)
+	if res.Status != "rejected" || len(f.calls) != 0 {
+		t.Fatalf("result = %+v calls %d", res, len(f.calls))
+	}
+	// -run pattern still works
+	argv, _, err := ParseTestCommand("go test ./x -run '^TestX$' -count=1")
+	if err != nil {
+		t.Fatalf("ParseTestCommand: %v", err)
+	}
+	if len(argv) == 0 {
+		t.Fatal("expected argv")
+	}
+}
+
 func TestMutate_AllowsLocalPackageWildcard(t *testing.T) {
 	dir := mutRepo(t)
 	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
