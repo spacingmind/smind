@@ -164,7 +164,9 @@ rules: []
 #>     command: {argv0: git, subcommand: show}
 #>     paths: {within: ["{worktree}"]}
 #>
-#> # Contract-driven mutation runner (issue #1248): the only sanctioned mutation path.
+#> # Contract-driven mutation runner (#1248, #1254): the only sanctioned mutation path.
+#> # It reads the task's stored contract (--task) and runs only go test / vitest as argv.
+#> # --contract (a free file) and --workdir stay denied: they are local-dry-run flags.
 #> - id: lv-mutate
 #>   action: allow
 #>   why: "Run the contract mutation runner inside the task worktree"
@@ -174,5 +176,7 @@ rules: []
 #>     command:
 #>       argv0: smind
 #>       subcommand: "validation mutate"
+#>       args:
+#>         deny_flags: ["--contract", "--workdir"]
 #>     paths: {within: ["{worktree}"]}
 `
