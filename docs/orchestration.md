@@ -338,6 +338,13 @@ row through in-memory app-server thread config, including on resume. General
 Codex per-run MCP configuration remains outside this feature. Contract prose
 and Lead reasoning never enter the validator prompt.
 
+## Evaluation harness
+
+`smind eval` runs a set of named tasks against one profile and records pass/fail, cost,
+duration and failure kind per case, with a baseline comparison and a JSON export. It is
+on demand and human-only (it spends real quota); cases run as tasks of a workspace reserved
+for evals. See [validation/eval-harness.md](validation/eval-harness.md).
+
 ## Steward seat
 
 (ADR-0047, ADR-0054.) `internal/steward` produces a second, read-only

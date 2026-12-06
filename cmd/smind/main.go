@@ -126,6 +126,8 @@ func run(args []string) int {
 		return cmdAutomation(args[1:])
 	case "validation":
 		return cmdValidation(args[1:])
+	case "eval":
+		return cmdEval(args[1:])
 	case "skill":
 		return cmdSkill(args[1:])
 	case "learn":
@@ -261,6 +263,7 @@ Usage:
                                                            signal -> task rules (humans only, local only; run "smind automation" for flags)
   smind validation contract submit|show, list|show        write a validation contract before code; read validator verdicts
                                                            (run "smind validation" for flags; smind never merges)
+  smind eval run|ls|show|compare                           on-demand agent eval sets across providers; run is a live action (humans only; run "smind eval" for flags)
 
   smind skill ls [--target claude|agents|codex|all]       bundled orchestration skills x targets (installed/modified/missing)
   smind skill install [--target ...] [--force] [name...]  install the bundled skills (explicit; no daemon needed)
