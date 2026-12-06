@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"log"
 	"time"
 
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/stall"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/wsapi"
@@ -25,18 +27,24 @@ func stallTickPeriod(minutes int) time.Duration {
 	return p
 }
 
-// wireStallAlert starts the stalled-tree detector when minutes > 0 (0 = off:
-// nothing runs and task.tree never carries a stalled marker). Alerts go out as
-// the task.stalled bus event, which the push tap and connected clients share;
-// the same detector feeds task.tree's marker. The returned func stops it.
-func wireStallAlert(ctx context.Context, db *store.Store, api *wsapi.API, minutes int) (stop func()) {
+// wireStallAlert starts the stalled-tree absence timer when minutes > 0 (0 =
+// off: nothing runs and task.tree never carries a stalled marker). Since E6
+// (#1275) its activity source is the progress consumer's liveness, read from
+// the event journal; its alert journals one task.stalled episode, which the
+// follow consumer turns into a follower wake (E3) and the bus publishes. The
+// same detector feeds task.tree's marker. The returned func stops it.
+func wireStallAlert(ctx context.Context, db *store.Store, api *wsapi.API, reg *runs.Registry, minutes int) (stop func()) {
 	if minutes <= 0 {
 		return func() {}
 	}
 	det := stall.New(stall.Deps{
 		Snapshot: db.StallSnapshot,
+		Liveness: reg.ProgressConsumer().Liveness,
 		Mark:     db.MarkStallAlerted,
 		Alert: func(ep stall.Episode, minutes int) {
+			if err := db.JournalTaskStalled(ep.TaskID, ep.Title, minutes, ep.Since); err != nil {
+				log.Printf("stall: journal task %d stalled: %v", ep.TaskID, err)
+			}
 			api.PublishTaskStalled(ep.TaskID, ep.Title, minutes, ep.Since)
 		},
 		Now:     time.Now,

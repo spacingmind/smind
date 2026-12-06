@@ -32,7 +32,8 @@ func TestStallSnapshotOwnFacts(t *testing.T) {
 	}
 
 	yes := true
-	prof, err := s.CreateAgentProfile(AgentProfile{Name: "lead", Provider: "glm", OnRateLimit: "wait", OrchestrationTools: &yes})
+	stuck := int64(7)
+	prof, err := s.CreateAgentProfile(AgentProfile{Name: "lead", Provider: "glm", OnRateLimit: "wait", OrchestrationTools: &yes, StuckAfterMinutes: &stuck})
 	if err != nil {
 		t.Fatalf("CreateAgentProfile() error = %v", err)
 	}
@@ -66,7 +67,7 @@ func TestStallSnapshotOwnFacts(t *testing.T) {
 		t.Fatalf("CreateChat() error = %v", err)
 	}
 	hold := time.Now().UTC().Add(time.Hour).Truncate(time.Second)
-	item := enqueueAt(t, s, chat.ID, "later", &hold)
+	enqueueAt(t, s, chat.ID, "later", &hold)
 	enqueueAt(t, s, chat.ID, "now", nil)
 
 	rows, err := s.StallSnapshot()
@@ -81,9 +82,6 @@ func TestStallSnapshotOwnFacts(t *testing.T) {
 	if r.ParentID != nil || r.Title != "t" {
 		t.Errorf("root = parent %v title %q", r.ParentID, r.Title)
 	}
-	if r.Running {
-		t.Error("root Running = true, want false")
-	}
 	if !r.HasRun || r.LatestStatus != "error" || r.LatestFailureKind != "rate_limited" {
 		t.Errorf("root latest run = %+v", r)
 	}
@@ -93,20 +91,19 @@ func TestStallSnapshotOwnFacts(t *testing.T) {
 	if r.ProfileOnRateLimit != "wait" || !r.ProfileOrchestration {
 		t.Errorf("profile facts = %q %v", r.ProfileOnRateLimit, r.ProfileOrchestration)
 	}
+	if r.ProfileName != "lead" || r.ProfileStuckAfter == nil || *r.ProfileStuckAfter != stuck {
+		t.Errorf("profile stuck-after = %q %v, want lead %d", r.ProfileName, r.ProfileStuckAfter, stuck)
+	}
 	if !r.HasQueued || r.QueuedHold == nil || !r.QueuedHold.Equal(hold) {
 		t.Errorf("queue facts = %v %v, want hold %v", r.HasQueued, r.QueuedHold, hold)
-	}
-	// Queue items were created just now, which is newer than every run.
-	if r.LastActivity.Before(item.CreatedAt.Add(-time.Second)) {
-		t.Errorf("LastActivity = %v, want >= queue item created %v", r.LastActivity, item.CreatedAt)
 	}
 
 	c := stallByID(t, rows, child.ID)
 	if c.ParentID == nil || *c.ParentID != root.ID {
 		t.Errorf("child parent = %v", c.ParentID)
 	}
-	if !c.Running || !c.LastActivity.Equal(maxTime(later, c.CreatedAt)) {
-		t.Errorf("child Running=%v LastActivity=%v, want true max(run start, created) = %v", c.Running, c.LastActivity, maxTime(later, c.CreatedAt))
+	if c.HasRun != true || c.ProfileName != "" || c.ProfileStuckAfter != nil {
+		t.Errorf("child facts = %+v, want a run and no profile", c)
 	}
 	if c.HasQueued || c.ProfileOrchestration || c.ProfileOnRateLimit != "" {
 		t.Errorf("child unexpected facts %+v", c)

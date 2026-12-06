@@ -152,11 +152,19 @@ func (c *ProgressConsumer) applyStatus(e events.Event) {
 	_ = json.Unmarshal(e.Payload, &p)
 	st := c.runs[e.RunID]
 	if st == nil {
-		if p.Status == "" || p.Status == string(StatusRunning) {
+		if p.Status == "" {
 			return
 		}
+		// A run's start is its first liveness point; a run that ends without
+		// a closing summary is closed here so its flags never linger.
 		st = &progressRunState{taskID: e.TaskID, at: e.CreatedAt, lastEvent: e.CreatedAt, lastProgress: e.CreatedAt}
+		if p.Status == string(StatusRunning) {
+			st.state = "running"
+		} else {
+			st.state = "done"
+		}
 		c.runs[e.RunID] = st
+		return
 	}
 	st.at = e.CreatedAt
 	if e.CreatedAt.After(st.lastEvent) {
