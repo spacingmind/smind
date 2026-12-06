@@ -357,13 +357,23 @@ var goTestDenyFlags = []string{"-exec", "-toolexec", "-overlay", "-modfile", "-o
 var vitestDenyFlags = []string{"--config", "-c", "--root", "-r", "--dir", "--outputFile", "--reporter", "--coverage"}
 
 func checkFlags(args, deny []string) error {
+	runValue := false
 	for _, a := range args {
+		if runValue {
+			runValue = false
+			continue
+		}
 		if strings.HasPrefix(a, "-") {
 			name := strings.TrimLeft(a, "-")
-			name, _, _ = strings.Cut(name, "=")
+			name, _, hasVal := strings.Cut(name, "=")
 			for _, d := range deny {
 				if name == strings.TrimLeft(d, "-") {
 					return fmt.Errorf("flag %s is not allowed", a)
+				}
+			}
+			if name == "run" || name == "skip" {
+				if !hasVal {
+					runValue = true
 				}
 			}
 			continue
@@ -376,9 +386,7 @@ func checkFlags(args, deny []string) error {
 			}
 		}
 		if filepath.IsAbs(check) || strings.Contains(check, "..") {
-			if !strings.ContainsAny(a, "^$*+?[]|") { // a -run style pattern, not a path
-				return fmt.Errorf("argument %q must not be an absolute path or contain ..", a)
-			}
+			return fmt.Errorf("argument %q must not be an absolute path or contain ..", a)
 		}
 	}
 	return nil
