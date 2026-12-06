@@ -264,7 +264,7 @@ func cmdServe(args []string) int {
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), cfg.Orchestration.StallAlertMinutes)
 
-	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason, func(string) bool { return true }) })
+	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason) })
 	go wakeDet.Run(ctx, 30*time.Second)
 
 	stopLearning := wireLearning(ctx, learningWiring{
