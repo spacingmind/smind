@@ -54,7 +54,7 @@ acs:
     covers: { tests: [TestFollow_RejectedSendCreatesNoFollow], frames: [] }
   - id: AC17
     text: "Docs: docs/orchestration.md has a Follows section replacing Child events; architecture.md links it; public docs list handoff_blocked and the two config keys."
-    covers: { tests: [], frames: [] }
+    covers: { tests: [], commands: [C4], frames: [] }
 tests:
   - { name: TestFollow_RootLead_GrantSend_ExactlyOneNotice, run: "go test ./internal/runs -run '^TestFollow_RootLead_GrantSend_ExactlyOneNotice$' -count=1", timeoutSec: 600 }
   - { name: TestFollow_RootLead_GrantSend_ReplayNoSecondNotice, run: "go test ./internal/runs -run '^TestFollow_RootLead_GrantSend_ReplayNoSecondNotice$' -count=1", timeoutSec: 600 }
@@ -100,6 +100,7 @@ mutations:
   - { id: M5, file: internal/store/follows.go, change: "ListRootHandoffSignals: t.parent_task_id IS NULL becomes IS NOT NULL", expectFail: [TestFollow_RootTaskBlocked_ReachesInboxSource] }
 frames: []
 commands:
+  - { id: C4, run: "grep -q '^## Follows' docs/orchestration.md && ! grep -q '^## Child events and the daemon wake-up' docs/orchestration.md && grep -q 'orchestration.md#follows' docs/architecture.md && grep -q handoff_blocked public-docs/inbox.md && grep -q orchestration.follow.onSend public-docs/configuration.md", timeoutSec: 60 }
   - { id: C1, run: "perl -0pi -e 's/\\treturn fromChatID\\n\\}/\\treturn 0\\n}/' internal/runs/queue.go && go test ./internal/runs -run '^TestFollow_GrantSend_NotifiesSupervisorOnFinish$' -count=1; git checkout -- internal/runs/queue.go", timeoutSec: 600 }
   - { id: C2, run: "perl -0pi -e 's/Sprintf\\(\"f%d:%s\", followerTaskID, runID\\)/Sprintf(\"f%d:%s:%d\", followerTaskID, runID, time.Now().UnixNano())/' internal/store/follows.go && go test ./internal/runs -run '^TestFollow_NoticeIdempotentAcrossRestart$' -count=1; git checkout -- internal/store/follows.go", timeoutSec: 600 }
   - { id: C3, run: "perl -0pi -e 's/t\\.parent_task_id IS NULL AND t\\.archived_at IS NULL AND t\\.kind/t.parent_task_id IS NOT NULL AND t.archived_at IS NULL AND t.kind/' internal/store/follows.go && go test ./internal/store -run '^TestFollow_RootTaskBlocked_ReachesInboxSource$' -count=1; git checkout -- internal/store/follows.go", timeoutSec: 600 }
