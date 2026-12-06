@@ -272,7 +272,7 @@ describe("notifications", () => {
     // The journal-fed bus's overflow signal (E1): {seq, count}, seq = journal seq to resume after.
     socket.emit({ event: { topic: "resync", seq: 10, payload: { seq: 10, count: 44 } } } as unknown as WireEnvelope);
 
-    expect(seen).toEqual([{ topic: "event.dropped", seq: 10, payload: { count: 44 } }]);
+    expect(seen).toEqual([{ topic: "event.dropped", seq: 10, payload: { count: 44, resync: { seq: 10, reason: undefined } } }]);
   });
 
   it("still routes a request-stream event (id + string event field) to callStream's onEvent", async () => {

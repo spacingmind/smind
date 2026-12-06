@@ -35,6 +35,10 @@ type resyncPayload struct {
 	Seq int64 `json:"seq"`
 	// Count is how many events were dropped.
 	Count int `json:"count"`
+	// Reason is set on the resync a resuming subscribe gets ("floor": the
+	// client's seq is below the retention floor or past the head; "tooMany":
+	// too many rows to list); empty for an overflow resync.
+	Reason string `json:"reason,omitempty"`
 }
 
 // journaledTopics are the wsapi topics the journal feeds (the registry's

@@ -42,6 +42,38 @@ const usage = (accountId: number, displayName: string): AccountUsage => ({
 const usageData = (reports: AccountUsage[]): UsageQueryData => ({ supportsUsage: true, enabled: true, ttlSeconds: 300, reports });
 
 describe("applyDaemonEvent", () => {
+  it("EventBridge_GapTriggersTargetedRefetch: a resume re-reads only the keys the changed ids touch, plus the live-only keys", () => {
+    const qc = createQueryClient();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    applyDaemonEvent(qc, "resume", {
+      fromSeq: 10,
+      seq: 14,
+      changes: [{ topic: "run.status", runId: "r1", taskId: 4, chatId: 2 }, { topic: "chat.updated", chatId: 2 }],
+    });
+    const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey));
+    expect(keys).toContain(JSON.stringify(queryKeys.runList()));
+    expect(keys).toContain(JSON.stringify(queryKeys.taskSearchIndex(4)));
+    expect(keys).toContain(JSON.stringify(queryKeys.taskBudgetAll()));
+    // Live-only topics (seq 0) cannot be resumed: they re-read their own keys.
+    expect(keys).toContain(JSON.stringify(queryKeys.inboxAll()));
+    expect(keys).toContain(JSON.stringify(queryKeys.profileList()));
+    // Nothing the changes do not touch: no tree (no task/workspace change), no plugin views, no forge repos.
+    expect(keys).not.toContain(JSON.stringify(queryKeys.workspaceTree()));
+    expect(keys).not.toContain(JSON.stringify(queryKeys.pluginViewAll()));
+    expect(keys).not.toContain(JSON.stringify(queryKeys.forgeReposAll()));
+    // Never a blanket invalidate, and each key once.
+    expect(invalidate.mock.calls.every(([f]) => f?.queryKey !== undefined)).toBe(true);
+    expect(new Set(keys).size).toBe(keys.length);
+  });
+
+  it("a resume with a task change re-reads the tree", () => {
+    const qc = createQueryClient();
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    applyDaemonEvent(qc, "resume", { fromSeq: 1, seq: 2, changes: [{ topic: "task.created", taskId: 9, workspaceId: 1 }] });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.archivedTasksAll() });
+  });
+
   it("a terminal run.status invalidates that task's path index, the shared run list and the tree budgets only", () => {
     const qc = createQueryClient();
     const invalidate = vi.spyOn(qc, "invalidateQueries");

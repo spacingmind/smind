@@ -503,6 +503,28 @@ func (s *subscriber) unsubscribe(topics []string) []string {
 	return out
 }
 
+// offerControl enqueues a synthetic notification (resume, resync) that is not
+// a subscribable topic, so it skips the topic filter. It applies the same
+// drop-oldest bound as offer.
+func (s *subscriber) offerControl(e Event) {
+	e.journalMode = true
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return
+	}
+	if len(s.queue) >= subscriberQueueCap {
+		s.queue = s.queue[1:]
+		s.dropped++
+		s.droppedJournal = true
+	}
+	s.queue = append(s.queue, e)
+	select {
+	case s.signal <- struct{}{}:
+	default:
+	}
+}
+
 // offer enqueues e if s is subscribed to its topic, applying the
 // drop-oldest policy when the queue is full. It never blocks: publish
 // sites are state-transition code that must not stall on a slow client.
@@ -692,18 +714,37 @@ func (b *eventBus) HasSubscribers(topic string) bool {
 // events.unsubscribe: the connection's effective topic set.
 type subscribeResult struct {
 	Topics []string `json:"topics"`
+	// Journal says the seq of every notification on this connection is a
+	// journal seq a client may resume after (events.busFromJournal is on);
+	// Seq is the journal head at subscribe time. Both are zero-valued on the
+	// per-connection-counter path, where a client cannot resume.
+	Journal bool  `json:"journal"`
+	Seq     int64 `json:"seq,omitempty"`
 }
 
 // handleEventsSubscribe validates topic names (unknown => error, per the
 // ADR), adds them to this connection's subscriber (idempotently), and
 // returns the effective set.
-func handleEventsSubscribe(sub *subscriber) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+func handleEventsSubscribe(sub *subscriber, jb *journalBus) handlerFunc {
+	return func(ctx context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		topics, err := parseTopics(raw)
 		if err != nil {
 			return nil, fmt.Errorf("events.subscribe: %w", err)
 		}
-		return subscribeResult{Topics: sub.subscribe(topics)}, nil
+		var p subscribeParams
+		_ = json.Unmarshal(raw, &p) // parseTopics already accepted the shape
+		if p.AfterSeq != nil && *p.AfterSeq < 0 {
+			return nil, fmt.Errorf("events.subscribe: afterSeq must not be negative")
+		}
+		effective := sub.subscribe(topics)
+		res := subscribeResult{Topics: effective}
+		if jb != nil {
+			res.Journal, res.Seq, err = jb.resume(ctx, sub, effective, p.AfterSeq)
+			if err != nil {
+				return nil, fmt.Errorf("events.subscribe: %w", err)
+			}
+		}
+		return res, nil
 	}
 }
 

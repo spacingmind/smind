@@ -21,7 +21,9 @@ export interface RelayConnectionLike {
   ): () => void;
   onState(cb: (s: { kind: string }) => void): () => void;
   /** The daemon's synthetic event.dropped (its per-connection queue overflowed); count is how many events were lost. */
-  onDropped(cb: (count: number) => void): () => void;
+  onDropped(cb: (count: number, resync?: { seq: number; reason?: string }) => void): () => void;
+  /** The daemon's `resume` answer to a resuming events.subscribe (client resume, E2). */
+  onResume?(cb: (event: { topic: string; seq?: number; payload: unknown }) => void): () => void;
   readonly state: { kind: string };
 }
 
@@ -44,6 +46,7 @@ export class RelaySocket implements SocketLike {
   private readonly subs = new Map<string, () => void>();
   private offState: (() => void) | null = null;
   private offDropped: (() => void) | null = null;
+  private offResume: (() => void) | null = null;
   private closed = false;
 
   constructor(private readonly conn: RelayConnectionLike) {
@@ -57,9 +60,17 @@ export class RelaySocket implements SocketLike {
     // The daemon's synthetic notification, as it travels over a real WebSocket
     // ({event: {topic: 'event.dropped', seq, payload: {count}}}); RelayConnection
     // intercepts it, so it is rebuilt here for the UI's listeners.
-    this.offDropped = conn.onDropped((count) =>
-      this.emit({ event: { topic: 'event.dropped', seq: 0, payload: { count } } }),
+    // A resync keeps its own topic and meta ({seq, count, reason?}) so the UI can resume from it (E2).
+    this.offDropped = conn.onDropped((count, resync) =>
+      this.emit(
+        resync
+          ? { event: { topic: 'resync', seq: resync.seq, payload: { seq: resync.seq, count, reason: resync.reason } } }
+          : { event: { topic: 'event.dropped', seq: 0, payload: { count } } },
+      ),
     );
+    // The answer to a resuming events.subscribe (the UI sends `afterSeq` through conn.call untouched).
+    this.offResume =
+      conn.onResume?.((e) => this.emit({ event: { topic: e.topic, seq: e.seq ?? 0, payload: e.payload } })) ?? null;
   }
 
   addEventListener(type: 'message', l: (ev: { data: string }) => void): void;
@@ -199,6 +210,8 @@ export class RelaySocket implements SocketLike {
     this.offState = null;
     this.offDropped?.();
     this.offDropped = null;
+    this.offResume?.();
+    this.offResume = null;
     for (const off of this.subs.values()) off();
     this.subs.clear();
     this.inflight.clear();

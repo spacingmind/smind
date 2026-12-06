@@ -121,6 +121,8 @@ type conn struct {
 	// connection closes.
 	eventsSub *subscriber
 	eventsBus *eventBus
+	// eventsJournal answers events.subscribe's afterSeq (client resume, E2).
+	eventsJournal *journalBus
 
 	// runScoped marks a connection that identified itself as an agent run
 	// through session.identify (ADR-0041 S2b; see runIdentity): its forced
@@ -211,7 +213,7 @@ func (c *conn) serve(ctx context.Context) {
 		for k, v := range c.handlers {
 			hs[k] = v
 		}
-		hs["events.subscribe"] = handleEventsSubscribe(c.eventsSub)
+		hs["events.subscribe"] = handleEventsSubscribe(c.eventsSub, c.eventsJournal)
 		hs["events.unsubscribe"] = handleEventsUnsubscribe(c.eventsSub)
 		c.handlers = hs
 

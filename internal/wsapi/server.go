@@ -252,6 +252,7 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 	c.runs = a.Runs // run-scoped identity is set later by session.identify
 	c.eventsSub = newSubscriber()
 	c.eventsBus = a.bus
+	c.eventsJournal = a.jb
 	c.focus = a.focus
 	c.prFocus = a.prFocus
 	c.serve(ctx)
