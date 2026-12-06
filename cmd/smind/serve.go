@@ -29,6 +29,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/relay/bridge"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/relay/devices"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
 	"github.com/spacingmind/smind/internal/routing"
@@ -286,7 +287,7 @@ func cmdServe(args []string) int {
 		return nil
 	})
 
-	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason, nil) })
+	wakeDet := wake.New(2*time.Minute, time.Now, func(reason string) { srv.API().Runs.Reconcile(reason, runs.ContextProcessTable{Reg: srv.API().Runs}) })
 	go wakeDet.Run(ctx, 30*time.Second)
 
 	stopLearning := wireLearning(ctx, learningWiring{

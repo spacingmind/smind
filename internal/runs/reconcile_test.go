@@ -9,7 +9,7 @@ func TestReconcile_DeadProviderProcess_MarksInterruptedNeedsContinue(t *testing.
 	st := newTestStore(t)
 	reg := newTestRegistry(t, st)
 	registerRunning(reg, "dead-run", 1, 1, time.Now())
-	reg.Reconcile(StopReasonProcessGone, nil)
+	reg.Reconcile(StopReasonProcessGone, deadTable{})
 	_, status, err := reg.History("dead-run")
 	if err != nil {
 		t.Fatal(err)
@@ -79,3 +79,22 @@ func TestReconcile_QueuedItemsDeliveredOnce_AfterSleep(t *testing.T) {
 type aliveTable struct{}
 
 func (aliveTable) Alive(string) bool { return true }
+
+type deadTable struct{}
+
+func (deadTable) Alive(string) bool { return false }
+
+func TestReconcile_NilTable_KeepsAllRuns(t *testing.T) {
+	st := newTestStore(t)
+	reg := newTestRegistry(t, st)
+	registerRunning(reg, "r1", 1, 1, time.Now())
+	reg.Reconcile(StopReasonProcessGone, nil)
+	// nil table now keeps runs alive (fail safe)
+	_, status, err := reg.History("r1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if status.Status != StatusRunning {
+		t.Fatalf("status = %q, want running", status.Status)
+	}
+}
