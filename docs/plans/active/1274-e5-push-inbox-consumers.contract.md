@@ -51,7 +51,7 @@ mutations:
 commands:
   - { id: C1, run: "grep -n 'push_outbox' docs/remote-access.md", timeoutSec: 30 }
   - { id: C2, run: "grep -n 'no periodic 2 s poll' docs/orchestration.md", timeoutSec: 30 }
-  - { id: C3, run: "gh pr diff 1302 --name-only", timeoutSec: 30 }
+  - { id: C3, run: "gh pr diff 1315 --name-only", timeoutSec: 30 }
 writeScope:
   paths:
     - cmd/smind
