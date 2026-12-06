@@ -34,8 +34,31 @@ type Config struct {
 	Log           LogConfig           `yaml:"log"`
 	Runs          RunsConfig          `yaml:"runs"`
 	Events        EventsConfig        `yaml:"events"`
+	Chat          ChatConfig          `yaml:"chat"`
 	Debug         DebugConfig         `yaml:"debug"`
 }
+
+// ChatConfig tunes chat compaction (#1151): a stored summary of older turns
+// that replaces them in the prompt a fresh provider session starts from. The
+// full history always stays in storage.
+type ChatConfig struct {
+	// AutoCompact compacts a chat by itself before a run starts once its
+	// uncompacted turns exceed CompactBudget. Default false: compaction is
+	// manual (chat.compact) unless this is set. Live-reloadable.
+	AutoCompact bool `yaml:"autoCompact"`
+	// CompactKeepTurns is how many of the newest turns a compaction keeps
+	// verbatim. Default 6; Load rejects < 1.
+	CompactKeepTurns int `yaml:"compactKeepTurns"`
+	// CompactBudget bounds the compacted view (summary plus the kept
+	// turns), in estimated tokens (4 bytes each). Default 6000; Load rejects < 500.
+	CompactBudget int `yaml:"compactBudget"`
+}
+
+// Chat compaction defaults.
+const (
+	DefaultChatCompactKeepTurns = 6
+	DefaultChatCompactBudget    = 6000
+)
 
 // BrowserConfig is the daemon-wide side of the agent browser (ADR-0061).
 type BrowserConfig struct {
@@ -777,6 +800,7 @@ func Default() Config {
 		Fleet:       DefaultFleet(),
 		Log:         LogConfig{MaxSizeMB: DefaultLogMaxSizeMB, MaxFiles: DefaultLogMaxFiles},
 		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
+		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
 	}
 }
@@ -865,6 +889,12 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Events.MaxRows; n < 100 {
 		return cfg, fmt.Errorf("config %s: events.maxRows must be >= 100, got %d", path, n)
+	}
+	if n := cfg.Chat.CompactKeepTurns; n < 1 {
+		return cfg, fmt.Errorf("config %s: chat.compactKeepTurns must be >= 1, got %d", path, n)
+	}
+	if n := cfg.Chat.CompactBudget; n < 500 {
+		return cfg, fmt.Errorf("config %s: chat.compactBudget must be >= 500, got %d", path, n)
 	}
 	if n := cfg.Runs.HistoryBudgetMB; n < 1 {
 		return cfg, fmt.Errorf("config %s: runs.historyBudgetMB must be >= 1, got %d", path, n)
