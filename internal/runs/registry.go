@@ -234,6 +234,7 @@ type Registry struct {
 	// guards the notify* settings below. Never held with mu or deliverMu.
 	notifyMu       sync.Mutex
 	notifyParent   bool
+	compact        compactState // chat compaction settings and summariser seam (#1151)
 	notifyDebounce time.Duration
 	notifyMaxHold  time.Duration
 	treeEvaluated  func(taskID int64)
@@ -1620,6 +1621,22 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 			// A seeded fork (ADR-0057) carries the earlier turns in its first prompt, once;
 			// the stored prompt stays the user's own text.
 			seeded := false
+			compactSeeded := false
+			if r.chatID != 0 {
+				// A compacted chat (#1151) starts a fresh provider session from its
+				// stored view; with chat.autoCompact on, a chat past the budget is
+				// compacted first. Both leave the stored prompt as the user's text.
+				reg.autoCompactBeforeRun(ctx, r)
+				if seed, ok, cerr := reg.st.ClaimChatCompactionSeed(r.chatID, time.Now()); cerr != nil {
+					log.Printf("runs: run %s: claim compaction seed: %v", r.id, cerr)
+				} else if ok {
+					prompt = seed + prompt
+					compactSeeded = true
+					r.mu.Lock()
+					r.deliveredPrompt = prompt
+					r.mu.Unlock()
+				}
+			}
 			if r.chatID != 0 {
 				if seed, ok, serr := reg.st.ClaimChatForkSeed(r.chatID, time.Now()); serr != nil {
 					log.Printf("runs: run %s: claim fork seed: %v", r.id, serr)
@@ -1640,6 +1657,11 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				}
 			}
 			err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
+			if err != nil && compactSeeded {
+				if uerr := reg.st.UnclaimChatCompactionSeed(r.chatID); uerr != nil {
+					log.Printf("runs: run %s: unclaim compaction seed: %v", r.id, uerr)
+				}
+			}
 			if err != nil && seeded {
 				// The first run failed: give the seed back so the retry carries it
 				// (if the provider did see it, the retry repeats it: redundant, not lost).
