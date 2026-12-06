@@ -250,7 +250,7 @@ func TestRestart_InterruptedRunWithSideEffects_HeldForFollower(t *testing.T) {
 		ID: "r-se-1", TaskID: child.ID, ChatID: childChat,
 		Provider: "glm", Prompt: "push changes", Status: "running",
 		ReplyChatID: e.parentChat.ID, Origin: store.ChatQueueSourceAgent,
-		StartedAt: time.Now().UTC().Add(-time.Minute),
+		StartedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatalf("CreateRun: %v", err)
 	}
@@ -336,7 +336,7 @@ func TestRestart_SecondInterruption_GoesToFollowerNotResume(t *testing.T) {
 		ID: "r-auto-2", TaskID: child.ID, ChatID: childChat,
 		Provider: "glm", Prompt: AutoResumePrompt, Status: "running",
 		ReplyChatID: e.parentChat.ID, Origin: store.ChatQueueSourceAutoResume,
-		FailoverOf: "r-orig-1", StartedAt: time.Now().UTC().Add(-time.Minute),
+		FailoverOf: "r-orig-1", StartedAt: time.Now().UTC(),
 	}); err != nil {
 		t.Fatalf("CreateRun: %v", err)
 	}
@@ -390,7 +390,7 @@ func TestRunEnd_NoHandoff_EscalatesToFollower(t *testing.T) {
 		Provider: "glm", Prompt: "do work", Status: string(StatusDone),
 		StopReason: "end_turn", ReplyChatID: e.parentChat.ID,
 		ProfileID: peerProf.ID, Origin: store.ChatQueueSourceAgent,
-		StartedAt: now.Add(-time.Minute), FinishedAt: &now,
+		StartedAt: now, FinishedAt: &now,
 	}); err != nil {
 		t.Fatalf("CreateRun: %v", err)
 	}
@@ -399,6 +399,9 @@ func TestRunEnd_NoHandoff_EscalatesToFollower(t *testing.T) {
 		t.Fatalf("AppendRunEvent: %v", err)
 	}
 
+	if err := e.st.JournalRunSettled(child.ID, "r-no-handoff", childChat); err != nil {
+		t.Fatalf("JournalRunSettled: %v", err)
+	}
 	e.reg.NotifyPendingChildren()
 	evs := e.events(t, e.parentChat.ID)
 	if len(evs) != 1 {
@@ -424,7 +427,7 @@ func TestRunEnd_NoHandoff_EscalatesToFollower(t *testing.T) {
 		Provider: "glm", Prompt: "do work", Status: string(StatusDone),
 		StopReason: "end_turn", ReplyChatID: e.parentChat.ID,
 		ProfileID: peerProf.ID, Origin: store.ChatQueueSourceAgent,
-		StartedAt: now.Add(-time.Minute), FinishedAt: &now,
+		StartedAt: time.Now().UTC(), FinishedAt: &now,
 	}); err != nil {
 		t.Fatalf("CreateRun: %v", err)
 	}
@@ -434,16 +437,22 @@ func TestRunEnd_NoHandoff_EscalatesToFollower(t *testing.T) {
 		t.Fatalf("AppendRunEvent: %v", err)
 	}
 
+	if err := e.st.JournalRunSettled(child2.ID, "r-with-handoff", child2Chat); err != nil {
+		t.Fatalf("JournalRunSettled: %v", err)
+	}
 	e.reg.NotifyPendingChildren()
 	evs2 := e.events(t, e.parentChat.ID)
-	if len(evs2) < 2 {
-		t.Fatalf("parent child_event count = %d, want >= 2", len(evs2))
+	// The second notice may be coalesced into the still-queued first item, so
+	// read every item together: one escalation (the no-handoff run) only, and
+	// the handoff run reported as done.
+	var all strings.Builder
+	for _, ev := range evs2 {
+		all.WriteString(ev.Prompt + "\n")
 	}
-	latest := evs2[len(evs2)-1].Prompt
-	if strings.Contains(latest, "stopped without handoff") {
-		t.Fatalf("settled run block = %q, must NOT escalate when json handoff is present", latest)
+	if n := strings.Count(all.String(), "stopped without handoff"); n != 1 {
+		t.Fatalf("escalations = %d, want exactly 1 (only the no-handoff run): %q", n, all.String())
 	}
-	if !strings.Contains(latest, "r-with-handoff: done") {
-		t.Fatalf("settled run block = %q, want 'r-with-handoff: done'", latest)
+	if !strings.Contains(all.String(), "r-with-handoff: done") {
+		t.Fatalf("notices = %q, want 'r-with-handoff: done'", all.String())
 	}
 }

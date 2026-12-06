@@ -21,7 +21,7 @@ This block is generated from `smind --help`. Do not edit it by hand: run
 sMind is the Spacing Mind daemon and CLI.
 
 Usage:
-  smind serve                                             start the daemon
+  smind serve [--drain [--timeout <duration>]]            start the daemon (or drain in-flight runs and stop for upgrade)
 
   smind stop                                              ask the running daemon to shut down gracefully
   smind status                                            which daemon (address, home, config) the CLI talks to
