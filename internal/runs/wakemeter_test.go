@@ -48,7 +48,7 @@ func TestWakeMeter_ChildEventReceiverScope(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("UpsertRunUsage(child) error = %v", err)
 	}
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 
 	wake := waitWakeRun(t, e, chat)
 	if !strings.Contains(wake.Prompt, "- resources: context 5.0k/200.0k (last reported)") {
