@@ -99,6 +99,15 @@ export interface DaemonStatus {
   gitFound: boolean | null;
   /** Set when a prerequisite is missing (AC8), e.g. Git for Windows. */
   prerequisiteMessage: string | null;
+  /** The managed daemon refused to open a database created by a newer smind (#1260). */
+  schemaTooNew?: SchemaTooNewInfo | null;
+}
+
+/** Details of a schema-too-new daemon refusal (#1260). */
+export interface SchemaTooNewInfo {
+  message: string;
+  dbPath: string;
+  logPath: string;
 }
 
 /** The Rust-owned `app-settings.json` (ADR-0031 D7): whether first-run has been completed, and whether the app manages (installs/starts/updates/takes over) a local daemon. */

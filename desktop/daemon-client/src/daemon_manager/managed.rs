@@ -175,6 +175,41 @@ pub fn save(path: &Path, record: &ManagedRecord) -> std::io::Result<()> {
     fs::write(path, data)
 }
 
+/// The marker the daemon prints on stderr/log when it refuses to open a
+/// database whose schema is newer than this binary (#1260).
+pub const SCHEMA_TOO_NEW_MARKER: &str = "smind: schema too new:";
+
+/// The exit code the daemon uses for that refusal (#1260).
+pub const SCHEMA_TOO_NEW_EXIT_CODE: i32 = 78;
+
+/// Written to the managed daemon log before each app-managed start so
+/// detection can ignore markers from older runs (#1260).
+pub const MANAGED_START_MARKER: &str = "smind: managed daemon starting";
+
+/// schema_too_new_from_log reports whether a daemon log contains the
+/// schema-too-new marker. It only considers the last managed run: content
+/// before the final MANAGED_START_MARKER is from an older run and ignored,
+/// so a stale marker does not block a new start after an app update.
+pub fn schema_too_new_from_log(log: &str) -> bool {
+    let tail = log.rsplit_once(MANAGED_START_MARKER).map(|x| x.1).unwrap_or(log);
+    tail.lines().any(|line| line.contains(SCHEMA_TOO_NEW_MARKER))
+}
+
+/// should_restart_after_exit decides whether a managed daemon that just
+/// exited should be started again. A schema-too-new exit means the local
+/// database was written by a newer smind: restarting would loop on the same
+/// refusal, so the app must stop and tell the user to update instead (#1260).
+/// Any other exit keeps today's restart behaviour.
+pub fn should_restart_after_exit(exit_code: Option<i32>, log_tail: &str) -> bool {
+    if exit_code == Some(SCHEMA_TOO_NEW_EXIT_CODE) {
+        return false;
+    }
+    if schema_too_new_from_log(log_tail) {
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,6 +285,37 @@ mod tests {
         assert!(verify_started_identity(None, true).is_err());
         assert!(verify_started_identity(Some(999), false).is_err());
         assert_eq!(verify_started_identity(Some(999), true), Ok(999));
+    }
+
+    #[test]
+    fn managed_daemon_schema_too_new_no_restart() {
+        let log = "2026/01/01 smind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1. It was written by a newer smind; update smind (or the desktop app) instead of opening it with this one";
+        assert!(!should_restart_after_exit(Some(SCHEMA_TOO_NEW_EXIT_CODE), ""));
+        assert!(!should_restart_after_exit(None, log));
+        assert!(!should_restart_after_exit(Some(1), log));
+    }
+
+    #[test]
+    fn managed_daemon_other_exit_restarts() {
+        assert!(should_restart_after_exit(Some(1), ""));
+        assert!(should_restart_after_exit(Some(0), "some other log line"));
+        assert!(should_restart_after_exit(None, "open store: permission denied"));
+    }
+
+    #[test]
+    fn managed_daemon_stale_marker_does_not_block_new_start() {
+        let old_run = format!(
+            "{MANAGED_START_MARKER}\nsmind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1\n"
+        );
+        // A new start was attempted (e.g. after app update) and has not produced the marker.
+        let log = format!("{old_run}{MANAGED_START_MARKER}\n2026/01/01 starting...\n");
+        assert!(!schema_too_new_from_log(&log));
+        assert!(should_restart_after_exit(None, &log));
+
+        // But if the new run also hits schema-too-new, it must be detected.
+        let log2 = format!("{old_run}{MANAGED_START_MARKER}\nsmind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1\n");
+        assert!(schema_too_new_from_log(&log2));
+        assert!(!should_restart_after_exit(None, &log2));
     }
 
     #[test]

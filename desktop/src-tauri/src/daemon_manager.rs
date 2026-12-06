@@ -73,6 +73,22 @@ pub struct DaemonStatus {
     /// Something owns the local port but `/healthz` did not answer: a
     /// non-smind or non-HTTP process. First-run disables "Run here".
     pub port_occupied: bool,
+    /// The managed daemon exited because the local database was written by a
+    /// newer smind (#1260). When set, the app must not restart it and should
+    /// tell the user to update. Carries the paths needed for that message.
+    pub schema_too_new: Option<SchemaTooNewInfo>,
+}
+
+/// Details of a schema-too-new refusal, surfaced to the UI (#1260).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SchemaTooNewInfo {
+    /// The marker line from the daemon log/stderr.
+    pub message: String,
+    /// The database path the daemon refused to open.
+    pub db_path: String,
+    /// The daemon log path.
+    pub log_path: String,
 }
 
 /// ConnectionVersionInfo is the banner's data source for a connection that
@@ -316,9 +332,22 @@ fn macos_layout(app: &AppHandle) -> Result<native::Layout, String> {
 /// The daemon is detached into its own process group but is still this app's child, so a thread reaps it
 /// when it exits: dropping a `Child` never waits, and every stopped daemon would stay a zombie until the app
 /// quits. The new daemon is tracked by pid from here on.
+fn write_managed_start_marker(log_path: &Path) {
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_path) {
+        use std::io::Write;
+        let _ = writeln!(f, "{}", managed::MANAGED_START_MARKER);
+    }
+}
+
 async fn spawn_native_daemon(layout: &native::Layout) -> Result<u32, String> {
     let layout = layout.clone();
-    let mut child = tauri::async_runtime::spawn_blocking(move || native::spawn_detached(&layout))
+    let mut child = tauri::async_runtime::spawn_blocking(move || {
+        write_managed_start_marker(&layout.log_path);
+        native::spawn_detached(&layout)
+    })
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
@@ -906,6 +935,54 @@ fn macos_exe_matches(pid: u32, expected: &Path) -> bool {
         .unwrap_or(false)
 }
 
+fn log_path_for_platform(app: &AppHandle, platform: Platform) -> Option<PathBuf> {
+    match platform {
+        Platform::Macos => macos_layout(app).ok().map(|l| l.log_path),
+        Platform::Windows => {
+            #[cfg(target_os = "windows")]
+            {
+                windows_layout().ok().map(|l| l.log_path)
+            }
+            #[cfg(not(target_os = "windows"))]
+            {
+                None
+            }
+        }
+        Platform::Unsupported => None,
+    }
+}
+
+fn extract_db_path_from_marker(line: &str) -> Option<String> {
+    let (_, after) = line.split_once(managed::SCHEMA_TOO_NEW_MARKER)?;
+    let after = after.trim();
+    let marker = "schema is newer than this smind: ";
+    let (_, rest) = after.split_once(marker)?;
+    let db = rest.split(" has schema version").next()?.trim();
+    if db.is_empty() {
+        None
+    } else {
+        Some(db.to_string())
+    }
+}
+
+fn read_schema_too_new(app: &AppHandle, platform: Platform) -> Option<SchemaTooNewInfo> {
+    let log_path = log_path_for_platform(app, platform)?;
+    let log = std::fs::read_to_string(&log_path).ok()?;
+    let line = log
+        .lines()
+        .rev()
+        .find(|l| l.contains(managed::SCHEMA_TOO_NEW_MARKER))?
+        .trim()
+        .to_string();
+    let db_path = extract_db_path_from_marker(&line).unwrap_or_default();
+    Some(SchemaTooNewInfo {
+        message: line,
+        db_path,
+        log_path: log_path.display().to_string(),
+    })
+}
+
+
 fn log_path_display(app: &AppHandle, platform: Platform) -> Option<String> {
     match platform {
         Platform::Macos => macos_layout(app)
@@ -1010,6 +1087,19 @@ async fn compute_status(app: &AppHandle, state: &DesktopState) -> DaemonStatus {
         .map(|d| version::compare(&app_version, d))
         .unwrap_or(version::Comparison::Unknown);
 
+    let schema_too_new = if !reachable {
+        let log = log_path_for_platform(app, platform)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        if managed::should_restart_after_exit(None, &log) {
+            None
+        } else {
+            read_schema_too_new(app, platform)
+        }
+    } else {
+        None
+    };
+
     DaemonStatus {
         platform,
         reachable,
@@ -1027,6 +1117,7 @@ async fn compute_status(app: &AppHandle, state: &DesktopState) -> DaemonStatus {
         prerequisite_message,
         local_service,
         port_occupied: port_owner.is_some() && !reachable,
+        schema_too_new,
     }
 }
 
@@ -1182,6 +1273,7 @@ async fn install_or_update(app: &AppHandle, state: &DesktopState) -> Result<Daem
                 install_bundled_binary(&bundled_daemon_path_for_app()?, &layout.bin_path)?;
 
                 emit_progress(app, "starting", "Starting the daemon…");
+                write_managed_start_marker(&layout.log_path);
                 let child = windows_native::spawn_detached(&layout, &app_version)
                     .map_err(|e| e.to_string())?;
                 drop(child); // detached (its own process group); tracked by pid below, not by this handle.
@@ -1354,6 +1446,7 @@ async fn restart(app: &AppHandle, state: &DesktopState) -> Result<DaemonStatus, 
             #[cfg(target_os = "windows")]
             {
                 let layout = windows_layout()?;
+                write_managed_start_marker(&layout.log_path);
                 let child = windows_native::spawn_detached(&layout, &record.version)
                     .map_err(|e| e.to_string())?;
                 drop(child); // detached (its own process group); tracked by pid below, not by this handle.

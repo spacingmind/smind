@@ -26,6 +26,7 @@ import { ArchiveChatDialog } from "@/components/crud-dialogs";
 import { UsageModalRoot } from "@/components/account-usage/usage-modal";
 import { CommandPalette } from "@/components/command-palette";
 import { DesktopDaemonBanner } from "@/components/desktop-daemon-banner";
+import { DesktopSchemaTooNewBanner } from "@/components/schema-too-new-banner";
 import { DesktopUpdateDialogView } from "@/components/desktop-update-dialog";
 import { DesktopUnreachable } from "@/components/desktop-unreachable";
 import { InboxScreen } from "@/components/inbox/inbox-screen";
@@ -1429,6 +1430,7 @@ function AppShell({
         updateState={appUpdate.state}
         onOpenUpdate={appUpdate.reopen}
       />
+      {isDesktop && !isTaskWindow && <DesktopSchemaTooNewBanner />}
       {isDesktop && !isTaskWindow && (
         <DesktopDaemonBanner
           client={client}
