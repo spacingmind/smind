@@ -36,7 +36,7 @@ acs:
   - id: DIFF-REVIEW
     text: "Diff review: read every changed file line by line (seat.go, decide.go, template.go, permission_detail.go, decider_policy.go, the docs and 3 test files); no other file changed vs the merge base, no floor widened, no way for an agent to pick its own role."
     covers:
-      tests: []
+      commands: [C2]
 tests:
   - name: TestPolicy_SeatRole_MatchesAnyLeadProfile
     run: "go test ./internal/permpolicy -run '^TestPolicy_SeatRole_MatchesAnyLeadProfile$' -count=1"
@@ -95,6 +95,9 @@ commands:
   - id: C1
     run: "gofmt -l internal/permpolicy internal/taskrunner/permission_detail.go internal/runs/decider_policy.go"
     timeoutSec: 120
+  - id: C2
+    run: "git diff --name-only origin/develop...HEAD"
+    timeoutSec: 60
 writeScope:
   paths: []
 limits: { budgetUsd: 2, maxMinutes: 45 }
