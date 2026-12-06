@@ -301,8 +301,7 @@ func cmdServe(args []string) int {
 	})
 
 	wakeDet := wireWakeReconcile(srv.API(), runner, time.Now, nil)
-	go wakeDet.Run(ctx, 30*time.Second)
-	_ = wakeDet
+	crash.GoFatal("smind.wakeReconcile", func() { wakeDet.Run(ctx, 30*time.Second) })
 
 	stopLearning := wireLearning(ctx, learningWiring{
 		Cfg: cfg, DB: db, API: srv.API(), WM: wm, Runner: runner, Reg: srv.API().Runs,
