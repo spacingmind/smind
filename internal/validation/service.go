@@ -292,7 +292,7 @@ func (s *Service) isValidatorRun(val store.Validation, runID string) bool {
 // never write a pass or a fail.
 func (s *Service) WriteBlocked(id int64, reason, summary string) error {
 	if !daemonBlockedReasons[reason] {
-		return fmt.Errorf("the daemon may only write blocked verdicts for timeout, budget, crashed or scope_violation, not %q", reason)
+		return fmt.Errorf("the daemon may only write blocked verdicts for timeout, budget, crashed, interrupted or scope_violation, not %q", reason)
 	}
 	val, err := s.DB.GetValidation(id)
 	if errors.Is(err, sql.ErrNoRows) {

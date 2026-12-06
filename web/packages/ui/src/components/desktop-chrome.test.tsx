@@ -324,25 +324,16 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     expect(screen.getByRole("button", { name: "Toggle Sidebar" })).toHaveClass("pointer-events-auto");
   });
 
-  it("window nav buttons render in the desktop shell only", async () => {
+  it("DesktopTitlebar_NoBackForward", async () => {
     mockPlatform({ desktop: true, os: "macos" });
     const { SidebarProvider } = await import("@/components/ui/sidebar");
     const { WindowSidebarToggle } = await import("@/components/window-sidebar-toggle");
-    const nav = { canBack: true, canForward: false, onBack: () => {}, onForward: () => {} };
-    const withNav = render(
-      <SidebarProvider>
-        <WindowSidebarToggle nav={nav} />
-      </SidebarProvider>,
-    );
-    expect(screen.getByTestId("window-nav-back")).toBeInTheDocument();
-    expect(screen.getByTestId("window-nav-forward")).toBeInTheDocument();
-    withNav.unmount();
     render(
       <SidebarProvider>
         <WindowSidebarToggle />
       </SidebarProvider>,
     );
-    // Without the nav history there is no pair: no fake chrome in the web shell.
+    // The desktop title bar no longer carries back/forward buttons.
     expect(screen.queryByTestId("window-nav-back")).not.toBeInTheDocument();
     expect(screen.queryByTestId("window-nav-forward")).not.toBeInTheDocument();
   });
@@ -353,13 +344,11 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     const { WindowSidebarToggle } = await import("@/components/window-sidebar-toggle");
     render(
       <SidebarProvider>
-        <WindowSidebarToggle
-          nav={{ canBack: true, canForward: true, onBack: () => {}, onForward: () => {} }}
-        />
+        <WindowSidebarToggle />
       </SidebarProvider>,
     );
     expect(screen.getByTestId("window-sidebar-toggle")).toHaveClass("pointer-events-none");
-    expect(screen.getByTestId("window-nav-buttons").parentElement).toHaveClass("pointer-events-auto");
+    expect(screen.getByRole("button", { name: "Toggle Sidebar" })).toHaveClass("pointer-events-auto");
   });
 
   it("App on macOS: collapsing keeps the very same toggle node (focus survives) and puts the rail under a panel-coloured bar", async () => {

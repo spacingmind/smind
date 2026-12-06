@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // Workspace VCS modes (ADR-0063).
@@ -35,20 +37,26 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 	now := time.Now().UTC()
 	w.CreatedAt, w.UpdatedAt = now, now
 
-	res, err := s.db.Exec(
-		`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs, data_class, allow_profiles, deny_profiles, allow_providers, deny_providers, allow_models, deny_models, default_profile_id, default_model)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`INSERT INTO workspaces (path, title, routing_policy, created_at, updated_at, vcs, data_class, allow_profiles, deny_profiles, allow_providers, deny_providers, allow_models, deny_models, default_profile_id, default_model)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		w.Path, w.Title, w.RoutingPolicy, w.CreatedAt, w.UpdatedAt, w.Vcs,
-		w.Policy.DataClass, "", "", "", "", "", "", nullInt64Ptr(w.Policy.DefaultProfileID), w.Policy.DefaultModel,
-	)
+			w.Path, w.Title, w.RoutingPolicy, w.CreatedAt, w.UpdatedAt, w.Vcs,
+			w.Policy.DataClass, "", "", "", "", "", "", nullInt64Ptr(w.Policy.DefaultProfileID), w.Policy.DefaultModel,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("insert workspace: %w", err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return nil, fmt.Errorf("workspace id: %w", err)
+		}
+		w.ID = id
+		return []events.Event{withIDs(jev(events.KindWorkspaceCreated, nil), id, 0, "", 0)}, nil
+	})
 	if err != nil {
-		return Workspace{}, fmt.Errorf("insert workspace: %w", err)
+		return Workspace{}, err
 	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return Workspace{}, fmt.Errorf("workspace id: %w", err)
-	}
-	w.ID = id
 	return w, nil
 }
 
@@ -202,7 +210,12 @@ func (s *Store) DeleteWorkspace(id int64) error {
 	if err := s.ForgetWorkspaceLearning(id); err != nil {
 		return fmt.Errorf("delete workspace %d: %w", id, err)
 	}
-	if _, err := s.db.Exec(`DELETE FROM workspaces WHERE id = ?`, id); err != nil {
+	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(`DELETE FROM workspaces WHERE id = ?`, id); err != nil {
+			return nil, err
+		}
+		return []events.Event{withIDs(jev(events.KindWorkspaceDeleted, nil), id, 0, "", 0)}, nil
+	}); err != nil {
 		return fmt.Errorf("delete workspace %d: %w", id, err)
 	}
 	return nil

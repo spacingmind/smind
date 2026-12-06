@@ -159,7 +159,7 @@ func (reg *Registry) notifyTaskIfQuiet(taskID int64) (chatID int64, queued bool)
 			return 0, false
 		}
 	}
-	cfgJSON, err := json.Marshal(parentWakeConfig(prev))
+	cfgJSON, err := json.Marshal(reg.stickyWakeConfig(prev))
 	if err != nil {
 		return 0, false
 	}
@@ -332,6 +332,26 @@ func parentWakeConfig(prev store.Run) chatQueueRunConfig {
 		// Keep the selected chat's seat and its orchestration tools.
 		ProfileID: prev.ProfileID,
 	}
+}
+
+// stickyWakeConfig is the run config of a daemon-originated delivery (child
+// event, budget notice, remote notice) that names no settings of its own
+// (#1231). The seat is the sticky profile, so its permission mode and
+// auto-accept follow the profile; the last run's values were possibly a
+// one-off override on a single human send and must not carry over. A chat
+// with no profile, a missing profile, or a profile of another provider (the
+// last run switched provider) keeps the last run's settings.
+func (reg *Registry) stickyWakeConfig(prev store.Run) chatQueueRunConfig {
+	cfg := parentWakeConfig(prev)
+	if prev.ProfileID == 0 {
+		return cfg
+	}
+	prof, err := reg.st.GetAgentProfile(prev.ProfileID)
+	if err != nil || prof.Provider != prev.Provider {
+		return cfg
+	}
+	cfg.PermissionMode, cfg.AutoAccept = prof.PermissionMode, prof.AutoAccept
+	return cfg
 }
 
 // restoreFailedChildWake keeps the durable event, including coalesced blocks,

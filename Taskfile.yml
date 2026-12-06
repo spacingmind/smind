@@ -93,10 +93,20 @@ tasks:
         '
 
   test:
-    desc: Run Go and web tests
+    desc: Run the tests; affected-only when SMIND_TEST_BASE is set (scripts/verify.sh does), the whole suite otherwise
+    cmds:
+      - sh scripts/test-affected.sh scripts/weekly-full-schedule_test.sh
+
+  test:all:
+    desc: Run Go and web tests, the whole suite
     deps: [test:web]
     cmds:
       - task: test:go
+      - task: test:scripts
+
+  test:scripts:
+    desc: Run the shell and node script tests
+    cmds:
       - node --test 'desktop/scripts/*.test.mjs'
       - node --test 'docs-site/scripts/*.test.mjs'
       - sh scripts/install_test.sh
@@ -104,6 +114,7 @@ tasks:
       - sh scripts/desktop-audit-build_test.sh
       - sh scripts/desktop-audit-smoke_test.sh
       - sh scripts/mobile-check-filter_test.sh
+      - sh scripts/weekly-full-schedule_test.sh
       - sh scripts/plugin-label-audit.sh
       - sh scripts/plugin-label-audit_test.sh
       - sh scripts/verify-classify_test.sh
@@ -151,9 +162,14 @@ tasks:
       # (TS6133) in tests; without this step `task lint` is green while
       # `task build` breaks.
       - cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
+      - task: lint:shell
+
+  lint:shell:
+    desc: shellcheck the install and verify scripts
+    cmds:
       - |
         if command -v shellcheck >/dev/null 2>&1; then
-          shellcheck scripts/macos-sign/lib.sh scripts/macos-sign/sign-notarize.sh scripts/macos-sign/verify.sh scripts/macos-sign/check-release.sh scripts/install.sh scripts/install_test.sh scripts/service_smoke.sh scripts/task-setup.sh scripts/task_setup_test.sh scripts/desktop-audit-build.sh scripts/desktop-audit-build_test.sh scripts/desktop-audit-smoke.sh scripts/desktop-audit-smoke_test.sh scripts/verify-classify.sh scripts/verify-classify_test.sh scripts/verify.sh scripts/verify_test.sh
+          shellcheck scripts/macos-sign/lib.sh scripts/macos-sign/sign-notarize.sh scripts/macos-sign/verify.sh scripts/macos-sign/check-release.sh scripts/install.sh scripts/install_test.sh scripts/service_smoke.sh scripts/task-setup.sh scripts/task_setup_test.sh scripts/desktop-audit-build.sh scripts/desktop-audit-build_test.sh scripts/desktop-audit-smoke.sh scripts/desktop-audit-smoke_test.sh scripts/verify-classify.sh scripts/verify-classify_test.sh scripts/verify.sh scripts/verify_test.sh scripts/test-affected.sh scripts/weekly-full-schedule_test.sh
         else
           echo "shellcheck not installed; skipping install script lint" >&2
         fi

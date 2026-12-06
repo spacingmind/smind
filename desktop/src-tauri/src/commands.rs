@@ -269,6 +269,7 @@ pub async fn connections_select(
     )
     .await?;
     client_watch::restart(&app, &state, &conn);
+    state.proxy.close_ws_bridges();
     Ok(conn)
 }
 

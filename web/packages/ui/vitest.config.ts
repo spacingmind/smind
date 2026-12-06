@@ -13,7 +13,27 @@ export default defineConfig({
     // running it under jsdom too is harmless, and Vitest only supports one
     // environment per config short of per-file overrides.
     environment: "jsdom",
-    include: ["src/**/*.test.{ts,tsx}"],
-    setupFiles: ["./src/test/setup.ts"],
+    // Two tiers (#1240): "unit" is pure logic and the default; "integration"
+    // (*.int.test.ts[x]) may start a process or open a listener. A bare
+    // `vitest run` runs both; `--project unit` runs the fast tier.
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          include: ["src/**/*.test.{ts,tsx}"],
+          exclude: ["src/**/*.int.test.{ts,tsx}", "node_modules/**"],
+          setupFiles: ["./src/test/setup.ts"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          include: ["src/**/*.int.test.{ts,tsx}"],
+          setupFiles: ["./src/test/setup.ts"],
+        },
+      },
+    ],
   },
 });
