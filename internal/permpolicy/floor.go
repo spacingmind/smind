@@ -22,7 +22,11 @@ var floorReasons = map[string]string{
 }
 
 func floorHit(id string) (FloorHit, bool) {
-	return FloorHit{ID: id, Reason: floorReasons[id]}, true
+	reason, ok := floorReasons[id]
+	if !ok {
+		reason = hostFloorReasons[id]
+	}
+	return FloorHit{ID: id, Reason: reason}, true
 }
 
 // CheckFloor runs every floor rule over every segment of a Bash command. It
@@ -30,6 +34,14 @@ func floorHit(id string) (FloorHit, bool) {
 // but a hit among them is still a hit, and a deny must not be downgraded to
 // an ask just because another part of the line could not be parsed.
 func CheckFloor(req Request, p Parsed) (FloorHit, bool) {
+	return checkFloorWhere(req, p, nil)
+}
+
+// checkFloorWhere is CheckFloor reporting only the hits accept wants (nil =
+// all); a hit it does not want is skipped and the scan goes on, so a wanted
+// hit behind an unwanted one is still found.
+func checkFloorWhere(req Request, p Parsed, accept func(id string) bool) (FloorHit, bool) {
+	want := func(h FloorHit) bool { return accept == nil || accept(h.ID) }
 	cwd := req.Cwd
 	if cwd == "" {
 		cwd = req.Worktree
@@ -43,30 +55,29 @@ func CheckFloor(req Request, p Parsed) (FloorHit, bool) {
 		segs[i] = newFloorSeg(req, seg, cwd)
 	}
 	if curlShell(segs) {
-		return floorHit("no-curl-sh")
+		if h, _ := floorHit("no-curl-sh"); want(h) {
+			return h, true
+		}
 	}
 	if (namesHumanOnlyRPC(req.Command) && hasTransport(segs)) || shellFedHumanOnly(segs, req.Command) {
-		return floorHit("no-self-approve")
+		if h, _ := floorHit("no-self-approve"); want(h) {
+			return h, true
+		}
 	}
 	if forkBomb(segs, req.Command) || shellFedCatastrophic(req, segs, req.Command) {
-		return floorHit(catastrophicID)
+		if h, _ := floorHit(catastrophicID); want(h) {
+			return h, true
+		}
 	}
 	for _, seg := range p.Segments {
 		fs := newFloorSeg(req, seg, cwd)
-		if h, ok := fs.selfApproveRules(); ok {
-			return h, true
-		}
-		if h, ok := fs.gitRules(); ok {
-			return h, true
-		}
-		if h, ok := fs.pathRules(); ok {
-			return h, true
-		}
-		if h, ok := fs.envRules(); ok {
-			return h, true
-		}
-		if h, ok := fs.catastrophicRules(); ok {
-			return h, true
+		for _, rule := range []func() (FloorHit, bool){
+			fs.selfApproveRules, fs.gitRules, fs.binaryRules, fs.pathRules, fs.smindCLIRules,
+			fs.envRules, fs.catastrophicRules,
+		} {
+			if h, ok := rule(); ok && want(h) {
+				return h, true
+			}
 		}
 		cwd = fs.cwdAfter()
 	}

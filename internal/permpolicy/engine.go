@@ -151,6 +151,15 @@ func (e *Engine) Rules() []Rule {
 	return append([]Rule(nil), st.pol.Rules...)
 }
 
+// Fill completes a request with the engine's home and smind home, as Evaluate
+// does; a nil engine returns the request as is.
+func (e *Engine) Fill(req Request) Request {
+	if e == nil {
+		return req
+	}
+	return e.fill(req)
+}
+
 func (e *Engine) fill(req Request) Request {
 	if req.Home == "" {
 		req.Home = e.o.Home
@@ -232,7 +241,9 @@ func (s fileState) sha() string {
 	return s.pol.Sha
 }
 
-func (e *Engine) redactor(req Request) *redact.Redactor {
+func (e *Engine) redactor(req Request) *redact.Redactor { return redactorFor(req) }
+
+func redactorFor(req Request) *redact.Redactor {
 	home := req.Home
 	if home == "" {
 		home, _ = os.UserHomeDir()
@@ -281,4 +292,31 @@ func capRunes(s string, max int) string {
 		s = s[:len(s)-1]
 	}
 	return s
+}
+
+// FloorAuditRow is the audit row for an auto-accept floor hit that the engine
+// did not record itself (it is off or absent): the request is asked about,
+// never auto-approved. The command is redacted and heredoc-elided like the
+// engine's own rows.
+func FloorAuditRow(req Request, h FloorHit, now time.Time) store.PolicyAuditRow {
+	rd := redactorFor(req)
+	target := req.Command
+	if req.Tool == "Bash" || (req.Tool == "" && req.Command != "") {
+		target = splitCommand(req.Command, req.pl().windows).Normalized
+	} else {
+		target = req.Tool + " " + strings.Join(req.Paths, " ")
+	}
+	var paths []string
+	for _, p := range req.Paths {
+		if len(paths) < auditMaxPaths {
+			paths = append(paths, rd.String(p))
+		}
+	}
+	return store.PolicyAuditRow{
+		CreatedAt: now.UTC(), RunID: req.RunID, TaskID: req.TaskID, RequestID: req.RequestID,
+		Seat: req.Seat, WorkspaceID: req.WorkspaceID, Tool: req.Tool,
+		Target: capRunes(rd.String(target), auditMaxTarget), Paths: paths,
+		Decision: string(ActionAsk), RuleID: h.ID,
+		Reasons: capRunes(rd.String("auto-accept floor "+h.ID+": "+h.Reason), auditMaxReasons),
+	}
 }

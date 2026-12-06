@@ -8,9 +8,9 @@ import (
 
 // claudeSettings returns the inline --settings JSON for a claude-native run:
 // permissions.deny for smind's own secrets under home (every mode: the CLI
-// enforces deny rules in bypassPermissions too), and, except in
-// bypassPermissions (the Human's own per-run choice, ADR-0019),
-// permissions.ask making the Claude CLI itself ask before every always-ask
+// enforces deny rules in bypassPermissions too), permissions.ask for the host
+// floor in every mode (ClaudeHostFloorAskRules), and, except in
+// bypassPermissions (the Human's own per-run choice, ADR-0019), permissions.ask making the Claude CLI itself ask before every always-ask
 // git/gh operation. The rules
 // ride only on this run's command line: no settings file is written. The CLI
 // applies `ask` rules in auto and acceptEdits too, where it would otherwise
@@ -29,9 +29,14 @@ import (
 // decider still annotates whatever the CLI does escalate.
 func claudeSettings(mode, home string, secretEnvNames []string) string {
 	perms := map[string]any{"deny": append(secretdeny.Rules(home), secretdeny.EnvRules(home, secretEnvNames)...)}
+	// The host floor (#1259) asks in EVERY mode, bypassPermissions included:
+	// the CLI escalates these to the permission decider, which never
+	// auto-approves them.
+	ask := []string(nil)
 	if mode != ClaudeModeBypass {
-		perms["ask"] = ClaudeAlwaysAskRules()
+		ask = ClaudeAlwaysAskRules()
 	}
+	perms["ask"] = append(ask, ClaudeHostFloorAskRules()...)
 	b, err := json.Marshal(map[string]any{
 		"permissions": perms,
 		"env":         map[string]string{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"},
@@ -40,4 +45,28 @@ func claudeSettings(mode, home string, secretEnvNames []string) string {
 		return ""
 	}
 	return string(b)
+}
+
+// ClaudeHostFloorAskRules are the `permissions.ask` patterns for what a task
+// may never do to the host without the Human (#1259): stop, start or replace
+// the daemon, kill processes, replace the installed binary, and change smind
+// config, profiles, grants or policy. They are sent in every mode, bypass
+// included. They are the CLI-side half; the permission decider and the policy
+// floor (internal/permpolicy) judge what the CLI escalates.
+func ClaudeHostFloorAskRules() []string {
+	var out []string
+	for _, w := range []string{
+		"smind stop", "smind serve", "smind restart", "smind start", "smind uninstall", "smind update",
+		"smind upgrade", "smind set-password", "smind config set", "smind config reload",
+		"smind profile create", "smind profile update", "smind profile rm", "smind profile delete",
+		"smind profile seed", "smind permission", "smind policy init", "smind policy set",
+		"smind workspace policy",
+	} {
+		out = append(out, "Bash("+w+":*)", "Bash(*"+w+"*)")
+	}
+	for _, c := range []string{"launchctl", "kill", "pkill", "killall", "systemctl"} {
+		out = append(out, "Bash("+c+":*)", "Bash(*"+c+" *)")
+	}
+	out = append(out, "Bash(*/.local/bin/*)", "Edit(~/.local/bin/**)", "Edit(~/.smind/**)")
+	return out
 }

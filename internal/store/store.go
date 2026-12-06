@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -37,6 +38,28 @@ type Store struct {
 	eventWake eventWake
 }
 
+// SchemaVersion is the schema generation this binary writes into the
+// database's user_version. Bump it with any schema change an older binary must
+// not run against (a column or table the old code would misread or drop).
+// Open refuses a database stamped with a larger number: running an older smind
+// (for example the desktop app's bundled daemon) on a newer database is a
+// downgrade, and it must stop before it touches anything (#1259).
+const SchemaVersion = 1
+
+// ErrSchemaTooNew is returned by Open for a database written by a newer smind.
+var ErrSchemaTooNew = errors.New("store: database schema is newer than this smind")
+
+func checkSchemaVersion(db *sql.DB, path string) error {
+	var have int
+	if err := db.QueryRow("PRAGMA user_version").Scan(&have); err != nil {
+		return fmt.Errorf("read schema version: %w", err)
+	}
+	if have > SchemaVersion {
+		return fmt.Errorf("%w: %s has schema version %d, this smind knows version %d. It was written by a newer smind; update smind (or the desktop app) instead of opening it with this one", ErrSchemaTooNew, path, have, SchemaVersion)
+	}
+	return nil
+}
+
 // DefaultPath returns the default smind.db location under the smind home dir.
 func DefaultPath() string {
 	return filepath.Join(config.Dir(), "smind.db")
@@ -62,6 +85,10 @@ func Open(path string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open db: %w", err)
 	}
+	if err := checkSchemaVersion(db, path); err != nil {
+		db.Close()
+		return nil, err
+	}
 	if err := applySchema(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("apply schema: %w", err)
@@ -69,6 +96,10 @@ func Open(path string) (*Store, error) {
 	if err := migrate(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate schema: %w", err)
+	}
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", SchemaVersion)); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("stamp schema version: %w", err)
 	}
 	if mode == "WAL" {
 		// SQLite answers an unsupported journal_mode request with the mode it
