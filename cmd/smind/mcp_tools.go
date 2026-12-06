@@ -64,7 +64,7 @@ type taskNewInput struct {
 	PRNum    *int64 `json:"prNumber,omitempty" jsonschema:"optional GitHub pull request number to build the task from (GitHub-hosted origin only); mutually exclusive with baseRef and branch"`
 	Worktree string `json:"worktree,omitempty" jsonschema:"optional worktree mode: 'git' (default) creates a git worktree/branch, 'none' creates no branch/worktree and runs in a per-task scratch folder (for coordination/review/automation tasks); mutually exclusive with baseRef, branch, prNumber"`
 	// Host fields: a remote task_new creates the task AND starts its first run.
-	Host           any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host           any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	Provider       string `json:"provider,omitempty" jsonschema:"only with host: provider id for the first run (required with host)"`
 	Model          string `json:"model,omitempty" jsonschema:"only with host: model id for the first run (required with host)"`
 	Prompt         string `json:"prompt,omitempty" jsonschema:"only with host: the first prompt (required with host)"`
@@ -143,7 +143,7 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 type taskListInput struct {
 	WorkspaceID  int64  `json:"workspaceId" jsonschema:"id of the workspace whose tasks to list"`
 	ParentTaskID *int64 `json:"parentTaskId,omitempty" jsonschema:"optional: list only the direct children of this task id, instead of every task in the workspace"`
-	Host         any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host         any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	Cursor       int64  `json:"cursor,omitempty" jsonschema:"only with host: continue a peer listing from this cursor"`
 	Limit        int    `json:"limit,omitempty" jsonschema:"only with host: maximum rows from the peer"`
 }

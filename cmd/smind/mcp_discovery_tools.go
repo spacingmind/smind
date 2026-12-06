@@ -36,7 +36,7 @@ type workspaceListOutput struct {
 
 // workspaceListInput is workspace_list's argument shape: only the optional host.
 type workspaceListInput struct {
-	Host any `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host any `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 }
 
 // mcpWorkspaceList wraps workspace.list (no params): every workspace the
@@ -61,7 +61,7 @@ func mcpWorkspaceList(client *wsclient.Client) mcp.ToolHandlerFor[workspaceListI
 // taskGetInput is task_get's argument shape (wrapping task.get).
 type taskGetInput struct {
 	ID   int64 `json:"id" jsonschema:"id of the task to fetch"`
-	Host any   `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host any   `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 }
 
 // taskGetOutput is task_get's structured output: the task under "task"

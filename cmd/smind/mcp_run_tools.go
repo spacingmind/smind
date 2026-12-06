@@ -141,7 +141,7 @@ type taskStatusOutput struct {
 // host-read fields.
 type taskStatusInput struct {
 	RunID  string `json:"runId" jsonschema:"run id (from task_send)"`
-	Host   any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host   any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	TaskID int64  `json:"taskId,omitempty" jsonschema:"only with host: the peer's task id (the run id may be omitted to read the task's latest run)"`
 }
 
@@ -206,7 +206,7 @@ type taskLogsInput struct {
 	SinceSeq  int      `json:"sinceSeq,omitempty" jsonschema:"skip first N events before filtering"`
 	MaxChars  int      `json:"maxChars,omitempty" jsonschema:"cap returned chars (default 16000; 0=no cap)"`
 	FinalOnly bool     `json:"finalOnly,omitempty" jsonschema:"only final reply + handoff block"`
-	Host      any      `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host      any      `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	// TaskID and Cursor apply to host reads only.
 	TaskID int64 `json:"taskId,omitempty" jsonschema:"REQUIRED with host: the peer's task id (the peer lists activity per task)"`
 	Cursor int64 `json:"cursor,omitempty" jsonschema:"only with host: continue the peer's activity from this cursor"`
@@ -698,7 +698,7 @@ type taskWaitInput struct {
 	RunIDs              []string `json:"runIds,omitempty" jsonschema:"2-16 run ids (wait-any)"`
 	IgnorePermissionIDs []string `json:"ignorePermissionIds,omitempty" jsonschema:"request ids already surfaced; wait continues past them"`
 	TimeoutSeconds      int      `json:"timeoutSeconds,omitempty" jsonschema:"seconds before timedOut (default 120; host default/cap 25)"`
-	Host                any      `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host                any      `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	Cursor              int64    `json:"cursor,omitempty" jsonschema:"only with host: continue the remote run's events from this cursor (the nextCursor of the previous wait)"`
 }
 
@@ -942,7 +942,7 @@ func mcpWaitOneRun(ctx context.Context, client *wsclient.Client, runID string, d
 // fields. runId is checked in the handler because host mode may omit it.
 type taskStopInput struct {
 	RunID  string `json:"runId,omitempty" jsonschema:"id of the run (returned by task_send); required without host"`
-	Host   any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host   any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	TaskID int64  `json:"taskId,omitempty" jsonschema:"only with host: the peer's task id (required with host; runId may be omitted to stop the task's running run)"`
 }
 

@@ -49,7 +49,7 @@ type taskSendInput struct {
 	WhenBusy       string `json:"whenBusy,omitempty" jsonschema:"what to do when the chat already has a running run: reject (error), queue (append, delivered at the next turn boundary -- the default), interrupt (stop the running run and deliver first), or steer (inject the text into the running turn when the provider supports it; otherwise the text is queued)"`
 	FromTaskID     *int64 `json:"fromTaskId,omitempty" jsonschema:"optional: your own task id, for the [message from task #T, chat #C] provenance header on the delivered prompt"`
 	FromChatID     *int64 `json:"fromChatId,omitempty" jsonschema:"optional: your own chat id, paired with fromTaskId"`
-	Host           any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
+	Host           any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"only with host: key from an earlier ambiguous or local_write_failed answer; reuse it to retry without sending twice"`
 	// Brief (#1068, R8) is the structured Lead brief, rendered into the
 	// prompt in a fixed template. Its writeScope is also recorded on the
