@@ -281,7 +281,6 @@ mod tests {
     }
 
     #[test]
-    #[test]
     fn managed_daemon_schema_too_new_no_restart() {
         let log = "2026/01/01 smind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1. It was written by a newer smind; update smind (or the desktop app) instead of opening it with this one";
         assert!(!should_restart_after_exit(Some(SCHEMA_TOO_NEW_EXIT_CODE), ""));
@@ -296,6 +295,7 @@ mod tests {
         assert!(should_restart_after_exit(None, "open store: permission denied"));
     }
 
+    #[test]
     fn verify_fresh_start_requires_an_owner_and_exe_match() {
         assert!(verify_fresh_start(None, true, Some("0.7.0"), "0.7.0").is_err());
         // Bug 1's exact shape: something is listening (the old unmanaged
