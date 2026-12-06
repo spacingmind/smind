@@ -242,7 +242,9 @@ func TestKinds_RegistryDrift(t *testing.T) {
 		events.KindChatQueueUpdated: wsapi.TopicChatQueueUpdated, events.KindWorkspaceCreated: wsapi.TopicWorkspaceCreated,
 		events.KindWorkspaceDeleted: wsapi.TopicWorkspaceDeleted, events.KindSpaceCreated: wsapi.TopicSpaceCreated,
 		events.KindSpaceDeleted: wsapi.TopicSpaceDeleted,
-		events.KindRunSettled:   "run.settled", // daemon-internal: no wsapi topic
+		events.KindRunSettled:   "run.settled",  // daemon-internal: no wsapi topic
+		events.KindRunProgress:  "run.progress", // daemon-internal: the digest consumer reads it
+		events.KindTaskStalled:  wsapi.TopicTaskStalled,
 	}
 	if len(want) != len(events.Kinds()) {
 		t.Errorf("registry has %d kinds, drift table %d", len(events.Kinds()), len(want))
