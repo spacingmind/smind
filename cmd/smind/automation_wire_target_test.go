@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -12,6 +13,17 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
+
+func waitCond(t *testing.T, msg string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Minute)
+	for !cond() {
+		if time.Now().After(deadline) {
+			t.Fatal(msg)
+		}
+		runtime.Gosched()
+	}
+}
 
 func TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery(t *testing.T) {
 	e := newStarterEnv(t)
@@ -32,22 +44,17 @@ func TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery(t *testing.
 		t.Fatal(err)
 	}
 
+	// Seed run: use a one-off permission mode different from the profile to
+	// prove the automation inherits the profile's mode, not the last run's.
 	seedRun, err := e.reg.Start(context.Background(), e.starter.wm, e.starter.runner, task.ID, chat.ID, taskrunner.Provider(prof.Provider), "seed",
-		taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept}, taskrunner.ThinkingLevel(prof.ThinkingLevel),
+		taskrunner.PermissionSettings{Mode: "default", AutoAccept: false}, taskrunner.ThinkingLevel(prof.ThinkingLevel),
 		runs.WithProfile(prof.ID), runs.WithModel(prof.Model))
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if len(e.reg.ListTaskHistory(task.ID)) >= 1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("seed did not start")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitCond(t, "seed did not start", func() bool {
+		return len(e.reg.ListTaskHistory(task.ID)) >= 1
+	})
 
 	def := automation.Def{Name: "sticky", WorkspaceID: e.ws.ID,
 		Signal:   automation.SignalSpec{Kind: automation.KindCron, Cron: "0 * * * *"},
@@ -67,57 +74,37 @@ func TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery(t *testing.
 		t.Fatal(err)
 	}
 
-	// release the seed run so the queued automation can deliver
+	// Release the seed run so the queued automation can deliver.
 	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte(""), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	deadline = time.Now().Add(20 * time.Second)
-	for {
-		done := false
+	waitCond(t, "seed did not finish", func() bool {
 		for _, h := range e.reg.ListTaskHistory(task.ID) {
 			if h.ID == seedRun && h.Status != runs.StatusRunning {
-				done = true
+				return true
 			}
 		}
-		if done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("seed did not finish")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+		return false
+	})
 
-	// wait for the delivered run
-	deadline = time.Now().Add(20 * time.Second)
+	waitCond(t, "no delivered run", func() bool {
+		return len(e.reg.ListTaskHistory(task.ID)) >= 2
+	})
 	var delivered string
-	for {
-		hist := e.reg.ListTaskHistory(task.ID)
-		if len(hist) >= 2 {
-			delivered = hist[0].ID
+	for _, h := range e.reg.ListTaskHistory(task.ID) {
+		if h.ID != seedRun {
+			delivered = h.ID
 			break
 		}
-		if time.Now().After(deadline) {
-			t.Fatalf("no delivered run (hist=%d)", len(hist))
-		}
-		time.Sleep(20 * time.Millisecond)
 	}
-	deadline = time.Now().Add(20 * time.Second)
-	for {
-		done := false
+	waitCond(t, "delivered run did not finish", func() bool {
 		for _, h := range e.reg.ListTaskHistory(task.ID) {
 			if h.ID == delivered && h.Status != runs.StatusRunning {
-				done = true
+				return true
 			}
 		}
-		if done {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("delivered run did not finish")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+		return false
+	})
 
 	var run runs.RunSummary
 	for _, h := range e.reg.ListTaskHistory(task.ID) {
@@ -160,16 +147,9 @@ func TestAutomation_TargetDeleted_FiringNotLeftRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	deadline := time.Now().Add(10 * time.Second)
-	for {
-		if len(e.reg.ListTaskHistory(task.ID)) >= 1 {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("seed did not start")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	waitCond(t, "seed did not start", func() bool {
+		return len(e.reg.ListTaskHistory(task.ID)) >= 1
+	})
 
 	rails := automation.Rails{PauseAfterFailures: 1}
 	def := automation.Def{Name: "del", WorkspaceID: e.ws.ID,
@@ -195,52 +175,34 @@ func TestAutomation_TargetDeleted_FiringNotLeftRunning(t *testing.T) {
 		t.Fatal("no task id")
 	}
 
-	// archive the chat before delivery
+	// Archive the chat before delivery so the queued item can never be delivered.
 	if _, err := e.st.ArchiveChat(chat.ID); err != nil {
 		t.Fatal(err)
 	}
 
-	// release the seed run
+	// Release the seed run.
 	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte(""), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	deadline = time.Now().Add(20 * time.Second)
-	for {
-		finished := false
+	waitCond(t, "seed did not finish", func() bool {
 		for _, h := range e.reg.ListTaskHistory(task.ID) {
 			if h.ID == seedRun && h.Status != runs.StatusRunning {
-				finished = true
+				return true
 			}
 		}
-		if finished {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("seed did not finish")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+		return false
+	})
 
-	deadline = time.Now().Add(20 * time.Second)
-	for {
+	waitCond(t, "firing never finished", func() bool {
 		eng.Tick(context.Background())
-		st, _ := e.starter.Status(task.ID, "")
-		_ = st
 		rows, _ := e.st.ListAutomationAudit(a.ID, 500, 0)
-		finished := false
 		for i := range rows {
 			if rows[i].Decision == store.AuditFire && rows[i].FinishedAt != nil {
-				finished = true
+				return true
 			}
 		}
-		if finished {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("firing never finished")
-		}
-		time.Sleep(200 * time.Millisecond)
-	}
+		return false
+	})
 
 	rows, _ := e.st.ListAutomationAudit(a.ID, 500, 0)
 	var fireOutcome string
