@@ -100,6 +100,20 @@ floors judge it first. When nothing can be extracted the request still asks (fai
 closed) and `smind policy audit` shows the reason (`no command in the tool call` or
 `no path in the tool call`).
 
+### Redirects
+
+The shell splitter classifies each redirect as `fd-dup` (`2>&1`, `1>&2`,
+`>&2`), `/dev/null` (`>/dev/null`, `2>/dev/null`, `&>/dev/null`, or
+`< /dev/null`), `file` (a real path), or a heredoc/here-string. Only a file
+redirect adds a write path to the segment.
+
+- A segment whose only redirects are fd-dup or `/dev/null` is evaluated like the
+  same segment without them, so rules match commands such as
+  `go test ./... 2>&1 | tail`.
+- A file redirect inside `{worktree}` is a write path inside the worktree. A
+  file redirect outside the worktree asks, and the floor still applies.
+- Heredocs (`<<EOF`) and here-strings are unchanged: they are not auto-allowed.
+
 ### Seat floor
 
 A daemon-owned seat (a task started with a seat profile, such as the

@@ -19,6 +19,39 @@ const maxCommandBytes = 64 << 10
 // target is inline (2>&1) carry it inside Op and leave Target empty.
 type Redirect struct{ Op, Target string }
 
+// Redirect classification kinds reported by Redirect.Kind.
+const (
+	RedirectFdDup   = "fd-dup"
+	RedirectDevNull = "dev-null"
+	RedirectFile    = "file"
+	RedirectHeredoc = "heredoc"
+)
+
+// Kind classifies the redirect. pl may be nil; then only the literal
+// /dev/null name is recognized as the null device. Heredocs and here-strings
+// are RedirectHeredoc and remain not auto-allowed.
+func (rd Redirect) Kind(pl *platform) string {
+	if strings.Contains(rd.Op, "<<") {
+		return RedirectHeredoc
+	}
+	// Inline duplication: 2>&1, >&2 (target empty, op carries &).
+	if rd.Target == "" && strings.Contains(rd.Op, "&") {
+		return RedirectFdDup
+	}
+	// Spaced duplication target: <&1 or >&2 with a space, or a close (>&-).
+	if rd.Target == "-" || (len(rd.Target) >= 2 && rd.Target[0] == '&') {
+		return RedirectFdDup
+	}
+	if rd.Target == "/dev/null" || (pl != nil && pl.isNullDevice(rd.Target)) {
+		return RedirectDevNull
+	}
+	return RedirectFile
+}
+
+// IsFile reports whether the redirect names a real file path (not an fd
+// duplication, not /dev/null, not a heredoc/here-string).
+func (rd Redirect) IsFile(pl *platform) bool { return rd.Kind(pl) == RedirectFile }
+
 // Segment is one simple command of a compound line. Dynamic marks a word the
 // engine cannot match literally (variable, glob, substitution); PipeNext is
 // set only when this segment's output feeds the next one through | or |&.

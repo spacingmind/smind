@@ -267,8 +267,11 @@ func evaluateRules(d Decision, req Request, pol *Policy, segs []Segment, units [
 		case u.seg != nil && len(u.seg.Env) > 0:
 			d.Reasons = []string{fmt.Sprintf("segment %d (%s) has an environment assignment", i, u.seg.Raw)}
 			return d
-		case u.seg != nil && len(u.seg.Redirects) > 0:
+		case u.seg != nil && hasDisallowedRedirect(req.pl(), u.seg.Redirects):
 			d.Reasons = []string{fmt.Sprintf("segment %d (%s) has a redirect", i, u.seg.Raw)}
+			return d
+		case u.seg != nil && fileRedirectOutsideWorktree(req, *u.seg, cwdForSeg(u)):
+			d.Reasons = []string{fmt.Sprintf("segment %d (%s) redirects outside the worktree", i, u.seg.Raw)}
 			return d
 		}
 	}
@@ -290,6 +293,67 @@ func evaluateRules(d Decision, req Request, pol *Policy, segs []Segment, units [
 	d.Action, d.RuleID, d.Why = ActionAllow, strings.Join(ids, ","), covered[0].Why
 	d.Reasons = []string{"allowed by rule " + d.RuleID}
 	return d
+}
+
+func hasDisallowedRedirect(pl *platform, rds []Redirect) bool {
+	for _, rd := range rds {
+		switch rd.Kind(pl) {
+		case RedirectFdDup, RedirectDevNull, RedirectFile:
+			// fd-dup/dev-null do not touch files; file targets are checked below.
+		default:
+			return true
+		}
+	}
+	return false
+}
+
+func cwdForSeg(u unit) string {
+	if u.cwd != "" {
+		return u.cwd
+	}
+	return ""
+}
+
+func fileRedirectOutsideWorktree(req Request, seg Segment, cwd string) bool {
+	pl := req.pl()
+	root := req.Worktree
+	if root == "" {
+		for _, rd := range seg.Redirects {
+			if rd.IsFile(pl) {
+				return true
+			}
+		}
+		return false
+	}
+	if pl.windows {
+		if n, err := pl.normalize(root); err == nil {
+			root = n
+		}
+	}
+	root = pl.clean(root)
+	base := cwd
+	if base == "" {
+		base = req.Cwd
+	}
+	if base == "" {
+		base = req.Worktree
+	}
+	for _, rd := range seg.Redirects {
+		if !rd.IsFile(pl) {
+			continue
+		}
+		if pl.dynamicWord(rd.Target) {
+			return true
+		}
+		resolved, err := pl.resolve(rd.Target, base)
+		if err != nil {
+			return true
+		}
+		if !pl.within(resolved, []string{root}) {
+			return true
+		}
+	}
+	return false
 }
 
 // bashUnitsGrantClass is grantClass over the units of a Bash request ("" = never
