@@ -1,7 +1,0 @@
-{
-  "name": "smind-root",
-  "private": true,
-  "scripts": {
-    "test": "bun run --cwd web/packages/ui test"
-  }
-}
