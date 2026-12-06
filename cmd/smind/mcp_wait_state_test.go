@@ -87,20 +87,33 @@ func TestTaskWait_ListsEveryPendingPermission(t *testing.T) {
 }
 
 func TestMCPToolDescriptions_TaskWaitLoopWording(t *testing.T) {
+	// The wait/permission loop wording lives once in mcpInstructions (issue
+	// #1224 catalogue trim); tool descriptions stay short and carry keys.
 	env := newMCPSession(t)
 	res, err := env.cs.ListTools(context.Background(), nil)
 	if err != nil {
 		t.Fatalf("ListTools: %v", err)
+	}
+	init := env.cs.InitializeResult()
+	if init == nil {
+		t.Fatal("no initialize result")
+	}
+	for _, want := range []string{"waiting_permission", "task_wait again", "HUMAN"} {
+		if !strings.Contains(init.Instructions, want) {
+			t.Errorf("instructions missing wait-loop wording %q", want)
+		}
 	}
 	seen := 0
 	for _, tool := range res.Tools {
 		switch tool.Name {
 		case "task_wait", "task_status", "task_permissions":
 			seen++
-			for _, want := range []string{"waiting_permission", "task_wait again", "HUMAN approves"} {
-				if !strings.Contains(tool.Description, want) {
-					t.Errorf("%s description missing %q: %s", tool.Name, want, tool.Description)
-				}
+			// Descriptions should be compact (no repeated long prose) but still name the tool's state/keys.
+			if len(tool.Description) > 500 {
+				t.Errorf("%s description too long (%d chars), should be trimmed: %s", tool.Name, len(tool.Description), tool.Description)
+			}
+			if !strings.Contains(tool.Description, "Keys:") && tool.Name != "task_wait" {
+				t.Errorf("%s description missing Keys:", tool.Name)
 			}
 		}
 	}
