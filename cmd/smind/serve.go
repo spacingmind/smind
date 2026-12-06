@@ -334,10 +334,10 @@ func cmdServe(args []string) int {
 	// true in config.yaml (read on every tick); it is off by default.
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, automation.NewGitHubSource(db, srv.API().ForgeProvider))
 
-	stopStall := wireStallAlert(ctx, db, srv.API(), cfg.Orchestration.StallAlertMinutes)
+	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {
 		stopStall()
-		stopStall = wireStallAlert(ctx, db, srv.API(), minutes)
+		stopStall = wireStallAlert(ctx, db, srv.API(), srv.API().Runs, minutes)
 		return nil
 	})
 

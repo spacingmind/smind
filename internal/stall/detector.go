@@ -1,9 +1,14 @@
-// Package stall detects a task tree that has gone silent: a seat (a Lead or a
-// task with live children) whose subtree has not run or queued anything for
-// the configured number of minutes. A finished tree is not exempt: an idle tree
-// is ended by archiving it.
-// It only reports; it never wakes, archives or recovers anything. The rules
-// are in docs/plans/completed/stalled-tree-alert.md.
+// Package stall is the absence timer of a task tree: a seat (a Lead or a task
+// with live children) whose subtree has made no meaningful progress for its
+// stuck-after threshold. Since E6 (#1275) the only activity source is the
+// progress consumer's liveness (meaningful progress read from the event
+// journal); this package holds no presence logic of its own and never reads a
+// run's start or finish time. A finished tree is not exempt: an idle tree is
+// ended by archiving it.
+//
+// It only reports; it never wakes or archives anything itself. The alert path
+// journals one task.stalled row per episode, from which the follow consumer
+// wakes the follower (E3). The rules are in docs/plans/completed/stalled-tree-alert.md.
 package stall
 
 import (
@@ -11,12 +16,14 @@ import (
 	"sort"
 	"time"
 
+	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 )
 
-// Episode is one stall: the seat and the instant its subtree last did
-// anything. A seat that stalls again after new activity has a new Since.
+// Episode is one stall: the seat and the instant its subtree last made
+// meaningful progress. A seat that stalls again after new progress has a new
+// Since.
 type Episode struct {
 	TaskID int64
 	Title  string
@@ -28,16 +35,13 @@ type Episode struct {
 	Covered bool
 }
 
-type agg struct {
-	running bool
-	// activity is the subtree activity time A (without the seat's own
-	// rate-limit reset, which is added per seat).
-	activity time.Time
-}
-
 // Detect returns the stalled seats among rows (live, kind='task' tasks), in
-// task id order. n <= 0 turns detection off.
-func Detect(rows []store.StallRow, now time.Time, n time.Duration) []Episode {
+// task id order. liveness is the progress consumer's per-task meaningful
+// progress time; a subtree's activity is the newest of its tasks' liveness,
+// their queued holds and their creation. n <= 0 turns detection off. A seat's
+// threshold is its profile's stuck-after (override or seat-kind default), else
+// n.
+func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, n time.Duration) []Episode {
 	if n <= 0 || len(rows) == 0 {
 		return nil
 	}
@@ -55,32 +59,33 @@ func Detect(rows []store.StallRow, now time.Time, n time.Duration) []Episode {
 		}
 	}
 
-	memo := make(map[int64]agg, len(rows))
+	memo := make(map[int64]time.Time, len(rows))
 	visiting := make(map[int64]bool, len(rows))
-	var walk func(id int64) agg
-	walk = func(id int64) agg {
+	var walk func(id int64) time.Time
+	walk = func(id int64) time.Time {
 		if a, ok := memo[id]; ok {
 			return a
 		}
 		if visiting[id] { // parent cycle: do not recurse into it again
-			return agg{}
+			return time.Time{}
 		}
 		visiting[id] = true
 		r := byID[id]
-		a := agg{running: r.Running, activity: r.LastActivity}
-		if r.QueuedHold != nil && r.QueuedHold.After(a.activity) {
-			a.activity = *r.QueuedHold
+		activity := r.CreatedAt
+		if t, ok := liveness[id]; ok && t.After(activity) {
+			activity = t
+		}
+		if r.QueuedHold != nil && r.QueuedHold.After(activity) {
+			activity = *r.QueuedHold
 		}
 		for _, c := range children[id] {
-			ca := walk(c)
-			a.running = a.running || ca.running
-			if ca.activity.After(a.activity) {
-				a.activity = ca.activity
+			if ca := walk(c); ca.After(activity) {
+				activity = ca
 			}
 		}
 		visiting[id] = false
-		memo[id] = a
-		return a
+		memo[id] = activity
+		return activity
 	}
 	for i := range rows {
 		walk(rows[i].TaskID)
@@ -95,15 +100,16 @@ func Detect(rows []store.StallRow, now time.Time, n time.Duration) []Episode {
 		if len(children[r.TaskID]) == 0 && !r.ProfileOrchestration {
 			continue // not a seat
 		}
-		if memo[r.TaskID].running {
-			continue
+		threshold := time.Duration(n)
+		if d := profiles.StuckAfter(store.AgentProfile{Name: r.ProfileName, StuckAfterMinutes: r.ProfileStuckAfter}, threshold); d > 0 {
+			threshold = d
 		}
-		a := memo[r.TaskID].activity
+		a := memo[r.TaskID]
 		if failure.IsPlanLimit(r.LatestFailureKind) && r.ProfileOnRateLimit == "wait" &&
 			r.LatestFailureResetAt != nil && r.LatestFailureResetAt.After(a) {
 			a = *r.LatestFailureResetAt
 		}
-		if now.Sub(a) < n {
+		if now.Sub(a) < threshold {
 			continue
 		}
 		since := a.UTC().Truncate(time.Second)
@@ -139,11 +145,15 @@ func Detect(rows []store.StallRow, now time.Time, n time.Duration) []Episode {
 // Deps are the detector's collaborators; every one is required.
 type Deps struct {
 	Snapshot func() ([]store.StallRow, error)
+	// Liveness is the progress consumer's per-task meaningful progress times:
+	// the absence timer's only activity input (E6, #1275).
+	Liveness func() map[int64]time.Time
 	// Mark persists the alerted episode; it runs before Alert so a crash
 	// between them loses at most one alert and never repeats one.
-	Mark    func(taskID int64, since time.Time) error
-	Alert   func(ep Episode, minutes int)
-	Now     func() time.Time
+	Mark  func(taskID int64, since time.Time) error
+	Alert func(ep Episode, minutes int)
+	Now   func() time.Time
+	// Minutes is the fallback threshold for a seat with no profile default.
 	Minutes func() int
 }
 
@@ -162,7 +172,11 @@ func (dt *Detector) episodes() ([]Episode, int) {
 	if err != nil {
 		return nil, m
 	}
-	return Detect(rows, dt.d.Now(), time.Duration(m)*time.Minute), m
+	var live map[int64]time.Time
+	if dt.d.Liveness != nil {
+		live = dt.d.Liveness()
+	}
+	return Detect(rows, live, dt.d.Now(), time.Duration(m)*time.Minute), m
 }
 
 // Tick runs one detection pass: one snapshot, no per-task queries, and an

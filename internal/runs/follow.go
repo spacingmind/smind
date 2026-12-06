@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"sync"
 	"time"
@@ -71,6 +72,14 @@ func (c *FollowConsumer) Process(ctx context.Context, batch []events.Event) erro
 	var order []int64
 	seen := map[int64]bool{}
 	for _, e := range batch {
+		if e.Kind == events.KindTaskStalled {
+			// A stall episode wakes the follower through the same notice
+			// queue as a child event (E6, #1275); once per episode.
+			if err := c.noticeStall(e); err != nil {
+				return err
+			}
+			continue
+		}
 		if e.TaskID == 0 || !followTrigger(e) || seen[e.TaskID] {
 			continue
 		}
@@ -345,6 +354,79 @@ func (c *FollowConsumer) noticeFollow(f store.Follow, target int64, pending []st
 	c.chats = append(c.chats, chatID)
 	c.mu.Unlock()
 	return settle()
+}
+
+// noticeStall wakes the followers of a task that stalled (E6, #1275): one
+// child_event block per episode, claimed by StallNoticeID so a replay or a
+// repeated tick enqueues nothing twice. Progress events never wake anyone:
+// only the absence episode does.
+func (c *FollowConsumer) noticeStall(e events.Event) error {
+	reg := c.reg
+	var p struct {
+		Title   string `json:"title"`
+		Minutes int    `json:"minutes"`
+		Since   string `json:"since"`
+	}
+	_ = json.Unmarshal(e.Payload, &p)
+	since, err := time.Parse(time.RFC3339, p.Since)
+	if err != nil {
+		since = e.CreatedAt.UTC().Truncate(time.Second)
+	}
+	follows, err := reg.st.ListFollowsForTarget(e.TaskID)
+	if err != nil || len(follows) == 0 {
+		return nil
+	}
+	reg.notifyMu.Lock()
+	notifyOn := reg.notifyParent
+	debounce, maxHold := reg.notifyDebounce, reg.notifyMaxHold
+	reg.notifyMu.Unlock()
+	if !notifyOn {
+		return nil
+	}
+	block := fmt.Sprintf("[child event]\n- task #%d %q is stalled: no meaningful progress for %dm (since %s). Check it, unblock it or stop it.",
+		e.TaskID, p.Title, p.Minutes, since.UTC().Format(time.RFC3339))
+	for _, f := range follows {
+		ptask, err := reg.st.GetTask(f.FollowerTaskID)
+		if err != nil || ptask.ArchivedAt != nil {
+			continue
+		}
+		seed := f.FollowerChatID
+		if seed == 0 {
+			chats, err := reg.st.ListChatsByTask(f.FollowerTaskID, true)
+			if err != nil || len(chats) == 0 {
+				continue
+			}
+			seed = chats[len(chats)-1].ID
+		}
+		chatID, prev, live := reg.liveParentChat(seed)
+		if !live {
+			continue // no runnable chat: the episode stays unnotified, the bus event still shows
+		}
+		cfgJSON, err := json.Marshal(reg.stickyWakeConfig(prev))
+		if err != nil {
+			continue
+		}
+		_, _, err = reg.st.EnqueueChildEvent(store.ChildEventInput{
+			ChatID: chatID, Block: block, RunConfig: string(cfgJSON),
+			Notices: []string{store.StallNoticeID(e.TaskID, since)}, NoticeRunIDs: []string{""},
+			FollowID: f.ID, Now: time.Now(), Debounce: debounce, MaxHold: maxHold,
+		})
+		switch {
+		case errors.Is(err, store.ErrChildEventAlreadyNotified):
+			continue
+		case errors.Is(err, store.ErrQueueFull):
+			log.Printf("runs: stall notice for task %d: chat %d queue full; the episode stays unnotified", e.TaskID, chatID)
+			continue
+		case err != nil:
+			return err
+		}
+		reg.notifyQueueUpdated(chatID)
+		reg.armQueueWake()
+		if debounce <= 0 {
+			reg.deliverOne(chatID)
+		}
+	}
+	return nil
 }
 
 // NotifyPendingChildren is the reconcile and startup entry (#1245): it sweeps
