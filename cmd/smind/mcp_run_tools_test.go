@@ -285,3 +285,81 @@ func TestTaskStatus_ProvenanceFields(t *testing.T) {
 		}
 	}
 }
+
+func TestMCPTaskLogs_FinalOnly_ReturnsReplyAndHandoff(t *testing.T) {
+	events := []mcpRunEvent{
+		{Type: "user_message", Text: "do the thing"},
+		{Type: "tool_call", ToolName: "shell", Title: "ls", Status: "done"},
+		{Type: "text", Text: "working on it"},
+		{Type: "tool_call", ToolName: "shell", Title: "go test", Status: "done"},
+		{Type: "text", Text: "All done.\n\n```json\n{\"status\":\"done\",\"branch\":\"smind/task-1\",\"commits\":[\"abc fix\"],\"tests_run\":[\"go test ./...: ok\"],\"not_verified\":[],\"notes\":\"\"}\n```"},
+	}
+	got := shapeTaskLogEvents(events, taskLogsInput{FinalOnly: true})
+	if len(got) != 1 {
+		t.Fatalf("finalOnly len = %d, want 1: %+v", len(got), got)
+	}
+	if got[0].Type != "text" || !strings.Contains(got[0].Text, `"status":"done"`) {
+		t.Fatalf("finalOnly[0] = %+v, want final reply containing handoff block", got[0])
+	}
+	// When final reply and handoff are separate events, both are returned.
+	events2 := []mcpRunEvent{
+		{Type: "text", Text: "intermediate"},
+		{Type: "text", Text: "```json\n{\"status\":\"done\",\"branch\":\"b\",\"commits\":[],\"tests_run\":[],\"not_verified\":[],\"notes\":\"n\"}\n```"},
+		{Type: "tool_call", ToolName: "shell"},
+		{Type: "text", Text: "final reply text"},
+	}
+	got2 := shapeTaskLogEvents(events2, taskLogsInput{FinalOnly: true})
+	if len(got2) != 2 {
+		t.Fatalf("finalOnly separate len = %d, want 2 (handoff+final): %+v", len(got2), got2)
+	}
+	if !strings.Contains(got2[0].Text, `"status"`) {
+		t.Fatalf("got2[0] = %+v, want handoff block", got2[0])
+	}
+	if got2[1].Text != "final reply text" {
+		t.Fatalf("got2[1] = %+v, want final reply", got2[1])
+	}
+}
+
+func TestMCPTaskLogs_DefaultIsBounded(t *testing.T) {
+	// Build a transcript much larger than the default bound.
+	events := make([]mcpRunEvent, 0, 200)
+	events = append(events, mcpRunEvent{Type: "user_message", Text: "start"})
+	for i := 0; i < 180; i++ {
+		events = append(events, mcpRunEvent{Type: "tool_call", ToolName: "shell", Title: "cmd", Status: "done", Input: map[string]any{"command": strings.Repeat("x", 200)}})
+		events = append(events, mcpRunEvent{Type: "text", Text: strings.Repeat("y", 200)})
+	}
+	handoff := "```json\n{\"status\":\"done\",\"branch\":\"b\",\"commits\":[\"c\"],\"tests_run\":[\"t\"],\"not_verified\":[],\"notes\":\"ok\"}\n```"
+	final := "Final answer.\n\n" + handoff
+	events = append(events, mcpRunEvent{Type: "text", Text: final})
+
+	got := shapeTaskLogEvents(events, taskLogsInput{})
+
+	// Bounded: much smaller than full transcript.
+	fullSize := 0
+	for _, e := range toMCPRunEvents(nil) {
+		_ = e
+	}
+	for _, e := range events {
+		fullSize += eventTextSize(e)
+	}
+	gotSize := 0
+	for _, e := range got {
+		gotSize += eventTextSize(e)
+	}
+	if len(got) >= len(events) {
+		t.Fatalf("default len = %d, want bounded below full %d", len(got), len(events))
+	}
+	if gotSize >= fullSize*20/100 {
+		t.Fatalf("default size = %d chars, want < 20%% of full %d", gotSize, fullSize)
+	}
+	// Final reply / handoff is present.
+	found := false
+	for _, e := range got {
+		if strings.Contains(e.Text, `"status":"done"`) && strings.Contains(e.Text, "Final answer") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("default bounded output missing final reply+handoff: last=%+v", got[len(got)-1])
+	}
+}

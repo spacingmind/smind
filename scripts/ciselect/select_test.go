@@ -17,7 +17,7 @@ var graph = []Pkg{
 
 func TestSelect_GoChange_IncludesReverseDeps(t *testing.T) {
 	s := Select([]string{"internal/store/db.go"}, graph, true)
-	want := []string{"./cmd/smind", "./internal/runs", "./internal/store", "./internal/testsonly", "./internal/wsapi"}
+	want := []string{"./cmd/smind", "./internal/fsutil", "./internal/gitsafe", "./internal/hygiene", "./internal/runs", "./internal/store", "./internal/testsonly", "./internal/testutil", "./internal/wsapi"}
 	if s.GoMode != "packages" || !reflect.DeepEqual(s.GoPackages, want) {
 		t.Fatalf("got %s %v, want packages %v", s.GoMode, s.GoPackages, want)
 	}
@@ -94,4 +94,34 @@ func TestSelect_TestImportersAreNotTransitive(t *testing.T) {
 			t.Fatalf("a package that only imports a test importer must not be selected: %v", s.GoPackages)
 		}
 	}
+}
+
+func TestSelect_AnyGoChange_IncludesRepoWideGuards(t *testing.T) {
+	s := Select([]string{"internal/unrelated/x.go"}, graph, true)
+	if s.GoMode != "packages" {
+		t.Fatalf("got %s, want packages", s.GoMode)
+	}
+	for _, g := range repoWideGuardPackages {
+		if !containsStr(s.GoPackages, g) {
+			t.Errorf("guard package %s missing from selection: %v", g, s.GoPackages)
+		}
+	}
+}
+
+func TestSelect_GuardPackageList_ContainsKnownGuards(t *testing.T) {
+	known := []string{"./internal/gitsafe", "./internal/testutil", "./internal/hygiene"}
+	for _, k := range known {
+		if !containsStr(repoWideGuardPackages, k) {
+			t.Errorf("known guard package %s missing from repoWideGuardPackages", k)
+		}
+	}
+}
+
+func containsStr(list []string, v string) bool {
+	for _, s := range list {
+		if s == v {
+			return true
+		}
+	}
+	return false
 }

@@ -31,6 +31,19 @@ type Selection struct {
 	Reasons    []string // why full / what matched, for the job summary
 }
 
+// repoWideGuardPackages are Go packages whose tests scan the whole source
+// tree (git-call audits, tier drift, sleeps hygiene, docs drift, ...). They
+// must ALWAYS run whenever any Go package is selected, because a change
+// anywhere can trip a guard that lives in one of these packages. Affected-only
+// selection would otherwise skip them and let develop go red.
+var repoWideGuardPackages = []string{
+	"./internal/gitsafe",
+	"./internal/testutil",
+	"./internal/hygiene",
+	"./internal/fsutil",
+	"./cmd/smind",
+}
+
 // fullGo and fullWeb are the shared inputs that can change any test's result.
 var fullGoPrefixes = []string{
 	".github/workflows/", "internal/testutil/", "scripts/ciselect/", "scripts/testdata/",
@@ -157,6 +170,18 @@ func Select(changed []string, pkgs []Pkg, hasBase bool) Selection {
 	} else if len(goChanged) > 0 {
 		s.GoMode = "packages"
 		s.GoPackages = affected(goChanged, pkgs)
+		// Repo-wide guard tests always run on any Go change.
+		seen := map[string]bool{}
+		for _, p := range s.GoPackages {
+			seen[p] = true
+		}
+		for _, g := range repoWideGuardPackages {
+			if !seen[g] {
+				s.GoPackages = append(s.GoPackages, g)
+				seen[g] = true
+			}
+		}
+		sort.Strings(s.GoPackages)
 	}
 	switch {
 	case webFull:

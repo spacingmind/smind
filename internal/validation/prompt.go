@@ -62,7 +62,7 @@ func BuildPrompt(rec ContractRecord, validationID int64, commitSHA, ciState stri
 	}
 	if len(c.Mutations) > 0 {
 		w("")
-		w("## Mutations (run each ONLY through `smind validation mutate` (one JSON line per mutation); it applies the declared change, runs the named test, and reverts with `git checkout -- <file>`; say restored: true. Never use ad-hoc perl/sed.)")
+		w("## Mutations (run each ONLY through `smind validation mutate --task %d <mutationId>` from your worktree (one JSON line per mutation); it reads this stored contract, applies the declared change to a clean tracked file, runs the named test as argv without a shell, and writes the original bytes back; say restored: true. Never use ad-hoc perl/sed.)", rec.TaskID)
 		for _, m := range c.Mutations {
 			w("- %s: in %s: %s; expect failing: %s", m.ID, m.File, m.Change, strings.Join(m.ExpectFail, ", "))
 		}
