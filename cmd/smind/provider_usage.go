@@ -150,11 +150,11 @@ func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quot
 		}
 		raw, err := json.Marshal(limits)
 		if err != nil {
-			return quota.ErrorReport("error", time.Now()), fmt.Errorf("error")
+			return quota.ErrorReport("error", time.Now()), quota.NewFetchError(err.Error())
 		}
 		rep, ok := quota.ParseCodexRateLimits(raw, time.Now())
 		if !ok {
-			return quota.MalformedResult(time.Now())
+			return quota.ErrorReport("error", time.Now()), quota.NewFetchError("codex app-server returned no rate limits")
 		}
 		return rep, nil
 	}

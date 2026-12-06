@@ -116,7 +116,7 @@ func FetchAgy(ctx context.Context, run func(context.Context) ([]byte, error)) (R
 	}
 	rep, ok := ParseAgyUsage(out, now)
 	if !ok {
-		return malformedResult(now)
+		return ErrorReport("error", now), NewFetchError("agy usage returned no windows")
 	}
 	rep.FetchedAt = now.UTC()
 	return rep, nil
@@ -148,7 +148,7 @@ func (f *agyInstanceFetcher) Fetch(ctx context.Context, instanceID string) (Repo
 	}
 	rep, ok := ParseAgyUsage(out, now)
 	if !ok {
-		return malformedResult(now)
+		return ErrorReport("error", now), NewFetchError("agy usage returned no windows")
 	}
 	rep.FetchedAt = now.UTC()
 	return rep, nil
