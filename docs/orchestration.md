@@ -36,8 +36,10 @@ disposition `needs-continue` (`internal/runs`, `disposition.go`).
 
 Progress and decision flags (additive, `internal/runs/progress.go`):
 - `noProgress` (bool, task.tree `run.noProgress`): the running run has been in a
-  busy-wait loop for `orchestration.noProgressMinutes` (default 20, 0 disables).
-  "No meaningful progress" is intentionally simple: the last
+  busy-wait loop for `orchestration.noProgressMinutes` (default 20, 0 disables),
+  measured from the first call of the current repeat streak, or from the last
+  progress event (a file write or a child dispatch), whichever is later — never
+  from the run start. "No meaningful progress" is intentionally simple: the last
   `noProgressRepeatCount` (3) distinct tool calls target the same read/command
   (same tool name and input) with no new tool target, no file write and no child
   dispatch. A single long-running command is one tool call and is not a loop.
