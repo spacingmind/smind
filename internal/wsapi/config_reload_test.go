@@ -23,6 +23,9 @@ func TestConfigReload_TreeLimit_AppliesWithoutRestart(t *testing.T) {
 	if !slices.Contains(m["applied"].([]string), "orchestration.maxConcurrentRunsPerTree") {
 		t.Fatalf("not applied: %+v", m)
 	}
+	if e.api.Runs.MaxConcurrentRunsPerTree() != 6 {
+		t.Fatalf("limit not applied: got %d", e.api.Runs.MaxConcurrentRunsPerTree())
+	}
 	_ = config.Default()
 }
 
@@ -69,6 +72,9 @@ func TestConfigReload_HandlerError_RollsBack(t *testing.T) {
 	m := res.(map[string]any)
 	if !slices.Contains(m["failed"].([]string), "orchestration.maxDepth") {
 		t.Fatalf("not failed: %+v", m)
+	}
+	if e.api.wm.MaxDepth() != config.Default().Orchestration.MaxDepth {
+		t.Fatalf("rollback failed: got %d", e.api.wm.MaxDepth())
 	}
 }
 
