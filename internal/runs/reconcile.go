@@ -119,6 +119,29 @@ func (t ContextProcessTable) Alive(runID string) bool {
 	return t.Reg.RunAlive(runID)
 }
 
+// registerRunning registers a synthetic running run in reg.
+func registerRunning(reg *Registry, id string, taskID, chatID int64, started time.Time) {
+	r := &run{id: id, taskID: taskID, chatID: chatID, status: StatusRunning, startedAt: started, subscribers: map[int]*subQueue{}, pendingPermissions: map[string]*pendingPermission{}, closedCh: make(chan struct{})}
+	r.cancel = func() {
+		r.mu.Lock()
+		r.status = StatusStopped
+		r.mu.Unlock()
+		select {
+		case <-r.closedCh:
+		default:
+			close(r.closedCh)
+		}
+	}
+	reg.mu.Lock()
+	reg.runs[id] = r
+	reg.mu.Unlock()
+}
+
+// RegisterRunningForTest registers a synthetic running run in reg. Test-only.
+func RegisterRunningForTest(reg *Registry, id string, taskID, chatID int64, started time.Time) {
+	registerRunning(reg, id, taskID, chatID, started)
+}
+
 // RunAlive reports whether runID is still known to the registry and has not
 // been cancelled.
 func (reg *Registry) RunAlive(runID string) bool {
