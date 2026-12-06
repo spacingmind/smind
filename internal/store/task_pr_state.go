@@ -102,3 +102,40 @@ func (s *Store) DeleteTaskPRState(taskID int64) error {
 	}
 	return nil
 }
+
+// ListTaskPRStatesByWorkspace returns every cached PR snapshot row for tasks in
+// workspaceID, keyed by task id (#1175).
+func (s *Store) ListTaskPRStatesByWorkspace(workspaceID int64) (map[int64]TaskPRState, error) {
+	rows, err := s.db.Query(
+		`SELECT p.task_id, p.snapshot, p.fetched_at, p.next_allowed_at, p.consecutive_failures, p.last_error_code, p.forced_at
+		 FROM task_pr_state p
+		 JOIN tasks t ON t.id = p.task_id
+		 WHERE t.workspace_id = ?`, workspaceID,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list task pr states for workspace %d: %w", workspaceID, err)
+	}
+	defer rows.Close()
+	out := map[int64]TaskPRState{}
+	for rows.Next() {
+		var st TaskPRState
+		var fetched, next sql.NullTime
+		var forcedJSON string
+		if err := rows.Scan(&st.TaskID, &st.Snapshot, &fetched, &next, &st.ConsecutiveFailures, &st.LastErrorCode, &forcedJSON); err != nil {
+			return nil, fmt.Errorf("scan task pr state for workspace %d: %w", workspaceID, err)
+		}
+		if fetched.Valid {
+			st.FetchedAt = fetched.Time
+		}
+		if next.Valid {
+			st.NextAllowedAt = next.Time
+		}
+		if forcedJSON != "" {
+			if err := json.Unmarshal([]byte(forcedJSON), &st.ForcedAt); err != nil {
+				return nil, fmt.Errorf("decode forced_at for task %d: %w", st.TaskID, err)
+			}
+		}
+		out[st.TaskID] = st
+	}
+	return out, rows.Err()
+}

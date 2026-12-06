@@ -18,8 +18,9 @@ import (
 // list (tasktree.Node, the wire shape of docs/plans/active/
 // task-hierarchy-tiers.md §4.1) plus truncation.
 type taskTreeResult struct {
-	Nodes     []tasktree.Node `json:"nodes"`
-	Truncated bool            `json:"truncated"`
+	Nodes     []tasktree.Node    `json:"nodes"`
+	Truncated bool               `json:"truncated"`
+	Relations []TaskRelationEdge `json:"relations,omitempty"`
 }
 
 // handleTaskTree is the task.tree read model (plan §4.1): exactly one of
@@ -77,7 +78,17 @@ func handleTaskTree(db *store.Store, reg *runs.Registry, stalled *stalledSource)
 			return nil, fmt.Errorf("task.tree: %w", err)
 		}
 		annotateStalled(nodes, stalled.current())
-		return taskTreeResult{Nodes: nodes, Truncated: truncated}, nil
+		localIDs := make([]int64, 0, len(nodes))
+		for _, n := range nodes {
+			if !n.Remote && n.ID > 0 {
+				localIDs = append(localIDs, n.ID)
+			}
+		}
+		edges, err := treeRelationEdges(db, p.WorkspaceID, localIDs)
+		if err != nil {
+			return nil, fmt.Errorf("task.tree: %w", err)
+		}
+		return taskTreeResult{Nodes: nodes, Truncated: truncated, Relations: edges}, nil
 	}
 }
 
