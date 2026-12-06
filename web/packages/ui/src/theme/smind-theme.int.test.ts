@@ -54,7 +54,7 @@ describe("smind Astryx theme", () => {
     // Nothing in src/ calls the runtime theme compiler (the generator lives in scripts/).
     const compiler = /generateThemeCSS|generateThemeRules|compileTheme/;
     const offenders = walk(join(uiRoot, "src"))
-      .filter((f) => /\.(ts|tsx|js|jsx|mjs)$/.test(f) && !f.endsWith("smind-theme.test.ts"))
+      .filter((f) => /\.(ts|tsx|js|jsx|mjs)$/.test(f) && !f.endsWith("smind-theme.int.test.ts"))
       .filter((f) => compiler.test(readFileSync(f, "utf8")));
     expect(offenders).toEqual([]);
   });

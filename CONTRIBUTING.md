@@ -8,9 +8,14 @@ intentionally lightweight.
 
 ```sh
 task build      # build the web UI, then the smind binary (bin/smind)
-task test       # go test ./... (plus the web UI's test suite)
+task test       # the whole suite (affected-only when SMIND_TEST_BASE is set, as scripts/verify.sh does)
 task lint       # go vet + gofmt check
 ```
+
+Tests have tiers (unit, integration, e2e): see [docs/testing.md](docs/testing.md). A test
+that starts a process or a server calls `testutil.Integration(t)` (Go) or is named
+`*.int.test.ts[x]` (web); `go test -short` and `vitest --project unit` run only the fast
+tier, and drift guards fail a unit test that spawns a process.
 
 While developing:
 
