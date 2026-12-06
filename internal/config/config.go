@@ -733,6 +733,11 @@ type OrchestrationConfig struct {
 	// dispatch before task.tree marks it no_progress. Default 20; 0 turns the
 	// detector off; Load rejects negatives.
 	NoProgressMinutes int `yaml:"noProgressMinutes"`
+	// ProgressDigestSeconds is the least time between two run.progress
+	// summaries of one run in the event journal (E6, #1275): a busy loop emits
+	// one summary per interval, never one per tool call. Default 30; Load
+	// rejects values < 1 (the progress consumer needs the stream).
+	ProgressDigestSeconds int `yaml:"progressDigestSeconds"`
 	// Follow tunes follows (#1246, Discussion #1229).
 	Follow FollowConfig `yaml:"follow"`
 }
@@ -753,7 +758,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -837,6 +842,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.NoProgressMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.noProgressMinutes must be >= 0, got %d", path, n)
+	}
+	if n := cfg.Orchestration.ProgressDigestSeconds; n < 1 {
+		return cfg, fmt.Errorf("config %s: orchestration.progressDigestSeconds must be >= 1, got %d", path, n)
 	}
 	if ttl := cfg.AccountUsage.TTLSeconds; ttl < MinAccountUsageTTLSeconds {
 		return cfg, fmt.Errorf("config %s: accountUsage.ttlSeconds must be >= %d, got %d", path, MinAccountUsageTTLSeconds, ttl)

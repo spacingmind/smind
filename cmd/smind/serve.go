@@ -32,6 +32,7 @@ import (
 	"github.com/spacingmind/smind/internal/relay/devices"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
 	"github.com/spacingmind/smind/internal/routing"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/server"
 	"github.com/spacingmind/smind/internal/service"
 	"github.com/spacingmind/smind/internal/store"
@@ -209,6 +210,14 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
+	srv.API().Runs.SetProgressDigest(time.Duration(cfg.Orchestration.ProgressDigestSeconds) * time.Second)
+	// E6 (#1275): run.progress summaries go to the event journal, where the
+	// progress consumer derives liveness, the #1210 flags and stall.
+	srv.API().Runs.SetProgressSink(func(s runs.ProgressSummary) {
+		if err := db.JournalRunProgress(s.TaskID, s.RunID, s); err != nil {
+			log.Printf("runs: journal progress for %s: %v", s.RunID, err)
+		}
+	})
 	srv.API().SetQuotaPoller(poller)
 	srv.API().SetRouter(router)
 	srv.API().SetPassive(passive)

@@ -141,6 +141,14 @@ type Registry struct {
 	// noProgressThreshold is how long a running run may loop with no meaningful
 	// progress before TaskRunFacts reports no_progress. 0 disables. Guarded by mu.
 	noProgressThreshold time.Duration
+	// noProgressNanos mirrors noProgressThreshold for record, which reads it
+	// while holding r.mu (never reg.mu: the lock order is reg.mu then r.mu).
+	noProgressNanos atomic.Int64
+	// progressDigest is the least time between two run.progress summaries of
+	// one run (E6, #1275); atomic for the same reason as noProgressNanos.
+	progressDigest atomic.Int64
+	// progressSink journals a summary (nil drops it); atomic for the same reason.
+	progressSink atomic.Pointer[ProgressSink]
 
 	// observers receive RunFinished from finish (AddObserver). Guarded by
 	// observersMu, not mu: finish snapshots it without holding any lock.
@@ -384,6 +392,7 @@ func (reg *Registry) notifyRunStatus(r *run) {
 //     complete history as before, but boot holds no history at all.
 func New(st *store.Store) (*Registry, error) {
 	reg := &Registry{runs: make(map[string]*run), st: st, deliveryAttempts: make(map[int64]int), archiving: make(map[int64]bool), syncing: make(map[int64]bool), notifyParent: true, notifyDebounce: defaultNotifyDebounce, notifyMaxHold: defaultNotifyMaxHold, retryGrace: defaultRetryGrace}
+	reg.SetProgressDigest(defaultProgressDigest)
 
 	// A question parked in memory dies with the process: write its resolution
 	// before the run is marked interrupted, so history never holds an orphan
@@ -682,6 +691,12 @@ type run struct {
 	// recentToolCalls tracks recent distinct tool call targets for the
 	// no-progress loop detector (orchestration.noProgressMinutes). Guarded by mu.
 	recentToolCalls []toolCallTarget
+	// lastProgressSummaryAt is when the last run.progress summary was
+	// emitted (the digest rate limit). Guarded by mu.
+	lastProgressSummaryAt time.Time
+	// stuckAfter is this run's stuck-after threshold, resolved from its
+	// seat profile at Start (E6, #1275); immutable afterwards.
+	stuckAfter time.Duration
 	// waitingDecision is set at finish when a done turn ended with a blocked
 	// handoff or a trailing question, so task.tree can report waiting_decision.
 	// Guarded by mu.
@@ -1109,6 +1124,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		limits:             limits,
 		contract:           contract,
 		writeScope:         resolveStartOptions(opts).writeScope,
+		stuckAfter:         time.Duration(reg.noProgressNanos.Load()),
 	}
 
 	// The "at most one running run per chat" guard and this run's
@@ -2103,6 +2119,7 @@ type pendingPermission struct {
 // worry about here (the harder ordering question, backfill racing a new
 // subscriber joining, is Subscribe's, addressed in its own doc comment).
 func (reg *Registry) record(r *run, e Event) {
+	var digest *ProgressSummary
 	r.mu.Lock()
 	r.history = append(r.history, e)
 	r.histBytes += eventBytes(e)
@@ -2118,7 +2135,9 @@ func (reg *Registry) record(r *run, e Event) {
 		}
 		if _, seen := r.toolCallIDs[e.ToolCallID]; !seen {
 			r.toolCallIDs[e.ToolCallID] = struct{}{}
-			r.recentToolCalls = noteToolProgressTarget(r.recentToolCalls, e, time.Now())
+			now := time.Now()
+			r.recentToolCalls = noteToolProgressTarget(r.recentToolCalls, e, now)
+			digest = reg.progressSummaryLocked(r, now, false)
 		}
 	}
 	seq := r.nextEventSeq
@@ -2128,6 +2147,7 @@ func (reg *Registry) record(r *run, e Event) {
 		subs = append(subs, q)
 	}
 	r.mu.Unlock()
+	reg.emitProgress(digest)
 
 	// Best-effort: a transient persistence failure here doesn't corrupt or
 	// stop the run itself (the in-memory history/subscriber delivery above
@@ -2333,7 +2353,12 @@ func (reg *Registry) finish(r *run, err error) {
 		subs = append(subs, q)
 	}
 	r.subscribers = make(map[int]*subQueue)
+	// The closing summary carries the turn's last text and wake facts, so the
+	// progress consumer can derive waiting_decision and wake_no_dispatch from
+	// the journal alone. One per run, outside the periodic rate limit.
+	closingDigest := reg.progressSummaryLocked(r, now, true)
 	r.mu.Unlock()
+	reg.emitProgress(closingDigest)
 
 	reg.notifyRunStatus(r)
 

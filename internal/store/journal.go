@@ -126,3 +126,11 @@ func (s *Store) JournalRunSettled(taskID int64, runID string, chatID int64) erro
 		return []events.Event{withIDs(jev(events.KindRunSettled, map[string]any{}), workspaceOfTaskTx(tx, taskID), taskID, runID, chatID)}, nil
 	})
 }
+
+// JournalRunProgress appends one run.progress summary of a run (E6, #1275).
+// It changes no table: the progress consumer rebuilds its state from the rows.
+func (s *Store) JournalRunProgress(taskID int64, runID string, payload any) error {
+	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		return []events.Event{withIDs(jev(events.KindRunProgress, payload), workspaceOfTaskTx(tx, taskID), taskID, runID, 0)}, nil
+	})
+}
