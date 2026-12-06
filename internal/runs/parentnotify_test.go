@@ -139,9 +139,18 @@ func release(t *testing.T, task store.Task) {
 func (e *notifyEnv) row(t *testing.T, id string, taskID int64, status, stopReason, purpose string, reply int64, finished time.Time) {
 	t.Helper()
 	fin := finished
+	// A follow covers runs started at or after its creation (#1246): a recent run
+	// starts now, so a slow or fast test setup cannot put it before the follow.
+	started := finished.Add(-time.Second)
+	if time.Since(finished) < time.Hour {
+		started = time.Now()
+		if fin.Before(started) {
+			fin = started
+		}
+	}
 	if _, err := e.st.CreateRun(store.Run{
 		ID: id, TaskID: taskID, ChatID: e.chatOf(t, taskID), Provider: "glm", Prompt: "p", Status: status,
-		StartedAt: finished.Add(-time.Second), FinishedAt: &fin, StopReason: stopReason, Purpose: purpose, ReplyChatID: reply,
+		StartedAt: started, FinishedAt: &fin, StopReason: stopReason, Purpose: purpose, ReplyChatID: reply,
 	}); err != nil {
 		t.Fatalf("CreateRun(%s) error = %v", id, err)
 	}
