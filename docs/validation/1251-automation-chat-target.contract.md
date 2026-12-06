@@ -13,7 +13,7 @@ acs:
     text: "Through wsapi, an agent or seat caller is refused on create with a target and on retarget of a human-made automation to a target."
     covers:
       tests: [TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget]
-      mutations: [M_HUMANONLY]
+      mutations: [M_HUMANONLY_CREATE, M_HUMANONLY_UPDATE]
   - id: UNDELIVERABLE
     text: "A target-mode fire whose queue item can never be delivered ends failed or paused, never running."
     covers:
@@ -32,15 +32,19 @@ tests:
 mutations:
   - id: M_STICKY
     file: cmd/smind/automation_wire.go
-    change: "`perm = taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept}` => `perm = taskrunner.PermissionSettings{Mode: last.PermissionMode, AutoAccept: last.AutoAccept}`"
+    change: "perm = taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept} => perm = taskrunner.PermissionSettings{Mode: last.PermissionMode, AutoAccept: last.AutoAccept}"
     expectFail: [TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery]
-  - id: M_HUMANONLY
+  - id: M_HUMANONLY_CREATE
     file: internal/wsapi/automations.go
-    change: "`return nil, forbidden(\"automation targeting an existing chat is human-only\")` => ``"
+    change: "if d.Target != nil && (rc == nil || rc.runScoped) { => if false && d.Target != nil && (rc == nil || rc.runScoped) {"
+    expectFail: [TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget]
+  - id: M_HUMANONLY_UPDATE
+    file: internal/wsapi/automations.go
+    change: "if p.Target != nil && (rc == nil || rc.runScoped) { => if false && p.Target != nil && (rc == nil || rc.runScoped) {"
     expectFail: [TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget]
   - id: M_UNDELIVERABLE
     file: cmd/smind/automation_wire.go
-    change: "`if gone {` => `if gone && false {`"
+    change: "if gone { => if gone && false {"
     expectFail: [TestAutomation_TargetDeleted_FiringNotLeftRunning]
 commands:
   - id: C1
