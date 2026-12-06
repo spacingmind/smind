@@ -109,7 +109,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `childPolicy` | `none`, `leaf` or `profiles` (validated in `internal/profiles/registry.go`) |
 | `childProfileIds` | allowed child profiles; required with `profiles`, rejected otherwise |
 | `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
-| `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 6 hours away (then the run stays failed and the follower and inbox are told) |
+| `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
 `lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
@@ -479,7 +479,7 @@ How a quota stop is recognised (#1208), in order of trust:
 The daemon does not switch profiles on a quota stop. A failed run is a normal
 run end: every follow notices it once, whoever sent the prompt (the standing
 parent follow, so a CLI-sent child run counts), and a failure on a task nobody
-follows is an inbox `run_failed` item. With `onRateLimit: wait`, a reset past 6
+follows is an inbox `run_failed` item. With `onRateLimit: wait`, a reset past 24
 hours is not held silently: the follower or a person decides to wait or move
 the task to another profile.
 

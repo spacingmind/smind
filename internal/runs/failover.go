@@ -26,7 +26,9 @@ const defaultRetryGrace = 30 * time.Second
 // to hold a retry (#1208). A reset past it (a weekly or multi-day window) is
 // not waited on silently: the run stays failed, so the follower is notified
 // and the inbox shows it, and a person or the supervisor picks the next step.
-const defaultRateLimitWaitMax = 6 * time.Hour
+// A session or daily window (up to a day, e.g. Claude's "resets 1pm") is
+// still waited on.
+const defaultRateLimitWaitMax = 24 * time.Hour
 
 // retryPreface leads the prompt of an automatic "wait" retry: the failed
 // attempt may already have changed the worktree.
