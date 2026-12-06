@@ -464,10 +464,12 @@ func execRunner(ctx context.Context, c TestCommand) (int, string, error) {
 // requireCleanTracked refuses a target that is untracked or has any
 // uncommitted change.
 func requireCleanTracked(workdir, file string) error {
-	if err := exec.Command("git", "-C", workdir, "ls-files", "--error-unmatch", "--", file).Run(); err != nil {
+	ctx := context.Background()
+	cmd := gitCmd(ctx, workdir, "ls-files", "--error-unmatch", "--", file)
+	if err := cmd.Run(); err != nil {
 		return errors.New("target file is not tracked by git")
 	}
-	out, err := exec.Command("git", "-C", workdir, "status", "--porcelain", "--", file).Output()
+	out, err := gitCmd(ctx, workdir, "status", "--porcelain", "--", file).Output()
 	if err != nil {
 		return fmt.Errorf("git status: %v", err)
 	}
@@ -579,6 +581,7 @@ func applyLiteral(full, find, replace string) error {
 }
 
 func applyPatch(workdir, file, patch string) error {
+	ctx := context.Background()
 	lines := strings.Split(patch, "\n")
 	for i, ln := range lines {
 		if strings.TrimSpace(ln) == "" {
@@ -592,7 +595,7 @@ func applyPatch(workdir, file, patch string) error {
 	if !strings.Contains(patchText, "---") {
 		patchText = fmt.Sprintf("--- a/%s\n+++ b/%s\n%s", file, file, patchText)
 	}
-	cmd := exec.Command("git", "-C", workdir, "apply", "--whitespace=nowarn", "-")
+	cmd := gitCmd(ctx, workdir, "apply", "--whitespace=nowarn", "-")
 	cmd.Stdin = bytes.NewReader([]byte(patchText))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -602,7 +605,8 @@ func applyPatch(workdir, file, patch string) error {
 }
 
 func gitChangedFiles(dir string) ([]string, error) {
-	out, err := exec.Command("git", "-C", dir, "status", "--porcelain").Output()
+	ctx := context.Background()
+	out, err := gitCmd(ctx, dir, "status", "--porcelain").Output()
 	if err != nil {
 		return nil, err
 	}
