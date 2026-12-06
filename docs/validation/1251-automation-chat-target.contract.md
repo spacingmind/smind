@@ -5,7 +5,7 @@ base: "origin/develop"
 planRef: "https://github.com/spacingmind/smind/issues/1251"
 acs:
   - id: STICKY
-    text: "A chat-target automation fired into a chat with a sticky profile delivers a run using that profile, permission mode and model."
+    text: "A chat-target automation fired into a chat with a sticky profile delivers a run using that profile, permission mode and model (not a one-off last-run mode)."
     covers:
       tests: [TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery]
       mutations: [M_STICKY]
@@ -32,7 +32,7 @@ tests:
 mutations:
   - id: M_STICKY
     file: cmd/smind/automation_wire.go
-    change: "`provider, perm, thinkingLevel, model, profileID = resolveAutomationTargetSticky(s, req.Def.Target.ChatID)` => ``"
+    change: "`perm = taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept}` => `perm = taskrunner.PermissionSettings{Mode: last.PermissionMode, AutoAccept: last.AutoAccept}`"
     expectFail: [TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery]
   - id: M_HUMANONLY
     file: internal/wsapi/automations.go
@@ -40,7 +40,7 @@ mutations:
     expectFail: [TestAutomation_TargetExistingChat_HumanOnly_CreateAndRetarget]
   - id: M_UNDELIVERABLE
     file: cmd/smind/automation_wire.go
-    change: "`if targetTaskOrChatGone(s, taskID) { return automation.RunStatus{State: \"error\"}, nil }` => ``"
+    change: "`if gone {` => `if gone && false {`"
     expectFail: [TestAutomation_TargetDeleted_FiringNotLeftRunning]
 commands:
   - id: C1
