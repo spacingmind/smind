@@ -54,13 +54,22 @@ func cmdServe(args []string) int {
 	if len(args) != 0 {
 		// Launch flags were removed (ADR-0031 D10): one documented place
 		// configures the daemon, the same for a terminal, a service and Docker.
+		// Exception (#1207): `smind serve --drain [--timeout <duration>]` is
+		// the documented upgrade path that drains the running daemon and waits
+		// for it to exit.
+		if drainTimeout, ok, err := parseServeDrainArgs(args); err != nil {
+			fmt.Fprintf(os.Stderr, "smind serve: %v\n", err)
+			return 2
+		} else if ok {
+			return cmdDrain(drainTimeout)
+		}
 		for _, a := range args {
 			if strings.HasPrefix(a, "--port") || strings.HasPrefix(a, "--listen") || strings.HasPrefix(a, "--host") || strings.HasPrefix(a, "--bind") || strings.HasPrefix(a, "--password") {
 				fmt.Fprintf(os.Stderr, "smind serve: %s was removed; use `smind config set server.listen <host:port>` (or server.port, server.hostnames), `smind set-password`, then restart\n", strings.SplitN(a, "=", 2)[0])
 				return 2
 			}
 		}
-		fmt.Fprintln(os.Stderr, "usage: smind serve")
+		fmt.Fprintln(os.Stderr, "usage: smind serve [--drain [--timeout <duration>]]")
 		return 2
 	}
 
@@ -209,6 +218,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
+	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)
 	srv.API().SetQuotaPoller(poller)
 	srv.API().SetRouter(router)
 	srv.API().SetPassive(passive)
@@ -347,13 +357,22 @@ func cmdServe(args []string) int {
 
 	startRelayBridge(ctx, srv, hub)
 
-	// One shutdown path for both triggers: the signal context (SIGINT/
-	// SIGTERM) and the authenticated POST /api/shutdown, whose channel
-	// the server closes (see Server.ShutdownSignal). Whichever fires first,
-	// the identical graceful-shutdown sequence below runs.
+	// One shutdown path for all triggers: the signal context (SIGINT/
+	// SIGTERM), the authenticated POST /api/shutdown, and POST /api/drain
+	// (which waits for in-flight runs up to its timeout before falling through
+	// to the identical graceful-shutdown sequence below).
 	select {
 	case <-ctx.Done():
 	case <-srv.ShutdownSignal():
+	case drainTimeout, ok := <-srv.DrainSignal():
+		if ok {
+			log.Printf("smind draining in-flight runs (timeout %s)", drainTimeout)
+			drainCtx, drainCancel := context.WithTimeout(ctx, drainTimeout)
+			if err := srv.API().Runs.Drain(drainCtx); err != nil {
+				log.Printf("smind drain deadline reached; stopping remaining runs")
+			}
+			drainCancel()
+		}
 	}
 
 	srv.API().CloseConnections() // clients see the stop immediately instead of after run teardown
