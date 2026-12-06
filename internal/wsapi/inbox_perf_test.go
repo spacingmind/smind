@@ -63,7 +63,7 @@ func TestPerf_InboxSubscribed(t *testing.T) {
 	ec.subscribe("inbox-perf", TopicInboxChanged)
 
 	// Settle before measuring.
-	time.Sleep(300 * time.Millisecond)
+	time.Sleep(300 * time.Millisecond) // sleep-ok: perf harness settle window before starting CPU measurement
 	checks.Store(0)
 
 	readCPU := func() time.Duration {
@@ -77,7 +77,7 @@ func TestPerf_InboxSubscribed(t *testing.T) {
 	}
 	cpuBefore := readCPU()
 	wallStart := time.Now()
-	time.Sleep(time.Duration(secs) * time.Second)
+	time.Sleep(time.Duration(secs) * time.Second) // sleep-ok: perf harness measures idle subscribed CPU over this fixed window
 	wall := time.Since(wallStart)
 	cpuDelta := readCPU() - cpuBefore
 	t.Logf("PERF_INBOX duration=%v checks=%d cpu_ms=%.3f", wall.Round(time.Millisecond), checks.Load(), float64(cpuDelta)/float64(time.Millisecond))
