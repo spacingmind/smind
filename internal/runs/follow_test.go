@@ -286,3 +286,60 @@ func TestFollow_OnSendOff_NoPerSendFollow(t *testing.T) {
 		}
 	}
 }
+
+// rootGrantSend drives the live scenario's shape: a supervisor sends through a
+// #1203 grant to a ROOT lead chat and the lead's run finishes.
+func (e *notifyEnv) rootGrantSend(t *testing.T) (lead store.Task, runID string) {
+	t.Helper()
+	lead, err := e.wm.CreateTask(e.task.WorkspaceID, nil, "Root lead")
+	if err != nil {
+		t.Fatal(err)
+	}
+	leadChat := e.chatOf(t, lead.ID)
+	prof, err := e.st.CreateAgentProfile(store.AgentProfile{Name: "supervisor-root", Provider: "glm"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := e.st.CreateChatSendGrant(e.task.ID, prof.ID, lead.ID, leadChat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runID = e.sendAs(t, lead.ID, store.ChatQueueSourceAgent, e.task.ID, e.parentChat.ID, WithSendGrant(g.ID), WithProfile(prof.ID))
+	return lead, runID
+}
+
+// Follow_RootLead_GrantSend_ExactlyOneNotice: grant to a root lead chat, the
+// supervisor task_sends, the lead finishes: exactly one notice lands.
+func TestFollow_RootLead_GrantSend_ExactlyOneNotice(t *testing.T) {
+	e := newNotifyEnv(t)
+	_, runID := e.rootGrantSend(t)
+	waitUntil(t, "the supervisor's notice", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	time.Sleep(300 * time.Millisecond) // a duplicate would have arrived by now
+	evalFollows(t, e.reg, e.task.ID)
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || strings.Count(items[0].Prompt, "run ") != 1 || !strings.Contains(items[0].Prompt, "run "+runID) {
+		t.Fatalf("supervisor items = %+v, want exactly one notice for run %s", items, runID)
+	}
+}
+
+// Follow_RootLead_GrantSend_ReplayNoSecondNotice: replaying the whole journal
+// and sweeping again leaves still exactly one notice.
+func TestFollow_RootLead_GrantSend_ReplayNoSecondNotice(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	lead, _ := e.rootGrantSend(t)
+	waitUntil(t, "the supervisor's notice", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
+	if _, err := e.st.DB().Exec(`UPDATE event_consumers SET cursor = 0 WHERE name = ?`, FollowConsumerName); err != nil {
+		t.Fatal(err)
+	}
+	d := attachFollowDispatcher(t, e.st, e.reg)
+	if _, err := d.DispatchOnce(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	e.reg.FollowConsumer().Sweep(context.Background())
+	evalFollows(t, e.reg, lead.ID)
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || strings.Count(items[0].Prompt, "run ") != 1 {
+		t.Fatalf("after replay: %+v, want still exactly one notice", items)
+	}
+}
