@@ -546,10 +546,6 @@ func (s *Service) lintContract(taskID int64, c Contract) ([]string, error) {
 			return nil, err
 		}
 	}
-	declared := map[string]bool{}
-	for _, t := range c.Tests {
-		declared[t.Name] = true
-	}
 	for i, m := range c.Mutations {
 		if err := s.lintMutation(taskID, fmt.Sprintf("mutations[%d]", i), m); err != nil {
 			return nil, err

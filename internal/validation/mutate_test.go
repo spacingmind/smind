@@ -313,6 +313,39 @@ func TestMutate_ChangeFieldIgnoredWhenFindPresent(t *testing.T) {
 	}
 }
 
+func TestMutate_RejectsParentPackageWildcard(t *testing.T) {
+	dir := mutRepo(t)
+	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
+	c := mutContractFR("a + b", "a - b")
+	c.Tests[0].Run = "go test ../x/... -run '^TestAdd$' -count=1"
+	res := runMut(t, dir, c, f.run)
+	if res.Status != "rejected" || len(f.calls) != 0 {
+		t.Fatalf("result = %+v calls %d", res, len(f.calls))
+	}
+}
+
+func TestMutate_RejectsAbsolutePackageWildcard(t *testing.T) {
+	dir := mutRepo(t)
+	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
+	c := mutContractFR("a + b", "a - b")
+	c.Tests[0].Run = "go test /tmp/x/... -run '^TestAdd$' -count=1"
+	res := runMut(t, dir, c, f.run)
+	if res.Status != "rejected" || len(f.calls) != 0 {
+		t.Fatalf("result = %+v calls %d", res, len(f.calls))
+	}
+}
+
+func TestMutate_AllowsLocalPackageWildcard(t *testing.T) {
+	dir := mutRepo(t)
+	f := &fakeRunner{file: filepath.Join(dir, "x/add.go"), bad: "a - b"}
+	c := mutContractFR("a + b", "a - b")
+	c.Tests[0].Run = "go test ./x/... -count=1"
+	res := runMut(t, dir, c, f.run)
+	if res.Status != "pass" || !res.Killed || res.Survived || !res.Restored {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
 func TestMutate_RejectsDirtyTarget_KeepsEdits(t *testing.T) {
 	dir := mutRepo(t)
 	target := filepath.Join(dir, "x/add.go")

@@ -368,8 +368,15 @@ func checkFlags(args, deny []string) error {
 			}
 			continue
 		}
-		if filepath.IsAbs(a) || strings.Contains(a, "..") {
-			if !strings.ContainsAny(a, "^$*+?[]|") && !strings.Contains(a, "...") { // a -run style pattern or a package wildcard, not a path
+		check := a
+		if strings.HasSuffix(check, "/...") {
+			check = strings.TrimSuffix(check, "/...")
+			if check == "" {
+				check = "."
+			}
+		}
+		if filepath.IsAbs(check) || strings.Contains(check, "..") {
+			if !strings.ContainsAny(a, "^$*+?[]|") { // a -run style pattern, not a path
 				return fmt.Errorf("argument %q must not be an absolute path or contain ..", a)
 			}
 		}
