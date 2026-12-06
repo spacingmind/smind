@@ -39,13 +39,37 @@ func TestClaudeSettings_AskRulesUnchanged(t *testing.T) {
 		for _, v := range perms["ask"].([]any) {
 			got = append(got, v.(string))
 		}
-		if !reflect.DeepEqual(got, want) {
-			t.Fatalf("%s: ask = %v, want %v", mode, got, want)
+		if !reflect.DeepEqual(got, append(append([]string(nil), want...), ClaudeHostFloorAskRules()...)) {
+			t.Fatalf("%s: ask = %v, want the git rules then the host floor rules", mode, got)
 		}
 	}
 	bypass := decodeAskSettings(t, claudeSettings(ClaudeModeBypass, t.TempDir(), nil))["permissions"].(map[string]any)
-	if bypass["ask"] != nil || bypass["deny"] == nil {
-		t.Fatalf("bypass permissions = %v, want deny only", bypass)
+	if bypass["deny"] == nil {
+		t.Fatalf("bypass permissions = %v, want deny", bypass)
+	}
+}
+
+// TestClaudeSettings_BypassKeepsFloorAskRules: bypassPermissions carries no git
+// ask rules (the Human's own choice) but still asks for the host floor: the
+// daemon, the installed binary, and smind config.
+func TestClaudeSettings_BypassKeepsFloorAskRules(t *testing.T) {
+	t.Parallel()
+	perms := decodeAskSettings(t, claudeSettings(ClaudeModeBypass, t.TempDir(), nil))["permissions"].(map[string]any)
+	var got []string
+	for _, v := range perms["ask"].([]any) {
+		got = append(got, v.(string))
+	}
+	if !reflect.DeepEqual(got, ClaudeHostFloorAskRules()) {
+		t.Fatalf("bypass ask = %v, want exactly the host floor rules", got)
+	}
+	for _, want := range []string{"Bash(smind stop:*)", "Bash(smind serve:*)", "Bash(launchctl:*)", "Edit(~/.local/bin/**)"} {
+		found := false
+		for _, g := range got {
+			found = found || g == want
+		}
+		if !found {
+			t.Errorf("bypass ask rules lack %q", want)
+		}
 	}
 }
 
