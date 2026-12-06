@@ -171,6 +171,10 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.reloadStall != nil {
 			return a.reloadStall(n)
 		}
+	case "events.busFromJournal":
+		if err := a.SetBusFromJournal(context.Background(), newCfg.Events.BusFromJournal); err != nil {
+			return err
+		}
 	case "accountUsage.enabled":
 		if a.quotaPoller != nil {
 			a.quotaPoller.SetEnabled(newCfg.AccountUsage.Enabled)

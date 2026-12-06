@@ -447,6 +447,14 @@ function parseNotification(env: WireEnvelope): DaemonNotification | null {
   if (env.id || typeof env.event !== "object" || env.event === null) return null;
   const e = env.event as { topic?: unknown; seq?: unknown; payload?: unknown };
   if (typeof e.topic !== "string") return null;
+  // `resync` (journal-fed bus, E1) is the overflow signal of a connection whose
+  // daemon has events.busFromJournal on: {seq, count}. Until client resume (E2) it
+  // means what event.dropped always meant, so it dispatches as one and every
+  // existing refetch-on-drop listener keeps working.
+  if (e.topic === "resync") {
+    const count = Number((e.payload as { count?: unknown } | undefined)?.count) || 0;
+    return { topic: "event.dropped", seq: Number(e.seq) || 0, payload: { count } };
+  }
   return { topic: e.topic, seq: Number(e.seq) || 0, payload: e.payload };
 }
 

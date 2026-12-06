@@ -24,6 +24,17 @@ type Consumer interface {
 	Handle(ctx context.Context, tx *sql.Tx, batch []Event) error
 }
 
+// AfterCommitter is implemented by a consumer whose effect is outside the
+// database and needs reads of its own (the live bus, E1). The dispatcher calls
+// AfterCommit with the batch once the transaction that advanced the cursor has
+// committed, so the consumer reads no state while the dispatcher holds the write
+// lock, and a rolled-back batch is never acted on. A crash between the commit
+// and AfterCommit skips the batch for that consumer, so it suits only
+// live-only effects.
+type AfterCommitter interface {
+	AfterCommit(ctx context.Context, batch []Event)
+}
+
 // Resyncer is implemented by a consumer that can rebuild after a gap. The
 // dispatcher calls ResyncRequired(floor) and, when it returns nil, resumes the
 // consumer at the floor. A consumer without it stays blocked: every dispatch
@@ -206,6 +217,9 @@ func (d *Dispatcher) deliver(ctx context.Context, c Consumer) (int, error) {
 	}
 	if err := tx.Commit(); err != nil {
 		return 0, err
+	}
+	if ac, ok := c.(AfterCommitter); ok {
+		ac.AfterCommit(ctx, batch)
 	}
 	return len(batch), nil
 }

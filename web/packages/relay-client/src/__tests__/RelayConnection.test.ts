@@ -194,6 +194,14 @@ describe('RelayConnection.subscribe', () => {
     expect(counts).toEqual([3]);
   });
 
+  it('onDropped also fires for resync, the journal-fed bus overflow signal (E1)', async () => {
+    const { conn, daemon } = await makePair();
+    const counts: number[] = [];
+    conn.onDropped((n) => counts.push(n));
+    daemon.pushNotification('resync', { seq: 10, count: 44 }, 10);
+    await vi.waitFor(() => expect(counts).toEqual([44]));
+  });
+
   it('coalesces overlapping subscriptions and only unsubscribes topics when the last callback goes', async () => {
     const { conn, daemon } = await makePair();
     const seen1: string[] = [];

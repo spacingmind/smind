@@ -119,6 +119,9 @@ type API struct {
 	pluginEvents *pluginEvents
 	admit        *seatAdmission
 	bus          *eventBus
+	// jb is the journal-fed bus consumer (journal_bus.go); jbState its flag state.
+	jb      *journalBus
+	jbState journalBusState
 	// stalled feeds task.tree's stalled marker (SetStalledSource).
 	stalled *stalledSource
 
@@ -578,7 +581,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
+	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
 	// Baseline for config.reload: the config the daemon started with.
 	if cfg, err := config.Load(); err == nil {
 		api.configPrevCfg = cfg
@@ -682,37 +685,37 @@ func (b busWorkspaceNotifier) NotifyTaskStatus(taskID int64, status string) {
 	if isSystemTask(b.db, taskID) {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicTaskStatus, Payload: taskStatusPayload{TaskID: taskID, Status: status}})
+	b.bus.PublishNotifier(Event{Topic: TopicTaskStatus, Payload: taskStatusPayload{TaskID: taskID, Status: status}})
 }
 
 func (b busWorkspaceNotifier) NotifyWorkspaceCreated(w store.Workspace) {
-	b.bus.Publish(Event{Topic: TopicWorkspaceCreated, Payload: workspaceCreatedPayload{Workspace: w}})
+	b.bus.PublishNotifier(Event{Topic: TopicWorkspaceCreated, Payload: workspaceCreatedPayload{Workspace: w}})
 }
 
 func (b busWorkspaceNotifier) NotifyWorkspaceDeleted(id int64) {
-	b.bus.Publish(Event{Topic: TopicWorkspaceDeleted, Payload: workspaceDeletedPayload{ID: id}})
+	b.bus.PublishNotifier(Event{Topic: TopicWorkspaceDeleted, Payload: workspaceDeletedPayload{ID: id}})
 }
 
 func (b busWorkspaceNotifier) NotifySpaceCreated(sp store.Space) {
-	b.bus.Publish(Event{Topic: TopicSpaceCreated, Payload: spaceCreatedPayload{Space: sp}})
+	b.bus.PublishNotifier(Event{Topic: TopicSpaceCreated, Payload: spaceCreatedPayload{Space: sp}})
 }
 
 func (b busWorkspaceNotifier) NotifySpaceDeleted(id, workspaceID int64) {
-	b.bus.Publish(Event{Topic: TopicSpaceDeleted, Payload: spaceDeletedPayload{ID: id, WorkspaceID: workspaceID}})
+	b.bus.PublishNotifier(Event{Topic: TopicSpaceDeleted, Payload: spaceDeletedPayload{ID: id, WorkspaceID: workspaceID}})
 }
 
 func (b busWorkspaceNotifier) NotifyTaskCreated(t store.Task) {
 	if t.Kind == store.TaskKindSystem {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicTaskCreated, Payload: taskCreatedPayload{Task: t}})
+	b.bus.PublishNotifier(Event{Topic: TopicTaskCreated, Payload: taskCreatedPayload{Task: t}})
 }
 
 func (b busWorkspaceNotifier) NotifyTaskUpdated(t store.Task) {
 	if t.Kind == store.TaskKindSystem {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicTaskUpdated, Payload: taskUpdatedPayload{Task: t}})
+	b.bus.PublishNotifier(Event{Topic: TopicTaskUpdated, Payload: taskUpdatedPayload{Task: t}})
 }
 
 func (b busWorkspaceNotifier) NotifyTaskArchived(t store.Task) {
@@ -720,7 +723,7 @@ func (b busWorkspaceNotifier) NotifyTaskArchived(t store.Task) {
 	if t.Kind == store.TaskKindSystem {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicTaskArchived, Payload: taskArchivedPayload{Task: t}})
+	b.bus.PublishNotifier(Event{Topic: TopicTaskArchived, Payload: taskArchivedPayload{Task: t}})
 }
 
 func (b busWorkspaceNotifier) NotifyTaskDeleted(id, workspaceID int64, spaceID *int64) {
@@ -728,28 +731,28 @@ func (b busWorkspaceNotifier) NotifyTaskDeleted(id, workspaceID int64, spaceID *
 	if isSystemTask(b.db, id) {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicTaskDeleted, Payload: taskDeletedPayload{ID: id, WorkspaceID: workspaceID, SpaceID: spaceID}})
+	b.bus.PublishNotifier(Event{Topic: TopicTaskDeleted, Payload: taskDeletedPayload{ID: id, WorkspaceID: workspaceID, SpaceID: spaceID}})
 }
 
 func (b busWorkspaceNotifier) NotifyChatCreated(c store.Chat) {
 	if isSystemTask(b.db, c.TaskID) {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicChatCreated, Payload: chatCreatedPayload{Chat: chatViewOf(b.db, c)}})
+	b.bus.PublishNotifier(Event{Topic: TopicChatCreated, Payload: chatCreatedPayload{Chat: chatViewOf(b.db, c)}})
 }
 
 func (b busWorkspaceNotifier) NotifyChatUpdated(c store.Chat) {
 	if isSystemTask(b.db, c.TaskID) {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicChatUpdated, Payload: chatUpdatedPayload{Chat: chatViewOf(b.db, c)}})
+	b.bus.PublishNotifier(Event{Topic: TopicChatUpdated, Payload: chatUpdatedPayload{Chat: chatViewOf(b.db, c)}})
 }
 
 func (b busWorkspaceNotifier) NotifyChatArchived(c store.Chat) {
 	if isSystemTask(b.db, c.TaskID) {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicChatArchived, Payload: chatArchivedPayload{Chat: c}})
+	b.bus.PublishNotifier(Event{Topic: TopicChatArchived, Payload: chatArchivedPayload{Chat: c}})
 }
 
 // busAccountNotifier adapts the shared event bus to accounts.Notifier,
@@ -838,7 +841,13 @@ func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
 	// A run starting blocks Create PR (run_active); one ending may have
 	// changed the branch.
 	b.git.Invalidate(s.TaskID)
-	b.bus.Publish(Event{Topic: TopicRunStatus, Payload: runStatusPayload{
+	b.bus.PublishNotifier(Event{Topic: TopicRunStatus, Payload: runStatusPayloadOf(s)})
+}
+
+// runStatusPayloadOf is the run.status wire payload for s; the notifier and the
+// journal consumer share it so both paths send the same bytes.
+func runStatusPayloadOf(s runs.RunStatus) runStatusPayload {
+	return runStatusPayload{
 		RunID: s.ID, TaskID: s.TaskID, ChatID: s.ChatID, Status: string(s.Status),
 		StopReason: s.StopReason, Disposition: s.Disposition, SideEffects: s.SideEffects, Err: s.Err,
 		FailureKind: s.FailureKind, Window: s.FailureWindow, ResetAt: runs.FailureResetRFC3339(s), ResetInferred: s.FailureResetInferred,
@@ -846,14 +855,14 @@ func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
 		BaseSHA: derefStr(s.BaseSHA), HeadSHA: derefStr(s.HeadSHA), Dirty: s.Dirty,
 		ProfileID: s.ProfileID, FailoverOf: s.FailoverOf,
 		AppliedEffort: s.AppliedEffort, EffortUnconfirmed: s.EffortUnconfirmed,
-	}})
+	}
 }
 
 func (b busRunNotifier) NotifyRunFailover(fromRunID, toRunID string, taskID, toChatID int64) {
 	if isSystemTask(b.db, taskID) {
 		return
 	}
-	b.bus.Publish(Event{Topic: TopicRunFailover, Payload: runFailoverPayload{
+	b.bus.PublishNotifier(Event{Topic: TopicRunFailover, Payload: runFailoverPayload{
 		FromRunID: fromRunID, ToRunID: toRunID, TaskID: taskID, ToChatID: toChatID,
 	}})
 }
@@ -901,7 +910,7 @@ func (b busRunNotifier) NotifyChatQueueUpdated(chatID int64, items []store.ChatQ
 			return
 		}
 	}
-	b.bus.Publish(Event{Topic: TopicChatQueueUpdated, Payload: chatQueueUpdatedPayload{
+	b.bus.PublishNotifier(Event{Topic: TopicChatQueueUpdated, Payload: chatQueueUpdatedPayload{
 		ChatID: chatID, Items: toChatQueueItemParams(items),
 	}})
 }
