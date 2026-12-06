@@ -271,6 +271,14 @@ func cmdServe(args []string) int {
 	// the journal bounded.
 	evDisp := events.NewDispatcher(db.DB(), events.Retention{Days: cfg.Events.RetentionDays, MaxRows: cfg.Events.MaxRows})
 	db.SetEventWake(evDisp.Notify)
+	// E1 (#1272): the live bus reads the journal while events.busFromJournal is
+	// on; config.reload flips it at runtime.
+	srv.API().SetEventDispatcher(evDisp)
+	if cfg.Events.BusFromJournal {
+		if err := srv.API().SetBusFromJournal(ctx, true); err != nil {
+			log.Printf("events.busFromJournal: %v", err)
+		}
+	}
 	crash.Go("events.dispatcher", func() { evDisp.Run(ctx) })
 	// ADR-0053: runs that were running at an upgrade or interrupted by a crash
 	// never reached finish; collapse their rows to skeleton form now.
