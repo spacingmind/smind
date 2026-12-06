@@ -34,10 +34,10 @@ tests:
   - { name: TestChatCompact_RunStartDeliversView, run: "go test ./internal/runs -run '^TestChatCompact_RunStartDeliversView$' -count=1", timeoutSec: 600 }
   - { name: TestChatCompact_AutoOffByDefault_RunStart, run: "go test ./internal/runs -run '^TestChatCompact_AutoOffByDefault_RunStart$' -count=1", timeoutSec: 600 }
   - { name: TestChatCompact_AutoOffByDefault, run: "go test ./internal/config -run '^TestChatCompact_AutoOffByDefault$' -count=1", timeoutSec: 600 }
-  - { name: compact_action_calls_chat_compact_and_shows_the_banner, run: "bun run --cwd web/packages/ui test src/components/chat-compaction.test.tsx -t compact_action_calls_chat_compact_and_shows_the_banner", timeoutSec: 600 }
-  - { name: summary_and_omission_note_are_shown_on_demand, run: "bun run --cwd web/packages/ui test src/components/chat-compaction.test.tsx -t summary_and_omission_note_are_shown_on_demand", timeoutSec: 600 }
-  - { name: restore_calls_chat_compactRestore_and_clears_the_banner, run: "bun run --cwd web/packages/ui test src/components/chat-compaction.test.tsx -t restore_calls_chat_compactRestore_and_clears_the_banner", timeoutSec: 600 }
-  - { name: restore_is_disabled_once_a_run_started_from_the_view, run: "bun run --cwd web/packages/ui test src/components/chat-compaction.test.tsx -t restore_is_disabled_once_a_run_started_from_the_view", timeoutSec: 600 }
+  - { name: compact_action_calls_chat_compact_and_shows_the_banner, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t compact_action_calls_chat_compact_and_shows_the_banner", timeoutSec: 600 }
+  - { name: summary_and_omission_note_are_shown_on_demand, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t summary_and_omission_note_are_shown_on_demand", timeoutSec: 600 }
+  - { name: restore_calls_chat_compactRestore_and_clears_the_banner, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t restore_calls_chat_compactRestore_and_clears_the_banner", timeoutSec: 600 }
+  - { name: restore_is_disabled_once_a_run_started_from_the_view, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t restore_is_disabled_once_a_run_started_from_the_view", timeoutSec: 600 }
 mutations:
   - id: M1
     file: internal/store/chat_compactions.go
