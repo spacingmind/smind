@@ -433,10 +433,13 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		if gitSvc == nil || gh == nil || gh.c == nil || !ghctx.Available() {
 			return "", false, nil
 		}
-		tg, err := gitSvc.Get(taskID)
+		tg, err := gitSvc.Refresh(taskID)
 		if err != nil {
-			// Not tracked / no git: unaffected.
-			return "", false, nil
+			tg, err = gitSvc.Get(taskID)
+			if err != nil {
+				// Not tracked / no git: unaffected.
+				return "", false, nil
+			}
 		}
 		if tg.PR == nil {
 			// No PR: we can only know "has GitHub remote" by probing the repo.
