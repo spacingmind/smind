@@ -332,9 +332,22 @@ fn macos_layout(app: &AppHandle) -> Result<native::Layout, String> {
 /// The daemon is detached into its own process group but is still this app's child, so a thread reaps it
 /// when it exits: dropping a `Child` never waits, and every stopped daemon would stay a zombie until the app
 /// quits. The new daemon is tracked by pid from here on.
+fn write_managed_start_marker(log_path: &Path) {
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(log_path) {
+        use std::io::Write;
+        let _ = writeln!(f, "{}", managed::MANAGED_START_MARKER);
+    }
+}
+
 async fn spawn_native_daemon(layout: &native::Layout) -> Result<u32, String> {
     let layout = layout.clone();
-    let mut child = tauri::async_runtime::spawn_blocking(move || native::spawn_detached(&layout))
+    let mut child = tauri::async_runtime::spawn_blocking(move || {
+        write_managed_start_marker(&layout.log_path);
+        native::spawn_detached(&layout)
+    })
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e| e.to_string())?;
@@ -592,21 +605,6 @@ pub async fn auto_start(app: AppHandle) {
         return;
     }
     let status = compute_status(&app, &state).await;
-    let schema_log = log_path_for_platform(&app, detect_platform())
-        .and_then(|p| std::fs::read_to_string(p).ok())
-        .unwrap_or_default();
-    if !managed::should_restart_after_exit(None, &schema_log) {
-        let msg = status
-            .schema_too_new
-            .as_ref()
-            .map(schema_too_new_user_message)
-            .unwrap_or_else(|| {
-                "The local smind database was created by a newer version of smind. Update this app to open it.".to_string()
-            });
-        log::warn!("daemon auto-start: schema too new, not restarting: {msg}");
-        emit_progress(&app, "error", msg);
-        return;
-    }
     let action = startup_decision(
         settings,
         local_selected,
@@ -984,19 +982,6 @@ fn read_schema_too_new(app: &AppHandle, platform: Platform) -> Option<SchemaTooN
     })
 }
 
-#[cfg(target_os = "macos")]
-fn schema_too_new_user_message(info: &SchemaTooNewInfo) -> String {
-    let mut msg = String::from(
-        "The local smind database was created by a newer version of smind. Update this app to open it.",
-    );
-    if !info.db_path.is_empty() {
-        msg.push_str(&format!(" Database: {}", info.db_path));
-    }
-    if !info.log_path.is_empty() {
-        msg.push_str(&format!(" Log: {}", info.log_path));
-    }
-    msg
-}
 
 fn log_path_display(app: &AppHandle, platform: Platform) -> Option<String> {
     match platform {
@@ -1103,7 +1088,14 @@ async fn compute_status(app: &AppHandle, state: &DesktopState) -> DaemonStatus {
         .unwrap_or(version::Comparison::Unknown);
 
     let schema_too_new = if !reachable {
-        read_schema_too_new(app, platform)
+        let log = log_path_for_platform(app, platform)
+            .and_then(|p| std::fs::read_to_string(p).ok())
+            .unwrap_or_default();
+        if managed::should_restart_after_exit(None, &log) {
+            None
+        } else {
+            read_schema_too_new(app, platform)
+        }
     } else {
         None
     };
@@ -1281,6 +1273,7 @@ async fn install_or_update(app: &AppHandle, state: &DesktopState) -> Result<Daem
                 install_bundled_binary(&bundled_daemon_path_for_app()?, &layout.bin_path)?;
 
                 emit_progress(app, "starting", "Starting the daemon…");
+                write_managed_start_marker(&layout.log_path);
                 let child = windows_native::spawn_detached(&layout, &app_version)
                     .map_err(|e| e.to_string())?;
                 drop(child); // detached (its own process group); tracked by pid below, not by this handle.
@@ -1453,6 +1446,7 @@ async fn restart(app: &AppHandle, state: &DesktopState) -> Result<DaemonStatus, 
             #[cfg(target_os = "windows")]
             {
                 let layout = windows_layout()?;
+                write_managed_start_marker(&layout.log_path);
                 let child = windows_native::spawn_detached(&layout, &record.version)
                     .map_err(|e| e.to_string())?;
                 drop(child); // detached (its own process group); tracked by pid below, not by this handle.

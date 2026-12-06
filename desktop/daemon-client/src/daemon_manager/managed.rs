@@ -182,10 +182,17 @@ pub const SCHEMA_TOO_NEW_MARKER: &str = "smind: schema too new:";
 /// The exit code the daemon uses for that refusal (#1260).
 pub const SCHEMA_TOO_NEW_EXIT_CODE: i32 = 78;
 
+/// Written to the managed daemon log before each app-managed start so
+/// detection can ignore markers from older runs (#1260).
+pub const MANAGED_START_MARKER: &str = "smind: managed daemon starting";
+
 /// schema_too_new_from_log reports whether a daemon log contains the
-/// schema-too-new marker.
+/// schema-too-new marker. It only considers the last managed run: content
+/// before the final MANAGED_START_MARKER is from an older run and ignored,
+/// so a stale marker does not block a new start after an app update.
 pub fn schema_too_new_from_log(log: &str) -> bool {
-    log.lines().any(|line| line.contains(SCHEMA_TOO_NEW_MARKER))
+    let tail = log.rsplit_once(MANAGED_START_MARKER).map(|x| x.1).unwrap_or(log);
+    tail.lines().any(|line| line.contains(SCHEMA_TOO_NEW_MARKER))
 }
 
 /// should_restart_after_exit decides whether a managed daemon that just
@@ -293,6 +300,22 @@ mod tests {
         assert!(should_restart_after_exit(Some(1), ""));
         assert!(should_restart_after_exit(Some(0), "some other log line"));
         assert!(should_restart_after_exit(None, "open store: permission denied"));
+    }
+
+    #[test]
+    fn managed_daemon_stale_marker_does_not_block_new_start() {
+        let old_run = format!(
+            "{MANAGED_START_MARKER}\nsmind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1\n"
+        );
+        // A new start was attempted (e.g. after app update) and has not produced the marker.
+        let log = format!("{old_run}{MANAGED_START_MARKER}\n2026/01/01 starting...\n");
+        assert!(!schema_too_new_from_log(&log));
+        assert!(should_restart_after_exit(None, &log));
+
+        // But if the new run also hits schema-too-new, it must be detected.
+        let log2 = format!("{old_run}{MANAGED_START_MARKER}\nsmind: schema too new: store: database schema is newer than this smind: /tmp/smind.db has schema version 9, this smind knows version 1\n");
+        assert!(schema_too_new_from_log(&log2));
+        assert!(!should_restart_after_exit(None, &log2));
     }
 
     #[test]
