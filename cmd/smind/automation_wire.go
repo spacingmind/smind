@@ -25,11 +25,12 @@ const automationTickPeriod = 30 * time.Second
 // "automation", and the seat policy, depth guard and tree budget apply as for
 // any task.
 type automationStarter struct {
-	wm     *workspace.Manager
-	reg    *runs.Registry
-	runner *taskrunner.Runner
-	db     *store.Store
-	limits func() automation.Limits
+	wm         *workspace.Manager
+	reg        *runs.Registry
+	runner     *taskrunner.Runner
+	db         *store.Store
+	limits     func() automation.Limits
+	targetChat map[int64]int64
 }
 
 func (s automationStarter) Start(ctx context.Context, req automation.StartRequest) (automation.StartResult, error) {
@@ -55,10 +56,25 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 		if c.TaskID != req.Def.Target.TaskID {
 			return automation.StartResult{}, fmt.Errorf("target chat does not belong to target task")
 		}
-		// Queue into the target chat. StartWhenBusy will inherit sticky profile.
+		// Resolve the provider and run settings from the target chat's sticky
+		// profile (or its last run), so a fire inherits the seat the chat was
+		// running under instead of baking in the template's.
+		provider := taskrunner.Provider("")
+		perm := taskrunner.PermissionSettings{}
+		var thinkingLevel taskrunner.ThinkingLevel
+		model := ""
+		profileID := int64(0)
+		provider, perm, thinkingLevel, model, profileID = resolveAutomationTargetSticky(s, req.Def.Target.ChatID)
+		if provider == "" {
+			return automation.StartResult{TaskID: req.Def.Target.TaskID}, fmt.Errorf("target chat has no inherited profile or prior run settings")
+		}
+		startOpts := []runs.StartOption{runs.WithOrigin(automation.OriginAutomation), runs.WithAutomationAuditID(req.AuditID), runs.WithModel(model)}
+		if profileID > 0 {
+			startOpts = append(startOpts, runs.WithProfile(profileID))
+		}
+		s.targetChat[req.Def.Target.TaskID] = req.Def.Target.ChatID
 		out, err := s.reg.StartWhenBusy(context.WithoutCancel(ctx), s.wm, s.runner, req.Def.Target.TaskID, req.Def.Target.ChatID,
-			"", req.Prompt, taskrunner.PermissionSettings{}, "", runs.WhenBusyQueue, store.ChatQueueSourceAutomation, 0, 0,
-			runs.WithOrigin(automation.OriginAutomation), runs.WithAutomationAuditID(req.AuditID))
+			provider, req.Prompt, perm, thinkingLevel, runs.WhenBusyQueue, store.ChatQueueSourceAutomation, 0, 0, startOpts...)
 		if err != nil {
 			return automation.StartResult{TaskID: req.Def.Target.TaskID}, fmt.Errorf("queue into target chat: %w", err)
 		}
@@ -149,6 +165,11 @@ func (s automationStarter) Status(taskID int64, runID string) (automation.RunSta
 		// Run not found in history yet; might still be starting
 		return automation.RunStatus{State: "running"}, nil
 	}
+	// Target-mode queued fire: if the target task or chat is gone, the
+	// queued item can never be delivered, so the firing is over.
+	if targetTaskOrChatGone(s, taskID) {
+		return automation.RunStatus{State: "error"}, nil
+	}
 	// No run ID yet (e.g., queued but not delivered). Keep the firing open.
 	return automation.RunStatus{State: "running"}, nil
 }
@@ -198,6 +219,51 @@ func (a automationArchiver) HasUnmergedWork(taskID int64) (bool, error) {
 	return a.wm.TaskHasUnmergedWork(taskID)
 }
 
+// targetTaskOrChatGone reports whether a target-mode fire's task or chat is
+// gone (deleted or archived), so the queued item can never be delivered.
+func targetTaskOrChatGone(s automationStarter, taskID int64) bool {
+	t, err := s.wm.GetTask(taskID)
+	if err != nil || t.ArchivedAt != nil {
+		return true
+	}
+	if chatID, ok := s.targetChat[taskID]; ok {
+		if c, err := s.wm.GetChat(chatID); err != nil || c.ArchivedAt != nil {
+			return true
+		}
+	}
+	return false
+}
+
+// resolveAutomationTargetSticky resolves the provider and run settings a target-mode
+// fire inherits from the chat's sticky profile or last run. It is factored out so
+// the sticky-profile inheritance can be removed independently for testing.
+func resolveAutomationTargetSticky(s automationStarter, chatID int64) (taskrunner.Provider, taskrunner.PermissionSettings, taskrunner.ThinkingLevel, string, int64) {
+	provider := taskrunner.Provider("")
+	perm := taskrunner.PermissionSettings{}
+	var thinkingLevel taskrunner.ThinkingLevel
+	model := ""
+	profileID := int64(0)
+	if profID := s.reg.InheritedProfile(chatID); profID > 0 {
+		if prof, err := s.db.GetAgentProfile(profID); err == nil {
+			provider = taskrunner.Provider(prof.Provider)
+			perm = taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept}
+			thinkingLevel = taskrunner.ThinkingLevel(prof.ThinkingLevel)
+			model = prof.Model
+			profileID = prof.ID
+		}
+	}
+	if provider == "" {
+		if last, ok, err := s.reg.LatestChatRun(chatID); err == nil && ok {
+			provider = taskrunner.Provider(last.Provider)
+			perm = taskrunner.PermissionSettings{Mode: last.PermissionMode, AutoAccept: last.AutoAccept}
+			thinkingLevel = ""
+			model = last.Model
+			profileID = last.ProfileID
+		}
+	}
+	return provider, perm, thinkingLevel, model, profileID
+}
+
 func automationTreeLive(db *store.Store, reg *runs.Registry, taskID int64) (bool, error) {
 	busy, err := db.SubtreeBusy(taskID)
 	if err != nil || busy {
@@ -237,7 +303,7 @@ func automationTreeLive(db *store.Store, reg *runs.Registry, taskID int64) (bool
 func wireAutomations(ctx context.Context, db *store.Store, api *wsapi.API, wm *workspace.Manager, runner *taskrunner.Runner, sources ...automation.Source) (stop func()) {
 	eng := automation.New(automation.Deps{
 		Store:    db,
-		Starter:  automationStarter{wm: wm, reg: api.Runs, runner: runner, db: db, limits: func() automation.Limits { return automationConfig().Limits }},
+		Starter:  automationStarter{wm: wm, reg: api.Runs, runner: runner, db: db, limits: func() automation.Limits { return automationConfig().Limits }, targetChat: map[int64]int64{}},
 		Memory:   automation.Memory{Home: config.Dir()},
 		Sources:  sources,
 		Config:   automationConfig,
