@@ -1,7 +1,7 @@
 ---
 v: 1
 milestone: "E2 client resume from the journal with afterSeq (#1273)"
-base: origin/master
+base: origin/develop
 planRef: "#1273"
 acs:
   - id: AC1
@@ -26,10 +26,10 @@ tests:
   - { name: TestSubscribe_AfterSeq_ReplaysMissed, run: "go test ./internal/wsapi -run '^TestSubscribe_AfterSeq_ReplaysMissed$' -count=1", timeoutSec: 400 }
   - { name: TestSubscribe_BelowFloor_Resync, run: "go test ./internal/wsapi -run '^TestSubscribe_BelowFloor_Resync$' -count=1", timeoutSec: 400 }
   - { name: TestSubscribe_NoJournal_NoResume, run: "go test ./internal/wsapi -run '^TestSubscribe_NoJournal_NoResume$' -count=1", timeoutSec: 400 }
-  - { name: EventBridge_GapTriggersTargetedRefetch, run: "bun run --cwd web/packages/ui test src/lib/query/event-bridge.test.ts -t EventBridge_GapTriggersTargetedRefetch", timeoutSec: 180 }
-  - { name: EventBridge_NoFullInvalidateOnResume, run: "bun run --cwd web/packages/ui test src/hooks/use-daemon-events.query.test.tsx -t EventBridge_NoFullInvalidateOnResume", timeoutSec: 180 }
-  - { name: relay-resubscribe-afterSeq, run: "bun run --cwd web/packages/relay-client test src/__tests__/RelayConnection.test.ts -t 'resubscribe after a reconnect carries afterSeq'", timeoutSec: 180 }
-  - { name: relay-socket-forwards-resume, run: "bun run --cwd web/packages/relay-web test src/__tests__/relay-socket.test.ts -t relay_socket_forwards_resume_and_resync_for_client_resume", timeoutSec: 180 }
+  - { name: EventBridge_GapTriggersTargetedRefetch, run: "bun --cwd web/packages/ui run test src/lib/query/event-bridge.test.ts -t 'EventBridge_GapTriggersTargetedRefetch'", timeoutSec: 180 }
+  - { name: EventBridge_NoFullInvalidateOnResume, run: "bun --cwd web/packages/ui run test src/hooks/use-daemon-events.query.test.tsx -t 'EventBridge_NoFullInvalidateOnResume'", timeoutSec: 180 }
+  - { name: relay-resubscribe-afterSeq, run: "bun --cwd web/packages/relay-client run test src/__tests__/RelayConnection.test.ts -t 'resubscribe after a reconnect carries afterSeq'", timeoutSec: 180 }
+  - { name: relay-socket-forwards-resume, run: "bun --cwd web/packages/relay-web run test src/__tests__/relay-socket.test.ts -t 'relay_socket_forwards_resume_and_resync_for_client_resume'", timeoutSec: 180 }
 mutations:
   - id: M1
     file: internal/wsapi/resume.go
