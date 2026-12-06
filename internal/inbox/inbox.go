@@ -36,6 +36,7 @@ const (
 	// KindHandoffBlocked is a root task whose handoff reports it is blocked (or
 	// asks for a reopen or a dependency) and that no task follows (#1246).
 	KindHandoffBlocked = "handoff_blocked"
+	KindRunInterrupted = "run_interrupted"
 )
 
 // Item states.
@@ -162,6 +163,18 @@ type BlockedHandoff struct {
 	SubmittedAt time.Time
 }
 
+// InterruptedRun is a task's latest run when a daemon restart cut it off and
+// it was not auto-resumed — either because it already had side effects (held
+// for a person) or because it was already an automatic resume (second
+// interruption, #1207).
+type InterruptedRun struct {
+	RunID              string
+	TaskID             int64
+	SideEffects        string
+	SecondInterruption bool
+	FinishedAt         time.Time
+}
+
 // Review is a Steward review as the inbox sees it (ADR-0047 §5): its verdict,
 // staleness and failing gates. It carries no seat text; the summary is rebuilt
 // from the verdict, the head and the gate ids alone.
@@ -208,6 +221,9 @@ type Service struct {
 	// BlockedHandoffs lists the signal handoffs of root tasks nobody follows. Nil:
 	// nothing is derived.
 	BlockedHandoffs func() []BlockedHandoff
+	// InterruptedRuns lists tasks whose latest run was interrupted by a daemon
+	// restart and held for human review (side effects or second interruption).
+	InterruptedRuns func() []InterruptedRun
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -382,6 +398,14 @@ func (s *Service) derive() ([]Item, error) {
 		}
 	}
 
+	if s.InterruptedRuns != nil {
+		for _, ir := range s.InterruptedRuns() {
+			if it, ok := runInterruptedItem(ir, s.title(ir.TaskID)); ok {
+				items = append(items, it)
+			}
+		}
+	}
+
 	if s.HostPairs != nil {
 		for _, p := range s.HostPairs() {
 			items = append(items, Item{
@@ -447,6 +471,22 @@ func runFailedItem(fr FailedRun, title string) (Item, bool) {
 	return Item{
 		Key: "runfail:" + fr.RunID, Kind: KindRunFailed, TaskID: fr.TaskID, Title: title, Summary: clip(summary, MaxSummary),
 		CreatedAt: fr.FinishedAt, Attention: attention, Links: Links{TaskID: fr.TaskID, RunID: fr.RunID}, Action: fr.Action,
+	}, true
+}
+
+func runInterruptedItem(ir InterruptedRun, title string) (Item, bool) {
+	var summary string
+	switch {
+	case ir.SideEffects == store.SideEffectsSome:
+		summary = "Run interrupted by daemon restart (may have changed things); review and continue"
+	case ir.SecondInterruption:
+		summary = "Run interrupted a second time after auto-resume; review and continue"
+	default:
+		return Item{}, false
+	}
+	return Item{
+		Key: "runint:" + ir.RunID, Kind: KindRunInterrupted, TaskID: ir.TaskID, Title: title, Summary: clip(summary, MaxSummary),
+		CreatedAt: ir.FinishedAt, Attention: "high", Links: Links{TaskID: ir.TaskID, RunID: ir.RunID},
 	}, true
 }
 

@@ -266,11 +266,34 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 // for every connection the returned Handler accepts (see Handler's doc
 // comment for why a Run or terminal session's lifetime must be independent
 // of any one connection), plus the http.Handler itself.
-func New(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string) (*API, error) {
-	return newAPI(wm, acctReg, runner, db, token, gitOptions{})
+// Option configures wsapi.NewWithOptions.
+type Option func(*apiOptions)
+
+type apiOptions struct {
+	autoResumeAfterRestart bool
 }
 
-func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string, gopts gitOptions) (*API, error) {
+// WithAutoResumeAfterRestart sets whether interrupted runs with no side
+// effects are automatically resumed once at startup (#1207). Default false.
+func WithAutoResumeAfterRestart(on bool) Option {
+	return func(o *apiOptions) { o.autoResumeAfterRestart = on }
+}
+
+func New(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string) (*API, error) {
+	return newAPI(wm, acctReg, runner, db, token, gitOptions{}, apiOptions{})
+}
+
+// NewWithOptions is New with optional daemon startup settings (such as
+// orchestration.autoResumeAfterRestart).
+func NewWithOptions(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string, opts ...Option) (*API, error) {
+	var ao apiOptions
+	for _, opt := range opts {
+		opt(&ao)
+	}
+	return newAPI(wm, acctReg, runner, db, token, gitOptions{}, ao)
+}
+
+func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string, gopts gitOptions, aopts apiOptions) (*API, error) {
 	reg, err := runs.New(db)
 	if err != nil {
 		return nil, fmt.Errorf("wsapi: new: %w", err)
@@ -306,11 +329,19 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	profReg.SetNotifier(busProfileNotifier{bus: bus})
 	mcpReg.SetNotifier(busMcpServerNotifier{bus: bus})
 
-	// ADR-0021 §3/§5: give the Registry the dependencies its queue
-	// delivery needs (the same wm/runner every Start caller passes in),
-	// then deliver every chat's oldest queued prompt -- items that
-	// survived a daemon restart keep delivering (decision 5, as amended).
+	// ADR-0021 §3/§5 & #1207: wire startup config and starter, reconcile
+	// interrupted validations (#1204) before anything starts, run opt-in
+	// auto-resume of eligible interrupted runs, deliver surviving queued
+	// prompts, and finally announce any still-idle unnotified child runs.
+	reg.SetAutoResumeAfterRestart(aopts.autoResumeAfterRestart)
 	reg.SetStarter(wm, runner)
+	valSvc := newValidationService(db, bus)
+	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
+		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
+	}
+	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
+	valSeat.reconcileAll()
+	reg.ResumeInterruptedRuns()
 	reg.DeliverQueued()
 	// ADR-0024 §2: a prompt queued while a task's setup script ran is
 	// delivered when setup finishes (ok or failed).
@@ -428,16 +459,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		hs[method] = h
 	}
 	hs["skill.list"] = handleSkillList(pluginMgr)
-	valSvc := newValidationService(db, bus)
 	for method, h := range validationHandlers(valSvc) {
 		hs[method] = h
 	}
-	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
-		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
-	}
-
-	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
-	valSeat.reconcileAll()
 	hs["validation.request"] = valSeat.request
 	stewardSvc := newStewardService(db, bus, valSvc)
 	stewardH := newStewardHost(stewardHostOptions{Svc: stewardSvc, Rails: &steward.Rails{Store: db, Config: configSteward}, Collect: newStewardCollector(db, valSvc, gitSvc).withConfig(configSteward).collect, WM: wm, DB: db, Reg: reg, Runner: runner, ProfReg: profReg})

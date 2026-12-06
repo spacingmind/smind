@@ -220,6 +220,16 @@ type Registry struct {
 	// losing it for the restart's redelivery, ADR-0021 §5).
 	closing atomic.Bool
 
+	// draining latches once BeginDrain/Drain begins (#1207): new run.start
+	// requests queue instead of starting and queue delivery pauses so the
+	// queue survives the restart while in-flight runs finish up to a deadline.
+	draining atomic.Bool
+
+	// autoResumeAfterRestart controls opt-in automatic resumption of
+	// interrupted runs with no side effects after a daemon restart (#1207).
+	// Default false (off); live-reloadable via config.reload.
+	autoResumeAfterRestart atomic.Bool
+
 	// notifyMu serialises parent-notification evaluation (ADR-0041 B3) and
 	// guards the notify* settings below. Never held with mu or deliverMu.
 	notifyMu       sync.Mutex
@@ -990,6 +1000,9 @@ func (reg *Registry) withStoredUsage(out []RunSummary) {
 // provider's configured default; a claude-native run that resolves none is
 // refused with a *taskrunner.NoModelError, never launched unpinned).
 func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *taskrunner.Runner, taskID, chatID int64, provider taskrunner.Provider, prompt string, perm taskrunner.PermissionSettings, thinkingLevel taskrunner.ThinkingLevel, opts ...StartOption) (string, error) {
+	if reg.draining.Load() {
+		return "", fmt.Errorf("runs: start: %w", ErrDraining)
+	}
 	if err := validateIsolation(provider, opts); err != nil {
 		return "", err
 	}
@@ -2272,6 +2285,15 @@ func (reg *Registry) finish(r *run, err error) {
 	// succeeds.
 	_, _ = reg.st.UpdateRunStatus(r.id, string(status), &now, stopReason, errMsg)
 
+	var sideEffects string
+	if status == StatusStopped && (stopReason == StopReasonDaemonRestart || stopReason == StopReasonDaemonRestartFresh) {
+		sideEffects = store.SideEffectsSome
+		if rows, err := reg.st.ListRunEvents(r.id); err == nil {
+			sideEffects = classifyRunSideEffects(rows)
+		}
+		_ = reg.st.UpdateRunSideEffects(r.id, sideEffects)
+	}
+
 	// ADR-0041 B1: classify only error runs, stored with the same ordering
 	// rule. Never alters status, stop reason, error text or disposition.
 	var fail failure.Result
@@ -2328,6 +2350,9 @@ func (reg *Registry) finish(r *run, err error) {
 	r.finishedAt = &now
 	r.status = status
 	r.errMsg = errMsg
+	if sideEffects != "" {
+		r.sideEffects = sideEffects
+	}
 	subs := make([]*subQueue, 0, len(r.subscribers))
 	for _, q := range r.subscribers {
 		subs = append(subs, q)
