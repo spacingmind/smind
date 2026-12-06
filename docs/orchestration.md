@@ -132,6 +132,16 @@ queue delivery rechecks the grant and cancels a revoked queued item before it
 starts. A repeated grant-authorized send does not duplicate an already-queued
 item for the same grant.
 
+## Chat queue delivery
+
+A chat's queued prompts are delivered at turn boundaries (`internal/runs/queue.go`,
+`internal/store/chat_queue.go`). Each run started from a queue item records
+`runs.queue_item_id`, so redelivery marks the item delivered when a run already
+carries it instead of starting a second run; daemon start reconciles any item
+still queued whose run exists, so a crash between starting the run and marking
+the item converges without a duplicate. Queue delivery also rechecks send grants
+and cancels revoked items before they start (#1218).
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:
