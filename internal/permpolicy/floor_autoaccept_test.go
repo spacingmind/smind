@@ -37,6 +37,7 @@ func TestAutoAcceptFloor_Table(t *testing.T) {
 		`SMIND_HOME=$X smind stop`:       daemonControlID,
 		`bash -c 'smind stop'`:           "",
 		`eval "smind stop"`:              autoAcceptUnjudg,
+		`git stash; smind stop`:          daemonControlID,
 		`echo $(smind stop)`:             "",
 	}
 	for cmd, want := range hit {
@@ -46,7 +47,7 @@ func TestAutoAcceptFloor_Table(t *testing.T) {
 		}
 	}
 	pass := []string{
-		`go test ./internal/...`, `git status`, `git diff --stat`, `bun run test 2>&1 | tail -20`,
+		`go test ./internal/...`, `git status`, `git stash`, `git add -A`, `git push origin develop`, `git diff --stat`, `bun run test 2>&1 | tail -20`,
 		`cp a b`, `cp x /tmp/y`, `mkdir -p out && go build -o bin/smind ./cmd/smind`, `go build ./...`,
 		`cat <<'EOF' > notes.md
 hello

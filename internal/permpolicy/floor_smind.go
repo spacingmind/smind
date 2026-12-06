@@ -152,6 +152,19 @@ func (fs *floorSeg) binaryRules() (FloorHit, bool) {
 	return FloorHit{}, false
 }
 
+// aboutTheTask reports whether a floor id is about reaching outside the task
+// (the host, the install state, secrets, the daemon, config), as opposed to the
+// git workflow ids (stash, merge and tag, force push, add -A), which auto-accept
+// has always left to the Human's per-run choice and which only the engine's
+// own path enforces.
+func aboutTheTask(id string) bool {
+	switch id {
+	case "no-stash", "no-merge", "no-force-push", "no-add-all":
+		return false
+	}
+	return true
+}
+
 // AutoAcceptFloor is the single function that decides whether a request
 // reaches outside the task, for every auto-accept path (the ACP toggle, a
 // provider's synthetic auto-accept mode) and with the engine on or off. It is
@@ -174,7 +187,7 @@ func AutoAcceptFloor(req Request) (FloorHit, bool) {
 			return unjudged("the command is not visible, so it cannot be judged")
 		}
 		p := splitCommand(req.Command, req.pl().windows)
-		if h, ok := CheckFloor(req, p); ok {
+		if h, ok := checkFloorWhere(req, p, aboutTheTask); ok {
 			return h, true
 		}
 		if len(p.Unparsed) > 0 {
@@ -187,7 +200,7 @@ func AutoAcceptFloor(req Request) (FloorHit, bool) {
 		}
 		return FloorHit{}, false
 	}
-	if h, ok := CheckFloorPaths(req); ok {
+	if h, ok := CheckFloorPaths(req); ok && aboutTheTask(h.ID) {
 		return h, true
 	}
 	switch req.Tool {
