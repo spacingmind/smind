@@ -23,7 +23,7 @@ acs:
     text: "With onRateLimit: wait, a reset beyond the 24 hour threshold does not hold a retry: the run stays error/plan_window_exhausted, no retry item is queued, and the parent is notified; a reset inside the threshold still re-queues."
     covers: { tests: [TestRateLimitWait_LongReset_FailsAndNotifies, TestRateLimitWait_ShortReset_StillRequeues] }
   - id: AC7
-    text: "Diff review: scope is docs/orchestration.md, internal/runs/{failover,registry,quota_stop_test}, internal/runs/failure/{classify,resettext,resettext_test}, internal/taskrunner/{runner,acp_retry_stop_test}, internal/wsapi/run_failure_root_test and this contract; nothing under internal/runs/reconcile*.go or cmd/smind/wake_wiring.go changes; the antigravity branch is provider-scoped (an ordinary answer stays done)."
+    text: "Diff review: scope is docs/orchestration.md, internal/runs/{failover,registry,quota_stop_test}, internal/runs/failure/{classify,resettext,resettext_test}, internal/taskrunner/{runner,acp_retry_stop_test}, internal/wsapi/run_failure_root_test and this contract; nothing under internal/runs/reconcile*.go or cmd/smind/wake_wiring.go changes; the antigravity branch is provider-scoped."
     covers: { tests: [TestAgyQuotaText_OrdinaryRunStaysDone, TestClassify_ResetBeyondHorizonDropped] }
 tests:
   - { name: TestAgyQuotaText_ClassifiedWithReset, run: "go test ./internal/runs -run '^TestAgyQuotaText_ClassifiedWithReset$' -count=1", timeoutSec: 400 }
