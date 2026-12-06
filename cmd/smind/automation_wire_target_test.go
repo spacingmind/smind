@@ -40,7 +40,7 @@ func TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery(t *testing.
 	if task.WorktreePath == nil {
 		t.Fatal("no worktree path")
 	}
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte("hang"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte("hold"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -75,7 +75,7 @@ func TestAutomation_TargetExistingChat_KeepsStickyProfile_OnDelivery(t *testing.
 	}
 
 	// Release the seed run so the queued automation can deliver.
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte(""), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "release"), []byte("go"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	waitCond(t, "seed did not finish", func() bool {
@@ -138,7 +138,7 @@ func TestAutomation_TargetDeleted_FiringNotLeftRunning(t *testing.T) {
 	if task.WorktreePath == nil {
 		t.Fatal("no worktree path")
 	}
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte("hang"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte("hold"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -181,7 +181,7 @@ func TestAutomation_TargetDeleted_FiringNotLeftRunning(t *testing.T) {
 	}
 
 	// Release the seed run.
-	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "scenario"), []byte(""), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(*task.WorktreePath, "release"), []byte("go"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	waitCond(t, "seed did not finish", func() bool {
