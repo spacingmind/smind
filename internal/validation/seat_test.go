@@ -11,9 +11,9 @@ import (
 )
 
 func TestValidatorPrompt_ContainsOnlyStructuredFields(t *testing.T) {
-	rec := ContractRecord{ID: 12, Sha256: "abcd", Contract: parseGood(t).Contract, Body: "SECRET lead reasoning"}
+	rec := ContractRecord{ID: 12, TaskID: 9, Sha256: "abcd", Contract: parseGood(t).Contract, Body: "SECRET lead reasoning"}
 	p := BuildPrompt(rec, 5, sha1x, "success")
-	for _, want := range []string{"validation #5", sha1x, "AC1", "TestA", "M1", "internal/x/y.go", "C1", "F1", "validation_verdict_submit", "restored", "git checkout -- <file>"} {
+	for _, want := range []string{"validation #5", sha1x, "AC1", "TestA", "M1", "internal/x/y.go", "C1", "F1", "validation_verdict_submit", "restored", "validation mutate --task 9 <mutationId>"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt lacks %q", want)
 		}
@@ -37,7 +37,7 @@ func TestValidatorPrompt_NeverContainsBodyOrLeadNotes(t *testing.T) {
 }
 
 func TestBuildPrompt_StatesCIFirstRule(t *testing.T) {
-	rec := ContractRecord{ID: 12, Sha256: "abcd", Contract: parseGood(t).Contract}
+	rec := ContractRecord{ID: 12, TaskID: 9, Sha256: "abcd", Contract: parseGood(t).Contract}
 	p := BuildPrompt(rec, 5, sha1x, "success")
 	for _, want := range []string{
 		"CI-first",
