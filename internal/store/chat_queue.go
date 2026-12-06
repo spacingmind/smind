@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // Chat queue item statuses and sources (ADR-0021).
@@ -134,17 +136,23 @@ func (s *Store) EnqueueChatPromptAt(chatID int64, prompt, runConfig, source stri
 	}
 
 	now := time.Now().UTC()
-	res, err := s.db.Exec(
-		`INSERT INTO chat_queue (chat_id, prompt, run_config, source, from_task_id, from_chat_id, priority, status, run_id, cancel_reason, attachments, not_before, created_at, updated_at)
+	var id int64
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`INSERT INTO chat_queue (chat_id, prompt, run_config, source, from_task_id, from_chat_id, priority, status, run_id, cancel_reason, attachments, not_before, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', NULL, '', ?, ?, ?, ?)`,
-		chatID, prompt, runConfig, source, nullID(fromTaskID), nullID(fromChatID), priority, attachments, timePtrToNull(utcPtr(notBefore)), now, now,
-	)
+			chatID, prompt, runConfig, source, nullID(fromTaskID), nullID(fromChatID), priority, attachments, timePtrToNull(utcPtr(notBefore)), now, now,
+		)
+		if err != nil {
+			return nil, fmt.Errorf("insert chat queue item for chat %d: %w", chatID, err)
+		}
+		if id, err = res.LastInsertId(); err != nil {
+			return nil, fmt.Errorf("chat queue item id: %w", err)
+		}
+		return queueEventTx(tx, chatID, id, "queued"), nil
+	})
 	if err != nil {
-		return ChatQueueItem{}, fmt.Errorf("insert chat queue item for chat %d: %w", chatID, err)
-	}
-	id, err := res.LastInsertId()
-	if err != nil {
-		return ChatQueueItem{}, fmt.Errorf("chat queue item id: %w", err)
+		return ChatQueueItem{}, err
 	}
 	return s.GetChatQueueItem(id)
 }
@@ -271,15 +279,24 @@ func (s *Store) ReleaseHeldRetries(provider string, now time.Time) ([]int64, err
 // delivery started. Only a queued item can be marked delivered; anything
 // else is a store bug and an error.
 func (s *Store) MarkDelivered(id int64, runID string) error {
-	res, err := s.db.Exec(
-		`UPDATE chat_queue SET status = 'delivered', run_id = ?, updated_at = ? WHERE id = ? AND status = 'queued'`,
-		runID, time.Now().UTC(), id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`UPDATE chat_queue SET status = 'delivered', run_id = ?, updated_at = ? WHERE id = ? AND status = 'queued'`,
+			runID, time.Now().UTC(), id,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, errNotQueued
+		}
+		return queueEventByItemTx(tx, id, "delivered"), nil
+	})
+	if errors.Is(err, errNotQueued) {
+		return fmt.Errorf("mark chat queue item %d delivered: not queued", id)
+	}
 	if err != nil {
 		return fmt.Errorf("mark chat queue item %d delivered: %w", id, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("mark chat queue item %d delivered: not queued", id)
 	}
 	return nil
 }
@@ -288,15 +305,24 @@ func (s *Store) MarkDelivered(id int64, runID string) error {
 // (ChatQueueCancelUser/ChatQueueCancelAuto) and a display reason. Only a
 // queued item can be cancelled; anything else is an error.
 func (s *Store) MarkCancelled(id int64, kind, reason string) error {
-	res, err := s.db.Exec(
-		`UPDATE chat_queue SET status = 'cancelled', cancel_reason = ?, cancel_kind = ?, updated_at = ? WHERE id = ? AND status = 'queued'`,
-		reason, kind, time.Now().UTC(), id,
-	)
+	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(
+			`UPDATE chat_queue SET status = 'cancelled', cancel_reason = ?, cancel_kind = ?, updated_at = ? WHERE id = ? AND status = 'queued'`,
+			reason, kind, time.Now().UTC(), id,
+		)
+		if err != nil {
+			return nil, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return nil, errNotQueued
+		}
+		return queueEventByItemTx(tx, id, "cancelled"), nil
+	})
+	if errors.Is(err, errNotQueued) {
+		return fmt.Errorf("cancel chat queue item %d: not queued", id)
+	}
 	if err != nil {
 		return fmt.Errorf("cancel chat queue item %d: %w", id, err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("cancel chat queue item %d: not queued", id)
 	}
 	return nil
 }
@@ -442,4 +468,68 @@ func (s *Store) ReferencedAttachmentSets() (map[string]bool, error) {
 		out[id] = true
 	}
 	return out, nil
+}
+
+var errNotQueued = errors.New("not queued")
+
+// RunForQueueItem returns the run that delivered queue item itemID, if any
+// (#1218): a run row carrying queue_item_id means the item already started, so
+// redelivery must mark it delivered instead of starting a second run.
+func (s *Store) RunForQueueItem(itemID int64) (runID string, ok bool, err error) {
+	err = s.db.QueryRow(`SELECT id FROM runs WHERE queue_item_id = ? ORDER BY started_at LIMIT 1`, itemID).Scan(&runID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("run for queue item %d: %w", itemID, err)
+	}
+	return runID, true, nil
+}
+
+// ReconcileQueueDelivered marks every still-queued item delivered when a run
+// already carries it (a crash or a failed MarkDelivered between starting the run
+// and marking the item), returning how many it converged (#1218). Each one
+// commits with its chat.queueUpdated journal row.
+func (s *Store) ReconcileQueueDelivered() (int, error) {
+	rows, err := s.db.Query(`SELECT q.id, r.id FROM chat_queue q JOIN runs r ON r.queue_item_id = q.id WHERE q.status = 'queued' ORDER BY q.id`)
+	if err != nil {
+		return 0, fmt.Errorf("reconcile queue: %w", err)
+	}
+	type pair struct {
+		item  int64
+		runID string
+	}
+	var todo []pair
+	for rows.Next() {
+		var p pair
+		if err := rows.Scan(&p.item, &p.runID); err != nil {
+			_ = rows.Close()
+			return 0, fmt.Errorf("reconcile queue: %w", err)
+		}
+		todo = append(todo, p)
+	}
+	_ = rows.Close()
+	n := 0
+	for _, p := range todo {
+		if err := s.MarkDelivered(p.item, p.runID); err != nil {
+			continue // lost a race with the live path: already delivered
+		}
+		n++
+	}
+	return n, nil
+}
+
+// queueEventTx is the chat.queueUpdated journal event for item id of chatID.
+func queueEventTx(tx *sql.Tx, chatID, id int64, status string) []events.Event {
+	var taskID int64
+	_ = tx.QueryRow(`SELECT task_id FROM chats WHERE id = ?`, chatID).Scan(&taskID)
+	return []events.Event{withIDs(jev(events.KindChatQueueUpdated, map[string]any{"itemId": id, "status": status}), workspaceOfTaskTx(tx, taskID), taskID, "", chatID)}
+}
+
+func queueEventByItemTx(tx *sql.Tx, id int64, status string) []events.Event {
+	var chatID int64
+	if err := tx.QueryRow(`SELECT chat_id FROM chat_queue WHERE id = ?`, id).Scan(&chatID); err != nil {
+		return nil
+	}
+	return queueEventTx(tx, chatID, id, status)
 }

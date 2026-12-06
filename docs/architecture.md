@@ -64,6 +64,31 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
 - **Principals**: some methods (grants, links, secrets) are human-only and refused to agent callers
   (`internal/permpolicy`, `internal/wsapi`).
 
+## Event journal (E0 of the event-driven core)
+
+Every committed run, task, space, workspace and chat state transition also appends one row to the `events` table
+(`internal/events`, `internal/store/journal.go`), so a later reader can see a change the live bus missed. In this stage the
+journal is **dual-written beside the notifier hooks** and nothing reads it to feed the bus: the wsapi topics, payloads and
+timing are unchanged (the bus is fed from the journal in E1).
+
+- **What is journaled**: the kinds in `internal/events/kinds.go` (`run.status`, `run.failover`, `task.status|created|updated|
+  archived|deleted`, `chat.created|updated|archived|queueUpdated`, `workspace.created|deleted`, `space.created|deleted`).
+  Each kind carries its wake policy (`wake`, `digest` or `silent`) and the wsapi topic it will publish on. A row has a global
+  `seq`, a ULID `id`, the workspace/task/run/chat ids and a JSON payload of at most 2 KB (ids and the changed value; readers
+  re-read the tables). Hidden system tasks are not journaled, as the notifiers drop them. Permission and question prompts have
+  no committed state yet and join in a later stage.
+- **Outbox rule**: the store method that commits the change appends the journal row in the **same transaction**
+  (`writeJournaled`). A rollback removes both; a crash after the commit leaves both. A transition costs its own write plus one
+  journal insert, in one commit.
+- **Dispatcher**: one reader goroutine reads `seq > cursor` for each registered consumer, woken by a non-blocking commit signal
+  (a channel of one) and a 5 s fallback timer. A consumer's cursor (`event_consumers`) advances in the **same transaction** as
+  the consumer's effect, so a crash redelivers exactly the uncommitted batch.
+- **Retention**: events are kept for `events.retentionDays` (default 7) and at most `events.maxRows` (default 50000); the
+  dispatcher prunes at start and hourly. A consumer whose cursor falls below the retention floor gets
+  `ErrResyncRequired` (or its `ResyncRequired` hook) and is never skipped silently.
+- **Queue delivery (#1218)**: a run started from a chat queue item records `runs.queue_item_id`. Redelivery marks the item
+  delivered when a run already carries it, and daemon start reconciles any such item, so one queued prompt never runs twice.
+
 ## Clients
 
 | Client | Path | Notes |

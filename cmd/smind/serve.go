@@ -22,6 +22,7 @@ import (
 	"github.com/spacingmind/smind/internal/automation"
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/events"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
@@ -248,6 +249,13 @@ func cmdServe(args []string) int {
 	// ADR-0039 §4: the git state loop idles until a client subscribes to task.git.
 	// Run events retention: first pass two minutes after start, then daily.
 	srv.API().Pruner.Start(ctx)
+	// Event journal (#1230, E0): the dispatcher prunes by events.retentionDays /
+	// events.maxRows and wakes on each journalling commit. No consumer is
+	// registered yet (the bus is fed from the journal in E1), so it only keeps
+	// the journal bounded.
+	evDisp := events.NewDispatcher(db.DB(), events.Retention{Days: cfg.Events.RetentionDays, MaxRows: cfg.Events.MaxRows})
+	db.SetEventWake(evDisp.Notify)
+	crash.Go("events.dispatcher", func() { evDisp.Run(ctx) })
 	// ADR-0053: runs that were running at an upgrade or interrupted by a crash
 	// never reached finish; collapse their rows to skeleton form now.
 	crash.GoFatal("smind.finalizePending", func() { srv.API().Runs.FinalizePending(ctx) })
