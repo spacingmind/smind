@@ -267,9 +267,9 @@ func TestChatCompact_RunStartDeliversView(t *testing.T) {
 	}
 }
 
-// TestChatCompact_AutoOffByDefault: with the default settings a long chat is
+// TestChatCompact_AutoOffByDefault_RunStart: with the default settings a long chat is
 // never compacted by a run start; with chat.autoCompact on it is.
-func TestChatCompact_AutoOffByDefault(t *testing.T) {
+func TestChatCompact_AutoOffByDefault_RunStart(t *testing.T) {
 	t.Parallel()
 	if DefaultCompactSettings().Auto {
 		t.Fatal("DefaultCompactSettings().Auto = true, want off")
