@@ -945,6 +945,30 @@ var migrations = []migration{
 			return err
 		},
 	},
+	{
+		// #1274 (E5): durable push outbox with restart-safe dedupe on dedupe_key.
+		name: "push_outbox",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS push_outbox (
+					id          INTEGER PRIMARY KEY AUTOINCREMENT,
+					dedupe_key  TEXT NOT NULL UNIQUE,
+					payload     TEXT NOT NULL,
+					status      TEXT NOT NULL DEFAULT 'pending',
+					attempts    INTEGER NOT NULL DEFAULT 0,
+					last_error  TEXT NOT NULL DEFAULT '',
+					created_at  TIMESTAMP NOT NULL,
+					sent_at     TIMESTAMP
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_push_outbox_pending ON push_outbox(status, id) WHERE status = 'pending'`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

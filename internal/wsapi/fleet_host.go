@@ -318,8 +318,9 @@ type fleetOKResult struct {
 // live host-principal connections by host id, and the SAS a human should
 // still compare for a pending pairing.
 type fleetHost struct {
-	opts FleetOptions
-	bus  *eventBus
+	opts      FleetOptions
+	bus       *eventBus
+	onChanged func()
 
 	mu    sync.Mutex
 	conns map[string]map[*conn]struct{}
@@ -381,6 +382,7 @@ func (a *API) SetFleet(o FleetOptions) {
 	f := &fleetHost{opts: o, bus: a.bus, conns: map[string]map[*conn]struct{}{}, sas: map[string]string{}}
 	a.fleet = f
 	if a.inbox != nil {
+		f.onChanged = a.inbox.Poke
 		a.inbox.setLinkIssues(fleetInboxLinkIssues(o.Links, func() bool { return configFleetEnabled() }))
 	}
 	a.hs[hello.MethodChallenge] = f.handleChallenge
@@ -453,6 +455,9 @@ func (a *API) FleetHostsChanged() {
 func (f *fleetHost) changed() {
 	if f.bus != nil {
 		f.bus.Publish(Event{Topic: TopicFleetHostsChanged})
+	}
+	if f.onChanged != nil {
+		f.onChanged()
 	}
 }
 
