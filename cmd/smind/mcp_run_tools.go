@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -23,16 +24,16 @@ import (
 // registerMCPRunTools adds the run-reading tools, task_wait, and task_stop
 // to the catalog.
 func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_status", Description: "Non-blocking snapshot of a run: status, the last few transcript entries, and any still-pending permission request or agent question. A pending permission or question means the run is NOT finished: loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); if it is waiting_question, a HUMAN answers it via `smind task answer` or the sMind UI (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped mean the run ended. A done run whose `disposition` is \"needs-continue\" hit a turn/token/budget cap and is NOT finished: send \"continue\". Includes the run's git provenance (baseSha, headSha, dirty) when known. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately."}, mcpTaskStatus(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's full (or tailed) transcript and current status."}, mcpTaskLogs(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Description: "List a run's still-pending permission requests (read-only). The human approves or denies them via `smind task approve` or the sMind web UI; there is no tool for that here. Each request carries a `detail` for writes (path, size change, replacesExisting, largeShrink, diff or preview): surface it to the human as is. loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped mean the run ended."}, mcpTaskPermissions(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "With host, one bounded long poll (max 25s) on a run of a peer host: re-issue it with the returned nextCursor until done; waiting_permission there means a HUMAN on that host approves, you cannot. Otherwise: block until a run finishes (done/error/stopped), a permission request or an agent question goes pending, or the timeout elapses (default 120s). Check `state`: loop: task_wait; if state is waiting_permission, a HUMAN approves (you cannot); if it is waiting_question, a HUMAN answers the question via `smind task answer` or the sMind UI (you cannot); then task_wait again (pass ignorePermissionIds to skip requests you already surfaced); only done/error/stopped/interrupted mean the run ended; an interrupted run (the daemon restarted) is NOT finished: its message says whether it may have changed things (sideEffects some: tell the human; task_send to that task is refused until a human continues it); a done run with `disposition` \"needs-continue\" hit a turn/token/budget cap and is NOT finished (send \"continue\"). A human answers a pending question or approves a pending permission out of band (sMind web UI, `smind task answer` or `smind task approve`); to keep waiting after surfacing it, re-issue task_wait with ignorePermissionIds listing the request ids you have already surfaced -- the wait then ends only on a NEW pending request, a terminal status, or the timeout. Pass runIds (2-16 distinct runs, instead of runId) to wait for the first of several: it returns as soon as any one is done/error/stopped or has a pending permission, and runId in the result names which. A timeout is not a failure -- timedOut: true just means the run is still going; re-issue task_wait with the same runId to keep waiting, or use task_status for a non-blocking check. A failed run with failureKind rate_limited hit a provider quota: resetAt says when it resets; retry on another provider or after resetAt, do not retry immediately."}, mcpTaskWait(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_status", Description: "Non-blocking run snapshot (last ~20 events + pending permission/question). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, baseSha, headSha, dirty, events, pendingPermission, pendingQuestion, host/globalId/costUsd/statusUnknown/note (host reads)."}, mcpTaskStatus(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's transcript and current status. Default: a bounded tail plus the final reply and any handoff block (not the whole transcript). Params: tail (last N events), kinds (filter: final,tool,permission,question,text,user,thinking,raw or raw event types), sinceSeq (skip first N events), maxChars (cap returned event text; default 16000), finalOnly (only final reply + handoff block). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, action, failureNote, events[{type,text,toolName,title,status,input,result,summary,requestId,detail,...}], host/nextCursor/hasMore (host reads)."}, mcpTaskLogs(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Description: "List still-pending permission requests (read-only). Keys: runId, pending[{requestId,summary,options,detail}], expired[{requestId,summary,expiredAt}]. Humans approve/deny out of band."}, mcpTaskPermissions(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "Block until a run reaches a wait-worthy state or timeout (default 120s). Use runId, runIds (2-16), or childrenOf. Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, pendingPermission, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, fallbackProfileId, host/nextCursor/done/waitingPermission/events (host reads). Host mode: bounded long poll (max 25s), runId required, returns nextCursor."}, mcpTaskWait(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_stop", Description: "Stop a running run. With host (and the remote taskId) it stops a run on a peer host."}, mcpTaskStop(client))
 }
 
 // runIDInput is the shared argument shape of the run-reading tools.
 type runIDInput struct {
-	RunID string `json:"runId" jsonschema:"id of the run (returned by task_send)"`
+	RunID string `json:"runId" jsonschema:"run id (from task_send)"`
 }
 
 // mcpRunLogs performs one run.logs call with the given tail (0 = full
@@ -112,35 +113,35 @@ type taskStatusOutput struct {
 	Status            string                `json:"status"`
 	StopReason        string                `json:"stopReason,omitempty"`
 	StopNote          string                `json:"stopNote,omitempty"`
-	Disposition       string                `json:"disposition,omitempty" jsonschema:"\"needs-continue\" when the run ended done at a turn, token or budget cap: it is NOT finished (send a follow-up such as \"continue\"); absent otherwise. Not a status: status stays done"`
+	Disposition       string                `json:"disposition,omitempty" jsonschema:"\"needs-continue\" when cut off at cap (not finished); else absent"`
 	Err               string                `json:"err,omitempty"`
-	FailureKind       string                `json:"failureKind,omitempty" jsonschema:"typed terminal reason of an error run: rate_limited means the run hit a provider quota (retry on another provider or after resetAt, not immediately); absent otherwise"`
-	Window            string                `json:"window,omitempty" jsonschema:"for rate_limited: the quota window that was hit, e.g. 5h or weekly; absent when unknown"`
-	ResetAt           string                `json:"resetAt,omitempty" jsonschema:"for rate_limited: when the quota resets, RFC 3339 UTC; absent when unknown"`
-	ResetInferred     bool                  `json:"resetInferred,omitempty" jsonschema:"true when resetAt was read in an assumed zone (approximate; show with ≈); absent for a stated reset"`
-	Action            *failure.Action       `json:"action,omitempty" jsonschema:"the concrete next step for a failed run: kind (sign_in, wait_until, switch_profile, pick_model, auto_retry, retry_now, continue), target and a one-line label; route on failureKind plus action.kind"`
-	FailureNote       string                `json:"failureNote,omitempty" jsonschema:"for a failed run with a typed failureKind: one line naming the class, the next step (action.label) and what NOT to do (for example do not retry or fall back for auth_expired); route on failureKind plus action.kind"`
+	FailureKind       string                `json:"failureKind,omitempty" jsonschema:"typed failure kind (e.g. rate_limited); see instructions"`
+	Window            string                `json:"window,omitempty" jsonschema:"rate-limit window (e.g. 5h/weekly) when known"`
+	ResetAt           string                `json:"resetAt,omitempty" jsonschema:"quota reset time RFC3339 UTC when known"`
+	ResetInferred     bool                  `json:"resetInferred,omitempty" jsonschema:"true when resetAt is approximate"`
+	Action            *failure.Action       `json:"action,omitempty" jsonschema:"next-step action {kind,target,label}; see instructions"`
+	FailureNote       string                `json:"failureNote,omitempty" jsonschema:"one-line failure note (class/next step/what not to do)"`
 	BaseSHA           string                `json:"baseSha,omitempty" jsonschema:"full commit SHA of the run's worktree when it started; omitted when unknown"`
 	HeadSHA           string                `json:"headSha,omitempty" jsonschema:"full commit SHA of the run's worktree at its latest capture; omitted when unknown"`
 	Dirty             *bool                 `json:"dirty,omitempty" jsonschema:"whether the run's worktree had uncommitted changes at its latest capture; omitted when unknown"`
-	FallbackProfileID int64                 `json:"fallbackProfileId,omitempty" jsonschema:"for a rate_limited run: the profile its author named as the fallback; start the work again with task_send profileId set to it on a NEW chat (chat_new), because a chat is bound to its provider"`
+	FallbackProfileID int64                 `json:"fallbackProfileId,omitempty" jsonschema:"fallback profile id for rate_limited (use on a NEW chat)"`
 	Events            []mcpRunEvent         `json:"events"`
 	PendingPermission *pendingPermissionOut `json:"pendingPermission,omitempty"`
 	// PendingQuestion is the first still-pending agent question, the
 	// task_status twin of task_wait's waiting_question.
 	PendingQuestion *pendingQuestionOut `json:"pendingQuestion,omitempty"`
 	Host            string              `json:"host,omitempty" jsonschema:"set for a host read: the peer host's alias"`
-	GlobalID        string              `json:"globalId,omitempty" jsonschema:"set for a host read when the task is known: <alias>:<taskId>"`
+	GlobalID        string              `json:"globalId,omitempty" jsonschema:"<alias>:<taskId> (host reads)"`
 	CostUSD         *float64            `json:"costUsd,omitempty" jsonschema:"set for a host read: the run's cost in USD when the peer reports one"`
-	StatusUnknown   bool                `json:"statusUnknown,omitempty" jsonschema:"set for a host read that could not observe the run: the run is NOT finished, its status is unknown"`
-	Note            string              `json:"note,omitempty" jsonschema:"set for a host read with status_unknown: what to do next"`
+	StatusUnknown   bool                `json:"statusUnknown,omitempty" jsonschema:"true when host could not observe run (NOT finished)"`
+	Note            string              `json:"note,omitempty" jsonschema:"status_unknown guidance"`
 }
 
 // taskStatusInput is task_status's argument shape: runId, plus the optional
 // host-read fields.
 type taskStatusInput struct {
-	RunID  string `json:"runId" jsonschema:"id of the run (returned by task_send)"`
-	Host   any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Read that host instead of this daemon. Direct reads only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon"`
+	RunID  string `json:"runId" jsonschema:"run id (from task_send)"`
+	Host   any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
 	TaskID int64  `json:"taskId,omitempty" jsonschema:"only with host: the peer's task id (the run id may be omitted to read the task's latest run)"`
 }
 
@@ -199,9 +200,13 @@ func buildTaskStatusOutput(result runLogsResult) taskStatusOutput {
 
 // taskLogsInput is task_logs's argument shape (wrapping run.logs).
 type taskLogsInput struct {
-	RunID string `json:"runId" jsonschema:"id of the run whose transcript to read"`
-	Tail  int    `json:"tail,omitempty" jsonschema:"return only the last N entries (default: all)"`
-	Host  any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Read that host instead of this daemon. Direct reads only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon"`
+	RunID     string   `json:"runId" jsonschema:"id of the run whose transcript to read"`
+	Tail      int      `json:"tail,omitempty" jsonschema:"last N events (default 60 when unfiltered)"`
+	Kinds     []string `json:"kinds,omitempty" jsonschema:"filter: final,tool,permission,question,text,user,thinking,raw or type names"`
+	SinceSeq  int      `json:"sinceSeq,omitempty" jsonschema:"skip first N events before filtering"`
+	MaxChars  int      `json:"maxChars,omitempty" jsonschema:"cap returned chars (default 16000; 0=no cap)"`
+	FinalOnly bool     `json:"finalOnly,omitempty" jsonschema:"only final reply + handoff block"`
+	Host      any      `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
 	// TaskID and Cursor apply to host reads only.
 	TaskID int64 `json:"taskId,omitempty" jsonschema:"REQUIRED with host: the peer's task id (the peer lists activity per task)"`
 	Cursor int64 `json:"cursor,omitempty" jsonschema:"only with host: continue the peer's activity from this cursor"`
@@ -218,12 +223,12 @@ type taskLogsOutput struct {
 	// Disposition is "needs-continue" for a run cut off at a cap; see taskStatusOutput.
 	Disposition   string          `json:"disposition,omitempty"`
 	Err           string          `json:"err,omitempty"`
-	FailureKind   string          `json:"failureKind,omitempty" jsonschema:"typed terminal reason of an error run: rate_limited means the run hit a provider quota (retry on another provider or after resetAt, not immediately); absent otherwise"`
-	Window        string          `json:"window,omitempty" jsonschema:"for rate_limited: the quota window that was hit, e.g. 5h or weekly; absent when unknown"`
-	ResetAt       string          `json:"resetAt,omitempty" jsonschema:"for rate_limited: when the quota resets, RFC 3339 UTC; absent when unknown"`
-	ResetInferred bool            `json:"resetInferred,omitempty" jsonschema:"true when resetAt was read in an assumed zone (approximate; show with ≈); absent for a stated reset"`
-	Action        *failure.Action `json:"action,omitempty" jsonschema:"the concrete next step for a failed run: kind (sign_in, wait_until, switch_profile, pick_model, auto_retry, retry_now, continue), target and a one-line label; route on failureKind plus action.kind"`
-	FailureNote   string          `json:"failureNote,omitempty" jsonschema:"for a failed run with a typed failureKind: one line naming the class, the next step (action.label) and what NOT to do (for example do not retry or fall back for auth_expired); route on failureKind plus action.kind"`
+	FailureKind   string          `json:"failureKind,omitempty" jsonschema:"typed failure kind (e.g. rate_limited); see instructions"`
+	Window        string          `json:"window,omitempty" jsonschema:"rate-limit window (e.g. 5h/weekly) when known"`
+	ResetAt       string          `json:"resetAt,omitempty" jsonschema:"quota reset time RFC3339 UTC when known"`
+	ResetInferred bool            `json:"resetInferred,omitempty" jsonschema:"true when resetAt is approximate"`
+	Action        *failure.Action `json:"action,omitempty" jsonschema:"next-step action {kind,target,label}; see instructions"`
+	FailureNote   string          `json:"failureNote,omitempty" jsonschema:"one-line failure note (class/next step/what not to do)"`
 	Events        []mcpRunEvent   `json:"events"`
 	// Host, NextCursor and HasMore are set for a host read only.
 	Host       string `json:"host,omitempty"`
@@ -237,26 +242,295 @@ type taskLogsOutput struct {
 	OwnedByHost    string `json:"ownedByHost,omitempty"`
 }
 
-// mcpTaskLogs wraps run.logs: full or tailed transcript plus the run's
-// current status, mirroring `smind task logs` (without --follow, which
-// has no request/response MCP shape).
+const (
+	defaultTaskLogsTail     = 60
+	defaultTaskLogsMaxChars = 16000
+)
+
+func taskLogsKindMatch(kind string, kinds []string) bool {
+	if len(kinds) == 0 {
+		return true
+	}
+	for _, k := range kinds {
+		switch k {
+		case "final":
+			if kind == "text" || kind == "done" {
+				return true
+			}
+		case "tool":
+			if kind == "tool_call" {
+				return true
+			}
+		case "permission":
+			if kind == "permission_request" || kind == "permission_resolved" {
+				return true
+			}
+		case "question":
+			if kind == "question_request" || kind == "question_resolved" {
+				return true
+			}
+		default:
+			if kind == k {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func eventTextSize(e mcpRunEvent) int {
+	n := len(e.Text) + len(e.Summary) + len(e.Title) + len(e.ToolName) + len(e.Reason) + len(e.StopReason)
+	if e.Input != nil {
+		if b, err := json.Marshal(e.Input); err == nil {
+			n += len(b)
+		}
+	}
+	if e.Result != nil {
+		if b, err := json.Marshal(e.Result); err == nil {
+			n += len(b)
+		}
+	}
+	if e.Payload != nil {
+		if b, err := json.Marshal(e.Payload); err == nil {
+			n += len(b)
+		}
+	}
+	return n
+}
+
+func truncateString(s string, max int) string {
+	if max <= 0 || len(s) <= max {
+		return s
+	}
+	if max <= 3 {
+		return s[:max]
+	}
+	return s[:max-3] + "..."
+}
+
+func capEventText(e mcpRunEvent, budget int) (mcpRunEvent, int) {
+	// Budget is applied to the largest text-bearing fields; keep structure.
+	if budget <= 0 {
+		return e, 0
+	}
+	for _, p := range []*string{&e.Text, &e.Summary} {
+		if len(*p) > budget {
+			*p = truncateString(*p, budget)
+			return e, 0
+		}
+		budget -= len(*p)
+	}
+	// For input/result/payload, cap by re-marshaling when oversized.
+	for _, field := range []*any{&e.Input, &e.Result, &e.Payload} {
+		if *field == nil {
+			continue
+		}
+		b, err := json.Marshal(*field)
+		if err != nil || len(b) <= budget {
+			if err == nil {
+				budget -= len(b)
+			}
+			continue
+		}
+		s := truncateString(string(b), budget)
+		*field = s
+		budget = 0
+	}
+	return e, budget
+}
+
+func looksLikeHandoffBlock(text string) bool {
+	// Peer handoff protocol: final message starts with one fenced json block
+	// containing "status". Be tolerant of leading whitespace.
+	s := strings.TrimSpace(text)
+	if !strings.HasPrefix(s, "```json") && !strings.HasPrefix(s, "```") {
+		// also accept if block appears anywhere
+		if !strings.Contains(text, "```json") {
+			return false
+		}
+	}
+	return strings.Contains(text, `"status"`) && (strings.Contains(text, `"done"`) || strings.Contains(text, `"blocked"`) || strings.Contains(text, `"failed"`))
+}
+
+func isFinalTextEvent(e mcpRunEvent) bool {
+	return e.Type == "text" && strings.TrimSpace(e.Text) != ""
+}
+
+func selectFinalAndHandoff(events []mcpRunEvent) []mcpRunEvent {
+	var final *mcpRunEvent
+	var handoff *mcpRunEvent
+	for i := range events {
+		e := events[i]
+		if isFinalTextEvent(e) {
+			cp := e
+			final = &cp
+		}
+		if (e.Type == "text" || e.Type == "user_message" || e.Type == "session_note") && looksLikeHandoffBlock(e.Text) {
+			cp := e
+			handoff = &cp
+		}
+	}
+	var out []mcpRunEvent
+	seen := map[*mcpRunEvent]bool{}
+	// Preserve order: if handoff appears before final in source, emit in source order.
+	// Simpler: emit by scanning again.
+	if final == nil && handoff == nil {
+		// fallback: last non-empty text-ish event
+		for i := len(events) - 1; i >= 0; i-- {
+			if strings.TrimSpace(events[i].Text) != "" || events[i].Summary != "" {
+				return []mcpRunEvent{events[i]}
+			}
+		}
+		return []mcpRunEvent{}
+	}
+	for i := range events {
+		e := events[i]
+		if handoff != nil && e.Type == handoff.Type && e.Text == handoff.Text && e.Summary == handoff.Summary && !seen[handoff] {
+			out = append(out, e)
+			seen[handoff] = true
+			continue
+		}
+		if final != nil && e.Type == final.Type && e.Text == final.Text && e.Summary == final.Summary && !seen[final] {
+			out = append(out, e)
+			seen[final] = true
+			continue
+		}
+	}
+	_ = seen
+	// If somehow dedupe logic missed (shouldn't), ensure both present.
+	if handoff != nil && !containsEvent(out, *handoff) {
+		out = append(out, *handoff)
+	}
+	if final != nil && !containsEvent(out, *final) {
+		out = append(out, *final)
+	}
+	return out
+}
+
+func containsEvent(events []mcpRunEvent, want mcpRunEvent) bool {
+	for _, e := range events {
+		if e.Type == want.Type && e.Text == want.Text && e.Summary == want.Summary && e.ToolCallID == want.ToolCallID {
+			return true
+		}
+	}
+	return false
+}
+
+func shapeTaskLogEvents(events []mcpRunEvent, in taskLogsInput) []mcpRunEvent {
+	// sinceSeq: skip first N
+	if in.SinceSeq > 0 {
+		if in.SinceSeq >= len(events) {
+			events = []mcpRunEvent{}
+		} else {
+			events = events[in.SinceSeq:]
+		}
+	}
+
+	// filter kinds
+	if len(in.Kinds) > 0 {
+		filtered := make([]mcpRunEvent, 0, len(events))
+		for _, e := range events {
+			if taskLogsKindMatch(e.Type, in.Kinds) {
+				filtered = append(filtered, e)
+			}
+		}
+		events = filtered
+	}
+
+	if in.FinalOnly {
+		events = selectFinalAndHandoff(events)
+	} else {
+		// default bounding: when caller didn't ask for explicit tail/kinds/sinceSeq/finalOnly
+		// apply a default tail. If tail was explicitly given, honor it.
+		tail := in.Tail
+		if tail <= 0 && len(in.Kinds) == 0 && in.SinceSeq == 0 {
+			tail = defaultTaskLogsTail
+		}
+		if tail > 0 && len(events) > tail {
+			kept := append([]mcpRunEvent(nil), events[len(events)-tail:]...)
+			// ensure final reply and handoff block are present in default mode
+			if in.Tail <= 0 && len(in.Kinds) == 0 && in.SinceSeq == 0 {
+				for _, e := range selectFinalAndHandoff(events) {
+					if !containsEvent(kept, e) {
+						kept = append(kept, e)
+					}
+				}
+			}
+			events = kept
+		}
+	}
+
+	maxChars := in.MaxChars
+	if maxChars == 0 && !in.hasExplicitMaxChars() {
+		maxChars = defaultTaskLogsMaxChars
+	}
+	if maxChars > 0 {
+		// Apply from end (keep most recent/final).
+		// Simple approach: accumulate from end, then keep that suffix.
+		total := 0
+		start := len(events)
+		for i := len(events) - 1; i >= 0; i-- {
+			n := eventTextSize(events[i])
+			if total+n > maxChars && start != len(events) {
+				// stop, but always keep at least the last event
+				break
+			}
+			total += n
+			start = i
+			if total >= maxChars {
+				break
+			}
+		}
+		if start > 0 && start < len(events) {
+			events = events[start:]
+		}
+		// If still too big (single huge event), truncate its text fields.
+		if len(events) == 1 && eventTextSize(events[0]) > maxChars {
+			events[0], _ = capEventText(events[0], maxChars)
+		}
+	}
+	if events == nil {
+		events = []mcpRunEvent{}
+	}
+	return events
+}
+
+func (in taskLogsInput) hasExplicitMaxChars() bool {
+	// We can't distinguish "omitted" from "0" with plain int; treat 0 as default.
+	// A negative value means "no cap".
+	return in.MaxChars != 0
+}
+
+// mcpTaskLogs wraps run.logs: transcript plus the run's current status.
+// Default is a bounded tail plus the final reply and any handoff block (not
+// the whole transcript). New shaping params (kinds/sinceSeq/maxChars/finalOnly)
+// are applied client-side over the full log; tail remains supported.
 func mcpTaskLogs(client *wsclient.Client) mcp.ToolHandlerFor[taskLogsInput, taskLogsOutput] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in taskLogsInput) (*mcp.CallToolResult, taskLogsOutput, error) {
 		if mcpHostSet(in.Host) {
 			out, err := remoteTaskLogs(ctx, client, in)
 			return nil, out, err
 		}
-		result, err := mcpRunLogs(ctx, client, "task_logs", in.RunID, in.Tail)
+		// Fetch full history when we need to shape client-side; otherwise
+		// keep the old server-side tail fast path.
+		fetchTail := in.Tail
+		needsFull := in.FinalOnly || len(in.Kinds) > 0 || in.SinceSeq > 0 || in.MaxChars != 0 || in.Tail <= 0
+		if needsFull {
+			fetchTail = 0
+		}
+		result, err := mcpRunLogs(ctx, client, "task_logs", in.RunID, fetchTail)
 		if err != nil {
 			return nil, taskLogsOutput{}, err
 		}
 		if result.Events == nil {
 			result.Events = []runLogEvent{}
 		}
+		events := toMCPRunEvents(result.Events)
+		events = shapeTaskLogEvents(events, in)
 		return nil, taskLogsOutput{
 			RunID: result.RunID, Status: result.Status,
 			StopReason: result.StopReason, StopNote: stopNote(result.StopReason), Disposition: result.Disposition, Err: result.Err,
-			FailureKind: result.FailureKind, Window: result.Window, ResetAt: result.ResetAt, ResetInferred: result.ResetInferred, Action: result.Action, FailureNote: failureNote(result), Events: toMCPRunEvents(result.Events),
+			FailureKind: result.FailureKind, Window: result.Window, ResetAt: result.ResetAt, ResetInferred: result.ResetInferred, Action: result.Action, FailureNote: failureNote(result), Events: events,
 		}, nil
 	}
 }
@@ -419,12 +693,12 @@ const mcpWaitMaxRunIDs = 16
 // the first of a task's direct live children's running runs) -- never more
 // than one of the three.
 type taskWaitInput struct {
-	RunID               string   `json:"runId,omitempty" jsonschema:"id of the run to wait on (returned by run.start/task.prompt); use this or runIds"`
+	RunID               string   `json:"runId,omitempty" jsonschema:"run id to wait on (or use runIds/childrenOf)"`
 	ChildrenOf          int64    `json:"childrenOf,omitempty" jsonschema:"taskId whose direct live children's running runs to wait for (resolved via the task tree); use this instead of runId/runIds"`
-	RunIDs              []string `json:"runIds,omitempty" jsonschema:"wait-any: 2-16 distinct run ids; returns as soon as any one of them is terminal or has a pending permission request, naming it in runId. Use this or runId, not both"`
-	IgnorePermissionIDs []string `json:"ignorePermissionIds,omitempty" jsonschema:"permission request ids you have already surfaced to the human; a pending request with one of these ids does not end the wait, so it continues until a NEW pending request, a terminal status, or the timeout"`
-	TimeoutSeconds      int      `json:"timeoutSeconds,omitempty" jsonschema:"how long to wait before returning timedOut: true (default 120s, always caller-overridable; with host default and cap 25s); a timeout is not a failure -- re-issue task_wait with the same runId/runIds to keep waiting"`
-	Host                any      `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Act on that host instead of this daemon. Direct only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon. With host, runId is required, timeoutSeconds defaults to and is capped at 25, and runIds, childrenOf and ignorePermissionIds are not supported"`
+	RunIDs              []string `json:"runIds,omitempty" jsonschema:"2-16 run ids (wait-any)"`
+	IgnorePermissionIDs []string `json:"ignorePermissionIds,omitempty" jsonschema:"request ids already surfaced; wait continues past them"`
+	TimeoutSeconds      int      `json:"timeoutSeconds,omitempty" jsonschema:"seconds before timedOut (default 120; host default/cap 25)"`
+	Host                any      `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
 	Cursor              int64    `json:"cursor,omitempty" jsonschema:"only with host: continue the remote run's events from this cursor (the nextCursor of the previous wait)"`
 }
 
@@ -437,12 +711,12 @@ type taskWaitOutput struct {
 	Status            string                `json:"status"`
 	StopReason        string                `json:"stopReason,omitempty"`
 	Err               string                `json:"err,omitempty"`
-	FailureKind       string                `json:"failureKind,omitempty" jsonschema:"typed terminal reason of an error run: rate_limited means the run hit a provider quota (retry on another provider or after resetAt, not immediately); absent otherwise"`
-	Window            string                `json:"window,omitempty" jsonschema:"for rate_limited: the quota window that was hit, e.g. 5h or weekly; absent when unknown"`
-	ResetAt           string                `json:"resetAt,omitempty" jsonschema:"for rate_limited: when the quota resets, RFC 3339 UTC; absent when unknown"`
-	ResetInferred     bool                  `json:"resetInferred,omitempty" jsonschema:"true when resetAt was read in an assumed zone (approximate; show with ≈); absent for a stated reset"`
-	Action            *failure.Action       `json:"action,omitempty" jsonschema:"the concrete next step for a failed run: kind (sign_in, wait_until, switch_profile, pick_model, auto_retry, retry_now, continue), target and a one-line label; route on failureKind plus action.kind"`
-	FailureNote       string                `json:"failureNote,omitempty" jsonschema:"for a failed run with a typed failureKind: one line naming the class, the next step (action.label) and what NOT to do (for example do not retry or fall back for auth_expired); route on failureKind plus action.kind"`
+	FailureKind       string                `json:"failureKind,omitempty" jsonschema:"typed failure kind (e.g. rate_limited); see instructions"`
+	Window            string                `json:"window,omitempty" jsonschema:"rate-limit window (e.g. 5h/weekly) when known"`
+	ResetAt           string                `json:"resetAt,omitempty" jsonschema:"quota reset time RFC3339 UTC when known"`
+	ResetInferred     bool                  `json:"resetInferred,omitempty" jsonschema:"true when resetAt is approximate"`
+	Action            *failure.Action       `json:"action,omitempty" jsonschema:"next-step action {kind,target,label}; see instructions"`
+	FailureNote       string                `json:"failureNote,omitempty" jsonschema:"one-line failure note (class/next step/what not to do)"`
 	PendingPermission *pendingPermissionOut `json:"pendingPermission,omitempty"`
 	TimedOut          bool                  `json:"timedOut"`
 	StopNote          string                `json:"stopNote,omitempty"`
@@ -466,7 +740,7 @@ type taskWaitOutput struct {
 	// (not ignored via ignorePermissionIds), in order.
 	PendingQuestions  []pendingQuestionOut `json:"pendingQuestions,omitempty"`
 	Message           string               `json:"message,omitempty"`
-	FallbackProfileID int64                `json:"fallbackProfileId,omitempty" jsonschema:"for a rate_limited run: the profile its author named as the fallback; start the work again with task_send profileId set to it on a NEW chat (chat_new), because a chat is bound to its provider"`
+	FallbackProfileID int64                `json:"fallbackProfileId,omitempty" jsonschema:"fallback profile id for rate_limited (use on a NEW chat)"`
 	// Set for a host wait only; Events/NextCursor let the next wait resume.
 	Host              string        `json:"host,omitempty"`
 	NextCursor        int64         `json:"nextCursor,omitempty"`
@@ -668,7 +942,7 @@ func mcpWaitOneRun(ctx context.Context, client *wsclient.Client, runID string, d
 // fields. runId is checked in the handler because host mode may omit it.
 type taskStopInput struct {
 	RunID  string `json:"runId,omitempty" jsonschema:"id of the run (returned by task_send); required without host"`
-	Host   any    `json:"host,omitempty" jsonschema:"optional connected host: an alias or id string (see list_hosts), OR a label selector {'labels':{'os':'windows'},'any':false}: it must match exactly one enabled, connected host (zero or several matches are an error naming the candidates) unless any is true, which picks the host with the fewest live remote agents (ties by alias). There is no automatic retry on another host. Act on that host instead of this daemon. Direct only (hop limit 1): a task created by a peer cannot use it. Omit for this daemon"`
+	Host   any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector; see instructions. Omit for local."`
 	TaskID int64  `json:"taskId,omitempty" jsonschema:"only with host: the peer's task id (required with host; runId may be omitted to stop the task's running run)"`
 }
 

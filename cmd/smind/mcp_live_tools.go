@@ -25,7 +25,7 @@ func registerMCPLiveTools(srv *mcp.Server, client *wsclient.Client) {
 
 // taskSetModeInput is task_set_mode's argument shape.
 type taskSetModeInput struct {
-	RunID  string `json:"runId" jsonschema:"id of the run (returned by task_send)"`
+	RunID  string `json:"runId" jsonschema:"run id (from task_send)"`
 	ModeID string `json:"modeId" jsonschema:"provider-native permission mode id to switch to; must not be an auto-approving mode"`
 }
 
@@ -101,7 +101,7 @@ func mcpTaskOptions(client *wsclient.Client) mcp.ToolHandlerFor[runIDInput, task
 
 // taskSetOptionInput is task_set_option's argument shape.
 type taskSetOptionInput struct {
-	RunID    string `json:"runId" jsonschema:"id of the run (returned by task_send)"`
+	RunID    string `json:"runId" jsonschema:"run id (from task_send)"`
 	ConfigID string `json:"configId" jsonschema:"config option id from task_options; its category must be thought_level or model"`
 	Value    string `json:"value" jsonschema:"new value (one of the option's listed choices)"`
 }
