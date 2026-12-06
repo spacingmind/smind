@@ -29,10 +29,24 @@ currently unsupported in this rail; absence is not a zero or a running claim.
 Presentation fixtures do not establish a provider event or lifecycle contract,
 and these navigation controls grant no additional stop authority.
 
-Run states on a node: `running`, `waiting_permission`, `done`, `error`,
-`stopped`, `idle`. A node also carries the latest typed failure and, when a
-run ended at a turn, token or budget cap, the disposition `needs-continue`
-(`internal/runs`, `disposition.go`).
+Run states on a node: `running`, `waiting_permission`, `waiting_question`,
+`waiting_decision`, `done`, `error`, `stopped`, `idle`. A node also carries the
+latest typed failure and, when a run ended at a turn, token or budget cap, the
+disposition `needs-continue` (`internal/runs`, `disposition.go`).
+
+Progress and decision flags (additive, `internal/runs/progress.go`):
+- `noProgress` (bool, task.tree `run.noProgress`): the running run has been in a
+  busy-wait loop for `orchestration.noProgressMinutes` (default 20, 0 disables).
+  "No meaningful progress" is intentionally simple: the last
+  `noProgressRepeatCount` (3) distinct tool calls target the same read/command
+  (same tool name and input) with no new tool target, no file write and no child
+  dispatch. A single long-running command is one tool call and is not a loop.
+- `waiting_decision` (run state) / `waitingDecision` (bool): a done turn ended
+  with a blocked JSON handoff (`status: "blocked"`) or a trailing question, so it
+  needs a human decision rather than being treated as finished work.
+- `wakeNoDispatch` (bool): an orchestrator wake/run (origin `orchestrator` or a
+  `[child event]` prompt) ended without starting or queueing a child run (no
+  `task_new`/`task_send` tool call).
 
 The web/desktop **Agents** tab projects this same `task.tree` data with
 `run.list` and profile names (`web/packages/ui/src/lib/agent-monitoring.ts`)

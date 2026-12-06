@@ -52,7 +52,7 @@ func treeHeader(nodes []taskTreeNode) string {
 		switch n.Run.State {
 		case "running":
 			running++
-		case "waiting_permission":
+		case "waiting_permission", "waiting_question", "waiting_decision":
 			waiting++
 		case "error":
 			failed++
@@ -85,6 +85,12 @@ func treeLine(n taskTreeNode, now time.Time) string {
 		segs = append(segs, "1 expired permission")
 	case e > 1:
 		segs = append(segs, fmt.Sprintf("%d expired permissions", e))
+	}
+	if n.Run.NoProgress {
+		segs = append(segs, "no-progress")
+	}
+	if n.Run.WakeNoDispatch {
+		segs = append(segs, "wake-no-dispatch")
 	}
 	if n.Stalled {
 		segs = append(segs, "stalled")

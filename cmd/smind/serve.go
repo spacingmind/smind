@@ -202,6 +202,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
+	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
 	srv.API().SetQuotaPoller(poller)
 	srv.API().SetRouter(router)
 	srv.API().SetPassive(passive)

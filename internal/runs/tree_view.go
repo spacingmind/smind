@@ -38,6 +38,18 @@ type TaskRunFact struct {
 	// the inbox keys its run_failed item on them.
 	FailureRunID      string
 	FailureFinishedAt *time.Time
+
+	// NoProgress marks a running run that looks like a busy-wait loop: the same
+	// read/command repeated with no new tool target, file write or child
+	// dispatch for orchestration.noProgressMinutes.
+	NoProgress bool
+	// WaitingDecision marks a done turn that ended with a blocked handoff or a
+	// trailing question, so it needs a human decision rather than being treated
+	// as finished work.
+	WaitingDecision bool
+	// WakeNoDispatch marks an orchestrator wake/run that ended without
+	// starting or queueing a child run (no task_new/task_send tool call).
+	WakeNoDispatch bool
 }
 
 // taskRunFactSnapshot is one run's contribution to TaskRunFacts, read
@@ -63,6 +75,10 @@ type taskRunFactSnapshot struct {
 	model                string
 	action               *failure.Action
 	finishedAt           *time.Time
+
+	noProgress      bool
+	waitingDecision bool
+	wakeNoDispatch  bool
 }
 
 // TaskRunFacts summarizes the registry's in-memory runs per task id in
@@ -75,6 +91,8 @@ type taskRunFactSnapshot struct {
 // deliberately not reconstructed from the store.
 func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 	reg.mu.Lock()
+	noProgressAfter := reg.noProgressThreshold
+	now := time.Now()
 	snaps := make([]taskRunFactSnapshot, 0, len(reg.runs))
 	for _, r := range reg.runs {
 		r.mu.Lock()
@@ -98,6 +116,10 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			model:                r.model,
 			action:               r.failureAction(),
 			finishedAt:           cloneTimePtr(r.finishedAt),
+
+			noProgress:      r.status == StatusRunning && noProgressLoop(r.recentToolCalls, r.startedAt, now, noProgressAfter),
+			waitingDecision: r.waitingDecision,
+			wakeNoDispatch:  r.wakeNoDispatch,
 		})
 		r.mu.Unlock()
 	}
@@ -112,6 +134,7 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		hasRunning       bool
 		expired          int
 		lastExpired      time.Time
+		noProgress       bool
 	}
 	byTask := make(map[int64]*acc, len(snaps))
 	for _, s := range snaps {
@@ -130,6 +153,7 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		}
 		if s.status == StatusRunning {
 			a.hasRunning = true
+			a.noProgress = a.noProgress || s.noProgress
 			a.running = append(a.running, s)
 			continue
 		}
@@ -147,6 +171,7 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			// A running run is the task's live state; waiting_permission /
 			// waiting_question win while any run has a pending request (§4.1, ADR-0055 §3).
 			f.State = tasktree.StateRunning
+			f.NoProgress = a.noProgress
 			switch {
 			case a.pending > 0:
 				f.State = tasktree.StateWaitingPermission
@@ -172,6 +197,11 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			f.FailureAction = a.latest.action
 			f.FailureRunID = a.latest.id
 			f.FailureFinishedAt = a.latest.finishedAt
+			if a.latest.waitingDecision && a.latest.status == StatusDone {
+				f.WaitingDecision = true
+				f.State = tasktree.StateWaitingDecision
+			}
+			f.WakeNoDispatch = a.latest.wakeNoDispatch
 		} else {
 			f.State = tasktree.StateIdle
 		}

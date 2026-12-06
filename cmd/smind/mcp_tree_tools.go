@@ -82,6 +82,12 @@ type taskTreeNodeRun struct {
 	ResetInferred bool `json:"resetInferred,omitempty"`
 	// Action is the latest failure's next step; omitted when none.
 	Action *failure.Action `json:"action,omitempty"`
+	// NoProgress marks a running run stuck in a busy-wait loop.
+	NoProgress bool `json:"noProgress,omitempty"`
+	// WaitingDecision marks a done turn waiting for a human decision.
+	WaitingDecision bool `json:"waitingDecision,omitempty"`
+	// WakeNoDispatch marks an orchestrator wake/run that dispatched no child.
+	WakeNoDispatch bool `json:"wakeNoDispatch,omitempty"`
 }
 
 type taskTreeCounts struct {
