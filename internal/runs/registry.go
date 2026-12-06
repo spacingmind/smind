@@ -254,6 +254,10 @@ type Registry struct {
 	followOnce          sync.Once
 	follow              *FollowConsumer
 	onAutomationDeliver func(auditID int64, taskID int64, runID string)
+	// progress is the E6 journal consumer (progress_consumer.go) whose flags
+	// TaskRunFacts reads; nil until ProgressConsumer is first called.
+	progressOnce sync.Once
+	progress     *ProgressConsumer
 	// budgetMu guards budgetNotified: the roots whose tree budget crossing was
 	// already announced to their chat (ADR-0041 A5). In memory on purpose: a
 	// restart may announce a still-over-budget tree once more. Never held
