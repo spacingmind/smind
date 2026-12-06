@@ -73,7 +73,7 @@ func TestRunStart_NotifyOnFinishParam(t *testing.T) {
 	if got := start("off", map[string]any{"notifyOnFinish": false}); got != 0 {
 		t.Fatalf("notifyOnFinish=false: ReplyChatID = %d, want 0", got)
 	}
-	if got := start("on", nil); got != pc.ID {
-		t.Fatalf("notifyOnFinish omitted: ReplyChatID = %d, want %d", got, pc.ID)
+	if got := start("on", nil); got != 0 {
+		t.Fatalf("notifyOnFinish omitted: ReplyChatID = %d, want 0 (parent: standing follow, #1246)", got)
 	}
 }

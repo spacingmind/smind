@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -105,7 +106,7 @@ func followTrigger(e events.Event) bool {
 // ResyncRequired implements events.Resyncer: a gap in the journal means unseen
 // run ends, so sweep every follow target from the tables.
 func (c *FollowConsumer) ResyncRequired(ctx context.Context, cursor, floor int64) error {
-	go c.Sweep(context.Background())
+	crash.GoFatal("follows.resync", func() { c.Sweep(context.Background()) })
 	return nil
 }
 
@@ -118,7 +119,10 @@ func (c *FollowConsumer) AfterCommit() {
 	c.mu.Unlock()
 	reg := c.reg
 	if retry && !reg.closing.Load() {
-		time.AfterFunc(followRetryAfter, func() { c.Sweep(context.Background()) })
+		time.AfterFunc(followRetryAfter, func() {
+			defer crash.RecordAndRepanic("follows.retry")
+			c.Sweep(context.Background())
+		})
 	}
 	if len(chats) == 0 || reg.closing.Load() {
 		return
