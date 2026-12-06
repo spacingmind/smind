@@ -38,15 +38,8 @@ mutations:
     expectFail: [TestRestart_SecondInterruption_GoesToFollowerNotResume]
   - id: M2
     file: internal/runs/autoresume.go
-    find: |
-      	if DispositionFor(Status(r.Status), r.StopReason) != DispositionNeedsContinue {
-      		return false
-      	}
-      	if r.StopReason != StopReasonDaemonRestart && r.StopReason != StopReasonHostSleep && r.StopReason != StopReasonProcessGone {
-      		return false
-      	}
-    replace: |
-      	_ = r.StopReason
+    find: "\tif DispositionFor(Status(r.Status), r.StopReason) != DispositionNeedsContinue {\n\t\treturn false\n\t}\n\tif r.StopReason != StopReasonDaemonRestart && r.StopReason != StopReasonHostSleep && r.StopReason != StopReasonProcessGone {\n\t\treturn false\n\t}\n"
+    replace: "\t_ = r.StopReason\n"
     expectFail: [TestRestart_HumanStoppedRun_NotResumed]
   - id: M3
     file: internal/runs/drain.go
