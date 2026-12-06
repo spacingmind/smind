@@ -125,4 +125,3 @@ func TestValidationCIGate_StaleCachedState_RefreshedBeforeGate(t *testing.T) {
 		t.Fatalf("got %q, want refreshed success", got)
 	}
 }
-
