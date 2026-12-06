@@ -23,7 +23,16 @@ acs:
     text: "Automatic compaction is off by default, a live key in the reload registry, and a run start does not compact by default."
     covers: { tests: [TestChatCompact_AutoOffByDefault, TestChatCompact_AutoOffByDefault_RunStart], mutations: [M5, M6] }
   - id: AC7
-    text: "Diff review: read every changed file line by line (config, store schema+compactions, runs compact+registry, wsapi chat_compact+handlers, permpolicy, serve.go, web chat-compaction+task-detail+types+frames, docs, contract). Migration is one additive CREATE TABLE; compaction writes or deletes no run rows."
+    text: "Diff review 1/4, line by line, one finding per file (none counts): cmd/smind/serve.go; internal/config/allowlist.go, chat_compact_test.go, config.go; internal/permpolicy/humanonly.go; internal/store/chat_compactions.go, chat_compactions_test.go, schema.sql. Migration: one additive CREATE TABLE."
+    covers: { tests: [TestChatCompact_FullHistoryRestorable] }
+  - id: AC8
+    text: "Diff review 2/4, line by line, one finding per file (none counts): internal/runs/compact.go, compact_test.go, rebuild.go, registry.go; internal/wsapi/chat_compact.go, chat_compact_test.go, chat_fork.go, config_reload_handler.go, handlers.go, testdata/methods.golden."
+    covers: { tests: [TestChatCompact_FullHistoryRestorable] }
+  - id: AC9
+    text: "Diff review 3/4, line by line, one finding per file (none counts): web/e2e/chat-compaction-frames.mjs; web/packages/ui/chat-compaction-frames.html; web/packages/ui/src/: components/chat-compaction.tsx, chat-compaction.test.tsx, task-detail.tsx; hooks/use-chat-compaction.ts; lib/types.ts; test/chat-compaction-frames.tsx."
+    covers: { tests: [TestChatCompact_FullHistoryRestorable] }
+  - id: AC10
+    text: "Diff review 4/4, line by line, one finding per file (none counts): docs/architecture.md, docs/orchestration.md, docs/ui.md; package.json (root test entry); docs/plans/active/1151-chat-compaction.contract.md."
     covers: { tests: [TestChatCompact_FullHistoryRestorable] }
 tests:
   - { name: TestChatCompact_ReplacesOldTurnsWithSummary, run: "go test ./internal/runs -run '^TestChatCompact_ReplacesOldTurnsWithSummary$' -count=1", timeoutSec: 600 }
@@ -34,10 +43,10 @@ tests:
   - { name: TestChatCompact_RunStartDeliversView, run: "go test ./internal/runs -run '^TestChatCompact_RunStartDeliversView$' -count=1", timeoutSec: 600 }
   - { name: TestChatCompact_AutoOffByDefault_RunStart, run: "go test ./internal/runs -run '^TestChatCompact_AutoOffByDefault_RunStart$' -count=1", timeoutSec: 600 }
   - { name: TestChatCompact_AutoOffByDefault, run: "go test ./internal/config -run '^TestChatCompact_AutoOffByDefault$' -count=1", timeoutSec: 600 }
-  - { name: compact_action_calls_chat_compact_and_shows_the_banner, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t compact_action_calls_chat_compact_and_shows_the_banner", timeoutSec: 600 }
-  - { name: summary_and_omission_note_are_shown_on_demand, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t summary_and_omission_note_are_shown_on_demand", timeoutSec: 600 }
-  - { name: restore_calls_chat_compactRestore_and_clears_the_banner, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t restore_calls_chat_compactRestore_and_clears_the_banner", timeoutSec: 600 }
-  - { name: restore_is_disabled_once_a_run_started_from_the_view, run: "bun --cwd web/packages/ui run test src/components/chat-compaction.test.tsx -t restore_is_disabled_once_a_run_started_from_the_view", timeoutSec: 600 }
+  - { name: compact_action_calls_chat_compact_and_shows_the_banner, run: "bun run test src/components/chat-compaction.test.tsx -t compact_action_calls_chat_compact_and_shows_the_banner", timeoutSec: 600 }
+  - { name: summary_and_omission_note_are_shown_on_demand, run: "bun run test src/components/chat-compaction.test.tsx -t summary_and_omission_note_are_shown_on_demand", timeoutSec: 600 }
+  - { name: restore_calls_chat_compactRestore_and_clears_the_banner, run: "bun run test src/components/chat-compaction.test.tsx -t restore_calls_chat_compactRestore_and_clears_the_banner", timeoutSec: 600 }
+  - { name: restore_is_disabled_once_a_run_started_from_the_view, run: "bun run test src/components/chat-compaction.test.tsx -t restore_is_disabled_once_a_run_started_from_the_view", timeoutSec: 600 }
 mutations:
   - id: M1
     file: internal/store/chat_compactions.go
@@ -94,10 +103,10 @@ mutations:
     replace: 'const canRestore = true;'
     expectFail: [restore_is_disabled_once_a_run_started_from_the_view]
 frames:
-  - { id: F1, surface: "task chat header", state: "Compact action, no compaction", viewport: [1280, 800], theme: [light, dark], harness: "isolated fixture (web/e2e/chat-compaction-frames.mjs), frames in /tmp/smind-1151-frames/action-*.png" }
-  - { id: F2, surface: "task chat", state: "keep-recent panel open", viewport: [390, 800], theme: [light, dark], harness: "isolated fixture, /tmp/smind-1151-frames/panel-*.png" }
-  - { id: F3, surface: "task chat", state: "compacted banner", viewport: [1280, 800], theme: [light, dark], harness: "isolated fixture, /tmp/smind-1151-frames/compacted-*.png" }
-  - { id: F4, surface: "task chat", state: "banner with summary and omission note", viewport: [390, 800], theme: [light, dark], harness: "isolated fixture, /tmp/smind-1151-frames/summary-*.png" }
+  - { id: F1, surface: "task chat header", state: "Compact action, no compaction", viewport: [1280, 800], theme: [light, dark], harness: "isolated fixture (web/e2e/chat-compaction-frames.mjs), frames in /tmp/smind-1151-frames-v3/action-*.png" }
+  - { id: F2, surface: "task chat", state: "keep-recent panel open", viewport: [390, 800], theme: [light, dark], harness: "isolated fixture, /tmp/smind-1151-frames-v3/panel-*.png" }
+  - { id: F3, surface: "task chat", state: "compacted banner", viewport: [1280, 800], theme: [light, dark], harness: "isolated fixture, /tmp/smind-1151-frames-v3/compacted-*.png" }
+  - { id: F4, surface: "task chat", state: "banner with summary and omission note", viewport: [390, 800], theme: [light, dark], harness: "isolated fixture, /tmp/smind-1151-frames-v3/summary-*.png" }
 limits: { budgetUsd: 4, maxMinutes: 60 }
 ---
 
