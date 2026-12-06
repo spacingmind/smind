@@ -320,7 +320,9 @@ type afterRec struct {
 	after []events.Event
 }
 
-func (a *afterRec) AfterCommit(_ context.Context, batch []events.Event) { a.after = append(a.after, batch...) }
+func (a *afterRec) AfterCommit(_ context.Context, batch []events.Event) {
+	a.after = append(a.after, batch...)
+}
 
 // TestDispatcher_AfterCommitSeesOnlyCommittedBatches: AfterCommit runs once per
 // committed batch and never for a batch whose Handle failed and rolled back.
