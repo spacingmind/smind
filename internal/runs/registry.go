@@ -255,6 +255,9 @@ type Registry struct {
 	// budgetNow is the clock of the budget notification; nil = time.Now.
 	// A test seam.
 	budgetNow func() time.Time
+	// wakeMeterNow is the clock of the wake meter's chat age; nil =
+	// time.Now. A test seam.
+	wakeMeterNow func() time.Time
 
 	// grantClock is the clock saved grants expire by; nil = time.Now (tests).
 	grantClock func() time.Time

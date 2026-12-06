@@ -177,6 +177,20 @@ unnoticed run.
   (`run_failed`), and an unreviewed `blocked`, `dependency_request` or
   `reopen_request` handoff reaches it as a `handoff_blocked` item unless a live
   follow targets the task.
+- Each delivered wake-up ends with one daemon-generated resource line
+  (`internal/runs/wakemeter.go`, #1122): the receiving chat's last reported
+  context used/size (labelled last reported, never a live measure), its
+  latest turn's input/cached/output tokens with the cache-read share of
+  prompt tokens, the turn and cumulative chat cost, the chat's elapsed time,
+  and the tree budget remaining from the existing rollup
+  (`store.TreeKnownCost`). Values are per scope: turn tokens, chat cost and
+  elapsed, tree budget. Missing values read `unknown` (or `not configured`
+  for an absent budget) and are never estimated; a tree whose runs reported
+  no cost shows a lower bound (`spent ≥`, `left ≤`) instead of an exact
+  remaining amount. The line is appended at delivery, outside the untrusted
+  `<child-response>` element: a batch gets exactly one line, a retried wake
+  gets a fresh sample (the previous one is stripped), and computing it makes
+  no provider call and starts no run.
 - A tree with unfinished work and no run or queued prompt for
   `orchestration.stallAlertMinutes` (default 15, 0 = off) raises a stall alert
   once per episode (`internal/stall`).
