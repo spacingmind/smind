@@ -40,7 +40,7 @@ func (c *countingGit) count(sub string) int {
 
 func newGitTestAPI(t *testing.T, wm *workspace.Manager, db *store.Store, run gitstate.Runner) (*API, *httptest.Server) {
 	t.Helper()
-	api, err := newAPI(wm, newTestAccountsRegistry(t), newTestRunner(wm), db, "tok", gitOptions{Runner: run})
+	api, err := newAPI(wm, newTestAccountsRegistry(t), newTestRunner(wm), db, "tok", gitOptions{Runner: run}, apiOptions{})
 	if err != nil {
 		t.Fatalf("newAPI() error = %v", err)
 	}

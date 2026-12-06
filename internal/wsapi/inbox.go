@@ -105,6 +105,45 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return out
 		},
+		InterruptedRuns: func() []inbox.InterruptedRun {
+			rows, err := db.ListRecentRuns(200)
+			if err != nil {
+				return nil
+			}
+			seenTask := map[int64]bool{}
+			var out []inbox.InterruptedRun
+			for _, r := range rows {
+				if seenTask[r.TaskID] {
+					continue
+				}
+				seenTask[r.TaskID] = true
+				if r.Purpose != "" && r.Purpose != store.RunPurposeUser {
+					continue
+				}
+				interrupted := r.Status == string(runs.StatusInterrupted) ||
+					(r.Status == string(runs.StatusStopped) && (r.StopReason == runs.StopReasonDaemonRestart || r.StopReason == runs.StopReasonHostSleep || r.StopReason == runs.StopReasonProcessGone))
+				if !interrupted {
+					continue
+				}
+				held := r.SideEffects == store.SideEffectsSome
+				second := r.Origin == store.ChatQueueSourceAutoResume
+				if !held && !second {
+					continue
+				}
+				if t, err := db.GetTask(r.TaskID); err != nil || t.ArchivedAt != nil {
+					continue
+				}
+				at := r.StartedAt
+				if r.FinishedAt != nil {
+					at = *r.FinishedAt
+				}
+				out = append(out, inbox.InterruptedRun{
+					RunID: r.ID, TaskID: r.TaskID, SideEffects: r.SideEffects,
+					SecondInterruption: second, FinishedAt: at.UTC(),
+				})
+			}
+			return out
+		},
 		Stalls:    stalled.current,
 		HostPairs: hostPairs,
 		HostLinkIssues: func() []inbox.HostLinkIssue {
