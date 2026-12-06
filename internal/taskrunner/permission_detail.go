@@ -62,13 +62,13 @@ type PermissionDetail struct {
 	// marker re-scans as a new heredoc and would swallow every command after
 	// it. RevealBodies are the raw bodies a human may reveal. All three stay in
 	// the daemon: json:"-" keeps them out of every payload and log.
-	PolicyCommand   string   `json:"-"`
-	PolicyTruncated bool     `json:"-"`
+	PolicyCommand   string `json:"-"`
+	PolicyTruncated bool   `json:"-"`
 	// PolicyDoubt is set when the adapter could not extract what the engine
 	// judges (an execute call with no command): the request must ask, with
 	// this as the audit reason.
-	PolicyDoubt string `json:"-"`
-	RevealBodies    []string `json:"-"`
+	PolicyDoubt  string   `json:"-"`
+	RevealBodies []string `json:"-"`
 	// Policy is set by internal/runs when the permission policy engine
 	// decided or escalated the request (ADR-0047 §2): the matched rule
 	// (or floor) id, its why, and the normalised, heredoc-elided command,
