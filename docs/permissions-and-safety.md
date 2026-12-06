@@ -145,7 +145,7 @@ The daemon decides who is calling from the connection:
 `permpolicy.HumanOnlyRPCs` (`internal/permpolicy/humanonly.go`) lists the
 methods only a human may call: answering permissions and questions, saved
 grants, `inbox.resolve`, heredoc reveals, host and device pairing,
-workspace clone, browser settings, `config.set`, `workspace.policy.set`, the Tailscale listener
+workspace clone, browser settings, `config.set`, `config.reload`, `workspace.policy.set`, the Tailscale listener
 switch (`daemon.tailscale.set`) and `daemon.setPassword`. Handlers refuse a run-scoped
 caller (`refuseAgent`, `refuseRunScoped` in `internal/wsapi`), a test keeps
 these methods off `RunScopedMethods`, and the floor rule `no-self-approve`

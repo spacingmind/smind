@@ -36,6 +36,7 @@ chat.sendGrant.create
 chat.sendGrant.list
 chat.sendGrant.revoke
 config.get
+config.reload
 config.set
 daemon.info
 daemon.setPassword

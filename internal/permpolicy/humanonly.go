@@ -51,6 +51,7 @@ var HumanOnlyRPCs = []string{
 	"profile.update",
 	"profile.rolePack.apply",
 	"config.set",
+	"config.reload",
 	// workspace.policy.set (issue #1137) changes which agents may run in a
 	// workspace: an agent cannot widen its own workspace policy.
 	"workspace.policy.set",

@@ -191,6 +191,14 @@ func (m *Manager) SetMaxDepth(n int) {
 	m.maxTaskDepth = n
 }
 
+// MaxDepth reports the configured task hierarchy depth limit.
+func (m *Manager) MaxDepth() int {
+	if m == nil {
+		return config.Default().Orchestration.MaxDepth
+	}
+	return m.maxTaskDepth
+}
+
 // CreateWorkspace resolves an absolute path to an existing folder, checks
 // that it is safe to use as a workspace, creates the Workspace row, and adds
 // each of accountIDs to its candidate account pool.
