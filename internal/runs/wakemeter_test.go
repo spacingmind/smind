@@ -14,12 +14,22 @@ func meterFloat(v float64) *float64 { return &v }
 
 func meterCount(s, sub string) int { return strings.Count(s, sub) }
 
-// waitWakeRun waits for the delivered wake run on chat (the second run after
-// the environment's init run) and returns it.
+// waitWakeRun waits for the delivered child-event wake on chat and returns
+// it. Another wake (the init run's own follow notice) can be delivered first,
+// so it selects by the child-event marker rather than by run order.
 func waitWakeRun(t *testing.T, e *notifyEnv, chat int64) RunSummary {
 	t.Helper()
-	waitUntil(t, "wake run delivered", func() bool { return len(e.reg.List(chat)) >= 2 })
-	return e.reg.List(chat)[0]
+	var wake RunSummary
+	waitUntil(t, "child event wake delivered", func() bool {
+		for _, r := range e.reg.List(chat) {
+			if strings.Contains(r.Prompt, "<child-response") {
+				wake = r
+				return true
+			}
+		}
+		return false
+	})
+	return wake
 }
 
 // TestWakeMeter_ChildEventReceiverScope: the meter on a child event is the
