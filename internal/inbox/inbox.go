@@ -33,6 +33,9 @@ const (
 	KindHostDown    = "host_down"
 	KindHostRefused = "host_refused"
 	KindRunFailed   = "run_failed"
+	// KindHandoffBlocked is a root task whose handoff reports it is blocked (or
+	// asks for a reopen or a dependency) and that no task follows (#1246).
+	KindHandoffBlocked = "handoff_blocked"
 )
 
 // Item states.
@@ -150,6 +153,15 @@ type FailedRun struct {
 	FinishedAt time.Time
 }
 
+// BlockedHandoff is a root task's unreviewed signal handoff.
+type BlockedHandoff struct {
+	RunID       string
+	TaskID      int64
+	Outcome     string
+	Summary     string
+	SubmittedAt time.Time
+}
+
 // Review is a Steward review as the inbox sees it (ADR-0047 §5): its verdict,
 // staleness and failing gates. It carries no seat text; the summary is rebuilt
 // from the verdict, the head and the gate ids alone.
@@ -193,6 +205,9 @@ type Service struct {
 	// FailedRuns lists tasks whose latest run failed with a typed class. Nil:
 	// nothing is derived.
 	FailedRuns func() []FailedRun
+	// BlockedHandoffs lists the signal handoffs of root tasks nobody follows. Nil:
+	// nothing is derived.
+	BlockedHandoffs func() []BlockedHandoff
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -351,6 +366,19 @@ func (s *Service) derive() ([]Item, error) {
 			if it, ok := runFailedItem(fr, s.title(fr.TaskID)); ok {
 				items = append(items, it)
 			}
+		}
+	}
+
+	if s.BlockedHandoffs != nil {
+		for _, h := range s.BlockedHandoffs() {
+			summary := "The task reported " + h.Outcome
+			if h.Summary != "" {
+				summary += ": " + h.Summary
+			}
+			items = append(items, Item{
+				Key: "handoff:" + h.RunID, Kind: KindHandoffBlocked, TaskID: h.TaskID, Title: s.title(h.TaskID), Summary: clip(summary, MaxSummary),
+				CreatedAt: h.SubmittedAt, Attention: "high", Links: Links{TaskID: h.TaskID, RunID: h.RunID},
+			})
 		}
 	}
 

@@ -318,6 +318,9 @@ type Run struct {
 	// ReplyChatID is the parent task's chat to tell when this run finishes
 	// (ADR-0041 B3); 0 = none, stored as NULL.
 	ReplyChatID int64
+	// NoFollowNotify is true when the send opted out of the finish notice
+	// (WithNotifyOnFinish(false)); the standing parent follow skips such a run.
+	NoFollowNotify bool
 	// ParentNotifiedAt is when the parent notification was claimed; nil = not
 	// yet notified.
 	ParentNotifiedAt *time.Time

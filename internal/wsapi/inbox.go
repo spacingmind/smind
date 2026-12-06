@@ -105,6 +105,17 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return out
 		},
+		BlockedHandoffs: func() []inbox.BlockedHandoff {
+			sigs, err := db.ListRootHandoffSignals()
+			if err != nil {
+				return nil
+			}
+			out := make([]inbox.BlockedHandoff, 0, len(sigs))
+			for _, g := range sigs {
+				out = append(out, inbox.BlockedHandoff{RunID: g.RunID, TaskID: g.TaskID, Outcome: g.Outcome, Summary: g.Summary, SubmittedAt: g.SubmittedAt.UTC()})
+			}
+			return out
+		},
 		Stalls:    stalled.current,
 		HostPairs: hostPairs,
 		HostLinkIssues: func() []inbox.HostLinkIssue {

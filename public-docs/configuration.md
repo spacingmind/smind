@@ -113,7 +113,9 @@ The daemon refuses to start without one. The daemon always also listens on
 | --- | --- | --- |
 | `orchestration.maxDepth` | `2` | How many ancestors a task may have. A root task is depth 0. |
 | `orchestration.maxConcurrentRunsPerTree` | `4` | Runs that may be active at once in one task tree. Must be 1 or more. |
-| `orchestration.notifyParent` | `true` | When a child task goes quiet, queue one message on the parent chat. |
+| `orchestration.notifyParent` | `true` | When a followed task goes quiet, queue one message on the follower chat (the parent, or the sender of a grant send). |
+| `orchestration.follow.pendingLimitMinutes` | `30` | How long a follow stays silent while the target still has queued work or busy children. |
+| `orchestration.follow.onSend` | `true` | A non-parent agent send follows its own run. The parent always follows its children. |
 | `orchestration.notifyDebounceSeconds` | `20` | Hold a parent message so several finished children merge into one. `0` sends at once. |
 | `orchestration.stallAlertMinutes` | `15` | Raise a "tree stalled" notification after this long with unfinished work and nothing running or queued. `0` turns it off. |
 

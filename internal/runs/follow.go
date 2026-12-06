@@ -1,0 +1,356 @@
+package runs
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log"
+	"sync"
+	"time"
+
+	"github.com/spacingmind/smind/internal/events"
+	"github.com/spacingmind/smind/internal/store"
+)
+
+// Follows (#1246, E3 of Discussion #1229). A follower task hears about a
+// target task's finished runs: the parent follows every child by state, and a
+// non-parent agent send follows its own dispatch. The FollowConsumer is a
+// consumer of the E0 journal with its own durable cursor: it turns run.settled,
+// queue and restart events into one coalesced chat_queue item per follower chat
+// (source=child_event, today's debounce and max-hold), claiming one notice per
+// (follower, run) in the same store transaction as the enqueue, so a replay or a
+// restart enqueues nothing twice. It never interrupts a running turn: delivery
+// is the queue's, at the turn boundary.
+
+const (
+	// FollowConsumerName is the consumer's name in event_consumers.
+	FollowConsumerName = "follows"
+	// defaultFollowPendingLimit is how long a follow whose target still has
+	// queued work or busy children stays silent (orchestration.follow.pendingLimitMinutes).
+	defaultFollowPendingLimit = 30 * time.Minute
+	followRetryAfter          = 30 * time.Second
+)
+
+// SetFollowPendingLimit sets how long a pending follow stays silent; <= 0 keeps the default.
+func (reg *Registry) SetFollowPendingLimit(d time.Duration) {
+	reg.notifyMu.Lock()
+	reg.followPendingLimit = d
+	reg.notifyMu.Unlock()
+}
+
+// SetFollowOnSend turns the per-send follow on or off (default on).
+func (reg *Registry) SetFollowOnSend(on bool) { reg.followOnSend.Store(!on) }
+
+// FollowConsumer is the follow consumer; get it with Registry.FollowConsumer.
+type FollowConsumer struct {
+	reg *Registry
+
+	mu    sync.Mutex
+	chats []int64 // chats that gained a queued notice in the open batch
+	retry bool    // a queue was full: sweep again soon
+}
+
+// FollowConsumer returns the registry's follow consumer (one per registry).
+func (reg *Registry) FollowConsumer() *FollowConsumer {
+	reg.followOnce.Do(func() { reg.follow = &FollowConsumer{reg: reg} })
+	return reg.follow
+}
+
+// Name implements events.Consumer.
+func (c *FollowConsumer) Name() string { return FollowConsumerName }
+
+// Process implements events.Processor: it evaluates the follows of every task a
+// batch event concerns. It runs outside any dispatcher transaction (the effect
+// reads the registry and enqueues through the store) and is idempotent on the
+// notice ids, so the at-least-once replay after a crash enqueues nothing twice.
+func (c *FollowConsumer) Process(ctx context.Context, batch []events.Event) error {
+	if c.reg.closing.Load() {
+		return errors.New("follows: registry closing")
+	}
+	var order []int64
+	seen := map[int64]bool{}
+	for _, e := range batch {
+		if e.TaskID == 0 || !followTrigger(e) || seen[e.TaskID] {
+			continue
+		}
+		seen[e.TaskID] = true
+		order = append(order, e.TaskID)
+	}
+	for _, id := range order {
+		if err := c.evaluateTask(id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// followTrigger: the events after which a follow may have something to say.
+// run.settled is a live run's end; chat.queueUpdated covers a cancelled or
+// delivered follow-up that left a subtree quiet; run.status "interrupted" is a
+// run a restart ended (it never reaches the live finish path).
+func followTrigger(e events.Event) bool {
+	switch e.Kind {
+	case events.KindRunSettled, events.KindChatQueueUpdated:
+		return true
+	case events.KindRunStatus:
+		var p struct {
+			Status string `json:"status"`
+		}
+		_ = json.Unmarshal(e.Payload, &p)
+		return p.Status == string(StatusInterrupted)
+	}
+	return false
+}
+
+// ResyncRequired implements events.Resyncer: a gap in the journal means unseen
+// run ends, so sweep every follow target from the tables.
+func (c *FollowConsumer) ResyncRequired(ctx context.Context, cursor, floor int64) error {
+	go c.Sweep(context.Background())
+	return nil
+}
+
+// AfterProcess implements events.PostProcessor: wake the queue for the chats the
+// batch gave a notice.
+func (c *FollowConsumer) AfterProcess() {
+	c.mu.Lock()
+	chats, retry := c.chats, c.retry
+	c.chats, c.retry = nil, false
+	c.mu.Unlock()
+	reg := c.reg
+	if retry && !reg.closing.Load() {
+		time.AfterFunc(followRetryAfter, func() { c.Sweep(context.Background()) })
+	}
+	if len(chats) == 0 || reg.closing.Load() {
+		return
+	}
+	reg.notifyMu.Lock()
+	debounce := reg.notifyDebounce
+	reg.notifyMu.Unlock()
+	for _, chat := range chats {
+		reg.notifyQueueUpdated(chat)
+	}
+	reg.armQueueWake()
+	if debounce <= 0 {
+		for _, chat := range chats {
+			reg.deliverOne(chat)
+		}
+	}
+}
+
+// Sweep evaluates every follow target that has a finished, unnoticed run: the
+// startup scan (it replaces the parent_notified_at scan) and the resync after a
+// journal gap. Notices make it safe to repeat.
+func (c *FollowConsumer) Sweep(ctx context.Context) {
+	reg := c.reg
+	if reg.closing.Load() {
+		return
+	}
+	targets, err := reg.st.ListFollowTargetsWithWork()
+	if err != nil {
+		log.Printf("runs: follow sweep: %v", err)
+		return
+	}
+	for _, id := range targets {
+		if err := c.evaluateTask(id); err != nil {
+			log.Printf("runs: follow sweep task %d: %v", id, err)
+			continue
+		}
+		c.AfterProcess()
+	}
+}
+
+// EvaluateTask evaluates taskID's follows now (a test and tooling entry point;
+// the dispatcher path is Process).
+func (c *FollowConsumer) EvaluateTask(ctx context.Context, taskID int64) error {
+	if err := c.evaluateTask(taskID); err != nil {
+		return err
+	}
+	c.AfterProcess()
+	return nil
+}
+
+// evaluateTask checks taskID, each ancestor and taskID's direct children: a
+// finished run settles its own task's follows and, once the subtree is quiet,
+// its ancestors'; a follower's own turn ending revisits the children it follows.
+func (c *FollowConsumer) evaluateTask(taskID int64) error {
+	reg := c.reg
+	seen := map[int64]bool{}
+	cur := taskID
+	for i := 0; i < treeRootWalkHopLimit && cur != 0 && !seen[cur]; i++ {
+		seen[cur] = true
+		if err := c.evaluateTarget(cur); err != nil {
+			return err
+		}
+		t, err := reg.st.GetTask(cur)
+		if err != nil || t.ParentTaskID == nil {
+			break
+		}
+		cur = *t.ParentTaskID
+	}
+	children, err := reg.st.ListTasksByParent(taskID)
+	if err != nil {
+		return nil
+	}
+	for _, ch := range children {
+		if seen[ch.ID] {
+			continue
+		}
+		seen[ch.ID] = true
+		if err := c.evaluateTarget(ch.ID); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// evaluateTarget applies the state machine to every live follow of target.
+func (c *FollowConsumer) evaluateTarget(target int64) error {
+	reg := c.reg
+	follows, err := reg.st.ListFollowsForTarget(target)
+	if err != nil || len(follows) == 0 {
+		return nil
+	}
+	busy, err := reg.st.SubtreeBusy(target)
+	if err != nil {
+		return nil
+	}
+	reg.notifyMu.Lock()
+	limit := reg.followPendingLimit
+	reg.notifyMu.Unlock()
+	if limit <= 0 {
+		limit = defaultFollowPendingLimit
+	}
+	now := time.Now()
+	for _, f := range follows {
+		pending, err := reg.st.UnnoticedRunsForFollow(f)
+		if err != nil || len(pending) == 0 {
+			continue
+		}
+		ids, nids := make([]string, len(pending)), make([]string, len(pending))
+		for i, r := range pending {
+			ids[i], nids[i] = r.ID, store.FollowNoticeID(f.FollowerTaskID, r.ID)
+		}
+		if f.State == store.FollowSuperseded {
+			// A newer send replaced this dispatch: its notice is stale.
+			if err := reg.st.ClaimFollowNotices(f.ID, nids, ids, store.NoticeStale, now); err != nil {
+				return err
+			}
+			continue
+		}
+		if busy {
+			// Silent while the target has queued work or busy children, for at
+			// most pendingLimitMinutes.
+			if err := reg.st.SetFollowState(f.ID, store.FollowPending, now); err != nil {
+				return err
+			}
+			if f.PendingSince == nil || now.Sub(*f.PendingSince) < limit {
+				continue
+			}
+		}
+		if err := c.noticeFollow(f, target, pending, ids, nids, now); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// noticeFollow queues f's notice for pending (or drops it when nobody can hear).
+func (c *FollowConsumer) noticeFollow(f store.Follow, target int64, pending []store.Run, ids, nids []string, now time.Time) error {
+	reg := c.reg
+	settle := func() error {
+		next := store.FollowActive
+		if !f.Standing() {
+			next = store.FollowSettled
+		}
+		return reg.st.SetFollowState(f.ID, next, now)
+	}
+	drop := func(why string) error {
+		if err := reg.st.ClaimFollowNotices(f.ID, nids, ids, store.NoticeDropped, now); err != nil {
+			return err
+		}
+		if why != "" {
+			log.Printf("runs: follow %d (task %d -> %d): dropped (%s)", f.ID, f.FollowerTaskID, target, why)
+		}
+		return settle()
+	}
+
+	subject, ok, err := reg.st.LatestFinishedRun(target)
+	if err != nil {
+		return nil
+	}
+	reg.notifyMu.Lock()
+	notifyOn := reg.notifyParent
+	debounce, maxHold := reg.notifyDebounce, reg.notifyMaxHold
+	reg.notifyMu.Unlock()
+	if !notifyOn || !ok || !notifyEligible(subject) {
+		return drop("")
+	}
+	ptask, err := reg.st.GetTask(f.FollowerTaskID)
+	if err != nil || ptask.ArchivedAt != nil {
+		return drop("follower task missing or archived")
+	}
+	seed := f.FollowerChatID
+	if seed == 0 {
+		chats, err := reg.st.ListChatsByTask(f.FollowerTaskID, true)
+		if err != nil || len(chats) == 0 {
+			return drop("follower has no chat")
+		}
+		seed = chats[len(chats)-1].ID
+	}
+	chat, err := reg.st.GetChat(seed)
+	if err != nil {
+		return drop("follower chat missing")
+	}
+	chatID, prev, live := reg.liveParentChat(seed)
+	if f.FollowerChatID != 0 && chat.ArchivedAt != nil && (!live || chatID < chat.ID) {
+		return drop("follower chat archived without a newer runnable chat")
+	}
+	if !live {
+		// Keep the event visible and durable even while every provider is
+		// unavailable. Delivery waits for a live chat and reselects settings.
+		chatID = seed
+		prev, ok, err = reg.st.LatestRunForChat(chatID)
+		if err != nil || !ok {
+			return nil
+		}
+	}
+	cfgJSON, err := json.Marshal(reg.stickyWakeConfig(prev))
+	if err != nil {
+		return nil
+	}
+	task, _ := reg.st.GetTask(target)
+	block := BuildChildEventBlock(reg.childEventFacts(task, subject))
+	_, _, err = reg.st.EnqueueChildEvent(store.ChildEventInput{
+		ChatID: chatID, Block: block, RunConfig: string(cfgJSON),
+		Notices: nids, NoticeRunIDs: ids, FollowID: f.ID,
+		Now: now, Debounce: debounce, MaxHold: maxHold,
+	})
+	switch {
+	case errors.Is(err, store.ErrChildEventAlreadyNotified):
+		return nil
+	case errors.Is(err, store.ErrQueueFull):
+		log.Printf("runs: follow %d: chat %d queue full; will retry", f.ID, chatID)
+		c.mu.Lock()
+		c.retry = true
+		c.mu.Unlock()
+		return nil
+	case err != nil:
+		return err
+	}
+	c.mu.Lock()
+	c.chats = append(c.chats, chatID)
+	c.mu.Unlock()
+	return settle()
+}
+
+// NotifyPendingChildren is the reconcile and startup entry (#1245): it sweeps
+// every follow with a finished, unnoticed run. Notices make it safe to repeat.
+func (reg *Registry) NotifyPendingChildren() {
+	if reg.closing.Load() {
+		return
+	}
+	if reg.notifyPendingHook != nil {
+		reg.notifyPendingHook()
+	}
+	reg.FollowConsumer().Sweep(context.Background())
+}

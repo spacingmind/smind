@@ -67,6 +67,9 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
 
 ## Event journal (E0 of the event-driven core)
 
+Follows (E3), a consumer of this journal, are described in [orchestration.md](orchestration.md#follows).
+
+
 Every committed run, task, space, workspace and chat state transition also appends one row to the `events` table
 (`internal/events`, `internal/store/journal.go`), so a later reader can see a change the live bus missed. In this stage the
 journal is **dual-written beside the notifier hooks** and nothing reads it to feed the bus: the wsapi topics, payloads and

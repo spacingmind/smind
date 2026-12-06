@@ -99,28 +99,62 @@ keeps its last profile.
 The daemon enforces who may launch whom. This is a drift guard, not a
 sandbox: the provider permission mode is the real boundary.
 
-## Child events and the daemon wake-up
+## Follows
 
-A parent never polls. It ends its turn after dispatching; when a child's
-subtree goes quiet the daemon queues one `[child event]` message on the
-parent chat (`internal/runs/parentnotify.go`, `childevent_text.go`).
+(#1246, E3 of the event-driven core; Discussion #1229.) A parent never polls.
+A **follow** says who must hear about a target task's finished runs; a follow
+**consumer** on the event journal (`internal/runs/follow.go`, table `follows`)
+turns the finish of a followed run into one coalesced `[child event]` message on
+the follower's chat (`parentnotify.go`, `childevent_text.go`).
+
+| Follow | Created | Lives |
+|---|---|---|
+| **Standing parent follow** (`origin=parent`) | with every child task (the migration backfills existing children) | as long as the child; covers every run of it, whoever sent the prompt (a human, the CLI, the parent) |
+| **Per-send follow** (`origin=send`, or `grant` for a #1203 send grant) | in the transaction that inserts the run row of a non-parent agent send | until that dispatch is noticed; a newer send by the same follower on the same target supersedes it |
+
+A send whose run never starts (rejected, or a queued item withdrawn before it
+delivers) creates and keeps no follow. `task_send {notifyOnFinish:false}` keeps
+that run out of every notice. `orchestration.follow.onSend: false` turns the
+per-send follow off; the standing parent follow is always on.
+
+State machine (`follows.state`): `active` (waiting for the target's run) ->
+`pending` (the run finished but the target still has queued work or busy
+children: silent, for at most `orchestration.follow.pendingLimitMinutes`,
+default 30) -> `settled` (a per-send follow whose dispatch was noticed; a
+standing follow returns to `active`). `superseded`: a newer dispatch replaced
+it, and the older run's notice is recorded `stale` and never enqueued.
+`cancelled`: archiving the follower or the target, or an unfollow, ends it.
+
+The wake policy is a per-kind registry entry (`internal/events/kinds.go`), not a
+per-call choice. The consumer reads `run.settled` (appended once a finished run
+is fully recorded), queue changes and restart-interrupted runs; it has its own
+durable cursor and runs outside the dispatcher's transaction (the effect is
+idempotent): each notice has a unique id (`follow_notices.notice_id`, one per
+follower task and run), so a replay or restart enqueues nothing twice. On
+startup and after a journal gap a sweep re-checks every follow with a finished,
+unnoticed run.
 
 - The message carries the child's title, status, failure facts and its final
   text, cut to 1024 characters; a well-formed leading json block (a Peer
   handoff) is kept whole up to 4096 bytes. The truncation marker points to
-  `task_logs {runId}`.
-- Child events follow provider handovers: the newest unarchived chat with
-  runnable settings on the parent task receives the wake, using its own
-  provider, model, permissions and profile. Empty chats and providers whose
-  latest run reports an unresolved quota or authentication failure are skipped.
-  The destination is checked again when a queued event is delivered.
+  `task_logs {runId}`. The run id in the line is the dispatch id.
+- Follows follow provider handovers: the newest unarchived chat with runnable
+  settings on the follower task receives the wake, using its own provider,
+  model, permissions and profile. Empty chats and providers whose latest run
+  reports an unresolved quota or authentication failure are skipped. The
+  destination is checked again when a queued event is delivered.
 - A wake that fails before doing work keeps its durable queue item pending.
-  Events also stay queued while no parent chat can run. A later runnable
-  parent turn retries queued delivery and revisits any pending children.
-  Successfully delivered events are not replayed.
+  Events also stay queued while no follower chat can run. A full queue releases
+  the notice and the consumer retries. Successfully delivered events are not
+  replayed. The wake never interrupts a running turn: delivery is at the turn
+  boundary.
 - Notifications are debounced so children finishing together coalesce
   (`orchestration.notifyDebounceSeconds`, default 20; `notifyParent`, default
   true).
+- A **root task** has no follower: its failed run already reaches the inbox
+  (`run_failed`), and an unreviewed `blocked`, `dependency_request` or
+  `reopen_request` handoff reaches it as a `handoff_blocked` item unless a live
+  follow targets the task.
 - A tree with unfinished work and no run or queued prompt for
   `orchestration.stallAlertMinutes` (default 15, 0 = off) raises a stall alert
   once per episode (`internal/stall`).
@@ -313,7 +347,7 @@ person, derived on every read from existing state, plus a small table of what
 the Human did to each item. It answers, approves and merges nothing.
 
 Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
-`host_down`, `host_refused`, `run_failed`. States: `new`, `seen`, `snoozed`,
+`host_down`, `host_refused`, `run_failed`, `handoff_blocked`. States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
 ## Agent questions

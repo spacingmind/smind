@@ -1,8 +1,6 @@
 package runs
 
 import (
-	"encoding/json"
-	"errors"
 	"log"
 	"strings"
 	"time"
@@ -16,8 +14,6 @@ import (
 const (
 	defaultNotifyDebounce = 20 * time.Second
 	defaultNotifyMaxHold  = 60 * time.Second
-	// notifyStartupWindow bounds the startup scan to recent runs.
-	notifyStartupWindow = 24 * time.Hour
 )
 
 // SetNotifyParent switches the parent notifier on or off (default on). Off
@@ -62,135 +58,14 @@ func (reg *Registry) SetOnAutomationDelivered(fn func(auditID int64, taskID int6
 	reg.notifyMu.Unlock()
 }
 
-// evaluateChildNotifications checks taskID and each ancestor for a quiet
-// subtree with unannounced child replies and queues one parent message for
-// each. Never call it with reg.mu or any run's mu held.
-func (reg *Registry) evaluateChildNotifications(taskID int64) {
-	reg.evaluateChildNotificationsOpt(taskID, true)
-}
-
-func (reg *Registry) evaluateChildNotificationsOpt(taskID int64, deliver bool) {
-	if reg.closing.Load() {
-		return
-	}
+// fireTreeEvaluated calls the hook registered with SetOnTreeEvaluated.
+func (reg *Registry) fireTreeEvaluated(taskID int64) {
 	reg.notifyMu.Lock()
-	var chats []int64
-	seen := map[int64]bool{}
-	cur := taskID
-	for i := 0; i < treeRootWalkHopLimit && cur != 0 && !seen[cur]; i++ {
-		seen[cur] = true
-		if chat, wake := reg.notifyTaskIfQuiet(cur); chat != 0 && wake {
-			chats = append(chats, chat)
-		}
-		t, err := reg.st.GetTask(cur)
-		if err != nil || t.ParentTaskID == nil {
-			break
-		}
-		cur = *t.ParentTaskID
-	}
-	debounce := reg.notifyDebounce
 	hook := reg.treeEvaluated
 	reg.notifyMu.Unlock()
-
 	if hook != nil {
 		hook(taskID)
 	}
-
-	if len(chats) == 0 {
-		return
-	}
-	reg.armQueueWake()
-	if debounce <= 0 && deliver {
-		// After notifyMu is released: deliverOne takes deliverMu, and a
-		// cancel inside it re-enters the notifier.
-		for _, c := range chats {
-			reg.deliverOne(c)
-		}
-	}
-}
-
-// notifyTaskIfQuiet announces taskID's unnotified finished replies when its
-// whole subtree is idle. It returns the chat it queued on (0 = none).
-// Caller holds notifyMu.
-func (reg *Registry) notifyTaskIfQuiet(taskID int64) (chatID int64, queued bool) {
-	pending, err := reg.st.ListUnnotifiedRepliesForTask(taskID)
-	if err != nil || len(pending) == 0 {
-		return 0, false
-	}
-	busy, err := reg.st.SubtreeBusy(taskID)
-	if err != nil || busy {
-		return 0, false
-	}
-	ids := make([]string, len(pending))
-	for i, r := range pending {
-		ids[i] = r.ID
-	}
-	drop := func(why string) (int64, bool) {
-		if _, err := reg.st.ClaimRunsParentNotified(ids, time.Now()); err != nil {
-			log.Printf("runs: parent notify task %d: claim: %v", taskID, err)
-		}
-		if why != "" {
-			log.Printf("runs: parent notify task %d: dropped (%s)", taskID, why)
-		}
-		return 0, false
-	}
-
-	subject, ok, err := reg.st.LatestFinishedRun(taskID)
-	if err != nil {
-		return 0, false
-	}
-	target := pending[len(pending)-1].ReplyChatID
-	if !reg.notifyParent {
-		return drop("")
-	}
-	if !ok || !notifyEligible(subject) {
-		return drop("")
-	}
-	chat, err := reg.st.GetChat(target)
-	if err != nil {
-		return drop("parent chat missing")
-	}
-	ptask, err := reg.st.GetTask(chat.TaskID)
-	if err != nil || ptask.ArchivedAt != nil {
-		return drop("parent task missing or archived")
-	}
-	target, prev, ok := reg.liveParentChat(target)
-	if chat.ArchivedAt != nil && (!ok || target < chat.ID) {
-		return drop("parent chat archived without a newer runnable chat")
-	}
-	if !ok {
-		// Keep the event visible and durable even while every provider is
-		// unavailable. Delivery waits for a live chat and reselects settings.
-		target = chat.ID
-		var err error
-		prev, ok, err = reg.st.LatestRunForChat(target)
-		if err != nil || !ok {
-			return 0, false
-		}
-	}
-	cfgJSON, err := json.Marshal(reg.stickyWakeConfig(prev))
-	if err != nil {
-		return 0, false
-	}
-
-	task, _ := reg.st.GetTask(taskID)
-	block := BuildChildEventBlock(reg.childEventFacts(task, subject))
-	_, _, err = reg.st.EnqueueChildEvent(store.ChildEventInput{
-		ChatID: target, RunIDs: ids, Block: block, RunConfig: string(cfgJSON),
-		Now: time.Now(), Debounce: reg.notifyDebounce, MaxHold: reg.notifyMaxHold,
-	})
-	switch {
-	case errors.Is(err, store.ErrChildEventAlreadyNotified):
-		return 0, false
-	case errors.Is(err, store.ErrQueueFull):
-		log.Printf("runs: parent notify task %d: chat %d queue full; will retry", taskID, target)
-		return 0, false
-	case err != nil:
-		log.Printf("runs: parent notify task %d: %v", taskID, err)
-		return 0, false
-	}
-	reg.notifyQueueUpdated(target)
-	return target, true
 }
 
 // notifyEligible: a finished run worth telling the parent about.
@@ -253,25 +128,6 @@ func trailingAgentText(history []Event) string {
 		b.WriteString(e.Text)
 	}
 	return b.String()
-}
-
-// NotifyPendingChildren is the startup scan: it announces recent finished
-// child runs (including ones the restart interrupted) that were never
-// announced. Safe to repeat: claims make it idempotent.
-func (reg *Registry) NotifyPendingChildren() {
-	if reg.closing.Load() {
-		return
-	}
-	if reg.notifyPendingHook != nil {
-		reg.notifyPendingHook()
-	}
-	ids, err := reg.st.TasksWithUnnotifiedReplies(time.Now().Add(-notifyStartupWindow))
-	if err != nil {
-		return
-	}
-	for _, id := range ids {
-		reg.evaluateChildNotifications(id)
-	}
 }
 
 func isBookkeepingEvent(t taskrunner.EventType) bool {
@@ -375,17 +231,5 @@ func (reg *Registry) restoreFailedChildWake(r *run) {
 	defer reg.deliverMu.Unlock()
 	if err := reg.st.RequeueChildEventForRun(r.id); err != nil {
 		log.Printf("runs: restore child event for run %s: %v", r.id, err)
-	}
-}
-
-// A parent may have had no runnable chat when its children finished. Revisit
-// only its direct children after its next turn; do not replay unrelated trees.
-func (reg *Registry) retryPendingChildren(parentTaskID int64) {
-	children, err := reg.st.ListTasksByParent(parentTaskID)
-	if err != nil {
-		return
-	}
-	for _, child := range children {
-		reg.evaluateChildNotifications(child.ID)
 	}
 }

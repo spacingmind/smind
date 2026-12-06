@@ -78,7 +78,15 @@ func (e *notifyEnv) notified(t *testing.T, runID string) bool {
 	if err != nil {
 		t.Fatalf("GetRun(%s) error = %v", runID, err)
 	}
-	return r.ParentNotifiedAt != nil
+	task, err := e.st.GetTask(r.TaskID)
+	if err != nil || task.ParentTaskID == nil {
+		return false
+	}
+	var n int
+	if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM follow_notices WHERE notice_id = ?`, store.FollowNoticeID(*task.ParentTaskID, runID)).Scan(&n); err != nil {
+		t.Fatalf("read follow_notices: %v", err)
+	}
+	return n > 0
 }
 
 // childRun starts a run on taskID as an agent send from the parent task, and
@@ -92,7 +100,7 @@ func (e *notifyEnv) childRun(t *testing.T, taskID int64, want Status, opts ...St
 		t.Fatalf("StartWhenBusy() error = %v", err)
 	}
 	waitForStatus(t, e.reg, out.RunID, want, 10*time.Second)
-	e.reg.evaluateChildNotifications(taskID)
+	evalFollows(t, e.reg, taskID)
 	return out.RunID
 }
 
@@ -165,7 +173,7 @@ func TestParentNotify_DaemonRestartStopNotifies(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.row(t, "dr1", e.child.ID, "stopped", StopReasonDaemonRestart, "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "item", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 	if got := e.events(t, e.parentChat.ID)[0].Prompt; !strings.Contains(got, "stopped (needs-continue) (daemon restart)") {
 		t.Fatalf("prompt = %q", got)
@@ -179,9 +187,9 @@ func TestParentNotify_PlainStopDoesNotNotify(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.row(t, "ps1", e.child.ID, "stopped", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	e.row(t, "ps2", e.sibling.ID, "interrupted", StopReasonDaemonRestartFresh, "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.sibling.ID)
+	evalFollows(t, e.reg, e.sibling.ID)
 	for _, id := range []string{"ps1", "ps2"} {
 		if !e.notified(t, id) {
 			t.Fatalf("%s not claimed", id)
@@ -196,7 +204,7 @@ func TestParentNotify_SystemPurposeRunDoesNotNotify(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.row(t, "sys1", e.child.ID, "done", "", store.RunPurposeProbe, e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if !e.notified(t, "sys1") {
 		t.Fatal("system run not claimed")
 	}
@@ -210,7 +218,7 @@ func TestParentNotify_RootTaskNothing(t *testing.T) {
 	e := newNotifyEnv(t)
 	runID := e.startRun(t, "again")
 	e.waitDone(t, runID)
-	e.reg.evaluateChildNotifications(e.task.ID)
+	evalFollows(t, e.reg, e.task.ID)
 	row, err := e.st.GetRun(runID)
 	if err != nil || row.ReplyChatID != 0 {
 		t.Fatalf("root run ReplyChatID = %d, %v, want 0", row.ReplyChatID, err)
@@ -256,7 +264,7 @@ func TestParentNotify_ArchivedParentChatNothing(t *testing.T) {
 		t.Fatalf("ArchiveChat() error = %v", err)
 	}
 	e.row(t, "ar1", e.child.ID, "done", "", "user", extra.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if !e.notified(t, "ar1") {
 		t.Fatal("run not claimed")
 	}
@@ -274,7 +282,7 @@ func TestParentNotify_QuiescenceBlocksWhileDescendantRunning(t *testing.T) {
 	if _, err := e.st.CreateRun(store.Run{ID: "g-run", TaskID: grand.ID, ChatID: e.chatOf(t, grand.ID), Provider: "glm", Prompt: "p", Status: "running", StartedAt: now, Purpose: "user"}); err != nil {
 		t.Fatalf("CreateRun() error = %v", err)
 	}
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if e.notified(t, "q1") || len(e.events(t, e.parentChat.ID)) != 0 {
 		t.Fatal("notified while a descendant run is running")
 	}
@@ -283,7 +291,7 @@ func TestParentNotify_QuiescenceBlocksWhileDescendantRunning(t *testing.T) {
 		t.Fatalf("UpdateRunStatus() error = %v", err)
 	}
 	// The grandchild's own finish would walk up; do the same here.
-	e.reg.evaluateChildNotifications(grand.ID)
+	evalFollows(t, e.reg, grand.ID)
 	waitUntil(t, "item after quiet", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 	if !e.notified(t, "q1") {
 		t.Fatal("run not claimed once quiet")
@@ -299,14 +307,14 @@ func TestParentNotify_QuiescenceBlocksWhileQueuedItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("EnqueueChatPromptAt() error = %v", err)
 	}
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if e.notified(t, "qi1") || len(e.events(t, e.parentChat.ID)) != 0 {
 		t.Fatal("notified while the child has a queued follow-up")
 	}
 	if err := e.st.MarkCancelled(item.ID, store.ChatQueueCancelUser, "x"); err != nil {
 		t.Fatalf("MarkCancelled() error = %v", err)
 	}
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "item after cancel", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 }
 
@@ -321,6 +329,9 @@ func TestParentNotify_SupervisorHearsOnceAfterLeadSettles(t *testing.T) {
 	} else {
 		e.waitDone(t, id)
 	}
+	// G5 (#1246): the Lead's own human-style init run is also followed, so the
+	// Supervisor hears it once; the rest of the test counts from there.
+	waitUntil(t, "Supervisor hears the init run", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 	peers := []store.Task{e.newChild(t, lead.ID, "Peer A"), e.newChild(t, lead.ID, "Peer B")}
 
 	// The Lead is working (L1, a reply-to-Supervisor run) while the Peers finish.
@@ -335,7 +346,7 @@ func TestParentNotify_SupervisorHearsOnceAfterLeadSettles(t *testing.T) {
 			t.Fatalf("StartWhenBusy(peer) = %+v, %v", o, err)
 		}
 		waitForStatus(t, e.reg, o.RunID, StatusDone, 10*time.Second)
-		e.reg.evaluateChildNotifications(p.ID)
+		evalFollows(t, e.reg, p.ID)
 	}
 	waitUntil(t, "peer events on the Lead chat", func() bool {
 		var n int
@@ -344,15 +355,15 @@ func TestParentNotify_SupervisorHearsOnceAfterLeadSettles(t *testing.T) {
 		}
 		return n == 2
 	})
-	if got := e.events(t, e.parentChat.ID); len(got) != 0 {
+	if got := e.events(t, e.parentChat.ID); len(got) != 1 {
 		t.Fatalf("Supervisor heard early: %+v", got)
 	}
 
 	release(t, lead) // L1 ends -> the Lead is woken by the delivered item -> settles.
 	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
-	waitUntil(t, "Supervisor event", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
-	e.reg.evaluateChildNotifications(lead.ID)
-	got := e.events(t, e.parentChat.ID)
+	waitUntil(t, "Supervisor event", func() bool { return len(e.events(t, e.parentChat.ID)) == 2 })
+	evalFollows(t, e.reg, lead.ID)
+	got := e.events(t, e.parentChat.ID)[1:]
 	// The subject is the Lead's most recent finished run (its settling turn,
 	// the delivered child event), not L1: the Supervisor hears the Lead's
 	// final word once.
@@ -390,7 +401,7 @@ func TestParentNotify_CoalescesThreeChildrenIntoOneItem(t *testing.T) {
 		waitForStatus(t, e.reg, id, StatusDone, 10*time.Second)
 	}
 	for _, k := range kids {
-		e.reg.evaluateChildNotifications(k.ID)
+		evalFollows(t, e.reg, k.ID)
 	}
 	items := e.events(t, e.parentChat.ID)
 	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued {
@@ -480,7 +491,7 @@ func TestParentNotify_ChildEventRunHasNoReplyChat(t *testing.T) {
 	if run.Origin != store.ChatQueueSourceChildEvent || run.ReplyChatID != 0 {
 		t.Fatalf("delivered run origin/reply = %q/%d, want child_event/0", run.Origin, run.ReplyChatID)
 	}
-	e.reg.evaluateChildNotifications(e.task.ID)
+	evalFollows(t, e.reg, e.task.ID)
 	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
 		t.Fatalf("items = %d after the child-event run finished, want 1 (no loop)", n)
 	}
@@ -490,8 +501,8 @@ func TestParentNotify_FinishTwiceOneItem(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.childRun(t, e.child.ID, StatusDone)
-	e.reg.evaluateChildNotifications(e.child.ID)
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "item", func() bool { return len(e.events(t, e.parentChat.ID)) >= 1 })
 	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
 		t.Fatalf("items = %d, want 1", n)
@@ -502,8 +513,8 @@ func TestParentNotify_StartupScanNotifiesInterruptedRunOnce(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.row(t, "int1", e.child.ID, "interrupted", StopReasonDaemonRestart, "user", e.parentChat.ID, time.Now())
-	e.reg.NotifyPendingChildren()
-	e.reg.NotifyPendingChildren()
+	e.reg.FollowConsumer().Sweep(context.Background())
+	e.reg.FollowConsumer().Sweep(context.Background())
 	waitUntil(t, "item", func() bool { return len(e.events(t, e.parentChat.ID)) >= 1 })
 	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
 		t.Fatalf("items = %d, want 1", n)
@@ -517,7 +528,7 @@ func TestParentNotify_StartupScanIgnoresRunsOlderThan24h(t *testing.T) {
 	t.Parallel()
 	e := newNotifyEnv(t)
 	e.row(t, "old1", e.child.ID, "interrupted", StopReasonDaemonRestart, "user", e.parentChat.ID, time.Now().Add(-25*time.Hour))
-	e.reg.NotifyPendingChildren()
+	e.reg.FollowConsumer().Sweep(context.Background())
 	if e.notified(t, "old1") || len(e.events(t, e.parentChat.ID)) != 0 {
 		t.Fatal("startup scan picked up a run older than 24h")
 	}
@@ -533,7 +544,7 @@ func TestParentNotify_QueueFullLeavesRunUnclaimed(t *testing.T) {
 		}
 	}
 	e.row(t, "full1", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if e.notified(t, "full1") || len(e.events(t, e.parentChat.ID)) != 0 {
 		t.Fatal("queue-full notification claimed the run or enqueued")
 	}
@@ -553,7 +564,7 @@ func TestParentNotify_ConcurrentFinishesAdmitExactlyOnePerRun(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			for _, k := range kids {
-				e.reg.evaluateChildNotifications(k.ID)
+				evalFollows(t, e.reg, k.ID)
 			}
 		}()
 	}
@@ -638,7 +649,7 @@ func TestParentNotify_HandoverWakesNewestLiveChat(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.row(t, "handover-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "event on live chat", func() bool { return len(e.events(t, live.ID)) == 1 })
 	it := waitDelivered(t, e, e.events(t, live.ID)[0].ID)
 	e.waitDone(t, *it.RunID)
@@ -659,7 +670,7 @@ func TestParentNotify_FailedWakeDoesNotConsumeEvent(t *testing.T) {
 	e := newNotifyEnv(t)
 	writeScenario(t, e.task, "quota-error")
 	e.row(t, "failed-wake-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "wake attempt", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 	itemID := e.events(t, e.parentChat.ID)[0].ID
 	// Wait for finish's durable recovery, not merely terminal run status.
@@ -697,7 +708,7 @@ func TestParentNotify_NoLiveChatStaysPendingUntilHandover(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.row(t, "pending-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	items := e.events(t, e.parentChat.ID)
 	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued || items[0].RunID != nil {
 		t.Fatalf("event consumed despite no runnable parent: %+v", items)
@@ -719,7 +730,7 @@ func TestParentNotify_HandoverDuringDebounce(t *testing.T) {
 	e := newNotifyEnv(t)
 	e.reg.SetNotifyDebounce(time.Hour)
 	e.row(t, "debounced-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	item := e.events(t, e.parentChat.ID)[0]
 	live := e.handover(t)
 	// Make the held item due without a timing race or a long sleep.
@@ -754,7 +765,7 @@ func TestParentNotify_StartFailureLeavesEventQueued(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.row(t, "start-failure-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	items := e.events(t, broken.ID)
 	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued || items[0].RunID != nil {
 		t.Fatalf("failed Start consumed event: %+v", items)
@@ -779,7 +790,7 @@ func TestParentNotify_ArchivedReplyChatFollowsHandover(t *testing.T) {
 		t.Fatal(err)
 	}
 	e.row(t, "archived-handover-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	waitUntil(t, "event after archiving original chat", func() bool { return len(e.events(t, live.ID)) == 1 })
 	it := waitDelivered(t, e, e.events(t, live.ID)[0].ID)
 	e.waitDone(t, *it.RunID)

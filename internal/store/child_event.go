@@ -33,68 +33,6 @@ func (s *Store) SubtreeBusy(taskID int64) (bool, error) {
 	return busy, nil
 }
 
-// ListUnnotifiedRepliesForTask returns taskID's finished runs that carry a
-// reply chat and have not been claimed as parent-notified, oldest first.
-func (s *Store) ListUnnotifiedRepliesForTask(taskID int64) ([]Run, error) {
-	rows, err := s.db.Query(
-		`SELECT `+runColumns+`
-		 FROM runs
-		 WHERE task_id = ? AND reply_chat_id IS NOT NULL AND parent_notified_at IS NULL
-		   AND status != 'running'
-		 ORDER BY started_at, id`, taskID,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list unnotified replies for task %d: %w", taskID, err)
-	}
-	defer rows.Close()
-	var out []Run
-	for rows.Next() {
-		r, err := scanRun(rows)
-		if err != nil {
-			return nil, fmt.Errorf("scan run: %w", err)
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
-}
-
-// TasksWithUnnotifiedReplies returns the distinct task ids that own an
-// unnotified child run newer than since, in first-seen order.
-func (s *Store) TasksWithUnnotifiedReplies(since time.Time) ([]int64, error) {
-	runs, err := s.ListUnnotifiedChildRuns(since)
-	if err != nil {
-		return nil, err
-	}
-	seen := make(map[int64]bool)
-	var ids []int64
-	for _, r := range runs {
-		if !seen[r.TaskID] {
-			seen[r.TaskID] = true
-			ids = append(ids, r.TaskID)
-		}
-	}
-	return ids, nil
-}
-
-// ClaimRunsParentNotified claims each run (parent_notified_at = at where it
-// was NULL) and returns how many were newly claimed. Used to drop a
-// notification silently.
-func (s *Store) ClaimRunsParentNotified(runIDs []string, at time.Time) (int, error) {
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, fmt.Errorf("claim runs parent notified: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck
-	n, err := claimRunsTx(tx, runIDs, at)
-	if err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, fmt.Errorf("claim runs parent notified: commit: %w", err)
-	}
-	return n, nil
-}
-
 func claimRunsTx(tx *sql.Tx, runIDs []string, at time.Time) (int, error) {
 	claimed := 0
 	for _, id := range runIDs {
@@ -118,7 +56,13 @@ type ChildEventInput struct {
 	RunIDs    []string
 	Block     string
 	RunConfig string
-	Now       time.Time
+	// Notices, when set, claims follow notices (store.FollowNoticeID) instead of
+	// the runs' parent_notified_at column; NoticeRunIDs are the runs they tell
+	// about and FollowID the follow that matched them.
+	Notices      []string
+	NoticeRunIDs []string
+	FollowID     int64
+	Now          time.Time
 	// Debounce holds the item that long past Now; MaxHold caps how far
 	// appends may push not_before past the item's creation.
 	Debounce, MaxHold time.Duration
@@ -157,7 +101,15 @@ func enqueueChildEventTx(tx *sql.Tx, in ChildEventInput) (id int64, appended boo
 	// A message with no RunIDs (the tree budget notice) reports no run, so
 	// there is nothing to claim and the claim gate does not apply; its caller
 	// owns the once-per-crossing idempotency.
-	if len(in.RunIDs) > 0 {
+	if len(in.Notices) > 0 {
+		claimed, err := ClaimFollowNoticesTx(tx, in.FollowID, in.Notices, in.NoticeRunIDs, NoticeQueued, now)
+		if err != nil {
+			return 0, false, err
+		}
+		if claimed == 0 {
+			return 0, false, ErrChildEventAlreadyNotified
+		}
+	} else if len(in.RunIDs) > 0 {
 		claimed, err := claimRunsTx(tx, in.RunIDs, now)
 		if err != nil {
 			return 0, false, err

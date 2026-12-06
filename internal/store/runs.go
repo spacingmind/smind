@@ -38,12 +38,18 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 	}
 	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
 		if _, err := tx.Exec(
-			`INSERT INTO runs (id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, approval_policy, model, purpose, origin, interrupt, attachments, reply_chat_id, profile_id, failover_of, queue_item_id)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			`INSERT INTO runs (id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, approval_policy, model, purpose, origin, interrupt, attachments, reply_chat_id, profile_id, failover_of, queue_item_id, no_follow_notify)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			r.ID, r.TaskID, chatID, r.Provider, r.Prompt, r.Status, r.StartedAt,
-			timePtrToNull(r.FinishedAt), r.StopReason, r.ErrMsg, r.PermissionMode, r.AutoAccept, nullString(r.Model), r.Purpose, r.Origin, r.Interrupt, r.Attachments, nullID(r.ReplyChatID), nullID(r.ProfileID), r.FailoverOf, r.QueueItemID,
+			timePtrToNull(r.FinishedAt), r.StopReason, r.ErrMsg, r.PermissionMode, r.AutoAccept, nullString(r.Model), r.Purpose, r.Origin, r.Interrupt, r.Attachments, nullID(r.ReplyChatID), nullID(r.ProfileID), r.FailoverOf, r.QueueItemID, r.NoFollowNotify,
 		); err != nil {
 			return nil, err
+		}
+		if r.ReplyChatID != 0 {
+			// #1246: a non-parent send follows its dispatch, in the run's own transaction.
+			if err := createSendFollowTx(tx, r.ReplyChatID, r.TaskID, r.ChatID, r.ID, r.StartedAt.UTC()); err != nil {
+				return nil, err
+			}
 		}
 		ws := workspaceOfTaskTx(tx, r.TaskID)
 		evs := []events.Event{withIDs(jev(events.KindRunStatus, map[string]any{"status": r.Status}), ws, r.TaskID, r.ID, r.ChatID)}
@@ -56,51 +62,6 @@ func (s *Store) CreateRun(r Run) (Run, error) {
 		return Run{}, fmt.Errorf("insert run: %w", err)
 	}
 	return r, nil
-}
-
-// ClaimRunParentNotified atomically marks a run's parent notification as
-// claimed at the given time. It reports true only for the call that set the
-// marker; later calls (and runs already claimed) report false. This is the
-// idempotency gate of ADR-0041 B3.
-func (s *Store) ClaimRunParentNotified(id string, at time.Time) (bool, error) {
-	res, err := s.db.Exec(
-		`UPDATE runs SET parent_notified_at = ? WHERE id = ? AND parent_notified_at IS NULL`,
-		at, id,
-	)
-	if err != nil {
-		return false, fmt.Errorf("claim run %q parent notified: %w", id, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return false, fmt.Errorf("claim run %q parent notified: %w", id, err)
-	}
-	return n == 1, nil
-}
-
-// ListUnnotifiedChildRuns returns finished (non-running) runs that carry a
-// reply chat, have not yet been claimed as notified, and finished (or, when
-// unfinished, started) after since, oldest first.
-func (s *Store) ListUnnotifiedChildRuns(since time.Time) ([]Run, error) {
-	rows, err := s.db.Query(
-		`SELECT `+runColumns+`
-		 FROM runs
-		 WHERE reply_chat_id IS NOT NULL AND parent_notified_at IS NULL
-		   AND status != 'running' AND COALESCE(finished_at, started_at) > ?
-		 ORDER BY started_at, id`, since,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list unnotified child runs: %w", err)
-	}
-	defer rows.Close()
-	var out []Run
-	for rows.Next() {
-		r, err := scanRun(rows)
-		if err != nil {
-			return nil, fmt.Errorf("scan run: %w", err)
-		}
-		out = append(out, r)
-	}
-	return out, rows.Err()
 }
 
 // UpdateRunStatus sets a run's terminal (or reconciled) status and returns

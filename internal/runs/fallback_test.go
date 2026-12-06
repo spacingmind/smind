@@ -299,14 +299,14 @@ func TestFailover_ParentHearsSuccessorOnce(t *testing.T) {
 	r := e.failedRun(t, "child-failed", failedOpts{taskID: e.child.ID, chatID: childChat, profileID: pid, replyChatID: e.parentChat.ID})
 	e.finishRateLimited(r, time.Now().Add(time.Hour))
 
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if n := len(e.events(t, e.parentChat.ID)); n != 0 {
 		t.Fatalf("parent has %d child_event items after the failure, want 0", n)
 	}
 	row := successorRow(t, e.queuedTestEnv, "child-failed")
 	e.waitDone(t, row.ID)
 	waitUntil(t, "one child_event after the successor", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	evs := e.events(t, e.parentChat.ID)
 	if len(evs) != 1 || !strings.Contains(evs[0].Prompt, row.ID) || strings.Contains(evs[0].Prompt, "child-failed") {
 		t.Fatalf("child events = %+v, want exactly one naming %s", evs, row.ID)

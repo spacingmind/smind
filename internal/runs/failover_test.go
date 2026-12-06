@@ -279,7 +279,7 @@ func TestPolicy_ParentHearsRetryNotTheFailure(t *testing.T) {
 	r := e.failedRun(t, "child-failed", failedOpts{taskID: e.child.ID, chatID: childChat, profileID: pid, replyChatID: e.parentChat.ID})
 	e.finishRateLimited(r, time.Now().Add(600*time.Millisecond))
 
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if n := len(e.events(t, e.parentChat.ID)); n != 0 {
 		t.Fatalf("parent has %d child_event items after the failure, want 0", n)
 	}
@@ -290,7 +290,7 @@ func TestPolicy_ParentHearsRetryNotTheFailure(t *testing.T) {
 	got := pollItem(t, e.st, items[0].ID, store.ChatQueueStatusDelivered, 10*time.Second)
 	e.waitDone(t, *got.RunID)
 	waitUntil(t, "one child_event after the retry", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
-	e.reg.evaluateChildNotifications(e.child.ID)
+	evalFollows(t, e.reg, e.child.ID)
 	if n := len(e.events(t, e.parentChat.ID)); n != 1 {
 		t.Fatalf("parent child_event items = %d, want exactly 1", n)
 	}
