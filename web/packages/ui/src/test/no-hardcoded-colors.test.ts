@@ -17,6 +17,35 @@ const PALETTE_COLOR_UTILITY =
 
 const HEX_OR_OKLCH_COLOR = /#[0-9a-fA-F]{3,8}\b|oklch\(/;
 
+/**
+ * Blank out `//` and block comments (so an issue reference like `#1260` in
+ * prose is not read as a hex color) while keeping string literals intact, so
+ * `"#abc"` and `'#a1b2c3'` are still caught.
+ */
+export function stripComments(src: string): string {
+  let out = "";
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const n = src[i + 1];
+    if (c === '"' || c === "'" || c === "`") {
+      let j = i + 1;
+      while (j < src.length && src[j] !== c) j += src[j] === "\\" ? 2 : 1;
+      out += src.slice(i, j + 1);
+      i = j + 1;
+    } else if (c === "/" && n === "/") {
+      while (i < src.length && src[i] !== "\n") i++;
+    } else if (c === "/" && n === "*") {
+      const end = src.indexOf("*/", i + 2);
+      i = end === -1 ? src.length : end + 2;
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
 function listFiles(dir: string): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -60,7 +89,26 @@ describe("no component hardcodes a color outside index.css", () => {
   it("no .ts/.tsx file hardcodes a hex or oklch color literal", () => {
     const offenders = files
       .filter((f) => /\.tsx?$/.test(f))
-      .filter((f) => HEX_OR_OKLCH_COLOR.test(readFileSync(f, "utf-8")));
+      .filter((f) => HEX_OR_OKLCH_COLOR.test(stripComments(readFileSync(f, "utf-8"))));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe("no-hardcoded-colors guard comment handling", () => {
+  it("NoHardcodedColors_IgnoresIssueRefInComment", () => {
+    const src = "// fixes #1260\n/** banner (#1260) */\nconst a = 1; /* #abc123 */\n";
+    expect(HEX_OR_OKLCH_COLOR.test(stripComments(src))).toBe(false);
+  });
+
+  it("NoHardcodedColors_StillCatchesHexInString", () => {
+    for (const src of [
+      'const a = "#abc";',
+      "const a = '#a1b2c3';",
+      'const s = { color: "#fff" };',
+      'const c = "oklch(0.5 0 0)"; // #1260',
+      'const u = "http://x"; const c = "#abc";',
+    ]) {
+      expect(HEX_OR_OKLCH_COLOR.test(stripComments(src)), src).toBe(true);
+    }
   });
 });
