@@ -1,7 +1,6 @@
 package runs
 
 import (
-	"syscall"
 	"time"
 
 	"github.com/spacingmind/smind/internal/store"
@@ -141,21 +140,6 @@ func registerRunning(reg *Registry, id string, taskID, chatID int64, started tim
 // RegisterRunningForTest registers a synthetic running run in reg. Test-only.
 func RegisterRunningForTest(reg *Registry, id string, taskID, chatID int64, started time.Time) {
 	registerRunning(reg, id, taskID, chatID, started)
-}
-
-// ProcessAlivePID reports whether the OS process with pid is still alive.
-func ProcessAlivePID(pid int) bool {
-	if pid <= 0 {
-		return true
-	}
-	err := syscall.Kill(pid, 0)
-	if err == nil {
-		return true
-	}
-	if err == syscall.EPERM {
-		return true
-	}
-	return false
 }
 
 // PIDProcessTable checks liveness via an OS pid resolved by PIDFor. Runs
