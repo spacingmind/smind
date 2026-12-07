@@ -230,6 +230,10 @@ workspace.defaultBase
 workspace.delete
 workspace.get
 workspace.list
+workspace.mode.applyPreset
+workspace.mode.get
+workspace.mode.override
+workspace.mode.set
 workspace.policy.get
 workspace.policy.set
 workspace.readiness
