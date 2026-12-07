@@ -42,17 +42,26 @@ func readTraceSpans(t *testing.T, dir, runID string) []map[string]any {
 	return out
 }
 
-func waitForTraceSpans(t *testing.T, dir, runID string, want int) []map[string]any {
+func waitForTraceSpans(t *testing.T, dir, runID string, want ...string) []map[string]any {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
 		spans := readTraceSpansSafe(dir, runID)
-		if len(spans) >= want {
+		if hasAllSpans(spans, want) {
 			return spans
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
 	return readTraceSpans(t, dir, runID)
+}
+
+func hasAllSpans(spans []map[string]any, want []string) bool {
+	for _, name := range want {
+		if !hasSpan(spans, name) {
+			return false
+		}
+	}
+	return len(want) == 0 || len(spans) > 0
 }
 
 func readTraceSpansSafe(dir, runID string) []map[string]any {
@@ -120,7 +129,7 @@ func Test_run_trace_created_with_model_and_tool_spans(t *testing.T) {
 	}
 	waitForTerminal(t, reg, runID)
 
-	spans := waitForTraceSpans(t, traceDir, runID, 3)
+	spans := waitForTraceSpans(t, traceDir, runID, "run", "model.turn", "tool.call")
 	names := spanNames(spans)
 	if !hasSpan(spans, "run") {
 		t.Fatalf("expected run span, got %v", names)
@@ -179,7 +188,7 @@ func Test_run_trace_permission_wait_span(t *testing.T) {
 		// Some harnesses name the scenario differently; still assert trace exists.
 		_ = reg.Stop(runID)
 		waitForTerminal(t, reg, runID)
-		spans := waitForTraceSpans(t, traceDir, runID, 1)
+		spans := waitForTraceSpans(t, traceDir, runID, "run")
 		if !hasSpan(spans, "run") {
 			t.Fatalf("expected run span, got %v", spanNames(spans))
 		}
@@ -200,7 +209,7 @@ func Test_run_trace_permission_wait_span(t *testing.T) {
 	_ = reg.RespondPermission(runID, reqID, optID)
 
 	waitForTerminal(t, reg, runID)
-	spans := waitForTraceSpans(t, traceDir, runID, 2)
+	spans := waitForTraceSpans(t, traceDir, runID, "run", "permission.wait")
 	if !hasSpan(spans, "permission.wait") {
 		t.Fatalf("expected permission.wait span, got %v", spanNames(spans))
 	}
@@ -234,7 +243,7 @@ func Test_run_trace_no_secrets_in_attributes(t *testing.T) {
 	}
 	waitForTerminal(t, reg, runID)
 
-	spans := waitForTraceSpans(t, traceDir, runID, 1)
+	spans := waitForTraceSpans(t, traceDir, runID, "run")
 	b, _ := json.Marshal(spans)
 	s := string(b)
 	if strings.Contains(s, secret) {
