@@ -518,6 +518,34 @@ describe("container rows (S5)", () => {
     expect(screen.queryByTestId("sidebar-space-actions-trigger")).not.toBeInTheDocument();
   });
 
+  it("the workspace row's + creates a task in it: shown on hover and keyboard focus, absent at idle", async () => {
+    await mountSidebar([IN_SPACE], {}, [SPACE_A]);
+    expect(screen.queryByTestId("sidebar-workspace-add-task")).not.toBeInTheDocument();
+
+    await revealWorkspaceActions();
+    const add = screen.getByTestId("sidebar-workspace-add-task");
+    expect(add).toHaveAccessibleName(/^New task in /);
+    fireEvent.click(add);
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("New task");
+    // From the workspace row no space is preset.
+    expect(within(dialog).getByTestId("dialog-new-task-space-select")).toHaveTextContent("No space");
+  });
+
+  it("the + shows for keyboard focus within the workspace header", async () => {
+    await mountSidebar([IN_SPACE], {}, [SPACE_A]);
+    keyboardFocus(await screen.findByTestId("sidebar-workspace-row"));
+    expect(await screen.findByTestId("sidebar-workspace-add-task")).toBeInTheDocument();
+  });
+
+  it("a space row's + opens New task with that space already chosen", async () => {
+    await mountSidebar([IN_SPACE], {}, [SPACE_A]);
+    await revealSpaceActions();
+    fireEvent.click(screen.getByTestId("sidebar-space-add-task"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByTestId("dialog-new-task-space-select")).toHaveTextContent(SPACE_A.Title);
+  });
+
   it("keyboard focus within a workspace or space header mounts its actions", async () => {
     await mountSidebar([IN_SPACE], {}, [SPACE_A]);
 
@@ -545,11 +573,11 @@ describe("container rows (S5)", () => {
     const header = screen.getByTestId("sidebar-space-row");
 
     // Idle: no reserved actions box, no truncation.
-    expect(header.className).not.toMatch(/(^|\s)pr-[78](\s|$)/);
+    expect(header.className).not.toMatch(/(^|\s)pr-(7|8|12)(\s|$)/);
 
     const trigger = await revealSpaceActions();
     expect(header.contains(trigger)).toBe(false);
-    expect(header.className).toContain("pr-7");
+    expect(header.className).toContain("pr-12");
     // The aggregate dot keeps its width but is hidden under the ⋯'s box.
     expect(within(header).getByTestId("row-aggregate-slot").className).toContain("invisible");
     // The chevron sits right after the title inside the button, not at the far right.
@@ -585,11 +613,11 @@ describe("container rows (S5)", () => {
   it("the workspace header reserves its right padding only while active", async () => {
     await mountSidebar([IN_SPACE], {}, [SPACE_A], { waitForRows: false });
     const header = screen.getByTestId("sidebar-workspace-row");
-    expect(header.className).not.toMatch(/(^|\s)pr-[78](\s|$)/);
+    expect(header.className).not.toMatch(/(^|\s)pr-(7|8|12)(\s|$)/);
     expect(within(header).getByTestId("row-aggregate-slot").className).not.toContain("invisible");
 
     await revealWorkspaceActions();
-    expect(header.className).toContain("pr-7");
+    expect(header.className).toContain("pr-12");
     expect(within(header).getByTestId("row-aggregate-slot").className).toContain("invisible");
   });
 
@@ -971,7 +999,7 @@ describe("expansion persistence (S8)", () => {
     // ...while a live one (ws:1) is honoured; creating a workspace forces its id open.
     fireEvent.click(screen.getByTestId("sidebar-workspace-row"));
     expect(stored()).toEqual(["ws:1"]);
-    fireEvent.click(screen.getByTestId("sidebar-footer-add-workspace"));
+    fireEvent.click(screen.getByTestId("sidebar-quick-new-workspace"));
     fireEvent.change(await screen.findByLabelText("Path"), { target: { value: "/tmp/new" } });
     fireEvent.click(screen.getByRole("button", { name: "Add project" }));
     const create = await waitFor(() => client.nth("workspace.create"));

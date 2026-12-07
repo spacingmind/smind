@@ -197,7 +197,7 @@ describe("shared catalog / profile / health cache", () => {
     expect(commands.some((c) => c.title.startsWith("Use profile:"))).toBe(false);
   });
 
-  it("the footer counts run readiness by provider id while an account row's dot tests its credential", async () => {
+  it("run readiness is tested by provider id while an account row's dot tests its credential", async () => {
     const d = new FakeUsageDaemon([]);
     d.providers = PROVIDERS as never;
     d.accounts = [account(1, "anthropic", "work"), account(2, "openai", "codex")];
@@ -223,9 +223,6 @@ describe("shared catalog / profile / health cache", () => {
     );
     await flush();
 
-    fireEvent.click(screen.getByTestId("sidebar-footer-host"));
-    // Every provider can start a run, whatever its account's state: three healthy.
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent("3 healthy");
     // The Providers detail shows account rows: Claude Code's credential is ok; Codex's account fails.
     await act(async () => {
       fireEvent.click(screen.getByTestId("provider-list-row-claude-native"));
@@ -244,65 +241,6 @@ describe("shared catalog / profile / health cache", () => {
     fireEvent.click(within(screen.getByTestId("provider-row-2")).getByRole("button", { name: /test/i }));
     await flush();
     expect(screen.getByTestId("provider-row-dot-2")).toHaveAttribute("data-status", "ok");
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent("3 healthy");
-  });
-
-  it("a provider.test that errors counts as not healthy: the footer count still shows", async () => {
-    const d = new FakeUsageDaemon([]);
-    d.providers = PROVIDERS as never;
-    d.testRpcErrors = { glm: new Error("provider.test: spawn failed") };
-    renderWithDaemon(
-      <KeyboardProvider>
-        <PaletteProvider>
-          <SidebarProvider>
-            <AppSidebar client={d.client as never} selectedTaskId={null} />
-          </SidebarProvider>
-        </PaletteProvider>
-      </KeyboardProvider>,
-      d,
-    );
-    await flush();
-    fireEvent.click(screen.getByTestId("sidebar-footer-host"));
-    // claude-native + codex-native answer ok, glm's check errored: 2 of 3, and the count is not hidden.
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent("2 of 3 healthy");
-  });
-
-  it("account.updated drops that account provider's health answer and the footer re-tests it (kimi's id is its account id)", async () => {
-    const d = new FakeUsageDaemon([]);
-    d.providers = {
-      providers: [
-        ...PROVIDERS.providers,
-        { id: "kimi" as const, label: "Kimi", credentialKind: "api-key" as const, accountProvider: "kimi" },
-      ],
-    } as never;
-    d.accounts = [account(1, "anthropic", "work"), account(3, "kimi", "key")];
-    renderWithDaemon(
-      <KeyboardProvider>
-        <PaletteProvider>
-          <SidebarProvider>
-            <AppSidebar client={d.client as never} selectedTaskId={null} />
-          </SidebarProvider>
-        </PaletteProvider>
-      </KeyboardProvider>,
-      d,
-    );
-    await flush();
-    const tests = (key: string) => d.calls.filter((c) => c.method === "provider.test" && (c.params as { provider: string }).provider === key).length;
-    // Run readiness is asked by the provider's own id, never the account id.
-    expect(tests("claude-native")).toBe(1);
-    expect(tests("kimi")).toBe(1);
-    // The account id is asked as well, but only to fill the Providers rows' credential dot.
-    expect(tests("anthropic")).toBe(1);
-    // Credential re-login for Kimi (credential-checked by its id): its earlier answer is stale; exactly it is re-tested.
-    await act(async () => d.emit("account.updated", { account: account(3, "kimi", "key") }));
-    await flush();
-    expect(tests("kimi")).toBe(2);
-    expect(tests("claude-native")).toBe(1);
-    // Re-login of the Anthropic account: only its credential answer is re-tested; claude-native's run readiness is not touched.
-    await act(async () => d.emit("account.updated", { account: account(1, "anthropic", "work") }));
-    await flush();
-    expect(tests("anthropic")).toBe(2);
-    expect(tests("claude-native")).toBe(1);
   });
 
   it("a failed provider.list is not re-sent by every component that mounts afterwards", async () => {
