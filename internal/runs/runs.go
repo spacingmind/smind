@@ -68,6 +68,9 @@ type RunStatus struct {
 	StartedAt  time.Time
 	FinishedAt *time.Time
 
+	// TraceID is the stable trace correlation id for this run (derived from ID).
+	TraceID string `json:"traceId,omitempty"`
+
 	// StopReason is populated once Status is StatusDone, carrying the
 	// taskrunner.EventTypeDone event's StopReason.
 	StopReason string

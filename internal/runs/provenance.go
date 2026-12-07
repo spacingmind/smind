@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/trace"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -32,6 +33,14 @@ func (reg *Registry) captureProvenance(parent context.Context, r *run, atStart b
 	// repo must not make us read that repo's HEAD.
 	if r.worktree == "" || r.purpose != "" {
 		return
+	}
+	if r.tracer != nil && r.tracer.Enabled() {
+		phase := "end"
+		if atStart {
+			phase = "start"
+		}
+		_, span := reg.startSpan(r, "git.provenance", trace.StringAttr("git.phase", phase))
+		defer span.End(trace.StatusOK, nil)
 	}
 	t, err := reg.st.GetTask(r.taskID)
 	if err != nil || t.IsGitless() {

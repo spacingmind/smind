@@ -345,3 +345,7 @@ Verified by `web/e2e/specs/blocked-journeys.spec.ts` (all four Playwright projec
 Build fix: the Astryx/stylex build post-process (`linkStylesheetsForEveryPage`) injects a shared stylesheet link into every HTML file in `outDir`, which broke the sandboxed opaque-origin `public/pdf-viewer.html` with CORS errors. The separate PDF build (via `vite.pdf-viewer.config.ts` writeBundle hook) restores the standalone `public/pdf-viewer.html` after build output is written for the regular and desktop targets, keeping the viewer self-contained with its own inline styles and classic script, without weakening sandbox/CSP. Hosted builds do not ship `pdf-viewer.html` (hosted security removes it).
 
 Scope exclusions: J56 (desktop shell, needs a dev build), S-01/S-02 real-app verification, and other #1077 leftovers (A-14, A-15, B-11, decision-gated items) are not covered by this change.
+
+## Run traces (issue #1152)
+
+When `tracing.enabled` is true, each run writes one JSONL trace file under `$SMIND_HOME/traces/<runID>.jsonl` (OTLP-shaped span objects). The run view shows the stable trace id (derived from the run id) in the run footer so a run can be correlated with its trace file and logs. Tracing is off by default and makes no network calls unless `tracing.otlpEndpoint` is configured.

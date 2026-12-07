@@ -4,6 +4,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -36,6 +37,7 @@ type Config struct {
 	Events        EventsConfig        `yaml:"events"`
 	Chat          ChatConfig          `yaml:"chat"`
 	Debug         DebugConfig         `yaml:"debug"`
+	Tracing       TracingConfig       `yaml:"tracing"`
 }
 
 // ChatConfig tunes chat compaction (#1151): a stored summary of older turns
@@ -129,6 +131,36 @@ type DebugConfig struct {
 	// loopback caller that sends the daemon token. Default false.
 	Pprof bool `yaml:"pprof"`
 }
+
+// TracingConfig configures structured run tracing (#1152). Off by default:
+// when disabled the tracer is a no-op and no spans are allocated. Traces are
+// written as one JSONL file per run under Dir; an OTLP/HTTP-JSON endpoint is
+// opt-in. No network calls happen unless OTLPEndpoint is set.
+type TracingConfig struct {
+	// Enabled turns tracing on. Default false.
+	Enabled bool `yaml:"enabled"`
+	// Dir is where per-run JSONL trace files are written, as <dir>/<runID>.jsonl.
+	// Empty means <SMIND_HOME>/traces. ~ is expanded. Changing it affects new
+	// runs only.
+	Dir string `yaml:"dir"`
+	// OTLPEndpoint is an opt-in OTLP/HTTP JSON endpoint (for example
+	// "http://localhost:4318/v1/traces"). Empty means no export.
+	OTLPEndpoint string `yaml:"otlpEndpoint"`
+	// CapturePrompts includes prompt/response text in span attributes when true.
+	// Default false; prompts and secrets are never recorded otherwise.
+	CapturePrompts bool `yaml:"capturePrompts"`
+	// RetentionDays prunes trace files older than this. Default 7; 0 keeps forever.
+	RetentionDays int `yaml:"retentionDays"`
+	// MaxFiles caps how many trace files are kept (oldest pruned first).
+	// Default 500; 0 means no count cap.
+	MaxFiles int `yaml:"maxFiles"`
+}
+
+// Tracing defaults.
+const (
+	DefaultTracingRetentionDays = 7
+	DefaultTracingMaxFiles      = 500
+)
 
 // DefaultRunHistoryBudgetMB is RunsConfig.HistoryBudgetMB's default.
 const DefaultRunHistoryBudgetMB = 64
@@ -807,6 +839,7 @@ func Default() Config {
 		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
 		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
+		Tracing:     TracingConfig{RetentionDays: DefaultTracingRetentionDays, MaxFiles: DefaultTracingMaxFiles},
 	}
 }
 
@@ -912,6 +945,18 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Runs.RebuildCacheMB; n < 0 {
 		return cfg, fmt.Errorf("config %s: runs.rebuildCacheMB must be >= 0 (0 turns the cache off), got %d", path, n)
+	}
+	if n := cfg.Tracing.RetentionDays; n < 0 {
+		return cfg, fmt.Errorf("config %s: tracing.retentionDays must be >= 0 (0 keeps traces forever), got %d", path, n)
+	}
+	if n := cfg.Tracing.MaxFiles; n < 0 {
+		return cfg, fmt.Errorf("config %s: tracing.maxFiles must be >= 0 (0 means no count cap), got %d", path, n)
+	}
+	if ep := strings.TrimSpace(cfg.Tracing.OTLPEndpoint); ep != "" {
+		u, err := url.Parse(ep)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return cfg, fmt.Errorf("config %s: tracing.otlpEndpoint must be an http(s) URL, got %q", path, cfg.Tracing.OTLPEndpoint)
+		}
 	}
 	if mt := cfg.Agents.GLM.MaxTurns; mt != nil && (*mt < 1 || *mt > MaxGLMTurns) {
 		return cfg, fmt.Errorf("config %s: agents.glm.maxTurns must be between 1 and %d, got %d", path, MaxGLMTurns, *mt)

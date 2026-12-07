@@ -218,6 +218,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{Auto: cfg.Chat.AutoCompact, KeepTurns: cfg.Chat.CompactKeepTurns, Budget: cfg.Chat.CompactBudget})
+	srv.API().Runs.SetTracingConfig(cfg.Tracing)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
 	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)

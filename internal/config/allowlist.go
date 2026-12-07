@@ -91,6 +91,10 @@ var configKeys = []ConfigKey{
 	{Key: "chat.autoCompact", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "chat.compactKeepTurns", Kind: kindInt, Default: strconv.Itoa(DefaultChatCompactKeepTurns), Reload: "live"},
 	{Key: "chat.compactBudget", Kind: kindInt, Default: strconv.Itoa(DefaultChatCompactBudget), Reload: "live"},
+	{Key: "tracing.enabled", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "tracing.dir", Kind: kindString, Default: "", Reload: "live"},
+	{Key: "tracing.otlpEndpoint", Kind: kindString, Default: "", Reload: "live"},
+	{Key: "tracing.capturePrompts", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "steward.enabled", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "steward.twoAxis", Kind: kindBool, Default: "false", Reload: "live"},
 

@@ -228,6 +228,10 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.passive != nil {
 			a.passive.SetEnabled(newCfg.AccountUsage.Enabled && newCfg.AccountUsage.Passive)
 		}
+	case "tracing.enabled", "tracing.dir", "tracing.otlpEndpoint", "tracing.capturePrompts":
+		if a.Runs != nil {
+			a.Runs.SetTracingConfig(newCfg.Tracing)
+		}
 	}
 	// test seam hook
 	hook := a.configReloadApplyHook
