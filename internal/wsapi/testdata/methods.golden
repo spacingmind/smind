@@ -177,6 +177,7 @@ task.createPr
 task.diff
 task.fileDiff
 task.files
+task.follow
 task.get
 task.git
 task.gitFocus
@@ -198,6 +199,7 @@ task.setBudget
 task.stage
 task.stopTree
 task.tree
+task.unfollow
 task.updateFromBase
 task.updatePr
 terminal.attach
