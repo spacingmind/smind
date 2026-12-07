@@ -556,7 +556,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	policyEngine := permpolicy.NewEngine(permpolicy.Options{
 		Path: filepath.Join(config.Dir(), "steward", "policy.yaml"), Enabled: configStewardPolicyEnabled, Audit: db,
-		SmindHome: config.Dir(),
+		SmindHome: config.Dir(), WorkspaceRules: wsmode.WorkspaceRules(db),
 	})
 	reg.SetPolicyEngine(policyEngine)
 	// Steward Mode (#1334): the approver reads each workspace's mode on every

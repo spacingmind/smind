@@ -1177,3 +1177,17 @@ CREATE TABLE IF NOT EXISTS chat_compactions (
     superseded_at TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_chat_compactions_chat ON chat_compactions(chat_id, id);
+
+-- workspace_permission_scopes: the answers of permission onboarding (#1335), one
+-- row per workspace and scope ("read", "write", "run", "git-local", "git-remote",
+-- "network", "packages", "host") with value "allow", "ask" or "deny". The rules a
+-- workspace's scopes generate are derived from these rows on every ask. No rows
+-- means onboarding never ran: no generated rules, behavior unchanged.
+CREATE TABLE IF NOT EXISTS workspace_permission_scopes (
+    workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+    scope        TEXT NOT NULL,
+    value        TEXT NOT NULL,
+    updated_at   TIMESTAMP NOT NULL,
+    updated_by   TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (workspace_id, scope)
+);

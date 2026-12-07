@@ -147,7 +147,7 @@ function WorkspaceModeSection(_ctx: SettingsSectionContext) {
               )}
             </SettingsGroup>
           )}
-          {note && <p className="text-sm text-muted-foreground" data-testid="workspace-mode-note">{note}</p>}
+          {note && <p className="text-ui-sm text-muted-foreground" data-testid="workspace-mode-note">{note}</p>}
           {error && <FormError message={error} testId="workspace-mode-save-error" />}
         </>
       )}

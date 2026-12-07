@@ -76,6 +76,10 @@ func (fs *floorSeg) smindCLIRules() (FloorHit, bool) {
 		// answers its permission asks: an agent cannot hand its own asks to the
 		// Steward. `workspace mode <id>` alone only shows the mode.
 		return floorHit(smindConfigID)
+	case verb == "workspace" && len(words) > 3 && words[1] == "permissions":
+		// Setting a scope (#1335) writes the rules that govern the workspace:
+		// an agent cannot widen its own permissions. Printing the table is read-only.
+		return floorHit(smindConfigID)
 	}
 	return FloorHit{}, false
 }

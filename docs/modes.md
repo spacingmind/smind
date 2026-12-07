@@ -92,4 +92,5 @@ of the preset still applies.
 - **CLI**: `smind workspace mode <id> [supervised|steward]`,
   `smind workspace mode <id> override <requestId>`,
   `smind workspace preset <id> solo|team|managed`.
+- **Permission scopes**: [permissions.md](permissions.md) (Settings > Permission setup, `smind workspace permissions`).
 - **RPC**: `workspace.mode.get`, `.set`, `.applyPreset`, `.override`.

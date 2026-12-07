@@ -63,6 +63,9 @@ var HumanOnlyRPCs = []string{
 	"workspace.mode.set",
 	"workspace.mode.applyPreset",
 	"workspace.mode.override",
+	// workspace.permissions.apply (#1335) writes the scope answers that generate
+	// a workspace's policy rules: an agent cannot widen its own permissions.
+	"workspace.permissions.apply",
 	// chat.sendGrant.* (Issue #1203): a human grants/revokes a supervisor's
 	// authority to send follow-ups to a named lead chat.
 	"chat.sendGrant.create",

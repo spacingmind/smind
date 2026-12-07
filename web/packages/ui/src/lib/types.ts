@@ -40,6 +40,33 @@ export interface WorkspaceModeView {
   applied?: { supervisorProfileId?: number; sentinelAutomationId?: number; missing?: string[] };
 }
 
+/** One permission scope of `workspace.permissions.get` (#1335). */
+export interface PermissionScope {
+  id: string;
+  title: string;
+  covers: string;
+  values: PermissionValue[];
+  defaults: Record<WorkspaceModeName, PermissionValue>;
+  value: PermissionValue;
+  stored: boolean;
+}
+export type PermissionValue = "allow" | "ask" | "deny";
+
+/** `workspace.permissions.get` / `.apply`. */
+export interface PermissionsView {
+  workspaceId: number;
+  mode: WorkspaceModeName;
+  preset: string;
+  presets: WorkspaceModePreset[];
+  /** True once onboarding ran: the generated rules are in force. */
+  configured: boolean;
+  scopes: PermissionScope[];
+  floors: { id: string; covers: string; level: "denied" | "human-only" }[];
+  /** The generated rules as policy YAML. */
+  rules: string;
+  ruleCount: number;
+}
+
 export interface WorkspacePolicy {
   dataClass: WorkspaceDataClass;
   allowProfiles: number[];
