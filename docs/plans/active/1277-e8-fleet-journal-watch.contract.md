@@ -15,14 +15,17 @@ acs:
     covers: { tests: [TestFleetWatch_ResumeFromJournalSeq], mutations: [M2] }
   - id: AC4
     text: "Living docs: the fleet section of docs/architecture.md describes the journal-backed run watch, afterSeq/resync, version bump and fallback."
-    covers: {}
+    covers: { commands: [C1] }
   - id: AC5
     text: "Diff review (whole diff): docs/architecture.md; internal/fleet/client/client.go; internal/fleet/client/write.go; internal/fleet/hello/hello.go; internal/fleet/hello/hello_test.go; internal/fleet/link/handshake_test.go; internal/fleet/link/manager_test.go; internal/fleet/link/service_test.go; internal/fleet/serve/types.go; internal/fleet/serve/write.go; internal/fleet/watch/fleet_e8_test.go; internal/fleet/watch/watch.go; internal/fleet/watch/watch_test.go; internal/fleet/wire/write.go; internal/wsapi/fleet_host.go; docs/plans/active/1277-e8-fleet-journal-watch.contract.md. No unrelated behavior."
-    covers: {}
+    covers: { commands: [C2] }
 tests:
   - { name: TestFleetWatch_OldPeer_FallsBackToPoll, run: "go test ./internal/fleet/watch -run '^TestFleetWatch_OldPeer_FallsBackToPoll$' -count=1", timeoutSec: 120 }
   - { name: TestFleetWatch_ResumeFromJournalSeq, run: "go test ./internal/fleet/watch -run '^TestFleetWatch_ResumeFromJournalSeq$' -count=1", timeoutSec: 120 }
   - { name: TestFleetFollow_RemoteFinish_ReachesLocalFollower, run: "go test ./internal/fleet/watch -run '^TestFleetFollow_RemoteFinish_ReachesLocalFollower$' -count=1", timeoutSec: 120 }
+commands:
+  - { name: C1, run: "grep -n \"Run watch (E8, #1277)\" docs/architecture.md", timeoutSec: 30 }
+  - { name: C2, run: "git diff --name-only origin/develop...HEAD", timeoutSec: 30 }
 mutations:
   - id: M1
     file: internal/fleet/watch/watch.go
