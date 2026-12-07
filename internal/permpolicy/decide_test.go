@@ -86,7 +86,7 @@ func TestDecide_UnmatchedIsAsk(t *testing.T) {
 	if len(d.Reasons) != 1 || d.Reasons[0] != "no rule matched" {
 		t.Errorf("Reasons = %q", d.Reasons)
 	}
-	for _, cmd := range []string{"go build ./...", "go", "go -v test ./...", "nohup go test ./...", "go test ./... > out.txt", "go test $X"} {
+	for _, cmd := range []string{"go build ./...", "go", "go -v test ./...", "nohup go test ./...", "go test $X"} {
 		wantAction(t, Decide(dReq(t, cmd), pol), ActionAsk)
 	}
 	// Unknown tool, no deny/ask rule for it.

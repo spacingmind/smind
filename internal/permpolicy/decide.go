@@ -267,7 +267,7 @@ func evaluateRules(d Decision, req Request, pol *Policy, segs []Segment, units [
 		case u.seg != nil && len(u.seg.Env) > 0:
 			d.Reasons = []string{fmt.Sprintf("segment %d (%s) has an environment assignment", i, u.seg.Raw)}
 			return d
-		case u.seg != nil && len(u.seg.Redirects) > 0:
+		case u.seg != nil && hasDisallowedRedirect(req.pl(), u.seg.Redirects):
 			d.Reasons = []string{fmt.Sprintf("segment %d (%s) has a redirect", i, u.seg.Raw)}
 			return d
 		}
@@ -290,6 +290,19 @@ func evaluateRules(d Decision, req Request, pol *Policy, segs []Segment, units [
 	d.Action, d.RuleID, d.Why = ActionAllow, strings.Join(ids, ","), covered[0].Why
 	d.Reasons = []string{"allowed by rule " + d.RuleID}
 	return d
+}
+
+func hasDisallowedRedirect(pl *platform, rds []Redirect) bool {
+	for _, rd := range rds {
+		switch rd.Kind(pl) {
+		case RedirectFdDup, RedirectDevNull, RedirectFile:
+			// fd-dup/dev-null do not touch files; a file target is a write path
+			// (SegmentPaths) the rule's paths.within must cover.
+		default:
+			return true
+		}
+	}
+	return false
 }
 
 // bashUnitsGrantClass is grantClass over the units of a Bash request ("" = never
