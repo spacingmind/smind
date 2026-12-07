@@ -78,7 +78,7 @@ func StewardScope(req Request) (ok bool, why string) {
 // the network, the host, money or infra, whatever their arguments.
 var stewardHumanCommands = map[string]bool{
 	"curl": true, "wget": true, "ssh": true, "scp": true, "sftp": true, "rsync": true, "nc": true, "ncat": true,
-	"telnet": true, "ftp": true, "npx": true, "brew": true, "apt": true, "apt-get": true, "dnf": true, "yum": true,
+	"telnet": true, "ftp": true, "npx": true, "bunx": true, "brew": true, "apt": true, "apt-get": true, "dnf": true, "yum": true,
 	"apk": true, "gem": true, "pipx": true, "conda": true, "docker": true, "podman": true, "kubectl": true,
 	"helm": true, "terraform": true, "tofu": true, "gcloud": true, "aws": true, "az": true, "cf": true,
 	"wrangler": true, "sudo": true, "su": true, "doas": true, "launchctl": true, "systemctl": true, "kill": true,
@@ -89,15 +89,16 @@ var stewardHumanCommands = map[string]bool{
 // stewardInstallVerbs are the subcommands of a package manager that fetch or
 // change what is installed; running its own scripts (test, build, run) is fine.
 var stewardInstallVerbs = map[string]map[string]bool{
-	"npm":   {"install": true, "i": true, "add": true, "ci": true, "update": true, "upgrade": true, "remove": true, "rm": true, "uninstall": true, "publish": true, "link": true, "exec": true, "x": true, "create": true},
-	"yarn":  {"install": true, "add": true, "up": true, "upgrade": true, "remove": true, "publish": true, "dlx": true, "create": true},
-	"pnpm":  {"install": true, "i": true, "add": true, "update": true, "up": true, "remove": true, "rm": true, "publish": true, "dlx": true, "exec": true, "create": true},
-	"bun":   {"install": true, "i": true, "add": true, "update": true, "remove": true, "rm": true, "publish": true, "x": true, "create": true, "link": true},
-	"pip":   {"install": true, "uninstall": true, "download": true},
-	"pip3":  {"install": true, "uninstall": true, "download": true},
-	"uv":    {"add": true, "remove": true, "sync": true, "pip": true, "tool": true, "python": true},
-	"go":    {"get": true, "install": true},
-	"cargo": {"install": true, "add": true, "remove": true, "publish": true, "update": true},
+	"npm":        {"install": true, "i": true, "add": true, "ci": true, "update": true, "upgrade": true, "remove": true, "rm": true, "uninstall": true, "publish": true, "link": true, "exec": true, "x": true, "create": true},
+	"yarn":       {"install": true, "add": true, "up": true, "upgrade": true, "remove": true, "publish": true, "dlx": true, "create": true},
+	"pnpm":       {"install": true, "i": true, "add": true, "update": true, "up": true, "remove": true, "rm": true, "publish": true, "dlx": true, "exec": true, "create": true},
+	"bun":        {"install": true, "i": true, "add": true, "update": true, "remove": true, "rm": true, "publish": true, "x": true, "create": true, "link": true},
+	"pip":        {"install": true, "uninstall": true, "download": true},
+	"pip3":       {"install": true, "uninstall": true, "download": true},
+	"uv":         {"add": true, "remove": true, "sync": true, "pip": true, "tool": true, "python": true},
+	"go":         {"get": true, "install": true},
+	"playwright": {"install": true},
+	"cargo":      {"install": true, "add": true, "remove": true, "publish": true, "update": true},
 }
 
 // stewardGitVerbs are the git subcommands Steward Mode may judge: local work on

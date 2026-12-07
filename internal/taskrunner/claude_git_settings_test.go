@@ -274,3 +274,42 @@ func TestClaudeSettings_CodeModeKillSwitch(t *testing.T) {
 		}
 	}
 }
+
+// TestClaudeSettings_InstallPatternsAskInEveryMode: each host-touching install
+// pattern asks in every mode, bypass included (#1381).
+func TestClaudeSettings_InstallPatternsAskInEveryMode(t *testing.T) {
+	t.Parallel()
+	patterns := []string{
+		"playwright install", "npx playwright install", "bunx playwright install",
+		"npm install -g", "npm i -g", "pnpm add -g", "bun add -g",
+		"brew install", "brew upgrade", "pip install", "pip3 install", "pipx install",
+		"go install", "cargo install", "uv tool install",
+	}
+	for _, mode := range []string{ClaudeModeAuto, ClaudeModeAcceptEdits, ClaudeModeDefault, ClaudeModePlan, ClaudeModeBypass} {
+		perms := decodeAskSettings(t, claudeSettings(mode, t.TempDir(), nil))["permissions"].(map[string]any)
+		have := map[string]bool{}
+		for _, v := range perms["ask"].([]any) {
+			have[v.(string)] = true
+		}
+		for _, w := range patterns {
+			for _, rule := range []string{"Bash(" + w + ":*)", "Bash(*" + w + "*)"} {
+				if !have[rule] {
+					t.Errorf("%s: ask rules lack %q", mode, rule)
+				}
+			}
+		}
+	}
+}
+
+// TestClaudeSettings_WorktreeBunInstallNotAsked: in-worktree installs and an
+// ordinary command are not caught by any install rule.
+func TestClaudeSettings_WorktreeBunInstallNotAsked(t *testing.T) {
+	t.Parallel()
+	for _, rule := range ClaudeHostFloorAskRules() {
+		for _, bad := range []string{"bun install", "npm ci", "go test", "bun run test"} {
+			if strings.Contains(rule, bad) {
+				t.Errorf("rule %q would ask for %q", rule, bad)
+			}
+		}
+	}
+}

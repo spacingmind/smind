@@ -213,7 +213,9 @@ What a hit does:
 - claude-native: the CLI decides when to ask, so `permissions.ask` rules for the
   host floor ride on `--settings` in every mode, `bypassPermissions` included
   (`ClaudeHostFloorAskRules`). The decider never auto-approves what the CLI
-  escalates.
+  escalates. The list includes host-touching installs (`playwright install`,
+  `npm install -g`, `brew install`, `pip install`, `go install`, `cargo install`,
+  `uv tool install`, ...); in-worktree `bun install` / `npm ci` stay allowed.
 
 No seat is exempt. A supervisor's documented rights are RPCs (chat-send
 grants, `task_*`), not shell commands; they never include stopping or starting
