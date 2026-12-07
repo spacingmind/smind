@@ -37,7 +37,7 @@ acs:
     covers:
       tests: [TestRunHealth_RPCVerdictsFromStore]
   - id: DIFF-REVIEW
-    text: "Review every changed file: cmd/smind/main.go, cmd/smind/mcp_instructions.go, cmd/smind/mcp_run_tools.go, cmd/smind/run_health.go, cmd/smind/run_health_test.go, docs/orchestration.md, docs/validation/1351-run-health.contract.md, internal/config/allowlist.go, internal/config/config.go, internal/config/config_test.go, internal/skills/bundle/smind/SKILL.md, internal/wsapi/config_reload_handler.go, internal/wsapi/config_reload_test.go, internal/wsapi/server.go, internal/wsapi/session.go, internal/wsapi/run_health.go, internal/wsapi/run_health_test.go, internal/runhealth/runhealth.go, internal/runhealth/runhealth_test.go, internal/store/run_health.go, public-docs/cli-reference.md, public-docs/configuration.md. Read-only, no new write path, run.health is the only method added to the run-scoped allowlist, docs/orchestration.md has a Run health section."
+    text: "Review every changed file in `git diff origin/develop...HEAD --stat` (22 files: runhealth pkg, store/run_health.go, wsapi run_health + reload + session + server, config, CLI run_health, mcp_run_tools, docs, public-docs, SKILL.md, this contract). Read-only, no new write path, run.health the only allowlist addition."
     covers:
       commands: [DIFF]
 tests:
