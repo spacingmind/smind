@@ -234,6 +234,8 @@ workspace.mode.applyPreset
 workspace.mode.get
 workspace.mode.override
 workspace.mode.set
+workspace.permissions.apply
+workspace.permissions.get
 workspace.policy.get
 workspace.policy.set
 workspace.readiness

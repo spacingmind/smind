@@ -21,7 +21,9 @@ import (
 //	workspace.mode.set          supervised | steward (live: read on every ask)
 //	workspace.mode.applyPreset  solo | team | managed fills the existing knobs
 //	workspace.mode.override     the Human disagrees with a Steward decision
-var workspaceModeMethods = []string{"workspace.mode.get", "workspace.mode.set", "workspace.mode.applyPreset", "workspace.mode.override"}
+//	workspace.permissions.get   the onboarding state: scopes, floors, generated rules (#1335); optional preview draft
+//	workspace.permissions.apply preset, mode and scope answers; only what is named changes (HUMAN-ONLY)
+var workspaceModeMethods = []string{"workspace.mode.get", "workspace.mode.set", "workspace.mode.applyPreset", "workspace.mode.override", "workspace.permissions.get", "workspace.permissions.apply"}
 
 type workspaceModeView struct {
 	WorkspaceID int64            `json:"workspaceId"`
@@ -183,6 +185,48 @@ func workspaceModeHandlers(db *store.Store) map[string]handlerFunc {
 				workspaceModeView
 				Applied wsmode.ApplyResult `json:"applied"`
 			}{v, res}, nil
+		},
+		"workspace.permissions.get": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "workspace.permissions.get"
+			if err := refuseAgent(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				idParams
+				Preview *wsmode.Answers `json:"preview"`
+			}
+			if err := decodeModeParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if err := checkWS(m, p.WorkspaceID); err != nil {
+				return nil, err
+			}
+			v, err := wsmode.View(db, p.WorkspaceID, p.Preview)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", m, err)
+			}
+			return v, nil
+		},
+		"workspace.permissions.apply": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "workspace.permissions.apply"
+			if err := workspaceModeHumanLocal(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				idParams
+				wsmode.Answers
+			}
+			if err := decodeModeParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if err := checkWS(m, p.WorkspaceID); err != nil {
+				return nil, err
+			}
+			v, err := wsmode.ApplyOnboarding(db, p.WorkspaceID, p.Answers, inboxActor(rc), automationLimits())
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", m, err)
+			}
+			return v, nil
 		},
 		"workspace.mode.override": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "workspace.mode.override"

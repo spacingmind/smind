@@ -156,7 +156,7 @@ func TestWorkspaceMode_RPC_HumanOnly(t *testing.T) {
 				t.Errorf("%s accepted a %s caller", m, label)
 			}
 		}
-		if m == "workspace.mode.get" {
+		if m == "workspace.mode.get" || m == "workspace.permissions.get" {
 			continue
 		}
 		for label, rc := range map[string]*requestContext{"relay": relay, "proxied": proxied} {
@@ -188,5 +188,47 @@ func TestWorkspaceMode_RPC_HumanOnly(t *testing.T) {
 	_ = json.Unmarshal(out, &v)
 	if v.Mode != "steward" || len(v.Presets) != 3 || v.Presets[0].Description == "" {
 		t.Fatalf("view = %+v", v)
+	}
+}
+
+func TestWorkspacePermissions_RPC_ApplyIsHumanOnlyAndKeepsUnchanged(t *testing.T) {
+	h := newModeHarness(t)
+	agent := &requestContext{runScoped: true, local: true, channel: ChannelLoopback, strictLocal: true}
+	relay := &requestContext{local: false, channel: ChannelLoopback}
+	p := map[string]any{"scopes": map[string]string{"network": "allow"}}
+	for label, rc := range map[string]*requestContext{"agent": agent, "nil": nil, "relay": relay} {
+		if _, err := h.call(t, "workspace.permissions.apply", rc, p); err == nil {
+			t.Errorf("apply accepted a %s caller", label)
+		}
+	}
+	if got, _ := h.db.ListWorkspaceScopes(h.ws.ID); len(got) != 0 {
+		t.Fatalf("a refused apply stored %v", got)
+	}
+	if _, err := h.call(t, "workspace.permissions.get", agent, map[string]any{}); err == nil {
+		t.Error("get accepted an agent")
+	}
+	if _, err := h.call(t, "workspace.permissions.apply", atMachine(), map[string]any{"scopes": map[string]string{"no-merge": "allow"}}); err == nil {
+		t.Error("a floor was accepted")
+	}
+	if _, err := h.call(t, "workspace.permissions.apply", atMachine(), p); err != nil {
+		t.Fatal(err)
+	}
+	out, err := h.call(t, "workspace.permissions.get", relay, map[string]any{"preview": map[string]any{"scopes": map[string]string{"git-remote": "allow"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Configured bool   `json:"configured"`
+		Rules      string `json:"rules"`
+		Scopes     []struct {
+			ID, Value string
+		} `json:"scopes"`
+	}
+	_ = json.Unmarshal(out, &v)
+	if !v.Configured || len(v.Scopes) != 8 || v.Rules == "" {
+		t.Fatalf("view = %+v", v)
+	}
+	if got, _ := h.db.ListWorkspaceScopes(h.ws.ID); got["git-remote"] != "ask" || got["network"] != "allow" {
+		t.Fatalf("a preview changed the stored answers: %v", got)
 	}
 }
