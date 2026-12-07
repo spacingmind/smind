@@ -775,6 +775,12 @@ export interface RunSummary {
   ProfileID?: number;
   /** ADR-0041 F2: the failed run this one continues after a rate limit ("" / absent = none). */
   FailoverOf?: string;
+  /**
+   * True while the run waits on an unanswered permission request (#1371):
+   * the attention resync reads it from run.list instead of fetching each
+   * running run's whole log to detect one. Absent when false.
+   */
+  PendingPermission?: boolean;
 }
 
 // internal/runs.WhenBusy's values (ADR-0021 §2), run.start's optional

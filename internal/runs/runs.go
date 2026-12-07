@@ -113,6 +113,12 @@ type RunStatus struct {
 	ExpiredPermissions      int        `json:"ExpiredPermissions,omitempty"`
 	LastPermissionExpiredAt *time.Time `json:"LastPermissionExpiredAt,omitempty"`
 
+	// PendingPermission is true while this run waits on an unanswered
+	// permission request (#1371): the web attention resync reads it from
+	// run.list instead of fetching every running run's whole log just to
+	// detect one. Omitted when false; in memory only.
+	PendingPermission bool `json:"PendingPermission,omitempty"`
+
 	// HistoryPrunedAt is when retention deleted this run's detailed events;
 	// nil while they exist. History/Tail then serve a summary.
 	HistoryPrunedAt *time.Time
