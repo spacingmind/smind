@@ -99,10 +99,25 @@ profile. The two are one OR test, so neither "wins" and rule order still never m
 a role never widens a floor, which runs first for every seat. The rule is
 narrow: `git push origin <the task's own branch>` only, with the shell inside
 the task worktree. It does not cover another branch, `develop`/`main`/`master`,
-tags, `--force`, `--force-with-lease`, `--delete`, a bare `git push`, `HEAD`,
-another remote, `git -C`, or a `cd` out of the worktree; those stay `ask`, and the
+tags, `--force`, `--force-with-lease`, `--delete`, another remote, `git -C`, or a
+`cd` out of the worktree; those stay `ask`, and the
 floor still denies force pushes and pushes to protected branches. A profile whose name
 starts with neither a role nor a listed name still asks.
+
+The shorthand forms of that same push are resolved before matching (#1344):
+`git push`, `git push origin HEAD` and `git push -u origin HEAD` are judged as
+`git push origin <branch>`, where `<branch>` is the checked-out branch
+(`git symbolic-ref --short HEAD`). A bare push also needs its upstream to be
+`origin/<branch>` (`git rev-parse --abbrev-ref @{u}`) and the repository's push
+configuration to leave that destination alone (no configured `origin` refspec
+list, mirror, tag option, follow-tags, `matching` default or another push
+remote); a HEAD refspec names origin itself, so only the branch is read.
+Resolution runs read-only git with a short timeout, and only when the segment's
+directory is inside the task worktree: a `cd` out of it never decides what git
+reads. Anything else, a detached HEAD, a missing upstream or any git error stays
+`ask` - an error is never an allow. The force floor runs first, on the command
+as written, so `--force`, `-f`, `--force-with-lease` and a `+refspec` are still
+denied. The audit row records the command as judged, with the resolved target.
 
 ### ACP requests: command and path extraction
 

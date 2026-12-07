@@ -48,23 +48,32 @@ func leadPushRun(t *testing.T, seat string) (*Registry, *run, *pendingCounter, s
 	return reg, r, n, *task.Branch
 }
 
-// TestLeadSeat_GitPushOwnBranch_NoHuman: a Lead seat's plain push of its own
-// task branch is answered by the standing rule: no card, no notification.
+// TestLeadSeat_GitPushOwnBranch_NoHuman: a Lead seat's push of its own task
+// branch - explicit, or through HEAD - is answered by the standing rule: no
+// card, no notification.
 func TestLeadSeat_GitPushOwnBranch_NoHuman(t *testing.T) {
 	t.Parallel()
 	for _, seat := range []string{"lead", "lead-claude-s"} {
 		reg, r, n, branch := leadPushRun(t, seat)
 		d := runPermissionDecider{reg: reg, r: r}
-		got, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("git push origin "+branch), allowDenyOptions)
-		if err != nil || got != "allow-1" {
-			t.Fatalf("%s: push own branch = %q, %v; want allow-1", seat, got, err)
+		cmds := []string{"git push origin " + branch, "git push origin HEAD", "git push -u origin HEAD"}
+		for _, cmd := range cmds {
+			got, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail(cmd), allowDenyOptions)
+			if err != nil || got != "allow-1" {
+				t.Fatalf("%s: %q = %q, %v; want allow-1", seat, cmd, got, err)
+			}
 		}
 		if pendingCount(r) != 0 || n.pending.Load() != 0 {
 			t.Fatalf("%s: pending %d, notifications %d; want none", seat, pendingCount(r), n.pending.Load())
 		}
 		_, resolved := permEvents(r)
-		if len(resolved) != 1 || resolved[0].PermissionRuleID != "lead-push-own-branch" {
+		if len(resolved) != len(cmds) {
 			t.Fatalf("%s: resolved = %+v", seat, resolved)
+		}
+		for _, e := range resolved {
+			if e.PermissionRuleID != "lead-push-own-branch" {
+				t.Fatalf("%s: resolved = %+v", seat, resolved)
+			}
 		}
 	}
 }
@@ -88,8 +97,10 @@ func TestLeadSeat_GitPushOtherBranchOrTag_StillAsks(t *testing.T) {
 		"git push --force-with-lease origin " + branch,
 		"git push origin +" + branch,
 		"git push origin --delete " + branch,
+		// HEAD forms now resolve to the task branch and are allowed; a bare
+		// push has no upstream in this worktree, so it still asks (see the
+		// push resolution tests in internal/permpolicy).
 		"git push",
-		"git push origin HEAD",
 		"git push upstream " + branch,
 		"cd /tmp && git push origin " + branch,
 		"git -C /tmp push origin " + branch,
