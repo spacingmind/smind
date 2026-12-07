@@ -24,7 +24,9 @@ acs:
       tests: [TestProgress_StallWakesFollowerOnce, TestProgress_LiveStallWakesFollower]
       mutations: [stall-wakes-twice]
   - id: FLAGS
-    text: The #1210 flags keep their JSON field names (noProgress, waitingDecision, wakeNoDispatch) and come from the progress consumer.
+    text: >-
+      The #1210 flags keep their JSON field names (noProgress, waitingDecision,
+      wakeNoDispatch) and come from the progress consumer.
     covers:
       tests: [TestProgress_FlagsEquivalentToHeuristic]
       mutations: [flag-field-renamed]
