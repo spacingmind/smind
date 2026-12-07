@@ -24,8 +24,8 @@ tests:
   - { name: TestFleetWatch_ResumeFromJournalSeq, run: "go test ./internal/fleet/watch -run '^TestFleetWatch_ResumeFromJournalSeq$' -count=1", timeoutSec: 120 }
   - { name: TestFleetFollow_RemoteFinish_ReachesLocalFollower, run: "go test ./internal/fleet/watch -run '^TestFleetFollow_RemoteFinish_ReachesLocalFollower$' -count=1", timeoutSec: 120 }
 commands:
-  - { name: C1, run: "grep -n \"Run watch (E8, #1277)\" docs/architecture.md", timeoutSec: 30 }
-  - { name: C2, run: "git diff --name-only origin/develop...HEAD", timeoutSec: 30 }
+  - { id: C1, run: "grep -n \"Run watch (E8, #1277)\" docs/architecture.md", timeoutSec: 30 }
+  - { id: C2, run: "git diff --name-only origin/develop...HEAD", timeoutSec: 30 }
 mutations:
   - id: M1
     file: internal/fleet/watch/watch.go
