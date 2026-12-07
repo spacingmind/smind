@@ -1,6 +1,8 @@
 package permpolicy
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"log"
@@ -12,6 +14,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/learning/redact"
 	"github.com/spacingmind/smind/internal/store"
+	"gopkg.in/yaml.v3"
 )
 
 // Caps on what the engine puts in one audit row; the store bounds them too,
@@ -45,6 +48,11 @@ type Options struct {
 	Now       func() time.Time
 	Home      string
 	SmindHome string
+	// WorkspaceRules returns the rules a workspace's permission scopes generate
+	// (#1335); nil means none. They are judged with the policy file's rules
+	// (deny > ask > allow), after the floor, and only while the file is valid
+	// or absent: a broken file still means floor + ask.
+	WorkspaceRules func(workspaceID int64) []Rule
 }
 
 // Status is what `policy.get` reports: whether the engine is on and whether
@@ -151,6 +159,26 @@ func (e *Engine) Rules() []Rule {
 	return append([]Rule(nil), st.pol.Rules...)
 }
 
+// polFor is the policy a request is judged by: the file's rules plus the rules
+// its workspace's permission scopes generate. A nil result (invalid file) is
+// floor + ask, whatever the scopes say.
+func (e *Engine) polFor(st fileState, req Request) *Policy {
+	if e.o.WorkspaceRules == nil || req.WorkspaceID <= 0 {
+		return st.pol
+	}
+	extra := e.o.WorkspaceRules(req.WorkspaceID)
+	if len(extra) == 0 || (st.pol == nil && st.exists) {
+		return st.pol
+	}
+	base := &Policy{Version: 1}
+	if st.pol != nil {
+		base = st.pol
+	}
+	rules := make([]Rule, 0, len(base.Rules)+len(extra))
+	rules = append(append(rules, base.Rules...), extra...)
+	return &Policy{Version: 1, Rules: rules, Sha: base.Sha + "+scopes:" + RulesSha(extra)}
+}
+
 // Fill completes a request with the engine's home and smind home, as Evaluate
 // does; a nil engine returns the request as is.
 func (e *Engine) Fill(req Request) Request {
@@ -174,7 +202,7 @@ func (e *Engine) fill(req Request) Request {
 // the engine is switched off.
 func (e *Engine) Explain(req Request) Explanation {
 	st := e.current()
-	return Explanation{Decision: Decide(e.fill(req), st.pol), Status: e.statusOf(st)}
+	return Explanation{Decision: Decide(e.fill(req), e.polFor(st, req)), Status: e.statusOf(st)}
 }
 
 // Evaluate decides a request and records the decision. ok is false when the
@@ -188,7 +216,7 @@ func (e *Engine) Evaluate(req Request) (Decision, bool) {
 	st := e.current()
 	req = e.fill(req)
 	start := e.o.Now()
-	d := Decide(req, st.pol)
+	d := Decide(req, e.polFor(st, req))
 	latency := e.o.Now().Sub(start).Milliseconds()
 	if latency < 0 {
 		latency = 0
@@ -227,11 +255,18 @@ func (e *Engine) RecordOutcome(req Request, outcome string) {
 	row := store.PolicyAuditRow{
 		CreatedAt: e.o.Now().UTC(), RunID: req.RunID, TaskID: req.TaskID, RequestID: req.RequestID,
 		Seat: req.Seat, WorkspaceID: req.WorkspaceID, Tool: req.Tool, Decision: outcome,
-		PolicySha: e.current().sha(),
+		PolicySha: e.polSha(req),
 	}
 	if _, err := e.o.Audit.AppendPolicyAudit(row); err != nil {
 		log.Printf("permpolicy: audit append failed: %v", err)
 	}
+}
+
+func (e *Engine) polSha(req Request) string {
+	if p := e.polFor(e.current(), req); p != nil {
+		return p.Sha
+	}
+	return ""
 }
 
 func (s fileState) sha() string {
@@ -319,4 +354,15 @@ func FloorAuditRow(req Request, h FloorHit, now time.Time) store.PolicyAuditRow 
 		Decision: string(ActionAsk), RuleID: h.ID,
 		Reasons: capRunes(rd.String("auto-accept floor "+h.ID+": "+h.Reason), auditMaxReasons),
 	}
+}
+
+// RulesSha is a short stable fingerprint of a rule list, so an audit row's
+// policy sha pins the generated rules that decided it.
+func RulesSha(rules []Rule) string {
+	data, err := yaml.Marshal(rules)
+	if err != nil {
+		return "unmarshalable"
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])[:16]
 }
