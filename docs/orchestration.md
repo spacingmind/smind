@@ -504,6 +504,45 @@ refused outside `open-source` (the floor; allow lists cannot override it). Refus
 are typed (`workspace_policy`) and name the rule. `profile_list` reports per-workspace
 `available`/`reason` so agents can pick an allowed profile.
 
+## Chat compaction (issue #1151)
+
+A long chat can be compacted so its next run fits the model's context window
+instead of ending in `context_window_exceeded`. Compaction is a **view**:
+`runs` and `run_events` are never touched, so the full history stays stored and
+a compaction can be restored or redone.
+
+- `chat.compact {chatId, keepTurns?}` (human-only, not an MCP tool; refused
+  while a run of the chat is running) summarises every finished turn but the
+  newest `keepTurns` and keeps those verbatim. The summary is built by an
+  injectable `Summariser`; the default is extractive (no model, no network).
+  The result is a row in `chat_compactions` holding the summary, the exact seed
+  text, when it happened, the turns summarised and kept, and its size.
+- The chat's provider session handle is cleared (the replaced one is kept on the
+  row), so the next run starts a fresh provider session and receives the seed
+  once in front of its prompt, as the seeded fork does (`ClaimChatCompactionSeed`;
+  a failed first run gives the seed back). The stored prompt stays the user's text.
+- The seed is bounded by `chat.compactBudget` tokens (default 6000, 4 bytes per
+  token): kept turns are clipped before the summary is, and the oldest kept turn
+  moves to the summary when even that does not fit.
+- Nothing is dropped silently: every seed carries an omission marker with the
+  counts of tool calls (and failed ones) and permission decisions the summary
+  does not describe, and a kept turn that ran tools says so. Tool payloads never
+  enter a summary. The engine adds the marker, so a summariser cannot drop it.
+- `chat.compactions {chatId, includeSeed?}` lists a chat's compactions (newest
+  first) for the timeline; `chat.list`/`chat.get` carry the active one as
+  `compaction`. `chat.compactRestore {chatId}` puts the replaced session back and
+  is refused (conflict) once a run started from the view, because that session
+  lacks the turns since; compact again or fork instead. Re-compacting builds from
+  the full history and supersedes the active row.
+- Config (live-reloadable): `chat.autoCompact` (default **false**: with it on, a
+  run start compacts a chat whose turns outside any compacted view exceed the
+  budget, and records the actor as `auto`), `chat.compactKeepTurns` (6),
+  `chat.compactBudget` (6000).
+
+Not covered: compaction of provider-native sessions smind does not own, and
+cross-chat compaction. A provider-backed summariser is a later swap behind the
+same interface.
+
 ## Run failure classes
 
 (ADR-0050.) `internal/runs/failure` classifies a failed run from provider

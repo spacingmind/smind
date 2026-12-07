@@ -38,6 +38,10 @@ Workspace → Space → Task → Chat → Run. Tables live in `internal/store/sc
 - **Run** — one agent turn: its status, usage, stop reason and structured events (`run_events`), driven by `internal/runs`.
 - **Agent profile** — a named launch configuration (provider, model, prompt, permissions) stored in `agent_profiles`
   (`internal/profiles`).
+- **Chat compaction** — `chat_compactions` (#1151): one row per compaction of a chat (summary, the seed text delivered
+  once to the next run, turns summarised and kept, size, omitted counts, the replaced `agent_session`, and
+  `seed_used_at` / `restored_at` / `superseded_at`). A view over the chat's history: `runs` and `run_events` are never
+  touched, and rows cascade with the chat. See [orchestration.md](orchestration.md#chat-compaction-issue-1151).
 
 ## Store
 
