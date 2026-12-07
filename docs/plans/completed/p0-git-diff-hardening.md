@@ -69,6 +69,7 @@ Verdict: **safe** (cannot run a configured program, or only a read of refs), **f
 | `learning/probe/arm/diff.go:68` | `git diff --no-index --no-textconv --no-ext-diff` | **safe** (already flagged; pinned by a test here) |
 | `learning/probe/arm/materialise.go` | `cat-file`, `init`, `rev-parse`, `archive` of the real repo | **safe** (`archive` runs no driver; `export-subst` is a format expansion) |
 | `eval/worktree.go`: `GitWorktrees.git` (#1153) | `worktree add --detach`, `worktree remove --force` | **safe**: no diff, refs and worktree plumbing only; built with `gitsafe.StrippedArgs` and `gitsafe.StrippedEnv` |
+| `permpolicy/push.go`: `gitRead` (#1344) | `symbolic-ref`, `rev-parse`, `config --list` | **safe**: no diff; refs and config reads built with `gitsafe.StrippedArgs` and `gitsafe.StrippedEnv`, no request text passed to git |
 | `plugins/source.go:208-214` | `fetch`, `checkout --detach`, `rev-parse` in a fresh plugin work dir | **safe** (a fresh directory: no repository config of an agent) |
 | `cmd/smind/run_columns.go:101` | `git rev-list --count` | **safe** (CLI the user runs; refs only) |
 | `qaframes/cmd/qaframes/main.go`, `relay/bridge/devharness/main.go` | developer tools, not the daemon | **out of scope** |

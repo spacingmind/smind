@@ -37,9 +37,13 @@ func pushShorthand(argv []string) (bare, ok bool) {
 // fixed text: nothing from the request is ever passed to git as an argument,
 // so no command text can change what is run.
 func gitRead(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", gitsafe.Args(args...)...)
+	full, err := gitsafe.StrippedArgs(ctx, dir, args...)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, "git", full...)
 	cmd.Dir = dir
-	cmd.Env = gitsafe.Env(nil)
+	cmd.Env = gitsafe.StrippedEnv(nil)
 	out, err := cmd.Output()
 	if err != nil {
 		return "", err
