@@ -143,6 +143,11 @@ func inInstallState(req Request, resolved string) bool {
 	if req.Worktree != "" && pl.within(resolved, []string{req.Worktree}) {
 		return false
 	}
+	// The run's own scratch dir is the one part of the install state it may
+	// read and write; every other task's dir is not exempt (floor_scratch.go).
+	if inOwnScratch(req, resolved) {
+		return false
+	}
 	home := floorHome(req)
 	if home == "" {
 		return false
@@ -177,6 +182,10 @@ func outsideWorktree(req Request, resolved string) bool {
 		}
 	}
 	if req.Worktree != "" && pl.within(resolved, []string{req.Worktree}) {
+		return false
+	}
+	// The run's own scratch dir is as writable as the worktree.
+	if inOwnScratch(req, resolved) {
 		return false
 	}
 	return !pl.within(resolved, tempRoots(pl))

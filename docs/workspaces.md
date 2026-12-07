@@ -68,6 +68,11 @@ repo is never removed or checkpointed for these tasks. Scratch is isolation
 of the working directory, not a read-only filesystem sandbox: writes elsewhere
 still go through the normal permission policy.
 
+Every run of every task also gets its own scratch dir as `TMPDIR`
+(`<smind home>/scratch/<task id>`); the permission floor exempts exactly that
+one dir and nothing else under the smind home (see
+[permissions-and-safety.md](permissions-and-safety.md)).
+
 ## Git and no-git workspaces
 
 (ADR-0063.) A folder does not need to be a git repository.

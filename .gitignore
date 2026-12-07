@@ -38,3 +38,6 @@ docs-site/.wrangler/
 # show-me-your-work decision trails (local by default)
 decisions.tsv
 .audit/
+
+# agent scratch files inside a worktree (docs/permissions-and-safety.md)
+.scratch/
