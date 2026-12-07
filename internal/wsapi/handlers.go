@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"time"
 
@@ -2025,17 +2026,45 @@ func withRunContext(db *store.Store, rows []runs.RunSummary) []runListRow {
 // that status ("running", "done", ...) -- both additive filters for the
 // discovery path; a call naming neither keeps the exact pre-filter reg.List
 // behavior (no cap). Every row also carries profileName and parentTaskId.
+// runListTaskIDsCap bounds run.list's taskIds filter (a tree is capped well below this).
+const runListTaskIDsCap = 500
+
 func handleRunList(reg *runs.Registry, db *store.Store) handlerFunc {
 	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
-			ChatID int64  `json:"chatId"`
-			TaskID int64  `json:"taskId"`
-			Status string `json:"status"`
+			ChatID  int64   `json:"chatId"`
+			TaskID  int64   `json:"taskId"`
+			TaskIDs []int64 `json:"taskIds"`
+			Status  string  `json:"status"`
 		}
 		if len(raw) > 0 {
 			if err := json.Unmarshal(raw, &p); err != nil {
 				return nil, fmt.Errorf("run.list: invalid params: %w", err)
 			}
+		}
+		// taskIds: the registry runs of exactly those tasks (a shown tree's view),
+		// newest first, so a client never pulls every run to read a few.
+		if len(p.TaskIDs) > 0 {
+			if p.TaskID != 0 || p.ChatID != 0 {
+				return nil, fmt.Errorf("run.list: taskIds cannot be combined with taskId or chatId")
+			}
+			if len(p.TaskIDs) > runListTaskIDsCap {
+				return nil, fmt.Errorf("run.list: at most %d taskIds", runListTaskIDsCap)
+			}
+			if p.Status != "" && !runs.ValidRunListStatus(runs.Status(p.Status)) {
+				return nil, fmt.Errorf("run.list: unknown status %q (valid: running, done, error, stopped, interrupted)", p.Status)
+			}
+			var out []runs.RunSummary
+			seen := make(map[int64]bool, len(p.TaskIDs))
+			for _, id := range p.TaskIDs {
+				if id == 0 || seen[id] {
+					continue
+				}
+				seen[id] = true
+				out = append(out, reg.ListFiltered(id, 0, runs.Status(p.Status))...)
+			}
+			sort.SliceStable(out, func(i, j int) bool { return out[i].StartedAt.After(out[j].StartedAt) })
+			return withRunContext(db, out), nil
 		}
 		if p.Status != "" && !runs.ValidRunListStatus(runs.Status(p.Status)) {
 			return nil, fmt.Errorf("run.list: unknown status %q (valid: running, done, error, stopped, interrupted)", p.Status)

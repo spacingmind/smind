@@ -34,4 +34,22 @@ describe("useRunFailoverIndex", () => {
     expect(result.current.successors.get("r1")).toEqual({ runId: "r2", chatId: 11, provider: "glm" });
     expect(result.current.continues.get("r2")).toBe("r1");
   });
+
+  it("a late answer from a superseded run.list is ignored and the superseded call is aborted", async () => {
+    const client = new FakeWsClient();
+    const listeners = new Map<string, (p: unknown) => void>();
+    const events = { subscribe: (t: string, l: (p: unknown) => void) => (listeners.set(t, l), () => listeners.delete(t)) } as unknown as DaemonEvents;
+    const { result } = renderHook(() => useRunFailoverIndex(client as never, 1, events));
+    await act(async () => {
+      listeners.get("run.status")?.({ taskId: 1 });
+    });
+    const signal = (client.nth("run.list", 0) as { options?: { signal?: AbortSignal } }).options?.signal;
+    expect(signal?.aborted).toBe(true);
+    await act(async () => {
+      client.nth("run.list", 1).resolve([{ ID: "r2", ChatID: 11, Provider: "glm", FailoverOf: "r1" }]);
+      client.nth("run.list", 0).resolve([{ ID: "x", ChatID: 12, Provider: "glm", FailoverOf: "stale" }]);
+    });
+    expect(result.current.successors.has("stale")).toBe(false);
+    expect(result.current.successors.get("r1")).toEqual({ runId: "r2", chatId: 11, provider: "glm" });
+  });
 });

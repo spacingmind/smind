@@ -65,7 +65,7 @@ A task agent can orchestrate too if it has this MCP server. Add it once as an ag
 
 ## Tool index
 
-Discovery: `workspace_list`, `provider_list`, `profile_list`, `task_list`, `task_get`, `run_list`, `chat_list`.
+Discovery: `workspace_list`, `provider_list`, `profile_list`, `task_list`, `task_get`, `run_list`, `chat_list`. `run_health` lists the running runs in your own tree with idle minutes, rate-limit retries and RATE-LIMIT/STALE/OVERDUE verdicts (read-only).
 Lifecycle: `task_new`, `chat_new`, `task_send`, `task_wait`, `task_stop`, `task_archive`.
 Inspection: `task_status` and `task_wait` (also `failureKind`, `window`, `resetAt` for a rate-limited run; `run_list` and `task_tree` carry them too), `task_logs`, `task_permissions`, `task_diff`, `usage_summary` (tokens), `account_usage` (plan windows and any active rate-limit cooldown, read-only; CLI: `smind account usage`).
 

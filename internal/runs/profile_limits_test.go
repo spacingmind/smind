@@ -74,6 +74,30 @@ func TestRun_BudgetStopsRunAtUsageEvent(t *testing.T) {
 	}
 }
 
+// TestRecord_DoneDoesNotOverwriteDaemonStopReason pins the race fix for
+// #1368: when the daemon has already set a terminal stop reason (here
+// budget_exceeded) and the agent's Done event arrives afterwards (the
+// runner select can race ctx cancellation vs Done send), record() must
+// keep the first terminal reason and its evidence.
+func TestRecord_DoneDoesNotOverwriteDaemonStopReason(t *testing.T) {
+	t.Parallel()
+	e := newTreeGuardEnv(t, 1, false)
+
+	r := &run{
+		id:         "run-budget-race",
+		status:     StatusRunning,
+		stopReason: StopReasonBudgetExceeded,
+	}
+	e.reg.record(r, taskrunner.Event{Type: taskrunner.EventTypeDone, StopReason: "end_turn"})
+
+	r.mu.Lock()
+	got := r.stopReason
+	r.mu.Unlock()
+	if got != StopReasonBudgetExceeded {
+		t.Fatalf("stop reason = %q, want %q (agent Done must not overwrite a daemon-set stop reason)", got, StopReasonBudgetExceeded)
+	}
+}
+
 // TestRun_UnreportedUsageShownAsNotEnforced pins the honest half of the
 // budget (#1068, ADR-0020): a capped run that never reports a cost is
 // never estimated and never stopped -- and says so, as a field a client

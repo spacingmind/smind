@@ -118,6 +118,9 @@ The daemon refuses to start without one. The daemon always also listens on
 | `orchestration.follow.onSend` | `true` | A non-parent agent send follows its own run. The parent always follows its children. |
 | `orchestration.notifyDebounceSeconds` | `20` | Hold a parent message so several finished children merge into one. `0` sends at once. |
 | `orchestration.stallAlertMinutes` | `15` | Raise a "tree stalled" notification after this long with unfinished work and nothing running or queued. `0` turns it off. |
+| `orchestration.health.staleMinutes` | `15` | `smind run health` marks a running run STALE after this many minutes without an event. |
+| `orchestration.health.overdueSMinutes` / `overdueMMinutes` / `overdueLMinutes` | `120` / `240` / `480` | Wall age after which a run of a size S / M / L task is OVERDUE (an unscored task uses M, XL uses L). |
+| `orchestration.health.overdueValidatorMinutes` | `45` | Wall age after which a validator run is OVERDUE. |
 
 ### worktrees
 

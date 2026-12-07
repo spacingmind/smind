@@ -416,3 +416,24 @@ func TestConfig_OrchestrationFollowDefaults(t *testing.T) {
 		t.Fatal("Load() accepted pendingLimitMinutes 0")
 	}
 }
+
+func TestOrchestrationHealth_DefaultsOverrideAndValidation(t *testing.T) {
+	cfg, err := loadOrchestrationYAML(t, "orchestration:\n  maxDepth: 2\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Orchestration.Health != DefaultHealth() || DefaultHealth().StaleMinutes != 15 || DefaultHealth().OverdueSMinutes != 120 ||
+		DefaultHealth().OverdueMMinutes != 240 || DefaultHealth().OverdueLMinutes != 480 || DefaultHealth().OverdueValidatorMinutes != 45 {
+		t.Fatalf("health = %+v, want the documented defaults", cfg.Orchestration.Health)
+	}
+	cfg, err = loadOrchestrationYAML(t, "orchestration:\n  health:\n    staleMinutes: 5\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Orchestration.Health.StaleMinutes != 5 || cfg.Orchestration.Health.OverdueMMinutes != 240 {
+		t.Fatalf("health = %+v, want stale 5 and the other defaults kept", cfg.Orchestration.Health)
+	}
+	if _, err := loadOrchestrationYAML(t, "orchestration:\n  health:\n    overdueLMinutes: 0\n"); err == nil {
+		t.Fatal("overdueLMinutes 0: want a load error")
+	}
+}
