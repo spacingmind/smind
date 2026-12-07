@@ -3094,7 +3094,9 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			MaxTurns          *int64   `json:"maxTurns"`
 			BudgetUSD         *float64 `json:"budgetUsd"`
 			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
-			TrainsOnData      bool     `json:"trainsOnData"`
+			// StuckAfterMinutes overrides the seat kind's stuck-after (E6, #1275).
+			StuckAfterMinutes *int64 `json:"stuckAfterMinutes"`
+			TrainsOnData      bool   `json:"trainsOnData"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -3123,6 +3125,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			MaxTurns:           p.MaxTurns,
 			BudgetUSD:          p.BudgetUSD,
 			MaxConcurrentRuns:  p.MaxConcurrentRuns,
+			StuckAfterMinutes:  p.StuckAfterMinutes,
 			TrainsOnData:       p.TrainsOnData,
 		})
 		if err != nil {
@@ -3268,7 +3271,10 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			MaxTurns          *int64   `json:"maxTurns"`
 			BudgetUSD         *float64 `json:"budgetUsd"`
 			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
-			TrainsOnData      *bool    `json:"trainsOnData"`
+			// StuckAfterMinutes (E6, #1275): absent keeps the stored value,
+			// 0 clears it back to the seat kind's default.
+			StuckAfterMinutes *int64 `json:"stuckAfterMinutes"`
+			TrainsOnData      *bool  `json:"trainsOnData"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3294,10 +3300,10 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			trainsOnData = cur.TrainsOnData
 		}
 		// #1068: the same keep-when-absent rule for the per-profile limits.
-		var maxTurns, maxConc *int64
+		var maxTurns, maxConc, stuckAfter *int64
 		var budget *float64
 		if cur, gerr := profReg.Get(p.ID); gerr == nil {
-			maxTurns, budget, maxConc = cur.MaxTurns, cur.BudgetUSD, cur.MaxConcurrentRuns
+			maxTurns, budget, maxConc, stuckAfter = cur.MaxTurns, cur.BudgetUSD, cur.MaxConcurrentRuns, cur.StuckAfterMinutes
 		}
 		if p.MaxTurns != nil {
 			maxTurns = nonZeroPtr(p.MaxTurns)
@@ -3307,6 +3313,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 		}
 		if p.MaxConcurrentRuns != nil {
 			maxConc = nonZeroPtr(p.MaxConcurrentRuns)
+		}
+		if p.StuckAfterMinutes != nil {
+			stuckAfter = nonZeroPtr(p.StuckAfterMinutes)
 		}
 		defaultWorktree := p.DefaultWorktree
 		if defaultWorktree == "" {
@@ -3337,6 +3346,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				MaxTurns:           maxTurns,
 				BudgetUSD:          budget,
 				MaxConcurrentRuns:  maxConc,
+				StuckAfterMinutes:  stuckAfter,
 				TrainsOnData:       trainsOnData,
 			}
 			if p.ExpectedUpdatedAt != nil {

@@ -7,19 +7,16 @@ import (
 )
 
 // StallRow is one live task's OWN facts for the stalled-tree detector
-// (internal/stall); the detector aggregates them over subtrees itself.
+// (internal/stall); the detector aggregates them over subtrees itself. Since
+// E6 (#1275) it carries no run activity: the detector's only activity source
+// is the progress consumer's liveness; this row supplies structure, queue
+// holds and the seat's stuck-after.
 type StallRow struct {
 	TaskID    int64
 	ParentID  *int64
 	Title     string
 	CreatedAt time.Time
 
-	// Running is true when any run of the task has status 'running'.
-	Running bool
-	// LastActivity is the max of the task's created_at, every run's
-	// started_at/finished_at and every chat-queue item's created_at/updated_at
-	// over the task's chats.
-	LastActivity time.Time
 	// HasQueued is true when a chat-queue item is still 'queued'; QueuedHold is
 	// the max not_before over those items (nil = none held).
 	HasQueued  bool
@@ -31,10 +28,13 @@ type StallRow struct {
 	LatestStopReason     string
 	LatestFailureKind    string
 	LatestFailureResetAt *time.Time
-	// ProfileOnRateLimit and ProfileOrchestration come from the latest run's
-	// profile (LEFT JOIN: "" / false when it has none or was deleted).
+	// ProfileOnRateLimit, ProfileOrchestration, ProfileName and
+	// ProfileStuckAfter come from the latest run's profile (LEFT JOIN: "" /
+	// false / nil when it has none or was deleted).
 	ProfileOnRateLimit   string
 	ProfileOrchestration bool
+	ProfileName          string
+	ProfileStuckAfter    *int64
 
 	// AncestorArchived is true when any ancestor of the task is archived: a
 	// live seat under an archived root belongs to a closed tree and never alerts.
@@ -42,13 +42,6 @@ type StallRow struct {
 
 	// StallAlertedSince is the stalledSince of the last alerted episode.
 	StallAlertedSince *time.Time
-}
-
-func maxTime(a, b time.Time) time.Time {
-	if b.After(a) {
-		return b
-	}
-	return a
 }
 
 // StallSnapshot reads every live (not archived, kind='task') task's own
@@ -80,7 +73,6 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 			t := alerted.Time
 			r.StallAlertedSince = &t
 		}
-		r.LastActivity = r.CreatedAt
 		byID[r.TaskID] = len(out)
 		out = append(out, r)
 	}
@@ -93,10 +85,13 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 	}
 
 	// Runs, oldest first so the last row seen per task is its latest run.
+	// No started/finished time is read: activity comes from the progress
+	// consumer (E6), never from polling run rows.
 	runRows, err := s.db.Query(
-		`SELECT r.task_id, r.status, r.started_at, r.finished_at, r.stop_reason,
+		`SELECT r.task_id, r.status, r.stop_reason,
 		        r.failure_kind, r.failure_reset_at,
-		        COALESCE(p.on_rate_limit, ''), COALESCE(p.orchestration_tools, 0)
+		        COALESCE(p.on_rate_limit, ''), COALESCE(p.orchestration_tools, 0),
+		        COALESCE(p.name, ''), p.stuck_after_minutes
 		 FROM runs r
 		 JOIN tasks t ON t.id = r.task_id AND t.archived_at IS NULL AND t.kind = 'task'
 		 LEFT JOIN agent_profiles p ON p.id = r.profile_id
@@ -110,12 +105,13 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 			taskID             int64
 			status, stopReason string
 			failureKind        string
-			started            time.Time
-			finished, resetAt  sql.NullTime
+			resetAt            sql.NullTime
 			onRateLimit        string
 			orch               int64
+			profileName        string
+			stuckAfter         sql.NullInt64
 		)
-		if err := runRows.Scan(&taskID, &status, &started, &finished, &stopReason, &failureKind, &resetAt, &onRateLimit, &orch); err != nil {
+		if err := runRows.Scan(&taskID, &status, &stopReason, &failureKind, &resetAt, &onRateLimit, &orch, &profileName, &stuckAfter); err != nil {
 			return nil, fmt.Errorf("stall snapshot: scan run: %w", err)
 		}
 		i, ok := byID[taskID]
@@ -123,13 +119,6 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 			continue
 		}
 		r := &out[i]
-		if status == "running" {
-			r.Running = true
-		}
-		r.LastActivity = maxTime(r.LastActivity, started)
-		if finished.Valid {
-			r.LastActivity = maxTime(r.LastActivity, finished.Time)
-		}
 		r.HasRun = true
 		r.LatestStatus, r.LatestStopReason, r.LatestFailureKind = status, stopReason, failureKind
 		r.LatestFailureResetAt = nil
@@ -138,13 +127,19 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 			r.LatestFailureResetAt = &t
 		}
 		r.ProfileOnRateLimit, r.ProfileOrchestration = onRateLimit, orch != 0
+		r.ProfileName = profileName
+		r.ProfileStuckAfter = nil
+		if stuckAfter.Valid {
+			v := stuckAfter.Int64
+			r.ProfileStuckAfter = &v
+		}
 	}
 	if err := runRows.Err(); err != nil {
 		return nil, fmt.Errorf("stall snapshot: runs: %w", err)
 	}
 
 	qRows, err := s.db.Query(
-		`SELECT c.task_id, q.status, q.not_before, q.created_at, q.updated_at
+		`SELECT c.task_id, q.status, q.not_before
 		 FROM chat_queue q
 		 JOIN chats c ON c.id = q.chat_id
 		 JOIN tasks t ON t.id = c.task_id AND t.archived_at IS NULL AND t.kind = 'task'`)
@@ -154,12 +149,11 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 	defer qRows.Close()
 	for qRows.Next() {
 		var (
-			taskID             int64
-			status             string
-			notBefore          sql.NullTime
-			created, updatedAt time.Time
+			taskID    int64
+			status    string
+			notBefore sql.NullTime
 		)
-		if err := qRows.Scan(&taskID, &status, &notBefore, &created, &updatedAt); err != nil {
+		if err := qRows.Scan(&taskID, &status, &notBefore); err != nil {
 			return nil, fmt.Errorf("stall snapshot: scan queue: %w", err)
 		}
 		i, ok := byID[taskID]
@@ -167,7 +161,6 @@ func (s *Store) StallSnapshot() ([]StallRow, error) {
 			continue
 		}
 		r := &out[i]
-		r.LastActivity = maxTime(r.LastActivity, maxTime(created, updatedAt))
 		if status == ChatQueueStatusQueued {
 			r.HasQueued = true
 			if notBefore.Valid && (r.QueuedHold == nil || notBefore.Time.After(*r.QueuedHold)) {

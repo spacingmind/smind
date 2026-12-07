@@ -39,6 +39,7 @@ func (reg *Registry) SetNoProgressThreshold(d time.Duration) {
 	reg.mu.Lock()
 	reg.noProgressThreshold = d
 	reg.mu.Unlock()
+	reg.noProgressNanos.Store(int64(d))
 }
 
 // SetOnTreeEvaluated registers fn to be called after a run-end tree evaluation

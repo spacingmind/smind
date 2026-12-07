@@ -1,0 +1,47 @@
+package profiles
+
+import (
+	"testing"
+	"time"
+
+	"github.com/spacingmind/smind/internal/store"
+)
+
+func int64Ptr(v int64) *int64 { return &v }
+
+func TestSeatKindOf_RolePackNames(t *testing.T) {
+	cases := []struct {
+		name string
+		p    store.AgentProfile
+		want SeatKind
+	}{
+		{"lead", store.AgentProfile{Name: "lead"}, SeatLead},
+		{"peer-sonnet", store.AgentProfile{Name: "peer-sonnet"}, SeatPeer},
+		{"validator", store.AgentProfile{Name: "validator"}, SeatValidator},
+		{"steward-standards", store.AgentProfile{Name: "steward-standards"}, SeatSteward},
+		{"supervisor", store.AgentProfile{Name: "supervisor"}, SeatSupervisor},
+		{"custom orchestration", store.AgentProfile{Name: "ops", OrchestrationTools: boolPtr(true)}, SeatLead},
+		{"custom leaf", store.AgentProfile{Name: "worker", ChildPolicy: "none"}, SeatPeer},
+		{"plain", store.AgentProfile{Name: "plain"}, SeatOther},
+	}
+	for _, c := range cases {
+		if got := SeatKindOf(c.p); got != c.want {
+			t.Errorf("%s: SeatKindOf = %q, want %q", c.name, got, c.want)
+		}
+	}
+}
+
+func TestStuckAfter_ProfileOverrideBeatsSeatDefault(t *testing.T) {
+	peer := store.AgentProfile{Name: "peer-sonnet"}
+	if got := StuckAfter(peer, time.Minute); got != SeatStuckAfter[SeatPeer] {
+		t.Fatalf("peer stuck-after = %v, want its seat default %v", got, SeatStuckAfter[SeatPeer])
+	}
+	peer.StuckAfterMinutes = int64Ptr(5)
+	if got := StuckAfter(peer, time.Minute); got != 5*time.Minute {
+		t.Fatalf("peer override = %v, want 5m", got)
+	}
+	plain := store.AgentProfile{Name: "plain"}
+	if got := StuckAfter(plain, 7*time.Minute); got != 7*time.Minute {
+		t.Fatalf("plain fallback = %v, want 7m", got)
+	}
+}

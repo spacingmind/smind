@@ -393,10 +393,13 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	// #1068 (ADR-0027 R5): the profile's per-run limits and the
 	// contract-run flag, resolved once outside every lock.
-	limits, contract, err := reg.profileContractLimits(profileID)
+	limits, contract, stuckAfter, err := reg.profileContract(profileID)
 	if err != nil {
 		restoreSwitched()
 		return StartOutcome{}, err
+	}
+	if stuckAfter <= 0 {
+		stuckAfter = time.Duration(reg.noProgressNanos.Load())
 	}
 
 	// #1068 (R8): advisory write-scope overlap warning, computed before
@@ -447,6 +450,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		limits:             limits,
 		contract:           contract,
 		writeScope:         resolveStartOptions(opts).writeScope,
+		stuckAfter:         stuckAfter,
 	}
 
 	// The busy/idle decision and (when idle) this run's registration share

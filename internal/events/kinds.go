@@ -20,7 +20,15 @@ const (
 	// KindRunSettled is appended once a finished run has been fully recorded
 	// (retry policy applied, history kept): the moment the follow consumer may
 	// judge whether the target subtree is quiet. It is daemon-internal: no bus topic.
-	KindRunSettled       = "run.settled"
+	KindRunSettled = "run.settled"
+	// KindRunProgress is a compact progress summary of a running run (E6,
+	// #1275): the progress consumer derives liveness and the #1210 flags from
+	// it. It is daemon-internal: no bus topic, the digest is the consumer.
+	KindRunProgress = "run.progress"
+	// KindTaskStalled marks one stall episode of a seat (E6): the stall
+	// absence timer appends it once per episode, the follow consumer wakes
+	// the follower from it and the bus publishes it as task.stalled.
+	KindTaskStalled      = "task.stalled"
 	KindTaskStatus       = "task.status"
 	KindTaskCreated      = "task.created"
 	KindTaskUpdated      = "task.updated"
@@ -40,6 +48,8 @@ var kinds = map[string]Kind{
 	KindRunStatus:        {KindRunStatus, WakeNow, "run.status"},
 	KindRunFailover:      {KindRunFailover, WakeDigest, "run.failover"},
 	KindRunSettled:       {KindRunSettled, WakeNow, "run.settled"},
+	KindRunProgress:      {KindRunProgress, WakeDigest, "run.progress"},
+	KindTaskStalled:      {KindTaskStalled, WakeNow, "task.stalled"},
 	KindTaskStatus:       {KindTaskStatus, WakeDigest, "task.status"},
 	KindTaskCreated:      {KindTaskCreated, WakeDigest, "task.created"},
 	KindTaskUpdated:      {KindTaskUpdated, WakeSilent, "task.updated"},

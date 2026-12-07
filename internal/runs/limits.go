@@ -4,6 +4,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -210,20 +211,22 @@ type HandoffReview struct {
 	At      *time.Time `json:"at,omitempty"`
 }
 
-// profileContractLimits resolves a run's per-run limits and its
-// contract-run flag from the profile the run was launched with (#1068):
-// (nil, false) for no profile, a missing profile (deleted: history, never
-// a contract), or a profile that sets nothing -- the exact legacy shape.
-// A store error fails closed (the run starts, as today, with no limits).
-func (reg *Registry) profileContractLimits(profileID int64) (*RunLimits, bool, error) {
+// profileContract resolves a run's per-run limits, its contract-run flag and
+// its stuck-after (E6, #1275) from the profile the run was launched with
+// (#1068): (nil, false, 0) for no profile, a missing profile (deleted:
+// history, never a contract), or a profile that sets nothing -- the exact
+// legacy shape. A store error fails closed (the run starts, as today, with no
+// limits).
+func (reg *Registry) profileContract(profileID int64) (*RunLimits, bool, time.Duration, error) {
 	if profileID == 0 {
-		return nil, false, nil
+		return nil, false, 0, nil
 	}
 	p, err := reg.st.GetAgentProfile(profileID)
 	if err != nil {
-		return nil, false, nil
+		return nil, false, 0, nil
 	}
-	return runLimitsOf(p), profileHasContract(p), nil
+	fallback := time.Duration(reg.noProgressNanos.Load())
+	return runLimitsOf(p), profileHasContract(p), profiles.StuckAfter(p, fallback), nil
 }
 
 // SubmitHandoff stores a validated handoff for its own run (#1066 R6,

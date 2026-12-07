@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"sync/atomic"
+	"time"
 
 	"github.com/spacingmind/smind/internal/events"
 )
@@ -142,5 +143,22 @@ func (s *Store) ReadJournalEventsAfter(after int64, limit int) ([]events.Event, 
 func (s *Store) JournalRunSettled(taskID int64, runID string, chatID int64) error {
 	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
 		return []events.Event{withIDs(jev(events.KindRunSettled, map[string]any{}), workspaceOfTaskTx(tx, taskID), taskID, runID, chatID)}, nil
+	})
+}
+
+// JournalRunProgress appends one run.progress summary of a run (E6, #1275).
+// It changes no table: the progress consumer rebuilds its state from the rows.
+func (s *Store) JournalRunProgress(taskID int64, runID string, payload any) error {
+	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		return []events.Event{withIDs(jev(events.KindRunProgress, payload), workspaceOfTaskTx(tx, taskID), taskID, runID, 0)}, nil
+	})
+}
+
+// JournalTaskStalled appends one stall episode of a seat (E6, #1275): the
+// follow consumer wakes the follower from it and the bus publishes it.
+func (s *Store) JournalTaskStalled(taskID int64, title string, minutes int, since time.Time) error {
+	payload := map[string]any{"title": title, "minutes": minutes, "since": since.UTC().Format(time.RFC3339)}
+	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		return []events.Event{withIDs(jev(events.KindTaskStalled, payload), workspaceOfTaskTx(tx, taskID), taskID, "", 0)}, nil
 	})
 }

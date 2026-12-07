@@ -34,21 +34,36 @@ Run states on a node: `running`, `waiting_permission`, `waiting_question`,
 latest typed failure and, when a run ended at a turn, token or budget cap, the
 disposition `needs-continue` (`internal/runs`, `disposition.go`).
 
-Progress and decision flags (additive, `internal/runs/progress.go`):
+Progress and decision flags (additive, `internal/runs/progress.go` and
+`internal/runs/progress_consumer.go`):
 - `noProgress` (bool, task.tree `run.noProgress`): the running run has been in a
-  busy-wait loop for `orchestration.noProgressMinutes` (default 20, 0 disables),
-  measured from the first call of the current repeat streak, or from the last
-  progress event (a file write or a child dispatch), whichever is later — never
-  from the run start. "No meaningful progress" is intentionally simple: the last
-  `noProgressRepeatCount` (3) distinct tool calls target the same read/command
-  (same tool name and input) with no new tool target, no file write and no child
-  dispatch. A single long-running command is one tool call and is not a loop.
+  busy-wait loop, measured from the first call of the current repeat streak, or
+  from the last progress event (a file write or a child dispatch), whichever is
+  later — never from the run start. "No meaningful progress" is intentionally
+  simple: the last `noProgressRepeatCount` (3) distinct tool calls target the
+  same read/command (same tool name and input) with no new tool target, no file
+  write and no child dispatch. A single long-running command is one tool call
+  and is not a loop.
 - `waiting_decision` (run state) / `waitingDecision` (bool): a done turn ended
   with a blocked JSON handoff (`status: "blocked"`) or a trailing question, so it
   needs a human decision rather than being treated as finished work.
 - `wakeNoDispatch` (bool): an orchestrator wake/run (origin `orchestrator` or a
   `[child event]` prompt) ended without starting or queueing a child run (no
   `task_new`/`task_send` tool call).
+
+Since E6 (#1275) the flags are derived from the event journal, not from polling
+the in-memory run: a run appends a compact `run.progress` summary (its tool
+window hashed, plus the closing turn's last text and wake facts) at most once
+per `orchestration.progressDigestSeconds` (default 30, live-reloadable) and once
+when it ends. The progress consumer (`internal/runs/progress_consumer.go`) reads
+those rows with its own durable cursor and rebuilds the same window; liveness is
+the last *meaningful* progress (a new tool target, a write, a dispatch), so a
+busy-wait loop that keeps emitting summaries is not live. Each seat has a
+**stuck-after**: `stuckAfterMinutes` on its profile (agent_profiles) overrides
+the seat kind's default (`internal/profiles/stuckafter.go`: supervisor 30m,
+lead/peer/steward 20m, validator 30m); a plain task falls back to
+`orchestration.noProgressMinutes` (default 20, 0 disables). The in-memory
+heuristic remains the fallback for a run whose summaries have not arrived.
 
 The web/desktop **Agents** tab projects this same `task.tree` data with
 `run.list` and profile names (`web/packages/ui/src/lib/agent-monitoring.ts`)
@@ -203,9 +218,15 @@ unnoticed run.
   `<child-response>` element: a batch gets exactly one line, a retried wake
   gets a fresh sample (the previous one is stripped), and computing it makes
   no provider call and starts no run.
-- A tree with unfinished work and no run or queued prompt for
-  `orchestration.stallAlertMinutes` (default 15, 0 = off) raises a stall alert
-  once per episode (`internal/stall`).
+- A tree with unfinished work and no meaningful progress for its seat's
+  stuck-after (or `orchestration.stallAlertMinutes`, default 15, 0 = off, when
+  the seat has none) raises a stall alert once per episode (`internal/stall`).
+  Since E6 (#1275) `internal/stall` is only the absence timer: its activity
+  source is the progress consumer's liveness, never a run's start or finish
+  time, so a "running" busy loop can stall. One `task.stalled` journal row per
+  episode is appended; the follow consumer turns it into one child-event notice
+  for the follower (the same durable notice queue as E3) and the bus publishes
+  `task.stalled`. Progress itself never wakes anyone: it goes to the digest.
 - A Human or Steward outside the seats can block with `smind task wait`;
   the MCP equivalent is `task_wait`.
 - **Settled means a handoff (#1207):** chat queue items remain marked

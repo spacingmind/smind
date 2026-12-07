@@ -17,6 +17,16 @@ type env struct {
 	base   time.Time // real wall time at setup; the fake clock is base + offset
 	offset time.Duration
 	alerts []Episode
+	live   map[int64]time.Time
+}
+
+// progressAt records meaningful progress for taskID at base+at: the progress
+// consumer's liveness is the detector's only activity source (E6, #1275).
+func (e *env) progressAt(taskID int64, at time.Duration) {
+	if e.live == nil {
+		e.live = map[int64]time.Time{}
+	}
+	e.live[taskID] = e.base.Add(at)
 }
 
 func newEnv(t *testing.T) *env {
@@ -40,6 +50,7 @@ func (e *env) at(d time.Duration) { e.offset = d }
 func (e *env) detector(minutes int) *Detector {
 	return New(Deps{
 		Snapshot: e.s.StallSnapshot,
+		Liveness: func() map[int64]time.Time { return e.live },
 		Mark:     e.s.MarkStallAlerted,
 		Alert:    func(ep Episode, _ int) { e.alerts = append(e.alerts, ep) },
 		Now:      e.now,
@@ -123,11 +134,12 @@ func TestRunStartingInSubtreeClearsEpisodeAndLaterStallAlertsAgain(t *testing.T)
 	first := e.alerts[0].Since
 
 	e.run("c1", child.ID, "running", 25*time.Minute, 0)
+	e.progressAt(child.ID, 25*time.Minute)
 	e.at(30 * time.Minute)
 	d.Tick()
-	e.wantAlerts(1) // running child suppresses
+	e.wantAlerts(1) // the child's fresh progress clears the episode
 	if got := d.Current(); len(got) != 0 {
-		t.Fatalf("Current() = %v while a child runs", got)
+		t.Fatalf("Current() = %v while a child progresses", got)
 	}
 
 	fin := e.base.Add(26 * time.Minute)
@@ -144,14 +156,31 @@ func TestRunStartingInSubtreeClearsEpisodeAndLaterStallAlertsAgain(t *testing.T)
 	}
 }
 
-func TestRunningChildRunSuppresses(t *testing.T) {
+func TestRunningChildWithRecentProgressSuppresses(t *testing.T) {
 	e := newEnv(t)
 	_, child := e.pair()
 	e.run("c1", child.ID, "running", 0, 0)
+	e.progressAt(child.ID, 4*time.Hour+55*time.Minute)
 	d := e.detector(testMinutes)
 	e.at(5 * time.Hour)
 	d.Tick()
 	e.wantAlerts(0)
+}
+
+// TestRunningChildWithNoProgressStalls is the busy-wait case at the timer:
+// a run that is merely "running" no longer suppresses the absence timer.
+func TestRunningChildWithNoProgressStalls(t *testing.T) {
+	e := newEnv(t)
+	root, child := e.pair()
+	e.run("c1", child.ID, "running", 0, 0)
+	e.progressAt(child.ID, 0)
+	d := e.detector(testMinutes)
+	e.at(5 * time.Hour)
+	d.Tick()
+	e.wantAlerts(1)
+	if e.alerts[0].TaskID != root.ID {
+		t.Fatalf("alert = %+v, want the root seat", e.alerts[0])
+	}
 }
 
 func TestQueuedItemSuppresses(t *testing.T) {
@@ -190,10 +219,10 @@ func TestRateLimitedWaitSeatAlertsNMinutesAfterReset(t *testing.T) {
 	e := newEnv(t)
 	root, _ := e.waitSeat(30 * time.Minute)
 	d := e.detector(testMinutes)
-	e.at(44 * time.Minute) // 14 min after the reset
+	e.at(44 * time.Minute) // 14 min after the reset, under the lead seat's 20m
 	d.Tick()
 	e.wantAlerts(0)
-	e.at(46 * time.Minute)
+	e.at(51 * time.Minute)
 	d.Tick()
 	e.wantAlerts(1)
 	if e.alerts[0].TaskID != root.ID || !e.alerts[0].Since.Equal(e.base.Add(30*time.Minute)) {
@@ -370,6 +399,7 @@ func TestTickIsOSeatsNoExternalCalls(t *testing.T) {
 	var snapshots, marks, alerts int
 	d := New(Deps{
 		Snapshot: func() ([]store.StallRow, error) { snapshots++; return e.s.StallSnapshot() },
+		Liveness: func() map[int64]time.Time { return nil },
 		Mark:     func(id int64, since time.Time) error { marks++; return e.s.MarkStallAlerted(id, since) },
 		Alert:    func(Episode, int) { alerts++ },
 		Now:      e.now,

@@ -86,6 +86,7 @@ var configKeys = []ConfigKey{
 	{Key: "orchestration.follow.onSend", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "orchestration.stallAlertMinutes", Kind: kindInt, Default: "15", Reload: "live"},
 	{Key: "orchestration.autoResumeAfterRestart", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "orchestration.progressDigestSeconds", Kind: kindInt, Default: "30", Reload: "live"},
 	{Key: "events.busFromJournal", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "chat.autoCompact", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "chat.compactKeepTurns", Kind: kindInt, Default: strconv.Itoa(DefaultChatCompactKeepTurns), Reload: "live"},
