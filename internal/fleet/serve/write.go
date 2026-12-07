@@ -1,6 +1,7 @@
 package serve
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"slices"
@@ -8,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/fleet/wire"
 	"github.com/spacingmind/smind/internal/store"
@@ -72,6 +74,15 @@ func (s *Server) write(principal, method string, raw json.RawMessage, now time.T
 			return nil, refuse(wire.CodeInvalid, err.Error())
 		}
 		return s.runWait(principal, p, row)
+	case wire.MethodRunWatch:
+		var p wire.RunWatchParams
+		if err := decodeWrite(raw, &p); err != nil {
+			return nil, err
+		}
+		if err := p.Validate(); err != nil {
+			return nil, refuse(wire.CodeInvalid, err.Error())
+		}
+		return s.runWatch(principal, p, row)
 	default:
 		return nil, refuse(wire.CodeInvalid, "unknown method")
 	}
@@ -355,4 +366,79 @@ func mapReadErr(err error) error {
 		return refuse(wire.CodeNotFound, "not found")
 	}
 	return err
+}
+
+// runWatch is fleet.run.watch: a journal-backed long poll (E8, #1277). It
+// returns when a journal run.status change for the run is observed after
+// AfterSeq, when the run is already done, or on timeout. If AfterSeq is below
+// the retention floor it returns Resync so the caller can do an explicit resync.
+func (s *Server) runWatch(principal string, p wire.RunWatchParams, row *store.FleetAuditRow) (any, error) {
+	g, err := s.opts.Authorizer.Authorize(principal, registry.OpRead, 0)
+	if err != nil {
+		return nil, refuse(wire.CodeNotGranted, "not granted")
+	}
+	row.RunID = p.RunID
+	timeout := time.Duration(p.TimeoutSeconds) * time.Second
+	if timeout <= 0 {
+		timeout = time.Second
+	}
+	timeout = min(timeout, wire.MaxRunWait)
+	poll := s.opts.PollInterval
+	if poll <= 0 {
+		poll = 200 * time.Millisecond
+	}
+	deadline := time.Now().Add(timeout)
+	ticker := time.NewTicker(poll)
+	defer ticker.Stop()
+	for {
+		st, err := s.opts.Reader.RunStatus(g, wire.RunStatusParams{RunID: p.RunID})
+		if err != nil {
+			return nil, mapReadErr(err)
+		}
+		row.TaskID = strconv.FormatInt(st.TaskID, 10)
+		j := s.opts.Journal
+		if j == nil {
+			return s.watchResult(st, 0, st.State != "running", false, ""), nil
+		}
+		head, err := j.Head(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		floor, err := j.Floor(context.Background())
+		if err != nil {
+			return nil, err
+		}
+		if p.AfterSeq > 0 && (p.AfterSeq < floor || p.AfterSeq > head) {
+			return s.watchResult(st, head, st.State != "running", true, "floor"), nil
+		}
+		if p.AfterSeq == 0 {
+			return s.watchResult(st, head, st.State != "running", false, ""), nil
+		}
+		rows, err := j.ReadRange(context.Background(), p.AfterSeq, head, 2000)
+		if err != nil {
+			return nil, err
+		}
+		changed := false
+		for _, e := range rows {
+			if e.RunID == p.RunID && e.Kind == events.KindRunStatus {
+				changed = true
+			}
+		}
+		done := st.State != "running"
+		if changed || done {
+			return s.watchResult(st, head, done, false, ""), nil
+		}
+		if !time.Now().Before(deadline) {
+			return s.watchResult(st, head, false, false, ""), nil
+		}
+		<-ticker.C
+	}
+}
+
+func (s *Server) watchResult(st wire.RunStatus, journalSeq int64, done bool, resync bool, reason string) wire.RunWatchResult {
+	out := wire.RunWatchResult{RunID: st.RunID, State: st.State, JournalSeq: journalSeq, Done: done, StopReason: st.StopReason, Resync: resync, ResyncReason: reason}
+	if st.State == "running" && s.opts.Backend != nil {
+		out.WaitingPermission = s.opts.Backend.WaitingPermission(st.RunID)
+	}
+	return out
 }

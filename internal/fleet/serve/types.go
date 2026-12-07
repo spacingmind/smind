@@ -2,9 +2,11 @@
 package serve
 
 import (
+	"context"
 	"errors"
 	"time"
 
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/fleet/wire"
 	"github.com/spacingmind/smind/internal/store"
@@ -110,6 +112,13 @@ type Backend interface {
 	WaitingPermission(runID string) bool
 }
 
+// Journal is the journal read surface the run watch needs (E2/E8).
+type Journal interface {
+	Head(ctx context.Context) (int64, error)
+	Floor(ctx context.Context) (int64, error)
+	ReadRange(ctx context.Context, after, upTo int64, limit int) ([]events.Event, error)
+}
+
 // Options configure a Server. Zero RatePerSec/Burst mean 20/s and 40.
 type Options struct {
 	HostID     string
@@ -132,4 +141,7 @@ type Options struct {
 	PollInterval time.Duration
 	// WallEvery is how often the wall-limit sweeper sweeps; zero means 10 s.
 	WallEvery time.Duration
+	// Journal is the event journal (E2/E8). When set, fleet.run.watch uses it
+	// for afterSeq/resync semantics; nil means the watch falls back to status.
+	Journal Journal
 }

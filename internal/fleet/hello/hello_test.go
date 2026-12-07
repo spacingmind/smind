@@ -160,8 +160,8 @@ func TestHelloStaleRefused(t *testing.T) {
 
 // TestHelloVersionSkewRefusedWithGuidance checks CheckVersion: a peer on a
 // newer fleet version or without the required caps is refused with
-// guidance naming the peer and its version; a matching peer passes; and the
-// error carries the fleet_version_unsupported RPC code.
+// guidance naming the peer and its version; a matching peer passes; an older
+// known peer (v1) is accepted so the caller can fall back to the poll watch.
 func TestHelloVersionSkewRefusedWithGuidance(t *testing.T) {
 	cases := []struct {
 		name        string
@@ -173,6 +173,7 @@ func TestHelloVersionSkewRefusedWithGuidance(t *testing.T) {
 		{"newer fleet version", FleetV + 1, Caps(), "0.16.0", true},
 		{"missing caps", FleetV, nil, "0.16.0", true},
 		{"matching peer", FleetV, Caps(), "0.17.0", false},
+		{"older v1 peer accepted for fallback", 1, []string{CapLink}, "0.16.0", false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

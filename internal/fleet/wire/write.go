@@ -13,6 +13,7 @@ const (
 	MethodTaskSend   = "fleet.task.send"
 	MethodTaskStop   = "fleet.task.stop"
 	MethodRunWait    = "fleet.run.wait"
+	MethodRunWatch   = "fleet.run.watch"
 )
 
 // WriteMethods lists every write method.
@@ -21,6 +22,7 @@ var WriteMethods = []string{
 	MethodTaskSend,
 	MethodTaskStop,
 	MethodRunWait,
+	MethodRunWatch,
 }
 
 // Refusal codes only the write path returns.
@@ -229,4 +231,45 @@ func validRefName(ref string) bool {
 		}
 	}
 	return true
+}
+
+// RunWatchParams are the params of fleet.run.watch, the journal-backed
+// successor to fleet.run.wait (E8, #1277). AfterSeq is the last journal seq
+// the caller applied (E2 contract); 0 means "no history, wait for new changes".
+// The server returns a resync when AfterSeq is below the retention floor.
+type RunWatchParams struct {
+	Prov           Prov   `json:"prov"`
+	RunID          string `json:"runId"`
+	AfterSeq       int64  `json:"afterSeq,omitempty"`
+	TimeoutSeconds int    `json:"timeoutSeconds,omitempty"`
+}
+
+func (p RunWatchParams) Validate() error {
+	if p.RunID == "" {
+		return errors.New("runId is required")
+	}
+	if p.AfterSeq < 0 {
+		return errors.New("afterSeq must be >= 0")
+	}
+	if p.TimeoutSeconds < 0 {
+		return errors.New("timeoutSeconds must be >= 0")
+	}
+	return nil
+}
+
+// RunWatchResult is the result of fleet.run.watch. JournalSeq is the journal
+// head the answer is complete up to and the cursor to resume from. Resync is
+// set when AfterSeq was below the retention floor (or otherwise unrecoverable)
+// and the caller must do an explicit resync.
+type RunWatchResult struct {
+	RunID             string  `json:"runId"`
+	State             string  `json:"state"`
+	WaitingPermission bool    `json:"waitingPermission"`
+	Events            []Event `json:"events"`
+	NextCursor        int64   `json:"nextCursor"`
+	JournalSeq        int64   `json:"journalSeq"`
+	Done              bool    `json:"done"`
+	StopReason        string  `json:"stopReason,omitempty"`
+	Resync            bool    `json:"resync,omitempty"`
+	ResyncReason      string  `json:"resyncReason,omitempty"`
 }

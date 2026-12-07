@@ -29,18 +29,26 @@ type step struct {
 	err error
 }
 
+type watchStep struct {
+	res wire.RunWatchResult
+	err error
+}
+
 // fakeObserver plays its script one Wait at a time, then blocks until ctx is
 // cancelled; exhausted closes on the first Wait past the script.
 type fakeObserver struct {
-	mu        sync.Mutex
-	script    []step
-	calls     int
-	exhausted chan struct{}
-	once      sync.Once
-	status    wire.RunStatus
-	events    []wire.Event
-	t         *testing.T
-	taskIDs   []int64
+	mu          sync.Mutex
+	script      []step
+	watchScript []watchStep
+	calls       int
+	watchCalls  int
+	exhausted   chan struct{}
+	once        sync.Once
+	status      wire.RunStatus
+	events      []wire.Event
+	t           *testing.T
+	taskIDs     []int64
+	afterSeqs   []int64
 }
 
 func newObserver(script ...step) *fakeObserver {
@@ -58,6 +66,29 @@ func (f *fakeObserver) Wait(ctx context.Context, ref string, _ client.CallOpts, 
 	}
 	s := f.script[0]
 	f.script = f.script[1:]
+	f.mu.Unlock()
+	return client.Host{HostID: ref, Alias: "box"}, s.res, s.err
+}
+
+func (f *fakeObserver) WatchRun(ctx context.Context, ref string, o client.CallOpts, p wire.RunWatchParams) (client.Host, wire.RunWatchResult, error) {
+	f.mu.Lock()
+	f.watchCalls++
+	f.afterSeqs = append(f.afterSeqs, p.AfterSeq)
+	// When no watch script is configured, behave as an old-peer poll: return
+	// method-not-found so the watcher falls back to Wait(). Tests that set a
+	// watchScript exercise the journal path.
+	if f.watchScript == nil {
+		f.mu.Unlock()
+		return client.Host{}, wire.RunWatchResult{}, &client.Error{Code: "method_not_found", Message: "method not found: fleet.run.watch"}
+	}
+	if len(f.watchScript) == 0 {
+		f.mu.Unlock()
+		f.once.Do(func() { close(f.exhausted) })
+		<-ctx.Done()
+		return client.Host{}, wire.RunWatchResult{}, ctx.Err()
+	}
+	s := f.watchScript[0]
+	f.watchScript = f.watchScript[1:]
 	f.mu.Unlock()
 	return client.Host{HostID: ref, Alias: "box"}, s.res, s.err
 }

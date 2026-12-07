@@ -25,6 +25,14 @@ type Observer interface {
 	Activity(ctx context.Context, ref string, o client.CallOpts, taskID int64, runID string, cursor int64, limit int) (wire.Activity, error)
 }
 
+// JournalObserver is an Observer that also supports the journal-backed run
+// watch (E8, #1277). When present the watcher prefers it and falls back to
+// Wait for older peers.
+type JournalObserver interface {
+	Observer
+	WatchRun(ctx context.Context, ref string, o client.CallOpts, p wire.RunWatchParams) (client.Host, wire.RunWatchResult, error)
+}
+
 // Store is the slice of the store a watch needs.
 type Store interface {
 	ListOpenFleetWatches() ([]store.FleetWatch, error)
@@ -202,6 +210,7 @@ func (w *Watcher) run(ctx context.Context, fw store.FleetWatch) {
 	failures, storedFailures, refusals := fw.Failures, fw.Failures, 0
 	cursor, _ := strconv.ParseInt(fw.Cursor, 10, 64)
 	o := opts(fw)
+	jo, useJournal := w.o.Observer.(JournalObserver)
 
 	for ctx.Err() == nil {
 		alias, ok, err := w.o.Hosts.Alias(fw.HostID)
@@ -209,8 +218,28 @@ func (w *Watcher) run(ctx context.Context, fw store.FleetWatch) {
 			w.deliverUnavailable(ctx, fw)
 			return
 		}
-		var res wire.RunWaitResult
-		if err == nil {
+
+		var (
+			res     wire.RunWaitResult
+			jres    wire.RunWatchResult
+			journal bool
+		)
+		if err == nil && useJournal {
+			_, jres, err = jo.WatchRun(ctx, fw.HostID, o, wire.RunWatchParams{
+				RunID: fw.RemoteRunID, AfterSeq: cursor, TimeoutSeconds: int(w.o.WaitTimeout.Seconds()),
+			})
+			if err == nil {
+				journal = true
+			} else if client.IsMethodNotFound(err) {
+				// Old peer: fall back to the v1 long-poll watch.
+				useJournal = false
+				err = nil
+				cursor = 0
+				_, res, err = w.o.Observer.Wait(ctx, fw.HostID, o, wire.RunWaitParams{
+					RunID: fw.RemoteRunID, Cursor: cursor, TimeoutSeconds: int(w.o.WaitTimeout.Seconds()),
+				})
+			}
+		} else if err == nil {
 			_, res, err = w.o.Observer.Wait(ctx, fw.HostID, o, wire.RunWaitParams{
 				RunID: fw.RemoteRunID, Cursor: cursor, TimeoutSeconds: int(w.o.WaitTimeout.Seconds()),
 			})
@@ -258,6 +287,33 @@ func (w *Watcher) run(ctx context.Context, fw store.FleetWatch) {
 		}
 
 		failures, refusals = 0, 0
+		if journal {
+			// Journal-backed watch (E8): cursor is the journal seq.
+			if jres.Resync {
+				// Below floor / unrecoverable: explicit resync - reset cursor so the
+				// next call starts fresh from head and re-reads status.
+				cursor = 0
+				_ = w.o.Store.UpdateFleetWatch(fw.ID, "0", 0)
+				storedFailures = 0
+				if w.o.Sleep(ctx, w.o.PollMin) != nil {
+					return
+				}
+				continue
+			}
+			if jres.JournalSeq > cursor || storedFailures != 0 {
+				cursor = jres.JournalSeq
+				if w.o.Store.UpdateFleetWatch(fw.ID, strconv.FormatInt(cursor, 10), 0) == nil {
+					storedFailures = 0
+				}
+			}
+			if !jres.Done {
+				// The server already long-polled; loop immediately.
+				continue
+			}
+			w.deliverFinished(ctx, fw, alias, o, wire.RunWaitResult{RunID: jres.RunID, State: jres.State, Done: jres.Done, StopReason: jres.StopReason})
+			return
+		}
+
 		if res.NextCursor != cursor || storedFailures != 0 {
 			cursor = res.NextCursor
 			if w.o.Store.UpdateFleetWatch(fw.ID, strconv.FormatInt(cursor, 10), 0) == nil {

@@ -195,6 +195,13 @@ row. The schema is created by migration either way, so enabling later never reop
   ids) and a backend that starts the run with the `remote` source (never auto-accept; the policy floor and rules decide every
   request). A sweeper stops remote runs past the grant's wall limit with `stop_reason=wall_limit`. A non-refusal error never
   reaches the peer verbatim, because it can carry a local path.
+- **Run watch (E8, #1277)** (`internal/fleet/watch`, `fleet.run.watch`): a fleet link watches a remote run by subscribing to
+  the peer's journal with `afterSeq` (the E2 contract) instead of the 500 ms poll. The server returns when a `run.status`
+  journal change for the run is observed, on timeout, or on `resync` when `afterSeq` is below the retention floor. The watcher
+  persists the journal seq cursor in `fleet_watches.cursor`, resumes from it after a link drop, and does an explicit resync
+  (reset cursor, re-read status) on a `resync` response. The hello handshake bumps `fleetV` to 2 and advertises
+  `fleet.journal.watch`; an older peer (v1) is accepted and the watcher falls back to the v1 `fleet.run.wait` long poll. A
+  remote finish is delivered once to the local follower as a child event with host provenance (`NotifyRemoteChild`).
 - **Config** (`fleet.*`, `internal/config`): the switch and the limits. Only a human edit of `config.yaml` changes them; there
   is no environment override.
 
