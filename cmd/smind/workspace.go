@@ -33,6 +33,8 @@ func cmdWorkspace(args []string) int {
 		return cmdWorkspaceMode(args[1:])
 	case "preset":
 		return cmdWorkspacePreset(args[1:])
+	case "permissions":
+		return cmdWorkspacePermissions(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "smind workspace: unknown subcommand %q\n", args[0])
 		return 2
