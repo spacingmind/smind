@@ -8,6 +8,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/config"
 )
@@ -137,4 +138,25 @@ func TestConfigReload_Concurrent_NoRace(t *testing.T) {
 	}
 	close(start)
 	wg.Wait()
+}
+
+func TestRunHealth_ThresholdsReloadLive(t *testing.T) {
+	e := newProcEnv(t)
+	if got := e.api.healthLimits.Get(); got.Stale != 15*time.Minute || got.OverdueS != 2*time.Hour || got.OverdueValid != 45*time.Minute {
+		t.Fatalf("default thresholds = %+v", got)
+	}
+	os.WriteFile(filepath.Join(e.home, "config.yaml"), []byte("orchestration:\n  health:\n    staleMinutes: 5\n    overdueSMinutes: 30\n"), 0o600)
+	raw, _ := json.Marshal(nil)
+	res, err := e.api.hs["config.reload"](context.Background(), localRC(), raw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied := res.(map[string]any)["applied"].([]string)
+	if !slices.Contains(applied, "orchestration.health.staleMinutes") || !slices.Contains(applied, "orchestration.health.overdueSMinutes") {
+		t.Fatalf("not applied: %+v", res)
+	}
+	got := e.api.healthLimits.Get()
+	if got.Stale != 5*time.Minute || got.OverdueS != 30*time.Minute || got.OverdueM != 4*time.Hour {
+		t.Fatalf("thresholds after reload = %+v, want stale 5m, S 30m, M unchanged 4h", got)
+	}
 }

@@ -247,7 +247,7 @@ function DialogContent({
       className={cn(unstyled ? "pointer-events-auto m-0 max-w-none max-h-none animate-none [&>div]:contents [&>div]:overflow-visible" : "pointer-events-auto m-auto w-full max-w-[calc(100%-2rem)] rounded-2xl border bg-background text-foreground shadow-md sm:max-w-lg", className, sheetResets(className))}
     >
       <OverlayContainerProvider value={overlayRoot}>
-        {unstyled ? children : <div className={cn("grid gap-4 p-6", childLayoutClasses(className))}>{children}</div>}
+        {unstyled ? children : <div className={cn("grid grid-cols-[minmax(0,1fr)] gap-4 p-6", childLayoutClasses(className))}>{children}</div>}
       </OverlayContainerProvider>
       <div ref={setOverlayRoot} data-slot="overlay-root" />
       {showCloseButton && (

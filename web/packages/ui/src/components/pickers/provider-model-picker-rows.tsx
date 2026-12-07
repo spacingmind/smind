@@ -155,7 +155,7 @@ function CheckSlot({ show }: { show: boolean }) {
 
 export function SectionHeading({ label }: { label: string }) {
   return (
-    <div role="presentation" className="px-2 pt-2 pb-1 text-ui-sm font-medium text-foreground-muted">
+    <div role="presentation" className="px-2 pt-2 pb-1 text-ui-xs font-medium uppercase tracking-wide text-foreground-muted">
       {label}
     </div>
   );

@@ -146,6 +146,7 @@ run.answerPermission
 run.answerQuestion
 run.attach
 run.attachment
+run.health
 run.list
 run.listConfigOptions
 run.logs

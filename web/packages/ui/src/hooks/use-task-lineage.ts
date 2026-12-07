@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { eventTaskId } from "@/lib/event-scope";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { childrenOf, type TaskTreeResult, type TaskTreeNode } from "@/lib/task-lineage";
 import type { Task } from "@/lib/types";
@@ -51,6 +52,7 @@ export function useTaskLineage(
   // late answer for a superseded selection must never clobber the new one.
   const taskIdRef = useRef(task.ID);
   const clientRef = useRef<WsClientLike | null>(client);
+  const scopeIdsRef = useRef<Set<number>>(new Set());
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const fetchAll = useCallback(() => {
@@ -90,23 +92,21 @@ export function useTaskLineage(
     // task lifecycle (created/updated/archived/deleted in the subtree),
     // run.status (a child's pill state), permission.pending (waiting on
     // you), task.stalled (the marker), and event.dropped (anything missed while disconnected).
-    const schedule = () => {
+    const schedule = (payload?: unknown) => {
+      // A run/permission/stall event about a task outside this task, its parent and its subtree cannot move the strip.
+      const id = eventTaskId(payload);
+      const known = id === null || id === taskRef.current.ID || id === taskRef.current.ParentTaskID || scopeIdsRef.current.has(id);
+      if (!known) return;
       if (timerRef.current) clearTimeout(timerRef.current);
       timerRef.current = setTimeout(() => {
         timerRef.current = null;
         fetchAll();
       }, REFETCH_DEBOUNCE_MS);
     };
-    const offs = [
-      "task.created",
-      "task.updated",
-      "task.archived",
-      "task.deleted",
-      "run.status",
-      "permission.pending",
-      "task.stalled",
-      "event.dropped",
-    ].map((topic) => events.subscribe(topic, schedule));
+    const offs = ["task.created", "task.updated", "task.archived", "task.deleted", "event.dropped"].map((topic) =>
+      events.subscribe(topic, () => schedule()),
+    );
+    offs.push(...["run.status", "permission.pending", "task.stalled"].map((topic) => events.subscribe(topic, schedule)));
     return () => {
       if (timerRef.current) clearTimeout(timerRef.current);
       for (const off of offs) off();
@@ -114,6 +114,7 @@ export function useTaskLineage(
   }, [client, events, task.ID, parentId, fetchAll]);
 
   const currentTree = treeManaged ? sharedTree : tree;
+  scopeIdsRef.current = new Set(currentTree?.nodes.map((n) => n.id) ?? []);
   const node = currentTree?.nodes[0] ?? null;
   return { parent, node, children: currentTree ? childrenOf(currentTree.nodes, task.ID) : [], ...(currentTree ? { nodes: currentTree.nodes } : {}) };
 }

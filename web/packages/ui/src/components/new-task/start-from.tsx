@@ -42,9 +42,9 @@ function ForgePicked({ kind, picked, onClear }: { kind: "pr" | "issue"; picked: 
   const Icon = kind === "pr" ? Icons.pullRequest : Icons.issue;
   return (
     <PickedRow testId={`start-from-${kind}`} onClear={onClear}>
-      <span className="flex items-center gap-2 text-ui-sm text-foreground">
+      <span className="flex min-w-0 items-center gap-2 text-ui-sm text-foreground">
         <Icon aria-hidden className="size-4 shrink-0 text-foreground-muted" />
-        <span className="truncate">
+        <span className="min-w-0 truncate">
           #{picked.item.number} {picked.item.title}
         </span>
       </span>
@@ -90,7 +90,7 @@ export function StartFrom({ workspaceId, state, dispatch }: { workspaceId: numbe
   const defaultBase = base.data?.defaultBase;
 
   return (
-    <div className="grid gap-2" data-testid="start-from">
+    <div className="grid min-w-0 gap-2" data-testid="start-from">
       <span id="start-from-label" className="text-ui-base font-medium">
         Start from
       </span>
@@ -114,7 +114,7 @@ export function StartFrom({ workspaceId, state, dispatch }: { workspaceId: numbe
             <PickedRow testId="start-from-branch" onClear={() => dispatch({ type: "branch", branch: undefined })}>
               <span className="flex items-center gap-2 text-ui-sm text-foreground">
                 <Icons.branch aria-hidden className="size-4 shrink-0 text-foreground-muted" />
-                <span className="truncate font-mono">{state.branch.name}</span>
+                <span className="min-w-0 truncate font-mono" title={state.branch.name}>{state.branch.name}</span>
                 {divergence(state.branch).map((t) => (
                   <span key={t} className="font-mono text-ui-xs text-foreground-muted">
                     {t}

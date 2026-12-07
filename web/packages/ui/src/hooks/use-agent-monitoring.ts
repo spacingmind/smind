@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { skipToken, useQuery, useQueryClient, queryOptions } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { skipToken, useQuery, useQueryClient, queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { useProfileList } from "@/hooks/use-profiles";
+import { eventTaskId } from "@/lib/event-scope";
 import { buildAgentMonitoring } from "@/lib/agent-monitoring";
 import { queryKeys } from "@/lib/query-keys";
 import type { TaskTreeResult } from "@/lib/task-lineage";
@@ -14,12 +15,38 @@ export function agentTreeQueryOptions(client: Pick<WsClientLike, "call"> | null,
     queryKey: queryKeys.taskTree(taskId),
     queryFn: async ({ signal }) => {
       if (!client) throw new Error("Not connected");
-      const tree = await client.call<TaskTreeResult>("task.tree", { taskId });
+      const tree = await client.call<TaskTreeResult>("task.tree", { taskId }, { signal });
       signal.throwIfAborted();
       return tree;
     },
     enabled: !!client && taskId > 0,
   });
+}
+
+const REFRESH_DEBOUNCE_MS = 150;
+// The rail and the Agents tab both mount the hook for one task: one debounce timer per (client, task), so N mounts
+// still cost one cancel + one refetch per burst of events.
+const pendingRefresh = new WeakMap<QueryClient, Map<number, ReturnType<typeof setTimeout>>>();
+
+function scheduleRefresh(queryClient: QueryClient, taskId: number) {
+  let timers = pendingRefresh.get(queryClient);
+  if (!timers) pendingRefresh.set(queryClient, (timers = new Map()));
+  clearTimeout(timers.get(taskId));
+  // Cancel an older snapshot before scheduling its replacement. Even a
+  // transport that cannot cancel RPCs cannot commit that old answer.
+  void queryClient.cancelQueries({ queryKey: queryKeys.taskTree(taskId) });
+  void queryClient.cancelQueries({ queryKey: queryKeys.runList() });
+  const map = timers;
+  map.set(
+    taskId,
+    setTimeout(() => {
+      map.delete(taskId);
+      void queryClient.invalidateQueries({ queryKey: queryKeys.taskTree(taskId) });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runList() });
+      // Same burst, same timer: the Agents board overview refreshes here, not on its own interval.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.treeOverview(taskId) });
+    }, REFRESH_DEBOUNCE_MS),
+  );
 }
 
 /** Shared by the rail and Agents. DaemonQueryProvider owns the daemon boundary;
@@ -33,60 +60,46 @@ export function useAgentMonitoring(
   const profiles = useProfileList();
   const [staleAt, setStaleAt] = useState(0);
   const treeQuery = useQuery(agentTreeQueryOptions(client, taskId));
+  // Only the shown tree's runs (`run.list {taskIds}`), not every run in the registry; waits for the tree.
+  const treeTaskIds = useMemo(
+    () => (treeQuery.data?.nodes ?? []).map((n) => n.id).sort((a, b) => a - b),
+    [treeQuery.data],
+  );
   const runsQuery = useQuery({
-    queryKey: queryKeys.runList(),
+    queryKey: queryKeys.runListForTasks(treeTaskIds),
     queryFn: async ({ signal }) => {
       if (!client) throw new Error("Not connected");
-      const runs = await client.call<RunSummary[]>("run.list", undefined, {
-        signal,
-      });
+      const runs = await client.call<RunSummary[]>("run.list", { taskIds: treeTaskIds }, { signal });
       signal.throwIfAborted();
       return runs ?? [];
     },
-    enabled: !!client,
+    enabled: !!client && treeTaskIds.length > 0,
   });
+  // Task ids of the shown tree: an event for any other task cannot change this view.
+  const treeIds = useRef<Set<number>>(new Set());
+  treeIds.current = new Set(treeQuery.data?.nodes?.map((n) => n.id) ?? []);
   useEffect(() => {
     if (!events) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refresh = () => {
-      clearTimeout(timer);
-      // Cancel an older snapshot before scheduling its replacement. Even a
-      // transport that cannot cancel RPCs cannot commit that old answer.
-      void queryClient.cancelQueries({ queryKey: queryKeys.taskTree(taskId) });
-      void queryClient.cancelQueries({ queryKey: queryKeys.runList() });
-      timer = setTimeout(() => {
-        void queryClient.invalidateQueries({
-          queryKey: queryKeys.taskTree(taskId),
-        });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.runList() });
-      }, 150);
+    const refresh = () => scheduleRefresh(queryClient, taskId);
+    const scoped = (payload: unknown) => {
+      const id = eventTaskId(payload);
+      if (id !== null && id !== taskId && !treeIds.current.has(id)) return;
+      refresh();
     };
-    const offs = [
-      "run.status",
-      "task.created",
-      "task.updated",
-      "task.archived",
-      "task.deleted",
-      "permission.pending",
-      "question.pending",
-      "event.dropped",
-    ].map((topic) => events.subscribe(topic, refresh));
+    // Lifecycle events stay unscoped: a new child is not in the tree yet.
+    const offs = ["task.created", "task.updated", "task.archived", "task.deleted"].map((topic) => events.subscribe(topic, refresh));
+    offs.push(...["run.status", "permission.pending", "question.pending"].map((topic) => events.subscribe(topic, scoped)));
+    offs.push(events.subscribe("event.dropped", refresh));
     offs.push(
       events.subscribe("connection.closed", () => {
         setStaleAt(Date.now());
-        clearTimeout(timer);
         void queryClient.cancelQueries({
           queryKey: queryKeys.taskTree(taskId),
         });
       }),
     );
-    offs.push(
-      events.subscribe("connection.ready", () => {
-        refresh();
-      }),
-    );
+    offs.push(events.subscribe("connection.ready", refresh));
     return () => {
-      clearTimeout(timer);
       offs.forEach((off) => off());
     };
   }, [events, taskId, queryClient]);

@@ -29,12 +29,12 @@ function QuickActionRow({
 }
 
 /**
- * The ZCode-style quick actions block at the top of the sidebar: New task,
+ * The ZCode-style quick actions block at the top of the sidebar: New workspace,
  * Search (with the palette shortcut) and Automations rows. Presentational --
  * AppSidebar owns the handlers -- and hidden on the icon-collapsed rail.
  */
 export function SidebarQuickActions(props: {
-  onNewTask: () => void;
+  onNewWorkspace: () => void;
   onSearch: () => void;
   onAutomations: () => void;
   searchShortcut?: string | null;
@@ -46,10 +46,10 @@ export function SidebarQuickActions(props: {
       className="flex flex-col gap-0.5 px-2 pb-1 pt-1 group-data-[collapsible=icon]:hidden"
     >
       <QuickActionRow
-        icon={Icons.newTask}
-        label="New task"
-        testId="sidebar-quick-new-task"
-        onClick={props.onNewTask}
+        icon={Icons.folderAdd}
+        label="New workspace"
+        testId="sidebar-quick-new-workspace"
+        onClick={props.onNewWorkspace}
       />
       <QuickActionRow
         icon={Icons.search}

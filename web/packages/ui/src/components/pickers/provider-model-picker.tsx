@@ -24,6 +24,7 @@ import {
 import { pillTriggerClass } from "@/components/composer/pill-class";
 import { PROFILES_TAB_ID, ProviderRail, type ProviderRailHandle } from "@/components/pickers/provider-rail";
 import { cn } from "@/lib/utils";
+import { COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS } from "@/lib/composer-shell";
 import { ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -348,7 +349,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         : { kind: "empty", query: query.trim() };
     }
     if (all.kind === "searchResults") {
-      return { kind: "entries", band: [], entries: modelEntries(all.rows, true) };
+      // Grouped under provider headers, the selected provider first; each group keeps the search ranking.
+      const order = [...new Set(all.rows.map((r) => r.provider))].sort((a, b) => Number(b === selectedProvider) - Number(a === selectedProvider));
+      const grouped: PickerEntry[] = [];
+      for (const id of order) {
+        const rows = all.rows.filter((r) => r.provider === id);
+        grouped.push({ kind: "heading", key: `h-model-${id}`, label: visibleProviders.find((p) => p.id === id)?.label ?? id });
+        grouped.push(...modelEntries(rows, false));
+      }
+      return { kind: "entries", band: [], entries: grouped };
     }
     // The rail's Profiles tab: every profile (the old root's band), no provider list (the rail is the provider list).
     if (railMode) {
@@ -760,7 +769,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         title={title}
         data-gated={selectedGate?.reason}
         disabled={disabled}
-        className={pillTriggerClass(showLabel)}
+        className={cn(pillTriggerClass(showLabel), COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS)}
         onClick={isMobile ? () => changeOpen(!open) : undefined}
       >
         <ProviderIcon provider={selectedProvider} className="shrink-0" />

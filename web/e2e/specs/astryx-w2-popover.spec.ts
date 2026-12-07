@@ -45,6 +45,8 @@ async function shot(page: Page, name: string, projectName: string) {
 test('W2-04 the popover and hover card surfaces equal the pre-migration surface, light and dark', async ({ app }, testInfo) => {
   const { page } = app
   const wide = (page.viewportSize()?.width ?? 0) >= 768
+  // Task budgets are opt-in (#1355 item 7): turn them on so the chip and its popover exist.
+  await page.addInitScript(() => window.localStorage.setItem('smind:task-budgets', 'true'))
   await app.openApp()
   await app.openTask('idle-done')
 
@@ -94,7 +96,9 @@ test('W2-04 the popover and hover card surfaces equal the pre-migration surface,
     expect(p.border).toBe('1px')
     expect(p.radius).toBe('12px')
     expect(p.padding).toBe('0px')
-    expect(p.width).toBe('352px')
+    // A provider-bound chat now offers every provider (#1355), so the picker opens with its provider rail (25rem); a single-provider list keeps 22rem.
+    const railed = await picker.evaluate((n) => getComputedStyle(n).flexDirection === 'row')
+    expect(p.width).toBe(railed ? '400px' : '352px')
     expect(p.shadow).not.toBe('none')
     await shot(page, 'model-picker', testInfo.project.name)
     await page.keyboard.press('Escape')
@@ -111,7 +115,7 @@ test('W2-04b a select opened inside a popover is visible above it', async ({ app
   await app.openApp()
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   const dialog = page.getByRole('dialog').last()
   await expect(dialog).toBeVisible()
   // A Popover inside our Dialog is portalled into it, above it: hit-test any popover surface the dialog offers.

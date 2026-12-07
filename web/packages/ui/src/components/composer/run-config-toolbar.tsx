@@ -89,6 +89,10 @@ export interface RunConfigContextValue {
     disabled: boolean;
     /** ADR-0016 P3: the chat's own bound provider (chats.Provider, set on its first run and immutable after) -- non-null makes the combined picker offer only that provider, since a stored agent session is provider-native. */
     boundProvider: string | null;
+    /** A cross-provider pick staged for the next turn (#1355 item 10): the picker trigger shows it instead of the bound provider's config. */
+    stagedSwitch: { provider: string; model: string } | null;
+    /** Present on a provider-bound chat: a pick under another provider is handed here (it stages the switch) instead of changing the run config. */
+    onSwitchProvider: ((provider: string, model: string) => void) | undefined;
     /** The chat this config belongs to (null before one exists): where the chip looks for the model a default resolved to. */
     chatId: number | null;
     /** Set while a live-switch-capable run is active: the Mode/Auto-accept pills drive it instead of the next run's config. */
@@ -181,6 +185,8 @@ export function RunConfigToolbar({
   onChange,
   liveRun = null,
   workspaceId = null,
+  stagedSwitch = null,
+  onSwitchProvider,
   children,
 }: {
   /** Keys the per-task legacy-migration lookup only now (ADR-0016 P3 moved the actual persisted state to the chat) -- still needed alongside chatId to form the storage key. null renders with EMPTY_STATE and persists nothing. */
@@ -213,6 +219,10 @@ export function RunConfigToolbar({
   liveRun?: LiveRunControls | null;
   /** Workspace for policy availability/defaults (issue 1137). */
   workspaceId?: number | null;
+  /** The staged cross-provider switch the picker trigger should show (composer-owned state). */
+  stagedSwitch?: { provider: string; model: string } | null;
+  /** Called for a pick under a provider other than the chat's bound one. */
+  onSwitchProvider?: (provider: string, model: string) => void;
   /** The row's parts in layout order, plus any live ACP option controls. */
   children?: ReactNode;
 }) {
@@ -391,12 +401,14 @@ export function RunConfigToolbar({
         supportsAutoAccept: supportsAutoAccept(providers, state.provider),
         disabled,
         boundProvider,
+        stagedSwitch,
+        onSwitchProvider,
         chatId,
         liveRun,
         workspacePolicy: (workspacePolicy.data as any) ?? null,
       },
     };
-  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
+  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, stagedSwitch, onSwitchProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
 
   useEffect(() => {
     onChange?.(value);
@@ -471,16 +483,26 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
     <div className="flex shrink-0 items-center">
       <ProviderModelPicker
         providers={browserProviders}
-        selectedProvider={state.provider}
-        selectedModel={state.model}
-        observedModel={observedModel}
-        boundProvider={meta.boundProvider}
+        selectedProvider={meta.stagedSwitch?.provider ?? state.provider}
+        selectedModel={meta.stagedSwitch ? meta.stagedSwitch.model : state.model}
+        observedModel={meta.stagedSwitch ? undefined : observedModel}
+        boundProvider={meta.onSwitchProvider ? null : meta.boundProvider}
+        boundNotice={meta.onSwitchProvider ? null : undefined}
         disabled={meta.disabled}
         showLabel={showLabel}
         profileRows={profileRows}
         baseAgentId={state.baseAgentId}
         custom={state.custom}
-        onSelect={(provider, model) => actions.setProviderModel(provider, model)}
+        onSelect={(provider, model) => {
+          // A provider-bound chat's other providers stage a switch for the next turn; the bound provider's models change the run config.
+          if (meta.onSwitchProvider && meta.boundProvider && provider !== meta.boundProvider) {
+            meta.onSwitchProvider(provider, model);
+            return;
+          }
+          // Picking under the bound provider drops any staged switch (the handler clears it), then changes the model.
+          if (meta.stagedSwitch) meta.onSwitchProvider?.(provider, model);
+          actions.setProviderModel(provider, model);
+        }}
         onApplyProfile={actions.applyProfile}
         onClearAgent={actions.clearAgent}
         currentConfig={{ permissionMode: state.permissionMode, autoAccept: state.autoAccept, thinkingLevel: reasoningLevels(state.provider, state.model, meta.providers) !== null ? state.thinkingLevel : "" }}

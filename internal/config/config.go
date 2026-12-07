@@ -799,6 +799,30 @@ type OrchestrationConfig struct {
 	ProgressDigestSeconds int `yaml:"progressDigestSeconds"`
 	// Follow tunes follows (#1246, Discussion #1229).
 	Follow FollowConfig `yaml:"follow"`
+	// Health tunes the run-health view (#1351); live-reloadable.
+	Health HealthConfig `yaml:"health"`
+}
+
+// HealthConfig is orchestration.health: the thresholds behind the verdicts of
+// `smind run health`, the run.health RPC and the run_health MCP tool. All
+// values are minutes; Load rejects values < 1.
+type HealthConfig struct {
+	// StaleMinutes is how long a running run may go without an event before
+	// it is STALE. Default 15.
+	StaleMinutes int `yaml:"staleMinutes"`
+	// OverdueSMinutes, OverdueMMinutes and OverdueLMinutes are the wall age
+	// past which a run of a size S, M or L task is OVERDUE (defaults 120, 240,
+	// 480). An unscored task uses the M threshold and XL uses the L one.
+	OverdueSMinutes int `yaml:"overdueSMinutes"`
+	OverdueMMinutes int `yaml:"overdueMMinutes"`
+	OverdueLMinutes int `yaml:"overdueLMinutes"`
+	// OverdueValidatorMinutes is the OVERDUE age of a validator run. Default 45.
+	OverdueValidatorMinutes int `yaml:"overdueValidatorMinutes"`
+}
+
+// DefaultHealth returns the built-in run-health thresholds.
+func DefaultHealth() HealthConfig {
+	return HealthConfig{StaleMinutes: 15, OverdueSMinutes: 120, OverdueMMinutes: 240, OverdueLMinutes: 480, OverdueValidatorMinutes: 45}
 }
 
 // FollowConfig is orchestration.follow.
@@ -817,7 +841,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -906,6 +930,15 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.ProgressDigestSeconds; n < 1 {
 		return cfg, fmt.Errorf("config %s: orchestration.progressDigestSeconds must be >= 1, got %d", path, n)
+	}
+	for key, n := range map[string]int{
+		"staleMinutes": cfg.Orchestration.Health.StaleMinutes, "overdueSMinutes": cfg.Orchestration.Health.OverdueSMinutes,
+		"overdueMMinutes": cfg.Orchestration.Health.OverdueMMinutes, "overdueLMinutes": cfg.Orchestration.Health.OverdueLMinutes,
+		"overdueValidatorMinutes": cfg.Orchestration.Health.OverdueValidatorMinutes,
+	} {
+		if n < 1 {
+			return cfg, fmt.Errorf("config %s: orchestration.health.%s must be >= 1, got %d", path, key, n)
+		}
 	}
 	if ttl := cfg.AccountUsage.TTLSeconds; ttl < MinAccountUsageTTLSeconds {
 		return cfg, fmt.Errorf("config %s: accountUsage.ttlSeconds must be >= %d, got %d", path, MinAccountUsageTTLSeconds, ttl)

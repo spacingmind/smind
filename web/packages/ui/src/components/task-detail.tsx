@@ -74,7 +74,7 @@ import { useTaskGitFocus } from "@/lib/task-git-focus";
 import { effectiveMode, providerModes, supportsAutoAccept, supportsLiveModeSwitch } from "@/lib/permission-modes";
 import type { ConnectionStatus } from "@/lib/reconnect";
 import type { AgentProfile, Chat, Task, ThinkingLevel } from "@/lib/types";
-import type { WsClientLike } from "@/lib/ws-client";
+import type { WsClient, WsClientLike } from "@/lib/ws-client";
 
 /**
  * What the chat's meta row says about the run config. The composer toolbar
@@ -560,6 +560,8 @@ export function TaskDetailPane({
         issueNumbers={taskRelations.issueNumbers}
         onJumpToTask={onJumpToTask}
         onOpenIssue={onOpenIssue}
+        task={task}
+        client={client as WsClient | null}
       />
 
       {task.worktreeMode === "none" && (

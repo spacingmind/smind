@@ -18,6 +18,8 @@ export const queryKeys = {
   providerUsage: () => ["provider.usage", { cached: true }] as const,
   /** The daemon's run registry (`run.list`, all runs): resolves a cited run id to its task and chat. */
   runList: () => ["run.list"] as const,
+  /** `run.list {taskIds}`: the runs of one shown tree only. Prefix-matched by `runList()` invalidations. */
+  runListForTasks: (taskIds: readonly number[]) => ["run.list", { taskIds }] as const,
   /** The workspace -> spaces -> tasks tree the sidebar draws and Settings -> Usage names rows from: one fetch, live via the lifecycle events. */
   workspaceTree: () => ["workspace.tree"] as const,
   /** `daemon.info` (per connection): the attachment limits the composer mirrors. */
@@ -40,9 +42,10 @@ export const queryKeys = {
   /** One `workspace.branches` page (the New Task "Start from → Branch…" combobox). */
   workspaceBranches: (workspaceId: number, query: string, limit: number) =>
     ["workspace.branches", { workspaceId, query, limit }] as const,
-  /** One root task's payload (`task.get`) carrying its tree-budget spend (ADR-0041 A5); refetched when a run ends and whenever the popover opens. */
-  taskBudget: (taskId: number) => ["task.budget", { taskId }] as const,
-  taskBudgetAll: () => ["task.budget"] as const,
+  /** One root task's payload (`task.get`) carrying its tree-budget spend (ADR-0041 A5): the SAME entry as `taskRelations`, so the header and the relations hook cost one call. Refetched when a run ends. */
+  taskBudget: (taskId: number) => ["task.get", { id: taskId, relations: true }] as const,
+  /** Prefix of every cached `task.get` entry (the shown task's budget/relations): a run that ended anywhere in the tree may have changed the spend. */
+  taskBudgetAll: () => ["task.get"] as const,
   /** One task's live tree (`task.tree`); scoped by task id for agent monitoring. */
   taskTree: (taskId: number) => ["task.tree", { taskId }] as const,
   /** One root task's tree channel overview (`tree.overview`, E9 #1278): the Agents tab board. */
@@ -89,6 +92,8 @@ export const queryKeys = {
   pluginList: () => ["plugin.list"] as const,
   /** `fleet.host.list` (ADR-0048): every connected host and its link state; live via the `fleet.hosts.changed` event. */
   fleetHosts: () => ["fleet.host.list"] as const,
+  /** The connected daemon's version (`daemon.info`), read by the footer's Hosts popover. */
+  daemonVersion: () => ["daemon.info", "version"] as const,
   /** `relay.device.list` (B6 D1): the relay-paired devices and the open pairing window; read once, never polled. */
   relayDevices: () => ["relay.device.list"] as const,
   /** One host's fleet audit rows (`fleet.host.audit`); read-only, fetched when its Activity row is opened. */

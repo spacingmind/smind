@@ -3,8 +3,10 @@ import { registerSettingsSection, type SettingsSectionContext } from "@/componen
 import { ScratchSpaceGroup } from "@/components/settings/scratch-space-group";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { Icons } from "@/lib/icons";
 import { useGetStartedDismissedStore } from "@/stores/get-started-store";
+import { useTaskBudgetsStore } from "@/stores/task-budgets-store";
 
 /**
  * Item 13's General section originally held the composer's two defaults
@@ -21,6 +23,7 @@ import { useGetStartedDismissedStore } from "@/stores/get-started-store";
  * disappearing outright or silently landing on the next section.
  */
 export function GeneralSection(_ctx: SettingsSectionContext) {
+  const taskBudgets = useTaskBudgetsStore((s) => s.value);
   return (
     <div className="flex flex-col gap-6" data-testid="settings-section-general">
       <SettingsGroup title="Defaults for new tasks">
@@ -31,6 +34,20 @@ export function GeneralSection(_ctx: SettingsSectionContext) {
               Set a ★ default profile in <span className="font-medium text-foreground">Settings → Profiles</span> — a
               new task's composer starts from it.
             </>
+          }
+        />
+      </SettingsGroup>
+      <SettingsGroup title="Features">
+        <SettingsRow
+          label="Task budgets"
+          description="Show a budget chip in the task header to cap a task tree's cost. A task that already has a cap always shows its usage. Enforcement in the daemon is unchanged."
+          control={
+            <Switch
+              data-testid="settings-task-budgets"
+              aria-label="Task budgets"
+              checked={taskBudgets}
+              onCheckedChange={(on) => useTaskBudgetsStore.getState().set(on)}
+            />
           }
         />
       </SettingsGroup>

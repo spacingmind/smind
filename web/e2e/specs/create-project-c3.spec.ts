@@ -93,7 +93,7 @@ async function openCloneStep(app: App) {
     // At 390 the sidebar is a closed sheet; every entry point lands on this same event.
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('smind:new-workspace')))
   } else {
-    await page.getByTestId('sidebar-footer-add-workspace').click()
+    await page.getByTestId('sidebar-quick-new-workspace').click()
   }
   await expect(page.getByTestId('add-project-dialog')).toBeVisible()
   await expect(page.getByTestId('add-project-host-chip')).toContainText('This server')

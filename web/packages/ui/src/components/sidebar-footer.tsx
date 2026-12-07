@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -11,29 +12,26 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { StatusDot, type StatusDotStatus } from "@/components/ui/status-dot";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, useMenuTooltip } from "@/components/ui/tooltip";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useProjectHosts } from "@/hooks/use-project-hosts";
 import { openUsageModal } from "@/hooks/use-usage-modal";
 import type { ActionId } from "@/keyboard/actions";
 import { useKeyboard } from "@/keyboard/keyboard-provider";
 import { useShortcutLabel, withShortcut } from "@/keyboard/shortcut-label";
 import type { ConnectionStatus } from "@/lib/reconnect";
 import { openExternalUrl } from "@/lib/external-link";
-import { isDesktop } from "@/lib/platform";
+import { desktop, isDesktop } from "@/lib/platform";
+import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { isTaskWindow } from "@/lib/task-window";
 import { Icons, type IconComponent } from "@/lib/icons";
 import { PendingProposalBadge } from "@/components/learning/pending-badge";
 import { InboxBadge } from "@/components/inbox/inbox-badge";
+import { queryKeys } from "@/lib/query-keys";
 import { cn } from "@/lib/utils";
 
 const DOCS_URL = "https://github.com/spacingmind/smind#readme";
 const ISSUES_URL = "https://github.com/spacingmind/smind/issues/new";
 
 const ICON_BUTTON_CLASS = "text-foreground-muted hover:text-foreground";
-
-export function providerTone(health: { healthy: number; total: number } | null): StatusDotStatus | null {
-  if (!health || health.total === 0) return null;
-  if (health.healthy === health.total) return "success";
-  return health.healthy > 0 ? "warning" : "danger";
-}
 
 function FooterTooltip({
   label,
@@ -115,43 +113,91 @@ function HostRow({
   );
 }
 
+/** The connected daemon's version, from `daemon.info` over the connection itself (so it also answers on a relay). A daemon that predates the method, or an error, reads as no version. */
+function useDaemonVersion(enabled: boolean): string | null {
+  const { client } = useDaemonConnection();
+  const info = useQuery({
+    queryKey: queryKeys.daemonVersion(),
+    enabled: enabled && client !== null,
+    staleTime: 60_000,
+    retry: false,
+    queryFn: async () => (await client!.call<{ version?: string }>("daemon.info"))?.version ?? null,
+  });
+  return info.data ?? null;
+}
+
+function SectionLabel({ children }: { children: ReactNode }) {
+  return <div className="px-2 pb-1 pt-2 text-ui-xs font-medium uppercase tracking-wide text-foreground-muted">{children}</div>;
+}
+
+/**
+ * The footer's host popover: about hosts and the daemon only. The connection, this daemon (name, version), the other
+ * hosts we know of (the desktop's saved connections switch the whole app; approved fleet hosts are listed, not
+ * switchable), and the Daemon / Daemon server settings entries. Providers and Profiles are agent setup and live in
+ * Settings.
+ */
 function HostButton({
   connectionStatus,
   connectionStatusText,
-  providerHealth,
-  agentCount,
+  liveRuns,
   onOpenSettings,
 }: {
   connectionStatus: ConnectionStatus;
   connectionStatusText?: string;
-  providerHealth: { healthy: number; total: number } | null;
-  agentCount: number;
+  /** Runs live on this daemon: switching away asks first. */
+  liveRuns: number;
   onOpenSettings?: (sectionId?: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const [switching, setSwitching] = useState<{ id: string; label: string } | null>(null);
+  const [switchError, setSwitchError] = useState<string | null>(null);
   const hostTip = useMenuTooltip();
-  const tone = providerTone(providerHealth);
-  const dot: StatusDotStatus | null = connectionStatus !== "connected" ? "danger" : tone;
+  const hosts = useProjectHosts();
+  const version = useDaemonVersion(open);
+  // The dot is the connection's health only (providers are not a host concern).
+  const dot: StatusDotStatus | null = connectionStatus !== "connected" ? "danger" : null;
 
   function select(sectionId: string) {
     setOpen(false);
     onOpenSettings?.(sectionId);
   }
 
+  async function switchTo(id: string) {
+    setSwitchError(null);
+    try {
+      await desktop.selectConnection(id);
+      setSwitching(null);
+      setOpen(false);
+    } catch (err) {
+      setSwitchError(err instanceof Error ? err.message : String(err));
+    }
+  }
+
+  function requestSwitch(id: string, label: string) {
+    if (liveRuns > 0) setSwitching({ id, label });
+    else void switchTo(id);
+  }
+
+  const hasOthers = hosts.saved.length > 0 || hosts.fleet.length > 0;
+
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
+        if (!next) {
+          setSwitching(null);
+          setSwitchError(null);
+        }
         hostTip.onMenuOpenChange(next);
       }}
     >
-      <FooterTooltip label="This daemon" tooltip={hostTip.tooltip}>
+      <FooterTooltip label="Hosts" tooltip={hostTip.tooltip}>
         <PopoverTrigger asChild>
           <Button
             variant="ghost"
             size="icon-sm"
-            aria-label="This daemon"
+            aria-label="Hosts"
             data-testid="sidebar-footer-host"
             className={cn("relative", ICON_BUTTON_CLASS)}
           >
@@ -166,40 +212,27 @@ function HostButton({
           </Button>
         </PopoverTrigger>
       </FooterTooltip>
-      <PopoverContent side="top" align="start" className="w-64 p-1" data-testid="sidebar-footer-host-popover">
-        <div className="px-2 pb-1 pt-1.5 text-ui-xs font-medium text-foreground-muted">This daemon</div>
+      <PopoverContent side="top" align="start" className="w-72 p-1" data-testid="sidebar-footer-host-popover">
+        <SectionLabel>Connection</SectionLabel>
         <div
           data-testid="sidebar-footer-host-connection"
           className="flex items-center gap-2 px-2 py-1.5 text-ui-sm text-foreground-subtle"
         >
           <StatusDot status={connectionStatus === "connected" ? "success" : "danger"} />
-          <span className="min-w-0 flex-1 truncate">Connection</span>
-          <span className="text-foreground-subtlest">{connectionStatusText ?? connectionStatus}</span>
+          <span className="min-w-0 flex-1 truncate">{connectionStatusText ?? connectionStatus}</span>
         </div>
-        <HostRow
-          icon={Icons.credentials}
-          label="Providers"
-          testId="sidebar-footer-host-providers"
-          onSelect={() => select("providers")}
-          value={
-            providerHealth &&
-            providerHealth.total > 0 && (
-              <>
-                <StatusDot status={tone ?? "neutral"} data-testid="sidebar-footer-providers-health-dot" />
-                {providerHealth.healthy === providerHealth.total
-                  ? `${providerHealth.healthy} healthy`
-                  : `${providerHealth.healthy} of ${providerHealth.total} healthy`}
-              </>
-            )
-          }
-        />
-        <HostRow
-          icon={Icons.agent}
-          label="Profiles"
-          testId="sidebar-footer-host-agents"
-          onSelect={() => select("agents")}
-          value={agentCount}
-        />
+        <SectionLabel>This daemon</SectionLabel>
+        <div data-testid="sidebar-footer-host-current" className="flex items-center gap-2 px-2 py-1.5 text-ui-sm text-foreground-subtle">
+          <Icons.host className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate" title={hosts.current.address || undefined}>
+            {hosts.current.name}
+          </span>
+          {version && (
+            <span data-testid="sidebar-footer-host-version" className="shrink-0 font-mono text-ui-xs text-foreground-subtlest">
+              {version}
+            </span>
+          )}
+        </div>
         {isDesktop && (
           <>
             <HostRow label="Daemon" testId="sidebar-footer-host-daemon" onSelect={() => select("daemon")} />
@@ -209,6 +242,58 @@ function HostButton({
               onSelect={() => select("connections")}
             />
           </>
+        )}
+        {hasOthers && (
+          <div data-testid="sidebar-footer-host-others">
+            <SectionLabel>Other hosts</SectionLabel>
+            {hosts.saved.map((h) => (
+              <HostRow
+                key={h.id}
+                label={h.label}
+                testId={`sidebar-footer-host-switch-${h.id}`}
+                value={h.address ? <span className="font-mono text-ui-xs">{h.address}</span> : undefined}
+                onSelect={() => requestSwitch(h.id, h.label)}
+              />
+            ))}
+            {hosts.fleet.map((h) => (
+              <div
+                key={h.hostId}
+                data-testid={`sidebar-footer-host-fleet-${h.hostId}`}
+                className="flex items-center gap-2 px-2 py-1.5 text-ui-sm text-foreground-subtlest"
+              >
+                <span className="min-w-0 flex-1 truncate">{h.name}</span>
+                <span className="shrink-0 text-ui-xs">Linked</span>
+              </div>
+            ))}
+          </div>
+        )}
+        {switching && (
+          <div data-testid="sidebar-footer-host-confirm" role="alert" className="m-1 grid gap-2 rounded-md border border-border p-2 text-ui-sm">
+            <span>
+              {liveRuns} {liveRuns === 1 ? "agent is" : "agents are"} running here. Switch to {switching.label} anyway?
+            </span>
+            <span className="flex justify-end gap-1">
+              <Button type="button" variant="ghost" size="xs" onClick={() => setSwitching(null)}>
+                Cancel
+              </Button>
+              <Button type="button" size="xs" data-testid="sidebar-footer-host-confirm-switch" onClick={() => void switchTo(switching.id)}>
+                Switch
+              </Button>
+            </span>
+          </div>
+        )}
+        {switchError && (
+          <p role="alert" className="px-2 py-1 text-ui-xs text-destructive">
+            {switchError}
+          </p>
+        )}
+        {isDesktop && (
+          <HostRow
+            icon={Icons.add}
+            label="Add host"
+            testId="sidebar-footer-host-add"
+            onSelect={() => select("connections")}
+          />
         )}
       </PopoverContent>
     </Popover>
@@ -268,18 +353,15 @@ export function SidebarFooterActions({
   rows,
   connectionStatus = "connected",
   connectionStatusText,
-  providerHealth,
-  agentCount,
-  onAddWorkspace,
+  liveRuns = 0,
   onOpenSettings,
   onOpenInbox,
 }: {
   rows?: ReactNode;
   connectionStatus?: ConnectionStatus;
   connectionStatusText?: string;
-  providerHealth: { healthy: number; total: number } | null;
-  agentCount: number;
-  onAddWorkspace: () => void;
+  /** Runs live on this daemon: switching host asks first. */
+  liveRuns?: number;
   onOpenSettings?: (sectionId?: string) => void;
   onOpenInbox?: () => void;
 }) {
@@ -295,12 +377,6 @@ export function SidebarFooterActions({
           data-testid="sidebar-footer-actions"
           className="flex items-center p-2 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:gap-1 group-data-[collapsible=icon]:px-0"
         >
-          <FooterIconButton
-            label="Add workspace"
-            icon={Icons.folderAdd}
-            testId="sidebar-footer-add-workspace"
-            onClick={onAddWorkspace}
-          />
           <FooterIconButton
             label="Usage"
             icon={Icons.usage}
@@ -320,8 +396,7 @@ export function SidebarFooterActions({
             <HostButton
               connectionStatus={connectionStatus}
               connectionStatusText={connectionStatusText}
-              providerHealth={providerHealth}
-              agentCount={agentCount}
+              liveRuns={liveRuns}
               onOpenSettings={onOpenSettings}
             />
           )}

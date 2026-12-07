@@ -47,6 +47,12 @@ async function mountSidebar(workspaces: Workspace[], extra?: (client: FakeWsClie
   );
   client.nth("workspace.list", 0).resolve(workspaces);
   await flush();
+  // The quick actions (New workspace) show once the tree has loaded, i.e. each workspace's spaces and tasks answered.
+  workspaces.forEach((_, i) => {
+    client.nth("space.list", i).resolve([]);
+    client.nth("task.list", i).resolve([]);
+  });
+  await flush();
   return view;
 }
 
@@ -75,11 +81,11 @@ async function entryPoint(name: string, run: () => Promise<void> | void): Promis
 
 describe("Add project entry points", () => {
   it("add_project_all_six_entry_points_open_the_new_modal", async () => {
-    // 1. The sidebar's "+" while projects exist: the footer's Add workspace button
-    //    (the header "+" that testid sidebar-new-workspace-button named was removed in B1).
-    await entryPoint("the sidebar '+' with projects present (sidebar-footer-add-workspace)", async () => {
+    // 1. The sidebar's "+" while projects exist: the top quick action "New workspace"
+    //    (#1355 item 5 moved it up from the footer).
+    await entryPoint("the sidebar '+' with projects present (sidebar-quick-new-workspace)", async () => {
       const view = await mountSidebar([WORKSPACE]);
-      fireEvent.click(screen.getByTestId("sidebar-footer-add-workspace"));
+      fireEvent.click(screen.getByTestId("sidebar-quick-new-workspace"));
       await expectAddProjectModal();
       await closeWithEscape();
       view.unmount();
