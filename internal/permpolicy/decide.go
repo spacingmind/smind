@@ -69,6 +69,14 @@ func Decide(req Request, pol *Policy) Decision {
 				return d
 			}
 		}
+		if pol != nil {
+			// A bare or HEAD push names its target only through the worktree's
+			// state; resolve it read-only (inside the worktree only) before the
+			// rules see it, and keep the resolved text in the audit. The floor
+			// above already judged the command as written, so no force flag
+			// can be resolved away.
+			d.Normalized = resolvePushSegments(req, p.Segments, cwd, d.Normalized)
+		}
 		var reason string
 		if units, reason = bashUnits(req, p.Segments, cwd, &d); reason != "" {
 			d.Reasons = []string{reason}
