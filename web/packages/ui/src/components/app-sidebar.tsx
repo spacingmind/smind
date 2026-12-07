@@ -23,7 +23,6 @@ import { SidebarQuickActions } from "@/components/sidebar-quick-actions";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { useProfileList } from "@/hooks/use-profiles";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
-import { useProviderHealth } from "@/hooks/use-provider-health";
 import { NEW_WORKSPACE_EVENT } from "@/lib/app-events";
 import { Icons, pluginIconByName } from "@/lib/icons";
 import { cn } from "@/lib/utils";
@@ -584,27 +583,17 @@ export function AppSidebar({
   // dialog would re-render every row of a large tree).
   const archiveTask = useCallback((task: Task) => setCrud({ kind: "archive", task }), []);
 
-  // One profile.list cache entry per connection (ADR-0032): the footer's
-  // agent count and the palette's "Use agent:" entries read the shared
+  // One profile.list cache entry per connection (ADR-0032): the palette's "Use agent:" entries read the shared
   // cache, so a profile created in Settings reaches them without a
   // reconnect. Failures are an empty list.
   const profiles = useProfileList();
 
-  // The footer's Providers row health dot + "N healthy" count, from the
-  // same shared provider.test cache the Providers dots read (ADR-0032
-  // AC12): `ensure()` runs each provider's local check once per
-  // connection (the effect keyed on client), never on a loop.
-  const { summary, ensure, accountChecksPending } = useProviderHealth();
-  // Hidden until every provider has an answer (the footer never shows a half-tested count).
-  const providerHealth =
-    summary.total > 0 && summary.tested === summary.total ? { healthy: summary.healthy, total: summary.total } : null;
-  // Runs when the catalog arrives (total 0 -> N) and per connection; `ensure` skips keys already cached
-  // or in flight, so each provider is tested once per connection, never on a loop.
-  // An account.updated drops that provider's credential answer (the Providers rows' dot): refill it too.
-  const untested = summary.tested < summary.total || accountChecksPending;
-  useEffect(() => {
-    ensure();
-  }, [ensure, summary.total, untested]);
+  // Runs live on this daemon: the footer's host switcher asks before leaving them.
+  const liveRuns = useMemo(() => {
+    let n = 0;
+    for (const status of (runStatus ?? EMPTY_RUN_STATUS).values()) if (status === "running") n++;
+    return n;
+  }, [runStatus]);
 
   /**
    * Moving a task has no confirmation dialog (unlike archive/delete -- it's
@@ -781,13 +770,6 @@ export function AppSidebar({
   const { bindings, isMac } = useKeyboard();
   const paletteCombo = bindings.find((b) => b.action === "palette.open")?.effectiveCombo;
   const searchShortcut = paletteCombo ? formatCombo(paletteCombo, isMac) : null;
-  const newTaskFromQuickAction = () => {
-    const list = workspaces ?? [];
-    const selected = selectedTaskId == null ? undefined : allTasks.find((t) => t.ID === selectedTaskId);
-    const target = (selected && list.find((w) => w.ID === selected.WorkspaceID)) || (list.length === 1 ? list[0] : undefined);
-    if (target) setCrud({ kind: "task", workspace: target, spaceId: null });
-    else setPaletteOpen(true, "New task");
-  };
 
   const empty = !error && workspaces !== null && workspaces.length === 0;
   // The "Started by automation" filter matching nothing replaces the lists
@@ -859,7 +841,7 @@ export function AppSidebar({
       </SidebarHeader>
       {!empty && workspaces !== null && (
         <SidebarQuickActions
-          onNewTask={newTaskFromQuickAction}
+          onNewWorkspace={() => setCrud({ kind: "workspace" })}
           onSearch={() => setPaletteOpen(true)}
           onAutomations={() => onOpenAutomations?.()}
           searchShortcut={searchShortcut}
@@ -1124,10 +1106,8 @@ export function AppSidebar({
           rows={showUsageSummary ? <UsageSidebarItem client={client} events={events ?? null} /> : undefined}
           connectionStatus={connectionStatus}
           connectionStatusText={connectionStatusText}
-          providerHealth={providerHealth}
-          agentCount={profiles.length}
-          onAddWorkspace={() => setCrud({ kind: "workspace" })}
-          onOpenSettings={onOpenSettings}
+          liveRuns={liveRuns}
+                    onOpenSettings={onOpenSettings}
           onOpenInbox={onOpenInbox}
         />
       </SidebarFooter>
@@ -1171,7 +1151,7 @@ export function AppSidebar({
               client={client}
               workspace={crud.workspace}
               spaces={crud.workspace.spaces}
-              fixedSpaceId={crud.spaceId}
+              presetSpaceId={crud.spaceId}
               open
               onOpenChange={(o) => !o && setCrud(null)}
               onCreated={(task) => {
@@ -1740,11 +1720,37 @@ function RowMenu({
  * the ⋯ appearing never moves anything (and the button reserves the same space
  * with its own right padding, so the aggregate dot and chevron never sit under it).
  */
-function RowActions({ children }: { children: ReactNode }) {
+function RowActions({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
-    <span className="absolute inset-y-0 right-1 flex w-5 items-center justify-center group-data-[collapsible=icon]:hidden">
+    <span
+      className={cn(
+        "absolute inset-y-0 right-1 flex items-center justify-end gap-0.5 group-data-[collapsible=icon]:hidden",
+        wide ? "w-11" : "w-5",
+      )}
+    >
       {children}
     </span>
+  );
+}
+
+/** The "+" on a workspace or space row: a new task in it. Mounted with the row's hover/focus actions, so it is also in the tab order while the row has focus. */
+function AddTaskButton({ label, onClick, testId, id }: { label: string; onClick: () => void; testId: string; id: number }) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={label}
+      title={label}
+      className="size-5 p-0"
+      data-testid={testId}
+      data-id={id}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClick();
+      }}
+    >
+      <Icons.add />
+    </Button>
   );
 }
 
@@ -1863,7 +1869,7 @@ function WorkspaceItem({
               data-testid="sidebar-workspace-row"
               data-workspace-id={workspace.ID}
               aria-expanded={expanded}
-              className={cn("rounded-lg", active && "pr-7")}
+              className={cn("rounded-lg", active && "pr-12")}
             >
               <Icons.workspace className="group-data-[collapsible=icon]:hidden" />
               <span
@@ -1900,7 +1906,15 @@ function WorkspaceItem({
                 />
               </span>
             </SidebarMenuButton>
-            <RowActions>
+            <RowActions wide>
+              {active && (
+                <AddTaskButton
+                  label={`New task in ${name}`}
+                  testId="sidebar-workspace-add-task"
+                  id={workspace.ID}
+                  onClick={() => onAddTask(null)}
+                />
+              )}
               {active && (
                 <RowMenu
                   items={items}
@@ -2047,6 +2061,7 @@ function SpaceItem({
       testId="sidebar-space-row"
       spaceId={space.ID}
       nodeId={`space:${space.ID}`}
+      onAddTask={() => onAddTask(space.ID)}
       menuItems={[
         { label: "Add task", icon: <Icons.add />, onSelect: () => onAddTask(space.ID) },
         { label: "Delete space", icon: <Icons.delete />, onSelect: () => onDeleteSpace(space) },
@@ -2075,11 +2090,14 @@ function SpaceLikeItem({
   spaces,
   onMoveTask,
   menuItems,
+  onAddTask,
   testId,
   spaceId,
   nodeId,
 }: {
   title: string;
+  /** A new task in this space: the "+" on the hovered row. Absent for the synthetic "Ungrouped" bucket. */
+  onAddTask?: () => void;
   /** The bucket's own tasks, still used for the aggregate dot above the list. */
   tasks: Task[];
   /** The root TaskNodes this bucket renders (space-filtered by the caller); a nested child is never also a root here. */
@@ -2112,7 +2130,7 @@ function SpaceLikeItem({
       <div className="sticky top-8 z-10 bg-sidebar" {...rowProps}>
         <SidebarMenuSubButton
           asChild
-          className={cn("h-8 w-full translate-x-0 gap-2 rounded-lg", active && "pr-7")}
+          className={cn("h-8 w-full translate-x-0 gap-2 rounded-lg", active && (onAddTask ? "pr-12" : "pr-7"))}
         >
           <button
             type="button"
@@ -2141,7 +2159,15 @@ function SpaceLikeItem({
           </button>
         </SidebarMenuSubButton>
         {menuItems && (
-          <RowActions>
+          <RowActions wide={!!onAddTask}>
+            {active && onAddTask && (
+              <AddTaskButton
+                label={`New task in ${title}`}
+                testId="sidebar-space-add-task"
+                id={spaceId ?? 0}
+                onClick={onAddTask}
+              />
+            )}
             {active && (
               <RowMenu
                 items={menuItems}

@@ -13,7 +13,7 @@ describe("the sidebar footer in a task window", () => {
   it("offers no daemon/connection button and no Settings button, but keeps Inbox and the rest", () => {
     render(
       <SidebarProvider>
-        <SidebarFooterActions providerHealth={null} agentCount={0} onAddWorkspace={() => {}} onOpenSettings={() => {}} onOpenInbox={() => {}} />
+        <SidebarFooterActions onOpenSettings={() => {}} onOpenInbox={() => {}} />
       </SidebarProvider>,
     );
     expect(screen.queryByTestId("sidebar-footer-host")).toBeNull();

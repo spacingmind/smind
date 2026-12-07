@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen } from "@testing-library/react";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { describe, expect, it, vi } from "vitest";
 
@@ -15,13 +15,6 @@ const WORKSPACE: Workspace = { vcs: "git",
   RoutingPolicy: "",
   CreatedAt: "2024-01-01T00:00:00Z",
   UpdatedAt: "2024-01-01T00:00:00Z",
-};
-
-const WORKSPACE_2: Workspace = {
-  ...WORKSPACE,
-  ID: 2,
-  Path: "/tmp/ws2",
-  Title: "Second Workspace",
 };
 
 const TASK: Task = { inPlace: false,
@@ -56,17 +49,6 @@ async function resolveWorkspaceTree(
   await flush();
 }
 
-/** Two workspaces: the tree fetches space.list/task.list per workspace, so the second workspace's calls are index 1. */
-async function resolveTwoWorkspaceTree(client: FakeWsClient): Promise<void> {
-  client.nth("workspace.list", 0).resolve([WORKSPACE, WORKSPACE_2]);
-  await flush();
-  client.nth("space.list", 0).resolve([]);
-  client.nth("task.list", 0).resolve([TASK]);
-  client.nth("space.list", 1).resolve([]);
-  client.nth("task.list", 1).resolve([]);
-  await flush();
-}
-
 /** Displays the palette context's open flag, so a test can see the sidebar opened it. */
 function PaletteOpenProbe() {
   const { open } = usePalette();
@@ -91,29 +73,20 @@ function mount(client: FakeWsClient, onOpenSettings = vi.fn(), paletteProbe = fa
 }
 
 describe("AppSidebar quick actions", () => {
-  it("New task opens the task dialog for the only workspace", async () => {
+  it("New workspace opens the Add project dialog", async () => {
     const client = new FakeWsClient();
     const onOpenSettings = vi.fn();
     const onOpenAutomations = vi.fn();
     mount(client, onOpenSettings, false, onOpenAutomations);
     await resolveWorkspaceTree(client, WORKSPACE);
 
-    fireEvent.click(screen.getByTestId("sidebar-quick-new-task"));
-    const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("New task");
+    expect(screen.queryByTestId("sidebar-quick-new-task")).toBeNull();
+    fireEvent.click(screen.getByTestId("sidebar-quick-new-workspace"));
+    expect(await screen.findByLabelText("Path")).toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId("sidebar-quick-automations"));
     expect(onOpenAutomations).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).not.toHaveBeenCalled();
-  });
-
-  it("New task with several workspaces and no selection opens the palette", async () => {
-    const client = new FakeWsClient();
-    mount(client, vi.fn(), true);
-    await resolveTwoWorkspaceTree(client);
-
-    fireEvent.click(screen.getByTestId("sidebar-quick-new-task"));
-    await waitFor(() => expect(screen.getByTestId("palette-open")).toHaveTextContent("true"));
   });
 
   it("quick actions are absent with no workspaces", async () => {

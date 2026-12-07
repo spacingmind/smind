@@ -21,7 +21,7 @@ beforeEach(() => {
 const footer = () =>
   render(
     <SidebarProvider>
-      <SidebarFooterActions providerHealth={null} agentCount={0} onAddWorkspace={() => {}} onOpenSettings={() => {}} />
+      <SidebarFooterActions onOpenSettings={() => {}} />
     </SidebarProvider>,
   );
 
