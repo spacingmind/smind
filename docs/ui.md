@@ -112,6 +112,16 @@ plugin themes and the interface/content/code font sizes.
   written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations,
   transitions, and the opt-in "done" check mark respect the effective preference.
 
+- **Desktop window (desktop build only, #1160).** A "Desktop window" group sets sidebar **vibrancy** and its material
+  (Sidebar, Window, HUD, Menu), **window opacity** (60 to 100%) and a **task window theme** (Same as app, Light, Dark,
+  System). Rust owns the values in `appearance.json` next to the other desktop state (`desktop/src-tauri/src/appearance.rs`,
+  commands `appearance_get`/`appearance_set`), per machine, read on launch. Vibrancy needs a transparent window, so
+  vibrancy and opacity exist on macOS only (default: vibrancy on there, no effect elsewhere); opacity is applied by the UI
+  as page opacity and Rust clamps it to 0.6..=1. The task theme is one setting for every task window (the pool labels
+  `task-1..8` are reused by unrelated tasks); a pinned task window never writes the stored preference nor main's remembered
+  launch surface. The launch sequence is unchanged: windows are created hidden with an opaque surface background, which
+  is the pinned theme's surface for a task window.
+
 ## Composer
 
 The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker stays scoped to the bound provider for normal model changes; "Switch provider" stages a different provider, model, thinking level, mode, and provider options for the next turn. The staged choice is shown in the composer and applied atomically when the next prompt is sent. If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, the staged choice is retained, and the composer shows the error so the user can retry or cancel. The staged state lives in the composer only, is human-only, and is cleared once applied.

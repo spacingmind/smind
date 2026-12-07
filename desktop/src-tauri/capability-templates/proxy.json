@@ -34,6 +34,8 @@
     "allow-connection-version",
     "allow-window-ready",
     "allow-window-set-theme",
+    "allow-appearance-get",
+    "allow-appearance-set",
     "allow-app-update-check",
     "allow-app-update-install",
     "allow-app-quit",

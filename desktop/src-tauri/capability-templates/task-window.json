@@ -19,6 +19,7 @@
     "allow-connections-get-current",
     "allow-window-ready",
     "allow-window-set-theme",
+    "allow-appearance-get",
     "allow-window-open-task",
     "allow-context-menu-show",
     "allow-app-menu-set-state",

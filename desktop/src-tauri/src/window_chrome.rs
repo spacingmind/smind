@@ -160,6 +160,7 @@ fn save_surface(app: &AppHandle<impl Runtime>, surface: Surface) {
 pub fn configure<'a, R: Runtime, M: Manager<R>>(
     builder: WebviewWindowBuilder<'a, R, M>,
     surface: Surface,
+    appearance: &crate::appearance::Appearance,
 ) -> WebviewWindowBuilder<'a, R, M> {
     // D2.1: hidden with a matching background until the UI has painted.
     let builder = builder
@@ -169,9 +170,8 @@ pub fn configure<'a, R: Runtime, M: Manager<R>>(
 
     #[cfg(target_os = "macos")]
     let builder = {
-        use tauri::window::{Effect, EffectState, EffectsBuilder};
         use tauri::{LogicalPosition, TitleBarStyle};
-        builder
+        let builder = builder
             .title_bar_style(TitleBarStyle::Overlay)
             .hidden_title(true)
             .traffic_light_position(LogicalPosition::new(
@@ -180,14 +180,15 @@ pub fn configure<'a, R: Runtime, M: Manager<R>>(
             ))
             // Vibrancy needs a transparent window and webview; the UI
             // paints every surface except the sidebar opaquely.
-            .transparent(true)
-            .effects(
-                EffectsBuilder::new()
-                    .effect(Effect::Sidebar)
-                    .state(EffectState::Active)
-                    .build(),
-            )
+            .transparent(true);
+        // The user's vibrancy choice (#1160); off means no effect at all.
+        match crate::appearance::builder_effects(appearance) {
+            Some(effects) => builder.effects(effects),
+            None => builder,
+        }
     };
+    #[cfg(not(target_os = "macos"))]
+    let _ = appearance;
 
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false);
@@ -279,7 +280,9 @@ pub fn window_set_theme(
         "system" => None,
         other => return Err(format!("window_set_theme: unknown preference {other:?}")),
     };
-    save_surface(&app, surface);
+    if crate::appearance::remembers_surface(window.label()) {
+        save_surface(&app, surface);
+    }
     // The calling window (main or a task window), never another one.
     if let Some(win) = app.get_webview_window(window.label()) {
         win.set_theme(theme).map_err(|e| e.to_string())?;

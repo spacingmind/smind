@@ -22,7 +22,11 @@ function stubMatchMedia(matches: boolean) {
   } as unknown as MediaQueryList);
 }
 
-function mockPlatform(opts: { desktop: boolean; native?: "light" | "dark" }) {
+function mockPlatform(opts: {
+  desktop: boolean;
+  native?: "light" | "dark";
+  themeOverride?: "light" | "dark" | "system" | null;
+}) {
   let emit: ((t: "light" | "dark") => void) | null = null;
   const setTheme = vi.fn(() => Promise.resolve());
   vi.doMock("@/lib/platform", () => ({
@@ -30,6 +34,8 @@ function mockPlatform(opts: { desktop: boolean; native?: "light" | "dark" }) {
     desktopOS: opts.desktop ? "windows" : null,
     desktopWindow: { setTheme },
     desktop: {
+      appearanceGet: () =>
+        Promise.resolve({ supported: true, opacity: 1, themeOverride: opts.themeOverride ?? null }),
       getSystemTheme: () => Promise.resolve(opts.native ?? "light"),
       onSystemThemeChanged: (cb: (t: "light" | "dark") => void) => {
         emit = cb;
@@ -78,5 +84,28 @@ describe("ThemeProvider system theme", () => {
     const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
     expect(result.current.resolved).toBe("dark");
     expect(isDark()).toBe(true);
+  });
+});
+
+describe("ThemeProvider task-window override (#1160)", () => {
+  it("a pinned task window uses its own theme and never writes main's stored preference", async () => {
+    stubMatchMedia(false);
+    window.localStorage.setItem("smind:theme", "light");
+    const platform = mockPlatform({ desktop: true, themeOverride: "dark" });
+    const { ThemeProvider, useTheme } = await import("@/hooks/use-theme");
+    const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
+    await waitFor(() => expect(result.current.resolved).toBe("dark"));
+    expect(isDark()).toBe(true);
+    await waitFor(() => expect(platform.setTheme).toHaveBeenLastCalledWith("dark", "dark"));
+    expect(window.localStorage.getItem("smind:theme")).toBe("light");
+  });
+
+  it("no override leaves the stored preference in charge", async () => {
+    stubMatchMedia(false);
+    const platform = mockPlatform({ desktop: true, themeOverride: null });
+    const { ThemeProvider, useTheme } = await import("@/hooks/use-theme");
+    const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
+    await waitFor(() => expect(platform.setTheme).toHaveBeenCalled());
+    expect(result.current.resolved).toBe("light");
   });
 });

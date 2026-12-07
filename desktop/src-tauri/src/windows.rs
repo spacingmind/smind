@@ -161,7 +161,9 @@ fn create_task_window(
         .disable_drag_drop_handler();
     // Same navigation guard and new-window deny as main.
     let builder = crate::navigation::guard_navigation(builder, proxy_origin);
-    let win = crate::window_chrome::configure(builder, crate::window_chrome::load_surface(app))
+    let appearance = crate::appearance::current(app);
+    let surface = appearance.launch_surface(label, crate::window_chrome::load_surface(app));
+    let win = crate::window_chrome::configure(builder, surface, &appearance)
         .build()
         .map_err(|e| e.to_string())?;
     let _ = win.set_zoom(crate::zoom_store::load(app));
