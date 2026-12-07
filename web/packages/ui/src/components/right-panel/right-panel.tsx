@@ -14,7 +14,7 @@ import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { useRightPanelResize } from "@/hooks/use-right-panel-resize";
 import { isBufferDirty } from "@/lib/dirty-buffers";
 import { Icons } from "@/lib/icons";
-import { RIGHT_PANEL_MAX_WIDTH, RIGHT_PANEL_MIN_WIDTH, rightPanel, useRightPanel, type RightPanelTab } from "@/lib/right-panel";
+import { RIGHT_PANEL_DEFAULT_WIDTH, RIGHT_PANEL_MAX_WIDTH, RIGHT_PANEL_MIN_WIDTH, rightPanel, useRightPanel, type RightPanelTab } from "@/lib/right-panel";
 import type { Chat, Task } from "@/lib/types";
 import { taskHasGit } from "@/lib/vcs";
 import type { WsClientLike } from "@/lib/ws-client";
@@ -158,6 +158,23 @@ function DockedPanel({ open, width, header, body, dialog }: { open: boolean; wid
 
   return (
     <>
+      {/* The handle is a sibling of the aside, not inside it: the aside clips its overflow (the width animation), so a
+          handle inside would keep only the sliver within the border. This zero-width box sits on the aside's left edge
+          and the handle straddles the border, as the left sidebar's rail does. */}
+      {open && (
+        <div data-slot="right-panel-handle-anchor" className="relative z-20 h-full w-0 flex-none">
+          <SidebarResizeHandle
+            className="absolute inset-y-0 -left-1 w-2"
+            data-testid="right-panel-resize-handle"
+            aria-label="Resize panel"
+            aria-valuenow={width}
+            aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
+            aria-valuemax={RIGHT_PANEL_MAX_WIDTH}
+            onDoubleClick={() => rightPanel.setWidth(RIGHT_PANEL_DEFAULT_WIDTH)}
+            {...resize}
+          />
+        </div>
+      )}
       <aside
         ref={ref}
         data-testid="right-panel"
@@ -174,17 +191,6 @@ function DockedPanel({ open, width, header, body, dialog }: { open: boolean; wid
       >
         {/* A fixed-width inner box: the panel's own width animates, its content is clipped and never reflowed. */}
         <div className="flex h-full w-(--right-panel-width) min-w-0 flex-col">
-          {open && (
-            <SidebarResizeHandle
-              className="absolute inset-y-0 left-0 z-10 -ml-0.5"
-              data-testid="right-panel-resize-handle"
-              aria-label="Resize panel"
-              aria-valuenow={width}
-              aria-valuemin={RIGHT_PANEL_MIN_WIDTH}
-              aria-valuemax={RIGHT_PANEL_MAX_WIDTH}
-              {...resize}
-            />
-          )}
           {everOpened && (
             <>
               {header}

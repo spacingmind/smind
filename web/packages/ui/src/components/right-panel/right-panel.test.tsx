@@ -138,6 +138,29 @@ describe("RightPanel docked", () => {
   });
 });
 
+describe("RightPanel resize handle geometry (#1355 item 9)", () => {
+  it("sits outside the clipping aside, at least 8px wide, straddling the border", () => {
+    mount(gitTask);
+    act(() => rightPanel.show("files"));
+    const handle = screen.getByTestId("right-panel-resize-handle");
+    // The aside is overflow-hidden: a handle inside it keeps only the sliver within the border.
+    expect(screen.getByTestId("right-panel").contains(handle)).toBe(false);
+    expect(handle.className).toMatch(/\bw-2\b/);
+    expect(handle.className).toMatch(/-left-1\b/);
+    expect(handle.className).toContain("cursor-col-resize");
+  });
+
+  it("double-click resets the default width", () => {
+    mount(gitTask);
+    act(() => rightPanel.show("files"));
+    const handle = screen.getByTestId("right-panel-resize-handle");
+    fireEvent.keyDown(handle, { key: "Home" });
+    expect(rightPanel.get().width).toBe(320);
+    fireEvent.doubleClick(handle);
+    expect(rightPanel.get().width).toBe(420);
+  });
+});
+
 describe("RightPanel compact", () => {
   it("is a full-screen sheet with a close button, and closing clears the open state", () => {
     mount(gitTask, true);
