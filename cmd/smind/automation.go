@@ -17,7 +17,7 @@ const cmdAutomationUsage = `usage: smind automation <command>
   smind automation show <id> [--json]             one automation: definition, state, next fire times
   smind automation create --file <automation.json> | flags   create DISABLED (a human act, local only)
       --name N --workspace <id> --profile <id> --model M --mode default
-      --cron "17 19 * * *" | --workflow "Windows full suite" [--branch develop]
+      --cron "17 19 * * *" | --workflow "Windows full suite" [--branch develop] | --event run.failed[,handoff_blocked]
       --title T --prompt P [--budget 3] [--max-runs-per-hour 2] [--memory]
       [--worktree git|none] [--archive-when-done=true|false]
       Or target an existing chat: add --task <id> --chat <id> (no profile/model/mode/budget/worktree needed)
@@ -160,6 +160,9 @@ func autoSignal(a autoRow) string {
 	if c, ok := a.Signal["cron"].(string); ok && a.Signal["kind"] == "cron" {
 		return "cron " + c + " (UTC)"
 	}
+	if a.Signal["kind"] == "smind.event" {
+		return fmt.Sprintf("event: %v", a.Signal["eventKinds"])
+	}
 	return fmt.Sprintf("%v: %v on %v", a.Signal["kind"], a.Signal["workflow"], a.Signal["branch"])
 }
 
@@ -239,7 +242,7 @@ func autoShow(args []string, env pluginIO) int {
 }
 
 func autoCreate(args []string, env pluginIO) int {
-	var file, name, cron, workflow, branch, model, mode, title, prompt, worktree string
+	var file, name, cron, workflow, branch, eventKinds, model, mode, title, prompt, worktree string
 	var workspace, profile int64
 	var targetTask, targetChat int64
 	var budget float64
@@ -251,6 +254,7 @@ func autoCreate(args []string, env pluginIO) int {
 		fs.StringVar(&name, "name", "", "")
 		fs.StringVar(&cron, "cron", "", "")
 		fs.StringVar(&workflow, "workflow", "", "")
+		fs.StringVar(&eventKinds, "event", "", "")
 		fs.StringVar(&branch, "branch", "", "")
 		fs.StringVar(&model, "model", "", "")
 		fs.StringVar(&mode, "mode", "default", "")
@@ -280,17 +284,32 @@ func autoCreate(args []string, env pluginIO) int {
 		}
 	} else {
 		sig := map[string]any{}
+		set := 0
+		for _, on := range []bool{cron != "", workflow != "", eventKinds != ""} {
+			if on {
+				set++
+			}
+		}
+		if set != 1 {
+			fmt.Fprintln(env.errOut, "automation create: pass exactly one of --cron, --workflow or --event (or --file)")
+			return 2
+		}
 		switch {
-		case cron != "" && workflow == "":
+		case cron != "":
 			sig = map[string]any{"kind": "cron", "cron": cron}
-		case workflow != "" && cron == "":
+		case workflow != "":
 			sig = map[string]any{"kind": "github.workflow_run", "workflow": workflow}
 			if branch != "" {
 				sig["branch"] = branch
 			}
 		default:
-			fmt.Fprintln(env.errOut, "automation create: pass exactly one of --cron or --workflow (or --file)")
-			return 2
+			var kinds []string
+			for _, k := range strings.Split(eventKinds, ",") {
+				if k = strings.TrimSpace(k); k != "" {
+					kinds = append(kinds, k)
+				}
+			}
+			sig = map[string]any{"kind": "smind.event", "eventKinds": kinds}
 		}
 		tpl := map[string]any{"titleTemplate": title, "promptTemplate": prompt}
 		if targetTask > 0 || targetChat > 0 {

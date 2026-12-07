@@ -32,6 +32,38 @@ func (e *notifyEnv) sendAs(t *testing.T, taskID int64, source string, fromTask, 
 	return out.RunID
 }
 
+// Follow_Explicit_StandingUntilExpiry: an explicit standing follow notices the
+// target's runs until its follow_until passes; then it is cancelled silently.
+func TestFollow_Explicit_StandingUntilExpiry(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour) // hold the items so they can be read
+	watcher := e.newChild(t, e.task.ID, "Watcher")
+	watcherChat := e.chatOf(t, watcher.ID)
+	// A chat with a finished run is a live destination for the notice.
+	e.sendAs(t, watcher.ID, store.ChatQueueSourceHuman, 0, 0)
+
+	until := time.Now().Add(time.Hour).UTC()
+	f, suppressed, err := e.st.CreateExplicitFollow(watcher.ID, watcherChat, e.child.ID, store.FollowKindRun, &until)
+	if err != nil || suppressed != "" {
+		t.Fatalf("create = %+v, %q, %v", f, suppressed, err)
+	}
+	e.childRun(t, e.child.ID, StatusDone)
+	if n := len(e.events(t, watcherChat)); n != 1 {
+		t.Fatalf("watcher notices = %d, want 1", n)
+	}
+	// Expire it: the next evaluation cancels it and enqueues nothing.
+	if _, err := e.st.DB().Exec(`UPDATE follows SET follow_until = ? WHERE id = ?`, time.Now().Add(-time.Minute).UTC(), f.ID); err != nil {
+		t.Fatal(err)
+	}
+	e.childRun(t, e.child.ID, StatusDone)
+	if n := len(e.events(t, watcherChat)); n != 1 {
+		t.Fatalf("watcher notices after expiry = %d, want 1", n)
+	}
+	if got, _ := e.st.GetFollow(f.ID); got.State != store.FollowCancelled {
+		t.Fatalf("follow state = %q, want cancelled", got.State)
+	}
+}
+
 // Follow_ParentDispatch_EquivalentToChildEvent: the parent-sent case produces
 // the exact text and timing the reply-chat notifier produced, now through the
 // standing follow (the run carries no reply chat and no parent_notified_at).

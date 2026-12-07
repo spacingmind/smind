@@ -60,6 +60,58 @@ func TestFollow_CancelFollow(t *testing.T) {
 	}
 }
 
+// Follow_Explicit_ArchivedFollowerSuppressed: an archived follower is never
+// woken, so task_follow creates nothing and says why.
+func TestFollow_Explicit_ArchivedFollowerSuppressed(t *testing.T) {
+	t.Parallel()
+	s, parent, child, chat := followFixture(t)
+	if _, err := s.ArchiveTask(parent.ID); err != nil {
+		t.Fatal(err)
+	}
+	f, suppressed, err := s.CreateExplicitFollow(parent.ID, chat.ID, child.ID, "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if suppressed == "" || f.ID != 0 {
+		t.Fatalf("follow = %+v, suppressed = %q; want none and a reason", f, suppressed)
+	}
+	if fs, _ := s.ListFollowsForTarget(child.ID); len(fs) != 0 {
+		t.Fatalf("follows of the child = %+v, want none", fs)
+	}
+}
+
+// Follow_Explicit_CreateRefreshes: task_follow twice is one follow; kinds are
+// normalised and follow_until stored.
+func TestFollow_Explicit_CreateRefreshes(t *testing.T) {
+	t.Parallel()
+	s, parent, child, chat := followFixture(t)
+	until := time.Now().Add(time.Hour).UTC().Truncate(time.Second)
+	f, suppressed, err := s.CreateExplicitFollow(parent.ID, chat.ID, child.ID, "handoff,failure", &until)
+	if err != nil || suppressed != "" {
+		t.Fatalf("create = %+v, %q, %v", f, suppressed, err)
+	}
+	if f.Origin != FollowOriginExplicit || !f.Standing() || f.Kinds != "failure,handoff" || f.FollowUntil == nil || !f.FollowUntil.Equal(until) {
+		t.Fatalf("follow = %+v", f)
+	}
+	f2, _, err := s.CreateExplicitFollow(parent.ID, chat.ID, child.ID, "run", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f2.ID != f.ID || f2.Kinds != FollowKindRun || f2.FollowUntil != nil {
+		t.Fatalf("second create = %+v, want follow %d refreshed", f2, f.ID)
+	}
+	var n int
+	if err := s.DB().QueryRow(`SELECT COUNT(*) FROM follows WHERE origin = ?`, FollowOriginExplicit).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("explicit follows = %d, %v, want 1", n, err)
+	}
+	if _, _, err := s.CreateExplicitFollow(parent.ID, 0, child.ID, "bogus", nil); err == nil {
+		t.Fatal("an unknown kind was accepted")
+	}
+	if _, _, err := s.CreateExplicitFollow(parent.ID, 0, parent.ID, "", nil); err == nil {
+		t.Fatal("a task followed itself")
+	}
+}
+
 func TestFollow_RejectedSendCreatesNoFollow(t *testing.T) {
 	t.Parallel()
 	s, _, child, chat := followFixture(t)

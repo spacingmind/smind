@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"sync/atomic"
@@ -116,6 +117,23 @@ func chatEventTx(tx *sql.Tx, kind string, id int64, payload map[string]any) []ev
 		return nil
 	}
 	return []events.Event{withIDs(jev(kind, payload), ws, taskID, "", id)}
+}
+
+// JournalHead is the highest journal seq ever appended (0 for an empty
+// history). It survives pruning (the AUTOINCREMENT counter).
+func (s *Store) JournalHead() (int64, error) {
+	return events.Head(context.Background(), s.db)
+}
+
+// ReadJournalEventsAfter returns the journal events with seq > after, oldest
+// first, at most limit of them (#1276: the smind.event automation source and
+// the explicit-follow tests read the journal through the store).
+func (s *Store) ReadJournalEventsAfter(after int64, limit int) ([]events.Event, error) {
+	head, err := s.JournalHead()
+	if err != nil {
+		return nil, err
+	}
+	return events.ReadRange(context.Background(), s.db, after, head, limit)
 }
 
 // JournalRunSettled appends the run.settled event of a finished run: the

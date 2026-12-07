@@ -318,7 +318,8 @@ func cmdServe(args []string) int {
 
 	// ADR-0044: the automation engine ticks only while automations.enabled is
 	// true in config.yaml (read on every tick); it is off by default.
-	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, automation.NewGitHubSource(db, srv.API().ForgeProvider))
+	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
+		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db))
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {
