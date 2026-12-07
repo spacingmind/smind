@@ -14,7 +14,13 @@ tests:
   - { name: pinned_task_window_override, run: "bun --cwd web/packages/ui run test src/hooks/use-theme-desktop.test.tsx -t pinned", timeoutSec: 900 }
   - { name: no_override_stored_preference, run: "bun --cwd web/packages/ui run test src/hooks/use-theme-desktop.test.tsx -t leaves", timeoutSec: 900 }
 mutations:
-  - { id: M1, file: web/packages/ui/src/hooks/use-theme.tsx, change: "set effective = preference (ignore the override)", expectFail: [pinned_task_window_override] }
+  - id: M1
+    file: web/packages/ui/src/hooks/use-theme.tsx
+    find: |
+      const effective = override ?? preference;
+    replace: |
+      const effective = preference;
+    expectFail: [pinned_task_window_override]
 frames: []
 commands: []
 limits: { budgetUsd: 3, maxMinutes: 50 }
