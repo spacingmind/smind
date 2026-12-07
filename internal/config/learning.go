@@ -34,10 +34,17 @@ type LearningConfig struct {
 	FailureResultKB int `yaml:"failureResultKB"`
 	// DailyBudgetUSD is the per-workspace daily USD budget. Default 0.25.
 	DailyBudgetUSD float64 `yaml:"dailyBudgetUSD"`
-	// DailyBudgetTokens is the per-workspace daily token budget, counting
-	// input, output, cache-read and cache-write tokens as the CLI reports
-	// them. Default 150000.
+	// DailyBudgetTokens is the per-workspace daily token budget. It counts
+	// input, output and cache-write tokens at full weight and cache reads at
+	// LearningCacheReadWeightPercent (10%): a cache read is real work but
+	// costs about a tenth of fresh input. Default 150000.
 	DailyBudgetTokens int `yaml:"dailyBudgetTokens"`
+	// SkipSeats are the seats whose chats reflection never learns from:
+	// role names ("supervisor", "steward", ...) or exact profile names.
+	// Supervisor and steward chatter is orchestration and oversight, not
+	// work evidence. Empty learns from every seat. Default
+	// [supervisor, steward].
+	SkipSeats []string `yaml:"skipSeats"`
 	// ProbationRuns is the offered-run count under which a skill is in
 	// probation. Default 25.
 	ProbationRuns int `yaml:"probationRuns"`
@@ -130,6 +137,7 @@ func DefaultLearning() LearningConfig {
 		FailureResultKB:        2,
 		DailyBudgetUSD:         0.25,
 		DailyBudgetTokens:      150000,
+		SkipSeats:              []string{"supervisor", "steward"},
 		ProbationRuns:          25,
 		Capacity:               30,
 		CuratorEveryLandings:   5,
@@ -206,6 +214,11 @@ func (c LearningConfig) Validate() error {
 	}
 	if s := c.Similarity; !(s.Possible > 0 && s.Duplicate > s.Possible && s.Duplicate <= 1) {
 		return fmt.Errorf("learning.similarity needs 0 < possible < duplicate <= 1, got duplicate %v, possible %v", s.Duplicate, s.Possible)
+	}
+	for _, seat := range c.SkipSeats {
+		if seat == "" || seat != strings.TrimSpace(seat) {
+			return fmt.Errorf("learning.skipSeats: %q is not a seat or profile name", seat)
+		}
 	}
 	return nil
 }

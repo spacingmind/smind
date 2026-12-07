@@ -211,9 +211,9 @@ func TestExecutor_FailedRunIsMetered(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// 2 in + 494 out + 100 cache read + 7099 cache write.
-			if cost != 0.0339 || tokens != 7695 || unreported != 0 {
-				t.Fatalf("budget sum = cost %v tokens %d unreported %d, want 0.0339/7695/0", cost, tokens, unreported)
+			// 2 in + 494 out + 7099 cache write + 10% of 100 cache read.
+			if cost != 0.0339 || tokens != 7605 || unreported != 0 {
+				t.Fatalf("budget sum = cost %v tokens %d unreported %d, want 0.0339/7605/0", cost, tokens, unreported)
 			}
 		})
 	}

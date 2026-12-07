@@ -17,6 +17,7 @@ const (
 
 	skipDisabled = "disabled"
 	skipModeOff  = "mode_off"
+	skipSeat     = "seat"
 )
 
 // setStatus moves job to status, applying mutate first, and tells the
@@ -80,6 +81,10 @@ func (s *Service) runJob(jobID int64) {
 	}
 	if cw.LearningMode != store.LearningModePropose {
 		s.skip(&job, skipModeOff)
+		return
+	}
+	if seatSkipped(cfg, cw.SeatProfile) {
+		s.skip(&job, skipSeat)
 		return
 	}
 	s.reflect(&job, cw, cfg)
