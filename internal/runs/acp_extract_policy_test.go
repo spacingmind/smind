@@ -7,9 +7,74 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/permpolicy"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
+
+func TestPolicy_OpenCodeSeat_EquivalentToClaudeSeat(t *testing.T) {
+	t.Parallel()
+	cmd := "git status " + strings.Repeat(" ", 3000) + "; git log -1"
+	for _, seat := range []struct{ name, provider string }{{"lead-oc-iceman", "opencode"}, {"lead-claude", "claude-native"}} {
+		t.Run(seat.name, func(t *testing.T) {
+			reg, r, d := leadSeatRun(t, seat.name, seat.provider, leadReadOnlyPolicy)
+			for _, suffix := range []string{"", "; git stash"} {
+				full := cmd + suffix
+				detail := taskrunner.BuildPermissionDetail(*taskWorktree(t, reg, r), acpCall(t, "execute", map[string]any{"command": full}))
+				if seat.provider == "claude-native" {
+					// Native Bash's raw-command boundary; actual adapter equivalence
+					// is exercised in TestACP_OpenCode_LongCommand_FullTextReachesPolicy.
+					detail = &taskrunner.PermissionDetail{Kind: "execute", PolicyCommand: full}
+				}
+				want := "allow-1"
+				if suffix != "" {
+					want = "deny-1"
+				}
+				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				got, err := d.DecideDetailed(ctx, "run Bash", detail, allowDenyOptions)
+				cancel()
+				if err != nil || got != want {
+					t.Fatalf("suffix %q: got %q, %v; want %s", suffix, got, err, want)
+				}
+			}
+			rows := policyAudit(t, reg)
+			if len(rows) != 2 {
+				t.Fatalf("audit rows = %+v", rows)
+			}
+			var allowed, denied bool
+			for _, row := range rows {
+				allowed = allowed || row.Decision == "allow" && row.RuleID == "lead-git-readonly,lead-git-log"
+				denied = denied || row.Decision == "deny" && row.RuleID == "no-stash"
+			}
+			if !allowed || !denied || pendingCount(r) != 0 {
+				t.Fatalf("expected rule allow and suffix floor deny without human: %+v", rows)
+			}
+		})
+	}
+}
+
+func TestPolicyAudit_TruncatedCommand_ReasonKept(t *testing.T) {
+	t.Parallel()
+	reg, r, d := leadSeatRun(t, "lead-oc-iceman", "opencode", leadReadOnlyPolicy)
+	visible := "git status --short; git log …"
+	raw, _ := json.Marshal(map[string]any{"toolCallId": "missing", "kind": "execute", "title": visible})
+	detail := taskrunner.BuildPermissionDetail(*taskWorktree(t, reg, r), raw)
+	out, reqID := decideAsync(t, d, detail)
+	rows := policyAudit(t, reg)
+	if err := reg.RespondPermission(r.id, reqID, "deny-1"); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-out; got != "deny-1" {
+		t.Fatalf("got %q", got)
+	}
+	if len(rows) != 1 || rows[0].Decision != string(permpolicy.ActionAsk) || !strings.Contains(rows[0].Reasons, "command truncated by provider") {
+		t.Fatalf("audit lost truncation reason: %+v", rows)
+	}
+	reqs, _ := permEvents(r)
+	if len(reqs) != 1 || reqs[0].PermissionDetail == nil || reqs[0].PermissionDetail.Command != visible {
+		t.Fatalf("run log lost visible command: %+v", reqs)
+	}
+}
 
 // A rule a Human writes once: any lead may run these read-only git commands.
 const leadReadOnlyPolicy = `version: 1

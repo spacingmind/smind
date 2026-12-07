@@ -1,9 +1,40 @@
 package taskrunner
 
 import (
+	"context"
 	"encoding/json"
+	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/acp"
 )
+
+func TestACP_OpenCode_LongCommand_FullTextReachesPolicy(t *testing.T) {
+	t.Parallel()
+	cmd := "git status " + strings.Repeat(" ", 3000) + "; git log -1"
+	raw, _ := json.Marshal(map[string]any{"toolCallId": "call-long", "title": "git status …", "kind": "execute",
+		"rawInput": map[string]any{"command": cmd}})
+	oc := &detailRecordingDecider{}
+	if _, err := (acpDeciderAdapter{decider: oc, cwd: t.TempDir()}).Decide(context.Background(), acp.RequestPermissionParams{ToolCall: raw}); err != nil {
+		t.Fatal(err)
+	}
+	d := oc.gotDetail
+	if d == nil || d.PolicyCommand != cmd || d.PolicyTruncated || !d.Truncated || len(d.Command) > detailCommandMaxBytes {
+		t.Fatalf("policy lost the full command or display cap: %+v", d)
+	}
+	// Exercise the native adapter too: both must hand off identical policy input.
+	native := &detailRecordingDecider{}
+	if _, _, _, _, _, err := (claudeDeciderAdapter{decider: native, cwd: t.TempDir()}).Decide(context.Background(), claudeBashReq(cmd)); err != nil {
+		t.Fatal(err)
+	}
+	if native.gotDetail.PolicyCommand != d.PolicyCommand || native.gotDetail.PolicyTruncated != d.PolicyTruncated {
+		t.Fatal("OpenCode and native adapters disagree on policy input")
+	}
+	wire, _ := json.Marshal(d)
+	if strings.Contains(string(wire), "git log -1") {
+		t.Fatal("daemon-only policy command leaked into serialized detail")
+	}
+}
 
 // agyCompound is the real shape of an Antigravity shell permission request
 // (issue #1310): kind execute, the command under rawInput.CommandLine.

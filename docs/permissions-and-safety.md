@@ -100,6 +100,17 @@ floors judge it first. When nothing can be extracted the request still asks (fai
 closed) and `smind policy audit` shows the reason (`no command in the tool call` or
 `no path in the tool call`).
 
+For partial permission requests, the ACP client recovers omitted `rawInput` and
+`kind` from tool-call events with the same session and `toolCallId`. Explicit
+request fields take precedence; another call or session cannot supply input.
+Only active calls are retained, and prompt completion clears the cache.
+The engine judges the full raw command, independently of the permission card's
+2,048-byte display limit. This applies equally to OpenCode and native Claude
+seats, including floors that match commands after that display limit. Policy
+input stays in daemon-only fields. If only a visibly shortened title (ending in
+`…` or `...`) is available for an execute call, the request still asks with
+`command truncated by provider`; the run log keeps the visible text.
+
 ### Redirects
 
 The shell splitter classifies each redirect as `fd-dup` (`2>&1`, `1>&2`,
