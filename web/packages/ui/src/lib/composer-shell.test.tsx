@@ -40,7 +40,7 @@ describe("composer shell classes", () => {
   });
 
   it("the toolbar gap does not depend on a (pointer: fine) media query (#1355)", () => {
-    expect(COMPOSER_TOOLBAR_GAP_CLASS).toBe("gap-1");
+    expect(COMPOSER_TOOLBAR_GAP_CLASS).toBe("gap-0 sm:gap-1");
     expect(COMPOSER_TOOLBAR_GAP_CLASS).not.toContain("pointer-fine");
   });
 });

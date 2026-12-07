@@ -15,5 +15,6 @@ export const COMPOSER_ACTION_BUTTON_CLASS = "size-11 rounded-lg p-0 md:size-8 [&
 
 // Gap between the toolbar's controls (Attach, model picker). Unconditional: it used to be `pointer-fine:gap-1`, which
 // leaves the controls touching wherever the webview's `(pointer: fine)` query does not match (#1355). A 4px gap clears
-// the 3px focus ring of either control.
-export const COMPOSER_TOOLBAR_GAP_CLASS = "gap-1";
+// the 3px focus ring of either control. Below sm the controls keep the old zero gap: at a 390px phone width a 4px gap
+// wraps the row, growing the composer and squeezing the timeline.
+export const COMPOSER_TOOLBAR_GAP_CLASS = "gap-0 sm:gap-1";
