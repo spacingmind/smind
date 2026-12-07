@@ -129,6 +129,8 @@ export const queryKeys = {
   workspacePolicy: (workspaceId: number) => ["workspace.policy", workspaceId] as const,
   /** `workspace.mode.get`: a workspace's mode, presets and recent Steward decisions (#1334). */
   workspaceMode: (workspaceId: number) => ["workspace.mode", workspaceId] as const,
+  workspacePermissions: (workspaceId: number) => ["workspace.permissions", workspaceId] as const,
+  workspacePermissionsPreview: (workspaceId: number, draft: unknown) => ["workspace.permissions", workspaceId, "preview", draft] as const,
   /** `skill.list`: bundled skills and the active plugins' `<plugin>:<skill>` entries. */
   skillList: () => ["skill.list"] as const,
   /** `plugin.commands`: the prompt slash commands of the active plugins; refetched on `plugin.updated`. */

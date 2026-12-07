@@ -104,6 +104,7 @@ import { HoverCard, HoverCardContent, HoverCardTrigger } from "@/components/ui/h
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { toast } from "@/components/ui/toast";
+import { offerPermissionSetup } from "@/components/settings/permission-setup-target";
 import { useLocalPathActions, type LocalPathActions } from "@/hooks/use-local-path-actions";
 import { useWindowState } from "@/hooks/use-window-state";
 import { desktop, desktopOS, isDesktop } from "@/lib/platform";
@@ -1140,7 +1141,8 @@ export function AppSidebar({
             open={crud?.kind === "workspace"}
             onOpenChange={(o) => !o && setCrud(null)}
             workspaces={workspaces ?? []}
-            onProjectReady={(ws) => {
+            onProjectReady={(ws, how) => {
+              if (how === "created") offerPermissionSetup(ws.ID);
               // Land on the new workspace expanded, even if a deleted
               // workspace's id is still persisted as collapsed, and bring
               // its row into view (C1 D6).
