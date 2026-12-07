@@ -279,6 +279,16 @@ unnoticed run.
   validator runs are never auto-resumed; a second interruption of an
   auto-resumed run goes to the follower and inbox instead of resuming again.
 
+## Tree channel (E9, #1278)
+
+A task tree has one shared channel, scoped to the root task (one journal topic per root: `tree.post` and `tree.mention` kinds in the event journal). Membership follows tree membership: an agent may post/read only for a tree it belongs to.
+
+- `tree_post { body, rootTaskId?, mentionTaskId? }` appends a `tree.post` (and, when `mentionTaskId` is set, a `tree.mention`) for the root. `mentionTaskId` must be a task in the same tree; a mention outside the tree is rejected. A mention wakes only the mentioned task (the follow consumer enqueues a notice for that task's chat). Posts reach members as a digest (`WakeDigest`); the narrator consumes them.
+- `tree_read { rootTaskId?, cursor?, maxBytes? }` returns a resumable page (<= 10 KB) of posts after `cursor`. If the cursor is below the retention floor the read returns `resync=true` and `nextCursor` at the floor so the caller restarts without skipping trimmed posts.
+- Rate cap: per tree per minute (`RateLimitPerMinute`).
+
+The narrator consumer (`internal/treechannel`, `tree-narrator`) keeps an in-memory overview per root: N of M done, running/blocked/failed counts, and workstreams (distinct authors with their latest post). It is exposed as `tree.overview` and shown in the web Agents tab as a board view.
+
 ## Budgets and guards
 
 | Guard | Default | Where |

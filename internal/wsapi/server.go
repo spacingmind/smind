@@ -37,6 +37,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/terminal"
+	"github.com/spacingmind/smind/internal/treechannel"
 	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsmode"
@@ -126,6 +127,10 @@ type API struct {
 	jbState journalBusState
 	// stalled feeds task.tree's stalled marker (SetStalledSource).
 	stalled *stalledSource
+	// treeLimiter enforces the per-tree post rate cap (E9, #1278).
+	treeLimiter *treechannel.Limiter
+	// treeNarrator keeps the per-root tree channel overview (E9, #1278).
+	treeNarrator *treechannel.Narrator
 
 	// config reload state.
 	configPrev    map[string]string
@@ -358,7 +363,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetQuotaHook(gs.notifyIfChanged)
 	acctReg.SetNotifier(busAccountNotifier{bus: bus, onChange: gs.credentialChanged})
 	coord := accounts.NewDefaultLoginCoordinator(acctReg)
-	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, coord, db, gh)
+	treeLim := treechannel.NewLimiter()
+	treeNarr := treechannel.NewNarrator(db)
+	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, coord, db, gh, treeLim, treeNarr)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, nil)
 	info := newDaemonInfo(time.Now())
 	for method, h := range gitHandlers(gitSvc, focus, prFocus) {
@@ -631,7 +638,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner}
+	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr}
 	// Baseline for config.reload: the config the daemon started with.
 	if cfg, err := config.Load(); err == nil {
 		api.configPrevCfg = cfg

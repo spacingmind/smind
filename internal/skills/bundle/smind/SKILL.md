@@ -33,6 +33,8 @@ For delivered, include candidate {commit, base, changedPaths} and verification {
 
 `task_follow { followerTaskId, followerChatId, targetTaskId, kinds?, followUntil? }` creates an explicit standing follow: when the target task reaches a terminal run (or handoff, per `kinds` = `run`/`failure`/`handoff`), smind enqueues a `[follow notice]` into the follower chat. `followUntil` (RFC3339) makes it expire. `task_unfollow { followerTaskId, targetTaskId }` cancels it. Follows are suppressed when the follower is archived. The run-scoped `task_send` path also supports `follow` for watching a task you launched (your own subtree).
 
+`tree_post { body, rootTaskId?, mentionTaskId? }` posts a message to the task tree's shared channel (one journal topic per root task). An optional `mentionTaskId` wakes only that task; a mention of a task outside the tree is rejected. Posts are rate-capped per tree per minute. `tree_read { rootTaskId?, cursor?, maxBytes? }` reads the channel with a resumable cursor in pages of at most 10 KB; if `resync` is true the cursor fell below the retention floor and the caller must restart from `nextCursor` (no posts are skipped).
+
 ## Permissions are human-only
 
 There is **no tool to approve or deny** a permission request, by design. If `task_wait` returns `pendingPermission`, or `task_permissions { runId }` lists something, stop and tell the human what is being asked (tool, summary) and which run. The human answers in the smind UI or with `smind task approve` / `smind task deny`. Never try to route around this.

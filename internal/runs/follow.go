@@ -48,9 +48,10 @@ func (reg *Registry) SetFollowOnSend(on bool) { reg.followOnSend.Store(!on) }
 type FollowConsumer struct {
 	reg *Registry
 
-	mu    sync.Mutex
-	chats []int64 // chats that gained a queued notice in the open batch
-	retry bool    // a queue was full: sweep again soon
+	mu           sync.Mutex
+	chats        []int64 // chats that gained a queued notice in the open batch
+	retry        bool    // a queue was full: sweep again soon
+	seenMentions map[string]bool
 }
 
 // FollowConsumer returns the registry's follow consumer (one per registry).
@@ -77,6 +78,13 @@ func (c *FollowConsumer) Process(ctx context.Context, batch []events.Event) erro
 			// A stall episode wakes the follower through the same notice
 			// queue as a child event (E6, #1275); once per episode.
 			if err := c.noticeStall(e); err != nil {
+				return err
+			}
+			continue
+		}
+		if e.Kind == events.KindTreeMention {
+			// A tree @mention wakes only the mentioned task (E9, #1278).
+			if err := c.noticeTreeMention(e); err != nil {
 				return err
 			}
 			continue
@@ -411,6 +419,61 @@ func (c *FollowConsumer) noticeFollow(f store.Follow, target int64, pending []st
 // child_event block per episode, claimed by StallNoticeID so a replay or a
 // repeated tick enqueues nothing twice. Progress events never wake anyone:
 // only the absence episode does.
+func (c *FollowConsumer) noticeTreeMention(e events.Event) error {
+	reg := c.reg
+	c.mu.Lock()
+	if c.seenMentions == nil {
+		c.seenMentions = map[string]bool{}
+	}
+	if c.seenMentions[e.ID] {
+		c.mu.Unlock()
+		return nil
+	}
+	c.mu.Unlock()
+	var p struct {
+		Root    int64  `json:"root"`
+		Author  int64  `json:"author"`
+		Body    string `json:"body"`
+		Mention int64  `json:"mention"`
+	}
+	_ = json.Unmarshal(e.Payload, &p)
+	if p.Mention == 0 {
+		return nil
+	}
+	// Wake only the mentioned task: pick its most recent unarchived chat.
+	chats, err := reg.st.ListChatsByTask(p.Mention, false)
+	if err != nil {
+		return nil
+	}
+	var chatID int64
+	for _, ch := range chats {
+		if ch.ID > chatID {
+			chatID = ch.ID
+		}
+	}
+	if chatID == 0 {
+		return nil
+	}
+	body := p.Body
+	if len(body) > 500 {
+		body = body[:500] + "..."
+	}
+	block := fmt.Sprintf("[tree mention] task %d mentioned task %d in tree %d:\n%s\n\nUse tree_read to see the full thread.", p.Author, p.Mention, p.Root, body)
+	_, _, err = reg.st.EnqueueChildEvent(store.ChildEventInput{ChatID: chatID, Block: block, Now: time.Now(), Debounce: 0, MaxHold: 0})
+	if err != nil {
+		if !errors.Is(err, store.ErrQueueFull) {
+			log.Printf("runs: tree mention wake task %d: %v", p.Mention, err)
+		}
+		// queue full: remember not seen so we can retry on next sweep? no sweep for mentions.
+		return nil
+	}
+	c.mu.Lock()
+	c.seenMentions[e.ID] = true
+	c.chats = append(c.chats, chatID)
+	c.mu.Unlock()
+	return nil
+}
+
 func (c *FollowConsumer) noticeStall(e events.Event) error {
 	reg := c.reg
 	var p struct {

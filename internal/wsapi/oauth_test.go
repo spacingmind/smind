@@ -95,7 +95,7 @@ func newTestWSServerWithCoordinator(t *testing.T, wm *workspace.Manager, acctReg
 	profReg := profiles.New(db)
 	mcpReg := mcpservers.New(db)
 
-	hs := methodHandlers(wm, acctReg, nil, reg, treg, profReg, mcpReg, coord, db, &githubHolder{c: ghctx.New()})
+	hs := methodHandlers(wm, acctReg, nil, reg, treg, profReg, mcpReg, coord, db, &githubHolder{c: ghctx.New()}, nil, nil)
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got := r.URL.Query().Get("token")
 		if subtle.ConstantTimeCompare([]byte(got), []byte(token)) != 1 {

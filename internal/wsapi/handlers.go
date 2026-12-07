@@ -26,12 +26,13 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/terminal"
+	"github.com/spacingmind/smind/internal/treechannel"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
 // methodHandlers returns the full set of RPC methods this package serves,
 // bound to wm, runner, reg, treg, profReg, mcpReg, coord, and db.
-func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, coord *accounts.LoginCoordinator, db *store.Store, gh *githubHolder) map[string]handlerFunc {
+func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, coord *accounts.LoginCoordinator, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"account.add":              handleAccountAdd(acctReg),
 		"account.oauthStart":       handleAccountOAuthStart(coord),
@@ -61,6 +62,9 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"task.archive":             handleTaskArchive(wm, reg),
 		"task.follow":              handleTaskFollow(db),
 		"task.unfollow":            handleTaskUnfollow(db),
+		"tree.post":                handleTreePost(db, treeLim),
+		"tree.read":                handleTreeRead(db),
+		"tree.overview":            handleTreeOverview(db, treeNarrator),
 		"task.archivePreview":      handleTaskArchivePreview(wm),
 		"task.restore":             handleTaskRestore(wm),
 		"task.tree":                handleTaskTree(db, reg, nil),

@@ -1068,6 +1068,13 @@ func (reg *Registry) cancelQueuedItem(id int64, kind, reason string) {
 // notifyQueueUpdated fires the notifier (if any) with the chat's full
 // queue snapshot -- emitted on enqueue, deliver, cancel, and auto-cancel
 // (ADR-0021 §8, ADR-0009 snapshot shape).
+// PokeQueue wakes queue delivery for chatID (E9 tree mention wakes).
+func (reg *Registry) PokeQueue(chatID int64) {
+	reg.notifyQueueUpdated(chatID)
+	reg.armQueueWake()
+	reg.deliverOne(chatID)
+}
+
 func (reg *Registry) notifyQueueUpdated(chatID int64) {
 	n := reg.getNotifier()
 	if n == nil {

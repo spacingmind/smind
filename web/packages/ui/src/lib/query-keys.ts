@@ -45,6 +45,8 @@ export const queryKeys = {
   taskBudgetAll: () => ["task.budget"] as const,
   /** One task's live tree (`task.tree`); scoped by task id for agent monitoring. */
   taskTree: (taskId: number) => ["task.tree", { taskId }] as const,
+  /** One root task's tree channel overview (`tree.overview`, E9 #1278): the Agents tab board. */
+  treeOverview: (taskId: number) => ["tree.overview", { taskId }] as const,
   /** One task's derived relations (`task.get`, #1175). */
   taskRelations: (taskId: number) => ["task.get", { id: taskId, relations: true }] as const,
   /** Every task, validation and PR linked to one GitHub issue (`task.list` with `issueNumber`, #1175). */

@@ -211,6 +211,9 @@ terminal.create
 terminal.list
 terminal.resize
 terminal.write
+tree.overview
+tree.post
+tree.read
 turn.undo
 usage.learning
 usage.list
