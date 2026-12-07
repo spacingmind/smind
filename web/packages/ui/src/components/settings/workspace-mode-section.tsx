@@ -121,9 +121,9 @@ function WorkspaceModeSection(_ctx: SettingsSectionContext) {
           </SettingsGroup>
 
           {view.mode === "steward" && (
-            <SettingsGroup testId="workspace-mode-decisions">
+            <SettingsGroup title="Recent Steward decisions" testId="workspace-mode-decisions">
               {view.decisions.length === 0 ? (
-                <SettingsRow label="Steward decisions" description="None yet. Each answer the Steward gives appears here and in the Inbox." />
+                <SettingsRow label="None yet" description="Each answer the Steward gives appears here and in the Inbox." />
               ) : (
                 view.decisions.slice(0, 10).map((d) => (
                   <SettingsRow
