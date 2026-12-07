@@ -316,6 +316,15 @@ an agent can edit through the worktree) makes git run a program:
 - Stripped mode (`stripped.go`): used for any git call the daemon starts
   itself; additionally disables hooks, filters, merge drivers, credential
   helpers, askpass, ssh commands, signing programs and pack programs.
+  The config scan behind it (`scancache.go`) is cached per directory: the raw
+  scan output is reused only while the stat (size, mtime) of the git dir's
+  `config`, `config.worktree` and `HEAD`, the common dir's, the global/system
+  files and every origin the scan reported is unchanged, for at most 5 s, with
+  one in-flight scan per directory. A file written within 2 s of the scan is
+  never cached, and a directory with `.gitmodules`, a relative dir or an
+  unresolvable git dir always runs the real scan. The overrides are derived
+  from the (cached or fresh) raw output by the same code, so decisions are
+  identical to an uncached scan.
 
 Claude runs also get git deny rules written into their settings
 (`internal/taskrunner/claude_git_settings.go`, `gitrules.go`).
