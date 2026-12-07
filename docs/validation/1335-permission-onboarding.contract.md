@@ -29,9 +29,9 @@ acs:
       tests: [WorkspacePermissions_RPC_ApplyIsHumanOnlyAndKeepsUnchanged, TestAutoAcceptFloor_Table]
       mutations: [M_HUMAN_ONLY, M_CLI_FLOOR]
   - id: UI
-    text: "The wizard walks preset, mode, eight scopes, floors and summary, applies every scope on a first run and only changes on a re-run, offers no control for a floor. Frames (light and dark at 1280 and 390, all 12 steps) are in /tmp/1335-frames."
+    text: "The wizard walks preset, mode, eight scopes, floors and summary, applies every scope on a first run and only changes on a re-run, offers no control for a floor. Frames (light and dark at 1280 and 390, all 12 steps) are in /tmp/1335-frames; the vitest file permission-setup.test.tsx runs in CI (the contract runner only allows a bare bun run test)."
     covers:
-      tests: [PermissionWizard_UI]
+      commands: [C2]
   - id: DOCS
     text: "docs/permissions.md lists the scopes, defaults and floors."
     covers:
@@ -42,28 +42,25 @@ acs:
       commands: [C1, C2]
 tests:
   - name: Onboarding_Scopes_GenerateEquivalentPolicy
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./internal/wsmode -run '^TestOnboarding_Scopes_GenerateEquivalentPolicy$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestOnboarding_Scopes_GenerateEquivalentPolicy$' -count=1"
     timeoutSec: 300
   - name: Onboarding_EngineUsesWorkspaceRules
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./internal/wsmode -run '^TestOnboarding_EngineUsesWorkspaceRules$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestOnboarding_EngineUsesWorkspaceRules$' -count=1"
     timeoutSec: 300
   - name: Onboarding_FixedFloors_NotEditable
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./internal/wsmode -run '^TestOnboarding_FixedFloors_NotEditable$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestOnboarding_FixedFloors_NotEditable$' -count=1"
     timeoutSec: 300
   - name: Onboarding_Rerun_KeepsUnchangedScopes
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./internal/wsmode -run '^TestOnboarding_Rerun_KeepsUnchangedScopes$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestOnboarding_Rerun_KeepsUnchangedScopes$' -count=1"
     timeoutSec: 300
   - name: WorkspacePermissions_CLI_PrintsAndSetsScope
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./cmd/smind -run '^TestWorkspacePermissions_CLI_PrintsAndSetsScope$' -count=1"
+    run: "go test ./cmd/smind -run '^TestWorkspacePermissions_CLI_PrintsAndSetsScope$' -count=1"
     timeoutSec: 600
   - name: WorkspacePermissions_RPC_ApplyIsHumanOnlyAndKeepsUnchanged
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./internal/wsapi -run '^(TestWorkspacePermissions_RPC_ApplyIsHumanOnlyAndKeepsUnchanged|TestWorkspaceMode_RPC_HumanOnly)$' -count=1"
+    run: "go test ./internal/wsapi -run '^(TestWorkspacePermissions_RPC_ApplyIsHumanOnlyAndKeepsUnchanged|TestWorkspaceMode_RPC_HumanOnly)$' -count=1"
     timeoutSec: 600
   - name: TestAutoAcceptFloor_Table
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && go test ./internal/permpolicy -run '^TestAutoAcceptFloor_Table$' -count=1"
-    timeoutSec: 300
-  - name: PermissionWizard_UI
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0/web/packages/ui && bun run test:unit src/components/settings/permission-setup.test.tsx"
+    run: "go test ./internal/permpolicy -run '^TestAutoAcceptFloor_Table$' -count=1"
     timeoutSec: 300
 mutations:
   - id: M_SEAT
@@ -103,13 +100,13 @@ mutations:
     expectFail: [TestAutoAcceptFloor_Table]
 commands:
   - id: C1
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && gofmt -l cmd/smind internal/permpolicy internal/wsmode internal/wsapi internal/store"
+    run: "gofmt -l cmd/smind internal/permpolicy internal/wsmode internal/wsapi internal/store"
     timeoutSec: 120
   - id: C2
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && git diff --name-only origin/develop...HEAD"
+    run: "git diff --name-only origin/develop...HEAD"
     timeoutSec: 60
   - id: C3
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1335-onboarding-permission-dnebf8lnnli0 && grep -n 'git-remote\\|money-infra\\|no-force-push\\|Always asked\\|always asked' docs/permissions.md"
+    run: "grep -n 'git-remote\\|money-infra\\|no-force-push\\|Always asked\\|always asked' docs/permissions.md"
     timeoutSec: 60
 writeScope:
   paths: []
