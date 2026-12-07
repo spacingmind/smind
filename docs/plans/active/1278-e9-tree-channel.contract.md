@@ -18,7 +18,7 @@ acs:
     covers: { tests: [TreeChannel_NarratorOverviewMatchesTree], mutations: [M4] }
   - id: AC5
     text: "Rate cap per tree per minute is enforced on tree_post."
-    covers: { tests: [TreeChannel_DeadMentionRejected] }
+    covers: { tests: [TreeChannel_RateCapPerTree] }
   - id: AC6
     text: "Living docs: docs/orchestration.md documents the tree channel."
     covers: { commands: [C1] }
@@ -29,6 +29,7 @@ tests:
   - { name: TreeChannel_DeadMentionRejected, run: "go test ./internal/treechannel -run '^TestTreeChannel_DeadMentionRejected$' -count=1", timeoutSec: 600 }
   - { name: TreeChannel_ReadCursorNeverSkipsTrimmed, run: "go test ./internal/treechannel -run '^TestTreeChannel_ReadCursorNeverSkipsTrimmed$' -count=1", timeoutSec: 600 }
   - { name: TreeChannel_MentionWakesOnlyTarget, run: "go test ./internal/runs -run '^TestTreeChannel_MentionWakesOnlyTarget$' -count=1", timeoutSec: 600 }
+  - { name: TreeChannel_RateCapPerTree, run: "go test ./internal/treechannel -run '^TestTreeChannel_RateCapPerTree$' -count=1", timeoutSec: 600 }
   - { name: TreeChannel_NarratorOverviewMatchesTree, run: "go test ./internal/treechannel -run '^TestTreeChannel_NarratorOverviewMatchesTree$' -count=1", timeoutSec: 600 }
 mutations:
   - id: M1
