@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/hooks/use-theme";
 import { DaemonQueryProvider } from "@/lib/query/daemon-query-provider";
 import { createQueryClient } from "@/lib/query/query-client";
+import { useRelatedBackStore } from "@/stores/related-back-store";
 import { rightPanel } from "@/lib/right-panel";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 import type { Task, TaskRelation } from "@/lib/types";
@@ -17,6 +18,17 @@ const q = new URLSearchParams(location.search);
 const scene = q.get("scene") ?? "related";
 const n = Number(q.get("n") ?? "3");
 const daemon = new FakeUsageDaemon([]);
+const FIXTURE_DIFFS: Record<string, string> = {
+  "internal/wsapi/handlers.go": "diff --git a/internal/wsapi/handlers.go b/internal/wsapi/handlers.go\n--- a/internal/wsapi/handlers.go\n+++ b/internal/wsapi/handlers.go\n@@ -10,4 +10,6 @@ func register() {\n \tmux.Handle(\"/ws\", wsHandler)\n-\tmux.Handle(\"/old\", old)\n+\tmux.Handle(\"/relations\", relations)\n+\tmux.Handle(\"/budget\", budget)\n \treturn\n }\n",
+  "docs/ui.md": "diff --git a/docs/ui.md b/docs/ui.md\n--- a/docs/ui.md\n+++ b/docs/ui.md\n@@ -1,3 +1,4 @@\n # UI\n+\n+Related is one line.\n \n",
+};
+const baseCall = daemon.client.call.bind(daemon.client);
+daemon.client.call = (async (method: string, params?: unknown) => {
+  if (method === "task.files")
+    return { files: Object.keys(FIXTURE_DIFFS).map((path) => ({ path, status: "modified", staged: false })) };
+  if (method === "task.fileDiff") return { diff: FIXTURE_DIFFS[(params as { path: string }).path] ?? "" };
+  return baseCall(method, params);
+}) as typeof daemon.client.call;
 
 const TASK: Task = {
   inPlace: false,
@@ -52,6 +64,7 @@ function relations(count: number): { rels: TaskRelation[]; issues: number[] } {
 }
 
 function Related() {
+  if (q.get("back")) useRelatedBackStore.getState().push({ fromTaskId: 1, fromTitle: "Implement search indexing", toTaskId: TASK.ID });
   const { rels, issues } = relations(n);
   return (
     <main className="flex h-dvh min-w-0 flex-col bg-background text-foreground" data-frame-ready>

@@ -1,8 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 
 import { TaskRelatedSection } from "@/components/task-related-section";
-import type { TaskRelation } from "@/lib/types";
+import type { Task, TaskRelation } from "@/lib/types";
+import { useRelatedBackStore } from "@/stores/related-back-store";
 
 const SAMPLE_RELATIONS: TaskRelation[] = [
   {
@@ -53,6 +54,55 @@ const SAMPLE_RELATIONS: TaskRelation[] = [
     state: "running",
   },
 ];
+
+const taskOf = (ID: number, Title: string): Task => ({
+  inPlace: false,
+  ID,
+  WorkspaceID: 1,
+  SpaceID: null,
+  Title,
+  Status: "active",
+  WorktreePath: null,
+  Branch: null,
+  CreatedAt: "2024-01-01T00:00:00Z",
+  UpdatedAt: "2024-01-01T00:00:00Z",
+  ArchivedAt: null,
+});
+
+describe("TaskRelatedSection Back (UX flow 2)", () => {
+  beforeEach(() => useRelatedBackStore.setState({ hops: [] }));
+
+  it("opening a row leaves a hop; the opened task offers Back, which returns and clears it", () => {
+    const jump = vi.fn();
+    const origin = taskOf(1, "Origin task");
+    const { unmount } = render(<TaskRelatedSection relations={SAMPLE_RELATIONS} onJumpToTask={jump} task={origin} />);
+    expect(screen.queryByTestId("task-related-back")).toBeNull();
+    openPill("validations");
+    fireEvent.click(screen.getByTestId("task-related-row"));
+    expect(jump).toHaveBeenCalledWith(15);
+    unmount();
+
+    // The opened task (15) has its own relations; Back leads to the origin.
+    const back = vi.fn();
+    render(<TaskRelatedSection relations={SAMPLE_RELATIONS} onJumpToTask={back} task={taskOf(15, "Validator run")} />);
+    const button = screen.getByTestId("task-related-back");
+    expect(button).toHaveTextContent("Back to Origin task");
+    fireEvent.click(button);
+    expect(back).toHaveBeenCalledWith(1);
+    expect(screen.queryByTestId("task-related-back")).toBeNull();
+    expect(useRelatedBackStore.getState().hops).toEqual([]);
+  });
+
+  it("is not offered on an unrelated task, and shows even when the opened task has no relations", () => {
+    useRelatedBackStore.getState().push({ fromTaskId: 1, fromTitle: "Origin task", toTaskId: 15 });
+    const { unmount } = render(<TaskRelatedSection relations={[]} onJumpToTask={vi.fn()} task={taskOf(99, "Other")} />);
+    expect(screen.queryByTestId("task-related-section")).toBeNull();
+    unmount();
+    render(<TaskRelatedSection relations={[]} onJumpToTask={vi.fn()} task={taskOf(15, "Validator run")} />);
+    expect(screen.getByTestId("task-related-back")).toBeInTheDocument();
+    expect(screen.queryByTestId("task-related-pill")).toBeNull();
+  });
+});
 
 const openPill = (kind: string) => fireEvent.click(document.querySelector(`[data-testid="task-related-pill"][data-kind="${kind}"]`)!);
 

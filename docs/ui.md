@@ -242,7 +242,9 @@ wrapping, so the transcript keeps its height whatever the number of relations.
 - A pill opens a panel (popover on wide screens, bottom sheet below 768 px;
   `lib/task-relation-groups.ts` does the grouping). Rows list the title, state
   badge and a short subtitle (commit short SHA, relation type, archived), live
-  and failed first. A row opens its task; remote and archived rows stay
+  and failed first. A row opens its task and leaves a hop, so the opened task's
+  Related line starts with **Back to <task>** (in memory, one hop per open, popped
+  by Back; `stores/related-back-store.ts`). A row opens its task; remote and archived rows stay
   read-only. Linked issues sit under **Issue/PR** and open the **Issue-centred
   view** (`IssueCentredView`), which queries `task.list` with `{ workspaceId,
   issueNumber }` and lists every active and archived task, validation verdict,

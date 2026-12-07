@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useRelatedBackStore } from "@/stores/related-back-store";
 import { ICON_SIZE, Icons } from "@/lib/icons";
 import { groupRelations, relationUrgency, type RelationGroup, type RelationRow } from "@/lib/task-relation-groups";
 import type { Task, TaskRelation, TaskRelationEdge, TaskRelationType } from "@/lib/types";
@@ -75,11 +76,14 @@ function RelationRowView({
   onJumpToTask,
   onOpenIssue,
   onDone,
+  origin,
 }: {
   row: RelationRow;
   onJumpToTask?: (taskId: number) => void;
   onOpenIssue?: (issueNumber: number) => void;
   onDone: () => void;
+  /** The task this panel belongs to: opening a row from it leaves a Back hop. */
+  origin?: Task | null;
 }) {
   const rel = row.relation;
   const title = rel ? rel.taskTitle || `Task #${rel.taskId}` : `Issue #${row.issueNumber}`;
@@ -91,7 +95,13 @@ function RelationRowView({
       ].filter(Boolean)
     : ["Linked issue"];
   const jump = rel && typeof rel.taskId === "number" && rel.taskId > 0 && !rel.archived && rel.type !== "remote" ? onJumpToTask : undefined;
-  const open = rel ? (jump ? () => jump(rel.taskId!) : undefined) : onOpenIssue ? () => onOpenIssue(row.issueNumber!) : undefined;
+  const open = rel
+    ? jump
+      ? () => {
+          if (origin) useRelatedBackStore.getState().push({ fromTaskId: origin.ID, fromTitle: origin.Title, toTaskId: rel.taskId! });
+          jump(rel.taskId!);
+        }
+      : undefined : onOpenIssue ? () => onOpenIssue(row.issueNumber!) : undefined;
 
   const content = (
     <>
@@ -188,7 +198,7 @@ function RelationPill({
       ) : (
         <ul className="flex flex-col">
           {rows.map((row) => (
-            <RelationRowView key={row.key} row={row} onJumpToTask={onJumpToTask} onOpenIssue={onOpenIssue} onDone={() => setOpen(false)} />
+            <RelationRowView key={row.key} row={row} onJumpToTask={onJumpToTask} onOpenIssue={onOpenIssue} onDone={() => setOpen(false)} origin={task} />
           ))}
         </ul>
       )}
@@ -271,7 +281,9 @@ export function TaskRelatedSection({
   className?: string;
 }) {
   const groups = groupRelations(relations, issueNumbers);
-  if (groups.length === 0) return null;
+  const hop = useRelatedBackStore((s) => s.hops.at(-1));
+  const back = hop && task && hop.toTaskId === task.ID && onJumpToTask ? hop : null;
+  if (groups.length === 0 && !back) return null;
 
   return (
     <section
@@ -282,7 +294,22 @@ export function TaskRelatedSection({
         className,
       )}
     >
-      <span className="shrink-0 font-medium text-foreground-muted">Related</span>
+      {back && (
+        <button
+          type="button"
+          data-testid="task-related-back"
+          title={`Back to ${back.fromTitle}`}
+          className="inline-flex h-6 max-w-[14rem] shrink-0 items-center gap-1 rounded-md px-1.5 text-ui-xs text-foreground transition-colors hover:bg-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          onClick={() => {
+            useRelatedBackStore.getState().pop();
+            onJumpToTask?.(back.fromTaskId);
+          }}
+        >
+          <Icons.back aria-hidden className={`${ICON_SIZE.xs} shrink-0`} />
+          <span className="min-w-0 truncate">Back to {back.fromTitle}</span>
+        </button>
+      )}
+      {groups.length > 0 && <span className="shrink-0 font-medium text-foreground-muted">Related</span>}
       {groups.map((group) => (
         <RelationPill key={group.kind} group={group} onJumpToTask={onJumpToTask} onOpenIssue={onOpenIssue} task={task} client={client} />
       ))}
