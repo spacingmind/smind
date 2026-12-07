@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -226,20 +227,47 @@ func (c *FollowConsumer) evaluateTarget(target int64) error {
 	}
 	now := time.Now()
 	for _, f := range follows {
+		if f.FollowUntil != nil && !now.Before(*f.FollowUntil) {
+			// An explicit follow past its until is over (#1276): cancel it
+			// when it is next evaluated, and notice nothing.
+			if err := reg.st.SetFollowState(f.ID, store.FollowCancelled, now); err != nil {
+				return err
+			}
+			continue
+		}
 		pending, err := reg.st.UnnoticedRunsForFollow(f)
 		if err != nil || len(pending) == 0 {
 			continue
 		}
-		ids, nids := make([]string, len(pending)), make([]string, len(pending))
-		for i, r := range pending {
-			ids[i], nids[i] = r.ID, store.FollowNoticeID(f.FollowerTaskID, r.ID)
-		}
 		if f.State == store.FollowSuperseded {
+			ids, nids := make([]string, len(pending)), make([]string, len(pending))
+			for i, r := range pending {
+				ids[i], nids[i] = r.ID, store.FollowNoticeID(f.FollowerTaskID, r.ID)
+			}
 			// A newer send replaced this dispatch: its notice is stale.
 			if err := reg.st.ClaimFollowNotices(f.ID, nids, ids, store.NoticeStale, now); err != nil {
 				return err
 			}
 			continue
+		}
+		pending, skipped := filterFollowPending(reg.st, f, pending)
+		if len(skipped) > 0 {
+			// Runs this follow does not want (kind filter): mark them noticed so
+			// the sweep does not keep re-evaluating them.
+			sids, snids := make([]string, len(skipped)), make([]string, len(skipped))
+			for i, r := range skipped {
+				sids[i], snids[i] = r.ID, store.FollowNoticeID(f.FollowerTaskID, r.ID)
+			}
+			if err := reg.st.ClaimFollowNotices(f.ID, snids, sids, store.NoticeDropped, now); err != nil {
+				return err
+			}
+		}
+		if len(pending) == 0 {
+			continue
+		}
+		ids, nids := make([]string, len(pending)), make([]string, len(pending))
+		for i, r := range pending {
+			ids[i], nids[i] = r.ID, store.FollowNoticeID(f.FollowerTaskID, r.ID)
 		}
 		if busy {
 			// Silent while the target has queued work or busy children, for at
@@ -256,6 +284,29 @@ func (c *FollowConsumer) evaluateTarget(target int64) error {
 		}
 	}
 	return nil
+}
+
+// filterFollowPending splits finished runs into those the follow's kinds ask
+// for and those it does not (#1276). "run" wants every one, "failure" a failed
+// one, "handoff" one that submitted a handoff. The skipped runs are claimed as
+// dropped by the caller so the sweep does not revisit them.
+func filterFollowPending(st *store.Store, f store.Follow, pending []store.Run) (want, skip []store.Run) {
+	if f.Kinds == "" || f.Kinds == store.FollowKindRun {
+		return pending, nil
+	}
+	handoffInterest := strings.Contains(f.Kinds, store.FollowKindHandoff)
+	for _, r := range pending {
+		hasHandoff := false
+		if handoffInterest {
+			hasHandoff, _ = st.RunHandoffExists(r.ID)
+		}
+		if f.WantsRun(r, hasHandoff) {
+			want = append(want, r)
+		} else {
+			skip = append(skip, r)
+		}
+	}
+	return want, skip
 }
 
 // noticeFollow queues f's notice for pending (or drops it when nobody can hear).

@@ -18,7 +18,11 @@ import (
 const (
 	KindCron        = "cron"
 	KindWorkflowRun = "github.workflow_run"
-	KindManual      = "manual"
+	// KindEvent is the journal event trigger (#1276, E7): a daemon event such as
+	// a failed run, a blocked handoff or an archived task wakes the automation.
+	// EventKinds filters it.
+	KindEvent  = "smind.event"
+	KindManual = "manual"
 
 	// OriginAutomation is the run/queue origin of every task an automation
 	// starts. It is not "agent" (the tree budget would refuse the first run)
@@ -85,13 +89,18 @@ func (r Rails) ArchiveWhenDoneEnabled() bool {
 }
 
 // SignalSpec is the signal definition. Cron uses Cron; github.workflow_run
-// uses Workflow, Branch and Conclusions.
+// uses Workflow, Branch and Conclusions; smind.event uses EventKinds.
 type SignalSpec struct {
 	Kind        string   `json:"kind"`
 	Cron        string   `json:"cron,omitempty"`
 	Workflow    string   `json:"workflow,omitempty"`
 	Branch      string   `json:"branch,omitempty"`
 	Conclusions []string `json:"conclusions,omitempty"`
+	// EventKinds filters smind.event: each entry is a signal kind, a detail
+	// (a failure kind or handoff outcome), or "kind:detail" -- e.g.
+	// "run.failed", "run.failed:plan_window_exhausted", "handoff_blocked".
+	// See EventSource for the vocabulary.
+	EventKinds []string `json:"eventKinds,omitempty"`
 }
 
 // Target pins a firing to an existing chat instead of creating a task
@@ -120,6 +129,9 @@ type Limits struct {
 
 var (
 	nameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9 ._-]*$`)
+	// eventFilterOK is one smind.event filter entry: a signal kind, a detail,
+	// or kind:detail.
+	eventFilterOK = regexp.MustCompile(`^[a-z][a-z0-9_.:-]{0,63}$`)
 	// placeholderRe matches {{signal.<field>}}; only the fields in
 	// scalarFields may be referenced (ids, sha, branch: never free text).
 	placeholderRe = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_.]+)\s*\}\}`)
@@ -127,6 +139,11 @@ var (
 		"signal.repo": true, "signal.workflow": true, "signal.workflowId": true, "signal.branch": true,
 		"signal.headSha": true, "signal.runId": true, "signal.runUrl": true, "signal.conclusion": true,
 		"signal.event": true, "signal.scheduledAt": true, "signal.firedAt": true, "signal.catchup": true,
+		// smind.event (#1276): the derived kind and its detail, the handoff
+		// outcome and the ids. Free text (the handoff summary) stays in the
+		// envelope only.
+		"signal.taskId": true, "signal.eventId": true, "signal.kind": true, "signal.detail": true,
+		"signal.failureKind": true, "signal.handoff": true, "signal.journalKind": true,
 	}
 	unattendedModes = map[string]bool{"full-access": true, "bypassPermissions": true, "bypass": true, "dontAsk": true}
 )
@@ -197,8 +214,20 @@ func (d Def) Validate(lim Limits) error {
 				return fmt.Errorf("signal.conclusions: %q is not one of failure, cancelled, timed_out", c)
 			}
 		}
+	case KindEvent:
+		if len(d.Signal.EventKinds) == 0 {
+			return fmt.Errorf("signal.eventKinds is required for smind.event (at least one kind, e.g. run.failed)")
+		}
+		if len(d.Signal.EventKinds) > 10 {
+			return fmt.Errorf("signal.eventKinds: at most 10 entries")
+		}
+		for _, k := range d.Signal.EventKinds {
+			if !eventFilterOK.MatchString(k) {
+				return fmt.Errorf("signal.eventKinds: %q is not a kind (lowercase letters, digits, '_', '.', ':' or '-', 64 chars max)", k)
+			}
+		}
 	default:
-		return fmt.Errorf("signal.kind %q is not supported (cron, github.workflow_run)", d.Signal.Kind)
+		return fmt.Errorf("signal.kind %q is not supported (cron, github.workflow_run, smind.event)", d.Signal.Kind)
 	}
 	t := d.Template
 	if t.ProfileID <= 0 {
@@ -219,7 +248,7 @@ func (d Def) Validate(lim Limits) error {
 	for _, field := range []string{t.TitleTemplate, t.PromptTemplate} {
 		for _, m := range placeholderRe.FindAllStringSubmatch(field, -1) {
 			if !scalarFields[m[1]] {
-				return fmt.Errorf("placeholder {{%s}} is not allowed: only scalar signal fields (repo, workflow, branch, headSha, runId, runUrl, conclusion, event, scheduledAt, firedAt, catchup)", m[1])
+				return fmt.Errorf("placeholder {{%s}} is not allowed: only scalar signal fields (repo, workflow, branch, headSha, runId, runUrl, conclusion, event, scheduledAt, firedAt, catchup, taskId, eventId, kind, detail, failureKind, handoff, journalKind)", m[1])
 			}
 		}
 	}

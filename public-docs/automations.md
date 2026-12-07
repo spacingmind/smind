@@ -8,9 +8,10 @@ order: 16
 # Automations
 
 An automation starts a task for you when something happens: a time on a
-schedule, or a GitHub workflow run that failed. It is off until you turn it on
-twice (once for the whole daemon, once for the automation), and only you can do
-that. No agent, and no task an automation started, can create, change, enable
+schedule, a GitHub workflow run that failed, or an event inside smind such as a
+run that failed or a handoff that came back blocked. It is off until you turn it
+on twice (once for the whole daemon, once for the automation), and only you can
+do that. No agent, and no task an automation started, can create, change, enable
 or fire an automation.
 
 ## Turn them on
@@ -54,6 +55,16 @@ state and `smind automation show 1` shows the next fire times.
   and `timed_out`; `failure` is the default). The
   daemon asks GitHub through `gh`, by default every five minutes, so there is no
   public URL to set up. Enabling the automation never replays old runs.
+- **smind.event**: an event in the daemon's journal, filtered by `eventKinds`.
+  `run.failed` is a run that failed, `run.done` one that finished,
+  `handoff_blocked` a run whose handoff reports it is blocked; a colon narrows
+  it, for example `run.failed:plan_window_exhausted`. Other journal kinds such
+  as `task.archived` work too. Create it with
+  `smind automation create ... --event run.failed:plan_window_exhausted`.
+  Each event fires an automation at most once (deduplicated by event id, even
+  across a restart), and the other limits below still apply. The prompt gets
+  the event as quoted data: the task, the run, the kind and the handoff
+  summary, capped at 4 KB.
 
 ## What starts, and how it is limited
 

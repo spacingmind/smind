@@ -133,6 +133,18 @@ the follower's chat (`parentnotify.go`, `childevent_text.go`).
 |---|---|---|
 | **Standing parent follow** (`origin=parent`) | with every child task (the migration backfills existing children) | as long as the child; covers every run of it, whoever sent the prompt (a human, the CLI, the parent) |
 | **Per-send follow** (`origin=send`, or `grant` for a #1203 send grant) | in the transaction that inserts the run row of a non-parent agent send | until that dispatch is noticed; a newer send by the same follower on the same target supersedes it |
+| **Explicit follow** (`origin=explicit`) | `task_follow` / `smind task follow <followerTaskId> <targetTaskId>` (no send needed) | until `task_unfollow` / its `follow_until`, or archiving either side |
+
+An explicit follow is how a task watches another without sending to it (`task_follow`
+MCP tool, `smind task follow`). Its `kinds` pick what it hears about: `run` (any
+finished run, the default), `failure` (a failed run) or `handoff` (a run that
+submitted a handoff), comma-separated; `follow_until` (RFC3339) ends it. Creating
+it twice refreshes the one follow instead of adding a second. It is suppressed,
+and nothing is created, when either side is archived (an archived follower is
+never woken); a live one is cancelled when either side is archived. `task_unfollow`
+(`smind task unfollow`) cancels one by id, or every follow between a follower and
+a target. An agent may follow or unfollow only as its own task; the daemon fills
+the follower from the run identity.
 
 A send whose run never starts (rejected, or a queued item withdrawn before it
 delivers) creates and keeps no follow. `task_send {notifyOnFinish:false}` keeps
@@ -498,8 +510,9 @@ ephemeral and do not count as unmerged code work; keep durable automation notes
 in the automation memory block. Git tasks retain #1106's unmerged-work guard.
 
 (ADR-0044, `internal/automation`.) An automation is a human-authored rule that
-starts a task when a signal fires (cron, `github.workflow_run`, or manual), or
-queues a prompt into an existing task chat (`target.taskId`, `target.chatId`).
+starts a task when a signal fires (cron, `github.workflow_run`, `smind.event`,
+or manual), or queues a prompt into an existing task chat (`target.taskId`,
+`target.chatId`).
 In target mode each fire queues the rendered prompt into that chat with
 `whenBusy: queue` and source `automation`, the chat keeps its sticky profile,
 and a target that is archived or deleted auto-pauses the automation (no
@@ -510,6 +523,28 @@ per-hour cap, single flight, budget, and auto-pause after consecutive failures.
 A firing records an audit row (fire, deduped, capped, paused, missed,
 disabled_kill_switch, failed); in target mode the audit is linked to the
 delivered run when it starts.
+
+**Event trigger (`smind.event`, E7 of Discussion #1229).** The event source
+(`internal/automation/source_event.go`) reads the journal after a per-automation
+cursor (the first poll primes it at the head, so enabling never replays history)
+and fires on the events whose `eventKinds` filter matches. One journal event is
+one signal, fingerprinted by event id; the engine dedupes on that fingerprint
+across its whole audit history, so a replay after a crash cannot fire twice
+(within the rails' coalescing: single flight and the per-hour cap still fold a
+burst). The filter entries are the signal kind, a detail, a handoff outcome, or
+`kind:detail`:
+
+| Event | Signal kind | Detail |
+|---|---|---|
+| a run ended | `run.done`, `run.failed` (error or interrupted), `run.stopped` | failure kind (`run.failed`), stop reason (`run.stopped`), `interrupted` |
+| a run submitted a handoff | the run's kind above | `handoff` carries the outcome (`delivered`, `blocked`, `reopen_request`, `dependency_request`) |
+| any other journal kind | the journal kind itself (`task.archived`, `run.failover`, ...) | |
+
+So `run.failed`, `run.failed:plan_window_exhausted`, `handoff_blocked` and
+`task.archived` are all valid filters. The prompt receives the payload as quoted
+data: the event id and kind, the task (id, title), the run (id, status, failure
+kind) and the handoff (outcome, summary), capped at 4 KB. CLI:
+`smind automation create --event run.failed:plan_window_exhausted ...`.
 
 `rails.archiveWhenDone` (default `true` for new automations; existing
 automations keep `false` until edited) archives the fired task once its tree is

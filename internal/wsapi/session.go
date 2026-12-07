@@ -40,7 +40,7 @@ var RunScopedMethods = []string{
 	"run.setPermissionMode", "run.start", "run.stop",
 	"session.identify",
 	"steward.digest.get", "steward.verdict.submit",
-	"task.archive", "task.create", "task.diff", "task.get", "task.list", "task.tree",
+	"task.archive", "task.create", "task.diff", "task.follow", "task.get", "task.list", "task.tree", "task.unfollow",
 	"usage.summary",
 	"validation.contract.get", "validation.contract.submit", "validation.get", "validation.list", "validation.request", "validation.verdict.submit",
 	"workspace.list", "workspace.policy.get",

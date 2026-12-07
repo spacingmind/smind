@@ -4,7 +4,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/spacingmind/smind/internal/events"
 )
 
 // Follow states (follows.state, #1246).
@@ -24,6 +27,67 @@ const (
 	FollowOriginExplicit = "explicit"
 	FollowOriginHuman    = "human"
 )
+
+// Follow kinds (follows.kinds): what a follow wants to hear about, a
+// comma-separated list. "run" (the default) is every finished run.
+const (
+	FollowKindRun     = "run"     // any finished run
+	FollowKindFailure = "failure" // a run that failed (error or interrupted)
+	FollowKindHandoff = "handoff" // a run that submitted a handoff
+)
+
+// followKindOrder is the canonical order of a normalised kinds value.
+var followKindOrder = []string{FollowKindRun, FollowKindFailure, FollowKindHandoff}
+
+// ParseFollowKinds validates a follows.kinds value ("" means "run") and
+// returns it normalised: known kinds only, deduplicated, canonical order.
+func ParseFollowKinds(kinds string) (string, error) {
+	if kinds == "" {
+		return FollowKindRun, nil
+	}
+	want := map[string]bool{}
+	for _, k := range strings.Split(kinds, ",") {
+		k = strings.TrimSpace(k)
+		switch k {
+		case FollowKindRun, FollowKindFailure, FollowKindHandoff:
+			want[k] = true
+		case "":
+		default:
+			return "", fmt.Errorf("unknown follow kind %q (run, failure, handoff)", k)
+		}
+	}
+	if len(want) == 0 {
+		return FollowKindRun, nil
+	}
+	var out []string
+	for _, k := range followKindOrder {
+		if want[k] {
+			out = append(out, k)
+		}
+	}
+	return strings.Join(out, ","), nil
+}
+
+// WantsRun reports whether the follow's kinds include r (hasHandoff says
+// whether r submitted a handoff). "run" covers every finished run; "failure"
+// an error or interrupted one; "handoff" one with a handoff row.
+func (f Follow) WantsRun(r Run, hasHandoff bool) bool {
+	for _, k := range strings.Split(f.Kinds, ",") {
+		switch strings.TrimSpace(k) {
+		case FollowKindRun, "":
+			return true
+		case FollowKindFailure:
+			if r.Status == "error" || r.Status == "interrupted" {
+				return true
+			}
+		case FollowKindHandoff:
+			if hasHandoff {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // Notice states (follow_notices.state).
 const (
@@ -133,6 +197,93 @@ func createSendFollowTx(tx *sql.Tx, followerChatID, targetTaskID, targetChatID i
 	}
 	return nil
 }
+
+// CreateExplicitFollow creates (or refreshes) a standing follow of
+// targetTaskID by followerTaskID: the task_follow tool (#1276, E7). kinds is
+// the interest list ("" = "run", see ParseFollowKinds); followUntil nil means
+// no expiry. A live explicit follow of the same pair is refreshed rather than
+// duplicated, so task_follow twice is one follow.
+//
+// It returns a non-empty suppressed reason, and creates nothing, when either
+// side is archived: an archived follower is never woken, and an archived target
+// has no work left to report. Unknown ids are an error.
+func (s *Store) CreateExplicitFollow(followerTaskID, followerChatID, targetTaskID int64, kinds string, followUntil *time.Time) (Follow, string, error) {
+	if followerTaskID <= 0 || targetTaskID <= 0 {
+		return Follow{}, "", fmt.Errorf("follower and target task id are required")
+	}
+	if followerTaskID == targetTaskID {
+		return Follow{}, "", fmt.Errorf("a task cannot follow itself")
+	}
+	norm, err := ParseFollowKinds(kinds)
+	if err != nil {
+		return Follow{}, "", err
+	}
+	follower, err := s.GetTask(followerTaskID)
+	if err != nil {
+		return Follow{}, "", fmt.Errorf("follower task %d: %w", followerTaskID, err)
+	}
+	target, err := s.GetTask(targetTaskID)
+	if err != nil {
+		return Follow{}, "", fmt.Errorf("target task %d: %w", targetTaskID, err)
+	}
+	if follower.ArchivedAt != nil {
+		return Follow{}, "follower task is archived", nil
+	}
+	if target.ArchivedAt != nil {
+		return Follow{}, "target task is archived", nil
+	}
+	if followerChatID != 0 {
+		c, err := s.GetChat(followerChatID)
+		if err != nil || c.TaskID != followerTaskID {
+			return Follow{}, "", fmt.Errorf("chat %d is not a chat of task %d", followerChatID, followerTaskID)
+		}
+	}
+	now := time.Now().UTC()
+	var id int64
+	err = s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		var live int64
+		err := tx.QueryRow(`SELECT id FROM follows WHERE follower_task_id = ? AND target_task_id = ? AND origin = ? AND state IN (?, ?) ORDER BY id DESC LIMIT 1`,
+			followerTaskID, targetTaskID, FollowOriginExplicit, FollowActive, FollowPending).Scan(&live)
+		switch {
+		case err == nil:
+			id = live
+			_, err = tx.Exec(`UPDATE follows SET follower_chat_id = ?, kinds = ?, follow_until = ?, updated_at = ? WHERE id = ?`,
+				followerChatID, norm, timePtrToNull(utcPtr(followUntil)), now, id)
+			return nil, err
+		case errors.Is(err, sql.ErrNoRows):
+			res, err := tx.Exec(`INSERT INTO follows (follower_task_id, follower_chat_id, target_task_id, origin, kinds, state, follow_until, since, created_at, updated_at)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				followerTaskID, followerChatID, targetTaskID, FollowOriginExplicit, norm, FollowActive, timePtrToNull(utcPtr(followUntil)), now, now, now)
+			if err != nil {
+				return nil, err
+			}
+			id, err = res.LastInsertId()
+			return nil, err
+		default:
+			return nil, err
+		}
+	})
+	if err != nil {
+		return Follow{}, "", fmt.Errorf("create explicit follow: %w", err)
+	}
+	f, err := s.getFollow(id)
+	if err != nil {
+		return Follow{}, "", err
+	}
+	return f, "", nil
+}
+
+// getFollow returns one follow row by id.
+func (s *Store) getFollow(id int64) (Follow, error) {
+	f, err := scanFollow(s.db.QueryRow(`SELECT `+followColumns+` FROM follows WHERE id = ?`, id))
+	if err != nil {
+		return Follow{}, fmt.Errorf("get follow %d: %w", id, err)
+	}
+	return f, nil
+}
+
+// GetFollow returns one follow row by id (the task_unfollow read).
+func (s *Store) GetFollow(id int64) (Follow, error) { return s.getFollow(id) }
 
 // cancelFollowsForTaskTx cancels every live follow whose follower or target is
 // taskID (archiving either side ends the follow).

@@ -274,7 +274,7 @@ type runLogsResult struct {
 
 func cmdTask(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind task <new|ls|send|runs|attach|wait|logs|stop|permissions|approve|deny|answer|mode|options|set-option|chat|queue|tree|archive|budget> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind task <new|ls|send|runs|attach|wait|logs|stop|permissions|approve|deny|answer|mode|options|set-option|chat|queue|tree|archive|follow|unfollow|budget> ...")
 		return 2
 	}
 	switch args[0] {
@@ -316,6 +316,10 @@ func cmdTask(args []string) int {
 		return cmdTaskTree(args[1:])
 	case "archive":
 		return cmdTaskArchive(args[1:])
+	case "follow":
+		return cmdTaskFollow(args[1:])
+	case "unfollow":
+		return cmdTaskUnfollow(args[1:])
 	case "budget":
 		return cmdTaskBudget(args[1:])
 	default:
@@ -2270,6 +2274,158 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 		return status
 	}
 	return status + " (" + disposition + ")"
+}
+
+const cmdTaskFollowUsage = "usage: smind task follow <followerTaskId> <targetTaskId> [--kinds run|failure|handoff] [--until <RFC3339>] [--chat <chatId>]"
+
+// followRow is one follows row as task.follow returns it.
+type followRow struct {
+	ID             int64
+	FollowerTaskID int64
+	FollowerChatID int64
+	TargetTaskID   int64
+	Origin         string
+	Kinds          string
+	State          string
+	FollowUntil    *string
+	Since          string
+}
+
+// cmdTaskFollow creates (or refreshes) an explicit follow: followerTaskId
+// hears about targetTaskId's finished runs. --kinds picks what it hears about
+// (run = any finished run, the default; failure; handoff), --until ends it at
+// an RFC3339 time, --chat names the follower chat that receives the notice
+// (default: the follower's live chat). Nothing is created when either task is
+// archived; the command says so and succeeds.
+func cmdTaskFollow(args []string) int {
+	var kinds, until string
+	var chat int64
+	var pos []string
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--kinds" && i+1 < len(args):
+			i++
+			kinds = args[i]
+		case a == "--until" && i+1 < len(args):
+			i++
+			until = args[i]
+		case a == "--chat" && i+1 < len(args):
+			i++
+			id, err := parseInt64(args[i])
+			if err != nil {
+				fmt.Fprintf(os.Stderr, "task follow: invalid chatId %q: %v\n", args[i], err)
+				return 2
+			}
+			chat = id
+		case strings.HasPrefix(a, "-"):
+			fmt.Fprintf(os.Stderr, "task follow: unknown flag %q\n", a)
+			fmt.Fprintln(os.Stderr, cmdTaskFollowUsage)
+			return 2
+		default:
+			pos = append(pos, a)
+		}
+	}
+	if len(pos) != 2 {
+		fmt.Fprintln(os.Stderr, cmdTaskFollowUsage)
+		return 2
+	}
+	follower, err := parseInt64(pos[0])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "task follow: invalid followerTaskId %q: %v\n", pos[0], err)
+		return 2
+	}
+	target, err := parseInt64(pos[1])
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "task follow: invalid targetTaskId %q: %v\n", pos[1], err)
+		return 2
+	}
+	params := map[string]any{"followerTaskId": follower, "targetTaskId": target}
+	if kinds != "" {
+		params["kinds"] = kinds
+	}
+	if until != "" {
+		params["followUntil"] = until
+	}
+	if chat != 0 {
+		params["followerChatId"] = chat
+	}
+	client, err := dialDaemon(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer client.Close()
+	var out struct {
+		Follow     *followRow `json:"follow"`
+		Suppressed string     `json:"suppressed"`
+	}
+	if err := client.Call(context.Background(), "task.follow", params, &out); err != nil {
+		fmt.Fprintf(os.Stderr, "task follow: %v\n", err)
+		return 1
+	}
+	if out.Suppressed != "" || out.Follow == nil {
+		reason := out.Suppressed
+		if reason == "" {
+			reason = "no follow was created"
+		}
+		fmt.Printf("not followed: %s\n", reason)
+		return 0
+	}
+	f := out.Follow
+	untilText := "-"
+	if f.FollowUntil != nil {
+		untilText = *f.FollowUntil
+	}
+	fmt.Printf("follow %d: task %d follows task %d (kinds %s, until %s)\n", f.ID, f.FollowerTaskID, f.TargetTaskID, f.Kinds, untilText)
+	return 0
+}
+
+const cmdTaskUnfollowUsage = "usage: smind task unfollow <followId>  |  smind task unfollow <followerTaskId> <targetTaskId>"
+
+// cmdTaskUnfollow cancels one follow by id, or every follow between a
+// follower and a target.
+func cmdTaskUnfollow(args []string) int {
+	if len(args) != 1 && len(args) != 2 {
+		fmt.Fprintln(os.Stderr, cmdTaskUnfollowUsage)
+		return 2
+	}
+	params := map[string]any{}
+	if len(args) == 1 {
+		id, err := parseInt64(args[0])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "task unfollow: invalid followId %q: %v\n", args[0], err)
+			return 2
+		}
+		params["followId"] = id
+	} else {
+		follower, err := parseInt64(args[0])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "task unfollow: invalid followerTaskId %q: %v\n", args[0], err)
+			return 2
+		}
+		target, err := parseInt64(args[1])
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "task unfollow: invalid targetTaskId %q: %v\n", args[1], err)
+			return 2
+		}
+		params["followerTaskId"], params["targetTaskId"] = follower, target
+	}
+	client, err := dialDaemon(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer client.Close()
+	var out struct {
+		Cancelled int64 `json:"cancelled"`
+	}
+	if err := client.Call(context.Background(), "task.unfollow", params, &out); err != nil {
+		fmt.Fprintf(os.Stderr, "task unfollow: %v\n", err)
+		return 1
+	}
+	fmt.Printf("cancelled %d follow(s).\n", out.Cancelled)
+	return 0
 }
 
 // cmdTaskRuns lists a task's runs, most recent first (run.list's own

@@ -237,6 +237,9 @@ Usage:
   smind task logs <runId> [-f|--follow] [--tail N]        show (or follow) a run's history
   smind task stop <runId>                                  stop a running run
   smind task archive <taskId> [--delete-branch] [--force]  archive a task (shows what it puts at risk first)
+  smind task follow <followerTaskId> <targetTaskId>      hear about a task's finished runs without sending to it
+      [--kinds run|failure|handoff] [--until <RFC3339>] [--chat <chatId>]
+  smind task unfollow <followId> | <followerTaskId> <targetTaskId>  cancel an explicit follow
 
   smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept]
       [--thinking-level=<level>] [--model=<model>]

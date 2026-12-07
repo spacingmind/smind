@@ -361,6 +361,23 @@ func (s *Store) HasAutomationFireSince(automationID int64, fingerprint string, s
 	return n > 0, nil
 }
 
+// HasAutomationAuditFingerprint reports whether any audit row of the
+// automation (whatever its decision) carries the fingerprint. It is the
+// smind.event dedupe (#1276): one journal event is evaluated at most once per
+// automation, even when a replay repeats it outside the dedupe window.
+func (s *Store) HasAutomationAuditFingerprint(automationID int64, fingerprint string) (bool, error) {
+	var one int
+	err := s.db.QueryRow(`SELECT 1 FROM automation_audit WHERE automation_id = ? AND fingerprint = ? LIMIT 1`,
+		automationID, fingerprint).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("check automation fingerprint: %w", err)
+	}
+	return true, nil
+}
+
 // AutomationAuditForTask returns the fire row that started taskID (the task's
 // link back to its automation), or ok=false.
 func (s *Store) AutomationAuditForTask(taskID int64) (AutomationAudit, bool, error) {

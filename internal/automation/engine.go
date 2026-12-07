@@ -269,7 +269,10 @@ func (e *Engine) tickPoll(ctx context.Context, cfg Config, a store.Automation, d
 		return
 	}
 	interval := defaultPoll
-	if d.Rails.PollMinutes > 0 {
+	switch {
+	case a.SignalKind == KindEvent:
+		interval = 0 // the journal is local: read it on every tick
+	case d.Rails.PollMinutes > 0:
 		interval = time.Duration(d.Rails.PollMinutes) * time.Minute
 	}
 	res, err := src.Poll(ctx, a, d, now)
@@ -332,7 +335,17 @@ func (e *Engine) evaluate(ctx context.Context, cfg Config, a store.Automation, d
 	if window == 0 && sig.Kind == KindCron {
 		window = cronDedupeFloor
 	}
-	if !manual && window > 0 {
+	switch {
+	case manual:
+	case sig.Kind == KindEvent:
+		// Dedupe by event id, not by a time window (#1276): a journal event is
+		// evaluated at most once per automation, even when a replay repeats it
+		// after the cursor was lost.
+		dup, err := e.d.Store.HasAutomationAuditFingerprint(a.ID, sig.Fingerprint)
+		if err == nil && dup {
+			return deny(store.AuditDeduped, "this event was already evaluated for this automation")
+		}
+	case window > 0:
 		dup, err := e.d.Store.HasAutomationFireSince(a.ID, sig.Fingerprint, now.Add(-window))
 		if err == nil && dup {
 			return deny(store.AuditDeduped, "an identical signal already fired inside the dedupe window")

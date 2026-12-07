@@ -69,7 +69,9 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
 
 ## Event journal (E0 of the event-driven core)
 
-Follows (E3), a consumer of this journal, are described in [orchestration.md](orchestration.md#follows).
+Follows (E3), a consumer of this journal, and the `smind.event` automation source (E7), which reads it
+through a per-automation cursor, are described in [orchestration.md](orchestration.md#follows) and
+[orchestration.md](orchestration.md#automations).
 
 
 Every committed run, task, space, workspace and chat state transition also appends one row to the `events` table
@@ -89,7 +91,9 @@ timing are unchanged (the bus is fed from the journal in E1).
 - **Dispatcher**: one reader goroutine reads `seq > cursor` for each registered consumer, woken by a non-blocking commit signal
   (a channel of one) and a 5 s fallback timer. A consumer's cursor (`event_consumers`) advances in the **same transaction** as
   the consumer's effect, so a crash redelivers exactly the uncommitted batch. Durable consumers registered in E5 (#1274):
-  `push` (`push_outbox`, restart-safe dedupe) and `inbox` (event-driven `inbox.changed` without the 2 s poll).
+  `push` (`push_outbox`, restart-safe dedupe) and `inbox` (event-driven `inbox.changed` without the 2 s poll). The
+  `smind.event` automation source (E7, #1276) reads the journal too, but through one cursor per automation
+  (`automations.poll_cursor`) rather than a dispatcher consumer, so each automation sees each event once.
 - **Retention**: events are kept for `events.retentionDays` (default 7) and at most `events.maxRows` (default 50000); the
   dispatcher prunes at start and hourly. A consumer whose cursor falls below the retention floor gets
   `ErrResyncRequired` (or its `ResyncRequired` hook) and is never skipped silently.

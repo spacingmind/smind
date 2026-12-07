@@ -59,6 +59,8 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"task.setBudget":           handleTaskSetBudget(db, reg),
 		"debug.memory":             handleDebugMemory(reg),
 		"task.archive":             handleTaskArchive(wm, reg),
+		"task.follow":              handleTaskFollow(db),
+		"task.unfollow":            handleTaskUnfollow(db),
 		"task.archivePreview":      handleTaskArchivePreview(wm),
 		"task.restore":             handleTaskRestore(wm),
 		"task.tree":                handleTaskTree(db, reg, nil),
