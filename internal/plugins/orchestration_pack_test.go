@@ -194,8 +194,11 @@ func TestOrchestrationPack_SupervisorProfile_HasOrchestrationTools(t *testing.T)
 	if !ok {
 		t.Fatal("no supervisor profile")
 	}
-	if sup.OrchestrationTools == nil || !*sup.OrchestrationTools {
-		t.Fatalf("supervisor orchestrationTools = %v, want true", sup.OrchestrationTools)
+	if sup.OrchestrationTools == nil {
+		t.Fatal("supervisor orchestrationTools is unset, want true")
+	}
+	if !*sup.OrchestrationTools {
+		t.Fatal("supervisor orchestrationTools = false, want true")
 	}
 	if sup.ChildPolicy != "profiles" {
 		t.Fatalf("supervisor childPolicy = %q, want profiles", sup.ChildPolicy)
