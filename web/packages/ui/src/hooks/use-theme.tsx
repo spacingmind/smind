@@ -17,6 +17,12 @@ function prefersDarkNow(): boolean {
   return window.matchMedia(DARK_MEDIA_QUERY).matches;
 }
 
+/** The webview is transparent on macOS, so the page's own opacity is what shows the desktop through (#1160). */
+export function applyWindowOpacity(opacity: number) {
+  if (typeof document === "undefined") return;
+  document.documentElement.style.opacity = opacity >= 1 ? "" : String(opacity);
+}
+
 interface ThemeContextValue {
   /** The user's stored choice -- what the theme control shows as selected. */
   preference: ThemePreference;
@@ -66,7 +72,30 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(() => readStoredThemePreference());
   const [systemPrefersDark, setSystemPrefersDark] = useState<boolean>(() => prefersDarkNow());
 
-  const resolved = resolveTheme(preference, systemPrefersDark);
+  // #1160: a task window pinned to its own theme. Never written to storage, so main keeps its own.
+  const [override, setOverride] = useState<ThemePreference | null>(null);
+  useEffect(() => {
+    if (!isDesktop) return;
+    let cancelled = false;
+    const read = () =>
+      Promise.resolve()
+        .then(() => desktop.appearanceGet())
+        .then((a) => {
+          if (cancelled) return;
+          setOverride(a.themeOverride);
+          applyWindowOpacity(a.supported ? a.opacity : 1);
+        })
+        .catch(() => {});
+    void read();
+    window.addEventListener("focus", read);
+    return () => {
+      cancelled = true;
+      window.removeEventListener("focus", read);
+    };
+  }, []);
+  const effective = override ?? preference;
+
+  const resolved = resolveTheme(effective, systemPrefersDark);
 
   // Applies on every resolve change (preference change, or the OS query
   // flipping while pinned to "system") -- index.html's pre-paint script
@@ -91,8 +120,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (!isDesktop) return;
     let cancelled = false;
     desktopWindow
-      .setTheme(preference, resolved)
-      .then(() => (preference === "system" ? desktop.getSystemTheme() : null))
+      .setTheme(effective, resolved)
+      .then(() => (effective === "system" ? desktop.getSystemTheme() : null))
       .then((native) => {
         if (!cancelled && native) setSystemPrefersDark(native === "dark");
       })
@@ -100,25 +129,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [preference, resolved]);
+  }, [effective, resolved]);
 
   // Desktop: follow the native window's theme changes while on "system".
   useEffect(() => {
-    if (!isDesktop || preference !== "system") return;
+    if (!isDesktop || effective !== "system") return;
     return desktop.onSystemThemeChanged((theme) => setSystemPrefersDark(theme === "dark"));
-  }, [preference]);
+  }, [effective]);
 
   // Only listens while "system" is selected, so a light/dark-pinned user
   // never has the OS query silently steer them back -- matches the plan's
   // "reacts to OS changes while on system" acceptance criterion precisely
   // (not "always listens").
   useEffect(() => {
-    if (preference !== "system" || typeof window === "undefined" || !window.matchMedia) return;
+    if (effective !== "system" || typeof window === "undefined" || !window.matchMedia) return;
     const mql = window.matchMedia(DARK_MEDIA_QUERY);
     const onChange = (e: MediaQueryListEvent) => setSystemPrefersDark(e.matches);
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
-  }, [preference]);
+  }, [effective]);
 
   const setPreference = useCallback((pref: ThemePreference) => {
     setPreferenceState(pref);

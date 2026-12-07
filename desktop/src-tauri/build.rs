@@ -96,6 +96,8 @@ fn main() {
             "connection_version",
             "window_ready",
             "window_set_theme",
+            "appearance_get",
+            "appearance_set",
             "app_update_check",
             "app_update_install",
         ]));

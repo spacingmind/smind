@@ -18,6 +18,7 @@ use smind_daemon_client::proxy::{ProxyState, Registry};
 use smind_daemon_client::Config;
 
 mod app_settings;
+mod appearance;
 mod assets;
 mod attention_focus;
 mod audit_guard;
@@ -210,6 +211,8 @@ pub fn run() {
             windows::window_open_task,
             window_chrome::window_ready,
             window_chrome::window_set_theme,
+            appearance::appearance_get,
+            appearance::appearance_set,
             updater::app_update_check,
             updater::app_update_install,
         ]))
@@ -308,8 +311,10 @@ pub fn run() {
             // off and let the webview deliver HTML5 drops.
             .disable_drag_drop_handler();
             let builder = navigation::guard_navigation(builder, proxy_origin);
-            let win = window_chrome::configure(builder, window_chrome::load_surface(app.handle()))
-                .build()?;
+            let appearance = appearance::current(app.handle());
+            let surface = appearance
+                .launch_surface(MAIN_WINDOW, window_chrome::load_surface(app.handle()));
+            let win = window_chrome::configure(builder, surface, &appearance).build()?;
             window_chrome::arm_fallback(app.handle());
 
             // quick-wins AC2: restore the persisted zoom level.

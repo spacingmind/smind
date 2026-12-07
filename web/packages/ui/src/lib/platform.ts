@@ -124,6 +124,21 @@ export interface AppSettings {
   notifyFailure: boolean;
 }
 
+/** The Rust-owned `appearance.json` (#1160) as the calling window sees it. */
+export type VibrancyMaterial = "sidebar" | "window" | "hud" | "menu";
+export type TaskWindowTheme = "inherit" | "light" | "dark" | "system";
+export interface DesktopAppearance {
+  vibrancy: boolean;
+  material: VibrancyMaterial;
+  /** Window opacity, 0.6..=1 (Rust clamps). */
+  opacity: number;
+  taskTheme: TaskWindowTheme;
+  /** Whether this platform can show vibrancy and opacity at all (macOS today). */
+  supported: boolean;
+  /** The theme preference THIS window must use instead of its stored one; `null` = none (main, or inheriting). */
+  themeOverride: "light" | "dark" | "system" | null;
+}
+
 /** What `connections_probe(url)` learned about a daemon URL, without saving anything (ADR-0031 D7 (b)). */
 export interface ProbeResult {
   reachable: boolean;
@@ -227,6 +242,9 @@ export interface DesktopApi {
   /** Reads/patches `app-settings.json` (`app_settings_get`/`app_settings_set`); a patch only changes the fields it names and the result is what is now stored. */
   appSettingsGet(): Promise<AppSettings>;
   appSettingsSet(patch: Partial<AppSettings>): Promise<AppSettings>;
+  /** Reads/patches `appearance.json` (`appearance_get`/`appearance_set`): vibrancy, material, opacity, task-window theme. */
+  appearanceGet(): Promise<DesktopAppearance>;
+  appearanceSet(patch: Partial<Pick<DesktopAppearance, "vibrancy" | "material" | "opacity" | "taskTheme">>): Promise<DesktopAppearance>;
   /** Sends one test notification (`notify_test`): what makes macOS show its own permission prompt; rejects with Rust's error text. */
   notifyTest(): Promise<void>;
   /**
@@ -373,6 +391,8 @@ function unavailable(): DesktopApi {
     addSshConnection: () => reject(),
     appSettingsGet: () => reject(),
     appSettingsSet: () => reject(),
+    appearanceGet: () => reject(),
+    appearanceSet: () => reject(),
     notifyTest: () => reject(),
     attentionFocusReport: () => reject(),
     onRunSetupRequested: () => () => {},
@@ -491,6 +511,18 @@ function realDesktopApi(): DesktopApi {
       const invoke = await loadInvoke();
       try {
         return await invoke<AppSettings>("app_settings_set", { patch });
+      } catch (err) {
+        throw asError(err);
+      }
+    },
+    async appearanceGet() {
+      const invoke = await loadInvoke();
+      return invoke<DesktopAppearance>("appearance_get");
+    },
+    async appearanceSet(patch) {
+      const invoke = await loadInvoke();
+      try {
+        return await invoke<DesktopAppearance>("appearance_set", { patch });
       } catch (err) {
         throw asError(err);
       }

@@ -8,7 +8,9 @@ import { useAppearanceAccessibility } from "@/hooks/use-appearance-accessibility
 import { useCelebrateFinishedWork } from "@/hooks/use-celebrate-finished-work";
 import { useFontSizes } from "@/hooks/use-font-sizes";
 import { usePluginThemes } from "@/hooks/use-plugin-contributions";
-import { useTheme } from "@/hooks/use-theme";
+import { applyWindowOpacity, useTheme } from "@/hooks/use-theme";
+import { desktop, isDesktop, type DesktopAppearance, type TaskWindowTheme, type VibrancyMaterial } from "@/lib/platform";
+import { useEffect, useState } from "react";
 import { ACCENT_SWATCHES } from "@/lib/accent";
 import { usePluginThemeStore } from "@/stores/plugin-theme-store";
 import type { FontSizes, FontSizeStep, MotionPreference } from "@/lib/settings-preferences";
@@ -21,6 +23,100 @@ const THEME_OPTIONS: { value: ThemePreference; label: string }[] = [
   { value: "dark", label: "Dark" },
   { value: "system", label: "System" },
 ];
+
+const MATERIAL_OPTIONS: { value: VibrancyMaterial; label: string }[] = [
+  { value: "sidebar", label: "Sidebar" },
+  { value: "window", label: "Window" },
+  { value: "hud", label: "HUD" },
+  { value: "menu", label: "Menu" },
+];
+
+const TASK_THEME_OPTIONS: { value: TaskWindowTheme; label: string }[] = [
+  { value: "inherit", label: "Same as app" },
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "System" },
+];
+
+/** Desktop-only native chrome controls (#1160): vibrancy, its material, window opacity, task-window theme. */
+function DesktopWindowGroup() {
+  const [appearance, setAppearance] = useState<DesktopAppearance | null>(null);
+  useEffect(() => {
+    desktop.appearanceGet().then(setAppearance).catch(() => {});
+  }, []);
+  if (!appearance) return null;
+  const update = (patch: Parameters<typeof desktop.appearanceSet>[0]) => {
+    desktop
+      .appearanceSet(patch)
+      .then((next) => {
+        setAppearance(next);
+        if (next.supported) applyWindowOpacity(next.opacity);
+      })
+      .catch(() => {});
+  };
+  return (
+    <SettingsGroup title="Desktop window">
+      {appearance.supported ? (
+        <>
+          <SettingsRow
+            label="Vibrancy"
+            description="Let the desktop show through the sidebar."
+            control={
+              <Switch
+                checked={appearance.vibrancy}
+                onCheckedChange={(vibrancy) => update({ vibrancy })}
+                aria-label="Vibrancy"
+                data-testid="appearance-vibrancy-switch"
+              />
+            }
+          />
+          {appearance.vibrancy ? (
+            <SettingsRow
+              label="Vibrancy material"
+              description="How strongly the blur tints."
+              control={
+                <StepGroup
+                  groupLabel="vibrancy material"
+                  options={MATERIAL_OPTIONS}
+                  value={appearance.material}
+                  onChange={(material) => update({ material })}
+                />
+              }
+            />
+          ) : null}
+          <SettingsRow
+            label="Window opacity"
+            description="60% to 100%. Lower values need vibrancy to stay readable."
+            control={
+              <input
+                type="range"
+                min={60}
+                max={100}
+                step={5}
+                value={Math.round(appearance.opacity * 100)}
+                onChange={(e) => update({ opacity: Number(e.target.value) / 100 })}
+                aria-label="Window opacity"
+                data-testid="appearance-opacity-range"
+              />
+            }
+          />
+        </>
+      ) : null}
+      <SettingsRow
+        label="Task window theme"
+        description="Task windows can use a different theme from the main window."
+        control={
+          <StepGroup
+            groupLabel="task window theme"
+            options={TASK_THEME_OPTIONS}
+            value={appearance.taskTheme}
+            onChange={(taskTheme) => update({ taskTheme })}
+          />
+        }
+      />
+    </SettingsGroup>
+  );
+}
 
 const FONT_SIZE_OPTIONS: { value: FontSizeStep; label: string }[] = [
   { value: "small", label: "Small" },
@@ -117,6 +213,8 @@ export function AppearanceSection() {
           }
         />
       </SettingsGroup>
+
+      {isDesktop ? <DesktopWindowGroup /> : null}
 
       <SettingsGroup title="Accessibility">
         <SettingsRow
