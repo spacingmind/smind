@@ -91,6 +91,8 @@ impl Appearance {
     }
 
     /// The material to paint behind the window, or `None` when vibrancy is off.
+    /// Only macOS paints it (`builder_effects`); other targets compile it for tests only.
+    #[cfg(any(target_os = "macos", test))]
     pub fn effect(&self) -> Option<Material> {
         self.vibrancy.then_some(self.material)
     }
