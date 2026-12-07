@@ -15,7 +15,7 @@ acs:
       commands: [C1, C2]
 tests:
   - name: workspace_mode_lone_steward_decision_heading
-    run: "cd web/packages/ui && bun run test src/components/settings/workspace-mode-settings.test.tsx -t 'groups a lone Steward decision under a section heading'"
+    run: "bun run --filter '@smind/ui' test src/components/settings/workspace-mode-settings.test.tsx -t 'groups a lone Steward decision under a section heading'"
     timeoutSec: 300
 mutations:
   - id: M_HEADING
@@ -28,7 +28,7 @@ commands:
     run: "git diff --name-only origin/develop...HEAD"
     timeoutSec: 60
   - id: C2
-    run: "cd web/packages/ui && bun run typecheck"
+    run: "bun run --filter '@smind/ui' typecheck"
     timeoutSec: 600
 writeScope:
   paths: []
