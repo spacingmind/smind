@@ -10,6 +10,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/wsclient"
 )
@@ -28,6 +29,7 @@ func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's transcript and current status. Default: a bounded tail plus the final reply and any handoff block (not the whole transcript). Params: tail (last N events), kinds (filter: final,tool,permission,question,text,user,thinking,raw or raw event types), sinceSeq (skip first N events), maxChars (cap returned event text; default 16000), finalOnly (only final reply + handoff block). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, action, failureNote, events[{type,text,toolName,title,status,input,result,summary,requestId,detail,...}], host/nextCursor/hasMore (host reads)."}, mcpTaskLogs(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Description: "List still-pending permission requests (read-only). Keys: runId, pending[{requestId,summary,options,detail}], expired[{requestId,summary,expiredAt}]. Humans approve/deny out of band."}, mcpTaskPermissions(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "Block until a run reaches a wait-worthy state or timeout (default 120s). Use runId, runIds (2-16), or childrenOf. Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, pendingPermission, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, fallbackProfileId, host/nextCursor/done/waitingPermission/events (host reads). Host mode: bounded long poll (max 25s), runId required, returns nextCursor."}, mcpTaskWait(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "run_health", Description: "Running runs in your own tree (read-only): age, idle, rate-limit retries, verdicts RATE-LIMIT|STALE|OVERDUE."}, mcpRunHealth(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_stop", Description: "Stop a running run. With host (and the remote taskId) it stops a run on a peer host."}, mcpTaskStop(client))
 }
 
@@ -970,5 +972,33 @@ func mcpTaskStop(client *wsclient.Client) mcp.ToolHandlerFor[taskStopInput, task
 			return nil, taskStopOutput{}, err
 		}
 		return nil, taskStopOutput{RunID: in.RunID, Stopped: true}, nil
+	}
+}
+
+// runHealthInput is run_health's argument shape (wrapping run.health).
+type runHealthInput struct {
+	StaleMinutes   int `json:"staleMinutes,omitempty" jsonschema:"stale minutes (default 15)"`
+	OverdueMinutes int `json:"overdueMinutes,omitempty" jsonschema:"one overdue age, minutes"`
+}
+
+// mcpRunHealth wraps run.health: the daemon scopes the rows to the calling
+// seat's own task and its descendants.
+func mcpRunHealth(client *wsclient.Client) mcp.ToolHandlerFor[runHealthInput, runhealth.Report] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, in runHealthInput) (*mcp.CallToolResult, runhealth.Report, error) {
+		params := map[string]any{}
+		if in.StaleMinutes != 0 {
+			params["staleMinutes"] = in.StaleMinutes
+		}
+		if in.OverdueMinutes != 0 {
+			params["overdueMinutes"] = in.OverdueMinutes
+		}
+		var out runhealth.Report
+		if err := callWS(ctx, client, "run_health", "run.health", params, &out); err != nil {
+			return nil, runhealth.Report{}, err
+		}
+		if out.Runs == nil {
+			out.Runs = []runhealth.Row{}
+		}
+		return nil, out, nil
 	}
 }

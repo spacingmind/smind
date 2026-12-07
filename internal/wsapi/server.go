@@ -32,6 +32,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/routing"
+	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
@@ -145,6 +146,8 @@ type API struct {
 	router                *routing.Router
 	passive               *quota.Passive
 	reloadStall           func(int) error
+	// healthLimits are the live run-health thresholds (#1351).
+	healthLimits *runhealth.Limits
 	// ConfigReloadHandlers overrides the live apply function per key (tests).
 	ConfigReloadHandlers map[string]func(*API, string, string, string, config.Config) error
 	git                  *gitstate.Service
@@ -654,6 +657,8 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		}
 	}
 	hs["config.reload"] = handleConfigReload(api, bus)
+	api.healthLimits = runhealth.NewLimits(runhealth.FromConfig(api.configPrevCfg.Orchestration.Health))
+	hs["run.health"] = handleRunHealth(db, api.healthLimits)
 	api.clones = newCloneHost(wm)
 	hs["workspace.clone"] = api.clones.start
 	hs["workspace.clone.cancel"] = api.clones.cancel
