@@ -20,11 +20,11 @@ acs:
     text: "Launch stays hidden with an opaque matching background (no white flash)."
     covers: { tests: [desktop_launch_no_white_flash], frames: [] }
 tests:
-  - { name: desktop_vibrancy_toggle_applies, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri && cargo test --lib appearance::tests::desktop_vibrancy_toggle_applies", timeoutSec: 1200 }
-  - { name: desktop_window_opacity_bounds, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri && cargo test --lib appearance::tests::desktop_window_opacity_bounds", timeoutSec: 1200 }
-  - { name: desktop_task_window_theme_override, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri && cargo test --lib appearance::tests::desktop_task_window_theme_override", timeoutSec: 1200 }
-  - { name: desktop_settings_persist_and_restore, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri && cargo test --lib appearance::tests::desktop_settings_persist_and_restore", timeoutSec: 1200 }
-  - { name: desktop_launch_no_white_flash, run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri && cargo test --lib appearance::tests::desktop_launch_no_white_flash", timeoutSec: 1200 }
+  - { name: desktop_vibrancy_toggle_applies, run: "cargo test --manifest-path /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri/Cargo.toml --lib appearance::tests::desktop_vibrancy_toggle_applies", timeoutSec: 1200 }
+  - { name: desktop_window_opacity_bounds, run: "cargo test --manifest-path /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri/Cargo.toml --lib appearance::tests::desktop_window_opacity_bounds", timeoutSec: 1200 }
+  - { name: desktop_task_window_theme_override, run: "cargo test --manifest-path /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri/Cargo.toml --lib appearance::tests::desktop_task_window_theme_override", timeoutSec: 1200 }
+  - { name: desktop_settings_persist_and_restore, run: "cargo test --manifest-path /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri/Cargo.toml --lib appearance::tests::desktop_settings_persist_and_restore", timeoutSec: 1200 }
+  - { name: desktop_launch_no_white_flash, run: "cargo test --manifest-path /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/desktop/src-tauri/Cargo.toml --lib appearance::tests::desktop_launch_no_white_flash", timeoutSec: 1200 }
 mutations:
   - { id: M1, file: desktop/src-tauri/src/appearance.rs, change: "make clamp_opacity return value unchanged (no clamp)", expectFail: [desktop_window_opacity_bounds] }
   - { id: M2, file: desktop/src-tauri/src/appearance.rs, change: "make remembers_surface always return true", expectFail: [desktop_task_window_theme_override] }
