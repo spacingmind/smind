@@ -87,6 +87,25 @@ describe("DiffViewerPane", () => {
     expect(screen.queryByTestId("diff-error")).not.toBeInTheDocument();
   });
 
+  it("requests task.fileDiff exactly once per file, even when a diff is null or a request fails, and not again on re-render (#1357)", async () => {
+    const client = new FakeWsClient();
+    const { rerender } = render(<DiffViewerPane client={client} task={TASK} />);
+    client.nth("task.files", 0).resolve(FILES);
+    await flush();
+    const diffCalls = () => client.calls.filter((c) => c.method === "task.fileDiff");
+    expect(diffCalls()).toHaveLength(FILES.files.length);
+
+    // First file: a null diff (binary/deleted); second: a failure. Both used to be re-requested after every completion.
+    client.nth("task.fileDiff", 0).resolve({ diff: null } as unknown as TaskFileDiffResult);
+    await flush();
+    client.nth("task.fileDiff", 1).reject(new Error("nope"));
+    await flush();
+    rerender(<DiffViewerPane client={client} task={TASK} />);
+    await flush();
+
+    expect(diffCalls()).toHaveLength(FILES.files.length);
+  });
+
   it("collapses and re-expands a file, hiding then re-showing its diff", async () => {
     const client = new FakeWsClient();
     render(<DiffViewerPane client={client} task={TASK} />);

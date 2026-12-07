@@ -216,9 +216,12 @@ function GitDiffViewerPane({
       client
         .call<TaskFileDiffResult>("task.fileDiff", { taskId: task.ID, path })
         .then((result) => {
-          setFileStates((prev) => ({ ...prev, [path]: { diff: result.diff, viewed: prev[path]?.viewed ?? false } }));
+          // A null/undefined diff (binary, deleted) is a loaded, empty result: "" keeps the fetch effect from re-requesting it.
+          setFileStates((prev) => ({ ...prev, [path]: { diff: result.diff ?? "", viewed: prev[path]?.viewed ?? false } }));
         })
         .catch((err: unknown) => {
+          // A failed file is marked loaded too (empty diff + the error banner); the Refresh control retries.
+          setFileStates((prev) => ({ ...prev, [path]: { diff: "", viewed: prev[path]?.viewed ?? false } }));
           setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
         });
     },
@@ -228,11 +231,20 @@ function GitDiffViewerPane({
   // Fetch the per-file diff of every expanded file that doesn't have one
   // yet (freshly listed, or re-listed after a commit/refresh -- diff text
   // is refetched by clearing fileStates whenever files change identity).
+  // Each path is requested at most once per `files` identity: in-flight and
+  // finished requests are both remembered, so a fileStates update never
+  // re-issues them (issue #1357).
+  const requestedRef = useRef<{ files: TaskFile[] | null; paths: Set<string> }>({ files: null, paths: new Set() });
   useEffect(() => {
     if (!files) return;
+    if (requestedRef.current.files !== files) requestedRef.current = { files, paths: new Set() };
+    const requested = requestedRef.current.paths;
     for (const f of files) {
-      if (collapsed[f.path]) continue;
-      if (fileStates[f.path]?.diff == null) fetchFileDiff(f.path);
+      if (collapsed[f.path] || requested.has(f.path)) continue;
+      if (fileStates[f.path]?.diff == null) {
+        requested.add(f.path);
+        fetchFileDiff(f.path);
+      }
     }
   }, [files, collapsed, fileStates, fetchFileDiff]);
 

@@ -1,4 +1,4 @@
-import { screen, waitFor, fireEvent } from "@testing-library/react";
+import { screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
@@ -53,6 +53,18 @@ describe("workspace mode settings", () => {
     fireEvent.click(screen.getByTestId("workspace-mode-preset-team"));
     await waitFor(() => expect(d.calls.some((c) => c.method === "workspace.mode.applyPreset" && (c.params as any).preset === "team")).toBe(true));
     await waitFor(() => expect(screen.getByTestId("workspace-mode-note")).toHaveTextContent("a supervisor profile"));
+  });
+
+  it("groups a lone Steward decision under a section heading", async () => {
+    const view: WorkspaceModeView = {
+      workspaceId: 1, mode: "steward", preset: "", mergeRule: "human", presets: PRESETS,
+      decisions: [{ requestId: "q1", taskId: 3, at: "2026-12-07T09:00:00Z", decision: "allow", tool: "Bash", target: "go test ./...", reason: "inside the worktree", overridden: false }],
+    };
+    renderSection(() => view);
+    await waitFor(() => expect(screen.getByTestId("workspace-mode-decisions")).toBeInTheDocument());
+    const group = screen.getByTestId("workspace-mode-decisions");
+    expect(within(group).getByRole("heading", { name: "Recent Steward decisions" })).toBeInTheDocument();
+    expect(within(group).getByText("Allowed: go test ./...")).toBeInTheDocument();
   });
 
   it("lists Steward decisions in Steward Mode and overrides one", async () => {
