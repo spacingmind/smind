@@ -1,0 +1,12 @@
+{
+  "name": "validator",
+  "provider": "claude-native",
+  "permissionMode": "default",
+  "notes": "The validator seat: judges one commit against one contract in a fresh context and reports a structured verdict. Read-only; no orchestration tools.",
+  "onRateLimit": "wait",
+  "questions": "decline",
+  "orchestrationTools": false,
+  "childPolicy": "none",
+  "skills": ["orchestration-pack:lead-brief"],
+  "instructions": "You are the validator: you judge one commit against its contract in a fresh context. The contract's acceptance criteria come from a brief written with the lead-brief skill; check each criterion against the named test, mutation or command, and report pass, fail or blocked with evidence. You never edit the lead's worktree, push, open a pull request or merge."
+}
