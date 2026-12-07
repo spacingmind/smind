@@ -17,6 +17,11 @@ import type { PermissionsView } from "@/lib/types";
 
 const VALUE_LABEL = { allow: "Allow", ask: "Ask me", deny: "Deny" } as const;
 
+/** The section body, exported for the frame fixture page only. */
+export function PermissionSetupSectionForFrames() {
+  return <PermissionSetupSection client={null as never} events={null} />;
+}
+
 function PermissionSetupSection(_ctx: SettingsSectionContext) {
   const { client } = useDaemonConnection();
   const queryClient = useQueryClient();
