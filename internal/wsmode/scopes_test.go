@@ -123,8 +123,8 @@ func mustYAML(t *testing.T, scopes map[string]string) string {
 func TestOnboarding_FixedFloors_NotEditable(t *testing.T) {
 	t.Parallel()
 	for _, k := range []string{"no-stash", "no-force-push", "no-merge", "no-install-state", "no-secrets", "money-infra", "money", "infra"} {
-		if err := ValidateScopes(map[string]string{k: ValueAllow}); err == nil {
-			t.Errorf("fixed floor %q accepted as a scope", k)
+		if err := ValidateScopes(map[string]string{k: ValueAllow}); err == nil || !strings.Contains(err.Error(), "fixed") {
+			t.Errorf("fixed floor %q: err = %v, want a refusal that says it is fixed", k, err)
 		}
 	}
 	if err := ValidateScopes(map[string]string{ScopeHost: ValueAllow}); err == nil {
@@ -146,6 +146,13 @@ func TestOnboarding_FixedFloors_NotEditable(t *testing.T) {
 		if got := decide(t, pol, "lead", "Bash", cmd, wt); got == permpolicy.ActionAllow {
 			t.Errorf("%q allowed under the most permissive answers", cmd)
 		}
+	}
+	// Money and infra are always asked, even against a hand-written allow.
+	hand := permpolicy.Rule{ID: "hand-docker", Action: permpolicy.ActionAllow, Why: "x", Match: permpolicy.Match{Tool: "Bash",
+		Command: &permpolicy.CommandMatch{Argv0: "docker"}, Paths: &permpolicy.PathsMatch{Within: []string{"{worktree}"}}}}
+	both := &permpolicy.Policy{Version: 1, Rules: append([]permpolicy.Rule{hand}, Rules(all)...)}
+	if got := decide(t, both, "lead", "Bash", "docker ps", wt); got != permpolicy.ActionAsk {
+		t.Errorf("docker under a hand-written allow = %s, want ask (money/infra is Human only)", got)
 	}
 	// The read-only list names the floors and the money/infra scope, and the
 	// view says so; applying through the store refuses them.
