@@ -111,7 +111,30 @@ func (reg *Registry) childEventFacts(task store.Task, run store.Run) ChildEventF
 	if run.Status == string(StatusDone) && reg.requiresHandoff(run) && !reg.isRunSettled(run, f.LastText) {
 		f.Unsettled = true
 	}
+	if vs, err := reg.st.ListValidationsByValidatorTask(task.ID); err == nil {
+		for _, v := range vs {
+			if v.VerdictStatus == "" {
+				continue
+			}
+			n := &ValidationNote{ID: v.ID, Status: v.VerdictStatus, CommitSHA: v.CommitSHA}
+			reg.notifyMu.Lock()
+			ready := reg.validationMergeReady
+			reg.notifyMu.Unlock()
+			if ready != nil {
+				n.MergeReady = ready(v)
+			}
+			f.Validation = n
+		}
+	}
 	return f
+}
+
+// SetValidationMergeReady registers how the notice labels a verdict merge-ready
+// (the validation service owns that rule; runs cannot import it).
+func (reg *Registry) SetValidationMergeReady(fn func(store.Validation) bool) {
+	reg.notifyMu.Lock()
+	reg.validationMergeReady = fn
+	reg.notifyMu.Unlock()
 }
 
 // trailingAgentText is the last contiguous assistant text of a run: the

@@ -38,6 +38,16 @@ type ChildEventFacts struct {
 	// Unsettled is true when a lead, peer, or validator run ended without a
 	// json handoff (done/blocked/failed) or validation verdict (#1207).
 	Unsettled bool
+	// Validation is set when the task is a validator task with a verdict (#1341).
+	Validation *ValidationNote
+}
+
+// ValidationNote is the verdict a requester hears when its validator finishes.
+type ValidationNote struct {
+	ID         int64
+	Status     string
+	CommitSHA  string
+	MergeReady bool
 }
 
 // BuildChildEventBlock renders the status line plus the untrusted
@@ -92,6 +102,14 @@ func BuildChildEventBlock(f ChildEventFacts) string {
 		parts = append(parts, "no new commits")
 	case f.HeadSHA != "" && f.BaseSHA != f.HeadSHA:
 		parts = append(parts, "head "+shortSHA(f.HeadSHA))
+	}
+
+	if v := f.Validation; v != nil {
+		ready := "not merge-ready"
+		if v.MergeReady {
+			ready = "merge-ready"
+		}
+		parts = append(parts, fmt.Sprintf("validation #%d %s at %s, %s", v.ID, v.Status, shortSHA(v.CommitSHA), ready))
 	}
 
 	var b strings.Builder

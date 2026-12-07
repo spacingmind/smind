@@ -26,6 +26,9 @@ const (
 	FollowOriginGrant    = "grant"
 	FollowOriginExplicit = "explicit"
 	FollowOriginHuman    = "human"
+	// FollowOriginValidation: the requester of a validation follows the validator
+	// task, created in the transaction of the validator's run row (#1341).
+	FollowOriginValidation = "validation"
 )
 
 // Follow kinds (follows.kinds): what a follow wants to hear about, a
@@ -159,14 +162,14 @@ func createStandingFollowTx(tx *sql.Tx, parentTaskID, childTaskID int64, now tim
 // archived creates nothing.
 func createSendFollowTx(tx *sql.Tx, followerChatID, targetTaskID, targetChatID int64, runID string, now time.Time) error {
 	var followerTask int64
-	var archived sql.NullTime
-	if err := tx.QueryRow(`SELECT task_id, archived_at FROM chats WHERE id = ?`, followerChatID).Scan(&followerTask, &archived); err != nil {
+	var archived, taskArchived sql.NullTime
+	if err := tx.QueryRow(`SELECT c.task_id, c.archived_at, t.archived_at FROM chats c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?`, followerChatID).Scan(&followerTask, &archived, &taskArchived); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil
 		}
 		return err
 	}
-	if archived.Valid || followerTask == targetTaskID {
+	if archived.Valid || taskArchived.Valid || followerTask == targetTaskID {
 		return nil
 	}
 	var parent sql.NullInt64
@@ -181,6 +184,11 @@ func createSendFollowTx(tx *sql.Tx, followerChatID, targetTaskID, targetChatID i
 	if err := tx.QueryRow(`SELECT 1 FROM chat_send_grants WHERE supervisor_task_id = ? AND target_chat_id = ? AND revoked_at IS NULL LIMIT 1`,
 		followerTask, targetChatID).Scan(&one); err == nil {
 		origin = FollowOriginGrant
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err := tx.QueryRow(`SELECT 1 FROM validations WHERE validator_task_id = ? LIMIT 1`, targetTaskID).Scan(&one); err == nil {
+		origin = FollowOriginValidation
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

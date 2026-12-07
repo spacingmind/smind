@@ -246,6 +246,8 @@ type Registry struct {
 	notifyDebounce time.Duration
 	notifyMaxHold  time.Duration
 	treeEvaluated  func(taskID int64)
+	// validationMergeReady labels a verdict merge-ready in follow notices (#1341).
+	validationMergeReady func(store.Validation) bool
 	// test hooks for reconcile observability
 	notifyPendingHook func()
 	deliverQueuedHook func()
