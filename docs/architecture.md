@@ -213,6 +213,12 @@ row. The schema is created by migration either way, so enabling later never reop
 - **Config** (`fleet.*`, `internal/config`): the switch and the limits. Only a human edit of `config.yaml` changes them; there
   is no environment override.
 
+## Run tracing (issue #1152)
+
+Structured tracing is opt-in (`tracing.enabled`, default false). `internal/trace` defines a small `Tracer`/`Span` interface with a zero-alloc no-op implementation and a JSONL file exporter (OTLP/HTTP-JSON export is opt-in over `net/http` when `tracing.otlpEndpoint` is set). The interface is shaped so an OpenTelemetry-backed tracer can be swapped in later without touching call sites.
+
+When enabled, each run creates one trace (trace id derived from the run id, no schema change) and records spans for the run, model turn, tool calls, permission waits, and git provenance operations. Span attributes carry safe metadata (provider, model, tool name, status) and never include secrets or prompt text unless explicitly enabled (`tracing.capturePrompts`). Traces are written to `$SMIND_HOME/traces/<runID>.jsonl` and pruned by age/count.
+
 ## Office mode: documents as deliverables (ADR-0049)
 
 Agents' files are first-class results on every transport. Nothing here changes a prompt, tool, permission or store schema.

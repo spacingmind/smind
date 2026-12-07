@@ -916,6 +916,7 @@ func runStatusPayloadOf(s runs.RunStatus) runStatusPayload {
 	return runStatusPayload{
 		RunID: s.ID, TaskID: s.TaskID, ChatID: s.ChatID, Status: string(s.Status),
 		StopReason: s.StopReason, Disposition: s.Disposition, SideEffects: s.SideEffects, Err: s.Err,
+		TraceID:     s.TraceID,
 		FailureKind: s.FailureKind, Window: s.FailureWindow, ResetAt: runs.FailureResetRFC3339(s), ResetInferred: s.FailureResetInferred,
 		Action:  s.FailureAction,
 		BaseSHA: derefStr(s.BaseSHA), HeadSHA: derefStr(s.HeadSHA), Dirty: s.Dirty,

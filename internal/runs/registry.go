@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/spacingmind/smind/internal/attach"
+	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/history/native"
@@ -27,6 +28,7 @@ import (
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/trace"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -101,6 +103,10 @@ type Registry struct {
 	// limiter), keyed by run id. Guarded by bgMu.
 	bgMu   sync.Mutex
 	bgRuns map[string]*browserRunState
+
+	// traceMu guards traceCfg. traceCfg is the live tracing config.
+	traceMu  sync.Mutex
+	traceCfg config.TracingConfig
 
 	providerQuota ProviderQuota // guarded by mu
 	// providerUsageRecorder stores passive CLI rate-limit signals per instance.
@@ -846,6 +852,14 @@ type run struct {
 	baseSHA *string
 	headSHA *string
 	dirty   *bool
+
+	// tracing (issue #1152): per-run trace. Immutable after startRunTrace.
+	traceID   string
+	tracer    trace.Tracer
+	traceSpan trace.Span
+	traceCtx  context.Context
+	// toolSpans tracks open tool call spans by ToolCallID. Guarded by mu.
+	toolSpans map[string]trace.Span
 }
 
 // getPerm returns r's current permission settings under its mutex.
@@ -873,6 +887,7 @@ func (r *run) noteExpiredPermission(at time.Time) {
 
 func (r *run) statusLocked() RunStatus {
 	rs := RunStatus{
+		TraceID:     trace.TraceIDFromRunID(r.id),
 		ID:          r.id,
 		TaskID:      r.taskID,
 		ChatID:      r.chatID,
@@ -1157,6 +1172,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		writeScope:         resolveStartOptions(opts).writeScope,
 		stuckAfter:         stuckAfter,
 	}
+	reg.startRunTrace(r)
 
 	// The "at most one running run per chat" guard and this run's
 	// registration happen under the same reg.mu critical section, so two
@@ -1686,7 +1702,21 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				case <-ctx.Done():
 				}
 			}
+			var turnSpan trace.Span
+			if r.tracer != nil && r.tracer.Enabled() {
+				_, turnSpan = reg.startSpan(r, "model.turn",
+					trace.StringAttr("provider", string(r.provider)),
+					trace.StringAttr("model", r.model),
+				)
+			}
 			err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
+			if turnSpan != nil {
+				turnStatus := trace.StatusOK
+				if err != nil {
+					turnStatus = trace.StatusError
+				}
+				turnSpan.End(turnStatus, err)
+			}
 			if err != nil && compactSeeded {
 				if uerr := reg.st.UnclaimChatCompactionSeed(r.chatID); uerr != nil {
 					log.Printf("runs: run %s: unclaim compaction seed: %v", r.id, uerr)
@@ -1931,6 +1961,14 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		PermissionDetail:    detail,
 	})
 
+	var permSpan trace.Span
+	if d.r.tracer != nil && d.r.tracer.Enabled() {
+		_, permSpan = d.reg.startSpan(d.r, "permission.wait",
+			trace.StringAttr("permission.request_id", requestID),
+			trace.StringAttr("provider", string(d.r.provider)),
+		)
+	}
+
 	timer := time.NewTimer(d.waitFor())
 	defer timer.Stop()
 
@@ -1961,6 +1999,9 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 				outcome = permpolicy.OutcomeHumanAllow
 			}
 			d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), outcome)
+		}
+		if permSpan != nil {
+			permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "human"))
 		}
 		return optionID, answer.reason, nil
 
@@ -1997,6 +2038,9 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		// The reason lets a provider that can carry a message (claude-native)
 		// say "timed out". ACP and Codex answer with an option only: the agent
 		// sees the reject choice, while the run log records the timeout.
+		if permSpan != nil {
+			permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "timeout"))
+		}
 		return optionID, taskrunner.TimeoutReason(wait), nil
 
 	case <-ctx.Done():
@@ -2017,6 +2061,9 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 			PermissionResolution: taskrunner.PermissionResolvedByProviderCancellation,
 		})
 		d.notifyResolved(requestID, "", "providerCancelled")
+		if permSpan != nil {
+			permSpan.End(trace.StatusError, ctx.Err(), trace.StringAttr("permission.resolution", "providerCancelled"))
+		}
 		return "", "", ctx.Err()
 
 	case <-d.r.ctx.Done():
@@ -2028,6 +2075,9 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		// once a pending permission request's run is stopped.
 		d.abandon(requestID)
 		d.notifyResolved(requestID, "", "runEnded")
+		if permSpan != nil {
+			permSpan.End(trace.StatusError, d.r.ctx.Err(), trace.StringAttr("permission.resolution", "runEnded"))
+		}
 		return "", "", d.r.ctx.Err()
 	}
 }
@@ -2179,6 +2229,9 @@ type pendingPermission struct {
 // subscriber joining, is Subscribe's, addressed in its own doc comment).
 func (reg *Registry) record(r *run, e Event) {
 	var digest *ProgressSummary
+	var toolSpanEnd trace.Span
+	var toolSpanEndStatus trace.Status
+	var toolSpanEndErr error
 	r.mu.Lock()
 	r.history = append(r.history, e)
 	r.histBytes += eventBytes(e)
@@ -2198,6 +2251,7 @@ func (reg *Registry) record(r *run, e Event) {
 			r.recentToolCalls = noteToolProgressTarget(r.recentToolCalls, e, now)
 			digest = reg.progressSummaryLocked(r, now, false)
 		}
+		toolSpanEnd, toolSpanEndStatus, toolSpanEndErr = reg.noteToolSpanLocked(r, e)
 	}
 	seq := r.nextEventSeq
 	r.nextEventSeq++
@@ -2206,6 +2260,9 @@ func (reg *Registry) record(r *run, e Event) {
 		subs = append(subs, q)
 	}
 	r.mu.Unlock()
+	if toolSpanEnd != nil {
+		toolSpanEnd.End(toolSpanEndStatus, toolSpanEndErr)
+	}
 	reg.emitProgress(digest)
 
 	// Best-effort: a transient persistence failure here doesn't corrupt or
@@ -2498,6 +2555,20 @@ func (reg *Registry) finish(r *run, err error) {
 	// finishWG, so CloseAll never closes the store under a conversion.
 	reg.stage("finalizing")
 	reg.finalizeRun(r.id)
+
+	// End the per-run trace before signalling completion.
+	r.mu.Lock()
+	finalStatus := r.status
+	finalErrStr := r.errMsg
+	finalStop := r.stopReason
+	r.mu.Unlock()
+	_ = finalStop
+	var finalErr error
+	if finalErrStr != "" {
+		finalErr = errors.New(finalErrStr)
+	}
+	reg.finishRunTrace(r, finalStatus, finalErr)
+	log.Printf("runs: run %s trace=%s finished status=%s", r.id, r.traceID, finalStatus)
 
 	// Signal last, same reasoning as internal/terminal.Registry's own
 	// finish: CloseAll blocks on this to know the run's subprocess is

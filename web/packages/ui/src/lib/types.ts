@@ -728,6 +728,8 @@ export interface RunSummary {
   Status: RunStatusValue;
   StartedAt: string;
   FinishedAt: string | null;
+  /** Stable trace correlation id (derived from ID). */
+  traceId?: string;
   StopReason: string;
   /** Derived by the daemon (ADR-0027 D13): "needs-continue" when the run ended done at a turn/token/budget cap; absent/empty otherwise. Not a status. */
   Disposition?: string;

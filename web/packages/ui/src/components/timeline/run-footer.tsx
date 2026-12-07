@@ -145,6 +145,11 @@ export function RunFooter<T extends RunFooterRun>({
             {view.age.label}
           </time>
         )}
+        {run.traceId && (
+          <span data-testid="run-trace-id" title={run.traceId} className={SEGMENT}>
+            trace {run.traceId.slice(0, 12)}
+          </span>
+        )}
       </div>
       {failoverRow && failover && (
         // order-last + basis-full: a full-width row under the meta line. The hover actions (children) live in this row, so the

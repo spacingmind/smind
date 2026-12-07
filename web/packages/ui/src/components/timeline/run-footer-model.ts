@@ -41,6 +41,7 @@ export interface RunFooterRun {
   status: RunStatusValue;
   startedAt: string;
   finishedAt?: string;
+  traceId?: string;
   stopReason?: string;
   /** The daemon's derived disposition (ADR-0027 D13): "needs-continue" when the run ended done at a turn/token/budget cap, or failed resumably (J1: cli_exited, or rate_limited past its reset) with a stored session. */
   disposition?: string;

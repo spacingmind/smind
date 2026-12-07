@@ -203,6 +203,7 @@ type runStatusPayload struct {
 	Disposition string `json:"disposition,omitempty"`
 	SideEffects string `json:"sideEffects,omitempty"`
 	Err         string `json:"err,omitempty"`
+	TraceID     string `json:"traceId,omitempty"`
 	// FailureKind/Window/ResetAt: typed terminal reason (ADR-0041 B1),
 	// omitted when empty; ResetAt is RFC 3339 UTC.
 	FailureKind string `json:"failureKind,omitempty"`

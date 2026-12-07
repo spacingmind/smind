@@ -424,6 +424,8 @@ export interface RunEntry {
   startedAt: string;
   /** When the run reached a terminal state, if known -- drives the turn footer's elapsed time. */
   finishedAt?: string;
+  /** Stable trace correlation id (derived from run id). */
+  traceId?: string;
   /** The run's transcript: backfilled history plus, for a run still streaming, live events folded in as they arrive. */
   items: TimelineItem[];
   stopReason?: string;
@@ -956,6 +958,7 @@ function toRunEntry(r: RunSummary): RunEntry {
     status: r.Status,
     startedAt: r.StartedAt,
     finishedAt: r.FinishedAt ?? undefined,
+    traceId: r.traceId || undefined,
     items: [],
     stopReason: r.StopReason || undefined,
     disposition: r.Disposition || undefined,
