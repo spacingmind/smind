@@ -48,8 +48,6 @@ test('J04/J06/J07 smoke: workspaces, new task with the UAT agent, prompt, timeli
   await expect(main.locator('pre').first()).toBeVisible()
   // a finished run with five tool calls folds into one "Ran 5 tools" row (chat surface E-a); opening it shows the five calls
   await expect(page.getByTestId('timeline-tool-group')).toContainText('Ran 5 tools')
-  // centre the row first: at 390 the composer and the jump-to-latest pill sit over the scroller's bottom edge
-  await page.getByTestId('tool-group-toggle').evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await page.getByTestId('tool-group-toggle').click()
   await expect(page.getByTestId('tool-call-toggle')).toHaveCount(5)
   await expect(main).toContainText(/failure|failed/i)

@@ -94,7 +94,9 @@ test('W2-04 the popover and hover card surfaces equal the pre-migration surface,
     expect(p.border).toBe('1px')
     expect(p.radius).toBe('12px')
     expect(p.padding).toBe('0px')
-    expect(p.width).toBe('352px')
+    // A provider-bound chat now offers every provider (#1355), so the picker opens with its provider rail (25rem); a single-provider list keeps 22rem.
+    const railed = await picker.evaluate((n) => getComputedStyle(n).flexDirection === 'row')
+    expect(p.width).toBe(railed ? '400px' : '352px')
     expect(p.shadow).not.toBe('none')
     await shot(page, 'model-picker', testInfo.project.name)
     await page.keyboard.press('Escape')
