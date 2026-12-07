@@ -16,21 +16,29 @@ export function useRunFailoverIndex(client: WsClientLike | null, taskId: number 
     setIndex(EMPTY_FAILOVER_INDEX);
     if (!client || taskId === null || !enabled) return;
     let cancelled = false;
+    let seq = 0;
+    let controller: AbortController | null = null;
     const load = () => {
+      // Latest request wins: abort the superseded one and ignore any answer that still arrives late.
+      controller?.abort();
+      controller = new AbortController();
+      const mine = ++seq;
       client
-        .call<FailoverRow[]>("run.list", { taskId })
+        .call<FailoverRow[]>("run.list", { taskId }, { signal: controller.signal })
         .then((rows) => {
-          if (!cancelled) setIndex(buildFailoverIndex(rows ?? []));
+          if (!cancelled && mine === seq) setIndex(buildFailoverIndex(rows ?? []));
         })
         .catch(() => {});
     };
     load();
     const offStatus = events?.subscribe("run.status", (payload) => {
-      if ((payload as { taskId?: number } | null)?.taskId === taskId) load();
+      const p = payload as { taskId?: number } | null;
+      if (p?.taskId === taskId) load();
     });
     const offDropped = events?.subscribe("event.dropped", load);
     return () => {
       cancelled = true;
+      controller?.abort();
       offStatus?.();
       offDropped?.();
     };
