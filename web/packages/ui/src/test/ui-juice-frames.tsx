@@ -58,7 +58,7 @@ function relations(count: number): { rels: TaskRelation[]; issues: number[] } {
       state: i === 2 ? "fail" : "pass",
       archived: i >= 6,
     });
-  if (count >= 1) rels.push({ type: "same-issue", direction: "peer", taskId: 200, taskTitle: "UI polish for #1137", issueNumber: 1137, state: "running" });
+  if (count >= 1) rels.push({ type: "same-issue", direction: "peer", taskId: 200, taskTitle: "UI polish for issue 1137", issueNumber: 1137, state: "running" });
   if (count >= 2) rels.push({ type: "handoff", direction: "incoming", taskId: 201, taskTitle: "Peer backend relations", state: "accepted" });
   return { rels, issues: count >= 1 ? [1137] : [] };
 }
