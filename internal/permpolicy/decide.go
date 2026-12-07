@@ -95,7 +95,7 @@ func Decide(req Request, pol *Policy) Decision {
 	if pol == nil {
 		d.Segments = newSegmentDecisions(segs)
 		d.Reasons = []string{"no policy loaded"}
-		return d
+		return withOwnScratchReason(req, d)
 	}
 	out := evaluateRules(d, req, pol, segs, units)
 	if out.Action == ActionAllow {
@@ -113,7 +113,7 @@ func Decide(req Request, pol *Policy) Decision {
 			}
 		}
 	}
-	return out
+	return withOwnScratchReason(req, out)
 }
 
 // floorDecision is a floor deny. Which segment tripped it is best effort

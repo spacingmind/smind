@@ -72,6 +72,19 @@ anything it cannot fully parse or resolve is `ask`.
   that grant). The daemon picks the class from compiled lists. Creating and revoking grants is human-only.
 - **Audit**: each decision writes a redacted audit row (`engine.go`).
 
+The floor protects the install state, not the task's own working space: the
+task worktree and the run's own scratch dir (`<smind home>/scratch/<task id>`,
+the run's `TMPDIR`) are exempt for reads and writes. The task id comes from the
+run context, never from the command, so another task's scratch dir stays
+denied, and a `..` segment or a symlink that resolves out of the own scratch
+dir is judged where it lands. `config.yaml`, `smind.db`, keys, tokens and
+binaries under the smind home are still denied. The audit row carries `own
+scratch dir ...: allowed by the floor` for the exemption and `floor
+no-install-state: ...` for a deny, so `smind policy audit` tells them apart.
+Put temporary files in the worktree's `.scratch/` (not committed) or in the
+task scratch dir (`$TMPDIR`); never in another task's scratch dir or the rest
+of the smind home.
+
 ### A Lead pushes its own branch
 
 A routine `git push origin <task branch>` by a Lead needs no human once the
