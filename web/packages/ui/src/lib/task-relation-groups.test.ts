@@ -33,11 +33,19 @@ describe("groupRelations", () => {
       [
         v(1, "pass"),
         { type: "continues", direction: "outgoing", taskId: 9, taskTitle: "old", state: "running" },
+        { type: "continues", direction: "outgoing", taskId: 8, taskTitle: "older", state: "weird" },
+        { type: "continues", direction: "outgoing", taskId: 7, taskTitle: "oldest", state: "pass" },
+        { type: "continues", direction: "outgoing", taskId: 6, taskTitle: "x", state: "fail" },
         { type: "handoff", direction: "incoming", taskId: 2, taskTitle: "h", state: "accepted", archived: true },
       ],
       [1137],
     );
     expect(groups.map((g) => g.kind)).toEqual(["continues", "validations", "issue-pr", "handoff"]);
+    // Rows and segments inside a group are urgency-first: live/fail, then unknown, then done.
+    const continues = groups.find((g) => g.kind === "continues")!;
+    expect(continues.active.map((r) => r.relation!.taskId)).toEqual([9, 6, 8, 7]);
+    expect(continues.active.map((r) => r.urgency)).toEqual(["live", "fail", "none", "done"]);
+    expect(continues.segments).toEqual(["1 running", "1 fail", "1 weird", "1 pass"]);
   });
 
   it("folds linked issues and same-PR relations into Issue/PR", () => {
