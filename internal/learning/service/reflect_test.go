@@ -467,6 +467,37 @@ func TestReflect_ProviderNoToolIsolationSkipped(t *testing.T) {
 	}
 }
 
+// Supervisor (and steward) chats are skipped by default: their talk is
+// oversight, not work evidence. An explicit Reflect refuses; a configuration
+// without the seat lets it through.
+func TestReflect_SkipsSupervisorChatsByDefault(t *testing.T) {
+	f := newReflectFx(t)
+	f.say(`{"intents":[]}`)
+	prof, err := f.st.CreateAgentProfile(store.AgentProfile{Name: "supervisor", Provider: "claude-native"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.st.CreateRun(store.Run{ID: "sup-run", TaskID: f.task.ID, ChatID: f.chat.ID, Provider: "claude-native",
+		Prompt: "orchestrate", Status: "done", StartedAt: f.clk.Now().Add(time.Minute), Purpose: "user", ProfileID: prof.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.svc.Reflect(context.Background(), f.chat.ID); !errors.Is(err, ErrSeatSkipped) {
+		t.Fatalf("Reflect on a supervisor chat = %v, want ErrSeatSkipped", err)
+	}
+	if jobs := f.jobs(); len(jobs) != 0 {
+		t.Fatalf("jobs = %+v, want none", jobs)
+	}
+
+	f.setConfig(func(c *config.LearningConfig) { c.SkipSeats = nil })
+	if err := f.svc.Reflect(context.Background(), f.chat.ID); err != nil {
+		t.Fatalf("Reflect with skipSeats empty: %v", err)
+	}
+	f.svc.wg.Wait()
+	if n := f.exec.count(); n != 1 {
+		t.Fatalf("executor calls = %d, want 1", n)
+	}
+}
+
 func TestReflect_BudgetSkipsWithoutStartingRun(t *testing.T) {
 	budget := config.DefaultLearning().DailyBudgetUSD
 	for _, tc := range []struct {
@@ -501,13 +532,13 @@ func TestReflect_BudgetSkipsWithoutStartingRun(t *testing.T) {
 		}
 	})
 	t.Run("cache tokens count toward the token budget", func(t *testing.T) {
-		// 900 + 50 uncached stays under 1000 (the old behaviour ran); the
-		// 4000 cache-read and 2000 cache-write tokens push it over.
+		// 900 + 50 uncached plus 2000 cache-write stays under 5000; the
+		// 40000 cache reads (weighted to 4000) push it over.
 		f := newReflectFx(t)
 		f.setConfig(func(c *config.LearningConfig) { c.DailyBudgetTokens = 5000 })
 		f.say(`{"intents":[]}`)
 		f.learningRun("spent", &store.RunUsage{CostUSD: ptrF(0.001), InputTokens: i64(900), OutputTokens: i64(50),
-			CachedInputTokens: i64(4000), CacheWriteTokens: i64(2000)})
+			CachedInputTokens: i64(40000), CacheWriteTokens: i64(2000)})
 		job := f.reflect()
 		if f.exec.count() != 0 || job.Status != "skipped" || job.SkipReason != "budget" {
 			t.Fatalf("job = %+v, exec calls %d, want skipped: budget with no run", job, f.exec.count())

@@ -28,6 +28,7 @@ var (
 	ErrBusy             = errors.New("a learning job is already running for this workspace")
 	ErrNothingToReflect = errors.New("nothing to reflect on since the last reflection")
 	ErrNotEligible      = errors.New("chat is not eligible for learning")
+	ErrSeatSkipped      = errors.New("chat's seat is skipped by learning.skipSeats")
 	ErrClosed           = errors.New("learning service is closed")
 	ErrNotImplemented   = errors.New("not implemented")
 )

@@ -583,6 +583,15 @@ type learningStatusWorkspace struct {
 	DisabledSkills   int    `json:"disabledSkills"`
 	// Budget is the workspace's rolling 24h learning spend against the caps.
 	Budget learningBudget `json:"budget"`
+	// LastSkip is the workspace's most recent skipped learning job, nil
+	// when none was ever skipped.
+	LastSkip *learningSkip `json:"lastSkip"`
+}
+
+// learningSkip is the reason and time of the latest skipped learning job.
+type learningSkip struct {
+	Reason string `json:"reason"`
+	At     string `json:"at"`
 }
 
 // learningBudgetWindow is the budget's rolling window (the collector's).
@@ -632,6 +641,11 @@ func statusLearning(_ context.Context, h *learningHost, _ struct{}) (any, error)
 		row := learningStatusWorkspace{ID: w.ID, Title: w.Title, LearningMode: w.LearningMode, PendingProposals: len(pending),
 			Budget: learningBudget{WindowHours: int(learningBudgetWindow / time.Hour), UsedUSD: cost, UsedTokens: tokens,
 				CapUSD: cfg.DailyBudgetUSD, CapTokens: cfg.DailyBudgetTokens, UnreportedRuns: unreported}}
+		if reason, at, ok, err := h.db.LastLearningSkip(w.ID); err != nil {
+			return nil, err
+		} else if ok {
+			row.LastSkip = &learningSkip{Reason: reason, At: at.UTC().Format(time.RFC3339)}
+		}
 		if row.LearningMode == "" {
 			row.LearningMode = store.LearningModeOff
 		}

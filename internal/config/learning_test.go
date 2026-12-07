@@ -25,7 +25,7 @@ func TestConfig_LearningDefaultsAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load() missing file error = %v", err)
 	}
-	if cfg.Learning != DefaultLearning() {
+	if !reflect.DeepEqual(cfg.Learning, DefaultLearning()) {
 		t.Fatalf("defaults = %+v, want %+v", cfg.Learning, DefaultLearning())
 	}
 
@@ -143,6 +143,7 @@ func TestConfig_LearningEnvKillSwitch(t *testing.T) {
 		"tailIdleMinutes": false, "cooldownMinutes": false, "windowKB": false,
 		"recordKB": false, "inputKB": false, "resultKB": false,
 		"failureResultKB": false, "dailyBudgetUSD": false, "dailyBudgetTokens": false,
+		"skipSeats":     false,
 		"probationRuns": false, "capacity": false, "curatorEveryLandings": false,
 		"curatorMinSkills": false, "curatorMinIntervalDays": false,
 		"prefaceBudgetBytes": false, "claudeIndexPreface": false, "similarity": false,

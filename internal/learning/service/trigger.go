@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"sort"
 	"time"
 
 	"github.com/spacingmind/smind/internal/learning"
@@ -28,6 +29,9 @@ func (s *Service) handleFinished(f runs.RunFinished) {
 		return
 	}
 	if !learning.Eligible(f.Purpose, cw.TaskKind) || cw.LearningMode != store.LearningModePropose {
+		return
+	}
+	if seatSkipped(cfg, cw.SeatProfile) {
 		return
 	}
 	if !learning.EmitsToolEvents(f.Provider) {
@@ -62,9 +66,15 @@ func (s *Service) tailFlush() {
 		slog.Warn("learning: list tail candidates", "err", err)
 		return
 	}
+	// Preferred seats with failure/correction/rework evidence go first; the
+	// workspace's single-flight then reflects the most useful chat.
+	sort.SliceStable(chats, func(i, j int) bool { return lessCandidate(chats[i], chats[j]) })
 	for _, c := range chats {
 		cw, err := s.d.Store.GetWorkspaceByChat(c.ID)
 		if err != nil || !learning.Eligible(learning.PurposeUser, cw.TaskKind) || cw.LearningMode != store.LearningModePropose {
+			continue
+		}
+		if seatSkipped(cfg, cw.SeatProfile) {
 			continue
 		}
 		if _, err := s.enqueue(cw, c.ID, triggerTail, cfg.CooldownMinutes); err != nil &&
@@ -98,6 +108,9 @@ func (s *Service) ReflectJob(ctx context.Context, chatID int64) (int64, error) {
 	}
 	if cw.LearningMode != store.LearningModePropose {
 		return 0, ErrModeOff
+	}
+	if seatSkipped(cfg, cw.SeatProfile) {
+		return 0, ErrSeatSkipped
 	}
 	chat, err := s.d.Store.GetChat(chatID)
 	if err != nil {

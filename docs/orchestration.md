@@ -121,6 +121,27 @@ keeps its last profile.
 The daemon enforces who may launch whom. This is a drift guard, not a
 sandbox: the provider permission mode is the real boundary.
 
+## Learning across seats
+
+The self-learning collector ([ADR-0026](decisions/0026-self-learning-skills.md),
+`internal/learning/service`) reflects on a workspace's chats in `propose`
+mode. Its seat rules (#1308):
+
+- `learning.skipSeats` (default `[supervisor, steward]`) skips those chats.
+  A chat's seat is the profile of its latest user run, matched by role
+  (`lead`, `peer`, `validator`, `supervisor`, `steward`) or exact profile
+  name: orchestration and oversight chatter is not work evidence. An explicit
+  `smind learn reflect` on such a chat is refused, and a queued job records
+  the skip reason `seat`.
+- Among the other seats, the tail flush ranks lead, peer and validator chats
+  first, then the chat with more evidence of failed runs, corrections
+  (interrupted runs) or rework (user runs after the first).
+- The daily budget is a rolling 24-hour window compared in real time (UTC)
+  whatever the local timezone stored on the runs, and the token budget counts
+  input, output and cache-write tokens at full weight but cache reads at 10%
+  (a cache read costs about a tenth of fresh input). `smind learn status`
+  prints the remaining budget of each workspace and its last skip reason.
+
 ## Follows
 
 (#1246, E3 of the event-driven core; Discussion #1229.) A parent never polls.

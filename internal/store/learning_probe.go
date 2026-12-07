@@ -235,16 +235,18 @@ func (s *Store) FailInterruptedProbes(reason, userReason string) (int, error) {
 }
 
 // SumProbeUsageForWorkspace totals the workspace's probe runs started at or
-// after since (whatever their final status) plus the probes' canary spend;
-// unreportedRuns counts runs the budget cannot see a cost figure for.
+// after since (whatever their final status) plus the probes' canary spend.
+// Times are compared in UTC (sqlUTC), so a local-time stored row is judged
+// in real time. unreportedRuns counts runs the budget cannot see a cost
+// figure for.
 func (s *Store) SumProbeUsageForWorkspace(workspaceID int64, since time.Time) (costUSD float64, unreportedRuns int, err error) {
 	err = s.db.QueryRow(
 		`SELECT COALESCE(SUM(u.cost_usd), 0)
-			+ COALESCE((SELECT SUM(canary_cost_usd) FROM learning_probes WHERE workspace_id = ? AND started_at >= ?), 0),
+			+ COALESCE((SELECT SUM(canary_cost_usd) FROM learning_probes WHERE workspace_id = ? AND `+sqlUTC("started_at")+` >= ?), 0),
 			COALESCE(SUM(CASE WHEN u.run_id IS NULL OR u.cost_usd IS NULL THEN 1 ELSE 0 END), 0)
 		 FROM runs r JOIN tasks t ON t.id = r.task_id LEFT JOIN run_usage u ON u.run_id = r.id
-		 WHERE t.workspace_id = ? AND r.purpose = 'probe' AND r.started_at >= ?`,
-		workspaceID, since.UTC(), workspaceID, since.UTC(),
+		 WHERE t.workspace_id = ? AND r.purpose = 'probe' AND `+sqlUTC("r.started_at")+` >= ?`,
+		workspaceID, sqlTimeParam(since), workspaceID, sqlTimeParam(since),
 	).Scan(&costUSD, &unreportedRuns)
 	if err != nil {
 		err = fmt.Errorf("sum probe usage for workspace %d: %w", workspaceID, err)
@@ -274,7 +276,7 @@ func (s *Store) PurgeDecidedProbes(cutoff time.Time) (probes int, runIDs []strin
 
 	rows, err := tx.Query(`SELECT p.id FROM learning_probes p
 		LEFT JOIN learned_skill_proposals pr ON pr.id = p.proposal_id
-		WHERE (pr.id IS NULL OR (pr.status != 'pending' AND pr.decided_at < ?))`, cutoff.UTC())
+		WHERE (pr.id IS NULL OR (pr.status != 'pending' AND `+sqlUTC("pr.decided_at")+` < ?))`, sqlTimeParam(cutoff))
 	if err != nil {
 		return 0, nil, fmt.Errorf("purge decided probes: select: %w", err)
 	}
