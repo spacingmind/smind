@@ -39,7 +39,11 @@ acs:
     covers:
       tests: [TestKinds_RegistryDrift]
   - id: DIFF-REVIEW
-    text: Whole-diff review - read every changed file line by line (the list is printed by the diff-scope command; also see the body) and check docs/orchestration.md matches the code.
+    text: >-
+      Read all 36 files (1573+/139-) line by line. Verdict needs one finding per file,
+      every file in the body list (none skipped or grouped), each saying what the
+      lines do and the defect or "no defect". Omitting a file or unread lines means
+      blocked, not pass. diff-scope output must equal the list; docs/orchestration.md matches code.
     covers:
       commands: [diff-scope]
 tests:
@@ -136,7 +140,7 @@ task.tree JSON keeps its #1210 fields, so no frames are needed.
 Schema: one additive agent_profiles column, in its own commit; lands after E5
 #1302 and #1151 per the schema queue.
 
-## Changed files (diff review, read each line by line)
+## Changed files (diff review: 36 files, 1573+/139-; one line-by-line finding required per file)
 
 - cmd/smind/serve.go, cmd/smind/stall.go
 - docs/orchestration.md, docs/validation/1275-e6-progress.contract.md
