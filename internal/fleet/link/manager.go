@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"sync"
 	"time"
 
@@ -57,8 +58,17 @@ type ManagerOptions struct {
 	Version string
 	// BackoffMin and BackoffMax bound the redial delay after a failure;
 	// ApprovalPoll is how often to ask a peer that has not approved yet.
+	// The delay is exponential (min*2^n, capped at max) with jitter; the
+	// default bounds are 1s..1m.
 	BackoffMin, BackoffMax, ApprovalPoll time.Duration
 	Now                                  func() time.Time
+	// Jitter spreads a backoff delay to avoid a thundering herd after a
+	// shared outage; nil means ±20% random. It is applied to every wait
+	// between attempts.
+	Jitter func(time.Duration) time.Duration
+	// Sleep waits d or until ctx ends, reporting whether the wait
+	// completed. Nil means a real timer. Tests inject a fake clock.
+	Sleep func(ctx context.Context, d time.Duration) bool
 	// OnConnected, if set, is called in the host's loop goroutine right after
 	// a successful handshake with an active peer; it must not block.
 	OnConnected func(hostID string, c Conn)
@@ -107,12 +117,25 @@ func NewManager(o ManagerOptions) *Manager {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
+	if o.Jitter == nil {
+		o.Jitter = defaultJitter
+	}
+	if o.Sleep == nil {
+		o.Sleep = sleep
+	}
 	m := &Manager{o: o, loops: map[string]*hostLoop{}}
 	m.ctx, m.cancel = context.WithCancel(context.Background())
 	if m.o.Dial == nil {
 		m.o.Dial = m.defaultDial
 	}
 	return m
+}
+
+func defaultJitter(d time.Duration) time.Duration {
+	// +/-20%: enough to spread a fleet reconnecting after a shared outage
+	// without making any single wait unpredictable.
+	f := 0.8 + 0.4*rand.Float64()
+	return time.Duration(float64(d) * f)
 }
 
 // setOnConnected installs the connected hook unless ManagerOptions already
@@ -426,7 +449,7 @@ func (m *Manager) run(ctx context.Context, hostID string, l *hostLoop) {
 			}
 			m.clearConn(l, a.conn)
 			backoff = m.o.BackoffMin
-			if !sleep(ctx, backoff) {
+			if !m.o.Sleep(ctx, m.o.Jitter(backoff)) {
 				return
 			}
 			continue
@@ -436,7 +459,7 @@ func (m *Manager) run(ctx context.Context, hostID string, l *hostLoop) {
 			d = backoff
 			backoff = min(backoff*2, m.o.BackoffMax)
 		}
-		if !sleep(ctx, d) {
+		if !m.o.Sleep(ctx, m.o.Jitter(d)) {
 			return
 		}
 	}
