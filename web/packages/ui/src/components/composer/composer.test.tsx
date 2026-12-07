@@ -14,6 +14,7 @@ import { RpcError } from "@/lib/ws-client";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { KeyboardProvider } from "@/keyboard/keyboard-provider";
 import type { ThinkingLevel } from "@/lib/types";
+import { clearToasts, Toaster } from "@/components/ui/toast";
 
 interface Submission {
   provider: string;
@@ -1580,10 +1581,9 @@ describe("Composer diff-stat pill (Item 5)", () => {
   });
 
   describe("bound provider (ADR-0016 P3: a chat's provider is immutable after its first run)", () => {
-    it("forces the picker to the chat's bound provider, with no provider switching, and keeps it there", async () => {
+    it("lists every provider on a bound chat, with no switch button and no bound note (#1355 item 10)", async () => {
       const client = new FakeWsClient();
       renderComposer({ client, boundProvider: "glm" });
-
       client.nth("provider.list", 0).resolve({
         providers: [
           { id: "claude-native", label: "Claude Code" },
@@ -1594,17 +1594,42 @@ describe("Composer diff-stat pill (Item 5)", () => {
 
       const trigger = screen.getByTestId("composer-model-picker");
       expect(trigger).toHaveTextContent("GLM");
+      expect(screen.queryByTestId("composer-switch-provider")).not.toBeInTheDocument();
 
       openPicker();
-      // Straight into the bound provider's view: no back button, no other provider.
-      expect(await screen.findByTestId("model-row-glm:")).toBeInTheDocument();
-      expect(screen.queryByTestId("model-picker-back")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("model-provider-claude-native")).not.toBeInTheDocument();
-      expect(screen.queryByTestId("model-provider-glm")).not.toBeInTheDocument();
-      expect(screen.getByText(/Bound to GLM/)).toHaveTextContent("start a new chat");
+      expect(await screen.findByTestId("model-provider-claude-native")).toBeInTheDocument();
+      expect(screen.queryByText(/Bound to GLM/)).not.toBeInTheDocument();
+    });
 
+    it("a cross-provider pick stages the switch, shows it on the trigger and toasts with Undo (#1355 item 10)", async () => {
+      clearToasts();
+      const client = new FakeWsClient();
+      renderComposer({ client, boundProvider: "glm" });
+      client.nth("provider.list", 0).resolve({
+        providers: [
+          { id: "claude-native", label: "Claude Code" },
+          { id: "glm", label: "GLM" },
+        ],
+      });
       await flush();
-      expect(trigger).toHaveTextContent("GLM");
+      render(<Toaster />);
+
+      openPicker();
+      fireEvent.click(await screen.findByTestId("model-provider-claude-native"));
+      fireEvent.click(await screen.findByTestId("model-row-claude-native:"));
+      await flush();
+
+      // The pick closes the picker and the trigger already shows the staged provider.
+      expect(screen.queryByTestId("model-row-claude-native:")).not.toBeInTheDocument();
+      expect(screen.getByTestId("composer-staged-switch")).toHaveTextContent("Claude Code");
+      expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("Claude Code");
+      expect(await screen.findByText(/Switched to Claude Code · default model for the next turn/)).toBeInTheDocument();
+      expect(screen.getByTestId("toast-host-center")).toHaveTextContent("Undo");
+
+      fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+      await flush();
+      expect(screen.queryByTestId("composer-staged-switch")).not.toBeInTheDocument();
+      expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("GLM");
     });
   });
 });
