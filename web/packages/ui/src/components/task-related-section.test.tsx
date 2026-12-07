@@ -54,57 +54,97 @@ const SAMPLE_RELATIONS: TaskRelation[] = [
   },
 ];
 
+const openPill = (kind: string) => fireEvent.click(document.querySelector(`[data-testid="task-related-pill"][data-kind="${kind}"]`)!);
+
 describe("TaskRelatedSection", () => {
-  it("renders every relation type with its state and jumps to the target task on click", () => {
-    const onJumpToTask = vi.fn();
-    const onOpenIssue = vi.fn();
+  it("groups every relation type into one pill each on a single non-wrapping line", () => {
+    render(<TaskRelatedSection relations={SAMPLE_RELATIONS} issueNumbers={[1175]} />);
+    const section = screen.getByTestId("task-related-section");
+    expect(section.className).toContain("flex-nowrap");
+    expect(section.className).toContain("overflow-x-auto");
+    const kinds = screen.getAllByTestId("task-related-pill").map((p) => p.getAttribute("data-kind"));
+    // Live groups first (kind order within them), then the settled ones.
+    expect(kinds).toEqual(["same-issue", "continues", "issue-pr", "remote", "validations", "handoff"]);
+    expect(screen.queryByTestId("task-related-row")).toBeNull();
+  });
 
-    render(
-      <TaskRelatedSection
-        relations={SAMPLE_RELATIONS}
-        issueNumbers={[1175]}
-        onJumpToTask={onJumpToTask}
-        onOpenIssue={onOpenIssue}
-      />,
+  it("shows counts per kind and status segments", () => {
+    const many: TaskRelation[] = [
+      ...[1, 2, 3, 4].map((id): TaskRelation => ({ type: "validates", direction: "incoming", taskId: id, taskTitle: `v${id}`, state: "pass" })),
+      { type: "validates", direction: "incoming", taskId: 5, taskTitle: "v5", state: "fail" },
+      { type: "same-issue", direction: "peer", taskId: 6, taskTitle: "s", issueNumber: 1137 },
+      { type: "same-issue", direction: "peer", taskId: 7, taskTitle: "s2", issueNumber: 1137 },
+    ];
+    render(<TaskRelatedSection relations={many} />);
+    const summaries = Object.fromEntries(
+      screen.getAllByTestId("task-related-pill").map((p) => [p.getAttribute("data-kind"), p.querySelector("[data-testid=task-related-pill-summary]")!.textContent]),
     );
+    expect(summaries).toEqual({ validations: "1 fail · 4 pass", "same-issue": "2" });
+    // The failed validation makes Validations the first pill.
+    expect(screen.getAllByTestId("task-related-pill")[0]).toHaveAttribute("data-kind", "validations");
+  });
 
-    expect(screen.getByTestId("task-related-section")).toBeInTheDocument();
-
-    const chips = screen.getAllByTestId("task-related-chip");
-    expect(chips).toHaveLength(6);
-
-    // Handoff chip
-    expect(screen.getByText("Handoff from")).toBeInTheDocument();
-    expect(screen.getByText("Peer backend relations")).toBeInTheDocument();
-    expect(screen.getByText("accepted")).toBeInTheDocument();
-
-    // Validates chip includes commit short SHA and verdict state
-    expect(screen.getByText("Validated by")).toBeInTheDocument();
+  it("a pill opens a panel of rows; a row jumps to its task and closes the panel", () => {
+    const onJumpToTask = vi.fn();
+    render(<TaskRelatedSection relations={SAMPLE_RELATIONS} issueNumbers={[1175]} onJumpToTask={onJumpToTask} />);
+    openPill("validations");
+    const panel = screen.getByTestId("task-related-panel");
+    expect(panel).toHaveAttribute("data-kind", "validations");
+    expect(screen.getByText("Validator run")).toBeInTheDocument();
     expect(screen.getByText("deadbee")).toBeInTheDocument();
-    expect(screen.getByText("pass")).toBeInTheDocument();
+    expect(screen.getByTestId("task-related-state")).toHaveTextContent("pass");
+    fireEvent.click(screen.getByTestId("task-related-row"));
+    expect(onJumpToTask).toHaveBeenCalledWith(15);
+    expect(screen.queryByTestId("task-related-panel")).toBeNull();
+  });
 
-    // Continues, same-issue, same-pr, remote
-    expect(screen.getByText("Continues")).toBeInTheDocument();
-    expect(screen.getByText("Same issue #1175")).toBeInTheDocument();
-    expect(screen.getByText("Same PR #420")).toBeInTheDocument();
-    expect(screen.getByText("Remote")).toBeInTheDocument();
-    expect(screen.getByText("Linux runner build")).toBeInTheDocument();
-
-    // Clicking a local relation chip jumps to that task
-    fireEvent.click(screen.getByText("Peer backend relations").closest("button")!);
-    expect(onJumpToTask).toHaveBeenCalledWith(12);
-
-    fireEvent.click(screen.getByText("UI polish for #1175").closest("button")!);
-    expect(onJumpToTask).toHaveBeenCalledWith(18);
-
-    // Remote relation is read-only (not a button)
-    const remoteChip = screen.getByText("Linux runner build").closest("[data-testid='task-related-chip']");
-    expect(remoteChip?.tagName).toBe("SPAN");
-    expect(remoteChip).toHaveAttribute("data-readonly", "true");
-
-    // Clicking the issue chip opens the issue-centred view
-    fireEvent.click(screen.getByTestId("task-related-issue-chip"));
+  it("the Issue/PR panel lists the linked issue and opens the issue-centred view", () => {
+    const onOpenIssue = vi.fn();
+    render(<TaskRelatedSection relations={SAMPLE_RELATIONS} issueNumbers={[1175]} onOpenIssue={onOpenIssue} />);
+    openPill("issue-pr");
+    fireEvent.click(screen.getByText("Issue #1175").closest("button")!);
     expect(onOpenIssue).toHaveBeenCalledWith(1175);
+  });
+
+  it("remote rows are read-only", () => {
+    render(<TaskRelatedSection relations={SAMPLE_RELATIONS} onJumpToTask={vi.fn()} />);
+    openPill("remote");
+    const row = screen.getByTestId("task-related-row");
+    expect(row.tagName).toBe("SPAN");
+    expect(row).toHaveAttribute("data-readonly", "true");
+  });
+
+  it("hides archived relations until the panel's toggle is switched on", () => {
+    const rels: TaskRelation[] = [
+      { type: "validates", direction: "incoming", taskId: 1, taskTitle: "fresh", state: "pass" },
+      { type: "validates", direction: "incoming", taskId: 2, taskTitle: "old one", state: "pass", archived: true },
+      { type: "validates", direction: "incoming", taskId: 3, taskTitle: "old two", state: "fail", archived: true },
+    ];
+    render(<TaskRelatedSection relations={rels} onJumpToTask={vi.fn()} />);
+    expect(screen.getByTestId("task-related-pill-summary")).toHaveTextContent("1 pass");
+    openPill("validations");
+    expect(screen.queryByText("old one")).toBeNull();
+    const toggle = screen.getByTestId("task-related-archived-toggle");
+    expect(toggle).toHaveTextContent("Show archived (2)");
+    fireEvent.click(toggle);
+    expect(screen.getByText("old one")).toBeInTheDocument();
+    expect(screen.getByText("old two")).toBeInTheDocument();
+    expect(screen.getAllByText(/archived/).length).toBeGreaterThan(0);
+    // Archived rows stay read-only.
+    expect(screen.getByText("old one").closest("[data-testid=task-related-row]")).toHaveAttribute("data-readonly", "true");
+  });
+
+  it("twelve relations still render one pill row, not twelve chips", () => {
+    const twelve: TaskRelation[] = Array.from({ length: 12 }, (_, i) => ({
+      type: i < 10 ? "validates" : "same-issue",
+      direction: "incoming",
+      taskId: i + 1,
+      taskTitle: `t${i}`,
+      state: "pass",
+    }));
+    render(<TaskRelatedSection relations={twelve} />);
+    expect(screen.getAllByTestId("task-related-pill")).toHaveLength(2);
+    expect(screen.queryByTestId("task-related-chip")).toBeNull();
   });
 
   it("renders nothing when a task has no relations and no linked issues", () => {

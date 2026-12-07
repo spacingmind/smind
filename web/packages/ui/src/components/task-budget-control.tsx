@@ -8,6 +8,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useSetTaskBudget } from "@/hooks/use-set-task-budget";
 import { Icons } from "@/lib/icons";
 import { queryKeys } from "@/lib/query-keys";
+import { useTaskBudgetsStore } from "@/stores/task-budgets-store";
 import { budgetState, formatUsd, parseBudgetInput, type BudgetKind } from "@/lib/task-budget";
 import type { Task } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
@@ -41,10 +42,12 @@ function BudgetMeter({ kind, ratio, className }: { kind: BudgetKind; ratio: numb
 /**
  * The root task header's "Budget" chip (ADR-0041 A5): the tree's reported spend against the opt-in USD cap, and a
  * popover to set or clear it. A human-only control (agents have no setter); renders nothing for a task with a parent,
- * since the cap lives on the tree root. The spend comes from a shared `task.get` entry that refreshes when a run ends.
+ * since the cap lives on the tree root. The "Task budgets" feature is off by default (#1355 item 7): off, only a task that
+ * already has a cap shows its chip, so an over-budget stop is never out of sight; the "Set budget" entry point is gone. The spend comes from a shared `task.get` entry that refreshes when a run ends.
  */
 export function TaskBudgetControl({ task, client }: { task: Task; client: WsClient | null }) {
   const isRoot = !task.ParentTaskID;
+  const featureOn = useTaskBudgetsStore((s) => s.value);
   const { data } = useQuery<Task>({
     queryKey: queryKeys.taskBudget(task.ID),
     queryFn: ({ signal }) => client!.call<Task>("task.get", { id: task.ID }, { signal }),
@@ -74,7 +77,7 @@ export function TaskBudgetControl({ task, client }: { task: Task; client: WsClie
     // eslint-disable-next-line react-hooks/exhaustive-deps -- seed once per open, not on every spend refresh
   }, [open]);
 
-  if (!isRoot) return null;
+  if (!isRoot || (!featureOn && state.kind === "none")) return null;
 
   const submit = (budgetUsd: number | null) => {
     setServerError(null);

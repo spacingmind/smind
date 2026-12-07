@@ -93,3 +93,12 @@ export function readNotificationSoundEnabled(): boolean {
 export function writeNotificationSoundEnabled(enabled: boolean): void {
   writeStored(STORAGE_KEYS.notificationSound, enabled);
 }
+
+/** Whether the task header offers the "Set budget" chip -- off by default (#1355 item 7). */
+export function readTaskBudgets(): boolean {
+  return readStored<boolean>(STORAGE_KEYS.taskBudgets, false, (v): v is boolean => typeof v === "boolean");
+}
+
+export function writeTaskBudgets(on: boolean): void {
+  writeStored(STORAGE_KEYS.taskBudgets, on);
+}

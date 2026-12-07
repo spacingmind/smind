@@ -1,12 +1,13 @@
 // ADR-0041 A5 / AC12: the root task header's budget chip + popover.
 import { fireEvent, screen, waitFor } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { TaskBudgetControl } from "@/components/task-budget-control";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import type { Task } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
+import { useTaskBudgetsStore } from "@/stores/task-budgets-store";
 
 const ROOT: Task = { inPlace: false,
   ID: 7,
@@ -30,7 +31,27 @@ function setup(task: Task) {
 const chip = () => screen.getByTestId("task-budget-chip");
 const open = () => fireEvent.click(chip());
 
+describe("TaskBudgetControl feature switch (#1355 item 7)", () => {
+  it("is hidden by default for a task without a cap", () => {
+    setup(ROOT);
+    expect(screen.queryByTestId("task-budget-chip")).toBeNull();
+  });
+
+  it("a task that already has a cap still shows its usage chip with the feature off", () => {
+    setup({ ...ROOT, budgetUsd: 10, budgetSpentUsd: 12 });
+    expect(chip()).toHaveTextContent("Over budget");
+    expect(chip()).toHaveAttribute("data-state-kind", "over");
+  });
+
+  it("shows 'Set budget' once the feature is switched on", () => {
+    useTaskBudgetsStore.getState().set(true);
+    setup(ROOT);
+    expect(chip()).toHaveTextContent("Set budget");
+  });
+});
+
 describe("TaskBudgetControl", () => {
+  beforeEach(() => useTaskBudgetsStore.getState().set(true));
   it("none: muted 'Set budget'", () => {
     setup(ROOT);
     expect(chip()).toHaveTextContent("Set budget");
