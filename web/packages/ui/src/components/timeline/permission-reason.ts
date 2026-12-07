@@ -26,6 +26,7 @@ export const PERMISSION_REASON_LABEL: Partial<Record<PermissionResolutionReason,
   auto_safe: { label: "Auto-approved (legacy)", status: "running" },
   policy_allow: { label: "Allowed by policy", status: "running" },
   policy_deny: { label: "Denied by policy", status: "warning" },
+  steward: { label: "Allowed by the Steward", status: "running" },
   timeout: { label: "Timed out", status: "warning" },
   provider_cancellation: { label: "Cancelled by provider", status: "warning" },
 };
@@ -47,5 +48,6 @@ export function permissionResolutionLabel(item: {
 }): { label: string; status: StatusBadgeStatus } | undefined {
   if (!item.reason) return undefined;
   if (item.reason === "human" && isRejection(item.optionKind)) return { label: "You denied", status: "warning" };
+  if (item.reason === "steward" && isRejection(item.optionKind)) return { label: "Denied by the Steward", status: "warning" };
   return PERMISSION_REASON_LABEL[item.reason] ?? { label: "Resolved", status: "neutral" };
 }

@@ -1,0 +1,82 @@
+# Modes
+
+Two modes decide who answers a permission request that no policy rule allows.
+Three presets help you pick one and fill the knobs around it. Both are set per
+workspace. Related: [permissions-and-safety.md](permissions-and-safety.md),
+[orchestration.md](orchestration.md), [workspaces.md](workspaces.md).
+
+## The two modes
+
+| Mode | Who answers a request no rule allows |
+|---|---|
+| **Supervised** (default) | You. The request waits in your Inbox; if nobody answers it times out as a deny. |
+| **Steward Mode** | The Steward seat, when the request stays inside the task worktree. Everything else still goes to you. |
+
+In Steward Mode the Steward answers asks whose effects stay inside the task
+worktree: edits, heredoc writes, scripts, tests, builds, and git on the task's
+own branch. It judges each ask against the task brief and the policy and answers
+allow or deny with a one-line reason. The run log shows the answer as "Allowed
+by the Steward" (or "Denied by the Steward"), and every decision is recorded in
+the policy audit (`steward_allow`, `steward_deny`) and in the Inbox digest
+(group "Steward decisions").
+
+### What stays Human-only in both modes
+
+The floors and Human-only scopes never go to the Steward and are not changed by
+any mode or preset:
+
+- install state, the daemon, other worktrees, force push, release, and merges to
+  protected branches (the floors deny these);
+- anything that leaves the worktree: a path outside it, the network, package
+  installs (`npm install`, `pip install`, `go get`, ...), host and system tools
+  (`sudo`, `launchctl`, `kill`, ...), money and infra (`docker`, `kubectl`,
+  `terraform`, cloud CLIs), and tools smind cannot place (MCP, web fetch);
+- git that reaches a remote or rewrites history (`push`, `fetch`, `pull`,
+  `reset`, `rebase`, ...);
+- a request a rule you wrote answers with `ask`, or one you overrode before.
+
+### Safety rails
+
+- **Override.** Every Steward decision is listed under Settings > Workspace mode
+  and in the Inbox. Overriding one records `steward_override`, and from then on
+  that exact request (same tool and normalized command) asks you in that
+  workspace.
+- **Rate cap.** The Steward answers at most 120 asks per workspace per hour
+  (`steward.modeMaxPerHour` in `config.yaml`); over the cap, asks wait for you.
+- **Errors ask you.** If the Steward fails, answers nothing, or its answer cannot
+  be audited, the ask goes to you and a `steward_error` row is recorded.
+- **Only you switch it.** The mode RPCs refuse agents, relay sessions and proxied
+  connections, and `smind workspace mode|preset` is a policy floor for agents.
+
+## The three presets
+
+| Preset | What it is | Default mode |
+|---|---|---|
+| **Solo** | One lead seat works toward your goal and its acceptance criteria and verifies against the contract. | Supervised |
+| **Team** | You are the supervisor: you steer leads and peers, each with its own model and branch. | Supervised |
+| **Managed** | A standing Supervisor plans, dispatches, validates and merges by rule; a Sentinel watches health. | Steward Mode |
+
+Applying a preset fills knobs that already exist; it never touches floors or
+Human-only scopes:
+
+- the mode and the workspace's merge rule (`human` for Solo and Team, `rule` for
+  Managed);
+- Managed also sets the Supervisor profile's child allowlist to your lead, peer
+  and validator profiles, and creates the **Sentinel** automation (hourly cron on
+  the Supervisor profile). The Sentinel is created **disabled**: it spends money,
+  so enabling it stays yours (`smind automation enable <id>`; automations also
+  need `automations.enabled` in `config.yaml`).
+
+Managed needs a profile named `supervisor` (or `supervisor-...`) with a model and
+a profile named `steward`. A missing piece is reported, not invented, and the rest
+of the preset still applies.
+
+## How to switch
+
+- **Settings > Workspace mode**: pick the workspace, switch Supervised / Steward
+  Mode, or apply a preset. It takes effect live: the next ask is judged under the
+  new mode, with no restart.
+- **CLI**: `smind workspace mode <id> [supervised|steward]`,
+  `smind workspace mode <id> override <requestId>`,
+  `smind workspace preset <id> solo|team|managed`.
+- **RPC**: `workspace.mode.get`, `.set`, `.applyPreset`, `.override`.

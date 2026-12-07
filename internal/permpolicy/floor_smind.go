@@ -71,6 +71,11 @@ func (fs *floorSeg) smindCLIRules() (FloorHit, bool) {
 		return floorHit(smindConfigID)
 	case verb == "workspace" && containsWord(words, "policy") && !containsWord(words, "get"):
 		return floorHit(smindConfigID)
+	case verb == "workspace" && len(words) > 1 && (words[1] == "preset" || (words[1] == "mode" && len(words) > 3)):
+		// Switching a workspace's mode or applying a preset (#1334) decides who
+		// answers its permission asks: an agent cannot hand its own asks to the
+		// Steward. `workspace mode <id>` alone only shows the mode.
+		return floorHit(smindConfigID)
 	}
 	return FloorHit{}, false
 }

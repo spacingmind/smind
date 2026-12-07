@@ -37,6 +37,10 @@ const (
 	// asks for a reopen or a dependency) and that no task follows (#1246).
 	KindHandoffBlocked = "handoff_blocked"
 	KindRunInterrupted = "run_interrupted"
+	// KindStewardDecision is the digest of a Steward Mode answer (#1334): the
+	// Steward allowed or denied an in-worktree ask (or failed and handed it to
+	// the Human). The Human can see it here and override it.
+	KindStewardDecision = "steward_decision"
 )
 
 // Item states.
@@ -175,6 +179,16 @@ type InterruptedRun struct {
 	FinishedAt         time.Time
 }
 
+// StewardDecision is one Steward Mode answer as the inbox sees it (#1334).
+type StewardDecision struct {
+	RequestID string
+	TaskID    int64
+	Decision  string // allow | deny | error
+	Target    string
+	Reason    string
+	At        time.Time
+}
+
 // Review is a Steward review as the inbox sees it (ADR-0047 §5): its verdict,
 // staleness and failing gates. It carries no seat text; the summary is rebuilt
 // from the verdict, the head and the gate ids alone.
@@ -224,6 +238,9 @@ type Service struct {
 	// InterruptedRuns lists tasks whose latest run was interrupted by a daemon
 	// restart and held for human review (side effects or second interruption).
 	InterruptedRuns func() []InterruptedRun
+	// StewardDecisions lists recent Steward Mode answers the Human has not
+	// overridden. Nil: nothing is derived.
+	StewardDecisions func() []StewardDecision
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -403,6 +420,21 @@ func (s *Service) derive() ([]Item, error) {
 			if it, ok := runInterruptedItem(ir, s.title(ir.TaskID)); ok {
 				items = append(items, it)
 			}
+		}
+	}
+
+	if s.StewardDecisions != nil {
+		for _, sd := range s.StewardDecisions() {
+			verb := "Steward " + sd.Decision + ": "
+			attention := "normal"
+			if sd.Decision == "error" {
+				verb, attention = "Steward failed, you were asked: ", "high"
+			}
+			items = append(items, Item{
+				Key: "stwd:" + sd.RequestID, Kind: KindStewardDecision, TaskID: sd.TaskID, Title: s.title(sd.TaskID),
+				Summary: clip(verb+sd.Target+" ("+sd.Reason+")", MaxSummary), CreatedAt: sd.At, Attention: attention,
+				Links: Links{TaskID: sd.TaskID, PermissionRequestID: sd.RequestID},
+			})
 		}
 	}
 
