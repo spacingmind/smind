@@ -63,3 +63,21 @@ func TestStewardScope(t *testing.T) {
 		})
 	}
 }
+
+// Steward Mode is a policy boundary, not a sandbox: the scope check reads the
+// command's words and paths, not the code an interpreter runs, so inline Python
+// inside the worktree passes. docs/modes.md says so; this pins it.
+func TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox(t *testing.T) {
+	t.Parallel()
+	wt := t.TempDir()
+	req := Request{
+		Tool:     "Bash",
+		Command:  "python3 - <<'EOF'\nimport os\nprint(os.listdir('/'))\nEOF",
+		Worktree: wt,
+		Cwd:      wt,
+	}
+	ok, why := StewardScope(req)
+	if !ok {
+		t.Fatalf("StewardScope refused an in-worktree python3 heredoc (%s); the scope check does not read interpreter code, update docs/modes.md if this changed", why)
+	}
+}

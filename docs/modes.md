@@ -35,6 +35,19 @@ any mode or preset:
   `reset`, `rebase`, ...);
 - a request a rule you wrote answers with `ask`, or one you overrode before.
 
+### Steward Mode is not a sandbox
+
+Steward Mode is a policy boundary, not an isolation boundary. The scope check
+reads the words and paths of a command; it does not read the code an interpreter
+runs. Inline interpreter code, for example a `python3` heredoc started inside the
+worktree, passes the scope check, and that code can do anything your user can.
+Use Steward Mode to cut approval prompts for work you would approve anyway, not
+to contain an untrusted agent. The test
+`TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox` pins this.
+The Steward judges asks against the policy and the task text only; judging
+against the full brief is tracked in
+[#1338](https://github.com/spacingmind/smind/issues/1338).
+
 ### Safety rails
 
 - **Override.** Every Steward decision is listed under Settings > Workspace mode
