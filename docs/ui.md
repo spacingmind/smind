@@ -213,6 +213,22 @@ links open the panel; persisted Files/Diff/file tabs are dropped on load. Below
 768 px it is a full-screen sheet with a close button. Code:
 `components/right-panel/`, `lib/right-panel.ts`.
 
+The resize handle is a sibling of the panel (the panel clips its own overflow),
+an 8 px hit area straddling the panel's left border like the sidebar rail, with
+a `col-resize` cursor and a hover/drag line. Dragging resizes live within the
+width limits, double-click resets the 420 px default, and the arrow keys, Home
+and End work on the focused handle.
+
+## Task budget chip
+
+The task header's budget chip (`TaskBudgetControl`) is an opt-in feature, off by
+default: **Settings → General → Features → Task budgets** (client preference
+`smind:task-budgets`). Off, a task without a cap shows no chip. A root task that
+already has a cap (set from the CLI, by an agent or before the switch) still
+shows its usage chip, so an over-budget stop never happens out of sight. On,
+the chip reads "Set budget", then "$x / $y", then "Over budget". Enforcement in
+the daemon is unchanged; this only hides the UI entry point.
+
 ## Agents tab
 
 The task tab strip includes an **Agents** tab (`#/workspace/<ws>/task/<id>/agents`)
@@ -238,18 +254,29 @@ The Agents tab also shows non-parent/child relation edges (`handoff`,
 
 ## Task relations and issue-centred view
 
-Every task view displays a **Related** strip (`TaskRelatedSection`) directly
+Every task view displays a **Related** line (`TaskRelatedSection`) directly
 under the chat meta header whenever the task has derived relations or linked
-GitHub issue numbers:
+GitHub issue numbers. It is always one line: relations are grouped by kind into
+one pill each (**Validations**, **Same issue**, **Handoff**, **Continues**,
+**Issue/PR**, plus **Remote**), and the line scrolls sideways instead of
+wrapping, so the transcript keeps its height whatever the number of relations.
 
-- **Typed relation chips** (`handoff`, `validates` with commit short-SHA,
-  `continues`, `same-issue`, `same-pr`, `remote`) appear on both ends with
-  their current state. Clicking any local, non-archived chip jumps to that
-  task; remote and archived targets stay read-only.
-- **Issue chips** (`Issue #N`) open the **Issue-centred view**
-  (`IssueCentredView`), which queries `task.list` with `{ workspaceId,
+- A pill shows the count of non-archived relations with status segments
+  (`1 fail · 4 pass`, at most two). Pills with a live or failed relation come
+  first and carry a warning dot; settled ones follow.
+- A pill opens a panel (popover on wide screens, bottom sheet below 768 px;
+  `lib/task-relation-groups.ts` does the grouping). Rows list the title, state
+  badge and a short subtitle (commit short SHA, relation type, archived), live
+  and failed first. A row opens its task and leaves a hop, so the opened task's
+  Related line starts with **Back to <task>** (in memory, one hop per open, popped
+  by Back; `stores/related-back-store.ts`). A row opens its task; remote and archived rows stay
+  read-only. Linked issues sit under **Issue/PR** and open the **Issue-centred
+  view** (`IssueCentredView`), which queries `task.list` with `{ workspaceId,
   issueNumber }` and lists every active and archived task, validation verdict,
   and pull request for that GitHub issue in one place.
+- Archived relations are hidden by default; the panel's **Show archived (n)**
+  toggle expands them in place. The Validations panel also offers **Archive
+  finished…**, the tree's dry-run-first archive dialog.
 
 Relations are computed on read from existing store tables (`run_handoffs`,
 `validations`, `tasks`, `task_pr_state`, `fleet_remote_tasks`) — they survive

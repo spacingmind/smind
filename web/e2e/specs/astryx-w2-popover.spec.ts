@@ -45,6 +45,8 @@ async function shot(page: Page, name: string, projectName: string) {
 test('W2-04 the popover and hover card surfaces equal the pre-migration surface, light and dark', async ({ app }, testInfo) => {
   const { page } = app
   const wide = (page.viewportSize()?.width ?? 0) >= 768
+  // Task budgets are opt-in (#1355 item 7): turn them on so the chip and its popover exist.
+  await page.addInitScript(() => window.localStorage.setItem('smind:task-budgets', 'true'))
   await app.openApp()
   await app.openTask('idle-done')
 
