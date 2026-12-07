@@ -2,7 +2,7 @@
 v: 1
 milestone: "Fleet E8 — fleet links subscribe to the peer journal (#1277, #1225)"
 base: origin/develop
-issue: 1277
+planRef: docs/architecture.md
 acs:
   - id: AC1
     text: "The fleet link subscribes to the peer's journal with afterSeq (same contract as E2) instead of the 500 ms poll, behind a protocol version bump with a fallback for older peers."
@@ -15,27 +15,10 @@ acs:
     covers: { tests: [TestFleetWatch_ResumeFromJournalSeq], mutations: [M2] }
   - id: AC4
     text: "Living docs: the fleet section of docs/architecture.md describes the journal-backed run watch, afterSeq/resync, version bump and fallback."
-    covers: { manual: "docs/architecture.md Fleet section updated" }
+    covers: {}
   - id: AC5
-    text: "Diff review: only the files needed for E8 changed (no unrelated behavior)."
-    covers: { manual: "review diff file list" }
-diffReview:
-  - docs/architecture.md
-  - internal/fleet/client/client.go
-  - internal/fleet/client/write.go
-  - internal/fleet/hello/hello.go
-  - internal/fleet/hello/hello_test.go
-  - internal/fleet/link/handshake_test.go
-  - internal/fleet/link/manager_test.go
-  - internal/fleet/link/service_test.go
-  - internal/fleet/serve/types.go
-  - internal/fleet/serve/write.go
-  - internal/fleet/watch/fleet_e8_test.go
-  - internal/fleet/watch/watch.go
-  - internal/fleet/watch/watch_test.go
-  - internal/fleet/wire/write.go
-  - internal/wsapi/fleet_host.go
-  - docs/plans/active/1277-e8-fleet-journal-watch.contract.md
+    text: "Diff review (whole diff): docs/architecture.md; internal/fleet/client/client.go; internal/fleet/client/write.go; internal/fleet/hello/hello.go; internal/fleet/hello/hello_test.go; internal/fleet/link/handshake_test.go; internal/fleet/link/manager_test.go; internal/fleet/link/service_test.go; internal/fleet/serve/types.go; internal/fleet/serve/write.go; internal/fleet/watch/fleet_e8_test.go; internal/fleet/watch/watch.go; internal/fleet/watch/watch_test.go; internal/fleet/wire/write.go; internal/wsapi/fleet_host.go; docs/plans/active/1277-e8-fleet-journal-watch.contract.md. No unrelated behavior."
+    covers: {}
 tests:
   - { name: TestFleetWatch_OldPeer_FallsBackToPoll, run: "go test ./internal/fleet/watch -run '^TestFleetWatch_OldPeer_FallsBackToPoll$' -count=1", timeoutSec: 120 }
   - { name: TestFleetWatch_ResumeFromJournalSeq, run: "go test ./internal/fleet/watch -run '^TestFleetWatch_ResumeFromJournalSeq$' -count=1", timeoutSec: 120 }
