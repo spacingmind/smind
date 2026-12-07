@@ -19,7 +19,7 @@ describe("sidebar Settings button", () => {
     );
     renderWithDaemon(
       <SidebarProvider>
-        <SidebarFooterActions providerHealth={null} agentCount={0} onAddWorkspace={() => {}} onOpenSettings={() => {}} />
+        <SidebarFooterActions onOpenSettings={() => {}} />
       </SidebarProvider>,
       d,
     );

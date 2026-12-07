@@ -113,7 +113,7 @@ test('W2-04b a select opened inside a popover is visible above it', async ({ app
   await app.openApp()
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   const dialog = page.getByRole('dialog').last()
   await expect(dialog).toBeVisible()
   // A Popover inside our Dialog is portalled into it, above it: hit-test any popover surface the dialog offers.

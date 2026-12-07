@@ -43,7 +43,7 @@ export function BranchPicker({ workspaceId, onPick }: { workspaceId: number; onP
   }
 
   return (
-    <div data-testid="branch-picker" className="flex flex-col rounded-lg border border-input-border">
+    <div data-testid="branch-picker" className="flex min-w-0 flex-col rounded-lg border border-input-border">
       <div className="border-b border-border p-2">
         <Input
           role="combobox"
@@ -84,8 +84,9 @@ export function BranchPicker({ workspaceId, onPick }: { workspaceId: number; onP
               aria-selected={index === activeIndex}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => onPick(b)}
+              title={b.name}
               onMouseMove={() => index !== activeIndex && setActive(index)}
-              className={cn("flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5", index === activeIndex && "bg-menu-hover")}
+              className={cn("flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-2 py-1.5", index === activeIndex && "bg-menu-hover")}
             >
               <Icons.branch aria-hidden className="size-4 shrink-0 text-foreground-muted" />
               <span className="min-w-0 flex-1 truncate font-mono text-ui-sm text-foreground">{b.name}</span>

@@ -92,6 +92,8 @@ export const queryKeys = {
   pluginList: () => ["plugin.list"] as const,
   /** `fleet.host.list` (ADR-0048): every connected host and its link state; live via the `fleet.hosts.changed` event. */
   fleetHosts: () => ["fleet.host.list"] as const,
+  /** The connected daemon's version (`daemon.info`), read by the footer's Hosts popover. */
+  daemonVersion: () => ["daemon.info", "version"] as const,
   /** `relay.device.list` (B6 D1): the relay-paired devices and the open pairing window; read once, never polled. */
   relayDevices: () => ["relay.device.list"] as const,
   /** One host's fleet audit rows (`fleet.host.audit`); read-only, fetched when its Activity row is opened. */

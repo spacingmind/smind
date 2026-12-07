@@ -105,10 +105,11 @@ describe("UI cleanup B1", () => {
     expect(textarea()).toHaveFocus();
   });
 
-  it("ui_cleanup_sidebar_plus_removed_footer_add_workspace_kept", async () => {
+  it("ui_cleanup_sidebar_plus_removed_quick_new_workspace", async () => {
     await mountSidebar();
     expect(screen.queryByTestId("sidebar-new-workspace-button")).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId("sidebar-footer-add-workspace"));
+    expect(screen.queryByTestId("sidebar-footer-add-workspace")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("sidebar-quick-new-workspace"));
     expect(await screen.findByLabelText("Path")).toBeInTheDocument();
   });
 

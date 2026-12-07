@@ -4,7 +4,7 @@ import { expect, test } from '../fixtures/test'
 // Measured min dimension (px) at 1280: the B-07 growth is narrow-only, so desktop must not change.
 const DESKTOP_SIZES: Record<string, number> = {
   toggle: 28,
-  'sidebar-quick-new-task': 28,
+  'sidebar-quick-new-workspace': 28,
   'sidebar-quick-search': 28,
   'sidebar-quick-automations': 28,
   'sidebar-group-mode-tree': 26,
@@ -43,7 +43,7 @@ test('A-09 at 390 the folder picker keeps its content inside the dialog', async 
   const { page } = app
   await app.openApp()
   await app.openDrawer()
-  await page.getByTestId('sidebar-footer-add-workspace').click()
+  await page.getByTestId('sidebar-quick-new-workspace').click()
   await expect(page.getByTestId('add-project-path-input')).toBeVisible()
   await page.getByTestId('add-project-browse-button').click()
   const dialog = page.getByRole('dialog', { name: 'Choose a folder' })
@@ -77,7 +77,7 @@ test('B-07 tap targets are at least 36px at 390 and unchanged at 1280', async ({
   const sizes: Record<string, number> = {}
   sizes.toggle = await box(page.getByRole('button', { name: /toggle sidebar/i }))
   await app.openDrawer()
-  for (const id of ['sidebar-quick-new-task', 'sidebar-quick-search', 'sidebar-quick-automations', 'sidebar-group-mode-tree', 'sidebar-group-mode-status', 'sidebar-group-mode-stage']) {
+  for (const id of ['sidebar-quick-new-workspace', 'sidebar-quick-search', 'sidebar-quick-automations', 'sidebar-group-mode-tree', 'sidebar-group-mode-status', 'sidebar-group-mode-stage']) {
     sizes[id] = await box(page.getByTestId(id))
   }
   if (app.narrow) {
@@ -112,7 +112,7 @@ test('start-from: New task dialog labels are short on one line at 390 and full a
   await app.openApp()
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   await expect(page.getByTestId('dialog-new-task-title-input')).toBeVisible()
   const group = page.getByRole('radiogroup', { name: 'Start from' })
   await expect(group.getByRole('radio')).toHaveCount(4)

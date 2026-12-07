@@ -122,6 +122,21 @@ plugin themes and the interface/content/code font sizes.
   launch surface. The launch sequence is unchanged: windows are created hidden with an opaque surface background, which
   is the pinned theme's surface for a task window.
 
+## Sidebar, New task and hosts
+
+- **Top quick actions:** New workspace (opens the Add project dialog), Search, Automations. There is no top "New task":
+  a task is always created from inside a workspace.
+- **New task from a row:** hovering or keyboard-focusing a workspace row shows a `+` ("New task in <workspace>") beside
+  the ⋯ menu; a space row has the same `+` and opens the dialog with its Space field already set to that space (still
+  editable). The command palette keeps its "New task in <workspace>" entries.
+- **Footer icon line:** Usage, Inbox, Hosts, then Help, Theme, Settings. There is no add-workspace icon.
+- **New task dialog** keeps its width whatever the branch names: the dialog body and form are single `minmax(0,1fr)`
+  grid tracks, branch rows truncate with an ellipsis and carry the full name as their `title`.
+- **Hosts popover** (footer icon) is about hosts and the daemon only: the connection state, this daemon (name and
+  version), the Daemon and Daemon server settings entries (desktop), the other saved connections (click to switch the
+  whole app; with a run live it asks first), approved fleet hosts (listed, not switchable) and "Add host". The icon's
+  dot reflects the connection only. Providers and Profiles are agent setup and live in Settings.
+
 ## Composer
 
 The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker lists every available provider and its models, current provider first. A pick under the bound provider changes the model as usual; a pick under another provider stages a switch (provider, model, mode) for the next turn, shown in the composer and on the picker trigger, with a toast "Next turn uses <provider> · <model>. The conversation carries over." and an Undo that clears it. The staged choice is applied atomically when the next prompt is sent. If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, nothing stays staged, and an error toast shows the reason. The staged state lives in the composer only, is human-only, and is cleared once applied.

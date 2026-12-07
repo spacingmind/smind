@@ -99,7 +99,7 @@ function CrudForm({
         {description && <DialogDescription>{description}</DialogDescription>}
       </DialogHeader>
       <form
-        className="grid gap-4"
+        className="grid grid-cols-[minmax(0,1fr)] gap-4"
         onSubmit={async (e) => {
           e.preventDefault();
           setPending(true);
@@ -196,6 +196,7 @@ export function CreateTaskDialog({
   workspace,
   spaces,
   fixedSpaceId = null,
+  presetSpaceId = null,
   parent,
   open,
   onOpenChange,
@@ -204,6 +205,8 @@ export function CreateTaskDialog({
   client: WsClient | null;
   workspace: Workspace;
   spaces: Space[];
+  /** Started from a space row: the Space field opens already set to it (still editable). */
+  presetSpaceId?: number | null;
   /** When started from a space row, the space is fixed and the select is hidden. */
   fixedSpaceId?: number | null;
   /** New sub-task: the task being stacked under; swaps Start from for the Base control. */
@@ -214,7 +217,7 @@ export function CreateTaskDialog({
   onCreated: (task: Task) => void;
 }) {
   const [title, setTitle] = useState("");
-  const [spaceId, setSpaceId] = useState<string>(fixedSpaceId !== null ? String(fixedSpaceId) : "none");
+  const [spaceId, setSpaceId] = useState<string>(fixedSpaceId !== null ? String(fixedSpaceId) : presetSpaceId !== null ? String(presetSpaceId) : "none");
   const [error, setError] = useState<string | null>(null);
   const [startFrom, dispatchStartFrom] = useReducer(startFromReducer, INITIAL_START_FROM);
   const [stackBase, setStackBase] = useState<StackBase>("parent");

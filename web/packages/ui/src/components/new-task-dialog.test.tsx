@@ -183,4 +183,24 @@ describe("New Task dialog: Start from", () => {
     expect(screen.getByText("Choose a pull request.")).toBeInTheDocument();
     expect(client.calls.some((c) => c.method === "task.create")).toBe(false);
   });
+
+  // #1355 item 4: a very long branch name must not widen the dialog. jsdom has no layout, so this pins the structural
+  // guards: single grid tracks that may shrink (minmax(0,1fr)), shrinkable rows, and the full name on hover.
+  it("long branch names truncate inside the dialog and keep their full name as the title", async () => {
+    const long = "smind/task-validate-363-opencode-full-command-1332-dne9y14d65-and-a-much-longer-tail-than-the-dialog-is-wide";
+    const c2 = new FakeWsClient();
+    render(<CreateTaskDialog client={c2 as unknown as WsClient} workspace={WORKSPACE} spaces={[]} open onOpenChange={() => {}} onCreated={() => {}} />);
+    await flush();
+    c2.nth("workspace.branches", 0).resolve({ ...BRANCHES, branches: [{ name: long, remote: "local" }] });
+    await flush();
+    mode("Branch…");
+    await flush();
+    const option = await screen.findByRole("option", { name: new RegExp(long.slice(0, 30)) });
+    expect(option).toHaveAttribute("title", long);
+    expect(option.className).toContain("min-w-0");
+    expect(screen.getByTestId("branch-picker").className).toContain("min-w-0");
+    expect(screen.getByTestId("start-from").className).toContain("min-w-0");
+    expect(screen.getByTestId("dialog-new-task-title-input").closest("form")!.className).toContain("grid-cols-[minmax(0,1fr)]");
+    expect(screen.getByRole("dialog").querySelector('[data-slot="dialog-header"]')!.parentElement!.className).toContain("grid-cols-[minmax(0,1fr)]");
+  });
 });

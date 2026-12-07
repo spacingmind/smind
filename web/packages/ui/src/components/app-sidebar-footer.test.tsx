@@ -1,5 +1,5 @@
 // sidebar-footer-resize-scrollbar plan, step 2: the Paseo-style sidebar footer.
-import { fireEvent, screen, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -27,19 +27,12 @@ type FooterProps = Partial<React.ComponentProps<typeof SidebarFooterActions>>;
 
 function renderFooter(props: FooterProps = {}) {
   const onOpenSettings = vi.fn();
-  const onAddWorkspace = vi.fn();
   const view = render(
     <SidebarProvider>
-      <SidebarFooterActions
-        providerHealth={null}
-        agentCount={0}
-        onAddWorkspace={onAddWorkspace}
-        onOpenSettings={onOpenSettings}
-        {...props}
-      />
+      <SidebarFooterActions onOpenSettings={onOpenSettings} {...props} />
     </SidebarProvider>,
   );
-  return { onOpenSettings, onAddWorkspace, ...view };
+  return { onOpenSettings, ...view };
 }
 
 const openHost = () => fireEvent.click(screen.getByTestId("sidebar-footer-host"));
@@ -69,7 +62,6 @@ describe("sidebar footer", () => {
     const children = Array.from(actions.children) as HTMLElement[];
     const ids = children.map((el) => el.dataset.testid);
     expect(ids).toEqual([
-      "sidebar-footer-add-workspace",
       "sidebar-footer-usage",
       "sidebar-footer-host",
       "sidebar-footer-spacer",
@@ -78,68 +70,45 @@ describe("sidebar footer", () => {
       "sidebar-settings-button",
     ]);
     const names = children.filter((el) => el.tagName === "BUTTON").map((el) => el.getAttribute("aria-label"));
-    expect(names).toEqual(["Add workspace", "Usage", "This daemon", "Help & support", "Theme: system", "Settings"]);
+    expect(names).toEqual(["Usage", "Hosts", "Help & support", "Theme: system", "Settings"]);
   });
 
-  it("settings, usage and add-workspace actions", () => {
-    const { onOpenSettings, onAddWorkspace } = renderFooter();
+  it("settings and usage actions; the footer has no add-workspace icon", () => {
+    const { onOpenSettings } = renderFooter();
     fireEvent.click(screen.getByTestId("sidebar-settings-button"));
     expect(onOpenSettings).toHaveBeenLastCalledWith();
     fireEvent.click(screen.getByTestId("sidebar-footer-usage"));
     expect(openUsageModal).toHaveBeenCalledTimes(1);
     expect(onOpenSettings).toHaveBeenCalledTimes(1); // only the Settings click above
-    fireEvent.click(screen.getByTestId("sidebar-footer-add-workspace"));
-    expect(onAddWorkspace).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("sidebar-footer-add-workspace")).not.toBeInTheDocument();
   });
 
-  it("add workspace opens the create-workspace dialog from the sidebar", () => {
+  it("the sidebar footer no longer carries add workspace; the quick action does", () => {
     render(
       <SidebarProvider>
         <AppSidebar client={new FakeWsClient() as never} selectedTaskId={null} />
       </SidebarProvider>,
     );
-    fireEvent.click(screen.getByTestId("sidebar-footer-add-workspace"));
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-footer-add-workspace")).not.toBeInTheDocument();
   });
 
-  it("host popover: connection text, provider health, providers/agents rows deep-link", () => {
-    const { onOpenSettings } = renderFooter({
-      connectionStatusText: "Connected to 127.0.0.1",
-      providerHealth: { healthy: 1, total: 2 },
-      agentCount: 3,
-    });
+  it("host popover is about the connection and this daemon only: no Providers or Profiles rows", () => {
+    renderFooter({ connectionStatusText: "Connected to 127.0.0.1" });
     openHost();
     expect(screen.getByTestId("sidebar-footer-host-connection")).toHaveTextContent("Connected to 127.0.0.1");
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent("1 of 2 healthy");
-    expect(screen.getByTestId("sidebar-footer-providers-health-dot")).toHaveAttribute("data-status", "warning");
-    expect(screen.getByTestId("sidebar-footer-host-agents")).toHaveTextContent("3");
-
-    fireEvent.click(screen.getByTestId("sidebar-footer-host-providers"));
-    expect(onOpenSettings).toHaveBeenLastCalledWith("providers");
-    // selecting closes the popover
-    expect(screen.queryByTestId("sidebar-footer-host-popover")).not.toBeInTheDocument();
-
-    openHost();
-    fireEvent.click(screen.getByTestId("sidebar-footer-host-agents"));
-    expect(onOpenSettings).toHaveBeenLastCalledWith("agents");
-    expect(screen.queryByTestId("sidebar-footer-host-popover")).not.toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-footer-host-current")).toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-footer-host-providers")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-footer-host-agents")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-footer-providers-health-dot")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-footer-host-others")).not.toBeInTheDocument();
   });
 
-  it("host status dot: disconnected is danger, partial provider health is warning", () => {
+  it("host status dot reflects only the connection: connected shows none, disconnected is danger", () => {
     const view = renderFooter();
-    // connected + providers unknown -> no dot
     expect(screen.queryByTestId("sidebar-footer-host-dot")).not.toBeInTheDocument();
     view.unmount();
 
-    const warn = renderFooter({ providerHealth: { healthy: 1, total: 2 } });
-    expect(screen.getByTestId("sidebar-footer-host-dot")).toHaveAttribute("data-status", "warning");
-    warn.unmount();
-
-    const ok = renderFooter({ providerHealth: { healthy: 2, total: 2 } });
-    expect(screen.getByTestId("sidebar-footer-host-dot")).toHaveAttribute("data-status", "success");
-    ok.unmount();
-
-    renderFooter({ connectionStatus: "disconnected", providerHealth: { healthy: 2, total: 2 } });
+    renderFooter({ connectionStatus: "disconnected" });
     expect(screen.getByTestId("sidebar-footer-host-dot")).toHaveAttribute("data-status", "danger");
   });
 
@@ -154,14 +123,24 @@ describe("sidebar footer", () => {
     vi.doMock("@/lib/platform", () => ({
       isDesktop: true,
       desktopOS: "macos",
-      desktop: { openExternal: vi.fn(() => Promise.resolve()) },
+      desktop: {
+        openExternal: vi.fn(() => Promise.resolve()),
+        getCurrentConnection: vi.fn(() => Promise.resolve({ id: "c1", label: "This Mac", baseUrl: "http://127.0.0.1:7777" })),
+        listConnections: vi.fn(() =>
+          Promise.resolve([
+            { id: "c1", label: "This Mac", baseUrl: "http://127.0.0.1:7777" },
+            { id: "c2", label: "Studio", baseUrl: "http://studio:7777" },
+          ]),
+        ),
+        selectConnection: vi.fn(() => Promise.resolve({ id: "c2", label: "Studio", baseUrl: "http://studio:7777" })),
+      },
     }));
     const { SidebarFooterActions: DesktopFooter } = await import("@/components/sidebar-footer");
     const { SidebarProvider: Provider } = await import("@/components/ui/sidebar");
     const onOpenSettings = vi.fn();
     render(
       <Provider>
-        <DesktopFooter providerHealth={null} agentCount={0} onAddWorkspace={() => {}} onOpenSettings={onOpenSettings} />
+        <DesktopFooter onOpenSettings={onOpenSettings} />
       </Provider>,
     );
     openHost();
@@ -170,6 +149,68 @@ describe("sidebar footer", () => {
     openHost();
     fireEvent.click(screen.getByTestId("sidebar-footer-host-connections"));
     expect(onOpenSettings).toHaveBeenLastCalledWith("connections");
+  });
+
+  describe("switching host (desktop)", () => {
+    async function desktopFooter(liveRuns: number) {
+      const selectConnection = vi.fn(() => Promise.resolve({ id: "c2", label: "Studio", baseUrl: "http://studio:7777" }));
+      vi.resetModules();
+      vi.doMock("@/lib/platform", () => ({
+        isDesktop: true,
+        desktopOS: "macos",
+        desktop: {
+          openExternal: vi.fn(() => Promise.resolve()),
+          getCurrentConnection: vi.fn(() => Promise.resolve({ id: "c1", label: "This Mac", baseUrl: "http://127.0.0.1:7777" })),
+          listConnections: vi.fn(() =>
+            Promise.resolve([
+              { id: "c1", label: "This Mac", baseUrl: "http://127.0.0.1:7777" },
+              { id: "c2", label: "Studio", baseUrl: "http://studio:7777" },
+            ]),
+          ),
+          selectConnection,
+        },
+      }));
+      const { SidebarFooterActions: DesktopFooter } = await import("@/components/sidebar-footer");
+      const { SidebarProvider: Provider } = await import("@/components/ui/sidebar");
+      const onOpenSettings = vi.fn();
+      render(
+        <Provider>
+          <DesktopFooter liveRuns={liveRuns} onOpenSettings={onOpenSettings} />
+        </Provider>,
+      );
+      openHost();
+      return { selectConnection, onOpenSettings };
+    }
+
+    it("lists the current host and the other saved ones; picking another switches the connection", async () => {
+      const { selectConnection } = await desktopFooter(0);
+      expect(await screen.findByTestId("sidebar-footer-host-switch-c2")).toHaveTextContent("Studio");
+      expect(screen.getByTestId("sidebar-footer-host-current")).toHaveTextContent("This Mac");
+      expect(screen.queryByTestId("sidebar-footer-host-switch-c1")).not.toBeInTheDocument();
+      fireEvent.click(screen.getByTestId("sidebar-footer-host-switch-c2"));
+      await waitFor(() => expect(selectConnection).toHaveBeenCalledWith("c2"));
+      expect(screen.queryByTestId("sidebar-footer-host-confirm")).not.toBeInTheDocument();
+    });
+
+    it("asks first while a run is live; Cancel keeps the connection, Switch changes it", async () => {
+      const { selectConnection } = await desktopFooter(2);
+      fireEvent.click(await screen.findByTestId("sidebar-footer-host-switch-c2"));
+      expect(screen.getByTestId("sidebar-footer-host-confirm")).toHaveTextContent("2 agents are running here");
+      expect(selectConnection).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(screen.queryByTestId("sidebar-footer-host-confirm")).not.toBeInTheDocument();
+      expect(selectConnection).not.toHaveBeenCalled();
+
+      fireEvent.click(screen.getByTestId("sidebar-footer-host-switch-c2"));
+      fireEvent.click(screen.getByTestId("sidebar-footer-host-confirm-switch"));
+      await waitFor(() => expect(selectConnection).toHaveBeenCalledWith("c2"));
+    });
+
+    it("Add host opens Settings > connections", async () => {
+      const { onOpenSettings } = await desktopFooter(0);
+      fireEvent.click(await screen.findByTestId("sidebar-footer-host-add"));
+      expect(onOpenSettings).toHaveBeenLastCalledWith("connections");
+    });
   });
 
   it("help menu items and external links", () => {
@@ -238,20 +279,5 @@ describe("sidebar footer", () => {
     screen.getByTestId("sidebar-footer-help").focus();
     expect(screen.queryByRole("tooltip")).not.toBeInTheDocument();
     vi.useRealTimers();
-  });
-});
-
-describe("Providers row health label", () => {
-  it("says N healthy with a green dot when every provider is healthy, N of M with amber when degraded", () => {
-    const ok = renderFooter({ providerHealth: { healthy: 2, total: 2 } });
-    openHost();
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent(/^Providers2 healthy$/);
-    expect(screen.getByTestId("sidebar-footer-providers-health-dot")).toHaveAttribute("data-status", "success");
-    ok.unmount();
-
-    renderFooter({ providerHealth: { healthy: 4, total: 8 } });
-    openHost();
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent("4 of 8 healthy");
-    expect(screen.getByTestId("sidebar-footer-providers-health-dot")).toHaveAttribute("data-status", "warning");
   });
 });

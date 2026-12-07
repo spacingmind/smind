@@ -10,7 +10,7 @@ test('scratch task option, notice and archive', async ({ app }, info) => {
   await app.openApp()
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   await page.getByTestId('dialog-new-task-title-input').fill(title)
   const option = page.getByTestId('dialog-new-task-no-worktree')
   await expect(option).not.toBeChecked()

@@ -1324,16 +1324,12 @@ describe("AppSidebar settings entry point (ui-redesign-parity Item 13)", () => {
     await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
 
     expect(screen.getByTestId("sidebar-settings-button")).toBeInTheDocument();
-    // Providers/Agents live in the footer Host popover (sidebar-footer plan D2).
+    // The footer Host popover is about hosts and the daemon; Providers stay reachable from Settings.
     fireEvent.click(screen.getByTestId("sidebar-footer-host"));
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toBeInTheDocument();
+    expect(screen.getByTestId("sidebar-footer-host-popover")).toBeInTheDocument();
+    expect(screen.queryByTestId("sidebar-footer-host-providers")).not.toBeInTheDocument();
   });
 });
-
-/** Opens the footer Host popover (Providers/Agents/health rows live inside it). */
-function openHost(): void {
-  fireEvent.click(screen.getByTestId("sidebar-footer-host"));
-}
 
 describe("AppSidebar footer Host popover and agent palette entries (run-config IA)", () => {
   const PROFILE: AgentProfile = {
@@ -1346,92 +1342,6 @@ describe("AppSidebar footer Host popover and agent palette entries (run-config I
     CreatedAt: "2024-01-01T00:00:00Z",
     UpdatedAt: "2024-01-01T00:00:00Z",
   };
-
-  it("Host popover: Providers row deep-links to Settings -> Providers; Agents row deep-links to Settings -> Agents", async () => {
-    const onOpenSettings = vi.fn();
-    const client = new FakeWsClient();
-    render(
-      <PaletteProvider>
-        <SidebarProvider>
-          <AppSidebar client={client as never} selectedTaskId={null} onOpenSettings={onOpenSettings} />
-        </SidebarProvider>
-      </PaletteProvider>,
-    );
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-    await flush();
-
-    // ADR-0015's real Providers section, via the direct onOpenSettings
-    // callback -- this footer row has direct prop access, so it doesn't
-    // need the window-event indirection the composer's toolbar (outside
-    // the sidebar's tree) uses for the same "land on a specific settings
-    // section" problem.
-    openHost();
-    fireEvent.click(screen.getByTestId("sidebar-footer-host-providers"));
-    expect(onOpenSettings).toHaveBeenCalledWith("providers");
-
-    openHost();
-    fireEvent.click(screen.getByTestId("sidebar-footer-host-agents"));
-    expect(onOpenSettings).toHaveBeenCalledWith("agents");
-  });
-
-  it("Host popover Agents row shows the profile count", async () => {
-    const client = new FakeWsClient();
-    render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} />
-      </SidebarProvider>,
-    );
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-    client.nth("profile.list", 0).resolve([PROFILE]);
-    await flush();
-
-    openHost();
-    expect(screen.getByTestId("sidebar-footer-host-agents")).toHaveTextContent("1");
-  });
-
-  it("Host popover Providers row shows a health dot + healthy count from provider.test, tested once (not per render)", async () => {
-    const client = new FakeWsClient();
-    const { rerender } = render(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} />
-      </SidebarProvider>,
-    );
-    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
-    await flush();
-
-    // No dot/count until provider.list answers.
-    openHost();
-    expect(screen.queryByTestId("sidebar-footer-providers-health-dot")).not.toBeInTheDocument();
-
-    client.nth("provider.list", 0).resolve({
-      providers: [
-        { id: "claude-native", label: "Claude Code" },
-        { id: "glm", label: "GLM", kind: "cli" },
-      ],
-    });
-    await flush();
-
-    expect(client.nth("provider.test", 0).params).toEqual({ provider: "claude-native" });
-    expect(client.nth("provider.test", 1).params).toEqual({ provider: "glm" });
-
-    await act(async () => {
-      client.nth("provider.test", 0).resolve({ ok: true, detail: "ok" });
-      client.nth("provider.test", 1).resolve({ ok: false, detail: "no binary" });
-    });
-
-    const dot = screen.getByTestId("sidebar-footer-providers-health-dot");
-    expect(dot).toHaveAttribute("data-status", "warning");
-    expect(screen.getByTestId("sidebar-footer-host-providers")).toHaveTextContent(/1 (of \d+ )?healthy/);
-
-    // Re-rendering the same client doesn't re-test.
-    rerender(
-      <SidebarProvider>
-        <AppSidebar client={client as never} selectedTaskId={null} />
-      </SidebarProvider>,
-    );
-    await flush();
-    expect(client.calls.filter((c) => c.method === "provider.test")).toHaveLength(2);
-  });
 
   it("registers Settings/Agents palette entries and Use agent: <name> per profile", async () => {
     const onOpenSettings = vi.fn();
