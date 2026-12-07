@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Icons } from "@/lib/icons";
 
 import { AttachMenu } from "@/components/composer/attach-menu";
-import { COMPOSER_ACTION_BUTTON_CLASS, COMPOSER_CARD_CLASS, COMPOSER_TOOLBAR_GAP_CLASS } from "@/lib/composer-shell";
+import { COMPOSER_ACTION_BUTTON_CLASS, COMPOSER_CARD_CLASS, COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS, COMPOSER_TOOLBAR_GAP_CLASS } from "@/lib/composer-shell";
 
 describe("composer shell classes", () => {
   it("card and send classes are shared constants", () => {
@@ -42,5 +42,11 @@ describe("composer shell classes", () => {
   it("the toolbar gap does not depend on a (pointer: fine) media query (#1355)", () => {
     expect(COMPOSER_TOOLBAR_GAP_CLASS).toBe("gap-0 sm:gap-1");
     expect(COMPOSER_TOOLBAR_GAP_CLASS).not.toContain("pointer-fine");
+  });
+
+  it("the zero gap below sm is paired with an inset focus ring, and the Attach button uses it (#1355)", () => {
+    expect(COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS).toBe("max-sm:focus-visible:ring-inset");
+    render(<AttachMenu disabled={false} onPickFiles={() => {}} />);
+    expect(screen.getByTestId("composer-attach-button").className).toContain("max-sm:focus-visible:ring-inset");
   });
 });

@@ -3,6 +3,8 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Icons } from "@/lib/icons";
+import { COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS } from "@/lib/composer-shell";
+import { cn } from "@/lib/utils";
 import { MENU_CLOSE_INSTANT } from "@/lib/menu-item-disabled";
 
 export type ForgeKind = "pr" | "issue";
@@ -55,7 +57,7 @@ export function AttachMenu({
   return (
     <DropdownMenu onOpenChange={(open) => open && setInstantClose(false)}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" className="size-8 rounded-lg p-0" disabled={disabled} aria-label="Attach" title="Attach" data-testid="composer-attach-button">
+        <Button type="button" variant="ghost" className={cn("size-8 rounded-lg p-0", COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS)} disabled={disabled} aria-label="Attach" title="Attach" data-testid="composer-attach-button">
           <Icons.attach aria-hidden />
         </Button>
       </DropdownMenuTrigger>

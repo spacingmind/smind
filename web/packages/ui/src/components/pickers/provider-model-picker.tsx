@@ -24,6 +24,7 @@ import {
 import { pillTriggerClass } from "@/components/composer/pill-class";
 import { PROFILES_TAB_ID, ProviderRail, type ProviderRailHandle } from "@/components/pickers/provider-rail";
 import { cn } from "@/lib/utils";
+import { COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS } from "@/lib/composer-shell";
 import { ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -768,7 +769,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         title={title}
         data-gated={selectedGate?.reason}
         disabled={disabled}
-        className={pillTriggerClass(showLabel)}
+        className={cn(pillTriggerClass(showLabel), COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS)}
         onClick={isMobile ? () => changeOpen(!open) : undefined}
       >
         <ProviderIcon provider={selectedProvider} className="shrink-0" />

@@ -18,3 +18,7 @@ export const COMPOSER_ACTION_BUTTON_CLASS = "size-11 rounded-lg p-0 md:size-8 [&
 // the 3px focus ring of either control. Below sm the controls keep the old zero gap: at a 390px phone width a 4px gap
 // wraps the row, growing the composer and squeezing the timeline.
 export const COMPOSER_TOOLBAR_GAP_CLASS = "gap-0 sm:gap-1";
+
+// With the zero gap below sm the 3px focus ring of one control would paint over its neighbour, so the controls draw
+// it inside their own box there; from sm the 4px gap clears an outside ring (#1355).
+export const COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS = "max-sm:focus-visible:ring-inset";

@@ -46,7 +46,10 @@ try {
       const a = await rect(attach), p = await rect(picker)
       const ic = await attach.evaluate(btn => { const b = btn.getBoundingClientRect(); const s = btn.querySelector('svg').getBoundingClientRect(); return { pl: getComputedStyle(btn).paddingLeft, dx: (s.left + s.width / 2) - (b.left + b.width / 2) } })
       const gap = p.l - a.r
-      report.push({ dpr, theme, name, row: 'toolbar', id: state, pl: ic.pl, pr: ic.pl, dx: ic.dx, dy: 0, inside: true, gap, ringClear: gap > ring })
+      // Below sm the gap is 0, so each control must draw its focus ring inside its own box (ring-inset).
+      let insetRing = false
+      if (gap <= ring) { await attach.focus(); const ia = await attach.evaluate(x => getComputedStyle(x).boxShadow.includes('inset')); await picker.focus(); const ip = await picker.evaluate(x => getComputedStyle(x).boxShadow.includes('inset')); insetRing = ia && ip }
+      report.push({ dpr, theme, name, row: 'toolbar', id: state, pl: ic.pl, pr: ic.pl, dx: ic.dx, dy: 0, inside: true, gap, ringClear: gap > ring || insetRing })
       await page.getByTestId('toolbar-row').screenshot({ path: path.join(out, `toolbar-dpr${dpr}-${theme}-${name}-${state}.png`) })
     }
     await page.screenshot({ path: path.join(out, `dpr${dpr}-${theme}-${name}.png`) })
