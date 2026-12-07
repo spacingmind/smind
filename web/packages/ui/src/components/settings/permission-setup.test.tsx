@@ -53,7 +53,9 @@ describe("permission setup wizard", () => {
     const d = render((method) => (method === "workspace.permissions.apply" ? makeView({}, { read: "allow" }) : makeView()));
     fireEvent.click(await screen.findByTestId("permission-run"));
     expect(screen.getByTestId("permission-wizard")).toHaveAttribute("data-step", "preset");
+    expect(screen.getByTestId("permission-next")).toBeDisabled();
     fireEvent.click(screen.getByTestId("permission-preset-managed"));
+    expect(screen.getByTestId("permission-next")).toBeEnabled();
     await next(1);
     expect(screen.getByTestId("permission-mode-steward")).toHaveAttribute("aria-checked", "true");
     await next(1);
@@ -63,9 +65,11 @@ describe("permission setup wizard", () => {
       if (id === "network") fireEvent.click(screen.getByTestId("permission-scope-network-deny"));
       await next(1);
     }
-    expect(screen.getByTestId("permission-floors")).toHaveTextContent("no-force-push");
+    expect(screen.getByTestId("permission-floors")).toHaveTextContent("No force pushes");
+    expect(screen.getByTestId("permission-floors")).not.toHaveTextContent("no-force-push");
     expect(screen.getByTestId("permission-floors")).toHaveTextContent("Human only");
     await next(1);
+    expect(screen.getByTestId("permission-summary-network").closest("[data-slot=settings-row]")).toHaveClass("flex-row", "py-2");
     expect(screen.getByTestId("permission-summary-network")).toHaveTextContent("Deny");
     expect(screen.getByTestId("permission-summary-git-remote")).toHaveTextContent("Allow");
     fireEvent.click(screen.getByTestId("permission-apply"));
@@ -99,6 +103,7 @@ describe("permission setup wizard", () => {
   it("offers no control for a fixed floor and never lists host as allow", async () => {
     render(() => makeView());
     fireEvent.click(await screen.findByTestId("permission-run"));
+    fireEvent.click(await screen.findByTestId("permission-preset-solo"));
     await next(2 + 7);
     expect(screen.getByTestId("permission-wizard")).toHaveAttribute("data-step", "scope-host");
     expect(screen.queryByTestId("permission-scope-host-allow")).toBeNull();
