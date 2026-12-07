@@ -508,27 +508,23 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// (newest, finished) review per live task, with only the fields the
 	// summary is allowed to carry.
 	inboxH.setReviews(func() ([]inbox.Review, error) {
-		views, err := stewardSvc.List(0, 200)
+		views, err := stewardSvc.ListCurrent(200)
 		if err != nil {
 			return nil, err
 		}
-		// One current review per task, and one more for a partial re-run: a
-		// partial review supersedes no full review, so both stay listed.
-		type slot struct {
-			task    int64
-			partial bool
-		}
-		seen := map[slot]bool{}
+		taskArchived := map[int64]bool{}
 		var out []inbox.Review
 		for _, v := range views { // newest first
-			if seen[slot{v.TaskID, v.Partial}] {
-				continue
-			}
-			seen[slot{v.TaskID, v.Partial}] = true
 			if v.Status != "done" && v.Status != "blocked" {
 				continue
 			}
-			if t, err := db.GetTask(v.TaskID); err != nil || t.ArchivedAt != nil {
+			archived, ok := taskArchived[v.TaskID]
+			if !ok {
+				t, err := db.GetTask(v.TaskID)
+				archived = err != nil || t.ArchivedAt != nil
+				taskArchived[v.TaskID] = archived
+			}
+			if archived {
 				continue
 			}
 			failing := make([]string, 0, len(v.Gates))

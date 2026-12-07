@@ -311,8 +311,14 @@ func (s *Service) List(taskID int64, limit int) ([]View, error) {
 	if err != nil {
 		return nil, err
 	}
+	return s.views(rows)
+}
+
+func (s *Service) views(rows []store.StewardReview) ([]View, error) {
 	type ids struct{ latest, full int64 }
 	latest := map[int64]ids{}
+	heads := map[int64]string{}
+	contracts := map[int64]string{}
 	out := make([]View, 0, len(rows))
 	for _, row := range rows {
 		id, ok := latest[row.TaskID]
@@ -324,10 +330,52 @@ func (s *Service) List(taskID int64, limit int) ([]View, error) {
 			id = ids{l, f}
 			latest[row.TaskID] = id
 		}
-		v, err := s.view(row, id.latest, id.full)
+		v, err := s.viewCached(row, id.latest, id.full, heads, contracts)
 		if err != nil {
 			return nil, err
 		}
+		out = append(out, v)
+	}
+	return out, nil
+}
+
+// ListCurrent returns each task's current finished review(s) for the inbox:
+// one per task, plus one more for a partial re-run. Rows are deduped before
+// view() so Head, passes and contract lookups run only for rows that survive.
+func (s *Service) ListCurrent(limit int) ([]View, error) {
+	rows, err := s.DB.ListStewardReviews(0, limit)
+	if err != nil {
+		return nil, err
+	}
+	// Keep the first two rows per task (newest first) — enough to hold one
+	// full and one partial current review — then view only those.
+	perTask := map[int64]int{}
+	candidates := make([]store.StewardReview, 0, len(rows))
+	for _, row := range rows {
+		if perTask[row.TaskID] >= 2 {
+			continue
+		}
+		perTask[row.TaskID]++
+		candidates = append(candidates, row)
+	}
+	views, err := s.views(candidates)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[struct {
+		task    int64
+		partial bool
+	}]bool{}
+	out := make([]View, 0, len(views))
+	for _, v := range views {
+		sl := struct {
+			task    int64
+			partial bool
+		}{task: v.TaskID, partial: v.Partial}
+		if seen[sl] {
+			continue
+		}
+		seen[sl] = true
 		out = append(out, v)
 	}
 	return out, nil
@@ -346,6 +394,10 @@ func latestFor(partial bool, latest, latestFull int64) int64 {
 // a partial review (a one-axis re-run) supersedes nothing and is superseded by
 // any newer review.
 func (s *Service) view(row store.StewardReview, latestReviewID, latestFullID int64) (View, error) {
+	return s.viewCached(row, latestReviewID, latestFullID, nil, nil)
+}
+
+func (s *Service) viewCached(row store.StewardReview, latestReviewID, latestFullID int64, heads, contracts map[int64]string) (View, error) {
 	v := View{ID: row.ID, TaskID: row.TaskID, TriggerKind: row.TriggerKind, HeadSHA: row.HeadSHA, ContractSha256: row.ContractSha256,
 		ValidationID: row.ValidationID, CIState: row.CIState, Status: row.Status, Verdict: row.Verdict, SeatVerdict: row.SeatVerdict,
 		Summary: row.Summary, BlockedReason: row.BlockedReason, ScopeViolation: row.ScopeViolation, CostUSD: row.CostUSD,
@@ -397,13 +449,31 @@ func (s *Service) view(row store.StewardReview, latestReviewID, latestFullID int
 	}
 	headNow := ""
 	if s.Head != nil {
-		if h, err := s.Head(row.TaskID); err == nil {
+		if heads != nil {
+			if h, ok := heads[row.TaskID]; ok {
+				headNow = h
+			} else {
+				if h, err := s.Head(row.TaskID); err == nil {
+					headNow = h
+				}
+				heads[row.TaskID] = headNow
+			}
+		} else if h, err := s.Head(row.TaskID); err == nil {
 			headNow = h
 		}
 	}
 	contractShaNow := ""
 	if s.ContractSha != nil {
-		contractShaNow = s.ContractSha(row.TaskID)
+		if contracts != nil {
+			if c, ok := contracts[row.TaskID]; ok {
+				contractShaNow = c
+			} else {
+				contractShaNow = s.ContractSha(row.TaskID)
+				contracts[row.TaskID] = contractShaNow
+			}
+		} else {
+			contractShaNow = s.ContractSha(row.TaskID)
+		}
 	}
 	v.Stale = StaleReason(StaleInput{ReviewID: row.ID, ReviewHeadSHA: row.HeadSHA, ReviewContractSha: row.ContractSha256,
 		HeadNow: headNow, ContractShaNow: contractShaNow, LatestReviewID: latestFor(v.Partial, latestReviewID, latestFullID)})

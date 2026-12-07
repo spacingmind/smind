@@ -1,6 +1,9 @@
 package wsapi
 
 import (
+	"sync"
+	"time"
+
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/inbox"
@@ -12,12 +15,30 @@ import (
 // becomes a host_refused or host_down row. The link-issue source is the
 // FleetLinks of SetFleet (see fleetInboxLinkIssues).
 
-// configFleetEnabled reads fleet.enabled on every call, so a human edit
-// applies without a restart. An unreadable or invalid file is OFF. Tests
-// replace it.
+var (
+	fleetEnabledMu  sync.Mutex
+	fleetEnabledAt  time.Time
+	fleetEnabledVal bool
+)
+
+// configFleetEnabled reads fleet.enabled, so a human edit applies without a
+// restart. The result is cached briefly so one derive does not parse the file
+// twice. An unreadable or invalid file is OFF. Tests replace it.
 var configFleetEnabled = func() bool {
+	fleetEnabledMu.Lock()
+	if !fleetEnabledAt.IsZero() && time.Since(fleetEnabledAt) < time.Second {
+		v := fleetEnabledVal
+		fleetEnabledMu.Unlock()
+		return v
+	}
+	fleetEnabledMu.Unlock()
 	cfg, err := config.Load()
-	return err == nil && cfg.Fleet.Enabled
+	v := err == nil && cfg.Fleet.Enabled
+	fleetEnabledMu.Lock()
+	fleetEnabledVal = v
+	fleetEnabledAt = time.Now()
+	fleetEnabledMu.Unlock()
+	return v
 }
 
 // fleetInboxPairs lists the responder-side pending pairings: the hosts that

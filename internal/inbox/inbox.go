@@ -247,6 +247,12 @@ type Service struct {
 
 	mu        sync.Mutex
 	firstSeen map[string]time.Time // permission and question keys: when this process first saw them
+	cache     *snapshot
+	titles    map[int64]string
+}
+
+type snapshot struct {
+	items []Item
 }
 
 func (s *Service) now() time.Time {
@@ -257,10 +263,36 @@ func (s *Service) now() time.Time {
 }
 
 func (s *Service) title(id int64) string {
-	if s.TaskTitle != nil {
-		return s.TaskTitle(id)
+	if id == 0 {
+		return ""
 	}
-	return ""
+	s.mu.Lock()
+	if s.titles != nil {
+		if t, ok := s.titles[id]; ok {
+			s.mu.Unlock()
+			return t
+		}
+	}
+	s.mu.Unlock()
+	t := ""
+	if s.TaskTitle != nil {
+		t = s.TaskTitle(id)
+	}
+	s.mu.Lock()
+	if s.titles == nil {
+		s.titles = map[int64]string{}
+	}
+	s.titles[id] = t
+	s.mu.Unlock()
+	return t
+}
+
+// Invalidate drops the cached snapshot so the next read derives fresh.
+func (s *Service) Invalidate() {
+	s.mu.Lock()
+	s.cache = nil
+	s.titles = nil
+	s.mu.Unlock()
 }
 
 // PermissionKey is the key of a pending permission request.
@@ -681,8 +713,16 @@ func (s *Service) withState(items []Item, states []store.InboxState) []Item {
 }
 
 // all derives the items with state applied and garbage-collects state rows of
-// keys that no longer derive.
+// keys that no longer derive. The result is cached until Invalidate.
 func (s *Service) all() ([]Item, error) {
+	s.mu.Lock()
+	if s.cache != nil {
+		out := append([]Item(nil), s.cache.items...)
+		s.mu.Unlock()
+		return out, nil
+	}
+	s.mu.Unlock()
+
 	items, err := s.derive()
 	if err != nil {
 		return nil, err
@@ -710,7 +750,13 @@ func (s *Service) all() ([]Item, error) {
 		}
 		return items[i].Key < items[j].Key
 	})
-	return items, nil
+	s.mu.Lock()
+	if s.cache == nil {
+		s.cache = &snapshot{items: items}
+	}
+	out := append([]Item(nil), s.cache.items...)
+	s.mu.Unlock()
+	return out, nil
 }
 
 // List returns the inbox, optionally filtered.
@@ -838,5 +884,9 @@ func (s *Service) set(keys []string, state string, until *time.Time, actor strin
 	if len(ok) == 0 {
 		return nil
 	}
-	return s.DB.SetInboxState(ok, state, until, actor, s.now())
+	if err := s.DB.SetInboxState(ok, state, until, actor, s.now()); err != nil {
+		return err
+	}
+	s.Invalidate()
+	return nil
 }

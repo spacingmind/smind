@@ -440,6 +440,12 @@ func (s *Service) View(id int64) (View, error) {
 	return s.view(val, len(all) > 0 && all[0].ID == val.ID)
 }
 
+// ViewFromRow builds a View from an already-loaded row. newest reports whether
+// val is the task's current (newest) validation.
+func (s *Service) ViewFromRow(val store.Validation, newest bool) (View, error) {
+	return s.view(val, newest)
+}
+
 // ViewOwnedBy returns validation id when it belongs to taskID; any other id
 // reads as not found.
 func (s *Service) ViewOwnedBy(id, taskID int64) (View, error) {

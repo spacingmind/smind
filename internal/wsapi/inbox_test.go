@@ -431,3 +431,20 @@ func TestInbox_UpdatesWithoutPolling(t *testing.T) {
 		t.Fatalf("idle derive calls over 2.3s = %d, want 0 (periodic poll must be disabled)", got)
 	}
 }
+
+func TestInbox_PokeWithNoSubscribers_NoDerive(t *testing.T) {
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	var calls atomic.Int64
+	e.api.SetStalledSource(func() map[int64]time.Time { calls.Add(1); return nil })
+	// Let any startup poke settle, then measure.
+	time.Sleep(350 * time.Millisecond) // sleep-ok: inbox debounce is 250ms
+	calls.Store(0)
+
+	e.api.inbox.Poke()
+	time.Sleep(350 * time.Millisecond) // sleep-ok: inbox debounce is 250ms
+
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("derive ran %d times with no subscribers", n)
+	}
+}

@@ -84,7 +84,7 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			out := make([]validation.View, 0, len(rows))
 			for _, r := range rows {
-				if v, err := vals.View(r.ID); err == nil {
+				if v, err := vals.ViewFromRow(r, true); err == nil {
 					out = append(out, v)
 				}
 			}
@@ -252,6 +252,10 @@ func (h *inboxHost) loop() {
 				return
 			case <-time.After(inboxDebounce):
 			}
+			if h.bus != nil && !h.bus.HasSubscribers(TopicInboxChanged) {
+				h.svc.Invalidate()
+				continue
+			}
 			h.check()
 		}
 	}
@@ -305,6 +309,7 @@ func inboxEventMatches(kind string) bool {
 
 // check publishes inbox.changed when the fingerprint moved.
 func (h *inboxHost) check() {
+	h.svc.Invalidate()
 	fp, err := h.svc.Fingerprint()
 	if err != nil {
 		return
