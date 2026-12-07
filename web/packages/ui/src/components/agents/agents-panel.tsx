@@ -91,6 +91,16 @@ export function AgentsPanelPane({
     },
     enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
   });
+
+  const overviewQuery = useQuery<{ total?: number; done?: number; running?: number; blocked?: number; failed?: number; workstreams?: Array<{ authorTaskId: number; authorTitle?: string; lastBody?: string }>; recent?: Array<{ body?: string; authorTaskId: number; kind: string; mentionTaskId?: number }> }>({
+    queryKey: ["tree.overview", task.ID],
+    queryFn: async () => {
+      if (!client) throw new Error("not connected");
+      return await client.call("tree.overview", { taskId: task.ID }) as any;
+    },
+    enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
+    refetchInterval: 5000,
+  });
   const [category, selectCategory] = useAgentTrackFocus(task.ID);
   const [archiveFinishedOpen, setArchiveFinishedOpen] = useState(false);
 
@@ -148,6 +158,27 @@ export function AgentsPanelPane({
           <span>{model.backgroundWork.length > 0 ? `Watched background jobs: ${model.backgroundWork.length}` : "Watched background jobs: unavailable"}</span>
         </div>
       </div>
+      {overviewQuery.data && (
+        <div className="border-b px-4 py-3" data-testid="agents-board">
+          <div className="mb-2 text-ui-xs font-medium text-muted-foreground">Board</div>
+          <div className="flex flex-wrap gap-2 text-ui-xs">
+            <span className="rounded border px-2 py-1">Done {overviewQuery.data.done ?? 0}/{overviewQuery.data.total ?? 0}</span>
+            {(overviewQuery.data.running ?? 0) > 0 && <span className="rounded border px-2 py-1">Running {overviewQuery.data.running}</span>}
+            {(overviewQuery.data.blocked ?? 0) > 0 && <span className="rounded border border-warning/30 bg-warning/10 px-2 py-1 text-warning-text">Blocked {overviewQuery.data.blocked}</span>}
+            {(overviewQuery.data.failed ?? 0) > 0 && <span className="rounded border border-destructive/30 bg-destructive/10 px-2 py-1 text-destructive">Failed {overviewQuery.data.failed}</span>}
+          </div>
+          {(overviewQuery.data.workstreams?.length ?? 0) > 0 && (
+            <div className="mt-2 space-y-1">
+              {overviewQuery.data.workstreams!.map((ws) => (
+                <div key={ws.authorTaskId} className="text-ui-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">{ws.authorTitle || `Task ${ws.authorTaskId}`}</span>
+                  {ws.lastBody ? <span>: {ws.lastBody}</span> : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div className="flex shrink-0 gap-2 overflow-x-auto border-b p-2" aria-label="Agent branches">
         {(["children", "provider", "background", "todos"] as const).map((id) => <Button key={id} size="sm" variant={category === id ? "secondary" : "ghost"} aria-pressed={category === id} onClick={() => selectCategory(id)}>{TRACK_LABELS[id]}</Button>)}
       </div>

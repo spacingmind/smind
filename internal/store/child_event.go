@@ -161,7 +161,7 @@ func enqueueChildEventTx(tx *sql.Tx, in ChildEventInput) (id int64, appended boo
 	default:
 		return 0, false, fmt.Errorf("find queued child event for chat %d: %w", in.ChatID, err)
 	}
-	if err := appendAll(tx, queueEventTx(tx, in.ChatID, id, "queued")); err != nil {
+	if _, err := appendAll(tx, queueEventTx(tx, in.ChatID, id, "queued")); err != nil {
 		return 0, false, err
 	}
 	return id, appended, nil

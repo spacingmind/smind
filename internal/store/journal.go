@@ -31,33 +31,42 @@ type eventWake = atomic.Pointer[func()]
 // returns the journal events to append in that transaction; the commit makes
 // both visible, then the dispatcher is signalled. One commit per transition.
 func (s *Store) writeJournaled(fn func(tx *sql.Tx) ([]events.Event, error)) error {
+	_, err := s.writeJournaledReturning(fn)
+	return err
+}
+
+func (s *Store) writeJournaledReturning(fn func(tx *sql.Tx) ([]events.Event, error)) ([]events.Event, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() { _ = tx.Rollback() }()
 	evs, err := fn(tx)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := appendAll(tx, evs); err != nil {
-		return err
+	stored, err := appendAll(tx, evs)
+	if err != nil {
+		return nil, err
 	}
 	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("commit: %w", err)
+		return nil, fmt.Errorf("commit: %w", err)
 	}
-	s.wakeEvents(len(evs))
-	return nil
+	s.wakeEvents(len(stored))
+	return stored, nil
 }
 
-// appendAll appends evs inside tx.
-func appendAll(tx *sql.Tx, evs []events.Event) error {
+// appendAll appends evs inside tx and returns the stored rows.
+func appendAll(tx *sql.Tx, evs []events.Event) ([]events.Event, error) {
+	out := make([]events.Event, 0, len(evs))
 	for _, e := range evs {
-		if _, err := events.Append(tx, e); err != nil {
-			return err
+		se, err := events.Append(tx, e)
+		if err != nil {
+			return nil, err
 		}
+		out = append(out, se)
 	}
-	return nil
+	return out, nil
 }
 
 // wakeEvents signals the dispatcher after a commit that appended n events.
@@ -161,4 +170,24 @@ func (s *Store) JournalTaskStalled(taskID int64, title string, minutes int, sinc
 	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
 		return []events.Event{withIDs(jev(events.KindTaskStalled, payload), workspaceOfTaskTx(tx, taskID), taskID, "", 0)}, nil
 	})
+}
+
+// AppendEvents appends journal-only events (no other table write). Use this
+// when the event IS the state change, e.g. a tree channel post (#1278).
+func (s *Store) AppendEvents(evs []events.Event) error {
+	_, err := s.AppendEventsReturning(evs)
+	return err
+}
+
+// AppendEventsReturning appends journal-only events and returns the stored rows
+// (with seq/id/wake/timestamps stamped).
+func (s *Store) AppendEventsReturning(evs []events.Event) ([]events.Event, error) {
+	return s.writeJournaledReturning(func(tx *sql.Tx) ([]events.Event, error) { return evs, nil })
+}
+
+// WorkspaceOfTask returns the workspace of taskID (0 when unknown).
+func (s *Store) WorkspaceOfTask(taskID int64) int64 {
+	var id int64
+	_ = s.db.QueryRow(`SELECT workspace_id FROM tasks WHERE id = ?`, taskID).Scan(&id)
+	return id
 }

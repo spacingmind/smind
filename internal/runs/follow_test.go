@@ -2,10 +2,12 @@ package runs
 
 import (
 	"context"
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -373,5 +375,56 @@ func TestFollow_RootLead_GrantSend_ReplayNoSecondNotice(t *testing.T) {
 	items := e.events(t, e.parentChat.ID)
 	if len(items) != 1 || strings.Count(items[0].Prompt, "run ") != 1 {
 		t.Fatalf("after replay: %+v, want still exactly one notice", items)
+	}
+}
+
+func TestTreeChannel_MentionWakesOnlyTarget(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	childA := e.newChild(t, e.task.ID, "Child A")
+	childB := e.newChild(t, e.task.ID, "Child B")
+	chatA := e.chatOf(t, childA.ID)
+	chatB := e.chatOf(t, childB.ID)
+	// Make chats live destinations.
+	e.sendAs(t, childA.ID, store.ChatQueueSourceHuman, 0, 0)
+	e.sendAs(t, childB.ID, store.ChatQueueSourceHuman, 0, 0)
+
+	// Append a mention that targets only child B.
+	payload := map[string]any{"root": e.task.ID, "author": childA.ID, "body": "please check", "mention": childB.ID}
+	b, _ := json.Marshal(payload)
+	ev := events.Event{Kind: events.KindTreeMention, TaskID: e.task.ID, WorkspaceID: e.task.WorkspaceID, Payload: b}
+	if _, err := e.st.AppendEventsReturning([]events.Event{ev}); err != nil {
+		t.Fatalf("append mention: %v", err)
+	}
+	// Process via follow consumer.
+	evs, err := e.st.ReadJournalEventsAfter(0, 1000)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fc := e.reg.FollowConsumer()
+	if err := fc.Process(context.Background(), evs); err != nil {
+		t.Fatalf("process: %v", err)
+	}
+	fc.AfterProcess()
+
+	itemsB := e.events(t, chatB)
+	itemsA := e.events(t, chatA)
+	if len(itemsB) == 0 {
+		t.Fatalf("mentioned task got no wake; events=%+v", itemsB)
+	}
+	found := false
+	for _, it := range itemsB {
+		if strings.Contains(it.Prompt, "tree mention") && strings.Contains(it.Prompt, "please check") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("mention wake missing expected text: %+v", itemsB)
+	}
+	// Only target woke: child A must not get the mention.
+	for _, it := range itemsA {
+		if strings.Contains(it.Prompt, "tree mention") {
+			t.Fatalf("non-target task was woken by mention: %+v", itemsA)
+		}
 	}
 }

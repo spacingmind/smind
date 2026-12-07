@@ -205,6 +205,9 @@ task.tree
 task.unfollow
 task.updateFromBase
 task.updatePr
+tree.overview
+tree.post
+tree.read
 terminal.attach
 terminal.close
 terminal.create

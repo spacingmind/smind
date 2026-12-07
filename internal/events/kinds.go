@@ -42,6 +42,13 @@ const (
 	KindWorkspaceDeleted = "workspace.deleted"
 	KindSpaceCreated     = "space.created"
 	KindSpaceDeleted     = "space.deleted"
+	// KindTreePost is a message posted to a task tree's channel (E9, #1278).
+	// WakeDigest: posts reach members as a digest; the narrator consumes them.
+	KindTreePost = "tree.post"
+	// KindTreeMention is an @task mention in a tree channel post (E9, #1278).
+	// WakeNow: the mention wakes only the mentioned task (handled by the
+	// tree mention consumer); the payload names the target.
+	KindTreeMention = "tree.mention"
 )
 
 var kinds = map[string]Kind{
@@ -63,6 +70,8 @@ var kinds = map[string]Kind{
 	KindWorkspaceDeleted: {KindWorkspaceDeleted, WakeSilent, "workspace.deleted"},
 	KindSpaceCreated:     {KindSpaceCreated, WakeSilent, "space.created"},
 	KindSpaceDeleted:     {KindSpaceDeleted, WakeSilent, "space.deleted"},
+	KindTreePost:         {KindTreePost, WakeDigest, "tree.post"},
+	KindTreeMention:      {KindTreeMention, WakeNow, "tree.mention"},
 }
 
 // KindInfo returns the registry entry for name.

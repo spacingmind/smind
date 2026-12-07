@@ -81,7 +81,7 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	}
 	// Size assertion: tools/list + instructions payload stays trimmed (issue #1224 target >=25%).
 	total := len(b) + len(init.Instructions)
-	if total > 56000 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 56000", total)
+	if total > 58000 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 58000", total)
 	}
 }

@@ -527,7 +527,7 @@ func (s *Store) DeleteTask(id int64) error {
 		}
 		evs = []events.Event{withIDs(jev(events.KindTaskDeleted, payload), doomed.WorkspaceID, id, "", 0)}
 	}
-	if err := appendAll(tx, evs); err != nil {
+	if _, err := appendAll(tx, evs); err != nil {
 		_ = tx.Rollback()
 		return fmt.Errorf("delete task %d: journal: %w", id, err)
 	}

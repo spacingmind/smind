@@ -311,6 +311,12 @@ func cmdServe(args []string) int {
 	if err := evDisp.Register(ctx, srv.API().Runs.ProgressConsumer(), events.FromLatest); err != nil {
 		log.Fatalf("events: register progress consumer: %v", err)
 	}
+	// Tree channel narrator (E9, #1278): keeps per-root overview and mention wakes.
+	if tn := srv.API().TreeNarrator(); tn != nil {
+		if err := evDisp.Register(ctx, tn, events.FromLatest); err != nil {
+			log.Printf("events: register tree narrator: %v", err)
+		}
+	}
 	db.SetEventWake(evDisp.Notify)
 	// E1 (#1272): the live bus reads the journal while events.busFromJournal is
 	// on; config.reload flips it at runtime.
