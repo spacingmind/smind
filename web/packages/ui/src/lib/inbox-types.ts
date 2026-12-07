@@ -7,6 +7,7 @@ export type InboxKind =
   | "question"
   | "run_failed"
   | "handoff_blocked"
+  | "steward_decision"
   | "review"
   | "verdict"
   | "stall"
@@ -45,6 +46,7 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "question", label: "Questions" },
   { kind: "run_failed", label: "Runs that need you" },
   { kind: "handoff_blocked", label: "Blocked tasks" },
+  { kind: "steward_decision", label: "Steward decisions" },
   { kind: "host_pair", label: "Host pairing" },
   { kind: "host_refused", label: "Hosts refused" },
   { kind: "host_down", label: "Hosts unreachable" },

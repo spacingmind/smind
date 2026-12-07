@@ -1,0 +1,83 @@
+package permpolicy
+
+import (
+	"path/filepath"
+	"testing"
+)
+
+func TestStewardScope(t *testing.T) {
+	t.Parallel()
+	wt := t.TempDir()
+	other := t.TempDir()
+	bash := func(cmd string) Request {
+		return Request{Tool: "Bash", Command: cmd, Worktree: wt, Cwd: wt}
+	}
+	edit := func(tool, path string) Request {
+		return Request{Tool: tool, Paths: []string{path}, Worktree: wt, Cwd: wt}
+	}
+	cases := []struct {
+		name string
+		req  Request
+		want bool
+	}{
+		{"test run", bash("go test ./internal/foo"), true},
+		{"build", bash("go build ./..."), true},
+		{"script in tree", bash("sh scripts/verify.sh"), true},
+		{"git commit", bash("git add a.go && git commit -m x"), true},
+		{"git status", bash("git status"), true},
+		{"npm test", bash("npm test"), true},
+		{"heredoc write inside", bash("cat > " + filepath.Join(wt, "a.txt") + " <<'EOF'\nhi\nEOF"), true},
+		{"edit inside", edit("Edit", filepath.Join(wt, "a.go")), true},
+		{"write relative", edit("Write", "b.go"), true},
+		{"edit outside", edit("Edit", filepath.Join(other, "a.go")), false},
+		{"edit dotdot", edit("Write", "../x.go"), false},
+		{"read outside", bash("cat " + filepath.Join(other, "f")), false},
+		{"redirect outside", bash("echo hi > " + filepath.Join(other, "f")), false},
+		{"git push", bash("git push origin HEAD"), false},
+		{"git fetch", bash("git fetch"), false},
+		{"git -c", bash("git -c core.hooksPath=/x commit -m x"), false},
+		{"git branch delete", bash("git branch -D other"), false},
+		{"curl", bash("curl https://example.com"), false},
+		{"npm install", bash("npm install left-pad"), false},
+		{"go get", bash("go get example.com/x"), false},
+		{"pip install", bash("pip install requests"), false},
+		{"sudo", bash("sudo ls"), false},
+		{"env assignment", bash("FOO=1 go test ./..."), false},
+		{"dynamic word", bash("rm -rf $HOME"), false},
+		{"eval", bash("eval foo"), false},
+		{"sh -c inner outside", bash("sh -c 'rm /etc/x'"), false},
+		{"mcp tool", Request{Tool: "mcp:foo.bar", Worktree: wt, Cwd: wt}, false},
+		{"no worktree", Request{Tool: "Bash", Command: "go test ./..."}, false},
+		{"unparsed", bash("echo 'unterminated"), false},
+		{"release floor", bash("git tag v1 && git push --force origin main"), false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			ok, why := StewardScope(c.req)
+			if ok != c.want {
+				t.Fatalf("StewardScope(%q) = %v (%s), want %v", c.req.Command, ok, why, c.want)
+			}
+			if !ok && why == "" {
+				t.Fatal("a refusal must carry a reason")
+			}
+		})
+	}
+}
+
+// Steward Mode is a policy boundary, not a sandbox: the scope check reads the
+// command's words and paths, not the code an interpreter runs, so inline Python
+// inside the worktree passes. docs/modes.md says so; this pins it.
+func TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox(t *testing.T) {
+	t.Parallel()
+	wt := t.TempDir()
+	req := Request{
+		Tool:     "Bash",
+		Command:  "python3 - <<'EOF'\nimport os\nprint(os.listdir('/'))\nEOF",
+		Worktree: wt,
+		Cwd:      wt,
+	}
+	ok, why := StewardScope(req)
+	if !ok {
+		t.Fatalf("StewardScope refused an in-worktree python3 heredoc (%s); the scope check does not read interpreter code, update docs/modes.md if this changed", why)
+	}
+}

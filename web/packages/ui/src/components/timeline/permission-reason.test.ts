@@ -26,6 +26,11 @@ describe("permissionResolutionLabel", () => {
     expect(permissionResolutionLabel({ reason: "policy_deny" })).toEqual({ label: "Denied by policy", status: "warning" });
   });
 
+  it("a Steward Mode answer reads as the Steward's, and its denial as denied", () => {
+    expect(permissionResolutionLabel({ reason: "steward", optionKind: "allow_once" })).toEqual({ label: "Allowed by the Steward", status: "running" });
+    expect(permissionResolutionLabel({ reason: "steward", optionKind: "reject_once" })).toEqual({ label: "Denied by the Steward", status: "warning" });
+  });
+
   it("unknown-resolution-reason-reads-resolved", () => {
     expect(permissionResolutionLabel({ reason: "frobnicated" })).toEqual({ label: "Resolved", status: "neutral" });
   });

@@ -9,6 +9,8 @@ Principle: smind never decides by itself that a tool call is safe. The
 provider's own permission mode is the boundary; smind's deterministic policy
 can only deny or defer to a person (ADR-0019).
 
+The one deliberate exception is Steward Mode, a per-workspace choice you make: the Steward seat then answers asks that stay inside the task worktree, never one a floor or a Human-only scope covers. See [modes.md](modes.md).
+
 ## Permission modes
 
 A run has one provider-scoped `permissionMode` string. Its value is one of the

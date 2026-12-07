@@ -35,6 +35,12 @@ var policyAuditDecisions = map[string]bool{
 	// A human revealed an elided heredoc body from a permission card or a
 	// tool call; the row names where, never what.
 	"heredoc_revealed": true,
+	// Steward Mode (#1334): the Steward answered an in-worktree ask, a Steward
+	// error sent it to the Human, and the Human overrode a Steward decision.
+	"steward_allow":    true,
+	"steward_deny":     true,
+	"steward_error":    true,
+	"steward_override": true,
 }
 
 // PolicyAuditRow is one policy-engine evaluation, or the later human/timeout
@@ -118,10 +124,11 @@ func capUTF8(s string, max int) string {
 // PolicyAuditFilter narrows a policy-audit listing; zero fields list every
 // row.
 type PolicyAuditFilter struct {
-	TaskID   int64
-	Decision string
-	Limit    int
-	BeforeID int64
+	TaskID      int64
+	WorkspaceID int64
+	Decision    string
+	Limit       int
+	BeforeID    int64
 }
 
 const policyAuditColumns = `id, created_at, run_id, task_id, request_id, seat, workspace_id, tool, target, paths, decision, rule_id, policy_sha, reasons, latency_ms`
@@ -156,6 +163,10 @@ func (s *Store) ListPolicyAudit(f PolicyAuditFilter) ([]PolicyAuditRow, error) {
 	if f.TaskID != 0 {
 		conds = append(conds, `task_id = ?`)
 		args = append(args, f.TaskID)
+	}
+	if f.WorkspaceID != 0 {
+		conds = append(conds, `workspace_id = ?`)
+		args = append(args, f.WorkspaceID)
 	}
 	if f.Decision != "" {
 		conds = append(conds, `decision = ?`)

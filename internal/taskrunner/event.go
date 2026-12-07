@@ -440,4 +440,11 @@ const (
 	// always in this project" for this exact command) allowing the request:
 	// no human was asked. PermissionRuleID carries "grant:<id>".
 	PermissionResolvedByGrant PermissionResolution = "grant"
+
+	// PermissionResolvedBySteward is the Steward seat answering an ask in
+	// Steward Mode (#1334): the effects stayed inside the task worktree, the
+	// Human was not asked, and the decision is in the policy audit and the
+	// Inbox digest, where the Human can override it. PermissionRuleID is
+	// "steward-allow" or "steward-deny".
+	PermissionResolvedBySteward PermissionResolution = "steward"
 )

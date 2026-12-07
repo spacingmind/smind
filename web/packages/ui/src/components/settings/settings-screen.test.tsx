@@ -94,6 +94,7 @@ describe("SettingsScreen shell", () => {
       "settings-nav-browser",
       "settings-nav-usage",
       "settings-nav-workspace-policy",
+      "settings-nav-workspace-mode",
     ]);
   });
 

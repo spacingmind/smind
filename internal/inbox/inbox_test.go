@@ -879,3 +879,33 @@ func TestInboxList_RootTaskBlockedHandoff(t *testing.T) {
 		t.Fatalf("items = %+v", items)
 	}
 }
+
+// TestInboxList_StewardDecisionDigest (#1334): every Steward Mode answer is a
+// row the Human can read; a Steward failure is high attention.
+func TestInboxList_StewardDecisionDigest(t *testing.T) {
+	f := newFx(t)
+	at := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	f.svc.StewardDecisions = func() []StewardDecision {
+		return []StewardDecision{
+			{RequestID: "q1", TaskID: 3, Decision: "allow", Target: "go test ./...", Reason: "inside the worktree", At: at},
+			{RequestID: "q2", TaskID: 3, Decision: "error", Target: "make build", Reason: "seat down", At: at},
+		}
+	}
+	items, err := f.svc.List(Filter{Kinds: []string{KindStewardDecision}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 2 {
+		t.Fatalf("items = %+v", items)
+	}
+	by := map[string]Item{}
+	for _, it := range items {
+		by[it.Key] = it
+	}
+	if a := by["stwd:q1"]; a.Attention != "normal" || !strings.Contains(a.Summary, "Steward allow") || !strings.Contains(a.Summary, "go test ./...") {
+		t.Fatalf("allow row = %+v", a)
+	}
+	if e := by["stwd:q2"]; e.Attention != "high" || !strings.Contains(e.Summary, "you were asked") {
+		t.Fatalf("error row = %+v", e)
+	}
+}

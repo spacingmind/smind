@@ -7,6 +7,39 @@ import type { FailureAction } from "@/lib/failure-class";
 
 export type WorkspaceDataClass = "open-source" | "private" | "secret";
 
+/** Supervised and Steward Mode (#1334): who answers a permission ask no rule allows. */
+export type WorkspaceModeName = "supervised" | "steward";
+
+export interface WorkspaceModePreset {
+  name: "solo" | "team" | "managed";
+  title: string;
+  description: string;
+  mode: WorkspaceModeName;
+}
+
+export interface StewardDecision {
+  requestId: string;
+  taskId: number;
+  at: string;
+  decision: "allow" | "deny" | "error";
+  tool: string;
+  target: string;
+  reason: string;
+  overridden: boolean;
+}
+
+/** `workspace.mode.get` / `.set` / `.applyPreset` / `.override`. */
+export interface WorkspaceModeView {
+  workspaceId: number;
+  mode: WorkspaceModeName;
+  preset: string;
+  mergeRule: "human" | "rule";
+  presets: WorkspaceModePreset[];
+  decisions: StewardDecision[];
+  /** Only `.applyPreset`: what the preset changed and what it could not. */
+  applied?: { supervisorProfileId?: number; sentinelAutomationId?: number; missing?: string[] };
+}
+
 export interface WorkspacePolicy {
   dataClass: WorkspaceDataClass;
   allowProfiles: number[];
