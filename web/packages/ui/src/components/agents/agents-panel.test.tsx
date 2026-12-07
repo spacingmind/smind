@@ -251,8 +251,13 @@ describe("agents-panel", () => {
     expect(lists().length).toBeGreaterThan(0);
     for (const l of lists()) expect(l.params).toEqual({ taskIds: [1] });
     // Two mounts' worth of events in one burst: one more overview call, not one per event.
-    await act(async () => { events.emit("run.status"); events.emit("run.status"); });
-    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await act(async () => { events.emit("run.status"); events.emit("run.status"); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+    } finally {
+      vi.useRealTimers();
+    }
     expect(overviews()).toBe(2);
   });
 

@@ -20,8 +20,11 @@ acs:
     text: "The Agents tab no longer polls tree.overview every 5 s: it refreshes with the shared debounced burst (one extra call for two events), with a 60 s fallback because tree posts emit no client event."
     covers: { tests: [agents_tab_overview_follows_the_event_burst_not_a_5s_poll], mutations: [M2] }
   - id: AC6
-    text: "Diff review: read every file in git diff --stat origin/develop...HEAD (13: wsapi admission/handlers/test, 7 web hooks/lib/components, 2 web tests, docs/orchestration.md) plus this contract; no unrelated change. Remainder: task-budget-control keeps its own task.get key (refreshed on run end only)."
+    text: "Diff review: read every file in git diff --stat origin/develop...HEAD (wsapi admission/handlers/test, web hooks/lib/components and tests, docs/orchestration.md) plus this contract; no unrelated change."
     covers: { commands: [C1] }
+  - id: AC7
+    text: "The budget chip shares the shown task's relations task.get entry (header + relations hook = one call; other tasks' events cause none); the failover hook refetches only for its own task's run.status, aborts a superseded run.list and ignores its late answer."
+    covers: { tests: [budget_control_shares_the_relations_query_with_no_per_event_refetch, failover_hook_scoping_and_stale_answer], mutations: [M6, M7, M8] }
 tests:
   - { name: monitoring_ignores_other_tasks_and_dedupes_double_mount, run: "bun --cwd web/packages/ui run test src/hooks/event-scoping.test.tsx -t monitoring_ignores_other_tasks_and_dedupes_double_mount", timeoutSec: 300 }
   - { name: monitoring_task_tree_call_carries_an_abort_signal, run: "bun --cwd web/packages/ui run test src/hooks/event-scoping.test.tsx -t monitoring_task_tree_call_carries_an_abort_signal", timeoutSec: 300 }
@@ -29,12 +32,17 @@ tests:
   - { name: run_list_is_filtered_to_the_shown_tree_and_refetched_once_per_burst, run: "bun --cwd web/packages/ui run test src/hooks/event-scoping.test.tsx -t run_list_is_filtered_to_the_shown_tree_and_refetched_once_per_burst", timeoutSec: 300 }
   - { name: agents_tab_overview_follows_the_event_burst_not_a_5s_poll, run: "bun --cwd web/packages/ui run test src/components/agents/agents-panel.test.tsx -t agents_tab_overview_follows_the_event_burst_not_a_5s_poll", timeoutSec: 300 }
   - { name: TestRunList_TaskIDsFiltersToThoseTasks, run: "go test ./internal/wsapi -run '^TestRunList_TaskIDsFiltersToThoseTasks$' -count=1", timeoutSec: 600 }
+  - { name: budget_control_shares_the_relations_query_with_no_per_event_refetch, run: "bun --cwd web/packages/ui run test src/hooks/event-scoping.test.tsx -t budget_control_shares_the_relations_query_with_no_per_event_refetch", timeoutSec: 300 }
+  - { name: failover_hook_scoping_and_stale_answer, run: "bun --cwd web/packages/ui run test src/hooks/use-run-failover-index.test.tsx", timeoutSec: 300 }
 mutations:
   - { id: M1, file: web/packages/ui/src/hooks/use-agent-monitoring.ts, change: "Ask run.list with no filter.", find: "{ taskIds: treeTaskIds }, { signal }", replace: "undefined, { signal }", expectFail: [run_list_is_filtered_to_the_shown_tree_and_refetched_once_per_burst, agents_tab_overview_follows_the_event_burst_not_a_5s_poll] }
   - { id: M2, file: web/packages/ui/src/hooks/use-agent-monitoring.ts, change: "Drop the overview refresh from the debounced burst.", find: "      void queryClient.invalidateQueries({ queryKey: queryKeys.treeOverview(taskId) });\n", replace: "", expectFail: [agents_tab_overview_follows_the_event_burst_not_a_5s_poll] }
   - { id: M3, file: internal/wsapi/handlers.go, change: "taskIds returns every registry run instead of those tasks' runs.", find: "out = append(out, reg.ListFiltered(id, 0, runs.Status(p.Status))...)", replace: "out = append(out, reg.List(0)...)", expectFail: [TestRunList_TaskIDsFiltersToThoseTasks] }
   - { id: M4, file: web/packages/ui/src/hooks/use-agent-monitoring.ts, change: "Remove the shown-tree scope guard.", find: "      if (id !== null && id !== taskId && !treeIds.current.has(id)) return;\n", replace: "", expectFail: [monitoring_ignores_other_tasks_and_dedupes_double_mount] }
   - { id: M5, file: web/packages/ui/src/hooks/use-task-relations.ts, change: "Remove the shown-task scope guard.", find: "if (id !== null && id !== taskId) return;", replace: "", expectFail: [relations_refetch_only_for_the_shown_task] }
+  - { id: M6, file: web/packages/ui/src/lib/query-keys.ts, change: "Budget chip back on its own task.budget key.", find: "taskBudget: (taskId: number) => [\"task.get\", { id: taskId, relations: true }] as const,", replace: "taskBudget: (taskId: number) => [\"task.budget\", { taskId }] as const,", expectFail: [budget_control_shares_the_relations_query_with_no_per_event_refetch] }
+  - { id: M7, file: web/packages/ui/src/hooks/use-run-failover-index.ts, change: "Refetch on any task's run.status.", find: "if (p?.taskId === taskId) load();", replace: "load();", expectFail: [failover_hook_scoping_and_stale_answer] }
+  - { id: M8, file: web/packages/ui/src/hooks/use-run-failover-index.ts, change: "Accept a superseded answer.", find: "if (!cancelled && mine === seq)", replace: "if (!cancelled)", expectFail: [failover_hook_scoping_and_stale_answer] }
 commands:
   - { id: C1, run: "git diff --stat origin/develop...HEAD", timeoutSec: 60 }
 writeScope:

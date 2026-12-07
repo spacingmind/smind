@@ -1,7 +1,8 @@
-import { act, renderHook, waitFor } from "@testing-library/react";
+import { act, render, renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 
+import { TaskBudgetControl } from "@/components/task-budget-control";
 import { useAgentMonitoring } from "@/hooks/use-agent-monitoring";
 import { useTaskRelations } from "@/hooks/use-task-relations";
 import { TRACK_NODES } from "@/test/chat-tracks-fixtures";
@@ -21,12 +22,21 @@ function setup() {
       return () => listeners.get(topic)!.delete(cb);
     },
   };
-  const emit = (topic: string, payload?: unknown) => act(() => listeners.get(topic)?.forEach((cb) => cb(payload)));
+  // Debounce timers are created inside the listeners: fake them from the first emit, advance them in settle().
+  const emit = (topic: string, payload?: unknown) => {
+    if (!vi.isFakeTimers()) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    return act(() => listeners.get(topic)?.forEach((cb) => cb(payload)));
+  };
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
   return { client, events, emit, wrapper };
 }
 const count = (c: FakeWsClient, m: string) => c.calls.filter((x) => x.method === m).length;
-const settle = () => act(() => new Promise((r) => setTimeout(r, 400)));
+const settle = async () => {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(400);
+  });
+  vi.useRealTimers();
+};
 
 describe("event refetch scoping (#1370)", () => {
   it("monitoring_ignores_other_tasks_and_dedupes_double_mount", async () => {
@@ -90,5 +100,23 @@ describe("event refetch scoping (#1370)", () => {
     emit("run.status", { taskId: 2, status: "running" });
     await settle();
     expect(count(client, "run.list")).toBe(2);
+  });
+
+  it("budget_control_shares_the_relations_query_with_no_per_event_refetch", async () => {
+    const { client, events, emit, wrapper } = setup();
+    const root = { ID: 5, WorkspaceID: 1, SpaceID: null, Title: "r", Status: "active", WorktreePath: null, Branch: null, inPlace: false, CreatedAt: "", UpdatedAt: "", ArchivedAt: null };
+    function Both() {
+      useTaskRelations(client, 5, events);
+      return <TaskBudgetControl task={root as never} client={client as never} />;
+    }
+    render(<Both />, { wrapper });
+    const first = await waitFor(() => client.nth("task.get", 0));
+    await act(async () => first.resolve({ ...root, budgetUsd: 10, budgetSpentUsd: 1 }));
+    // Header + relations hook = ONE task.get.
+    expect(count(client, "task.get")).toBe(1);
+    emit("run.status", { taskId: 6, status: "running" });
+    emit("task.git", { taskId: 6 });
+    await settle();
+    expect(count(client, "task.get")).toBe(1);
   });
 });

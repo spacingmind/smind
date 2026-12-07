@@ -42,9 +42,10 @@ export const queryKeys = {
   /** One `workspace.branches` page (the New Task "Start from → Branch…" combobox). */
   workspaceBranches: (workspaceId: number, query: string, limit: number) =>
     ["workspace.branches", { workspaceId, query, limit }] as const,
-  /** One root task's payload (`task.get`) carrying its tree-budget spend (ADR-0041 A5); refetched when a run ends and whenever the popover opens. */
-  taskBudget: (taskId: number) => ["task.budget", { taskId }] as const,
-  taskBudgetAll: () => ["task.budget"] as const,
+  /** One root task's payload (`task.get`) carrying its tree-budget spend (ADR-0041 A5): the SAME entry as `taskRelations`, so the header and the relations hook cost one call. Refetched when a run ends. */
+  taskBudget: (taskId: number) => ["task.get", { id: taskId, relations: true }] as const,
+  /** Prefix of every cached `task.get` entry (the shown task's budget/relations): a run that ended anywhere in the tree may have changed the spend. */
+  taskBudgetAll: () => ["task.get"] as const,
   /** One task's live tree (`task.tree`); scoped by task id for agent monitoring. */
   taskTree: (taskId: number) => ["task.tree", { taskId }] as const,
   /** One root task's tree channel overview (`tree.overview`, E9 #1278): the Agents tab board. */
