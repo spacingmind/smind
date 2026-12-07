@@ -64,13 +64,13 @@ func segmentPaths(pl *platform, seg Segment, cwd string) ([]string, error) {
 		add(resolved)
 	}
 	for _, rd := range seg.Redirects {
-		// fd duplications and closes live in the target slot only in forms
-		// the splitter records separately; /dev/null writes nowhere real.
-		switch rd.Target {
-		case "", "&1", "&2", "-", "/dev/null":
+		// Only a file redirect is a write path: fd duplications, /dev/null and
+		// a here-doc's delimiter name no file the shell writes.
+		switch rd.Kind(pl) {
+		case RedirectFdDup, RedirectDevNull, RedirectHeredoc:
 			continue
 		}
-		if pl.isNullDevice(rd.Target) || pl.dynamicWord(rd.Target) {
+		if pl.dynamicWord(rd.Target) {
 			continue
 		}
 		resolved, err := pl.resolve(rd.Target, cwd)

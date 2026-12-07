@@ -48,10 +48,6 @@ func (rd Redirect) Kind(pl *platform) string {
 	return RedirectFile
 }
 
-// IsFile reports whether the redirect names a real file path (not an fd
-// duplication, not /dev/null, not a heredoc/here-string).
-func (rd Redirect) IsFile(pl *platform) bool { return rd.Kind(pl) == RedirectFile }
-
 // Segment is one simple command of a compound line. Dynamic marks a word the
 // engine cannot match literally (variable, glob, substitution); PipeNext is
 // set only when this segment's output feeds the next one through | or |&.
