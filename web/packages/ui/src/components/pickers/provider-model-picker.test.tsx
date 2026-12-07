@@ -162,7 +162,10 @@ describe("model picker", () => {
     fireEvent.change(searchInput(), { target: { value: "GLM 5" } });
     const rows = screen.getAllByRole("option");
     expect(rows[0]).toHaveAttribute("data-testid", "model-row-glm:glm-5.3");
-    expect(rows[0]).toHaveTextContent("GLM · Flagship");
+    // Grouped under a provider header (the selected provider's first); the row itself carries no provider prefix.
+    expect(rows[0]).toHaveTextContent("Flagship");
+    expect(rows[0]).not.toHaveTextContent("GLM · Flagship");
+    expect(screen.getByText("GLM", { selector: '[role="presentation"]' })).toBeInTheDocument();
     expect(screen.queryByText("Providers")).not.toBeInTheDocument();
     fireEvent.click(rows[0]!);
     expect(onSelect).toHaveBeenCalledWith("glm", "glm-5.3");

@@ -348,7 +348,15 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         : { kind: "empty", query: query.trim() };
     }
     if (all.kind === "searchResults") {
-      return { kind: "entries", band: [], entries: modelEntries(all.rows, true) };
+      // Grouped under provider headers, the selected provider first; each group keeps the search ranking.
+      const order = [...new Set(all.rows.map((r) => r.provider))].sort((a, b) => Number(b === selectedProvider) - Number(a === selectedProvider));
+      const grouped: PickerEntry[] = [];
+      for (const id of order) {
+        const rows = all.rows.filter((r) => r.provider === id);
+        grouped.push({ kind: "heading", key: `h-model-${id}`, label: visibleProviders.find((p) => p.id === id)?.label ?? id });
+        grouped.push(...modelEntries(rows, false));
+      }
+      return { kind: "entries", band: [], entries: grouped };
     }
     // The rail's Profiles tab: every profile (the old root's band), no provider list (the rail is the provider list).
     if (railMode) {

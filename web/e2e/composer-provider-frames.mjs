@@ -39,6 +39,11 @@ try {
     if (await page.getByTestId('model-picker-back').count()) { await page.getByTestId('model-picker-back').click(); await page.waitForTimeout(250) }
     const providers = await page.locator('[data-testid^="model-provider-"]').count()
     await page.screenshot({ path: path.join(out, `${tag}-picker-open.png`) })
+    // Search across providers: results grouped under provider headers, current model checked.
+    const search = page.getByPlaceholder(/Search/).first()
+    await search.fill('5'); await page.waitForTimeout(400)
+    await page.screenshot({ path: path.join(out, `${tag}-picker-search.png`) })
+    await search.fill(''); await page.waitForTimeout(200)
     await goProvider(page, 'claude-native')
     await page.getByTestId('model-row-claude-native:claude-opus-5-5').click(); await page.waitForTimeout(500)
     const staged = await page.getByTestId('composer-staged-switch').innerText()
