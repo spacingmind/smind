@@ -84,7 +84,7 @@ mutations:
     replace: "\t\tif err != nil || barePushConfigSafe(cfg, branch) && false {"
     expectFail: [TestPolicyPush_BarePush_ConfigRedirect_Asks]
   - id: M_AUDIT_TARGET
-    file: internal/permpolicy/push.go
+    file: internal/permpolicy/decide.go
     find: "\t\t\td.Normalized = resolvePushSegments(req, p.Segments, cwd, d.Normalized)"
     replace: "\t\t\t_ = resolvePushSegments(req, p.Segments, cwd, d.Normalized)"
     expectFail: [TestPolicyPush_BarePush_TaskBranchUpstream_Allowed, TestPolicyPush_HeadRefspec_OnTaskBranch_Allowed]
