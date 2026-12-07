@@ -51,7 +51,8 @@ For a zero-process, data-only plugin (no external runtime required), see
 `plugin-examples/starter-pack/`: it ships a skill (`starter-pack:concise-review`),
 a read-only reviewer profile, a prompt-backed slash command (`/review-pr`), a
 light+dark theme (`Slate Sand`), a static `palette` panel, and an example MCP
-server declaration. CI installs and exercises every example under
+server declaration. `plugin-examples/orchestration-pack/` is another data-only
+example: the Managed preset's seats, skills and commands. CI installs and exercises every example under
 `plugin-examples/` via `TestExamples_InstallAndExercise`.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the

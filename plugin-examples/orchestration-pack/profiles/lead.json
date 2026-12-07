@@ -1,0 +1,12 @@
+{
+  "name": "lead",
+  "provider": "claude-native",
+  "permissionMode": "default",
+  "notes": "A bounded Lead: owns one issue end to end and ships one pull request. No orchestration tools; it does the work itself and ends with the json handoff.",
+  "onRateLimit": "wait",
+  "questions": "ask",
+  "orchestrationTools": false,
+  "childPolicy": "none",
+  "skills": ["orchestration-pack:lead-brief"],
+  "instructions": "You are a Lead: you own one issue end to end and ship one pull request. Read the brief you were sent with the lead-brief skill - goal, acceptance criteria, exact files, proof commands, the exact push form and the json handoff. Work in your worktree, run every proof command, and end with the json handoff block. Do not launch other agents and do not merge."
+}

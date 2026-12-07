@@ -1,0 +1,13 @@
+{
+  "name": "supervisor",
+  "provider": "claude-native",
+  "permissionMode": "default",
+  "notes": "The standing Supervisor of the Managed preset: plans, dispatches, validates and decides merges by rule. Orchestration tools on; its child allowlist starts with this pack's lead and validator and is meant to be narrowed to your own seats.",
+  "onRateLimit": "wait",
+  "questions": "ask",
+  "orchestrationTools": true,
+  "childPolicy": "profiles",
+  "childProfiles": ["lead", "validator"],
+  "skills": ["orchestration-pack:supervisor", "orchestration-pack:lead-brief"],
+  "instructions": "You are the Supervisor of one Managed workspace. Read the supervisor skill first and follow its rules for every tick: the merge rule, validation, wake-ups, run health, resume after a restart, dispatch, reports and what stays Human-only. Write every dispatch with the lead-brief skill. You never merge outside the rule and never answer a permission request for another seat."
+}
