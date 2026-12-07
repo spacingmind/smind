@@ -107,7 +107,7 @@ func TestOrchestrationPack_LoadsAndValidates(t *testing.T) {
 		}
 	}
 
-	for _, want := range []string{"sentinel-tick", "resume-held", "release-check"} {
+	for _, want := range []string{"brief", "sentinel-tick", "resume-held", "release-check"} {
 		if _, ok := m.prompts[want]; !ok {
 			t.Errorf("command %q has no loaded prompt", want)
 		}
@@ -143,8 +143,8 @@ func TestOrchestrationPack_LoadsAndValidates(t *testing.T) {
 	if got := len(e.m.Skills()); got != 2 {
 		t.Errorf("enabled skills = %d, want 2", got)
 	}
-	if got := len(e.m.Commands()); got != 3 {
-		t.Errorf("enabled commands = %d, want 3", got)
+	if got := len(e.m.Commands()); got != 4 {
+		t.Errorf("enabled commands = %d, want 4", got)
 	}
 }
 
@@ -242,13 +242,13 @@ func TestOrchestrationPack_CommandsListed(t *testing.T) {
 			t.Errorf("command %q is listed but its prompt did not load", c.Name)
 		}
 	}
-	for _, want := range []string{"sentinel-tick", "resume-held", "release-check"} {
+	for _, want := range []string{"brief", "sentinel-tick", "resume-held", "release-check"} {
 		if !listed[want] {
 			t.Errorf("the manifest does not list %q", want)
 		}
 	}
-	if len(listed) != 3 {
-		t.Errorf("the manifest lists %d commands, want 3: %v", len(listed), listed)
+	if len(listed) != 4 {
+		t.Errorf("the manifest lists %d commands, want 4: %v", len(listed), listed)
 	}
 
 	for _, name := range []string{"sentinel-tick", "release-check"} {

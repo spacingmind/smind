@@ -26,6 +26,8 @@ it.
   orchestration tools.
 - **`profiles/validator.json`** - the validator seat: judges one commit against
   its contract, read-only.
+- **`commands/brief.md`** (`/brief`) - draft a typed brief with the lead-brief
+  skill; it only writes text.
 - **`commands/sentinel-tick.md`** (`/sentinel-tick`) - the hourly check-in:
   machine readings, team state, capacity, stalled leads, and one combined nudge.
 - **`commands/resume-held.md`** (`/resume-held`) - resume the runs a restart

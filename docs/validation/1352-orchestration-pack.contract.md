@@ -29,7 +29,7 @@ acs:
     covers:
       commands: [C4]
   - id: DIFF-REVIEW
-    text: "Whole-diff review vs the merge base: plugin-examples/orchestration-pack/{smind-plugin.json,README.md,skills/{supervisor,lead-brief}/SKILL.md,profiles/{supervisor,lead,validator}.json,commands/{sentinel-tick,resume-held,release-check}.md}, internal/plugins/orchestration_pack_test.go, public-docs/plugins.md, docs/modes.md, docs/validation/1352-orchestration-pack.contract.md."
+    text: "Whole-diff review vs the merge base: plugin-examples/orchestration-pack/{smind-plugin.json,README.md,skills/{supervisor,lead-brief}/SKILL.md,profiles/{supervisor,lead,validator}.json,commands/{brief,sentinel-tick,resume-held,release-check}.md}, internal/plugins/orchestration_pack_test.go, public-docs/plugins.md, docs/modes.md, docs/validation/1352-orchestration-pack.contract.md."
     covers:
       commands: [C3]
 tests:
