@@ -1,0 +1,44 @@
+// Fixture-only browser frames for Settings > Workspace mode (#1340). No daemon, provider process,
+// credentials or prompts: the fixture page answers every call from a fake client.
+import { createServer } from 'vite'
+import { chromium } from 'playwright'
+import fs from 'node:fs/promises'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../packages/ui')
+// Output directory: first argument, or WORKSPACE_MODE_FRAMES_OUT.
+const out = process.argv[2] ?? process.env.WORKSPACE_MODE_FRAMES_OUT
+if (!out) throw new Error('Pass an evidence directory (or set WORKSPACE_MODE_FRAMES_OUT)')
+await fs.mkdir(out, { recursive: true })
+const server = await createServer({ root, configFile: path.join(root, 'vite.config.ts'), server: { host: '127.0.0.1', port: 0, proxy: {}, hmr: false, fs: { allow: [path.resolve(root, '../..'), await fs.realpath(path.resolve(root, '../../node_modules'))] } } })
+let browser
+try {
+  await server.listen() // binds 127.0.0.1: createServer sets server.host above (listen() takes a port, not a host)
+  const url = server.resolvedUrls.local[0]
+  browser = await chromium.launch({ executablePath: process.argv[3] ?? process.env.PW_CHROMIUM_PATH ?? undefined })
+  for (const width of [1280, 390]) for (const theme of ['light', 'dark']) {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, colorScheme: theme })
+    const page = await context.newPage()
+    page.setDefaultTimeout(60000)
+    const errors = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    // Fixture must never make a websocket connection to any daemon.
+    await page.routeWebSocket('**/*', (route) => {
+      if (new URL(route.url()).pathname === '/ws') errors.push('Fixture attempted a daemon connection')
+      route.close() // Also refuse Vite's optional HMR socket; never forward a socket.
+    })
+    console.log(`Capturing workspace mode ${width} ${theme}`)
+    await page.goto(`${url}workspace-mode-frames.html`)
+    await page.locator('[data-frame-ready]').waitFor()
+    await page.getByText('Allowed: go test ./...').waitFor()
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: path.join(out, `workspace-mode-${width}-${theme}.png`), fullPage: true, animations: 'disabled' })
+    if (errors.length) throw new Error(errors.join('\n'))
+    await context.close()
+  }
+  console.log(`4 fixture frames captured in ${out}; no prompts or daemon connections`)
+} finally {
+  await browser?.close()
+  await server.close()
+}

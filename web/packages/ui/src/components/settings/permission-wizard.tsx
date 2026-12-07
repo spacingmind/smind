@@ -19,6 +19,21 @@ const MODE_HELP: Record<WorkspaceModeName, string> = {
 };
 const VALUE_LABEL: Record<PermissionValue, string> = { allow: "Allow", ask: "Ask me", deny: "Deny" };
 
+/** Plain titles for the fixed floors; an unknown id falls back to a sentence-cased version of it. */
+const FLOOR_TITLE: Record<string, string> = {
+  "no-add-all": "Stage named files only",
+  "no-force-push": "No force pushes",
+  "no-install-state": "Install state is off limits",
+  "no-merge": "No merging or releasing",
+  "no-secrets": "No secrets in the transcript",
+  "money-infra": "Money and infrastructure",
+};
+export function floorTitle(id: string): string {
+  if (FLOOR_TITLE[id]) return FLOOR_TITLE[id];
+  const words = id.replace(/[-_]+/g, " ").trim();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 type Step = { kind: "preset" } | { kind: "mode" } | { kind: "scope"; id: string } | { kind: "floors" } | { kind: "summary" };
 
 function Option({ selected, title, hint, onClick, testId }: { selected: boolean; title: string; hint?: string; onClick: () => void; testId: string }) {
@@ -168,7 +183,7 @@ export function PermissionWizard({
           testId="permission-floors"
         >
           {view.floors.map((f) => (
-            <SettingsRow key={f.id} label={f.id} description={`${f.level === "human-only" ? "Human only" : "Denied"}: ${f.covers}`} />
+            <SettingsRow key={f.id} label={floorTitle(f.id)} description={`${f.level === "human-only" ? "Human only" : "Denied"}: ${f.covers}`} />
           ))}
         </SettingsGroup>
       )}
@@ -183,6 +198,7 @@ export function PermissionWizard({
               <SettingsRow
                 key={s.id}
                 label={s.title}
+                className="flex-row items-center justify-between gap-3 py-2"
                 control={<span className="text-ui-sm text-foreground-muted" data-testid={`permission-summary-${s.id}`}>{VALUE_LABEL[valueOf(s.id)]}</span>}
               />
             ))}
@@ -203,7 +219,7 @@ export function PermissionWizard({
             Apply
           </Button>
         ) : (
-          <Button onClick={() => setI(i + 1)} data-testid="permission-next">
+          <Button onClick={() => setI(i + 1)} disabled={step.kind === "preset" && !preset} data-testid="permission-next">
             Next
           </Button>
         )}

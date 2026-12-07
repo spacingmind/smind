@@ -2396,6 +2396,19 @@ func (reg *Registry) finish(r *run, err error) {
 	// native_ref. It needs only the run and the finish time, never the status.
 	reg.captureNativeRef(r, now)
 
+	// End the per-run trace before persisting or publishing terminal status.
+	// The root "run" span is only on disk once ended+closed; if we end it
+	// later (after the in-memory/DB status becomes terminal) a poller like
+	// waitForTerminal can observe terminal status before the root span exists,
+	// which made trace tests flaky (#1350). Ending here keeps the trace
+	// consistent with the terminal state observers can see.
+	var finalErr error
+	if errMsg != "" {
+		finalErr = errors.New(errMsg)
+	}
+	reg.finishRunTrace(r, status, finalErr)
+	log.Printf("runs: run %s trace=%s finished status=%s", r.id, r.traceID, status)
+
 	// Persist before the in-memory status transition below becomes
 	// visible, not after: otherwise a caller that observes the terminal
 	// status in memory (History/List, CloseAll's own callers, a test
@@ -2556,19 +2569,8 @@ func (reg *Registry) finish(r *run, err error) {
 	reg.stage("finalizing")
 	reg.finalizeRun(r.id)
 
-	// End the per-run trace before signalling completion.
-	r.mu.Lock()
-	finalStatus := r.status
-	finalErrStr := r.errMsg
-	finalStop := r.stopReason
-	r.mu.Unlock()
-	_ = finalStop
-	var finalErr error
-	if finalErrStr != "" {
-		finalErr = errors.New(finalErrStr)
-	}
-	reg.finishRunTrace(r, finalStatus, finalErr)
-	log.Printf("runs: run %s trace=%s finished status=%s", r.id, r.traceID, finalStatus)
+	// Trace was ended before terminal status was published (see above) so
+	// observers never see "terminal" without the root span on disk.
 
 	// Signal last, same reasoning as internal/terminal.Registry's own
 	// finish: CloseAll blocks on this to know the run's subprocess is
