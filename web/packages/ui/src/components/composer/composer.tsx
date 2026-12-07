@@ -324,7 +324,7 @@ export function Composer({
     textareaNode.current?.focus();
   }, [attachKey, queuedInserts, queuedTexts]);
 
-  // The model picker's cross-provider pick on a provider-bound chat (#1355 item 10): stages the switch for the next
+  // A cross-provider pick in the model picker on a provider-bound chat (issue 1355, item 10) stages the switch for the next
   // turn (the send carries the new provider, same RPC and gates as before) and says so, with an Undo.
   const pickSwitch = useCallback(
     (p: string, m: string) => {
