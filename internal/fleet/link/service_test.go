@@ -555,7 +555,7 @@ func TestServiceLinkIssuesRefusedAndDownAfterFiveMinutes(t *testing.T) {
 				return nil, errors.New("connection refused")
 			}
 			f := newCallee(refused)
-			f.fleetV = 2
+			f.fleetV = hello.FleetV + 1
 			return f, nil
 		},
 	})

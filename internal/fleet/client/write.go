@@ -63,3 +63,21 @@ func (c *Client) Wait(ctx context.Context, ref string, o CallOpts, p wire.RunWai
 	}, &out)
 	return h, out, err
 }
+
+// WatchRun calls fleet.run.watch, the journal-backed successor to Wait
+// (E8, #1277). A zero CallOpts.Timeout is raised above wire.MaxRunWait so the
+// client's 15 s default cannot cut the long poll.
+func (c *Client) WatchRun(ctx context.Context, ref string, o CallOpts, p wire.RunWatchParams) (Host, wire.RunWatchResult, error) {
+	var out wire.RunWatchResult
+	if err := p.Validate(); err != nil {
+		return Host{}, out, &Error{Code: wire.CodeInvalid, Message: err.Error()}
+	}
+	if o.Timeout == 0 {
+		o.Timeout = wire.MaxRunWait + 10*time.Second
+	}
+	h, err := c.call(ctx, ref, o, wire.MethodRunWatch, func(prov wire.Prov) any {
+		p.Prov = prov
+		return p
+	}, &out)
+	return h, out, err
+}

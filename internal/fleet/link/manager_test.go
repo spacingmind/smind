@@ -97,7 +97,7 @@ func TestManagerReconnectsAndChecksVersionEachTime(t *testing.T) {
 	e := newMgrEnv(t)
 	e.script = func(n int, f *fakeCallee) {
 		if n == 1 {
-			f.fleetV = 2
+			f.fleetV = hello.FleetV + 1
 		}
 	}
 	m := e.manager(t)

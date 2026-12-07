@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/spacingmind/smind/internal/fleet/wire"
@@ -118,6 +119,20 @@ func CountsAsFailure(err error) bool {
 // definitely not carried out.
 func Ambiguous(err error) bool {
 	return IsTransport(err) || IsCode(err, CodeTimeout)
+}
+
+// IsMethodNotFound reports whether err means the peer does not know the method
+// (an older peer). Callers use it to fall back to the v1 poll watch.
+func IsMethodNotFound(err error) bool {
+	var e *Error
+	if errors.As(err, &e) {
+		c := strings.ToLower(e.Code)
+		if c == "method_not_found" || c == "not_found_method" {
+			return true
+		}
+		return strings.Contains(strings.ToLower(e.Message), "method not found")
+	}
+	return strings.Contains(strings.ToLower(fmt.Sprint(err)), "method not found")
 }
 
 // Client makes typed fleet read calls to peers.

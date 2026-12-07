@@ -136,8 +136,8 @@ func TestHandshakeVersionSkewOnReconnect(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name, mod := range map[string]func(*fakeCallee){
-		"old fleetV": func(f *fakeCallee) { f.fleetV = 2 },
-		"no cap":     func(f *fakeCallee) { f.caps = nil },
+		"newer fleetV": func(f *fakeCallee) { f.fleetV = hello.FleetV + 1 },
+		"no cap":       func(f *fakeCallee) { f.caps = nil },
 	} {
 		f := newCallee(other)
 		mod(f)

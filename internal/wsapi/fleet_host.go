@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/fleet/hello"
 	"github.com/spacingmind/smind/internal/fleet/identity"
 	"github.com/spacingmind/smind/internal/fleet/pairing"
@@ -417,7 +418,8 @@ func (a *API) SetFleet(o FleetOptions) {
 			Reader: serve.NewReader(src, serve.ReaderOptions{
 				HostID: o.Key.HostID(), Version: o.Version, Caps: hello.Caps(), HomeDirs: o.HomeDirs,
 			}),
-			Now: o.Now,
+			Now:     o.Now,
+			Journal: fleetJournal{db: o.Store},
 		}
 		// The write methods need the effects only this API can perform;
 		// serve leaves them "unknown method" until Backend, Ledger and
@@ -440,6 +442,18 @@ func (a *API) SetFleet(o FleetOptions) {
 		}
 		a.fleetIdemSweep = startFleetIdemSweeper(o.Store, o.Now)
 	}
+}
+
+type fleetJournal struct{ db *store.Store }
+
+func (j fleetJournal) Head(ctx context.Context) (int64, error) {
+	return events.Head(ctx, j.db.DB())
+}
+func (j fleetJournal) Floor(ctx context.Context) (int64, error) {
+	return events.Floor(ctx, j.db.DB())
+}
+func (j fleetJournal) ReadRange(ctx context.Context, after, upTo int64, limit int) ([]events.Event, error) {
+	return events.ReadRange(ctx, j.db.DB(), after, upTo, limit)
 }
 
 // FleetHostsChanged tells subscribers that the host list or a link changed

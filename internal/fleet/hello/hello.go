@@ -24,7 +24,9 @@ import (
 
 const (
 	// FleetV is the fleet wire protocol version this daemon speaks.
-	FleetV = 1
+	// v2 adds the journal-backed run watch (fleet.run.watch, afterSeq/resync);
+	// v1 peers remain accepted and the caller falls back to the long-poll wait.
+	FleetV = 2
 	// Domain is signed by the caller's Hello.
 	Domain = "smind-fleet-hello-v1"
 	// DomainOK is signed by the callee's HelloOK. It differs from Domain so
@@ -48,13 +50,15 @@ const (
 const (
 	// CapLink is the base capability: speaking the fleet link protocol.
 	CapLink = "fleet.link"
+	// CapJournalWatch is the journal-backed run watch (fleet.run.watch).
+	CapJournalWatch = "fleet.journal.watch"
 )
 
 // RequiredCaps is what a peer must advertise for a link to be usable.
 var RequiredCaps = []string{CapLink}
 
 // Caps returns the caps this daemon advertises, as a fresh slice.
-func Caps() []string { return []string{CapLink} }
+func Caps() []string { return []string{CapLink, CapJournalWatch} }
 
 // Refusal codes carried by Error.RPCCode so a caller can branch on the
 // reason a link was refused.
@@ -277,19 +281,26 @@ func (e *UnsupportedError) RPCData() any {
 }
 
 // CheckVersion reports whether a peer's advertised fleet version and caps
-// are usable by this daemon: nil iff peerFleetV equals FleetV and peerCaps
-// contains every cap in RequiredCaps. Otherwise it returns an
-// *UnsupportedError whose Guidance names the peer and what to do.
+// are usable by this daemon: nil iff peerFleetV is a known version (1..FleetV)
+// and peerCaps contains every cap in RequiredCaps. A peer on an older known
+// version is accepted so the caller can fall back to the v1 long-poll watch;
+// a peer on a newer or unknown version is refused with actionable guidance.
 func CheckVersion(peerAlias string, peerFleetV int, peerCaps []string, peerVersion string) error {
-	if peerFleetV == FleetV && hasCaps(peerCaps, RequiredCaps) {
+	if peerFleetV >= 1 && peerFleetV <= FleetV && hasCaps(peerCaps, RequiredCaps) {
 		return nil
 	}
 	return &UnsupportedError{
-		Needs:    "fleet v1 fleet.link",
+		Needs:    "fleet v1-v2 fleet.link",
 		Has:      fmt.Sprintf("fleet v%d %s", peerFleetV, strings.Join(peerCaps, " ")),
 		Host:     peerAlias,
-		Guidance: fmt.Sprintf("update smind on %s (has %s, needs fleet protocol v1 with fleet.link)", peerAlias, peerVersion),
+		Guidance: fmt.Sprintf("update smind on %s (has %s, needs fleet protocol v1-v2 with fleet.link)", peerAlias, peerVersion),
 	}
+}
+
+// SupportsJournalWatch reports whether a peer's advertised version/caps
+// support the journal-backed run watch (fleet.run.watch, afterSeq/resync).
+func SupportsJournalWatch(peerFleetV int, peerCaps []string) bool {
+	return peerFleetV >= 2 && hasCaps(peerCaps, []string{CapJournalWatch})
 }
 
 func hasCaps(peerCaps, required []string) bool {
