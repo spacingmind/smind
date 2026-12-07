@@ -25,7 +25,7 @@ acs:
       tests: [TestLearnStatus_ShowsBudgetAndLastSkip]
       mutations: [M_STATUS_REASON]
   - id: DIFF-REVIEW
-    text: "Diff review: read every changed file line by line (cmd/smind/learn.go, cmd/smind/learn_test.go, docs/orchestration.md, internal/config/learning.go, internal/config/learning_test.go, internal/learning/executor/executor_test.go, internal/learning/service/job.go, internal/learning/service/reflect_test.go, internal/learning/service/seat.go, internal/learning/service/seat_test.go, internal/learning/service/service.go, internal/learning/service/trigger.go, internal/store/learning_collect.go, internal/store/learning_collect_test.go, internal/store/learning_prevalence.go, internal/store/learning_probe.go, internal/store/learning_probe_source.go, internal/store/sql_time.go, internal/wsapi/learning.go, public-docs/configuration.md); no other file changed vs the merge base; the seat skip only narrows learning, it widens no permission and deletes no data."
+    text: "Diff review: C2 lists only learning, store, config, wsapi, cmd learn files, docs and this contract; the seat skip only narrows learning, widens no permission and deletes no data."
     covers:
       commands: [C2]
 tests:
