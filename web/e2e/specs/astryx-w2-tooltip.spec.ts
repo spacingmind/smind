@@ -1,7 +1,6 @@
 import { expect, test } from '../fixtures/test'
 
-// Pre-migration targets, measured on commit 832f670f7 (demo build, Chromium, hover on the sidebar
-// footer "Add workspace" button), identical in light and dark and at 1280 / 390:
+// Pre-migration targets, measured on commit 832f670f7 (demo build, Chromium, hover on a sidebar footer icon button), identical in light and dark and at 1280 / 390:
 //   light: background oklch(0.269 0 none) (= var(--foreground)), color rgb(248, 248, 248) (= var(--background))
 //   dark:  background oklch(0.87 0 none),                          color rgb(22, 22, 22)
 //   border-radius 6px, padding 6px 12px, font-size 12px (= text-ui-sm), line-height 18px, size 108.92 x 30.
@@ -9,7 +8,7 @@ test('W2-01 the tooltip surface equals the pre-migration surface, light and dark
   const { page } = app
   await app.openApp()
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-workspace').hover()
+  await page.getByTestId('sidebar-settings-button').hover()
   const tip = page.locator('[data-slot="tooltip-content"]')
   await expect(tip).toBeVisible()
 
@@ -50,7 +49,7 @@ test('W2-01 the tooltip surface equals the pre-migration surface, light and dark
   expect(got.lineHeight).toBe('18px')
   expect(got.role).toBe('tooltip')
   expect(got.liveRegions).toBe(0)
-  await expect(page.getByTestId('sidebar-quick-new-workspace')).toHaveAttribute('aria-describedby', /\S/)
+  await expect(page.getByTestId('sidebar-settings-button')).toHaveAttribute('aria-describedby', /\S/)
 
   await page.mouse.move(0, 0)
   await expect(tip).toHaveCount(0)

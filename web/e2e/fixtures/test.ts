@@ -122,7 +122,7 @@ export const test = base.extend<{ app: App }, { daemon: Daemon }>({
         if (narrow) await expect(page.getByTestId('sidebar-quick-actions')).toHaveCount(0)
       },
       openNewTask: async (workspace = 'alpha') => {
-        const row = page.getByTestId('sidebar-workspace-row').filter({ hasText: new RegExp(`^\\s*${workspace}\\b`) }).first()
+        const row = page.getByTestId('sidebar-workspace-row').filter({ hasText: workspace }).first()
         await row.hover()
         await page.getByTestId('sidebar-workspace-add-task').first().click()
       },
