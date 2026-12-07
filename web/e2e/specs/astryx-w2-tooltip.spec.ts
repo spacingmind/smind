@@ -9,7 +9,7 @@ test('W2-01 the tooltip surface equals the pre-migration surface, light and dark
   const { page } = app
   await app.openApp()
   await app.openDrawer()
-  await page.getByTestId('sidebar-footer-add-workspace').hover()
+  await page.getByTestId('sidebar-quick-new-workspace').hover()
   const tip = page.locator('[data-slot="tooltip-content"]')
   await expect(tip).toBeVisible()
 
@@ -50,7 +50,7 @@ test('W2-01 the tooltip surface equals the pre-migration surface, light and dark
   expect(got.lineHeight).toBe('18px')
   expect(got.role).toBe('tooltip')
   expect(got.liveRegions).toBe(0)
-  await expect(page.getByTestId('sidebar-footer-add-workspace')).toHaveAttribute('aria-describedby', /\S/)
+  await expect(page.getByTestId('sidebar-quick-new-workspace')).toHaveAttribute('aria-describedby', /\S/)
 
   await page.mouse.move(0, 0)
   await expect(tip).toHaveCount(0)

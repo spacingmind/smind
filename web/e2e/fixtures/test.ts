@@ -16,6 +16,8 @@ export type App = {
   /** Opens the sidebar drawer at narrow widths (no-op on desktop). */
   openDrawer(): Promise<void>
   openTask(title: string): Promise<void>
+  /** Opens the New task dialog from the workspace row's "+" (shown while the row is hovered). Needs the drawer open. */
+  openNewTask(workspace?: 'alpha' | 'beta' | 'gamma'): Promise<void>
   /** Creates a task through RPC with the fake agent scenario written before any prompt. Returns its id and worktree. */
   createTask(title: string, opts?: { workspace?: 'alpha' | 'beta' | 'gamma'; scenario?: string; prompt?: string }): Promise<{ id: number; worktree: string; runId?: string }>
 }
@@ -118,6 +120,11 @@ export const test = base.extend<{ app: App }, { daemon: Daemon }>({
         await expect(page.getByTestId('app-header-title').filter({ hasText: title }).first()).toBeVisible()
         // the narrow drawer closes itself on selection; wait for it so a following openDrawer() does not race the close animation
         if (narrow) await expect(page.getByTestId('sidebar-quick-actions')).toHaveCount(0)
+      },
+      openNewTask: async (workspace = 'alpha') => {
+        const row = page.getByTestId('sidebar-workspace-row').filter({ hasText: new RegExp(`^\\s*${workspace}\\b`) }).first()
+        await row.hover()
+        await page.getByTestId('sidebar-workspace-add-task').first().click()
       },
       createTask: async (title, opts = {}) => {
         const rpc = await openRpc(daemon.url)
