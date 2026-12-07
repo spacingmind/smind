@@ -310,6 +310,46 @@ queue delivery rechecks the grant and cancels a revoked queued item before it
 starts. A repeated grant-authorized send does not duplicate an already-queued
 item for the same grant.
 
+## Run health
+
+A supervisor seat has to notice runs that are stuck, too slow or throttled.
+`smind run health [--stale <minutes>] [--overdue <duration>] [--json]`, the RPC
+`run.health` and the MCP tool `run_health` list every run whose stored status
+is `running`. All three return the same rows (`internal/runhealth`). The view
+is read-only: it reads `runs` and `run_events`, writes nothing and calls no
+provider. Acting on a verdict (stop, resume, reassign) stays with the
+supervisor.
+
+Scope: the CLI and the RPC from a Human connection show every run. An
+identified agent connection (the MCP tool) sees only the runs of its own task
+and its descendants; a seat with no task identity is refused.
+
+Row (stable JSON, `{"runs": [...]}`; `runs` is `[]` when nothing runs):
+
+| Field | Meaning |
+|---|---|
+| `runId`, `taskId`, `task` | the run, its task and the task title |
+| `profileId`, `profileName` | the run's profile (omitted when it has none or was deleted) |
+| `kind` | `validator` for a validator run, else the task's size class `S`/`M`/`L`/`XL`, `""` when unscored |
+| `ageSeconds` | wall age since the run started |
+| `idleMinutes` | whole minutes since the run's newest event (its start when it has none) |
+| `rateLimitRetries` | count of provider rate-limit retry events (`failure.ParseRetryMeta`) |
+| `overdueAfterSeconds` | the OVERDUE threshold that applied to this run |
+| `verdicts` | `RATE-LIMIT`, `STALE`, `OVERDUE`, in that order; `[]` when healthy |
+
+Verdicts:
+
+- `RATE-LIMIT`: one or more rate-limit retry events.
+- `STALE`: no event for `--stale` minutes (default `orchestration.health.staleMinutes`, 15).
+- `OVERDUE`: wall age over the limit for the run: S 2h, M 4h, L 8h, validator 45m.
+  An unscored task uses the M limit and XL uses the L limit. `--overdue 3h`
+  replaces every per-size limit for that call.
+
+The limits are `orchestration.health.staleMinutes`, `overdueSMinutes`,
+`overdueMMinutes`, `overdueLMinutes` and `overdueValidatorMinutes` (minutes,
+each >= 1). They are live: `config.reload` applies a change to the next
+`run.health` call with no restart.
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:
@@ -318,7 +358,7 @@ item for the same grant.
 |---|---|
 | Tasks | `task_new`, `task_send`, `task_wait`, `task_status`, `task_list`, `task_tree`, `task_stop`, `task_archive`, `task_diff`, `task_logs`, `task_options`, `task_set_mode`, `task_set_option`, `task_permissions` |
 | Chats and queue | `chat_list`, `chat_new`, `queue_list`, `queue_cancel` |
-| Discovery | `profile_list`, `provider_list`, `workspace_list`, `run_list`, `usage_summary`, `account_usage` |
+| Discovery | `profile_list`, `provider_list`, `workspace_list`, `run_list`, `run_health`, `usage_summary`, `account_usage` |
 | Validation | `validation_contract_submit`, `validation_contract_get`, `validation_request`, `validation_get`, `validation_verdict_submit` |
 | Steward seat | `steward_digest_get`, `steward_verdict_submit` |
 | Hosts | `list_hosts` and the host selector on task tools (`cmd/smind/mcp_hosts.go`) |

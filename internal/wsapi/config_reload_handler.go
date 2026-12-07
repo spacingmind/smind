@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/runs"
 )
 
@@ -191,6 +192,15 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		}
 		if a.reloadStall != nil {
 			return a.reloadStall(n)
+		}
+	case "orchestration.health.staleMinutes", "orchestration.health.overdueSMinutes", "orchestration.health.overdueMMinutes",
+		"orchestration.health.overdueLMinutes", "orchestration.health.overdueValidatorMinutes":
+		n, err := strconv.Atoi(newVal)
+		if err != nil || n < 1 {
+			return fmt.Errorf("invalid value %q", newVal)
+		}
+		if a.healthLimits != nil {
+			a.healthLimits.Set(runhealth.FromConfig(newCfg.Orchestration.Health))
 		}
 	case "orchestration.autoResumeAfterRestart":
 		b := newVal == "true"

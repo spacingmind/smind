@@ -36,7 +36,7 @@ var RunScopedMethods = []string{
 	"profile.get", "profile.list",
 	"provider.list",
 	"remote.hosts", "remote.read", "remote.select", "remote.write",
-	"run.list", "run.listConfigOptions", "run.logs", "run.setConfigOption",
+	"run.health", "run.list", "run.listConfigOptions", "run.logs", "run.setConfigOption",
 	"run.setPermissionMode", "run.start", "run.stop",
 	"session.identify",
 	"steward.digest.get", "steward.verdict.submit",

@@ -136,6 +136,8 @@ Usage:
   smind cooldown ls                                       list providers cooling down after a rate limit
   smind cooldown clear <provider>                         I reset my quota: clear a provider cooldown, retry held runs now (humans only)
 
+  smind run health [--stale <minutes>] [--overdue <duration>] [--json]
+                                                           running runs that are stale, overdue or rate-limited (read-only)
   smind runs prune [--dry-run]                            delete detailed history of finished runs older than runs.historyRetentionDays (humans only)
   smind db compact                                        shrink smind.db after pruning (holds the write lock; humans only)
   smind doctor [--json]                                   check provider session retention (read-only; never edits a CLI setting)
