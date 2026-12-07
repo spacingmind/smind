@@ -17,7 +17,7 @@ acs:
     text: "Living docs: the fleet section of docs/architecture.md describes the journal-backed run watch, afterSeq/resync, version bump and fallback."
     covers: { commands: [C1] }
   - id: AC5
-    text: "Diff review (whole diff): docs/architecture.md; internal/fleet/client/client.go; internal/fleet/client/write.go; internal/fleet/hello/hello.go; internal/fleet/hello/hello_test.go; internal/fleet/link/handshake_test.go; internal/fleet/link/manager_test.go; internal/fleet/link/service_test.go; internal/fleet/serve/types.go; internal/fleet/serve/write.go; internal/fleet/watch/fleet_e8_test.go; internal/fleet/watch/watch.go; internal/fleet/watch/watch_test.go; internal/fleet/wire/write.go; internal/wsapi/fleet_host.go; docs/plans/active/1277-e8-fleet-journal-watch.contract.md. No unrelated behavior."
+    text: "Diff review (whole diff, no unrelated behavior): docs/architecture.md; docs/plans/active/1277-e8-fleet-journal-watch.contract.md; internal/fleet/{client/{client,write},hello/{hello,hello_test},link/{handshake,manager,service}_test,serve/{types,write},watch/{fleet_e8_test,watch,watch_test},wire/write}.go; internal/wsapi/fleet_host.go."
     covers: { commands: [C2] }
 tests:
   - { name: TestFleetWatch_OldPeer_FallsBackToPoll, run: "go test ./internal/fleet/watch -run '^TestFleetWatch_OldPeer_FallsBackToPoll$' -count=1", timeoutSec: 120 }
