@@ -13,6 +13,8 @@ export interface ToastOptions {
   durationMs?: number;
   /** One quiet text button under the message; pressing it runs `onClick` and dismisses the toast. */
   action?: { label: string; onClick: () => void };
+  /** "bottom-center" shows a small toast centred over the composer instead of the bottom-right stack. */
+  placement?: "bottom-right" | "bottom-center";
 }
 
 interface ToastItem {
@@ -22,6 +24,7 @@ interface ToastItem {
   description?: string;
   durationMs: number;
   action?: { label: string; onClick: () => void };
+  placement: "bottom-right" | "bottom-center";
 }
 
 const VARIANT_ICON: Record<AlertVariant, typeof Icons.info> = {
@@ -73,6 +76,7 @@ export function toast(options: ToastOptions): string {
       description: options.description,
       durationMs: options.durationMs ?? 4000,
       action: options.action,
+      placement: options.placement ?? "bottom-right",
     },
   ];
   emit();
@@ -118,12 +122,8 @@ export function Toaster() {
 
   if (items.length === 0) return null;
 
-  return (
-    <div
-      data-testid="toast-host"
-      className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2"
-    >
-      {items.map((t) => {
+  const renderItems = (list: ToastItem[]) =>
+      list.map((t) => {
         const Icon = VARIANT_ICON[t.variant];
         return (
           <div
@@ -156,7 +156,21 @@ export function Toaster() {
             </div>
           </div>
         );
-      })}
-    </div>
+      });
+  const right = items.filter((t) => t.placement === "bottom-right");
+  const center = items.filter((t) => t.placement === "bottom-center");
+  return (
+    <>
+      {right.length > 0 && (
+        <div data-testid="toast-host" className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
+          {renderItems(right)}
+        </div>
+      )}
+      {center.length > 0 && (
+        <div data-testid="toast-host-center" className="pointer-events-none fixed bottom-24 left-1/2 z-50 flex w-[min(24rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2">
+          {renderItems(center)}
+        </div>
+      )}
+    </>
   );
 }

@@ -1,6 +1,6 @@
 /**
  * Class strings shared by the task composer and the home landing composer, so the two
- * surfaces stay visually identical. Send buttons are circular: 44px touch targets below md
+ * surfaces stay visually identical. Send buttons are rounded squares (radius 8): 44px touch targets below md
  * (Item 21), 32px from md up.
  */
 export const COMPOSER_CARD_CLASS =
@@ -11,7 +11,7 @@ export const COMPOSER_CARD_CLASS =
 //
 // `p-0`: the default Button size carries px-2.5, which leaves a 12px content box in the 32px button for a
 // 16px icon, so the icon sat 3px right of centre and its right edge hit the clip. Icon-only means no padding.
-export const COMPOSER_ACTION_BUTTON_CLASS = "size-11 rounded-full p-0 md:size-8 [&_svg]:overflow-visible";
+export const COMPOSER_ACTION_BUTTON_CLASS = "size-11 rounded-lg p-0 md:size-8 [&_svg]:overflow-visible";
 
 // Gap between the toolbar's controls (Attach, model picker). Unconditional: it used to be `pointer-fine:gap-1`, which
 // leaves the controls touching wherever the webview's `(pointer: fine)` query does not match (#1355). A 4px gap clears

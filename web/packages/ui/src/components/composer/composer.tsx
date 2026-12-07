@@ -340,7 +340,9 @@ export function Composer({
       const pLabel = info?.label ?? p;
       const mLabel = m ? (info?.models?.find((x) => x.id === m)?.label ?? m) : "default model";
       toast({
-        title: `Next turn uses ${pLabel} · ${mLabel}. The conversation carries over.`,
+        title: `Switched to ${pLabel} · ${mLabel} for the next turn`,
+        placement: "bottom-center",
+        durationMs: 6000,
         action: { label: "Undo", onClick: () => { setStagedSwitch(null); setSwitchError(null); } },
       });
     },

@@ -1621,7 +1621,8 @@ describe("Composer diff-stat pill (Item 5)", () => {
 
       expect(screen.getByTestId("composer-staged-switch")).toHaveTextContent("Claude Code");
       expect(screen.getByTestId("composer-model-picker")).toHaveTextContent("Claude Code");
-      expect(await screen.findByText(/Next turn uses Claude Code · default model\. The conversation carries over\./)).toBeInTheDocument();
+      expect(await screen.findByText(/Switched to Claude Code · default model for the next turn/)).toBeInTheDocument();
+      expect(screen.getByTestId("toast-host-center")).toHaveTextContent("Undo");
 
       fireEvent.click(screen.getByRole("button", { name: "Undo" }));
       await flush();

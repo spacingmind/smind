@@ -43,7 +43,7 @@ try {
     await page.getByTestId('model-row-claude-native:claude-opus-5-5').click(); await page.waitForTimeout(500)
     const staged = await page.getByTestId('composer-staged-switch').innerText()
     const triggerText = await trigger.innerText()
-    const toastText = await page.getByText(/Next turn uses/).first().innerText()
+    const toastText = await page.getByText(/Switched to/).first().innerText()
     await page.screenshot({ path: path.join(out, `${tag}-staged-toast.png`) })
     report.push({ tag, switchButtons: sw, boundNotes: bound, providers, staged, triggerText, toastText })
     await context.close()
