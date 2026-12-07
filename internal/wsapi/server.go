@@ -337,6 +337,10 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetAutoResumeAfterRestart(aopts.autoResumeAfterRestart)
 	reg.SetStarter(wm, runner)
 	valSvc := newValidationService(db, bus)
+	reg.SetValidationMergeReady(func(v store.Validation) bool {
+		view, err := valSvc.View(v.ID)
+		return err == nil && view.MergeReady
+	})
 	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
 		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
 	}

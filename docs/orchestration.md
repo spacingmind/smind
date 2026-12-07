@@ -169,6 +169,7 @@ the follower's chat (`parentnotify.go`, `childevent_text.go`).
 |---|---|---|
 | **Standing parent follow** (`origin=parent`) | with every child task (the migration backfills existing children) | as long as the child; covers every run of it, whoever sent the prompt (a human, the CLI, the parent) |
 | **Per-send follow** (`origin=send`, or `grant` for a #1203 send grant) | in the transaction that inserts the run row of a non-parent agent send | until that dispatch is noticed; a newer send by the same follower on the same target supersedes it |
+| **Validation follow** (`origin=validation`) | in the transaction that inserts the validator's run row, for the task that called `validation_request` (when it is not the lead; the lead already has the standing parent follow, so no second follow and no second notice) | until the validator's finish is noticed; the one coalesced notice names the validation id, verdict, commit and merge-ready label. An archived requester gets no follow and is never woken |
 | **Explicit follow** (`origin=explicit`) | `task_follow` / `smind task follow <followerTaskId> <targetTaskId>` (no send needed) | until `task_unfollow` / its `follow_until`, or archiving either side |
 
 An explicit follow is how a task watches another without sending to it (`task_follow`
