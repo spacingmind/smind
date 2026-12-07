@@ -587,6 +587,15 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 
 	if busyRunID == "" && !setupBusy && folderBusy == nil {
 		// Idle: every mode starts immediately, exactly like Start's tail.
+		if wakeMeterSource(source) {
+			// A wake that starts at once (an automation job into an idle
+			// chat) gets the same one meter line delivery adds; a busy
+			// chat's prompt is queued bare and metered when delivered.
+			line := reg.wakeMeterLine(chatID)
+			r.mu.Lock()
+			r.prompt = appendWakeMeter(r.prompt, line)
+			r.mu.Unlock()
+		}
 		if err := reg.registerAndDrive(r, runCtx, runner); err != nil {
 			cancel()
 			restoreSwitched()
@@ -857,7 +866,14 @@ func (reg *Registry) deliverOne(chatID int64) {
 		}
 		startOpts = append(startOpts, reg.attachmentStartOption(item.Attachments)...)
 		startOpts = append(startOpts, withQueueItem(item.ID))
-		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, deliveryChatID, taskrunner.Provider(cfg.Provider), deliverPrompt(item), taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
+		prompt := deliverPrompt(item)
+		if wakeMeterSource(item.Source) {
+			// Computed here, at delivery: one line per wake however many
+			// events were batched into the item, and a fresh sample on a
+			// retried delivery (the stored prompt carries none).
+			prompt = appendWakeMeter(prompt, reg.wakeMeterLine(deliveryChatID))
+		}
+		runID, err := reg.Start(context.Background(), wm, runner, chat.TaskID, deliveryChatID, taskrunner.Provider(cfg.Provider), prompt, taskrunner.PermissionSettings{Mode: cfg.PermissionMode, AutoAccept: cfg.AutoAccept}, taskrunner.ThinkingLevel(cfg.ThinkingLevel), startOpts...)
 		if err != nil {
 			var busyErr *ChatBusyError
 			var setupErr *SetupBusyError

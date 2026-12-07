@@ -163,6 +163,8 @@ is to use `default` or `acceptEdits`.
 
 ## Usage windows
 
+`run_usage` (one row per run) holds what the agent itself reported for a run -- tokens, cache reads/writes, context used/size and cost -- normalized from provider events by `internal/taskrunner` (ADR-0020). Every field is nullable and never estimated: a missing count stays unknown, and no consumer may read it as 0. The daemon's wake-up meter (`internal/runs/wakemeter.go`, #1122) reads this table for the receiving chat's last reported context, its latest turn tokens and its cumulative cost; the cache share is cache reads over prompt tokens (input + cache read + cache write) and is omitted when that denominator is zero.
+
 `internal/quota` polls and caches each account's plan windows (5-hour, weekly, per model) into `quota_snapshots`, and exposes
 them through `smind account usage` and the usage UI. Provider usage endpoints are rate limited, so:
 

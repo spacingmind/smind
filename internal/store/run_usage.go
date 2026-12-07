@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -63,6 +64,77 @@ func (s *Store) GetRunUsage(runID string) (RunUsage, error) {
 		return RunUsage{}, fmt.Errorf("get run usage %q: %w", runID, err)
 	}
 	return u, nil
+}
+
+// ChatMeterUsage is one chat's reported resource facts for the wake meter
+// (internal/runs/wakemeter.go): the latest usage row any of its user runs
+// reported, the latest reported context (from any run: context is session
+// state, so a turn that reported none does not erase it), the reported
+// cumulative cost, how many finished runs reported none (the cost is then a
+// lower bound), and when the chat's first run started (its age). Every
+// numeric field is nil or absent when nothing was reported -- never 0
+// (ADR-0020).
+type ChatMeterUsage struct {
+	Latest         RunUsage
+	HasLatest      bool
+	ContextUsed    *int64
+	ContextSize    *int64
+	CostUSD        *float64
+	UnreportedRuns int
+	FirstRunAt     *time.Time
+}
+
+// ChatMeterUsage aggregates chatID's user runs for the wake meter. It reads
+// no provider and starts nothing: four store queries (latest reported
+// usage, latest reported context, cost summary, first run).
+func (s *Store) ChatMeterUsage(chatID int64) (ChatMeterUsage, error) {
+	var out ChatMeterUsage
+	u, err := scanRunUsage(s.db.QueryRow(
+		`SELECT `+runUsageColumns+` FROM run_usage
+		 WHERE run_id IN (SELECT id FROM runs WHERE chat_id = ? AND purpose = 'user')
+		 ORDER BY updated_at DESC, run_id DESC LIMIT 1`, chatID))
+	switch {
+	case err == nil:
+		out.Latest, out.HasLatest = u, true
+	case !errors.Is(err, sql.ErrNoRows):
+		return ChatMeterUsage{}, fmt.Errorf("chat meter usage for chat %d: %w", chatID, err)
+	}
+	var used, size sql.NullInt64
+	err = s.db.QueryRow(
+		`SELECT context_used, context_size FROM run_usage
+		 WHERE run_id IN (SELECT id FROM runs WHERE chat_id = ? AND purpose = 'user')
+		   AND context_used IS NOT NULL
+		 ORDER BY updated_at DESC, run_id DESC LIMIT 1`, chatID).Scan(&used, &size)
+	switch {
+	case err == nil:
+		out.ContextUsed = &used.Int64
+		if size.Valid {
+			out.ContextSize = &size.Int64
+		}
+	case !errors.Is(err, sql.ErrNoRows):
+		return ChatMeterUsage{}, fmt.Errorf("chat meter context for chat %d: %w", chatID, err)
+	}
+	var cost sql.NullFloat64
+	var unreported sql.NullInt64
+	if err := s.db.QueryRow(
+		`SELECT SUM(u.cost_usd),
+		        SUM(CASE WHEN r.status <> 'running' AND (u.run_id IS NULL OR u.cost_usd IS NULL) THEN 1 ELSE 0 END)
+		 FROM runs r LEFT JOIN run_usage u ON u.run_id = r.id
+		 WHERE r.chat_id = ? AND r.purpose = 'user'`, chatID).Scan(&cost, &unreported); err != nil {
+		return ChatMeterUsage{}, fmt.Errorf("chat meter cost for chat %d: %w", chatID, err)
+	}
+	if cost.Valid {
+		out.CostUSD = &cost.Float64
+	}
+	out.UnreportedRuns = int(unreported.Int64)
+	var first sql.NullTime
+	if err := s.db.QueryRow(`SELECT started_at FROM runs WHERE chat_id = ? AND purpose = 'user' ORDER BY started_at, id LIMIT 1`, chatID).Scan(&first); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return ChatMeterUsage{}, fmt.Errorf("chat meter first run for chat %d: %w", chatID, err)
+	}
+	if first.Valid {
+		out.FirstRunAt = &first.Time
+	}
+	return out, nil
 }
 
 // ListRunUsage returns the usage rows of runIDs keyed by run id, in one
