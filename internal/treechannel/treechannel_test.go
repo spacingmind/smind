@@ -68,6 +68,26 @@ func TestTreeChannel_DeadMentionRejected(t *testing.T) {
 	}
 }
 
+func TestTreeChannel_RateCapPerTree(t *testing.T) {
+	s := openTestStore(t)
+	root, childA, _ := seedTree(t, s)
+	lim := NewLimiter()
+	now := time.Now()
+	for i := 0; i < RateLimitPerMinute; i++ {
+		if _, err := PostMessage(context.Background(), s, lim, PostInput{
+			RootTaskID: root.ID, AuthorTaskID: childA.ID, Body: "x",
+		}, now); err != nil {
+			t.Fatalf("post %d: %v", i, err)
+		}
+	}
+	_, err := PostMessage(context.Background(), s, lim, PostInput{
+		RootTaskID: root.ID, AuthorTaskID: childA.ID, Body: "x",
+	}, now)
+	if !errors.Is(err, ErrRateLimited) {
+		t.Fatalf("err = %v, want ErrRateLimited", err)
+	}
+}
+
 func TestTreeChannel_ReadCursorNeverSkipsTrimmed(t *testing.T) {
 	s := openTestStore(t)
 	root, childA, _ := seedTree(t, s)

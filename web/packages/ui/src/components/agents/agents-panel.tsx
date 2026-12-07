@@ -93,7 +93,7 @@ export function AgentsPanelPane({
   });
 
   const overviewQuery = useQuery<{ total?: number; done?: number; running?: number; blocked?: number; failed?: number; workstreams?: Array<{ authorTaskId: number; authorTitle?: string; lastBody?: string }>; recent?: Array<{ body?: string; authorTaskId: number; kind: string; mentionTaskId?: number }> }>({
-    queryKey: ["tree.overview", task.ID],
+    queryKey: queryKeys.treeOverview(task.ID),
     queryFn: async () => {
       if (!client) throw new Error("not connected");
       return await client.call("tree.overview", { taskId: task.ID }) as any;
