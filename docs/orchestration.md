@@ -203,6 +203,33 @@ unnoticed run.
   `task.stalled`. Progress itself never wakes anyone: it goes to the digest.
 - A Human or Steward outside the seats can block with `smind task wait`;
   the MCP equivalent is `task_wait`.
+- **Settled means a handoff (#1207):** chat queue items remain marked
+  delivered on run start (the at-most-once guarantee from #1218/E0). A lead,
+  peer, or validator run is settled only when it ends with a fenced json
+  handoff (`done`, `blocked`, or `failed`), a structured `handoff_submit` row,
+  or a validation verdict; a seat run that ends without one is reported to its
+  follower as an escalation (`stopped without handoff`, with the stop reason),
+  not as done.
+
+## Drain on upgrade and opt-in auto-resume (#1207)
+
+- **Drain on upgrade:** `smind serve --drain [--timeout 5m]` calls
+  `POST /api/drain` on the running daemon. The daemon stops admitting new runs
+  (`run.start` queues instead of starting, and queue delivery pauses so the
+  queue survives the restart), waits for in-flight runs up to the deadline,
+  and then exits cleanly. Any open validations left by a restart are
+  reconciled on startup to `blocked` / `interrupted` (#1204).
+- **Opt-in auto-resume after restart:** `orchestration.autoResumeAfterRestart`
+  (default `false`, live-reloadable via `config.reload`). The daemon records
+  the interrupted-run set at shutdown or crash reconcile via the event journal
+  cursor (`auto_resume`). When enabled, a `needs-continue` run interrupted by
+  a daemon stop, restart, or crash is resumed **once** automatically in the
+  same chat with the same profile settings, asking the agent to check
+  `git status` and continue its step — **only** when `side_effects == "none"`
+  (`internal/runs/hold.go`). Runs that already had side effects are held for
+  the follower and inbox with a one-line summary; Human-stopped runs and
+  validator runs are never auto-resumed; a second interruption of an
+  auto-resumed run goes to the follower and inbox instead of resuming again.
 
 ## Budgets and guards
 
@@ -359,6 +386,13 @@ row through in-memory app-server thread config, including on resume. General
 Codex per-run MCP configuration remains outside this feature. Contract prose
 and Lead reasoning never enter the validator prompt.
 
+## Evaluation harness
+
+`smind eval` runs a set of named tasks against one profile and records pass/fail, cost,
+duration and failure kind per case, with a baseline comparison and a JSON export. It is
+on demand and human-only (it spends real quota); cases run as tasks of a workspace reserved
+for evals. See [validation/eval-harness.md](validation/eval-harness.md).
+
 ## Steward seat
 
 (ADR-0047, ADR-0054.) `internal/steward` produces a second, read-only
@@ -392,6 +426,13 @@ the Human did to each item. It answers, approves and merges nothing.
 Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
 `host_down`, `host_refused`, `run_failed`, `handoff_blocked`. States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
+
+**Updates (E5, #1274):** The inbox is a durable consumer (`inbox`) of the event
+journal (`internal/events`), reacting to committed `run.status` and `task.*`
+transitions (plus live pokes for in-memory permission, question, validation,
+steward, stall and fleet events, and inbox setters) with a 250 ms debounce and
+no periodic 2 s poll. When the derived fingerprint changes, `wsapi` publishes
+`inbox.changed`.
 
 ## Agent questions
 

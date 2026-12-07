@@ -8,10 +8,12 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/server"
 )
 
 // stopWaitTimeout bounds how long `smind stop` waits for the daemon to
@@ -109,6 +111,121 @@ func requestShutdown(base, token string) int {
 		return 1
 	default:
 		fmt.Fprintf(os.Stderr, "smind stop: daemon at %s answered %s\n", base, resp.Status)
+		return 1
+	}
+}
+
+// parseServeDrainArgs recognizes `smind serve --drain [--timeout <duration>]`.
+// Returns ok=false when --drain is not present so cmdServe keeps its existing
+// removed-flag / usage diagnostics.
+func parseServeDrainArgs(args []string) (time.Duration, bool, error) {
+	timeout := server.DefaultDrainTimeout
+	hasDrain := false
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--drain":
+			hasDrain = true
+		case a == "--timeout":
+			if i+1 >= len(args) {
+				return 0, true, fmt.Errorf("--timeout requires a duration (e.g. 5m)")
+			}
+			i++
+			d, err := time.ParseDuration(args[i])
+			if err != nil || d <= 0 {
+				return 0, true, fmt.Errorf("invalid --timeout %q (use a positive duration like 5m)", args[i])
+			}
+			timeout = d
+		case strings.HasPrefix(a, "--timeout="):
+			raw := strings.TrimPrefix(a, "--timeout=")
+			d, err := time.ParseDuration(raw)
+			if err != nil || d <= 0 {
+				return 0, true, fmt.Errorf("invalid --timeout %q (use a positive duration like 5m)", raw)
+			}
+			timeout = d
+		default:
+			if hasDrain {
+				return 0, true, fmt.Errorf("unexpected argument %q with --drain", a)
+			}
+			return 0, false, nil
+		}
+	}
+	if !hasDrain {
+		return 0, false, nil
+	}
+	return timeout, true, nil
+}
+
+// cmdDrain asks the running daemon to stop admitting new runs, wait for
+// in-flight runs up to timeout, and then exit (#1207).
+func cmdDrain(timeout time.Duration) int {
+	cfg, err := config.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "smind serve --drain: config: %v\n", err)
+		return 1
+	}
+	token, err := auth.LoadOrCreateToken(config.Dir())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "smind serve --drain: auth: %v\n", err)
+		return 1
+	}
+	port := cfg.Server.ClientPort()
+	addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+	base := "http://" + addr
+
+	if code := requestDrain(base, token, timeout); code != 0 {
+		return code
+	}
+
+	waitBudget := timeout + stopWaitTimeout
+	deadline := time.Now().Add(waitBudget)
+	for {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/healthz", nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			cancel()
+			fmt.Printf("smind drained and stopped\n")
+			return 0
+		}
+		_ = resp.Body.Close()
+		cancel()
+		if time.Now().After(deadline) {
+			fmt.Fprintf(os.Stderr, "smind serve --drain: daemon at %s still answering after %s\n", addr, waitBudget)
+			return 1
+		}
+		time.Sleep(stopPollInterval)
+	}
+}
+
+func requestDrain(base, token string, timeout time.Duration) int {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	url := base + "/api/drain?timeout=" + timeout.String()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "smind serve --drain: %v\n", err)
+		return 1
+	}
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		hint := "is `smind serve` running?"
+		if errors.Is(err, context.DeadlineExceeded) {
+			hint = "daemon accepted the connection but never answered"
+		}
+		fmt.Fprintf(os.Stderr, "smind serve --drain: request to %s failed (%s): %v\n", base, hint, err)
+		return 1
+	}
+	defer func() { _ = resp.Body.Close() }()
+	switch resp.StatusCode {
+	case http.StatusAccepted:
+		return 0
+	case http.StatusUnauthorized:
+		fmt.Fprintf(os.Stderr, "smind serve --drain: token rejected by daemon at %s (token mismatch: is SMIND_HOME pointing at the daemon's home?)\n", base)
+		return 1
+	default:
+		fmt.Fprintf(os.Stderr, "smind serve --drain: daemon at %s answered %s\n", base, resp.Status)
 		return 1
 	}
 }

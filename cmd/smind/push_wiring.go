@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"log"
+	"os"
 
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/push"
@@ -22,6 +23,7 @@ type pushAPI interface {
 type pushRuntime struct {
 	notifier *push.Notifier
 	registry *push.Registry
+	consumer *push.Consumer
 }
 
 // Close stops the notifier worker (aborting an in-flight send). Nil-safe and
@@ -68,15 +70,22 @@ func wirePush(api pushAPI, hub *bridge.Hub, db *store.Store, cfg config.PushConf
 		api.SetPush(wsapi.PushOptions{Enabled: false})
 		return &pushRuntime{}
 	}
-	sender := push.NewExpo(push.ExpoOptions{AccessToken: cfg.ExpoAccessToken, Logf: log.Printf})
+	sender := push.NewExpo(push.ExpoOptions{
+		BaseURL:     os.Getenv("SMIND_EXPO_BASE_URL"),
+		AccessToken: cfg.ExpoAccessToken,
+		Logf:        log.Printf,
+	})
+	outbox := push.NewOutbox(db.DB())
 	notifier := push.NewNotifier(push.Deps{
 		Registry: reg,
 		Sender:   sender,
+		Outbox:   outbox,
 		Approved: hub.DeviceApproved,
 		Task:     taskInfoFor(db),
 		Logf:     log.Printf,
 	})
+	consumer := push.NewConsumer(outbox, notifier.Wake, log.Printf)
 	api.SetPush(wsapi.PushOptions{Enabled: true, Registry: reg, Approved: hub.DeviceApproved, Notifier: notifier})
 	log.Printf("push: enabled (%d registered devices)", len(reg.List()))
-	return &pushRuntime{notifier: notifier, registry: reg}
+	return &pushRuntime{notifier: notifier, registry: reg, consumer: consumer}
 }

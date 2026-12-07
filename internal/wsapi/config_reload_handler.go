@@ -191,6 +191,11 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.reloadStall != nil {
 			return a.reloadStall(n)
 		}
+	case "orchestration.autoResumeAfterRestart":
+		b := newVal == "true"
+		if a.Runs != nil {
+			a.Runs.SetAutoResumeAfterRestart(b)
+		}
 	case "events.busFromJournal":
 		if err := a.SetBusFromJournal(context.Background(), newCfg.Events.BusFromJournal); err != nil {
 			return err

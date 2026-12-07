@@ -106,7 +106,7 @@ mutations:
   - id: stall-wakes-twice
     file: internal/runs/follow.go
     find: |
-      Notices: []string{store.StallNoticeID(e.TaskID, since)}, NoticeRunIDs: []string{""},
+      Notices: []string{store.StallNoticeID(f.FollowerTaskID, e.TaskID, since)}, NoticeRunIDs: []string{""},
     replace: |
       Notices: nil, NoticeRunIDs: nil,
     expectFail: [TestProgress_StallWakesFollowerOnce]

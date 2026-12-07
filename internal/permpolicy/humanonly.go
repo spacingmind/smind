@@ -101,6 +101,8 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"relay", "devices"}, verbs: []string{"approve", "revoke"}},
 	{path: []string{"task", "chat"}, verbs: []string{"fork"}, bare: true},
 	{path: []string{"turn"}, verbs: []string{"undo"}, bare: true},
+	// A live eval spends a provider's quota on every case (#1153): on demand, by a person.
+	{path: []string{"eval"}, verbs: []string{"run"}, bare: true},
 	{path: []string{"profile"}, verbs: []string{"add", "edit"}, bare: true},
 	{path: []string{"profile", "seed"}, flag: "--apply", bare: true},
 	// ADR-0062 section 2b: not bare, because `npm config set` and

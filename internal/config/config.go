@@ -733,6 +733,10 @@ type OrchestrationConfig struct {
 	// dispatch before task.tree marks it no_progress. Default 20; 0 turns the
 	// detector off; Load rejects negatives.
 	NoProgressMinutes int `yaml:"noProgressMinutes"`
+	// AutoResumeAfterRestart opts into automatically resuming interrupted
+	// needs-continue runs with no side effects once after a daemon restart
+	// (#1207). Default false (opt-in); live-reloadable via config.reload.
+	AutoResumeAfterRestart bool `yaml:"autoResumeAfterRestart"`
 	// ProgressDigestSeconds is the least time between two run.progress
 	// summaries of one run in the event journal (E6, #1275): a busy loop emits
 	// one summary per interval, never one per tool call. Default 30; Load

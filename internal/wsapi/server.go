@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -265,11 +266,34 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 // for every connection the returned Handler accepts (see Handler's doc
 // comment for why a Run or terminal session's lifetime must be independent
 // of any one connection), plus the http.Handler itself.
-func New(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string) (*API, error) {
-	return newAPI(wm, acctReg, runner, db, token, gitOptions{})
+// Option configures wsapi.NewWithOptions.
+type Option func(*apiOptions)
+
+type apiOptions struct {
+	autoResumeAfterRestart bool
 }
 
-func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string, gopts gitOptions) (*API, error) {
+// WithAutoResumeAfterRestart sets whether interrupted runs with no side
+// effects are automatically resumed once at startup (#1207). Default false.
+func WithAutoResumeAfterRestart(on bool) Option {
+	return func(o *apiOptions) { o.autoResumeAfterRestart = on }
+}
+
+func New(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string) (*API, error) {
+	return newAPI(wm, acctReg, runner, db, token, gitOptions{}, apiOptions{})
+}
+
+// NewWithOptions is New with optional daemon startup settings (such as
+// orchestration.autoResumeAfterRestart).
+func NewWithOptions(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string, opts ...Option) (*API, error) {
+	var ao apiOptions
+	for _, opt := range opts {
+		opt(&ao)
+	}
+	return newAPI(wm, acctReg, runner, db, token, gitOptions{}, ao)
+}
+
+func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string, gopts gitOptions, aopts apiOptions) (*API, error) {
 	reg, err := runs.New(db)
 	if err != nil {
 		return nil, fmt.Errorf("wsapi: new: %w", err)
@@ -299,16 +323,25 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// carries the poller's cached PR state (ADR-0039 section 9).
 	wm.SetGitFacts(gitSvc.Fresh)
 	wm.SetPRLookup(gitSvc.LookupPR)
+	inboxRef := &atomic.Pointer[inboxHost]{}
 	wm.SetNotifier(busWorkspaceNotifier{bus: bus, db: db, git: gitSvc})
-	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc})
+	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc, inbox: inboxRef})
 	profReg.SetNotifier(busProfileNotifier{bus: bus})
 	mcpReg.SetNotifier(busMcpServerNotifier{bus: bus})
 
-	// ADR-0021 §3/§5: give the Registry the dependencies its queue
-	// delivery needs (the same wm/runner every Start caller passes in),
-	// then deliver every chat's oldest queued prompt -- items that
-	// survived a daemon restart keep delivering (decision 5, as amended).
+	// ADR-0021 §3/§5 & #1207: wire startup config and starter, reconcile
+	// interrupted validations (#1204) before anything starts, run opt-in
+	// auto-resume of eligible interrupted runs, deliver surviving queued
+	// prompts, and finally announce any still-idle unnotified child runs.
+	reg.SetAutoResumeAfterRestart(aopts.autoResumeAfterRestart)
 	reg.SetStarter(wm, runner)
+	valSvc := newValidationService(db, bus)
+	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
+		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
+	}
+	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
+	valSeat.reconcileAll()
+	reg.ResumeInterruptedRuns()
 	reg.DeliverQueued()
 	// ADR-0024 §2: a prompt queued while a task's setup script ran is
 	// delivered when setup finishes (ok or failed).
@@ -426,16 +459,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		hs[method] = h
 	}
 	hs["skill.list"] = handleSkillList(pluginMgr)
-	valSvc := newValidationService(db, bus)
 	for method, h := range validationHandlers(valSvc) {
 		hs[method] = h
 	}
-	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
-		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
-	}
-
-	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
-	valSeat.reconcileAll()
 	hs["validation.request"] = valSeat.request
 	stewardSvc := newStewardService(db, bus, valSvc)
 	stewardH := newStewardHost(stewardHostOptions{Svc: stewardSvc, Rails: &steward.Rails{Store: db, Config: configSteward}, Collect: newStewardCollector(db, valSvc, gitSvc).withConfig(configSteward).collect, WM: wm, DB: db, Reg: reg, Runner: runner, ProfReg: profReg})
@@ -456,7 +482,13 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))
 	reg.AddObserver(browserH)
-	inboxH := newInboxHost(db, bus, reg, newValidationService(db, bus), stalled, fleetInboxPairs(db, configFleetEnabled))
+	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, configFleetEnabled))
+	inboxRef.Store(inboxH)
+	origValPublish := valSvc.Publish
+	valSvc.Publish = func(taskID, id int64, status string) {
+		origValPublish(taskID, id, status)
+		inboxH.Poke()
+	}
 	// The inbox's review rows come from the steward reviews: one current
 	// (newest, finished) review per live task, with only the fields the
 	// summary is allowed to carry.
@@ -827,9 +859,18 @@ func (b busMcpServerNotifier) NotifyMcpServerDeleted(id int64) {
 // busRunNotifier adapts the shared event bus to runs.Notifier, translating
 // each Registry lifecycle notification into its ADR-0005 wire payload.
 type busRunNotifier struct {
-	bus *eventBus
-	db  *store.Store
-	git *gitstate.Service
+	bus   *eventBus
+	db    *store.Store
+	git   *gitstate.Service
+	inbox *atomic.Pointer[inboxHost]
+}
+
+func (b busRunNotifier) pokeInbox() {
+	if b.inbox != nil {
+		if h := b.inbox.Load(); h != nil {
+			h.Poke()
+		}
+	}
 }
 
 func (b busRunNotifier) NotifyRunStatus(s runs.RunStatus) {
@@ -873,6 +914,7 @@ func (b busRunNotifier) NotifyPermissionPending(runID string, taskID, chatID int
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, Summary: summary,
 		Options: toPermissionOptionParams(options),
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyPermissionResolved(runID string, taskID, chatID int64, requestID, optionID, reason string) {
@@ -882,6 +924,7 @@ func (b busRunNotifier) NotifyPermissionResolved(runID string, taskID, chatID in
 	b.bus.Publish(Event{Topic: TopicPermissionResolved, Payload: permissionResolvedPayload{
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, OptionID: optionID, Reason: reason,
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyQuestionPending(runID string, taskID, chatID int64, requestID string, req taskrunner.QuestionRequest) {
@@ -891,6 +934,7 @@ func (b busRunNotifier) NotifyQuestionPending(runID string, taskID, chatID int64
 	b.bus.Publish(Event{Topic: TopicQuestionPending, Payload: questionPendingPayload{
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, Request: req,
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyQuestionResolved(runID string, taskID, chatID int64, requestID, reason string) {
@@ -900,6 +944,7 @@ func (b busRunNotifier) NotifyQuestionResolved(runID string, taskID, chatID int6
 	b.bus.Publish(Event{Topic: TopicQuestionResolved, Payload: questionResolvedPayload{
 		RunID: runID, TaskID: taskID, ChatID: chatID, RequestID: requestID, Reason: reason,
 	}})
+	b.pokeInbox()
 }
 
 func (b busRunNotifier) NotifyChatQueueUpdated(chatID int64, items []store.ChatQueueItem) {

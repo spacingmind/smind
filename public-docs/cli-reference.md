@@ -21,7 +21,7 @@ This block is generated from `smind --help`. Do not edit it by hand: run
 sMind is the Spacing Mind daemon and CLI.
 
 Usage:
-  smind serve                                             start the daemon
+  smind serve [--drain [--timeout <duration>]]            start the daemon (or drain in-flight runs and stop for upgrade)
 
   smind stop                                              ask the running daemon to shut down gracefully
   smind status                                            which daemon (address, home, config) the CLI talks to
@@ -106,6 +106,7 @@ Usage:
                                                            signal -> task rules (humans only, local only; run "smind automation" for flags)
   smind validation contract submit|show, list|show        write a validation contract before code; read validator verdicts
                                                            (run "smind validation" for flags; smind never merges)
+  smind eval run|ls|show|compare                           on-demand agent eval sets across providers; run is a live action (humans only; run "smind eval" for flags)
 
   smind skill ls [--target claude|agents|codex|all]       bundled orchestration skills x targets (installed/modified/missing)
   smind skill install [--target ...] [--force] [name...]  install the bundled skills (explicit; no daemon needed)

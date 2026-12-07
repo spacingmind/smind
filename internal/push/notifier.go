@@ -72,6 +72,7 @@ type TaskInfo struct {
 type Deps struct {
 	Registry *Registry
 	Sender   Sender
+	Outbox   *Outbox                             // optional durable push_outbox; nil uses in-memory dedupe only
 	Approved func(deviceID string) bool          // nil = every registered device counts as approved
 	Task     func(taskID int64) (TaskInfo, bool) // required
 	Now      func() time.Time                    // default time.Now
@@ -83,7 +84,8 @@ type Deps struct {
 // pushes. It is safe for concurrent use. It never logs tokens, keys or any
 // text derived from tasks or runs.
 type Notifier struct {
-	d Deps
+	id string
+	d  Deps
 
 	mu      sync.Mutex
 	seen    map[string]struct{}
@@ -91,6 +93,7 @@ type Notifier struct {
 	history map[string][]time.Time // per device: done/error push times
 
 	queue   chan Input
+	wake    chan struct{}
 	ctx     context.Context // cancelled by Close; passed to Notify by the worker
 	cancel  context.CancelFunc
 	dropped atomic.Uint64
@@ -114,10 +117,12 @@ func NewNotifier(d Deps) *Notifier {
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	return &Notifier{
+		id:      randomID(),
 		d:       d,
 		seen:    make(map[string]struct{}),
 		history: make(map[string][]time.Time),
 		queue:   make(chan Input, QueueSize),
+		wake:    make(chan struct{}, 1),
 		ctx:     ctx,
 		cancel:  cancel,
 		done:    make(chan struct{}),
@@ -138,14 +143,46 @@ func (n *Notifier) Start() {
 
 func (n *Notifier) run() {
 	defer close(n.done)
+	n.safeDrain()
 	for {
 		select {
 		case <-n.ctx.Done():
 			return
+		case <-n.wake:
+			n.safeDrain()
 		case in := <-n.queue:
 			n.safeNotify(in)
 		}
 	}
+}
+
+// safeDrain keeps a panic during outbox draining from killing the daemon.
+func (n *Notifier) safeDrain() {
+	defer func() {
+		if v := recover(); v != nil {
+			crash.Default().Record("push.drain", v, debug.Stack())
+			n.d.Logf("push: outbox drain panic recovered")
+		}
+	}()
+	n.DrainPending(n.ctx)
+}
+
+// Wake signals the worker goroutine to drain pending push_outbox rows.
+func (n *Notifier) Wake() {
+	if n.closed.Load() {
+		return
+	}
+	select {
+	case n.wake <- struct{}{}:
+	default:
+	}
+}
+
+// outboxDedupeKey returns the shared deduplication key stored in push_outbox.
+// It is keyed on the notification key alone (never per notifier instance), so
+// a second notifier or a restarted daemon deduplicates against the same key.
+func (n *Notifier) outboxDedupeKey(key string) string {
+	return key
 }
 
 // safeNotify keeps a panic in one delivery from killing the daemon.
@@ -229,6 +266,76 @@ func (n *Notifier) Notify(ctx context.Context, in Input) int {
 	if !slices.Contains(AllKinds, in.Kind) {
 		return 0
 	}
+	if n.d.Outbox != nil && in.Key != "" {
+		dkey := n.outboxDedupeKey(in.Key)
+		inserted, err := n.d.Outbox.Enqueue(ctx, dkey, in, n.d.Now())
+		if err != nil {
+			n.d.Logf("push: outbox enqueue failed: %v", err)
+			return 0
+		}
+		if !inserted {
+			return 0
+		}
+		sent, sendErr := n.deliver(ctx, in, false)
+		if sendErr == nil {
+			if err := n.d.Outbox.MarkSent(ctx, dkey, n.d.Now()); err != nil {
+				n.d.Logf("push: outbox mark sent failed: %v", err)
+			}
+		} else if ctx.Err() == nil {
+			_ = n.d.Outbox.MarkFailed(ctx, dkey, "send_failed")
+		}
+		return sent
+	}
+	sent, _ := n.deliver(ctx, in, true)
+	return sent
+}
+
+// DrainPending delivers pending rows from push_outbox and returns the number
+// of messages handed to the Sender.
+func (n *Notifier) DrainPending(ctx context.Context) int {
+	if n.d.Outbox == nil {
+		return 0
+	}
+	total := 0
+	for {
+		if ctx.Err() != nil {
+			return total
+		}
+		rows, err := n.d.Outbox.ListPending(ctx, 50)
+		if err != nil {
+			n.d.Logf("push: list pending outbox failed: %v", err)
+			return total
+		}
+		if len(rows) == 0 {
+			return total
+		}
+		progressed := false
+		for _, row := range rows {
+			if ctx.Err() != nil {
+				return total
+			}
+			sent, sendErr := n.deliver(ctx, row.Input, false)
+			total += sent
+			if sendErr == nil {
+				if err := n.d.Outbox.MarkSent(ctx, row.DedupeKey, n.d.Now()); err != nil {
+					n.d.Logf("push: outbox mark sent failed: %v", err)
+					return total
+				}
+				progressed = true
+			} else if ctx.Err() == nil {
+				_ = n.d.Outbox.MarkFailed(ctx, row.DedupeKey, "send_failed")
+			}
+		}
+		if !progressed {
+			return total
+		}
+	}
+}
+
+func (n *Notifier) deliver(ctx context.Context, in Input, memDedupe bool) (int, error) {
+	if !slices.Contains(AllKinds, in.Kind) {
+		return 0, nil
+	}
 	var info TaskInfo
 	if in.TaskID == 0 && in.AutomationID > 0 && in.Kind == KindError {
 		// A pause with no task to open (the template went invalid, a firing
@@ -238,11 +345,11 @@ func (n *Notifier) Notify(ctx context.Context, in Input) int {
 		var ok bool
 		info, ok = n.d.Task(in.TaskID)
 		if !ok || info.System {
-			return 0
+			return 0, nil
 		}
 	}
 	if isRunKind(in.Kind) && !info.Root {
-		return 0
+		return 0, nil
 	}
 
 	// A done/error run alert shares the per-device rate window; an automation
@@ -263,20 +370,30 @@ func (n *Notifier) Notify(ctx context.Context, in Input) int {
 		}
 		dkey := reg.DeviceID + "\x00" + in.Key
 		now := n.d.Now()
-		if !n.admit(reg.DeviceID, dkey, limitKind, now) {
-			continue
+		if memDedupe {
+			if !n.admit(reg.DeviceID, dkey, limitKind, now) {
+				continue
+			}
+		} else {
+			if !n.admitRateLimit(reg.DeviceID, limitKind, now) {
+				continue
+			}
 		}
 		blob, err := Seal(reg.Key, reg.DeviceID, n.event(in, info, now))
 		if err != nil {
 			n.d.Logf("push: seal failed for device %s", idPrefix(reg.DeviceID))
-			n.release(reg.DeviceID, dkey, limitKind)
+			if memDedupe {
+				n.release(reg.DeviceID, dkey, limitKind)
+			} else {
+				n.releaseRateLimit(reg.DeviceID, limitKind)
+			}
 			continue
 		}
 		msgs = append(msgs, Message{Token: reg.Token, Platform: reg.Platform, Data: blob})
 		devices = append(devices, reg.DeviceID)
 	}
 	if len(msgs) == 0 {
-		return 0
+		return 0, nil
 	}
 
 	results, err := n.d.Sender.Send(ctx, msgs)
@@ -302,7 +419,38 @@ func (n *Notifier) Notify(ctx context.Context, in Input) int {
 	if removed > 0 {
 		n.d.Logf("push: removed %d unregistered device(s)", removed)
 	}
-	return len(msgs)
+	return len(msgs), err
+}
+
+func (n *Notifier) admitRateLimit(deviceID, kind string, now time.Time) bool {
+	if !isRunKind(kind) {
+		return true
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	h := n.history[deviceID]
+	cut := 0
+	for cut < len(h) && now.Sub(h[cut]) >= rateLimitSpan {
+		cut++
+	}
+	h = h[cut:]
+	if len(h) >= rateLimitCount {
+		n.history[deviceID] = h
+		return false
+	}
+	n.history[deviceID] = append(h, now)
+	return true
+}
+
+func (n *Notifier) releaseRateLimit(deviceID, kind string) {
+	if !isRunKind(kind) {
+		return
+	}
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if h := n.history[deviceID]; len(h) > 0 {
+		n.history[deviceID] = h[:len(h)-1]
+	}
 }
 
 // admit atomically checks dedupe and the done/error rate limit for one device

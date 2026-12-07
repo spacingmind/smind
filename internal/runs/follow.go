@@ -408,7 +408,7 @@ func (c *FollowConsumer) noticeStall(e events.Event) error {
 		}
 		_, _, err = reg.st.EnqueueChildEvent(store.ChildEventInput{
 			ChatID: chatID, Block: block, RunConfig: string(cfgJSON),
-			Notices: []string{store.StallNoticeID(e.TaskID, since)}, NoticeRunIDs: []string{""},
+			Notices: []string{store.StallNoticeID(f.FollowerTaskID, e.TaskID, since)}, NoticeRunIDs: []string{""},
 			FollowID: f.ID, Now: time.Now(), Debounce: debounce, MaxHold: maxHold,
 		})
 		switch {

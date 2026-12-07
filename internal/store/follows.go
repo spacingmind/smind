@@ -226,11 +226,11 @@ func FollowNoticeID(followerTaskID int64, runID string) string {
 	return fmt.Sprintf("f%d:%s", followerTaskID, runID)
 }
 
-// StallNoticeID is the unique id of the notice that tells a follower about one
-// stall episode of taskID: a new episode (a new Since after progress) is a new
-// notice, a repeated tick of the same episode is not.
-func StallNoticeID(taskID int64, since time.Time) string {
-	return fmt.Sprintf("s%d:%d", taskID, since.UTC().Unix())
+// StallNoticeID is the unique id of the notice that tells followerTaskID about
+// one stall episode of targetTaskID: a new episode (a new Since after progress)
+// is a new notice, a repeated tick of the same episode is not.
+func StallNoticeID(followerTaskID, targetTaskID int64, since time.Time) string {
+	return fmt.Sprintf("s%d:%d:%d", followerTaskID, targetTaskID, since.UTC().Unix())
 }
 
 // UnnoticedRunsForFollow returns the finished runs of f's target that f covers

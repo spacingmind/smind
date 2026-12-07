@@ -2,6 +2,7 @@ package wsapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"sync"
@@ -9,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/inbox"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
@@ -31,12 +33,16 @@ import (
 // refetch inbox.count and, if open, inbox.list.
 const TopicInboxChanged = "inbox.changed"
 
-// inboxPollPeriod is how often the host checks the inbox's fingerprint while
-// somebody is subscribed to inbox.changed; inboxDebounce coalesces pokes.
+// inboxPollPeriod is 0 (#1274, E5): the inbox is driven by the event journal
+// consumer and explicit pokes instead of a periodic 2 s poll. inboxDebounce
+// coalesces bursts of pokes.
 const (
-	inboxPollPeriod = 2 * time.Second
-	inboxDebounce   = 250 * time.Millisecond
+	inboxPollPeriod time.Duration = 0
+	inboxDebounce                 = 250 * time.Millisecond
 )
+
+// InboxConsumerName is the durable cursor name in event_consumers for the inbox.
+const InboxConsumerName = "inbox"
 
 // inboxMethods lists every inbox RPC; a test walks it. inboxSetters are the
 // ones that change state.
@@ -116,6 +122,45 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return out
 		},
+		InterruptedRuns: func() []inbox.InterruptedRun {
+			rows, err := db.ListRecentRuns(200)
+			if err != nil {
+				return nil
+			}
+			seenTask := map[int64]bool{}
+			var out []inbox.InterruptedRun
+			for _, r := range rows {
+				if seenTask[r.TaskID] {
+					continue
+				}
+				seenTask[r.TaskID] = true
+				if r.Purpose != "" && r.Purpose != store.RunPurposeUser {
+					continue
+				}
+				interrupted := r.Status == string(runs.StatusInterrupted) ||
+					(r.Status == string(runs.StatusStopped) && (r.StopReason == runs.StopReasonDaemonRestart || r.StopReason == runs.StopReasonHostSleep || r.StopReason == runs.StopReasonProcessGone))
+				if !interrupted {
+					continue
+				}
+				held := r.SideEffects == store.SideEffectsSome
+				second := r.Origin == store.ChatQueueSourceAutoResume
+				if !held && !second {
+					continue
+				}
+				if t, err := db.GetTask(r.TaskID); err != nil || t.ArchivedAt != nil {
+					continue
+				}
+				at := r.StartedAt
+				if r.FinishedAt != nil {
+					at = *r.FinishedAt
+				}
+				out = append(out, inbox.InterruptedRun{
+					RunID: r.ID, TaskID: r.TaskID, SideEffects: r.SideEffects,
+					SecondInterruption: second, FinishedAt: at.UTC(),
+				})
+			}
+			return out
+		},
 		Stalls:    stalled.current,
 		HostPairs: hostPairs,
 		HostLinkIssues: func() []inbox.HostLinkIssue {
@@ -152,8 +197,11 @@ func (h *inboxHost) stop() {
 	h.once.Do(func() { close(h.done) })
 }
 
-// Poke asks the host to re-check soon (a setter ran).
+// Poke asks the host to re-check soon (a journal event, live signal or setter ran).
 func (h *inboxHost) Poke() {
+	if h == nil {
+		return
+	}
 	select {
 	case h.poke <- struct{}{}:
 	default:
@@ -161,13 +209,17 @@ func (h *inboxHost) Poke() {
 }
 
 func (h *inboxHost) loop() {
-	t := time.NewTicker(inboxPollPeriod)
-	defer t.Stop()
+	var tick <-chan time.Time
+	if inboxPollPeriod > 0 {
+		t := time.NewTicker(inboxPollPeriod)
+		defer t.Stop()
+		tick = t.C
+	}
 	for {
 		select {
 		case <-h.done:
 			return
-		case <-t.C:
+		case <-tick:
 			if h.bus.HasSubscribers(TopicInboxChanged) {
 				h.check()
 			}
@@ -180,6 +232,52 @@ func (h *inboxHost) loop() {
 			h.check()
 		}
 	}
+}
+
+// InboxConsumer returns the durable event-journal consumer for the inbox
+// (#1274, E5). Register it on the daemon's events.Dispatcher so matching
+// committed transitions poke the inbox without polling.
+func (a *API) InboxConsumer() events.Consumer {
+	return &inboxConsumer{host: a.inbox}
+}
+
+type inboxConsumer struct {
+	host  *inboxHost
+	dirty atomic.Bool
+}
+
+func (c *inboxConsumer) Name() string { return InboxConsumerName }
+
+func (c *inboxConsumer) Handle(_ context.Context, _ *sql.Tx, batch []events.Event) error {
+	c.dirty.Store(false)
+	for _, ev := range batch {
+		if inboxEventMatches(ev.Kind) {
+			c.dirty.Store(true)
+			break
+		}
+	}
+	return nil
+}
+
+func (c *inboxConsumer) AfterCommit(_ context.Context, _ []events.Event) {
+	if c.dirty.Swap(false) && c.host != nil {
+		c.host.Poke()
+	}
+}
+
+func (c *inboxConsumer) ResyncRequired(_ context.Context, _, _ int64) error {
+	if c.host != nil {
+		c.host.Poke()
+	}
+	return nil
+}
+
+func inboxEventMatches(kind string) bool {
+	switch kind {
+	case events.KindRunStatus, events.KindTaskStatus, events.KindTaskUpdated, events.KindTaskArchived, events.KindTaskDeleted:
+		return true
+	}
+	return false
 }
 
 // check publishes inbox.changed when the fingerprint moved.

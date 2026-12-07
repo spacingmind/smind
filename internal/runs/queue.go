@@ -487,15 +487,23 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 
 	var busyRunID string
-	var archiving, syncingTask bool
+	var archiving, syncingTask, draining bool
 	var treeFull *TreeBusyError
 	var folderBusy *FolderBusyError
 	func() {
+		if reg.draining.Load() {
+			draining = true
+			return
+		}
 		if setupBusy {
 			return
 		}
 		reg.mu.Lock()
 		defer reg.mu.Unlock()
+		if reg.draining.Load() {
+			draining = true
+			return
+		}
 		if reg.taskArchivingLocked(taskID) {
 			archiving = true
 			return
@@ -554,6 +562,31 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		cancel()
 		restoreSwitched()
 		return StartOutcome{}, treeFull
+	}
+
+	if draining {
+		cancel()
+		if sendGrantID > 0 {
+			if existing, ok := reg.queuedItemForSendGrant(chatID, sendGrantID); ok {
+				return StartOutcome{Queued: true, QueueItemID: existing.ID, Model: model}, nil
+			}
+		}
+		o := resolveStartOptions(opts)
+		cfg, err := json.Marshal(chatQueueRunConfig{
+			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
+			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+		})
+		if err != nil {
+			restoreSwitched()
+			return StartOutcome{}, fmt.Errorf("runs: start: encode run config: %w", err)
+		}
+		item, err := reg.st.EnqueueChatPromptAttach(chatID, prompt, string(cfg), source, 0, fromTaskID, fromChatID, attach.EncodeSet(resolveStartOptions(opts).attachments))
+		if err != nil {
+			restoreSwitched()
+			return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
+		}
+		reg.notifyQueueUpdated(chatID)
+		return StartOutcome{Queued: true, QueueItemID: item.ID, Model: model}, nil
 	}
 
 	if busyRunID == "" && !setupBusy && folderBusy == nil {
@@ -642,7 +675,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 // retried -- New has already reconciled it to a terminal state; only the
 // queued prompts start.
 func (reg *Registry) DeliverQueued() {
-	if reg.closing.Load() {
+	if reg.closing.Load() || reg.draining.Load() {
 		return
 	}
 	if reg.deliverQueuedHook != nil {
@@ -669,7 +702,7 @@ const queueWakeSlack = 10 * time.Millisecond
 // it fires it delivers whatever became due and re-arms. A no-op once closing
 // is set; CloseAll stops the timer. Never call it holding reg.mu or deliverMu.
 func (reg *Registry) armQueueWake() {
-	if reg.closing.Load() {
+	if reg.closing.Load() || reg.draining.Load() {
 		return
 	}
 	at, ok, err := reg.st.EarliestHeldNotBefore(time.Now())
@@ -725,7 +758,7 @@ func (reg *Registry) stopQueueWake() {
 // item is never returned by NextQueued again), capped at chatQueueDeliveryCap
 // items so a pathological queue can't keep one lock holder spinning.
 func (reg *Registry) deliverOne(chatID int64) {
-	if reg.closing.Load() {
+	if reg.closing.Load() || reg.draining.Load() {
 		return
 	}
 	wm, runner, ok := reg.starterDeps()

@@ -28,6 +28,9 @@ const (
 	// run finishing (ADR-0041 B3). Never accepted on the wire: only the
 	// daemon enqueues it.
 	ChatQueueSourceChildEvent = "child_event"
+	// ChatQueueSourceAutoResume is a daemon-authored automatic resume of an
+	// interrupted run after a restart (#1207). Never accepted on the wire.
+	ChatQueueSourceAutoResume = "auto_resume"
 
 	// ChatQueueSourcePluginPrefix starts the source of a message a plugin
 	// queued with task.send (ADR-0042 PB.3): "plugin:<id>".

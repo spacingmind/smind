@@ -35,7 +35,7 @@ func TestProgress_StallWakesFollowerOnce(t *testing.T) {
 	noticeRows := func(at time.Time) int {
 		var n int
 		if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM follow_notices WHERE notice_id = ?`,
-			store.StallNoticeID(e.child.ID, at)).Scan(&n); err != nil {
+			store.StallNoticeID(e.task.ID, e.child.ID, at)).Scan(&n); err != nil {
 			t.Fatalf("read follow_notices: %v", err)
 		}
 		return n

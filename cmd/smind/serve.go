@@ -55,13 +55,22 @@ func cmdServe(args []string) int {
 	if len(args) != 0 {
 		// Launch flags were removed (ADR-0031 D10): one documented place
 		// configures the daemon, the same for a terminal, a service and Docker.
+		// Exception (#1207): `smind serve --drain [--timeout <duration>]` is
+		// the documented upgrade path that drains the running daemon and waits
+		// for it to exit.
+		if drainTimeout, ok, err := parseServeDrainArgs(args); err != nil {
+			fmt.Fprintf(os.Stderr, "smind serve: %v\n", err)
+			return 2
+		} else if ok {
+			return cmdDrain(drainTimeout)
+		}
 		for _, a := range args {
 			if strings.HasPrefix(a, "--port") || strings.HasPrefix(a, "--listen") || strings.HasPrefix(a, "--host") || strings.HasPrefix(a, "--bind") || strings.HasPrefix(a, "--password") {
 				fmt.Fprintf(os.Stderr, "smind serve: %s was removed; use `smind config set server.listen <host:port>` (or server.port, server.hostnames), `smind set-password`, then restart\n", strings.SplitN(a, "=", 2)[0])
 				return 2
 			}
 		}
-		fmt.Fprintln(os.Stderr, "usage: smind serve")
+		fmt.Fprintln(os.Stderr, "usage: smind serve [--drain [--timeout <duration>]]")
 		return 2
 	}
 
@@ -210,6 +219,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
+	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)
 	srv.API().Runs.SetProgressDigest(time.Duration(cfg.Orchestration.ProgressDigestSeconds) * time.Second)
 	// E6 (#1275): run.progress summaries go to the event journal, where the
 	// progress consumer derives liveness, the #1210 flags and stall.
@@ -276,10 +286,9 @@ func cmdServe(args []string) int {
 	// ADR-0039 §4: the git state loop idles until a client subscribes to task.git.
 	// Run events retention: first pass two minutes after start, then daily.
 	srv.API().Pruner.Start(ctx)
-	// Event journal (#1230, E0): the dispatcher prunes by events.retentionDays /
-	// events.maxRows and wakes on each journalling commit. No consumer is
-	// registered yet (the bus is fed from the journal in E1), so it only keeps
-	// the journal bounded.
+	// Event journal (#1230 E0, #1274 E5): the dispatcher prunes by
+	// events.retentionDays / events.maxRows, wakes on each journalling commit,
+	// and feeds the durable inbox and push consumers.
 	evDisp := events.NewDispatcher(db.DB(), events.Retention{Days: cfg.Events.RetentionDays, MaxRows: cfg.Events.MaxRows})
 	// Follows (#1246, E3): the follow consumer turns run.settled and queue events
 	// into parent and per-send notices. First start after the migration begins at
@@ -287,6 +296,14 @@ func cmdServe(args []string) int {
 	followC := srv.API().Runs.FollowConsumer()
 	if err := evDisp.Register(ctx, followC, events.FromLatest); err != nil {
 		log.Fatalf("events: register follow consumer: %v", err)
+	}
+	if err := evDisp.Register(ctx, srv.API().InboxConsumer(), events.FromLatest); err != nil {
+		log.Printf("events: register inbox consumer: %v", err)
+	}
+	if pushRT.consumer != nil {
+		if err := evDisp.Register(ctx, pushRT.consumer, events.FromLatest); err != nil {
+			log.Printf("events: register push consumer: %v", err)
+		}
 	}
 	// Progress and liveness (E6, #1275): the consumer derives the #1210 flags
 	// and stall liveness from run.progress summaries.
@@ -361,13 +378,22 @@ func cmdServe(args []string) int {
 
 	startRelayBridge(ctx, srv, hub)
 
-	// One shutdown path for both triggers: the signal context (SIGINT/
-	// SIGTERM) and the authenticated POST /api/shutdown, whose channel
-	// the server closes (see Server.ShutdownSignal). Whichever fires first,
-	// the identical graceful-shutdown sequence below runs.
+	// One shutdown path for all triggers: the signal context (SIGINT/
+	// SIGTERM), the authenticated POST /api/shutdown, and POST /api/drain
+	// (which waits for in-flight runs up to its timeout before falling through
+	// to the identical graceful-shutdown sequence below).
 	select {
 	case <-ctx.Done():
 	case <-srv.ShutdownSignal():
+	case drainTimeout, ok := <-srv.DrainSignal():
+		if ok {
+			log.Printf("smind draining in-flight runs (timeout %s)", drainTimeout)
+			drainCtx, drainCancel := context.WithTimeout(ctx, drainTimeout)
+			if err := srv.API().Runs.Drain(drainCtx); err != nil {
+				log.Printf("smind drain deadline reached; stopping remaining runs")
+			}
+			drainCancel()
+		}
 	}
 
 	srv.API().CloseConnections() // clients see the stop immediately instead of after run teardown

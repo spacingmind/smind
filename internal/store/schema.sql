@@ -1115,3 +1115,20 @@ CREATE TABLE IF NOT EXISTS follow_notices (
     state TEXT NOT NULL,
     created_at TIMESTAMP NOT NULL
 );
+
+-- Push outbox (#1274, E5, Discussion #1229): durable notification queue and
+-- restart-safe deduplication table. Every notification is inserted with a
+-- unique dedupe_key (in the same transaction as the push journal consumer's
+-- cursor advance for journaled events, or on Enqueue/Notify for live-only
+-- events). Pending rows survive daemon restarts and are delivered once.
+CREATE TABLE IF NOT EXISTS push_outbox (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    dedupe_key  TEXT NOT NULL UNIQUE,
+    payload     TEXT NOT NULL,
+    status      TEXT NOT NULL DEFAULT 'pending',
+    attempts    INTEGER NOT NULL DEFAULT 0,
+    last_error  TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMP NOT NULL,
+    sent_at     TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_push_outbox_pending ON push_outbox(status, id) WHERE status = 'pending';

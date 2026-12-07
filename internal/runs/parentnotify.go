@@ -108,6 +108,9 @@ func (reg *Registry) childEventFacts(task store.Task, run store.Run) ChildEventF
 	if text, err := reg.LastAgentText(run.ID); err == nil {
 		f.LastText = text
 	}
+	if run.Status == string(StatusDone) && reg.requiresHandoff(run) && !reg.isRunSettled(run, f.LastText) {
+		f.Unsettled = true
+	}
 	return f
 }
 

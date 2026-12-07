@@ -7,7 +7,9 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
@@ -37,7 +39,13 @@ type Server struct {
 
 	shutdownCh   chan struct{}
 	shutdownOnce sync.Once
+	drainCh      chan time.Duration
+	drainOnce    sync.Once
 }
+
+// DefaultDrainTimeout is how long `POST /api/drain` waits for in-flight runs
+// when the caller does not specify a timeout (#1207).
+const DefaultDrainTimeout = 5 * time.Minute
 
 // Option configures New.
 type Option func(*options)
@@ -74,7 +82,7 @@ func New(cfg config.Config, reg *accounts.Registry, router *routing.Router, wm *
 	if err != nil {
 		return nil, err
 	}
-	api, err := wsapi.New(wm, reg, runner, db, token)
+	api, err := wsapi.NewWithOptions(wm, reg, runner, db, token, wsapi.WithAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart))
 	if err != nil {
 		return nil, fmt.Errorf("server: new: %w", err)
 	}
@@ -94,6 +102,7 @@ func New(cfg config.Config, reg *accounts.Registry, router *routing.Router, wm *
 		managedBy: o.managedBy,
 
 		shutdownCh: make(chan struct{}),
+		drainCh:    make(chan time.Duration, 1),
 	}
 	api.SetAuthorizer(s.authorizeWS)
 	return s, nil
@@ -113,6 +122,12 @@ func (s *Server) API() *wsapi.API {
 // SIGINT/SIGTERM drive one shared shutdown code path (ADR-0029 D2).
 func (s *Server) ShutdownSignal() <-chan struct{} {
 	return s.shutdownCh
+}
+
+// DrainSignal returns a channel that receives the drain timeout (and is then
+// closed) when POST /api/drain accepts a drain request (#1207).
+func (s *Server) DrainSignal() <-chan time.Duration {
+	return s.drainCh
 }
 
 // Close releases daemon-owned resources that live outside the
@@ -157,6 +172,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("POST /v1/messages/count_tokens", auth.RequireToken(s.token, http.HandlerFunc(s.proxy.handleAnthropicCountTokens)))
 	mux.Handle("POST /v1/chat/completions", auth.RequireToken(s.token, http.HandlerFunc(s.proxy.handleOpenAI)))
 	mux.Handle("POST /api/shutdown", auth.RequireToken(s.token, http.HandlerFunc(s.handleShutdown)))
+	mux.Handle("POST /api/drain", auth.RequireToken(s.token, http.HandlerFunc(s.handleDrain)))
 	mux.Handle("GET /ws", s.ws)
 	if s.cfg.Debug.Pprof {
 		mux.Handle("/debug/pprof/", s.pprofHandler())
@@ -210,6 +226,27 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handleShutdown(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]string{"status": "shutting-down"})
 	s.shutdownOnce.Do(func() { close(s.shutdownCh) })
+}
+
+// handleDrain serves POST /api/drain (#1207): immediately stops admitting new
+// runs (run.start queues instead of starting), then signals cmdServe to wait
+// for in-flight runs up to the requested timeout before shutting down.
+func (s *Server) handleDrain(w http.ResponseWriter, r *http.Request) {
+	timeout := DefaultDrainTimeout
+	if raw := strings.TrimSpace(r.URL.Query().Get("timeout")); raw != "" {
+		d, err := time.ParseDuration(raw)
+		if err != nil || d <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid timeout duration"})
+			return
+		}
+		timeout = d
+	}
+	s.runs.BeginDrain()
+	writeJSON(w, http.StatusAccepted, map[string]string{"status": "draining", "timeout": timeout.String()})
+	s.drainOnce.Do(func() {
+		s.drainCh <- timeout
+		close(s.drainCh)
+	})
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {

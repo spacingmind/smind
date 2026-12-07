@@ -30,7 +30,7 @@ func (reg *Registry) chatHeldForHuman(chatID int64) (runID string, held bool) {
 	if !ok {
 		return "", false
 	}
-	if r.Status == string(StatusInterrupted) && r.SideEffects == store.SideEffectsSome {
+	if (r.Status == string(StatusInterrupted) || (r.Status == string(StatusStopped) && r.StopReason == StopReasonDaemonRestart)) && r.SideEffects == store.SideEffectsSome {
 		return r.ID, true
 	}
 	return "", false
