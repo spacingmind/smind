@@ -11,8 +11,8 @@ acs:
     text: "Without an override the stored preference stays in charge."
     covers: { tests: [no_override_stored_preference], frames: [] }
 tests:
-  - { name: pinned_task_window_override, run: "bun run --cwd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/web/packages/ui test src/hooks/use-theme-desktop.test.tsx -t pinned", timeoutSec: 900 }
-  - { name: no_override_stored_preference, run: "bun run --cwd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1160-desktop-appearance-dnefg8pnnti8/web/packages/ui test src/hooks/use-theme-desktop.test.tsx -t leaves", timeoutSec: 900 }
+  - { name: pinned_task_window_override, run: "bun --cwd web/packages/ui run test src/hooks/use-theme-desktop.test.tsx -t pinned", timeoutSec: 900 }
+  - { name: no_override_stored_preference, run: "bun --cwd web/packages/ui run test src/hooks/use-theme-desktop.test.tsx -t leaves", timeoutSec: 900 }
 mutations:
   - { id: M1, file: web/packages/ui/src/hooks/use-theme.tsx, change: "set effective = preference (ignore the override)", expectFail: [pinned_task_window_override] }
 frames: []
