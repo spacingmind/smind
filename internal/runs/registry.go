@@ -2235,7 +2235,11 @@ func (reg *Registry) record(r *run, e Event) {
 	r.mu.Lock()
 	r.history = append(r.history, e)
 	r.histBytes += eventBytes(e)
-	if e.Type == taskrunner.EventTypeDone {
+	if e.Type == taskrunner.EventTypeDone && r.stopReason == "" {
+		// Keep the first terminal reason (#1368): a daemon-set reason such as
+		// budget_exceeded may already be in place when the agent's Done event
+		// arrives (runner select can race ctx cancellation vs Done send). The
+		// agent's end_turn must not overwrite it.
 		r.stopReason = e.StopReason
 	}
 	if e.Type == taskrunner.EventTypeUsage && e.Usage != nil {
