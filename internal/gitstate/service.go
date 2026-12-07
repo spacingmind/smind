@@ -106,6 +106,14 @@ type entry struct {
 
 type flight struct{ again bool }
 
+// coldCall is one in-flight cold Get; concurrent callers for the same task
+// wait for it instead of each running the whole compute (#1373).
+type coldCall struct {
+	done chan struct{}
+	g    TaskGit
+	err  error
+}
+
 // Service keeps the in-memory TaskGit snapshot per task and recomputes it on
 // invalidation and on the interest-gated loop. Reads never run network git.
 type Service struct {
@@ -123,6 +131,7 @@ type Service struct {
 	closed     bool
 	cache      map[int64]*entry
 	flights    map[int64]*flight
+	cold       map[int64]*coldCall // in-flight cold Get per task
 	fetching   map[int64]bool
 	lastFetch  map[int64]time.Time
 	wg         sync.WaitGroup
@@ -136,7 +145,7 @@ func New(o Options) *Service {
 	s := &Service{
 		opts: o, now: o.Now, after: o.After, run: o.Runner,
 		conflicts: NewConflictCache(),
-		cache:     map[int64]*entry{}, flights: map[int64]*flight{},
+		cache:     map[int64]*entry{}, flights: map[int64]*flight{}, cold: map[int64]*coldCall{},
 		fetching: map[int64]bool{}, lastFetch: map[int64]time.Time{},
 	}
 	if s.now == nil {
@@ -263,17 +272,33 @@ func (s *Service) Get(taskID int64) (TaskGit, error) {
 		s.mu.Unlock()
 		return g, nil
 	}
+	if c := s.cold[taskID]; c != nil {
+		s.mu.Unlock()
+		<-c.done
+		return c.g, c.err
+	}
+	c := &coldCall{done: make(chan struct{})}
+	s.cold[taskID] = c
 	s.mu.Unlock()
+	defer func() {
+		s.mu.Lock()
+		delete(s.cold, taskID)
+		s.mu.Unlock()
+		close(c.done)
+	}()
 	g, ws, base, err := s.compute(taskID)
 	if err != nil {
+		c.err = err
 		return TaskGit{}, err
 	}
 	key := canonicalKey(g)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if e := s.cache[taskID]; e != nil {
+		c.g = e.g
 		return e.g, nil // someone else filled it meanwhile
 	}
+	c.g = g
 	if s.closed {
 		return g, nil
 	}

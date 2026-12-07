@@ -273,3 +273,13 @@ func resolveGitDirs(dir string) (gitDir, common string, ok bool) {
 	}
 	return filepath.Clean(gitDir), common, true
 }
+
+// GitDir returns the git dir of the worktree at dir (an absolute path)
+// without running git; ok is false when it cannot be resolved that way.
+func GitDir(dir string) (string, bool) {
+	if dir == "" || !filepath.IsAbs(dir) {
+		return "", false
+	}
+	g, _, ok := resolveGitDirs(dir)
+	return g, ok
+}

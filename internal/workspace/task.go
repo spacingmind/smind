@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -609,6 +610,11 @@ func (m *Manager) GetTask(id int64) (store.Task, error) {
 // taskDiff (git.go) for the exact git invocation and why. A task with no
 // changes at all returns an empty string, not an error.
 func (m *Manager) Diff(id int64) (string, error) {
+	return m.DiffCtx(context.Background(), id)
+}
+
+// DiffCtx is Diff bounded by ctx (a cancelled request kills git).
+func (m *Manager) DiffCtx(ctx context.Context, id int64) (string, error) {
 	if m.taskGitless(id) {
 		return "", ErrNoVCS
 	}
@@ -623,7 +629,9 @@ func (m *Manager) Diff(id int64) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("task diff %d: %w", id, err)
 	}
-	diff, err := taskDiff(*t.WorktreePath, base)
+	ctx, cancel := withGitTimeout(ctx)
+	defer cancel()
+	diff, err := taskDiffCtx(ctx, *t.WorktreePath, base)
 	if err != nil {
 		return "", fmt.Errorf("task diff %d: %w", id, err)
 	}

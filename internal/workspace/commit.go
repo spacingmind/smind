@@ -37,6 +37,12 @@ var ErrNothingStaged = fmt.Errorf("nothing staged to commit")
 // worktree's real index state so each entry says whether it's staged.
 // A task with no changes returns an empty slice, not an error.
 func (m *Manager) TaskFiles(id int64) ([]TaskFile, error) {
+	return m.TaskFilesCtx(context.Background(), id)
+}
+
+// TaskFilesCtx is TaskFiles bounded by ctx (a cancelled request kills git),
+// sharing one snapshot index per worktree with the diffs that follow.
+func (m *Manager) TaskFilesCtx(ctx context.Context, id int64) ([]TaskFile, error) {
 	if m.taskGitless(id) {
 		return nil, ErrNoVCS
 	}
@@ -44,7 +50,9 @@ func (m *Manager) TaskFiles(id int64) ([]TaskFile, error) {
 	if err != nil {
 		return nil, err
 	}
-	files, err := taskChangedFiles(wt, base)
+	ctx, cancel := withGitTimeout(ctx)
+	defer cancel()
+	files, err := taskChangedFilesCtx(ctx, wt, base)
 	if err != nil {
 		return nil, fmt.Errorf("task files %d: %w", id, err)
 	}
@@ -56,6 +64,12 @@ func (m *Manager) TaskFiles(id int64) ([]TaskFile, error) {
 // path -- no new git invocation shape). A path with no changes returns an
 // empty string, not an error.
 func (m *Manager) TaskFileDiff(id int64, path string) (string, error) {
+	return m.TaskFileDiffCtx(context.Background(), id, path)
+}
+
+// TaskFileDiffCtx is TaskFileDiff bounded by ctx: concurrent calls for the
+// same task and path share one git pipeline.
+func (m *Manager) TaskFileDiffCtx(ctx context.Context, id int64, path string) (string, error) {
 	if m.taskGitless(id) {
 		return "", ErrNoVCS
 	}
@@ -63,7 +77,9 @@ func (m *Manager) TaskFileDiff(id int64, path string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	diff, err := taskFileDiff(wt, base, path)
+	ctx, cancel := withGitTimeout(ctx)
+	defer cancel()
+	diff, err := taskFileDiffCtx(ctx, wt, base, path)
 	if err != nil {
 		return "", fmt.Errorf("task file diff %d %q: %w", id, path, err)
 	}
@@ -197,5 +213,7 @@ func (m *Manager) TaskDiffStat(id int64) (files, insertions, deletions int, err 
 	if err != nil {
 		return 0, 0, 0, err
 	}
-	return taskDiffStat(wt, base)
+	ctx, cancel := withGitTimeout(context.Background())
+	defer cancel()
+	return taskDiffStatCtx(ctx, wt, base)
 }
