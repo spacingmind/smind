@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type FormEvent, type KeyboardEvent, type ReactNode, type Ref } from "react";
 
 import { Icons } from "@/lib/icons";
 import { AttachmentTray } from "@/components/composer/attachment-tray";
 import { ContextChipTray } from "@/components/composer/context-chip-tray";
 import { AttachMenu, type ForgeKind } from "@/components/composer/attach-menu";
 import { ForgePicker } from "@/components/composer/forge-picker";
-import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { useDaemonForge } from "@/hooks/use-attachment-limits";
 import { useLastDefined } from "@/hooks/use-last-defined";
 import { FileMentionPopover } from "@/components/composer/file-mention-popover";
@@ -35,8 +35,7 @@ import { useProfileList, useProfilesForWorkspace } from "@/hooks/use-profiles";
 import type { SubmitResult } from "@/hooks/use-run-timeline";
 import { PromptTextarea } from "@/components/composer/prompt-textarea";
 import { RunConfigToolbar, type LiveRunControls, type RunConfigContextValue, type RunConfigState } from "@/components/composer/run-config-toolbar";
-import { ProviderModelPicker } from "@/components/pickers/provider-model-picker";
-import { buildBrowserProviders } from "@/lib/model-browser";
+import { toast } from "@/components/ui/toast";
 import { providerModes } from "@/lib/permission-modes";
 import { RunConfigOptions } from "@/components/run-config-options";
 import { Button } from "@/components/ui/button";
@@ -236,8 +235,8 @@ export function Composer({
   const [formError, setFormError] = useState<string | null>(null);
   const [formErrorWaiting, setFormErrorWaiting] = useState(false);
   const [stagedSwitch, setStagedSwitch] = useState<{ provider: string; model: string; permissionMode: string; autoAccept: boolean; thinkingLevel: ThinkingLevel } | null>(null);
+  const stagedView = useMemo(() => (stagedSwitch ? { provider: stagedSwitch.provider, model: stagedSwitch.model } : null), [stagedSwitch]);
   const [switchError, setSwitchError] = useState<string | null>(null);
-  const [switcherOpen, setSwitcherOpen] = useState(false);
   const attach = useAttachmentDraft(taskId, chatId);
   const [caret, setCaret] = useState(0);
   // The caret to restore once the controlled value lands (after accepting a mention).
@@ -325,6 +324,29 @@ export function Composer({
     textareaNode.current?.focus();
   }, [attachKey, queuedInserts, queuedTexts]);
 
+  // The model picker's cross-provider pick on a provider-bound chat (#1355 item 10): stages the switch for the next
+  // turn (the send carries the new provider, same RPC and gates as before) and says so, with an Undo.
+  const pickSwitch = useCallback(
+    (p: string, m: string) => {
+      if (p === boundProvider) {
+        setStagedSwitch(null);
+        setSwitchError(null);
+        return;
+      }
+      const modes = providerModes(providers, p);
+      setStagedSwitch({ provider: p, model: m, permissionMode: modes[0]?.id ?? "", autoAccept: false, thinkingLevel: "" });
+      setSwitchError(null);
+      const info = providers.find((x) => x.id === p);
+      const pLabel = info?.label ?? p;
+      const mLabel = m ? (info?.models?.find((x) => x.id === m)?.label ?? m) : "default model";
+      toast({
+        title: `Next turn uses ${pLabel} · ${mLabel}. The conversation carries over.`,
+        action: { label: "Undo", onClick: () => { setStagedSwitch(null); setSwitchError(null); } },
+      });
+    },
+    [boundProvider, providers],
+  );
+
   const send = useCallback(
     async (text: string, whenBusy: "queue" | "interrupt" | "steer") => {
       setSubmitting(true);
@@ -388,7 +410,11 @@ export function Composer({
         return true;
       } catch (err) {
         if (stagedSwitch) {
-          setSwitchError(err instanceof Error ? err.message : String(err));
+          const message = err instanceof Error ? err.message : String(err);
+          setSwitchError(message);
+          // A gate error stages nothing: the switch is dropped, the error is toasted.
+          setStagedSwitch(null);
+          toast({ variant: "error", title: "Couldn't switch provider", description: message });
         } else {
           setFormError(attachmentErrorMessage(err, attachLimits));
           setFormErrorWaiting(err instanceof RpcError && err.code === "folder_busy");
@@ -721,6 +747,8 @@ export function Composer({
           chatId={chatId}
           isDefaultChat={isDefaultChat}
           boundProvider={boundProvider}
+          stagedSwitch={stagedView}
+          onSwitchProvider={boundProvider ? pickSwitch : undefined}
           profiles={profiles}
           providers={providers}
           providersLoading={!!client && !providersSettled}
@@ -805,49 +833,6 @@ export function Composer({
             {/* Below sm the chips take their own full-width row above attach and send (order-first); from sm up it is one row. */}
             <div className={cn("flex flex-wrap items-center max-sm:order-first max-sm:w-full", COMPOSER_TOOLBAR_GAP_CLASS)}>
               <RunConfigToolbar.ModelPicker showLabel />
-              {boundProvider && (
-                <Popover open={switcherOpen} onOpenChange={setSwitcherOpen}>
-                  <PopoverTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="h-8 gap-1 rounded-lg px-2 text-ui-xs text-foreground-muted hover:text-foreground"
-                      data-testid="composer-switch-provider"
-                      title="Switch provider for the next turn"
-                    >
-                      <Icons.refresh aria-hidden className="size-3.5" />
-                      <span className="hidden sm:inline">Switch provider</span>
-                    </Button>
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-[22rem] p-0">
-                    <ProviderModelPicker
-                      providers={buildBrowserProviders(providers, providerHealth.health, { loading: !!client && !providersSettled })}
-                      selectedProvider={stagedSwitch?.provider ?? provider}
-                      selectedModel={stagedSwitch?.model ?? model}
-                      boundProvider={null}
-                      boundNotice={null}
-                      disabled={inactive}
-                      variant="field"
-                      showLabel
-                      gatesBlock={false}
-                      onSelect={(p, m) => {
-                        const modes = providerModes(providers, p);
-                        setStagedSwitch({
-                          provider: p,
-                          model: m,
-                          permissionMode: modes[0]?.id ?? "",
-                          autoAccept: false,
-                          thinkingLevel: "",
-                        });
-                        setSwitchError(null);
-                        setSwitcherOpen(false);
-                      }}
-                      onOpen={providerHealth.ensure}
-                    />
-                  </PopoverContent>
-                </Popover>
-              )}
               <RunConfigToolbar.Thinking showLabel />
               <RunConfigToolbar.Mode showLabel />
             </div>

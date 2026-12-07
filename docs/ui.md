@@ -114,7 +114,7 @@ plugin themes and the interface/content/code font sizes.
 
 ## Composer
 
-The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker stays scoped to the bound provider for normal model changes; "Switch provider" stages a different provider, model, thinking level, mode, and provider options for the next turn. The staged choice is shown in the composer and applied atomically when the next prompt is sent. If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, the staged choice is retained, and the composer shows the error so the user can retry or cancel. The staged state lives in the composer only, is human-only, and is cleared once applied.
+The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker lists every available provider and its models, current provider first. A pick under the bound provider changes the model as usual; a pick under another provider stages a switch (provider, model, mode) for the next turn, shown in the composer and on the picker trigger, with a toast "Next turn uses <provider> · <model>. The conversation carries over." and an Undo that clears it. The staged choice is applied atomically when the next prompt is sent. If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, nothing stays staged, and an error toast shows the reason. The staged state lives in the composer only, is human-only, and is cleared once applied.
 
 ## Settings → Providers
 
