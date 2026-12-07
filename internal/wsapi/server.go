@@ -39,6 +39,7 @@ import (
 	"github.com/spacingmind/smind/internal/terminal"
 	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/workspace"
+	"github.com/spacingmind/smind/internal/wsmode"
 )
 
 // Subprotocol is the WebSocket subprotocol every client may offer. Browsers
@@ -547,6 +548,21 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		SmindHome: config.Dir(),
 	})
 	reg.SetPolicyEngine(policyEngine)
+	// Steward Mode (#1334): the approver reads each workspace's mode on every
+	// ask, so a switch is live; Supervised workspaces never reach its judge.
+	reg.SetStewardApprover(wsmode.NewApprover(wsmode.Options{
+		Store: db, Judge: wsmode.JudgeFunc(wsmode.ScopeJudge),
+		MaxPerHour: func() int {
+			c, err := configSteward()
+			if err != nil {
+				return 0
+			}
+			return c.ModeMaxPerHour
+		},
+	}))
+	for method, h := range workspaceModeHandlers(db) {
+		hs[method] = h
+	}
 	// ADR-0053: rebuild a finished run's history from the provider's own session
 	// (the read contract that exposes it comes later). The reader may only open
 	// files under the config roots the daemon launches providers with, and scrubs

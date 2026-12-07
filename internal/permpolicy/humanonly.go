@@ -58,6 +58,11 @@ var HumanOnlyRPCs = []string{
 	// workspace.policy.set (issue #1137) changes which agents may run in a
 	// workspace: an agent cannot widen its own workspace policy.
 	"workspace.policy.set",
+	// workspace.mode.* (#1334) switch who answers permission asks: an agent
+	// cannot hand its own asks to the Steward or undo the Human's override.
+	"workspace.mode.set",
+	"workspace.mode.applyPreset",
+	"workspace.mode.override",
 	// chat.sendGrant.* (Issue #1203): a human grants/revokes a supervisor's
 	// authority to send follow-ups to a named lead chat.
 	"chat.sendGrant.create",

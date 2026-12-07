@@ -41,6 +41,9 @@ type StewardConfig struct {
 	// MaxReviewsPerHour bounds reviews across all tasks per hour.
 	// 0 = StewardDefaultReviewsPerHour.
 	MaxReviewsPerHour int `yaml:"maxReviewsPerHour"`
+	// ModeMaxPerHour caps the asks the Steward answers per workspace per hour in
+	// Steward Mode (#1334); over the cap an ask waits for the Human. 0 = 120.
+	ModeMaxPerHour int `yaml:"modeMaxPerHour"`
 	// MaxReviewsPerTask bounds reviews per task.
 	// 0 = StewardDefaultReviewsPerTask.
 	MaxReviewsPerTask int `yaml:"maxReviewsPerTask"`
@@ -136,6 +139,7 @@ func (c StewardConfig) Validate() error {
 		{"maxMinutes", c.MaxMinutes},
 		{"maxReviewsPerHour", c.MaxReviewsPerHour},
 		{"maxReviewsPerTask", c.MaxReviewsPerTask},
+		{"modeMaxPerHour", c.ModeMaxPerHour},
 	} {
 		if kv.val < 0 {
 			return fmt.Errorf("steward.%s must be >= 0, got %d", kv.key, kv.val)

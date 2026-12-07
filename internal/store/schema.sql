@@ -1035,6 +1035,21 @@ CREATE TABLE IF NOT EXISTS browser_settings (
     updated_by   TEXT NOT NULL DEFAULT ''
 );
 
+-- workspace_modes: the per-workspace autonomy mode (#1334): "supervised" (a
+-- request no rule allows waits for the Human) or "steward" (the Steward seat
+-- answers asks that stay inside the task worktree). One row per workspace; no
+-- row means supervised. preset records the last preset applied (informational).
+-- merge_rule is the Supervisor's merge rule the Managed preset sets: "human"
+-- (merges wait for the Human) or "rule" (CI green + validator pass).
+CREATE TABLE IF NOT EXISTS workspace_modes (
+    workspace_id INTEGER PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    mode         TEXT NOT NULL DEFAULT 'supervised',
+    preset       TEXT NOT NULL DEFAULT '',
+    merge_rule   TEXT NOT NULL DEFAULT 'human',
+    updated_at   TIMESTAMP NOT NULL,
+    updated_by   TEXT NOT NULL DEFAULT ''
+);
+
 -- chat_send_grants: a human-issued, revocable right for a supervisor task/profile
 -- to submit follow-ups to one named existing chat in the same workspace
 -- (Discussion #1202, Issue #1203). It authorizes only run.start (queue/start)
