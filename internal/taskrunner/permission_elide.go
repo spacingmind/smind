@@ -17,7 +17,7 @@ type HeredocRef struct {
 
 // setExecuteCommand fills d from a provider's raw command. Command is the
 // elided form (heredoc bodies become size markers), capped for the card; the
-// raw (capped) command stays in a json:"-" field for the policy engine, which
+// full raw command stays in a json:"-" field for the policy engine, which
 // must judge the raw text, and so do the bodies for a later reveal. A card
 // never carries a body whatever the policy engine does.
 func (d *PermissionDetail) setExecuteCommand(cmd string) {
@@ -25,7 +25,7 @@ func (d *PermissionDetail) setExecuteCommand(cmd string) {
 	var capped bool
 	d.Command, capped = capBytes(shown, detailCommandMaxBytes)
 	d.Truncated = capped
-	d.PolicyCommand, d.PolicyTruncated = capBytes(cmd, detailCommandMaxBytes)
+	d.PolicyCommand = cmd
 	for i, b := range bodies {
 		d.Heredocs = append(d.Heredocs, HeredocRef{Index: i, Bytes: b.Bytes})
 		d.RevealBodies = append(d.RevealBodies, b.Text)

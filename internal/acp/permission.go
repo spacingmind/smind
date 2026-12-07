@@ -91,6 +91,7 @@ func (c *Client) handleRequestPermission(ctx context.Context, raw json.RawMessag
 	if err := json.Unmarshal(raw, &req); err != nil {
 		return nil, &RPCError{Code: ErrCodeInvalidParams, Message: "session/request_permission: " + err.Error()}
 	}
+	req.ToolCall = c.permissionToolCall(req.SessionID, req.ToolCall)
 
 	optionID, err := c.policy.Decide(ctx, req)
 	if err != nil {
@@ -98,4 +99,64 @@ func (c *Client) handleRequestPermission(ctx context.Context, raw json.RawMessag
 	}
 
 	return requestPermissionResult{Outcome: permissionOutcome{Outcome: "selected", OptionID: optionID}}, nil
+}
+
+// recordPermissionToolLocked merges partial notifications before the next
+// protocol message is dispatched. Only rawInput and kind are retained, only
+// for an active prompt; completed calls and prompt cleanup release the input.
+func (c *Client) recordPermissionToolLocked(sessionID string, u SessionUpdate) {
+	if !u.IsToolCall() || u.ToolCallID == "" {
+		return
+	}
+	if u.Status == "completed" || u.Status == "failed" {
+		delete(c.permissionTools[sessionID], u.ToolCallID)
+		return
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(u.Raw, &fields) != nil {
+		return
+	}
+	if c.permissionTools == nil {
+		c.permissionTools = make(map[string]map[string]map[string]json.RawMessage)
+	}
+	if c.permissionTools[sessionID] == nil {
+		c.permissionTools[sessionID] = make(map[string]map[string]json.RawMessage)
+	}
+	tools := c.permissionTools[sessionID]
+	if tools[u.ToolCallID] == nil || u.Type == SessionUpdateToolCall {
+		tools[u.ToolCallID] = make(map[string]json.RawMessage)
+	}
+	for _, key := range []string{"kind", "rawInput"} {
+		if value, ok := fields[key]; ok {
+			tools[u.ToolCallID][key] = value
+		}
+	}
+}
+
+// permissionToolCall fills omitted fields from the exact session/call only.
+// Explicit request fields (including empty input) are authoritative: a stale
+// event must never replace a different command the provider is asking to run.
+func (c *Client) permissionToolCall(sessionID string, raw json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return raw
+	}
+	var id string
+	if json.Unmarshal(fields["toolCallId"], &id) != nil || id == "" {
+		return raw
+	}
+	c.mu.Lock()
+	for _, key := range []string{"kind", "rawInput"} {
+		if _, present := fields[key]; !present {
+			if value, ok := c.permissionTools[sessionID][id][key]; ok {
+				fields[key] = value
+			}
+		}
+	}
+	c.mu.Unlock()
+	merged, err := json.Marshal(fields)
+	if err != nil {
+		return raw
+	}
+	return merged
 }

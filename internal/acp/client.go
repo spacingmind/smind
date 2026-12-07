@@ -449,6 +449,9 @@ type Client struct {
 	promptUsage     map[string]PromptUsage
 	initialCommands map[string]chan struct{}
 	updateNotify    map[string]chan struct{}
+	// permissionTools holds only active tool inputs, scoped to a prompt and
+	// keyed by session then toolCallId. Guarded by mu.
+	permissionTools map[string]map[string]map[string]json.RawMessage
 
 	// loadReplayQuietPeriod, when > 0, makes LoadSession and LoadSessionReplay
 	// wait after session/load returns until that duration elapses with no new
@@ -762,10 +765,12 @@ func (c *Client) LoadSessionReplay(ctx context.Context, sessionID, cwd string, u
 	sub := &updateSub{ch: updates}
 	c.mu.Lock()
 	c.updateSubs[sessionID] = sub
+	delete(c.permissionTools, sessionID)
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
 		delete(c.updateSubs, sessionID)
+		delete(c.permissionTools, sessionID)
 		c.mu.Unlock()
 		sub.wg.Wait()
 		close(updates)
@@ -1138,11 +1143,13 @@ func (c *Client) Prompt(ctx context.Context, sessionID, text string, updates cha
 	}
 	c.mu.Lock()
 	c.updateSubs[sessionID] = sub
+	delete(c.permissionTools, sessionID)
 	delete(c.promptUsage, sessionID)
 	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
 		delete(c.updateSubs, sessionID)
+		delete(c.permissionTools, sessionID)
 		c.mu.Unlock()
 		sub.wg.Wait()
 		close(updates)
@@ -1263,6 +1270,7 @@ func (c *Client) handleSessionUpdate(raw json.RawMessage) {
 	}
 	sub, ok := c.updateSubs[params.SessionID]
 	if ok {
+		c.recordPermissionToolLocked(params.SessionID, update)
 		sub.wg.Add(1)
 	}
 	c.mu.Unlock()

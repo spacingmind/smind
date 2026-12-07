@@ -3,8 +3,83 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 )
+
+type permissionCapture struct{ got RequestPermissionParams }
+
+func (p *permissionCapture) Decide(_ context.Context, req RequestPermissionParams) (string, error) {
+	p.got = req
+	return "allow-1", nil
+}
+
+func TestACP_PermissionToolCallCorrelation(t *testing.T) {
+	t.Parallel()
+	full := "git status " + strings.Repeat(" ", 3000) + "; git log -1"
+	for _, tc := range []struct {
+		name, session, id, requestInput, want string
+		complete                              bool
+		inactive, reused                      bool
+	}{
+		{name: "matching call", session: "s1", id: "call-1", want: full},
+		{name: "different call", session: "s1", id: "call-2"},
+		{name: "different session", session: "s2", id: "call-1"},
+		{name: "no id", session: "s1"},
+		{name: "request authoritative", session: "s1", id: "call-1", requestInput: `{"command":"git diff"}`, want: "git diff"},
+		{name: "explicit empty input", session: "s1", id: "call-1", requestInput: `{}`},
+		{name: "explicit null input", session: "s1", id: "call-1", requestInput: `null`},
+		{name: "completed call", session: "s1", id: "call-1", complete: true},
+		{name: "no active prompt", session: "s1", id: "call-1", inactive: true},
+		{name: "reused id", session: "s1", id: "call-1", reused: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			capture := &permissionCapture{}
+			c := &Client{policy: capture, updateSubs: map[string]*updateSub{"s1": {ch: make(chan SessionUpdate, 8)}}}
+			if tc.inactive {
+				c.updateSubs = nil
+			}
+			notify := func(update map[string]any) {
+				b, _ := json.Marshal(map[string]any{"sessionId": "s1", "update": update})
+				c.handleSessionUpdate(b)
+			}
+			notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "call-1", "kind": "execute", "rawInput": map[string]any{"command": full}})
+			// Partial status updates must not discard the input.
+			notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "status": "in_progress"})
+			if tc.reused {
+				notify(map[string]any{"sessionUpdate": "tool_call", "toolCallId": "call-1", "kind": "execute"})
+			}
+			if tc.complete {
+				notify(map[string]any{"sessionUpdate": "tool_call_update", "toolCallId": "call-1", "status": "completed"})
+			}
+			call := map[string]any{"toolCallId": tc.id, "title": "git status …"}
+			if tc.requestInput != "" {
+				call["rawInput"] = json.RawMessage(tc.requestInput)
+			}
+			callJSON, _ := json.Marshal(call)
+			raw, _ := json.Marshal(RequestPermissionParams{SessionID: tc.session, ToolCall: callJSON, Options: permOptions})
+			if _, err := c.handleRequestPermission(context.Background(), raw); err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Kind     string `json:"kind"`
+				Title    string `json:"title"`
+				RawInput struct {
+					Command string `json:"command"`
+				} `json:"rawInput"`
+			}
+			if err := json.Unmarshal(capture.got.ToolCall, &got); err != nil {
+				t.Fatal(err)
+			}
+			if got.RawInput.Command != tc.want || got.Title != "git status …" {
+				t.Fatalf("got %+v, want command %q and original title", got, tc.want)
+			}
+			if tc.name == "matching call" && got.Kind != "execute" {
+				t.Fatal("missing kind was not recovered")
+			}
+		})
+	}
+}
 
 var permOptions = []PermissionOption{
 	{OptionID: "allow-1", Name: "Allow", Kind: PermissionAllowOnce},
