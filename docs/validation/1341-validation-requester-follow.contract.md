@@ -12,16 +12,16 @@
     {"id": "AC5", "text": "An archived requester gets no follow and is not woken", "covers": {"tests": ["archived"], "mutations": ["M3"]}}
   ],
   "tests": [
-    {"name": "follow", "run": "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1341-validation-requester-dnebfak2p5e8 && go test ./internal/runs -run 'TestValidationRequest_RequesterFollowsValidator$' -count=1", "timeoutSec": 240},
-    {"name": "notice", "run": "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1341-validation-requester-dnebfak2p5e8 && go test ./internal/runs -run 'TestValidationRequest_VerdictNoticeCarriesVerdictAndCommit$' -count=1", "timeoutSec": 240},
-    {"name": "self", "run": "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1341-validation-requester-dnebfak2p5e8 && go test ./internal/runs -run 'TestValidationRequest_LeadSelfRequest_NoDuplicateFollow$' -count=1", "timeoutSec": 240},
-    {"name": "replay", "run": "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1341-validation-requester-dnebfak2p5e8 && go test ./internal/runs -run 'TestValidationRequest_ReplayEnqueuesOnce$' -count=1", "timeoutSec": 240},
-    {"name": "archived", "run": "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-savant-1341-validation-requester-dnebfak2p5e8 && go test ./internal/runs -run 'TestValidationRequest_ArchivedRequester_NotWoken$' -count=1", "timeoutSec": 240}
+    {"name": "follow", "run": "go test ./internal/runs -run 'TestValidationRequest_RequesterFollowsValidator$' -count=1", "timeoutSec": 240},
+    {"name": "notice", "run": "go test ./internal/runs -run 'TestValidationRequest_VerdictNoticeCarriesVerdictAndCommit$' -count=1", "timeoutSec": 240},
+    {"name": "self", "run": "go test ./internal/runs -run 'TestValidationRequest_LeadSelfRequest_NoDuplicateFollow$' -count=1", "timeoutSec": 240},
+    {"name": "replay", "run": "go test ./internal/runs -run 'TestValidationRequest_ReplayEnqueuesOnce$' -count=1", "timeoutSec": 240},
+    {"name": "archived", "run": "go test ./internal/runs -run 'TestValidationRequest_ArchivedRequester_NotWoken$' -count=1", "timeoutSec": 240}
   ],
   "mutations": [
-    {"id": "M1", "file": "internal/store/follows.go", "change": "Set origin back to send/grant for validator targets (remove the validations lookup)", "expectFail": ["follow"]},
-    {"id": "M2", "file": "internal/runs/childevent_text.go", "change": "Drop the validation part from BuildChildEventBlock", "expectFail": ["notice"]},
-    {"id": "M3", "file": "internal/store/follows.go", "change": "Ignore the follower task's archived_at in createSendFollowTx", "expectFail": ["archived"]}
+    {"id": "M1", "file": "internal/store/follows.go", "find": "origin = FollowOriginValidation", "replace": "origin = FollowOriginSend", "expectFail": ["follow"]},
+    {"id": "M2", "file": "internal/runs/childevent_text.go", "find": "if v := f.Validation; v != nil {", "replace": "if v := f.Validation; v != nil && false {", "expectFail": ["notice"]},
+    {"id": "M3", "file": "internal/store/follows.go", "find": "archived.Valid || taskArchived.Valid ||", "replace": "archived.Valid ||", "expectFail": ["archived"]}
   ],
   "writeScope": {"paths": ["internal/", "docs/"]},
   "limits": {"budgetUsd": 1.0, "maxMinutes": 20}
