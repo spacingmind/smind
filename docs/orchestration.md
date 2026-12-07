@@ -109,7 +109,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `childPolicy` | `none`, `leaf` or `profiles` (validated in `internal/profiles/registry.go`) |
 | `childProfileIds` | allowed child profiles; required with `profiles`, rejected otherwise |
 | `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
-| `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time |
+| `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
 `lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
@@ -461,6 +461,27 @@ branch on a class. Limit kinds drive cooldown and failover
 (`internal/runs/cooldown.go`, `failover.go`) and a seat's `onRateLimit: wait`
 re-queue; human-fix kinds surface in the inbox as `run_failed` with guidance
 text. The latest typed failure rides on the task-tree node.
+
+How a quota stop is recognised (#1208), in order of trust:
+
+- A structured signal: Claude's rejected `rate_limit_event`, or an ACP
+  `session_info_update` whose retry meta is a provider rate limit with
+  `retryAfterMs`. A retry hint of 10 minutes or more stops the run (the agent
+  would only keep retrying) and classifies it `plan_window_exhausted` with
+  `resetAt` = now + `retryAfterMs`.
+- Notice text from agents with no structured error: AGY's "Individual quota
+  reached ... Resets in 75h54m55s" ends the turn normally, so a finished
+  antigravity run whose trailing message is that notice is turned into an error
+  run. A reset is read from "resets in <duration>" or "resets at <RFC 3339>"
+  only; a zone-less time is never guessed.
+- A reset more than 8 days out is dropped (the kind stays, `resetAt` is unset).
+
+The daemon does not switch profiles on a quota stop. A failed run is a normal
+run end: every follow notices it once, whoever sent the prompt (the standing
+parent follow, so a CLI-sent child run counts), and a failure on a task nobody
+follows is an inbox `run_failed` item. With `onRateLimit: wait`, a reset past 24
+hours is not held silently: the follower or a person decides to wait or move
+the task to another profile.
 
 ## Automations
 

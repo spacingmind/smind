@@ -154,6 +154,15 @@ var (
 // when there is a Retry-After or an overload body, else the residual
 // rate_limited).
 func Classify(in Input, now time.Time) Result {
+	res := classify(in, now)
+	// A reset further out than MaxResetHorizon is dropped, never trusted.
+	if res.ResetAt != nil && res.ResetAt.Sub(now) > MaxResetHorizon {
+		res.ResetAt, res.ResetInferred, res.ResetZone = nil, false, ""
+	}
+	return res
+}
+
+func classify(in Input, now time.Time) Result {
 	var res Result
 	sigHit := false
 	if s := in.Signal; s != nil && s.Status == "rejected" && s.Type != "overage" {
@@ -346,8 +355,11 @@ func classifyText(s string, now time.Time, vendor string) Result {
 			return Result{Kind: KindPlanWindowExhausted}
 		}
 	}
-	if reGenericUL.MatchString(s) {
-		return Result{Kind: KindPlanWindowExhausted}
+	// Notice-style quota stops (AGY's "Individual quota reached ... Resets in
+	// 75h54m55s") and the generic "usage limit reached": the reset is read
+	// from the text when it names one.
+	if reQuotaNotice.MatchString(s) || reGenericUL.MatchString(s) {
+		return Result{Kind: KindPlanWindowExhausted, ResetAt: ParseResetText(s, now)}
 	}
 	if reGenericRLE.MatchString(s) || (strings.Contains(s, "429") && reRateWords.MatchString(s)) {
 		return Result{Kind: KindRateLimited}
