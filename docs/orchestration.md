@@ -66,8 +66,8 @@ lead/peer/steward 20m, validator 30m); a plain task falls back to
 heuristic remains the fallback for a run whose summaries have not arrived.
 
 The web/desktop **Agents** tab projects this same `task.tree` data with
-`run.list` and profile names (`web/packages/ui/src/lib/agent-monitoring.ts`)
-for live monitoring. It uses actual parent links and profile labels; it never
+`run.list {taskIds}` (only the shown tree's runs, at most 500 ids) and profile names
+(`web/packages/ui/src/lib/agent-monitoring.ts`) for live monitoring. It uses actual parent links and profile labels; it never
 infers roles from depth. Reported owner phase/accepted-planned progress and
 explicit worker step reports are not fabricated: when no report producer exists
 the UI shows "not reported", and context fill is labelled as context/resource

@@ -127,7 +127,8 @@ async function renderPanel(opts: { runs?: RunSummary[]; events?: ReturnType<type
     const lists = client.calls.filter((c) => c.method === "run.list");
     for (const l of lists) await act(async () => { l.resolve(opts.runs ?? []); });
     await flush();
-    if (!screen.queryByText(/Loading agents/i)) break;
+    // run.list {taskIds} is asked only once the tree has landed: wait for it to be answered too.
+    if (!screen.queryByText(/Loading agents/i) && lists.length > 0) break;
   }
   await waitFor(() => {
     expect(screen.queryByText(/Loading agents/i)).not.toBeInTheDocument();
@@ -236,6 +237,23 @@ describe("agents-panel", () => {
     fireEvent.click(screen.getByRole("button", { name: /open chat/i }));
     expect(onJumpToTask).toHaveBeenCalledWith(1);
     expect(screen.getByRole("button", { name: /stop/i })).toBeInTheDocument();
+  });
+
+  it("agents_tab_overview_follows_the_event_burst_not_a_5s_poll", async () => {
+    const events = makeEvents();
+    mockNodes = [node({ id: 1, title: "Root" })];
+    const { client } = await renderPanel({ runs: [], events });
+    const overviews = () => client.calls.filter((c) => c.method === "tree.overview").length;
+    const lists = () => client.calls.filter((c) => c.method === "run.list" && (c.params as { taskIds?: number[] })?.taskIds);
+    expect(overviews()).toBe(1);
+    await act(async () => { client.calls.find((c) => c.method === "tree.overview")!.resolve({}); });
+    // run.list is filtered to the tree's task ids, never the whole registry.
+    expect(lists().length).toBeGreaterThan(0);
+    for (const l of lists()) expect(l.params).toEqual({ taskIds: [1] });
+    // Two mounts' worth of events in one burst: one more overview call, not one per event.
+    await act(async () => { events.emit("run.status"); events.emit("run.status"); });
+    await act(async () => new Promise((r) => setTimeout(r, 400)));
+    expect(overviews()).toBe(2);
   });
 
   it("agents_tab_reconnect_stale_and_cross_tree_isolation", async () => {

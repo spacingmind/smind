@@ -43,6 +43,8 @@ function scheduleRefresh(queryClient: QueryClient, taskId: number) {
       map.delete(taskId);
       void queryClient.invalidateQueries({ queryKey: queryKeys.taskTree(taskId) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.runList() });
+      // Same burst, same timer: the Agents board overview refreshes here, not on its own interval.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.treeOverview(taskId) });
     }, REFRESH_DEBOUNCE_MS),
   );
 }
@@ -58,17 +60,20 @@ export function useAgentMonitoring(
   const profiles = useProfileList();
   const [staleAt, setStaleAt] = useState(0);
   const treeQuery = useQuery(agentTreeQueryOptions(client, taskId));
+  // Only the shown tree's runs (`run.list {taskIds}`), not every run in the registry; waits for the tree.
+  const treeTaskIds = useMemo(
+    () => (treeQuery.data?.nodes ?? []).map((n) => n.id).sort((a, b) => a - b),
+    [treeQuery.data],
+  );
   const runsQuery = useQuery({
-    queryKey: queryKeys.runList(),
+    queryKey: queryKeys.runListForTasks(treeTaskIds),
     queryFn: async ({ signal }) => {
       if (!client) throw new Error("Not connected");
-      const runs = await client.call<RunSummary[]>("run.list", undefined, {
-        signal,
-      });
+      const runs = await client.call<RunSummary[]>("run.list", { taskIds: treeTaskIds }, { signal });
       signal.throwIfAborted();
       return runs ?? [];
     },
-    enabled: !!client,
+    enabled: !!client && treeTaskIds.length > 0,
   });
   // Task ids of the shown tree: an event for any other task cannot change this view.
   const treeIds = useRef<Set<number>>(new Set());

@@ -225,13 +225,16 @@ func (a *seatAdmission) admitArchivedRead(rc *requestContext, method string, raw
 		}
 	case "run.list":
 		var p struct {
-			TaskID int64 `json:"taskId"`
+			TaskID  int64   `json:"taskId"`
+			TaskIDs []int64 `json:"taskIds"`
 		}
-		if json.Unmarshal(raw, &p) != nil || p.TaskID == 0 {
+		if json.Unmarshal(raw, &p) != nil {
 			return nil
 		}
-		if !a.inOwnScope(rc, p.TaskID) && a.archivedTask(p.TaskID) {
-			return archivedOutOfScope()
+		for _, id := range append([]int64{p.TaskID}, p.TaskIDs...) {
+			if id != 0 && !a.inOwnScope(rc, id) && a.archivedTask(id) {
+				return archivedOutOfScope()
+			}
 		}
 	case "run.logs":
 		var p struct {

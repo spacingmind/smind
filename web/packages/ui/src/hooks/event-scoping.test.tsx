@@ -70,4 +70,25 @@ describe("event refetch scoping (#1370)", () => {
     await settle();
     expect(count(client, "task.get")).toBe(2);
   });
+
+  it("run_list_is_filtered_to_the_shown_tree_and_refetched_once_per_burst", async () => {
+    const { client, events, emit, wrapper } = setup();
+    renderHook(() => useAgentMonitoring(client, 1, events), { wrapper });
+    const tree = await waitFor(() => client.nth("task.tree", 0));
+    // No run.list before the tree is known: it cannot be filtered yet.
+    expect(count(client, "run.list")).toBe(0);
+    await act(async () => tree.resolve({ nodes: TRACK_NODES, truncated: false }));
+    const first = await waitFor(() => client.nth("run.list", 0));
+    expect(first.params).toEqual({ taskIds: TRACK_NODES.map((n) => n.id).sort((a, b) => a - b) });
+    await act(async () => first.resolve([]));
+
+    emit("run.status", { taskId: 9999, status: "running" });
+    await settle();
+    expect(count(client, "run.list")).toBe(1);
+
+    emit("run.status", { taskId: 1, status: "running" });
+    emit("run.status", { taskId: 2, status: "running" });
+    await settle();
+    expect(count(client, "run.list")).toBe(2);
+  });
 });

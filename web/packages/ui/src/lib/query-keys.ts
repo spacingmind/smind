@@ -18,6 +18,8 @@ export const queryKeys = {
   providerUsage: () => ["provider.usage", { cached: true }] as const,
   /** The daemon's run registry (`run.list`, all runs): resolves a cited run id to its task and chat. */
   runList: () => ["run.list"] as const,
+  /** `run.list {taskIds}`: the runs of one shown tree only. Prefix-matched by `runList()` invalidations. */
+  runListForTasks: (taskIds: readonly number[]) => ["run.list", { taskIds }] as const,
   /** The workspace -> spaces -> tasks tree the sidebar draws and Settings -> Usage names rows from: one fetch, live via the lifecycle events. */
   workspaceTree: () => ["workspace.tree"] as const,
   /** `daemon.info` (per connection): the attachment limits the composer mirrors. */
