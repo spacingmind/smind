@@ -20,6 +20,7 @@ import "@/components/settings/providers-section";
 import "@/components/settings/shortcuts-section";
 import "@/components/settings/usage-section";
 import "@/components/settings/workspace-policy-section";
+import "@/components/settings/workspace-mode-section";
 
 import { DesktopWindowControls } from "@/components/desktop-window-controls";
 import { SectionTitleInHeaderProvider } from "@/components/settings/settings-title";

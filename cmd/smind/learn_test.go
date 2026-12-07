@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/learning/approval"
 	"github.com/spacingmind/smind/internal/learning/gate"
@@ -79,7 +80,8 @@ func TestLearnCLI_StatusGolden(t *testing.T) {
 	code, out, errOut := learn(t, "status")
 	want := "learning: enabled\n" +
 		"WORKSPACE  TITLE  MODE  PENDING  ACTIVE  DISABLED\n" +
-		"1          repo   off   1        1       0\n"
+		"1          repo   off   1        1       0\n" +
+		"workspace 1: budget left $0.25 of $0.25, 150000 of 150000 tokens (24h); last skip: none\n"
 	if code != 0 || out != want {
 		t.Fatalf("status = %d\n%q\nwant\n%q\nstderr: %s", code, out, want, errOut)
 	}
@@ -92,6 +94,38 @@ func TestLearnCLI_StatusGolden(t *testing.T) {
 	}
 	if code != 0 || json.Unmarshal([]byte(out), &st) != nil || !st.Enabled || len(st.Workspaces) != 1 || string(st.Budget) != "null" {
 		t.Fatalf("status --json = %d %q", code, out)
+	}
+}
+
+// The status line carries the remaining budget of the rolling window and the
+// reason of the last skipped job, so a silent workspace explains itself.
+func TestLearnStatus_ShowsBudgetAndLastSkip(t *testing.T) {
+	f := newLearnCLIFx(t)
+	sys, sysChat, err := f.s.CreateSystemTask(f.ws.ID, "learning", "/cwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	if _, err := f.s.CreateRun(store.Run{ID: "spent", TaskID: sys.ID, ChatID: sysChat.ID, Provider: "claude-native",
+		Status: "done", StartedAt: now.Add(-time.Hour), Purpose: "reflect"}); err != nil {
+		t.Fatal(err)
+	}
+	in, cost := int64(1000), 0.10
+	if err := f.s.UpsertRunUsage(store.RunUsage{RunID: "spent", TaskID: sys.ID, Provider: "claude-native", Source: "test",
+		InputTokens: &in, CostUSD: &cost}); err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2026, 12, 6, 19, 53, 0, 0, time.UTC)
+	if _, err := f.s.CreateLearningJob(store.LearningJob{WorkspaceID: f.ws.ID, Kind: "reflect", TriggerKind: "cadence",
+		Status: "skipped", SkipReason: "budget", CreatedAt: at, FinishedAt: &at}); err != nil {
+		t.Fatal(err)
+	}
+
+	code, out, errOut := learn(t, "status")
+	for _, part := range []string{"budget left $0.15 of $0.25", "149000 of 150000 tokens (24h)", "last skip: budget at 2026-12-06T19:53:00Z"} {
+		if code != 0 || !strings.Contains(out, part) {
+			t.Fatalf("status = %d, missing %q in\n%s\nstderr: %s", code, part, out, errOut)
+		}
 	}
 }
 

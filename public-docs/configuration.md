@@ -333,6 +333,7 @@ them only if you know you need to.
 | `learning.failureResultKB` | `2` |
 | `learning.dailyBudgetUSD` | `0.25` |
 | `learning.dailyBudgetTokens` | `150000` |
+| `learning.skipSeats` | `[supervisor, steward]` |
 | `learning.probationRuns` | `25` |
 | `learning.capacity` | `30` |
 | `learning.curatorEveryLandings` | `5` |
@@ -357,6 +358,16 @@ them only if you know you need to.
 Every number must be 1 or more. Budgets must be above 0, and
 `learning.probe.perProbeBudgetUSD` may not exceed `learning.probe.dailyBudgetUSD`.
 `learning.similarity` needs `0 < possible < duplicate <= 1`.
+
+The daily budget is a rolling 24-hour window, compared in real time (UTC)
+whatever the local timezone. `learning.dailyBudgetTokens` counts input, output
+and cache-write tokens at full weight and cache reads at 10% (a cache read costs
+about a tenth of fresh input). `learning.skipSeats` names the seats reflection
+never learns from, by role (`lead`, `peer`, `validator`, `supervisor`,
+`steward`) or exact profile name; supervisor and steward chats are skipped by
+default because they are orchestration and oversight, not work evidence.
+Among the other seats, reflection prefers lead, peer and validator chats that
+show failed runs, corrections (interrupted runs) or rework (repeated runs).
 
 ## Environment variables
 

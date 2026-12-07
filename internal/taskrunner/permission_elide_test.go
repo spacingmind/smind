@@ -88,15 +88,13 @@ func TestExecuteDetail_NoHeredocUnchanged(t *testing.T) {
 	}
 }
 
-// A command whose raw text exceeds the detail cap stays PolicyTruncated even
-// when its elided form is short: the policy engine treats a truncated command
-// as "ask" before any rule or floor, and eliding a long body must not change
-// that decision. The card itself is not marked truncated: what it shows is whole.
-func TestExecuteDetail_LongBodyStaysTruncated(t *testing.T) {
+// Display limits never cut the policy input, even for a large heredoc body.
+func TestExecuteDetail_LongBodyKeepsFullPolicyInput(t *testing.T) {
 	t.Parallel()
 	d := &PermissionDetail{Kind: "execute"}
-	d.setExecuteCommand("cat <<EOF\n" + strings.Repeat("x", detailCommandMaxBytes*2) + "\nEOF\n")
-	if len(d.Command) >= detailCommandMaxBytes || d.Truncated || !d.PolicyTruncated {
+	cmd := "cat <<EOF\n" + strings.Repeat("x", detailCommandMaxBytes*2) + "\nEOF\n"
+	d.setExecuteCommand(cmd)
+	if len(d.Command) >= detailCommandMaxBytes || d.Truncated || d.PolicyTruncated || d.PolicyCommand != cmd {
 		t.Errorf("Command %d bytes, Truncated=%v PolicyTruncated=%v", len(d.Command), d.Truncated, d.PolicyTruncated)
 	}
 }

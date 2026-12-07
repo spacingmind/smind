@@ -210,6 +210,17 @@ type learnStatusResult struct {
 		PendingProposals int    `json:"pendingProposals"`
 		ActiveSkills     int    `json:"activeSkills"`
 		DisabledSkills   int    `json:"disabledSkills"`
+		Budget           struct {
+			WindowHours int     `json:"windowHours"`
+			UsedUSD     float64 `json:"usedUsd"`
+			UsedTokens  int64   `json:"usedTokens"`
+			CapUSD      float64 `json:"capUsd"`
+			CapTokens   int     `json:"capTokens"`
+		} `json:"budget"`
+		LastSkip *struct {
+			Reason string `json:"reason"`
+			At     string `json:"at"`
+		} `json:"lastSkip"`
 	} `json:"workspaces"`
 }
 
@@ -249,6 +260,23 @@ func learnStatus(args []string) int {
 		fmt.Fprintf(tw, "%d\t%s\t%s\t%d\t%d\t%d\n", w.ID, w.Title, w.LearningMode, w.PendingProposals, w.ActiveSkills, w.DisabledSkills)
 	}
 	tw.Flush()
+	for _, w := range st.Workspaces {
+		leftUSD := w.Budget.CapUSD - w.Budget.UsedUSD
+		if leftUSD < 0 {
+			leftUSD = 0
+		}
+		leftTokens := int64(w.Budget.CapTokens) - w.Budget.UsedTokens
+		if leftTokens < 0 {
+			leftTokens = 0
+		}
+		fmt.Printf("workspace %d: budget left $%.2f of $%.2f, %d of %d tokens (%dh)",
+			w.ID, leftUSD, w.Budget.CapUSD, leftTokens, w.Budget.CapTokens, w.Budget.WindowHours)
+		if w.LastSkip != nil {
+			fmt.Printf("; last skip: %s at %s\n", w.LastSkip.Reason, w.LastSkip.At)
+		} else {
+			fmt.Println("; last skip: none")
+		}
+	}
 	return 0
 }
 

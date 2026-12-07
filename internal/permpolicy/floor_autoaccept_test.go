@@ -30,6 +30,9 @@ func TestAutoAcceptFloor_Table(t *testing.T) {
 		`smind permission chat-send create 1 2 3 4`: "",
 		`smind policy init`:                         smindConfigID,
 		`smind workspace policy set 1 x`:            smindConfigID,
+		`smind workspace mode 1 steward`:            smindConfigID,
+		`smind workspace preset 1 managed`:          smindConfigID,
+		`smind workspace mode 1 override abc`:       smindConfigID,
 		`cp x ~/.smind/config.yaml`:                 "no-install-state",
 		`cp x /other/worktree/f`:                    "no-destructive-outside",
 		`cp ~/.local/bin/smind ~/.local/bin/smind.bak && cp ./smind ~/.local/bin/smind && smind stop; sleep 2; smind serve > /tmp/x.log 2>&1 &`: replaceBinaryID,
@@ -52,7 +55,7 @@ func TestAutoAcceptFloor_Table(t *testing.T) {
 		`cat <<'EOF' > notes.md
 hello
 EOF`,
-		`smind policy audit`, `smind config get server.port`, `smind profile list`, `smind task list`, `smind status`,
+		`smind policy audit`, `smind config get server.port`, `smind profile list`, `smind task list`, `smind status`, `smind workspace mode 1`,
 		`SMIND_HOME=/tmp/sbx smind serve --port 5999`, `env SMIND_HOME=/tmp/sbx smind stop`,
 		`for f in *.go; do gofmt -l $f; done`, `cd web && bun install`, `ls ~/.local/bin`, `~/.local/bin/smind --version`,
 	}

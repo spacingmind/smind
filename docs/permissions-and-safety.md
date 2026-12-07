@@ -9,6 +9,8 @@ Principle: smind never decides by itself that a tool call is safe. The
 provider's own permission mode is the boundary; smind's deterministic policy
 can only deny or defer to a person (ADR-0019).
 
+The one deliberate exception is Steward Mode, a per-workspace choice you make: the Steward seat then answers asks that stay inside the task worktree, never one a floor or a Human-only scope covers. See [modes.md](modes.md).
+
 ## Permission modes
 
 A run has one provider-scoped `permissionMode` string. Its value is one of the
@@ -112,6 +114,17 @@ compound command goes through the same parser as every other shell request, and 
 floors judge it first. When nothing can be extracted the request still asks (fail
 closed) and `smind policy audit` shows the reason (`no command in the tool call` or
 `no path in the tool call`).
+
+For partial permission requests, the ACP client recovers omitted `rawInput` and
+`kind` from tool-call events with the same session and `toolCallId`. Explicit
+request fields take precedence; another call or session cannot supply input.
+Only active calls are retained, and prompt completion clears the cache.
+The engine judges the full raw command, independently of the permission card's
+2,048-byte display limit. This applies equally to OpenCode and native Claude
+seats, including floors that match commands after that display limit. Policy
+input stays in daemon-only fields. If only a visibly shortened title (ending in
+`…` or `...`) is available for an execute call, the request still asks with
+`command truncated by provider`; the run log keeps the visible text.
 
 ### Redirects
 

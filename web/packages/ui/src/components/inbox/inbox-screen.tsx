@@ -46,6 +46,7 @@ function kindLabel(item: InboxItem): string {
   if (item.kind === "host_down") return "Unreachable";
   if (item.kind === "run_failed") return "Run failed";
   if (item.kind === "handoff_blocked") return "Blocked";
+  if (item.kind === "steward_decision") return "Steward";
   return item.attention === "high" ? "Needs a decision" : "Passed";
 }
 

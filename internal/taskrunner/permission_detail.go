@@ -56,8 +56,8 @@ type PermissionDetail struct {
 	GitRule *GitRuleInfo `json:"gitRule,omitempty"`
 	// Heredocs lists the heredoc bodies Command elides (see setExecuteCommand).
 	Heredocs []HeredocRef `json:"heredocs,omitempty"`
-	// PolicyCommand and PolicyTruncated are the RAW command (capped as it
-	// always was) and its truncation flag: what the policy engine, the floor
+	// PolicyCommand and PolicyTruncated are the full RAW command and its
+	// provider truncation flag: what the policy engine, the floor
 	// and the seat floor judge. They are never the elided Command: a heredoc
 	// marker re-scans as a new heredoc and would swallow every command after
 	// it. RevealBodies are the raw bodies a human may reveal. All three stay in
@@ -200,6 +200,13 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 			d.GitRule = gitRuleInfoForTask(worktree, cmd, gitless)
 		} else {
 			d.PolicyDoubt = "no command in the tool call (rawInput has none of " + strings.Join(rawCommandKeys, ", ") + ")"
+			// A shortened title is display evidence, never executable policy
+			// input. Keep it for the run log and preserve the truncation reason.
+			if title := strings.TrimSpace(tc.Title); strings.HasSuffix(title, "…") || strings.HasSuffix(title, "...") {
+				d.Command, _ = capBytes(tc.Title, detailCommandMaxBytes)
+				d.Truncated = true
+				d.PolicyTruncated = true
+			}
 		}
 		return d
 	case "edit":

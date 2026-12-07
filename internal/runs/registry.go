@@ -318,6 +318,8 @@ type Registry struct {
 	// policy is the permission policy engine consulted before a request is
 	// parked for a human (ADR-0047); nil = none. Guarded by mu.
 	policy *permpolicy.Engine
+	// steward answers asks in Steward Mode (#1334); nil = every ask waits for the Human.
+	steward StewardApprover
 }
 
 // SetPermissionTimeout overrides how long a pending permission request
@@ -1889,6 +1891,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		detail = withPolicy(detail, floorInfo(*floorHit))
 	}
 	policyOn := detail != nil && detail.Policy != nil
+	askedByRule := detail != nil && detail.Policy != nil && detail.Policy.RuleID != "" && detail.Policy.Action == string(permpolicy.ActionAsk)
 
 	// A saved grant (docs/plans/completed/saved-grants.md) only ever turns the
 	// engine's plain, grantable `ask` into allow_once, after the floor and every
@@ -1901,6 +1904,12 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 			}
 			detail = withGrantOffer(detail, grant)
 		}
+	}
+
+	// Steward Mode (#1334): an ask that stays inside the task worktree is
+	// answered by the Steward seat, audited; everything else waits for the Human.
+	if id, reason, ok := d.applySteward(ctx, requestID, summary, detail, options, askedByRule); ok {
+		return id, reason, nil
 	}
 
 	ch := make(chan permissionAnswer, 1)

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/tasktree"
 	"github.com/spacingmind/smind/internal/validation"
+	"github.com/spacingmind/smind/internal/wsmode"
 )
 
 // The inbox.* RPCs (ADR-0045 §5): one derived list of what needs a person.
@@ -158,6 +160,27 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 					RunID: r.ID, TaskID: r.TaskID, SideEffects: r.SideEffects,
 					SecondInterruption: second, FinishedAt: at.UTC(),
 				})
+			}
+			return out
+		},
+		StewardDecisions: func() []inbox.StewardDecision {
+			rows, err := db.ListPolicyAudit(store.PolicyAuditFilter{Limit: 200})
+			if err != nil {
+				return nil
+			}
+			overridden := map[string]bool{}
+			for _, r := range rows {
+				if r.Decision == wsmode.DecisionOverride {
+					overridden[r.RequestID] = true
+				}
+			}
+			var out []inbox.StewardDecision
+			for _, r := range rows {
+				if (r.Decision != wsmode.DecisionAllow && r.Decision != wsmode.DecisionDeny && r.Decision != wsmode.DecisionError) ||
+					overridden[r.RequestID] || time.Since(r.CreatedAt) > 24*time.Hour {
+					continue
+				}
+				out = append(out, inbox.StewardDecision{RequestID: r.RequestID, TaskID: r.TaskID, Decision: strings.TrimPrefix(r.Decision, "steward_"), Target: r.Target, Reason: r.Reasons, At: r.CreatedAt})
 			}
 			return out
 		},

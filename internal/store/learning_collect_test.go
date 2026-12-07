@@ -177,6 +177,9 @@ func TestListTailCandidates(t *testing.T) {
 	if _, err := f.s.ArchiveChat(arch.ID); err != nil {
 		t.Fatal(err)
 	}
+	// Stored in +07 wall time, finished 30 minutes before idleBefore in real
+	// time: its text looks 7.5 hours newer, so a raw text compare drops it.
+	local := mk(f.ws, f.task, "local", 12, "done", idleBefore.Add(-30*time.Minute).In(time.FixedZone("UTC+7", 7*3600)))
 
 	// A chat in an 'off' workspace and a system task's chat are never candidates.
 	offWS, _ := f.s.CreateWorkspace(Workspace{Path: "/off", Title: "off", RoutingPolicy: "hard"})
@@ -196,8 +199,8 @@ func TestListTailCandidates(t *testing.T) {
 	for _, c := range got {
 		ids[c.ID] = true
 	}
-	if len(got) != 2 || !ids[idle.ID] || !ids[arch.ID] {
-		t.Fatalf("candidates = %+v, want idle + archived only", got)
+	if len(got) != 3 || !ids[idle.ID] || !ids[arch.ID] || !ids[local.ID] {
+		t.Fatalf("candidates = %+v, want idle + archived + local only", got)
 	}
 }
 
@@ -230,15 +233,72 @@ func TestSumLearningUsageForWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// reported: 100 in + 20 out + 4000 cache read + 900 cache write = 5020;
+	// reported: 100 in + 20 out + 900 cache write + 10% of 4000 cache read = 1420;
 	// nullcost: 7 + 3 = 10.
-	if cost != 0.05 || tokens != 5030 || unreported != 2 {
-		t.Fatalf("sum = cost %v tokens %d unreported %d, want 0.05/5030/2", cost, tokens, unreported)
+	if cost != 0.05 || tokens != 1430 || unreported != 2 {
+		t.Fatalf("sum = cost %v tokens %d unreported %d, want 0.05/1430/2", cost, tokens, unreported)
 	}
 	// Another workspace sees nothing.
 	other, _ := f.s.CreateWorkspace(Workspace{Path: "/o", Title: "o", RoutingPolicy: "hard"})
 	if cost, tokens, unreported, _ = f.s.SumLearningUsageForWorkspace(other.ID, since); cost != 0 || tokens != 0 || unreported != 0 {
 		t.Fatalf("other workspace leaked: %v %d %d", cost, tokens, unreported)
+	}
+}
+
+// A run stored in local (+07) wall time is judged in real time: a 25h-old run
+// is outside the 24h window even though its local text looks 18h old.
+func TestLearningBudget_LocalTimeStartedAt_WindowIs24h(t *testing.T) {
+	t.Parallel()
+	f := newCollectFixture(t, "propose")
+	sys, sysChat, err := f.s.CreateSystemTask(f.ws.ID, "learning", "/cwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := collectBase
+	since := now.Add(-24 * time.Hour)
+	plus7 := time.FixedZone("UTC+7", 7*3600)
+	add := func(id string, started time.Time, in int64) {
+		f.run(t, id, sysChat.ID, sys.ID, started, tp(started.Add(time.Minute)), "done", "reflect", 0)
+		if err := f.s.UpsertRunUsage(RunUsage{RunID: id, TaskID: sys.ID, Provider: "claude-native", Source: "x", InputTokens: ptr(in)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	add("outside-local", now.Add(-25*time.Hour).In(plus7), 1000)
+	add("outside-utc", now.Add(-25*time.Hour), 100)
+	add("inside-local", now.Add(-23*time.Hour).In(plus7), 10)
+	add("inside-fractional", now.Add(-23*time.Hour).Add(500*time.Millisecond).In(plus7), 20)
+
+	_, tokens, _, err := f.s.SumLearningUsageForWorkspace(f.ws.ID, since)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tokens != 30 {
+		t.Fatalf("tokens in the 24h window = %d, want 30 (only the 23h-old runs)", tokens)
+	}
+}
+
+// Cache reads weigh a tenth of a token in the budget; cache writes stay full.
+func TestLearningBudget_CacheReadsWeighted(t *testing.T) {
+	t.Parallel()
+	f := newCollectFixture(t, "propose")
+	sys, sysChat, err := f.s.CreateSystemTask(f.ws.ID, "learning", "/cwd")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := collectBase
+	f.run(t, "mixed", sysChat.ID, sys.ID, now.Add(-time.Hour), tp(now), "done", "reflect", 0)
+	in, out, cacheRead, cacheWrite := int64(1000), int64(500), int64(40000), int64(2000)
+	if err := f.s.UpsertRunUsage(RunUsage{RunID: "mixed", TaskID: sys.ID, Provider: "claude-native", Source: "x",
+		InputTokens: &in, OutputTokens: &out, CachedInputTokens: &cacheRead, CacheWriteTokens: &cacheWrite, CostUSD: ptr(0.02)}); err != nil {
+		t.Fatal(err)
+	}
+	_, tokens, _, err := f.s.SumLearningUsageForWorkspace(f.ws.ID, now.Add(-24*time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 1000 in + 500 out + 4000 (10% of 40000 cache reads) + 2000 cache write.
+	if tokens != 7500 {
+		t.Fatalf("weighted tokens = %d, want 7500", tokens)
 	}
 }
 
