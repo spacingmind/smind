@@ -65,7 +65,7 @@ test('W3-01 tabs, separator, and segmented control keep computed-style parity li
 
   // Open Quick New Task dialog to verify SegmentedControl computed styles.
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   const dialog = page.getByRole('dialog').last()
   await expect(dialog).toBeVisible()
 

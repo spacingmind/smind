@@ -9,7 +9,7 @@ test('W2-03 a select opened inside a dialog is visible above it and can be chose
   await app.openApp()
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   const dialog = page.getByRole('dialog').last()
   await expect(dialog).toBeVisible()
   await dialog.locator('[data-slot="select-trigger"]').first().click()

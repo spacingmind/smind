@@ -91,7 +91,7 @@ async function openCloneStep(app: App) {
   if (app.narrow) {
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('smind:new-workspace')))
   } else {
-    await page.getByTestId('sidebar-footer-add-workspace').click()
+    await page.getByTestId('sidebar-quick-new-workspace').click()
   }
   await expect(page.getByTestId('add-project-dialog')).toBeVisible()
   await page.getByTestId('add-project-method-clone').click()

@@ -19,7 +19,7 @@ async function startRun(app: App, name: string) {
   await app.openApp()
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   await page.getByTestId('dialog-new-task-title-input').fill(name)
   await page.getByTestId('dialog-new-task-submit').click()
   await expect(page.getByTestId('app-header-title').filter({ hasText: name }).first()).toBeVisible()

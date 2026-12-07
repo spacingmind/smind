@@ -15,7 +15,7 @@ test('J04/J06/J07 smoke: workspaces, new task with the UAT agent, prompt, timeli
   // J06: New task through the dialog (the quick action targets the selected task's workspace)
   await app.openTask('idle-done')
   await app.openDrawer()
-  await page.getByTestId('sidebar-quick-new-task').click()
+  await app.openNewTask()
   const title = `smoke-${test.info().project.name}`
   await page.getByTestId('dialog-new-task-title-input').fill(title)
   await expect(page.getByRole('dialog').last()).toContainText('in alpha')
