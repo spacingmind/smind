@@ -294,27 +294,33 @@ func TestJournal_TransitionCostsAtMostTwoWrites(t *testing.T) {
 	}
 	writes()
 	now := time.Now().UTC()
-	for name, fn := range map[string]func() error{
-		"run create": func() error {
+	// An ordered slice, not a map: run status needs the row run create writes,
+	// and map iteration order is random.
+	steps := []struct {
+		name string
+		fn   func() error
+	}{
+		{"run create", func() error {
 			_, err := s.CreateRun(store.Run{ID: "r1", TaskID: task.ID, Provider: "glm", Prompt: "p", Status: "running", StartedAt: now})
 			return err
-		},
-		"run status": func() error { _, err := s.UpdateRunStatus("r1", "done", &now, "end_turn", ""); return err },
-		"task status": func() error {
+		}},
+		{"run status", func() error { _, err := s.UpdateRunStatus("r1", "done", &now, "end_turn", ""); return err }},
+		{"task status", func() error {
 			_, err := s.UpdateTaskStatus(task.ID, "running")
 			return err
-		},
-	} {
+		}},
+	}
+	for _, step := range steps {
 		writes()
-		if err := fn(); err != nil {
-			t.Fatalf("%s: %v", name, err)
+		if err := step.fn(); err != nil {
+			t.Fatalf("%s: %v", step.name, err)
 		}
 		// the deletions of the counter reads above are not counted: they
 		// target _wc, which has no trigger.
 		if n := writes(); n > 2 {
-			t.Errorf("%s cost %d row writes, want at most 2 (the change + one journal row)", name, n)
+			t.Errorf("%s cost %d row writes, want at most 2 (the change + one journal row)", step.name, n)
 		} else if n < 2 {
-			t.Errorf("%s cost %d row writes: the journal row is missing (want the change + one journal row)", name, n)
+			t.Errorf("%s cost %d row writes: the journal row is missing (want the change + one journal row)", step.name, n)
 		}
 	}
 }

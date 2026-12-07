@@ -30,7 +30,7 @@ func hasEndpoint(eps []browser.Endpoint, host string, port int) bool {
 
 func fastResolver(lookup lookupFunc) *nameResolver {
 	r := newNameResolver(lookup)
-	r.wait, r.timeout = 150*time.Millisecond, time.Second
+	r.wait, r.timeout = schedulerWait, time.Second
 	return r
 }
 
@@ -133,6 +133,8 @@ func TestFleetPeerNameKeepsTheLastGoodAnswerWhenTheLookupFails(t *testing.T) {
 	if _, err := s.Endpoints(); err != nil {
 		t.Fatal(err)
 	}
+	// Keep the hang check's measured delay the wait, not the lookup timeout.
+	s.resolver.wait = 150 * time.Millisecond
 	for _, m := range []int32{1, 2} {
 		mode.Store(m)
 		time.Sleep(550 * time.Millisecond) // sleep-ok: past the half-second cache window, so the next read refreshes
