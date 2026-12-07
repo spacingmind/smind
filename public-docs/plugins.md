@@ -531,11 +531,14 @@ are ever sent; anything else fails `unknown_rpc` without reaching the process.
   under the list and leaves the box alone. The same name and collision rules as
   prompt commands apply. The command palette does not list RPC commands yet.
 
-Three working example plugins live under `plugin-examples/` in the repository:
+Four working example plugins live under `plugin-examples/` in the repository:
 `plugin-examples/hello-process/` (process plugin with RPCs, a hook and panels),
-`plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`) and
+`plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`),
 `plugin-examples/starter-pack/` (zero-process data-only plugin with a skill,
-profile, prompt command, light+dark theme, palette panel and MCP server);
+profile, prompt command, light+dark theme, palette panel and MCP server) and
+`plugin-examples/orchestration-pack/` (the Managed preset's operating rules:
+Supervisor, Lead and validator seats, a typed brief skill and the Sentinel,
+resume and release-check commands);
 [Writing a plugin](plugins-authoring.md) walks through them.
 
 ## Further reading
