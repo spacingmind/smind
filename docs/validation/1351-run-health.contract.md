@@ -37,7 +37,7 @@ acs:
     covers:
       tests: [TestRunHealth_RPCVerdictsFromStore]
   - id: DIFF-REVIEW
-    text: "Review every changed file in `git diff origin/develop...HEAD --stat` (21 files: runhealth pkg, store/run_health.go, wsapi run_health + reload + session + server, config, CLI run_health, mcp_run_tools, docs, public-docs, SKILL.md, this contract). Read-only, no new write path, run.health the only allowlist addition."
+    text: "Review every changed file in `git diff origin/develop...HEAD --stat` (22 files: runhealth pkg, methods.golden, store/run_health.go, wsapi run_health + reload + session + server, config, CLI run_health, mcp_run_tools, docs, public-docs, SKILL.md, this contract). Read-only, no new write path, run.health the only allowlist addition."
     covers:
       commands: [DIFF]
 tests:
