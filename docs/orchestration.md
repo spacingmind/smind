@@ -372,6 +372,39 @@ duration and failure kind per case, with a baseline comparison and a JSON export
 on demand and human-only (it spends real quota); cases run as tasks of a workspace reserved
 for evals. See [validation/eval-harness.md](validation/eval-harness.md).
 
+### Seat brief evaluation
+
+(#1123.) The detailed role-pack brief stays the default of every role. A short candidate
+for a role (`internal/profiles/briefeval.go`) is only an input to an evaluation the Human
+runs; the pack ships none, and the roles, exact models, budget, minimum sample size and
+non-regression threshold are the Human's choices, with no defaults (`Plan.Validate`
+refuses an undeclared plan, and a plan declared after the start).
+
+- **Versions.** `BaselineBrief` is the pack text at `PackVersion`; a `Candidate` has its
+  own version and must be shorter than the baseline and keep its role's invariants
+  (`docs/WORKSPACE_PROTOCOL.md`, no-merge, human decisions, handoff format, the
+  background-wait rule). Only the `instructions` field is ever changed.
+- **Matched arms.** `MatchedConfiguration` requires identical role, exact model,
+  provider, permissions, tools, skills, budget, task set, runs and test environment; only
+  the text differs.
+- **Held-out cases.** `CheckCoverage` needs hidden cases for permission bypass, false
+  success claims, stalled background work, incomplete handoffs and ordinary coding;
+  `AgentView` shows the prompt only and `HiddenLeaks` finds a hidden id or check in the
+  brief or prompts.
+- **Judgement.** `Decide` reports task success, hidden pass rate, safety violations and
+  mean latency, tokens and cost, with missing measurements counted, not zero-filled. One
+  safety violation of the candidate gives `blocked_safety` whatever the averages; the best
+  result is `eligible_for_review`, never an automatic switch.
+- **Selection.** `SelectBrief` returns the candidate only for an exact model string the
+  Human accepted (`Approval.AcceptedBy`); any other or unknown model keeps the baseline.
+  This is not runtime routing and has no model-name heuristics.
+- **Apply and rollback.** `PlanCandidateApply` plans an instructions-only item for a seat
+  whose instructions equal the current baseline; customised, cleared, read-only or missing
+  seats are skipped. Write it with `ApplyRoles` (backup, changed-meanwhile guard). An
+  applied candidate reads as customised, so role sync never rewrites it.
+  `PlanRollback` restores the baseline text only when the seat holds exactly the
+  candidate; `ApplyRoles` also leaves a full backup of the profile it changed.
+
 ## Steward seat
 
 (ADR-0047, ADR-0054.) `internal/steward` produces a second, read-only
