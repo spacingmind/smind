@@ -39,65 +39,65 @@ acs:
   - id: CLI-INBOX-UI
     text: "The CLI shows/sets the mode and applies a preset, the Inbox digests Steward decisions, the Settings section registers and switches/overrides, and the run log labels a Steward answer."
     covers:
-      tests: [TestWorkspaceModeCLI_ShowSetPreset, TestInboxList_StewardDecisionDigest, workspace-mode-settings, permission-reason]
+      tests: [TestWorkspaceModeCLI_ShowSetPreset, TestInboxList_StewardDecisionDigest]
   - id: DIFF-REVIEW
-    text: "Whole-diff review: every file changed vs the merge base is covered by an AC above (cmd/smind/workspace.go, workspace_mode.go and test; docs/README.md, modes.md, permissions-and-safety.md; internal/config/steward.go; inbox; permpolicy floor_smind.go, humanonly.go, steward_scope.go and tests; runs registry.go and steward_mode.go and test; store policyaudit.go, schema.sql, workspace_mode.go and test; taskrunner/event.go; wsapi inbox.go, server.go, workspace_mode.go and test; wsmode apply.go, approver.go, judge.go, mode.go and test; web settings, inbox, permission-reason, types, query-keys). No floor widened, nothing lets an agent switch the mode or approve itself."
+    text: "Whole-diff review: every changed file vs the merge base (cmd, docs, config, inbox, permpolicy, runs, store, taskrunner, wsapi, wsmode, web settings/inbox) is covered above; no floor widened; nothing lets an agent switch the mode or approve itself."
     covers:
       commands: [C1, C2]
 tests:
   - name: TestWorkspaceMode_DefaultSupervisedAndRoundTrip
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/store -run '^TestWorkspaceMode_DefaultSupervisedAndRoundTrip$' -count=1"
+    run: "go test ./internal/store -run '^TestWorkspaceMode_DefaultSupervisedAndRoundTrip$' -count=1"
     timeoutSec: 600
   - name: TestStewardScope
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/permpolicy -run '^TestStewardScope$' -count=1"
+    run: "go test ./internal/permpolicy -run '^TestStewardScope$' -count=1"
     timeoutSec: 300
   - name: TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/permpolicy -run '^TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox$' -count=1"
+    run: "go test ./internal/permpolicy -run '^TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox$' -count=1"
     timeoutSec: 300
   - name: TestApprover_HumanFirstCases
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/wsmode -run '^TestApprover_HumanFirstCases$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestApprover_HumanFirstCases$' -count=1"
     timeoutSec: 300
   - name: TestApprover_RateCapSendsToHuman
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/wsmode -run '^TestApprover_RateCapSendsToHuman$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestApprover_RateCapSendsToHuman$' -count=1"
     timeoutSec: 300
   - name: TestApprover_OverrideMakesTheSameRequestAskTheHuman
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/wsmode -run '^TestApprover_OverrideMakesTheSameRequestAskTheHuman$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestApprover_OverrideMakesTheSameRequestAskTheHuman$' -count=1"
     timeoutSec: 300
   - name: TestPreset_Managed_ConfiguresSupervisorSentinelSteward
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/wsapi -run '^(TestPreset_Managed_ConfiguresSupervisorSentinelSteward|TestPreset_MissingSupervisorIsReportedNotInvented|TestPreset_SoloAndTeam_StaySupervised)$' -count=1"
+    run: "go test ./internal/wsapi -run '^(TestPreset_Managed_ConfiguresSupervisorSentinelSteward|TestPreset_MissingSupervisorIsReportedNotInvented|TestPreset_SoloAndTeam_StaySupervised)$' -count=1"
+    timeoutSec: 600
+  - name: TestPreset_MissingSupervisorIsReportedNotInvented
+    run: "go test ./internal/wsapi -run '^TestPreset_MissingSupervisorIsReportedNotInvented$' -count=1"
+    timeoutSec: 600
+  - name: TestPreset_SoloAndTeam_StaySupervised
+    run: "go test ./internal/wsapi -run '^TestPreset_SoloAndTeam_StaySupervised$' -count=1"
     timeoutSec: 600
   - name: TestWorkspaceMode_RPC_HumanOnly
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/wsapi -run '^TestWorkspaceMode_RPC_HumanOnly$' -count=1"
+    run: "go test ./internal/wsapi -run '^TestWorkspaceMode_RPC_HumanOnly$' -count=1"
     timeoutSec: 600
   - name: TestStewardMode_OutsideWorktreeAsk_GoesToHuman
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/runs -run '^TestStewardMode_OutsideWorktreeAsk_GoesToHuman$' -count=1"
+    run: "go test ./internal/runs -run '^TestStewardMode_OutsideWorktreeAsk_GoesToHuman$' -count=1"
     timeoutSec: 600
   - name: TestStewardMode_InWorktreeAsk_AnsweredBySteward_Audited
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/runs -run '^(TestStewardMode_InWorktreeAsk_AnsweredBySteward_Audited|TestSteward_Error_FallsBackToHuman|TestStewardMode_FloorStillDenies|TestSupervised_AskWaitsForHuman|TestWorkspaceMode_SwitchLive_NoRestart)$' -count=1"
+    run: "go test ./internal/runs -run '^(TestStewardMode_InWorktreeAsk_AnsweredBySteward_Audited|TestSteward_Error_FallsBackToHuman|TestStewardMode_FloorStillDenies|TestSupervised_AskWaitsForHuman|TestWorkspaceMode_SwitchLive_NoRestart)$' -count=1"
     timeoutSec: 600
   - name: TestSteward_Error_FallsBackToHuman
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/runs -run '^TestSteward_Error_FallsBackToHuman$' -count=1"
+    run: "go test ./internal/runs -run '^TestSteward_Error_FallsBackToHuman$' -count=1"
     timeoutSec: 600
   - name: TestStewardMode_FloorStillDenies
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/runs -run '^TestStewardMode_FloorStillDenies$' -count=1"
+    run: "go test ./internal/runs -run '^TestStewardMode_FloorStillDenies$' -count=1"
     timeoutSec: 600
   - name: TestSupervised_AskWaitsForHuman
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/runs -run '^TestSupervised_AskWaitsForHuman$' -count=1"
+    run: "go test ./internal/runs -run '^TestSupervised_AskWaitsForHuman$' -count=1"
     timeoutSec: 600
   - name: TestWorkspaceMode_SwitchLive_NoRestart
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/runs -run '^TestWorkspaceMode_SwitchLive_NoRestart$' -count=1"
+    run: "go test ./internal/runs -run '^TestWorkspaceMode_SwitchLive_NoRestart$' -count=1"
     timeoutSec: 600
   - name: TestWorkspaceModeCLI_ShowSetPreset
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./cmd/smind -run '^TestWorkspaceModeCLI_ShowSetPreset$' -count=1"
+    run: "go test ./cmd/smind -run '^TestWorkspaceModeCLI_ShowSetPreset$' -count=1"
     timeoutSec: 600
   - name: TestInboxList_StewardDecisionDigest
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && go test ./internal/inbox -run '^TestInboxList_StewardDecisionDigest$' -count=1"
-    timeoutSec: 300
-  - name: workspace-mode-settings
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74/web/packages/ui && bun run test:unit src/components/settings/workspace-mode-settings.test.tsx"
-    timeoutSec: 300
-  - name: permission-reason
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74/web/packages/ui && bun run test:unit src/components/timeline/permission-reason.test.ts"
+    run: "go test ./internal/inbox -run '^TestInboxList_StewardDecisionDigest$' -count=1"
     timeoutSec: 300
 mutations:
   - id: M_SCOPE_PATH
@@ -122,17 +122,17 @@ mutations:
     expectFail: [TestWorkspaceMode_RPC_HumanOnly]
 commands:
   - id: C1
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && gofmt -l cmd/smind internal/permpolicy internal/wsmode internal/wsapi internal/runs internal/store internal/inbox"
+    run: "gofmt -l cmd/smind internal/permpolicy internal/wsmode internal/wsapi internal/runs internal/store internal/inbox"
     timeoutSec: 120
   - id: C2
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && git diff --name-only origin/develop...HEAD"
+    run: "git diff --name-only origin/develop...HEAD"
     timeoutSec: 60
   - id: C3
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-claude-s-1334-supervised-steward-dne8xds4to74 && grep -n 'not a sandbox\\|issues/1338\\|NotASandbox' docs/modes.md"
+    run: "grep -n 'not a sandbox\\|issues/1338\\|NotASandbox' docs/modes.md"
     timeoutSec: 60
 writeScope:
   paths: []
 limits: { budgetUsd: 3, maxMinutes: 60 }
 ---
 
-Whole-diff validation contract for #1334 (Supervised / Steward Mode). Light and dark frames of Settings > Workspace mode (1280 and 390) were captured by the Lead at /tmp/smind-1334-frames from a throwaway fixture harness (not committed); the committed UI proof is the vitest files above. Brief-aware judging is a follow-up: #1338.
+Whole-diff validation contract for #1334 (Supervised / Steward Mode). Light and dark frames of Settings > Workspace mode (1280 and 390) were captured by the Lead at /tmp/smind-1334-frames from a throwaway fixture harness (not committed); the committed UI proof is web/packages/ui src/components/settings/workspace-mode-settings.test.tsx and timeline/permission-reason.test.ts, run by CI (the contract runner cannot run them from the repo root). Brief-aware judging is a follow-up: #1338.
