@@ -49,6 +49,7 @@ export function TaskBudgetControl({ task, client }: { task: Task; client: WsClie
     queryKey: queryKeys.taskBudget(task.ID),
     queryFn: ({ signal }) => client!.call<Task>("task.get", { id: task.ID }, { signal }),
     enabled: isRoot && client !== null,
+    staleTime: 30_000, // shares the relations entry: do not re-fetch it on mount when the hook just did
     placeholderData: task,
   });
   const [open, setOpen] = useState(false);

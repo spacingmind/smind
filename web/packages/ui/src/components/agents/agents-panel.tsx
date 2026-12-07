@@ -99,7 +99,9 @@ export function AgentsPanelPane({
       return await client.call("tree.overview", { taskId: task.ID }) as any;
     },
     enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
-    refetchInterval: 5000,
+    // Refreshed with the shared debounced burst in useAgentMonitoring; tree posts emit no client event, so only a slow
+    // fallback (it pauses in a background tab) catches them.
+    refetchInterval: 60_000,
   });
   const [category, selectCategory] = useAgentTrackFocus(task.ID);
   const [archiveFinishedOpen, setArchiveFinishedOpen] = useState(false);
