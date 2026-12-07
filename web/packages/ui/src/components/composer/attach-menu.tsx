@@ -55,7 +55,7 @@ export function AttachMenu({
   return (
     <DropdownMenu onOpenChange={(open) => open && setInstantClose(false)}>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" className="size-8 rounded-lg" disabled={disabled} aria-label="Attach" title="Attach" data-testid="composer-attach-button">
+        <Button type="button" variant="ghost" className="size-8 rounded-lg p-0" disabled={disabled} aria-label="Attach" title="Attach" data-testid="composer-attach-button">
           <Icons.attach aria-hidden />
         </Button>
       </DropdownMenuTrigger>

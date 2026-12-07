@@ -41,7 +41,7 @@ import { providerModes } from "@/lib/permission-modes";
 import { RunConfigOptions } from "@/components/run-config-options";
 import { Button } from "@/components/ui/button";
 import { useActionHandler } from "@/keyboard/keyboard-provider";
-import { COMPOSER_ACTION_BUTTON_CLASS, COMPOSER_CARD_CLASS } from "@/lib/composer-shell";
+import { COMPOSER_ACTION_BUTTON_CLASS, COMPOSER_CARD_CLASS, COMPOSER_TOOLBAR_GAP_CLASS } from "@/lib/composer-shell";
 import { reasoningLevels } from "@/lib/thinking-levels";
 import type { AttachmentMeta, AttachmentRequest, ChatQueueItem, ConfigOptionParams, PermissionSettings, TaskGit, ThinkingLevel } from "@/lib/types";
 import { RpcError, type WsClientLike } from "@/lib/ws-client";
@@ -738,7 +738,7 @@ export function Composer({
             ref={toolbarRef}
             tabIndex={-1}
             data-testid="composer-toolbar-row"
-            className="flex flex-wrap items-center px-2 pb-2 pt-1 pointer-fine:gap-1 focus-visible:ring-3 focus-visible:ring-ring/50 rounded-xl"
+            className={cn("flex flex-wrap items-center px-2 pb-2 pt-1 focus-visible:ring-3 focus-visible:ring-ring/50 rounded-xl", COMPOSER_TOOLBAR_GAP_CLASS)}
           >
             {attachLimits && (
               <>
@@ -803,7 +803,7 @@ export function Composer({
               </>
             )}
             {/* Below sm the chips take their own full-width row above attach and send (order-first); from sm up it is one row. */}
-            <div className="flex flex-wrap items-center max-sm:order-first max-sm:w-full pointer-fine:gap-1">
+            <div className={cn("flex flex-wrap items-center max-sm:order-first max-sm:w-full", COMPOSER_TOOLBAR_GAP_CLASS)}>
               <RunConfigToolbar.ModelPicker showLabel />
               {boundProvider && (
                 <Popover open={switcherOpen} onOpenChange={setSwitcherOpen}>
