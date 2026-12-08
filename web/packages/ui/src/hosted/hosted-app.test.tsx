@@ -132,6 +132,7 @@ it("hosted_app_keeps_app_and_shows_reconnect_card", async () => {
   controller.state = { kind: "connecting" };
   const view = render(<HostedApp />);
   expect(await screen.findByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
+  await waitFor(() => expect(controller.listeners.size).toBeGreaterThanOrEqual(2));
   act(() => controller.emit({ kind: "reconnecting", attempt: 1 }));
   expect(screen.getByTestId("relay-status")).toHaveTextContent("Reconnecting");
   act(() => controller.emit({ kind: "connected" }));
@@ -225,6 +226,7 @@ it("hosted_app_does_not_mount_the_app_for_a_new_pairing_after_a_revoked_one", as
   controller.state = { kind: "connected" };
   render(<HostedApp />);
   expect(await screen.findByTestId("app-stub")).toBeInTheDocument();
+  await waitFor(() => expect(controller.listeners.size).toBeGreaterThanOrEqual(2));
   act(() => controller.emit({ kind: "revoked" }));
   act(() => controller.emit({ kind: "unpaired" }));
   act(() => controller.emit({ kind: "connecting" }));
