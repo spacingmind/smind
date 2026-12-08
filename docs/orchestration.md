@@ -586,7 +586,8 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
   coalesced `[child event]` notice per poll**, and the inbox gets a **derived `pr` item** (nothing is stored as a
   notification row): the newest unacknowledged event that still matters, `check_failed` leaving when a later
   `check_passed` exists, attention high for a failed check, changes requested, a conflict and a merge.
-  Resolving the item advances the watch's acknowledged cursor.
+  Resolving the item advances the watch's acknowledged cursor. Only attention=high changes are pushed to paired phones (push kind `pr`, a fixed body with no PR, reviewer or
+  check text); a plain comment or a green re-run never is.
 - **Who may watch.** A human (direct or over the relay) may `pr.watch`/`pr.unwatch`; an agent may `pr.watch` (MCP `pr_watch`)
   for **its own task only**, notification-only, ending with the task; a run an automation started may not. A task that
   opens a PR with `task.createPr` watches it automatically. Enabling the follow-up is an `automation.*` call:

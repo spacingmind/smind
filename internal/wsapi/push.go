@@ -299,6 +299,24 @@ func pushInput(e Event) (push.Input, bool) {
 			in.Title = "Automation paused: " + p.Name
 		}
 		return in, true
+	case TopicWatchPR:
+		// #1385: only attention=high changes push; the body is fixed text (no
+		// PR, reviewer or check text on a lock screen). One push per poll, keyed
+		// by the newest high event so a replay sends nothing twice.
+		p, ok := e.Payload.(watchPRPayload)
+		if !ok {
+			return push.Input{}, false
+		}
+		var last int64
+		for _, ev := range p.Events {
+			if ev.High {
+				last = max(last, ev.ID)
+			}
+		}
+		if last == 0 {
+			return push.Input{}, false
+		}
+		return push.Input{Kind: push.KindPR, Key: "pr:" + strconv.FormatInt(p.WatchID, 10) + ":" + strconv.FormatInt(last, 10), TaskID: p.TaskID}, true
 	case TopicTaskStalled:
 		p, ok := e.Payload.(stalledPayload)
 		if !ok {

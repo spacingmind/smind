@@ -874,6 +874,8 @@ type watchPREvent struct {
 	ID      int64  `json:"id"`
 	Event   string `json:"event"`
 	HeadSha string `json:"headSha,omitempty"`
+	// High marks an attention=high change (the only kind that pushes).
+	High bool `json:"high,omitempty"`
 }
 
 // stalledPayload is the payload of task.stalled events.
