@@ -282,3 +282,25 @@ func TestPolicyPush_WideningFlags_NeverAllowed(t *testing.T) {
 		}
 	}
 }
+
+// The benign list is pinned directly, not through the floor: a widening flag
+// must never be dropped by pushShorthand, and only the listed flags are.
+func TestPushShorthand_OnlyBenignFlagsDropped(t *testing.T) {
+	t.Parallel()
+	for _, flag := range []string{"--delete", "-d", "--tags", "--mirror", "--all", "--follow-tags", "--prune", "-f", "--force", "--force-with-lease", "--no-verify", "--atomic"} {
+		kind, _, dropped := pushShorthand([]string{"git", "push", flag, "origin", "task-branch"})
+		if dropped || kind == pushExplicit {
+			t.Errorf("%s: dropped=%v kind=%v, want not dropped and not rewritten", flag, dropped, kind)
+		}
+	}
+	for flag := range benignPushFlags {
+		switch flag {
+		case "-q", "--quiet", "-v", "--verbose", "-u", "--set-upstream", "--porcelain":
+		default:
+			t.Errorf("unexpected benign flag %q: the list is a Human decision", flag)
+		}
+	}
+	if len(benignPushFlags) != 7 {
+		t.Errorf("benign list has %d flags, want 7", len(benignPushFlags))
+	}
+}
