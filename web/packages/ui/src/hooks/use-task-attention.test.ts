@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { RESYNC_DEBOUNCE_MS, useTaskAttention } from "@/hooks/use-task-attention";
+import { RESYNC_DEBOUNCE_MS, pruneTerminalRuns, useTaskAttention } from "@/hooks/use-task-attention";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { RunStatusValue, RunSummary } from "@/lib/types";
 import type { WsClientLike } from "@/lib/ws-client";
@@ -376,5 +376,18 @@ describe("useTaskAttention failure classes (run failure classes)", () => {
     expect(result.current.rateLimit.get(1)).toEqual({ kind: "auth_expired", label: "Sign in again" });
     stub.fire("run.status", { runId: "c", taskId: 1, chatId: 1, status: "running" });
     expect(result.current.rateLimit.has(1)).toBe(false);
+  });
+});
+
+describe("pruneTerminalRuns (#1376)", () => {
+  it("drops the oldest terminal runs past the cap and never a running one", () => {
+    const runs = [
+      { Status: "running", order: -5 },
+      ...Array.from({ length: 6 }, (_, i) => ({ Status: "done", order: i })),
+    ];
+    pruneTerminalRuns(runs, 4);
+    expect(runs).toHaveLength(4);
+    expect(runs.some((r) => r.Status === "running")).toBe(true);
+    expect(runs.filter((r) => r.Status === "done").map((r) => r.order)).toEqual([3, 4, 5]);
   });
 });

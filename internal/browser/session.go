@@ -306,6 +306,13 @@ func (s *Session) Close() {
 }
 
 // Closed reports whether the session has ended.
+// forgetTabLocked drops a tab and its snapshot refs together (s.mu held), so a
+// closed tab leaves nothing behind in snapRefs (#1376).
+func (s *Session) forgetTabLocked(id string) {
+	delete(s.tabs, id)
+	delete(s.snapRefs, id)
+}
+
 func (s *Session) Closed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -543,7 +550,7 @@ func (s *Session) onEvent(ev Event) {
 			s.mu.Lock()
 			for id, t := range s.tabs {
 				if t.sessionID == p.SessionID {
-					delete(s.tabs, id)
+					s.forgetTabLocked(id)
 				}
 			}
 			s.mu.Unlock()
@@ -614,7 +621,7 @@ func (s *Session) onAttached(ev Event) {
 	fail := func() {
 		if isPage {
 			s.mu.Lock()
-			delete(s.tabs, p.TargetInfo.TargetID)
+			s.forgetTabLocked(p.TargetInfo.TargetID)
 			s.mu.Unlock()
 			fctx, fcancel := s.bgCtx()
 			defer fcancel()
@@ -1083,7 +1090,7 @@ func (s *Session) CloseTab(ctx context.Context, tabID string) error {
 		return err
 	}
 	s.mu.Lock()
-	delete(s.tabs, tabID)
+	s.forgetTabLocked(tabID)
 	s.mu.Unlock()
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/spacingmind/smind/internal/codex"
 	"log"
 	"os"
+	"os/exec"
 	"time"
 
 	"github.com/spacingmind/smind/internal/acp"
@@ -43,6 +44,26 @@ type acpModeCacheEntry struct {
 	models      *modelCatalog // ACP: the model option; Codex: model/list
 	probing     bool
 	lastAttempt time.Time
+	// failures counts consecutive failed probes; the retry wait doubles per
+	// failure (probeRetryAfter) so a missing or broken agent is not
+	// respawned every acpModeProbeRetry for the life of the daemon (#1376).
+	failures int
+}
+
+// acpModeProbeMaxRetry caps the exponential probe backoff.
+const acpModeProbeMaxRetry = 6 * time.Hour
+
+// probeRetryAfter is how long after the last attempt a provider that has
+// failed `failures` times in a row may be probed again.
+func probeRetryAfter(failures int) time.Duration {
+	d := acpModeProbeRetry
+	for i := 1; i < failures && d < acpModeProbeMaxRetry; i++ {
+		d *= 2
+	}
+	if d > acpModeProbeMaxRetry {
+		d = acpModeProbeMaxRetry
+	}
+	return d
 }
 
 // WithACPModeProbe makes ProviderCatalog kick a background probe (spawn
@@ -196,7 +217,7 @@ func (r *Runner) maybeProbe(provider Provider, probe func(context.Context, Provi
 	}
 	r.modeMu.Lock()
 	e := r.acpModes[provider]
-	if e.catalog != nil || e.models != nil || e.probing || (!e.lastAttempt.IsZero() && time.Since(e.lastAttempt) < acpModeProbeRetry) {
+	if e.catalog != nil || e.models != nil || e.probing || (!e.lastAttempt.IsZero() && time.Since(e.lastAttempt) < probeRetryAfter(e.failures)) {
 		r.modeMu.Unlock()
 		return
 	}
@@ -208,12 +229,18 @@ func (r *Runner) maybeProbe(provider Provider, probe func(context.Context, Provi
 	crash.GoFatal("taskrunner.acpModeProbe", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), acpModeProbeTimeout)
 		defer cancel()
-		if err := probe(ctx, provider); err != nil {
+		err := probe(ctx, provider)
+		if err != nil {
 			log.Printf("taskrunner: probe %s modes/models: %v", provider, scrubError(err, r.providerSecretValues(provider)))
 		}
 		r.modeMu.Lock()
 		e := r.acpModes[provider]
 		e.probing = false
+		if err != nil {
+			e.failures++
+		} else {
+			e.failures = 0
+		}
 		r.acpModes[provider] = e
 		r.modeMu.Unlock()
 	})
@@ -249,6 +276,12 @@ func (r *Runner) probeACPModes(ctx context.Context, provider Provider) error {
 		popts = append(popts, pextra...)
 		popts = append(popts, acp.WithEnv("NO_BROWSER=true"))
 	} else {
+		// A missing binary fails fast without a spawn; the failure feeds the
+		// probe backoff (maybeProbe), i.e. it is negatively cached. Plugin
+		// providers are skipped: their command is resolved by pluginLaunch.
+		if _, err := exec.LookPath(command[0]); err != nil {
+			return err
+		}
 		launchEnv, err := r.launchEnvEntries(provider)
 		if err != nil {
 			return fmt.Errorf("launch env: %w", err)

@@ -935,6 +935,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 			log.Printf("runs: mark queue item %d delivered (run %s): %v", item.ID, runID, err)
 			return
 		}
+		reg.forgetDeliveryAttempts(item.ID)
 		if cfg.AutomationAuditID > 0 {
 			reg.notifyMu.Lock()
 			fn := reg.onAutomationDeliver
@@ -947,6 +948,14 @@ func (reg *Registry) deliverOne(chatID int64) {
 		return
 	}
 	log.Printf("runs: chat %d queue delivery pass hit the %d-item cap; will resume at the next finish", chatID, chatQueueDeliveryCap)
+}
+
+// forgetDeliveryAttempts drops a finished queue item's attempt counter so the
+// map holds only items still queued (#1376).
+func (reg *Registry) forgetDeliveryAttempts(id int64) {
+	reg.mu.Lock()
+	delete(reg.deliveryAttempts, id)
+	reg.mu.Unlock()
 }
 
 // FolderBusyError names the other task currently writing in this folder.
@@ -1056,6 +1065,7 @@ func (reg *Registry) cancelQueuedItem(id int64, kind, reason string) {
 	if err := reg.st.MarkCancelled(id, kind, reason); err != nil {
 		return
 	}
+	reg.forgetDeliveryAttempts(id)
 	reg.notifyQueueUpdated(item.ChatID)
 	// ADR-0041 B3: a cancelled follow-up may leave the subtree quiet. Async:
 	// this can run under deliverMu, which the notifier's delivery also takes.

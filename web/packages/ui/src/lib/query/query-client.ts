@@ -25,12 +25,19 @@ import { QueryClient } from "@tanstack/react-query";
 /** Re-read an entry on mount only if it was invalidated (an event, a same-daemon reconnect); a fresh one is used as is. */
 export const refetchIfInvalidated = (query: { state: { isInvalidated: boolean } }): boolean => query.state.isInvalidated;
 
+/**
+ * Default time an unobserved entry stays cached. Per-task / per-file keys would
+ * otherwise live for the whole connection (#1376); app-wide keys that must
+ * never be dropped (accounts, usage) set `gcTime: Infinity` themselves.
+ */
+export const DEFAULT_GC_TIME_MS = 30 * 60 * 1000;
+
 export function createQueryClient(): QueryClient {
   return new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: Infinity,
-        gcTime: Infinity,
+        gcTime: DEFAULT_GC_TIME_MS,
         networkMode: "always",
         refetchOnMount: refetchIfInvalidated,
         refetchOnReconnect: false,

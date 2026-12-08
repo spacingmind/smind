@@ -14,6 +14,7 @@ import { relationStateTone, relationTypeLabel } from "@/components/task-related-
 import type { ValidationView } from "@/lib/validation-types";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { queryKeys } from "@/lib/query-keys";
+import { useActiveInterval } from "@/hooks/use-page-active";
 import type { Task } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import type { WsClient } from "@/lib/ws-client";
@@ -92,6 +93,7 @@ export function AgentsPanelPane({
     enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
   });
 
+  const overviewPollMs = useActiveInterval(60_000);
   const overviewQuery = useQuery<{ total?: number; done?: number; running?: number; blocked?: number; failed?: number; workstreams?: Array<{ authorTaskId: number; authorTitle?: string; lastBody?: string }>; recent?: Array<{ body?: string; authorTaskId: number; kind: string; mentionTaskId?: number }> }>({
     queryKey: queryKeys.treeOverview(task.ID),
     queryFn: async () => {
@@ -101,7 +103,7 @@ export function AgentsPanelPane({
     enabled: !!client && Number.isFinite(task.ID) && task.ID > 0,
     // Refreshed with the shared debounced burst in useAgentMonitoring; tree posts emit no client event, so only a slow
     // fallback (it pauses in a background tab) catches them.
-    refetchInterval: 60_000,
+    refetchInterval: overviewPollMs,
   });
   const [category, selectCategory] = useAgentTrackFocus(task.ID);
   const [archiveFinishedOpen, setArchiveFinishedOpen] = useState(false);

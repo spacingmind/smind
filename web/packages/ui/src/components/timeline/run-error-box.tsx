@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
+import { useTicker } from "@/hooks/use-ticker";
 import { Button } from "@/components/ui/button";
 import { describeFailureCard, openFailureSettings } from "@/lib/failure-class";
 import { Icons } from "@/lib/icons";
@@ -15,13 +16,10 @@ import type { RunEntry } from "@/hooks/use-run-timeline";
 export function RunErrorBox({ run, onRetry }: { run: RunEntry; onRetry?: (run: RunEntry) => void }) {
   const [open, setOpen] = useState(false);
   // A queued automatic retry shows a live countdown: re-render once a second only while one is pending.
-  const [, tick] = useState(0);
-  const counting = run.failureAction?.kind === "auto_retry";
-  useEffect(() => {
-    if (!counting) return;
-    const id = setInterval(() => tick((n) => n + 1), 1000);
-    return () => clearInterval(id);
-  }, [counting]);
+  // Shared clock (useTicker), and only until the retry time has passed: "Retrying now" needs no further ticks.
+  const retryAt = run.failureAction?.kind === "auto_retry" && run.failureAction.nextAt ? Date.parse(run.failureAction.nextAt) : NaN;
+  const counting = !Number.isNaN(retryAt) && retryAt > Date.now();
+  useTicker(counting ? 1000 : null);
   if (!run.err) return null;
   const card = describeFailureCard(run, new Date());
   const view = describeRunError(run.err, { rateLimited: isPlanLimitKind(run.failureKind), hasReset: Boolean(run.failureResetAt) });
