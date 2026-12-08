@@ -247,6 +247,7 @@ func TestKinds_RegistryDrift(t *testing.T) {
 		events.KindTaskStalled:  wsapi.TopicTaskStalled,
 		events.KindTreePost:     "tree.post",    // daemon-internal: the narrator and digest read it
 		events.KindTreeMention:  "tree.mention", // daemon-internal: wakes only the mentioned task
+		events.KindWatchPR:      wsapi.TopicWatchPR,
 	}
 	if len(want) != len(events.Kinds()) {
 		t.Errorf("registry has %d kinds, drift table %d", len(events.Kinds()), len(want))

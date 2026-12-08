@@ -51,6 +51,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"smind.finalizePending":            {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"smind.probeJanitor":               {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"smind.scratchSweep":               {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
+	"smind.prwatchPoller":              {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"smind.stallDetector":              {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"smind.wakeReconcile":              {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"wsapi.fleetIdemSweeper":           {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},

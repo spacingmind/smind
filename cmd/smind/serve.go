@@ -348,7 +348,7 @@ func cmdServe(args []string) int {
 	// it polls with no client connected and needs no automations.enabled; zero
 	// watches means zero forge calls. Its calls book the prwatch budget lane.
 	prPoller := &prwatch.Poller{DB: db, Provider: srv.API().ForgeProvider, Sink: prwatch.JournalSink{DB: db}}
-	crash.Go("prwatch.poller", func() { prPoller.Run(ctx, 30*time.Second) })
+	crash.GoFatal("smind.prwatchPoller", func() { prPoller.Run(ctx, 30*time.Second) })
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {
