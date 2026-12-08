@@ -265,9 +265,13 @@ func TestFollow_PendingWork_SilentUntilSettled(t *testing.T) {
 	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
 	waitUntil(t, "parent heard once the subtree settled", func() bool { return len(e.events(t, e.parentChat.ID)) == 1 })
 	waitUntil(t, "the run is noticed", func() bool { return e.notified(t, runID) })
-	if fs, _ = e.st.ListFollowsForTarget(e.child.ID); fs[0].State != store.FollowActive {
-		t.Fatalf("standing follow = %s after the notice, want active again", fs[0].State)
-	}
+	// The notice row lands before noticeFollow flips the follow back to active
+	// (settle runs after the enqueue), so wait instead of racing the notifier:
+	// CI under load read the state while it was still pending.
+	waitUntil(t, "the standing follow goes active again", func() bool {
+		fs, _ := e.st.ListFollowsForTarget(e.child.ID)
+		return len(fs) == 1 && fs[0].State == store.FollowActive
+	})
 }
 
 // A pending follow goes loud after orchestration.follow.pendingLimitMinutes.
