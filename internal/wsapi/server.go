@@ -600,10 +600,16 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		SmindHome: config.Dir(), WorkspaceRules: wsmode.WorkspaceRules(db),
 	})
 	reg.SetPolicyEngine(policyEngine)
-	// Steward Mode (#1334): the approver reads each workspace's mode on every
-	// ask, so a switch is live; Supervised workspaces never reach its judge.
+	// Steward Mode (#1334, #1338): the approver reads each workspace's mode on
+	// every ask, so a switch is live; Supervised workspaces never reach its
+	// judge. In Steward Mode the model-backed Judge reads the task brief and
+	// the ask detail and answers allow or deny with a one-line reason.
 	reg.SetStewardApprover(wsmode.NewApprover(wsmode.Options{
-		Store: db, Judge: wsmode.JudgeFunc(wsmode.ScopeJudge),
+		Store: db,
+		Judge: wsmode.NewModelJudge(wsmode.ModelJudgeOptions{
+			Complete: stewardModeCompleter(profReg, runner, config.Dir()),
+		}),
+		Brief: func(taskID int64) string { return wsmode.TaskBrief(db, taskID) },
 		MaxPerHour: func() int {
 			c, err := configSteward()
 			if err != nil {

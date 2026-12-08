@@ -44,9 +44,12 @@ worktree, passes the scope check, and that code can do anything your user can.
 Use Steward Mode to cut approval prompts for work you would approve anyway, not
 to contain an untrusted agent. The test
 `TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox` pins this.
-The Steward judges asks against the policy and the task text only; judging
-against the full brief is tracked in
-[#1338](https://github.com/spacingmind/smind/issues/1338).
+The Steward judges each in-worktree ask against the task brief (task title and
+prompts) in an isolated, tool-free turn on the `steward` profile (`claude-native`)
+and can deny an in-worktree action that the brief does not authorize. When there
+is no task brief, no `steward` profile with a model, or the model errors or
+returns an unparseable verdict, the ask falls back to you and a `steward_error`
+row is recorded.
 
 ### Safety rails
 
