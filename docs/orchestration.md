@@ -345,6 +345,12 @@ Verdicts:
   An unscored task uses the M limit and XL uses the L limit. `--overdue 3h`
   replaces every per-size limit for that call.
 
+The report also carries `connectivity` (#1387): one entry per provider host the
+daemon knows, `{host, provider, state, since, lastErr?}` with state `ok`,
+`degraded` or `down`, omitted when nothing is known. `smind run health` prints
+it as a `HOST PROVIDER STATE SINCE` table after the run rows and `--json`
+carries it unchanged; `/healthz` carries the same states without `lastErr`.
+
 The limits are `orchestration.health.staleMinutes`, `overdueSMinutes`,
 `overdueMMinutes`, `overdueLMinutes` and `overdueValidatorMinutes` (minutes,
 each >= 1). They are live: `config.reload` applies a change to the next
@@ -697,6 +703,28 @@ host) records daemon connectivity state for that host, raises a
 `connectivity_down` inbox attention item after the host-down grace, and holds
 an automatic retry that is released when connectivity returns. The latest typed
 failure rides on the task-tree node.
+
+### Connectivity probes (#1387)
+
+The daemon tracks one state per provider host (`internal/connectivity`):
+`ok`, `degraded` (a first failed probe) or `down` since an instant, with the
+last error kept daemon-side only. A run's network failure marks its host down
+at once; a probe loop (`connectivity.Prober`, started by `smind serve` and
+reading the state through `run.health`) then keeps checking the known hosts
+with a DNS lookup:
+
+- only while seat work is active (a running run or a queued prompt, a held
+  retry included): an idle daemon never probes;
+- per host with exponential backoff (15 s doubling to a 5 min cap) while it
+  fails, and a 5 min refresh while it is healthy;
+- a successful probe marks the host `ok`, which releases the held network
+  retries of its provider; a host down past 5 minutes publishes one
+  `connectivity.down` event, which the push notifier turns into one
+  daemon-level `error` push (no task to open, no provider error text) and
+  which the inbox item mirrors.
+
+The state is shown by `smind status` (from `/healthz`), `smind run health`
+and the footer Host popover; the Inbox has the attention item.
 
 How a quota stop is recognised (#1208), in order of trust:
 

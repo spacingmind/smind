@@ -698,6 +698,20 @@ export interface ProviderTestResult {
 /** "interrupted" is a run whose daemon crashed under it (the startup reconciliation); a graceful restart reads "stopped" with stop reason daemon_restart. */
 export type RunStatusValue = "running" | "done" | "error" | "stopped" | "interrupted";
 
+/**
+ * One provider host's reachability in `run.health` (#1387), mirroring
+ * internal/connectivity.HostState: `ok`, `degraded` (a first failed probe) or
+ * `down` since `since`. `lastErr` is the daemon-side error text; the
+ * unauthenticated /healthz summary never carries it.
+ */
+export interface ConnectivityHost {
+  host: string;
+  provider?: string;
+  state: "ok" | "degraded" | "down";
+  since?: string;
+  lastErr?: string;
+}
+
 // Mirrors internal/runs.RunUsage (ADR-0020): a run's reported usage from
 // its own agent events. Every field but `source` is optional/null and
 // null means "not reported" -- NEVER 0, which is a real reported value.

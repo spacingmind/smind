@@ -133,7 +133,8 @@ plugin themes and the interface/content/code font sizes.
 - **New task dialog** keeps its width whatever the branch names: the dialog body and form are single `minmax(0,1fr)`
   grid tracks, branch rows truncate with an ellipsis and carry the full name as their `title`.
 - **Hosts popover** (footer icon) is about hosts and the daemon only: the connection state, this daemon (name and
-  version), the Daemon and Daemon server settings entries (desktop), the other saved connections (click to switch the
+  version), provider connectivity when the daemon knows any host (state and since time from `run.health`), the Daemon
+  and Daemon server settings entries (desktop), the other saved connections (click to switch the
   whole app; with a run live it asks first), approved fleet hosts (listed, not switchable) and "Add host". The icon's
   dot reflects the connection only. Providers and Profiles are agent setup and live in Settings.
 

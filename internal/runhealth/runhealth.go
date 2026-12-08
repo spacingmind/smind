@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -65,6 +66,10 @@ type Row struct {
 // Report is the run.health result.
 type Report struct {
 	Runs []Row `json:"runs"`
+	// Connectivity is the daemon's provider-host reachability (#1387):
+	// ok / degraded / down since <time> per known host. Omitted when the
+	// daemon knows nothing about any host.
+	Connectivity []connectivity.HostState `json:"connectivity,omitempty"`
 }
 
 // Overdue returns the OVERDUE threshold for a run of the given facts: the

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -175,6 +176,31 @@ func TestPushInputStalled(t *testing.T) {
 		if _, ok := pushInput(bad); ok {
 			t.Errorf("%s: pushInput ok = true, want false", name)
 		}
+	}
+}
+
+// #1387: a connectivity notice maps to a daemon-level error alert keyed by the
+// host and down period; no provider error text rides along.
+func TestPushInputConnectivityDown(t *testing.T) {
+	t.Parallel()
+	since := time.Date(2026, 12, 8, 14, 50, 0, 0, time.UTC)
+	got, ok := pushInput(Event{Topic: TopicConnectivityDown, Payload: connectivityDownPayload{Host: "opencode.ai", Provider: "opencode-go", Since: since.Unix()}})
+	want := push.Input{
+		Kind: push.KindError, Daemon: true,
+		Key:     "conn:opencode.ai:" + strconv.FormatInt(since.Unix(), 10),
+		Title:   "Provider unreachable: opencode-go (opencode.ai)",
+		Summary: "Provider unreachable since 14:50 UTC",
+	}
+	if !ok || got != want {
+		t.Fatalf("pushInput = (%+v, %v), want (%+v, true)", got, ok, want)
+	}
+	// Without a provider the host stands alone; an empty host never notifies.
+	got, ok = pushInput(Event{Topic: TopicConnectivityDown, Payload: connectivityDownPayload{Host: "api.openai.com", Since: since.Unix()}})
+	if !ok || got.Title != "Provider unreachable: api.openai.com" {
+		t.Fatalf("pushInput = (%+v, %v), want the host as title", got, ok)
+	}
+	if _, ok := pushInput(Event{Topic: TopicConnectivityDown, Payload: connectivityDownPayload{}}); ok {
+		t.Fatal("an empty host notified")
 	}
 }
 

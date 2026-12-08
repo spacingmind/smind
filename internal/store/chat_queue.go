@@ -222,6 +222,18 @@ func (s *Store) SetQueuedNotBefore(id int64, t *time.Time) error {
 	return nil
 }
 
+// HasQueuedPrompts reports whether any chat prompt is queued (held or
+// deliverable). The connectivity prober uses it to keep probing while a seat
+// waits, held retry included, and to stop when nothing is pending.
+func (s *Store) HasQueuedPrompts() (bool, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM chat_queue WHERE status = 'queued'`).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("count queued prompts: %w", err)
+	}
+	return n > 0, nil
+}
+
 // EarliestHeldNotBefore returns the smallest not_before strictly after now
 // among queued items; ok is false when no item is held into the future.
 func (s *Store) EarliestHeldNotBefore(now time.Time) (time.Time, bool, error) {
