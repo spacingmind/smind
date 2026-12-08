@@ -17,6 +17,7 @@ func inboxOf(r *rig) *inbox.Service {
 
 func prItems(t *testing.T, s *inbox.Service) []inbox.Item {
 	t.Helper()
+	s.Invalidate() // the watch.pr journal event pokes the inbox in the daemon
 	items, err := s.List(inbox.Filter{Kinds: []string{inbox.KindPR}})
 	if err != nil {
 		t.Fatal(err)

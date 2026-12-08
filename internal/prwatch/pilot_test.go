@@ -122,6 +122,7 @@ func TestWatchPilot_ScriptedGh(t *testing.T) {
 		now = now.Add(d)
 		p.Tick(context.Background())
 		eng.Tick(context.Background())
+		ib.Invalidate() // the watch.pr journal event pokes the inbox in the daemon
 	}
 	step(0) // primes the follow-up cursor and the watch snapshot
 	if len(starter.started) != 0 {
