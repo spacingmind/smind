@@ -47,9 +47,18 @@ func claudeSettings(mode, home string, secretEnvNames []string) string {
 	return string(b)
 }
 
+// hostInstallPatterns are the command prefixes that install tools on the host.
+var hostInstallPatterns = []string{
+	"playwright install", "npx playwright install", "bunx playwright install",
+	"npm install -g", "npm i -g", "pnpm add -g", "bun add -g",
+	"brew install", "brew upgrade", "pip install", "pip3 install", "pipx install",
+	"go install", "cargo install", "uv tool install",
+}
+
 // ClaudeHostFloorAskRules are the `permissions.ask` patterns for what a task
 // may never do to the host without the Human (#1259): stop, start or replace
-// the daemon, kill processes, replace the installed binary, and change smind
+// the daemon, kill processes, replace the installed binary, install tools on
+// the host (#1381), and change smind
 // config, profiles, grants or policy. They are sent in every mode, bypass
 // included. They are the CLI-side half; the permission decider and the policy
 // floor (internal/permpolicy) judge what the CLI escalates.
@@ -66,6 +75,12 @@ func ClaudeHostFloorAskRules() []string {
 	}
 	for _, c := range []string{"launchctl", "kill", "pkill", "killall", "systemctl"} {
 		out = append(out, "Bash("+c+":*)", "Bash(*"+c+" *)")
+	}
+	// Host-touching installs (#1381): they write outside the task worktree
+	// (browser caches, global prefixes, GOBIN, ~/.cargo). In-worktree installs
+	// (`bun install`, `npm ci`) are not listed.
+	for _, w := range hostInstallPatterns {
+		out = append(out, "Bash("+w+":*)", "Bash(*"+w+"*)")
 	}
 	out = append(out, "Bash(*/.local/bin/*)", "Edit(~/.local/bin/**)", "Edit(~/.smind/**)")
 	return out

@@ -28,7 +28,7 @@ export function inheritedUpTo(runs: RunEntry[], runId: string): RunEntry[] {
  */
 export function useForkSource(client: WsClientLike | null, task: Task, chat: Chat) {
   const fork = chat.fork ?? null;
-  const { runs } = useRunTimeline(client, fork ? task.ID : null, fork?.parentChatId ?? null, null, fork?.forkedAtRunId ?? null);
+  const { runs, earlierRuns, loadEarlier } = useRunTimeline(client, fork ? task.ID : null, fork?.parentChatId ?? null, null, fork?.forkedAtRunId ?? null);
   const [seed, setSeed] = useState<string | null>(null);
   const [seedFailed, setSeedFailed] = useState(false);
   const seeded = fork?.mode === "seeded";
@@ -54,5 +54,5 @@ export function useForkSource(client: WsClientLike | null, task: Task, chat: Cha
 
   const inherited = fork && runs !== null ? inheritedUpTo(runs, fork.forkedAtRunId) : null;
   const turn = inherited !== null && inherited.length > 0 ? inherited.length : null;
-  return { inherited, turn, seed, seedFailed, loading: fork !== null && (runs === null || (seeded && seed === null && !seedFailed)) };
+  return { inherited, turn, seed, seedFailed, loading: fork !== null && (runs === null || (seeded && seed === null && !seedFailed)), earlierRuns, loadEarlier };
 }

@@ -661,14 +661,10 @@ describe("App", () => {
         Err: "",
         PermissionMode: "", AutoAccept: false,
         ThinkingLevel: "",
+        // #1371: the resync reads the flag off run.list instead of fetching the run's log.
+        PendingPermission: true,
       } satisfies RunSummary,
     ]);
-    await flush();
-    respond(socket, "run.logs", {
-      runId: "run-2",
-      status: "running",
-      events: [{ type: "permission_request", requestId: "req-1", summary: "run a command" }],
-    });
     await flush();
 
     // The task now renders twice (the pinned Needs-you section and the tree);

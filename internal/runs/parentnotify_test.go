@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -100,8 +101,24 @@ func (e *notifyEnv) childRun(t *testing.T, taskID int64, want Status, opts ...St
 		t.Fatalf("StartWhenBusy() error = %v", err)
 	}
 	waitForStatus(t, e.reg, out.RunID, want, 10*time.Second)
+	e.waitSettled(t, out.RunID)
 	evalFollows(t, e.reg, taskID)
 	return out.RunID
+}
+
+// waitSettled waits until finish journaled the run.settled event of runID. The
+// in-memory status goes terminal first (registry.finish sets it before
+// JournalRunSettled), and a follow evaluation only counts settled runs
+// (UnnoticedRunsForFollow), so evaluating on status alone can find nothing.
+func (e *notifyEnv) waitSettled(t *testing.T, runID string) {
+	t.Helper()
+	waitUntil(t, "run "+runID+" settled", func() bool {
+		var n int
+		if err := e.st.DB().QueryRow(`SELECT COUNT(*) FROM events WHERE kind = ? AND run_id = ?`, events.KindRunSettled, runID).Scan(&n); err != nil {
+			t.Fatalf("read run.settled of %s: %v", runID, err)
+		}
+		return n > 0
+	})
 }
 
 func (e *notifyEnv) newChild(t *testing.T, parent int64, title string) store.Task {
@@ -364,6 +381,7 @@ func TestParentNotify_SupervisorHearsOnceAfterLeadSettles(t *testing.T) {
 			t.Fatalf("StartWhenBusy(peer) = %+v, %v", o, err)
 		}
 		waitForStatus(t, e.reg, o.RunID, StatusDone, 10*time.Second)
+		e.waitSettled(t, o.RunID)
 		evalFollows(t, e.reg, p.ID)
 	}
 	waitUntil(t, "peer events on the Lead chat", func() bool {
@@ -379,6 +397,7 @@ func TestParentNotify_SupervisorHearsOnceAfterLeadSettles(t *testing.T) {
 
 	release(t, lead) // L1 ends -> the Lead is woken by the delivered item -> settles.
 	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
+	e.waitSettled(t, out.RunID)
 	waitUntil(t, "Supervisor event", func() bool { return len(e.events(t, e.parentChat.ID)) == 2 })
 	evalFollows(t, e.reg, lead.ID)
 	got := e.events(t, e.parentChat.ID)[1:]

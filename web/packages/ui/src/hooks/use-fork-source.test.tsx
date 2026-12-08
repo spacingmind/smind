@@ -103,7 +103,7 @@ describe("useForkSource", () => {
     const { result } = renderHook(() => useForkSource(client, TASK, PARENT));
     await flush();
 
-    expect(result.current).toEqual({ inherited: null, turn: null, seed: null, seedFailed: false, loading: false });
+    expect(result.current).toMatchObject({ inherited: null, turn: null, seed: null, seedFailed: false, loading: false, earlierRuns: 0 });
     expect(client.calls).toEqual([]);
   });
 

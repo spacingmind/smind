@@ -929,6 +929,7 @@ func (r *run) statusLocked() RunStatus {
 	rs.Handoff = r.runHandoffView()
 	rs.ExpiredPermissions = r.expiredPermissions
 	rs.LastPermissionExpiredAt = timePtrIfSet(r.lastExpiredAt)
+	rs.PendingPermission = len(r.pendingPermissions) > 0
 	rs.FailureResetAt = cloneTimePtr(r.failureResetAt)
 	rs.FailureResetInferred = r.failureResetInferred
 	rs.FailureResetZone = r.failureResetZone

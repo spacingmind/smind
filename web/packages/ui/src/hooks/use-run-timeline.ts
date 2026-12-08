@@ -635,6 +635,14 @@ interface TimelineState {
    * skeleton `history` naming why, never an unexplained empty transcript.
    */
   loadFullHistory: (runId: string) => Promise<void>;
+  /**
+   * How many of the chat's older runs are on screen without their
+   * transcript yet: the initial load backfills only the newest page
+   * (#1371), and loadEarlier fetches the rest a page at a time.
+   */
+  earlierRuns: number;
+  /** Loads the next page of older runs' transcripts; a no-op once none remain. */
+  loadEarlier: () => void;
 }
 
 /**
@@ -987,13 +995,40 @@ function toRunEntry(r: RunSummary): RunEntry {
 }
 
 /**
+ * How many runs a chat backfills on open, and how many each "load earlier"
+ * click adds: a chat with hundreds of runs must not fire one run.logs per
+ * run (#1371).
+ */
+export const RUN_BACKFILL_PAGE_SIZE = 30;
+/** How many run.logs requests one backfill keeps in flight at once (#1371's concurrency cap, not a burst). */
+export const RUN_BACKFILL_CONCURRENCY = 4;
+
+/**
+ * Starts at most `limit` of `items` at once, beginning the next as one
+ * settles -- the concurrency cap a page of run.logs needs (#1371). Each
+ * task handles its own errors.
+ */
+function runLimited<T>(items: readonly T[], limit: number, task: (item: T) => Promise<unknown>): void {
+  let next = 0;
+  const startNext = (): void => {
+    if (next >= items.length) return;
+    const item = items[next++];
+    void task(item).then(startNext, startNext);
+  };
+  for (let i = 0; i < Math.min(limit, items.length); i++) startNext();
+}
+
+/**
  * Loads chatId's run history and keeps it live. run.list's chatId filter
  * (ADR-0016 P1.4) does the scoping server-side; sorting chronologically
  * still happens here. Any run still `running` when the pane opens is
  * followed via streamRun (backfill + live tail) regardless of which
  * connection started it -- that cross-connection reattach is this
- * feature's whole point. Already-terminal runs get their full history via
- * a one-shot run.logs.
+ * feature's whole point. Already-terminal runs get their history via a
+ * one-shot run.logs, but only the newest page of them: every older run
+ * stays a row with an empty transcript until "load earlier" fetches its
+ * page (#1371 -- hundreds of runs used to fire hundreds of run.logs at
+ * once on every chat open, reconnect and fork-parent load).
  *
  * Switching chatId (or unmounting) aborts any in-flight run.attach
  * subscriptions and guards every async continuation via a per-selection
@@ -1012,6 +1047,8 @@ export function useRunTimeline(
 ): TimelineState {
   const [runs, setRuns] = useState<RunEntry[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  /** Older runs still waiting for a transcript page (#1371); 0 hides the "load earlier" affordance. */
+  const [earlierRuns, setEarlierRuns] = useState(0);
   const sessionRef = useRef<Session | null>(null);
   // The latest runs, for callbacks that read a run's state without re-creating on every change.
   const runsRef = useRef(runs);
@@ -1028,10 +1065,24 @@ export function useRunTimeline(
   // pre-adding the id to knownRuns (which would filter the run out of
   // the very list it's being adopted from).
   const adopting = useRef<Set<string>>(new Set());
+  // The older runs' transcripts still to fetch, oldest first: loadEarlier
+  // takes the newest page off the end (#1371).
+  const earlierQueue = useRef<RunSummary[]>([]);
+  const loadEarlierRef = useRef<() => void>(() => {});
+  // Run ids this selection already backfilled or attached, so a page can
+  // never fetch a run twice.
+  const loadedRuns = useRef<Set<string>>(new Set());
+  // Whether the initial run.list has resolved: adoption waits for it, so a
+  // reconnect's burst of run.status events can't fetch 200 logs before the
+  // list itself lands (#1371).
+  const listLoadedRef = useRef(false);
 
   useEffect(() => {
     setRuns(null);
     setError(null);
+    setEarlierRuns(0);
+    earlierQueue.current = [];
+    loadEarlierRef.current = () => {};
 
     if (!client || taskId === null || chatId === null) {
       sessionRef.current = null;
@@ -1042,11 +1093,61 @@ export function useRunTimeline(
     sessionRef.current = session;
     knownRuns.current = new Set();
     adopting.current = new Set();
+    loadedRuns.current = new Set();
+    listLoadedRef.current = false;
+
+    // Fetches one page of runs' transcripts: running runs are live-attached,
+    // terminal ones get one run.logs each under the concurrency cap (#1371).
+    const backfill = (page: RunSummary[]): void => {
+      for (const r of page) {
+        loadedRuns.current.add(r.ID);
+        if (r.Status === "running") streamRun(client, session, setRuns, r.ID);
+      }
+      runLimited(
+        page.filter((r) => r.Status !== "running"),
+        RUN_BACKFILL_CONCURRENCY,
+        (r) =>
+          client
+            .call<RunLogsResult>("run.logs", { runId: r.ID, detail: "auto" })
+            .then((logs) => {
+              if (session.cancelled) return;
+              const usage = latestUsage(logs.events);
+              patch(setRuns, r.ID, {
+                items: buildTimeline(logs.events, r.ID),
+                mcpServers: latestMcpServers(logs.events),
+                // Only set the key when a usage event exists, so a
+                // backfill never overwrites a list-seeded value with
+                // undefined.
+                ...(usage !== undefined ? { usage } : {}),
+                ...provenanceOf(logs),
+                ...attachmentsOf(logs),
+                status: logs.status,
+                stopReason: logs.stopReason,
+                disposition: logs.disposition,
+                ...failureOf(logs),
+                ...lineageOf(logs),
+                err: logs.err,
+                ...historyOf(logs),
+              });
+            })
+            .catch((err: unknown) => {
+              if (!session.cancelled) setError(err instanceof Error ? err.message : String(err));
+            }),
+      );
+    };
+
+    loadEarlierRef.current = () => {
+      if (session.cancelled) return;
+      const next = earlierQueue.current.splice(-RUN_BACKFILL_PAGE_SIZE);
+      setEarlierRuns(earlierQueue.current.length);
+      backfill(next);
+    };
 
     client
       .call<RunSummary[]>("run.list", { chatId })
       .then((list) => {
         if (session.cancelled) return;
+        listLoadedRef.current = true;
 
         const sorted = [...list].sort((a, b) => a.StartedAt.localeCompare(b.StartedAt));
         const stopAt = stopAtRunId === null ? -1 : sorted.findIndex((r) => r.ID === stopAtRunId);
@@ -1060,38 +1161,13 @@ export function useRunTimeline(
         for (const r of fresh) knownRuns.current.add(r.ID);
         setRuns((prev) => [...fresh.map(toRunEntry), ...(prev ?? [])]);
 
-        for (const r of fresh) {
-          if (r.Status === "running") {
-            streamRun(client, session, setRuns, r.ID);
-          } else {
-            client
-              .call<RunLogsResult>("run.logs", { runId: r.ID, detail: "auto" })
-              .then((logs) => {
-                if (session.cancelled) return;
-                const usage = latestUsage(logs.events);
-                patch(setRuns, r.ID, {
-                  items: buildTimeline(logs.events, r.ID),
-                  mcpServers: latestMcpServers(logs.events),
-                  // Only set the key when a usage event exists, so a
-                  // backfill never overwrites a list-seeded value with
-                  // undefined.
-                  ...(usage !== undefined ? { usage } : {}),
-                  ...provenanceOf(logs),
-                  ...attachmentsOf(logs),
-                  status: logs.status,
-                  stopReason: logs.stopReason,
-                  disposition: logs.disposition,
-                  ...failureOf(logs),
-                  ...lineageOf(logs),
-                  err: logs.err,
-                  ...historyOf(logs),
-                });
-              })
-              .catch((err: unknown) => {
-                if (!session.cancelled) setError(err instanceof Error ? err.message : String(err));
-              });
-          }
-        }
+        // The newest page's transcripts load now; the rest wait for
+        // "load earlier" (#1371).
+        const pending = fresh.filter((r) => !loadedRuns.current.has(r.ID));
+        const page = pending.slice(-RUN_BACKFILL_PAGE_SIZE);
+        earlierQueue.current = pending.slice(0, pending.length - page.length);
+        setEarlierRuns(earlierQueue.current.length);
+        backfill(page);
       })
       .catch((err: unknown) => {
         if (!session.cancelled) setError(err instanceof Error ? err.message : String(err));
@@ -1101,6 +1177,8 @@ export function useRunTimeline(
       session.cancelled = true;
       session.controller.abort();
       if (sessionRef.current === session) sessionRef.current = null;
+      loadEarlierRef.current = () => {};
+      earlierQueue.current = [];
     };
   }, [client, taskId, chatId, stopAtRunId]);
 
@@ -1220,10 +1298,15 @@ export function useRunTimeline(
           const unknown = [...list]
             .sort((a, b) => a.StartedAt.localeCompare(b.StartedAt))
             .filter((r) => !knownRuns.current.has(r.ID));
-          if (unknown.length === 0) return;
-          for (const r of unknown) knownRuns.current.add(r.ID);
-          setRuns((prev) => (prev ? [...prev, ...unknown.map(toRunEntry)] : unknown.map(toRunEntry)));
-          for (const r of unknown) {
+          // Before the initial list lands, every run is unknown: adopt only
+          // the run this event named, or a reconnect's burst of run.status
+          // events would fetch a log per run -- the storm #1371 fixes. The
+          // list itself covers everything that started before its snapshot.
+          const adoptable = listLoadedRef.current ? unknown : unknown.filter((r) => r.ID === runId);
+          if (adoptable.length === 0) return;
+          for (const r of adoptable) knownRuns.current.add(r.ID);
+          setRuns((prev) => (prev ? [...prev, ...adoptable.map(toRunEntry)] : adoptable.map(toRunEntry)));
+          for (const r of adoptable) {
             if (r.Status === "running") {
               streamRun(client, session, setRuns, r.ID);
             } else {
@@ -1357,5 +1440,7 @@ export function useRunTimeline(
     [client],
   );
 
-  return { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory };
+  const loadEarlier = useCallback(() => loadEarlierRef.current(), []);
+
+  return { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory, earlierRuns, loadEarlier };
 }
