@@ -2,7 +2,7 @@
 // Def/Template/Rails/SignalSpec; ADR-0044). Reads are open to every connection; every mutation except `disable` is
 // human + local only and may answer `forbidden`.
 
-export type AutomationSignalKind = "cron" | "github.workflow_run";
+export type AutomationSignalKind = "cron" | "github.workflow_run" | "github.pr";
 
 export interface AutomationSignalSpec {
   kind: AutomationSignalKind;
@@ -10,6 +10,8 @@ export interface AutomationSignalSpec {
   workflow?: string;
   branch?: string;
   conclusions?: string[];
+  /** github.pr: which watch events fire it (#1385); absent = the daemon default. */
+  prEvents?: string[];
 }
 
 export interface AutomationTemplate {
@@ -43,6 +45,18 @@ export interface AutomationDef {
   signal: AutomationSignalSpec;
   template: AutomationTemplate;
   rails: AutomationRails;
+  /** Queue the prompt into this existing chat instead of starting a task (github.pr follow-ups always have one). */
+  target?: { taskId: number; chatId: number };
+}
+
+/** What a github.pr follow-up sends (#1385): no profile or model, the prompt is queued on the target chat. */
+export interface PrFollowUpDef {
+  name: string;
+  workspaceId: number;
+  signal: { kind: "github.pr"; prEvents?: string[] };
+  template: { promptTemplate: string; titleTemplate: string; budgetUsd: number; maxRunMinutes: number; mode?: string };
+  rails: { maxRunsPerHour: number; dedupeWindowMinutes: number; pauseAfterFailures: number };
+  target: { taskId: number; chatId: number };
 }
 
 export type AutomationStatus = "active" | "paused" | string;

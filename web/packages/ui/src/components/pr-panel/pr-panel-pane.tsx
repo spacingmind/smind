@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { PrErrorLine } from "@/components/git/pr-error-line";
 import { PRChecksSection } from "@/components/pr-panel/pr-checks-section";
+import { PrFollowUpEntry } from "@/components/pr-watch/pr-follow-up";
 import { PRHeader } from "@/components/pr-panel/pr-header";
 import { PRNotice } from "@/components/pr-panel/pr-notice";
 import { PRReviewsSection } from "@/components/pr-panel/pr-reviews-section";
@@ -109,7 +110,7 @@ export function PRPanelPane(props: { taskId: number; focused: boolean; task?: Ta
   return props.task && !taskHasGit(props.task) ? null : <GitPRPanelPane {...props} />;
 }
 
-function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean }) {
+function GitPRPanelPane({ taskId, focused, task }: { taskId: number; focused: boolean; task?: Task }) {
   const git = useTaskGit(taskId);
   const query = usePRDetails(taskId, { focused });
   const refresh = useRefreshPRDetails(taskId);
@@ -161,7 +162,11 @@ function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean 
   } else {
     body = (
       <>
-        <PRHeader taskId={taskId} details={details} onRefresh={() => refresh.refresh()} refreshing={refresh.isPending} settled={refresh.limited !== null} />
+        <PRHeader taskId={taskId} details={details} onRefresh={() => refresh.refresh()} refreshing={refresh.isPending} settled={refresh.limited !== null}>
+          {({ watching }) =>
+            task ? <PrFollowUpEntry taskId={taskId} workspaceId={task.WorkspaceID} prNumber={details.number} watching={watching} /> : null
+          }
+        </PRHeader>
         <div data-testid="pr-validation-badge" className="border-b px-4 py-2">
           <div data-testid="validation-badge">
             <ValidationCard validations={validations.data ?? []} prHeadSha={git?.pr?.headSha} />

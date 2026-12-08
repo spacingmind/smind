@@ -7,6 +7,7 @@ import {
   type AutomationDef,
   type AutomationListing,
   type AutomationView,
+  type PrFollowUpDef,
 } from "@/lib/automation-types";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
@@ -111,8 +112,8 @@ export function useAutomationActions() {
   };
   return {
     /** Always creates a DISABLED automation. */
-    create: (def: AutomationDef) => view("automation.create", def),
-    update: (id: number, def: AutomationDef) => view("automation.update", { id, ...def }),
+    create: (def: AutomationDef | PrFollowUpDef) => view("automation.create", def),
+    update: (id: number, def: AutomationDef | PrFollowUpDef) => view("automation.update", { id, ...def }),
     delete: async (id: number): Promise<void> => {
       await call("automation.delete", { id });
       queryClient.setQueryData<AutomationListing>(queryKeys.automationList(), (held) =>
