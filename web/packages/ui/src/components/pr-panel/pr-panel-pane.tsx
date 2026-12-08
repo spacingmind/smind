@@ -161,7 +161,7 @@ function GitPRPanelPane({ taskId, focused }: { taskId: number; focused: boolean 
   } else {
     body = (
       <>
-        <PRHeader details={details} onRefresh={() => refresh.refresh()} refreshing={refresh.isPending} settled={refresh.limited !== null} />
+        <PRHeader taskId={taskId} details={details} onRefresh={() => refresh.refresh()} refreshing={refresh.isPending} settled={refresh.limited !== null} />
         <div data-testid="pr-validation-badge" className="border-b px-4 py-2">
           <div data-testid="validation-badge">
             <ValidationCard validations={validations.data ?? []} prHeadSha={git?.pr?.headSha} />
