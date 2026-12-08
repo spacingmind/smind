@@ -46,22 +46,26 @@ type Checks struct {
 // RefreshAvailableAt are filled by the poller when it serves a cached
 // snapshot; a provider leaves them empty.
 type PR struct {
-	Number             int       `json:"number"`
-	Repo               string    `json:"repo"`
-	URL                string    `json:"url"`
-	Title              string    `json:"title"`
-	State              string    `json:"state"`
-	Draft              bool      `json:"draft"`
-	HeadRef            string    `json:"headRef"`
-	HeadSha            string    `json:"headSha"`
-	BaseRef            string    `json:"baseRef"`
-	FromFork           bool      `json:"fromFork"`
-	Mergeable          string    `json:"mergeable"`
-	ReviewDecision     string    `json:"reviewDecision"`
-	Checks             *Checks   `json:"checks,omitempty"`
-	FetchedAt          time.Time `json:"fetchedAt"`
-	Stale              string    `json:"stale"`
-	RefreshAvailableAt string    `json:"refreshAvailableAt"`
+	Number         int       `json:"number"`
+	Repo           string    `json:"repo"`
+	URL            string    `json:"url"`
+	Title          string    `json:"title"`
+	State          string    `json:"state"`
+	Draft          bool      `json:"draft"`
+	HeadRef        string    `json:"headRef"`
+	HeadSha        string    `json:"headSha"`
+	BaseRef        string    `json:"baseRef"`
+	FromFork       bool      `json:"fromFork"`
+	Mergeable      string    `json:"mergeable"`
+	ReviewDecision string    `json:"reviewDecision"`
+	Checks         *Checks   `json:"checks,omitempty"`
+	FetchedAt      time.Time `json:"fetchedAt"`
+	// UpdatedAt is the forge's last-activity stamp (any comment, review or
+	// push). The PR watch poller reads it as a coarse-change signal; it is not
+	// part of the wire shape.
+	UpdatedAt          string `json:"-"`
+	Stale              string `json:"stale"`
+	RefreshAvailableAt string `json:"refreshAvailableAt"`
 }
 
 // Repo is the forge repository a directory's origin resolves to: the forge
