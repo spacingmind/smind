@@ -52,12 +52,15 @@ func (rd Redirect) Kind(pl *platform) string {
 // engine cannot match literally (variable, glob, substitution); PipeNext is
 // set only when this segment's output feeds the next one through | or |&.
 type Segment struct {
-	Argv      []string
-	Env       []string
-	Redirects []Redirect
-	Dynamic   bool
-	PipeNext  bool
-	Raw       string
+	Argv         []string
+	Env          []string
+	Redirects    []Redirect
+	Dynamic      bool
+	literalGlobs map[int]bool // quoted or escaped glob characters name literal paths
+	globArgs     map[int]bool // argv words whose only expansion is an unquoted glob
+	otherDynamic bool
+	PipeNext     bool
+	Raw          string
 	// Inspected marks a PowerShell or cmd wrapper (powershell -Command, pwsh -c,
 	// cmd /c) whose literal payload the splitter parsed completely; its inner
 	// commands are separate segments. A wrapper without it still takes the
@@ -498,6 +501,12 @@ func (s *scanner) endWord() {
 			}
 		}
 		cur.Argv = append(cur.Argv, val)
+		if !w.dynamic && strings.ContainsAny(val, "*?[") {
+			if cur.literalGlobs == nil {
+				cur.literalGlobs = map[int]bool{}
+			}
+			cur.literalGlobs[len(cur.Argv)-1] = true
+		}
 		if len(cur.Argv) > 1 && effectiveIndex(cur.Argv) == len(cur.Argv)-1 && isShellEval(val) {
 			s.unparsed(val + " runs text the splitter cannot see")
 		}
@@ -507,6 +516,14 @@ func (s *scanner) endWord() {
 	// placeholder {} are inert.
 	if w.dynamic || (w.brace && val != "{" && val != "}" && val != "{}") {
 		cur.Dynamic = true
+		if w.dynamic && strings.ContainsAny(val, "*?[") && !strings.ContainsAny(val, "$`") && !w.brace && s.dialect == dialectNone {
+			if cur.globArgs == nil {
+				cur.globArgs = map[int]bool{}
+			}
+			cur.globArgs[len(cur.Argv)-1] = true
+		} else {
+			cur.otherDynamic = true
+		}
 	}
 }
 
@@ -668,6 +685,7 @@ func (s *scanner) redirect() {
 			tok.Target = string(s.w.val)
 			if s.w.dynamic && !isHere {
 				s.seg().Dynamic = true
+				s.seg().otherDynamic = true
 			}
 			if isHere && !utf8.ValidString(tok.Target) {
 				// bash matches the terminator by bytes, but nothing downstream (card,

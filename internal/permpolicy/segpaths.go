@@ -27,6 +27,12 @@ func segmentPaths(pl *platform, seg Segment, cwd string) ([]string, error) {
 		}
 	}
 	skip, attached := scriptArgs(seg.Argv)
+	for i := range nonPathArgs(seg.Argv) {
+		if skip == nil {
+			skip = map[int]bool{}
+		}
+		skip[i] = true
+	}
 	for i := 1; i < len(seg.Argv); i++ {
 		if skip[i] {
 			continue // program text of perl/sed, not a path
@@ -41,7 +47,7 @@ func segmentPaths(pl *platform, seg Segment, cwd string) ([]string, error) {
 			}
 			w = w[eq+1:]
 		}
-		if w == "" || pl.dynamicWord(w) {
+		if w == "" || pl.dynamicWord(w) && !seg.literalGlobs[i] {
 			continue
 		}
 		resolved, err := pl.resolve(w, cwd)

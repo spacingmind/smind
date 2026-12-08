@@ -100,6 +100,17 @@ func Decide(req Request, pol *Policy) Decision {
 		d.Paths = capPaths(u.paths)
 		units = []unit{u}
 	}
+	if bash {
+		floorReq := req
+		floorReq.Tool = "Read"
+		floorReq.Paths = nil
+		for _, u := range units {
+			floorReq.Paths = append(floorReq.Paths, u.paths...)
+		}
+		if h, ok := CheckFloorPaths(floorReq); ok {
+			return floorDecision(d, req, Parsed{Segments: segs}, h)
+		}
+	}
 	if pol == nil {
 		d.Segments = newSegmentDecisions(segs)
 		d.Reasons = []string{"no policy loaded"}
@@ -169,7 +180,8 @@ func bashUnits(req Request, segs []Segment, cwd string, d *Decision) ([]unit, st
 			}
 		}
 		fs := newFloorSeg(req, segs[i], cwd)
-		paths, err := segmentPaths(req.pl(), segs[i], cwd)
+		expanded, paths, err := scopedSegmentPaths(req, segs[i], cwd)
+		segs[i] = expanded
 		if err != nil {
 			return nil, "cannot resolve path: " + err.Error()
 		}

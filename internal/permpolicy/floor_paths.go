@@ -54,7 +54,11 @@ func (fs *floorSeg) wordPaths() []wordPath {
 		r, ok := resolveFloor(fs.req, w, fs.cwd)
 		out = append(out, wordPath{raw: w, resolved: r, ok: ok})
 	}
+	skip := nonPathArgs(fs.argv)
 	for i := 1; i < len(fs.argv); i++ {
+		if _, text := skip[i]; text {
+			continue
+		}
 		w := fs.argv[i]
 		if strings.HasPrefix(w, "-") {
 			_, v, found := strings.Cut(w, "=")
@@ -239,6 +243,18 @@ func (fs *floorSeg) installRules(words []wordPath) (FloorHit, bool) {
 		}
 	}
 	for _, w := range words {
+		// Check a glob's literal directory without enumerating protected
+		// state. Keep this out of resolveFloor so destructive-rule precedence
+		// and the treatment of other dynamic words stay unchanged.
+		if !w.ok && !strings.ContainsAny(w.raw, "$`") {
+			if i := strings.IndexAny(w.raw, "*?["); i >= 0 {
+				if j := strings.LastIndexAny(w.raw[:i], `/\`); j >= 0 {
+					if r, ok := resolveFloor(fs.req, w.raw[:j+1], fs.cwd); ok && inInstallState(fs.req, r) {
+						return floorHit("no-install-state")
+					}
+				}
+			}
+		}
 		if w.ok && inInstallState(fs.req, w.resolved) {
 			return floorHit("no-install-state")
 		}
