@@ -40,6 +40,33 @@ func (r *Runner) trackACPSession(chatID int64, sessionID string, client acpBacke
 	r.sessionMu.Lock()
 	defer r.sessionMu.Unlock()
 	r.acpSessions[chatID] = &acpSessionState{sessionID: sessionID, client: client, options: options}
+	pruneIdleACPSessions(r.acpSessions, maxIdleACPSessions)
+}
+
+// maxIdleACPSessions bounds how many chats' finished (client == nil) session
+// state stays tracked; without it the map gains an entry per chat ever run and
+// never shrinks (#1376). An evicted chat re-tracks on its next run.
+const maxIdleACPSessions = 256
+
+// pruneIdleACPSessions deletes idle entries until at most limit remain. Live
+// sessions (client != nil) are never touched. Map order is arbitrary, which is
+// fine: any idle entry is equally cheap to lose.
+func pruneIdleACPSessions(m map[int64]*acpSessionState, limit int) {
+	idle := 0
+	for _, s := range m {
+		if s.client == nil {
+			idle++
+		}
+	}
+	for id, s := range m {
+		if idle <= limit {
+			return
+		}
+		if s.client == nil {
+			delete(m, id)
+			idle--
+		}
+	}
 }
 
 // updateACPSessionOptions replaces chatID's tracked option list after a

@@ -266,3 +266,27 @@ describe("deliverable cards", () => {
     expect(log.compareDocumentPosition(cards) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
+
+describe("deliverable cards: lazy verification (#1376)", () => {
+  it("makes no file.stat call until the slot nears the viewport", async () => {
+    let trigger: (() => void) | undefined;
+    class FakeIO {
+      constructor(cb: (e: Array<{ isIntersecting: boolean }>) => void) {
+        trigger = () => cb([{ isIntersecting: true }]);
+      }
+      observe() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("IntersectionObserver", FakeIO);
+    try {
+      const client = new FakeWsClient();
+      render(<DeliverableCards run={run([write("out/a.pdf", 1)])} ctx={ctx(client)} worktreePath={WT} />);
+      expect(client.calls.filter((c) => c.method === "file.stat")).toHaveLength(0);
+      expect(screen.getByTestId("deliverable-slot")).toBeInTheDocument();
+      await act(async () => trigger?.());
+      await waitFor(() => expect(client.calls.filter((c) => c.method === "file.stat")).toHaveLength(1));
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

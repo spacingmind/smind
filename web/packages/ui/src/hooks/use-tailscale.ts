@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import { useActiveInterval } from "@/hooks/use-page-active";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import type { DaemonSetPasswordResult, TailscaleSetResult, TailscaleStatus } from "@/lib/types";
 
@@ -14,12 +15,13 @@ const tailscaleStatusKey = () => ["daemon.tailscale.get"] as const;
 
 export function useTailscaleStatus() {
   const { client } = useDaemonConnection();
+  const pollMs = useActiveInterval(3000);
   return useQuery({
     queryKey: tailscaleStatusKey(),
     enabled: client !== null,
     retry: false,
     staleTime: 0,
-    refetchInterval: 3000,
+    refetchInterval: pollMs,
     queryFn: (): Promise<TailscaleStatus> => {
       if (!client) throw new Error("no daemon connection");
       return client.call<TailscaleStatus>("daemon.tailscale.get", {});

@@ -512,3 +512,26 @@ func TestGenerateSyntheticDB(t *testing.T) {
 		seedFinished(t, st, taskID, fmt.Sprintf("synth-%04d", i), start, genHistory(i, mb<<20))
 	}
 }
+
+// TestRecordDropsRawFromRunningHistory pins #1376: a running run's resident
+// history never keeps the backend-native Raw value, while subscribers still get it.
+func TestRecordDropsRawFromRunningHistory(t *testing.T) {
+	e := newHistEnv(t)
+	reg := newTestRegistry(t, e.st)
+	now := time.Now().UTC()
+	live := &run{id: "live-raw", taskID: e.task.ID, status: StatusRunning, startedAt: now, subscribers: map[int]*subQueue{}, pendingPermissions: map[string]*pendingPermission{}, closedCh: make(chan struct{})}
+	reg.mu.Lock()
+	reg.runs[live.id] = live
+	reg.mu.Unlock()
+
+	reg.record(live, taskrunner.Event{Type: taskrunner.EventTypeText, Text: "hi", Raw: make([]byte, 1<<20)})
+
+	live.mu.Lock()
+	defer func() { live.status = StatusDone; live.mu.Unlock() }() // keep CloseAll from stopping a fake run
+	if len(live.history) != 1 || live.history[0].Raw != nil {
+		t.Fatalf("history = %+v, want one event with nil Raw", live.history)
+	}
+	if live.histBytes > 4<<10 {
+		t.Fatalf("histBytes = %d, want the Raw payload not counted", live.histBytes)
+	}
+}
