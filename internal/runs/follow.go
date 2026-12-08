@@ -419,6 +419,9 @@ func (c *FollowConsumer) noticeFollow(f store.Follow, target int64, pending []st
 // child_event block per episode, claimed by StallNoticeID so a replay or a
 // repeated tick enqueues nothing twice. Progress events never wake anyone:
 // only the absence episode does.
+// maxSeenMentions bounds the mention dedupe set (#1376).
+const maxSeenMentions = 4096
+
 func (c *FollowConsumer) noticeTreeMention(e events.Event) error {
 	reg := c.reg
 	c.mu.Lock()
@@ -468,6 +471,9 @@ func (c *FollowConsumer) noticeTreeMention(e events.Event) error {
 		return nil
 	}
 	c.mu.Lock()
+	if len(c.seenMentions) >= maxSeenMentions {
+		c.seenMentions = map[string]bool{} // bounded; a stale replay is a harmless extra wake note
+	}
 	c.seenMentions[e.ID] = true
 	c.chats = append(c.chats, chatID)
 	c.mu.Unlock()

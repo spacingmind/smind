@@ -166,6 +166,23 @@ describe("WsClient", () => {
     await expect(promise).resolves.toEqual({ runId: "run-2" });
   });
 
+  it("drops the close waiter of an aborted call once its response arrives (#1376)", async () => {
+    const socket = new FakeSocket();
+    const client = new WsClient(socket);
+
+    const controller = new AbortController();
+    const promise = client.call<{ runId: string }>("task.prompt", {}, { signal: controller.signal });
+    const id = socket.sent[0]!.id!;
+
+    controller.abort();
+    await flush();
+    expect(client.closeWaiterCount()).toBe(1);
+
+    socket.emit({ id, result: { runId: "run-3" } });
+    await expect(promise).resolves.toEqual({ runId: "run-3" });
+    expect(client.closeWaiterCount()).toBe(0);
+  });
+
   it("fails every in-flight request when the connection closes", async () => {
     const socket = new FakeSocket();
     const client = new WsClient(socket);
