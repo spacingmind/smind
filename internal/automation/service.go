@@ -11,7 +11,9 @@ import (
 func Create(st *store.Store, def Def, lim Limits) (store.Automation, error) {
 	def = def.WithDefaults()
 	if def.Rails.ArchiveWhenDone == nil {
-		v := true
+		// A fire that targets an existing task (github.pr, #1385) must never
+		// archive that task: it is the owner's, not the automation's.
+		v := def.Target == nil
 		def.Rails.ArchiveWhenDone = &v
 	}
 	if err := def.Validate(lim); err != nil {
@@ -40,6 +42,11 @@ func Create(st *store.Store, def Def, lim Limits) (store.Automation, error) {
 		}
 		if c.TaskID != def.Target.TaskID {
 			return store.Automation{}, fmt.Errorf("target chat does not belong to target task")
+		}
+		if def.Signal.Kind == KindPR {
+			if _, err := st.ActivePRWatchForTask(def.Target.TaskID); err != nil {
+				return store.Automation{}, fmt.Errorf("watch the task's PR first: a github.pr follow-up reads that watch's events")
+			}
 		}
 	}
 	if err := checkProfile(st, def, lim); err != nil {
