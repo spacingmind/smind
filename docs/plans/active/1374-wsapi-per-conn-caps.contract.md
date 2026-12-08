@@ -19,7 +19,7 @@ acs:
     text: "file.read refuses a file larger than files.Limits.MaxReadBytes with a too_large error before reading it into memory."
     covers: { tests: [TestFiles_ReadCapped], frames: [] }
   - id: AC6
-    text: "Diff review: the change touches only internal/files/files.go, internal/files/files_test.go, internal/runs/subqueue.go, internal/runs/subqueue_test.go, internal/terminal/subqueue.go, internal/terminal/subqueue_test.go, internal/terminal/terminal.go, internal/wsapi/conn.go, internal/wsapi/server.go, internal/wsapi/handlers.go, internal/wsapi/terminal.go, internal/wsapi/files.go, internal/wsapi/conn_heavy_test.go, internal/wsapi/response_cap_test.go, internal/wsapi/write_deadline_test.go, web/packages/ui/src/lib/types.ts, web/packages/ui/src/components/diff-viewer-pane.tsx, web/packages/ui/src/components/diff-viewer-pane.test.tsx, web/packages/ui/src/hooks/use-run-timeline.ts, web/packages/ui/src/components/timeline/run-timeline.tsx, internal/wsapi/oauth_test.go, web/packages/ui/src/hooks/use-run-timeline.test.tsx, docs/architecture.md, docs/plans/active/1374-wsapi-per-conn-caps.contract.md."
+    text: "Diff scope: the change touches only the wsapi, runs, terminal and files caps code and tests, the diff viewer and run timeline truncated notice, docs/architecture.md and this contract."
     covers: { tests: [], frames: [], commands: [C-diff] }
 tests:
   - { name: TestWsapi_PerConnHeavyReadsCapped, run: "go test ./internal/wsapi/ -run '^TestWsapi_PerConnHeavyReadsCapped$' -count=1", timeoutSec: 600 }
