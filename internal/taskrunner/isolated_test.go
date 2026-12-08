@@ -587,3 +587,34 @@ func TestRunPromptIsolated_PermissionDenialsViolate(t *testing.T) {
 		t.Fatalf("last event = %+v, want isolation_violated", last)
 	}
 }
+
+func TestRunPromptIsolatedInDir_RunsWithoutTaskAndChecksCwd(t *testing.T) {
+	t.Parallel()
+	wm, _ := newIsolatedTask(t, "hello")
+	r := claudeNativeRunner(t, wm)
+	dir := t.TempDir()
+	events := make(chan Event, 32)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- r.RunPromptIsolatedInDir(context.Background(), dir, ProviderClaudeNative, "hi", testClaudeModel, IsolationOptions{SystemPrompt: "p"}, events)
+	}()
+	var got []Event
+	for ev := range events {
+		got = append(got, ev)
+	}
+	if err := <-errCh; err != nil {
+		t.Fatalf("RunPromptIsolatedInDir() error = %v", err)
+	}
+	if FinalText(got) == "" {
+		t.Fatalf("FinalText() is empty; events = %+v", got)
+	}
+	// Dirty cwd (e.g. containing AGENTS.md) is still rejected.
+	dirty := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dirty, "AGENTS.md"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	ev2 := make(chan Event, 4)
+	if err := r.RunPromptIsolatedInDir(context.Background(), dirty, ProviderClaudeNative, "hi", testClaudeModel, IsolationOptions{SystemPrompt: "p"}, ev2); !errors.Is(err, ErrIsolationCwd) {
+		t.Fatalf("dirty cwd error = %v, want ErrIsolationCwd", err)
+	}
+}

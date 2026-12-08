@@ -126,7 +126,9 @@ func (a *Approver) Approve(ctx context.Context, req permpolicy.Request, summary 
 	if a.o.Brief != nil {
 		brief = a.o.Brief(req.TaskID)
 	}
+	started := a.o.Now()
 	v, err := a.o.Judge.Judge(ctx, JudgeInput{Request: req, Summary: summary, Brief: brief})
+	latencyMs := max(a.o.Now().Sub(started).Milliseconds(), 0)
 	reason = oneLine(rd.String(v.Reason))
 	if err != nil || (reason == "") {
 		note := "the Steward did not answer"
@@ -134,14 +136,14 @@ func (a *Approver) Approve(ctx context.Context, req permpolicy.Request, summary 
 			note = "the Steward failed: " + err.Error()
 		}
 		log.Printf("wsmode: workspace %d task %d: %s; asking the Human", req.WorkspaceID, req.TaskID, note)
-		a.audit(req, DecisionError, target, oneLine(rd.String(note)))
+		a.audit(req, DecisionError, target, oneLine(rd.String(note)), latencyMs)
 		return false, "", false
 	}
 	decision := DecisionDeny
 	if v.Allow {
 		decision = DecisionAllow
 	}
-	if !a.audit(req, decision, target, reason) {
+	if !a.audit(req, decision, target, reason, latencyMs) {
 		// An answer nobody can see is never given: the Human decides.
 		return false, "", false
 	}
@@ -188,11 +190,11 @@ func (a *Approver) vetoed(workspaceID int64, tool, target string) bool {
 	return false
 }
 
-func (a *Approver) audit(req permpolicy.Request, decision, target, reason string) bool {
+func (a *Approver) audit(req permpolicy.Request, decision, target, reason string, latencyMs int64) bool {
 	_, err := a.o.Store.AppendPolicyAudit(store.PolicyAuditRow{
 		CreatedAt: a.o.Now().UTC(), RunID: req.RunID, TaskID: req.TaskID, RequestID: req.RequestID,
 		Seat: req.Seat, WorkspaceID: req.WorkspaceID, Tool: req.Tool, Target: capTarget(target), Decision: decision,
-		RuleID: "steward-mode", Reasons: reason,
+		RuleID: "steward-mode", Reasons: reason, LatencyMs: latencyMs,
 	})
 	if err != nil {
 		log.Printf("wsmode: audit append failed: %v", err)

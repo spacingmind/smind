@@ -196,6 +196,35 @@ func (denyAllClaudePolicy) Decide(_ context.Context, _ claudecode.CanUseToolRequ
 // chunks of the last assistant turn, i.e. the contiguous EventTypeText
 // events before the trailing usage/Done events.
 func (r *Runner) RunPromptIsolated(ctx context.Context, taskID, chatID int64, provider Provider, prompt string, model string, iso IsolationOptions, events chan<- Event) error {
+	if !r.isClaude(provider) {
+		close(events)
+		return fmt.Errorf("%w (got %q)", ErrIsolationUnsupported, provider)
+	}
+	if iso.SystemPrompt == "" {
+		close(events)
+		return errors.New("taskrunner: isolated run requires a system prompt")
+	}
+	if model == "" {
+		close(events)
+		return r.noModel(provider)
+	}
+	task, err := r.wm.GetTask(taskID)
+	if err != nil {
+		close(events)
+		return fmt.Errorf("taskrunner: get task %d: %w", taskID, err)
+	}
+	if task.WorktreePath == nil {
+		close(events)
+		return fmt.Errorf("taskrunner: task %d has no worktree (never materialized by CreateTask, or already archived)", taskID)
+	}
+	return r.RunPromptIsolatedInDir(ctx, *task.WorktreePath, provider, prompt, model, iso, events)
+}
+
+// RunPromptIsolatedInDir is RunPromptIsolated using an explicit clean working
+// directory instead of looking up a task row. Used by callers such as the
+// Steward Mode approver (#1338) that run tool-free judgements in an ephemeral
+// empty directory without creating a task or re-entering runs.Registry.
+func (r *Runner) RunPromptIsolatedInDir(ctx context.Context, cwd string, provider Provider, prompt string, model string, iso IsolationOptions, events chan<- Event) error {
 	defer close(events)
 
 	if !r.isClaude(provider) {
@@ -207,14 +236,7 @@ func (r *Runner) RunPromptIsolated(ctx context.Context, taskID, chatID int64, pr
 	if model == "" {
 		return r.noModel(provider)
 	}
-	task, err := r.wm.GetTask(taskID)
-	if err != nil {
-		return fmt.Errorf("taskrunner: get task %d: %w", taskID, err)
-	}
-	if task.WorktreePath == nil {
-		return fmt.Errorf("taskrunner: task %d has no worktree (never materialized by CreateTask, or already archived)", taskID)
-	}
-	worktreePath := *task.WorktreePath
+	worktreePath := cwd
 	if err := checkIsolationCwd(worktreePath); err != nil {
 		return err
 	}
