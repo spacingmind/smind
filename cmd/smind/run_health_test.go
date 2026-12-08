@@ -6,7 +6,9 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/runhealth"
 )
 
@@ -59,6 +61,39 @@ func TestRunHealth_CLIFlagsAndJSONShape(t *testing.T) {
 		if !strings.Contains(table, want) {
 			t.Errorf("table missing %q:\n%s", want, table)
 		}
+	}
+}
+
+func TestRunHealth_CLI_ShowsConnectivity(t *testing.T) {
+	since := time.Date(2026, 12, 8, 14, 50, 0, 0, time.UTC)
+	rep := runhealth.Report{
+		Runs: []runhealth.Row{},
+		Connectivity: []connectivity.HostState{
+			{Host: "opencode.ai", Provider: "opencode-go", State: connectivity.StateDown, Since: since},
+			{Host: "api.anthropic.com", Provider: "claude-native", State: connectivity.StateOK, Since: since.Add(time.Minute)},
+		},
+	}
+	var params map[string]any
+	stubRunHealth(t, rep, &params)
+
+	var out, errb bytes.Buffer
+	if code := runRun(context.Background(), []string{"health"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d, stderr %q", code, errb.String())
+	}
+	table := out.String()
+	for _, want := range []string{"no running runs", "HOST", "PROVIDER", "STATE", "SINCE", "opencode.ai", "opencode-go", "down", "2026-12-08 14:50 UTC", "api.anthropic.com", "ok"} {
+		if !strings.Contains(table, want) {
+			t.Errorf("table missing %q:\n%s", want, table)
+		}
+	}
+
+	out.Reset()
+	if code := runRun(context.Background(), []string{"health", "--json"}, &out, &errb); code != 0 {
+		t.Fatalf("--json exit %d, stderr %q", code, errb.String())
+	}
+	want, _ := json.MarshalIndent(rep, "", "  ")
+	if strings.TrimSpace(out.String()) != string(want) {
+		t.Errorf("--json output =\n%s\nwant\n%s", out.String(), want)
 	}
 }
 

@@ -10,8 +10,9 @@ import (
 type State string
 
 const (
-	StateOK   State = "ok"
-	StateDown State = "down"
+	StateOK       State = "ok"
+	StateDegraded State = "degraded"
+	StateDown     State = "down"
 )
 
 // HostState is the daemon's view of one provider host.
@@ -25,7 +26,7 @@ type HostState struct {
 
 // Tracker tracks connectivity per provider host. It is safe for concurrent use.
 // It does no probing itself; callers report observed failures/successes (and a
-// probe loop may call MarkUp/MarkDown).
+// probe loop may call MarkUp/MarkDegraded/MarkDown).
 type Tracker struct {
 	mu    sync.Mutex
 	hosts map[string]HostState
@@ -81,8 +82,32 @@ func (t *Tracker) MarkDown(host, provider, err string) (HostState, bool) {
 	return st, false
 }
 
+// MarkDegraded records a first, not yet sustained failure for host/provider: the
+// host answered nothing but is not declared down yet. It reports whether this
+// call transitioned the host into the degraded state.
+func (t *Tracker) MarkDegraded(host, provider, err string) (HostState, bool) {
+	if host == "" {
+		return HostState{}, false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	now := t.now()
+	st, ok := t.hosts[host]
+	if ok && (st.State == StateDown || st.State == StateDegraded) {
+		st.LastErr = err
+		if provider != "" {
+			st.Provider = provider
+		}
+		t.hosts[host] = st
+		return st, false
+	}
+	st = HostState{Host: host, Provider: provider, State: StateDegraded, Since: now, LastErr: err}
+	t.hosts[host] = st
+	return st, true
+}
+
 // MarkUp records that host is reachable again. It reports whether the host was
-// down before.
+// not ok before.
 func (t *Tracker) MarkUp(host string) (HostState, bool) {
 	if host == "" {
 		return HostState{}, false

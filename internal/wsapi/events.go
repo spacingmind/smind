@@ -156,6 +156,7 @@ var knownTopics = map[string]bool{
 	TopicValidationUpdated:      true,
 	TopicStewardUpdated:         true,
 	TopicInboxChanged:           true,
+	TopicConnectivityDown:       true,
 	TopicForgeStatus:            true,
 	TopicConfigUpdated:          true,
 	TopicProviderUpdated:        true,

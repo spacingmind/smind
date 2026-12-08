@@ -155,13 +155,13 @@ func (reg *Registry) enqueueTransientRetry(r *run, fail failure.Result) {
 
 func (reg *Registry) handleNetworkFailure(r *run, fail failure.Result) {
 	host := fail.Host
-	if host == "" {
-		host = string(r.provider)
-	}
 	reg.mu.Lock()
 	ct := reg.connectivity
 	reg.mu.Unlock()
-	if ct != nil {
+	// A host is what the probe loop can check: with none in the error text,
+	// record nothing (a provider id is not a host). The held retry then waits
+	// for a later, identified outage to release it.
+	if ct != nil && host != "" {
 		ct.MarkDown(host, string(r.provider), r.errMsgLocked())
 	}
 	// Wait and retry when connectivity returns (like onRateLimit: wait).

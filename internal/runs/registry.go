@@ -358,6 +358,26 @@ func (reg *Registry) Connectivity() *connectivity.Tracker {
 	return c
 }
 
+// WorkActive reports whether seat work is in flight or waiting: a running run,
+// or any queued chat prompt (a held network/rate-limit retry included). The
+// connectivity prober runs only while it is true, so an idle daemon never
+// probes. A store error counts as inactive.
+func (reg *Registry) WorkActive() bool {
+	reg.mu.Lock()
+	for _, r := range reg.runs {
+		r.mu.Lock()
+		running := r.status == StatusRunning
+		r.mu.Unlock()
+		if running {
+			reg.mu.Unlock()
+			return true
+		}
+	}
+	reg.mu.Unlock()
+	queued, err := reg.st.HasQueuedPrompts()
+	return err == nil && queued
+}
+
 func (reg *Registry) SetPermissionTimeout(d time.Duration) {
 	reg.mu.Lock()
 	reg.permissionTimeout = d

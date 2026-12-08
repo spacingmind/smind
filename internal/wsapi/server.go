@@ -181,6 +181,12 @@ type API struct {
 	// pushRegistered reports whether a device has a push registration; set by SetPush when enabled.
 	pushRegistered func(string) bool
 
+	// connectivity tracks provider-host reachability (#1387); prober runs the
+	// probe loop once StartConnectivityProbes starts it.
+	connectivity *connectivity.Tracker
+	proberMu     sync.Mutex
+	prober       *connectivity.Prober
+
 	// github backs forge.search (SetGithubClient).
 	github *githubHolder
 
@@ -220,6 +226,7 @@ func (a *API) StartGitState(ctx context.Context) (stop func()) {
 // accepting connections and before the store closes, so no background
 // writer is left touching the database or a worktree directory.
 func (a *API) Close() {
+	a.StopConnectivityProbes()
 	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
@@ -694,6 +701,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
 	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api.connectivity = ct
 	// Baseline for config.reload: the config the daemon started with.
 	if cfg, err := config.Load(); err == nil {
 		api.configPrevCfg = cfg
@@ -710,7 +718,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	hs["config.reload"] = handleConfigReload(api, bus)
 	api.healthLimits = runhealth.NewLimits(runhealth.FromConfig(api.configPrevCfg.Orchestration.Health))
-	hs["run.health"] = handleRunHealth(db, api.healthLimits)
+	hs["run.health"] = handleRunHealth(db, api.healthLimits, api.connectivityHosts)
 	api.clones = newCloneHost(wm)
 	hs["workspace.clone"] = api.clones.start
 	hs["workspace.clone.cancel"] = api.clones.cancel

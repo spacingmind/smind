@@ -26,6 +26,7 @@ import { Icons, type IconComponent } from "@/lib/icons";
 import { PendingProposalBadge } from "@/components/learning/pending-badge";
 import { InboxBadge } from "@/components/inbox/inbox-badge";
 import { queryKeys } from "@/lib/query-keys";
+import type { ConnectivityHost } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const DOCS_URL = "https://github.com/spacingmind/smind#readme";
@@ -126,6 +127,29 @@ function useDaemonVersion(enabled: boolean): string | null {
   return info.data ?? null;
 }
 
+/**
+ * Provider-host reachability from `run.health` (#1387), read while the popover is open. Empty when the daemon knows
+ * no host (nothing failed yet) or an older daemon omits the field.
+ */
+function useConnectivity(enabled: boolean): ConnectivityHost[] {
+  const { client } = useDaemonConnection();
+  const q = useQuery({
+    queryKey: queryKeys.runHealth(),
+    enabled: enabled && client !== null,
+    staleTime: 30_000,
+    retry: false,
+    queryFn: async () =>
+      (await client!.call<{ connectivity?: ConnectivityHost[] }>("run.health", {}))?.connectivity ?? [],
+  });
+  return q.data ?? [];
+}
+
+/** A connectivity instant as UTC HH:MM: the popover is compact, the Inbox has the full text. */
+function connectivitySince(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(11, 16) + "Z";
+}
+
 function SectionLabel({ children }: { children: ReactNode }) {
   return <div className="px-2 pb-1 pt-2 text-ui-xs font-medium uppercase tracking-wide text-foreground-muted">{children}</div>;
 }
@@ -154,6 +178,7 @@ function HostButton({
   const hostTip = useMenuTooltip();
   const hosts = useProjectHosts();
   const version = useDaemonVersion(open);
+  const connectivity = useConnectivity(open);
   // The dot is the connection's health only (providers are not a host concern).
   const dot: StatusDotStatus | null = connectionStatus !== "connected" ? "danger" : null;
 
@@ -233,6 +258,25 @@ function HostButton({
             </span>
           )}
         </div>
+        {connectivity.length > 0 && (
+          <div data-testid="sidebar-footer-host-connectivity">
+            <SectionLabel>Provider connectivity</SectionLabel>
+            {connectivity.map((c) => (
+              <div
+                key={c.host}
+                data-testid={`sidebar-footer-host-connectivity-${c.host}`}
+                className="flex items-center gap-2 px-2 py-1.5 text-ui-sm text-foreground-subtle"
+              >
+                <StatusDot status={c.state === "ok" ? "success" : c.state === "degraded" ? "warning" : "danger"} />
+                <span className="min-w-0 flex-1 truncate">{c.provider && c.provider !== c.host ? `${c.provider} (${c.host})` : c.host}</span>
+                <span className="shrink-0 text-ui-xs text-foreground-subtlest">
+                  {c.state}
+                  {c.state !== "ok" && c.since ? ` since ${connectivitySince(c.since)}` : ""}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         {isDesktop && (
           <>
             <HostRow label="Daemon" testId="sidebar-footer-host-daemon" onSelect={() => select("daemon")} />
