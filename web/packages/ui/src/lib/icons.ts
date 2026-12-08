@@ -279,6 +279,8 @@ export const Icons = {
   /** The Human inbox (ADR-0045): what needs a person, and its three kinds of row. */
   inbox: Inbox,
   verdict: ClipboardCheck,
+  /** Watching a pull request (#1385): the toggle on the PR chip and panel, and the inbox's Pull requests rows. */
+  watch: Eye,
   /** Learned skills (Settings -> Skills (learned)). */
   skills: BookOpen,
 

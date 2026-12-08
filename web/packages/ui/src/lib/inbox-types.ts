@@ -13,7 +13,8 @@ export type InboxKind =
   | "stall"
   | "host_pair"
   | "host_down"
-  | "host_refused";
+  | "host_refused"
+  | "pr";
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
 
 export interface InboxItem {
@@ -31,7 +32,7 @@ export interface InboxItem {
   action?: FailureAction;
   /** A review item's passes (two-axis reviews only): the pass's seat verdict when done, and its status. */
   axes?: { axis: string; verdict?: string; status?: string; reason?: string }[];
-  links: { taskId?: number; runId?: string; permissionRequestId?: string; questionRequestId?: string; validationId?: number; reviewId?: number; hostId?: string };
+  links: { taskId?: number; runId?: string; permissionRequestId?: string; questionRequestId?: string; validationId?: number; reviewId?: number; hostId?: string; watchId?: number; prNumber?: number };
 }
 
 export interface InboxCounts {
@@ -53,6 +54,7 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "review", label: "Steward reviews" },
   { kind: "verdict", label: "Validator verdicts" },
   { kind: "stall", label: "Stalled" },
+  { kind: "pr", label: "Pull requests" },
 ];
 
 export function groupInbox(items: InboxItem[]): { kind: InboxKind; label: string; items: InboxItem[] }[] {

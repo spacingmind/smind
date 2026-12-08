@@ -136,6 +136,13 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       void queryClient.invalidateQueries({ queryKey: queryKeys.automationMemoryAll() });
       return;
     }
+    case "watch.pr": {
+      // {watchId, taskId, prNumber, events}: a watched PR changed (#1385). The watch state (cadence, last poll, a
+      // completed or ended watch) and the inbox rows the daemon derived from it are both stale.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.prWatchAll() });
+      void queryClient.invalidateQueries({ queryKey: queryKeys.inboxAll() });
+      return;
+    }
     case "inbox.changed": {
       // an empty payload: whatever an inbox client renders may have changed (a permission, a verdict, a stall, a state).
       void queryClient.invalidateQueries({ queryKey: queryKeys.inboxAll() });
