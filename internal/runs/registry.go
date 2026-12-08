@@ -19,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/spacingmind/smind/internal/attach"
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/history/native"
@@ -114,6 +115,10 @@ type Registry struct {
 	// attachStore holds queued prompts' attachment sets (ADR-0038); nil
 	// when the feature is off. Guarded by mu.
 	attachStore *attach.Store
+
+	// connectivity tracks provider-host reachability; nil disables the feature.
+	// Guarded by mu.
+	connectivity *connectivity.Tracker
 
 	// finishedOrder records finished run IDs in finish order, so eviction
 	// (see finishedRetentionCap) always drops the oldest first.
@@ -283,6 +288,21 @@ type Registry struct {
 // actually wait out in a few milliseconds; production code (cmd/smind)
 // never calls this today, since defaultPermissionTimeout is the right
 // value for real use.
+// SetConnectivity installs the connectivity tracker (nil disables).
+func (reg *Registry) SetConnectivity(c *connectivity.Tracker) {
+	reg.mu.Lock()
+	reg.connectivity = c
+	reg.mu.Unlock()
+}
+
+// Connectivity returns the installed connectivity tracker, or nil.
+func (reg *Registry) Connectivity() *connectivity.Tracker {
+	reg.mu.Lock()
+	c := reg.connectivity
+	reg.mu.Unlock()
+	return c
+}
+
 func (reg *Registry) SetPermissionTimeout(d time.Duration) {
 	reg.mu.Lock()
 	reg.permissionTimeout = d

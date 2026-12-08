@@ -154,7 +154,7 @@ person, derived on every read from existing state, plus a small table of what
 the Human did to each item. It answers, approves and merges nothing.
 
 Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
-`host_down`, `host_refused`, `run_failed`. States: `new`, `seen`, `snoozed`,
+`host_down`, `host_refused`, `run_failed`, `connectivity_down`. States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
 ## Agent questions
@@ -189,10 +189,15 @@ output into a typed kind:
 |---|---|
 | Limit (retry, cool down, fail over) | `plan_window_exhausted`, `transient_429`, `rate_limited` |
 | Human fix (never retried or failed over) | `auth_expired`, `model_not_in_plan`, `context_window_exceeded`, `session_budget_exceeded`, `too_many_denials`, `account_blocked` |
+| Connectivity (wait for network, then retry) | `network` |
 | Other | `cli_exited` |
 
-`failure.IsLimitKind` and `failure.IsHumanFix` are the only way consumers
-branch on a class. Limit kinds drive cooldown and failover
+`failure.IsLimitKind`, `failure.IsHumanFix` and `failure.IsNetwork` are the
+only way consumers branch on a class. Limit kinds drive cooldown and failover
 (`internal/runs/cooldown.go`, `failover.go`) and a seat's `onRateLimit: wait`
 re-queue; human-fix kinds surface in the inbox as `run_failed` with guidance
-text. The latest typed failure rides on the task-tree node.
+text. A `network` failure (DNS/connection refused/TLS/timeout to a provider
+host) records daemon connectivity state for that host, raises a
+`connectivity_down` inbox attention item after the host-down grace, and holds
+an automatic retry that is released when connectivity returns. The latest typed
+failure rides on the task-tree node.

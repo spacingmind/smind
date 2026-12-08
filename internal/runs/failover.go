@@ -70,6 +70,8 @@ func (reg *Registry) applyRateLimitPolicy(r *run, fail failure.Result) {
 	switch {
 	case fail.Kind == failure.KindTransient429:
 		reg.enqueueTransientRetry(r, fail)
+	case failure.IsNetwork(fail.Kind):
+		reg.handleNetworkFailure(r, fail)
 	case failure.IsPlanLimit(fail.Kind):
 		if r.profileID == 0 || r.failoverOf != "" {
 			return
@@ -143,6 +145,60 @@ func (reg *Registry) enqueueTransientRetry(r *run, fail failure.Result) {
 	}
 }
 
+func (reg *Registry) handleNetworkFailure(r *run, fail failure.Result) {
+	host := fail.Host
+	if host == "" {
+		host = string(r.provider)
+	}
+	reg.mu.Lock()
+	ct := reg.connectivity
+	reg.mu.Unlock()
+	if ct != nil {
+		ct.MarkDown(host, string(r.provider), r.errMsgLocked())
+	}
+	// Wait and retry when connectivity returns (like onRateLimit: wait).
+	// Guard: one automatic retry per chain, and only for non-human/eligible runs.
+	if r.failoverOf != "" || !transientRetryEligible(r) {
+		return
+	}
+	reg.enqueueNetworkRetry(r)
+}
+
+// errMsgLocked returns the run's error string; safe to call without holding r.mu
+// after finish has set it (we read via a snapshot).
+func (r *run) errMsgLocked() string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.errMsg
+}
+
+// enqueueNetworkRetry holds one retry until connectivity returns. The item is
+// released by ReleaseHeldRetries(provider) when the host comes back up.
+func (reg *Registry) enqueueNetworkRetry(r *run) {
+	// Far-future hold; released on connectivity recovery.
+	notBefore := time.Now().Add(24 * time.Hour)
+	if reg.enqueueRetry(r, networkRetryPreface, &notBefore, false) {
+		reg.notifyRunStatus(r)
+	}
+}
+
+const networkRetryPreface = "(Retrying after a network outage. Your earlier attempt may have made partial progress: check git status and git log, then continue.)\n\n"
+
+// ReleaseNetworkRetries releases held retries for provider after connectivity
+// returns and nudges queue delivery.
+func (reg *Registry) ReleaseNetworkRetries(provider string) (int, error) {
+	ids, err := reg.st.ReleaseHeldRetries(provider, time.Now())
+	if err != nil {
+		return 0, err
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	reg.DeliverQueued()
+	reg.armQueueWake()
+	return len(ids), nil
+}
+
 // enqueueRateLimitRetry puts one held item on the failed run's own chat,
 // deliverable shortly after the limit resets.
 func (reg *Registry) enqueueRateLimitRetry(r *run, fail failure.Result) {
@@ -192,6 +248,8 @@ func stripRetryPreface(prompt string) string {
 			prompt = strings.TrimPrefix(prompt, transientRetryPreface)
 		case strings.HasPrefix(prompt, retryPreface):
 			prompt = strings.TrimPrefix(prompt, retryPreface)
+		case strings.HasPrefix(prompt, networkRetryPreface):
+			prompt = strings.TrimPrefix(prompt, networkRetryPreface)
 		default:
 			return prompt
 		}

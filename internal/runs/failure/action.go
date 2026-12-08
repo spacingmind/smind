@@ -136,6 +136,15 @@ func nextActionOf(kind string, c ActionContext) *Action {
 			label = "Switch to " + c.FallbackProfileName
 		}
 		return &Action{Kind: ActionSwitchProfile, Target: fmt.Sprintf("profile:%d", c.FallbackProfileID), Label: label}
+	case KindNetwork:
+		host := c.ProviderLabel
+		if host == "" {
+			host = c.Provider
+		}
+		if host == "" {
+			host = "the provider"
+		}
+		return &Action{Kind: ActionRetryNow, Label: "Waiting for connectivity: " + host + " is unreachable; will retry when it returns"}
 	case KindCLIExited:
 		return &Action{Kind: ActionContinue, Label: "Continue the run"}
 	}
@@ -194,6 +203,8 @@ func Guidance(kind string) string {
 		return "The provider rejected how this account is being used (for example, a shared subscription). Do not retry and do not fail over: another run on the same account is refused the same way. A human checks the account's plan and how it is used; the action offers the fallback profile if one is set."
 	case KindGatewayAutoUnavailable:
 		return "Auto mode's safety check was not available on this gateway. A human should use default or acceptEdits, or turn on the instance opt-in if the gateway forwards the check. Do not retry the same mode and do not fall back to a more permissive mode."
+	case KindNetwork:
+		return "The provider host could not be reached (network/DNS/TLS/timeout). The run will wait and retry when connectivity returns. Do not fail the work over to other seats; check the host's network connectivity."
 	case KindCLIExited:
 		return "The agent CLI ended without a result; its session is stored. Send a follow-up prompt such as \"continue\"."
 	}
@@ -226,6 +237,8 @@ func Describe(kind string) string {
 		return "The provider rejected this account's use under its plan terms."
 	case KindGatewayAutoUnavailable:
 		return "Actions were refused because no safety check was available."
+	case KindNetwork:
+		return "The provider could not be reached because of a network problem."
 	case KindCLIExited:
 		return "The agent stopped before finishing; its session is saved, so you can continue where it left off."
 	}
@@ -237,7 +250,7 @@ func Describe(kind string) string {
 // choose another model), 1 otherwise.
 func ExitCode(kind string) int {
 	switch {
-	case IsLimitKind(kind):
+	case IsLimitKind(kind), IsNetwork(kind):
 		return 6
 	case IsHumanFix(kind):
 		return 7
