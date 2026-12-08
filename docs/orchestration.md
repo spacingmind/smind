@@ -289,6 +289,12 @@ A task tree has one shared channel, scoped to the root task (one journal topic p
 
 The narrator consumer (`internal/treechannel`, `tree-narrator`) keeps an in-memory overview per root: N of M done, running/blocked/failed counts, and workstreams (distinct authors with their latest post). It is exposed as `tree.overview` and shown in the web Agents tab as a board view.
 
+## Archive and merge guards
+
+- `task.archive` refuses while a task has a running run (refusal names the run id) and refuses while its worktree has uncommitted tracked changes or commits not on its pushed branch. The refusal is fail-closed. A Human-only `--force` override is audited; agents cannot force-archive.
+- A PR body containing an `OPEN DECISION` marker cannot be enqueued to the merge queue (CLI or inbox action); the refusal names the marker. Removing the marker or adding an explicit `RESOLVED:` / `DECISION RESOLVED` note unblocks it.
+- When validation passes at a PR head whose CI is green, the inbox surfaces a high-attention `merge_ready` item with a one-click enqueue action carrying `expectedHeadOid` = that head. Auto-enqueue stays off by default.
+
 ## Budgets and guards
 
 | Guard | Default | Where |

@@ -46,6 +46,9 @@ const (
 	// Derived from the watch's events past its acknowledged cursor.
 	KindPR               = "pr"
 	KindConnectivityDown = "connectivity_down"
+	// KindMergeReady is a PR whose validation passed at a head whose CI is green;
+	// the Human can enqueue it to the merge queue (one-click action).
+	KindMergeReady = "merge_ready"
 )
 
 // Item states.
@@ -234,6 +237,16 @@ type PRChange struct {
 	At        time.Time
 }
 
+// MergeReady is a PR head that passed validation and whose CI is green, ready
+// to be enqueued to the merge queue. ExpectedHeadOID pins the enqueue.
+type MergeReady struct {
+	TaskID          int64
+	PRNumber        int
+	ExpectedHeadOID string
+	ValidationID    int64
+	At              time.Time
+}
+
 // PRKey is the key of a watch's pr item: a newer change is a new key.
 func PRKey(watchID, eventID int64) string { return fmt.Sprintf("pr:%d:%d", watchID, eventID) }
 
@@ -283,6 +296,9 @@ type Service struct {
 	// AckPR advances a watch's acknowledged cursor to eventID: what resolving
 	// a pr item does. Nil: resolving only stores the item's state.
 	AckPR func(watchID, eventID int64) error
+	// MergeReady lists PR heads ready to enqueue (validation passed, CI green).
+	// Nil: nothing is derived.
+	MergeReady func() []MergeReady
 	// ConnectivityDown lists provider hosts currently unreachable. Nil: nothing derived.
 	ConnectivityDown func() []ConnectivityDown
 	// TaskTitle names a task ("" when unknown).
@@ -459,6 +475,31 @@ func (s *Service) derive() ([]Item, error) {
 			if it, ok := verdictItem(v, s.title(v.TaskID)); ok {
 				items = append(items, it)
 			}
+		}
+	}
+
+	if s.MergeReady != nil {
+		for _, mr := range s.MergeReady() {
+			head := mr.ExpectedHeadOID
+			if len(head) > 12 {
+				head = head[:12]
+			}
+			items = append(items, Item{
+				Key:       fmt.Sprintf("merge_ready:%d:%s", mr.TaskID, mr.ExpectedHeadOID),
+				Kind:      KindMergeReady,
+				TaskID:    mr.TaskID,
+				Title:     s.title(mr.TaskID),
+				Summary:   fmt.Sprintf("PR #%d passed validation at %s and CI is green; enqueue merge", mr.PRNumber, head),
+				CreatedAt: mr.At,
+				Attention: "high",
+				Links:     Links{TaskID: mr.TaskID, PRNumber: mr.PRNumber, ValidationID: mr.ValidationID},
+				Action: &failure.Action{
+					Kind:            "enqueue_merge",
+					Target:          "merge_queue",
+					Label:           "Enqueue merge",
+					ExpectedHeadOID: mr.ExpectedHeadOID,
+				},
+			})
 		}
 	}
 
