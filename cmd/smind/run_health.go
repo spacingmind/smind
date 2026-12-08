@@ -10,13 +10,15 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/runhealth"
 )
 
 const runUsage = `Usage:
   smind run health [--stale <minutes>] [--overdue <duration>] [--json]
                                   list running runs with wall age, minutes since the last event, rate-limit retries
-                                  and verdicts (RATE-LIMIT, STALE, OVERDUE); read-only. --stale defaults to
+                                  and verdicts (RATE-LIMIT, STALE, OVERDUE), plus provider-host connectivity;
+                                  read-only. --stale defaults to
                                   orchestration.health.staleMinutes (15); --overdue (e.g. 3h) replaces the per-size
                                   thresholds for this call
 `
@@ -105,24 +107,43 @@ func runRun(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 func renderRunHealth(w io.Writer, rep runhealth.Report) {
 	if len(rep.Runs) == 0 {
 		fmt.Fprintln(w, "no running runs")
+	} else {
+		tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(tw, "RUN\tTASK\tPROFILE\tAGE\tIDLE\tRL\tVERDICT\tTITLE")
+		for _, r := range rep.Runs {
+			id := r.RunID
+			if len(id) > 8 {
+				id = id[:8]
+			}
+			verdict := "ok"
+			if len(r.Verdicts) > 0 {
+				verdict = strings.Join(r.Verdicts, ",")
+			}
+			title := r.Task
+			if len([]rune(title)) > 48 {
+				title = string([]rune(title)[:48])
+			}
+			fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%dm\t%d\t%s\t%s\n", id, r.TaskID, r.ProfileName, healthAge(r.AgeSeconds), r.IdleMinutes, r.RateLimitRetries, verdict, title)
+		}
+		_ = tw.Flush()
+	}
+	renderConnectivity(w, rep.Connectivity)
+}
+
+// renderConnectivity prints the provider-host reachability section (#1387),
+// one row per known host. An ok host has no "since" (it is not an outage).
+func renderConnectivity(w io.Writer, hosts []connectivity.HostState) {
+	if len(hosts) == 0 {
 		return
 	}
 	tw := tabwriter.NewWriter(w, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "RUN\tTASK\tPROFILE\tAGE\tIDLE\tRL\tVERDICT\tTITLE")
-	for _, r := range rep.Runs {
-		id := r.RunID
-		if len(id) > 8 {
-			id = id[:8]
+	fmt.Fprintln(tw, "HOST\tPROVIDER\tSTATE\tSINCE")
+	for _, h := range hosts {
+		since := ""
+		if h.State != connectivity.StateOK && !h.Since.IsZero() {
+			since = h.Since.UTC().Format("2006-01-02 15:04 UTC")
 		}
-		verdict := "ok"
-		if len(r.Verdicts) > 0 {
-			verdict = strings.Join(r.Verdicts, ",")
-		}
-		title := r.Task
-		if len([]rune(title)) > 48 {
-			title = string([]rune(title)[:48])
-		}
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\t%dm\t%d\t%s\t%s\n", id, r.TaskID, r.ProfileName, healthAge(r.AgeSeconds), r.IdleMinutes, r.RateLimitRetries, verdict, title)
+		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", h.Host, h.Provider, h.State, since)
 	}
 	_ = tw.Flush()
 }

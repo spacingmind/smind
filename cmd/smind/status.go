@@ -18,6 +18,15 @@ import (
 // statusProbeTimeout bounds the /healthz probe `smind status` makes.
 const statusProbeTimeout = 2 * time.Second
 
+// statusHost is one /healthz connectivity entry (#1387): a provider host's
+// reachability. The daemon never puts the raw provider error there.
+type statusHost struct {
+	Host     string    `json:"host"`
+	Provider string    `json:"provider"`
+	State    string    `json:"state"`
+	Since    time.Time `json:"since"`
+}
+
 // statusInfo is everything renderStatus prints, as plain values.
 type statusInfo struct {
 	Addr         string // host:port the CLI dials; empty when config failed
@@ -31,6 +40,8 @@ type statusInfo struct {
 	Version   string
 	ManagedBy string
 	ProbeErr  error // when !Reachable
+
+	Connectivity []statusHost // provider-host reachability (empty = none known)
 }
 
 // renderStatus formats info as aligned `label  value` lines.
@@ -62,6 +73,17 @@ func renderStatus(w io.Writer, info statusInfo) {
 		}
 		fmt.Fprintf(tw, "status\t%s\n", line)
 	}
+	for _, h := range info.Connectivity {
+		name := h.Host
+		if h.Provider != "" && h.Provider != h.Host {
+			name = h.Provider + " (" + h.Host + ")"
+		}
+		line := h.State + "  " + name
+		if h.State != "ok" && !h.Since.IsZero() {
+			line += " since " + h.Since.UTC().Format("2006-01-02 15:04 UTC")
+		}
+		fmt.Fprintf(tw, "connectivity\t%s\n", line)
+	}
 	_ = tw.Flush()
 }
 
@@ -71,30 +93,31 @@ func (i statusInfo) ok() bool {
 }
 
 // probeHealth GETs the daemon's unauthenticated /healthz.
-func probeHealth(ctx context.Context, addr string) (service, version, managedBy string, err error) {
+func probeHealth(ctx context.Context, addr string) (service, version, managedBy string, hosts []statusHost, err error) {
 	ctx, cancel := context.WithTimeout(ctx, statusProbeTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+addr+"/healthz", nil)
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", nil, err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", "", "", fmt.Errorf("/healthz returned %s", resp.Status)
+		return "", "", "", nil, fmt.Errorf("/healthz returned %s", resp.Status)
 	}
 	var body struct {
-		Service   string `json:"service"`
-		Version   string `json:"version"`
-		ManagedBy string `json:"managedBy"`
+		Service      string       `json:"service"`
+		Version      string       `json:"version"`
+		ManagedBy    string       `json:"managedBy"`
+		Connectivity []statusHost `json:"connectivity"`
 	}
 	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&body); err != nil {
-		return "", "", "", fmt.Errorf("decode /healthz: %w", err)
+		return "", "", "", nil, fmt.Errorf("decode /healthz: %w", err)
 	}
-	return body.Service, body.Version, body.ManagedBy, nil
+	return body.Service, body.Version, body.ManagedBy, body.Connectivity, nil
 }
 
 // cmdStatus implements `smind status`: it resolves the daemon the way
@@ -118,11 +141,11 @@ func cmdStatus(args []string) int {
 	}
 	info.Addr = net.JoinHostPort("127.0.0.1", strconv.Itoa(cfg.Server.ClientPort()))
 
-	svc, ver, managed, err := probeHealth(context.Background(), info.Addr)
+	svc, ver, managed, hosts, err := probeHealth(context.Background(), info.Addr)
 	if err != nil {
 		info.ProbeErr = err
 	} else {
-		info.Reachable, info.Service, info.Version, info.ManagedBy = true, svc, ver, managed
+		info.Reachable, info.Service, info.Version, info.ManagedBy, info.Connectivity = true, svc, ver, managed, hosts
 	}
 	renderStatus(os.Stdout, info)
 	if !info.ok() {

@@ -21,6 +21,7 @@ import (
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/automation"
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
@@ -247,6 +248,10 @@ func cmdServe(args []string) int {
 	defer newFleet(srv, cfg, config.Dir(), version.Version, db, hub)()
 	// Same startup-only rule for the push.* methods (ADR-0040).
 	pushRT := wirePush(srv.API(), hub, db, cfg.Push)
+	// #1387: probe known provider hosts while seat work is active, so an
+	// outage is noticed and recovered without waiting for another run to fail;
+	// the push notifier above taps the resulting down notices.
+	srv.API().StartConnectivityProbes(connectivity.ProbeDNS)
 	httpSrv := &http.Server{
 		Addr:              srv.Addr(),
 		Handler:           srv.Handler(),

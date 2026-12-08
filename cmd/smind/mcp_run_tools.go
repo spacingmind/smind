@@ -981,10 +981,19 @@ type runHealthInput struct {
 	OverdueMinutes int `json:"overdueMinutes,omitempty" jsonschema:"one overdue age, minutes"`
 }
 
+// runHealthMCPReport is run_health's MCP view: the run rows only. The
+// provider-host connectivity is daemon-wide (not scoped to a seat's tree, and
+// a seat reads it from a network failure's action); the MCP catalog is
+// byte-capped (#1224), so the full report stays on `smind run health`,
+// run.health and the footer Host popover.
+type runHealthMCPReport struct {
+	Runs []runhealth.Row `json:"runs"`
+}
+
 // mcpRunHealth wraps run.health: the daemon scopes the rows to the calling
 // seat's own task and its descendants.
-func mcpRunHealth(client *wsclient.Client) mcp.ToolHandlerFor[runHealthInput, runhealth.Report] {
-	return func(ctx context.Context, _ *mcp.CallToolRequest, in runHealthInput) (*mcp.CallToolResult, runhealth.Report, error) {
+func mcpRunHealth(client *wsclient.Client) mcp.ToolHandlerFor[runHealthInput, runHealthMCPReport] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, in runHealthInput) (*mcp.CallToolResult, runHealthMCPReport, error) {
 		params := map[string]any{}
 		if in.StaleMinutes != 0 {
 			params["staleMinutes"] = in.StaleMinutes
@@ -994,11 +1003,11 @@ func mcpRunHealth(client *wsclient.Client) mcp.ToolHandlerFor[runHealthInput, ru
 		}
 		var out runhealth.Report
 		if err := callWS(ctx, client, "run_health", "run.health", params, &out); err != nil {
-			return nil, runhealth.Report{}, err
+			return nil, runHealthMCPReport{}, err
 		}
 		if out.Runs == nil {
 			out.Runs = []runhealth.Row{}
 		}
-		return nil, out, nil
+		return nil, runHealthMCPReport{Runs: out.Runs}, nil
 	}
 }

@@ -90,6 +90,36 @@ func TestStatusReportsDaemon(t *testing.T) {
 	}
 }
 
+func TestStatus_ShowsConnectivity(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	newConfigOptionTestEnv(t, home)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/healthz" {
+			http.NotFound(w, r)
+			return
+		}
+		// The daemon's /healthz never carries the raw provider error text.
+		_, _ = w.Write([]byte(`{"status":"ok","service":"smind","version":"0.14.0","connectivity":[{"host":"opencode.ai","provider":"opencode-go","state":"down","since":"2026-12-08T14:50:00Z"},{"host":"api.anthropic.com","provider":"claude-native","state":"ok","since":"2026-12-08T15:00:00Z"}]}`))
+	}))
+	defer srv.Close()
+	writeTestConfig(t, home, srv.URL)
+
+	code, out := runCaptured(t, []string{"status"})
+	if code != 0 {
+		t.Fatalf("run(status) = %d, want 0; stdout = %q", code, out)
+	}
+	for _, want := range []string{
+		"connectivity",
+		"down  opencode-go (opencode.ai) since 2026-12-08 14:50 UTC",
+		"ok  claude-native (api.anthropic.com)",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout %q missing %q", out, want)
+		}
+	}
+}
+
 func TestStatusUnreachable(t *testing.T) {
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

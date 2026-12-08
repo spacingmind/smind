@@ -213,6 +213,17 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 	if s.managedBy != "" {
 		body["managedBy"] = s.managedBy
 	}
+	// Provider-host reachability (#1387) for `smind status` and other
+	// unauthenticated probes. Never the raw provider error text: /healthz is
+	// open, so only the host, provider, state and since instant go out.
+	if ct := s.runs.Connectivity(); ct != nil {
+		if hosts := ct.Snapshot(); len(hosts) > 0 {
+			for i := range hosts {
+				hosts[i].LastErr = ""
+			}
+			body["connectivity"] = hosts
+		}
+	}
 	writeJSON(w, http.StatusOK, body)
 }
 
