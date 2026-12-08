@@ -283,3 +283,16 @@ func TestPolicy_GlobReadOnly_NamedHomeIsNotRelative(t *testing.T) {
 		t.Fatal("Steward treated named home as relative")
 	}
 }
+
+func TestPolicy_GlobFlagValue_SeparateLeadingDashStillConfined(t *testing.T) {
+	req := dReq(t, "grep -e -* .")
+	globFile(t, req.Worktree, "-gmatch")
+	outside := globFile(t, t.TempDir(), "outside.go")
+	if err := os.Symlink(outside, filepath.Join(req.Worktree, "-goutside")); err != nil {
+		t.Fatal(err)
+	}
+	wantAction(t, Decide(req, globPolicy(t, "grep")), ActionAsk)
+	if ok, _ := StewardScope(req); ok {
+		t.Fatal("Steward skipped separate pattern expansion")
+	}
+}

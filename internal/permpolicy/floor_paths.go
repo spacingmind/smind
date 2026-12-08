@@ -56,7 +56,7 @@ func (fs *floorSeg) wordPaths() []wordPath {
 	}
 	skip := nonPathArgs(fs.argv)
 	for i := 1; i < len(fs.argv); i++ {
-		if skip[i] {
+		if _, text := skip[i]; text {
 			continue
 		}
 		w := fs.argv[i]

@@ -9,6 +9,7 @@ import (
 
 // nonPathArgs identifies only known text/pattern values. File-bearing flags
 // (notably -f/-F) remain paths. -- ends option interpretation.
+// Map membership means text; its value is true only for attached flag values.
 func nonPathArgs(argv []string) map[int]bool {
 	skip := map[int]bool{}
 	if len(argv) == 0 {
@@ -50,7 +51,7 @@ func nonPathArgs(argv []string) map[int]bool {
 		}
 		if separate && i+1 < len(argv) {
 			i++
-			skip[i] = true
+			skip[i] = false // separate value: an unquoted shell glob still expands
 		}
 	}
 	return skip
@@ -91,7 +92,7 @@ func scopedSegmentPaths(req Request, s Segment, cwd string) (Segment, []string, 
 		if !s.globArgs[i] {
 			continue
 		}
-		if skip[i] && strings.HasPrefix(s.Argv[i], "-") {
+		if skip[i] {
 			continue
 		}
 		if i == 0 {
