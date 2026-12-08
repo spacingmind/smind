@@ -74,6 +74,27 @@ anything it cannot fully parse or resolve is `ask`.
   that grant). The daemon picks the class from compiled lists. Creating and revoking grants is human-only.
 - **Audit**: each decision writes a redacted audit row (`engine.go`).
 
+Read-only shell commands (`grep`, `rg`, `ls`, `cat`, `head`, `tail`, `wc`,
+and `find` without execution, deletion or file-output actions) can use path
+globs. Policy and Steward Mode share expansion against each segment's cwd,
+including after `cd`. Each directory and match must resolve inside the task
+worktree before traversal continues; symlinks and absolute paths cannot escape.
+Parent traversal (`..`), unsupported or unmatched patterns, and resolution
+failures defer to the Human. Variables and command substitutions remain
+dynamic, as do globs on write commands, wrappers or redirected commands.
+Quoted or escaped glob characters name literal paths.
+
+Known search-pattern values (`--include`, `--exclude`, `--exclude-dir`,
+`--glob`, `--iglob`, `--regexp`, `-e`, and ripgrep's `-g`) and git commit
+`-m` / `--message` text are not paths. An unquoted glob in a separate flag
+value still needs confinement because shell expansion can produce additional
+operands. File-valued options remain paths. Expanded paths undergo the normal
+`paths.within` and secret/install-state floor checks; a literal protected
+prefix such as `~/.smind/*` is denied without listing that directory. The
+audit includes expanded paths within its existing eight-path limit. These
+checks inspect the filesystem at decision time; they are not an OS sandbox
+against files changing before command execution.
+
 The floor protects the install state, not the task's own working space: the
 task worktree and the run's own scratch dir (`<smind home>/scratch/<task id>`,
 the run's `TMPDIR`) are exempt for reads and writes. The task id comes from the

@@ -36,6 +36,11 @@ func StewardScope(req Request) (ok bool, why string) {
 			return false, "the command cannot be fully parsed"
 		}
 		for _, s := range p.Segments {
+			var paths []string
+			s, paths, err = scopedSegmentPaths(req, s, cwd)
+			if err != nil {
+				return false, err.Error()
+			}
 			fs := newFloorSeg(req, s, cwd)
 			if len(fs.argv) == 0 {
 				return false, "an empty command segment"
@@ -46,9 +51,11 @@ func StewardScope(req Request) (ok bool, why string) {
 			if why := stewardHumanOnlyCommand(fs); why != "" {
 				return false, why
 			}
-			paths, err := segmentPaths(pl, s, cwd)
-			if err != nil {
-				return false, "a path in the command cannot be resolved"
+			floorReq := req
+			floorReq.Tool = "Read"
+			floorReq.Paths = paths
+			if hit, ok := CheckFloorPaths(floorReq); ok {
+				return false, "floor " + hit.ID + ": " + hit.Reason
 			}
 			for _, path := range paths {
 				if !inside(path) {
