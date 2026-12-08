@@ -33,7 +33,10 @@ const (
 // stats) is only produced for non-sensitive paths inside the task worktree;
 // otherwise Redacted is set and only counts of the new content are given.
 type PermissionDetail struct {
-	Kind             string `json:"kind"` // "write" | "edit" | "execute" | "other"
+	Kind string `json:"kind"` // "write" | "edit" | "execute" | "mcp" | "browser" | "other"
+	// PolicyTool is the exact MCP tool name supplied by the ACP adapter.
+	// Keep it separate from Kind: ACP labels MCP calls as execute too.
+	PolicyTool       string `json:"tool,omitempty"`
 	Path             string `json:"path,omitempty"`
 	NewBytes         int    `json:"newBytes,omitempty"`
 	NewLines         int    `json:"newLines,omitempty"`
@@ -185,6 +188,16 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 		return s, ok
 	}
 	kind := tc.Kind
+	// Antigravity supplies the MCP name in its title, with no server identity.
+	// Preserve the exact name, never infer a namespace or treat arguments as
+	// shell text. A real command always wins over the title.
+	if kind == "execute" || kind == "other" || kind == "" {
+		if name := acpMCPToolName(tc.Title); name != "" {
+			if _, shell := rawCommand(tc.RawInput); !shell {
+				return &PermissionDetail{Kind: "mcp", PolicyTool: name}
+			}
+		}
+	}
 	if kind != "execute" && kind != "edit" {
 		// Some ACP agents (Antigravity) leave kind empty or "other" on a shell
 		// call; its rawInput still names the command line.
@@ -316,6 +329,24 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 	d.Diff, tr = capDiff(unifiedDiff(old, content))
 	d.Truncated = d.Truncated || tr
 	return d
+}
+
+func acpMCPToolName(title string) string {
+	name, ok := strings.CutPrefix(title, "MCP Tool ")
+	if !ok || name == "" || len(name) > 256 || name == "Bash" {
+		return ""
+	}
+	// Tool identifiers, including provider-qualified names, contain no
+	// whitespace, shell punctuation or truncated display suffixes.
+	for _, c := range name {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || c == '_' || c == '-' || c == '.' || c == ':') {
+			return ""
+		}
+	}
+	if strings.HasSuffix(name, "...") {
+		return ""
+	}
+	return name
 }
 
 // capBytes cuts s to at most max bytes on a UTF-8 boundary.

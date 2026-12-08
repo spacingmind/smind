@@ -70,6 +70,28 @@ floor + ask and ignores the generated rules too.
 
 ## CLI
 
+Antigravity ACP permission calls titled `MCP Tool <name>` retain the exact
+MCP tool name in policy requests and audit rows, even when ACP marks the call
+as `execute`. For example, a Human can allow `validation_get` for one seat:
+
+```yaml
+version: 1
+rules:
+  - id: agy-validation-read
+    action: allow
+    why: read validation status
+    match:
+      seats: [lead-agy]
+      tool: validation_get
+```
+
+Use separate exact-name rules for `task_wait`, `task_status` and `task_logs`.
+No MCP tool is allowed by default. A provider-qualified name must be matched
+as supplied; a bare name does not establish a server identity. Shell command
+input still takes precedence over an MCP title. Missing or malformed MCP
+names keep the existing ask behavior. `smind policy audit --task <id>` shows
+the tool name; `--json` also includes the matched rule's reason.
+
 ```
 smind workspace permissions <id>                 print the scope table and the floors
 smind workspace permissions <id> --rules         also print the generated rules
