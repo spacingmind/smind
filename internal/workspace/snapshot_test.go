@@ -96,8 +96,8 @@ func Test_TaskFileDiff_ConcurrentSamePath_OnePipeline(t *testing.T) {
 	}
 }
 
-// A repeat within the TTL with nothing changed runs one git process (the
-// diff): no config scan, no snapshot rebuild. A cold file diff is 2.
+// A sequential repeat reuses the cached config scan: it rebuilds the
+// snapshot (add + diff) but never rescans config. A cold file diff is 2.
 func Test_TaskFileDiff_GitProcessCount(t *testing.T) {
 	r := gitsafetest.NewStrippedRepo(t)
 	base := r.Git(t, "rev-parse", "HEAD")
@@ -142,8 +142,8 @@ func Test_TaskFileDiff_GitProcessCount(t *testing.T) {
 	if rebuilt := count() - before; rebuilt > 2 {
 		t.Fatalf("a file diff over a rebuilt snapshot ran %d git processes, want <= 2 (was ~5 before)", rebuilt)
 	}
-	if warm > 2 {
-		t.Fatalf("two warm file diffs ran %d git processes, want <= 2 (one diff each)", warm)
+	if warm > 4 {
+		t.Fatalf("two warm file diffs ran %d git processes, want <= 4 (add + diff each)", warm)
 	}
 }
 
@@ -169,8 +169,11 @@ func Test_Snapshot_NoCrossTaskLeakage(t *testing.T) {
 	if !strings.Contains(db, "only-in-B") || strings.Contains(db, "only-in-A") {
 		t.Fatalf("B saw %q", db)
 	}
-	if len(snaps) != 2 {
-		t.Fatalf("snapshots = %d, want one per worktree", len(snaps))
+	snapMu.Lock()
+	n := len(snaps)
+	snapMu.Unlock()
+	if n != 0 {
+		t.Fatalf("snapshots left after release = %d, want 0 (no temp index leak)", n)
 	}
 }
 
@@ -187,6 +190,12 @@ func Test_Snapshot_IndexChangeInvalidates(t *testing.T) {
 		return orig(ctx, wt)
 	}
 	t.Cleanup(func() { snapBuild = orig })
+	// Hold a snapshot so the reads below share it (sharing is in flight only).
+	_, hold, err := acquireSnapshot(context.Background(), r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer hold()
 	_, _ = taskFileDiffCtx(context.Background(), r.Dir, base, "a.txt")
 	_, _ = taskFileDiffCtx(context.Background(), r.Dir, base, "a.txt")
 	if builds.Load() != 1 {

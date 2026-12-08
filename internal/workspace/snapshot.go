@@ -22,13 +22,13 @@ import (
 // Isolation: the key is the cleaned worktree path, so one task's snapshot is
 // never served for another worktree; the snapshot holds the working tree
 // only, never a base, so each caller still runs its own `diff --cached
-// <base>`. Freshness: a snapshot is reused for at most snapshotTTL and only
-// while the real index and HEAD are unchanged (stat); within the TTL a
-// worktree edit is not seen, the same staleness a request in flight already
-// has.
+// <base>`. Freshness: a snapshot is shared only while a reader still holds
+// it (in flight) and the real index and HEAD are unchanged (stat). Once the
+// last holder releases, the next read rebuilds, so a sequential read after a
+// worktree edit (untracked files change neither the index nor HEAD) always
+// sees it.
 
 const (
-	snapshotTTL = time.Second
 	// gitRequestTimeout bounds one read pipeline when the caller has no
 	// deadline of its own.
 	gitRequestTimeout = 30 * time.Second
@@ -91,7 +91,7 @@ func acquireSnapshot(ctx context.Context, wt string) (*snapshot, func(), error) 
 		stamp := snapStamp(wt)
 		snapMu.Lock()
 		s := snaps[wt]
-		if s != nil && s.err == nil && isClosed(s.ready) && (stamp == "" || stamp != s.stamp || snapNow().Sub(s.born) > snapshotTTL) {
+		if s != nil && s.err == nil && isClosed(s.ready) && (stamp == "" || stamp != s.stamp || s.refs == 0) {
 			s.drop()
 			s = nil
 		}
@@ -112,8 +112,8 @@ func acquireSnapshot(ctx context.Context, wt string) (*snapshot, func(), error) 
 		release := func() {
 			snapMu.Lock()
 			s.refs--
-			if s.refs == 0 && (s.dropped || snaps[wt] != s) && s.tmp != "" {
-				os.Remove(s.tmp)
+			if s.refs == 0 {
+				s.drop() // last holder: unshare and remove the temp index
 			}
 			snapMu.Unlock()
 		}
@@ -273,7 +273,7 @@ func taskChangedFilesCtx(ctx context.Context, wt, base string) ([]TaskFile, erro
 	if err != nil {
 		return nil, err
 	}
-	return append([]TaskFile(nil), files...), nil // callers may not share the backing array
+	return append(make([]TaskFile, 0, len(files)), files...), nil // callers may not share the backing array
 }
 
 func taskDiffStatCtx(ctx context.Context, wt, base string) (int, int, int, error) {
@@ -312,7 +312,7 @@ func taskSearchIndexCtx(ctx context.Context, wt string) ([]string, error) {
 		e, ok := searchCache[wt]
 		searchMu.Unlock()
 		if ok && e.stamp == stamp && snapNow().Sub(e.at) < searchIndexTTL {
-			return append([]string(nil), e.paths...), nil
+			return append(make([]string, 0, len(e.paths)), e.paths...), nil
 		}
 	}
 	at := snapNow()
@@ -328,5 +328,5 @@ func taskSearchIndexCtx(ctx context.Context, wt string) ([]string, error) {
 		searchCache[wt] = searchEntry{paths: paths, stamp: stamp, at: at}
 		searchMu.Unlock()
 	}
-	return append([]string(nil), paths...), nil
+	return append(make([]string, 0, len(paths)), paths...), nil
 }
