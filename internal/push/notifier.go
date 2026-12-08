@@ -24,7 +24,10 @@ const (
 	KindDone          = "done"
 	KindError         = "error"
 	KindStalled       = "stalled"
-	KindTest          = "test"
+	// KindPR is a high-attention change on a watched pull request (#1385): a
+	// failed check, changes requested, a conflict or a merge. The body is fixed.
+	KindPR   = "pr"
+	KindTest = "test"
 )
 
 // QuestionBody is the fixed body of a question push (ADR-0055 D7): it says an
@@ -32,7 +35,7 @@ const (
 const QuestionBody = "An agent has a question"
 
 // AllKinds is every kind a device can subscribe to, in canonical order.
-var AllKinds = []string{KindPermission, KindQuestion, KindNeedsContinue, KindDone, KindError, KindStalled}
+var AllKinds = []string{KindPermission, KindQuestion, KindNeedsContinue, KindDone, KindError, KindStalled, KindPR}
 
 const (
 	// QueueSize bounds the async queue Enqueue feeds.
@@ -531,6 +534,8 @@ func (n *Notifier) event(in Input, info TaskInfo, now time.Time) Event {
 		if in.Summary != "" { // a daemon-authored alert on the failed task (an automation auto-pause)
 			body = in.Summary
 		}
+	case KindPR:
+		body = "A pull request needs your attention."
 	case KindStalled:
 		body = "Tree stalled: " + title + " has been idle for " + strconv.Itoa(in.Minutes) + " min"
 	}

@@ -271,3 +271,20 @@ func TestPushInput_QuestionResolvedNeverNotifies(t *testing.T) {
 		}
 	}
 }
+
+// TestPushInputWatchPR (#1385): only attention=high changes of a watched PR
+// push, once per poll, with a fixed-text kind and no PR text.
+func TestPushInputWatchPR(t *testing.T) {
+	t.Parallel()
+	ev := Event{Topic: TopicWatchPR, Payload: watchPRPayload{WatchID: 3, TaskID: 9, PRNumber: 5, Events: []watchPREvent{
+		{ID: 10, Event: "comment"}, {ID: 11, Event: "check_failed", High: true}, {ID: 12, Event: "merged", High: true}}}}
+	got, ok := pushInput(ev)
+	want := push.Input{Kind: push.KindPR, Key: "pr:3:12", TaskID: 9}
+	if !ok || got != want {
+		t.Fatalf("pushInput = (%+v, %v), want (%+v, true)", got, ok, want)
+	}
+	quiet := Event{Topic: TopicWatchPR, Payload: watchPRPayload{WatchID: 3, TaskID: 9, Events: []watchPREvent{{ID: 10, Event: "comment"}, {ID: 13, Event: "check_passed"}}}}
+	if _, ok := pushInput(quiet); ok {
+		t.Fatal("a normal-attention change pushed")
+	}
+}

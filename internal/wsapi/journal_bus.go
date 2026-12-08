@@ -173,7 +173,7 @@ func (j *journalBus) build(e events.Event) (string, any, bool) {
 		if evs, ok := row["events"].([]any); ok {
 			for _, it := range evs {
 				if m, ok := it.(map[string]any); ok {
-					p.Events = append(p.Events, watchPREvent{ID: rowInt(m, "id"), Event: rowString(m, "event"), HeadSha: rowString(m, "headSha")})
+					p.Events = append(p.Events, watchPREvent{ID: rowInt(m, "id"), Event: rowString(m, "event"), HeadSha: rowString(m, "headSha"), High: m["high"] == true})
 				}
 			}
 		}

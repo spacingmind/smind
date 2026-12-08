@@ -14,8 +14,7 @@ import (
 type prWatchInput struct{}
 
 type prWatchOutput struct {
-	Watch   map[string]any `json:"watch"`
-	Created bool           `json:"created"`
+	Created bool `json:"created"`
 }
 
 func mcpPRWatch(client *wsclient.Client) mcp.ToolHandlerFor[prWatchInput, prWatchOutput] {

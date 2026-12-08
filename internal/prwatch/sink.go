@@ -17,10 +17,12 @@ func (j JournalSink) Events(w store.PRWatch, evs []store.PRWatchEvent) {
 		ID      int64  `json:"id"`
 		Event   string `json:"event"`
 		HeadSha string `json:"headSha,omitempty"`
+		High    bool   `json:"high,omitempty"`
 	}
 	out := make([]ev, 0, len(evs))
 	for _, e := range evs {
-		out = append(out, ev{ID: e.ID, Event: e.Event, HeadSha: e.HeadSha})
+		_, att := Summary(w.PRNumber, e)
+		out = append(out, ev{ID: e.ID, Event: e.Event, HeadSha: e.HeadSha, High: att == "high"})
 	}
 	payload := map[string]any{"watchId": w.ID, "prNumber": w.PRNumber, "repo": w.Repo, "events": out}
 	if err := j.DB.JournalWatchPR(w.TaskID, payload); err != nil {
