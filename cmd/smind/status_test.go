@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 func TestRenderStatus(t *testing.T) {
@@ -91,6 +93,7 @@ func TestStatusReportsDaemon(t *testing.T) {
 }
 
 func TestStatus_ShowsConnectivity(t *testing.T) {
+	testutil.Integration(t)
 	home := t.TempDir()
 	t.Setenv("SMIND_HOME", home)
 	newConfigOptionTestEnv(t, home)
