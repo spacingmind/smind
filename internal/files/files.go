@@ -3,6 +3,7 @@ package files
 import (
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -109,12 +110,30 @@ func List(root, path string) ([]Entry, error) {
 // file returns *MissingError. path must resolve inside root -- see
 // resolveInRoot.
 func Read(root, path string) (string, time.Time, error) {
+	return ReadLimit(root, path, 0)
+}
+
+// ReadLimit is Read with a byte cap: a file larger than maxBytes is refused
+// with *TooLargeError (wire code "too_large") before its content is read, so
+// a client cannot make the daemon allocate an unbounded file. maxBytes <= 0
+// means no cap. The size is re-checked on the bytes actually read, so a file
+// growing between the stat and the read is still refused.
+func ReadLimit(root, path string, maxBytes int64) (string, time.Time, error) {
 	target, err := resolveInRoot(root, path)
 	if err != nil {
 		return "", time.Time{}, err
 	}
 
-	info, err := os.Stat(target)
+	f, err := os.Open(target)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return "", time.Time{}, &MissingError{Path: path}
+		}
+		return "", time.Time{}, fmt.Errorf("read %q: %w", path, err)
+	}
+	defer f.Close()
+
+	info, err := f.Stat()
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", time.Time{}, &MissingError{Path: path}
@@ -124,13 +143,23 @@ func Read(root, path string) (string, time.Time, error) {
 	if info.IsDir() {
 		return "", time.Time{}, fmt.Errorf("read %q: is a directory", path)
 	}
+	if maxBytes > 0 && info.Size() > maxBytes {
+		return "", time.Time{}, &TooLargeError{Path: path, Max: maxBytes}
+	}
 
-	data, err := os.ReadFile(target)
+	var r io.Reader = f
+	if maxBytes > 0 {
+		r = io.LimitReader(f, maxBytes+1)
+	}
+	data, err := io.ReadAll(r)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return "", time.Time{}, &MissingError{Path: path}
 		}
 		return "", time.Time{}, fmt.Errorf("read %q: %w", path, err)
+	}
+	if maxBytes > 0 && int64(len(data)) > maxBytes {
+		return "", time.Time{}, &TooLargeError{Path: path, Max: maxBytes}
 	}
 	if !utf8.Valid(data) {
 		return "", time.Time{}, fmt.Errorf("read %q: not valid UTF-8 (binary files are not supported)", path)

@@ -129,6 +129,11 @@ export const RunTimeline = memo(function RunTimeline({
       {/* The answer side (items, error, footer) is its own hover group, so hovering the prompt reveals only the prompt bar. */}
       <div className="group/answer flex flex-col gap-2">
         <HistorySourceNote run={run} onLoad={onLoadFullHistory} />
+        {run.truncated && (
+          <p className="rounded-lg bg-warning/10 px-3 py-2 text-ui-sm text-warning" data-testid="history-truncated-note">
+            This run is too long to show in full; the oldest events were left out.
+          </p>
+        )}
         {items.length > 0 && (
           <ol className="space-y-1.5" data-testid="run-timeline">
             {groups.map((group) =>

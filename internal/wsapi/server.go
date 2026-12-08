@@ -67,7 +67,15 @@ var upgrader = websocket.Upgrader{
 // sends text frames (the wire protocol is JSON text, per wsapi.go's doc
 // comment) and discards the message type gorilla's ReadMessage returns,
 // exactly as the pre-refactor conn.serve loop did.
-type wsTransport struct{ ws *websocket.Conn }
+type wsTransport struct {
+	ws *websocket.Conn
+	// writeTimeout bounds one write (0 = DefaultWriteTimeout): a peer that
+	// stops reading fails the write, which closes the connection (#1374).
+	writeTimeout time.Duration
+}
+
+// DefaultWriteTimeout is the per-message write deadline on /ws (#1374).
+const DefaultWriteTimeout = 10 * time.Second
 
 func (t wsTransport) Receive() ([]byte, error) {
 	_, data, err := t.ws.ReadMessage()
@@ -75,7 +83,17 @@ func (t wsTransport) Receive() ([]byte, error) {
 }
 
 func (t wsTransport) Send(data []byte) error {
-	return t.ws.WriteMessage(websocket.TextMessage, data)
+	if t.writeTimeout <= 0 {
+		t.writeTimeout = DefaultWriteTimeout
+	}
+	t.ws.SetWriteDeadline(time.Now().Add(t.writeTimeout))
+	if err := t.ws.WriteMessage(websocket.TextMessage, data); err != nil {
+		// A deadline-exceeded write leaves the stream corrupt: close it so
+		// the read loop ends and the connection is torn down.
+		t.ws.Close()
+		return err
+	}
+	return nil
 }
 
 func (t wsTransport) Close() error { return t.ws.Close() }
@@ -115,10 +133,15 @@ type API struct {
 	// built with; the fleet write backend (fleet_write.go) drives the
 	// callee's own tasks and runs through them, which is why they stay
 	// reachable here after SetFleet.
-	wm      *workspace.Manager
-	runner  *taskrunner.Runner
-	hs      map[string]handlerFunc
-	plugins *plugins.Manager
+	wm     *workspace.Manager
+	runner *taskrunner.Runner
+	hs     map[string]handlerFunc
+	// heavyReadLimit is the per-connection heavy-read cap (issue #1374);
+	// 0 means DefaultHeavyReadLimit.
+	heavyReadLimit int
+	// writeTimeout is the /ws write deadline; 0 = DefaultWriteTimeout.
+	writeTimeout time.Duration
+	plugins      *plugins.Manager
 	// pluginEvents publishes plugin.updated and the owned-row diffs.
 	pluginEvents *pluginEvents
 	admit        *seatAdmission
@@ -258,6 +281,7 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 	c.channel = ch
 	c.strictLocal = strict
 	c.maxMessage = maxMessage
+	c.heavyLimit = a.heavyReadLimit
 	c.admit = a.admit
 	c.runs = a.Runs // run-scoped identity is set later by session.identify
 	c.eventsSub = newSubscriber()
@@ -280,12 +304,27 @@ type Option func(*apiOptions)
 
 type apiOptions struct {
 	autoResumeAfterRestart bool
+	heavyReadLimit         int
+	writeTimeout           time.Duration
 }
 
 // WithAutoResumeAfterRestart sets whether interrupted runs with no side
 // effects are automatically resumed once at startup (#1207). Default false.
 func WithAutoResumeAfterRestart(on bool) Option {
 	return func(o *apiOptions) { o.autoResumeAfterRestart = on }
+}
+
+// WithHeavyReadLimit sets the per-connection cap on concurrently running
+// heavy reads (issue #1374). n <= 0 keeps DefaultHeavyReadLimit (the
+// Human-decided 4).
+func WithHeavyReadLimit(n int) Option {
+	return func(o *apiOptions) { o.heavyReadLimit = n }
+}
+
+// WithWriteTimeout sets the /ws per-message write deadline (#1374); d <= 0
+// keeps DefaultWriteTimeout.
+func WithWriteTimeout(d time.Duration) Option {
+	return func(o *apiOptions) { o.writeTimeout = d }
 }
 
 func New(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, db *store.Store, token string) (*API, error) {
@@ -641,7 +680,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr}
+	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	// Baseline for config.reload: the config the daemon started with.
 	if cfg, err := config.Load(); err == nil {
 		api.configPrevCfg = cfg
@@ -693,7 +732,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		ws.SetReadLimit(DirectMaxMessage)
 
 		ch := ChannelOf(r)
-		api.serveLocalStrict(r.Context(), wsTransport{ws}, ch, ch == ChannelLoopback && auth.IsTrueLoopback(r))
+		api.serveLocalStrict(r.Context(), wsTransport{ws: ws, writeTimeout: api.writeTimeout}, ch, ch == ChannelLoopback && auth.IsTrueLoopback(r))
 	})
 	return api, nil
 }

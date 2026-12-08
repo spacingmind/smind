@@ -62,6 +62,12 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
 - **Events** are notification messages with no `id`: `{"event": {"topic", "seq", "payload"}}`. A client calls
   `events.subscribe` / `events.unsubscribe` with topic names (`task.status`, `run.status`, `permission.pending`, lifecycle
   topics for tasks, chats and profiles, and more) (ADR-0005, ADR-0009).
+- **Per-connection caps** (#1374): heavy reads (`task.diff`, `task.fileDiff`, `task.files`, `run.logs`, `task.searchIndex`,
+  `file.read`) run at most 4 at a time per connection and identical in-flight (method, params) requests share one
+  computation. `task.diff`, `task.fileDiff` and `run.logs` cut their result at 8 MB and set `truncated: true`; `file.read`
+  refuses a file over the read cap with `too_large`. Each write has a 10 s deadline: a peer that stops reading is
+  disconnected. Run and terminal attach queues are bounded (512 events / 1 MiB); on overflow the backlog is dropped and the
+  consumer gets a `resync` event to refetch.
 - **Delivery** is live-only on the wire (no payload replay), and a client can resume from the journal: see "Client resume"
   below, which replaces the ADR-0005 live-only rule for journaled topics. Each connection has a bounded queue (256); overflow drops the oldest event and emits a
   synthetic `event.dropped` so the client refetches. With the default `events.busFromJournal: false`, `seq` is per connection

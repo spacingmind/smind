@@ -523,6 +523,8 @@ export interface RunEntry {
    * loadFullHistory can rebuild it), or the rebuild itself. Undefined
    * while a backfill that carried no historySource built the items.
    */
+  /** run.logs cut the oldest events to stay under the daemon's response cap (#1374). */
+  truncated?: boolean;
   history?: { source: RunHistorySource; reason?: string; canLoadFull?: boolean; loadStartsAgent?: boolean; loading?: boolean };
 }
 
@@ -936,9 +938,11 @@ function attachmentsOf(logs: RunLogsResult): Pick<RunEntry, "attachments"> | Rec
  * when it names a historySource at all, so an older daemon (or an
  * unaffected run) leaves `history` untouched rather than blanking it.
  */
-function historyOf(src: { historySource?: RunHistorySource; skeletonReason?: string; canLoadFull?: boolean; loadStartsAgent?: boolean }): Pick<RunEntry, "history"> | Record<string, never> {
+function historyOf(src: { historySource?: RunHistorySource; skeletonReason?: string; canLoadFull?: boolean; loadStartsAgent?: boolean; truncated?: boolean }): Pick<RunEntry, "history" | "truncated"> | Record<string, never> {
+  const truncated = src.truncated ? { truncated: true as const } : {};
   return src.historySource
     ? {
+        ...truncated,
         history: {
           source: src.historySource,
           ...(src.skeletonReason ? { reason: src.skeletonReason } : {}),
@@ -946,7 +950,7 @@ function historyOf(src: { historySource?: RunHistorySource; skeletonReason?: str
           ...(src.loadStartsAgent ? { loadStartsAgent: true } : {}),
         },
       }
-    : {};
+    : truncated;
 }
 
 /** Maps one run.list entry to its timeline entry -- shared by the initial load and the adopt-unknown-runs path below, so the two can't drift. */

@@ -48,6 +48,8 @@ import type { Chat, ProviderListResult, RunStartResult, RunStatusEventPayload, T
 /** One file row's view state: fetched diff text, viewed flag (local only this pass), open/collapsed. */
 interface FileState {
   diff: string | null;
+  /** The daemon cut this diff at its response cap (#1374). */
+  truncated?: boolean;
   viewed: boolean;
 }
 
@@ -217,7 +219,7 @@ function GitDiffViewerPane({
         .call<TaskFileDiffResult>("task.fileDiff", { taskId: task.ID, path })
         .then((result) => {
           // A null/undefined diff (binary, deleted) is a loaded, empty result: "" keeps the fetch effect from re-requesting it.
-          setFileStates((prev) => ({ ...prev, [path]: { diff: result.diff ?? "", viewed: prev[path]?.viewed ?? false } }));
+          setFileStates((prev) => ({ ...prev, [path]: { diff: result.diff ?? "", truncated: result.truncated === true, viewed: prev[path]?.viewed ?? false } }));
         })
         .catch((err: unknown) => {
           // A failed file is marked loaded too (empty diff + the error banner); the Refresh control retries.
@@ -774,6 +776,11 @@ function FileRow({
               hideFileHeader
               testId={`diff-container-${file.path}`}
             />
+          )}
+          {state?.truncated && (
+            <p className="mt-1 text-ui-sm text-warning" data-testid={`diff-truncated-${file.path}`}>
+              This diff is too large to show in full; it was cut. Open the file in your editor to see the rest.
+            </p>
           )}
         </div>
       )}
