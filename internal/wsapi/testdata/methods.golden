@@ -61,6 +61,7 @@ forge.status
 fs.listDir
 handoff.review
 handoff.submit
+inbox.act
 inbox.count
 inbox.list
 inbox.resolve

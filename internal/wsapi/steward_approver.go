@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/steward"
 	"github.com/spacingmind/smind/internal/store"
@@ -46,7 +47,7 @@ func stewardModeCompleter(profReg *profiles.Registry, runner *taskrunner.Runner,
 
 		events := make(chan taskrunner.Event, 32)
 		errCh := make(chan error, 1)
-		go func() {
+		crash.GoThen("wsapi.stewardModeCompleter", func() {
 			errCh <- runner.RunPromptIsolatedInDir(
 				ctx, dir, taskrunner.Provider(prof.Provider), userPrompt, prof.Model,
 				taskrunner.IsolationOptions{
@@ -56,7 +57,11 @@ func stewardModeCompleter(profReg *profiles.Registry, runner *taskrunner.Runner,
 				},
 				events,
 			)
-		}()
+		}, func() {
+			// The runner closes events while unwinding, so the reader below
+			// would wait on errCh forever without this value.
+			errCh <- fmt.Errorf("steward approver: the model turn panicked")
+		})
 		var collected []taskrunner.Event
 		for ev := range events {
 			collected = append(collected, ev)

@@ -448,10 +448,21 @@ func uncommittedStat(worktreePath string) (files, added, deleted int, err error)
 	return files, added, deleted, nil
 }
 
-// unpushedCommits counts the commits on branch that are ahead of its pushed
-// remote-tracking ref (origin/<branch>). A branch that was never pushed has no
-// "pushed branch" to be ahead of, so it returns 0.
+// unpushedCommits counts the commits on branch that no remote-tracking ref of
+// origin contains: what deleting the branch would leave nowhere else.
 func unpushedCommits(repoPath, branch string) int {
+	out, err := runGitOutput(repoPath, "rev-list", "--count", "refs/heads/"+branch, "--not", "--remotes="+originRemote)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n
+}
+
+// commitsAheadOfPushedBranch counts the commits on branch that are ahead of
+// its pushed remote-tracking ref (origin/<branch>). A branch that was never
+// pushed has no "pushed branch" to be ahead of, so it returns 0.
+func commitsAheadOfPushedBranch(repoPath, branch string) int {
 	remoteRef := "refs/remotes/" + originRemote + "/" + branch
 	if _, err := runGitOutput(repoPath, "rev-parse", "--verify", "--quiet", remoteRef); err != nil {
 		return 0
@@ -510,7 +521,7 @@ func (m *Manager) ArchiveGuard(id int64) (reason string, err error) {
 		}
 	}
 	if branch != "" {
-		if n := unpushedCommits(ws.Path, branch); n > 0 {
+		if n := commitsAheadOfPushedBranch(ws.Path, branch); n > 0 {
 			return fmt.Sprintf("task %d has %d commit(s) not on its pushed branch; push the branch, or force-archive as a Human", id, n), nil
 		}
 	}
