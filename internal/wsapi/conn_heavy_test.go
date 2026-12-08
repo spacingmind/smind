@@ -49,7 +49,7 @@ func TestWsapi_PerConnHeavyReadsCapped(t *testing.T) {
 					break
 				}
 			}
-			time.Sleep(2 * time.Millisecond)
+			time.Sleep(2 * time.Millisecond) // sleep-ok: holds the handler open so concurrency overlaps
 			cur.Add(-1)
 			return "ok", nil
 		},
@@ -75,7 +75,7 @@ func TestWsapi_IdenticalRequestsCoalesce(t *testing.T) {
 	}
 	client := heavyConn(t, 4, hs)
 	go func() {
-		time.Sleep(300 * time.Millisecond)
+		time.Sleep(300 * time.Millisecond) // sleep-ok: lets all 20 requests join before release
 		once.Do(func() { close(release) })
 	}()
 	sendAll(t, client, 20, "task.fileDiff", func(int) any { return map[string]any{"path": "same"} })

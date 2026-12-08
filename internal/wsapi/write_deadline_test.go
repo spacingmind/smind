@@ -8,12 +8,15 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // A peer that stops reading makes Send fail within the write deadline (which
 // ends the connection), while another connection on the same server keeps
 // being served.
 func TestWsapi_WriteDeadlineClosesStuckPeer(t *testing.T) {
+	testutil.Integration(t)
 	stuckErr := make(chan error, 1)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ws, err := upgrader.Upgrade(w, r, nil)
