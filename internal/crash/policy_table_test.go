@@ -33,6 +33,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"wsapi.browserKillSwitchWatch":     {"contain", "polls the kill switch every two seconds: a panic stops the watcher, and the per-call and settings-change revocations still apply; logged"},
 	"wsapi.providerUsageFetch":         {"contain", "one-shot provider usage fetch behind a request: a panic leaves the cache stale; logged"},
 	"wsapi.providerCLILookup":          {"contain", "one-shot provider CLI lookup behind a cache: a panic leaves the answer unset; logged"},
+	"wsapi.heavyRead":                  {"contain", "one deduplicated heavy read behind a request: a panic ends that call and is logged, the connection lives and the next identical request starts a fresh call"},
 	"wsapi.workspaceClone":             {"contain", "one async clone operation: its own defer releases the operation slot, cancels its context, decrements workers and sends a redacted failure; this wrapper is a net"},
 	"wsapi.pumpEvents":                 {"contain+compensate", "closes the connection, so the client sees the drop instead of a silently dead event stream"},
 	"runs.forwardEvents":               {"contain+compensate", "cancels the run and drains events, so the runner cannot block and drive finishes the run"},

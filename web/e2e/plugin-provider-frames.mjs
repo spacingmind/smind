@@ -11,7 +11,7 @@ await fs.mkdir(out, { recursive: true })
 const server = await createServer({ root, configFile: path.join(root, 'vite.config.ts'), server: { host: '127.0.0.1', port: 0, proxy: {}, hmr: false, fs: { allow: [path.resolve(root, '../..'), await fs.realpath(path.resolve(root, '../../node_modules'))] } } })
 let browser
 try {
-  await server.listen()
+  if (server.config.server.host === '127.0.0.1') await server.listen(); else throw new Error('Frame server must use loopback')
   const url = server.resolvedUrls.local[0]
   browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || undefined })
   for (const width of [1280, 390]) for (const theme of ['light', 'dark']) {
