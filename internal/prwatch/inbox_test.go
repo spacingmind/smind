@@ -79,6 +79,9 @@ func TestWatchInbox_ResolveAdvancesCursor(t *testing.T) {
 	if left := prItems(t, s); len(left) != 0 {
 		t.Fatalf("resolved row still derives: %+v", left)
 	}
+	if still := Changes(r.db); len(still) != 0 {
+		t.Fatalf("an acknowledged change still derives (the cursor, not just the row state, must move): %+v", still)
+	}
 	// The next change is a new item.
 	r.f.open = []forge.PR{pr(8, "b", forge.ChecksFailure, 3)}
 	r.tick(6 * time.Minute)
