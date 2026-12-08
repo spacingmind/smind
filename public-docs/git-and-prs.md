@@ -106,6 +106,27 @@ the task gets one. It has:
 the agent can fix it. Until the task has a pull request, the tab says "No pull
 request yet".
 
+## Watch a pull request
+
+A task's pull request used to be checked only while a screen showed it. **Watch this PR** (on the PR chip's hover card
+and in the PR panel header) makes the daemon keep checking with no screen open, every five minutes by default, and tell
+you in the [inbox](inbox.md) when:
+
+- a check fails, or passes again after a failure;
+- a review or a review comment arrives;
+- a merge conflict appears;
+- the pull request is merged or closed (the watch then ends).
+
+Creating a pull request from a task watches it automatically, and the task's followers hear about the same changes in
+one notice per poll. At most 20 pull requests are watched at once, and watching costs a small, separate share of
+your GitHub call budget (30 of 240 an hour) and nothing when nothing is watched. Review and comment text is never copied
+into smind's events or notices: the agent reads it itself.
+
+On a computer you can also turn on a **follow-up**: when a change arrives, smind queues one prompt on the task that
+owns the pull request, asking it to act (for example to fix a failing check). It needs automations switched on, runs under
+the same limits as any [automation](automations.md) (one an hour by default, paused after three failed runs), and never
+force-pushes or merges. From a phone you can watch and unwatch but not turn the follow-up on.
+
 ## Archive and restore
 
 When a pull request is merged, the header offers **Archive…**. The dialog is
