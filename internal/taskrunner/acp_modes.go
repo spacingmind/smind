@@ -255,11 +255,6 @@ func (r *Runner) probeACPModes(ctx context.Context, provider Provider) error {
 	if !ok {
 		return fmt.Errorf("no ACP command configured for provider %q", provider)
 	}
-	// A missing binary fails fast without a spawn; the failure feeds the
-	// probe backoff (maybeProbe), i.e. it is negatively cached.
-	if _, err := exec.LookPath(command[0]); err != nil {
-		return err
-	}
 	dir, err := os.MkdirTemp("", "smind-acp-probe-")
 	if err != nil {
 		return err
@@ -281,6 +276,12 @@ func (r *Runner) probeACPModes(ctx context.Context, provider Provider) error {
 		popts = append(popts, pextra...)
 		popts = append(popts, acp.WithEnv("NO_BROWSER=true"))
 	} else {
+		// A missing binary fails fast without a spawn; the failure feeds the
+		// probe backoff (maybeProbe), i.e. it is negatively cached. Plugin
+		// providers are skipped: their command is resolved by pluginLaunch.
+		if _, err := exec.LookPath(command[0]); err != nil {
+			return err
+		}
 		launchEnv, err := r.launchEnvEntries(provider)
 		if err != nil {
 			return fmt.Errorf("launch env: %w", err)
