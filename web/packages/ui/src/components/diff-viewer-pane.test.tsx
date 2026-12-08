@@ -25,14 +25,6 @@ const TASK: Task = { inPlace: false,
   ArchivedAt: null,
 };
 
-const SAMPLE_DIFF = `diff --git a/file.txt b/file.txt
-index a29bdeb..0226208 100644
---- a/file.txt
-+++ b/file.txt
-@@ -1 +1,2 @@
- line1
-+line2 added
-`;
 
 const FILES: TaskFilesResult = {
   files: [
@@ -58,14 +50,21 @@ async function flush(): Promise<void> {
 async function resolveFilesAndDiffs(
   client: FakeWsClient,
   files: TaskFilesResult = FILES,
-  diff: string = SAMPLE_DIFF,
+  diff: string = WHOLE_DIFF,
 ): Promise<void> {
   client.nth("task.files", 0).resolve(files);
   await flush();
+  // Per-file rows are derived from the whole diff (one task.diff call), not per-file task.fileDiff fan-out.
+  for (let i = 0; ; i++) {
+    const matches = client.calls.filter((c) => c.method === "task.diff");
+    if (i >= matches.length) break;
+    try { client.nth("task.diff", i).resolve({ diff }); } catch { /* already resolved */ }
+  }
+  // Legacy: keep harmless if any code path still issues task.fileDiff.
   for (let i = 0; ; i++) {
     const matches = client.calls.filter((c) => c.method === "task.fileDiff");
     if (i >= matches.length) break;
-    client.nth("task.fileDiff", i).resolve({ diff } satisfies TaskFileDiffResult);
+    try { client.nth("task.fileDiff", i).resolve({ diff } satisfies TaskFileDiffResult); } catch { /* already resolved */ }
   }
   await flush();
 }
@@ -87,23 +86,63 @@ describe("DiffViewerPane", () => {
     expect(screen.queryByTestId("diff-error")).not.toBeInTheDocument();
   });
 
-  it("requests task.fileDiff exactly once per file, even when a diff is null or a request fails, and not again on re-render (#1357)", async () => {
+  it("50 files cause at most one diff call plus visible-file calls (no per-file fan-out)", async () => {
+    const files: TaskFilesResult = {
+      files: Array.from({ length: 50 }, (_, i) => ({ path: `f${i}.txt`, status: "modified" as const, staged: false })),
+    };
+    const diff = files.files
+      .map(
+        (f) =>
+          `diff --git a/${f.path} b/${f.path}\nindex 111..222 100644\n--- a/${f.path}\n+++ b/${f.path}\n@@ -1 +1 @@\n-old\n+new ${f.path}\n`,
+      )
+      .join("");
+    const client = new FakeWsClient();
+    render(<DiffViewerPane client={client} task={TASK} />);
+    await resolveFilesAndDiffs(client, files, diff);
+
+    const diffCalls = client.calls.filter((c) => c.method === "task.diff");
+    const fileDiffCalls = client.calls.filter((c) => c.method === "task.fileDiff");
+    expect(diffCalls.length).toBe(1);
+    expect(fileDiffCalls.length).toBe(0);
+    expect(screen.getByTestId("diff-file-f0.txt")).toBeInTheDocument();
+    expect(screen.getByTestId("diff-file-f49.txt")).toBeInTheDocument();
+  });
+
+  it("task switch with a delayed response for the old task leaves the new task's state untouched", async () => {
+    const taskB: Task = { ...TASK, ID: 2, Title: "Task B" };
+    const filesA: TaskFilesResult = { files: [{ path: "a.txt", status: "modified", staged: false }] };
+    const filesB: TaskFilesResult = { files: [{ path: "b.txt", status: "added", staged: false }] };
+    const diffA = "diff --git a/a.txt b/a.txt\n--- a/a.txt\n+++ b/a.txt\n@@ -1 +1 @@\n-old\n+a\n";
+    const diffB = "diff --git a/b.txt b/b.txt\n--- /dev/null\n+++ b/b.txt\n@@ -0,0 +1 @@\n+b\n";
+
     const client = new FakeWsClient();
     const { rerender } = render(<DiffViewerPane client={client} task={TASK} />);
-    client.nth("task.files", 0).resolve(FILES);
-    await flush();
-    const diffCalls = () => client.calls.filter((c) => c.method === "task.fileDiff");
-    expect(diffCalls()).toHaveLength(FILES.files.length);
+    const aFiles = client.nth("task.files", 0);
+    const aDiff = client.nth("task.diff", 0);
+    expect(aFiles.params).toEqual({ taskId: 1 });
 
-    // First file: a null diff (binary/deleted); second: a failure. Both used to be re-requested after every completion.
-    client.nth("task.fileDiff", 0).resolve({ diff: null } as unknown as TaskFileDiffResult);
-    await flush();
-    client.nth("task.fileDiff", 1).reject(new Error("nope"));
-    await flush();
-    rerender(<DiffViewerPane client={client} task={TASK} />);
+    rerender(<DiffViewerPane client={client} task={taskB} />);
     await flush();
 
-    expect(diffCalls()).toHaveLength(FILES.files.length);
+    const bFiles = client.calls.filter((c) => c.method === "task.files").at(-1)!;
+    expect(bFiles.params).toEqual({ taskId: 2 });
+    bFiles.resolve(filesB);
+    await flush();
+    const bDiff = client.calls.filter((c) => c.method === "task.diff").at(-1)!;
+    expect(bDiff.params).toEqual({ taskId: 2 });
+    bDiff.resolve({ diff: diffB });
+    await flush();
+
+    expect(screen.getByTestId("diff-file-b.txt")).toBeInTheDocument();
+    expect(screen.queryByTestId("diff-file-a.txt")).not.toBeInTheDocument();
+
+    // Late answers for the old task must be ignored.
+    aFiles.resolve(filesA);
+    aDiff.resolve({ diff: diffA });
+    await flush();
+
+    expect(screen.getByTestId("diff-file-b.txt")).toBeInTheDocument();
+    expect(screen.queryByTestId("diff-file-a.txt")).not.toBeInTheDocument();
   });
 
   it("collapses and re-expands a file, hiding then re-showing its diff", async () => {
@@ -660,7 +699,7 @@ describe("DiffViewerPane review v2 (Item 19)", () => {
     await flush();
     await writeComment("first comment");
 
-    clickDiffLine("diff-container-new.txt", "line2 added");
+    clickDiffLine("diff-container-new.txt", "brand new");
     await flush();
     await writeComment("second comment");
   }

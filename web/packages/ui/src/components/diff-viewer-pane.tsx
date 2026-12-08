@@ -1,5 +1,5 @@
 import { taskHasGit, isNotTracked } from "@/lib/vcs";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Checkbox } from "@/components/ui/checkbox";
 import { providerListQueryOptions } from "@/hooks/use-provider-catalog";
@@ -28,7 +28,7 @@ import { AddToChatButton } from "@/components/add-to-chat-button";
 import { useAddToChat } from "@/hooks/use-add-to-chat";
 import type { MentionRef } from "@/lib/file-mention";
 import { suggestCommitMessage } from "@/lib/commit-suggestion";
-import { formatDiffStat } from "@/lib/diff-stat";
+import { formatDiffStat, splitDiffByFile } from "@/lib/diff-stat";
 import { subscribeDiffReveal, takeDiffReveal } from "@/lib/diff-reveal";
 import { filePathForElement, type DiffLineRef } from "@/lib/diff-lines";
 import {
@@ -43,11 +43,10 @@ import { recipientRunParams, resolveReviewRecipient } from "@/lib/review-recipie
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import type { WsClientLike } from "@/lib/ws-client";
 import { queryKeys } from "@/lib/query-keys";
-import type { Chat, ProviderListResult, RunStartResult, RunStatusEventPayload, Task, TaskCommitResult, TaskFile, TaskFileDiffResult, TaskFilesResult } from "@/lib/types";
+import type { Chat, ProviderListResult, RunStartResult, RunStatusEventPayload, Task, TaskCommitResult, TaskFile, TaskFilesResult } from "@/lib/types";
 
-/** One file row's view state: fetched diff text, viewed flag (local only this pass), open/collapsed. */
+/** One file row's view state: viewed flag (local only this pass). Diff text is derived from the whole task diff. */
 interface FileState {
-  diff: string | null;
   viewed: boolean;
 }
 
@@ -130,6 +129,8 @@ function GitDiffViewerPane({
   // The whole-diff render and the files/+/- stat both come off one
   // task.diff fetch -- see hooks/use-task-diff.ts.
   const wholeDiff = useTaskDiff(client, task, events);
+  // Per-file diffs come from the whole diff (one RPC total), not one task.fileDiff per file.
+  const perFileDiffs = useMemo(() => splitDiffByFile(wholeDiff.diff ?? ""), [wholeDiff.diff]);
 
   // Review drafts live outside React (lib/review-drafts.ts) so they
   // survive collapsing a file and switching tabs; `pending` is the
@@ -142,19 +143,27 @@ function GitDiffViewerPane({
 
   const fetchFiles = useCallback(() => {
     if (!client) return;
+    let cancelled = false;
     setLoading(true);
     setError(null);
     client
       .call<TaskFilesResult>("task.files", { taskId: task.ID })
       .then((result) => {
+        if (cancelled) return;
         setFiles(result.files ?? []);
+        // A new file list means fresh diff state; stale viewed markers and old per-file state must not linger.
+        setFileStates({});
       })
       .catch((err: unknown) => {
+        if (cancelled) return;
         setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       });
+    return () => {
+      cancelled = true;
+    };
   }, [client, task.ID]);
 
   useEffect(() => {
@@ -163,7 +172,10 @@ function GitDiffViewerPane({
     setCollapsed({});
     setError(null);
     setLastCommit(null);
-    fetchFiles();
+    const cancel = fetchFiles();
+    return () => {
+      cancel?.();
+    };
   }, [fetchFiles]);
 
   // Live refresh: a terminal run.status (done/error/stopped) for the
@@ -174,7 +186,7 @@ function GitDiffViewerPane({
       const p = payload as Partial<RunStatusEventPayload>;
       if (p.taskId !== task.ID) return;
       if (p.status !== "done" && p.status !== "error" && p.status !== "stopped") return;
-      fetchFiles();
+      void fetchFiles();
     });
   }, [events, fetchFiles, task.ID]);
 
@@ -209,44 +221,6 @@ function GitDiffViewerPane({
     row?.scrollIntoView?.({ block: "start" });
     setRevealPath(null);
   }, [revealPath, files]);
-
-  const fetchFileDiff = useCallback(
-    (path: string) => {
-      if (!client) return;
-      client
-        .call<TaskFileDiffResult>("task.fileDiff", { taskId: task.ID, path })
-        .then((result) => {
-          // A null/undefined diff (binary, deleted) is a loaded, empty result: "" keeps the fetch effect from re-requesting it.
-          setFileStates((prev) => ({ ...prev, [path]: { diff: result.diff ?? "", viewed: prev[path]?.viewed ?? false } }));
-        })
-        .catch((err: unknown) => {
-          // A failed file is marked loaded too (empty diff + the error banner); the Refresh control retries.
-          setFileStates((prev) => ({ ...prev, [path]: { diff: "", viewed: prev[path]?.viewed ?? false } }));
-          setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
-        });
-    },
-    [client, task.ID],
-  );
-
-  // Fetch the per-file diff of every expanded file that doesn't have one
-  // yet (freshly listed, or re-listed after a commit/refresh -- diff text
-  // is refetched by clearing fileStates whenever files change identity).
-  // Each path is requested at most once per `files` identity: in-flight and
-  // finished requests are both remembered, so a fileStates update never
-  // re-issues them (issue #1357).
-  const requestedRef = useRef<{ files: TaskFile[] | null; paths: Set<string> }>({ files: null, paths: new Set() });
-  useEffect(() => {
-    if (!files) return;
-    if (requestedRef.current.files !== files) requestedRef.current = { files, paths: new Set() };
-    const requested = requestedRef.current.paths;
-    for (const f of files) {
-      if (collapsed[f.path] || requested.has(f.path)) continue;
-      if (fileStates[f.path]?.diff == null) {
-        requested.add(f.path);
-        fetchFileDiff(f.path);
-      }
-    }
-  }, [files, collapsed, fileStates, fetchFileDiff]);
 
   const toggleStage = (file: TaskFile, staged: boolean) => {
     if (!client) return;
@@ -541,7 +515,8 @@ function GitDiffViewerPane({
               key={file.path}
               taskId={task.ID}
               file={file}
-              state={fileStates[file.path]}
+              diff={wholeDiff.diff === null ? null : (perFileDiffs.get(file.path) ?? "")}
+              viewed={fileStates[file.path]?.viewed ?? false}
               collapsed={collapsed[file.path] ?? false}
               outputFormat={prefs.format}
               drafts={drafts.filter((d) => d.path === file.path)}
@@ -556,7 +531,7 @@ function GitDiffViewerPane({
               onMarkViewed={() =>
                 setFileStates((prev) => ({
                   ...prev,
-                  [file.path]: { diff: prev[file.path]?.diff ?? null, viewed: true },
+                  [file.path]: { viewed: true },
                 }))
               }
               disabled={!client || stagingPaths.has(file.path)}
@@ -668,7 +643,8 @@ function GitDiffViewerPane({
 function FileRow({
   taskId,
   file,
-  state,
+  diff,
+  viewed,
   collapsed,
   outputFormat,
   drafts,
@@ -684,7 +660,8 @@ function FileRow({
 }: {
   taskId: number;
   file: TaskFile;
-  state: FileState | undefined;
+  diff: string | null;
+  viewed: boolean;
   collapsed: boolean;
   outputFormat: DiffOutputFormat;
   drafts: ReviewDraft[];
@@ -699,7 +676,6 @@ function FileRow({
   onAddToChat?: (ref: MentionRef) => void;
   disabled: boolean;
 }) {
-  const diff = state?.diff ?? null;
 
   return (
     <div className="mb-1 rounded-lg" data-testid={`diff-file-${file.path}`}>
@@ -740,7 +716,7 @@ function FileRow({
         )}
         <label className="flex shrink-0 items-center gap-1 text-ui-sm text-foreground-subtle">
           <Checkbox
-            checked={state?.viewed ?? false}
+            checked={viewed}
             onCheckedChange={onMarkViewed}
             data-testid={`viewed-${file.path}`}
           />

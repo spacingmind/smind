@@ -30,6 +30,10 @@ export const queryKeys = {
   taskSearchIndex: (taskId: number) => ["task.searchIndex", { taskId }] as const,
   /** Partial key: every task's path index (a prefix, for a resync after a reconnect). */
   taskSearchIndexAll: () => ["task.searchIndex"] as const,
+  /** A task's whole diff (`task.diff`); refetched when a run ends. */
+  taskDiff: (taskId: number) => ["task.diff", { taskId }] as const,
+  /** A task's changed-file list (`task.files`); refetched when a run ends. */
+  taskFiles: (taskId: number) => ["task.files", { taskId }] as const,
   /** One `forge.search` answer (the PR/issue picker), scoped to a task (the composer) or a workspace (the New Task dialog). */
   forgeSearch: (scope: ForgeScope, kind: "pr" | "issue", query: string) =>
     ["forge.search", { ...scope, kind, query }] as const,
