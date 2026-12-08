@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { consumeOfferFromLocation, type RelayController } from "@smind/relay-web";
+import { consumeOfferFromLocation, type ControllerState, type RelayController } from "@smind/relay-web";
 
 import { App } from "@/App";
 import { PairScreen } from "@/components/pair/pair-screen";
@@ -30,12 +30,16 @@ export function HostedApp() {
   // A new pairing starts from scratch: the app of the previous pairing must not mount while the next one connects.
   // Tracked on every emitted state, not on render: React may batch revoked -> unpaired -> connecting into one render and
   // never see the state that should reset the flag.
-  useEffect(() => {
+  // Layout effect, not a passive one: a state emitted between commit and a passive effect would reach no listener and
+  // leave the old app mounted behind the reconnect dialog. The current state is applied on registration for the same reason.
+  useLayoutEffect(() => {
     if (!controller) return;
-    return controller.onState((s) => {
+    const track = (s: ControllerState) => {
       if (s.kind === "connected") everConnected.current = true;
       else if (s.kind === "unpaired" || s.kind === "needs-repair" || s.kind === "revoked") everConnected.current = false;
-    });
+    };
+    track(controller.state);
+    return controller.onState(track);
   }, [controller]);
 
   // A pairing link pasted into the address of an open tab changes only the fragment (no reload): scrub it and offer it.
