@@ -44,7 +44,8 @@ const (
 	// KindPR is a change on a watched pull request (#1385): CI failed, a
 	// review or comment arrived, a conflict appeared, the PR merged or closed.
 	// Derived from the watch's events past its acknowledged cursor.
-	KindPR = "pr"
+	KindPR               = "pr"
+	KindConnectivityDown = "connectivity_down"
 )
 
 // Item states.
@@ -195,6 +196,13 @@ type StewardDecision struct {
 	At        time.Time
 }
 
+// ConnectivityDown is a provider host the daemon cannot reach.
+type ConnectivityDown struct {
+	Host     string
+	Provider string
+	Since    time.Time
+}
+
 // Review is a Steward review as the inbox sees it (ADR-0047 §5): its verdict,
 // staleness and failing gates. It carries no seat text; the summary is rebuilt
 // from the verdict, the head and the gate ids alone.
@@ -275,6 +283,8 @@ type Service struct {
 	// AckPR advances a watch's acknowledged cursor to eventID: what resolving
 	// a pr item does. Nil: resolving only stores the item's state.
 	AckPR func(watchID, eventID int64) error
+	// ConnectivityDown lists provider hosts currently unreachable. Nil: nothing derived.
+	ConnectivityDown func() []ConnectivityDown
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -548,6 +558,31 @@ func (s *Service) derive() ([]Item, error) {
 					Summary: clip(summary, MaxSummary), CreatedAt: is.Since, Attention: "high", Links: Links{HostID: is.HostID},
 				})
 			}
+		}
+	}
+	if s.ConnectivityDown != nil {
+		for _, c := range s.ConnectivityDown() {
+			// Constant summary text (fingerprint stability) and the same grace
+			// as host-down to avoid flapping noise. The exact grace is an OPEN
+			// DECISION (issue #1387 names "after N minutes").
+			if now.Sub(c.Since) <= HostDownAfter {
+				continue
+			}
+			title := c.Host
+			if title == "" {
+				title = c.Provider
+			}
+			if c.Provider != "" && c.Host != "" && c.Provider != c.Host {
+				title = c.Provider + " (" + c.Host + ")"
+			}
+			items = append(items, Item{
+				Key:       KindConnectivityDown + ":" + c.Host,
+				Kind:      KindConnectivityDown,
+				Title:     clip(title, MaxSummary),
+				Summary:   "Provider unreachable since " + c.Since.UTC().Format("2006-01-02 15:04 UTC"),
+				CreatedAt: c.Since,
+				Attention: "high",
+			})
 		}
 	}
 	return items, nil

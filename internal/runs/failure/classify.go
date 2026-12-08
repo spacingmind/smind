@@ -41,6 +41,9 @@ const (
 	// could not answer the safety check (#1061 AC16). Exact changelog
 	// phrases only (Claude Code 2.1.319, D3). A human changes the mode.
 	KindGatewayAutoUnavailable = "gateway_auto_unavailable"
+	// KindNetwork: the provider host could not be reached (DNS failure,
+	// connection refused/reset, TLS/cert error, timeout).
+	KindNetwork = "network"
 	// KindCLIExited: the CLI ended its stream without a result.
 	KindCLIExited = "cli_exited"
 )
@@ -99,6 +102,8 @@ type Result struct {
 	// RetryAfter is the provider's own wait hint for a transient_429 (from the
 	// backend or "try again in Ns" text); 0 = none.
 	RetryAfter time.Duration
+	// Host is the provider host that could not be reached (network failures).
+	Host string
 }
 
 // DaemonLocalPrefix starts a ResetZone read in the daemon's own zone.
@@ -144,6 +149,13 @@ var (
 	reRetryAfterText      = regexp.MustCompile(`(?i)retry-after[:=]\s*(\d+(?:\.\d+)?)`)
 	reSubscriptionSharing = regexp.MustCompile(`(?i)subscription[ _-]?shar(?:ing|ed)`)
 	reTryAgain            = regexp.MustCompile(`(?i)try again in (\d+)\s*(seconds?|secs?|s|minutes?|mins?|m)\b`)
+
+	// Network-class failures reaching a provider host (DNS, connect, TLS, timeout).
+	reNetwork = regexp.MustCompile(`(?i)\b(ENOTFOUND|getaddrinfo\b|no such host|temporary failure in name resolution|connection refused|ECONNREFUSED|connection reset by peer|ECONNRESET|i/o timeout|ETIMEDOUT|connection timed out|tls handshake timeout|tls:|x509:|certificate has expired|CERT_HAS_EXPIRED|certificate verify failed|no route to host|network is unreachable|server misbehaving|can't reach)\b|context deadline exceeded \(Client\.Timeout exceeded while awaiting headers\)|dial tcp[^\n]*\b(timeout|no such host|connection refused|network is unreachable|no route to host)\b`)
+	reHostLookup = regexp.MustCompile(`(?i)(?:lookup|dial tcp: lookup)\s+([A-Za-z0-9.\-]+)`)
+	reHostDial   = regexp.MustCompile(`(?i)dial tcp[46]?\s+(?:\[[^\]]+\]|[^:\s]+):\d+`)
+	reHostURL    = regexp.MustCompile(`https?://([A-Za-z0-9.\-]+)`)
+	reHostReach  = regexp.MustCompile(`(?i)can'?t reach\s+([A-Za-z0-9.\-]+)`)
 )
 
 // Classify classifies a failed run. Unknown never classifies and no time is
@@ -233,6 +245,9 @@ func classify(in Input, now time.Time) Result {
 		}
 		return txt
 	}
+	if r, ok := networkResult(in.Err); ok {
+		return r
+	}
 	return Result{}
 }
 
@@ -262,6 +277,52 @@ func retryHint(in Input, _ time.Time) time.Duration {
 		return time.Duration(n) * time.Second
 	}
 	return 0
+}
+
+func networkResult(err string) (Result, bool) {
+	if err == "" || !reNetwork.MatchString(err) {
+		return Result{}, false
+	}
+	return Result{Kind: KindNetwork, Host: extractHost(err)}, true
+}
+
+// extractHost pulls the provider host name from a network error string.
+// It prefers the host in a DNS/lookup or "Can't reach" message, then a URL
+// host, then a dial address.
+func extractHost(err string) string {
+	if m := reHostReach.FindStringSubmatch(err); len(m) > 1 {
+		return cleanHost(m[1])
+	}
+	if m := reHostLookup.FindStringSubmatch(err); len(m) > 1 {
+		return cleanHost(m[1])
+	}
+	if m := reHostDial.FindStringSubmatch(err); len(m) > 0 {
+		// m[0] is like "dial tcp 1.2.3.4:443" or "dial tcp foo.com:443"
+		s := m[0]
+		s = regexp.MustCompile(`(?i)^dial tcp[46]?\s+`).ReplaceAllString(s, "")
+		// strip port
+		if h, _, ok := strings.Cut(s, ":"); ok {
+			// IPv6 [::1]:443
+			h = strings.Trim(h, "[]")
+			return cleanHost(h)
+		}
+		return cleanHost(strings.Trim(s, "[]"))
+	}
+	if m := reHostURL.FindStringSubmatch(err); len(m) > 1 {
+		return cleanHost(m[1])
+	}
+	return ""
+}
+
+func cleanHost(h string) string {
+	h = strings.TrimSpace(h)
+	h = strings.Trim(h, "[]")
+	h = strings.TrimSuffix(h, ".")
+	// reject obvious non-hosts
+	if h == "" || strings.ContainsAny(h, " \t\n/") {
+		return ""
+	}
+	return h
 }
 
 func signalWindow(t string) string {

@@ -99,6 +99,18 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 		},
 		PRChanges: func() []inbox.PRChange { return prwatch.Changes(db) },
 		AckPR:     prwatch.Ack(db, time.Now),
+		ConnectivityDown: func() []inbox.ConnectivityDown {
+			ct := reg.Connectivity()
+			if ct == nil {
+				return nil
+			}
+			downs := ct.Down()
+			out := make([]inbox.ConnectivityDown, 0, len(downs))
+			for _, d := range downs {
+				out = append(out, inbox.ConnectivityDown{Host: d.Host, Provider: d.Provider, Since: d.Since})
+			}
+			return out
+		},
 		FailedRuns: func() []inbox.FailedRun {
 			var out []inbox.FailedRun
 			for taskID, f := range reg.TaskRunFacts() {

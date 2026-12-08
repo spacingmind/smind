@@ -548,8 +548,8 @@ func TestIsHumanFix_NewClasses(t *testing.T) {
 
 func TestAllKinds_AreKnown(t *testing.T) {
 	all := AllKinds()
-	if len(all) != 11 {
-		t.Fatalf("AllKinds() = %v, want 11 kinds", all)
+	if len(all) != 12 {
+		t.Fatalf("AllKinds() = %v, want 12 kinds", all)
 	}
 	seen := map[string]bool{}
 	for _, k := range all {
