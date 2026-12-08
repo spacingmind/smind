@@ -49,6 +49,10 @@ const (
 	// WakeNow: the mention wakes only the mentioned task (handled by the
 	// tree mention consumer); the payload names the target.
 	KindTreeMention = "tree.mention"
+	// KindWatchPR is one poll's worth of mapped changes of a watched PR
+	// (#1385): ids and enums only. WakeNow: the follow consumer tells the
+	// task's followers in one coalesced notice and the bus publishes it.
+	KindWatchPR = "watch.pr"
 )
 
 var kinds = map[string]Kind{
@@ -72,6 +76,7 @@ var kinds = map[string]Kind{
 	KindSpaceDeleted:     {KindSpaceDeleted, WakeSilent, "space.deleted"},
 	KindTreePost:         {KindTreePost, WakeDigest, "tree.post"},
 	KindTreeMention:      {KindTreeMention, WakeNow, "tree.mention"},
+	KindWatchPR:          {KindWatchPR, WakeNow, "watch.pr"},
 }
 
 // KindInfo returns the registry entry for name.
