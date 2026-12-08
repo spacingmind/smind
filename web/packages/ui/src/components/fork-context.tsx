@@ -1,4 +1,5 @@
 import { RunTimeline } from "@/components/timeline/run-timeline";
+import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import type { RunEntry } from "@/hooks/use-run-timeline";
 import type { Chat } from "@/lib/types";
@@ -20,6 +21,8 @@ export function ForkContext({
   seedFailed = false,
   loading,
   worktreePath,
+  earlierTurns = 0,
+  onLoadEarlier,
 }: {
   chat: Chat;
   /** The parent chat's title, for the inherited block's label. */
@@ -32,6 +35,10 @@ export function ForkContext({
   seedFailed?: boolean;
   loading: boolean;
   worktreePath?: string;
+  /** Inherited runs whose transcript is not loaded yet (#1371); 0 hides the button. */
+  earlierTurns?: number;
+  /** Loads the next page of inherited turns' transcripts. */
+  onLoadEarlier?: () => void;
 }) {
   const fork = chat.fork;
   if (!fork) return null;
@@ -43,6 +50,15 @@ export function ForkContext({
         <InlineSpinner label="Loading earlier turns…" />
       ) : fork.mode === "native" ? (
         <section data-testid="fork-inherited" aria-label={`Earlier turns from ${parentTitle}`}>
+          {earlierTurns > 0 && onLoadEarlier && (
+            // #1371: only the newest page of the parent's turns is
+            // backfilled; this fetches the next page.
+            <div className="flex justify-center pb-3">
+              <Button type="button" variant="outline" size="sm" data-testid="fork-load-earlier" onClick={onLoadEarlier}>
+                Show earlier turns ({earlierTurns})
+              </Button>
+            </div>
+          )}
           <div className="select-text opacity-60">
             <ul className="space-y-4">
               {(inherited ?? []).map((run) => (

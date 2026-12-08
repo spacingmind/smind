@@ -1,7 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { useTaskAttention } from "@/hooks/use-task-attention";
+import { RESYNC_DEBOUNCE_MS, useTaskAttention } from "@/hooks/use-task-attention";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { RunStatusValue, RunSummary } from "@/lib/types";
 import type { WsClientLike } from "@/lib/ws-client";
@@ -12,6 +12,14 @@ async function flush(): Promise<void> {
     await Promise.resolve();
     await Promise.resolve();
   });
+}
+
+/** Lets the event.dropped debounce elapse (real timers) and the resync's run.list land. */
+async function flushDebounce(): Promise<void> {
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, RESYNC_DEBOUNCE_MS + 10));
+  });
+  await flush();
 }
 
 /** Minimal DaemonEvents stub: records listeners per topic, lets the test fire them. */
@@ -96,10 +104,6 @@ describe("useTaskAttention runStatus", () => {
       run("still-going", 1, "running", "2024-01-01T00:00:00Z"),
     ]);
     await flush();
-    // The hook checks every running run for an unresolved permission
-    // before it publishes; leaving that pending would stall the rollup.
-    client.nth("run.logs").resolve({ events: [] });
-    await flush();
 
     expect(result.current.runStatus.get(1)).toBe("running");
   });
@@ -157,18 +161,45 @@ describe("useTaskAttention runStatus", () => {
     const { result } = renderHook(() => useTaskAttention(client, null, stub.events));
     client.nth("run.list", 0).resolve([run("r1", 1, "running", "2024-01-01T00:00:00Z")]);
     await flush();
-    client.nth("run.logs", 0).resolve({ events: [] });
-    await flush();
     expect(result.current.runStatus.get(1)).toBe("running");
 
     stub.fire("event.dropped", { count: 1 });
-    await flush();
+    await flushDebounce();
 
     expect(client.calls.filter((c) => c.method === "run.list")).toHaveLength(2);
     client.nth("run.list", 1).resolve([run("r1", 1, "error", "2024-01-01T00:00:00Z")]);
     await flush();
 
     expect(result.current.runStatus.get(1)).toBe("error");
+  });
+
+  it("a resync issues no run.logs: the pending-permission flag rides on run.list (#1371)", async () => {
+    const client = new FakeWsClient();
+    const { result } = renderHook(() => useTaskAttention(client, null, null));
+    client.nth("run.list").resolve([
+      { ...run("waiting", 4, "running", "2024-01-01T00:00:00Z"), PendingPermission: true },
+      run("busy", 5, "running", "2024-01-01T00:00:00Z"),
+    ]);
+    await flush();
+
+    expect(result.current.attention.get(4)).toEqual(new Set(["permission"]));
+    expect(result.current.attention.get(5)).toBeUndefined();
+    expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(0);
+  });
+
+  it("a burst of event.dropped collapses into one debounced resync (#1371)", async () => {
+    const client = new FakeWsClient();
+    const stub = makeEventsStub();
+    renderHook(() => useTaskAttention(client, null, stub.events));
+    client.nth("run.list", 0).resolve([]);
+    await flush();
+
+    stub.fire("event.dropped", { count: 1 });
+    stub.fire("event.dropped", { count: 2 });
+    stub.fire("event.dropped", { count: 3 });
+    await flushDebounce();
+
+    expect(client.calls.filter((c) => c.method === "run.list")).toHaveLength(2);
   });
 });
 
@@ -179,8 +210,6 @@ describe("useTaskAttention loaded", () => {
     expect(result.current.loaded).toBe(false);
 
     client.nth("run.list").resolve([run("r1", 1, "running", "2024-01-01T00:00:00Z")]);
-    await flush();
-    client.nth("run.logs").resolve({ events: [] });
     await flush();
     expect(result.current.loaded).toBe(true);
 

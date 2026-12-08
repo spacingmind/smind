@@ -162,7 +162,7 @@ export function TaskDetailPane({
   });
   const lineage = useTaskLineage(client, task, events, sharedTree ?? null);
   const taskRelations = useTaskRelations(client, task.ID, events);
-  const { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory } = useRunTimeline(
+  const { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory, earlierRuns, loadEarlier } = useRunTimeline(
     client,
     task.ID,
     chat.ID,
@@ -651,6 +651,8 @@ export function TaskDetailPane({
                 seedFailed={forkSource.seedFailed}
                 loading={forkSource.loading}
                 worktreePath={task.WorktreePath ?? undefined}
+                earlierTurns={forkSource.earlierRuns}
+                onLoadEarlier={forkSource.loadEarlier}
               />
             )}
             {error && <Alert variant="error" description={error} />}
@@ -663,30 +665,41 @@ export function TaskDetailPane({
               )
             )}
             {runs !== null && runs.length > 0 && (
-              <ul className="space-y-4">
-                {runs.map((run) => (
-                  <RunTimeline
-                    key={run.id}
-                    run={run}
-                    detailLevel={renderedLevel}
-                    worktreePath={task.WorktreePath ?? undefined}
-                    onOpenFile={openFile}
-                    onRetry={canRetryWithHigherEffort(run, providers) ? retryWithHigherEffort : undefined}
-                    onRerun={rerun}
-                    onFork={forkRun}
-                    onUndoFiles={offerUndo ? undoFiles : undefined}
-                    onRetryPrompt={retryPrompt}
-                    onEditPrompt={editPrompt}
-                    onContinue={continueRun}
-                    failover={failover}
-                    providerLabels={providerLabels}
-                    modelLabels={modelLabels}
-                    isLatest={run.id === runs[runs.length - 1]?.id}
-                    deliverables={deliverableCtx}
-                    onLoadFullHistory={(r) => void loadFullHistory(r.id)}
-                  />
-                ))}
-              </ul>
+              <>
+                {earlierRuns > 0 && (
+                  // #1371: a chat opens with only the newest page of
+                  // transcripts; this fetches the next page of older runs.
+                  <div className="flex justify-center pb-3">
+                    <Button type="button" variant="outline" size="sm" data-testid="load-earlier-runs" onClick={loadEarlier}>
+                      Show earlier runs ({earlierRuns})
+                    </Button>
+                  </div>
+                )}
+                <ul className="space-y-4">
+                  {runs.map((run) => (
+                    <RunTimeline
+                      key={run.id}
+                      run={run}
+                      detailLevel={renderedLevel}
+                      worktreePath={task.WorktreePath ?? undefined}
+                      onOpenFile={openFile}
+                      onRetry={canRetryWithHigherEffort(run, providers) ? retryWithHigherEffort : undefined}
+                      onRerun={rerun}
+                      onFork={forkRun}
+                      onUndoFiles={offerUndo ? undoFiles : undefined}
+                      onRetryPrompt={retryPrompt}
+                      onEditPrompt={editPrompt}
+                      onContinue={continueRun}
+                      failover={failover}
+                      providerLabels={providerLabels}
+                      modelLabels={modelLabels}
+                      isLatest={run.id === runs[runs.length - 1]?.id}
+                      deliverables={deliverableCtx}
+                      onLoadFullHistory={(r) => void loadFullHistory(r.id)}
+                    />
+                  ))}
+                </ul>
+              </>
             )}
             {/* After the list, where the log follows the tail: a failed Re-run is visible where the user just clicked. */}
             {actionError && <Alert variant="error" description={actionError} testId="rerun-error" className="mt-3" />}

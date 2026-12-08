@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { useRunTimeline, buildTimeline, type SubmitResult } from "@/hooks/use-run-timeline";
+import { useRunTimeline, buildTimeline, RUN_BACKFILL_CONCURRENCY, RUN_BACKFILL_PAGE_SIZE, type SubmitResult } from "@/hooks/use-run-timeline";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import type { RunLogEvent, RunSummary } from "@/lib/types";
@@ -378,6 +378,87 @@ describe("buildTimeline question items (ADR-0055)", () => {
       { type: "question_resolved", requestId: "q-req-1", reason: "run_ended" } as RunLogEvent,
     ]);
     expect((items[0] as { summary: string }).summary).toBe(`Agent asked: ${"x".repeat(120)}…`);
+  });
+});
+
+describe("useRunTimeline bounded backfill (#1371)", () => {
+  const many = (n: number): RunSummary[] =>
+    Array.from({ length: n }, (_, i) =>
+      summary({
+        ID: `run-${i}`,
+        Status: "done",
+        StartedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+      }),
+    );
+
+  /**
+   * Resolves every run.logs call as it is issued (the page is concurrency
+   * capped, so resolving one starts the next) and returns the most calls
+   * that were ever in flight at once.
+   */
+  async function drainLogs(client: FakeWsClient): Promise<number> {
+    let resolved = 0;
+    let maxInFlight = 0;
+    for (;;) {
+      const issued = client.calls.filter((c) => c.method === "run.logs").length;
+      maxInFlight = Math.max(maxInFlight, issued - resolved);
+      if (resolved >= issued) return maxInFlight;
+      const call = client.nth("run.logs", resolved);
+      resolved += 1;
+      await act(async () => {
+        call.resolve({ events: [] });
+        await Promise.resolve();
+      });
+      await flush();
+    }
+  }
+
+  it("opening a chat with 300 runs issues at most K + 1 calls", async () => {
+    const client = new FakeWsClient();
+    const { result } = renderHook(() => useRunTimeline(client, 1, 10));
+    resolveList(client, 0, many(300));
+    await flush();
+
+    const maxInFlight = await drainLogs(client);
+
+    expect(maxInFlight).toBeLessThanOrEqual(RUN_BACKFILL_CONCURRENCY);
+    expect(client.calls.filter((c) => c.method === "run.list")).toHaveLength(1);
+    expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(RUN_BACKFILL_PAGE_SIZE);
+    // Every run stays a row (so a fork's turn numbering is unchanged);
+    // only the older transcripts wait for "load earlier".
+    expect(result.current.runs).toHaveLength(300);
+    expect(result.current.earlierRuns).toBe(300 - RUN_BACKFILL_PAGE_SIZE);
+  });
+
+  it("load earlier fetches the older page and stops once every run is loaded", async () => {
+    const client = new FakeWsClient();
+    const { result } = renderHook(() => useRunTimeline(client, 1, 10));
+    resolveList(client, 0, many(RUN_BACKFILL_PAGE_SIZE + 1));
+    await flush();
+    await drainLogs(client);
+    expect(result.current.earlierRuns).toBe(1);
+
+    act(() => result.current.loadEarlier());
+    await flush();
+    await drainLogs(client);
+
+    expect(result.current.earlierRuns).toBe(0);
+    expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(RUN_BACKFILL_PAGE_SIZE + 1);
+  });
+
+  it("a run.status before the initial list adopts only that run, not every run in the list", async () => {
+    const client = new FakeWsClient();
+    const events = fakeEvents();
+    renderHook(() => useRunTimeline(client, 1, 10, events));
+
+    act(() => {
+      events.emit("run.status", { runId: "run-7", taskId: 1, chatId: 10, status: "running" });
+    });
+    resolveList(client, 1, many(300).map((r) => (r.ID === "run-7" ? { ...r, Status: "running" } : r)));
+    await flush();
+
+    expect(client.calls.filter((c) => c.method === "run.attach").map((c) => c.params)).toEqual([{ runId: "run-7" }]);
+    expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(0);
   });
 });
 

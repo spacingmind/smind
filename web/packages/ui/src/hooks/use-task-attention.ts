@@ -4,7 +4,10 @@ import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import type { WsClientLike } from "@/lib/ws-client";
 import { AUTH_EXPIRED, HUMAN_ACTION_KINDS, MODEL_NOT_IN_PLAN, TRANSIENT_429 } from "@/lib/failure-class";
 import { isPlanLimitKind } from "@/lib/rate-limit";
-import type { RunLogEvent, RunLogsResult, RunStatusValue, RunSummary } from "@/lib/types";
+import type { RunStatusValue, RunSummary } from "@/lib/types";
+
+/** Bursts of event.dropped notifications coalesce into one resync (#1371: a drop storm means the daemon is already overloaded). */
+export const RESYNC_DEBOUNCE_MS = 150;
 
 /** Why a task currently has the sidebar's attention marker. */
 export type AttentionReason = "error" | "finished" | "permission";
@@ -70,6 +73,8 @@ interface RunLike extends Pick<RunSummary, "ID" | "TaskID" | "ChatID" | "Status"
   order: number;
   /** Epoch-ms finish time; null when unknown, which a terminal run treats as recent (conservative). */
   finishedAtMs: number | null;
+  /** True while the run waits on an unanswered permission request (run.list's PendingPermission, #1371). */
+  pendingPermission?: boolean;
   /** ADR-0041: the rate-limit failure of an errored run, when the daemon classified one. */
   rateLimit?: { window?: string; resetAt?: string; resetInferred?: boolean; kind?: string; label?: string };
 }
@@ -102,31 +107,17 @@ function failureDetail(window: string | undefined, resetAt: string | null | unde
 }
 
 /**
- * True if events contain a permission_request whose requestId has no
- * later permission_resolved -- i.e. a permission somebody still has to
- * answer. Order-sensitive by construction: a resolved event only clears
- * a request that was already seen, matching the wire order the daemon
- * emits them in.
- */
-function hasUnresolvedPermission(events: RunLogEvent[]): boolean {
-  const pending = new Set<string>();
-  for (const e of events) {
-    if (e.type === "permission_request" && e.requestId) pending.add(e.requestId);
-    else if (e.type === "permission_resolved" && e.requestId) pending.delete(e.requestId);
-  }
-  return pending.size > 0;
-}
-
-/**
  * Derives the sidebar's per-task attention badges from two paths:
  *
  * - Live (when `events` is non-null): run.status and permission.pending
  *   notifications update badges immediately, no refetch -- a run
  *   finishing while another task is selected badges its task on arrival.
- * - Resync (every client change): run.list for all runs, then run.logs
- *   for each still-running run to detect an unresolved permission
- *   request. Delivery is live-only (ADR 0005), so this pass is what
- *   re-derives truth after a reconnect.
+ * - Resync (every client change, and a debounced event.dropped): one
+ *   run.list for all runs. An unresolved permission comes from each row's
+ *   PendingPermission flag (#1371) -- the old pass fetched a full run.logs
+ *   per running run just to find one, which piled load on a daemon that was
+ *   already dropping events. Delivery is live-only (ADR 0005), so this
+ *   pass is what re-derives truth after a reconnect.
  *
  * On selectedTaskId change: snapshot that task's terminal run ids as
  * "seen", which is what clears its error/finished badges -- the dot means
@@ -199,19 +190,21 @@ export function useTaskAttention(
   }, []);
 
   /**
-   * The run.list + run.logs resync pass: replaces the ref-held run
-   * bookkeeping wholesale from what the daemon currently reports, same as
-   * a fresh mount. Called on client change (a genuine reconnect) and on
-   * `event.dropped` (ADR 0005: the queue is per-connection, so a drop can
-   * just as well have swallowed a run.status or permission.pending this
-   * hook would otherwise never correct) -- both are "this connection's
-   * live view may have missed something, re-derive truth from the RPCs".
+   * The run.list resync pass: replaces the ref-held run bookkeeping
+   * wholesale from what the daemon currently reports, same as a fresh
+   * mount. Called on client change (a genuine reconnect) and, debounced,
+   * on `event.dropped` (ADR 0005: the queue is per-connection, so a drop
+   * can just as well have swallowed a run.status or permission.pending
+   * this hook would otherwise never correct) -- both are "this
+   * connection's live view may have missed something, re-derive truth
+   * from the RPCs". One run.list is the whole cost: the pending-permission
+   * flag rides on its rows (#1371).
    */
   const resync = useCallback(
     (activeClient: WsClientLike, isStale: () => boolean) => {
       activeClient
         .call<RunSummary[]>("run.list")
-        .then(async (rawRuns) => {
+        .then((rawRuns) => {
           if (isStale()) return;
           // Newest-first from the daemon, so index 0 is the most recent:
           // order 0, -1, -2... leaves every later live event above it.
@@ -226,30 +219,13 @@ export function useTaskAttention(
               Status: r.Status,
               order: -index,
               finishedAtMs: Number.isNaN(parsed) ? null : parsed,
+              pendingPermission: r.PendingPermission === true,
               ...rateLimitOf(failureSignal(r.FailureKind, r.FailureAction?.label, r.FailureWindow, r.FailureResetAt, r.FailureResetInferred)),
             };
           });
           runsRef.current = runs;
           orderRef.current = 0;
-
-          const pending = new Set<number>();
-          await Promise.all(
-            runs
-              .filter((r) => r.Status === "running")
-              .map((r) =>
-                activeClient
-                  .call<RunLogsResult>("run.logs", { runId: r.ID })
-                  .then((logs) => {
-                    if (!isStale() && hasUnresolvedPermission(logs.events)) pending.add(r.TaskID);
-                  })
-                  .catch(() => {
-                    // Best-effort detection -- a failed run.logs just means
-                    // no permission badge from this pass, not an error state.
-                  }),
-              ),
-          );
-          if (isStale()) return;
-          pendingPermissionTasksRef.current = pending;
+          pendingPermissionTasksRef.current = new Set(runs.filter((r) => r.pendingPermission).map((r) => r.TaskID));
           loadedRef.current = true;
           recompute();
         })
@@ -284,9 +260,19 @@ export function useTaskAttention(
   useEffect(() => {
     if (!client || !events) return;
     let cancelled = false;
-    const off = events.subscribe("event.dropped", () => resync(client, () => cancelled));
+    // A drop storm arrives in bursts; one resync per quiet window instead
+    // of one run.list per dropped event (#1371).
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const off = events.subscribe("event.dropped", () => {
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => {
+        timer = null;
+        resync(client, () => cancelled);
+      }, RESYNC_DEBOUNCE_MS);
+    });
     return () => {
       cancelled = true;
+      if (timer) clearTimeout(timer);
       off();
     };
   }, [client, events, resync]);
