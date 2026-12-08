@@ -21,7 +21,11 @@ const (
 	// KindEvent is the journal event trigger (#1276, E7): a daemon event such as
 	// a failed run, a blocked handoff or an archived task wakes the automation.
 	// EventKinds filters it.
-	KindEvent  = "smind.event"
+	KindEvent = "smind.event"
+	// KindPR is the PR watch follow-up (#1385): a watch's mapped changes wake
+	// the automation, which queues one prompt on the task that owns the PR.
+	// It reads the watch poller's events and makes no forge call of its own.
+	KindPR     = "github.pr"
 	KindManual = "manual"
 
 	// OriginAutomation is the run/queue origin of every task an automation
@@ -32,6 +36,8 @@ const (
 	maxPromptTemplate  = 8 << 10
 	maxNameLen         = 64
 	defaultMaxRuns     = 2
+	defaultPRMaxRuns   = 1
+	ceilingPRMaxRuns   = 4
 	ceilingMaxRuns     = 12
 	defaultPauseAfter  = 3
 	defaultDedupeCI    = 1440
@@ -101,6 +107,9 @@ type SignalSpec struct {
 	// "run.failed", "run.failed:plan_window_exhausted", "handoff_blocked".
 	// See EventSource for the vocabulary.
 	EventKinds []string `json:"eventKinds,omitempty"`
+	// PREvents filters github.pr: which of the six watch events fire it
+	// (default check_failed, review, comment, conflict).
+	PREvents []string `json:"prEvents,omitempty"`
 }
 
 // Target pins a firing to an existing chat instead of creating a task
@@ -144,7 +153,12 @@ var (
 		// envelope only.
 		"signal.taskId": true, "signal.eventId": true, "signal.kind": true, "signal.detail": true,
 		"signal.failureKind": true, "signal.handoff": true, "signal.journalKind": true,
+		// github.pr (#1385): scalar validated fields only; review and comment
+		// bodies and check logs are never fields.
+		"signal.prNumber": true, "signal.prUrl": true, "signal.checks": true, "signal.reviewState": true,
+		"signal.reviewAuthor": true, "signal.mergeable": true, "signal.baseRef": true, "signal.watchId": true,
 	}
+	prEventNames    = map[string]bool{"check_failed": true, "check_passed": true, "review": true, "comment": true, "conflict": true, "merged": true, "closed": true}
 	unattendedModes = map[string]bool{"full-access": true, "bypassPermissions": true, "bypass": true, "dontAsk": true}
 )
 
@@ -153,6 +167,9 @@ var (
 func (d Def) WithDefaults() Def {
 	if d.Rails.MaxRunsPerHour == 0 {
 		d.Rails.MaxRunsPerHour = defaultMaxRuns
+		if d.Signal.Kind == KindPR {
+			d.Rails.MaxRunsPerHour = defaultPRMaxRuns
+		}
 	}
 	if d.Rails.PauseAfterFailures == 0 {
 		d.Rails.PauseAfterFailures = defaultPauseAfter
@@ -226,15 +243,34 @@ func (d Def) Validate(lim Limits) error {
 				return fmt.Errorf("signal.eventKinds: %q is not a kind (lowercase letters, digits, '_', '.', ':' or '-', 64 chars max)", k)
 			}
 		}
+	case KindPR:
+		if d.Target == nil || d.Target.TaskID <= 0 || d.Target.ChatID <= 0 {
+			return fmt.Errorf("github.pr needs a target: the task that owns the PR and its chat")
+		}
+		if len(d.Signal.PREvents) > 6 {
+			return fmt.Errorf("signal.prEvents: at most 6 entries")
+		}
+		for _, e := range d.Signal.PREvents {
+			if !prEventNames[e] {
+				return fmt.Errorf("signal.prEvents: %q is not one of check_failed, check_passed, review, comment, conflict, merged, closed", e)
+			}
+		}
+		if d.Rails.MaxRunsPerHour > ceilingPRMaxRuns {
+			return fmt.Errorf("rails.maxRunsPerHour for github.pr is at most %d", ceilingPRMaxRuns)
+		}
 	default:
-		return fmt.Errorf("signal.kind %q is not supported (cron, github.workflow_run, smind.event)", d.Signal.Kind)
+		return fmt.Errorf("signal.kind %q is not supported (cron, github.workflow_run, smind.event, github.pr)", d.Signal.Kind)
 	}
 	t := d.Template
-	if t.ProfileID <= 0 {
-		return fmt.Errorf("template.profileId is required")
-	}
-	if strings.TrimSpace(t.Model) == "" {
-		return fmt.Errorf("template.model is required (an explicit model, ADR-0025)")
+	if d.Signal.Kind != KindPR {
+		// A github.pr follow-up queues on the owning task's chat: the seat
+		// (profile, model) is that chat's, not a template's.
+		if t.ProfileID <= 0 {
+			return fmt.Errorf("template.profileId is required")
+		}
+		if strings.TrimSpace(t.Model) == "" {
+			return fmt.Errorf("template.model is required (an explicit model, ADR-0025)")
+		}
 	}
 	if strings.TrimSpace(t.TitleTemplate) == "" || len(t.TitleTemplate) > 200 {
 		return fmt.Errorf("template.titleTemplate is required (200 chars max)")

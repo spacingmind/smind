@@ -270,8 +270,8 @@ func (e *Engine) tickPoll(ctx context.Context, cfg Config, a store.Automation, d
 	}
 	interval := defaultPoll
 	switch {
-	case a.SignalKind == KindEvent:
-		interval = 0 // the journal is local: read it on every tick
+	case a.SignalKind == KindEvent || a.SignalKind == KindPR:
+		interval = 0 // the journal and the watch events are local: read them on every tick
 	case d.Rails.PollMinutes > 0:
 		interval = time.Duration(d.Rails.PollMinutes) * time.Minute
 	}
