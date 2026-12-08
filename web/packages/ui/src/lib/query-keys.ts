@@ -106,6 +106,10 @@ export const queryKeys = {
   automationAudit: (id: number) => ["automation.audit", id] as const,
   automationMemoryAll: () => ["automation.memory"] as const,
   automationMemory: (id: number) => ["automation.memory", id] as const,
+  /** `pr.watches` (#1385): every cached PR watch read (a prefix, for the `watch.pr` bridge case). */
+  prWatchAll: () => ["pr.watch"] as const,
+  /** One task's PR watch (`pr.watches {taskId}`): the active one, else the newest finished one. */
+  prWatch: (taskId: number) => ["pr.watch", taskId] as const,
   /** `inbox.*` (ADR-0045): every cached list / count / pending-request read (a prefix, for the event bridge). */
   inboxAll: () => ["inbox"] as const,
   inboxList: () => ["inbox", "list"] as const,

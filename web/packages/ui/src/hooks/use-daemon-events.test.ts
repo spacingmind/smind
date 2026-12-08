@@ -82,6 +82,7 @@ describe("useDaemonEvents", () => {
         "steward.updated",
         "fleet.hosts.changed",
         "config.updated",
+        "watch.pr",
       ],
     });
 

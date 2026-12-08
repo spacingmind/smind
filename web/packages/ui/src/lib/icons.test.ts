@@ -127,6 +127,7 @@ describe("icon registry", () => {
         "usage": "Gauge",
         "verdict": "ClipboardCheck",
         "warning": "TriangleAlert",
+        "watch": "Eye",
         "web": "Globe",
         "workspace": "FolderGit2",
       }
