@@ -14,8 +14,8 @@ acs:
     text: "Diff review: only the diff pane, three hooks, diff-stat, query-keys, their test and this contract change."
     covers: { commands: [C1] }
 tests:
-  - { name: T1, run: "npm --prefix /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1372-stability-audit-dnembb8h44dk/web/packages/ui run test -- src/components/diff-viewer-pane.test.tsx -t '50 files cause'", timeoutSec: 300 }
-  - { name: T2, run: "npm --prefix /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1372-stability-audit-dnembb8h44dk/web/packages/ui run test -- src/components/diff-viewer-pane.test.tsx -t 'task switch with a delayed'", timeoutSec: 300 }
+  - { name: T1, run: "bun run --cwd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1372-stability-audit-dnembb8h44dk/web/packages/ui test src/components/diff-viewer-pane.test.tsx -t '50 files cause'", timeoutSec: 300 }
+  - { name: T2, run: "bun run --cwd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1372-stability-audit-dnembb8h44dk/web/packages/ui test src/components/diff-viewer-pane.test.tsx -t 'task switch with a delayed'", timeoutSec: 300 }
 mutations:
   - { id: M1, file: web/packages/ui/src/components/diff-viewer-pane.tsx, change: "Drop the cancelled guard so a late task.files answer for the old task is written.", find: "        if (cancelled) return;\n        setFiles(result.files ?? []);", replace: "        setFiles(result.files ?? []);", expectFail: [T2] }
 commands:
