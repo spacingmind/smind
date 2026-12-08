@@ -1,5 +1,6 @@
 import { StatusBadge, type StatusBadgeStatus } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
+import { PrWatchToggle } from "@/components/pr-watch/pr-watch-toggle";
 import { UntrustedText, ExternalLink } from "@/components/pr-panel/pr-text";
 import { useNow } from "@/hooks/use-now";
 import { Icons } from "@/lib/icons";
@@ -24,8 +25,14 @@ export function PRHeader({
   onRefresh,
   refreshing,
   settled = false,
+  taskId,
+  children,
 }: {
   details: PRDetails;
+  /** The owning task: with it the header carries the "Watch this PR" switch. */
+  taskId?: number;
+  /** After the watch switch (the follow-up entry). */
+  children?: (state: { watching: boolean }) => React.ReactNode;
   onRefresh: () => void;
   refreshing: boolean;
   /** Refreshed inside the daemon's floor: Refresh rests (disabled) and the age reads "just now"; nothing else changes. */
@@ -68,6 +75,13 @@ export function PRHeader({
           </span>
         )}
       </div>
+      {taskId !== undefined && (
+        <div className="mt-1 border-t pt-2">
+          <PrWatchToggle taskId={taskId} variant="panel">
+            {children}
+          </PrWatchToggle>
+        </div>
+      )}
     </header>
   );
 }

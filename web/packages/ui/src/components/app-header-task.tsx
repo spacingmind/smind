@@ -109,7 +109,7 @@ export function HeaderTaskTitle({ task, runState }: { task: Task; runState?: Run
         </p>
       )}
       <AutomationChip task={task} />
-      {git?.pr && <PrChip pr={git.pr} collapseInHeader />}
+      {git?.pr && <PrChip pr={git.pr} taskId={task.ID} collapseInHeader />}
     </>
   );
 }
