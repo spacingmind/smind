@@ -15,7 +15,7 @@ const server = await createServer({ root, configFile: path.join(root, 'vite.conf
 let browser
 const report = []
 try {
-  await server.listen()
+  if (server.config.server.host === '127.0.0.1') await server.listen(); else throw new Error('Frame server must use loopback')
   const url = server.resolvedUrls.local[0]
   browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined) })
   for (const dpr of [1, 2]) for (const theme of ['light', 'dark']) for (const [name, width, x] of [['1280', 1280, 0], ['half', 1279, 0.5], ['390', 390, 0]]) {
