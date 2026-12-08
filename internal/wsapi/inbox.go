@@ -13,6 +13,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/inbox"
+	"github.com/spacingmind/smind/internal/prwatch"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/tasktree"
@@ -96,6 +97,8 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return nil, nil
 		},
+		PRChanges: func() []inbox.PRChange { return prwatch.Changes(db) },
+		AckPR:     prwatch.Ack(db, time.Now),
 		FailedRuns: func() []inbox.FailedRun {
 			var out []inbox.FailedRun
 			for taskID, f := range reg.TaskRunFacts() {
@@ -297,7 +300,7 @@ func (c *inboxConsumer) ResyncRequired(_ context.Context, _, _ int64) error {
 
 func inboxEventMatches(kind string) bool {
 	switch kind {
-	case events.KindRunStatus, events.KindTaskStatus, events.KindTaskUpdated, events.KindTaskArchived, events.KindTaskDeleted:
+	case events.KindRunStatus, events.KindTaskStatus, events.KindTaskUpdated, events.KindTaskArchived, events.KindTaskDeleted, events.KindWatchPR:
 		return true
 	}
 	return false

@@ -374,7 +374,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range gitHandlers(gitSvc, focus, prFocus) {
 		hs[method] = h
 	}
-	for method, h := range prHandlers(wm, gitSvc, gh, reg) {
+	for method, h := range prHandlers(wm, gitSvc, gh, reg, db) {
 		hs[method] = h
 	}
 	for _, method := range []string{"task.commit", "task.stage", "task.setBase"} {
@@ -467,6 +467,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	gs.seed()
 	pluginMgr.SetOnChange(pluginEv.changed) // a crash, restart or failed breaker reaches clients as plugin.updated
 	for method, h := range pluginHandlers(pluginMgr, pluginEv) {
+		hs[method] = h
+	}
+	for method, h := range prWatchHandlers(&prWatchHost{db: db}) {
 		hs[method] = h
 	}
 	automations := newAutomationHost(db, bus, config.Dir())

@@ -273,3 +273,19 @@ func TestWatchPoller_RestartSafe(t *testing.T) {
 		t.Fatalf("lists after the interval = %d, want %d", l, l0+1)
 	}
 }
+
+func TestWatchPoller_ArchivedTaskEndsWatch(t *testing.T) {
+	r := newRig(t)
+	w := r.watch(1)
+	r.f.open = []forge.PR{pr(1, "a", forge.ChecksPending, 0)}
+	if _, err := r.db.ArchiveTask(w.TaskID); err != nil {
+		t.Fatal(err)
+	}
+	r.tick(0)
+	if got, _ := r.db.GetPRWatch(w.ID); got.Status != store.PRWatchEnded {
+		t.Fatalf("status = %q, want ended", got.Status)
+	}
+	if l, _, _ := r.f.counts(); l != 0 {
+		t.Fatalf("polled an archived task: %d", l)
+	}
+}
