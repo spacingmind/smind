@@ -193,3 +193,114 @@ func TestPolicyPush_CwdOutsideWorktree_Asks(t *testing.T) {
 		}
 	}
 }
+
+// A harmless reporting or tracking flag does not break the match: the push is
+// judged as `git push origin <branch>` with the flag dropped.
+func TestPolicyPush_BenignFlags_Allowed(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, pushOwn)
+	for _, cmd := range []string{
+		"git push -q origin task-branch",
+		"git push --quiet origin task-branch",
+		"git push -v origin task-branch",
+		"git push --porcelain origin task-branch",
+		"git push --set-upstream origin task-branch",
+		"git push -q",
+		"git push -q origin HEAD",
+		"git push -v -u origin HEAD",
+	} {
+		req := pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch")
+		d := Decide(req, pol)
+		wantAction(t, d, ActionAllow)
+		if d.Normalized != "git push origin task-branch" {
+			t.Errorf("%q: audit target = %q", cmd, d.Normalized)
+		}
+	}
+}
+
+// Refusals stay refusals with a benign flag: another branch, a refspec, another
+// remote, a non-benign flag, and a dynamic word (never resolved by the engine).
+func TestPolicyPush_BenignFlags_OtherTargets_Ask(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, pushOwn)
+	for _, cmd := range []string{
+		"git push -q origin other-branch",
+		"git push -q origin task-branch:main",
+		"git push -q origin HEAD:main",
+		"git push -q upstream task-branch",
+		"git push -q --delete origin task-branch",
+		"git push -q origin task-branch other-branch",
+		"git push -q origin $b",
+		"b=$(git branch --show-current); git push origin $b",
+	} {
+		req := pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch")
+		if d := Decide(req, pol); d.Action == ActionAllow {
+			t.Errorf("%q = allow, want ask or deny", cmd)
+		}
+	}
+	for _, cmd := range []string{"git push -q --tags origin task-branch", "git push -q --force origin task-branch", "git push -q origin +task-branch"} {
+		d := Decide(pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch"), pol)
+		wantAction(t, d, ActionDeny)
+	}
+}
+
+// Every flag that widens what a push sends or deletes stays refused (ask or
+// deny, never allow), alone and next to a benign flag, on the task's own branch.
+func TestPolicyPush_WideningFlags_NeverAllowed(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, pushOwn)
+	for _, cmd := range []string{
+		"git push -f origin task-branch",
+		"git push --force origin task-branch",
+		"git push --force-with-lease origin task-branch",
+		"git push --force-with-lease=task-branch origin task-branch",
+		"git push -q -f origin task-branch",
+		"git push -u --force origin task-branch",
+		"git push origin +task-branch",
+		"git push -u origin +task-branch",
+		"git push --delete origin task-branch",
+		"git push -d origin task-branch",
+		"git push -q --delete origin task-branch",
+		"git push origin :task-branch",
+		"git push --mirror origin",
+		"git push -q --mirror origin task-branch",
+		"git push --all origin",
+		"git push -q --all origin task-branch",
+		"git push --tags origin task-branch",
+		"git push -u --tags origin task-branch",
+		"git push --follow-tags origin task-branch",
+		"git push --prune origin task-branch",
+		"git push -q origin task-branch:other",
+		"git push -u origin task-branch:refs/heads/main",
+		"git push -q origin refs/heads/main",
+		"git push -u origin main",
+		"git push --porcelain origin other",
+	} {
+		req := pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch")
+		if d := Decide(req, pol); d.Action == ActionAllow {
+			t.Errorf("%q = allow, want ask or deny", cmd)
+		}
+	}
+}
+
+// The benign list is pinned directly, not through the floor: a widening flag
+// must never be dropped by pushShorthand, and only the listed flags are.
+func TestPushShorthand_OnlyBenignFlagsDropped(t *testing.T) {
+	t.Parallel()
+	for _, flag := range []string{"--delete", "-d", "--tags", "--mirror", "--all", "--follow-tags", "--prune", "-f", "--force", "--force-with-lease", "--no-verify", "--atomic"} {
+		kind, _, dropped := pushShorthand([]string{"git", "push", flag, "origin", "task-branch"})
+		if dropped || kind == pushExplicit {
+			t.Errorf("%s: dropped=%v kind=%v, want not dropped and not rewritten", flag, dropped, kind)
+		}
+	}
+	for flag := range benignPushFlags {
+		switch flag {
+		case "-q", "--quiet", "-v", "--verbose", "-u", "--set-upstream", "--porcelain":
+		default:
+			t.Errorf("unexpected benign flag %q: the list is a Human decision", flag)
+		}
+	}
+	if len(benignPushFlags) != 7 {
+		t.Errorf("benign list has %d flags, want 7", len(benignPushFlags))
+	}
+}

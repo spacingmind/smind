@@ -13,23 +13,52 @@ import (
 // shorthand. A slow or hung git is an error, and an error means ask.
 const pushResolveTimeout = 2 * time.Second
 
-// pushShorthand reports a `git push` whose real target is only known from the
-// worktree's state: the bare form (current branch to its upstream), or HEAD
-// pushed to origin, with or without -u. Anything else (an explicit refspec,
-// another remote, any other flag) is left to the rules exactly as written.
-func pushShorthand(argv []string) (bare, ok bool) {
+// benignPushFlags are the flags that change how a push reports or tracks, never
+// what it sends or where: they are dropped before the push is judged, so a
+// harmless `-q` does not break the match. Every other flag (force, delete,
+// tags, mirror, a repo path, ...) is kept and so leaves the segment to the rules
+// as written. The force floor reads the command text first and is unaffected.
+var benignPushFlags = map[string]bool{
+	"-q": true, "--quiet": true, "-v": true, "--verbose": true,
+	"-u": true, "--set-upstream": true, "--porcelain": true,
+}
+
+// pushKind is how a push names its target.
+type pushKind int
+
+const (
+	pushOther    pushKind = iota // not a push this file rewrites
+	pushBare                     // current branch to its upstream
+	pushHead                     // origin HEAD
+	pushExplicit                 // origin <word>, only benign flags dropped
+)
+
+// pushShorthand classifies a `git push`, ignoring the benign flags. A bare push
+// and `origin HEAD` depend on the worktree's state; `origin <word>` with a
+// benign flag in front is only normalised, the rule still judges the word.
+// Anything else (another remote, a second refspec, any other flag) is left to
+// the rules exactly as written.
+func pushShorthand(argv []string) (kind pushKind, word string, dropped bool) {
 	if len(argv) < 2 || argv[0] != "git" || argv[1] != "push" {
-		return false, false
+		return pushOther, "", false
 	}
-	switch rest := argv[2:]; {
+	var rest []string
+	for _, w := range argv[2:] {
+		if benignPushFlags[w] {
+			dropped = true
+			continue
+		}
+		rest = append(rest, w)
+	}
+	switch {
 	case len(rest) == 0:
-		return true, true
+		return pushBare, "", dropped
 	case len(rest) == 2 && rest[0] == "origin" && rest[1] == "HEAD":
-		return false, true
-	case len(rest) == 3 && rest[0] == "-u" && rest[1] == "origin" && rest[2] == "HEAD":
-		return false, true
+		return pushHead, "", dropped
+	case len(rest) == 2 && rest[0] == "origin" && dropped && !strings.HasPrefix(rest[1], "-"):
+		return pushExplicit, rest[1], dropped
 	}
-	return false, false
+	return pushOther, "", dropped
 }
 
 // gitRead runs one read-only git command in dir, hardened like every
@@ -63,8 +92,17 @@ func gitRead(ctx context.Context, dir string, args ...string) (string, error) {
 // the upstream must be origin/<branch>; a HEAD refspec names origin and the
 // current branch itself, so only the branch is read.
 func resolvePushTarget(req Request, seg *Segment, cwd string) string {
-	bare, ok := pushShorthand(seg.Argv)
-	if !ok || cwd == "" || req.Worktree == "" {
+	kind, word, _ := pushShorthand(seg.Argv)
+	if kind == pushOther {
+		return ""
+	}
+	if kind == pushExplicit {
+		// No state to read: the rule judges the written branch itself.
+		seg.Argv = []string{"git", "push", "origin", word}
+		return "git push origin " + word
+	}
+	bare := kind == pushBare
+	if cwd == "" || req.Worktree == "" {
 		return ""
 	}
 	rc, err := req.pl().resolve(cwd, "")
