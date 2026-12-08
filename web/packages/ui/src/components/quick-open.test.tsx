@@ -1,9 +1,10 @@
 import { act } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { QuickOpen } from "@/components/quick-open";
 import { FakeWsClient } from "@/test/fake-ws-client";
+import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import type { Task } from "@/lib/types";
 
 const TASK: Task = { inPlace: false,
@@ -132,9 +133,12 @@ describe("QuickOpen", () => {
     const client = new FakeWsClient();
     render(<QuickOpen client={client} task={TASK} open onOpenChange={vi.fn()} onOpenFile={vi.fn()} />);
     client.nth("task.searchIndex", 0).reject(new Error("daemon unreachable"));
+    // The shared query client retries a failed read once; fail the retry too.
+    await waitFor(() => expect(client.calls.filter((c) => c.method === "task.searchIndex")).toHaveLength(2), { timeout: 4000 });
+    client.nth("task.searchIndex", 1).reject(new Error("daemon unreachable"));
     await flush();
 
-    expect(screen.getByTestId("quick-open-error")).toHaveTextContent("daemon unreachable");
+    expect(await screen.findByTestId("quick-open-error")).toHaveTextContent("daemon unreachable");
   });
 
   it("shows no results, not an error, for a query matching nothing", async () => {
