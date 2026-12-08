@@ -21,7 +21,7 @@ const goProvider = async (page, id) => {
   await page.getByTestId(`model-provider-${id}`).click(); await page.waitForTimeout(300)
 }
 try {
-  await server.listen()
+  if (server.config.server.host === '127.0.0.1') await server.listen(); else throw new Error('Frame server must use loopback')
   const url = server.resolvedUrls.local[0]
   browser = await chromium.launch({ executablePath: process.env.PW_CHROMIUM_PATH || (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined) })
   for (const dpr of [1, 2]) for (const theme of ['light', 'dark']) for (const width of [1280, 390]) {
