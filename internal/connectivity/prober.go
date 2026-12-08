@@ -150,10 +150,14 @@ func (p *Prober) backoff(n int) time.Duration {
 // Active), then down hosts past the notice window notify. Run calls it on each
 // interval; it is exported for tests and for a caller that owns the schedule.
 func (p *Prober) Tick(now time.Time) {
+	hosts := p.tr.Snapshot()
+	if len(hosts) == 0 {
+		return
+	}
 	if p.active != nil && !p.active() {
 		return
 	}
-	for _, h := range p.tr.Snapshot() {
+	for _, h := range hosts {
 		p.mu.Lock()
 		due, ok := p.next[h.Host]
 		fails := p.fails[h.Host]
