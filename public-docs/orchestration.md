@@ -265,7 +265,7 @@ Its tools include:
 | Tools | Purpose |
 |---|---|
 | `workspace_list`, `provider_list`, `profile_list` | Discover what you may launch. |
-| `task_new`, `task_send`, `task_wait`, `task_status`, `task_logs`, `task_stop`, `task_archive`, `task_follow`, `task_unfollow` | The run loop, plus watching another task's finished runs without sending to it. |
+| `task_new`, `task_send`, `task_wait`, `task_status`, `task_logs`, `task_stop`, `task_archive`, `task_follow`, `task_unfollow`, `pr_watch` | The run loop, plus watching another task's finished runs without sending to it. |
 | `task_list`, `task_get`, `task_tree`, `task_diff`, `run_list`, `chat_list`, `chat_new` | Inspect tasks, trees, diffs and chats. |
 | `queue_list`, `queue_cancel` | See and cancel the agent's own queued prompts. |
 | `task_permissions`, `task_options`, `task_set_option`, `task_set_mode` | Read pending permissions; change a thinking level or model; set a mode that does not auto-approve. |
