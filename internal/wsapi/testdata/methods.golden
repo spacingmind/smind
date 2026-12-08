@@ -122,6 +122,9 @@ plugin.view
 policy.audit
 policy.get
 policy.test
+pr.unwatch
+pr.watch
+pr.watches
 profile.create
 profile.delete
 profile.get
