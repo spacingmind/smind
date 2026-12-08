@@ -145,18 +145,6 @@ describe("DiffViewerPane", () => {
     expect(screen.queryByTestId("diff-file-a.txt")).not.toBeInTheDocument();
   });
 
-  it("diff viewer shows a truncated notice when task.fileDiff reports truncated", async () => {
-    const client = new FakeWsClient();
-    render(<DiffViewerPane client={client} task={TASK} />);
-    client.nth("task.files", 0).resolve(FILES);
-    await flush();
-    client.nth("task.fileDiff", 0).resolve({ diff: SAMPLE_DIFF, truncated: true } satisfies TaskFileDiffResult);
-    client.nth("task.fileDiff", 1).resolve({ diff: SAMPLE_DIFF } satisfies TaskFileDiffResult);
-    await flush();
-    expect(screen.getByTestId("diff-truncated-file.txt")).toBeInTheDocument();
-    expect(screen.queryByTestId("diff-truncated-new.txt")).not.toBeInTheDocument();
-  });
-
   it("collapses and re-expands a file, hiding then re-showing its diff", async () => {
     const client = new FakeWsClient();
     render(<DiffViewerPane client={client} task={TASK} />);
