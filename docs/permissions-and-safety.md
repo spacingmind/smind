@@ -136,7 +136,10 @@ remote); a HEAD refspec names origin itself, so only the branch is read.
 The flags `-q`, `--quiet`, `-v`, `--verbose`, `-u`, `--set-upstream` and
 `--porcelain` do not change the target and are dropped before matching, so
 `git push -q origin <task branch>` is allowed like the plain form; any other
-flag leaves the segment to the rules as written. A word the shell expands
+flag leaves the segment to the rules as written: `--delete`, `--mirror`, `--all`,
+`--tags`, `--follow-tags`, `--prune`, force flags, `+refspec`, `:refspec`, other
+branches and renaming refspecs are never allowed, with or without a benign flag
+(pinned by `TestPolicyPush_WideningFlags_NeverAllowed`). A word the shell expands
 (`git push origin $b`) is never resolved by the engine and stays `ask`.
 Resolution runs read-only git with a short timeout, and only when the segment's
 directory is inside the task worktree: a `cd` out of it never decides what git

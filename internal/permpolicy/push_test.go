@@ -243,3 +243,42 @@ func TestPolicyPush_BenignFlags_OtherTargets_Ask(t *testing.T) {
 		wantAction(t, d, ActionDeny)
 	}
 }
+
+// Every flag that widens what a push sends or deletes stays refused (ask or
+// deny, never allow), alone and next to a benign flag, on the task's own branch.
+func TestPolicyPush_WideningFlags_NeverAllowed(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, pushOwn)
+	for _, cmd := range []string{
+		"git push -f origin task-branch",
+		"git push --force origin task-branch",
+		"git push --force-with-lease origin task-branch",
+		"git push --force-with-lease=task-branch origin task-branch",
+		"git push -q -f origin task-branch",
+		"git push -u --force origin task-branch",
+		"git push origin +task-branch",
+		"git push -u origin +task-branch",
+		"git push --delete origin task-branch",
+		"git push -d origin task-branch",
+		"git push -q --delete origin task-branch",
+		"git push origin :task-branch",
+		"git push --mirror origin",
+		"git push -q --mirror origin task-branch",
+		"git push --all origin",
+		"git push -q --all origin task-branch",
+		"git push --tags origin task-branch",
+		"git push -u --tags origin task-branch",
+		"git push --follow-tags origin task-branch",
+		"git push --prune origin task-branch",
+		"git push -q origin task-branch:other",
+		"git push -u origin task-branch:refs/heads/main",
+		"git push -q origin refs/heads/main",
+		"git push -u origin main",
+		"git push --porcelain origin other",
+	} {
+		req := pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch")
+		if d := Decide(req, pol); d.Action == ActionAllow {
+			t.Errorf("%q = allow, want ask or deny", cmd)
+		}
+	}
+}
