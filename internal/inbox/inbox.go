@@ -463,28 +463,20 @@ func (s *Service) derive() ([]Item, error) {
 		}
 	}
 
-	if s.Validations != nil {
-		views, err := s.Validations()
-		if err != nil {
-			return nil, err
-		}
-		for _, v := range views {
-			if reviewTasks[v.TaskID] {
-				continue
-			}
-			if it, ok := verdictItem(v, s.title(v.TaskID)); ok {
-				items = append(items, it)
-			}
-		}
-	}
-
+	// The merge_ready row supersedes the plain pass verdict row for the same
+	// validation: one row is one decision, and this one carries the action.
+	mergeReadyIDs := map[int64]bool{}
+	var mergeReadyItems []Item
 	if s.MergeReady != nil {
 		for _, mr := range s.MergeReady() {
+			if mr.ValidationID != 0 {
+				mergeReadyIDs[mr.ValidationID] = true
+			}
 			head := mr.ExpectedHeadOID
 			if len(head) > 12 {
 				head = head[:12]
 			}
-			items = append(items, Item{
+			mergeReadyItems = append(mergeReadyItems, Item{
 				Key:       fmt.Sprintf("merge_ready:%d:%s", mr.TaskID, mr.ExpectedHeadOID),
 				Kind:      KindMergeReady,
 				TaskID:    mr.TaskID,
@@ -502,6 +494,22 @@ func (s *Service) derive() ([]Item, error) {
 			})
 		}
 	}
+
+	if s.Validations != nil {
+		views, err := s.Validations()
+		if err != nil {
+			return nil, err
+		}
+		for _, v := range views {
+			if reviewTasks[v.TaskID] || mergeReadyIDs[v.ID] {
+				continue
+			}
+			if it, ok := verdictItem(v, s.title(v.TaskID)); ok {
+				items = append(items, it)
+			}
+		}
+	}
+	items = append(items, mergeReadyItems...)
 
 	if s.Stalls != nil {
 		for taskID, since := range s.Stalls() {

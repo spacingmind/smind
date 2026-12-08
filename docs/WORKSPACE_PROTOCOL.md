@@ -212,7 +212,7 @@ verdict, reason `interrupted` (never a pass). The Lead may then request one new 
 
 ## Merge rule
 
-A PR with an `OPEN DECISION` marker in its body cannot be enqueued to the merge queue (CLI or inbox action); the refusal names the marker. Removing the marker or adding an explicit `RESOLVED:` / `DECISION RESOLVED` note unblocks it. When validation passes at a PR head whose CI is green, the daemon surfaces a high-attention inbox item with a one-click enqueue action that calls the merge queue with `expectedHeadOid` = that validated head. Auto-enqueue stays off by default.
+A PR with an `OPEN DECISION` marker in its body cannot be enqueued to the merge queue (CLI or inbox action); the refusal names the marker. Removing the marker or adding an explicit `RESOLVED:` / `DECISION RESOLVED` note unblocks it. When validation passes at a PR head whose CI is green, the daemon surfaces a high-attention inbox item whose action carries `expectedHeadOid` = that validated head; acting on it (`inbox.act`, Human-only) re-reads the PR, refuses a moved head or the marker, and enqueues through `gh pr merge --match-head-commit` with no merge strategy (merge queue only; elsewhere it refuses). Auto-enqueue stays off by default.
 
 ## Running the roles inside smind
 

@@ -35,6 +35,9 @@ var HumanOnlyRPCs = []string{
 	"browser.data.clear",
 	"run.answerQuestion",
 	"inbox.resolve",
+	// inbox.act runs an item's action: the merge_ready one enqueues a pull
+	// request, so only the Human may call it (#1405).
+	"inbox.act",
 	"permission.revealHeredoc",
 	"run.revealToolHeredoc",
 	"fleet.host.approve",

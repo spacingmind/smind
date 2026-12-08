@@ -547,7 +547,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))
 	reg.AddObserver(browserH)
-	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, configFleetEnabled))
+	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, configFleetEnabled), gitSvc, fauth.provider)
 	inboxRef.Store(inboxH)
 	origValPublish := valSvc.Publish
 	valSvc.Publish = func(taskID, id int64, status string) {

@@ -12,6 +12,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
+	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/inbox"
 	"github.com/spacingmind/smind/internal/prwatch"
 	"github.com/spacingmind/smind/internal/runs"
@@ -50,12 +51,18 @@ const InboxConsumerName = "inbox"
 // inboxMethods lists every inbox RPC; a test walks it. inboxSetters are the
 // ones that change state.
 var (
-	inboxMethods = []string{"inbox.list", "inbox.count", "inbox.seen", "inbox.snooze", "inbox.resolve"}
+	inboxMethods = []string{"inbox.list", "inbox.count", "inbox.seen", "inbox.snooze", "inbox.resolve", "inbox.act"}
 	inboxSetters = []string{"inbox.seen", "inbox.snooze", "inbox.resolve"}
 )
 
 type inboxHost struct {
 	svc *inbox.Service
+	// git is the per-task git snapshot the merge_ready source reads its PR
+	// head and CI rollup from; nil derives no merge_ready row.
+	git gitStateService
+	// forge is the forge client the enqueue action re-reads and calls; nil
+	// refuses the action.
+	forge func() forge.Provider
 	// linkIssues is the fleet link-issue source SetFleet installs after the
 	// inbox loop is already running, hence atomic.
 	linkIssues atomic.Pointer[func() []inbox.HostLinkIssue]
@@ -71,26 +78,25 @@ type inboxHost struct {
 	last string
 }
 
-func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair) *inboxHost {
-	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{})}
+func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair, git gitStateService, forgeFn func() forge.Provider) *inboxHost {
+	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{}), git: git, forge: forgeFn}
+	latestVals := latestValidationViews(db, vals)
 	h.svc = &inbox.Service{
 		DB:                db,
 		Permissions:       reg.PendingPermissions,
 		Questions:         reg.PendingQuestions,
 		ResolvedQuestions: reg.ResolvedQuestions,
-		Validations: func() ([]validation.View, error) {
-			rows, err := db.ListLatestValidations()
+		Validations:       latestVals,
+		MergeReady: mergeReadySource(latestVals, func(taskID int64) (*forge.PR, error) {
+			if git == nil {
+				return nil, nil
+			}
+			tg, err := git.Get(taskID)
 			if err != nil {
 				return nil, err
 			}
-			out := make([]validation.View, 0, len(rows))
-			for _, r := range rows {
-				if v, err := vals.ViewFromRow(r, true); err == nil {
-					out = append(out, v)
-				}
-			}
-			return out, nil
-		},
+			return tg.PR, nil
+		}),
 		Reviews: func() ([]inbox.Review, error) {
 			if f := h.reviews.Load(); f != nil {
 				return (*f)()
@@ -410,6 +416,7 @@ func inboxHandlers(h *inboxHost) map[string]handlerFunc {
 		return h.svc.Snooze(p.Keys, until, actor)
 	})
 	hs["inbox.resolve"] = setter("inbox.resolve", func(p inboxSetParams, actor string) error { return h.svc.Resolve(p.Keys, actor) })
+	mergeInboxHandlers(h, hs)
 	return hs
 }
 
