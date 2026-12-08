@@ -33,6 +33,7 @@ function tone(item: InboxItem): StatusBadgeStatus {
   if (item.kind === "stall" || item.kind === "host_down") return "neutral";
   if (item.kind === "host_refused") return "danger";
   if (item.kind === "run_failed") return item.attention === "high" ? "danger" : "warning";
+  // A watched PR (`pr`) falls through: a failing check, a conflict or a review is high (danger); a pass or a merge is calm (success).
   return item.attention === "high" ? "danger" : "success";
 }
 
@@ -47,6 +48,7 @@ function kindLabel(item: InboxItem): string {
   if (item.kind === "run_failed") return "Run failed";
   if (item.kind === "handoff_blocked") return "Blocked";
   if (item.kind === "steward_decision") return "Steward";
+  if (item.kind === "pr") return item.links.prNumber !== undefined ? `PR #${item.links.prNumber}` : "Pull request";
   return item.attention === "high" ? "Needs a decision" : "Passed";
 }
 
@@ -68,7 +70,9 @@ function KindIcon({ item }: { item: InboxItem }) {
             ? Icons.permissionDanger
             : item.kind === "run_failed" || item.kind === "handoff_blocked"
               ? Icons.permissionDanger
-              : Icons.verdict;
+              : item.kind === "pr"
+                ? Icons.pullRequest
+                : Icons.verdict;
   return <Icon aria-hidden className="size-4" />;
 }
 
@@ -219,7 +223,7 @@ export function InboxScreen({
               testId="inbox-empty"
               icon={<Icons.inbox aria-hidden className="size-6" />}
               title="Nothing needs you"
-              description="Permission requests, validator verdicts waiting for your decision, steward reviews of finished work, stalled task trees, pairing requests and host links that need you show up here."
+              description="Permission requests, validator verdicts waiting for your decision, steward reviews of finished work, changes on pull requests you watch, stalled task trees, pairing requests and host links that need you show up here."
             />
           ) : (
             groups.map((g) => (
