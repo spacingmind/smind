@@ -1,8 +1,10 @@
 package files
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/spacingmind/smind/internal/testutil"
@@ -101,6 +103,49 @@ func TestRead_NonUTF8_Rejected(t *testing.T) {
 
 	if _, _, err := Read(root, "bin.dat"); err == nil {
 		t.Fatal("Read(bin.dat) error = nil, want an error (not valid UTF-8)")
+	}
+}
+
+// TestFiles_ReadCapped pins ReadLimit's size cap: a file over the cap is
+// refused with *TooLargeError (wire code too_large) without its content being
+// returned, a file at or under the cap reads normally, and the uncapped Read
+// keeps working. A missing file stays a *MissingError even with a cap.
+func TestFiles_ReadCapped(t *testing.T) {
+	t.Parallel()
+	root := newTestRoot(t)
+
+	const max = 1024
+	big := strings.Repeat("a", max+1)
+	if err := os.WriteFile(filepath.Join(root, "big.txt"), []byte(big), 0o644); err != nil {
+		t.Fatalf("write big.txt: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "exact.txt"), []byte(strings.Repeat("b", max)), 0o644); err != nil {
+		t.Fatalf("write exact.txt: %v", err)
+	}
+
+	if content, _, err := ReadLimit(root, "big.txt", max); err == nil {
+		t.Fatalf("ReadLimit(big.txt, %d) = %d bytes, want a too-large error", max, len(content))
+	} else {
+		var tooLarge *TooLargeError
+		if !errors.As(err, &tooLarge) {
+			t.Fatalf("ReadLimit(big.txt) error = %T (%v), want *TooLargeError", err, err)
+		}
+		var coder interface{ RPCCode() string }
+		if !errors.As(err, &coder) || coder.RPCCode() != "too_large" {
+			t.Fatalf("ReadLimit(big.txt) code = %v, want too_large", err)
+		}
+	}
+
+	if content, _, err := ReadLimit(root, "exact.txt", max); err != nil || len(content) != max {
+		t.Fatalf("ReadLimit(exact.txt, %d) = %d bytes, %v; want %d bytes, nil", max, len(content), err, max)
+	}
+	if content, _, err := Read(root, "big.txt"); err != nil || len(content) != max+1 {
+		t.Fatalf("Read(big.txt) = %d bytes, %v; want %d bytes, nil (no cap)", len(content), err, max+1)
+	}
+
+	var missing *MissingError
+	if _, _, err := ReadLimit(root, "gone.txt", max); !errors.As(err, &missing) {
+		t.Fatalf("ReadLimit(gone.txt) error = %v, want *MissingError", err)
 	}
 }
 

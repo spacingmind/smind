@@ -57,6 +57,11 @@ import (
 // base64), not decode/re-encode it as a string.
 type Event struct {
 	Data []byte
+	// Resync is a delivery-layer notice, not PTY output: the subscriber's
+	// bounded queue dropped output (#1374), so the client should refetch the
+	// session's scrollback instead of assuming it saw every byte. Data is nil
+	// on a Resync event.
+	Resync bool
 }
 
 // Status is a terminal session's lifecycle state.

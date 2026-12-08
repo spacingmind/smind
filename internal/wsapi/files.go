@@ -71,7 +71,9 @@ func handleFileList(wm *workspace.Manager) handlerFunc {
 }
 
 // handleFileRead serves file.read: {taskId, path}'s content as a UTF-8
-// string plus its mtime, sandboxed the same way as file.list.
+// string plus its mtime, sandboxed the same way as file.list and bounded by
+// FileMaxReadBytes (a larger file is refused with a coded too_large error,
+// never read into memory).
 func handleFileRead(wm *workspace.Manager) handlerFunc {
 	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
@@ -85,7 +87,7 @@ func handleFileRead(wm *workspace.Manager) handlerFunc {
 		if err != nil {
 			return nil, fmt.Errorf("file.read: %w", err)
 		}
-		content, mtime, err := files.Read(root, p.Path)
+		content, mtime, err := files.ReadLimit(root, p.Path, FileMaxReadBytes)
 		if err != nil {
 			return nil, fmt.Errorf("file.read: %w", err)
 		}

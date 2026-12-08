@@ -644,6 +644,17 @@ describe("useRunTimeline attachments (ADR-0038)", () => {
 });
 
 describe("useRunTimeline history source (ADR-0053)", () => {
+  it("run timeline shows a truncated history notice: run.logs truncated:true flags the run", async () => {
+    const client = new FakeWsClient();
+    const { result } = renderHook(() => useRunTimeline(client, 1, 10));
+    client.nth("run.list", 0).resolve([summary()]);
+    await flush();
+    await act(async () => {
+      client.nth("run.logs", 0).resolve({ runId: "run-1", status: "done", truncated: true, events: [{ type: "chunk", text: "tail" }] } satisfies RunLogsResult);
+    });
+    await waitFor(() => expect(result.current.runs?.[0]?.truncated).toBe(true));
+  });
+
   it("an attach terminal result that names a skeleton history carries its reason onto the run", async () => {
     const client = new FakeWsClient();
     const { result } = renderHook(() => useRunTimeline(client, 1, 10));
