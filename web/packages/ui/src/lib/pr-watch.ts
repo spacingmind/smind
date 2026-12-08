@@ -117,16 +117,17 @@ export function describeWatchError(err: unknown): string {
 
 /**
  * One task's PR watch (`pr.watches {taskId}`): the active one, else the newest finished one (so the panel can say it
- * completed or ended). ONE cache entry per task, refetched by the event bridge on `watch.pr`. A relay session may read it.
+ * completed or ended). ONE cache entry per task, refetched by the event bridge on `watch.pr` and on a mount once it is 10 s old. A relay session may read it.
  */
 export function usePrWatch(taskId: number | null, enabled = true) {
   const { client } = useDaemonConnection();
   return useQuery({
     queryKey: queryKeys.prWatch(taskId ?? -1),
     enabled: client !== null && enabled && taskId !== null,
-    staleTime: Infinity,
+    // The daemon publishes `watch.pr` for a change on the PR, not for a toggle made in another window, so a short
+    // staleness lets the next hover card or panel open pick that toggle up.
+    staleTime: 10_000,
     retry: false,
-    retryOnMount: false,
     queryFn: async (): Promise<{ watch: PrWatch | undefined; max: number }> => {
       if (!client || taskId === null) throw new Error("no daemon connection");
       const answer = await client.call<PrWatchesResult>("pr.watches", { taskId });

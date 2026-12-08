@@ -33,7 +33,9 @@ function tone(item: InboxItem): StatusBadgeStatus {
   if (item.kind === "stall" || item.kind === "host_down") return "neutral";
   if (item.kind === "host_refused") return "danger";
   if (item.kind === "run_failed") return item.attention === "high" ? "danger" : "warning";
-  // A watched PR (`pr`) falls through: a failing check, a conflict or a review is high (danger); a pass or a merge is calm (success).
+  // A watched PR: the daemon marks a failing check, a conflict, changes requested and a merge as high. Merged is not an error, so the
+  // pill is a warning (look at this), never the red of a failure; a pass or a comment is calm.
+  if (item.kind === "pr") return item.attention === "high" ? "warning" : "neutral";
   return item.attention === "high" ? "danger" : "success";
 }
 
