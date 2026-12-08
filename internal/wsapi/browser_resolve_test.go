@@ -11,12 +11,19 @@ import (
 	"time"
 )
 
+// schedulerWait is the Addrs wait bound for tests whose fake lookup is
+// immediate: a loaded runner can delay the lookup goroutine past a sub-second
+// bound, and Addrs fails closed when no answer is stored yet. It costs a
+// passing test nothing, because Addrs returns as soon as the lookup completes.
+// Tests that measure the bound set their own short wait.
+const schedulerWait = 5 * time.Second
+
 func TestResolverReturnsResolvedAddressesSortedWithoutZones(t *testing.T) {
 	t.Parallel()
 	r := newNameResolver(func(ctx context.Context, host string) ([]string, error) {
 		return []string{"192.0.2.7", "2001:db8::7%eth0"}, nil
 	})
-	r.wait, r.timeout = 50*time.Millisecond, 200*time.Millisecond
+	r.wait, r.timeout = schedulerWait, 200*time.Millisecond
 
 	got, err := r.Addrs([]string{"peer.example"})
 	if err != nil {
@@ -37,7 +44,7 @@ func TestResolverEmptyInputStartsNoLookup(t *testing.T) {
 		calls.Add(1)
 		return []string{"192.0.2.5"}, nil
 	})
-	r.wait, r.timeout = 50*time.Millisecond, 200*time.Millisecond
+	r.wait, r.timeout = schedulerWait, 200*time.Millisecond
 
 	got, err := r.Addrs(nil)
 	if err != nil {
@@ -56,7 +63,7 @@ func TestResolverFailureWithoutAGoodAnswerFailsClosed(t *testing.T) {
 	r := newNameResolver(func(ctx context.Context, host string) ([]string, error) {
 		return nil, errors.New("dns is down")
 	})
-	r.wait, r.timeout = 50*time.Millisecond, 200*time.Millisecond
+	r.wait, r.timeout = schedulerWait, 200*time.Millisecond
 
 	got, err := r.Addrs([]string{"peer.example"})
 	if got != nil {
@@ -76,7 +83,7 @@ func TestResolverFailureServesTheLastGoodAnswer(t *testing.T) {
 		}
 		return nil, errors.New("dns is down")
 	})
-	r.wait, r.timeout = 50*time.Millisecond, 200*time.Millisecond
+	r.wait, r.timeout = schedulerWait, 200*time.Millisecond
 
 	if got, err := r.Addrs([]string{"peer.example"}); err != nil {
 		t.Fatalf("first Addrs: %v", err)
@@ -102,7 +109,7 @@ func TestResolverReresolvesEveryRefreshAndKeepsOldAddressesForTheRetentionWindow
 		}
 		return []string{"192.0.2.2"}, nil
 	})
-	r.wait, r.timeout = 50*time.Millisecond, 200*time.Millisecond
+	r.wait, r.timeout = schedulerWait, 200*time.Millisecond
 	clock := time.Unix(1_800_000_000, 0)
 	var mu sync.Mutex
 	r.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
@@ -138,20 +145,20 @@ func TestResolverReresolvesEveryRefreshAndKeepsOldAddressesForTheRetentionWindow
 func TestResolverIgnoresUnspecifiedAddresses(t *testing.T) {
 	t.Parallel()
 	r := newNameResolver(func(context.Context, string) ([]string, error) { return []string{unspecifiedV4, "::"}, nil })
-	r.wait, r.timeout = 100*time.Millisecond, time.Second
+	r.wait, r.timeout = schedulerWait, time.Second
 	got, err := r.Addrs([]string{"sink.example"})
 	if err != nil || len(got["sink.example"]) != 0 {
 		t.Fatalf("got %v, %v; want the name resolved with no addresses", got, err)
 	}
 	r2 := newNameResolver(func(context.Context, string) ([]string, error) { return []string{unspecifiedV4, "192.0.2.4"}, nil })
-	r2.wait, r2.timeout = 100*time.Millisecond, time.Second
+	r2.wait, r2.timeout = schedulerWait, time.Second
 	got, err = r2.Addrs([]string{"sink.example"})
 	if err != nil || !slices.Equal(got["sink.example"], []string{"192.0.2.4"}) {
 		t.Fatalf("got %v, %v; want only the real address", got, err)
 	}
 	// An EMPTY answer says nothing: with no earlier answer the name stays unresolved.
 	r3 := newNameResolver(func(context.Context, string) ([]string, error) { return nil, nil })
-	r3.wait, r3.timeout = 100*time.Millisecond, time.Second
+	r3.wait, r3.timeout = schedulerWait, time.Second
 	if _, err := r3.Addrs([]string{"empty.example"}); err == nil {
 		t.Fatal("an empty answer is no answer")
 	}
@@ -172,7 +179,7 @@ func TestResolverPartialAnswerDoesNotShrinkTheServedSet(t *testing.T) {
 		}
 		return []string{"192.0.2.1", "2001:db8::2"}, nil // a complete answer without the old IPv6
 	})
-	r.wait, r.timeout = 100*time.Millisecond, time.Second
+	r.wait, r.timeout = schedulerWait, time.Second
 	clock := time.Unix(1_800_000_000, 0)
 	var mu sync.Mutex
 	r.now = func() time.Time { mu.Lock(); defer mu.Unlock(); return clock }
@@ -206,7 +213,7 @@ func TestResolverPartialAnswerDoesNotShrinkTheServedSet(t *testing.T) {
 func TestResolverPanickingLookupIsAFailure(t *testing.T) {
 	t.Parallel()
 	r := newNameResolver(func(context.Context, string) ([]string, error) { panic("boom") })
-	r.wait, r.timeout = 100*time.Millisecond, time.Second
+	r.wait, r.timeout = schedulerWait, time.Second
 	if _, err := r.Addrs([]string{"peer.example"}); err == nil {
 		t.Fatal("a panicking lookup with no earlier answer must fail closed")
 	}
@@ -229,11 +236,13 @@ func TestResolverDoesNotWaitForAPendingLookupWhenAnAnswerExists(t *testing.T) {
 		}
 		return []string{"192.0.2.3"}, nil
 	})
-	r.wait, r.timeout = 50*time.Millisecond, 5*time.Second
+	r.wait, r.timeout = schedulerWait, 5*time.Second
 	if _, err := r.Addrs([]string{"peer.example"}); err != nil {
 		t.Fatal(err)
 	}
 	slow.Store(true)
+	// Bound the call that starts the slow lookup; the measured join below sets its own.
+	r.wait = 50 * time.Millisecond
 	if _, err := r.Addrs([]string{"peer.example"}); err != nil { // starts the slow lookup, waits for it (<= wait)
 		t.Fatal(err)
 	}
@@ -251,7 +260,7 @@ func TestResolverDoesNotWaitForAPendingLookupWhenAnAnswerExists(t *testing.T) {
 func TestResolverForgetsNamesThatAreNoLongerAsked(t *testing.T) {
 	t.Parallel()
 	r := newNameResolver(func(context.Context, string) ([]string, error) { return []string{"192.0.2.8"}, nil })
-	r.wait, r.timeout = 100*time.Millisecond, time.Second
+	r.wait, r.timeout = schedulerWait, time.Second
 	if _, err := r.Addrs([]string{"a.example", "b.example"}); err != nil {
 		t.Fatal(err)
 	}
@@ -277,12 +286,13 @@ func TestResolverHungLookupDoesNotBlockTheCallPath(t *testing.T) {
 		return nil, ctx.Err()
 	})
 	// The lookup timeout is far above the asserted bound: only the wait bound can end the call early.
-	r.wait, r.timeout = 50*time.Millisecond, 5*time.Second
+	r.wait, r.timeout = schedulerWait, 5*time.Second
 
 	if _, err := r.Addrs([]string{"hung.example"}); err != nil {
 		t.Fatalf("fast first Addrs: %v", err)
 	}
 	mode.Store(1)
+	r.wait = 50 * time.Millisecond // the measured bound: a short wait ends the hung call early
 
 	start := time.Now()
 	got, err := r.Addrs([]string{"hung.example"})
@@ -317,7 +327,7 @@ func TestResolverSharesOneLookupPerName(t *testing.T) {
 		<-release
 		return []string{"192.0.2.5"}, nil
 	})
-	r.wait, r.timeout = 500*time.Millisecond, 2*time.Second
+	r.wait, r.timeout = schedulerWait, 2*time.Second
 
 	const callers = 5
 	type result struct {
@@ -367,7 +377,7 @@ func TestResolverSharesOneLookupPerName(t *testing.T) {
 func TestResolverUnmapsIPv4MappedAnswers(t *testing.T) {
 	t.Parallel()
 	r := newNameResolver(func(context.Context, string) ([]string, error) { return []string{"::ffff:192.0.2.9"}, nil })
-	r.wait, r.timeout = 200*time.Millisecond, time.Second
+	r.wait, r.timeout = schedulerWait, time.Second
 	got, err := r.Addrs([]string{"peer.example"})
 	if err != nil || len(got["peer.example"]) != 1 || got["peer.example"][0] != "192.0.2.9" {
 		t.Fatalf("got %v, %v; want the plain IPv4 address", got, err)

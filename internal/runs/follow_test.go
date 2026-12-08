@@ -30,6 +30,7 @@ func (e *notifyEnv) sendAs(t *testing.T, taskID int64, source string, fromTask, 
 		t.Fatalf("StartWhenBusy() error = %v", err)
 	}
 	waitForStatus(t, e.reg, out.RunID, StatusDone, 10*time.Second)
+	e.waitSettled(t, out.RunID)
 	evalFollows(t, e.reg, taskID)
 	return out.RunID
 }
