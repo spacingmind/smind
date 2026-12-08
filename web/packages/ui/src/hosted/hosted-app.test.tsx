@@ -8,9 +8,18 @@ import { parseThemeMaps, tokenContrast } from "@/lib/contrast";
 
 import { FakeSocket } from "@/test/fake-socket";
 
-vi.mock("@/App", () => ({
-  App: ({ connect }: { connect: unknown }) => <div data-testid="app-stub" data-connect={typeof connect} />,
-}));
+// Runs in the stub's passive effect: a child's passive effects run before its parent's, so this fires in the window
+// between commit and HostedApp's passive subscriptions (the window the layout-effect registration must cover).
+let onAppMounted: (() => void) | null = null;
+vi.mock("@/App", async () => {
+  const { useEffect } = await import("react");
+  return {
+    App: ({ connect }: { connect: unknown }) => {
+      useEffect(() => { onAppMounted?.(); }, []);
+      return <div data-testid="app-stub" data-connect={typeof connect} />;
+    },
+  };
+});
 
 class FakeController {
   state: ControllerState = { kind: "unpaired" };
@@ -53,6 +62,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  onAppMounted = null;
   relay.setRelayControllerForTests(null);
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -256,4 +266,18 @@ it("hosted_app_a_batched_revoke_then_repair_never_mounts_the_old_app", async () 
   });
   expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
   expect(screen.getByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
+});
+
+it("hosted_app_a_revoke_emitted_right_after_mount_never_keeps_the_old_app", async () => {
+  controller.state = { kind: "connected" };
+  // emitted in the commit-to-passive-effects window: only a listener registered in a layout effect sees it
+  onAppMounted = () => {
+    onAppMounted = null;
+    controller.emit({ kind: "revoked" });
+    controller.emit({ kind: "unpaired" });
+    controller.emit({ kind: "connecting" });
+  };
+  render(<HostedApp />);
+  expect(await screen.findByTestId("relay-status")).toHaveTextContent("Connecting to your sMind");
+  expect(screen.queryByTestId("app-stub")).not.toBeInTheDocument();
 });
