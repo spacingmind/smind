@@ -151,7 +151,7 @@ var (
 	reTryAgain            = regexp.MustCompile(`(?i)try again in (\d+)\s*(seconds?|secs?|s|minutes?|mins?|m)\b`)
 
 	// Network-class failures reaching a provider host (DNS, connect, TLS, timeout).
-	reNetwork = regexp.MustCompile(`(?i)\b(ENOTFOUND|getaddrinfo\b|no such host|temporary failure in name resolution|connection refused|ECONNREFUSED|connection reset by peer|ECONNRESET|i/o timeout|ETIMEDOUT|connection timed out|tls handshake timeout|tls:|x509:|certificate has expired|CERT_HAS_EXPIRED|certificate verify failed|no route to host|network is unreachable|server misbehaving|can't reach)\b|context deadline exceeded \(Client\.Timeout exceeded while awaiting headers\)|dial tcp[^\n]*\b(timeout|no such host|connection refused|network is unreachable|no route to host)\b`)
+	reNetwork    = regexp.MustCompile(`(?i)\b(ENOTFOUND|getaddrinfo\b|no such host|temporary failure in name resolution|connection refused|ECONNREFUSED|connection reset by peer|ECONNRESET|i/o timeout|ETIMEDOUT|connection timed out|tls handshake timeout|tls:|x509:|certificate has expired|CERT_HAS_EXPIRED|certificate verify failed|no route to host|network is unreachable|server misbehaving|can't reach)\b|context deadline exceeded \(Client\.Timeout exceeded while awaiting headers\)|dial tcp[^\n]*\b(timeout|no such host|connection refused|network is unreachable|no route to host)\b`)
 	reHostLookup = regexp.MustCompile(`(?i)(?:lookup|dial tcp: lookup)\s+([A-Za-z0-9.\-]+)`)
 	reHostDial   = regexp.MustCompile(`(?i)dial tcp[46]?\s+(?:\[[^\]]+\]|[^:\s]+):\d+`)
 	reHostURL    = regexp.MustCompile(`https?://([A-Za-z0-9.\-]+)`)
