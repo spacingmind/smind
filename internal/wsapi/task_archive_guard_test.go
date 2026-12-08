@@ -1,8 +1,10 @@
 package wsapi
 
 import (
-	"context"
+	"bytes"
 	"encoding/json"
+	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -64,7 +66,7 @@ func TestArchiveGuard_LiveRunRefused_AuditNamesRun(t *testing.T) {
 }
 
 func TestArchiveGuard_ForceFlagHumanOnly_Audited(t *testing.T) {
-	t.Parallel()
+	// Not parallel: the audit assertion swaps the process-wide log output.
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "")
 	// Create an uncommitted tracked change so the guard blocks.
@@ -80,6 +82,29 @@ func TestArchiveGuard_ForceFlagHumanOnly_Audited(t *testing.T) {
 	}
 	t.Cleanup(api.Close)
 
+	var logs bytes.Buffer
+	prevOut := log.Writer()
+	log.SetOutput(&logs)
+	t.Cleanup(func() { log.SetOutput(prevOut) })
+
+	rcHuman := &requestContext{local: true}
+
+	// A non-force archive is refused by the guard itself (not just by the
+	// Human-only force check): the reason names the uncommitted change and
+	// nothing is archived.
+	_, err = budgetCall(t, api, rcHuman, "task.archive", map[string]any{"id": task.ID})
+	if err == nil {
+		t.Fatal("non-force archive with uncommitted tracked changes: error = nil, want the guard refusal")
+	}
+	if !strings.Contains(err.Error(), "uncommitted tracked change") {
+		t.Fatalf("error = %q, want the guard's uncommitted-changes reason", err.Error())
+	}
+	if got, gerr := wm.GetTask(task.ID); gerr != nil {
+		t.Fatalf("GetTask() error = %v", gerr)
+	} else if got.ArchivedAt != nil {
+		t.Fatal("task archived despite the guard refusal")
+	}
+
 	// Run-scoped (agent) caller cannot use --force.
 	rcAgent := &requestContext{runScoped: true}
 	_, err = budgetCall(t, api, rcAgent, "task.archive", map[string]any{"id": task.ID, "force": true})
@@ -91,7 +116,6 @@ func TestArchiveGuard_ForceFlagHumanOnly_Audited(t *testing.T) {
 	}
 
 	// Human (non-run-scoped) caller can force-archive; the override is audited.
-	rcHuman := &requestContext{local: true}
 	_, err = budgetCall(t, api, rcHuman, "task.archive", map[string]any{"id": task.ID, "force": true})
 	if err != nil {
 		t.Fatalf("human force archive: %v, want success", err)
@@ -103,5 +127,8 @@ func TestArchiveGuard_ForceFlagHumanOnly_Audited(t *testing.T) {
 	if got.ArchivedAt == nil {
 		t.Fatal("task not archived after human force")
 	}
-	_ = context.Background()
+	wantAudit := fmt.Sprintf("audit: task.archive: human force-archive task %d overriding guard: task %d has 1 uncommitted tracked change(s)", task.ID, task.ID)
+	if !strings.Contains(logs.String(), wantAudit) {
+		t.Fatalf("audit log = %q, want it to contain %q", logs.String(), wantAudit)
+	}
 }
