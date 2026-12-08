@@ -306,6 +306,7 @@ func TestInboxList_LivePermission_AnsweredThroughExistingRPC(t *testing.T) {
 	if _, err := budgetCall(t, api, human, "run.respondPermission", map[string]any{"runId": listed.Items[0].Links.RunID, "requestId": req.RequestID, "optionId": "allow-1"}); err != nil {
 		t.Fatalf("run.respondPermission: %v", err)
 	}
+	api.inbox.Poke() // production: the journal pokes after the answer
 	raw, _ = budgetCall(t, api, human, "inbox.list", map[string]any{})
 	if !strings.Contains(string(raw), `"items":[]`) {
 		t.Fatalf("an answered permission must leave the inbox: %s", raw)
@@ -335,6 +336,7 @@ func TestInboxList_VerdictFromStoredValidation(t *testing.T) {
 	if err := svc.WriteBlocked(val.ID, "timeout", "ran out of time"); err != nil {
 		t.Fatal(err)
 	}
+	e.api.inbox.Poke() // production: the journal pokes after the write
 	raw, _ := budgetCall(t, e.api, human, "inbox.list", map[string]any{})
 	if !strings.Contains(string(raw), "verdict:"+itoa64(val.ID)) || !strings.Contains(string(raw), "blocked: timeout") {
 		t.Fatalf("inbox = %s", raw)

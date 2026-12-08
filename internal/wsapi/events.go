@@ -692,6 +692,13 @@ func (b *eventBus) fanOut(e Event) {
 	}
 }
 
+// hasTap reports whether a tap observes published events (tests).
+func (b *eventBus) hasTap() bool {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.tap != nil
+}
+
 // HasSubscribers reports whether any registered connection is subscribed to topic.
 func (b *eventBus) HasSubscribers(topic string) bool {
 	b.mu.Lock()

@@ -225,6 +225,9 @@ func (h *inboxHost) Poke() {
 	if h == nil {
 		return
 	}
+	// Drop the cached snapshot now so a read before the debounce fires
+	// derives fresh state.
+	h.svc.Invalidate()
 	select {
 	case h.poke <- struct{}{}:
 	default:
@@ -252,7 +255,7 @@ func (h *inboxHost) loop() {
 				return
 			case <-time.After(inboxDebounce):
 			}
-			if h.bus != nil && !h.bus.HasSubscribers(TopicInboxChanged) {
+			if h.bus != nil && !h.bus.HasSubscribers(TopicInboxChanged) && !h.bus.hasTap() {
 				h.svc.Invalidate()
 				continue
 			}

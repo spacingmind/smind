@@ -9,6 +9,7 @@ import (
 
 func TestInbox_CountListFingerprint_OneDerivePerPoke(t *testing.T) {
 	f := newFx(t)
+	f.svc.noCache = false
 	var derives atomic.Int64
 	f.svc.Reviews = func() ([]Review, error) { derives.Add(1); return f.reviews, nil }
 	f.svc.Validations = func() ([]validation.View, error) { derives.Add(1); return f.views, nil }
