@@ -918,7 +918,7 @@ describe("TaskDetailPane", () => {
     expect(screen.queryByTestId("run-config-options")).not.toBeInTheDocument();
   });
 
-  it("re-fetches config options as the live run streams more events", async () => {
+  it("re-fetches config options only when the session says its options changed, not per streamed event (#1376)", async () => {
     const client = new FakeWsClient();
     render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
 
@@ -932,6 +932,10 @@ describe("TaskDetailPane", () => {
     expect(screen.queryByTestId("run-config-options")).not.toBeInTheDocument();
 
     client.emit("run.attach", 0, "chunk", { text: "hello" });
+    await flush();
+    expect(client.calls.filter((c) => c.method === "run.listConfigOptions")).toHaveLength(1);
+
+    client.emit("run.attach", 0, "raw", { kind: "config_option_update" });
     await flush();
 
     const secondList = client.nth("run.listConfigOptions", 1);

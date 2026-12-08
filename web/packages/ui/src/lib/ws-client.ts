@@ -323,11 +323,14 @@ export class WsClient implements WsClientLike {
       // shortly deliver) a terminal envelope to `term` below.
     }
 
-    const closed = this.waitClosed();
+    const { promise: closed, cancel: cancelWait } = this.waitClosed();
     const second = await Promise.race([
       term.then((env) => ({ kind: "term" as const, env })),
       closed.then(() => ({ kind: "closed" as const })),
     ]);
+    // The response arrived first: drop our waiter so an aborted call does not
+    // leave a resolver behind until the next close (#1376).
+    cancelWait();
 
     if (second.kind === "closed") {
       throw new CallAbortedError();
@@ -342,9 +345,24 @@ export class WsClient implements WsClientLike {
     }
   }
 
-  private waitClosed(): Promise<void> {
-    if (this.closed) return Promise.resolve();
-    return new Promise((resolve) => this.closeWaiters.push(resolve));
+  private waitClosed(): { promise: Promise<void>; cancel: () => void } {
+    if (this.closed) return { promise: Promise.resolve(), cancel: () => {} };
+    let waiter!: () => void;
+    const promise = new Promise<void>((resolve) => {
+      waiter = resolve;
+      this.closeWaiters.push(resolve);
+    });
+    return { promise, cancel: () => this.removeCloseWaiter(waiter) };
+  }
+
+  private removeCloseWaiter(waiter: () => void): void {
+    const i = this.closeWaiters.indexOf(waiter);
+    if (i >= 0) this.closeWaiters.splice(i, 1);
+  }
+
+  /** Test seam (#1376): how many close waiters are still registered. */
+  closeWaiterCount(): number {
+    return this.closeWaiters.length;
   }
 
   private handleMessage(data: string): void {

@@ -341,9 +341,14 @@ func TestChatQueue_BadItemCancelledNotLooped(t *testing.T) {
 	// No tight loop: the bad item was attempted at most a couple of times.
 	e.reg.mu.Lock()
 	attempts := e.reg.deliveryAttempts[bad.ID]
+	left := len(e.reg.deliveryAttempts)
 	e.reg.mu.Unlock()
 	if attempts > 2 {
 		t.Fatalf("bad item delivery attempts = %d, want <= 2 (no tight loop)", attempts)
+	}
+	// #1376: finished items (cancelled or delivered) are pruned.
+	if left != 0 {
+		t.Fatalf("deliveryAttempts has %d entries after both items finished, want 0", left)
 	}
 }
 

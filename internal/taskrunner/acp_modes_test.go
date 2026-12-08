@@ -2,7 +2,9 @@ package taskrunner
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -183,5 +185,34 @@ func TestProviderCatalog_NoProbeByDefault(t *testing.T) {
 	time.Sleep(300 * time.Millisecond)
 	if p, _ := r.ProviderCatalogFor(ProviderGLM); p.ModesDiscovered {
 		t.Fatal("modes discovered without WithACPModeProbe")
+	}
+}
+
+// TestProbeRetryAfter_BackoffCaps pins #1376: the probe retry wait doubles per
+// consecutive failure and is capped.
+func TestProbeRetryAfter_BackoffCaps(t *testing.T) {
+	t.Parallel()
+	if got := probeRetryAfter(0); got != acpModeProbeRetry {
+		t.Fatalf("0 failures = %v, want %v", got, acpModeProbeRetry)
+	}
+	if got := probeRetryAfter(1); got != acpModeProbeRetry {
+		t.Fatalf("1 failure = %v, want %v", got, acpModeProbeRetry)
+	}
+	if got := probeRetryAfter(3); got != 4*acpModeProbeRetry {
+		t.Fatalf("3 failures = %v, want %v", got, 4*acpModeProbeRetry)
+	}
+	if got := probeRetryAfter(50); got != acpModeProbeMaxRetry {
+		t.Fatalf("50 failures = %v, want cap %v", got, acpModeProbeMaxRetry)
+	}
+}
+
+// TestProbeACPModes_MissingBinaryFailsWithoutSpawn pins #1376: a provider whose
+// executable is not on PATH fails fast with exec.ErrNotFound.
+func TestProbeACPModes_MissingBinaryFailsWithoutSpawn(t *testing.T) {
+	t.Parallel()
+	r := &Runner{acpCommands: map[Provider][]string{"ghost": {"smind-no-such-binary-1376"}}}
+	err := r.probeACPModes(context.Background(), "ghost")
+	if !errors.Is(err, exec.ErrNotFound) {
+		t.Fatalf("probeACPModes error = %v, want exec.ErrNotFound", err)
 	}
 }

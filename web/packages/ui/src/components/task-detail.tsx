@@ -277,7 +277,7 @@ export function TaskDetailPane({
         : null,
     [liveRunId, liveProvider, liveMode, liveAutoAccept, providers, setPermissionMode],
   );
-  const configOptions = useRunConfigOptions(client, configOptionsRunId, (runningRun?.items.length ?? 0) + (runningRun?.configRevision ?? 0));
+  const configOptions = useRunConfigOptions(client, configOptionsRunId, runningRun?.configRevision ?? 0);
 
   // Auto-follow keys off the total item count across every run: that is
   // the one number that changes whenever anything is appended anywhere in
