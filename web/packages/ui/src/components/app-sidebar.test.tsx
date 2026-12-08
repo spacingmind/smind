@@ -1329,6 +1329,34 @@ describe("AppSidebar settings entry point (ui-redesign-parity Item 13)", () => {
     expect(screen.getByTestId("sidebar-footer-host-popover")).toBeInTheDocument();
     expect(screen.queryByTestId("sidebar-footer-host-providers")).not.toBeInTheDocument();
   });
+
+  it("shows provider connectivity in the footer Host popover", async () => {
+    const client = new FakeWsClient();
+    render(
+      <SidebarProvider>
+        <AppSidebar client={client as never} selectedTaskId={null} />
+      </SidebarProvider>,
+    );
+    await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
+
+    fireEvent.click(screen.getByTestId("sidebar-footer-host"));
+    await waitFor(() => expect(client.calls.some((c) => c.method === "run.health")).toBe(true));
+    act(() => {
+      client.nth("run.health", 0).resolve({
+        runs: [],
+        connectivity: [
+          { host: "opencode.ai", provider: "opencode-go", state: "down", since: "2026-12-08T14:50:00Z" },
+          { host: "api.anthropic.com", provider: "claude-native", state: "ok", since: "2026-12-08T15:00:00Z" },
+        ],
+      });
+    });
+
+    const down = await screen.findByTestId("sidebar-footer-host-connectivity-opencode.ai");
+    expect(within(down).getByText("opencode-go (opencode.ai)")).toBeInTheDocument();
+    expect(within(down).getByText("down since 14:50Z")).toBeInTheDocument();
+    const ok = screen.getByTestId("sidebar-footer-host-connectivity-api.anthropic.com");
+    expect(within(ok).getByText("ok")).toBeInTheDocument();
+  });
 });
 
 describe("AppSidebar footer Host popover and agent palette entries (run-config IA)", () => {
