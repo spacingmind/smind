@@ -224,40 +224,56 @@ func dirExists(path string) bool {
 // never touched. See taskDiff's doc comment for why a copy of the real
 // index (rather than a fresh empty one) is the required starting point.
 func snapshotIndex(worktreePath string) (env []string, cleanup func(), err error) {
-	realIndexPath, err := runGitOutput(worktreePath, "rev-parse", "--git-path", "index")
+	env, tmpPath, err := snapshotIndexCtx(context.Background(), worktreePath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("resolve index path: %w", err)
+		return nil, nil, err
 	}
-	realIndexPath = strings.TrimSpace(realIndexPath)
-	if !filepath.IsAbs(realIndexPath) {
-		realIndexPath = filepath.Join(worktreePath, realIndexPath)
+	return env, func() { os.Remove(tmpPath) }, nil
+}
+
+// snapshotIndexCtx is snapshotIndex bounded by ctx; it returns the temp
+// index path (the caller removes it). The real index path is read from the
+// git dir without a git process when that resolves, else via rev-parse.
+func snapshotIndexCtx(ctx context.Context, worktreePath string) (env []string, tmpPath string, err error) {
+	var realIndexPath string
+	if gd, ok := gitsafe.GitDir(worktreePath); ok {
+		realIndexPath = filepath.Join(gd, "index")
+	} else {
+		out, err := runGitOutputEnvCtx(ctx, worktreePath, nil, "rev-parse", "--git-path", "index")
+		if err != nil {
+			return nil, "", fmt.Errorf("resolve index path: %w", err)
+		}
+		realIndexPath = strings.TrimSpace(out)
+		if !filepath.IsAbs(realIndexPath) {
+			realIndexPath = filepath.Join(worktreePath, realIndexPath)
+		}
 	}
 	realIndex, err := os.ReadFile(realIndexPath)
 	if err != nil {
-		return nil, nil, fmt.Errorf("read worktree index %q: %w", realIndexPath, err)
+		return nil, "", fmt.Errorf("read worktree index %q: %w", realIndexPath, err)
 	}
 
 	tmp, err := os.CreateTemp("", "smind-task-diff-index-")
 	if err != nil {
-		return nil, nil, fmt.Errorf("create throwaway index: %w", err)
+		return nil, "", fmt.Errorf("create throwaway index: %w", err)
 	}
-	tmpPath := tmp.Name()
+	tmpPath = tmp.Name()
 	if _, err := tmp.Write(realIndex); err != nil {
 		tmp.Close()
 		os.Remove(tmpPath)
-		return nil, nil, fmt.Errorf("write throwaway index: %w", err)
+		return nil, "", fmt.Errorf("write throwaway index: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
 		os.Remove(tmpPath)
-		return nil, nil, fmt.Errorf("write throwaway index: %w", err)
+		return nil, "", fmt.Errorf("write throwaway index: %w", err)
 	}
 
 	snapEnv := append(os.Environ(), "GIT_INDEX_FILE="+tmpPath)
-	if _, err := runGitOutputEnv(worktreePath, snapEnv, "add", "-A"); err != nil {
+	if _, err := runGitOutputEnvCtx(ctx, worktreePath, snapEnv, "add", "-A"); err != nil {
 		os.Remove(tmpPath)
-		return nil, nil, fmt.Errorf("snapshot worktree into throwaway index: %w", err)
+		return nil, "", fmt.Errorf("snapshot worktree into throwaway index: %w", err)
 	}
-	return snapEnv, func() { os.Remove(tmpPath) }, nil
+	return snapEnv, tmpPath, nil
 }
 
 // taskDiff returns the unified diff of everything changed in worktreePath
@@ -331,6 +347,11 @@ func taskChangedFiles(worktreePath, base string) ([]TaskFile, error) {
 		return nil, err
 	}
 
+	return parseNameStatus(out, staged)
+}
+
+// parseNameStatus turns `diff --name-status` output into TaskFiles.
+func parseNameStatus(out string, staged map[string]bool) ([]TaskFile, error) {
 	files := make([]TaskFile, 0)
 	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
 		if line == "" {
@@ -397,7 +418,11 @@ func taskStageFile(ctx context.Context, worktreePath, path string, staged bool) 
 // (untracked -- an untracked file is by definition not staged, even though
 // porcelain prints "??").
 func stagedPaths(worktreePath string) (map[string]bool, error) {
-	out, err := runGitOutput(worktreePath, "status", "--porcelain")
+	return stagedPathsCtx(context.Background(), worktreePath)
+}
+
+func stagedPathsCtx(ctx context.Context, worktreePath string) (map[string]bool, error) {
+	out, err := runGitOutputEnvCtx(ctx, worktreePath, nil, "status", "--porcelain")
 	if err != nil {
 		return nil, fmt.Errorf("read worktree status: %w", err)
 	}
@@ -482,6 +507,11 @@ func taskDiffStat(worktreePath, base string) (files, insertions, deletions int, 
 		return 0, 0, 0, fmt.Errorf("diff shortstat against base %s: %w", base, err)
 	}
 
+	return parseShortstat(out)
+}
+
+// parseShortstat reads `diff --shortstat` output.
+func parseShortstat(out string) (files, insertions, deletions int, err error) {
 	m := shortstatRe.FindStringSubmatch(out)
 	if m == nil {
 		return 0, 0, 0, nil

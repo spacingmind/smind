@@ -1050,14 +1050,14 @@ type taskDiffResult struct {
 // uncommitted changes. See workspace.Manager.Diff / git.go's taskDiff for
 // the exact git invocation.
 func handleTaskDiff(wm *workspace.Manager) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	return func(ctx context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			TaskID int64 `json:"taskId"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("task.diff: invalid params: %w", err)
 		}
-		diff, err := wm.Diff(p.TaskID)
+		diff, err := wm.DiffCtx(ctx, p.TaskID)
 		if err != nil {
 			return nil, fmt.Errorf("task.diff: %w", err)
 		}
@@ -1077,14 +1077,14 @@ type taskFilesResult struct {
 // for the review-and-commit UI. A task with no changes returns an empty
 // list, not an error.
 func handleTaskFiles(wm *workspace.Manager) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	return func(ctx context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			TaskID int64 `json:"taskId"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("task.files: invalid params: %w", err)
 		}
-		files, err := wm.TaskFiles(p.TaskID)
+		files, err := wm.TaskFilesCtx(ctx, p.TaskID)
 		if err != nil {
 			return nil, fmt.Errorf("task.files: %w", err)
 		}
@@ -1102,7 +1102,7 @@ type taskFileDiffResult struct {
 // handleTaskFileDiff returns one file's slice of the task's diff -- the
 // same snapshot-index computation task.diff runs, restricted to path.
 func handleTaskFileDiff(wm *workspace.Manager) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	return func(ctx context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			TaskID int64  `json:"taskId"`
 			Path   string `json:"path"`
@@ -1113,7 +1113,7 @@ func handleTaskFileDiff(wm *workspace.Manager) handlerFunc {
 		if p.Path == "" {
 			return nil, fmt.Errorf("task.fileDiff: path is required")
 		}
-		diff, err := wm.TaskFileDiff(p.TaskID, p.Path)
+		diff, err := wm.TaskFileDiffCtx(ctx, p.TaskID, p.Path)
 		if err != nil {
 			return nil, fmt.Errorf("task.fileDiff: %w", err)
 		}
@@ -1133,14 +1133,14 @@ type taskSearchIndexResult struct {
 // fuzzy-matches against client-side; see workspace.Manager.TaskSearchIndex
 // for why this is one RPC rather than a client-side file.list walk.
 func handleTaskSearchIndex(wm *workspace.Manager) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	return func(ctx context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			TaskID int64 `json:"taskId"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("task.searchIndex: invalid params: %w", err)
 		}
-		paths, err := wm.TaskSearchIndex(p.TaskID)
+		paths, err := wm.TaskSearchIndexCtx(ctx, p.TaskID)
 		if err != nil {
 			return nil, fmt.Errorf("task.searchIndex: %w", err)
 		}

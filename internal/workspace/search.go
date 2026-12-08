@@ -1,6 +1,7 @@
 package workspace
 
 import (
+	"context"
 	"fmt"
 	"io/fs"
 	"path/filepath"
@@ -27,6 +28,12 @@ var searchIndexFileLimit = 50_000
 // --exclude-standard` gets gitignore correctness for free (smind doesn't
 // parse .gitignore itself; git already does).
 func (m *Manager) TaskSearchIndex(id int64) ([]string, error) {
+	return m.TaskSearchIndexCtx(context.Background(), id)
+}
+
+// TaskSearchIndexCtx is TaskSearchIndex bounded by ctx: a cancelled request
+// kills the running git. Git results are cached for searchIndexTTL.
+func (m *Manager) TaskSearchIndexCtx(ctx context.Context, id int64) ([]string, error) {
 	if m.taskGitless(id) {
 		t, err := m.store.GetTask(id)
 		if err != nil {
@@ -41,7 +48,9 @@ func (m *Manager) TaskSearchIndex(id int64) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	paths, err := taskSearchIndex(wt)
+	ctx, cancel := withGitTimeout(ctx)
+	defer cancel()
+	paths, err := taskSearchIndexCtx(ctx, wt)
 	if err != nil {
 		return nil, fmt.Errorf("task search index %d: %w", id, err)
 	}
@@ -52,7 +61,11 @@ func (m *Manager) TaskSearchIndex(id int64) ([]string, error) {
 // can be tested directly against a bare worktree path the same way
 // taskChangedFiles/taskFileDiff are (see git.go).
 func taskSearchIndex(worktreePath string) ([]string, error) {
-	out, err := runGitOutput(worktreePath, "ls-files", "-co", "--exclude-standard", "-z")
+	return taskSearchIndexRun(context.Background(), worktreePath)
+}
+
+func taskSearchIndexRun(ctx context.Context, worktreePath string) ([]string, error) {
+	out, err := runGitOutputEnvCtx(ctx, worktreePath, nil, "ls-files", "-co", "--exclude-standard", "-z")
 	if err != nil {
 		return nil, fmt.Errorf("list files: %w", err)
 	}

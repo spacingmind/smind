@@ -150,6 +150,12 @@ and PR status.
 - Archiving a task deletes its `smind/task-*` branch only when it is merged;
   unmerged branches are kept (`internal/workspace/archive_branch.go`).
 - Daemon-initiated git runs in stripped mode ([permissions-and-safety.md](permissions-and-safety.md)).
+- Read pipelines (`task.files`, `task.diff`, `task.fileDiff`, `task.searchIndex`, the diff stat) share one
+  snapshot index per worktree path (`internal/workspace/snapshot.go`): built once and shared only while a reader
+  holds it and the real index and HEAD are unchanged (concurrent calls share one build and one git run; a
+  sequential read after the last release rebuilds, so edits are always seen). They use the request context, so `task.cancel` or a closed connection kills git (30 s
+  cap), and they always run stripped, whatever initiator the request carries. `task.searchIndex` results are
+  cached for 2 s. The cold `gitstate` read runs once per task however many callers wait.
 
 ## Chat fork and retry
 
