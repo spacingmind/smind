@@ -3,9 +3,11 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -107,6 +109,30 @@ func TestRunHealth_MCP_ScopedToOwnTree(t *testing.T) {
 	// An identified connection with no task identity is refused.
 	if _, err := e.api.hs["run.health"](context.Background(), &requestContext{runScoped: true}, json.RawMessage(`{}`)); err == nil {
 		t.Error("run.health with a run-scoped caller of no task: error = nil, want forbidden")
+	}
+}
+
+func TestRunHealthRPC_ShowsConnectivity(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "none"))
+	})
+	since := time.Date(2026, 12, 8, 14, 50, 0, 0, time.UTC)
+	e.api.connectivity.SetNow(func() time.Time { return since })
+	e.api.connectivity.MarkDown("opencode.ai", "opencode-go", "getaddrinfo ENOTFOUND opencode.ai")
+
+	rep := callHealth(t, e, &requestContext{}, map[string]any{})
+	if len(rep.Connectivity) != 1 {
+		t.Fatalf("connectivity = %+v, want 1 host", rep.Connectivity)
+	}
+	c := rep.Connectivity[0]
+	if c.Host != "opencode.ai" || c.Provider != "opencode-go" || c.State != connectivity.StateDown || !c.Since.Equal(since) {
+		t.Fatalf("connectivity = %+v, want opencode.ai/opencode-go down since %s", c, since)
+	}
+	// The report round-trips through JSON with the stable lowercase key.
+	raw, _ := json.Marshal(rep)
+	if !strings.Contains(string(raw), `"connectivity":[{"host":"opencode.ai"`) {
+		t.Fatalf("json = %s, want a connectivity array keyed by host", raw)
 	}
 }
 

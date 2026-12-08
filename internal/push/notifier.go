@@ -62,6 +62,10 @@ type Input struct {
 	// is about the automation itself and Title is its title.
 	AutomationID int64
 	Title        string
+	// Daemon marks a daemon-level alert with no task to open (a provider
+	// outage, #1387): Title is the alert's title and the task lookup is
+	// skipped. The body comes from Summary.
+	Daemon bool
 }
 
 // TaskInfo is what the notifier needs to know about a task.
@@ -340,11 +344,16 @@ func (n *Notifier) deliver(ctx context.Context, in Input, memDedupe bool) (int, 
 		return 0, nil
 	}
 	var info TaskInfo
-	if in.TaskID == 0 && in.AutomationID > 0 && in.Kind == KindError {
+	switch {
+	case in.Daemon:
+		// A daemon-level alert (provider outage) has no task to open; its
+		// title is the alert's own.
+		info = TaskInfo{Title: in.Title, Root: true}
+	case in.TaskID == 0 && in.AutomationID > 0 && in.Kind == KindError:
 		// A pause with no task to open (the template went invalid, a firing
 		// never started): nothing to look up, and a person still has to act.
 		info = TaskInfo{Title: in.Title, Root: true}
-	} else {
+	default:
 		var ok bool
 		info, ok = n.d.Task(in.TaskID)
 		if !ok || info.System {

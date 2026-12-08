@@ -317,6 +317,26 @@ func pushInput(e Event) (push.Input, bool) {
 			return push.Input{}, false
 		}
 		return push.Input{Kind: push.KindPR, Key: "pr:" + strconv.FormatInt(p.WatchID, 10) + ":" + strconv.FormatInt(last, 10), TaskID: p.TaskID}, true
+	case TopicConnectivityDown:
+		// #1387: a provider host stayed down past the notice window. The body
+		// is fixed text (no provider error text on a lock screen) and there is
+		// no task to open; the key is the host and the down period, so one
+		// outage notifies once.
+		p, ok := e.Payload.(connectivityDownPayload)
+		if !ok || p.Host == "" {
+			return push.Input{}, false
+		}
+		since := time.Unix(p.Since, 0).UTC()
+		title := p.Host
+		if p.Provider != "" && p.Provider != p.Host {
+			title = p.Provider + " (" + p.Host + ")"
+		}
+		return push.Input{
+			Kind: push.KindError, Daemon: true,
+			Key:     "conn:" + p.Host + ":" + strconv.FormatInt(p.Since, 10),
+			Title:   "Provider unreachable: " + title,
+			Summary: "Provider unreachable since " + since.Format("15:04 UTC"),
+		}, true
 	case TopicTaskStalled:
 		p, ok := e.Payload.(stalledPayload)
 		if !ok {

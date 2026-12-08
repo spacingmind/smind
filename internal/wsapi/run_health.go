@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -18,8 +19,9 @@ import (
 //
 // Params (all optional): staleMinutes and overdueMinutes override the live
 // thresholds for this call; overdueMinutes applies to every run, whatever its
-// size.
-func handleRunHealth(db *store.Store, limits *runhealth.Limits) handlerFunc {
+// size. connectivityHosts, when set, adds the daemon's provider-host
+// reachability (#1387) to the report.
+func handleRunHealth(db *store.Store, limits *runhealth.Limits, connectivityHosts func() []connectivity.HostState) handlerFunc {
 	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			StaleMinutes   *int `json:"staleMinutes"`
@@ -81,7 +83,11 @@ func handleRunHealth(db *store.Store, limits *runhealth.Limits) handlerFunc {
 				names[f.ProfileID] = ""
 			}
 		}
-		return runhealth.Report{Runs: runhealth.Build(facts, names, time.Now(), t)}, nil
+		rep := runhealth.Report{Runs: runhealth.Build(facts, names, time.Now(), t)}
+		if connectivityHosts != nil {
+			rep.Connectivity = connectivityHosts()
+		}
+		return rep, nil
 	}
 }
 
