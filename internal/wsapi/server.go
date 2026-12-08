@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/spacingmind/smind/internal/connectivity"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -346,6 +347,13 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	if err != nil {
 		return nil, fmt.Errorf("wsapi: new: %w", err)
 	}
+	ct := connectivity.New()
+	ct.OnUp(func(s connectivity.HostState) {
+		if s.Provider != "" {
+			_, _ = reg.ReleaseNetworkRetries(s.Provider)
+		}
+	})
+	reg.SetConnectivity(ct)
 	treg, err := terminal.New(db)
 	if err != nil {
 		return nil, fmt.Errorf("wsapi: new: %w", err)
