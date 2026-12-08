@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -34,14 +35,20 @@ func TestConnectivity_RecoveryResumesWaitingRuns(t *testing.T) {
 		t.Fatalf("notBefore should be in future: %v", items[0].NotBefore)
 	}
 
-	// Connectivity returns: release held retries for the provider.
-	tr.MarkUp("opencode.ai")
-	n, err := e.reg.ReleaseNetworkRetries(string(r.provider))
-	if err != nil {
-		t.Fatalf("ReleaseNetworkRetries: %v", err)
-	}
-	if n != 1 {
-		t.Fatalf("released=%d, want 1", n)
+	// Connectivity returns: a successful probe marks the host up, and the
+	// daemon's OnUp hook releases the held retry -- no manual release.
+	tr.OnUp(func(s connectivity.HostState) {
+		if s.Provider != "" {
+			_, _ = e.reg.ReleaseNetworkRetries(s.Provider)
+		}
+	})
+	p := connectivity.NewProber(connectivity.ProberOptions{
+		Tracker: tr,
+		Probe:   func(context.Context, string) error { return nil },
+	})
+	p.Tick(time.Now())
+	if tr.IsDown("opencode.ai") {
+		t.Fatal("host still down after a successful probe")
 	}
 
 	got, err := e.st.GetChatQueueItem(items[0].ID)
