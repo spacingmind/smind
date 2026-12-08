@@ -15,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/runs"
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
@@ -46,6 +47,9 @@ type prHost struct {
 	// reg is the run registry whose sync latch the git-changing handlers hold
 	// across their precondition check and git operation; nil means no latch.
 	reg *runs.Registry
+	// db is the store the auto-watch of a created PR writes to; nil in a
+	// host built without one.
+	db *store.Store
 	// afterCheck, when non-nil, runs between a handler's precondition check
 	// and its git operation: the seam a test uses to start a run in the
 	// window the latch must close. Nil in production.
@@ -64,8 +68,9 @@ func newPRHost(wm *workspace.Manager, svc *gitstate.Service, gh *githubHolder, r
 	}}
 }
 
-func prHandlers(wm *workspace.Manager, svc *gitstate.Service, gh *githubHolder, reg *runs.Registry) map[string]handlerFunc {
+func prHandlers(wm *workspace.Manager, svc *gitstate.Service, gh *githubHolder, reg *runs.Registry, db *store.Store) map[string]handlerFunc {
 	h := newPRHost(wm, svc, gh, reg)
+	h.db = db
 	return map[string]handlerFunc{
 		"task.prPreview": h.preview,
 		"task.createPr":  h.create,
@@ -409,8 +414,12 @@ func (h *prHost) create(ctx context.Context, rc *requestContext, raw json.RawMes
 	if err := h.svc.AdoptPR(p.TaskID, pr); err != nil {
 		return nil, fmt.Errorf("task.createPr: the pull request was opened (%s) but could not be recorded: %w", pr.URL, err)
 	}
+	h.autoWatch(p.TaskID)
 	return prCreateResult{PR: pr}, nil
 }
+
+// autoWatch makes the task that opened its PR watch it (#1385).
+func (h *prHost) autoWatch(taskID int64) { autoWatch(h.db, taskID) }
 
 // noteCalls books n explicit forge calls against the PR's host budget.
 func (h *prHost) noteCalls(pr forge.PR, n int) {

@@ -27,6 +27,7 @@ import (
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
 	"github.com/spacingmind/smind/internal/providers"
+	"github.com/spacingmind/smind/internal/prwatch"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/relay/bridge"
 	"github.com/spacingmind/smind/internal/relay/devices"
@@ -341,7 +342,13 @@ func cmdServe(args []string) int {
 	// ADR-0044: the automation engine ticks only while automations.enabled is
 	// true in config.yaml (read on every tick); it is off by default.
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
-		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db))
+		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db), automation.NewPRSource(db))
+
+	// #1385: the PR watch poller. A watch is a persisted declared interest, so
+	// it polls with no client connected and needs no automations.enabled; zero
+	// watches means zero forge calls. Its calls book the prwatch budget lane.
+	prPoller := &prwatch.Poller{DB: db, Provider: srv.API().ForgeProvider, Sink: prwatch.JournalSink{DB: db}}
+	crash.Go("prwatch.poller", func() { prPoller.Run(ctx, 30*time.Second) })
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {

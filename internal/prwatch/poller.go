@@ -109,6 +109,11 @@ func (p *Poller) Tick(ctx context.Context) {
 	}
 	var due []store.PRWatch
 	for _, w := range watches {
+		// A watch ends with its task: a follow-up needs the worktree.
+		if t, err := p.DB.GetTask(w.TaskID); err != nil || t.ArchivedAt != nil {
+			_, _ = p.DB.EndPRWatch(w.TaskID, store.PRWatchEnded, now)
+			continue
+		}
 		if w.NextAllowedAt != nil && now.Before(*w.NextAllowedAt) {
 			continue
 		}
