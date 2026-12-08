@@ -25,16 +25,16 @@ acs:
       tests: [TestInbox_PokeWithNoSubscribers_NoDerive]
 tests:
   - name: TestInbox_CountListFingerprint_OneDerivePerPoke
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1375-stability-audit-dneln7rbk72w && go test ./internal/inbox -run '^TestInbox_CountListFingerprint_OneDerivePerPoke$' -count=1"
+    run: "go test ./internal/inbox -run '^TestInbox_CountListFingerprint_OneDerivePerPoke$' -count=1"
     timeoutSec: 120
   - name: TestList_HeadOncePerTaskPerCall
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1375-stability-audit-dneln7rbk72w && go test ./internal/steward -run '^TestList_HeadOncePerTaskPerCall$' -count=1"
+    run: "go test ./internal/steward -run '^TestList_HeadOncePerTaskPerCall$' -count=1"
     timeoutSec: 300
   - name: TestListCurrent_DedupesBeforeView
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1375-stability-audit-dneln7rbk72w && go test ./internal/steward -run '^TestListCurrent_DedupesBeforeView$' -count=1"
+    run: "go test ./internal/steward -run '^TestListCurrent_DedupesBeforeView$' -count=1"
     timeoutSec: 300
   - name: TestInbox_PokeWithNoSubscribers_NoDerive
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/lead-1375-stability-audit-dneln7rbk72w && go test ./internal/wsapi -run '^TestInbox_PokeWithNoSubscribers_NoDerive$' -count=1"
+    run: "go test ./internal/wsapi -run '^TestInbox_PokeWithNoSubscribers_NoDerive$' -count=1"
     timeoutSec: 300
 mutations:
   - id: M_CACHE
