@@ -172,6 +172,14 @@ func (s *Store) JournalTaskStalled(taskID int64, title string, minutes int, sinc
 	})
 }
 
+// JournalWatchPR appends one poll's changes of a watched PR (#1385). The
+// payload carries ids and enums only: never review, comment or log text.
+func (s *Store) JournalWatchPR(taskID int64, payload any) error {
+	return s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		return []events.Event{withIDs(jev(events.KindWatchPR, payload), workspaceOfTaskTx(tx, taskID), taskID, "", 0)}, nil
+	})
+}
+
 // AppendEvents appends journal-only events (no other table write). Use this
 // when the event IS the state change, e.g. a tree channel post (#1278).
 func (s *Store) AppendEvents(evs []events.Event) error {

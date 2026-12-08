@@ -41,6 +41,10 @@ const (
 	// Steward allowed or denied an in-worktree ask (or failed and handed it to
 	// the Human). The Human can see it here and override it.
 	KindStewardDecision = "steward_decision"
+	// KindPR is a change on a watched pull request (#1385): CI failed, a
+	// review or comment arrived, a conflict appeared, the PR merged or closed.
+	// Derived from the watch's events past its acknowledged cursor.
+	KindPR = "pr"
 )
 
 // Item states.
@@ -109,6 +113,8 @@ type Links struct {
 	ValidationID        int64  `json:"validationId,omitempty"`
 	ReviewID            int64  `json:"reviewId,omitempty"`
 	HostID              string `json:"hostId,omitempty"`
+	WatchID             int64  `json:"watchId,omitempty"`
+	PRNumber            int    `json:"prNumber,omitempty"`
 }
 
 // Counts is what the badge reads.
@@ -207,6 +213,28 @@ type Review struct {
 	Axes []ItemAxis
 }
 
+// PRChange is the newest unacknowledged change of one watched PR as the inbox
+// sees it (#1385). The summary is built from ids and enums, never from review
+// or log text.
+type PRChange struct {
+	WatchID   int64
+	TaskID    int64
+	PRNumber  int
+	EventID   int64
+	Summary   string
+	Attention string // high | normal
+	At        time.Time
+}
+
+// PRKey is the key of a watch's pr item: a newer change is a new key.
+func PRKey(watchID, eventID int64) string { return fmt.Sprintf("pr:%d:%d", watchID, eventID) }
+
+// ParsePRKey splits a pr key.
+func ParsePRKey(key string) (watchID, eventID int64, ok bool) {
+	n, err := fmt.Sscanf(key, "pr:%d:%d", &watchID, &eventID)
+	return watchID, eventID, err == nil && n == 2 && strings.HasPrefix(key, "pr:")
+}
+
 // Service derives the inbox. Every source is injected.
 type Service struct {
 	DB *store.Store
@@ -241,6 +269,12 @@ type Service struct {
 	// StewardDecisions lists recent Steward Mode answers the Human has not
 	// overridden. Nil: nothing is derived.
 	StewardDecisions func() []StewardDecision
+	// PRChanges lists the newest unacknowledged change of each watched PR
+	// (#1385). Nil: nothing is derived.
+	PRChanges func() []PRChange
+	// AckPR advances a watch's acknowledged cursor to eventID: what resolving
+	// a pr item does. Nil: resolving only stores the item's state.
+	AckPR func(watchID, eventID int64) error
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -434,6 +468,16 @@ func (s *Service) derive() ([]Item, error) {
 				Key: "stwd:" + sd.RequestID, Kind: KindStewardDecision, TaskID: sd.TaskID, Title: s.title(sd.TaskID),
 				Summary: clip(verb+sd.Target+" ("+sd.Reason+")", MaxSummary), CreatedAt: sd.At, Attention: attention,
 				Links: Links{TaskID: sd.TaskID, PermissionRequestID: sd.RequestID},
+			})
+		}
+	}
+
+	if s.PRChanges != nil {
+		for _, c := range s.PRChanges() {
+			items = append(items, Item{
+				Key: PRKey(c.WatchID, c.EventID), Kind: KindPR, TaskID: c.TaskID, Title: s.title(c.TaskID),
+				Summary: clip(c.Summary, MaxSummary), CreatedAt: c.At, Attention: c.Attention,
+				Links: Links{TaskID: c.TaskID, WatchID: c.WatchID, PRNumber: c.PRNumber},
 			})
 		}
 	}
@@ -837,6 +881,17 @@ func (s *Service) set(keys []string, state string, until *time.Time, actor strin
 	}
 	if len(ok) == 0 {
 		return nil
+	}
+	if state == StateResolved && s.AckPR != nil {
+		// Resolving a pr item advances the watch's acknowledged cursor: the
+		// next change is a new item.
+		for _, k := range ok {
+			if w, e, isPR := ParsePRKey(k); isPR {
+				if err := s.AckPR(w, e); err != nil {
+					return err
+				}
+			}
+		}
 	}
 	return s.DB.SetInboxState(ok, state, until, actor, s.now())
 }
