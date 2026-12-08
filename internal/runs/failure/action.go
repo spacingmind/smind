@@ -51,6 +51,8 @@ type Action struct {
 	Attempt int        `json:"attempt,omitempty"`
 	Max     int        `json:"max,omitempty"`
 	NextAt  *time.Time `json:"nextAt,omitempty"`
+	// ExpectedHeadOID pins a merge-queue enqueue to the validated PR head.
+	ExpectedHeadOID string `json:"expectedHeadOid,omitempty"`
 }
 
 // ActionContext is what NextAction needs; every field is optional.

@@ -114,6 +114,10 @@ type Provider interface {
 	CheckLog(ctx context.Context, dir string, runID, jobID int64) (string, error)
 	// CreatePR opens a pull request and returns its full state.
 	CreatePR(ctx context.Context, dir string, in CreatePRInput) (PR, error)
+	// EnqueuePR adds a pull request to the forge's merge queue, pinned to
+	// expectedHeadOID: the queue refuses a pull request whose head moved.
+	// It never merges directly, and a repo without a merge queue refuses.
+	EnqueuePR(ctx context.Context, dir string, number int, expectedHeadOID string) error
 	// Status reads the CLI's sign-in state for every host it knows. A missing
 	// CLI is a status (CLI.Installed false), not an error.
 	Status(ctx context.Context) (AuthStatus, error)

@@ -459,6 +459,75 @@ func unpushedCommits(repoPath, branch string) int {
 	return n
 }
 
+// commitsAheadOfPushedBranch counts the commits on branch that are ahead of
+// its pushed remote-tracking ref (origin/<branch>). A branch that was never
+// pushed has no "pushed branch" to be ahead of, so it returns 0.
+func commitsAheadOfPushedBranch(repoPath, branch string) int {
+	remoteRef := "refs/remotes/" + originRemote + "/" + branch
+	if _, err := runGitOutput(repoPath, "rev-parse", "--verify", "--quiet", remoteRef); err != nil {
+		return 0
+	}
+	out, err := runGitOutput(repoPath, "rev-list", "--count", "refs/heads/"+branch, "--not", remoteRef)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(strings.TrimSpace(out))
+	return n
+}
+
+// trackedUncommittedCount counts uncommitted tracked changes in worktreePath.
+// Untracked files ("??") are excluded: they are not "tracked changes".
+func trackedUncommittedCount(worktreePath string) (int, error) {
+	out, err := runGitOutput(worktreePath, "status", "--porcelain")
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, line := range strings.Split(out, "\n") {
+		if line == "" || strings.HasPrefix(line, "??") {
+			continue
+		}
+		n++
+	}
+	return n, nil
+}
+
+// ArchiveGuard reports why archiving task id would risk losing work. It
+// refuses when the worktree has uncommitted tracked changes or commits not on
+// its pushed branch. The returned reason names the condition; ok means safe.
+func (m *Manager) ArchiveGuard(id int64) (reason string, err error) {
+	t, err := m.store.GetTask(id)
+	if err != nil {
+		return "", fmt.Errorf("archive guard: %w", err)
+	}
+	if t.ArchivedAt != nil || t.InPlace || t.IsWorktreeNone() {
+		return "", nil
+	}
+	ws, err := m.store.GetWorkspace(t.WorkspaceID)
+	if err != nil {
+		return "", fmt.Errorf("archive guard: %w", err)
+	}
+	branch := ""
+	if t.Branch != nil {
+		branch = *t.Branch
+	}
+	if t.WorktreePath != nil && dirExists(*t.WorktreePath) {
+		n, err := trackedUncommittedCount(*t.WorktreePath)
+		if err != nil {
+			return "", fmt.Errorf("archive guard: %w", err)
+		}
+		if n > 0 {
+			return fmt.Sprintf("task %d has %d uncommitted tracked change(s); commit or stash them, or force-archive as a Human", id, n), nil
+		}
+	}
+	if branch != "" {
+		if n := commitsAheadOfPushedBranch(ws.Path, branch); n > 0 {
+			return fmt.Sprintf("task %d has %d commit(s) not on its pushed branch; push the branch, or force-archive as a Human", id, n), nil
+		}
+	}
+	return "", nil
+}
+
 // branchCheckedOutElsewhere reports whether any worktree of repoPath other than
 // ownWorktree (the task's own, about to be removed; "" for none) has branch
 // checked out, the main checkout included.

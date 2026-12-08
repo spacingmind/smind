@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"sort"
@@ -937,6 +938,22 @@ func handleTaskArchive(wm *workspace.Manager, reg *runs.Registry) handlerFunc {
 			if err := refuseRunScoped("task.archive with deleteBranch", rc); err != nil {
 				return nil, err
 			}
+		}
+		if p.Force {
+			if err := refuseRunScoped("task.archive with --force", rc); err != nil {
+				return nil, err
+			}
+		}
+		guardReason, gerr := wm.ArchiveGuard(p.ID)
+		if gerr != nil {
+			return nil, fmt.Errorf("task.archive: task %d: %w", p.ID, gerr)
+		}
+		if guardReason != "" && !p.Force {
+			return nil, fmt.Errorf("task.archive: %s", guardReason)
+		}
+		if guardReason != "" && p.Force {
+			// Human-only (refused above for run-scoped). Audited override.
+			log.Printf("audit: task.archive: human force-archive task %d overriding guard: %s", p.ID, guardReason)
 		}
 		release, err := reg.TryBeginArchive(p.ID)
 		if err != nil {

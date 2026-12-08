@@ -206,6 +206,14 @@ verdict, reason `interrupted` (never a pass). The Lead may then request one new 
     `relaytest.Relay.DaemonSideAttached` to be false before re-attaching the
     same route; the hub's own session map goes first and is not enough.
 
+## Archive rule
+
+`task.archive` (MCP and CLI) refuses while the task has a running run (the refusal names the run id) and refuses while the task worktree has uncommitted tracked changes or commits not on its pushed branch. The guard is fail-closed; an unreadable store or git state refuses the archive. An explicit `--force` is Human-only and audited (`audit:` log line naming the task and the overridden reason). Agents cannot force-archive.
+
+## Merge rule
+
+A PR with an `OPEN DECISION` marker in its body cannot be enqueued to the merge queue (CLI or inbox action); the refusal names the marker. Removing the marker or adding an explicit `RESOLVED:` / `DECISION RESOLVED` note unblocks it. When validation passes at a PR head whose CI is green, the daemon surfaces a high-attention inbox item whose action carries `expectedHeadOid` = that validated head; acting on it (`inbox.act`, Human-only) re-reads the PR, refuses a moved head or the marker, and enqueues through `gh pr merge --match-head-commit` with no merge strategy (merge queue only; elsewhere it refuses). Auto-enqueue stays off by default.
+
 ## Running the roles inside smind
 
 smind hosts the roles itself as seat profiles (ADR-0041). Seed the standard

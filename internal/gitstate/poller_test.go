@@ -161,6 +161,10 @@ func (f *fakeForge) CreatePR(context.Context, string, forge.CreatePRInput) (forg
 	return forge.PR{}, errors.New("not used")
 }
 
+func (f *fakeForge) EnqueuePR(context.Context, string, int, string) error {
+	return errors.New("not used")
+}
+
 func (f *fakeForge) Status(context.Context) (forge.AuthStatus, error) {
 	return forge.AuthStatus{}, errors.New("not used")
 }
