@@ -1,12 +1,12 @@
 package wsapi
 
 import (
-	"github.com/spacingmind/smind/internal/connectivity"
 	"context"
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/spacingmind/smind/internal/connectivity"
 	"net/http"
 	"path/filepath"
 	"strings"
