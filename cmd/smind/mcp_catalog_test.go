@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/spacingmind/smind/internal/gate"
+	"slices"
 	"strings"
 	"testing"
 
@@ -273,6 +274,24 @@ func TestMCPInstructions_ListEveryGateReason(t *testing.T) {
 	for _, reason := range []string{gate.ReasonNotSignedIn, gate.ReasonOutOfPlan, gate.ReasonCoolingDown, gate.ReasonUnsupportedByHarness, gate.ReasonModelNotInPlan} {
 		if !strings.Contains(mcpInstructions, reason) {
 			t.Fatalf("mcpInstructions does not mention gate reason %q", reason)
+		}
+	}
+}
+
+// TestWatchAuthority_MCPCatalogue pins #1385 AC6/AC9 on the MCP side: the one
+// watch tool is the own-task, notification-only pr_watch, and the catalogue has
+// no follow-up, automation, merge or push tool.
+func TestWatchAuthority_MCPCatalogue(t *testing.T) {
+	env := newMCPSession(t)
+	names := mcpToolNames(t, env.cs)
+	if !slices.Contains(names, "pr_watch") {
+		t.Fatalf("tools/list = %v, want pr_watch", names)
+	}
+	for _, name := range names {
+		for _, bad := range []string{"followup", "follow_up", "automation", "merge", "push", "unwatch"} {
+			if strings.Contains(name, bad) {
+				t.Fatalf("tools/list contains %q (%s)", name, bad)
+			}
 		}
 	}
 }

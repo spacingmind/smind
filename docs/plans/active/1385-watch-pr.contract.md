@@ -21,7 +21,7 @@ acs:
     covers: { tests: [TestWatchInbox_DerivesAndLeaves, TestWatchInbox_ResolveAdvancesCursor], mutations: [M8, M9] }
   - id: AC6
     text: "Authority: no watch RPC on RunScopedMethods except the own-task watch, no follow-up or merge tool in MCP, a relay session may watch but not arm a follow-up, an automation-origin task cannot watch."
-    covers: { tests: [TestWatchAuthority_WhoMayDoWhat], mutations: [M10] }
+    covers: { tests: [TestWatchAuthority_WhoMayDoWhat, TestWatchAuthority_MCPCatalogue], mutations: [M10] }
   - id: AC7
     text: "The follow-up obeys the ADR-0044 rails: single flight, hourly cap, dedupe window, wall clock, auto-pause after 3 failed runs, audit row before the prompt, origin automation with a [pr watch] header on the owning task."
     covers: { tests: [TestWatchFollowUp_Rails, TestWatchFollowUp_AutoPause, TestWatchFollowUp_OriginAuthority], mutations: [M11, M12, M13] }
@@ -57,9 +57,10 @@ tests:
   - { name: TestWatchSource_DedupeFingerprints, run: "go test ./internal/prwatch -run '^TestWatchSource_DedupeFingerprints$' -count=1", timeoutSec: 600 }
   - { name: TestWatchPoller_BudgetFloorBackoff, run: "go test ./internal/prwatch -run '^TestWatchPoller_BudgetFloorBackoff$' -count=1", timeoutSec: 600 }
   - { name: TestWatchPoller_RestartSafe, run: "go test ./internal/prwatch -run '^TestWatchPoller_RestartSafe$' -count=1", timeoutSec: 600 }
-  - { name: TestWatchInbox_DerivesAndLeaves, run: "go test ./internal/inbox -run '^TestWatchInbox_DerivesAndLeaves$' -count=1", timeoutSec: 600 }
-  - { name: TestWatchInbox_ResolveAdvancesCursor, run: "go test ./internal/inbox -run '^TestWatchInbox_ResolveAdvancesCursor$' -count=1", timeoutSec: 600 }
+  - { name: TestWatchInbox_DerivesAndLeaves, run: "go test ./internal/prwatch -run '^TestWatchInbox_DerivesAndLeaves$' -count=1", timeoutSec: 600 }
+  - { name: TestWatchInbox_ResolveAdvancesCursor, run: "go test ./internal/prwatch -run '^TestWatchInbox_ResolveAdvancesCursor$' -count=1", timeoutSec: 600 }
   - { name: TestWatchAuthority_WhoMayDoWhat, run: "go test ./internal/wsapi -run '^TestWatchAuthority_WhoMayDoWhat$' -count=1", timeoutSec: 600 }
+  - { name: TestWatchAuthority_MCPCatalogue, run: "go test ./cmd/smind -run '^TestWatchAuthority_MCPCatalogue$' -count=1", timeoutSec: 600 }
   - { name: TestWatchFollowUp_Rails, run: "go test ./internal/automation -run '^TestWatchFollowUp_Rails$' -count=1", timeoutSec: 600 }
   - { name: TestWatchFollowUp_AutoPause, run: "go test ./internal/automation -run '^TestWatchFollowUp_AutoPause$' -count=1", timeoutSec: 600 }
   - { name: TestWatchFollowUp_OriginAuthority, run: "go test ./internal/automation -run '^TestWatchFollowUp_OriginAuthority$' -count=1", timeoutSec: 600 }
@@ -80,14 +81,14 @@ mutations:
   - id: M2
     file: internal/prwatch/poller.go
     change: "the details call is spent on every PR every tick"
-    find: "if coarseChanged(prev, cur) {"
-    replace: "if true {"
+    find: "if !terminal && coarseChanged(prev, cur) {"
+    replace: "if !terminal {"
     expectFail: [TestWatchPoller_CallsPerTick]
   - id: M3
     file: internal/prwatch/events.go
     change: "a steady failing rollup re-emits check_failed on every poll"
-    find: "if cur.Checks == forge.ChecksFailure && prev.Checks != forge.ChecksFailure {"
-    replace: "if cur.Checks == forge.ChecksFailure {"
+    find: "if cur.Checks != nil && cs == forge.ChecksFailure && prevChecks != forge.ChecksFailure {"
+    replace: "if cur.Checks != nil && cs == forge.ChecksFailure {"
     expectFail: [TestWatchSource_EventMapping]
   - id: M4
     file: internal/store/pr_watches.go
@@ -98,14 +99,14 @@ mutations:
   - id: M5
     file: internal/prwatch/poller.go
     change: "the 15 s repo floor is gone"
-    find: "const repoFloor = 15 * time.Second"
-    replace: "const repoFloor = 0 * time.Second"
+    find: "repoFloor           = 15 * time.Second"
+    replace: "repoFloor           = 0 * time.Second"
     expectFail: [TestWatchPoller_BudgetFloorBackoff]
   - id: M6
     file: internal/prwatch/poller.go
     change: "a rate limit backs off one second instead of ten minutes"
-    find: "const rateLimitBackoff = 10 * time.Minute"
-    replace: "const rateLimitBackoff = time.Second"
+    find: "rateLimitBackoff    = 10 * time.Minute"
+    replace: "rateLimitBackoff    = time.Second"
     expectFail: [TestWatchPoller_BudgetFloorBackoff]
   - id: M7
     file: internal/prwatch/poller.go
@@ -122,7 +123,7 @@ mutations:
   - id: M9
     file: internal/prwatch/inbox.go
     change: "a green re-run no longer clears the failed row"
-    find: "if laterPass(evs, ev) {"
+    find: "if ev.Event == EvCheckFailed && laterPass(evs, ev) {"
     replace: "if false {"
     expectFail: [TestWatchInbox_DerivesAndLeaves]
   - id: M10
@@ -164,14 +165,14 @@ mutations:
   - id: M16
     file: internal/wsapi/pr_handlers.go
     change: "task.createPr no longer creates the watch"
-    find: "h.autoWatch(taskID)"
-    replace: "_ = taskID"
+    find: "h.autoWatch(p.TaskID)"
+    replace: "_ = p.TaskID"
     expectFail: [TestWatch_CreatePrAutoWatches]
   - id: M17
     file: internal/runs/follow.go
     change: "watch.pr events no longer reach followers"
-    find: "case events.KindWatchPR:"
-    replace: 'case "watch.pr.disabled":'
+    find: "if e.Kind == events.KindWatchPR {"
+    replace: 'if e.Kind == "watch.pr.disabled" {'
     expectFail: [TestWatch_EventsReachFollowers]
 frames:
   - { id: F1, surface: "PR chip hover card", state: "Watch this PR toggle off and on", viewport: [1280, 800], theme: [light, dark], harness: "isolated daemon, scripted gh" }
@@ -179,7 +180,7 @@ frames:
   - { id: F3, surface: "inbox", state: "Pull requests group with check-failed and merged rows", viewport: [1280, 800], theme: [light, dark], harness: "isolated daemon, scripted gh" }
   - { id: F4, surface: "follow-up form", state: "rails with defaults, unattended-mode refusal at 1280 and 390", viewport: [390, 844], theme: [light, dark], harness: "isolated daemon, scripted gh" }
 commands:
-  - { id: C1, run: "grep -q 'github.pr' docs/automations.md && grep -q 'watch' docs/orchestration.md && grep -q 'watch' docs/git-and-prs.md", timeoutSec: 30 }
+  - { id: C1, run: "grep -q github.pr public-docs/automations.md && grep -q Watching docs/orchestration.md && grep -q Watch public-docs/git-and-prs.md", timeoutSec: 30 }
   - { id: C2, run: "git diff --name-only origin/develop...HEAD", timeoutSec: 30 }
   - { id: C3, run: "go test ./internal/prwatch -run '^TestWatchPilot_ScriptedGh$' -count=1", timeoutSec: 600 }
 writeScope:
