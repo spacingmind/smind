@@ -1,8 +1,10 @@
 import { taskHasGit, isNotTracked } from "@/lib/vcs";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useCallback, useEffect, useMemo } from "react";
 
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { EMPTY_DIFF_STAT, parseDiffStat, type DiffStat } from "@/lib/diff-stat";
+import { queryKeys } from "@/lib/query-keys";
 import type { RunStatusEventPayload, Task, TaskDiffResult } from "@/lib/types";
 
 export interface TaskDiffState {
@@ -24,43 +26,35 @@ export interface TaskDiffState {
  * can consume this hook without the diff pane being mounted at all, and
  * without a new daemon RPC.
  *
- * Refreshes on the same signal the rest of the diff surface uses: a
- * *terminal* run.status for this task, i.e. the agent just stopped
- * changing files.
+ * Keyed by taskId so a task switch never shows another task's diff, and a
+ * terminal run.status refetch is deduped while one is already in flight.
  */
 export function useTaskDiff(
   client: { call<T>(method: string, params?: unknown): Promise<T> } | null,
   task: Task | null,
   events?: DaemonEvents | null,
 ): TaskDiffState {
-  const [diff, setDiff] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
-
   const taskId = task && taskHasGit(task) ? task.ID : null;
 
-  const refresh = useCallback(() => {
-    if (!client || taskId === null) return;
-    setLoading(true);
-    setError(null);
-    client
-      .call<TaskDiffResult>("task.diff", { taskId })
-      .then((result) => {
-        setDiff(result?.diff ?? "");
-      })
-      .catch((err: unknown) => {
-        setError(isNotTracked(err) ? null : err instanceof Error ? err.message : String(err));
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [client, taskId]);
+  const query = useQuery({
+    queryKey: taskId !== null ? queryKeys.taskDiff(taskId) : ["task.diff", { taskId: "none" }],
+    enabled: client !== null && taskId !== null,
+    queryFn: async (): Promise<string> => {
+      if (!client || taskId === null) return "";
+      try {
+        const result = await client.call<TaskDiffResult>("task.diff", { taskId });
+        return result?.diff ?? "";
+      } catch (err) {
+        if (isNotTracked(err)) return "";
+        throw err;
+      }
+    },
+  });
 
-  useEffect(() => {
-    setDiff(null);
-    setError(null);
-    refresh();
-  }, [refresh]);
+  const { refetch } = query;
+  const refresh = useCallback(() => {
+    void refetch();
+  }, [refetch]);
 
   useEffect(() => {
     if (!events || taskId === null) return;
@@ -68,13 +62,15 @@ export function useTaskDiff(
       const p = payload as Partial<RunStatusEventPayload>;
       if (p.taskId !== taskId) return;
       if (p.status !== "done" && p.status !== "error" && p.status !== "stopped") return;
-      refresh();
+      void refetch({ cancelRefetch: false });
     });
-  }, [events, refresh, taskId]);
+  }, [events, refetch, taskId]);
 
+  const diff = taskId === null ? null : (query.data ?? null);
   // Re-parsing a large diff on every unrelated render (a keystroke in the
   // commit box, say) is the one part of this that isn't free.
   const stat = useMemo(() => (diff === null ? EMPTY_DIFF_STAT : parseDiffStat(diff)), [diff]);
+  const error = query.error ? (query.error instanceof Error ? query.error.message : String(query.error)) : null;
 
-  return { diff, stat, error, loading, refresh };
+  return { diff, stat, error, loading: query.isFetching, refresh };
 }

@@ -52,3 +52,42 @@ export function parseDiffStat(diff: string): DiffStat {
 export function formatDiffStat(stat: DiffStat): string {
   return `${stat.files} file${stat.files === 1 ? "" : "s"} +${stat.additions} −${stat.deletions}`;
 }
+
+/**
+ * Splits a unified multi-file diff into per-file chunks keyed by path.
+ * Maps both the a/ and b/ names so renames and deletes resolve either way.
+ */
+export function splitDiffByFile(diff: string): Map<string, string> {
+  const out = new Map<string, string>();
+  if (!diff) return out;
+  const chunks = diff.split(/^(?=diff --git )/m);
+  for (const chunk of chunks) {
+    if (!chunk.startsWith("diff --git ")) continue;
+    const nl = chunk.indexOf("\n");
+    const header = nl === -1 ? chunk : chunk.slice(0, nl);
+    const paths = parseDiffGitHeader(header);
+    if (!paths) continue;
+    out.set(paths.b, chunk);
+    if (paths.a !== paths.b) out.set(paths.a, chunk);
+  }
+  return out;
+}
+
+function parseDiffGitHeader(header: string): { a: string; b: string } | null {
+  // Handles quoted and unquoted paths: diff --git a/foo b/foo
+  const m = header.match(/^diff --git (?:"a\/((?:[^"\\]|\\.)*)"|a\/(\S+)) (?:"b\/((?:[^"\\]|\\.)*)"|b\/(\S+))\s*$/);
+  if (m) {
+    const unquote = (s: string) => s.replace(/\\(.)/g, "$1");
+    const a = m[1] !== undefined ? unquote(m[1]) : (m[2] ?? "");
+    const b = m[3] !== undefined ? unquote(m[3]) : (m[4] ?? "");
+    if (a || b) return { a, b };
+  }
+  // Fallback: take the two last space-separated tokens (best effort).
+  const parts = header.split(" ");
+  if (parts.length >= 4) {
+    const a = parts[parts.length - 2].replace(/^a\//, "");
+    const b = parts[parts.length - 1].replace(/^b\//, "");
+    return { a, b };
+  }
+  return null;
+}

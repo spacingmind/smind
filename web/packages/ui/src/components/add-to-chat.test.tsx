@@ -185,8 +185,8 @@ async function renderPanes(files: TaskFilesResult["files"], diff: string, limits
   client.nth("daemon.info", 0).resolve({ attachments: limits });
   client.nth("task.files", 0).resolve({ files });
   await flush();
-  for (let i = 0; i < client.calls.filter((c) => c.method === "task.fileDiff").length; i++) {
-    client.nth("task.fileDiff", i).resolve({ diff });
+  for (let i = 0; i < client.calls.filter((c) => c.method === "task.diff").length; i++) {
+    client.nth("task.diff", i).resolve({ diff });
   }
   await flush();
   await flush();
