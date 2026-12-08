@@ -139,6 +139,7 @@ func TestStewardE2E_FakeLLM_AcceptedThenStale(t *testing.T) {
 	if after.Stale == "" || after.MergeReady || after.Verdict != steward.VerdictAccepted {
 		t.Fatalf("view after the head moved = %+v", after)
 	}
+	e.api.inbox.Poke() // the inbox derive is cached until the next poke
 	if keys := inboxReviewKeys(t, e); len(keys) != 0 {
 		t.Fatalf("a stale review must leave the inbox: %v", keys)
 	}

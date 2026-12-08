@@ -247,6 +247,13 @@ type Service struct {
 
 	mu        sync.Mutex
 	firstSeen map[string]time.Time // permission and question keys: when this process first saw them
+	cache     *snapshot
+	noCache   bool // test-only: fixtures mutate sources without a poke
+	titles    map[int64]string
+}
+
+type snapshot struct {
+	items []Item
 }
 
 func (s *Service) now() time.Time {
@@ -257,10 +264,36 @@ func (s *Service) now() time.Time {
 }
 
 func (s *Service) title(id int64) string {
-	if s.TaskTitle != nil {
-		return s.TaskTitle(id)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.titleLocked(id)
+}
+
+// titleLocked is title for callers that already hold s.mu.
+func (s *Service) titleLocked(id int64) string {
+	if id == 0 {
+		return ""
 	}
-	return ""
+	if t, ok := s.titles[id]; ok {
+		return t
+	}
+	t := ""
+	if s.TaskTitle != nil {
+		t = s.TaskTitle(id)
+	}
+	if s.titles == nil {
+		s.titles = map[int64]string{}
+	}
+	s.titles[id] = t
+	return t
+}
+
+// Invalidate drops the cached snapshot so the next read derives fresh.
+func (s *Service) Invalidate() {
+	s.mu.Lock()
+	s.cache = nil
+	s.titles = nil
+	s.mu.Unlock()
 }
 
 // PermissionKey is the key of a pending permission request.
@@ -295,7 +328,7 @@ func (s *Service) derive() ([]Item, error) {
 					s.firstSeen[key] = now
 				}
 				items = append(items, Item{
-					Key: key, Kind: KindPermission, TaskID: p.TaskID, Title: s.title(p.TaskID),
+					Key: key, Kind: KindPermission, TaskID: p.TaskID, Title: s.titleLocked(p.TaskID),
 					Summary: PermissionSummary(p.Detail), CreatedAt: s.firstSeen[key], Attention: "high",
 					Links: Links{TaskID: p.TaskID, RunID: p.RunID, PermissionRequestID: p.RequestID},
 				})
@@ -310,7 +343,7 @@ func (s *Service) derive() ([]Item, error) {
 					s.firstSeen[key] = now
 				}
 				items = append(items, Item{
-					Key: key, Kind: KindQuestion, TaskID: q.TaskID, Title: s.title(q.TaskID),
+					Key: key, Kind: KindQuestion, TaskID: q.TaskID, Title: s.titleLocked(q.TaskID),
 					Summary: QuestionSummary(q.Request), CreatedAt: s.firstSeen[key], Attention: "high",
 					Links: Links{TaskID: q.TaskID, RunID: q.RunID, QuestionRequestID: q.RequestID},
 				})
@@ -681,8 +714,16 @@ func (s *Service) withState(items []Item, states []store.InboxState) []Item {
 }
 
 // all derives the items with state applied and garbage-collects state rows of
-// keys that no longer derive.
+// keys that no longer derive. The result is cached until Invalidate.
 func (s *Service) all() ([]Item, error) {
+	s.mu.Lock()
+	if s.cache != nil && !s.noCache {
+		out := append([]Item(nil), s.cache.items...)
+		s.mu.Unlock()
+		return out, nil
+	}
+	s.mu.Unlock()
+
 	items, err := s.derive()
 	if err != nil {
 		return nil, err
@@ -710,7 +751,13 @@ func (s *Service) all() ([]Item, error) {
 		}
 		return items[i].Key < items[j].Key
 	})
-	return items, nil
+	s.mu.Lock()
+	if s.cache == nil || s.noCache {
+		s.cache = &snapshot{items: items}
+	}
+	out := append([]Item(nil), s.cache.items...)
+	s.mu.Unlock()
+	return out, nil
 }
 
 // List returns the inbox, optionally filtered.
@@ -838,5 +885,9 @@ func (s *Service) set(keys []string, state string, until *time.Time, actor strin
 	if len(ok) == 0 {
 		return nil
 	}
-	return s.DB.SetInboxState(ok, state, until, actor, s.now())
+	if err := s.DB.SetInboxState(ok, state, until, actor, s.now()); err != nil {
+		return err
+	}
+	s.Invalidate()
+	return nil
 }

@@ -885,6 +885,7 @@ func TestInboxHostLinkIssuesWiredWhenFleetOn(t *testing.T) {
 	e.links.mu.Unlock()
 
 	kinds := func() []string {
+		e.api.inbox.svc.Invalidate()
 		items, err := e.api.inbox.svc.List(inbox.Filter{})
 		if err != nil {
 			t.Fatal(err)

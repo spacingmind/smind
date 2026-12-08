@@ -52,7 +52,7 @@ func newFx(t *testing.T) *fx {
 			return f.issues
 		},
 		TaskTitle: func(id int64) string { return "task " + string(rune('A'+id)) },
-		Now:       func() time.Time { return f.now }}
+		Now:       func() time.Time { return f.now }, noCache: true}
 	return f
 }
 

@@ -306,6 +306,7 @@ func TestInboxList_LivePermission_AnsweredThroughExistingRPC(t *testing.T) {
 	if _, err := budgetCall(t, api, human, "run.respondPermission", map[string]any{"runId": listed.Items[0].Links.RunID, "requestId": req.RequestID, "optionId": "allow-1"}); err != nil {
 		t.Fatalf("run.respondPermission: %v", err)
 	}
+	api.inbox.Poke() // production: the journal pokes after the answer
 	raw, _ = budgetCall(t, api, human, "inbox.list", map[string]any{})
 	if !strings.Contains(string(raw), `"items":[]`) {
 		t.Fatalf("an answered permission must leave the inbox: %s", raw)
@@ -335,6 +336,7 @@ func TestInboxList_VerdictFromStoredValidation(t *testing.T) {
 	if err := svc.WriteBlocked(val.ID, "timeout", "ran out of time"); err != nil {
 		t.Fatal(err)
 	}
+	e.api.inbox.Poke() // production: the journal pokes after the write
 	raw, _ := budgetCall(t, e.api, human, "inbox.list", map[string]any{})
 	if !strings.Contains(string(raw), "verdict:"+itoa64(val.ID)) || !strings.Contains(string(raw), "blocked: timeout") {
 		t.Fatalf("inbox = %s", raw)
@@ -429,5 +431,22 @@ func TestInbox_UpdatesWithoutPolling(t *testing.T) {
 	time.Sleep(2300 * time.Millisecond) // sleep-ok: negative window exceeding the retired 2 s poll period
 	if got := deriveCalls.Load(); got != 0 {
 		t.Fatalf("idle derive calls over 2.3s = %d, want 0 (periodic poll must be disabled)", got)
+	}
+}
+
+func TestInbox_PokeWithNoSubscribers_NoDerive(t *testing.T) {
+	t.Parallel()
+	e := newIdentEnv(t, "hang")
+	var calls atomic.Int64
+	e.api.SetStalledSource(func() map[int64]time.Time { calls.Add(1); return nil })
+	// Let any startup poke settle, then measure.
+	time.Sleep(350 * time.Millisecond) // sleep-ok: inbox debounce is 250ms
+	calls.Store(0)
+
+	e.api.inbox.Poke()
+	time.Sleep(350 * time.Millisecond) // sleep-ok: inbox debounce is 250ms
+
+	if n := calls.Load(); n != 0 {
+		t.Fatalf("derive ran %d times with no subscribers", n)
 	}
 }

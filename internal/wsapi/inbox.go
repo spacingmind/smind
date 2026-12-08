@@ -84,7 +84,7 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			out := make([]validation.View, 0, len(rows))
 			for _, r := range rows {
-				if v, err := vals.View(r.ID); err == nil {
+				if v, err := vals.ViewFromRow(r, true); err == nil {
 					out = append(out, v)
 				}
 			}
@@ -225,6 +225,9 @@ func (h *inboxHost) Poke() {
 	if h == nil {
 		return
 	}
+	// Drop the cached snapshot now so a read before the debounce fires
+	// derives fresh state.
+	h.svc.Invalidate()
 	select {
 	case h.poke <- struct{}{}:
 	default:
@@ -251,6 +254,10 @@ func (h *inboxHost) loop() {
 			case <-h.done:
 				return
 			case <-time.After(inboxDebounce):
+			}
+			if h.bus != nil && !h.bus.HasSubscribers(TopicInboxChanged) && !h.bus.hasTap() {
+				h.svc.Invalidate()
+				continue
 			}
 			h.check()
 		}
@@ -305,6 +312,7 @@ func inboxEventMatches(kind string) bool {
 
 // check publishes inbox.changed when the fingerprint moved.
 func (h *inboxHost) check() {
+	h.svc.Invalidate()
 	fp, err := h.svc.Fingerprint()
 	if err != nil {
 		return
