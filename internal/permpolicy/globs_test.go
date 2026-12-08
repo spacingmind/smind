@@ -274,3 +274,12 @@ func TestPolicy_GlobReadOnly_ShellNegationCannotHideEscape(t *testing.T) {
 		}
 	}
 }
+
+func TestPolicy_GlobReadOnly_NamedHomeIsNotRelative(t *testing.T) {
+	req := dReq(t, "cat ~root/*.go")
+	globFile(t, req.Worktree, "~root/inside.go")
+	wantAction(t, Decide(req, globPolicy(t, "cat")), ActionAsk)
+	if ok, _ := StewardScope(req); ok {
+		t.Fatal("Steward treated named home as relative")
+	}
+}

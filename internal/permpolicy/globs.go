@@ -126,6 +126,11 @@ func confinedGlob(req Request, pattern, cwd string) ([]string, error) {
 	if _, ok := pl.fs.(osFS); !ok || pl.windows != hostPlatform().windows || req.Worktree == "" || strings.ContainsAny(pattern, "$`\\") || strings.Contains(pattern, "**") {
 		return refuse()
 	}
+	// Only the plain home form is understood; ~user, ~+ and ~- must not
+	// be mistaken for relative directories inside the worktree.
+	if strings.HasPrefix(pattern, "~") && !strings.HasPrefix(pattern, "~/") {
+		return refuse()
+	}
 	for _, part := range strings.Split(pattern, string(filepath.Separator)) {
 		if part == ".." {
 			return refuse()
