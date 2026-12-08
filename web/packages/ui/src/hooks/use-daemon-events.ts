@@ -73,6 +73,9 @@ const FLEET_TOPICS = ["fleet.hosts.changed"];
 /** `config.updated` {key} (ADR-0062): a global config key was changed by `config.set`; the bridge re-reads config.get and the screens that key governs. */
 const CONFIG_TOPICS = ["config.updated"];
 
+/** `watch.pr` {watchId, taskId, prNumber, events:[{id, event, headSha}]} (#1385): a watched PR changed; the bridge re-reads the watch state and the inbox. */
+const PR_WATCH_TOPICS = ["watch.pr"];
+
 const TOPICS = [
   "task.status",
   "run.status",
@@ -92,6 +95,7 @@ const TOPICS = [
   ...STEWARD_TOPICS,
   ...FLEET_TOPICS,
   ...CONFIG_TOPICS,
+  ...PR_WATCH_TOPICS,
 ];
 
 /**

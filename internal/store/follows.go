@@ -392,6 +392,12 @@ func StallNoticeID(taskID int64, since time.Time) string {
 	return fmt.Sprintf("s%d:%d", taskID, since.UTC().Unix())
 }
 
+// WatchNoticeID is the unique id of the notice that tells followers about the
+// changes of one PR watch up to eventID (#1385): one per poll's newest event.
+func WatchNoticeID(watchID, eventID int64) string {
+	return fmt.Sprintf("w%d:%d", watchID, eventID)
+}
+
 // UnnoticedRunsForFollow returns the finished runs of f's target that f covers
 // and whose notice does not exist yet, oldest first. A standing follow covers
 // every run started at or after its cutoff; a per-send follow only its dispatch

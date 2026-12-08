@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/spacingmind/smind/internal/gate"
+	"slices"
 	"strings"
 	"testing"
 
@@ -24,7 +25,7 @@ func TestMCPTools_NoApprovalToolInCatalog(t *testing.T) {
 			t.Fatalf("tools/list contains approval tool %q", name)
 		}
 	}
-	want := []string{"task_new", "task_list", "chat_list", "chat_new", "task_send", "task_status", "task_logs", "task_permissions", "task_wait", "task_stop", "workspace_list", "task_get", "run_list", "provider_list", "profile_list", "task_archive", "task_follow", "task_unfollow", "task_set_mode", "task_options", "task_set_option", "task_diff", "queue_list", "queue_cancel", "usage_summary", "account_usage"}
+	want := []string{"task_new", "task_list", "chat_list", "chat_new", "task_send", "task_status", "task_logs", "task_permissions", "task_wait", "task_stop", "workspace_list", "task_get", "run_list", "provider_list", "profile_list", "task_archive", "task_follow", "task_unfollow", "pr_watch", "task_set_mode", "task_options", "task_set_option", "task_diff", "queue_list", "queue_cancel", "usage_summary", "account_usage"}
 	got := mcpToolNames(t, env.cs)
 	for _, w := range want {
 		found := false
@@ -273,6 +274,24 @@ func TestMCPInstructions_ListEveryGateReason(t *testing.T) {
 	for _, reason := range []string{gate.ReasonNotSignedIn, gate.ReasonOutOfPlan, gate.ReasonCoolingDown, gate.ReasonUnsupportedByHarness, gate.ReasonModelNotInPlan} {
 		if !strings.Contains(mcpInstructions, reason) {
 			t.Fatalf("mcpInstructions does not mention gate reason %q", reason)
+		}
+	}
+}
+
+// TestWatchAuthority_MCPCatalogue pins #1385 AC6/AC9 on the MCP side: the one
+// watch tool is the own-task, notification-only pr_watch, and the catalogue has
+// no follow-up, automation, merge or push tool.
+func TestWatchAuthority_MCPCatalogue(t *testing.T) {
+	env := newMCPSession(t)
+	names := mcpToolNames(t, env.cs)
+	if !slices.Contains(names, "pr_watch") {
+		t.Fatalf("tools/list = %v, want pr_watch", names)
+	}
+	for _, name := range names {
+		for _, bad := range []string{"followup", "follow_up", "automation", "merge", "push", "unwatch"} {
+			if strings.Contains(name, bad) {
+				t.Fatalf("tools/list contains %q (%s)", name, bad)
+			}
 		}
 	}
 }

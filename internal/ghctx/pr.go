@@ -20,7 +20,7 @@ const prTimeout = 20 * time.Second
 const knownRepoTTL = 2 * time.Hour
 
 // prFields is the --json field list shared by `gh pr list` and `gh pr view`.
-const prFields = "number,url,title,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup"
+const prFields = "number,url,title,state,isDraft,headRefName,headRefOid,baseRefName,isCrossRepository,mergeable,reviewDecision,statusCheckRollup,updatedAt"
 
 // ghPRJSON is gh's --json shape for a PR. Every field is optional: absent or
 // null values stay zero and map to the "unknown" end of each enum.
@@ -36,6 +36,7 @@ type ghPRJSON struct {
 	IsCrossRepository bool          `json:"isCrossRepository"`
 	Mergeable         string        `json:"mergeable"`
 	ReviewDecision    string        `json:"reviewDecision"`
+	UpdatedAt         string        `json:"updatedAt"`
 	StatusCheckRollup []ghCheckJSON `json:"statusCheckRollup"`
 }
 
@@ -218,6 +219,7 @@ func mapPR(r ghPRJSON, repo forge.Repo, now time.Time) (forge.PR, bool) {
 		ReviewDecision: mapReviewDecision(r.ReviewDecision),
 		Checks:         rollupChecks(r.StatusCheckRollup),
 		FetchedAt:      now,
+		UpdatedAt:      r.UpdatedAt,
 	}, true
 }
 

@@ -1147,6 +1147,37 @@ CREATE TABLE IF NOT EXISTS push_outbox (
     sent_at     TIMESTAMP
 );
 CREATE INDEX IF NOT EXISTS idx_push_outbox_pending ON push_outbox(status, id) WHERE status = 'pending';
+-- PR watches (#1385): a persisted declared interest in one task's PR and its
+-- mapped change events (ids and enums only, never review or log text).
+CREATE TABLE IF NOT EXISTS pr_watches (
+    id                   INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id              INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    workspace_id         INTEGER NOT NULL,
+    repo                 TEXT NOT NULL,
+    pr_number            INTEGER NOT NULL,
+    created_by           TEXT NOT NULL DEFAULT 'human',
+    status               TEXT NOT NULL DEFAULT 'active',
+    observed             TEXT NOT NULL DEFAULT '',
+    acked_event_id       INTEGER NOT NULL DEFAULT 0,
+    poll_minutes         INTEGER NOT NULL DEFAULT 5,
+    next_allowed_at      TIMESTAMP,
+    last_polled_at       TIMESTAMP,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    last_error_code      TEXT NOT NULL DEFAULT '',
+    created_at           TIMESTAMP NOT NULL,
+    updated_at           TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pr_watches_task ON pr_watches(task_id, status);
+CREATE TABLE IF NOT EXISTS pr_watch_events (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    watch_id    INTEGER NOT NULL REFERENCES pr_watches(id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    event       TEXT NOT NULL,
+    head_sha    TEXT NOT NULL DEFAULT '',
+    payload     TEXT NOT NULL DEFAULT '{}',
+    created_at  TIMESTAMP NOT NULL,
+    UNIQUE (watch_id, fingerprint)
+);
 -- Chat compaction (#1151): a stored summary of a chat's older turns plus its
 -- recent turns verbatim, delivered once to the fresh provider session the next
 -- run starts. A VIEW over the chat's history: runs and run_events are never

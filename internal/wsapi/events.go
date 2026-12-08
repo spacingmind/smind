@@ -62,6 +62,10 @@ const (
 	// episode of an orchestrating task's tree (internal/stall). since is the
 	// RFC 3339 UTC instant the subtree last had activity.
 	TopicTaskStalled = "task.stalled"
+	// TopicWatchPR carries one poll's mapped changes of a watched PR (#1385):
+	// {watchId, taskId, prNumber, events:[{id, event, headSha}]}. Ids and enums
+	// only; a client refetches the inbox and the watch from it.
+	TopicWatchPR = "watch.pr"
 	// TopicForgeStatus carries {status} when the daemon host's forge sign-in
 	// state changed (ADR-0039 section 8): after forge.setToken/forge.logout
 	// and when a status read sees a change. The status has no canSetToken
@@ -148,6 +152,7 @@ var knownTopics = map[string]bool{
 	TopicMcpServerDeleted:       true,
 	TopicTaskGit:                true,
 	TopicTaskStalled:            true,
+	TopicWatchPR:                true,
 	TopicValidationUpdated:      true,
 	TopicStewardUpdated:         true,
 	TopicInboxChanged:           true,
@@ -862,6 +867,22 @@ func (c *conn) writeEventNotification(n eventNotification) {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	_ = c.tr.Send(data)
+}
+
+// watchPRPayload is the payload of watch.pr events.
+type watchPRPayload struct {
+	WatchID  int64          `json:"watchId"`
+	TaskID   int64          `json:"taskId"`
+	PRNumber int            `json:"prNumber"`
+	Events   []watchPREvent `json:"events"`
+}
+
+type watchPREvent struct {
+	ID      int64  `json:"id"`
+	Event   string `json:"event"`
+	HeadSha string `json:"headSha,omitempty"`
+	// High marks an attention=high change (the only kind that pushes).
+	High bool `json:"high,omitempty"`
 }
 
 // stalledPayload is the payload of task.stalled events.

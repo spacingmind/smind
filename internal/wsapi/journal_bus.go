@@ -168,6 +168,16 @@ func (j *journalBus) build(e events.Event) (string, any, bool) {
 		return k.Topic, taskArchivedPayload{Task: t}, true
 	case events.KindTaskStalled:
 		return k.Topic, stalledPayload{TaskID: e.TaskID, Title: rowString(row, "title"), Minutes: int(rowInt(row, "minutes")), Since: rowString(row, "since")}, true
+	case events.KindWatchPR:
+		p := watchPRPayload{WatchID: rowInt(row, "watchId"), TaskID: e.TaskID, PRNumber: int(rowInt(row, "prNumber"))}
+		if evs, ok := row["events"].([]any); ok {
+			for _, it := range evs {
+				if m, ok := it.(map[string]any); ok {
+					p.Events = append(p.Events, watchPREvent{ID: rowInt(m, "id"), Event: rowString(m, "event"), HeadSha: rowString(m, "headSha"), High: m["high"] == true})
+				}
+			}
+		}
+		return k.Topic, p, true
 	case events.KindTaskDeleted:
 		var space *int64
 		if _, ok := row["spaceId"]; ok {

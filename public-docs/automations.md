@@ -66,6 +66,13 @@ state and `smind automation show 1` shows the next fire times.
   the event as quoted data: the task, the run, the kind and the handoff
   summary, capped at 4 KB.
 
+- **github.pr**: the follow-up of a [watched pull request](git-and-prs.md#watch-a-pull-request).
+  It fires on a change the watch saw (a failed check, a review, a review comment or a merge conflict by default; `prEvents`
+  can add `check_passed`, `merged` and `closed`) and queues one prompt on the task that owns the PR, with a
+  `[pr watch #id]` header. It makes no GitHub call of its own. At most one an hour by default (four at most). It
+  never force-pushes or merges, and the prompt carries ids, the check names and the reviewer's handle as quoted data,
+  never a review or comment body or a log.
+
 ## What starts, and how it is limited
 
 The task uses the profile, model and permission mode you wrote in the

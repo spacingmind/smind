@@ -155,7 +155,7 @@ export function ComposerStatusChips({
       )}
       {showOther && <ConcurrencyChip chat={otherRunningChat} onJump={() => onJumpToChat?.(otherRunningChat.id)} />}
       {showDiff && <DiffStatChip stat={diffStat} onOpenDiff={onOpenDiff} />}
-      {git?.pr && <PrChip pr={git.pr} />}
+      {git?.pr && <PrChip pr={git.pr} taskId={git.taskId} />}
       {showConflicts && <ConflictsChip base={git?.conflict?.against || git?.base?.ref || "base"} onOpenDiff={onOpenDiff} />}
       {extra}
     </div>

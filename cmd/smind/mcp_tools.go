@@ -26,6 +26,7 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "chat_new", Description: "Create a chat under a task. Keys: chat{id,title,...}."}, mcpChatNew(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_send", Description: "Start a run (returns {runId} immediately). Keys: runId, chatId, queued, queueId, position, host. Optional: profileId, model, permissionMode (no auto-approving modes), prompt or promptFile, brief. With host: starts remote run."}, mcpTaskSend(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_archive", Description: "Archive a finished task (checkpoints uncommitted changes onto its branch, removes worktree dir). Refuses while a run is active. Keys: task{id,...}."}, mcpTaskArchive(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "pr_watch", Description: "Watch your own task's PR."}, mcpPRWatch(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_follow", Description: "Follow a task: hear about its finished runs on your own chat without sending to it. Keys: follow{id,targetTaskId,kinds,state,followUntil}, suppressed. Optional kinds (run|failure|handoff) and followUntil (RFC3339)."}, mcpTaskFollow(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_unfollow", Description: "Cancel a follow: by followId, or every follow of yours on targetTaskId. Keys: cancelled."}, mcpTaskUnfollow(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "tree_post", Description: "Post to tree channel."}, mcpTreePost(client))

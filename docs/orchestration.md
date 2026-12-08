@@ -555,7 +555,7 @@ person, derived on every read from existing state, plus a small table of what
 the Human did to each item. It answers, approves and merges nothing.
 
 Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
-`host_down`, `host_refused`, `run_failed`, `handoff_blocked`. States: `new`, `seen`, `snoozed`,
+`host_down`, `host_refused`, `run_failed`, `handoff_blocked`, `pr` (a change on a watched PR, see [Watching a PR](#watching-a-pr-1385)). States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
 **Updates (E5, #1274):** The inbox is a durable consumer (`inbox`) of the event
@@ -564,6 +564,46 @@ transitions (plus live pokes for in-memory permission, question, validation,
 steward, stall and fleet events, and inbox setters) with a 250 ms debounce and
 no periodic 2 s poll. When the derived fingerprint changes, `wsapi` publishes
 `inbox.changed`.
+
+## Watching a PR (#1385)
+
+A **watch** is a persisted, declared interest in one task's pull request (`pr_watches`, with the mapped changes in
+`pr_watch_events`). Before it, PR state was polled only while a client looked (`gitstate`, interest-driven): a Lead opened
+a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the retired ADR-0066 draft, #1047):
+
+- **Detection is polling** through the forge client (`internal/prwatch`): one list call per repo per tick, the details
+  call (the PR view plus the GraphQL threads: booked as two calls) only for a PR whose list row changed
+  (`updatedAt`, checks, review decision, mergeable, head sha, state). Its own `prwatch:` ledger takes 30 of the host's 240
+  hourly calls; the 15 s repo floor, the 10 min backoff on 403/429 and the `forge_unauthenticated` suspension are the
+  budget lane's rules; `next_allowed_at` persists, so a restart never bursts. Default cadence 5 minutes. Zero watches
+  mean zero forge calls; at most 20 are active. A watch needs no client and no `automations.enabled`.
+- **Six events**, each deduped by a fingerprint `ghpr:<repo>:<pr>:<kind>:<anchor>`: `check_failed` (the rollup turned
+  failing on a head), `check_passed` (green after a recorded failure), `review`, `comment`, `conflict` and
+  `merged`/`closed` (terminal: the watch completes). A push is a cursor update, not an event, so a fix push that fails CI is
+  a new `check_failed` by design. A PR first seen never replays its reviews and comments. Events carry ids, enums, handles and
+  capped check names: **never a review body, a comment body or a check log**.
+- **Surfaces.** Each poll appends one `watch.pr` journal event (bus topic `watch.pr`): the task's followers get **one
+  coalesced `[child event]` notice per poll**, and the inbox gets a **derived `pr` item** (nothing is stored as a
+  notification row): the newest unacknowledged event that still matters, `check_failed` leaving when a later
+  `check_passed` exists, attention high for a failed check, changes requested, a conflict and a merge.
+  Resolving the item advances the watch's acknowledged cursor. Only attention=high changes are pushed to paired phones (push kind `pr`, a fixed body with no PR, reviewer or
+  check text); a plain comment or a green re-run never is.
+- **Who may watch.** A human (direct or over the relay) may `pr.watch`/`pr.unwatch`; an agent may `pr.watch` (MCP `pr_watch`)
+  for **its own task only**, notification-only, ending with the task; a run an automation started may not. A task that
+  opens a PR with `task.createPr` watches it automatically. Enabling the follow-up is an `automation.*` call:
+  human + local only.
+- **Follow-up (opt-in).** An automation of signal kind `github.pr` with a `target` (the owning task and its chat):
+  the engine's rails apply unchanged (single flight, `maxRunsPerHour` default 1 and at most 4, a 24 h dedupe window, the wall
+  clock, auto-pause after 3 failed runs, an audit row before the prompt), it queues **one prompt on the owning task** with
+  origin `automation` and a `[pr watch #<id>]` header, and it reads the watch's stored events, so it makes no forge call of
+  its own. The prompt is an envelope: JSON data in the untrusted-data block, strings capped at 512 chars, placeholders only
+  validated scalars (`signal.prNumber`, `prUrl`, `event`, `checks`, `reviewState`, `reviewAuthor`, `repo`, `headSha`). It never
+  archives the owning task. It never force-pushes or merges: unattended permission modes are refused unless
+  `automations.allowUnattendedModes`, `task.updatePr` is fast-forward only, push and merge stay always-ask and the MCP
+  server has no merge or push tool. The honest limit is the same as everywhere: an agent's own shell is bounded by its
+  permission mode, not by smind.
+
+Out of scope: webhooks, REST with ETags, auto-merge.
 
 ## Agent questions
 

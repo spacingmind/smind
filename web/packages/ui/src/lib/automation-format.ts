@@ -3,6 +3,7 @@ import type { AutomationAuditRow, AutomationSignalSpec, AutomationView } from "@
 /** "cron 0 3 * * * UTC" / "ci on develop": what starts the automation. */
 export function signalSummary(signal: AutomationSignalSpec): string {
   if (signal.kind === "cron") return `cron ${signal.cron ?? ""} UTC`;
+  if (signal.kind === "github.pr") return "PR follow-up";
   return `${signal.workflow ?? ""} on ${signal.branch || "develop"}`;
 }
 
