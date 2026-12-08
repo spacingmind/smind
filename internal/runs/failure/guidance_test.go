@@ -20,6 +20,7 @@ func TestGuidance_PerClass(t *testing.T) {
 		KindContextWindowExceeded: {"fresh chat", "do not retry the same chat", "do not fall back"},
 		KindSessionBudgetExceeded: {"session budget", "A human raises it", "do not retry and do not fall back"},
 		KindTooManyDenials:        {"review the permission policy", "do not retry the same run", "do not widen permissions"},
+		KindNetwork:               {"could not be reached", "will wait and retry", "Do not fail the work over"},
 	} {
 		got := Guidance(kind)
 		for _, w := range want {
@@ -37,7 +38,7 @@ func TestGuidance_PerClass(t *testing.T) {
 // fix setup, 1 = anything else.
 func TestExitCode_PerClass(t *testing.T) {
 	for kind, want := range map[string]int{
-		KindPlanWindowExhausted: 6, KindTransient429: 6, KindRateLimited: 6,
+		KindPlanWindowExhausted: 6, KindTransient429: 6, KindRateLimited: 6, KindNetwork: 6,
 		KindAuthExpired: 7, KindModelNotInPlan: 7,
 		KindContextWindowExceeded: 7, KindSessionBudgetExceeded: 7, KindTooManyDenials: 7,
 		KindCLIExited: 1, "": 1, "martian": 1,
