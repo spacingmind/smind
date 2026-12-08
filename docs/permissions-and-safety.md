@@ -133,6 +133,11 @@ The shorthand forms of that same push are resolved before matching (#1344):
 configuration to leave that destination alone (no configured `origin` refspec
 list, mirror, tag option, follow-tags, `matching` default or another push
 remote); a HEAD refspec names origin itself, so only the branch is read.
+The flags `-q`, `--quiet`, `-v`, `--verbose`, `-u`, `--set-upstream` and
+`--porcelain` do not change the target and are dropped before matching, so
+`git push -q origin <task branch>` is allowed like the plain form; any other
+flag leaves the segment to the rules as written. A word the shell expands
+(`git push origin $b`) is never resolved by the engine and stays `ask`.
 Resolution runs read-only git with a short timeout, and only when the segment's
 directory is inside the task worktree: a `cd` out of it never decides what git
 reads. Anything else, a detached HEAD, a missing upstream or any git error stays

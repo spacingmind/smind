@@ -193,3 +193,53 @@ func TestPolicyPush_CwdOutsideWorktree_Asks(t *testing.T) {
 		}
 	}
 }
+
+// A harmless reporting or tracking flag does not break the match: the push is
+// judged as `git push origin <branch>` with the flag dropped.
+func TestPolicyPush_BenignFlags_Allowed(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, pushOwn)
+	for _, cmd := range []string{
+		"git push -q origin task-branch",
+		"git push --quiet origin task-branch",
+		"git push -v origin task-branch",
+		"git push --porcelain origin task-branch",
+		"git push --set-upstream origin task-branch",
+		"git push -q",
+		"git push -q origin HEAD",
+		"git push -v -u origin HEAD",
+	} {
+		req := pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch")
+		d := Decide(req, pol)
+		wantAction(t, d, ActionAllow)
+		if d.Normalized != "git push origin task-branch" {
+			t.Errorf("%q: audit target = %q", cmd, d.Normalized)
+		}
+	}
+}
+
+// Refusals stay refusals with a benign flag: another branch, a refspec, another
+// remote, a non-benign flag, and a dynamic word (never resolved by the engine).
+func TestPolicyPush_BenignFlags_OtherTargets_Ask(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, pushOwn)
+	for _, cmd := range []string{
+		"git push -q origin other-branch",
+		"git push -q origin task-branch:main",
+		"git push -q origin HEAD:main",
+		"git push -q upstream task-branch",
+		"git push -q --delete origin task-branch",
+		"git push -q origin task-branch other-branch",
+		"git push -q origin $b",
+		"b=$(git branch --show-current); git push origin $b",
+	} {
+		req := pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch")
+		if d := Decide(req, pol); d.Action == ActionAllow {
+			t.Errorf("%q = allow, want ask or deny", cmd)
+		}
+	}
+	for _, cmd := range []string{"git push -q --tags origin task-branch", "git push -q --force origin task-branch", "git push -q origin +task-branch"} {
+		d := Decide(pushRepo(t, dReq(t, cmd), "task-branch", "origin/task-branch"), pol)
+		wantAction(t, d, ActionDeny)
+	}
+}

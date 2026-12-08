@@ -346,7 +346,6 @@ func TestPushOwnBranch_OtherRefsAsk(t *testing.T) {
 		"git push":                              ActionAsk,
 		"git push origin":                       ActionAsk,
 		"git push origin other":                 ActionAsk,
-		"git push -u origin task-branch":        ActionAsk,
 		"git push origin HEAD:develop":          ActionDeny,
 		"git push --force-with-lease":           ActionDeny,
 		"git push origin +x":                    ActionDeny,
