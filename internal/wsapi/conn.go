@@ -114,6 +114,17 @@ type conn struct {
 	mu       sync.Mutex
 	inflight map[string]*inflightRequest
 
+	// Heavy-read caps (issue #1374): heavySem bounds how many heavy read
+	// handlers run at once for this connection, and heavy joins identical
+	// (method, params) reads that are already in flight to one computation.
+	// heavyLimit is the semaphore size (0 = DefaultHeavyReadLimit); the
+	// semaphore is created lazily under heavyMu so a test can set the limit
+	// after newConn.
+	heavyMu    sync.Mutex
+	heavy      map[string]*heavyCall
+	heavySem   chan struct{}
+	heavyLimit int
+
 	// eventsSub/eventsBus, when non-nil, arm this connection's ADR-0005
 	// event subscription: serve registers the subscriber on the shared
 	// bus, layers the per-connection events.subscribe/events.unsubscribe
@@ -182,6 +193,7 @@ func newConn(tr Transport, handlers map[string]handlerFunc) *conn {
 		tr:       tr,
 		handlers: handlers,
 		inflight: make(map[string]*inflightRequest),
+		heavy:    make(map[string]*heavyCall),
 	}
 }
 
@@ -309,7 +321,13 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 			return
 		}
 	}
-	result, err := h(reqCtx, rc, env.Params)
+	var result any
+	var err error
+	if _, heavy := heavyReadMethods[env.Method]; heavy {
+		result, err = c.heavyRead(reqCtx, rc, h, env.Method, env.Params)
+	} else {
+		result, err = h(reqCtx, rc, env.Params)
+	}
 	if err != nil {
 		c.sendError(env.ID, err)
 		return
@@ -318,6 +336,120 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 	if rc.afterResponse != nil {
 		rc.afterResponse()
 	}
+}
+
+// DefaultHeavyReadLimit is the per-connection cap on concurrently running
+// heavy read handlers (issue #1374; the Human decided K=4). A heavy read is
+// one that can allocate a lot or run long -- a diff, a log, a file read --
+// so one connection cannot make the daemon allocate without bound by firing
+// hundreds of them at once.
+const DefaultHeavyReadLimit = 4
+
+// heavyReadMethods is the set of methods subject to the per-connection
+// heavy-read cap and in-flight coalescing (issue #1374).
+var heavyReadMethods = map[string]struct{}{
+	"task.fileDiff":    {},
+	"task.diff":        {},
+	"task.files":       {},
+	"run.logs":         {},
+	"task.searchIndex": {},
+	"file.read":        {},
+}
+
+// heavyCall is one in-flight heavy read shared by every identical
+// (method, params) request that arrived while it ran. waiters counts the
+// requests still interested in it: when the last one cancels, the shared
+// computation is cancelled too.
+type heavyCall struct {
+	done     chan struct{}
+	result   any
+	err      error
+	cancel   context.CancelFunc
+	waiters  int
+	finished bool
+}
+
+// heavyRead runs one heavy read under the connection's semaphore, sharing
+// the computation with identical requests already in flight. Identical means
+// the same method and the exact same params bytes on the same connection --
+// so two requests can never observe a different result than they would alone:
+// everything a heavy handler may read from requestContext (identity, channel,
+// message limit) is per-connection and identical too, only the request id
+// differs, and each waiter writes its own response under its own id.
+func (c *conn) heavyRead(ctx context.Context, rc *requestContext, h handlerFunc, method string, params json.RawMessage) (any, error) {
+	key := method + "\x00" + string(params)
+
+	c.heavyMu.Lock()
+	call, joined := c.heavy[key]
+	if joined {
+		call.waiters++
+		c.heavyMu.Unlock()
+	} else {
+		callCtx, cancel := context.WithCancel(rc.connectionContext)
+		call = &heavyCall{done: make(chan struct{}), cancel: cancel, waiters: 1}
+		c.heavy[key] = call
+		c.heavyMu.Unlock()
+		crash.Go("wsapi.heavyRead", func() { c.runHeavy(callCtx, key, call, rc, h, params) })
+	}
+
+	select {
+	case <-call.done:
+		return call.result, call.err
+	case <-ctx.Done():
+		// This request no longer wants the answer (cancel or disconnect).
+		// The shared computation keeps going for the others; when nobody is
+		// left it is cancelled, and a later request starts a fresh one.
+		c.heavyMu.Lock()
+		call.waiters--
+		if call.waiters <= 0 && !call.finished {
+			call.cancel()
+			if c.heavy[key] == call {
+				delete(c.heavy, key)
+			}
+		}
+		c.heavyMu.Unlock()
+		return nil, ctx.Err()
+	}
+}
+
+// runHeavy acquires a heavy-read slot, runs the shared handler, publishes its
+// result to every waiter and releases the slot. The handler runs on callCtx,
+// not on any one request's context, so one waiter cancelling never aborts the
+// answer the others are waiting for.
+func (c *conn) runHeavy(ctx context.Context, key string, call *heavyCall, rc *requestContext, h handlerFunc, params json.RawMessage) {
+	sem := c.heavySemaphore()
+	var result any
+	var err error
+	select {
+	case sem <- struct{}{}:
+		result, err = h(ctx, rc, params)
+		<-sem
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+
+	c.heavyMu.Lock()
+	call.result, call.err, call.finished = result, err, true
+	if c.heavy[key] == call {
+		delete(c.heavy, key)
+	}
+	close(call.done)
+	c.heavyMu.Unlock()
+}
+
+// heavySemaphore returns the connection's heavy-read semaphore, creating it
+// from heavyLimit (default DefaultHeavyReadLimit) on first use.
+func (c *conn) heavySemaphore() chan struct{} {
+	c.heavyMu.Lock()
+	defer c.heavyMu.Unlock()
+	if c.heavySem == nil {
+		limit := c.heavyLimit
+		if limit <= 0 {
+			limit = DefaultHeavyReadLimit
+		}
+		c.heavySem = make(chan struct{}, limit)
+	}
+	return c.heavySem
 }
 
 // terminate reports whether id's terminal response has not yet been sent,

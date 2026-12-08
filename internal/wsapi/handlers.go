@@ -1042,6 +1042,8 @@ func handleTaskRetrySetup(wm *workspace.Manager) handlerFunc {
 // changes.
 type taskDiffResult struct {
 	Diff string `json:"diff"`
+	// Truncated is true when Diff was cut at ResponseCapBytes (#1374).
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // handleTaskDiff returns the task's full unified diff -- everything
@@ -1061,7 +1063,9 @@ func handleTaskDiff(wm *workspace.Manager) handlerFunc {
 		if err != nil {
 			return nil, fmt.Errorf("task.diff: %w", err)
 		}
-		return taskDiffResult{Diff: diff}, nil
+		var cut bool
+		diff, cut = capText(diff, ResponseCapBytes)
+		return taskDiffResult{Diff: diff, Truncated: cut}, nil
 	}
 }
 
@@ -1097,6 +1101,8 @@ func handleTaskFiles(wm *workspace.Manager) handlerFunc {
 // for a path with no changes.
 type taskFileDiffResult struct {
 	Diff string `json:"diff"`
+	// Truncated is true when Diff was cut at ResponseCapBytes (#1374).
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // handleTaskFileDiff returns one file's slice of the task's diff -- the
@@ -1117,7 +1123,9 @@ func handleTaskFileDiff(wm *workspace.Manager) handlerFunc {
 		if err != nil {
 			return nil, fmt.Errorf("task.fileDiff: %w", err)
 		}
-		return taskFileDiffResult{Diff: diff}, nil
+		var cut bool
+		diff, cut = capText(diff, ResponseCapBytes)
+		return taskFileDiffResult{Diff: diff, Truncated: cut}, nil
 	}
 }
 
@@ -2131,6 +2139,10 @@ func attachAndStream(ctx context.Context, rc *requestContext, reg *runs.Registry
 				return terminalResult(reg, runID)
 			}
 			switch e.Type {
+			case runs.EventTypeResync:
+				// The subscriber's bounded queue dropped events (#1374): the
+				// stream is no longer gapless, so tell the client to refetch.
+				rc.Emit("resync", runResyncParams{RunID: runID})
 			case taskrunner.EventTypeText:
 				rc.Emit("chunk", taskChunkParams{Text: e.Text})
 			case taskrunner.EventTypeUserMessage:
@@ -2201,6 +2213,14 @@ func terminalResult(reg *runs.Registry, runID string) (any, error) {
 // stream when a turn reports its usage (ADR-0020).
 type runUsageParams struct {
 	Usage *runs.RunUsage `json:"usage"`
+}
+
+// runResyncParams is the params of the "resync" event task.prompt/run.attach
+// emit when the connection's bounded attach queue dropped events (#1374):
+// the client should refetch the run's logs/status, because it can no longer
+// assume it saw every event in order.
+type runResyncParams struct {
+	RunID string `json:"runId"`
 }
 
 // runMcpServersParams is the params payload of an "mcp_servers" event
@@ -2424,6 +2444,9 @@ type runLogsResult struct {
 	HistoryPruned   bool          `json:"historyPruned,omitempty"`
 	HistoryPrunedAt string        `json:"historyPrunedAt,omitempty"`
 	Events          []runLogEvent `json:"events"`
+	// Truncated is true when the oldest Events were dropped to keep the
+	// response under ResponseCapBytes (#1374).
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // runLogEvents converts a run's history to its run.logs wire form, last tail
@@ -2531,6 +2554,7 @@ func handleRunLogs(reg *runs.Registry) handlerFunc {
 			Events:            events,
 			historyFields:     label,
 		}
+		res.Events, res.Truncated = capLogEvents(res.Events, ResponseCapBytes)
 		res.ExpiredPermissions = status.ExpiredPermissions
 		if status.LastPermissionExpiredAt != nil {
 			res.LastPermissionExpiredAt = status.LastPermissionExpiredAt.UTC().Format(time.RFC3339)
@@ -3473,4 +3497,34 @@ func withFallbackAction(status runs.RunStatus, fallbackID int64) *failure.Action
 		Provider: string(status.Provider), Model: status.Model, Window: status.FailureWindow,
 		ResetAt: status.FailureResetAt, FallbackProfileID: fallbackID, Now: time.Now(),
 	})
+}
+
+// ResponseCapBytes bounds one diff or run-log response (issue #1374; the
+// Human decided 8 MB). A larger result is cut and flagged truncated.
+const ResponseCapBytes = 8 << 20
+
+// capText cuts s to at most max bytes on a UTF-8 boundary and reports
+// whether it cut.
+func capText(s string, max int) (string, bool) {
+	if len(s) <= max {
+		return s, false
+	}
+	return capUTF8Reveal(s, max), true
+}
+
+// capLogEvents keeps the newest events whose approximate size (their
+// variable-length fields) fits max, dropping the oldest, and reports whether
+// it dropped any.
+func capLogEvents(events []runLogEvent, max int) ([]runLogEvent, bool) {
+	size := func(e runLogEvent) int {
+		return 64 + len(e.Text) + len(e.Summary) + len(e.Input) + len(e.Result) + len(e.Title)
+	}
+	total := 0
+	for i := len(events) - 1; i >= 0; i-- {
+		total += size(events[i])
+		if total > max {
+			return events[i+1:], true
+		}
+	}
+	return events, false
 }

@@ -1240,6 +1240,8 @@ export type RunHistorySource = "full" | "skeleton" | "rebuilt";
 // Terminal result of run.logs (internal/wsapi/handlers.go's runLogsResult).
 export interface RunLogsResult {
   runId: string;
+  /** The oldest events were dropped to stay under the daemon's response cap (#1374). */
+  truncated?: boolean;
   status: RunStatusValue;
   stopReason?: string;
   /** "needs-continue" when the run ended done at a cap (ADR-0027 D13). */
@@ -1377,6 +1379,8 @@ export interface DaemonFilesInfo {
 // changes.
 export interface TaskDiffResult {
   diff: string;
+  /** The daemon cut the diff at its response cap (#1374). */
+  truncated?: boolean;
 }
 
 // Result of task.searchIndex (internal/wsapi/handlers.go's
@@ -1407,6 +1411,8 @@ export interface TaskFilesResult {
 // for a path with no changes.
 export interface TaskFileDiffResult {
   diff: string;
+  /** The daemon cut the diff at its response cap (#1374). */
+  truncated?: boolean;
 }
 
 // Result of workspace.delete/space.delete (internal/wsapi/handlers.go's

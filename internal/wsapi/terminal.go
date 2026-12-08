@@ -60,6 +60,14 @@ type terminalDataParams struct {
 	Data string `json:"data"`
 }
 
+// terminalResyncParams is the params of the "resync" event terminal.attach
+// emits when the connection's bounded attach queue dropped output (#1374):
+// the client should refetch the session's scrollback, because it can no
+// longer assume it saw every byte in order.
+type terminalResyncParams struct {
+	TerminalID string `json:"terminalId"`
+}
+
 // terminalAttachResult is the terminal result of terminal.attach once the
 // session itself closes (the shell exited, or terminal.close was called).
 // Unlike a Run, a terminal session has no notion of succeeding or
@@ -96,6 +104,12 @@ func handleTerminalAttach(treg *terminal.Registry) handlerFunc {
 			case e, ok := <-events:
 				if !ok {
 					return terminalAttachResult{TerminalID: p.TerminalID}, nil
+				}
+				if e.Resync {
+					// The subscriber's bounded queue dropped output (#1374):
+					// tell the client to refetch the session's scrollback.
+					rc.Emit("resync", terminalResyncParams{TerminalID: p.TerminalID})
+					continue
 				}
 				rc.Emit("data", terminalDataParams{Data: base64.StdEncoding.EncodeToString(e.Data)})
 			case <-ctx.Done():
