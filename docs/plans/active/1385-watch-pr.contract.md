@@ -87,14 +87,14 @@ mutations:
   - id: M3
     file: internal/prwatch/events.go
     change: "a steady failing rollup re-emits check_failed on every poll"
-    find: "if cur.Checks != nil && cs == forge.ChecksFailure && prevChecks != forge.ChecksFailure {"
-    replace: "if cur.Checks != nil && cs == forge.ChecksFailure {"
+    find: "&& prevChecks != forge.ChecksFailure {"
+    replace: "&& prevChecks != \"never\" {"
     expectFail: [TestWatchSource_EventMapping]
   - id: M4
     file: internal/store/pr_watches.go
     change: "events are no longer deduped by fingerprint"
     find: "INSERT OR IGNORE INTO pr_watch_events"
-    replace: "INSERT INTO pr_watch_events"
+    replace: "INSERT OR REPLACE INTO pr_watch_events"
     expectFail: [TestWatchSource_DedupeFingerprints]
   - id: M5
     file: internal/prwatch/poller.go

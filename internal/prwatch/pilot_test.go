@@ -109,7 +109,7 @@ func TestWatchPilot_ScriptedGh(t *testing.T) {
 	}
 	lim := automation.Limits{MaxBudgetUSD: 10}
 	a, err := automation.Create(db, automation.Def{Name: "pr-follow-up", WorkspaceID: ws.ID, Target: &automation.Target{TaskID: task.ID, ChatID: chat.ID},
-		Signal: automation.SignalSpec{Kind: automation.KindPR},
+		Signal:   automation.SignalSpec{Kind: automation.KindPR},
 		Template: automation.Template{TitleTemplate: "PR {{signal.prNumber}}", PromptTemplate: "PR #{{signal.prNumber}} {{signal.event}}: fix it with a fast-forward push."}}, lim)
 	if err != nil {
 		t.Fatal(err)

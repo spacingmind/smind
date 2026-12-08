@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -28,7 +29,7 @@ func TestWatch_EventsReachFollowers(t *testing.T) {
 	}
 	ev.TaskID = e.child.ID
 	for i := 0; i < 2; i++ { // a replay enqueues nothing twice
-		if err := c.noticeWatchPR(ev); err != nil {
+		if err := c.Process(context.Background(), []events.Event{ev}); err != nil {
 			t.Fatal(err)
 		}
 	}

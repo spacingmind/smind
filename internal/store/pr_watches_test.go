@@ -10,6 +10,9 @@ import (
 func TestWatchStore_CapAndLifecycle(t *testing.T) {
 	st, ws := openAutomationStore(t)
 	now := time.Now()
+	if MaxActivePRWatches != 20 {
+		t.Fatalf("the active-watch cap is %d, decided as 20 on #1385", MaxActivePRWatches)
+	}
 	mk := func(i int) PRWatch {
 		task, err := st.CreateTask(Task{WorkspaceID: ws.ID, Title: fmt.Sprintf("t%d", i)})
 		if err != nil {
