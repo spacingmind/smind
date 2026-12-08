@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { FileActionButtons } from "@/components/file-actions";
 import {
@@ -59,7 +59,7 @@ export function resetDeliverableCache(): void {
  * The verified deliverables of one run (ADR-0049 section 4): candidates from its transcript, each checked once by the daemon. A
  * file that vanished, a directory, an older file, a mismatch or an extension off the list simply makes no card.
  */
-export function useDeliverables(run: RunEntry, ctx: DeliverableContext | undefined, worktreePath: string | undefined): { cards: Deliverable[]; more: number } {
+export function useDeliverables(run: RunEntry, ctx: DeliverableContext | undefined, worktreePath: string | undefined, enabled = true): { cards: Deliverable[]; more: number } {
   const over = run.status !== "running";
   const candidates = useMemo(() => checkable(extractCandidates(run.items, worktreePath, over)), [run.items, worktreePath, over]);
   const [verified, setVerified] = useState<Deliverable[]>([]);
@@ -67,7 +67,7 @@ export function useDeliverables(run: RunEntry, ctx: DeliverableContext | undefin
   const taskId = ctx?.taskId;
 
   useEffect(() => {
-    if (!client || taskId === undefined || candidates.length === 0) {
+    if (!enabled || !client || taskId === undefined || candidates.length === 0) {
       setVerified((v) => (v.length === 0 ? v : []));
       return;
     }
@@ -84,7 +84,7 @@ export function useDeliverables(run: RunEntry, ctx: DeliverableContext | undefin
     return () => {
       cancelled = true;
     };
-  }, [client, taskId, run.id, run.startedAt, candidates]);
+  }, [enabled, client, taskId, run.id, run.startedAt, candidates]);
 
   return useMemo(() => limitCards(verified), [verified]);
 }
@@ -104,8 +104,21 @@ export function DeliverableCards({
   worktreePath?: string;
   onOpenFile?: (path: string) => void;
 }) {
-  const { cards, more } = useDeliverables(run, ctx, worktreePath);
-  if (!ctx || cards.length === 0) return null;
+  // #1376: the stats wait until the cards' slot is near the viewport, so opening a long chat does not
+  // fire one file.stat per candidate of every run. Without IntersectionObserver (tests) it is always on.
+  const [near, setNear] = useState(typeof IntersectionObserver === "undefined");
+  const slot = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (near || !slot.current) return;
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) setNear(true);
+    }, { rootMargin: "400px" });
+    io.observe(slot.current);
+    return () => io.disconnect();
+  }, [near]);
+  const { cards, more } = useDeliverables(run, ctx, worktreePath, near);
+  if (!ctx) return null;
+  if (cards.length === 0) return near ? null : <div ref={slot} aria-hidden data-testid="deliverable-slot" />;
   return (
     <div className="flex flex-col gap-2" data-testid="deliverable-cards" data-run-id={run.id}>
       {cards.map((card) => (

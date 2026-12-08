@@ -79,6 +79,23 @@ interface RunLike extends Pick<RunSummary, "ID" | "TaskID" | "ChatID" | "Status"
  * human-action classes (run failure classes) carry their class and the daemon's action label instead, so a row says what to do.
  * undefined for every other run.
  */
+/** Most terminal runs kept for attention (#1376); running runs are never dropped. */
+export const MAX_TRACKED_RUNS = 500;
+
+/**
+ * Drops the oldest terminal runs (lowest `order`) once the list outgrows `max`, so a long session's
+ * run.status stream cannot grow runsRef (and recompute's walk of it) until the next resync. In place.
+ */
+export function pruneTerminalRuns(runs: Array<{ Status: string; order: number }>, max = MAX_TRACKED_RUNS): void {
+  if (runs.length <= max) return;
+  const terminal = runs.filter((r) => r.Status !== "running").sort((a, b) => a.order - b.order);
+  const drop = new Set(terminal.slice(0, Math.max(0, runs.length - max)));
+  if (drop.size === 0) return;
+  let w = 0;
+  for (const r of runs) if (!drop.has(r)) runs[w++] = r;
+  runs.length = w;
+}
+
 function failureSignal(
   kind: string | undefined | null,
   label: string | undefined,
@@ -329,6 +346,7 @@ export function useTaskAttention(
         else delete next.rateLimit;
         runs[idx] = next;
       } else runs.push({ ID: p.runId, TaskID: p.taskId, ChatID: chatId, Status: p.status as RunLike["Status"], order, finishedAtMs, ...(rateLimit ? { rateLimit } : {}) });
+      pruneTerminalRuns(runs);
 
       if (p.status === "running") {
         // A (re)started run un-terminalizes: clear its seen marker and

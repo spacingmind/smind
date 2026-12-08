@@ -2233,8 +2233,13 @@ func (reg *Registry) record(r *run, e Event) {
 	var toolSpanEndStatus trace.Status
 	var toolSpanEndErr error
 	r.mu.Lock()
-	r.history = append(r.history, e)
-	r.histBytes += eventBytes(e)
+	// Raw is the backend-native value and is never persisted or replayed:
+	// subscribers get e with it, but the resident history drops it at append so
+	// a long-running run's history does not grow with it (#1376).
+	he := e
+	he.Raw = nil
+	r.history = append(r.history, he)
+	r.histBytes += eventBytes(he)
 	if e.Type == taskrunner.EventTypeDone && r.stopReason == "" {
 		// Keep the first terminal reason (#1368): a daemon-set reason such as
 		// budget_exceeded may already be in place when the agent's Done event

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { BrowserSettingsView } from "@/lib/browser-settings-types";
+import { useActiveInterval } from "@/hooks/use-page-active";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
 import type { WsClient } from "@/lib/ws-client";
@@ -24,11 +25,12 @@ function requireClient(client: WsClient | null): WsClient {
 /** The workspace's browser settings view; `null` workspaceId = nothing to read. Normalises a null list to []. */
 export function useBrowserSettings(workspaceId: number | null) {
   const { client } = useDaemonConnection();
+  const pollMs = useActiveInterval(BROWSER_SETTINGS_POLL_MS);
   return useQuery({
     queryKey: queryKeys.browserSettings(workspaceId ?? 0),
     enabled: client !== null && workspaceId !== null,
     retry: false,
-    refetchInterval: BROWSER_SETTINGS_POLL_MS,
+    refetchInterval: pollMs,
     queryFn: async (): Promise<BrowserSettingsView> => {
       const view = await requireClient(client).call<BrowserSettingsView>("browser.settings.get", { workspaceId });
       return { ...view, allowHosts: view.allowHosts ?? [], providers: view.providers ?? [] };
