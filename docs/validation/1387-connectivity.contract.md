@@ -133,7 +133,7 @@ mutations:
   - id: M_STATUS
     file: cmd/smind/status.go
     find: "line := h.State + \"  \" + name"
-    replace: "line := h.State"
+    replace: "line := h.State\n\t\t_ = name"
     expectFail: [TestStatus_ShowsConnectivity]
   - id: M_PUSH
     file: internal/push/notifier.go
