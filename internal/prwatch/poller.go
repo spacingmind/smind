@@ -321,9 +321,13 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 	var det *forge.PRDetails
 	terminal := cur.State == forge.PRStateMerged || cur.State == forge.PRStateClosed
 	if !terminal && coarseChanged(prev, cur) {
-		if err := p.reserve(repo, now, false); err != nil {
-			p.handleCallErr(repo, []store.PRWatch{w}, err, now)
-			return
+		// The details payload is two gh calls (the view and the GraphQL
+		// threads): both are booked.
+		for i := 0; i < 2; i++ {
+			if err := p.reserve(repo, now, false); err != nil {
+				p.handleCallErr(repo, []store.PRWatch{w}, err, now)
+				return
+			}
 		}
 		cctx, cancel := context.WithTimeout(ctx, callTimeout)
 		d, err := prov.PRDetails(cctx, dir, w.PRNumber)
