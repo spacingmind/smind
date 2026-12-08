@@ -193,8 +193,8 @@ func TestWatchPoller_BudgetFloorBackoff(t *testing.T) {
 	r.f.open = []forge.PR{pr(1, "a", forge.ChecksPending, 0)}
 	// The ledger is its own: the prwatch lane, plus the host's.
 	r.tick(0)
-	if c, _, _ := r.db.GetForgeBudget("prwatch:github.com", r.now); c != 2 { // list + prime details
-		t.Fatalf("prwatch ledger = %d, want 2", c)
+	if c, _, _ := r.db.GetForgeBudget("prwatch:github.com", r.now); c != 3 { // list + the two gh calls of the details payload
+		t.Fatalf("prwatch ledger = %d, want 3", c)
 	}
 	if c, _, _ := r.db.GetForgeBudget("automations:github.com", r.now); c != 0 {
 		t.Fatalf("automations ledger touched: %d", c)
