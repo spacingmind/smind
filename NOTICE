@@ -19,12 +19,11 @@ Apache License, Version 2.0:
     implied. See the License for the specific language governing
     permissions and limitations under the License.
 
-Per the reference-visual-parity plan (docs/plans/completed/), ZCode's look —
+Per the reference-visual-parity plan (#1444, removed 2026-12-09, see git history), ZCode's look —
 tokens, typography scale, spacing, radii, shadows — is adopted as
 smind's visual design system, no ZCode logos, names, or other branding
 included. This is a notice of derivation under Apache-2.0 §4(d), not a
-relicensing of smind; smind as a whole remains AGPL-3.0 (see
-docs/decisions/0003-agpl-license-no-repo-split.md).
+relicensing of smind; smind as a whole remains AGPL-3.0 (see ADR-0003 in git history, removed 2026-12-09 #1444).
 
 Derived material, by file:
 

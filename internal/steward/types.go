@@ -187,7 +187,7 @@ type SpecInput struct {
 	// PlanPath and PlanText: the plan file at the head ("" when none or unreadable).
 	PlanPath string `json:"planPath"`
 	PlanText string `json:"planText"`
-	// ADRFiles are the file names under docs/decisions at the head, for resolving ADR-NNNN.
+	// ADRFiles are ADR file names at the head, for resolving ADR-NNNN references.
 	ADRFiles []string `json:"adrFiles"`
 	// TestsInTree maps a candidate test name to whether a test function of
 	// that name exists at the head.

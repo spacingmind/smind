@@ -7,7 +7,7 @@ import (
 )
 
 // TestRunLogsResult_DecodesStructuredEvents pins the wire keys
-// docs/decisions/0008-structured-run-events.md specifies for a run.logs
+// (removed 2026-12-09, see git history) specifies for a run.logs
 // response against the CLI's own local structs. The tool-call fields reach
 // runLogEvent through an embedded, unexported toolCallEventParams, which
 // only works because encoding/json promotes an embedded unexported
@@ -41,7 +41,7 @@ func TestRunLogsResult_DecodesStructuredEvents(t *testing.T) {
 		t.Fatalf("got %d events, want 7", len(got.Events))
 	}
 
-	// docs/decisions/0010-preserve-unknown-acp-event-kinds.md: the CLI's
+	// (removed 2026-12-09, see git history): the CLI's
 	// runLogEvent must decode a "raw" entry's kind/payload -- same
 	// embedded-unexported-struct promotion caveat this test's own doc
 	// comment describes for toolCallEventParams.
@@ -64,7 +64,7 @@ func TestRunLogsResult_DecodesStructuredEvents(t *testing.T) {
 // TestRenderRaw proves a "raw" event -- an ACP session-update kind the
 // daemon's normalizer doesn't recognize -- prints its kind and payload
 // rather than being silently skipped by `task attach`/`task logs`. See
-// docs/decisions/0010-preserve-unknown-acp-event-kinds.md.
+// (removed 2026-12-09, see git history)
 func TestRenderRaw(t *testing.T) {
 	t.Parallel()
 

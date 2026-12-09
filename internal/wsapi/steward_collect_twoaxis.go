@@ -65,9 +65,7 @@ func (c *stewardCollector) twoAxisInputs(ctx context.Context, dir, diffBase, hea
 			}
 		}
 	}
-	if files, err := gitListDir(ctx, dir, head, "docs/decisions"); err == nil {
-		out.Spec.ADRFiles = files
-	}
+	// ADR archive was removed (#1444); no ADR directory to enumerate.
 	for n := range names {
 		if len(out.Spec.TestsInTree) >= 80 {
 			break

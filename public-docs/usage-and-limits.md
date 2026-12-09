@@ -15,13 +15,9 @@ you have used, and has a few ways to keep work moving when a provider says
 
 Open **Settings → Usage**. The page has two blocks.
 
-**Token usage** lists tokens and cost per run and per proxy request. Three
-rows of controls shape the table:
+**Token usage** lists tokens and cost per run. Controls shape the table:
 
-- **Scope**: **Runs** (the default), **Proxy** or **All**. Runs are the agent
-  runs you started. Proxy is requests that went through smind's built-in proxy.
 - **Group by**: **Task**, **Provider**, **Model**, **Workspace** or **Space**.
-  With the **Proxy** scope only **Model** is available.
 - **Range**: **Today**, **7 days** or **30 days**.
 
 Each row shows a count (runs or requests), **Input**, **Cached**, **Output** and
@@ -100,11 +96,8 @@ change them.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `accountUsage.enabled` | `true` | Turns off every outbound usage call when `false`. |
+| `accountUsage.enabled` | `true` | Turns off outbound usage calls when `false`. |
 | `accountUsage.ttlSeconds` | `300` | How long a reading stays fresh. 300 is also the minimum. |
-| `accountUsage.routing` | `true` | Lets routing steer away from exhausted accounts. |
-| `accountUsage.exhaustThresholdPct` | `100` | The percent used (1 to 100) at which an account counts as exhausted. |
-| `accountUsage.passive` | `true` | Learns limits from rate-limit answers on proxied requests. |
 
 ## Rate limits: wait or fail over
 

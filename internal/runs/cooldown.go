@@ -34,7 +34,7 @@ func (e *ProviderCooldownError) RPCData() any {
 const gatedCode = "gated"
 
 // GatedError refuses a non-human send to a provider whose gate is hard
-// (docs/plans/active/picker-gate-reasons.md): not signed in, unsupported by the
+// ((removed 2026-12-09, see git history)): not signed in, unsupported by the
 // harness. No run row is created and nothing is queued; there is no silent
 // fallback to another provider.
 type GatedError struct {

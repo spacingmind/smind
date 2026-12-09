@@ -1,6 +1,6 @@
 # Steward seat pilot (S4), 2026-11-01
 
-Evidence for ADR-0047 and `docs/plans/completed/steward-seat.md` (AC29, AC30). One real review
+Evidence for ADR-0047 and `(removed 2026-12-09, see git history)` (AC29, AC30). One real review
 by the steward seat on a throwaway repo, plus the fake-LLM end-to-end tests that cover the
 same path without a model.
 

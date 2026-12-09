@@ -311,7 +311,7 @@ type Runner struct {
 	// acpSessionState in config_options.go), keyed by chat ID, so
 	// ConfigOptions/SetSessionConfigOption can reach a chat's live session
 	// without RunPrompt handing its per-turn client to anyone. Keyed by
-	// chat, not task (docs/decisions/0016-multiple-chats-per-task.md
+	// chat, not task ((removed 2026-12-09, see git history)
 	// §4): two chats of the same task can now run concurrently, and a
 	// task-keyed map would let one chat's teardown null out another
 	// chat's live client. Guarded by sessionMu.
@@ -437,7 +437,7 @@ func (r *Runner) lookPathFunc() func(string) (string, error) {
 // whether it returns an error or not, so a caller can unconditionally range
 // over it.
 //
-// chatID identifies the docs/decisions/0016-multiple-chats-per-task.md chat
+// chatID identifies the (removed 2026-12-09, see git history) chat
 // this turn belongs to -- RunPrompt itself does no chat validation (that's
 // internal/runs.Registry.Start's job, one layer up); it only uses chatID as
 // the acpSessions key (so ConfigOptions/SetSessionConfigOption can reach
@@ -912,7 +912,7 @@ func (r *Runner) sendUsage(ctx context.Context, events chan<- Event, u Usage) {
 // fallback cases, a human-readable EventTypeSessionNote is sent on events
 // first, so a stale/unsupported resume degrades to "new session, and the
 // UI says so" rather than either failing the prompt or silently losing
-// context. See ADR-0016 section 2 / docs/plans/completed/multi-chat-per-task.md's
+// context. See ADR-0016 section 2 / (removed 2026-12-09, see git history)'s
 // P2.3/P2.5, modeled on
 // refs/paseo/packages/server/src/server/agent/providers/acp-agent.ts:1757-1800.
 //
@@ -1000,7 +1000,7 @@ func acpRetryStop(u acp.SessionUpdate) (failure.RetryMeta, bool) {
 // else -- an update kind acpEvent doesn't recognize at all, such as ACP's
 // "plan" updates or a kind a future ACP revision adds -- becomes
 // EventTypeRaw rather than being silently dropped. See
-// docs/decisions/0010-preserve-unknown-acp-event-kinds.md.
+// (removed 2026-12-09, see git history)
 func acpEvent(u acp.SessionUpdate) (Event, bool) {
 	if text, ok := u.Text(); ok {
 		switch u.Type {
@@ -1068,7 +1068,7 @@ func acpToolStatus(status string) string {
 // (can_use_tool control request). When the CLI's deadline fires it sends
 // control_cancel_request, cancelling the per-request ctx inside
 // runPermissionDecider.Decide out from under smind -- see
-// docs/plans/active/claude-native-permission-cancellation.md.
+// (removed 2026-12-09, see git history)
 const claudeDialogTimeoutEnv = "CLAUDE_CODE_USER_DIALOG_TIMEOUT_MS"
 
 // claudePermissionPromptTool is the value of the CLI's --permission-prompt-tool
@@ -1538,7 +1538,7 @@ func (r *Runner) claudeCLIExited(ctx context.Context, client claudeBackend, caus
 // the CLI's own initialize handshake, surfacing as claudecode.New itself
 // erroring, before any prompt is ever sent -- degrades to a fresh session
 // instead of failing the turn, surfacing an EventTypeSessionNote first.
-// See ADR-0016 section 2 / docs/plans/completed/multi-chat-per-task.md's
+// See ADR-0016 section 2 / (removed 2026-12-09, see git history)'s
 // P2.2/P2.5.
 func (r *Runner) newClaudeClientWithResume(ctx context.Context, provider Provider, chatID int64, worktreePath string, opts []claudecode.Option, events chan<- Event) (client claudeBackend, resumed bool, err error) {
 	handle, ok := r.sessionStore.Get(chatID)
@@ -1855,7 +1855,7 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 // a fresh thread/start -- surfacing an EventTypeSessionNote first whenever
 // the stored thread couldn't be resumed (a stale/unknown/deleted thread
 // id), so that degrades gracefully rather than failing the prompt. See
-// ADR-0016 section 2 / docs/plans/completed/multi-chat-per-task.md's
+// ADR-0016 section 2 / (removed 2026-12-09, see git history)'s
 // P2.4/P2.5.
 //
 // secrets (see Runner.providerSecretValues) are scrubbed from the agent
@@ -1885,7 +1885,7 @@ func (r *Runner) newOrResumeCodexThread(ctx context.Context, provider Provider, 
 //
 // Deliberately a taskrunner-level helper, not an agent-visible tool: no
 // agent asks for it today, so exposing it over the agent protocol would be
-// speculative surface (see docs/plans/active/commit-flow.md's Decisions).
+// speculative surface (see (removed 2026-12-09, see git history)'s Decisions).
 func (r *Runner) CommitTask(taskID int64, provider Provider, message string) (workspace.CommitResult, error) {
 	result, err := r.wm.CommitTask(taskID, message, "agent", string(provider))
 	if err != nil {

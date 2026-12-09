@@ -153,9 +153,9 @@ func TestRunHealth_JSONShapeStable(t *testing.T) {
 	if _, ok := r1["profileName"]; ok {
 		t.Errorf("row 1 has profileName %v, want it omitted", r1["profileName"])
 	}
-	empty, _ := json.Marshal(Report{Runs: Build(nil, nil, t0, Thresholds{})})
-	if string(empty) != `{"runs":[]}` {
-		t.Errorf("empty report = %s, want {\"runs\":[]}", empty)
+	empty, _ := json.Marshal(Report{Runs: Build(nil, nil, t0, Thresholds{}), Host: HostBlock{State: HostUnknown}})
+	if string(empty) != `{"runs":[],"host":{"state":"unknown"}}` {
+		t.Errorf("empty report = %s, want runs [] and host unknown", empty)
 	}
 }
 

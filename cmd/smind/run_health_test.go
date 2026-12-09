@@ -105,3 +105,19 @@ func TestRunHealth_CLIUsageErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderRunHealth_HostBlock(t *testing.T) {
+	var b strings.Builder
+	renderRunHealth(&b, runhealth.Report{Host: runhealth.HostBlock{State: runhealth.HostUnknown}})
+	if !strings.Contains(b.String(), "host: unknown") {
+		t.Fatalf("output = %q, want host: unknown", b.String())
+	}
+	b.Reset()
+	renderRunHealth(&b, runhealth.Report{Host: runhealth.HostBlock{State: runhealth.HostOK, Sample: &runhealth.HostSample{
+		Load1: 3.5, LogicalCPU: 8, FreeSpace: []runhealth.FreeSpace{{Path: "/w", FreeBytes: 5e9, TotalBytes: 10e9}}}}})
+	for _, want := range []string{"load1 3.50", "cpus 8", "free /w: 5.0 GB of 10.0 GB"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("output missing %q: %q", want, b.String())
+		}
+	}
+}

@@ -9,11 +9,11 @@ name: desktop-windows
 # (ADR-0023.4); PR/fork/manual builds have no secret and skip them. No
 # release is published here -- release-please.yml calls this as a reusable
 # workflow (workflow_call) to attach the installers to an actual GitHub
-# Release. See docs/plans/completed/desktop-tauri-shell.md and
-# docs/plans/completed/release-binaries.md.
+# Release. See (removed 2026-12-09, see git history) and
+# (removed 2026-12-09, see git history)
 #
 # The installers bundle the matching windows/amd64 `smind.exe` (tauri.windows
-# .conf.json externalBin; ADR-0030 amendment, docs/plans/active/
+# .conf.json externalBin; ADR-0030 amendment, (removed 2026-12-09, see git history)
 # windows-bundled-daemon.md). When called from release-please.yml it reuses
 # that run's `smind_<version>_windows_amd64` artifact (`daemon-version`
 # input); on a push/PR/manual run there is no such artifact, so it builds the

@@ -1,5 +1,5 @@
 //! The agent-browser webview shell (ADR-0061 section 3, the desktop host;
-//! docs/plans/completed/desktop-browser-for-agents.md AC17-AC20): the child
+//! (removed 2026-12-09, see git history) AC17-AC20): the child
 //! webview the desktop app hosts so a person can watch what the agent's
 //! browser does, and the security floor it is built on.
 //!

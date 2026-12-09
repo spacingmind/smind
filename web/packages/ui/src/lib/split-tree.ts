@@ -2,7 +2,7 @@ import type { TabEntry } from "@/components/tab-registry";
 
 /**
  * Ported from paseo's `workspace-layout-actions.ts` (packages/app/src/stores,
- * commit 3cc4ae2) per docs/plans/active/pane-split-tree.md Item 1. Adapted for
+ * commit 3cc4ae2) per (removed 2026-12-09, see git history) Item 1. Adapted for
  * smind: `SplitPane` carries smind's richer `TabEntry` objects directly
  * (`tabs`) instead of paseo's separate `tabIds`/`WorkspaceTab` split, the
  * layout type is renamed `TaskLayout` and drops `parentTabIdByTabId`
@@ -30,7 +30,7 @@ export interface SplitGroup {
 export type SplitNode = { kind: "pane"; pane: SplitPane } | { kind: "group"; group: SplitGroup };
 
 /**
- * A remembered starting ratio per split direction (D3 of docs/plans/completed/desktop-tabs.md): the fraction the FIRST child (the left
+ * A remembered starting ratio per split direction (D3 of (removed 2026-12-09, see git history)): the fraction the FIRST child (the left
  * pane of a horizontal split, the top pane of a vertical one) takes when a NEW two-pane group is created. Absent = the 50/50 default.
  */
 export interface SplitRatios {

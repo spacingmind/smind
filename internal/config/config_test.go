@@ -8,7 +8,7 @@ import (
 )
 
 // TestDefault_OrchestrationMaxDepth pins the O2 depth guard's default
-// (docs/plans/active/orchestration-and-metering.md): maxDepth 2 means a
+// ((removed 2026-12-09, see git history)): maxDepth 2 means a
 // root task's grandchildren are the deepest allowed level.
 func TestDefault_OrchestrationMaxDepth(t *testing.T) {
 	t.Parallel()
@@ -435,5 +435,90 @@ func TestOrchestrationHealth_DefaultsOverrideAndValidation(t *testing.T) {
 	}
 	if _, err := loadOrchestrationYAML(t, "orchestration:\n  health:\n    overdueLMinutes: 0\n"); err == nil {
 		t.Fatal("overdueLMinutes 0: want a load error")
+	}
+}
+
+func TestHostWatchConfig_Validated(t *testing.T) {
+	// 1. Defaults match #1451 Human decisions verbatim.
+	wantDefault := HostWatchConfig{
+		Seconds:          30,
+		Load1Multiplier:  2,
+		SustainedSamples: 2,
+		FreeSpaceMinGB:   10,
+		FreeSpaceMinPct:  5,
+		DiskTPSMax:       0,
+	}
+	if got := Default().Orchestration.HostWatch; got != wantDefault {
+		t.Fatalf("Default().Orchestration.HostWatch = %+v, want %+v", got, wantDefault)
+	}
+
+	// 2. Allowlist entries exist with live reload and matching defaults.
+	for _, key := range []string{
+		"orchestration.hostWatch.seconds",
+		"orchestration.hostWatch.load1Multiplier",
+		"orchestration.hostWatch.sustainedSamples",
+		"orchestration.hostWatch.freeSpaceMinGB",
+		"orchestration.hostWatch.freeSpaceMinPct",
+		"orchestration.hostWatch.diskTpsMax",
+	} {
+		ck, ok := LookupConfigKey(key)
+		if !ok {
+			t.Fatalf("allowlist missing %q", key)
+		}
+		if ck.Reload != ReloadLive {
+			t.Fatalf("allowlist %q Reload = %q, want %q", key, ck.Reload, ReloadLive)
+		}
+	}
+
+	// 3. Valid load and reload from an isolated temp config file (never ~/.smind).
+	cfgPath := filepath.Join(t.TempDir(), "config.yaml")
+	validYAML := "orchestration:\n  hostWatch:\n    seconds: 15\n    load1Multiplier: 2.5\n    sustainedSamples: 3\n    freeSpaceMinGB: 20\n    freeSpaceMinPct: 8\n    diskTpsMax: 5000\n"
+	if err := os.WriteFile(cfgPath, []byte(validYAML), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadFile(cfgPath)
+	if err != nil {
+		t.Fatalf("initial valid LoadFile: %v", err)
+	}
+	if cfg.Orchestration.HostWatch.Seconds != 15 ||
+		cfg.Orchestration.HostWatch.Load1Multiplier != 2.5 ||
+		cfg.Orchestration.HostWatch.SustainedSamples != 3 ||
+		cfg.Orchestration.HostWatch.FreeSpaceMinGB != 20 ||
+		cfg.Orchestration.HostWatch.FreeSpaceMinPct != 8 ||
+		cfg.Orchestration.HostWatch.DiskTPSMax != 5000 {
+		t.Fatalf("loaded hostWatch = %+v, want overridden values", cfg.Orchestration.HostWatch)
+	}
+
+	// 4. Invalid values rejected on both initial load and reload (overwriting the
+	// same config file and re-loading, the exact path config.reload executes).
+	invalidCases := []struct {
+		name string
+		yaml string
+	}{
+		{"seconds_below_5", "orchestration:\n  hostWatch:\n    seconds: 4\n"},
+		{"seconds_zero", "orchestration:\n  hostWatch:\n    seconds: 0\n"},
+		{"seconds_negative", "orchestration:\n  hostWatch:\n    seconds: -10\n"},
+		{"load1Multiplier_negative", "orchestration:\n  hostWatch:\n    load1Multiplier: -1\n"},
+		{"sustainedSamples_zero", "orchestration:\n  hostWatch:\n    sustainedSamples: 0\n"},
+		{"sustainedSamples_negative", "orchestration:\n  hostWatch:\n    sustainedSamples: -2\n"},
+		{"freeSpaceMinGB_negative", "orchestration:\n  hostWatch:\n    freeSpaceMinGB: -5\n"},
+		{"freeSpaceMinPct_negative", "orchestration:\n  hostWatch:\n    freeSpaceMinPct: -1\n"},
+		{"freeSpaceMinPct_over_100", "orchestration:\n  hostWatch:\n    freeSpaceMinPct: 101\n"},
+		{"diskTpsMax_negative", "orchestration:\n  hostWatch:\n    diskTpsMax: -100\n"},
+	}
+	for _, tc := range invalidCases {
+		t.Run("load_"+tc.name, func(t *testing.T) {
+			if _, err := loadOrchestrationYAML(t, tc.yaml); err == nil {
+				t.Fatalf("expected LoadFile error for %s", tc.name)
+			}
+		})
+		t.Run("reload_"+tc.name, func(t *testing.T) {
+			if err := os.WriteFile(cfgPath, []byte(tc.yaml), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := LoadFile(cfgPath); err == nil {
+				t.Fatalf("expected reload LoadFile error for %s", tc.name)
+			}
+		})
 	}
 }

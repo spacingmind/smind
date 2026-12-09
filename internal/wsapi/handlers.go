@@ -33,12 +33,10 @@ import (
 )
 
 // methodHandlers returns the full set of RPC methods this package serves,
-// bound to wm, runner, reg, treg, profReg, mcpReg, coord, and db.
-func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, coord *accounts.LoginCoordinator, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator) map[string]handlerFunc {
+// bound to wm, runner, reg, treg, profReg, mcpReg, and db.
+func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"account.add":              handleAccountAdd(acctReg),
-		"account.oauthStart":       handleAccountOAuthStart(coord),
-		"account.oauthComplete":    handleAccountOAuthComplete(coord),
 		"provider.list":            handleProviderList(runner, reg, nil, nil),
 		"provider.test":            handleProviderTest(acctReg, runner),
 		"account.list":             handleAccountList(acctReg),
@@ -159,24 +157,8 @@ type accountResult struct {
 	Label          string   `json:"label"`
 	CredentialType string   `json:"credentialType"`
 	Models         []string `json:"models"`
-	// HasIdentity is true when the account carries a stable vendor identity
-	// (ADR-0033 D6). The identity itself never leaves the daemon.
-	HasIdentity bool   `json:"hasIdentity"`
-	CreatedAt   string `json:"createdAt"`
-	UpdatedAt   string `json:"updatedAt"`
-}
-
-// oauthStartResult is account.oauthStart's final result: the account (the
-// same credential-free shape as account.list) plus which ADR-0033 D6 outcome
-// the login had.
-type oauthStartResult struct {
-	accountResult
-	// Created: a new account was inserted; false means an existing account's
-	// credential was replaced in place.
-	Created bool `json:"created"`
-	// Adopted: a legacy account (no identity) was re-logged-in and adopted
-	// the login's identity. Omitted when false.
-	Adopted bool `json:"adopted,omitempty"`
+	CreatedAt      string   `json:"createdAt"`
+	UpdatedAt      string   `json:"updatedAt"`
 }
 
 func accountResultFrom(a accounts.Account) accountResult {
@@ -186,8 +168,7 @@ func accountResultFrom(a accounts.Account) accountResult {
 	}
 	return accountResult{
 		ID: a.ID, Provider: a.Provider, Label: a.Label, CredentialType: a.CredentialType, Models: models,
-		HasIdentity: a.HasIdentity,
-		CreatedAt:   a.CreatedAt.Format(time.RFC3339), UpdatedAt: a.UpdatedAt.Format(time.RFC3339),
+		CreatedAt: a.CreatedAt.Format(time.RFC3339), UpdatedAt: a.UpdatedAt.Format(time.RFC3339),
 	}
 }
 
@@ -332,110 +313,6 @@ func handleAccountRemove(registry *accounts.Registry) handlerFunc {
 		}
 		if err := registry.Delete(p.ID); err != nil {
 			return nil, fmt.Errorf("account.remove: %w", err)
-		}
-		return struct{}{}, nil
-	}
-}
-
-// loginEventParams is the wire payload of a login event. authorizeUrl is
-// {loginId, url, pasteOnly?} (pasteOnly omitted when false); deviceCode is
-// {loginId, verificationUrl, userCode, expiresAt, intervalSeconds}. Nothing
-// else about the login (the vendor's device_auth_id, state, verifier) is sent.
-func loginEventParams(e accounts.LoginEvent) any {
-	if e.Kind == accounts.LoginEventDeviceCode {
-		return struct {
-			LoginID         string `json:"loginId"`
-			VerificationURL string `json:"verificationUrl"`
-			UserCode        string `json:"userCode"`
-			ExpiresAt       string `json:"expiresAt"`
-			IntervalSeconds int    `json:"intervalSeconds"`
-		}{e.LoginID, e.VerificationURL, e.UserCode, e.ExpiresAt.UTC().Format(time.RFC3339), e.IntervalSeconds}
-	}
-	return struct {
-		LoginID   string `json:"loginId"`
-		URL       string `json:"url"`
-		PasteOnly bool   `json:"pasteOnly,omitempty"`
-	}{e.LoginID, e.URL, e.PasteOnly}
-}
-
-// handleAccountOAuthStart runs a full browser-based OAuth login for
-// provider (accounts.LoginCoordinator.Login), emitting an "authorizeUrl"
-// event as soon as the vendor's authorize URL is ready -- before this
-// request blocks waiting for the callback -- so the caller can open it (CLI)
-// or render it (web UI) without polling. The event is {loginId, url,
-// pasteOnly?}: loginId names this login for account.oauthComplete
-// (paste-the-redirect), and pasteOnly is present (true) when no callback
-// listener could be bound. With params method "device" (openai only) the
-// event is instead deviceCode {loginId, verificationUrl, userCode, expiresAt,
-// intervalSeconds}; either event goes only to the requesting connection. An
-// unknown method is login_bad_method. See LoginCoordinator.Login's doc
-// comment for the full flow: unsupported providers, a second concurrent
-// login for the same provider, callback timeout, and state mismatch all
-// surface as errors from coord.Login, wrapped here the same way every other
-// account.* handler wraps its registry errors.
-func handleAccountOAuthStart(coord *accounts.LoginCoordinator) handlerFunc {
-	return func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
-		if coord == nil {
-			return nil, fmt.Errorf("account.oauthStart: login coordinator is unavailable")
-		}
-		var p struct {
-			Provider string `json:"provider"`
-			Label    string `json:"label"`
-			// AccountID, when set, makes this a row-level Re-login of that
-			// account (ADR-0033 D6).
-			AccountID int64 `json:"accountId,omitempty"`
-			// Method is "browser" (the default) or "device" (ADR-0033 D2).
-			Method string `json:"method,omitempty"`
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			return nil, fmt.Errorf("account.oauthStart: invalid params: %w", err)
-		}
-		if p.Provider == "" || p.Label == "" {
-			return nil, fmt.Errorf("account.oauthStart: provider and label are required")
-		}
-		method, err := accounts.NormalizeLoginMethod(p.Method)
-		if err != nil {
-			return nil, fmt.Errorf("account.oauthStart: %w", err)
-		}
-
-		res, err := coord.Login(ctx, p.Provider, p.Label, accounts.LoginOptions{AccountID: p.AccountID, Method: method}, func(e accounts.LoginEvent) {
-			rc.Emit(e.Kind, loginEventParams(e))
-		})
-		if err != nil {
-			return nil, fmt.Errorf("account.oauthStart: %w", err)
-		}
-		return oauthStartResult{accountResult: accountResultFrom(res.Account), Created: res.Created, Adopted: res.Adopted}, nil
-	}
-}
-
-// handleAccountOAuthComplete finishes a pending browser login from a redirect
-// the user pasted (accounts.LoginCoordinator.Complete, ADR-0033 D3): the
-// fallback for when the vendor's redirect cannot reach the daemon's loopback
-// listener (a remote daemon). It answers as soon as the paste is accepted --
-// the account.oauthStart request that issued loginId carries the final result.
-//
-// The pasted redirect carries the authorization code and state, so nothing
-// here echoes it: parameter errors are fixed text, and the coordinator's
-// errors never contain it.
-func handleAccountOAuthComplete(coord *accounts.LoginCoordinator) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
-		if coord == nil {
-			return nil, fmt.Errorf("account.oauthComplete: login coordinator is unavailable")
-		}
-		var p struct {
-			LoginID     string `json:"loginId"`
-			RedirectURL string `json:"redirectUrl"`
-		}
-		if err := json.Unmarshal(raw, &p); err != nil {
-			// Deliberately not wrapping err: a decode error can quote part
-			// of the offending input.
-			return nil, fmt.Errorf("account.oauthComplete: invalid params")
-		}
-		if p.LoginID == "" || p.RedirectURL == "" {
-			return nil, fmt.Errorf("account.oauthComplete: loginId and redirectUrl are required")
-		}
-		if err := coord.Complete(p.LoginID, p.RedirectURL); err != nil {
-			return nil, fmt.Errorf("account.oauthComplete: %w", err)
 		}
 		return struct{}{}, nil
 	}
@@ -1605,7 +1482,7 @@ type taskPromptResult struct {
 // taskChunkParams is the params payload of every "chunk", "user_message",
 // and "thinking" event task.prompt and run.attach emit -- all three are
 // just "a chunk of text from some role", differing only in the event name,
-// per docs/decisions/0008-structured-run-events.md.
+// per (removed 2026-12-09, see git history)
 type taskChunkParams struct {
 	Text string `json:"text"`
 }
@@ -1657,7 +1534,7 @@ func toRunToolCallParams(el *taskrunner.ToolCallElider, e taskrunner.Event) runT
 // run.attach emit for taskrunner.EventTypeRaw, and (via toRunLogEvent) the
 // shape of a "raw" run.logs entry -- an ACP session-update kind the
 // normalizer doesn't otherwise recognize, forwarded instead of dropped.
-// See docs/decisions/0010-preserve-unknown-acp-event-kinds.md.
+// See (removed 2026-12-09, see git history)
 type runRawParams struct {
 	Kind    string          `json:"kind"`
 	Payload json.RawMessage `json:"payload,omitempty"`
@@ -2309,7 +2186,7 @@ type questionResolvedParams struct {
 // depends on it, mirroring taskrunner.Event's own discriminated-by-Type
 // shape. The tool-call fields (ToolCallID/ToolName/Title/Status/Input/
 // Result) are additive, added by
-// docs/decisions/0008-structured-run-events.md.
+// (removed 2026-12-09, see git history)
 type runLogEvent struct {
 	Type string `json:"type"`
 	// Question and QuestionAnswer are populated for "question_request" /
@@ -2744,7 +2621,7 @@ func rejectLegacyApprovalPolicy(raw json.RawMessage) error {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
-	return fmt.Errorf("approvalPolicy was removed; use permissionMode (and autoAccept for ACP providers) instead -- see docs/decisions/0019-provider-native-permission-modes.md")
+	return fmt.Errorf("approvalPolicy was removed; use permissionMode (and autoAccept for ACP providers) instead -- see (removed 2026-12-09, see git history)")
 }
 
 // runPermissionModeResult is the result of run.setPermissionMode: the
@@ -3162,11 +3039,8 @@ func testProviderCredential(acctReg *accounts.Registry, provider string) provide
 			continue
 		}
 		found++
-		switch {
-		case a.APIKey != nil && a.APIKey.Key != "":
+		if a.APIKey != nil && a.APIKey.Key != "" {
 			return providerTestResult{OK: true, Detail: fmt.Sprintf("using %q (api key)", a.Label)}
-		case a.OAuth != nil && time.Now().Before(a.OAuth.ExpiresAt):
-			return providerTestResult{OK: true, Detail: fmt.Sprintf("using %q (oauth, expires %s)", a.Label, a.OAuth.ExpiresAt.Format(time.RFC3339))}
 		}
 	}
 	if found == 0 {

@@ -24,6 +24,7 @@ import (
 	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
+	"github.com/spacingmind/smind/internal/hostwatch"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
@@ -33,7 +34,6 @@ import (
 	"github.com/spacingmind/smind/internal/relay/bridge"
 	"github.com/spacingmind/smind/internal/relay/devices"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/server"
 	"github.com/spacingmind/smind/internal/service"
@@ -120,14 +120,11 @@ func cmdServe(args []string) int {
 	passive := quota.NewPassive(db, quota.WithPassiveEnabled(uc.Enabled && uc.Passive))
 	defer passive.Close()
 	registry.SetCredentialReplacedHook(passive.ClearCooldown)
-	poller := quota.New(db, registry, quota.NewAccountFetcher(registry),
+	poller := quota.New(db, registry, quota.NewAccountFetcher(),
 		quota.WithEnabled(uc.Enabled),
 		quota.WithTTL(time.Duration(uc.TTLSeconds)*time.Second),
 		quota.WithCooldowns(passive))
 	defer poller.Close()
-	router := routing.New(db, registry, poller,
-		routing.WithUsageRouting(uc.Routing),
-		routing.WithExhaustThresholdPct(uc.ExhaustThresholdPct))
 	wm := workspace.New(db)
 	wm.SetMaxDepth(cfg.Orchestration.MaxDepth)
 	// ADR-0039: one-time, best-effort fill of base_sha/base_ref/branch_owned
@@ -146,7 +143,7 @@ func cmdServe(args []string) int {
 	}
 	wm.SetWorktreesConfig(wtSettings)
 
-	// Per-task scratch dirs (docs/plans/completed/task-scratch.md): every agent
+	// Per-task scratch dirs ((removed 2026-12-09, see git history)): every agent
 	// run gets scratch/<taskID>/ as TMPDIR, closed tasks' dirs are cleaned on
 	// archive/delete and swept periodically, and the shared build caches join
 	// the launch env. scratchW.start (below, once the server exists) attaches
@@ -200,12 +197,11 @@ func cmdServe(args []string) int {
 	}
 	log.Printf("auth token: %s", auth.TokenPath(config.Dir()))
 
-	srv, err := server.New(cfg, registry, router, wm, runner, db, token, server.WithQuotaObserver(passive), server.WithManagedBy(supervisor))
+	srv, err := server.New(cfg, registry, wm, runner, db, token, server.WithManagedBy(supervisor))
 	if err != nil {
 		log.Fatalf("server: %v", err)
 	}
 	srv.API().AttachUsage(poller, registry, passive)
-	srv.API().AttachGateWindows(router)
 	zsrc := &zaiInstanceSource{reg: providers.Default(), secrets: db}
 	cliSrc := &cliInstanceSource{reg: providers.Default()}
 	combinedSrc := &combinedUsageInstances{sources: []wsapi.ProviderUsageInstances{zsrc, cliSrc}}
@@ -238,7 +234,6 @@ func cmdServe(args []string) int {
 		}
 	})
 	srv.API().SetQuotaPoller(poller)
-	srv.API().SetRouter(router)
 	srv.API().SetPassive(passive)
 	srv.API().Runs.SetFollowPendingLimit(time.Duration(cfg.Orchestration.Follow.PendingLimitMinutes) * time.Minute)
 	srv.API().Runs.SetFollowOnSend(cfg.Orchestration.Follow.OnSend)
@@ -257,6 +252,7 @@ func cmdServe(args []string) int {
 	// outage is noticed and recovered without waiting for another run to fail;
 	// the push notifier above taps the resulting down notices.
 	srv.API().StartConnectivityProbes(connectivity.ProbeDNS)
+	startHostWatch(srv.API(), db, cfg)
 	httpSrv := &http.Server{
 		Addr:              srv.Addr(),
 		Handler:           srv.Handler(),
@@ -359,6 +355,14 @@ func cmdServe(args []string) int {
 	// watches means zero forge calls. Its calls book the prwatch budget lane.
 	prPoller := &prwatch.Poller{DB: db, Provider: srv.API().ForgeProvider, Sink: prwatch.JournalSink{DB: db}}
 	crash.GoFatal("smind.prwatchPoller", func() { prPoller.Run(ctx, 30*time.Second) })
+
+	// #1460: host-pressure advisories over the notice path. The loop samples
+	// the host, evaluates the orchestration.hostWatch thresholds and raises
+	// advisory inbox items for the live chats of running tasks; it never
+	// blocks a tool call, stops a run or starts one.
+	wtRoot, _ := cfg.Worktrees.ResolveRoot()
+	hostSrc := hostwatch.NewPlatformSource(hostwatch.DefaultRoots(wtRoot, config.Dir(), ""))
+	wireHostWatch(ctx, cfg.Orchestration.HostWatch, srv.API(), hostSrc)
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {
@@ -533,7 +537,7 @@ func newRelayHub(srv *server.Server, rc config.RelayConfig) *bridge.Hub {
 // startRelayBridge runs the hub against the relay `smind relay connect`
 // configured, if and only if one is persisted -- with no config present,
 // nothing dials a relay and smind serve's startup/behavior are exactly as
-// before this feature existed (docs/plans/active/mobile-app-milestone-1.md's
+// before this feature existed ((removed 2026-12-09, see git history)'s
 // Item 1 opt-in requirement). It runs until ctx is cancelled, alongside the
 // HTTP server.
 func startRelayBridge(ctx context.Context, srv *server.Server, hub *bridge.Hub) {

@@ -128,6 +128,22 @@ func renderRunHealth(w io.Writer, rep runhealth.Report) {
 		_ = tw.Flush()
 	}
 	renderConnectivity(w, rep.Connectivity)
+	renderHost(w, rep.Host)
+}
+
+// renderHost prints the host block (#1459): "host: unknown" when nothing is
+// known, else load, CPU count and the free space of each watched path.
+func renderHost(w io.Writer, h runhealth.HostBlock) {
+	if h.State != runhealth.HostOK || h.Sample == nil {
+		fmt.Fprintln(w, "host: unknown")
+		return
+	}
+	s := h.Sample
+	fmt.Fprintf(w, "host: load1 %.2f load15 %.2f cpus %d disk-tps %.0f (sampled %s)\n",
+		s.Load1, s.Load15, s.LogicalCPU, s.DiskTPS, s.TakenAt.UTC().Format("2006-01-02 15:04:05 UTC"))
+	for _, f := range s.FreeSpace {
+		fmt.Fprintf(w, "  free %s: %.1f GB of %.1f GB\n", f.Path, float64(f.FreeBytes)/1e9, float64(f.TotalBytes)/1e9)
+	}
 }
 
 // renderConnectivity prints the provider-host reachability section (#1387),

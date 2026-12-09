@@ -5,7 +5,7 @@ import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test } from '../fixtures/test'
 import { openRpc } from '../fixtures/rpc'
 
-// C1 frames (docs/plans/active/create-project-c1.md, "Frames"): one gallery shot per dialog state, light and
+// C1 frames ((removed 2026-12-09, see git history), "Frames"): one gallery shot per dialog state, light and
 // dark, at 1280x800 and at 800x520 (the full-bleed sheet). Frames are written only when C1_FRAMES_DIR is set;
 // without it every test stops right after the trivial "the dialog opens" assertion, so the plain suite stays
 // cheap. The real daemon the harness starts drives every state except the two named stubs: fleet.host.list is

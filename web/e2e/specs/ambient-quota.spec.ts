@@ -3,10 +3,10 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test } from '../fixtures/test'
 
-// The ambient quota notice (docs/plans/active/ambient-quota.md, ADR-0059 F): one dismissible row above the
+// The ambient quota notice ((removed 2026-12-09, see git history), ADR-0059 F): one dismissible row above the
 // composer's input card when a plan window of the composer provider's account reaches 90% used, naming the
 // provider ("Claude Code · 5-hour window 92% used, resets 20:52"). Since the quota start fetch
-// (docs/plans/active/quota-start-fetch.md) every app start sends exactly ONE `account.usage` request with
+// ((removed 2026-12-09, see git history)) every app start sends exactly ONE `account.usage` request with
 // mode "touch" (no account ids) once the window is visible and focused, the shared cache fills by itself:
 // no Settings detour is needed, the notice shows on the task alone, and it asks nothing itself. Every test
 // counts what the stub saw: exactly one `touch` per page load -- a reload is a new app start and sends its

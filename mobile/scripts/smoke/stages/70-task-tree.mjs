@@ -1,4 +1,4 @@
-// ADR-0041 M1, mobile read-only task tree: the Subtasks section on a task that has children (docs/plans/active/
+// ADR-0041 M1, mobile read-only task tree: the Subtasks section on a task that has children ((removed 2026-12-09, see git history)
 // mobile-task-tree.md). Frames (light + dark, ~390 px): tree-nested, tree-nested-collapsed, tree-collapse-t{0,90,220},
 // tree-expand-t{0,90,220}, tree-opened-lead (a tapped node opens that task), tree-permission, tree-ratelimited,
 // tree-failed, tree-big (the "n more" row), tree-leaf (no section).

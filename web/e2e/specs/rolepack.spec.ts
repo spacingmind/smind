@@ -4,7 +4,7 @@ import { type Page, type TestInfo } from '@playwright/test'
 import { openRpc } from '../fixtures/rpc'
 import { type App, expect, test } from '../fixtures/test'
 
-// Role-pack sync, PR 2 (docs/plans/active/role-pack-sync.md): the Settings -> Profiles banner and review dialog.
+// Role-pack sync, PR 2 ((removed 2026-12-09, see git history)): the Settings -> Profiles banner and review dialog.
 // RP-01 drives the REAL daemon's profile.rolePack.* RPCs. RP-02..RP-07 put the section in states a real daemon cannot
 // be put in cheaply (drifted seats, a conflicting or refused apply, a locked database) by answering ONLY
 // profile.rolePack.check and profile.rolePack.apply locally through page.routeWebSocket; everything else is proxied.

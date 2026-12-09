@@ -1,7 +1,7 @@
 package bridge
 
 // bridge_test.go is the plan's Item 1 integration test
-// (docs/plans/active/mobile-app-milestone-1.md): a real in-process relay
+// ((removed 2026-12-09, see git history)): a real in-process relay
 // (server.Run, exactly as internal/relay/client's own integration tests use
 // it) plus a real wsapi.API bridged in via bridge.Run, then a fake "mobile"
 // client.OpenData(role=Mobile) completing the E2EE handshake and getting a

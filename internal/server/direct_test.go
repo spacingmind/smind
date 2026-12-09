@@ -671,12 +671,11 @@ func TestCheckOriginSameOriginOnly(t *testing.T) {
 }
 
 func TestSessionTokenOnlyOpensWebSocket(t *testing.T) {
-	// A session is for the UI's socket. The proxy endpoints (provider
-	// credentials downstream) and /api/shutdown stay behind the daemon token.
+	// A session is for the UI's socket. /api/shutdown stays behind the daemon token.
 	srv := serverWithPassword(t, nil)
 	tok := sessionToken(t, srv)
 	h := srv.Handler()
-	for _, path := range []string{"/api/shutdown", "/v1/messages", "/v1/chat/completions"} {
+	for _, path := range []string{"/api/shutdown"} {
 		r := remoteReq("POST", path, nil)
 		r.Header.Set("Authorization", "Bearer "+tok)
 		rec := httptest.NewRecorder()

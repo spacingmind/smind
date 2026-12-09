@@ -1,4 +1,4 @@
-// Static pins on .github/workflows/desktop-macos-signed.yml (docs/plans/active/
+// Static pins on .github/workflows/desktop-macos-signed.yml ((removed 2026-12-09, see git history)
 // desktop-notarization-prep.md, AC6): the signing workflow can never run on a pull request, never
 // hands a secret to anything but the one step that needs it, and cannot publish.
 import { test } from "node:test";

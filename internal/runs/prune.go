@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"sort"
 	"sync"
 	"time"
 	"unicode/utf8"
@@ -15,7 +16,7 @@ import (
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
-// Run events retention (docs/plans/completed/run-events-retention.md): finished
+// Run events retention ((removed 2026-12-09, see git history)): finished
 // runs older than the configured number of days lose their event rows but keep
 // the run row, usage, failure class and a final text.
 
@@ -365,4 +366,31 @@ func (p *Pruner) Start(ctx context.Context) {
 			timer.Reset(pruneInterval)
 		}
 	})
+}
+
+// RunningChat is a live chat of a running task.
+type RunningChat struct {
+	TaskID, ChatID int64
+}
+
+// RunningChats lists the chats that have a running user run, one entry per
+// chat, in chat-id order. System runs (purpose set) are skipped. Read-only:
+// the host-pressure advisor (#1460) uses it to pick who to advise.
+func (reg *Registry) RunningChats() []RunningChat {
+	reg.mu.Lock()
+	seen := map[int64]bool{}
+	var out []RunningChat
+	for _, r := range reg.runs {
+		r.mu.Lock()
+		live := r.status == StatusRunning && r.purpose == ""
+		task, chat := r.taskID, r.chatID
+		r.mu.Unlock()
+		if live && !seen[chat] {
+			seen[chat] = true
+			out = append(out, RunningChat{TaskID: task, ChatID: chat})
+		}
+	}
+	reg.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].ChatID < out[j].ChatID })
+	return out
 }

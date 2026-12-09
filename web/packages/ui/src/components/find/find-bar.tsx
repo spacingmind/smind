@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 /**
  * The one Find bar every pane (chat, file, terminal) renders -- same input,
  * match-count status, prev/next, close, and an optional replace row, per
- * `docs/plans/active/web-find.md`'s Decisions. Ported from Paseo's
+ * `(removed 2026-12-09, see git history)`'s Decisions. Ported from Paseo's
  * `pane-find/index.tsx` behavior (same keys, same layout shape), rewritten
  * for plain React DOM + Tailwind instead of React Native + unistyles --
  * smind has no cross-platform text-input abstraction to route through.
@@ -47,7 +47,7 @@ export interface FindBarProps {
 
 /**
  * Enter = next, Shift+Enter = previous, Escape = close -- the one keyboard
- * contract every Find surface shares (`docs/plans/active/web-find.md`'s
+ * contract every Find surface shares (`(removed 2026-12-09, see git history)`'s
  * Decisions). Shared between the query and replacement fields so Enter
  * inside either one still navigates instead of doing nothing.
  */

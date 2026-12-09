@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# Shared by sign-notarize.sh and verify.sh (docs/plans/completed/desktop-notarization-prep.md,
+# Shared by sign-notarize.sh and verify.sh ((removed 2026-12-09, see git history),
 # ADR-0060 draft). Sourced, never run.
 #
 # The rules every script here keeps:

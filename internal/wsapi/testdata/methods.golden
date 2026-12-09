@@ -1,7 +1,5 @@
 account.add
 account.list
-account.oauthComplete
-account.oauthStart
 account.remove
 account.rename
 account.updateCredential

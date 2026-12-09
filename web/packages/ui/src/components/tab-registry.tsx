@@ -17,13 +17,13 @@ import type { Chat, Task } from "@/lib/types";
 
 /**
  * The tab registry: the vocabulary of tab kinds App.tsx's tab strip is
- * rendered from, per docs/plans/active/tab-registry-side-dock.md. A tab is
+ * rendered from, per (removed 2026-12-09, see git history) A tab is
  * data ({kind, key, taskId, title, closable}), not hardcoded JSX--the
  * strip maps over a list of these, and adding a new kind later means
  * adding a descriptor here plus a renderer entry in App.tsx, never editing
  * the strip's layout logic.
  *
- * Keys are globally unique *and* task-scoped (docs/decisions/0004-per-task-editor-tabs.md):
+ * Keys are globally unique *and* task-scoped ((removed 2026-12-09, see git history)):
  * `${taskId}:chat:${chatId}`, `${taskId}:files`, `${taskId}:diff`,
  * `${taskId}:terminal`, `${taskId}:pr`, `${taskId}:file:${path}` -- so the same file path
  * open in two tasks' tabs never collides, and per-task tab sets fall out

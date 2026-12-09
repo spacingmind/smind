@@ -1116,7 +1116,7 @@ func TestRegistry_PermissionRequest_TimesOutAutoResolvesToDenyDistinguishableFro
 
 // TestRegistry_PermissionRequest_ProviderCtxCancelledRecordsDistinguishableEvent
 // models claude-native's real failure mode (see
-// docs/plans/active/claude-native-permission-cancellation.md): the
+// (removed 2026-12-09, see git history)): the
 // provider's own per-request ctx -- not d.r.ctx (a run-level Stop) and not
 // the timeout timer -- gets cancelled out from under runPermissionDecider
 // .Decide while it's still blocked waiting, exactly as happens when the
@@ -1521,14 +1521,14 @@ func TestRegistry_Record_PersistsEventsInOrder(t *testing.T) {
 }
 
 // TestRegistry_ToolCallEvents_RoundTripAcrossStoreReopen proves the new
-// structured event types (docs/decisions/0008-structured-run-events.md) --
+// structured event types ((removed 2026-12-09, see git history)) --
 // EventTypeThinking, EventTypeUserMessage, and EventTypeToolCall with its
 // tool-identity/input/status/result fields -- survive exactly like the
 // pre-existing event types already did: a rehydrated Registry built
 // against the same store (simulating a daemon restart, same pattern as
 // TestRegistry_RestartSimulation_HistorySurvivesAcrossRegistries) sees the
 // identical history a fresh run produced. Also covers EventTypeRaw
-// (docs/decisions/0010-preserve-unknown-acp-event-kinds.md), produced by
+// ((removed 2026-12-09, see git history)), produced by
 // the fakeagent's "structured" scenario sending a "plan" update.
 func TestRegistry_ToolCallEvents_RoundTripAcrossStoreReopen(t *testing.T) {
 	t.Parallel()

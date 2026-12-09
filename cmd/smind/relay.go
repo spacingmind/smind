@@ -347,7 +347,7 @@ func relayListenerAddrs(dir string) (native, web string) {
 
 // cmdRelayConnect implements `smind relay connect [--fingerprint <hex>]
 // <relay-address> <host-id> <secret>`: the daemon-as-relay-client pairing
-// config (docs/decisions -- see docs/plans/active/mobile-app-milestone-1.md's
+// config (docs/decisions -- see (removed 2026-12-09, see git history)'s
 // Decisions). address/hostID/secret are exactly the values `smind relay host
 // new`'s one-time output already gives a relay operator.
 //

@@ -74,51 +74,10 @@ In the UI, use the **Test** button on a provider's page or on an account row.
 Agent runs use the `claude` command's own login. Log in with Claude Code first,
 the way its documentation says. Then run `smind account test claude-native`.
 
-smind can also hold a Claude account for itself. It uses the account for usage
-windows and for the daemon's `/v1` proxy. Register one with a browser login:
-
-```sh
-smind account login anthropic work
-```
-
-The command prints a URL and tries to open it in a browser. Sign in, and the
-account is stored. The label (`work`) is yours to choose. The provider name for
-the CLI is `anthropic`.
-
-To add an account from a credential you already have, pipe it in on stdin:
-
-```sh
-smind account add anthropic work < credential.json
-```
-
-The credential is read from stdin so it never appears in your shell history.
-
-In the UI, choose **Settings** → **Providers** → **Claude Code** and use
-**Connect Claude Code**.
-
 ## Codex (`codex-native`)
 
 Agent runs use the `codex` command's own login. Log in with Codex first, then
 run `smind account test codex-native`.
-
-For smind's own OpenAI account, the CLI provider name is `openai`:
-
-```sh
-smind account login openai work
-```
-
-This opens a browser login, like the Claude one. On a machine without a
-browser, such as a server you reach over SSH, use a device code instead:
-
-```sh
-smind account login --device openai work
-```
-
-It prints a verification URL and a code. Open the URL on any device and enter
-the code. `--device` is only for `openai`.
-
-In the UI, choose **Settings** → **Providers** → **Codex** and use
-**Connect Codex**.
 
 ## GLM
 

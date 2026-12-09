@@ -1,6 +1,6 @@
 /**
  * The wire shape of `profile.rolePack.check` / `profile.rolePack.apply`
- * (docs/plans/active/role-pack-sync.md, PR 2): the daemon decides which
+ * ((removed 2026-12-09, see git history), PR 2): the daemon decides which
  * fields differ and how; the web only renders what it answers.
  */
 

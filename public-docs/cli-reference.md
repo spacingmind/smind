@@ -49,13 +49,11 @@ Usage:
                                                            [--setup-file F|-] [--teardown-file F|-]
 
   smind account add [--base-url <url>] <provider> <label> < credential
-                                                           register an account (credential from stdin)
+                                                           register an API-key account (key from stdin)
   smind account ls                                        list accounts
-  smind account login [--device] <provider> <label>       browser OAuth login (anthropic, openai);
-                                                           --device: device-code login (openai), prints a code
-  smind account rm <id>                                    remove an account (cascades routing/quota/workspace links)
+  smind account rm <id>                                    remove an account
   smind account test <provider>                           check whether a provider looks ready to run
-  smind account usage [--refresh] [--json]               plan usage windows per account
+  smind account usage [--refresh] [--json]               plan usage windows from CLI sources
 
   smind space create <workspaceId> <title>                create a space within a workspace
   smind space ls <workspaceId>                             list a workspace's spaces

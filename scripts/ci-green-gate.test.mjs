@@ -1,4 +1,4 @@
-// Tests for scripts/ci-green-gate.mjs (docs/plans/active/
+// Tests for scripts/ci-green-gate.mjs ((removed 2026-12-09, see git history)
 // desktop-release-hygiene.md, item 2). A fake `gh` on PATH serves canned
 // GitHub API responses from a temp dir; the CLI is exercised end to end
 // with tiny --interval/--timeout/--grace values so polling stays bounded.

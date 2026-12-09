@@ -14,7 +14,7 @@ import (
 // change on top of the staged one, and a brand new untracked file -- all in
 // one diff, matching the real-worktree behavior this feature's git
 // invocation was chosen against (see git.go's taskDiff doc comment and
-// docs/plans/active/web-ui-diff-viewer.md's Decisions section).
+// (removed 2026-12-09, see git history)'s Decisions section).
 func TestManager_Diff(t *testing.T) {
 	t.Parallel()
 

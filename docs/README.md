@@ -10,7 +10,7 @@ same PR. They are not dated plans or progress logs.
 | [modes.md](modes.md) | Supervised and Steward Mode per workspace, the Solo / Team / Managed presets, what stays Human-only |
 | [permissions.md](permissions.md) | The eight permission scopes, the onboarding that sets them, defaults and floors |
 | [permissions-and-safety.md](permissions-and-safety.md) | Policy engine, seat floor, human-only gates, git safety |
-| [providers.md](providers.md) | Provider registry, accounts, usage windows, routing |
+| [providers.md](providers.md) | Provider registry, API-key accounts, CLI usage windows, cooldowns |
 | [workspaces.md](workspaces.md) | Workspaces, tasks, worktrees, git and no-git projects |
 | [remote-access.md](remote-access.md) | Relay and end-to-end encryption, pairing, hosted web client |
 | [docs-site.md](docs-site.md) | Public docs URLs, Worker routing, build contract and Human cutover |
@@ -32,6 +32,6 @@ Also here: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md) (the multi-agent worki
 | An accepted proposal | Becomes a Feature issue that links the Discussion |
 | The outcome | Written into the topic doc above, in the PR that implements it |
 
-`decisions/` is a frozen archive of the earlier architecture decision records: read it for history, but the topic docs
-are the source of truth for current behaviour. No new records are added. `plans/` is retired: specs now live in
-issues. Research notes stay local-only in `research/local/`.
+Research notes stay local-only in `research/local/`.
+
+ADRs (docs/decisions/) and plans (docs/plans/) were removed on 2026-12-09; use `git show b84266ea4:docs/decisions/` to read them from history.

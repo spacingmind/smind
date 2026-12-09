@@ -291,7 +291,7 @@ export interface AgentProfile {
   UpdatedAt: string;
 }
 
-// Mirrors internal/store.Chat field-for-field (ADR-0016, "docs/decisions/
+// Mirrors internal/store.Chat field-for-field (ADR-0016, "(removed 2026-12-09, see git history)
 // 0016-multiple-chats-per-task.md") -- same no-json-tags, PascalCase-on-
 // the-wire convention as Workspace/Task above. One conversation thread
 // inside a task's shared worktree; Provider is null until the chat's first
@@ -419,7 +419,7 @@ export type ProviderCredentialKind = "oauth" | "api-key";
 // The two aren't fully unified: xai and antigravity are accounts-only
 // providers with no taskrunner counterpart, so provider.list can't (and
 // doesn't try to) describe them -- see accounts-dialog.tsx's doc comment and
-// docs/plans/active/task-permission-ux.md's Item 7d note for that gap.
+// (removed 2026-12-09, see git history)'s Item 7d note for that gap.
 /** How a provider's runs execute (internal/providers Spec.Runner): the two native CLIs or a generic ACP agent. */
 export type ProviderRunner = "claude-native" | "codex-native" | "acp";
 
@@ -1144,7 +1144,7 @@ export interface PermissionResolvedEventParams {
 }
 
 // A tool call's lifecycle status (internal/taskrunner.Event's ToolStatus,
-// per docs/decisions/0008-structured-run-events.md). Absent on a partial
+// per (removed 2026-12-09, see git history)). Absent on a partial
 // update means "unchanged", never "cleared".
 export type ToolCallStatus = "running" | "success" | "failure";
 
@@ -1174,7 +1174,7 @@ export interface RunToolCallEventParams {
   heredocs?: HeredocRef[];
 }
 
-// One server entry in an "mcp_servers" run event (docs/plans/completed/
+// One server entry in an "mcp_servers" run event ((removed 2026-12-09, see git history)
 // agent-mcp-servers.md): the per-run state of an MCP server the run tried to
 // start. Multiple mcp_servers events per run are possible; the latest one
 // wins.
@@ -1297,7 +1297,7 @@ export interface RunLogsResult {
 
 // internal/terminal.Status's values (internal/terminal/terminal.go), carried
 // over the wire as their underlying string. "interrupted" is the daemon-side
-// terminal-persistence work's addition (docs/plans/active/daemon-restart-resync.md)
+// terminal-persistence work's addition ((removed 2026-12-09, see git history))
 // for a session whose PTY subprocess couldn't have survived a daemon
 // restart -- a real, expected, honest outcome distinct from "closed" (which
 // only ever means an explicit terminal.close).
@@ -1498,7 +1498,7 @@ export interface PrExistsErrorData {
   detail?: string;
 }
 
-// ---- Push and Update from base (ADR-0039 §3-§6; docs/plans/completed/git-push-update-from-base.md "Wire contract") ----
+// ---- Push and Update from base (ADR-0039 §3-§6; (removed 2026-12-09, see git history) "Wire contract") ----
 
 /** Result of `task.push`. */
 export interface TaskPushResult {
@@ -1537,7 +1537,7 @@ export interface UpdateConflictErrorData {
 
 /** `workspace.branches` (ADR-0039 §4, PR 7); the Create PR dialog tolerates its absence. */
 // Payloads of ADR 0005 notifications (internal/wsapi/events.go) -- see
-// docs/decisions/0005-wsapi-event-subscription.md. Carried in the
+// (removed 2026-12-09, see git history) Carried in the
 // notification envelope's payload field (lowercase json tags, unlike the
 // PascalCase no-tag structs above).
 

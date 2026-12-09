@@ -1,7 +1,7 @@
 package server
 
 // grpcweb_test.go is the plan's Item 2 test scenario
-// (docs/plans/active/mobile-app-milestone-1.md): "a grpc-web-speaking test
+// ((removed 2026-12-09, see git history)): "a grpc-web-speaking test
 // client ... completes Admit -> OpenControl -> ... a forwarded message,
 // proving grpc-web reaches the same admission/forwarding logic Item 2's
 // native-gRPC tests already cover, not a parallel/divergent path", plus "a

@@ -5,7 +5,7 @@
 // data session into the same internal/wsapi RPC dispatch table the
 // WebSocket path already uses.
 //
-// This closes the gap docs/plans/active/mobile-app-milestone-1.md's
+// This closes the gap (removed 2026-12-09, see git history)'s
 // Context calls out: internal/relay/client is a real, tested Go library,
 // but nothing previously called it from `smind serve` itself.
 package bridge

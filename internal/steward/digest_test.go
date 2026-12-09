@@ -195,7 +195,7 @@ func TestDigest_TestsChangedRatio(t *testing.T) {
 		"1\t1\tweb/src/__tests__/y.ts\n" +
 		"1\t1\tinternal/steward/testdata/golden.json\n" +
 		"1\t1\ttestdata/fixture.json\n" +
-		"1\t1\tdocs/plans/active/x.md\n"
+		"1\t1\tdocs/README.md\n"
 	d := Build(in)
 	if want := (TestRatio{Prod: 1, Test: 5}); d.TestsChanged != want {
 		t.Errorf("testsChanged = %+v, want %+v", d.TestsChanged, want)

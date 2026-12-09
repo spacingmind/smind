@@ -255,7 +255,7 @@ func SizeClassOf(points *int64) string {
 // column is never read; the one-time backfill clears it (ADR-0019
 // resolved decision 8), and new rows store it empty.
 //
-// ChatID is the chats row this run belongs to (docs/decisions/
+// ChatID is the chats row this run belongs to ((removed 2026-12-09, see git history)
 // 0016-multiple-chats-per-task.md). The column itself is nullable (see
 // schema.sql) purely so the migration that introduces it can add it to an
 // existing runs table before backfilling every row -- every run any caller
@@ -389,7 +389,7 @@ type TerminalSession struct {
 }
 
 // AgentProfile is a named, daemon-global bundle of per-run settings
-// (docs/decisions/0014-agent-profiles.md): a provider plus the
+// ((removed 2026-12-09, see git history)): a provider plus the
 // PermissionMode/AutoAccept/ThinkingLevel values a composer would otherwise
 // ask a user to pick every time. Provider/PermissionMode/ThinkingLevel are
 // plain strings, not internal/taskrunner types, for the same reason Run's
@@ -498,7 +498,7 @@ type McpServer struct {
 	OwnerPlugin string
 }
 
-// Chat is a conversation thread within a task (docs/decisions/
+// Chat is a conversation thread within a task ((removed 2026-12-09, see git history)
 // 0016-multiple-chats-per-task.md): the unit a provider binds to and an
 // agent session persists against, sharing its parent task's git worktree
 // with any sibling chats. Provider is nil until the chat's first run binds
@@ -522,7 +522,7 @@ type Chat struct {
 	LearnPending   int64
 }
 
-// RequestLog is one proxied-request trace row (docs/plans/active/
+// RequestLog is one proxied-request trace row ((removed 2026-12-09, see git history)
 // orchestration-and-metering.md, "M1"): metadata about a single request
 // through internal/server's /v1/messages or /v1/chat/completions handler,
 // never its prompt or response content, and never a credential value.

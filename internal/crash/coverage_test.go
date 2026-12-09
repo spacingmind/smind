@@ -123,7 +123,6 @@ func TestCrashGoStatementsCovered(t *testing.T) {
 var callbackAllowList = map[string]string{
 	"internal/quota/passive.go:NewPassive":      "a clock default that passes the caller's function through; the callers' functions are not user code",
 	"internal/gitstate/service.go:New":          "a clock default that passes the caller's function through",
-	"internal/server/proxy.go:newUpstreamWatch": "cancels a context; no user code",
 	"cmd/smind/run_viewer.go:permissionRequest": "releases a viewer slot; a CLI path, not the daemon",
 }
 
@@ -169,7 +168,6 @@ func recordsAndRepanics(call *ast.CallExpr) bool {
 var recoverSites = map[string][]string{
 	"internal/runs/observer.go":       {"runs.observer"},
 	"internal/runs/delivery.go":       {"runs.deliveryPrepare", "runs.pluginSkillDelivery"},
-	"internal/server/proxy.go":        {"server.quotaObserve"},
 	"internal/push/notifier.go":       {"push.drain", "push.notify"},
 	"internal/quota/poller.go":        {"quota.pollerFetch"},
 	"internal/quota/providerusage.go": {"quota.providerUsageFetch"},

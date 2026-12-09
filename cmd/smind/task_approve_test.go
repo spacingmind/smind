@@ -11,6 +11,15 @@ import (
 	"github.com/gorilla/websocket"
 )
 
+// wireEnvelope mirrors internal/wsapi's wire envelope for CLI tests.
+type wireEnvelope struct {
+	ID     string          `json:"id,omitempty"`
+	Method string          `json:"method,omitempty"`
+	Params json.RawMessage `json:"params,omitempty"`
+	Result json.RawMessage `json:"result,omitempty"`
+	Event  string          `json:"event,omitempty"`
+}
+
 // fakePermissionDaemon serves run.logs with two pending permission
 // requests (req-1 then req-2, each with allow/always/deny options) and
 // records every run.respondPermission call's params.

@@ -111,10 +111,9 @@ var auditSkipDirs = map[string]bool{
 // misses are reported at once so the failure is actionable.
 func Test_audit_every_git_call_site_is_in_the_plan(t *testing.T) {
 	root := repoRoot(t)
-	plan, err := os.ReadFile(filepath.Join(root, "docs", "plans", "active", "p0-git-diff-hardening.md"))
-	if err != nil {
-		plan, err = os.ReadFile(filepath.Join(root, "docs", "plans", "completed", "p0-git-diff-hardening.md"))
-	}
+	// The retired plans tree was removed (#1444); the audit table lives with this
+	// test as a fixture so the same invariant keeps being verified.
+	plan, err := os.ReadFile(filepath.Join(root, "internal", "gitsafe", "testdata", "p0-git-diff-hardening.md"))
 	if err != nil {
 		t.Fatalf("could not read the plan's audit table: %v", err)
 	}
@@ -158,6 +157,6 @@ func Test_audit_every_git_call_site_is_in_the_plan(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		t.Errorf("%d git call site(s) the plan's audit table does not name. Every non-test file that spawns git directly needs a row with a verdict in docs/plans/active/p0-git-diff-hardening.md, or its call routed through a D2 choke point; do not silence this by widening the test:\n  %s", len(missing), strings.Join(missing, "\n  "))
+		t.Errorf("%d git call site(s) the plan's audit table does not name. Every non-test file that spawns git directly needs a row with a verdict in (removed 2026-12-09, see git history), or its call routed through a D2 choke point; do not silence this by widening the test:\n  %s", len(missing), strings.Join(missing, "\n  "))
 	}
 }

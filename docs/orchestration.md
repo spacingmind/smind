@@ -417,10 +417,60 @@ daemon knows, `{host, provider, state, since, lastErr?}` with state `ok`,
 it as a `HOST PROVIDER STATE SINCE` table after the run rows and `--json`
 carries it unchanged; `/healthz` carries the same states without `lastErr`.
 
+The report also carries `host` (#1459): `{state, sample?}`. `state` is `ok` with
+the newest persisted host sample (`takenAt`, `load1`, `load15`, `logicalCpu`,
+`diskTps`, `freeSpace[{path,freeBytes,totalBytes}]`) or `unknown` with no
+sample when nothing is stored or the platform cannot report; unknown is never
+an error. The call only reads the store. `smind run health` prints it as a
+`host:` line plus one `free <path>` line per watched path. Samples live in the
+`host_samples` table with fixed retention: native resolution for 24h, one
+sample per 5 minutes beyond that, and never more than 4000 rows.
+
 The limits are `orchestration.health.staleMinutes`, `overdueSMinutes`,
 `overdueMMinutes`, `overdueLMinutes` and `overdueValidatorMinutes` (minutes,
 each >= 1). They are live: `config.reload` applies a change to the next
 `run.health` call with no restart.
+
+### Host telemetry config (`orchestration.hostWatch`, #1458)
+
+`internal/hostwatch` defines the `Sample` / `Source` / `Reader` contract for
+host telemetry (1m/15m load averages, logical CPU count, per-disk I/O
+throughput/tps where available, and free space for the worktrees, smind home,
+and `GOCACHE` roots). On macOS (`darwin`), `NewPlatformSource` reads load
+averages and logical CPUs via pure-Go `sysctl`, per-root free space via
+`statfs`, and per-disk cumulative counters via `iostat -d -I`. On non-Darwin
+platforms (including Linux), the stub returns `status: "unknown"` with nil
+metric fields and never an error.
+
+Config keys under `orchestration.hostWatch` (in the `config.get` allowlist,
+validated on both load and reload):
+
+| Key | Default | Validation |
+|---|---|---|
+| `orchestration.hostWatch.seconds` | `30` | `>= 5` |
+| `orchestration.hostWatch.load1Multiplier` | `2` | `>= 0` (flags `load1 > multiplier * logicalCPU`) |
+| `orchestration.hostWatch.sustainedSamples` | `2` | `>= 1` (consecutive samples before pressure triggers) |
+| `orchestration.hostWatch.freeSpaceMinGB` | `10` | `>= 0` (volume free space below threshold in GB) |
+| `orchestration.hostWatch.freeSpaceMinPct` | `5` | `0..100` (volume free space below threshold in percent) |
+| `orchestration.hostWatch.diskTpsMax` | `0` | `>= 0` (sustained disk TPS threshold; `0` = off / platform default) |
+
+### Host-pressure advisories (#1460)
+
+The daemon samples the host every `orchestration.hostWatch.seconds` and maps
+each `Sample` onto the advisory evaluator: load1 with the logical CPU count,
+the worst free space and disk tps over the sampled volumes and disks. A field
+the platform could not measure stays unknown and never trips a threshold.
+When a threshold is crossed (load and disk tps after `sustainedSamples`
+consecutive breaching samples; free space on one sample), each live chat of a
+running task gets one `host_pressure` advisory inbox item. It is rate limited
+to one advisory per chat per 5 minutes; a severity increase (`warn` to `red`)
+bypasses the limit. The advisory is informational only: it never blocks a
+tool call, stops a run, starts a run or queues anything.
+
+Supervisor policy (a note for the supervisor seat, not daemon enforcement):
+while the host is red, hold new lead launches, and resume after 2 consecutive
+green samples. That AUTO-HOLD rule is documented here rather than coded in
+this daemon.
 
 ## MCP tools for orchestration
 

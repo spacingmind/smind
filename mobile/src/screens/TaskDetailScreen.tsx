@@ -2,7 +2,7 @@
 // Milestone 3's Item 1: the task's most recent run's transcript,
 // read-only, PLUS a compose box for sending a follow-up prompt (only
 // when a prior run exists to infer a provider from -- a zero-runs task
-// keeps the empty state; see docs/plans/active/
+// keeps the empty state; see (removed 2026-12-09, see git history)
 // mobile-app-milestone-3.md's Decisions). History comes from run.logs;
 // if the run is still active, run.attach streams live events over the
 // same persistent connection (via call()'s request-scoped onEvent).

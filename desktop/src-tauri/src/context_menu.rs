@@ -1,4 +1,4 @@
-//! DT2 (a): native context menus (docs/plans/active/desktop-native-feel.md).
+//! DT2 (a): native context menus ((removed 2026-12-09, see git history)).
 //!
 //! The bundled UI builds a menu MODEL (labels, opaque item ids, enabled flags,
 //! separators, one level of submenu), sends it with the pointer position, and

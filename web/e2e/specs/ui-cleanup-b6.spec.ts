@@ -1,7 +1,7 @@
 import { type Page } from '@playwright/test'
 import { expect, test, waitForRpc } from '../fixtures/test'
 
-// B6 (docs/plans/active/ui-cleanup-b6.md, D5 / AC8): a relay session may brake an automation (`automation.disable`)
+// B6 ((removed 2026-12-09, see git history), D5 / AC8): a relay session may brake an automation (`automation.disable`)
 // and nothing else that mutates; `automation.enable` and `automation.resume` are human + local only and answer
 // `forbidden` (ADR-0044: "a brake, never an accelerator"). UC6-04 pins the Automations page over such a connection.
 // STUB: a relay session cannot be started by the harness, so the proxy below answers the automation.* RPCs the way

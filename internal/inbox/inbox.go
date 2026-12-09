@@ -46,6 +46,9 @@ const (
 	// Derived from the watch's events past its acknowledged cursor.
 	KindPR               = "pr"
 	KindConnectivityDown = "connectivity_down"
+	// KindHostPressure is an advisory that the host is under pressure (load,
+	// free space, disk), raised once per live chat (#1460). Advisory only.
+	KindHostPressure = "host_pressure"
 	// KindMergeReady is a PR whose validation passed at a head whose CI is green;
 	// the Human can enqueue it to the merge queue (one-click action).
 	KindMergeReady = "merge_ready"
@@ -209,6 +212,15 @@ type ConnectivityDown struct {
 	Since    time.Time
 }
 
+// HostAdvisory is a host-pressure advisory for one live chat.
+type HostAdvisory struct {
+	TaskID  int64
+	ChatID  int64
+	Level   string // warn | red
+	Summary string
+	At      time.Time
+}
+
 // Review is a Steward review as the inbox sees it (ADR-0047 §5): its verdict,
 // staleness and failing gates. It carries no seat text; the summary is rebuilt
 // from the verdict, the head and the gate ids alone.
@@ -314,6 +326,9 @@ type Service struct {
 	ConnectivityDown func() []ConnectivityDown
 	// LineStops returns active workspace line stops. Nil: nothing derived.
 	LineStops func() []LineStop
+	// HostAdvisories lists the host-pressure advisories raised for live chats
+	// (#1460). Nil: nothing derived.
+	HostAdvisories func() []HostAdvisory
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -656,6 +671,24 @@ func (s *Service) derive() ([]Item, error) {
 				Summary:   clip(fmt.Sprintf("Pulled by %s: %s", ls.PulledBy, ls.Reason), MaxSummary),
 				CreatedAt: ls.PulledAt,
 				Attention: "high",
+			})
+		}
+	}
+	if s.HostAdvisories != nil {
+		for _, h := range s.HostAdvisories() {
+			attention := "normal"
+			if h.Level == "red" {
+				attention = "high"
+			}
+			items = append(items, Item{
+				Key:       fmt.Sprintf("%s:%d:%d", KindHostPressure, h.ChatID, h.At.Unix()),
+				Kind:      KindHostPressure,
+				TaskID:    h.TaskID,
+				Title:     "Host under pressure",
+				Summary:   clip(h.Summary, MaxSummary),
+				CreatedAt: h.At,
+				Attention: attention,
+				Links:     Links{TaskID: h.TaskID},
 			})
 		}
 	}

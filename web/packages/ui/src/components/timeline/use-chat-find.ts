@@ -15,7 +15,7 @@ import { useActionHandler } from "@/keyboard/keyboard-provider";
 /**
  * How long a keystroke waits before chat Find re-walks the transcript DOM --
  * cheap at smind's scale (one task's rendered transcript, not a large
- * file), but per `docs/plans/active/web-find.md`'s Decisions, debounced
+ * file), but per `(removed 2026-12-09, see git history)`'s Decisions, debounced
  * anyway so a fast typist doesn't re-walk on every keystroke.
  */
 const FIND_DEBOUNCE_MS = 120;

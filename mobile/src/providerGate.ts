@@ -1,5 +1,5 @@
 // providerGate.ts is the new-task form's view of the daemon's picker gates (internal/gate,
-// docs/plans/active/picker-gate-reasons.md): hard gates block choosing a provider/model, advisory gates warn, a time
+// (removed 2026-12-09, see git history)): hard gates block choosing a provider/model, advisory gates warn, a time
 // gate whose end has passed is no gate, an unknown reason is hard and shows its action label. Pure (no react-native
 // import), like providerCatalog.ts, so vitest covers it against plain data. The web picker's lib/provider-gate.ts is
 // the twin; the daemon computes the gate, this only renders it.

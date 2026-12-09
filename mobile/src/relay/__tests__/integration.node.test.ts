@@ -8,7 +8,7 @@
 // that each side's own unit tests pass against hand-rolled doubles.
 //
 // Milestone 1 proved one workspace.list round trip per connection.
-// Milestone 2 (docs/plans/active/mobile-app-milestone-2.md) extends this
+// Milestone 2 ((removed 2026-12-09, see git history)) extends this
 // to the persistent-connection contract: many sequential calls over one
 // admit+handshake (workspace.create -> space.list -> task.create ->
 // task.list), and a real server-pushed eventNotification delivered over

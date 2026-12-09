@@ -15,7 +15,7 @@ import (
 )
 
 // taskTreeResult is the result of task.tree: the flat DFS pre-order node
-// list (tasktree.Node, the wire shape of docs/plans/active/
+// list (tasktree.Node, the wire shape of (removed 2026-12-09, see git history)
 // task-hierarchy-tiers.md §4.1) plus truncation.
 type taskTreeResult struct {
 	Nodes     []tasktree.Node    `json:"nodes"`

@@ -14,8 +14,6 @@ import (
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
-	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -28,7 +26,6 @@ import (
 // Server serves the smind API and UI.
 type Server struct {
 	cfg       config.Config
-	proxy     *proxy
 	ws        http.Handler
 	api       *wsapi.API
 	runs      *runs.Registry
@@ -51,7 +48,6 @@ const DefaultDrainTimeout = 5 * time.Minute
 type Option func(*options)
 
 type options struct {
-	observer  quota.Observer
 	managedBy string
 }
 
@@ -63,17 +59,10 @@ func WithManagedBy(supervisor string) Option {
 	return func(opts *options) { opts.managedBy = supervisor }
 }
 
-// WithQuotaObserver reports every Anthropic OAuth upstream response the proxy
-// receives to o (ADR-0028 §7). Nil is a no-op.
-func WithQuotaObserver(o quota.Observer) Option {
-	return func(opts *options) { opts.observer = o }
-}
-
-// New builds a Server from config, backed by reg/router for the proxy
-// endpoints and wm/runner/db for the /ws workspace/space/task/run/terminal
-// API (db backs runs.Registry's persistence -- see wsapi.New). token gates
-// the proxy endpoints and the /ws upgrade; see Handler.
-func New(cfg config.Config, reg *accounts.Registry, router *routing.Router, wm *workspace.Manager, runner *taskrunner.Runner, db *store.Store, token string, opts ...Option) (*Server, error) {
+// New builds a Server from config, backed by wm/reg/runner/db for the /ws
+// workspace/space/task/run/terminal API (db backs runs.Registry's persistence
+// -- see wsapi.New). token gates admin HTTP routes and the /ws upgrade.
+func New(cfg config.Config, reg *accounts.Registry, wm *workspace.Manager, runner *taskrunner.Runner, db *store.Store, token string, opts ...Option) (*Server, error) {
 	var o options
 	for _, opt := range opts {
 		opt(&o)
@@ -92,7 +81,6 @@ func New(cfg config.Config, reg *accounts.Registry, router *routing.Router, wm *
 	api.Runs.SetRetentionDays(cfg.Runs.HistoryRetentionDays)
 	s := &Server{
 		cfg:       cfg,
-		proxy:     newProxy(reg, router, db, withObserver(o.observer)),
 		ws:        api.Handler,
 		api:       api,
 		runs:      api.Runs,
@@ -142,7 +130,6 @@ func (s *Server) DrainSignal() <-chan time.Duration {
 func (s *Server) Close() {
 	s.runs.CloseAll()
 	s.terminals.CloseAll()
-	s.proxy.Close()
 }
 
 // Handler returns the root http handler.
@@ -168,12 +155,12 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /api/token", s.handleToken)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
-	mux.Handle("POST /v1/messages", auth.RequireToken(s.token, http.HandlerFunc(s.proxy.handleAnthropic)))
-	mux.Handle("POST /v1/messages/count_tokens", auth.RequireToken(s.token, http.HandlerFunc(s.proxy.handleAnthropicCountTokens)))
-	mux.Handle("POST /v1/chat/completions", auth.RequireToken(s.token, http.HandlerFunc(s.proxy.handleOpenAI)))
 	mux.Handle("POST /api/shutdown", auth.RequireToken(s.token, http.HandlerFunc(s.handleShutdown)))
 	mux.Handle("POST /api/drain", auth.RequireToken(s.token, http.HandlerFunc(s.handleDrain)))
 	mux.Handle("GET /ws", s.ws)
+	// Model proxy routes (/v1/messages, /v1/chat/completions) were removed (#1442);
+	// return 404 rather than falling through to the web UI's SPA catch-all.
+	mux.Handle("/v1/", http.NotFoundHandler())
 	if s.cfg.Debug.Pprof {
 		mux.Handle("/debug/pprof/", s.pprofHandler())
 	} else {

@@ -83,7 +83,7 @@ type terminalAttachResult struct {
 // terminal.close, this request's own context going Done (connection
 // closing, or a task.cancel naming this request's id) only detaches --
 // the shell keeps running -- matching the "detaching does not kill the
-// session" requirement from docs/plans/active/web-ui-terminal.md.
+// session" requirement from (removed 2026-12-09, see git history)
 func handleTerminalAttach(treg *terminal.Registry) handlerFunc {
 	return func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {

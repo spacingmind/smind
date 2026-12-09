@@ -35,7 +35,7 @@ export function FirstAccountCard({
       <div className="flex flex-col gap-0.5">
         <h4 className="text-ui-lg font-medium">Your providers</h4>
         <p className="text-ui-sm text-muted-foreground">
-          Providers that use their own CLI login work without an account here; accounts also let sMind route the /v1 proxy across your subscriptions and keys.
+          Providers use their own CLI login; API-key providers can store a key here.
         </p>
       </div>
       {rows.length === 0 ? (
@@ -63,7 +63,7 @@ export function FirstAccountCard({
               <OwnerBadge owner={row.plugin} />
               {canConnect && summary.state !== "ready" ? (
                 <Button size="sm" data-testid={`first-account-connect-${row.id}`} onClick={() => requestConnect(row.id)}>
-                  {providers.find((p) => p.id === row.id)?.credentialKind === "oauth" ? `Connect ${row.label}` : `Add ${row.label} key`}
+                  {`Add ${row.label} key`}
                 </Button>
               ) : needsGuide ? (
                 <Button asChild size="sm" variant="outline" data-testid={`first-account-guide-${row.id}`}>

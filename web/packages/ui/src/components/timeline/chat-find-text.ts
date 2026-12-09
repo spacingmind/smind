@@ -5,7 +5,7 @@
  * typed with a single space still matches text that wrapped across a line
  * break -- minus Paseo's host round-trip, since smind's transcript is
  * already fully loaded on the client
- * (`docs/plans/active/web-find.md`'s Decisions).
+ * (`(removed 2026-12-09, see git history)`'s Decisions).
  */
 
 export interface TextMatch {

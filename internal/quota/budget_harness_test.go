@@ -92,8 +92,33 @@ func newUsageServer(t *testing.T) *usageServer {
 	return u
 }
 
+const fetcherUsageBody = `{"five_hour":{"utilization":20,"resets_at":"2030-01-01T05:00:00Z"}}`
+
 func respondUsageOK(w http.ResponseWriter, _ *http.Request) {
 	_, _ = w.Write([]byte(fetcherUsageBody))
+}
+
+func a3aWait(t testing.TB, ch <-chan struct{}, n int, label string) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		select {
+		case <-ch:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("timed out waiting for %s (%d/%d)", label, i, n)
+		}
+	}
+}
+
+func a3aEventually(t testing.TB, label string, cond func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		if cond() {
+			return
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	t.Fatalf("condition %q not met within 5s", label)
 }
 
 // respondStatus answers with a fixed status and optional headers.
@@ -206,20 +231,17 @@ func (e *env) restart() {
 	e.open()
 }
 
-// addOAuth creates an anthropic OAuth account whose token is valid for years
-// (so the fetcher never tries to refresh it).
+// addOAuth creates a test API-key account in the registry.
 func (e *env) addOAuth(token string) int64 {
 	e.t.Helper()
 	return e.addOAuthExpiring("anthropic", token, time.Now().Add(100000*time.Hour))
 }
 
-func (e *env) addOAuthExpiring(provider, token string, expires time.Time) int64 {
+func (e *env) addOAuthExpiring(provider, token string, _ time.Time) int64 {
 	e.t.Helper()
-	a, err := e.reg.AddOAuth(provider, "acct", accounts.OAuthCredential{
-		AccessToken: token, RefreshToken: "refresh-" + token, ExpiresAt: expires,
-	})
+	a, err := e.reg.AddAPIKey(provider, "acct", token)
 	if err != nil {
-		e.t.Fatalf("AddOAuth() error = %v", err)
+		e.t.Fatalf("AddAPIKey() error = %v", err)
 	}
 	return a.ID
 }
