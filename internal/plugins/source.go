@@ -25,6 +25,7 @@ const (
 	SourceLink    SourceKind = "link"    // referenced in place, never copied
 	SourceGit     SourceKind = "git"     // a Git commit, pinned by sha
 	SourceArchive SourceKind = "archive" // an archive, pinned by sha256
+	SourceBuiltin SourceKind = "builtin" // embedded in this binary, by name
 )
 
 var (
@@ -54,6 +55,8 @@ func (s Source) String() string {
 		return "git+" + s.Spec + "@" + s.Pin
 	case SourceArchive:
 		return s.Spec + "#sha256=" + s.Pin
+	case SourceBuiltin:
+		return BuiltinSourcePrefix + s.Spec
 	}
 	return s.Spec
 }
@@ -69,6 +72,22 @@ func ParseSource(arg string, link bool) (Source, error) {
 			return Source{}, newErr(CodeBadSource, "link takes a directory, not a Git URL")
 		}
 		return parseGitSource(strings.TrimPrefix(arg, "git+"))
+	}
+	// A built-in plugin comes from this binary, not from any path: only the
+	// name is validated here (the embedded directory is opened at stage time).
+	if strings.HasPrefix(arg, BuiltinSourcePrefix) {
+		if link {
+			return Source{}, newErr(CodeBadSource, "link takes a directory, not a built-in plugin")
+		}
+		name := strings.TrimPrefix(arg, BuiltinSourcePrefix)
+		if !contains(BuiltinNames(), name) {
+			names := make([]string, len(BuiltinNames()))
+			for i, n := range BuiltinNames() {
+				names[i] = BuiltinSourcePrefix + n
+			}
+			return Source{}, newErr(CodeBadSource, "unknown built-in plugin %q; this smind ships: %s", name, strings.Join(names, ", "))
+		}
+		return Source{Kind: SourceBuiltin, Spec: name}, nil
 	}
 	if st, err := os.Stat(arg); err == nil && st.IsDir() {
 		abs, err := filepath.Abs(arg)

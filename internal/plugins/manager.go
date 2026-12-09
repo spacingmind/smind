@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/plugins/host"
 	"github.com/spacingmind/smind/internal/store"
+	pluginexamples "github.com/spacingmind/smind/plugin-examples"
 )
 
 // Options configures a Manager.
@@ -65,6 +67,8 @@ type Manager struct {
 	proc             *hostState
 	hooks            hookState
 	calls            callGate
+	builtinOnce      sync.Once
+	builtins         []BuiltinInfo
 
 	mu sync.Mutex
 	// failAt, when set (tests only), is called at named points of an install
@@ -299,6 +303,13 @@ func (m *Manager) stage(ctx context.Context, src Source) (*staged, error) {
 	switch src.Kind {
 	case SourceDir:
 		st.hash, err = CopyDir(src.Spec, tree, m.lim)
+	case SourceBuiltin:
+		var sub fs.FS
+		if sub, err = pluginexamples.Sub(src.Spec); err == nil {
+			st.hash, err = copyFS(sub, tree, m.lim)
+		} else {
+			err = &Error{Code: CodeBadSource, Msg: "unknown built-in plugin " + src.Spec, Err: err}
+		}
 	case SourceArchive:
 		ar := filepath.Join(work, "archive.bin")
 		if err = fetchArchive(ctx, src, ar); err == nil {
@@ -339,6 +350,11 @@ func (m *Manager) stage(ctx context.Context, src Source) (*staged, error) {
 		return fail(err)
 	}
 	st.cons = BuildConsent(st.man, src, st.hash)
+	if src.Kind == SourceBuiltin {
+		// The installed copy records the daemon version it came from; an
+		// update re-copies from the running binary and re-stamps it.
+		st.cons.DaemonVersion = m.version
+	}
 	return st, nil
 }
 
@@ -705,10 +721,18 @@ func (m *Manager) Update(ctx context.Context, id, arg string, apply bool) (Updat
 	}
 	var src Source
 	if arg == "" {
-		if p.SourceKind != string(SourceDir) {
+		switch SourceKind(p.SourceKind) {
+		case SourceDir:
+			src = Source{Kind: SourceDir, Spec: p.Source}
+		case SourceBuiltin:
+			// A built-in re-copies from the running binary: that is the new
+			// version after a daemon upgrade.
+			if src, err = ParseSource(p.Source, false); err != nil {
+				return UpdateResult{}, err
+			}
+		default:
 			return UpdateResult{}, newErr(CodeBadSource, "%q was installed from a pinned %s source: pass the new pinned source to update", id, p.SourceKind)
 		}
-		src = Source{Kind: SourceDir, Spec: p.Source}
 	} else if src, err = ParseSource(arg, false); err != nil {
 		return UpdateResult{}, err
 	}
@@ -884,14 +908,28 @@ func (m *Manager) Reload(id string) (Info, error) {
 	}
 	var old Consent
 	_ = json.Unmarshal([]byte(p.Capabilities), &old)
-	src := Source{Kind: SourceKind(p.SourceKind), Spec: p.Source}
-	if src.Kind != SourceDir && src.Kind != SourceLink {
+	var src Source
+	switch SourceKind(p.SourceKind) {
+	case SourceDir, SourceLink:
+		src = Source{Kind: SourceKind(p.SourceKind), Spec: p.Source}
+	case SourceBuiltin:
+		// Rebuild the canonical builtin:<name> source, not "builtin:" + the
+		// spec twice.
+		if src, err = ParseSource(p.Source, false); err != nil {
+			return Info{}, err
+		}
+	default:
 		src = Source{Kind: SourceKind(p.SourceKind), Spec: old.Source}
 	}
 	cons := BuildConsent(man, src, hash)
 	cons.Source = old.Source
 	if cons.Source == "" {
 		cons.Source = p.Source
+	}
+	// The copy on disk is the one the recorded daemon version staged; a
+	// reload re-reads it and keeps the stamp.
+	if cons.DaemonVersion == "" {
+		cons.DaemonVersion = old.DaemonVersion
 	}
 	p.Name, p.Version, p.Hash, p.LastError = man.Name, man.Version, hash, ""
 	p.Capabilities = m.save(cons)

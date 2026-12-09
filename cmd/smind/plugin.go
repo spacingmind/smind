@@ -22,7 +22,7 @@ const cmdPluginUsage = `usage: smind plugin <command>
 
   smind plugin install <source>          install DISABLED, then print what it would run
                                            <source>: a directory, git+<url>@<40-hex commit>,
-                                           or <archive>#sha256=<64-hex hash>
+                                           <archive>#sha256=<64-hex hash>, or builtin:<name>
   smind plugin link <dir>                use a directory in place (development; never copied or deleted)
   smind plugin list [--json]             installed plugins and the global switch
   smind plugin show <id> [--json]        what a plugin would run, where it came from, its state
@@ -123,10 +123,10 @@ func (e pluginIO) fail(verb string, err error) int {
 }
 
 // absSource makes a local path in an install source absolute, because the
-// daemon resolves it from its own working directory. URLs and git sources are
-// left alone.
+// daemon resolves it from its own working directory. URLs, git sources and
+// built-in names are left alone.
 func absSource(arg string) string {
-	if strings.HasPrefix(arg, "git+") || strings.HasPrefix(arg, "https://") || strings.HasPrefix(arg, "http://") {
+	if strings.HasPrefix(arg, "git+") || strings.HasPrefix(arg, "https://") || strings.HasPrefix(arg, "http://") || strings.HasPrefix(arg, "builtin:") {
 		return arg
 	}
 	p, pin, hasPin := strings.Cut(arg, "#sha256=")
@@ -311,6 +311,9 @@ func printConsent(w io.Writer, c plugins.Consent) {
 		fmt.Fprintf(w, "  %s\n", c.Description)
 	}
 	fmt.Fprintf(w, "  Source:       %s (%s)\n", c.Source, c.SourceKind)
+	if c.DaemonVersion != "" {
+		fmt.Fprintf(w, "  Shipped with: smind %s (update re-copies from the running smind)\n", c.DaemonVersion)
+	}
 	fmt.Fprintf(w, "  Content hash: %s\n", c.Hash)
 	if c.DataOnly {
 		fmt.Fprintln(w, "  Runs code:    no (data only: nothing it declares starts a process)")

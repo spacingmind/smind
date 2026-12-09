@@ -46,6 +46,12 @@ func TestSelect_SharedInput_FallsBackToFull(t *testing.T) {
 	if s.GoMode != "full" {
 		t.Errorf("go.mod: go=%s", s.GoMode)
 	}
+	// The embedded example pack feeds plugin tests anywhere (and lands in the
+	// binary), so a pack change runs the whole Go suite.
+	s = Select([]string{"plugin-examples/engineering/skills/plan/SKILL.md"}, graph, true)
+	if s.GoMode != "full" {
+		t.Errorf("pack file: go=%s, want full", s.GoMode)
+	}
 	s = Select([]string{"Taskfile.yml"}, graph, true)
 	if s.GoMode != "full" || s.WebMode != "full" {
 		t.Errorf("Taskfile.yml: go=%s web=%s", s.GoMode, s.WebMode)

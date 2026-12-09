@@ -36,6 +36,11 @@ type Consent struct {
 	// LinkWarning is set for a linked source: its files are read live from the
 	// developer's directory, so changes after consent are not re-reviewed.
 	LinkWarning string `json:"linkWarning,omitempty"`
+	// DaemonVersion, set for a built-in source, is the daemon version the
+	// installed copy was staged from; an update re-copies from the running
+	// binary and re-stamps it. Informational: it is not part of the
+	// fingerprint, so a daemon upgrade never forces a re-consent.
+	DaemonVersion string `json:"daemonVersion,omitempty"`
 	// Fingerprint covers exactly the fields above that grant or run
 	// something (process, capabilities, hooks, MCP and ACP commands). An
 	// update that changes it needs re-consent; one that does not keeps the
