@@ -18,7 +18,7 @@ same PR. They are not dated plans or progress logs.
 | [glossary.md](glossary.md) | One meaning per term |
 | [testing.md](testing.md) | Test isolation, proof script and CI checks |
 
-Also here: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md) (the multi-agent working protocol), [ROADMAP.md](ROADMAP.md),
+Also here: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md) (the multi-agent working protocol),
 [design.md](design.md) (visual design reference), and the release and platform notes
 ([release-verification.md](release-verification.md), [desktop-macos-signing.md](desktop-macos-signing.md),
 [crash-reports.md](crash-reports.md), [homelab.md](homelab.md)).

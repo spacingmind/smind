@@ -30,8 +30,8 @@
 </p>
 
 > **Status: early / pre-1.0.** The core daemon, CLI, and web UI are usable
-> day to day, but expect rough edges and breaking changes before `v1`. See
-> [docs/ROADMAP.md](docs/ROADMAP.md) for what's done and what's next.
+> day to day, but expect rough edges and breaking changes before `v1`. Open work is
+> tracked in GitHub issues.
 
 ## What sMind is
 
