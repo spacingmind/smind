@@ -317,6 +317,18 @@ func pushInput(e Event) (push.Input, bool) {
 			return push.Input{}, false
 		}
 		return push.Input{Kind: push.KindPR, Key: "pr:" + strconv.FormatInt(p.WatchID, 10) + ":" + strconv.FormatInt(last, 10), TaskID: p.TaskID}, true
+	case TopicLineStopPulled:
+		p, ok := e.Payload.(lineStopPulledPayload)
+		if !ok || p.WorkspaceID <= 0 {
+			return push.Input{}, false
+		}
+		return push.Input{
+			Kind:    push.KindError,
+			Daemon:  true,
+			Key:     "line_stop:" + strconv.FormatInt(p.WorkspaceID, 10) + ":" + p.PulledAt,
+			Title:   "Line stopped",
+			Summary: fmt.Sprintf("Line stopped by %s: %s", p.PulledBy, p.Reason),
+		}, true
 	case TopicConnectivityDown:
 		// #1387: a provider host stayed down past the notice window. The body
 		// is fixed text (no provider error text on a lock screen) and there is
