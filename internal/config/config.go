@@ -803,6 +803,42 @@ type OrchestrationConfig struct {
 	Health HealthConfig `yaml:"health"`
 	// Headroom tunes the cached-only quota-headroom block and task_new profile: auto (#1430).
 	Headroom HeadroomConfig `yaml:"headroom"`
+	// HostWatch tunes host telemetry sampling and pressure thresholds (#1458).
+	HostWatch HostWatchConfig `yaml:"hostWatch"`
+}
+
+// HostWatchConfig is orchestration.hostWatch (#1458, #1451).
+type HostWatchConfig struct {
+	// Seconds is the host telemetry sampling cadence in seconds.
+	// Default 30; Load rejects values < 5.
+	Seconds int `yaml:"seconds"`
+	// Load1Multiplier flags CPU load pressure when load1 > Load1Multiplier * logicalCPU.
+	// Default 2; Load rejects negative values.
+	Load1Multiplier float64 `yaml:"load1Multiplier"`
+	// SustainedSamples is the number of consecutive samples required before pressure triggers.
+	// Default 2; Load rejects values < 1.
+	SustainedSamples int `yaml:"sustainedSamples"`
+	// FreeSpaceMinGB flags free-space pressure when a workspace volume has less than this many GB free.
+	// Default 10; Load rejects negative values.
+	FreeSpaceMinGB float64 `yaml:"freeSpaceMinGB"`
+	// FreeSpaceMinPct flags free-space pressure when a workspace volume has less than this percent free (0..100).
+	// Default 5; Load rejects values < 0 or > 100.
+	FreeSpaceMinPct float64 `yaml:"freeSpaceMinPct"`
+	// DiskTPSMax flags disk I/O pressure above this sustained transfers-per-second threshold (0 = platform default/off).
+	// Default 0; Load rejects negative values.
+	DiskTPSMax float64 `yaml:"diskTpsMax"`
+}
+
+// DefaultHostWatch returns the built-in host telemetry settings (#1458, #1451).
+func DefaultHostWatch() HostWatchConfig {
+	return HostWatchConfig{
+		Seconds:          30,
+		Load1Multiplier:  2,
+		SustainedSamples: 2,
+		FreeSpaceMinGB:   10,
+		FreeSpaceMinPct:  5,
+		DiskTPSMax:       0,
+	}
 }
 
 // HeadroomConfig is orchestration.headroom (#1430).
@@ -861,7 +897,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom()},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -967,6 +1003,24 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.Headroom.StaleMinutes; n < 1 {
 		return cfg, fmt.Errorf("config %s: orchestration.headroom.staleMinutes must be >= 1, got %d", path, n)
+	}
+	if n := cfg.Orchestration.HostWatch.Seconds; n < 5 {
+		return cfg, fmt.Errorf("config %s: orchestration.hostWatch.seconds must be >= 5, got %d", path, n)
+	}
+	if v := cfg.Orchestration.HostWatch.Load1Multiplier; v < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.hostWatch.load1Multiplier must be >= 0, got %g", path, v)
+	}
+	if n := cfg.Orchestration.HostWatch.SustainedSamples; n < 1 {
+		return cfg, fmt.Errorf("config %s: orchestration.hostWatch.sustainedSamples must be >= 1, got %d", path, n)
+	}
+	if v := cfg.Orchestration.HostWatch.FreeSpaceMinGB; v < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.hostWatch.freeSpaceMinGB must be >= 0, got %g", path, v)
+	}
+	if v := cfg.Orchestration.HostWatch.FreeSpaceMinPct; v < 0 || v > 100 {
+		return cfg, fmt.Errorf("config %s: orchestration.hostWatch.freeSpaceMinPct must be between 0 and 100, got %g", path, v)
+	}
+	if v := cfg.Orchestration.HostWatch.DiskTPSMax; v < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.hostWatch.diskTpsMax must be >= 0, got %g", path, v)
 	}
 	if ttl := cfg.AccountUsage.TTLSeconds; ttl < MinAccountUsageTTLSeconds {
 		return cfg, fmt.Errorf("config %s: accountUsage.ttlSeconds must be >= %d, got %d", path, MinAccountUsageTTLSeconds, ttl)
