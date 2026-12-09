@@ -21,11 +21,11 @@ acs:
     covers: {commands: [diff]}
 tests:
   - name: TestFollowProperty_legal_terminal_states
-    run: go test ./internal/runs -run '^TestFollowProperty_legal_terminal_states$' -count=1
+    run: mkdir -p .scratch/tmp .scratch/home .scratch/smind && env GOCACHE="$HOME/Library/Caches/go-build" GOMODCACHE="$HOME/go/pkg/mod" TMPDIR="$PWD/.scratch/tmp" HOME="$PWD/.scratch/home" SMIND_HOME="$PWD/.scratch/smind" go test ./internal/runs -run '^TestFollowProperty_legal_terminal_states$' -count=1
   - name: TestFollowProperty_notice_at_most_once
-    run: go test ./internal/runs -run '^TestFollowProperty_notice_at_most_once$' -count=1
+    run: mkdir -p .scratch/tmp .scratch/home .scratch/smind && env GOCACHE="$HOME/Library/Caches/go-build" GOMODCACHE="$HOME/go/pkg/mod" TMPDIR="$PWD/.scratch/tmp" HOME="$PWD/.scratch/home" SMIND_HOME="$PWD/.scratch/smind" go test ./internal/runs -run '^TestFollowProperty_notice_at_most_once$' -count=1
   - name: TestFollowProperty_replay_enqueues_nothing
-    run: go test ./internal/runs -run '^TestFollowProperty_replay_enqueues_nothing$' -count=1
+    run: mkdir -p .scratch/tmp .scratch/home .scratch/smind && env GOCACHE="$HOME/Library/Caches/go-build" GOMODCACHE="$HOME/go/pkg/mod" TMPDIR="$PWD/.scratch/tmp" HOME="$PWD/.scratch/home" SMIND_HOME="$PWD/.scratch/smind" go test ./internal/runs -run '^TestFollowProperty_replay_enqueues_nothing$' -count=1
 mutations:
   - id: claim
     file: internal/store/child_event.go
@@ -39,7 +39,7 @@ mutations:
     expectFail: [TestFollowProperty_legal_terminal_states]
 commands:
   - id: timing
-    run: go test ./internal/runs -run '^TestFollowProperty_' -count=1 -v
+    run: mkdir -p .scratch/tmp .scratch/home .scratch/smind && env GOCACHE="$HOME/Library/Caches/go-build" GOMODCACHE="$HOME/go/pkg/mod" TMPDIR="$PWD/.scratch/tmp" HOME="$PWD/.scratch/home" SMIND_HOME="$PWD/.scratch/smind" go test ./internal/runs -run '^TestFollowProperty_' -count=1 -v
   - id: diff
     run: git diff origin/develop -- internal/runs/follow_property_test.go docs/testing.md docs/testing-follow.contract.md
 writeScope:
