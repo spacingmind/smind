@@ -190,5 +190,5 @@ counts as busy, so a `smind task send` right after `task new` needs
 
 ## Further reading
 
-- [Permission modes decision record](../(removed 2026-12-09, see git history))
-- [MCP server decision record](../(removed 2026-12-09, see git history))
+- [Permission modes decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0019-provider-native-permission-modes.md)
+- [MCP server decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0017-mcp-server.md)

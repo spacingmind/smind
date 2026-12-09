@@ -545,4 +545,4 @@ resume and release-check commands) and
 ## Further reading
 
 - [Writing a plugin](plugins-authoring.md): the manifest reference, hooks, RPCs and a worked example.
-- [Plugin system decision record](../docs/decisions/0042-plugin-system.md)
+- [Plugin system decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0042-plugin-system.md)
