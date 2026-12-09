@@ -39,10 +39,22 @@ export function version() {
   return m['.']
 }
 
+function collectMarkdown(root, rel = '') {
+  const dir = rel ? path.join(root, rel) : root
+  const out = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const childRel = rel ? `${rel}/${entry.name}` : entry.name
+    if (entry.isDirectory()) {
+      out.push(...collectMarkdown(root, childRel))
+    } else if (entry.isFile() && entry.name.endsWith('.md')) {
+      out.push(childRel)
+    }
+  }
+  return out
+}
+
 export function readPages(dir = DOCS_DIR) {
-  return fs
-    .readdirSync(dir)
-    .filter((f) => f.endsWith('.md'))
+  return collectMarkdown(dir)
     .map((f) => {
       const slug = f.slice(0, -3)
       const { fm, body } = parseFrontMatter(fs.readFileSync(path.join(dir, f), 'utf8'))
@@ -59,6 +71,22 @@ export const SIDEBAR_GROUPS = [
   {
     title: 'Providers and runs',
     slugs: ['providers', 'provider-recipes', 'model-picker-gates', 'write-only-secrets', 'usage-and-limits', 'zai-usage-meter'],
+  },
+  {
+    title: 'Provider guides',
+    slugs: [
+      'providers/claude-code',
+      'providers/codex',
+      'providers/opencode',
+      'providers/antigravity',
+      'providers/kimi',
+      'providers/glm',
+      'providers/cursor',
+      'providers/github-copilot',
+      'providers/cline',
+      'providers/goose',
+      'providers/compatible-endpoints',
+    ],
   },
   {
     title: 'Agents',
@@ -169,6 +197,7 @@ export function jsonLd(p, { lastUpdated, v = version() } = {}) {
   if (lastUpdated) article.dateModified = new Date(lastUpdated).toISOString()
   graph.push(article)
   const crumbs = [{ name: SITE_NAME, url: SITE_URL + '/' }]
+  if (p.slug.startsWith('providers/')) crumbs.push({ name: 'Providers', url: pageUrl('providers') })
   if (p.slug !== 'index') crumbs.push({ name: p.fm.title, url })
   graph.push({
     '@context': 'https://schema.org',
