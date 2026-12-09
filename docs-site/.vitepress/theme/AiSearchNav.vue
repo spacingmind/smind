@@ -29,6 +29,10 @@ async function openSearch() {
       el.setAttribute('placeholder', 'Search sMind docs...')
       el.setAttribute('theme', isDark.value ? 'dark' : 'light')
       el.setAttribute('hide-branding', 'true')
+      el.setAttribute('translations', JSON.stringify({
+        placeholder: 'Search sMind docs...',
+        modalEmptyStateDescription: 'Search sMind docs, CLI commands, and guides',
+      }))
       el.setAttribute('shortcut', '__disabled__')
       document.body.appendChild(el)
       modal.value = el
