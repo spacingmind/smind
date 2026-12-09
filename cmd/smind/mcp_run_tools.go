@@ -31,8 +31,8 @@ func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "Block until a run reaches a wait-worthy state or timeout (default 120s). Use runId, runIds (2-16), or childrenOf. Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, pendingPermission, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, fallbackProfileId, host/nextCursor/done/waitingPermission/events (host reads). Host mode: bounded long poll (max 25s), runId required, returns nextCursor."}, mcpTaskWait(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "run_health", Description: "Running runs in your own tree (read-only): age, idle, rate-limit retries, verdicts RATE-LIMIT|STALE|OVERDUE."}, mcpRunHealth(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_stop", Description: "Stop a running run. With host (and the remote taskId) it stops a run on a peer host."}, mcpTaskStop(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_pull", Description: ""}, mcpLineStopPull(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_status", Description: ""}, mcpLineStopStatus(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_pull", Description: "Pull line stop (reason, haltRuns).", InputSchema: map[string]any{"type": "object"}}, mcpLineStopPull(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_status", Description: "Line stop status.", InputSchema: map[string]any{"type": "object"}}, mcpLineStopStatus(client))
 }
 
 // runIDInput is the shared argument shape of the run-reading tools.

@@ -26,10 +26,8 @@ func mcpLineStopPull(client *wsclient.Client) mcp.ToolHandlerFor[lineStopPullInp
 			return nil, nil, fmt.Errorf("line_stop_pull: reason is required")
 		}
 		var out map[string]any
-		if err := callWS(ctx, client, "line_stop_pull", "line.stop.pull", map[string]any{"workspaceId": in.WorkspaceID, "reason": in.Reason, "haltRuns": in.HaltRuns}, &out); err != nil {
-			return nil, nil, err
-		}
-		return nil, out, nil
+		err := callWS(ctx, client, "line_stop_pull", "line.stop.pull", map[string]any{"workspaceId": in.WorkspaceID, "reason": in.Reason, "haltRuns": in.HaltRuns}, &out)
+		return nil, out, err
 	}
 }
 
@@ -39,9 +37,7 @@ func mcpLineStopStatus(client *wsclient.Client) mcp.ToolHandlerFor[lineStopStatu
 			return nil, nil, fmt.Errorf("line_stop_status: workspaceId is required")
 		}
 		var out map[string]any
-		if err := callWS(ctx, client, "line_stop_status", "line.stop.status", map[string]any{"workspaceId": in.WorkspaceID}, &out); err != nil {
-			return nil, nil, err
-		}
-		return nil, out, nil
+		err := callWS(ctx, client, "line_stop_status", "line.stop.status", map[string]any{"workspaceId": in.WorkspaceID}, &out)
+		return nil, out, err
 	}
 }
