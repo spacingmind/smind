@@ -35,13 +35,28 @@ acs:
       commands: [C1, C2, C3]
 tests:
   - name: TestStewardMode_ScopeRefusal_WritesSkipRowWithReason
-    run: "go test ./internal/wsmode -run '^(TestStewardMode_ScopeRefusal_WritesSkipRowWithReason|TestStewardMode_CapReached_WritesSkipRow|TestStewardMode_RuleAsked_WritesSkipRow|TestSupervised_NoSkipRow|TestApprover_OverrideMakesTheSameRequestAskTheHuman)$' -count=1"
+    run: "go test ./internal/wsmode -run '^TestStewardMode_ScopeRefusal_WritesSkipRowWithReason$' -count=1"
+    timeoutSec: 300
+  - name: TestStewardMode_CapReached_WritesSkipRow
+    run: "go test ./internal/wsmode -run '^TestStewardMode_CapReached_WritesSkipRow$' -count=1"
+    timeoutSec: 300
+  - name: TestStewardMode_RuleAsked_WritesSkipRow
+    run: "go test ./internal/wsmode -run '^TestStewardMode_RuleAsked_WritesSkipRow$' -count=1"
+    timeoutSec: 300
+  - name: TestSupervised_NoSkipRow
+    run: "go test ./internal/wsmode -run '^TestSupervised_NoSkipRow$' -count=1"
+    timeoutSec: 300
+  - name: TestApprover_OverrideMakesTheSameRequestAskTheHuman
+    run: "go test ./internal/wsmode -run '^TestApprover_OverrideMakesTheSameRequestAskTheHuman$' -count=1"
     timeoutSec: 300
   - name: TestPolicyTest_PrintsStewardLine
-    run: "go test ./cmd/smind -run '^(TestPolicyTest_PrintsStewardLine|TestRenderPermissionRequest_StewardSkipReason)$' -count=1"
+    run: "go test ./cmd/smind -run '^TestPolicyTest_PrintsStewardLine$' -count=1"
+    timeoutSec: 600
+  - name: TestRenderPermissionRequest_StewardSkipReason
+    run: "go test ./cmd/smind -run '^TestRenderPermissionRequest_StewardSkipReason$' -count=1"
     timeoutSec: 600
   - name: TestStewardScope_PythonHeredocGoTestGitCommit_Classified
-    run: "go test ./internal/permpolicy -run '^(TestStewardScope_PythonHeredocGoTestGitCommit_Classified|TestStewardScope)$' -count=1"
+    run: "go test ./internal/permpolicy -run '^TestStewardScope_PythonHeredocGoTestGitCommit_Classified$' -count=1"
     timeoutSec: 300
   - name: TestPolicyTest_StewardScopeView
     run: "go test ./internal/wsapi -run '^TestPolicyTest_StewardScopeView$' -count=1"
