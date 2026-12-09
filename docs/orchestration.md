@@ -398,6 +398,29 @@ The limits are `orchestration.health.staleMinutes`, `overdueSMinutes`,
 each >= 1). They are live: `config.reload` applies a change to the next
 `run.health` call with no restart.
 
+### Host telemetry config (`orchestration.hostWatch`, #1458)
+
+`internal/hostwatch` defines the `Sample` / `Source` / `Reader` contract for
+host telemetry (1m/15m load averages, logical CPU count, per-disk I/O
+throughput/tps where available, and free space for the worktrees, smind home,
+and `GOCACHE` roots). On macOS (`darwin`), `NewPlatformSource` reads load
+averages and logical CPUs via pure-Go `sysctl`, per-root free space via
+`statfs`, and per-disk cumulative counters via `iostat -d -I`. On non-Darwin
+platforms (including Linux), the stub returns `status: "unknown"` with nil
+metric fields and never an error.
+
+Config keys under `orchestration.hostWatch` (in the `config.get` allowlist,
+validated on both load and reload):
+
+| Key | Default | Validation |
+|---|---|---|
+| `orchestration.hostWatch.seconds` | `30` | `>= 5` |
+| `orchestration.hostWatch.load1Multiplier` | `2` | `>= 0` (flags `load1 > multiplier * logicalCPU`) |
+| `orchestration.hostWatch.sustainedSamples` | `2` | `>= 1` (consecutive samples before pressure triggers) |
+| `orchestration.hostWatch.freeSpaceMinGB` | `10` | `>= 0` (volume free space below threshold in GB) |
+| `orchestration.hostWatch.freeSpaceMinPct` | `5` | `0..100` (volume free space below threshold in percent) |
+| `orchestration.hostWatch.diskTpsMax` | `0` | `>= 0` (sustained disk TPS threshold; `0` = off / platform default) |
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:
