@@ -182,11 +182,19 @@ func TestRunHealth_RPCVerdictsFromStore(t *testing.T) {
 		t.Error("staleMinutes 0: error = nil, want invalid")
 	}
 
-	// Read-only: a call leaves the run rows and event rows as they were.
+	// Read-only: a call leaves the run rows and the seeded runs' event rows as
+	// they were. The seat run of newAdmEnv is a live "hang" run that keeps
+	// appending its own events while the test runs (#1447), so events are
+	// counted for the seeded runs only; the runs table has no async writer.
+	const countRows = `SELECT (SELECT COUNT(*) FROM run_events WHERE run_id IN ('rh-bad','rh-ok')) + (SELECT COUNT(*) FROM runs)`
 	var before, after int
-	_ = e.db.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM run_events) + (SELECT COUNT(*) FROM runs)`).Scan(&before)
+	if err := e.db.DB().QueryRow(countRows).Scan(&before); err != nil {
+		t.Fatal(err)
+	}
 	callHealth(t, e, &requestContext{}, map[string]any{})
-	_ = e.db.DB().QueryRow(`SELECT (SELECT COUNT(*) FROM run_events) + (SELECT COUNT(*) FROM runs)`).Scan(&after)
+	if err := e.db.DB().QueryRow(countRows).Scan(&after); err != nil {
+		t.Fatal(err)
+	}
 	if before != after {
 		t.Errorf("row count %d -> %d across run.health, want read-only", before, after)
 	}
