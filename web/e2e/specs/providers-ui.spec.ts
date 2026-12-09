@@ -138,14 +138,16 @@ test('PU-01 list shows names, summaries and no icon rail', async ({ app }, testI
   await shot(app.page, '01-mixed-list', testInfo)
 })
 
-test('PU-02 not signed in: the banner action starts sign-in', async ({ app }, testInfo) => {
+test('PU-02 not signed in: the banner action opens the API-key panel', async ({ app }, testInfo) => {
   await stub(app.page, MIXED)
   await openProviders(app)
   await app.page.getByTestId('provider-list-row-kimi').click()
   await expect(app.page.getByTestId('provider-status-banner-kimi')).toContainText(/not signed in/i)
   await shot(app.page, '06-detail-not-signed-in', testInfo)
   await app.page.getByTestId('provider-status-action-kimi').click()
-  await expect(app.page.getByTestId('connect-panel-heading')).toBeVisible()
+  const panel = app.page.getByTestId('connect-account-panel')
+  await expect(panel).toBeVisible()
+  await expect(panel.getByTestId('account-credential-input')).toBeVisible()
 })
 
 test('PU-03 search appears above eight providers and filters', async ({ app }, testInfo) => {
