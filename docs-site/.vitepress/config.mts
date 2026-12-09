@@ -60,7 +60,8 @@ export default defineConfig({
   themeConfig: {
     // Same links as the product site's header; Docs is this site.
     siteTitle: 'sMind',
-    logoLink: 'https://spacingmind.com',
+    // Same origin as /docs/: target="_self" bypasses VitePress's SPA router so clicking the logo navigates to the landing Worker.
+    logoLink: { link: 'https://spacingmind.com', target: '_self' },
     nav: [
       { text: 'Docs', link: '/', activeMatch: '^/' },
       { text: 'Changelog', link: `${REPO_URL}/releases` },

@@ -320,3 +320,18 @@ test('markdown_alternates_under_docs', () => {
   const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site/.vitepress/config.mts'), 'utf8')
   assert.match(config, /rel: 'alternate', type: 'text\/markdown', href: markdownUrl\(p.slug\)/)
 })
+
+test('same-origin landing links set target _self to bypass VitePress SPA router', () => {
+  const config = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'config.mts'), 'utf8')
+  assert.match(config, /logoLink:\s*\{\s*link:\s*'https:\/\/spacingmind\.com',\s*target:\s*'_self'\s*\}/)
+  const theme = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'index.ts'), 'utf8')
+  assert.match(theme, /href:\s*SITE,\s*target:\s*'_self',\s*class:\s*'lp-logo'/)
+  assert.match(theme, /href:\s*`\$\{SITE\}\/download`,\s*target:\s*'_self'/)
+})
+
+test('ai search components hide Cloudflare branding', () => {
+  const nav = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'AiSearchNav.vue'), 'utf8')
+  const bubble = fs.readFileSync(path.join(REPO_ROOT, 'docs-site', '.vitepress', 'theme', 'AiChatBubble.vue'), 'utf8')
+  assert.ok(nav.includes("el.setAttribute('hide-branding', 'true')"), 'AiSearchNav must set hide-branding')
+  assert.ok(bubble.includes("el.setAttribute('hide-branding', 'true')"), 'AiChatBubble must set hide-branding')
+})

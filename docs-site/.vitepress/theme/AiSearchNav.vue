@@ -28,6 +28,7 @@ async function openSearch() {
       el.setAttribute('api-url', apiUrl)
       el.setAttribute('placeholder', 'Search sMind docs...')
       el.setAttribute('theme', isDark.value ? 'dark' : 'light')
+      el.setAttribute('hide-branding', 'true')
       el.setAttribute('shortcut', '__disabled__')
       document.body.appendChild(el)
       modal.value = el

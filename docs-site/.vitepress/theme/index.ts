@@ -54,7 +54,7 @@ function Footer(version: string, hasSidebar: boolean) {
     h('div', { class: 'lp-footer-inner' }, [
       h('div', { class: 'lp-footer-grid' }, [
         h('div', { class: 'lp-footer-brand' }, [
-          h('a', { href: SITE, class: 'lp-logo', 'aria-label': 'sMind home' }, [
+          h('a', { href: SITE, target: '_self', class: 'lp-logo', 'aria-label': 'sMind home' }, [
             h('img', { src: logoLight, alt: '', width: 32, height: 32, class: 'lp-logo-img lp-logo-light' }),
             h('img', { src: logoDark, alt: '', width: 32, height: 32, class: 'lp-logo-img lp-logo-dark' }),
             h('span', { class: 'lp-logo-text' }, 'sMind'),
@@ -73,7 +73,7 @@ function Footer(version: string, hasSidebar: boolean) {
   ])
 }
 
-const DownloadButton = (cls: string) => h('a', { class: cls, href: `${SITE}/download` }, 'Download')
+const DownloadButton = (cls: string) => h('a', { class: cls, href: `${SITE}/download`, target: '_self' }, 'Download')
 
 export default {
   extends: DefaultTheme,

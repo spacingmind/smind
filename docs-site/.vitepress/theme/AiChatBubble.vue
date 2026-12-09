@@ -26,6 +26,7 @@ async function mountBubble() {
     el.setAttribute('api-url', apiUrl)
     el.setAttribute('placeholder', 'Ask about sMind...')
     el.setAttribute('theme', isDark.value ? 'dark' : 'light')
+    el.setAttribute('hide-branding', 'true')
     document.body.appendChild(el)
     bubble.value = el
   }
