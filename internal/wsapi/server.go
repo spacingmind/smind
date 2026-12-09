@@ -185,7 +185,10 @@ type API struct {
 	// probe loop once StartConnectivityProbes starts it.
 	connectivity *connectivity.Tracker
 	proberMu     sync.Mutex
-	prober       *connectivity.Prober
+	// hostStop stops the hostwatch persistence loop (#1459).
+	hostMu   sync.Mutex
+	hostStop func()
+	prober   *connectivity.Prober
 
 	// github backs forge.search (SetGithubClient).
 	github *githubHolder
@@ -227,6 +230,7 @@ func (a *API) StartGitState(ctx context.Context) (stop func()) {
 // writer is left touching the database or a worktree directory.
 func (a *API) Close() {
 	a.StopConnectivityProbes()
+	a.StopHostWatch()
 	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
