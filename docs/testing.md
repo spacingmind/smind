@@ -83,6 +83,40 @@ Drift guards (they fail with the helper to use):
 - Web: `src/test/tier-drift.test.ts` (`@smind/ui`) fails for a `*.test.ts[x]` that imports
   `child_process`, `net`, `http`, `ws` or Playwright; rename it `*.int.test.ts[x]`.
 
+## Follow property tests
+
+`internal/runs/follow_property_test.go` uses stdlib `math/rand` and an in-memory
+SQLite store. The three issue #1413 scenarios (`TestFollowProperty_legal_terminal_states`,
+`TestFollowProperty_notice_at_most_once`, `TestFollowProperty_replay_enqueues_nothing`)
+each check the same operation model: follow/unfollow, settle, pending work,
+supersede, cancel, archive either side, poke, replay, registry restart and journal
+gap recovery. Each seed shuffles a complete operation set before a random suffix,
+so event coverage does not depend on luck.
+
+The oracle checks expected states and both the notice ledger and queue blocks
+after every operation, including missing notices and duplicate coalesced blocks.
+Replay compares the entire queue snapshot; a direct repeated enqueue also tests
+the unique notice claim inside the transaction. Durable enqueue is the boundary
+under test; provider execution and turn-boundary queue delivery remain covered by
+the existing example tests. Restart reconstructs the registry over the retained
+database; gap recovery directly invokes the table sweep rather than an async
+dispatcher. No on-disk database, provider process, sleep or wake timer is needed
+by this unit harness.
+
+Run from the repository root:
+
+```bash
+go test ./internal/runs -run '^TestFollowProperty_' -count=1 -v
+# Repeat the fixed regression seeds (1413, 1225, 0):
+go test ./internal/runs -run '^TestFollowProperty_' -count=200
+# Sweep seeds 0..199, or reproduce one failure (seed and operation prefix are logged):
+SMIND_FOLLOW_SEEDS=200 go test ./internal/runs -run '^TestFollowProperty_' -count=1
+SMIND_FOLLOW_SEED=1413 go test ./internal/runs -run '^TestFollowProperty_' -count=1 -v
+```
+
+`SMIND_FOLLOW_SEEDS` takes precedence over `SMIND_FOLLOW_SEED` when both are set.
+The validation contract is [testing-follow.contract.md](testing-follow.contract.md).
+
 ## Weekly full run
 
 `.github/workflows/weekly-full.yml` runs every tier in full on `develop` at 03:00 Sunday
