@@ -21,7 +21,7 @@ func base() Inputs {
 		Numstat:     "3\t1\tinternal/steward/a.go\n",
 		HasContract: true,
 		WriteScope:  []string{"internal/steward/"},
-		PlanFile:    "(removed 2026-12-09, see git history)",
+		PlanFile:    "docs/validation/steward-seat.md",
 		Stacking:    StackInfo{BaseReachableFromDevelop: true},
 		PR: &PRInfo{
 			Number: 12,
@@ -125,7 +125,7 @@ func TestDigest_FilesOutsideWriteScope(t *testing.T) {
 	}
 
 	inside := base()
-	inside.Numstat = "1\t1\tinternal/steward/a.go\n1\t1\t(removed 2026-12-09, see git history)\n"
+	inside.Numstat = "1\t1\tinternal/steward/a.go\n1\t1\tdocs/validation/steward-seat.md\n"
 	if g := mustGate(t, inside, "scope"); g.State != GatePass {
 		t.Errorf("scope = %q (%s), want pass for write scope + plan file", g.State, g.Detail)
 	}

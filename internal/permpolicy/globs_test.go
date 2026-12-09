@@ -42,9 +42,9 @@ func TestPolicy_GlobReadOnly_InsideWorktree_Allowed(t *testing.T) {
 			if name == "rg" {
 				prefix += " -n x"
 			}
-			req := dReq(t, prefix+" (removed 2026-12-09, see git history)*.contract.md")
-			a := globFile(t, req.Worktree, "(removed 2026-12-09, see git history)")
-			b := globFile(t, req.Worktree, "(removed 2026-12-09, see git history)")
+			req := dReq(t, prefix+" docs/validation/*.contract.md")
+			a := globFile(t, req.Worktree, "docs/validation/a.contract.md")
+			b := globFile(t, req.Worktree, "docs/validation/b.contract.md")
 			d := Decide(req, globPolicy(t, name))
 			wantAction(t, d, ActionAllow)
 			for _, p := range []string{a, b} {
