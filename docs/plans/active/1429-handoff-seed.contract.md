@@ -1,24 +1,37 @@
 ---
+v: 1
+milestone: Issue 1429 first-run task handoff seed
+base: origin/develop
+planRef: https://github.com/spacingmind/smind/issues/1429
 acs:
   - id: AC1
+    text: A new chat receives a bounded task header, current stored handoff note and earlier summary.
     covers:
       tests: [TestHandoffSeed_NewChatOnTask_HasHeaderNoteSummary, TestHandoffNote_UpdatedByHandoffSubmit]
   - id: AC2
+    text: Historical text is fenced as untrusted and the omission marker always survives.
     covers:
       tests: [TestHandoffSeed_WithinBudget_OmissionMarkerAlways, TestHandoffSeed_RunOutputFencedUntrusted]
+      mutations: [omit-marker]
   - id: AC3
+    text: A task with no earlier chat runs receives no seed.
     covers:
       tests: [TestHandoffSeed_NoEarlierChat_NoSeed]
   - id: AC4
+    text: CLI, MCP and RPC noSeed opt out.
     covers:
-      tests: [TestHandoffSeed_NoSeedFlag]
+      tests: [TestHandoffSeed_NoSeedFlag, TestHandoffSeed_CLIAndMCPOptOut]
   - id: AC5
+    text: The new chat receives its seed once, including across restarts and retries.
     covers:
       tests: [TestHandoffSeed_DeliveredOnce]
+      mutations: [repeat-seed]
   - id: AC6
+    text: Seed construction makes no provider or network call.
     covers:
       tests: [TestHandoffSeed_NoProviderCall]
   - id: AC7
+    text: The same seed reaches Claude-native, Codex-native and OpenCode.
     covers:
       tests: [TestHandoffSeed_AllProviders]
 tests:
@@ -40,6 +53,8 @@ tests:
     run: go test ./internal/runs -run ^TestHandoffSeed_NoProviderCall$ -count=1
   - name: TestHandoffSeed_AllProviders
     run: go test ./internal/runs -run ^TestHandoffSeed_AllProviders$ -count=1
+  - name: TestHandoffSeed_CLIAndMCPOptOut
+    run: go test ./cmd/smind -run ^TestHandoffSeed_CLIAndMCPOptOut$ -count=1
 mutations:
   - id: repeat-seed
     file: internal/store/handoff_seeds.go
@@ -53,13 +68,14 @@ mutations:
     expectFail: [TestHandoffSeed_WithinBudget_OmissionMarkerAlways]
 commands: []
 writeScope:
-  - internal/store/
-  - internal/runs/
-  - internal/workspace/chat.go
-  - internal/wsapi/
-  - cmd/smind/
-  - docs/orchestration.md
-  - docs/plans/active/1429-handoff-seed.contract.md
+  paths:
+    - internal/store/
+    - internal/runs/
+    - internal/workspace/chat.go
+    - internal/wsapi/
+    - cmd/smind/
+    - docs/orchestration.md
+    - docs/plans/active/1429-handoff-seed.contract.md
 ---
 
 Size: M (4): scope 2, PRs 1, risk 1, decisions 0, verification 0.
