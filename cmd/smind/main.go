@@ -229,7 +229,8 @@ Usage:
                                                            [--chat <chatId>] [--mode <permissionMode>] [--auto-accept]
   smind task runs <taskId> [--chat <chatId>]              list a task's runs, optionally per chat
   smind task chat ls <taskId> [--all]                     list a task's chats (ID, title, provider, archived)
-  smind task chat new <taskId> [title]                    create a chat
+  smind task handoff show <taskId>                        print current handoff note
+  smind task chat new <taskId> [title] [--no-seed]        create a chat
   smind task chat fork <chatId> --at <runId> [--seeded]    fork a chat at a finished turn
   smind turn undo <runId> [--dry-run] [--confirm-shared]  restore the files one turn changed (humans only)
   smind task chat rename <chatId> <title>                 rename a chat

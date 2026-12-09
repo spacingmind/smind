@@ -30,6 +30,7 @@ acs:
     text: Seed construction makes no provider or network call.
     covers:
       tests: [TestHandoffSeed_NoProviderCall]
+      mutations: [no-git-callback]
   - id: AC7
     text: The same seed reaches Claude-native, Codex-native and OpenCode.
     covers:
@@ -66,6 +67,11 @@ mutations:
     find: marker := omissionMarker(om)
     replace: 'marker := ""'
     expectFail: [TestHandoffSeed_WithinBudget_OmissionMarkerAlways]
+  - id: no-git-callback
+    file: internal/runs/handoff_seed.go
+    find: 'exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)'
+    replace: 'exec.CommandContext(ctx, "git", args...)'
+    expectFail: [TestHandoffSeed_NoProviderCall]
 commands: []
 writeScope:
   paths:
@@ -75,6 +81,7 @@ writeScope:
     - internal/wsapi/
     - cmd/smind/
     - docs/orchestration.md
+    - public-docs/cli-reference.md
     - docs/plans/active/1429-handoff-seed.contract.md
 ---
 
@@ -85,3 +92,9 @@ Spec: https://github.com/spacingmind/smind/issues/1429 including the Human's
 provider-backed summarisation, cross-task handoffs, dependencies, or UI changes.
 Contract registration is deferred to the Supervisor if the registrar is absent.
 Validation must wait for the Supervisor's go on the final PR head.
+
+Run named commands from the checkout root. Use an isolated HOME and SMIND_HOME,
+explicit Go cache paths, and TMPDIR under that checkout's .scratch/tmp (create it
+before running tests). This avoids the repository TestMain guard snapshotting
+unrelated active worktrees. Mutation commands run from the validator scratch
+checkout root, as required by the registrar's argv-only go-test runner.
