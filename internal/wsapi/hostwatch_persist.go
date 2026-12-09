@@ -83,7 +83,7 @@ func (a *API) StartHostWatch(db *store.Store, src hostwatch.Source, interval tim
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	a.hostStop = func() { cancel(); <-done }
-	crash.GoFatal("wsapi.hostWatch", func() {
+	crash.Go("wsapi.hostWatch", func() {
 		defer close(done)
 		tick := time.NewTicker(interval)
 		defer tick.Stop()
