@@ -95,7 +95,7 @@ func TestLineStop_RunningRunsContinue(t *testing.T) {
 		t.Fatalf("CreateChat: %v", err)
 	}
 	now := time.Now()
-	if _, err := st.CreateRun(store.Run{ID: "run-1", TaskID: task.ID, ChatID: chat.ID, Provider: "claude", Status: "running", Prompt: "hi", StartedAt: now}); err != nil {
+	if _, err := st.CreateRun(store.Run{ID: "run-1", TaskID: task.ID, ChatID: chat.ID, Provider: "claude", Status: string(StatusRunning), Prompt: "hi", StartedAt: now}); err != nil {
 		t.Fatalf("CreateRun: %v", err)
 	}
 	if _, _, err := st.PullLineStop(ws.ID, "human", "pause", now); err != nil {
@@ -105,7 +105,7 @@ func TestLineStop_RunningRunsContinue(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetRun: %v", err)
 	}
-	if r.Status != "running" {
+	if r.Status != string(StatusRunning) {
 		t.Fatalf("status=%s want running", r.Status)
 	}
 }
