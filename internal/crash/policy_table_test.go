@@ -31,6 +31,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"wsapi.usageFetch":                 {"contain", "one-shot usage fetch behind a request: a panic leaves the cache stale; logged"},
 	"wsapi.browserResolve":             {"contain", "one DNS lookup for a linked peer's name on the live deny list: a panic is already a failed lookup (the last good answer stays, a never-resolved name fails the browser closed) and the flight is released by a defer; logged"},
 	"wsapi.browserKillSwitchWatch":     {"contain", "polls the kill switch every two seconds: a panic stops the watcher, and the per-call and settings-change revocations still apply; logged"},
+	"wsapi.hostWatch":                  {"contain", "host-sample persist ticker (telemetry): a panic stops sampling and run.health reports the host as stale or unknown; done still closes by defer so StopHostWatch returns; logged"},
 	"wsapi.providerUsageFetch":         {"contain", "one-shot provider usage fetch behind a request: a panic leaves the cache stale; logged"},
 	"wsapi.providerCLILookup":          {"contain", "one-shot provider CLI lookup behind a cache: a panic leaves the answer unset; logged"},
 	"wsapi.heavyRead":                  {"contain", "one deduplicated heavy read behind a request: a panic ends that call and is logged, the connection lives and the next identical request starts a fresh call"},
