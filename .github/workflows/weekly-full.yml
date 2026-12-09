@@ -77,6 +77,47 @@ jobs:
           path: out/*.md
           if-no-files-found: ignore
 
+  # Race detector over the concurrency-heavy packages (#1410). Scheduled only:
+  # -race is slow and never a PR gate here. Failures land in the tracking issue.
+  go-race:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: develop
+
+      - name: Mark repo safe for git
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      - name: Go tests with -race
+        run: |
+          mkdir -p out
+          set +e
+          python3 scripts/test-isolation-proof.py --go-arg=-race --go-arg=-json \
+            --packages ./internal/events ./internal/runs ./internal/store ./internal/wsapi ./internal/terminal > out/race.json 2> out/race.err
+          code=$?
+          set -e
+          tail -n 40 out/race.err
+          if [ "$code" -ne 0 ]; then
+            { echo "Go -race tests failed (exit $code):"; echo;
+              jq -r 'select(.Action=="fail" and .Test!=null) | "- `\(.Package) \(.Test)`"' out/race.json | sort -u | head -n 60;
+              echo; echo "Data races:"; grep -h -A12 'WARNING: DATA RACE' out/race.err | head -n 60; } > out/go-race-failures.md
+            exit "$code"
+          fi
+
+      - name: Upload failure notes
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: weekly-go-race
+          path: out/*.md
+          if-no-files-found: ignore
+
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 40
@@ -160,7 +201,7 @@ jobs:
 
   report:
     if: always()
-    needs: [go, web, scripts, e2e]
+    needs: [go, go-race, web, scripts, e2e]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -171,6 +212,7 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       GO: ${{ needs.go.result }}
+      GORACE: ${{ needs.go-race.result }}
       WEB: ${{ needs.web.result }}
       SCRIPTS: ${{ needs.scripts.result }}
       E2E: ${{ needs.e2e.result }}
@@ -187,7 +229,7 @@ jobs:
         run: |
           gh label create weekly-full --color D93F0B --description "weekly full test run failed" 2>/dev/null || true
           number="$(gh issue list --label weekly-full --state open --json number --jq '.[0].number // empty')"
-          if [ "$GO" = success ] && [ "$WEB" = success ] && [ "$SCRIPTS" = success ] && [ "$E2E" = success ]; then
+          if [ "$GO" = success ] && [ "$GORACE" = success ] && [ "$WEB" = success ] && [ "$SCRIPTS" = success ] && [ "$E2E" = success ]; then
             if [ -n "$number" ]; then
               gh issue close "$number" --comment "The weekly full run passed again: $RUN_URL"
             fi
@@ -200,6 +242,7 @@ jobs:
             echo "| job | result |"
             echo "|---|---|"
             echo "| go | $GO |"
+            echo "| go -race (events, runs, store, wsapi, terminal) | $GORACE |"
             echo "| web | $WEB |"
             echo "| scripts | $SCRIPTS |"
             echo "| e2e (full Playwright matrix) | $E2E |"

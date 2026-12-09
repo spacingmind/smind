@@ -122,7 +122,10 @@ The validation contract is [testing-follow.contract.md](testing-follow.contract.
 `.github/workflows/weekly-full.yml` runs every tier in full on `develop` at 03:00 Sunday
 Asia/Ho_Chi_Minh (cron `0 20 * * 6` UTC, pinned by `scripts/weekly-full-schedule_test.sh`),
 and on `workflow_dispatch`: all Go packages, all vitest projects, the script tests, vet,
-the hosted-build guards and the full Playwright matrix (via `e2e.yml`). It opens or updates
+the hosted-build guards and the full Playwright matrix (via `e2e.yml`), plus a `go-race` job
+that runs the race detector (`go test -race`) over `internal/events`, `internal/runs`,
+`internal/store`, `internal/wsapi` and `internal/terminal` (not a PR gate; its failures and
+`WARNING: DATA RACE` excerpts go in the same issue). It opens or updates
 one issue labelled `weekly-full` with the failing tests and the run link, and closes it when
 a later run passes. A failure there that a PR did not show is a gap in the affected-only
 selection. `workflow_dispatch` with `inject_failure=true` is the dry run that proves the
