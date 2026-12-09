@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/spacingmind/smind/internal/push"
 	"github.com/spacingmind/smind/internal/runs"
 )
 
@@ -134,7 +135,7 @@ func TestLineStop_SingleInboxAndPush(t *testing.T) {
 	if !ok {
 		t.Fatalf("pushInput did not map line stop")
 	}
-	if in.Key == "" || in.Title == "" || in.Kind != "error" {
+	if in.Key == "" || in.Title == "" || in.Kind != push.KindError {
 		t.Fatalf("pushInput=%+v", in)
 	}
 
