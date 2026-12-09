@@ -473,11 +473,8 @@ does this: it reads `SMIND_PASSWORD` from `.env` and refuses to start without it
   @anthropic-ai/claude-code @openai/codex`); it was built and `claude --version` run in CI. Sign in once with
   `docker exec -it --user smind smind claude` (the login lands in the `/home/smind` volume). The GLM agent needs nothing
   extra: smind runs it with `npx` (Node 22 is in the image) and downloads it on first use.
-- **Adding accounts.** `smind account add <provider> <label>` reads the credential from stdin and works in a container:
-  `printf %s "$KEY" | docker exec -i --user smind smind smind account add anthropic homelab`. Browser login
-  (`smind account login`) prints the authorize URL, but the image has no browser to open it and the OAuth callback is
-  `http://localhost:<port>/callback` *inside* the container, so it only completes if that port is reachable from your
-  browser (not tested); use `account add` or the agent CLI's own login.
+- **Adding accounts.** `smind account add <provider> <label>` reads an API key from stdin and works in a container:
+  `printf %s "$KEY" | docker exec -i --user smind smind smind account add kimi homelab`. For CLI providers (`claude`, `codex`, etc.), sign in with the agent CLI's own login inside the container.
 - **Hardening.** The compose example drops every capability except `CHOWN`, `SETUID` and `SETGID` (what the entrypoint
   needs) and sets `no-new-privileges`: the daemon and its agents then run with no capabilities at all. For `docker run` add
   `--cap-drop ALL --cap-add CHOWN --cap-add SETUID --cap-add SETGID --security-opt no-new-privileges:true`. The password in

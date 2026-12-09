@@ -2,15 +2,10 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
-	"os/signal"
-	"runtime"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 )
 
@@ -29,7 +24,7 @@ type accountResult struct {
 
 func cmdAccount(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind account <add|ls|login|rm|test|usage> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind account <add|ls|rm|test|usage> ...")
 		return 2
 	}
 	switch args[0] {
@@ -37,8 +32,6 @@ func cmdAccount(args []string) int {
 		return cmdAccountAdd(args[1:])
 	case "ls":
 		return cmdAccountList(args[1:])
-	case "login":
-		return cmdAccountLogin(args[1:])
 	case "rm":
 		return cmdAccountRemove(args[1:])
 	case "test":
@@ -152,128 +145,6 @@ func cmdAccountList(args []string) int {
 	return 0
 }
 
-// authorizeURLEventParams is the params payload of the "authorizeUrl" event
-// account.oauthStart emits, mirroring internal/wsapi/handlers.go's
-// handleAccountOAuthStart.
-type authorizeURLEventParams struct {
-	URL string `json:"url"`
-}
-
-// deviceCodeEventParams is the params payload of the "deviceCode" event a
-// device-method account.oauthStart emits.
-type deviceCodeEventParams struct {
-	VerificationURL string `json:"verificationUrl"`
-	UserCode        string `json:"userCode"`
-}
-
-// parseAccountLoginArgs reads `[--device] <provider> <label>`; the flag may
-// come before, between or after the positionals. ok is false for any other
-// flag or the wrong number of positionals.
-func parseAccountLoginArgs(args []string) (provider, label string, device, ok bool) {
-	var positional []string
-	for _, a := range args {
-		switch {
-		case a == "--device":
-			device = true
-		case strings.HasPrefix(a, "-"):
-			return "", "", false, false
-		default:
-			positional = append(positional, a)
-		}
-	}
-	if len(positional) != 2 {
-		return "", "", false, false
-	}
-	return positional[0], positional[1], device, true
-}
-
-// cmdAccountLogin drives a browser-based OAuth login through the daemon
-// (account.oauthStart): it blocks until the daemon reports the login done,
-// printing the authorize URL as soon as the daemon has one (always -- the
-// daemon may be headless or reached over SSH, so stdout is the one channel
-// guaranteed to reach whoever's driving this) and best-effort opening it in
-// a local browser. Ctrl+C cancels the wait the same way `task send`/`task
-// attach` do (see streamRun); the daemon itself tears down the OAuth
-// callback listener however this request ends, so a Ctrl+C here doesn't
-// leak it.
-func cmdAccountLogin(args []string) int {
-	provider, label, device, ok := parseAccountLoginArgs(args)
-	if !ok {
-		fmt.Fprintln(os.Stderr, "usage: smind account login [--device] <provider> <label>")
-		return 2
-	}
-	params := map[string]any{"provider": provider, "label": label}
-	if device {
-		// Device-code login (openai): prints a code to enter on any device
-		// instead of opening a browser here.
-		params["method"] = "device"
-	}
-
-	client, err := dialDaemon(context.Background())
-	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
-	}
-	defer client.Close()
-
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	var account loginResult
-	err = client.CallStream(ctx, "account.oauthStart", params, func(event string, params json.RawMessage) {
-		printLoginEvent(os.Stdout, event, params)
-	}, &account)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "account login: %v\n", err)
-		return 1
-	}
-	printLoginResult(os.Stdout, account)
-	return 0
-}
-
-// printLoginEvent reports one account.oauthStart event on w: the authorize URL
-// (also opened in a local browser, best effort) or, for a device login, the
-// verification URL and user code (no browser: the user signs in on another
-// device). A pasteOnly hint needs no handling here -- the CLI always prints the
-// URL. Unknown or malformed events are ignored.
-func printLoginEvent(w io.Writer, event string, params json.RawMessage) {
-	switch event {
-	case "authorizeUrl":
-		var p authorizeURLEventParams
-		if err := json.Unmarshal(params, &p); err != nil || p.URL == "" {
-			return
-		}
-		fmt.Fprintf(w, "Open this URL to log in:\n%s\n", p.URL)
-		openBrowser(p.URL)
-	case "deviceCode":
-		var p deviceCodeEventParams
-		if err := json.Unmarshal(params, &p); err != nil || p.VerificationURL == "" || p.UserCode == "" {
-			return
-		}
-		fmt.Fprintf(w, "Open %s and enter this code to log in:\n%s\n", p.VerificationURL, p.UserCode)
-	}
-}
-
-// loginResult is account.oauthStart's result: the account plus whether a row
-// was created. Created is a pointer so a daemon that predates the field reads
-// as "unknown", not "updated".
-type loginResult struct {
-	accountResult
-	Created *bool `json:"created"`
-}
-
-// printLoginResult prints the login's outcome: the account line in
-// account-add's format for a new account, or an "updated" note when an
-// existing same-identity account's credential was replaced (the label asked
-// for is ignored in that case, so say which account it was).
-func printLoginResult(w io.Writer, r loginResult) {
-	if r.Created != nil && !*r.Created {
-		fmt.Fprintf(w, "updated %s (already connected)\n", r.Label)
-		return
-	}
-	fmt.Fprintf(w, "%d\t%s\t%s\t%s\n", r.ID, r.Provider, r.Label, r.CredentialType)
-}
-
 // providerTestResult mirrors internal/wsapi/handlers.go's providerTestResult,
 // the result of provider.test: whether the provider looks ready to actually
 // start a turn, plus a short human-readable detail string for either case.
@@ -344,33 +215,4 @@ func cmdAccountRemove(args []string) int {
 		return 1
 	}
 	return 0
-}
-
-// openBrowser is a variable so tests can stub it out: the real opener
-// would launch the developer's browser on every `go test ./...` run on
-// macOS/Windows (Linux CI just lacks xdg-open, which hid it there).
-var openBrowser = openSystemBrowser
-
-// openSystemBrowser best-effort opens url in the local system browser.
-// Failure is silent (beyond os.Stderr) rather than fatal: the URL was
-// already printed, so a headless daemon or a missing/misconfigured browser
-// opener doesn't break the login flow, just its convenience.
-//
-// Windows goes through rundll32's FileProtocolHandler rather than
-// `cmd /c start`: cmd parses the command line itself, so every `&` in the
-// URL (an OAuth authorize URL has several) is a command separator that
-// truncates the URL and runs the remainder as commands.
-func openSystemBrowser(url string) {
-	var cmd *exec.Cmd
-	switch runtime.GOOS {
-	case "darwin":
-		cmd = exec.Command("open", url)
-	case "windows":
-		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
-	default:
-		cmd = exec.Command("xdg-open", url)
-	}
-	if err := cmd.Start(); err != nil {
-		fmt.Fprintf(os.Stderr, "account login: could not auto-open browser: %v\n", err)
-	}
 }

@@ -640,7 +640,7 @@ export function AppSidebar({
         id: "accounts",
         group: "Actions",
         title: "Settings: Providers",
-        keywords: ["providers", "accounts", "credentials", "login", "oauth"],
+        keywords: ["providers", "accounts", "credentials", "api key"],
         icon: "credentials",
         run: () => onOpenSettings?.("providers"),
       },

@@ -11,8 +11,6 @@ import (
 
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/config"
-	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/server"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -20,12 +18,6 @@ import (
 	"github.com/spacingmind/smind/internal/wsclient"
 	"net/http/httptest"
 )
-
-type noQuotaFetcher struct{}
-
-func (noQuotaFetcher) Fetch(context.Context, accounts.Account) (quota.Report, error) {
-	panic("quota fetch in a fleet wiring test")
-}
 
 // fleetTestServer builds a daemon server over a temp store with its own
 // token "tok".
@@ -37,10 +29,8 @@ func fleetTestServer(t *testing.T, cfg config.Config) (*server.Server, *store.St
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	reg := accounts.New(db)
-	poller := quota.New(db, reg, noQuotaFetcher{}, quota.WithEnabled(false))
-	t.Cleanup(poller.Close)
 	wm := workspace.New(db)
-	srv, err := server.New(cfg, reg, routing.New(db, reg, poller), wm, taskrunner.New(wm), db, "tok")
+	srv, err := server.New(cfg, reg, wm, taskrunner.New(wm), db, "tok")
 	if err != nil {
 		t.Fatal(err)
 	}

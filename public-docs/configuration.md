@@ -162,11 +162,8 @@ An unknown provider id under `providers.<id>` is an error. See
 
 | Key | Default | Notes |
 | --- | --- | --- |
-| `accountUsage.enabled` | `true` | Turn off to stop every outbound usage request. |
+| `accountUsage.enabled` | `true` | Turn off to stop outbound usage requests. |
 | `accountUsage.ttlSeconds` | `300` | How long a usage snapshot stays fresh. It can only be raised; the minimum is 300. |
-| `accountUsage.routing` | `true` | Route around accounts whose usage window is exhausted. |
-| `accountUsage.exhaustThresholdPct` | `100` | Usage percent at which an account counts as exhausted. From 1 to 100. |
-| `accountUsage.passive` | `true` | Watch runs passively and cool down accounts that hit a limit. |
 
 ### relay
 

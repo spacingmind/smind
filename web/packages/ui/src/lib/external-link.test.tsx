@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const URL_ = "https://claude.ai/oauth/authorize?state=abc";
+const URL_ = "https://example.com/authorize?state=abc";
 
 async function load(isDesktop: boolean) {
   vi.resetModules();

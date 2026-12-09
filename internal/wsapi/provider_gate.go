@@ -10,7 +10,6 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/plugins"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -54,7 +53,7 @@ func (g *gateSource) SetWindows(w gate.WindowReader) {
 
 type lazyWindows struct{ g *gateSource }
 
-func (l lazyWindows) Exhaustion(id int64, model string, now time.Time) (v routing.Verdict) {
+func (l lazyWindows) Exhaustion(id int64, model string, now time.Time) (v gate.Verdict) {
 	if h := l.g.windows.Load(); h != nil && h.w != nil {
 		return h.w.Exhaustion(id, model, now)
 	}

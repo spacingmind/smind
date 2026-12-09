@@ -11,7 +11,6 @@ import (
 
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs/failure"
 )
 
@@ -114,9 +113,9 @@ func TestProviderList_CarriesGateAndModelGates(t *testing.T) {
 	}
 }
 
-type fakeWindowReader struct{ v routing.Verdict }
+type fakeWindowReader struct{ v gate.Verdict }
 
-func (f fakeWindowReader) Exhaustion(int64, string, time.Time) routing.Verdict { return f.v }
+func (f fakeWindowReader) Exhaustion(int64, string, time.Time) gate.Verdict { return f.v }
 
 func TestProviderList_Gates_OutOfPlanFromCachedWindowsIsAdvisory(t *testing.T) {
 	t.Parallel()
@@ -133,7 +132,7 @@ func TestProviderList_Gates_OutOfPlanFromCachedWindowsIsAdvisory(t *testing.T) {
 		t.Fatal(err)
 	}
 	reset := time.Now().Add(2 * time.Hour).UTC().Truncate(time.Second)
-	api.AttachGateWindows(fakeWindowReader{routing.Verdict{Exhausted: true, Until: reset}})
+	api.AttachGateWindows(fakeWindowReader{gate.Verdict{Exhausted: true, Until: reset}})
 	var g gate.Gate
 	if err := json.Unmarshal(providerNamed(t, listProviders(t, srv, "1"), "claude-native")["gate"], &g); err != nil {
 		t.Fatalf("gate: %v", err)

@@ -147,22 +147,6 @@ describe("providers-section", () => {
     expect(screen.queryByTestId("provider-not-connected-glm")).not.toBeInTheDocument();
   });
 
-  it("notes the proxy-only groups (Claude Code, Codex) but not Kimi or GLM", async () => {
-    await renderLoaded([]);
-    await selectProvider("claude-native");
-    expect(screen.getByTestId("provider-group-note-claude-native")).toHaveTextContent(
-      "Accounts here route sMind's /v1 proxy; agent runs use the CLI's own login.",
-    );
-    await selectProvider("codex-native");
-    expect(screen.getByTestId("provider-group-note-codex-native")).toHaveTextContent(
-      "Accounts here route sMind's /v1 proxy; agent runs use the CLI's own login.",
-    );
-    await selectProvider("kimi");
-    expect(screen.queryByTestId("provider-group-note-kimi")).not.toBeInTheDocument();
-    await selectProvider("glm");
-    expect(screen.queryByTestId("provider-group-note-glm")).not.toBeInTheDocument();
-  });
-
   it("renders unmapped-provider accounts in the Other accounts group", async () => {
     await renderLoaded([
       account(1, "xai", "grok"),
@@ -342,20 +326,20 @@ describe("providers-section connect flows", () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
 
     // The list page is the primary content; no connect form until asked.
-    expect(screen.queryByTestId("connect-close")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("connect-account-panel")).not.toBeInTheDocument();
 
     // Kimi is api-key, so the shared panel opens its form (no login starts for an api-key provider).
     await selectProvider("kimi");
     fireEvent.click(screen.getByTestId("provider-connect-kimi"));
     await flush();
-    expect(screen.getByLabelText("Credential")).toBeInTheDocument();
+    expect(screen.getByTestId("connect-account-panel")).toBeInTheDocument();
     expect(client.calls.filter((c) => c.method === "account.oauthStart")).toHaveLength(0);
 
     // The shared panel's manual-add path works from here: fill the api-key
     // form, submit -- account.add fires with accountProvider.
-    fireEvent.change(document.getElementById("account-oauth-label")!, { target: { value: "alt" } });
-    fireEvent.change(document.getElementById("account-credential")!, { target: { value: "sk-new" } });
-    fireEvent.click(screen.getByTestId("accounts-add-submit"));
+    fireEvent.change(screen.getByTestId("account-label-input"), { target: { value: "alt" } });
+    fireEvent.change(screen.getByTestId("account-credential-input"), { target: { value: "sk-new" } });
+    fireEvent.click(screen.getByTestId("account-save-button"));
     expect(client.calls.find((c) => c.method === "account.add")?.params).toMatchObject({
       provider: "kimi",
       label: "alt",
@@ -370,22 +354,19 @@ describe("providers-section connect flows", () => {
   it("a not-connected row's Connect opens the shared panel", async () => {
     const client = await renderLoaded([account(1, "anthropic", "work-claude")]);
 
-    // An oauth provider's row-level Connect starts its login at once.
+    // Only api-key providers get the panel: an OAuth-kind provider's Connect opens nothing (#1442).
     await selectProvider("codex-native");
     fireEvent.click(screen.getByTestId("provider-connect-codex-native"));
     await flush();
-    const start = client.calls.find((c) => c.method === "account.oauthStart");
-    expect(start?.params).toMatchObject({ provider: "openai", method: "browser" });
-    expect(typeof (start?.params as { label?: string })?.label).toBe("string");
-    // The api-key provider shows the form instead of starting.
-    await act(async () => {
-      useProvidersViewStore.getState().clearConnect();
-    });
+    expect(screen.queryByTestId("connect-account-panel")).not.toBeInTheDocument();
+    expect(client.calls.filter((c) => c.method === "account.oauthStart")).toHaveLength(0);
+
+    // The api-key provider opens the form.
     await selectProvider("kimi");
     fireEvent.click(screen.getByTestId("provider-connect-kimi"));
     await flush();
-    expect(client.calls.filter((c) => c.method === "account.oauthStart")).toHaveLength(1);
-    expect(screen.getByLabelText("Credential")).toBeInTheDocument();
+    expect(screen.getByTestId("connect-account-panel")).toBeInTheDocument();
+    expect(client.calls.filter((c) => c.method === "account.oauthStart")).toHaveLength(0);
   });
 });
 
@@ -402,12 +383,12 @@ describe("Add provider menu", () => {
 
     await openEntry("account");
     const accountDialog = await screen.findByTestId("providers-dialog-account");
-    expect(within(accountDialog).getByTestId("connect-panel-heading")).toBeInTheDocument();
+    expect(within(accountDialog).getByTestId("connect-account-panel")).toBeInTheDocument();
     // "Connect an account" asks for the provider: nothing is pre-selected, so a picker is shown.
     expect(within(accountDialog).getByRole("combobox", { name: "Provider" })).toBeInTheDocument();
     expect(useProvidersViewStore.getState().connectProviderId).toBeNull();
     expect(screen.queryByTestId("providers-dialog-instance")).not.toBeInTheDocument();
-    fireEvent.click(within(accountDialog).getByTestId("connect-close"));
+    fireEvent.click(within(accountDialog).getByRole("button", { name: "Cancel" }));
     await flush();
     expect(screen.queryByTestId("providers-dialog-account")).not.toBeInTheDocument();
 
