@@ -110,6 +110,8 @@ func run(args []string) int {
 		return cmdSpace(args[1:])
 	case "task":
 		return cmdTask(args[1:])
+	case "line":
+		return cmdLine(args[1:])
 	case "turn":
 		return cmdTurn(args[1:])
 	case "profile":
@@ -241,6 +243,8 @@ Usage:
   smind task follow <followerTaskId> <targetTaskId>      hear about a task's finished runs without sending to it
       [--kinds run|failure|handoff] [--until <RFC3339>] [--chat <chatId>]
   smind task unfollow <followId> | <followerTaskId> <targetTaskId>  cancel an explicit follow
+  smind line status|stop|release --workspace <id>          workspace line stop (pull/refuse new runs; release is human-only)
+                                                           stop: --reason <reason> [--halt-runs]
 
   smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept]
       [--thinking-level=<level>] [--model=<model>]

@@ -331,6 +331,30 @@ The narrator consumer (`internal/treechannel`, `tree-narrator`) keeps an in-memo
 - A PR body containing an `OPEN DECISION` marker cannot be enqueued to the merge queue (CLI or inbox action); the refusal names the marker. Removing the marker or adding an explicit `RESOLVED:` / `DECISION RESOLVED` note unblocks it.
 - When validation passes at a PR head whose CI is green, the inbox surfaces a high-attention `merge_ready` item whose action carries `expectedHeadOid` = that head. Acting on it (`inbox.act`, Human-only) re-reads the PR, refuses a moved head or an `OPEN DECISION` marker, and enqueues through `gh pr merge --match-head-commit` with no merge strategy: on a merge-queue branch that only adds the PR to the queue, elsewhere it refuses. Auto-enqueue stays off by default.
 
+## Line stop (#1432)
+
+A workspace **line stop** is one persisted switch that stops new runs in that
+workspace. The stop is stored in `workspace_line_stops` (one row per workspace)
+and survives a daemon restart.
+
+- **Pull:** the Human (CLI, web, desktop, mobile) or any agent through the
+  `line_stop_pull` MCP tool / `line.stop.pull` RPC, with a required reason.
+  One pull per actor per hour is rate-limited (`workspace_line_stop_pulls`).
+  Pulling publishes one `line.stop.pulled` bus event (mapped to one push
+  notification) and refreshes the inbox; the inbox derives one high-attention
+  `line_stop` item per active stop.
+- **Release:** Human-only (`line.stop.release`, in `HumanOnlyRPCs`; agents are
+  refused). Releasing clears the row and re-notifies the queue so queued work
+  starts again in its original order.
+- **Effect while stopped:** `Registry.prepareStart` refuses every new run start
+  for the workspace with a `LineStoppedError` (covers task_send/run.start,
+  queue delivery, auto-resume, automations, follow wakes, and validation
+  requests). Queue delivery leaves items queued (not cancelled) so release
+  resumes them in order. Running runs continue by default; `haltRuns` / CLI
+  `--halt-runs` stops them through the existing run stop path.
+- **Visibility:** `smind line status --workspace <id>` and `task.tree` show the
+  stop (who pulled it, when, why). Refused starts name the stop.
+
 ## Budgets and guards
 
 | Guard | Default | Where |

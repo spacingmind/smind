@@ -997,6 +997,32 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1432: workspace line stop - one persisted stop per workspace, plus a
+		// per-actor pull log for the one-pull-per-agent-per-hour rate limit.
+		name: "workspace_line_stop",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS workspace_line_stops (
+					workspace_id INTEGER PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+					pulled_by    TEXT NOT NULL,
+					reason       TEXT NOT NULL,
+					pulled_at    TIMESTAMP NOT NULL
+				)`,
+				`CREATE TABLE IF NOT EXISTS workspace_line_stop_pulls (
+					workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+					actor        TEXT NOT NULL,
+					pulled_at    TIMESTAMP NOT NULL,
+					PRIMARY KEY (workspace_id, actor)
+				)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

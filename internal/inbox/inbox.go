@@ -52,6 +52,9 @@ const (
 	// KindMergeReady is a PR whose validation passed at a head whose CI is green;
 	// the Human can enqueue it to the merge queue (one-click action).
 	KindMergeReady = "merge_ready"
+	// KindLineStop is an active workspace line stop (#1432). The pull is
+	// Human or agent; the release is Human-only.
+	KindLineStop = "line_stop"
 )
 
 // Item states.
@@ -269,6 +272,14 @@ func ParsePRKey(key string) (watchID, eventID int64, ok bool) {
 }
 
 // Service derives the inbox. Every source is injected.
+// LineStop is an active workspace line stop (issue #1432).
+type LineStop struct {
+	WorkspaceID int64
+	PulledBy    string
+	Reason      string
+	PulledAt    time.Time
+}
+
 type Service struct {
 	DB *store.Store
 	// Permissions lists the live pending permission requests.
@@ -313,6 +324,8 @@ type Service struct {
 	MergeReady func() []MergeReady
 	// ConnectivityDown lists provider hosts currently unreachable. Nil: nothing derived.
 	ConnectivityDown func() []ConnectivityDown
+	// LineStops returns active workspace line stops. Nil: nothing derived.
+	LineStops func() []LineStop
 	// HostAdvisories lists the host-pressure advisories raised for live chats
 	// (#1460). Nil: nothing derived.
 	HostAdvisories func() []HostAdvisory
@@ -645,6 +658,18 @@ func (s *Service) derive() ([]Item, error) {
 				Title:     clip(title, MaxSummary),
 				Summary:   "Provider unreachable since " + c.Since.UTC().Format("2006-01-02 15:04 UTC"),
 				CreatedAt: c.Since,
+				Attention: "high",
+			})
+		}
+	}
+	if s.LineStops != nil {
+		for _, ls := range s.LineStops() {
+			items = append(items, Item{
+				Key:       fmt.Sprintf("line_stop:%d", ls.WorkspaceID),
+				Kind:      KindLineStop,
+				Title:     fmt.Sprintf("Line stopped (workspace %d)", ls.WorkspaceID),
+				Summary:   clip(fmt.Sprintf("Pulled by %s: %s", ls.PulledBy, ls.Reason), MaxSummary),
+				CreatedAt: ls.PulledAt,
 				Attention: "high",
 			})
 		}
