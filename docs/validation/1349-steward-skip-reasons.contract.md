@@ -8,12 +8,12 @@ acs:
     text: "Every ask the Steward approver skips in Steward Mode writes exactly one steward_skip audit row naming the reason (scope, rule asked, cap, override); Supervised mode writes none; a Steward error keeps its single steward_error row and writes no skip row; a browser-gate or remote-run request never reaches the approver (unchanged) and so has no skip row."
     covers:
       tests: [TestStewardMode_ScopeRefusal_WritesSkipRowWithReason, TestStewardMode_CapReached_WritesSkipRow, TestStewardMode_RuleAsked_WritesSkipRow, TestSupervised_NoSkipRow, TestApprover_OverrideMakesTheSameRequestAskTheHuman]
-      mutations: [M_RULE, M_CAP, M_SCOPE_ROW, M_MODE]
+      mutations: [M_RULE, M_CAP, M_SKIP_AUDIT, M_MODE]
   - id: SEGMENT
     text: "A StewardScope refusal names the offending segment: its index, its elided text (clipped, never a heredoc body) and the reason, e.g. 'segment 1 (curl https://example.com): curl is network, host or infra: the Human decides'."
     covers:
       tests: [TestStewardMode_ScopeRefusal_WritesSkipRowWithReason, TestStewardScope_PythonHeredocGoTestGitCommit_Classified]
-      mutations: [M_SEGMENT]
+      mutations: [M_SEGMENT, M_SCOPE_REF]
   - id: POLICY-TEST
     text: "smind policy test --task <id> \"<cmd>\" prints 'steward: would judge' or 'steward: would skip: <why>' for a Steward Mode workspace, and nothing outside Steward Mode; the reason mirrors the approver's order (a rule that asks, then the scope)."
     covers:
@@ -63,10 +63,10 @@ mutations:
     find: "if !a.admit(req.WorkspaceID) {"
     replace: "if false {"
     expectFail: [TestStewardMode_CapReached_WritesSkipRow]
-  - id: M_SCOPE_ROW
+  - id: M_SKIP_AUDIT
     file: internal/wsmode/approver.go
-    find: "return skip(\"outside the Steward's scope: \" + why)"
-    replace: "return false, \"\", false"
+    find: "a.audit(req, DecisionSkip, target, why, 0)"
+    replace: "_ = why"
     expectFail: [TestStewardMode_ScopeRefusal_WritesSkipRowWithReason]
   - id: M_MODE
     file: internal/wsmode/approver.go
@@ -78,6 +78,11 @@ mutations:
     find: "return false, unparsedScopeWhy(p)"
     replace: "return false, \"the command cannot be fully parsed\""
     expectFail: [TestStewardScope_PythonHeredocGoTestGitCommit_Classified]
+  - id: M_SCOPE_REF
+    file: internal/permpolicy/steward_scope.go
+    find: "return fmt.Sprintf(\"segment %d (%s)\", i, text)"
+    replace: "return fmt.Sprintf(\"%s\", text)"
+    expectFail: [TestStewardMode_ScopeRefusal_WritesSkipRowWithReason]
   - id: M_CARD
     file: internal/runs/steward_mode.go
     find: "if reason != \"\" {"
@@ -96,7 +101,7 @@ mutations:
   - id: M_RPC
     file: internal/wsapi/policy.go
     find: "if m, err := db.GetWorkspaceMode(req.WorkspaceID); err == nil && m.Mode == store.ModeSteward {"
-    replace: "if false {"
+    replace: "if m, err := db.GetWorkspaceMode(req.WorkspaceID); err == nil && m.Mode == store.ModeSupervised {"
     expectFail: [TestPolicyTest_StewardScopeView]
 commands:
   - id: C1
