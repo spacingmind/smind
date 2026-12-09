@@ -12,8 +12,6 @@ import (
 	"github.com/gorilla/websocket"
 	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/config"
-	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -37,19 +35,12 @@ func newTestServerCfg(t *testing.T, token string, cfg config.Config, opts ...Opt
 	})
 
 	reg := accounts.New(s)
-	poller := quota.New(s, reg, neverQuotaFetcher{}, quota.WithEnabled(false))
-	t.Cleanup(poller.Close)
-	router := routing.New(s, reg, poller)
 	wm := workspace.New(s)
 	runner := taskrunner.New(wm)
-	srv, err := New(cfg, reg, router, wm, runner, s, token, opts...)
+	srv, err := New(cfg, reg, wm, runner, s, token, opts...)
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	// Cleanups run LIFO, so this drains the proxy's async request_log
-	// writer before the store above is closed and t.TempDir is removed --
-	// otherwise a row still in flight writes to a closed DB and recreates
-	// SQLite's -wal/-shm files under a directory being deleted.
 	t.Cleanup(srv.Close)
 	return srv
 }
@@ -66,9 +57,8 @@ func TestHandlerAuth(t *testing.T) {
 		wantStatus int
 	}{
 		{name: "healthz bypasses auth entirely", method: http.MethodGet, path: "/healthz", wantStatus: http.StatusOK},
-		{name: "v1/messages without token", method: http.MethodPost, path: "/v1/messages", wantStatus: http.StatusUnauthorized},
-		{name: "v1/messages with wrong token", method: http.MethodPost, path: "/v1/messages", authHeader: "Bearer nope", wantStatus: http.StatusUnauthorized},
-		{name: "v1/chat/completions without token", method: http.MethodPost, path: "/v1/chat/completions", wantStatus: http.StatusUnauthorized},
+		{name: "shutdown without token", method: http.MethodPost, path: "/api/shutdown", wantStatus: http.StatusUnauthorized},
+		{name: "shutdown with wrong token", method: http.MethodPost, path: "/api/shutdown", authHeader: "Bearer nope", wantStatus: http.StatusUnauthorized},
 	}
 
 	for _, tt := range tests {
@@ -86,21 +76,20 @@ func TestHandlerAuth(t *testing.T) {
 	}
 }
 
-// TestHandlerAuth_CorrectTokenReachesProxy checks the middleware lets a
-// correctly authenticated request through to the proxy handler, rather than
-// asserting an exact status code (which depends on proxy routing behavior,
-// covered separately in proxy_test.go).
-func TestHandlerAuth_CorrectTokenReachesProxy(t *testing.T) {
+// TestServer_NoModelProxyRoutes verifies AC2 of #1442: the daemon no longer
+// serves /v1/messages, /v1/messages/count_tokens, or /v1/chat/completions.
+func TestServer_NoModelProxyRoutes(t *testing.T) {
 	const token = "test-token"
 	handler := newTestServer(t, token).Handler()
 
-	req := loopbackReq(http.MethodPost, "/v1/messages", nil)
-	req.Header.Set("Authorization", "Bearer "+token)
-	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, req)
-
-	if rec.Code == http.StatusUnauthorized {
-		t.Errorf("status = %d, want request to pass auth and reach the proxy", rec.Code)
+	for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens", "/v1/chat/completions"} {
+		req := loopbackReq(http.MethodPost, path, strings.NewReader(`{}`))
+		req.Header.Set("Authorization", "Bearer "+token)
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, req)
+		if rec.Code != http.StatusNotFound {
+			t.Errorf("POST %s: status = %d, want %d", path, rec.Code, http.StatusNotFound)
+		}
 	}
 }
 

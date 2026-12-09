@@ -32,7 +32,6 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/steward"
@@ -167,7 +166,6 @@ type API struct {
 	// ConfigReloadApplyHook is the exported alias of the test seam.
 	ConfigReloadApplyHook func(key, oldVal, newVal string) error
 	quotaPoller           *quota.Poller
-	router                *routing.Router
 	passive               *quota.Passive
 	reloadStall           func(int) error
 	// healthLimits are the live run-health thresholds (#1351).

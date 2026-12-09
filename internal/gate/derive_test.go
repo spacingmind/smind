@@ -9,15 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs/failure"
 )
 
 var t0 = time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)
 
-type fakeWindows map[int64]routing.Verdict
+type fakeWindows map[int64]Verdict
 
-func (f fakeWindows) Exhaustion(id int64, _ string, _ time.Time) routing.Verdict { return f[id] }
+func (f fakeWindows) Exhaustion(id int64, _ string, _ time.Time) Verdict { return f[id] }
 
 type fixture struct {
 	provider  Provider
@@ -138,7 +137,7 @@ func TestDerive_OutOfPlan_ModelScopedWindowGatesOnlyThatModel(t *testing.T) {
 	f := base()
 	f.accounts = []Account{{ID: 1}}
 	in := f.inputs()
-	in.Windows = modelWindows{"opus": routing.Verdict{Exhausted: true, Until: t0.Add(time.Hour)}}
+	in.Windows = modelWindows{"opus": Verdict{Exhausted: true, Until: t0.Add(time.Hour)}}
 	if g := Derive(in, "claude-native", "opus", t0); g == nil || g.Reason != ReasonOutOfPlan {
 		t.Fatalf("opus gate = %+v", g)
 	}
@@ -147,9 +146,9 @@ func TestDerive_OutOfPlan_ModelScopedWindowGatesOnlyThatModel(t *testing.T) {
 	}
 }
 
-type modelWindows map[string]routing.Verdict
+type modelWindows map[string]Verdict
 
-func (m modelWindows) Exhaustion(_ int64, model string, _ time.Time) routing.Verdict { return m[model] }
+func (m modelWindows) Exhaustion(_ int64, model string, _ time.Time) Verdict { return m[model] }
 
 func TestDerive_OutOfPlan_ProviderInstanceWindowIsHard(t *testing.T) {
 	f := base()
