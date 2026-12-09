@@ -135,7 +135,7 @@ describe("SettingsScreen shell", () => {
       ["agents", "Profiles", "profile-new-button"],
       ["mcp-servers", "MCP servers", "mcp-new-button"],
       ["providers", "Providers", "providers-add-menu"],
-      ["usage", "Usage", "usage-refresh"],
+      ["usage", "Usage", "usage-tab-plan"],
     ] as const) {
       fireEvent.click(screen.getByTestId(`settings-nav-${id}`));
       expect(screen.getByRole("heading", { level: 1, name: label })).toBeInTheDocument();

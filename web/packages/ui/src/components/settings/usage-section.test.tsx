@@ -4,6 +4,7 @@ import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { describe, expect, it } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 import { sumColumn } from "@/components/settings/usage-section";
 import "@/components/settings/usage-section";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
@@ -39,10 +40,13 @@ async function flush(): Promise<void> {
   });
 }
 
-function renderSection(client: FakeWsClient) {
+function renderSection(client: FakeWsClient, tab: "plan" | "tokens" = "tokens") {
   const section = listSettingsSections().find((s) => s.id === "usage");
   if (!section) throw new Error("usage section did not register");
   render(<>{section.render({ client: client as never, events: null })}</>);
+  if (tab === "tokens") {
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+  }
 }
 
 describe("usage-section", () => {
@@ -177,6 +181,7 @@ describe("usage-section", () => {
         {section.render({ client: client as never, events: null })}
       </>,
     );
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
     client.nth("usage.summary").resolve([runRow({ key: "11" })]);
     client.nth("workspace.list").resolve([...WORKSPACES, { ...WORKSPACES[0]!, ID: 2, Title: "Beta" }]);
     await flush();
@@ -206,19 +211,23 @@ describe("usage-section", () => {
     if (!section) throw new Error("usage section did not register");
     const client = new FakeWsClient();
     const mounted = render(<>{section.render({ client: client as never, events: null })}</>);
-    client.nth("usage.summary").resolve([runRow()]);
-    await flush();
 
     const root = screen.getByTestId("settings-section-usage");
     expect(root.className).toContain("gap-6");
     expect(root.className).not.toContain("gap-8");
 
-    // Both blocks are settings groups now, with the filter row and the
-    // table inside the token group's card (no card wrapper of its own).
+    // Plan usage is active by default, inside its own settings group.
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("settings-plan-usage")).toHaveAttribute("data-slot", "settings-group");
+    expect(screen.queryByTestId("settings-token-usage")).toBeNull();
+
+    // Switching to Token usage mounts the token settings group and fetches usage.summary.
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+    client.nth("usage.summary").resolve([runRow()]);
+    await flush();
+
     const tokens = screen.getByTestId("settings-token-usage");
     expect(tokens).toHaveAttribute("data-slot", "settings-group");
-    expect(document.querySelectorAll("[data-slot='settings-group']").length).toBeGreaterThanOrEqual(2);
     expect(within(tokens).getByTestId("usage-refresh")).toBeInTheDocument();
     expect(within(tokens).getByTestId("settings-usage-scope-runs")).toBeInTheDocument();
     expect(within(tokens).getByTestId("usage-row-runs-11")).toBeInTheDocument();
@@ -227,6 +236,7 @@ describe("usage-section", () => {
 
     const client2 = new FakeWsClient();
     render(<>{section.render({ client: client2 as never, events: null })}</>);
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
     client2.nth("usage.summary").resolve([]);
     await flush();
 
@@ -371,6 +381,27 @@ describe("usage-section", () => {
       expect(within(screen.getByTestId("usage-row-runs-space:1")).getByTestId("usage-cell-costUsd")).toHaveTextContent("—");
       expect(within(screen.getByTestId("usage-row-runs-space:2")).getByTestId("usage-cell-costUsd")).toHaveTextContent("$1.00");
     });
+  });
+  it("remembers the chosen tab while SettingsScreen stays open and resets on reopen", async () => {
+    const client = new FakeWsClient();
+    const first = render(<SettingsScreen client={client as never} onNavigateBack={() => {}} initialSectionId="usage" />);
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-plan-usage")).toBeInTheDocument();
+
+    // Switch to Token usage, navigate away to General, then return to Usage.
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+    expect(screen.getByTestId("usage-tab-tokens")).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByTestId("settings-nav-general"));
+    expect(screen.queryByTestId("settings-section-usage")).toBeNull();
+    fireEvent.click(screen.getByTestId("settings-nav-usage"));
+    expect(screen.getByTestId("usage-tab-tokens")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-token-usage")).toBeInTheDocument();
+
+    // Closing and reopening (or deep-linking to plan-usage) lands back on Plan usage.
+    first.unmount();
+    render(<SettingsScreen client={client as never} onNavigateBack={() => {}} initialSectionId="plan-usage" />);
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-plan-usage")).toBeInTheDocument();
   });
 });
 

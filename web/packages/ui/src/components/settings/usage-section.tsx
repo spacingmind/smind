@@ -6,10 +6,12 @@ import { UsageControls } from "@/components/account-usage/usage-controls";
 import { useUsageSurface } from "@/components/account-usage/use-usage-surface";
 import { registerSettingsSection, type SettingsSectionContext } from "@/components/settings/settings-registry";
 import { SettingsEmptyCard, SettingsGroup, SettingsStatStrip } from "@/components/settings/settings-layout";
+import { useSettingsSectionTab } from "@/components/settings/settings-tab-state";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
 import { StepGroup } from "@/components/ui/step-group";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { useProviderCatalog } from "@/hooks/use-provider-catalog";
 import { useProviderUsage } from "@/hooks/use-provider-usage";
@@ -155,14 +157,46 @@ function PlanUsageBlock() {
   );
 }
 
+type UsageTab = "plan" | "tokens";
+
 /**
- * Settings -> Usage (ADR-0020's UI follow-up, U5): the `usage.summary`
- * table over runs, grouped and ranged client-side. The data contract's one
- * rule -- null/unreported NEVER means 0 -- drives the cell rendering: a
- * token field named in the row's `unreported` array is an em dash, and
- * cost is an em dash when null.
+ * Settings -> Usage: split into two tabs -- Plan usage (per-account plan
+ * windows and reset times) and Token usage (the `usage.summary` table over
+ * runs, grouped and ranged client-side). Remembers the chosen tab while the
+ * Settings screen stays open; a fresh open or deep link starts on Plan usage.
  */
 function UsageSection({ client }: SettingsSectionContext) {
+  const [tab, setTab] = useSettingsSectionTab<UsageTab>("usage", "plan");
+  return (
+    <div className="flex flex-col gap-6" data-testid="settings-section-usage">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as UsageTab)} className="gap-4">
+        <TabsList variant="flat" aria-label="Usage views">
+          <TabsTrigger value="plan" data-testid="usage-tab-plan">
+            Plan usage
+          </TabsTrigger>
+          <TabsTrigger value="tokens" data-testid="usage-tab-tokens">
+            Token usage
+          </TabsTrigger>
+        </TabsList>
+        <TabsContent value="plan" className="mt-0">
+          <PlanUsageBlock />
+        </TabsContent>
+        <TabsContent value="tokens" className="mt-0">
+          <TokenUsageBlock client={client} />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}
+
+/**
+ * Token usage tab (ADR-0020's UI follow-up, U5): the `usage.summary` table
+ * over runs, grouped and ranged client-side. The data contract's one rule --
+ * null/unreported NEVER means 0 -- drives the cell rendering: a token field
+ * named in the row's `unreported` array is an em dash, and cost is an em
+ * dash when null.
+ */
+function TokenUsageBlock({ client }: Pick<SettingsSectionContext, "client">) {
   const [scope, setScope] = useState<UsageScope>("runs");
   const [groupBy, setGroupBy] = useState<UiGroupBy>("task");
   const [range, setRange] = useState<UsageRange>("7d");
@@ -282,8 +316,7 @@ function UsageSection({ client }: SettingsSectionContext) {
   }
 
   return (
-    <div className="flex flex-col gap-6" data-testid="settings-section-usage">
-      <PlanUsageBlock />
+    <div className="flex flex-col gap-6">
       <SettingsGroup
         title="Token usage"
         description="Tokens and cost per run"
@@ -407,6 +440,7 @@ function UsageSection({ client }: SettingsSectionContext) {
 
 registerSettingsSection({
   id: "usage",
+  aliases: ["plan-usage"],
   label: "Usage",
   groupLabel: "Safety & usage",
   description: "Plan windows and token usage.",

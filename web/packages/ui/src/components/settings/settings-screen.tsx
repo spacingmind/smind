@@ -22,6 +22,7 @@ import "@/components/settings/workspace-mode-section";
 import "@/components/settings/permission-setup-section";
 
 import { DesktopWindowControls } from "@/components/desktop-window-controls";
+import { SettingsSectionTabProvider } from "@/components/settings/settings-tab-state";
 import { SectionTitleInHeaderProvider } from "@/components/settings/settings-title";
 import { listSettingsSections, type SettingsSection } from "@/components/settings/settings-registry";
 import { Button } from "@/components/ui/button";
@@ -173,13 +174,7 @@ function findSection(sections: SettingsSection[], id: string | undefined): Setti
   return sections.find((s) => s.id === id) ?? sections.find((s) => s.aliases?.includes(id));
 }
 
-export function SettingsScreen({
-  client,
-  events = null,
-  onNavigateBack,
-  initialSectionId,
-  variant = "page",
-}: {
+export function SettingsScreen(props: {
   client: WsClient | null;
   /** The app's shared events.subscribe surface, forwarded to each section's render context -- optional (defaults null) so existing callers/tests that don't care about live updates need no change. */
   events?: DaemonEvents | null;
@@ -188,6 +183,26 @@ export function SettingsScreen({
   /** Which section a fresh mount opens to, if it exists in the registry -- `shortcuts.help` (AC5) deep-links to "shortcuts" this way. Defaults to the first registered section, same as before this prop existed. */
   initialSectionId?: string;
   /** "page" is the full-pane screen the app renders today. "modal" (UI cleanup B3 D8) is the chrome-less variant SettingsDialog mounts: no back row, no window controls, no title-bar drag region, no traffic-light inset -- the dialog's own X (and the narrow back arrows) close it. */
+  variant?: "page" | "modal";
+}) {
+  return (
+    <SettingsSectionTabProvider>
+      <SettingsScreenBody {...props} />
+    </SettingsSectionTabProvider>
+  );
+}
+
+function SettingsScreenBody({
+  client,
+  events = null,
+  onNavigateBack,
+  initialSectionId,
+  variant = "page",
+}: {
+  client: WsClient | null;
+  events?: DaemonEvents | null;
+  onNavigateBack: () => void;
+  initialSectionId?: string;
   variant?: "page" | "modal";
 }) {
   const modal = variant === "modal";
