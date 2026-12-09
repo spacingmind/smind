@@ -150,3 +150,31 @@ func TestCLI_PolicyShowTestAudit(t *testing.T) {
 		t.Errorf("audit --json: exit %d, output %q", code, out.String())
 	}
 }
+
+// TestPolicyTest_PrintsStewardLine (#1349): policy test prints what Steward
+// Mode would do with the request -- "would judge" or "would skip: <why>" --
+// and --task sends the task id the daemon reads the workspace mode from.
+func TestPolicyTest_PrintsStewardLine(t *testing.T) {
+	var params map[string]any
+	stubPolicyDaemon(t, "policy.test", `{"decision":{"action":"ask"},"status":{"enabled":true},"steward":{"judge":true}}`, &params)
+	var out, errb bytes.Buffer
+	if code := runPolicy(context.Background(), []string{"test", "--task", "5", "git status"}, &out, &errb); code != 0 {
+		t.Fatalf("test exit %d: %s", code, errb.String())
+	}
+	if params["taskId"] != float64(5) {
+		t.Errorf("params = %v, want taskId 5", params)
+	}
+	if !strings.Contains(out.String(), "steward: would judge") {
+		t.Errorf("output = %q, want the steward line", out.String())
+	}
+
+	params = nil
+	stubPolicyDaemon(t, "policy.test", `{"decision":{"action":"ask"},"status":{"enabled":true},"steward":{"judge":false,"why":"outside the Steward's scope: segment 0 (curl https://example.com): curl is network, host or infra: the Human decides"}}`, &params)
+	out.Reset()
+	if code := runPolicy(context.Background(), []string{"test", "curl https://example.com"}, &out, &errb); code != 0 {
+		t.Fatalf("test exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "steward: would skip: outside the Steward's scope: segment 0 (curl https://example.com)") {
+		t.Errorf("output = %q, want the skip reason", out.String())
+	}
+}

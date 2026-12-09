@@ -430,12 +430,17 @@ func TestParentNotify_CoalescesThreeChildrenIntoOneItem(t *testing.T) {
 	for _, id := range runs {
 		waitUntil(t, "run history", func() bool { h, _, _ := e.reg.History(id); return len(h) > 0 })
 	}
-	e.reg.SetNotifyDebounce(300 * time.Millisecond)
+	// A hold longer than the reads below: at 300ms a loaded runner delivered the
+	// item (and queued a second one) before the assertions.
+	e.reg.SetNotifyDebounce(2 * time.Second)
 	for _, k := range kids {
 		release(t, k)
 	}
 	for _, id := range runs {
 		waitForStatus(t, e.reg, id, StatusDone, 10*time.Second)
+		// A follow evaluation only counts settled runs (UnnoticedRunsForFollow):
+		// wait for the durable event so evalFollows cannot miss this child.
+		e.waitSettled(t, id)
 	}
 	for _, k := range kids {
 		evalFollows(t, e.reg, k.ID)

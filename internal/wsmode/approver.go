@@ -24,6 +24,11 @@ const (
 	DecisionDeny     = "steward_deny"
 	DecisionError    = "steward_error"
 	DecisionOverride = "steward_override"
+	// DecisionSkip records why an ask in Steward Mode was not handed to the
+	// Steward and so reached the Human: the scope refused it, a rule asked,
+	// the hourly cap was reached, or the Human overrode the same request
+	// before. Exactly one row is written per skipped ask.
+	DecisionSkip = "steward_skip"
 )
 
 // JudgeInput is what the Steward judges: the request (already known to stay
@@ -99,8 +104,12 @@ func (a *Approver) Mode(workspaceID int64) string {
 // Approve decides one ask the policy left as `ask`. handled=false means the
 // Human answers: the mode is Supervised, the request leaves the task worktree
 // or is Human-only, a rule asked for the Human, the cap is reached, the Human
-// overrode the same command before, or the Steward errored. When handled, allow
-// and reason carry the Steward's answer and the audit already holds it.
+// overrode the same command before, or the Steward errored. In Steward Mode
+// every such skip is audited (steward_skip) and its reason is returned, so the
+// card can show why the ask came to the Human; reason is "" in Supervised mode
+// and when the Steward errored (steward_error already names that). When
+// handled, allow and reason carry the Steward's answer and the audit already
+// holds it.
 func (a *Approver) Approve(ctx context.Context, req permpolicy.Request, summary string, askedByRule bool) (allow bool, reason string, handled bool) {
 	if a == nil || a.o.Store == nil || a.o.Judge == nil || req.WorkspaceID == 0 {
 		return false, "", false
@@ -108,19 +117,27 @@ func (a *Approver) Approve(ctx context.Context, req permpolicy.Request, summary 
 	if a.Mode(req.WorkspaceID) != Steward {
 		return false, "", false
 	}
-	if askedByRule {
-		return false, "", false // a rule the Human wrote says: ask me
-	}
-	if ok, _ := permpolicy.StewardScope(req); !ok {
-		return false, "", false
-	}
 	rd := redactorFor(req)
 	target := capTarget(rd.String(permpolicy.Normalize(req)))
+	// skip audits why the ask was not handed to the Steward. One row, and the
+	// same reason is returned for the card; a failed append is logged (the
+	// ask still goes to the Human, which is the safe answer).
+	skip := func(why string) (bool, string, bool) {
+		why = oneLine(rd.String(why))
+		a.audit(req, DecisionSkip, target, why, 0)
+		return false, why, false
+	}
+	if askedByRule {
+		return skip("a policy rule asks the Human")
+	}
+	if ok, why := permpolicy.StewardScope(req); !ok {
+		return skip("outside the Steward's scope: " + why)
+	}
 	if a.vetoed(req.WorkspaceID, req.Tool, target) {
-		return false, "", false
+		return skip("the Human overrode this exact request before")
 	}
 	if !a.admit(req.WorkspaceID) {
-		return false, "", false
+		return skip(fmt.Sprintf("the Steward's hourly cap is reached (%d answers)", a.maxPerHour()))
 	}
 	var brief string
 	if a.o.Brief != nil {
@@ -150,14 +167,19 @@ func (a *Approver) Approve(ctx context.Context, req permpolicy.Request, summary 
 	return v.Allow, reason, true
 }
 
-// admit counts one answer against the workspace's hourly cap.
-func (a *Approver) admit(workspaceID int64) bool {
-	max := DefaultMaxPerHour
+// maxPerHour is the workspace's hourly cap on Steward answers.
+func (a *Approver) maxPerHour() int {
 	if a.o.MaxPerHour != nil {
 		if n := a.o.MaxPerHour(); n > 0 {
-			max = n
+			return n
 		}
 	}
+	return DefaultMaxPerHour
+}
+
+// admit counts one answer against the workspace's hourly cap.
+func (a *Approver) admit(workspaceID int64) bool {
+	max := a.maxPerHour()
 	now := a.o.Now()
 	a.mu.Lock()
 	defer a.mu.Unlock()

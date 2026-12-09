@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode"
@@ -29,6 +30,39 @@ type permissionDetail struct {
 	Command          string `json:"command,omitempty"`
 	Truncated        bool   `json:"truncated,omitempty"`
 	Redacted         bool   `json:"redacted,omitempty"`
+	// Policy is the policy engine's (or the Steward's) footprint on the
+	// request: the rule id, its why, and the action. A skipped Steward Mode ask
+	// carries RuleID "steward-skip" and the reason it came to the Human (#1349).
+	// It is decoded by UnmarshalJSON but kept out of the JSON schema: the MCP
+	// tools/list payload is size-capped and no MCP client needs this field.
+	Policy *permissionPolicy `json:"-"`
+}
+
+// permissionPolicy mirrors internal/taskrunner.PolicyInfo's wire JSON.
+type permissionPolicy struct {
+	RuleID string `json:"ruleId,omitempty"`
+	Why    string `json:"why,omitempty"`
+	Action string `json:"action,omitempty"`
+}
+
+// UnmarshalJSON decodes the wire detail, including the policy footprint that
+// the struct keeps out of the schema (Policy is json:"-" so the size-capped
+// MCP tools/list payload does not grow; only the CLI renders it).
+func (d *permissionDetail) UnmarshalJSON(b []byte) error {
+	type plain permissionDetail
+	var p plain
+	if err := json.Unmarshal(b, &p); err != nil {
+		return err
+	}
+	var extra struct {
+		Policy *permissionPolicy `json:"policy,omitempty"`
+	}
+	if err := json.Unmarshal(b, &extra); err != nil {
+		return err
+	}
+	*d = permissionDetail(p)
+	d.Policy = extra.Policy
+	return nil
 }
 
 const (
@@ -92,6 +126,13 @@ func renderPermissionDetail(d *permissionDetail) string {
 	}
 	if d.Redacted {
 		b.WriteString("  existing contents hidden (restricted path)\n")
+	}
+	if d.Policy != nil && d.Policy.Why != "" {
+		rule := d.Policy.RuleID
+		if rule != "" {
+			rule += ": "
+		}
+		fmt.Fprintf(&b, "  policy: %s%s\n", sanitizeForTerminal(rule), sanitizeForTerminal(d.Policy.Why))
 	}
 	body := d.Diff
 	if body == "" {

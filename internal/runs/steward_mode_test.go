@@ -126,6 +126,43 @@ func TestStewardMode_OutsideWorktreeAsk_GoesToHuman(t *testing.T) {
 	}
 }
 
+// TestStewardMode_ScopeSkip_CardCarriesSkipReason (#1349): an ask the scope
+// refuses still reaches the Human, and its card carries the skip reason -- the
+// same text as the one steward_skip audit row -- so the Inbox and
+// `smind task permissions` can say why it came to them.
+func TestStewardMode_ScopeSkip_CardCarriesSkipReason(t *testing.T) {
+	t.Parallel()
+	reg, r, runID, calls, _ := stewardRun(t, store.ModeSteward, allowJudge)
+	out, reqID := decideAsync(t, runPermissionDecider{reg: reg, r: r}, bashDetail("curl https://example.com"))
+	if calls.Load() != 0 {
+		t.Fatalf("judge calls = %d, want 0 for an out-of-scope ask", calls.Load())
+	}
+	reqs, _ := permEvents(r)
+	if len(reqs) != 1 || reqs[0].PermissionDetail == nil || reqs[0].PermissionDetail.Policy == nil {
+		t.Fatalf("request events = %+v", reqs)
+	}
+	pol := reqs[0].PermissionDetail.Policy
+	if pol.RuleID != StewardSkipRuleID || pol.Action != "ask" || !strings.Contains(pol.Why, "segment 0 (curl https://example.com)") {
+		t.Fatalf("card policy = %+v, want the steward-skip reason", pol)
+	}
+	var skips int
+	for _, row := range policyAudit(t, reg) {
+		if row.Decision == wsmode.DecisionSkip {
+			skips++
+			if row.RequestID != reqID || row.Reasons != pol.Why {
+				t.Fatalf("skip row = %+v, card = %+v", row, pol)
+			}
+		}
+	}
+	if skips != 1 {
+		t.Fatalf("steward_skip rows = %d, want exactly 1", skips)
+	}
+	if err := reg.RespondPermission(runID, reqID, "deny-1"); err != nil {
+		t.Fatal(err)
+	}
+	<-out
+}
+
 func TestStewardMode_FloorStillDenies(t *testing.T) {
 	t.Parallel()
 	reg, r, _, calls, _ := stewardRun(t, store.ModeSteward, allowJudge)

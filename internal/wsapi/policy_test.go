@@ -122,6 +122,55 @@ func TestPolicyTest_ExplainsEachSegmentNoSideEffects(t *testing.T) {
 	}
 }
 
+// TestPolicyTest_StewardScopeView (#1349): policy.test says what Steward Mode
+// would do with the request -- judge it, or skip it with the reason, naming the
+// offending segment -- and says nothing outside Steward Mode.
+func TestPolicyTest_StewardScopeView(t *testing.T) {
+	t.Parallel()
+	wm, db := newTestWorkspaceManager(t)
+	task := newTestTask(t, wm, "")
+	engine := permpolicy.NewEngine(permpolicy.Options{
+		Path: filepath.Join(t.TempDir(), "policy.yaml"), Enabled: func() bool { return true }, Audit: db,
+		Home: t.TempDir(), SmindHome: t.TempDir(),
+	})
+	h := policyHandlers(engine, db)["policy.test"]
+	type stewardView struct {
+		Judge bool   `json:"judge"`
+		Why   string `json:"why"`
+	}
+	test := func(cmd string) *stewardView {
+		t.Helper()
+		raw, _ := json.Marshal(map[string]any{"tool": "Bash", "command": cmd, "taskId": task.ID})
+		res, err := h(t.Context(), &requestContext{local: true}, raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out, _ := json.Marshal(res)
+		var got struct {
+			Steward *stewardView `json:"steward"`
+		}
+		if err := json.Unmarshal(out, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.Steward
+	}
+	if err := db.SaveWorkspaceMode(store.WorkspaceMode{WorkspaceID: task.WorkspaceID, Mode: store.ModeSteward}); err != nil {
+		t.Fatal(err)
+	}
+	if sv := test("git status"); sv == nil || !sv.Judge || sv.Why != "" {
+		t.Fatalf("steward view for an in-worktree command = %+v, want would judge", sv)
+	}
+	if sv := test("curl https://example.com"); sv == nil || sv.Judge || !strings.Contains(sv.Why, "segment 0 (curl https://example.com)") {
+		t.Fatalf("steward view for curl = %+v, want a skip naming the segment", sv)
+	}
+	if err := db.SaveWorkspaceMode(store.WorkspaceMode{WorkspaceID: task.WorkspaceID, Mode: store.ModeSupervised}); err != nil {
+		t.Fatal(err)
+	}
+	if sv := test("git status"); sv != nil {
+		t.Fatalf("steward view in Supervised mode = %+v, want none", sv)
+	}
+}
+
 // Not parallel: SMIND_HOME must be set before the API (and so its engine) is
 // built. policy.test is a dry run, so it explains the floor whether or not
 // the engine's config switch is on.

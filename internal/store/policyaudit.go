@@ -36,11 +36,13 @@ var policyAuditDecisions = map[string]bool{
 	// tool call; the row names where, never what.
 	"heredoc_revealed": true,
 	// Steward Mode (#1334): the Steward answered an in-worktree ask, a Steward
-	// error sent it to the Human, and the Human overrode a Steward decision.
+	// error sent it to the Human, the Human overrode a Steward decision, and a
+	// skip records why an ask was not handed to the Steward (#1349).
 	"steward_allow":    true,
 	"steward_deny":     true,
 	"steward_error":    true,
 	"steward_override": true,
+	"steward_skip":     true,
 }
 
 // PolicyAuditRow is one policy-engine evaluation, or the later human/timeout

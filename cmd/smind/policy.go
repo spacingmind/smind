@@ -219,6 +219,12 @@ func policyTest(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		Status struct {
 			Enabled bool `json:"enabled"`
 		} `json:"status"`
+		// Steward is what Steward Mode would do with the request; absent
+		// outside a Steward Mode workspace.
+		Steward *struct {
+			Judge bool   `json:"judge"`
+			Why   string `json:"why"`
+		} `json:"steward"`
 	}
 	if code, ok := policyCall(ctx, "test", "policy.test", params, &res, a.bools["--json"], stdout, stderr); !ok {
 		return code
@@ -244,6 +250,13 @@ func policyTest(ctx context.Context, args []string, stdout, stderr io.Writer) in
 			id = "floor " + s.FloorID
 		}
 		fmt.Fprintf(stdout, "  [%d] %-5s %-24s %s\n", s.Index, s.Action, id, s.Text)
+	}
+	if res.Steward != nil {
+		if res.Steward.Judge {
+			fmt.Fprintln(stdout, "steward: would judge")
+		} else {
+			fmt.Fprintf(stdout, "steward: would skip: %s\n", res.Steward.Why)
+		}
 	}
 	if !res.Status.Enabled {
 		fmt.Fprintln(stdout, "note: the engine is switched off; this is a dry run of what it would decide")

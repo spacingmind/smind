@@ -18,7 +18,8 @@ own branch. It judges each ask against the task brief and the policy and answers
 allow or deny with a one-line reason. The run log shows the answer as "Allowed
 by the Steward" (or "Denied by the Steward"), and every decision is recorded in
 the policy audit (`steward_allow`, `steward_deny`) and in the Inbox digest
-(group "Steward decisions").
+(group "Steward decisions"). An ask the Steward does not judge is recorded too:
+one `steward_skip` row says why it came to you (see Safety rails).
 
 ### What stays Human-only in both modes
 
@@ -53,6 +54,15 @@ row is recorded.
 
 ### Safety rails
 
+- **Why it came to you.** When an ask in Steward Mode is not handed to the
+  Steward, one `steward_skip` audit row names the reason: the scope refusal
+  (with the offending segment), a rule that asks for you, the hourly cap, or an
+  override you recorded before. The same reason is on the request card: the
+  Inbox item and `smind task permissions <runId>` show it, and
+  `smind policy test --task <id> "<command>"` prints what Steward Mode would do
+  (`steward: would judge` or `steward: would skip: <why>`) without running
+  anything. A browser gate card and a remote run's request never reach the
+  Steward, so they carry no skip row. In Supervised mode no row is written.
 - **Override.** Every Steward decision is listed under Settings > Workspace mode
   and in the Inbox. Overriding one records `steward_override`, and from then on
   that exact request (same tool and normalized command) asks you in that

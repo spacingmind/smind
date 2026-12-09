@@ -1999,7 +1999,10 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 
 	// Steward Mode (#1334): an ask that stays inside the task worktree is
 	// answered by the Steward seat, audited; everything else waits for the Human.
-	if id, reason, ok := d.applySteward(ctx, requestID, summary, detail, options, askedByRule); ok {
+	// A skip carries its reason on the pending detail (#1349).
+	id, reason, ok, stewardDetail := d.applySteward(ctx, requestID, summary, detail, options, askedByRule)
+	detail = stewardDetail
+	if ok {
 		return id, reason, nil
 	}
 
