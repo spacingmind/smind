@@ -354,12 +354,12 @@ func pushInput(e Event) (push.Input, bool) {
 		}
 		in := push.Input{TaskID: p.TaskID, ChatID: p.ChatID, RunID: p.RunID}
 		switch p.Status {
-		case "done":
+		case string(runs.StatusDone):
 			in.Kind = push.KindDone
 			if p.Disposition == runs.DispositionNeedsContinue {
 				in.Kind = push.KindNeedsContinue
 			}
-		case "error":
+		case string(runs.StatusError):
 			in.Kind = push.KindError
 			in.Err = p.Err
 		default:

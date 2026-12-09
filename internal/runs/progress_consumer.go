@@ -34,7 +34,7 @@ type progressFlags struct {
 // progressRunState is the consumer's state of one run.
 type progressRunState struct {
 	taskID int64
-	state  string // "running" or "done"
+	state  string // ProgressStateRunning or ProgressStateDone
 	// calls mirrors the producer's detector window.
 	calls []toolCallTarget
 	// lastText and the wake facts come from the closing summary.
@@ -136,7 +136,7 @@ func (c *ProgressConsumer) applySummary(e events.Event) {
 	if s.StuckAfterSeconds > 0 {
 		st.stuckAfter = time.Duration(s.StuckAfterSeconds) * time.Second
 	}
-	if s.State == "done" {
+	if s.State == ProgressStateDone {
 		st.lastText = s.LastText
 		st.orchestratorWake = s.OrchestratorWake
 		st.dispatched = s.Dispatched
@@ -159,9 +159,9 @@ func (c *ProgressConsumer) applyStatus(e events.Event) {
 		// a closing summary is closed here so its flags never linger.
 		st = &progressRunState{taskID: e.TaskID, at: e.CreatedAt, lastEvent: e.CreatedAt, lastProgress: e.CreatedAt}
 		if p.Status == string(StatusRunning) {
-			st.state = "running"
+			st.state = ProgressStateRunning
 		} else {
-			st.state = "done"
+			st.state = ProgressStateDone
 		}
 		c.runs[e.RunID] = st
 		return
@@ -171,7 +171,7 @@ func (c *ProgressConsumer) applyStatus(e events.Event) {
 		st.lastEvent = e.CreatedAt
 	}
 	if p.Status != "" && p.Status != string(StatusRunning) {
-		st.state = "done"
+		st.state = ProgressStateDone
 	}
 }
 
@@ -181,7 +181,7 @@ func (c *ProgressConsumer) markDone(runID string, at time.Time) {
 	if st == nil {
 		return
 	}
-	st.state = "done"
+	st.state = ProgressStateDone
 	st.at = at
 	if at.After(st.lastEvent) {
 		st.lastEvent = at
@@ -215,7 +215,7 @@ func (c *ProgressConsumer) pruneLocked(now time.Time) {
 		keepDone        = time.Hour
 	)
 	for id, st := range c.runs {
-		if st.state == "done" && now.Sub(st.at) > keepDone {
+		if st.state == ProgressStateDone && now.Sub(st.at) > keepDone {
 			delete(c.runs, id)
 		}
 	}
@@ -247,9 +247,9 @@ func (c *ProgressConsumer) FlagsKnown(runID string, now time.Time) (progressFlag
 		return progressFlags{}, false
 	}
 	switch st.state {
-	case "running":
+	case ProgressStateRunning:
 		return progressFlags{NoProgress: noProgressLoop(st.calls, now, st.stuckAfter)}, true
-	case "done":
+	case ProgressStateDone:
 		return progressFlags{
 			WaitingDecision: waitingDecision([]Event{{Type: taskrunner.EventTypeText, Text: st.lastText}}),
 			WakeNoDispatch:  st.orchestratorWake && !st.dispatched,
@@ -286,7 +286,7 @@ func (c *ProgressConsumer) RunningTaskIDs() map[int64]bool {
 	defer c.mu.Unlock()
 	out := map[int64]bool{}
 	for _, st := range c.runs {
-		if st.state == "running" && st.taskID != 0 {
+		if st.state == ProgressStateRunning && st.taskID != 0 {
 			out[st.taskID] = true
 		}
 	}
@@ -312,9 +312,9 @@ func (c *ProgressConsumer) TaskRunFlags(now time.Time) map[int64]progressFlags {
 	out := make(map[int64]progressFlags, len(newest))
 	for taskID, ts := range newest {
 		switch ts.st.state {
-		case "running":
+		case ProgressStateRunning:
 			out[taskID] = progressFlags{NoProgress: noProgressLoop(ts.st.calls, now, ts.st.stuckAfter)}
-		case "done":
+		case ProgressStateDone:
 			out[taskID] = progressFlags{
 				WaitingDecision: waitingDecision([]Event{{Type: taskrunner.EventTypeText, Text: ts.st.lastText}}),
 				WakeNoDispatch:  ts.st.orchestratorWake && !ts.st.dispatched,

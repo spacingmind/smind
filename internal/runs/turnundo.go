@@ -125,7 +125,7 @@ func (reg *Registry) UndoTurn(ctx context.Context, runID string, opt UndoOptions
 	if err != nil {
 		return UndoResult{}, err
 	}
-	if running || row.Status == "running" {
+	if running || row.Status == string(StatusRunning) {
 		return undoRefused("run_active", nil), nil
 	}
 	end := time.Now().UTC()

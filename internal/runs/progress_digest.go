@@ -124,7 +124,7 @@ func (reg *Registry) progressSummaryLocked(r *run, now time.Time, final bool) *P
 	s := &ProgressSummary{
 		RunID:             r.id,
 		TaskID:            r.taskID,
-		State:             "running",
+		State:             ProgressStateRunning,
 		StuckAfterSeconds: int64(r.stuckAfter / time.Second),
 		At:                now.UTC(),
 	}
@@ -132,7 +132,7 @@ func (reg *Registry) progressSummaryLocked(r *run, now time.Time, final bool) *P
 		s.Calls = append(s.Calls, ProgressCall{Key: progressCallKey(c.key), Kind: progressKindCode(c.kind), At: c.at.UTC()})
 	}
 	if final {
-		s.State = "done"
+		s.State = ProgressStateDone
 		s.LastText = clipProgress(lastAssistantText(r.history), 512)
 		s.OrchestratorWake = isOrchestratorWake(r.prompt, r.origin)
 		s.Dispatched = hasChildDispatch(r.history)

@@ -56,6 +56,21 @@ const (
 	StatusInterrupted Status = "interrupted"
 )
 
+// ProgressState is the run.progress payload state vocabulary (a subset of
+// Status). The values match StatusRunning / StatusDone; the names exist so
+// call sites do not spell the wire strings.
+const (
+	ProgressStateRunning = "running"
+	ProgressStateDone    = "done"
+
+	// Aliases kept for call sites and tests that name the progress consumer
+	// state differently.
+	ProgressRunStateRunning = "running"
+	ProgressRunStateDone    = "done"
+	RunProgressStateRunning = "running"
+	RunProgressStateDone    = "done"
+)
+
 // RunStatus is a point-in-time snapshot of a Run's identity and lifecycle
 // state, returned by History and (as RunSummary) by List.
 type RunStatus struct {
