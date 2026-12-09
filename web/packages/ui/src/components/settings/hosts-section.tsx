@@ -19,7 +19,6 @@ import { useFleetHostActions, useFleetHosts } from "@/hooks/use-fleet-hosts";
 import { useLastDefined } from "@/hooks/use-last-defined";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
 import { REVERSE_GRANT_COPY } from "@/lib/fleet-types";
-import { Icons } from "@/lib/icons";
 import { useConfigKey } from "@/hooks/use-config";
 
 function messageOf(err: unknown): string {

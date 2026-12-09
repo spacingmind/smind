@@ -234,7 +234,7 @@ describe("ConfigSwitchRow", () => {
     await ready();
     fireEvent.click(screen.getByTestId("row-switch"));
     fireEvent.click(within(await screen.findByTestId("row-dialog")).getByRole("button", { name: "Turn on" }));
-    const btn = await screen.findByRole("button", { name: "Open Daemon settings" });
+    const btn = await screen.findByRole("button", { name: "Open Hosts settings" });
     expect(btn).toHaveAttribute("data-variant", "link");
     expect(btn).toHaveClass("text-primary");
   });

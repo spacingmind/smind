@@ -11,7 +11,6 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { managedByLabel } from "@/lib/daemon-version";
 import { desktop, isDesktop, type AppSettings, type DaemonProgress, type DaemonStatus } from "@/lib/platform";
-import { Icons } from "@/lib/icons";
 
 /**
  * ADR-0013 part D2's Settings -> Daemon: status, version, managed/

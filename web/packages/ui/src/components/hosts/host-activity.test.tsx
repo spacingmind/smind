@@ -3,7 +3,6 @@ import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { shortSummary } from "@/components/hosts/host-activity";
-import { listSettingsSections } from "@/components/settings/settings-registry";
 import { HostsSection } from "@/components/settings/hosts-section";
 import type { FleetAuditEntry } from "@/lib/fleet-types";
 import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";

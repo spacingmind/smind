@@ -2,7 +2,6 @@ import { act } from "react";
 import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { listSettingsSections } from "@/components/settings/settings-registry";
 import { HostsSection } from "@/components/settings/hosts-section";
 import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";
 import { renderWithDaemon } from "@/test/render-with-daemon";

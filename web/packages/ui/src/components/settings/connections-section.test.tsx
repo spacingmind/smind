@@ -86,7 +86,6 @@ describe("connections-section (desktop build)", () => {
       },
     }));
 
-    const { listSettingsSections } = await import("@/components/settings/settings-registry");
     const { ConnectionsSection } = await import("@/components/settings/connections-section");
     render(<ConnectionsSection />);
     await flush();
@@ -448,7 +447,6 @@ describe("Add via relay link (desktop build)", () => {
       isDesktop: true,
       desktop: api,
     }));
-    const { listSettingsSections } = await import("@/components/settings/settings-registry");
     const { ConnectionsSection } = await import("@/components/settings/connections-section");
     const view = render(<ConnectionsSection />);
     await flush();

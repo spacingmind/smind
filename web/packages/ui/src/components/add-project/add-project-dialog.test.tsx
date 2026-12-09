@@ -185,9 +185,9 @@ describe("Add project host step", () => {
     const office = screen.getByTestId("add-project-host-saved-conn-office");
     const basement = screen.getByTestId("add-project-host-saved-conn-basement");
     expect(office).toHaveTextContent("Office daemon");
-    expect(office).toHaveTextContent("Switch it in Settings → Connections");
+    expect(office).toHaveTextContent("Switch it in Settings → Hosts");
     expect(basement).toHaveTextContent("Basement server");
-    expect(basement).toHaveTextContent("Switch it in Settings → Connections");
+    expect(basement).toHaveTextContent("Switch it in Settings → Hosts");
     // The current connection is the selected row, not one of the saved ones.
     expect(screen.getByTestId("add-project-host-current")).toHaveTextContent("This Mac");
     expect(screen.getByTestId("add-project-host-current")).toHaveTextContent("Selected");

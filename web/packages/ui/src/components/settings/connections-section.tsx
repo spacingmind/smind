@@ -9,7 +9,7 @@ import { FormError } from "@/components/ui/form-error";
 import { Switch } from "@/components/ui/switch";
 
 import { RelayConnectionStatus, useRelayStatus } from "@/components/settings/relay-connection-status";
-import { desktop, isDesktop, type AppSettings, type Connection, type UnsupportedConnection } from "@/lib/platform";
+import { desktop, type AppSettings, type Connection, type UnsupportedConnection } from "@/lib/platform";
 import { Icons } from "@/lib/icons";
 
 /**

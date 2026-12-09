@@ -54,7 +54,7 @@ describe("SettingsScreen shell", () => {
     expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
   });
 
-  it("groups the nav with browser daemon pairing under Connection", () => {
+  it("groups the nav with Hosts ungrouped and no Connection group", () => {
     renderScreen();
 
     // Each group heading renders once, above its first member.
@@ -63,13 +63,14 @@ describe("SettingsScreen shell", () => {
     expect(screen.getByTestId("settings-nav-agents")).toHaveTextContent("Profiles");
     expect(screen.getByTestId("settings-nav-providers")).toHaveTextContent("Providers");
 
-    // Browser Settings exposes daemon pairing; connection switching stays desktop-only.
-    expect(screen.getByText("Connection")).toBeInTheDocument();
+    // Daemon server and Daemon merged into Hosts; the old Connection group and nav entries are gone.
+    expect(screen.queryByText("Connection")).not.toBeInTheDocument();
     expect(screen.queryByTestId("settings-nav-connections")).not.toBeInTheDocument();
-    expect(screen.getByTestId("settings-nav-daemon")).toBeInTheDocument();
+    expect(screen.queryByTestId("settings-nav-daemon")).not.toBeInTheDocument();
+    expect(screen.getByTestId("settings-nav-hosts")).toBeInTheDocument();
 
     // Order (Paseo-style): the ungrouped app sections first (General ·
-    // Appearance · Notifications · Shortcuts · GitHub · Hosts), then the groups -- Connection, Agents, then
+    // Appearance · Notifications · Shortcuts · GitHub · Hosts), then the groups -- Agents, then
     // Safety & usage.
     const ids = screen
       .getAllByRole("listitem")
@@ -82,7 +83,6 @@ describe("SettingsScreen shell", () => {
       "settings-nav-shortcuts",
       "settings-nav-github",
       "settings-nav-hosts",
-      "settings-nav-daemon",
       "settings-nav-agents",
       "settings-nav-providers",
       "settings-nav-mcp-servers",
