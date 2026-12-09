@@ -74,13 +74,6 @@ login, not an account in smind. Log in with `claude` or `codex` in a terminal.
 If you use another config directory, set it under **Settings** → **Providers**.
 See [Providers](providers.md).
 
-**A browser login does not finish.** `smind account login` prints a URL. Open
-it, even if no browser opened on its own. The login waits for a callback on
-`localhost:54545` for Anthropic and on `localhost:1455` for OpenAI, so those
-ports must be free on the machine that runs the daemon. On a machine without a
-browser, use `smind account login --device openai <label>` and enter the code it
-prints. Press Ctrl+C to cancel a login that hangs.
-
 **The web UI asks for a password.** A daemon that listens beyond localhost
 needs a password. Set one with `smind set-password`, then restart the daemon.
 To start the daemon on a LAN or Tailscale address, see `server.listen` in

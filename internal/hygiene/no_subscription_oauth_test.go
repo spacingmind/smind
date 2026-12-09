@@ -93,3 +93,66 @@ func TestNoSubscriptionOAuth_NoUTLSInGoMod(t *testing.T) {
 		t.Fatal("go.mod still references github.com/refraction-networking/utls")
 	}
 }
+
+// TestNoSubscriptionOAuth_DocsAndADRsRemoved enforces AC6 of #1442: ADRs
+// 0015/0028/0033 and the listed completed plans are deleted, and no living or
+// public doc describes smind account login, the model proxy, or account routing.
+func TestNoSubscriptionOAuth_DocsAndADRsRemoved(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	mustNotExist := []string{
+		"docs/decisions/0015-account-management-rpcs.md",
+		"docs/decisions/0028-account-usage-windows.md",
+		"docs/decisions/0033-provider-login-remote-daemons-and-account-identity.md",
+		"docs/plans/completed/account-base-url.md",
+		"docs/plans/completed/account-base-url-ui.md",
+		"docs/plans/completed/account-cli.md",
+		"docs/plans/completed/account-usage-windows.md",
+		"docs/plans/completed/ambient-quota.md",
+		"docs/plans/completed/ambient-quota.contract.md",
+		"docs/plans/completed/oauth-account-login.md",
+	}
+	for _, rel := range mustNotExist {
+		if _, err := os.Stat(filepath.Join(root, rel)); err == nil {
+			t.Errorf("removed doc/ADR/plan still exists: %s", rel)
+		}
+	}
+
+	livingDocs := []string{
+		"README.md",
+		"docs/README.md",
+		"docs/providers.md",
+		"docs/architecture.md",
+		"docs/glossary.md",
+		"docs/homelab.md",
+		"docs/remote-access.md",
+		"docs/ui.md",
+		"docs/ROADMAP.md",
+		"public-docs/cli-reference.md",
+		"public-docs/configuration.md",
+		"public-docs/providers.md",
+		"public-docs/running-the-daemon.md",
+		"public-docs/troubleshooting.md",
+		"public-docs/usage-and-limits.md",
+	}
+	bannedPhrases := []string{
+		"smind account login",
+		"/v1/messages",
+		"/v1/chat/completions",
+		"internal/routing",
+	}
+	for _, rel := range livingDocs {
+		data, err := os.ReadFile(filepath.Join(root, rel))
+		if err != nil {
+			t.Errorf("read %s: %v", rel, err)
+			continue
+		}
+		text := string(data)
+		for _, phrase := range bannedPhrases {
+			if strings.Contains(text, phrase) {
+				t.Errorf("%s still references %q", rel, phrase)
+			}
+		}
+	}
+}

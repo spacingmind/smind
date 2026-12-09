@@ -11,11 +11,7 @@ checklist line disagree, this table is newer.
 | Phase | Item / DoD | Status | Evidence |
 | --- | --- | --- | --- |
 | **0 Scaffold** | Repo, binary, `/healthz`, bun workspace, Taskfile, CI | done | Phase 0 checklist below; DoD (binary runs, UI on `:4648`) superseded by the full UI |
-| **1 Routing** | SQLite store, accounts registry + OAuth, utls transport | done | `internal/{store,accounts,transport}` |
-| | Quota poller with real per-provider usage fetchers | done | #298, #302 (Anthropic and ChatGPT usage windows, call budget); older "Fetcher is a stub" text is obsolete |
-| | Routing engine: affinity, failover, route around exhausted accounts | done | `internal/routing`, #304 |
-| | Proxy `/v1/messages` and `/v1/chat/completions` | done | `internal/server/proxy.go`, request log #226, base-URL/model routing #253 |
-| | **DoD:** Claude Code via `ANTHROPIC_BASE_URL` works across 2 accounts with real failover | partial | Built and tested with fakes; **unverified** with two live accounts (`completed/oauth-account-login.md` Validation; `active/account-usage-windows.md` live check still open, needs the Human's go-ahead) |
+| **1 Routing (removed in #1442)** | Subscription OAuth login, `/v1` model proxy, uTLS transport, account routing, OAuth usage probes | removed | Removed in #1442; agent runs use each CLI's own login, CLI quota sources (`agy`, Codex) and minimal API-key store remain |
 | **2 Workspaces / tasks / web UI** | Data model, workspaces with git worktrees, auth, ACP + claude-native + codex spawn, WS RPC, web UI (panes, tree, timeline, files, editor, diff, terminal, permissions, preview), CLI | done | Phase 2 checklist below; `completed/web-ui-*`, `completed/pane-split-tree*.md` |
 | | **DoD (re-scoped 2026-09-11):** dogfood smind on smind, 5 real sessions | done | `completed/smind-dogfood.md`, closed 2026-09-16 |
 | | **DoD (original goal):** a real feature built end to end from the smind UI **instead of a reference workbench**, i.e. smind replaces a reference workbench for orchestration | partial | ADR-0041 Accepted 2026-10-23 and built (`completed/in-smind-orchestration.md`, closed 2026-10-23): the seat contract and role pack (#561, #564-#567), parent notifier (#552), rate-limit resilience and failover (#541, #549, #555, #557), and a Lead → Peers run built entirely inside smind (#570). Then the supervisor seats were folded: Lead is the single loop and a Peer returns a json handoff (#617, `active/single-loop/PLAN.md`; its after-check and the `reviewer` decision are open). **Open:** a Steward outside smind (a reference workbench agent) still briefs the Leads and reads PRs, `orchestration-and-metering` Step 3 on a non-smind project is not done, and `orchestration-roles` R5/R6/R8 stay parked by design |
@@ -39,7 +35,7 @@ checklist line disagree, this table is newer.
 | | Cross-provider subagents | done | MCP primitives, parent/child, depth and tree guards, queue (ADR-0017/0018/0019/0021, #246, #289, #291), and the in-smind seat workflow (ADR-0041, `completed/in-smind-orchestration.md`); child tasks branch from the parent (G18, #610, #611); opt-in tree spend cap (#602, #604, `completed/tree-budget.md`); stalled-tree alert (#605, `completed/stalled-tree-alert.md`). `orchestration-and-metering` Step 3 on a non-smind project is still open |
 | | GitHub integration (PR status, checkout PR as task) | done | ADR-0039 (`completed/git-pr-state.md`, G8 archive cleanup #544/#545, G12 token login #547/#548): stored task base (#469), forge interface (#471), `task.git` (#482), PR poller (#503), chips (#497), Start from branch/PR/issue (#537), Create/Update PR (#538); since 2026-10-22: Push and Update from base G7 (#582, #583, #585), PR panel G9 (#588, #593; `completed/pr-panel.md`), agent git approvals G13 (#595, #596; `active/agent-git-approvals.md`), stacked child tasks G18 (#610, #611), Draft commit message with agent G17 (#606, `completed/ai-commit-draft.md`), `smind task archive` (#586), squash-merge lookup (#599). Real-GitHub success paths (a valid token, a real `gh pr create`, `task.prDetails`) are unverified by decision. **Open:** G13 on mobile (AC5) and decision D1 (commit allowed in acceptEdits/auto); GitLab |
 | | Per-workspace audit log | missing | Nothing in the tree |
-| | Quota prediction | partial | ADR-0028: usage windows fetched, routing around exhausted accounts, UI (#298-#317); inferred reset marker (#600). Pace prediction (`runsOutAt`) is explicitly out of scope; live-account check unverified |
+| | Quota prediction | partial | CLI-sourced usage windows (`agy`, Codex) and run-failure cooldowns. Subscription OAuth usage probes removed in #1442. Pace prediction (`runsOutAt`) is explicitly out of scope |
 | *Not on the original roadmap* | Self-learning skills + probe-before-approve (ADR-0026/0037; probe #450, #452, #448, `active/learning-probe.md`), homelab distribution (ADR-0031: install scripts, `smind service`, Docker, `smind update`; `active/homelab-cli.md`), prompt attachments (ADR-0038: daemon #463, images #473, web #465, `@` mention and picker #476, mobile #581; `active/prompt-attachments.md`, AC36 mobile, AC37, AC38 live checks open), task hierarchy tiers (`active/task-hierarchy-tiers.md`), plugin system (ADR-0042 Accepted 2026-10-25: Wave 0 provider registry and instances #627, #628; Wave A PA.1-PA.5 #630, #631, #634, #635, #636; **Wave B-D not started**, they wait for a Human decision; `active/plugins.md`), public user docs (`public-docs/`, #621-#625; `completed/public-docs.md`) | mostly done | the plans named in the cell; ADR-0043 (opt-in AI commit message from the daemon) was Rejected 2026-10-25 |
 
 ### Biggest gaps (2026-10-27)
@@ -50,8 +46,7 @@ checklist line disagree, this table is newer.
 2. **Smind orchestrates its own work, with a human-run Steward outside it.** ADR-0041 and the single-loop fold (#617)
    landed; what is open is `orchestration-and-metering` Step 3 on a non-smind project, the single-loop after-check and the
    `reviewer` seat decision (`active/single-loop/PLAN.md`), and the parked `orchestration-roles` R5/R6/R8.
-3. **Real-account and real-device checks never ran.** Phase 1's two-account failover and the ADR-0028 usage fetchers
-   (`active/account-usage-windows.md`, needs the Human's go-ahead), real GitHub paths for `task.prDetails` and PR creation
+3. **Real-device and live-provider checks never ran.** Real GitHub paths for `task.prDetails` and PR creation
    (`completed/pr-panel.md`), a live-model run crossing a tiny tree budget (AC13, `completed/tree-budget.md`), the attachment live
    checks AC37/AC38 (`active/prompt-attachments.md`), and device runs for mobile attachments
    (`active/mobile-prompt-attachments.md`).
@@ -82,20 +77,9 @@ Goal: repo lives, binary runs.
 
 Definition of done: `smind` binary runs, `localhost:4648` shows placeholder UI.
 
-## Phase 1 — Core routing (weeks 2-5) — *the heart*
+## Phase 1 — Core routing (removed in #1442)
 
-Goal: proxy Anthropic/OpenAI-compatible requests across multiple accounts.
-
-- [x] SQLite: accounts, routing decisions, quota snapshots (`internal/store`)
-- [x] Accounts registry: typed credential registry + OAuth refresh (`internal/accounts`, on top of `internal/store` — superseded the original `~/.smind/accounts/` file-store idea)
-- [x] TLS fingerprinting (utls) for outbound provider requests (`internal/transport`, HTTP/1.1 only)
-- [x] Quota poller: TTL-cached per-account usage (`internal/quota`) — Anthropic and ChatGPT usage-window fetchers, a daemon-enforced call budget and routing around exhausted accounts landed in ADR-0028 (#298, #302, #304); the original stubbed `Fetcher` is gone
-- [x] Routing engine: session affinity (24h TTL), failover chain, routing policy v1 (`hard`/`pool` fill-first) — `internal/routing`
-- [x] Proxy endpoints: Anthropic `/v1/messages`, OpenAI `/v1/chat/completions` — wires `internal/routing` + `internal/accounts` + `internal/transport` into `internal/server`. Also added real OAuth token refresh (`internal/accounts`) for Anthropic, OpenAI, Kimi, xAI, and Antigravity (Google Vertex/Gemini skipped — needs a service-account JWT-bearer flow, not a refresh-token flow, tracked as a separate future task)
-
-Phase 1 is functionally complete but not yet exercised with a real provider account: `smind account add`/`smind account ls` (paste a credential blob) and, as of `docs/plans/completed/oauth-account-login.md`, `smind account login <provider> <label>` plus the accounts dialog's "Connect" button (real browser-based OAuth for `anthropic`/`openai`, the two providers `proxy.go` actually routes) now manage local accounts through the daemon, but real two-account failover still needs real provider credentials to validate end-to-end -- untested against a live Anthropic/OpenAI account in this environment (no vendor accounts, no browser available here; see that plan's Validation section).
-
-Definition of done: Claude Code pointed at `ANTHROPIC_BASE_URL=localhost:4648` works across 2 accounts with real failover.
+Originally built as a subscription OAuth + `/v1` model proxy + account routing layer; removed in #1442. Agent runs authenticate through each CLI's own login (`claude`, `codex app-server`, `agy acp`, `opencode`, `grok agent stdio`), while `internal/accounts` retains a minimal API-key store and `internal/quota` reads official CLI usage sources.
 
 ## Phase 2 — Workspaces + Tasks + Web UI (weeks 6-10)
 
@@ -235,11 +219,7 @@ Status as of v0.10.0 (2026-10-11):
       (G7, #582, #583), the PR panel (G9, #588, #593) and agent git approvals
       (G13, #595, #596) have since merged; GitLab is unstarted.
 - [ ] Per-workspace audit log
-- [~] Quota prediction. Per-run and proxy usage are recorded, and the
-      quota fetchers, poller and routing-around-exhaustion exist
-      (ADR-0028, #298–#317, live-account check open). Pace prediction
-      (`runsOutAt`) is out of scope. Design (Accepted):
-      [ADR-0028](decisions/0028-account-usage-windows.md).
+- [~] Quota visibility. Per-run usage and CLI-sourced usage windows (`agy`, Codex) are recorded; OAuth usage probes and account routing were removed in #1442. Pace prediction (`runsOutAt`) is out of scope.
 
 ## Next epics
 
