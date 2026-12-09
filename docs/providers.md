@@ -29,7 +29,7 @@ Built-in ids may not be reused by a custom entry (`ReservedID`).
 
 ADR-0046's ten decisions are implemented and dogfooded: spec + harness + overlay, typed env, the provider secret
 store, recipes as data, the recipe catalog in `recipes.yaml`, Codex endpoints, the vendor rate-limit profile, and the
-human-approved `provider.updateInstance` amendment. The ADR file stays Proposed in the frozen `docs/decisions/` archive
+human-approved `provider.updateInstance` amendment. The ADR file stays Proposed in the frozen `(removed 2026-12-09, see git history)` archive
 until the Human records acceptance; the Lead's recommendation is to **accept all ten** — they describe shipped,
 validated behaviour.
 

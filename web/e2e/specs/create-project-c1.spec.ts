@@ -5,7 +5,7 @@ import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test } from '../fixtures/test'
 import { openRpc } from '../fixtures/rpc'
 
-// C1 (docs/plans/active/create-project-c1.md): the "Add project" dialog on the real daemon the harness
+// C1 ((removed 2026-12-09, see git history)): the "Add project" dialog on the real daemon the harness
 // starts. Every case drives the dialog the way a person reaches it -- the sidebar footer's "Add workspace"
 // button at desktop sizes, the `smind:new-workspace` window event at 390 where the sidebar is a closed
 // sheet -- and reads the daemon's own state back over a second WebSocket (the way the fixtures' seed

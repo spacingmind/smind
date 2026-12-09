@@ -3,7 +3,7 @@ import { describeRateLimitReset, isRateLimitedRun } from "@/lib/rate-limit";
 import type { TaskRelationEdge } from "@/lib/types";
 import { formatTokens } from "@/lib/usage-format";
 
-// Wire shapes of the task.tree wsapi call (docs/plans/active/
+// Wire shapes of the task.tree wsapi call ((removed 2026-12-09, see git history)
 // task-hierarchy-tiers.md §4.1): lowercase json tags, flat depth-first
 // pre-order node list, siblings ordered by task id. The daemon side lands
 // in a separate PR; the UI codes against this contract.

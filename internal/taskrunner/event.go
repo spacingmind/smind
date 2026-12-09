@@ -11,7 +11,7 @@ import (
 // as its bare integer value (internal/runs/persist.go's persistedEvent),
 // so inserting a new constant earlier in this list would silently
 // reinterpret the type of every already-persisted event on the next
-// decode. See docs/decisions/0008-structured-run-events.md's Compatibility
+// decode. See (removed 2026-12-09, see git history)'s Compatibility
 // strategy.
 type EventType int
 
@@ -47,7 +47,7 @@ const (
 	// echo (--replay-user-messages). The runs forwarder drops a Claude
 	// line that only repeats the prompt, and turns one that matches a
 	// pending steer into user_steer. See
-	// docs/decisions/0008-structured-run-events.md.
+	// (removed 2026-12-09, see git history)
 	EventTypeUserMessage
 
 	// EventTypeThinking is a reasoning/thinking text chunk: Claude Code's
@@ -68,14 +68,14 @@ const (
 	// Not produced by Codex-native turns in this pass: internal/codex only
 	// models Codex's text-delta notifications today, not its
 	// item-lifecycle protocol. See
-	// docs/decisions/0008-structured-run-events.md's Decision for why that
+	// (removed 2026-12-09, see git history)'s Decision for why that
 	// gap is deliberate.
 	EventTypeToolCall
 
 	// EventTypeRaw preserves an ACP session-update kind acpEvent doesn't
 	// otherwise recognize (e.g. "plan", or any kind a future ACP revision
 	// or provider adds) instead of silently dropping it -- see
-	// docs/decisions/0010-preserve-unknown-acp-event-kinds.md. RawKind and
+	// (removed 2026-12-09, see git history) RawKind and
 	// RawPayload carry the original wire kind and payload; no other field
 	// is populated.
 	EventTypeRaw
@@ -86,7 +86,7 @@ const (
 	// resumed -- either because the provider doesn't support resume at all,
 	// or because resuming the stored id itself failed (a stale/unknown
 	// session). Never sent instead of EventTypeDone, only before it -- see
-	// ADR-0016 section 2 / docs/plans/completed/multi-chat-per-task.md's P2.5.
+	// ADR-0016 section 2 / (removed 2026-12-09, see git history)'s P2.5.
 	EventTypeSessionNote
 
 	// EventTypePermissionModeChanged reports the provider-native permission
@@ -237,7 +237,7 @@ const (
 // driving the task.
 //
 // Text/user-message/thinking/tool-call events cover what
-// docs/decisions/0008-structured-run-events.md's audit found both
+// (removed 2026-12-09, see git history)'s audit found both
 // supported providers can actually produce: a text chunk, a reasoning
 // chunk, and a tool call's identity/input/status/result. ACP and Claude
 // Code each also carry a few things this type still doesn't model (ACP's
@@ -294,7 +294,7 @@ type Event struct {
 	// doc comment. This is what lets a run's event/timeline (and run.logs)
 	// distinguish an auto-resolution (policy match, or a timeout) from an
 	// actual human clicking a button, per
-	// docs/plans/active/task-permission-ux.md Item 2.
+	// (removed 2026-12-09, see git history) Item 2.
 	PermissionResolution PermissionResolution
 
 	// PermissionRuleID is the policy rule or floor id behind a
@@ -353,7 +353,7 @@ type Event struct {
 
 	// RawKind is populated for EventTypeRaw: the original ACP
 	// sessionUpdate discriminator value the normalizer didn't recognize
-	// (e.g. "plan"). See docs/decisions/0010-preserve-unknown-acp-event-kinds.md.
+	// (e.g. "plan"). See (removed 2026-12-09, see git history)
 	RawKind string
 
 	// RawPayload is populated for EventTypeRaw: the original update's
@@ -420,7 +420,7 @@ const (
 	// resolution exists so the timeline can tell "the request vanished
 	// out from under us" apart from a real answer, an auto-accept, or
 	// smind's own timeout. See
-	// docs/plans/active/claude-native-permission-cancellation.md.
+	// (removed 2026-12-09, see git history)
 	PermissionResolvedByProviderCancellation PermissionResolution = "provider_cancellation"
 
 	// PermissionResolvedByPolicyAllow is the permission policy engine

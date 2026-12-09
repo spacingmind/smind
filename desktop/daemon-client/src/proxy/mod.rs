@@ -2,8 +2,8 @@
 //! server that serves the bundled `web/packages/ui` build and
 //! reverse-proxies `/api/*` + `/ws` to whichever connection is
 //! currently selected, gated by a per-launch secret cookie. See
-//! `docs/decisions/0013-desktop-bundled-ui.md` and
-//! `docs/plans/active/desktop-bundled-ui.md`.
+//! `(removed 2026-12-09, see git history)` and
+//! `(removed 2026-12-09, see git history)`.
 
 pub mod bounded;
 pub mod connections;

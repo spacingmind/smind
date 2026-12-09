@@ -12,7 +12,7 @@ name: app-deploy
 #         gh workflow run app-deploy.yml -f ref=v0.18.0
 #     A re-run of the same tag with the same bytes is fine; a re-run that would publish DIFFERENT bytes under a published tag fails.
 #
-# The two repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are the Human's (docs/decisions/0051, section 9).
+# The two repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID are the Human's ((removed 2026-12-09, see git history), section 9).
 # Without either of them the deploy job prints a notice and ends green without deploying anything (the build and the publish
 # still run: publishing the bundle needs no Cloudflare access).
 on:

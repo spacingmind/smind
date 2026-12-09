@@ -1,6 +1,6 @@
 // Automatic reconnect for a browser WsClient, built as a thin wrapper
 // around it rather than inside the WsClient class itself -- see
-// docs/plans/active/daemon-restart-resync.md's Decisions for why: the
+// (removed 2026-12-09, see git history)'s Decisions for why: the
 // resync mechanism this backs (App.tsx swapping in a genuinely new
 // WsClient instance so every hook keyed on the `client` reference re-runs)
 // requires a *new* WsClient per reconnect, not the same instance quietly

@@ -10,8 +10,6 @@ afterward. This keeps an implementing agent from writing a test that just
 confirms whatever it built, and keeps a review grounded in what was asked for.
 
 The spec lives in a **GitHub Feature issue**, not in a file in the repo.
-(`docs/plans/` is retired; existing plans were moved to `docs/plans/completed/`
-and keep a header naming their issue.)
 
 ## Writing the spec
 

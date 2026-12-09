@@ -79,7 +79,7 @@ func TestMCPTools_TaskNewListRoundTrip(t *testing.T) {
 }
 
 // TestMCPTools_TaskHierarchy covers O2's MCP surface
-// (docs/plans/active/orchestration-and-metering.md): task_new's optional
+// ((removed 2026-12-09, see git history)): task_new's optional
 // parentTaskId, task_list's parentTaskId filter (direct children only),
 // and both the cross-workspace/nonexistent-parent rejection and the depth
 // guard surfacing as an MCP tool error rather than a panic or silent

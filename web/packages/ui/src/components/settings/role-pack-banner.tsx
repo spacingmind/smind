@@ -8,7 +8,7 @@ import { daemonSentence } from "@/lib/daemon-sentence";
 import { bannerText, currentLine } from "@/lib/role-pack-text";
 
 /**
- * The role-pack banner (docs/plans/active/role-pack-sync.md, PR 2): the one line above the profile list
+ * The role-pack banner ((removed 2026-12-09, see git history), PR 2): the one line above the profile list
  * that says whether the pack's role prompts drifted (AC12). Read-only -- it never calls apply; only the
  * review dialog's buttons do. An answer without data (an older daemon) renders nothing.
  */

@@ -5,7 +5,7 @@ import {
 import type { StatusBadgeStatus } from "@/components/ui/status-badge";
 import type { ProviderGate } from "@/lib/types";
 
-// Picker gate helpers (docs/plans/active/picker-gate-reasons.md). The daemon computes the gate; the client
+// Picker gate helpers ((removed 2026-12-09, see git history)). The daemon computes the gate; the client
 // only renders it: hard gates block selection, advisory ones warn and stay selectable. An unknown reason
 // (a newer daemon) is treated as hard and renders its action label.
 

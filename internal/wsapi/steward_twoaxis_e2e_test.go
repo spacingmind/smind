@@ -72,7 +72,7 @@ func (e *stewardHostEnv) enableTwoAxis(t *testing.T, o twoAxisOpts) {
 		in.TwoAxis.Standards.BaseRef = ""
 	}
 	if o.withSpec {
-		in.TwoAxis.Spec.PlanPath = "docs/plans/active/x.md"
+		in.TwoAxis.Spec.PlanPath = "(removed 2026-12-09, see git history)"
 		in.TwoAxis.Spec.PlanText = "# X\n\n## Acceptance Criteria\n- AC1 the change does the thing\n- AC2 the named test TestThing passes\n\n## Test Scenarios\n"
 	}
 	e.setInputs(in)

@@ -31,7 +31,7 @@ type FileChangeApprovalRequest struct {
 // wire protocol offers no options list here -- just a request to approve or
 // decline (this package implements only the "accept"/"decline" minimal
 // subset of Codex's real decision enums; see
-// docs/plans/active/provider-codex.md's Decisions for why) -- so this
+// (removed 2026-12-09, see git history)'s Decisions for why) -- so this
 // interface is a straight accept/reject decision per request kind, closer
 // in shape to github.com/spacingmind/claude-agent-sdk-go's
 // PermissionPolicy than to internal/acp's.

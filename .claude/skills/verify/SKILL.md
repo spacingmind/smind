@@ -7,7 +7,6 @@ Run `sh scripts/verify.sh`. It runs, in order, `task build`, `task test` and
 `task lint` (the same three steps as before), classifies each step's exit code
 and output with `scripts/verify-classify.sh`, and ends with one line:
 `VERIFY: PASS`, `VERIFY: FAIL` or `VERIFY: INCONCLUSIVE` (exit code 0, 1, 2).
-Spec: `docs/plans/completed/e9-tri-state-verify.md` (the table of causes).
 
 ## The three results
 

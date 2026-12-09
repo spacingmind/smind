@@ -13,7 +13,7 @@ import (
 )
 
 // PluginProviders is what an installed plugin's providers look like to the
-// registry (Wave D, docs/plans/active/plugins-wave-d.md).
+// registry (Wave D, (removed 2026-12-09, see git history)).
 type PluginProviders struct {
 	// Specs are the plugin's providers in manifest order.
 	Specs []providers.Spec

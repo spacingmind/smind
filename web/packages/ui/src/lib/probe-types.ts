@@ -1,5 +1,5 @@
 /**
- * Probe-before-approve wire contract (ADR-0037 §8, docs/plans/active/learning-probe.md, "Probe wire
+ * Probe-before-approve wire contract (ADR-0037 §8, (removed 2026-12-09, see git history), "Probe wire
  * contract", frozen 2026-10-22). JSON is camelCase, money is USD, durations are ms, times RFC 3339.
  * `id` in every `learning.probe.*` param is the proposal id.
  */

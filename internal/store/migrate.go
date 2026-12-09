@@ -35,14 +35,14 @@ var migrations = []migration{
 	{
 		// Added by PR #93 (2026-09-13). Databases created before that PR
 		// lack this column, which runs rehydrate reads unconditionally --
-		// see docs/plans/active/task-permission-ux.md's Validation notes.
+		// see (removed 2026-12-09, see git history)'s Validation notes.
 		name: "runs.approval_policy",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "runs", "approval_policy", "TEXT NOT NULL DEFAULT 'manual'")
 		},
 	},
 	{
-		// Added for docs/decisions/0016-multiple-chats-per-task.md. schema.sql
+		// Added for (removed 2026-12-09, see git history) schema.sql
 		// already creates the chats table for every database (fresh or
 		// pre-existing, via CREATE TABLE IF NOT EXISTS, applied before migrate
 		// runs -- see Open); what a pre-existing database still needs is the
@@ -67,7 +67,7 @@ var migrations = []migration{
 		},
 	},
 	{
-		// Task hierarchy (docs/plans/completed/smind-control-parity.md): nullable
+		// Task hierarchy ((removed 2026-12-09, see git history)): nullable
 		// parent pointer on tasks, nil for root tasks. Pre-existing databases
 		// get the column; no backfill needed (NULL is the valid root default).
 		name: "tasks.parent_task_id",
@@ -675,7 +675,7 @@ var migrations = []migration{
 		},
 	},
 	{
-		// Run failure classes (docs/plans/completed/run-failure-classes.md, D1):
+		// Run failure classes ((removed 2026-12-09, see git history), D1):
 		// a rate_limited row with a window or a reset time is a plan window
 		// (plan_window_exhausted); the rest stay the residual rate_limited.
 		// Idempotent (every Open runs it): the residual never carries a window
@@ -705,7 +705,7 @@ var migrations = []migration{
 		},
 	},
 	{
-		// Saved grants (docs/plans/completed/saved-grants.md): the class and the
+		// Saved grants ((removed 2026-12-09, see git history)): the class and the
 		// runner opt-in. The table is new in the same release as the columns, so
 		// schema.sql already carries them; this keeps a database made from an
 		// earlier build of the branch working.

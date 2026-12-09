@@ -5,7 +5,7 @@ import { useCallback, useState, type FocusEvent } from "react";
  * handlers are spread onto -- what gates each pane's `pane.find` handler
  * (`keyboard/keyboard-provider.tsx`'s `useActionHandler`) so `Mod+F` opens
  * *this* pane's Find bar only when this pane is the one actually focused,
- * per `docs/plans/active/web-find.md`'s "applies to whichever pane has
+ * per `(removed 2026-12-09, see git history)`'s "applies to whichever pane has
  * focus" decision.
  *
  * No ref is needed: `onBlur`'s `event.currentTarget` is already the

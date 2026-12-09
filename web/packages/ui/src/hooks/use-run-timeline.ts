@@ -802,7 +802,7 @@ function setPendingQuestion(
  * (see internal/wsapi/handlers.go's handleRunAttach). session.controller's
  * signal is what detaches this subscription on task switch/unmount --
  * never run.stop, matching the "switching tasks/closing the tab only
- * detaches" requirement in docs/plans/active/web-ui-task-detail.md.
+ * detaches" requirement in (removed 2026-12-09, see git history)
  *
  * On successful completion, the server's own terminal result carries the
  * authoritative stopReason. On failure, if it wasn't our own abort (i.e.

@@ -1,6 +1,6 @@
 // Package profiles provides AgentProfile CRUD on top of internal/store,
 // validating each write against internal/taskrunner's provider/policy/
-// thinking-level vocabulary (docs/decisions/0014-agent-profiles.md). It
+// thinking-level vocabulary ((removed 2026-12-09, see git history)). It
 // exists as its own package, rather than living on store.Store directly or
 // inline in internal/wsapi's handlers, because internal/store must not
 // import internal/taskrunner (see store.AgentProfile's doc comment) --

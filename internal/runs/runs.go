@@ -154,7 +154,7 @@ type RunStatus struct {
 	// comment), Claude-only, and not persisted across a daemon restart (a
 	// rehydrated run always reports taskrunner.ThinkingLevelUnspecified
 	// here). Lets a caller determine whether a failed Claude-native run has
-	// a higher tier left to retry at (docs/plans/active/mid-run-approval-
+	// a higher tier left to retry at ((removed 2026-12-09, see git history)
 	// and-retry-effort.md's Item B).
 	ThinkingLevel taskrunner.ThinkingLevel
 

@@ -8,7 +8,7 @@ import (
 )
 
 // TestDefault_OrchestrationMaxDepth pins the O2 depth guard's default
-// (docs/plans/active/orchestration-and-metering.md): maxDepth 2 means a
+// ((removed 2026-12-09, see git history)): maxDepth 2 means a
 // root task's grandchildren are the deepest allowed level.
 func TestDefault_OrchestrationMaxDepth(t *testing.T) {
 	t.Parallel()

@@ -45,7 +45,7 @@ type attachResult struct {
 // chunkEventParams is the params payload of every "chunk", "user_message",
 // and "thinking" event task.prompt/run.attach emit while streaming -- all
 // three are just "a chunk of text from some role" on the wire, per
-// docs/decisions/0008-structured-run-events.md.
+// (removed 2026-12-09, see git history)
 type chunkEventParams struct {
 	Text string `json:"text"`
 }
@@ -53,7 +53,7 @@ type chunkEventParams struct {
 // toolCallEventParams is the params payload of every "tool_call" event
 // task.prompt/run.attach emit while streaming, and (embedded in
 // runLogEvent) the shape of a "tool_call" run.logs entry. Old readers of
-// this file (before docs/decisions/0008-structured-run-events.md) simply
+// this file (before (removed 2026-12-09, see git history)) simply
 // don't have this type or the "tool_call"/"user_message"/"thinking" cases
 // below -- an older `smind` CLI ignores those event names/fields
 // entirely, same as any other unrecognized wire addition.
@@ -69,7 +69,7 @@ type toolCallEventParams struct {
 // rawEventParams is the params payload of a "raw" event task.prompt/
 // run.attach emit -- an ACP session-update kind the daemon's normalizer
 // doesn't recognize (e.g. "plan"), forwarded instead of dropped. See
-// docs/decisions/0010-preserve-unknown-acp-event-kinds.md. Like
+// (removed 2026-12-09, see git history) Like
 // tool_call/user_message/thinking, an older CLI build simply doesn't have
 // this type or the "raw" case below and ignores the event name entirely.
 type rawEventParams struct {
@@ -1312,7 +1312,7 @@ type toolCallNames map[string]string
 // name/title and lifecycle status, plus the raw input while it's still
 // running -- so `task attach`/`task logs`'s output stays legible without
 // trying to be the full card the web UI renders (see
-// docs/decisions/0008-structured-run-events.md). Prefers Title (ACP's
+// (removed 2026-12-09, see git history)). Prefers Title (ACP's
 // human-readable summary) over ToolName (the wire tool name) when both
 // are present, then a name remembered from an earlier event for the same
 // id, and finally the id itself (never render an empty name).

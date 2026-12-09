@@ -73,8 +73,8 @@ test('llms-full.txt contains every page body', () => {
 
 test('docs links are rewritten', () => {
   assert.equal(
-    rewriteLinks('[x](../docs/decisions/0042-plugin-system.md) [y](providers.md)'),
-    '[x](https://github.com/spacingmind/smind/blob/develop/docs/decisions/0042-plugin-system.md) [y](providers.md)',
+    rewriteLinks('[x](../docs/architecture.md) [y](providers.md)'),
+    '[x](https://github.com/spacingmind/smind/blob/develop/docs/architecture.md) [y](providers.md)',
   )
   for (const p of pages) assert.ok(!rawMarkdown(p).includes('](../docs/'), `${p.file}: raw copy still links ../docs`)
 })

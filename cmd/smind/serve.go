@@ -146,7 +146,7 @@ func cmdServe(args []string) int {
 	}
 	wm.SetWorktreesConfig(wtSettings)
 
-	// Per-task scratch dirs (docs/plans/completed/task-scratch.md): every agent
+	// Per-task scratch dirs ((removed 2026-12-09, see git history)): every agent
 	// run gets scratch/<taskID>/ as TMPDIR, closed tasks' dirs are cleaned on
 	// archive/delete and swept periodically, and the shared build caches join
 	// the launch env. scratchW.start (below, once the server exists) attaches
@@ -533,7 +533,7 @@ func newRelayHub(srv *server.Server, rc config.RelayConfig) *bridge.Hub {
 // startRelayBridge runs the hub against the relay `smind relay connect`
 // configured, if and only if one is persisted -- with no config present,
 // nothing dials a relay and smind serve's startup/behavior are exactly as
-// before this feature existed (docs/plans/active/mobile-app-milestone-1.md's
+// before this feature existed ((removed 2026-12-09, see git history)'s
 // Item 1 opt-in requirement). It runs until ctx is cancelled, alongside the
 // HTTP server.
 func startRelayBridge(ctx context.Context, srv *server.Server, hub *bridge.Hub) {

@@ -67,4 +67,3 @@ One meaning per term. The UI label wins; use these words in code, docs, issues a
 - **Feature issue** — A GitHub issue whose body is the spec for a change. See `AGENTS.md`.
 - **Proposal** — A GitHub Discussion in the Proposals category: a design change waiting for the Human's decision.
 - **Living doc** — A topic document under `docs/` describing how the system works now.
-- **ADR** — An architecture decision record in `docs/decisions/`; a frozen archive kept as history.

@@ -1605,7 +1605,7 @@ type taskPromptResult struct {
 // taskChunkParams is the params payload of every "chunk", "user_message",
 // and "thinking" event task.prompt and run.attach emit -- all three are
 // just "a chunk of text from some role", differing only in the event name,
-// per docs/decisions/0008-structured-run-events.md.
+// per (removed 2026-12-09, see git history)
 type taskChunkParams struct {
 	Text string `json:"text"`
 }
@@ -1657,7 +1657,7 @@ func toRunToolCallParams(el *taskrunner.ToolCallElider, e taskrunner.Event) runT
 // run.attach emit for taskrunner.EventTypeRaw, and (via toRunLogEvent) the
 // shape of a "raw" run.logs entry -- an ACP session-update kind the
 // normalizer doesn't otherwise recognize, forwarded instead of dropped.
-// See docs/decisions/0010-preserve-unknown-acp-event-kinds.md.
+// See (removed 2026-12-09, see git history)
 type runRawParams struct {
 	Kind    string          `json:"kind"`
 	Payload json.RawMessage `json:"payload,omitempty"`
@@ -2309,7 +2309,7 @@ type questionResolvedParams struct {
 // depends on it, mirroring taskrunner.Event's own discriminated-by-Type
 // shape. The tool-call fields (ToolCallID/ToolName/Title/Status/Input/
 // Result) are additive, added by
-// docs/decisions/0008-structured-run-events.md.
+// (removed 2026-12-09, see git history)
 type runLogEvent struct {
 	Type string `json:"type"`
 	// Question and QuestionAnswer are populated for "question_request" /
@@ -2744,7 +2744,7 @@ func rejectLegacyApprovalPolicy(raw json.RawMessage) error {
 	if len(raw) == 0 || string(raw) == "null" {
 		return nil
 	}
-	return fmt.Errorf("approvalPolicy was removed; use permissionMode (and autoAccept for ACP providers) instead -- see docs/decisions/0019-provider-native-permission-modes.md")
+	return fmt.Errorf("approvalPolicy was removed; use permissionMode (and autoAccept for ACP providers) instead -- see (removed 2026-12-09, see git history)")
 }
 
 // runPermissionModeResult is the result of run.setPermissionMode: the

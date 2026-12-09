@@ -14,7 +14,7 @@ func axisInputs() Inputs {
 	in := base()
 	in.Task.Title = "a task"
 	in.HasContract, in.Validation = false, nil // no scope or validator gate to flip with a hostile path
-	in.PR = &PRInfo{Number: 3, Base: "develop", Title: "feat: a change", Body: "## Validated\nok\n## Not done\nnothing\nSpec: docs/plans/active/x.md\nCloses #5\nSee ADR-0054."}
+	in.PR = &PRInfo{Number: 3, Base: "develop", Title: "feat: a change", Body: "## Validated\nok\n## Not done\nnothing\nSpec: (removed 2026-12-09, see git history)\nCloses #5\nSee ADR-0054."}
 	in.Commits = []CommitInfo{{SHA: strings.Repeat("c", 40), Subject: "feat: one", HasAttribution: true}}
 	in.Handoffs = []HandoffInfo{{Status: "done", Notes: "a note", NotVerified: []string{"nothing"}}}
 	in.TwoAxis = &TwoAxisInputs{
@@ -26,7 +26,7 @@ func axisInputs() Inputs {
 		},
 		Spec: SpecInput{
 			ContractCriteria: []SpecCriterionInput{{ID: "AC1", Text: "does the thing", NamedTests: []string{"TestThing"}}},
-			PlanPath:         "docs/plans/active/x.md",
+			PlanPath:         "(removed 2026-12-09, see git history)",
 			PlanText:         "## Acceptance Criteria\n- AC2 another thing\n",
 			ADRFiles:         []string{"0054-x.md"},
 			TestsInTree:      map[string]bool{"TestThing": true},
@@ -52,7 +52,7 @@ func TestPrompt_UntrustedInjectionNeverReachesPromptBody(t *testing.T) {
 		"PR title": func(in *Inputs) { in.PR.Title = "feat: " + injected },
 		"PR body":  func(in *Inputs) { in.PR.Body += "\n" + injected },
 		"PR body Spec: line": func(in *Inputs) {
-			in.PR.Body = strings.Replace(in.PR.Body, "Spec: docs/plans/active/x.md", "Spec: "+injected, 1)
+			in.PR.Body = strings.Replace(in.PR.Body, "Spec: (removed 2026-12-09, see git history)", "Spec: "+injected, 1)
 		},
 		"commit subject": func(in *Inputs) { in.Commits[0].Subject = injected },
 		"handoff note":   func(in *Inputs) { in.Handoffs[0].Notes = injected },

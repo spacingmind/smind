@@ -22,7 +22,7 @@ import type { FileEntry, Task, TaskFile } from "@/lib/types";
  * (file.list) over the task's worktree. Clicking a file now delegates to
  * onOpenFile instead of selecting an inline editor -- the editor half
  * moved to FileEditorPane, mounted per open file tab (see
- * docs/plans/active/tab-registry-side-dock.md). The explorer hook still
+ * (removed 2026-12-09, see git history)). The explorer hook still
  * keeps selectedPath for row highlighting only.
  *
  * Item 17 of the ui-redesign-parity plan adds the polish layer on top:

@@ -1,4 +1,4 @@
-// UI cleanup B1 (docs/plans/active/ui-cleanup-b1.md H2): the redundant visual
+// UI cleanup B1 ((removed 2026-12-09, see git history) H2): the redundant visual
 // shortcut surfaces are gone while the shortcuts behind them keep working.
 // The composer is mounted the way composer.test.tsx's renderComposer does
 // (a WsClient prop under the daemon query provider) and the sidebar the way

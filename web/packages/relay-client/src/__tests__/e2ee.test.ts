@@ -9,7 +9,7 @@
 //     over the same scripted transport, seeded with the vector's daemon seeds.
 // The "every negative is consumed" test fails if the file gains an entry that
 // the driver below did not run. The named tests after the vector section mirror
-// docs/plans/active/relay-e2ee-v2.md.
+// (removed 2026-12-09, see git history)
 
 import { readFileSync } from 'fs';
 import { join } from 'path';

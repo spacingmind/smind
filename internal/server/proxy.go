@@ -50,7 +50,7 @@ var requiredAnthropicBetas = []string{"claude-code-20250219", "oauth-2025-04-20"
 // proxy handles the /v1/messages and /v1/chat/completions endpoints,
 // selecting an account via router and forwarding the request to the real
 // provider. Every request also produces one request_log row, written
-// asynchronously via reqLog (docs/plans/active/orchestration-and-
+// asynchronously via reqLog ((removed 2026-12-09, see git history)
 // metering.md, "M1") -- never on the critical path to the client.
 type proxy struct {
 	registry *accounts.Registry

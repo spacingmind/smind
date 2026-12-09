@@ -8,7 +8,7 @@
 //
 // It only reports; it never wakes or archives anything itself. The alert path
 // journals one task.stalled row per episode, from which the follow consumer
-// wakes the follower (E3). The rules are in docs/plans/completed/stalled-tree-alert.md.
+// wakes the follower (E3). The rules are in (removed 2026-12-09, see git history)
 package stall
 
 import (

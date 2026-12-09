@@ -1,4 +1,4 @@
-//! The shell's IPC boundary (docs/plans/active/desktop-ipc-origin-guard.md, ADR-0013): only the loopback proxy's own
+//! The shell's IPC boundary ((removed 2026-12-09, see git history), ADR-0013): only the loopback proxy's own
 //! origin may call the shell's commands, checked twice because Tauri shows each layer a different URL.
 //!
 //! * **Frame level, by the ACL.** The proxy and task-window capabilities are templates (`capability-templates/`) whose

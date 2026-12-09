@@ -18,7 +18,7 @@ const closeTimeout = 5 * time.Second
 // item/agentMessage/delta notifications. Only text is modeled -- Codex also
 // streams reasoning/thinking deltas (item/reasoning/summaryTextDelta) and
 // structured item lifecycle events, out of scope for this package's current
-// callers (see docs/plans/active/provider-codex.md's Decisions).
+// callers (see (removed 2026-12-09, see git history)'s Decisions).
 type Update struct {
 	Text string
 }
@@ -547,7 +547,7 @@ func New(command []string, opts ...Option) (*Client, error) {
 // Initialize performs the app-server initialize handshake: an "initialize"
 // request, then a fire-and-forget "initialized" notification -- both
 // required, and in that order, per a real working production client (see
-// docs/plans/active/provider-codex.md's Decisions for the cited source).
+// (removed 2026-12-09, see git history)'s Decisions for the cited source).
 func (c *Client) Initialize(ctx context.Context) error {
 	params := initializeParams{
 		ClientInfo: clientInfo{Name: "smind", Version: "0.1.0"},

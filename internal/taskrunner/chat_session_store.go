@@ -9,7 +9,7 @@ import (
 )
 
 // ChatSessionStore persists SessionHandle values on chats.agent_session,
-// keyed by chat id (docs/decisions/0016-multiple-chats-per-task.md) --
+// keyed by chat id ((removed 2026-12-09, see git history)) --
 // unlike MemorySessionStore, a chat's resumable session survives a daemon
 // restart. A migrated or brand-new chat's agent_session starts NULL, so its
 // next run finds no handle (Get reports ok=false) and starts a fresh

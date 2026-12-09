@@ -34,7 +34,7 @@
 # workflow_dispatch runs the exact same build+package+checksum steps as a
 # dry run: it never touches a Release, it only publishes the results as
 # workflow artifacts. Used to prove the pipeline out on a branch -- see
-# docs/plans/completed/release-binaries.md's Validation section for a
+# (removed 2026-12-09, see git history)'s Validation section for a
 # recorded run.
 name: release-please
 
@@ -64,7 +64,7 @@ jobs:
           manifest-file: .release-please-manifest.json
 
   # The release commit's own CI must be green before anything is uploaded
-  # (docs/plans/completed/desktop-release-hygiene.md, item 2). `release-please`
+  # ((removed 2026-12-09, see git history), item 2). `release-please`
   # and ci.yml both start on the same push, independently, so without this
   # a release could publish from a red, still-running or never-run commit.
   # The gate only blocks `publish` (builds run in parallel with it, so a red
@@ -212,7 +212,7 @@ jobs:
           if-no-files-found: error
 
   # First-run evidence for the native Windows daemon binaries (AC9,
-  # docs/plans/active/windows-daemon-runtime-parity.md): unzip each asset
+  # (removed 2026-12-09, see git history)): unzip each asset
   # on a real Windows runner of the matching arch and smoke-test
   # `smind.exe version`. Independent of `publish` on purpose: publish
   # stays gated exactly as before, and a verification failure is visible
@@ -423,7 +423,7 @@ jobs:
             scripts/sign-checksums.sh dist "$VERSION"
           rm -f "$key" "$key.pub"
 
-      # One consistent set or nothing is uploaded (docs/plans/completed/desktop-release-hygiene.md,
+      # One consistent set or nothing is uploaded ((removed 2026-12-09, see git history),
       # item 1): versions in the source, the daemon archives, the desktop assets,
       # checksums.txt and its signature, and the sidecar binaries must all agree.
       # latest.json does not exist yet; it is verified below, before it is uploaded.

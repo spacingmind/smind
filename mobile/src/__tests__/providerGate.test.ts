@@ -1,4 +1,4 @@
-// providerGate.test.ts covers the new-task picker's gate view-model (docs/plans/active/picker-gate-reasons.md PR4):
+// providerGate.test.ts covers the new-task picker's gate view-model ((removed 2026-12-09, see git history) PR4):
 // hard gates block choosing a provider/model, advisory ones warn, a time gate that already ended is no gate, an
 // unknown reason is hard and shows its action label, and the notice names the way out.
 

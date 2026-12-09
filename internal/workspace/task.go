@@ -287,7 +287,7 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 
 	// Every task needs at least one chat for task.prompt/run.start's
 	// "omitted chatId" resolution (DefaultChat) to find -- see
-	// docs/decisions/0016-multiple-chats-per-task.md. A failure here would
+	// (removed 2026-12-09, see git history) A failure here would
 	// leave a chat-less task behind (the worktree and task row above are
 	// already committed), so it's surfaced rather than swallowed, but
 	// nothing rolls back: the same "no store transactions" tradeoff

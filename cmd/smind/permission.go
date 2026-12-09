@@ -11,7 +11,7 @@ import (
 )
 
 // `smind permission` is the human side of the heredoc reveal
-// (docs/plans/active/permission-heredoc-reveal.md): permission cards and
+// ((removed 2026-12-09, see git history)): permission cards and
 // tool calls show a heredoc body elided, and `show --reveal` prints one body,
 // passed through the daemon's redactor. Humans only; no MCP tool mirrors it.
 

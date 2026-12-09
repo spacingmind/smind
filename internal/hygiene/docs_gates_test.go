@@ -1,12 +1,10 @@
 package hygiene
 
-// Public-text gates (E9 P0, docs/plans/completed/e9-p0-ci-guards.md part B). Three checks over the text people outside the
-// team read:
+// Public-text gates. Three checks over the text people outside the team read:
 //
 //   - no other product's name (the list is committed only as SHA-256 hashes, see testdata/foreign-products.sha256);
 //   - no local filesystem paths (/Users/<name>, /home/<name>, C:\Users\, /Volumes/);
-//   - every backticked repo path (`internal/foo/bar.go`) exists, in the top-level docs; committed ADRs are history, so
-//     theirs are held to a shrinking baseline instead.
+//   - every backticked repo path (`internal/foo/bar.go`) exists in the top-level docs.
 //
 // Findings that existed before the gates are listed in testdata/docs-gates-baseline.txt. Like the sleep guard it is a
 // ratchet in both directions: a new finding fails, and a fixed one fails until its line is deleted.
@@ -38,7 +36,7 @@ func publicTextFiles(root string) []string {
 			out = append(out, f)
 		}
 	}
-	for _, dir := range []string{"public-docs", "docs-site", "docs/decisions"} {
+	for _, dir := range []string{"public-docs", "docs-site"} {
 		_ = filepath.WalkDir(filepath.Join(root, dir), func(p string, d fs.DirEntry, err error) error {
 			if err != nil {
 				return nil
@@ -61,12 +59,11 @@ func publicTextFiles(root string) []string {
 	return out
 }
 
-// pathCheckedFiles are the documents whose backticked repo paths must exist now (the ADRs are baselined, plans are
-// not scanned: both cite files that were later moved or removed).
+// pathCheckedFiles are the documents whose backticked repo paths must exist now (CHANGELOG is not scanned).
 func pathCheckedFiles(root string) []string {
 	var out []string
 	for _, f := range publicTextFiles(root) {
-		if strings.HasPrefix(f, "docs/decisions/") || f == "CHANGELOG.md" {
+		if f == "CHANGELOG.md" {
 			continue
 		}
 		out = append(out, f)
@@ -365,12 +362,7 @@ func TestBacktickedRepoPathsExist(t *testing.T) {
 	for _, f := range pathCheckedFiles(root) {
 		findings = append(findings, missingPaths(root, f, readRepoFile(t, root, f))...)
 	}
-	// Committed ADRs are history: their findings are baselined, not hard failures.
-	for _, f := range publicTextFiles(root) {
-		if strings.HasPrefix(f, "docs/decisions/") {
-			findings = append(findings, missingPaths(root, f, readRepoFile(t, root, f))...)
-		}
-	}
+
 	baseline := parseDocsBaseline(readRepoFile(t, root, docsBaselinePath))
 	for _, b := range compareDocsBaseline(onlyKind(findings, "does not exist"), filterBaseline(baseline, "does not exist")) {
 		t.Error(b)
@@ -456,7 +448,7 @@ func TestDocsGatesFireOnSeededInput(t *testing.T) {
 
 // TestDocsPathBaselineCanOnlyShrink: a finding missing from the baseline fails, a baseline line with no finding fails.
 func TestDocsPathBaselineCanOnlyShrink(t *testing.T) {
-	f := []string{"docs/decisions/0001.md:4: `internal/old.go` does not exist"}
+	f := []string{"docs/design.md:4: `internal/old.go` does not exist"}
 	if got := compareDocsBaseline(f, map[string]bool{baselineKey(f[0]): true}); len(got) != 0 {
 		t.Errorf("a baselined finding passes: %v", got)
 	}

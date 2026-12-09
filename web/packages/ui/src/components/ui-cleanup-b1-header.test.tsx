@@ -1,4 +1,4 @@
-// UI cleanup B1 (docs/plans/active/ui-cleanup-b1.md H2a): the header keyboard
+// UI cleanup B1 ((removed 2026-12-09, see git history) H2a): the header keyboard
 // icon is gone, but the `?` keystroke still opens the shortcuts overlay and
 // the terminal key bar keeps its keyboard toggle on its own registry key.
 import { fireEvent, render, screen } from "@testing-library/react";

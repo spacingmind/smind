@@ -253,7 +253,7 @@ export const SHORTCUT_BINDINGS: readonly ShortcutBinding[] = [
   },
   {
     // Web-only: a browser tab's own new-tab shortcut can't be
-    // intercepted (see `docs/plans/active/web-keyboard-tabs.md`'s
+    // intercepted (see `(removed 2026-12-09, see git history)`'s
     // Decisions) -- matches Paseo's own web-runtime substitutions for
     // otherwise browser-reserved combos (e.g. its close-tab's Alt+Shift+W).
     // The desktop build owns the keyboard and gets Mod+T below (D3.2).

@@ -1,5 +1,5 @@
 // integration.persistent.node.test.ts is Milestone 2's Item 1 end-to-end
-// Test Scenario (docs/plans/active/mobile-app-milestone-2.md): one
+// Test Scenario ((removed 2026-12-09, see git history)): one
 // persistent RelayConnection against a real Go relay + daemon bridge,
 // driving multiple sequential calls plus at least one real server-pushed
 // eventNotification over that single connection, then verifying

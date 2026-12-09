@@ -427,7 +427,7 @@ export function RunConfigToolbar({
 
 /**
  * The one combined provider + model selector (Paseo's combined-model-selector;
- * docs/plans/completed/composer-combined-model-picker.md) -- it replaced the
+ * (removed 2026-12-09, see git history)) -- it replaced the
  * separate Agent, Provider and Model controls. Profiles ("agents") are the
  * pinned root section of its popover, so applying, detaching and managing them
  * works as before; the reset-to-agent button stays beside the trigger while

@@ -470,7 +470,7 @@ mod tests {
 
     /// updater-signed-version AC1: the updater only trusts a signature that carries the version
     /// it was signed for, and never downgrades by config. Without the flag a versionless
-    /// signature skips the announced-vs-signed version check (docs/plans/active/
+    /// signature skips the announced-vs-signed version check ((removed 2026-12-09, see git history)
     /// desktop-require-signed-version.md).
     #[test]
     fn updater_config_requires_signed_version() {

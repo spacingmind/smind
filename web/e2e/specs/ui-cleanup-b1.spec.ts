@@ -4,7 +4,7 @@ import { type Page, type TestInfo } from '@playwright/test'
 import { openTaskByLink } from '../fixtures/open-task'
 import { expect, test } from '../fixtures/test'
 
-// UI cleanup B1 (docs/plans/active/ui-cleanup-b1.md H2) on the built UI: the
+// UI cleanup B1 ((removed 2026-12-09, see git history) H2) on the built UI: the
 // redundant visual shortcut surfaces are gone while the shortcuts behind them
 // keep working. The palette check runs on the web build, where the desktop
 // entries (peer A's palette source) must never register. Frames only when

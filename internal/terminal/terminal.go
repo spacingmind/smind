@@ -5,7 +5,7 @@
 // control, ANSI colors, real window-size-aware TUIs) work correctly.
 //
 // This is deliberately modeled on internal/runs.Registry -- see that
-// package's doc comment and docs/plans/completed/run-registry-and-cli.md
+// package's doc comment and (removed 2026-12-09, see git history)
 // for the two rounds of adversarial review its backfill+live design
 // already went through. The shape of the problem is identical: a
 // long-lived thing (there, a Run's subprocess; here, a PTY session) whose

@@ -412,7 +412,7 @@ func TestServer_RunLogs_Tail(t *testing.T) {
 }
 
 // TestServer_RunLogs_StructuredEvents proves run.logs surfaces the new
-// event kinds (docs/decisions/0008-structured-run-events.md) -- "thinking",
+// event kinds ((removed 2026-12-09, see git history)) -- "thinking",
 // "user_message", and "tool_call" -- alongside the existing "chunk"/"done",
 // using the fake ACP agent's "structured" scenario.
 func TestServer_RunLogs_StructuredEvents(t *testing.T) {
@@ -460,7 +460,7 @@ func TestServer_RunLogs_StructuredEvents(t *testing.T) {
 	// The fakeagent's "structured" scenario leads with a "plan" update, a
 	// kind acpEvent doesn't recognize -- proving it surfaces as a "raw"
 	// entry instead of being dropped
-	// (docs/decisions/0010-preserve-unknown-acp-event-kinds.md).
+	// ((removed 2026-12-09, see git history)).
 	rawEvent := logs.Events[0]
 	if rawEvent.Kind != "plan" || len(rawEvent.Payload) == 0 {
 		t.Fatalf("raw entry = %+v, want kind %q with a non-empty payload", rawEvent, "plan")
@@ -478,7 +478,7 @@ func TestServer_RunLogs_StructuredEvents(t *testing.T) {
 	// Decoding into runLogEvent above proves the Go fields round-trip,
 	// not the wire keys the UI track actually codes against. Re-decode
 	// untyped and pin those keys to exactly what
-	// docs/decisions/0008-structured-run-events.md documents -- a
+	// (removed 2026-12-09, see git history) documents -- a
 	// `json:` tag typo here is invisible to every other assertion.
 	var untyped struct {
 		Events []map[string]json.RawMessage `json:"events"`
@@ -512,7 +512,7 @@ func TestServer_RunLogs_StructuredEvents(t *testing.T) {
 
 // TestServer_RunLogs_PreExistingEventsStillDecode proves run.logs for a
 // run whose events were persisted before
-// docs/decisions/0008-structured-run-events.md (the old four-field JSON
+// (removed 2026-12-09, see git history) (the old four-field JSON
 // shape, no toolCallId/toolName/etc.) still decodes and returns its text
 // events unchanged -- the back-compat guarantee that ADR's Compatibility
 // strategy commits to.

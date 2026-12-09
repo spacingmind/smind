@@ -1,5 +1,5 @@
 // Package push seals notification payloads for mobile push delivery
-// (docs/decisions/0040-mobile-push-notifications.md §1): the daemon encrypts
+// ((removed 2026-12-09, see git history) §1): the daemon encrypts
 // the notification text with a per-device 32-byte key using ChaCha20-Poly1305,
 // AAD "smind-push-v1"+deviceID, so Expo, Apple and Google only ever see an
 // opaque, length-padded blob; the phone decrypts it locally and falls back to
