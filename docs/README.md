@@ -34,4 +34,4 @@ Also here: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md) (the multi-agent worki
 
 Research notes stay local-only in `research/local/`.
 
-ADRs (`docs/decisions/`) and plans (`docs/plans/`) were removed on 2026-12-09; `git show b84266ea4:docs/decisions/` reads them.
+ADRs (docs/decisions/) and plans (docs/plans/) were removed on 2026-12-09; use `git show b84266ea4:docs/decisions/` to read them from history.

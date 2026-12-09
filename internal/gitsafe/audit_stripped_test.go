@@ -232,15 +232,11 @@ func auditStripped(root, plan string) (unclassified, notStripped, humanUnnamed [
 	return unclassified, notStripped, humanUnnamed
 }
 
-// readStrippedPlan reads the stripped-mode plan, from the active plans tree
-// with the completed one as the fallback, the way the A2 audit reads its
-// own plan.
+// readStrippedPlan reads the stripped-mode audit table. The retired plans
+// tree was removed (#1444); the table lives with this test as a fixture.
 func readStrippedPlan(t *testing.T, root string) string {
 	t.Helper()
-	plan, err := os.ReadFile(filepath.Join(root, "docs", "plans", "active", "p0-git-stripped-mode.md"))
-	if err != nil {
-		plan, err = os.ReadFile(filepath.Join(root, "docs", "plans", "completed", "p0-git-stripped-mode.md"))
-	}
+	plan, err := os.ReadFile(filepath.Join(root, "internal", "gitsafe", "testdata", "p0-git-stripped-mode.md"))
 	if err != nil {
 		t.Fatalf("could not read the stripped-mode plan: %v", err)
 	}
