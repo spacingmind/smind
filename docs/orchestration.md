@@ -30,7 +30,10 @@ Presentation fixtures do not establish a provider event or lifecycle contract,
 and these navigation controls grant no additional stop authority.
 
 Run states on a node: `running`, `waiting_permission`, `waiting_question`,
-`waiting_decision`, `done`, `error`, `stopped`, `idle`. A node also carries the
+`waiting_decision`, `done`, `error`, `stopped`, `idle`. These are spelled by the
+typed constants `runs.Status*` / `tasktree.State*` (and `runs.ProgressState*`
+for progress payloads); raw string literals are guarded by
+`internal/hygiene.TestRunStateLiterals_none_outside_constants`. A node also carries the
 latest typed failure and, when a run ended at a turn, token or budget cap, the
 disposition `needs-continue` (`internal/runs`, `disposition.go`).
 

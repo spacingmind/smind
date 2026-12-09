@@ -8,6 +8,7 @@ import (
 	"github.com/spacingmind/smind/internal/fleet/client"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/fleet/selector"
+	"github.com/spacingmind/smind/internal/tasktree"
 )
 
 // remote.select resolves operator host labels to one host alias (ADR-0048
@@ -27,7 +28,7 @@ type RemoteSelectResult struct {
 }
 
 // liveMirrorStates are the mirrored remote-task states that count as load.
-var liveMirrorStates = map[string]bool{"running": true, "waiting_permission": true, "queued": true, "created": true}
+var liveMirrorStates = map[string]bool{string(tasktree.StateRunning): true, string(tasktree.StateWaitingPermission): true, "queued": true, "created": true}
 
 func (r *fleetRemote) liveCount(hostID string) int {
 	if r.f.opts.Store == nil {

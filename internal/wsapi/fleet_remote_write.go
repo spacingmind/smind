@@ -13,6 +13,7 @@ import (
 	"github.com/spacingmind/smind/internal/fleet/client"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/fleet/wire"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -129,7 +130,7 @@ func (r *fleetRemote) writeCreate(ctx context.Context, rc *requestContext, h reg
 		LocalTaskID:  rc.ident.taskID,
 		Title:        p.Title,
 		Branch:       res.Branch,
-		State:        "running",
+		State:        string(runs.StatusRunning),
 	}
 	watchID, err := r.putWatch(mirror, newWatch(rc, p, h, remoteTaskID, res.RunID))
 	if err != nil {
@@ -170,7 +171,7 @@ func (r *fleetRemote) writeSend(ctx context.Context, rc *requestContext, h regis
 		RemoteTaskID: remoteTaskID,
 		LocalTaskID:  rc.ident.taskID,
 		Title:        fmt.Sprintf("task %d", res.TaskID),
-		State:        "running",
+		State:        string(runs.StatusRunning),
 	}
 	if existing, ok := r.existingMirror(h.HostID, strconv.FormatInt(p.TaskID, 10)); ok {
 		mirror.Title, mirror.Branch = existing.Title, existing.Branch
