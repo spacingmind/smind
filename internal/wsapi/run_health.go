@@ -84,6 +84,7 @@ func handleRunHealth(db *store.Store, limits *runhealth.Limits, connectivityHost
 			}
 		}
 		rep := runhealth.Report{Runs: runhealth.Build(facts, names, time.Now(), t)}
+		rep.Host = hostBlock(db)
 		if connectivityHosts != nil {
 			rep.Connectivity = connectivityHosts()
 		}
@@ -113,4 +114,22 @@ func inTaskSubtree(db *store.Store, ancestor, target int64) bool {
 		cur = parent
 	}
 	return false
+}
+
+// hostBlock builds the host section from the newest persisted sample (#1459).
+// It only reads the store, so run.health stays read-only; no sample, or any
+// read or decode problem, is "unknown", never an error.
+func hostBlock(db *store.Store) runhealth.HostBlock {
+	row, err := db.LatestHostSample()
+	if err != nil {
+		return runhealth.HostBlock{State: runhealth.HostUnknown}
+	}
+	free := []runhealth.FreeSpace{}
+	if err := json.Unmarshal([]byte(row.FreeJSON), &free); err != nil || free == nil {
+		free = []runhealth.FreeSpace{}
+	}
+	return runhealth.HostBlock{State: runhealth.HostOK, Sample: &runhealth.HostSample{
+		TakenAt: row.TakenAt, Load1: row.Load1, Load15: row.Load15,
+		LogicalCPU: row.LogicalCPU, DiskTPS: row.DiskTPS, FreeSpace: free,
+	}}
 }

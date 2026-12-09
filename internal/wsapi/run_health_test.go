@@ -219,3 +219,32 @@ func TestRunHealth_ValidatorAndLiveThresholds(t *testing.T) {
 		t.Errorf("after raising the validator limit verdicts = %v, want none", r.Verdicts)
 	}
 }
+
+func TestRunHealthRPC_IncludesUnknownHostBlock(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "none"))
+	})
+	// No sample stored (the platform cannot report): unknown, not an error.
+	rep := callHealth(t, e, &requestContext{}, map[string]any{})
+	if rep.Host.State != runhealth.HostUnknown || rep.Host.Sample != nil {
+		t.Fatalf("host = %+v, want unknown with no sample", rep.Host)
+	}
+	raw, _ := json.Marshal(rep)
+	if !strings.Contains(string(raw), `"host":{"state":"unknown"}`) {
+		t.Fatalf("wire shape = %s, want host:{state:unknown}", raw)
+	}
+
+	// A stored sample renders ok with its free space; the call stays read-only.
+	at := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	if err := e.db.InsertHostSample(store.HostSampleRow{TakenAt: at, Load1: 3.5, Load15: 2, LogicalCPU: 8,
+		FreeJSON: `[{"path":"/w","freeBytes":5000000000,"totalBytes":10000000000}]`}); err != nil {
+		t.Fatal(err)
+	}
+	rep = callHealth(t, e, &requestContext{}, map[string]any{})
+	h := rep.Host
+	if h.State != runhealth.HostOK || h.Sample == nil || h.Sample.Load1 != 3.5 || h.Sample.LogicalCPU != 8 ||
+		len(h.Sample.FreeSpace) != 1 || h.Sample.FreeSpace[0].Path != "/w" || !h.Sample.TakenAt.Equal(at) {
+		t.Fatalf("host = %+v", h)
+	}
+}
