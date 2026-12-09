@@ -5,7 +5,6 @@ import { Fragment, useEffect, useMemo, type JSX } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import type { ProviderNavItem } from "@/lib/providers-view";
-import { providerConsumer } from "@/lib/providers-groups";
 import { providerLabel } from "@/lib/provider-catalog";
 import type { ProviderInfo } from "@/lib/types";
 import { buildProviderDiagnostic } from "@/lib/provider-diagnostic";
@@ -38,7 +37,7 @@ import { queryKeys } from "@/lib/query-keys";
 import type { WsClient } from "@/lib/ws-client";
 
 const KIND_LABEL: Record<ProviderNavItem["kind"], string> = {
-  oauth: "OAuth account",
+  oauth: "Signs in with its own CLI",
   "api-key": "API key account",
   cli: "Managed by its own CLI",
   other: "Other accounts",
@@ -54,8 +53,8 @@ function kindLine(item: ProviderNavItem, info: ProviderInfo | null, providers: r
 
 /**
  * The pinned CLI-login card (issue 1080 AC6): for a provider whose runs use
- * the CLI's own login, the login to set up is the CLI's -- accounts here are
- * optional and only route sMind's /v1 proxy.
+ * the CLI's own login, the login to set up is the CLI's -- accounts added
+ * here are not read by its runs.
  */
 function CliLoginCard({ id }: { id: string }): JSX.Element {
   return (
@@ -123,7 +122,6 @@ export function ProviderDetail({
   // the local + Connect toggle).
   const canConnect = item.kind === "api-key" && item.accountProvider !== undefined;
   const connectOpen = canConnect && connectProviderId === item.id;
-  const proxyConsumer = item.accountProvider !== undefined && providerConsumer(item.accountProvider) === "proxy";
   // Runs on these providers use the CLI's own login, not an smind account.
   const isRecipe = info !== null && info.recipe !== undefined;
   const usesCliLogin = providerUsesCliLogin(item, info);
@@ -252,7 +250,7 @@ export function ProviderDetail({
         >
           <span className="flex items-center gap-1.5 text-ui-base text-muted-foreground">
             <StatusDot status="neutral" className="size-2" />
-            {proxyConsumer ? "No proxy account" : "Not connected"}
+            Not connected
           </span>
           {/* The status banner already carries the one Sign in action for a not-signed-in provider. */}
           {summary?.state === "not_signed_in" ? null : (

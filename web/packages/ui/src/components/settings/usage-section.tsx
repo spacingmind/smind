@@ -21,7 +21,6 @@ import { providerLabel } from "@/lib/provider-catalog";
 
 const SCOPE_OPTIONS: { value: UsageScope; label: string }[] = [
   { value: "runs", label: "Runs" },
-  { value: "proxy", label: "Proxy" },
   { value: "all", label: "All" },
 ];
 
@@ -296,7 +295,7 @@ function UsageSection({ client }: SettingsSectionContext) {
       <PlanUsageBlock />
       <SettingsGroup
         title="Token usage"
-        description="Tokens and cost per run and proxy request"
+        description="Tokens and cost per run"
         actions={
           <Button
             type="button"

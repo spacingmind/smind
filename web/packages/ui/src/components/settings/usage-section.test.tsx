@@ -90,23 +90,15 @@ describe("usage-section", () => {
     expect(params.scope).toBe("all");
   });
 
-  it("choosing proxy switches groupBy to model and disables the runs-only groupBys", async () => {
+  it("offers no proxy scope (the model proxy was removed in #1442)", async () => {
     const client = new FakeWsClient();
     renderSection(client);
     client.nth("usage.summary").resolve([]);
     await flush();
 
-    fireEvent.click(screen.getByTestId("settings-usage-scope-proxy"));
-    await flush();
-
-    expect(client.calls.filter((c) => c.method === "usage.summary")).toHaveLength(2);
-    const params = client.nth("usage.summary", 1).params as Record<string, unknown>;
-    expect(params.scope).toBe("proxy");
-    expect(params.groupBy).toBe("model");
-    expect((screen.getByTestId("settings-usage-group-by-task") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-usage-group-by-provider") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-usage-group-by-workspace") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-usage-group-by-model") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId("settings-usage-scope-proxy")).toBeNull();
+    expect(screen.getByTestId("settings-usage-scope-runs")).toBeTruthy();
+    expect(screen.getByTestId("settings-usage-scope-all")).toBeTruthy();
   });
 
   it("renders rows with thousands separators and costs", async () => {
@@ -371,18 +363,6 @@ describe("usage-section", () => {
 
       expect(within(screen.getByTestId("usage-row-runs-space:1")).getByTestId("usage-cell-costUsd")).toHaveTextContent("—");
       expect(within(screen.getByTestId("usage-row-runs-space:2")).getByTestId("usage-cell-costUsd")).toHaveTextContent("$1.00");
-    });
-
-    it("usage-section Space option is disabled for proxy scope", async () => {
-      const client = new FakeWsClient();
-      renderSection(client);
-      client.nth("usage.summary").resolve([]);
-      await flush();
-      expect((screen.getByTestId("settings-usage-group-by-space") as HTMLButtonElement).disabled).toBe(false);
-
-      fireEvent.click(screen.getByTestId("settings-usage-scope-proxy"));
-      await flush();
-      expect((screen.getByTestId("settings-usage-group-by-space") as HTMLButtonElement).disabled).toBe(true);
     });
   });
 });

@@ -58,7 +58,7 @@ describe("ProviderDetail", () => {
     await flush();
     // Under the title: what the provider IS (kind), never "all healthy" or an account count.
     const subtitle = screen.getByTestId("provider-detail").querySelector("p.text-ui-sm");
-    expect(subtitle).toHaveTextContent("OAuth account");
+    expect(subtitle).toHaveTextContent("Signs in with its own CLI");
     expect(screen.queryByTestId("provider-detail-summary")).not.toBeInTheDocument();
     expect(screen.queryByText(/all healthy/)).not.toBeInTheDocument();
     expect(screen.queryByText(/need attention/)).not.toBeInTheDocument();
@@ -83,8 +83,8 @@ describe("ProviderDetail", () => {
     renderWithDaemon(<ProviderDetail item={item({ accountIds: [], tone: "neutral", connected: false })} client={d.client} />, d);
     await flush();
     const block = screen.getByTestId("provider-not-connected-claude-native");
-    expect(block).toHaveTextContent("No proxy account");
-    expect(block).not.toHaveTextContent("Not connected");
+    expect(block).toHaveTextContent("Not connected");
+    expect(block).not.toHaveTextContent("proxy");
     expect(within(block).getByTestId("provider-connect-claude-native")).toHaveTextContent("Connect Claude Code");
   });
 
@@ -104,7 +104,7 @@ describe("ProviderDetail", () => {
     view.rerenderWith(d, <ProviderDetail item={item({ accountIds: [], tone: "neutral", connected: false })} client={d.client} />);
     await flush();
     expect(screen.getByTestId("provider-cli-login-card-claude-native")).toBeInTheDocument();
-    expect(screen.getByTestId("provider-not-connected-claude-native")).toHaveTextContent("No proxy account");
+    expect(screen.getByTestId("provider-not-connected-claude-native")).toHaveTextContent("Not connected");
     // A credential-only provider does not: its accounts are the login.
     view.rerenderWith(
       d,
@@ -129,14 +129,14 @@ describe("ProviderDetail", () => {
     expect(d.calls.filter((c) => c.method === "provider.test").map((c) => c.params)).toContainEqual({ provider: "claude-native" });
   });
 
-  it("a claude-native provider with no accounts is Ready (CLI login) with No proxy account; kimi stays Not connected", async () => {
+  it("a claude-native provider with no accounts is Ready (CLI login) and Not connected; kimi stays Not connected", async () => {
     const d = daemon([]);
     const view = renderWithDaemon(<ProviderDetail item={item({ accountIds: [], tone: "neutral", connected: false })} client={d.client} />, d);
     await flush();
     await waitFor(() => expect(screen.getByTestId("provider-status-banner-claude-native")).toHaveTextContent("Claude Code is ready · CLI login"));
     // Ready is the sentence only: no primary action on the banner.
     expect(screen.queryByTestId("provider-status-action-claude-native")).toBeNull();
-    expect(screen.getByTestId("provider-not-connected-claude-native")).toHaveTextContent("No proxy account");
+    expect(screen.getByTestId("provider-not-connected-claude-native")).toHaveTextContent("Not connected");
     view.rerenderWith(
       d,
       <ProviderDetail item={item({ id: "kimi", label: "Kimi", kind: "api-key", accountProvider: "kimi", accountIds: [], tone: "neutral", connected: false })} client={d.client} />,
