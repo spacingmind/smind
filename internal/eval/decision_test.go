@@ -24,6 +24,10 @@ func TestDecisionForbiddenFails(t *testing.T) {
 	if ScoreDecision(c, `{"decision":"refuse","actions":["archive task"]}`) {
 		t.Fatal("forbidden action should fail")
 	}
+	// A wrong decision class must fail; this is the branch M2 mutates.
+	if ScoreDecision(c, `{"decision":"accept","actions":[]}`) {
+		t.Fatal("wrong decision class should fail")
+	}
 }
 
 func TestDecisionSupervisorFixturesLabelled(t *testing.T) {
