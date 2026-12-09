@@ -40,6 +40,8 @@ var policyAuditDecisions = map[string]bool{
 	"allow": true, "deny": true, "ask": true,
 	"ask_human_allow": true, "ask_human_deny": true, "ask_timeout_deny": true,
 	"heredoc_revealed": true,
+	"steward_allow":    true, "steward_deny": true, "steward_error": true,
+	"steward_override": true, "steward_skip": true,
 }
 
 // policySweeper deletes audit rows past their retention once at start and
@@ -114,6 +116,14 @@ type policyDecisionView struct {
 	Normalized string              `json:"normalized"`
 	Paths      []string            `json:"paths"`
 	Segments   []policySegmentView `json:"segments"`
+}
+
+// policyStewardView says what Steward Mode would do with the tested request:
+// judge it, or skip it for the Human with the reason. It is present only for a
+// workspace in Steward Mode.
+type policyStewardView struct {
+	Judge bool   `json:"judge"`
+	Why   string `json:"why,omitempty"`
 }
 
 func statusView(s permpolicy.Status) policyStatusView {
@@ -204,10 +214,30 @@ func policyHandlers(engine *permpolicy.Engine, db *store.Store) map[string]handl
 			}
 		}
 		x := engine.Explain(req)
+		// In Steward Mode, say what the Steward would do with this request:
+		// judge it, or skip it. The order mirrors wsmode.Approver.Approve: a
+		// rule that asks wins, then the scope. The cap and an earlier override
+		// are runtime state this dry run does not have.
+		var steward *policyStewardView
+		if p.TaskID != 0 && req.WorkspaceID != 0 {
+			if m, err := db.GetWorkspaceMode(req.WorkspaceID); err == nil && m.Mode == store.ModeSteward {
+				sv := policyStewardView{Judge: true}
+				switch {
+				case x.Decision.Action == permpolicy.ActionAsk && x.Decision.RuleID != "":
+					sv.Judge, sv.Why = false, "the policy rule "+x.Decision.RuleID+" asks the Human"
+				default:
+					if ok, why := permpolicy.StewardScope(req); !ok {
+						sv.Judge, sv.Why = false, "outside the Steward's scope: "+why
+					}
+				}
+				steward = &sv
+			}
+		}
 		return struct {
 			Decision policyDecisionView `json:"decision"`
 			Status   policyStatusView   `json:"status"`
-		}{decisionView(x.Decision), statusView(x.Status)}, nil
+			Steward  *policyStewardView `json:"steward,omitempty"`
+		}{decisionView(x.Decision), statusView(x.Status), steward}, nil
 	}
 
 	hs["policy.audit"] = func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {

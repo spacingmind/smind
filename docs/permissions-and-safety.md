@@ -72,7 +72,15 @@ anything it cannot fully parse or resolve is `ask`.
   save an allow for an `ask` in classes (`readonly` inspection, no opt-in; `runner`, commands that run
   project-defined code such as make or go test, only with an explicit opt-in on
   that grant). The daemon picks the class from compiled lists. Creating and revoking grants is human-only.
-- **Audit**: each decision writes a redacted audit row (`engine.go`).
+- **Audit**: each decision writes a redacted audit row (`engine.go`). Steward
+  Mode adds its own decisions to the same append-only table: `steward_allow` /
+  `steward_deny` for an answered ask, `steward_error` when the Steward failed
+  and the ask went to you, `steward_override` when you overrode an answer, and
+  `steward_skip` (one per ask) with the reason an ask was not handed to the
+  Steward: the scope refusal with the offending segment, a rule that asked,
+  the hourly cap, or an earlier override. `smind policy audit --decision
+  steward_skip` lists them; the Inbox and `smind task permissions` show the
+  same reason on the request.
 
 Read-only shell commands (`grep`, `rg`, `ls`, `cat`, `head`, `tail`, `wc`,
 and `find` without execution, deletion or file-output actions) can use path

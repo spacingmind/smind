@@ -1,6 +1,7 @@
 package permpolicy
 
 import (
+	"fmt"
 	"strings"
 )
 
@@ -21,6 +22,16 @@ func StewardScope(req Request) (ok bool, why string) {
 	if err != nil {
 		return false, "the task worktree cannot be placed"
 	}
+	isBash := req.Tool == "Bash" || (req.Tool == "" && req.Command != "")
+	var p Parsed
+	if isBash {
+		p = splitCommand(req.Command, pl.windows)
+		if len(p.Unparsed) > 0 || len(p.Segments) == 0 {
+			// Parseability is named before the floor: the floor's own
+			// "cannot be parsed" hit would not say which segment it meant.
+			return false, unparsedScopeWhy(p)
+		}
+	}
 	if hit, hitOK := AutoAcceptFloor(req); hitOK {
 		return false, "floor " + hit.ID + ": " + hit.Reason
 	}
@@ -30,36 +41,32 @@ func StewardScope(req Request) (ok bool, why string) {
 		cwd = req.Worktree
 	}
 	switch {
-	case req.Tool == "Bash" || (req.Tool == "" && req.Command != ""):
-		p := splitCommand(req.Command, pl.windows)
-		if len(p.Unparsed) > 0 || len(p.Segments) == 0 {
-			return false, "the command cannot be fully parsed"
-		}
-		for _, s := range p.Segments {
+	case isBash:
+		for i, s := range p.Segments {
 			var paths []string
 			s, paths, err = scopedSegmentPaths(req, s, cwd)
 			if err != nil {
-				return false, err.Error()
+				return false, segmentRef(i, s) + ": " + err.Error()
 			}
 			fs := newFloorSeg(req, s, cwd)
 			if len(fs.argv) == 0 {
-				return false, "an empty command segment"
+				return false, segmentRef(i, s) + ": an empty command segment"
 			}
 			if s.Dynamic || len(s.Env) > 0 || len(fs.assigns) > 0 {
-				return false, "the command uses a dynamic word or an environment assignment"
+				return false, segmentRef(i, s) + ": the command uses a dynamic word or an environment assignment"
 			}
 			if why := stewardHumanOnlyCommand(fs); why != "" {
-				return false, why
+				return false, segmentRef(i, s) + ": " + why
 			}
 			floorReq := req
 			floorReq.Tool = "Read"
 			floorReq.Paths = paths
 			if hit, ok := CheckFloorPaths(floorReq); ok {
-				return false, "floor " + hit.ID + ": " + hit.Reason
+				return false, segmentRef(i, s) + ": floor " + hit.ID + ": " + hit.Reason
 			}
 			for _, path := range paths {
 				if !inside(path) {
-					return false, "the command reaches outside the task worktree: " + path
+					return false, segmentRef(i, s) + ": the command reaches outside the task worktree: " + path
 				}
 			}
 			cwd = fs.cwdAfter()
@@ -157,6 +164,33 @@ func stewardHumanOnlyCommand(fs *floorSeg) string {
 		}
 	}
 	return ""
+}
+
+// segmentRefMaxRunes caps the segment text a refusal reason quotes.
+const segmentRefMaxRunes = 60
+
+// segmentRef names one segment of a compound command in a refusal reason: its
+// index and its elided text (clipped), so a person can see which part was
+// refused without the reason ever carrying a heredoc body.
+func segmentRef(i int, seg Segment) string {
+	text := strings.TrimSpace(seg.Raw)
+	if text == "" {
+		text = strings.Join(seg.Argv, " ")
+	}
+	if r := []rune(text); len(r) > segmentRefMaxRunes {
+		text = string(r[:segmentRefMaxRunes]) + "…"
+	}
+	return fmt.Sprintf("segment %d (%s)", i, text)
+}
+
+// unparsedScopeWhy is the refusal for a command the splitter could not fully
+// analyse. It points at the last segment the splitter produced: scanning stops
+// somewhere in or after it, so that is the closest honest location.
+func unparsedScopeWhy(p Parsed) string {
+	if n := len(p.Segments); n > 0 {
+		return segmentRef(n-1, p.Segments[n-1]) + ": the command cannot be fully parsed"
+	}
+	return "the command cannot be fully parsed"
 }
 
 // Normalize is the redacted-free, heredoc-elided text of a request that Steward

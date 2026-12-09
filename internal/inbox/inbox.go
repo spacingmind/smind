@@ -735,8 +735,19 @@ func reviewItem(r Review, title string) (Item, bool) {
 
 // PermissionSummary builds the redacted line a permission item shows: the tool
 // kind and, for a file, its path; never the command text. The full request
-// (path, diff, command) stays in the permission card.
+// (path, diff, command) stays in the permission card. When the Steward skipped
+// the ask (#1349), the reason it recorded is appended: the Human sees why the
+// request came to them.
 func PermissionSummary(d *taskrunner.PermissionDetail) string {
+	s := permissionSummary(d)
+	if d != nil && d.Policy != nil && d.Policy.RuleID == runs.StewardSkipRuleID && d.Policy.Why != "" {
+		s += " (Steward skipped: " + d.Policy.Why + ")"
+	}
+	return clip(s, MaxSummary)
+}
+
+// permissionSummary is the tool-kind half of PermissionSummary.
+func permissionSummary(d *taskrunner.PermissionDetail) string {
 	if d == nil {
 		return "A tool needs your permission"
 	}
@@ -751,7 +762,7 @@ func PermissionSummary(d *taskrunner.PermissionDetail) string {
 		if d.Path == "" {
 			return verb + " a file"
 		}
-		return clip(verb+" "+d.Path, MaxSummary)
+		return verb + " " + d.Path
 	}
 	return "A tool needs your permission"
 }

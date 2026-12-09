@@ -94,10 +94,25 @@ func TestRenderPermissionRequest_StripsControlCharacters(t *testing.T) {
 	}
 }
 
+// TestRenderPermissionRequest_StewardSkipReason (#1349): the reason a Steward
+// Mode ask was not handed to the Steward is rendered on the request card, with
+// its rule id and sanitized.
+func TestRenderPermissionRequest_StewardSkipReason(t *testing.T) {
+	t.Parallel()
+	got := renderPermissionRequest("r", "q", "Run a command", testPermOptions, &permissionDetail{
+		Kind:   "execute",
+		Policy: &permissionPolicy{RuleID: "steward-skip", Why: "outside the Steward's scope: segment 0 (curl https://example.com)\r", Action: "ask"},
+	})
+	want := "  policy: steward-skip: outside the Steward's scope: segment 0 (curl https://example.com)\n"
+	if !strings.Contains(got, want) {
+		t.Errorf("missing %q:\n%s", want, got)
+	}
+}
+
 func TestFetchPendingPermissions_CarriesDetail(t *testing.T) {
 	t.Parallel()
 	raw := `{"runId":"r","status":"running","events":[
-		{"type":"permission_request","requestId":"q1","summary":"Write","detail":{"kind":"write","path":"a.go","replacesExisting":true,"largeShrink":true,"diff":"-a\n+b"}}]}`
+		{"type":"permission_request","requestId":"q1","summary":"Write","detail":{"kind":"write","path":"a.go","replacesExisting":true,"largeShrink":true,"diff":"-a\n+b","policy":{"ruleId":"steward-skip","why":"outside the Steward's scope","action":"ask"}}}]}`
 	var res runLogsResult
 	if err := json.Unmarshal([]byte(raw), &res); err != nil {
 		t.Fatal(err)
@@ -105,6 +120,9 @@ func TestFetchPendingPermissions_CarriesDetail(t *testing.T) {
 	d := res.Events[0].Detail
 	if d == nil || d.Path != "a.go" || !d.ReplacesExisting || !d.LargeShrink || d.Diff != "-a\n+b" {
 		t.Fatalf("Detail = %+v", d)
+	}
+	if d.Policy == nil || d.Policy.RuleID != "steward-skip" || d.Policy.Why != "outside the Steward's scope" || d.Policy.Action != "ask" {
+		t.Fatalf("Policy = %+v", d.Policy)
 	}
 }
 

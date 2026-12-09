@@ -29,6 +29,17 @@ type permissionDetail struct {
 	Command          string `json:"command,omitempty"`
 	Truncated        bool   `json:"truncated,omitempty"`
 	Redacted         bool   `json:"redacted,omitempty"`
+	// Policy is the policy engine's (or the Steward's) footprint on the
+	// request: the rule id, its why, and the action. A skipped Steward Mode ask
+	// carries RuleID "steward-skip" and the reason it came to the Human (#1349).
+	Policy *permissionPolicy `json:"policy,omitempty"`
+}
+
+// permissionPolicy mirrors internal/taskrunner.PolicyInfo's wire JSON.
+type permissionPolicy struct {
+	RuleID string `json:"ruleId,omitempty"`
+	Why    string `json:"why,omitempty"`
+	Action string `json:"action,omitempty"`
 }
 
 const (
@@ -92,6 +103,13 @@ func renderPermissionDetail(d *permissionDetail) string {
 	}
 	if d.Redacted {
 		b.WriteString("  existing contents hidden (restricted path)\n")
+	}
+	if d.Policy != nil && d.Policy.Why != "" {
+		rule := d.Policy.RuleID
+		if rule != "" {
+			rule += ": "
+		}
+		fmt.Fprintf(&b, "  policy: %s%s\n", sanitizeForTerminal(rule), sanitizeForTerminal(d.Policy.Why))
 	}
 	body := d.Diff
 	if body == "" {

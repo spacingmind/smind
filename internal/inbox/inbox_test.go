@@ -331,6 +331,33 @@ func TestInboxList_RedactsPermissionSummary(t *testing.T) {
 	}
 }
 
+// TestInbox_PermissionSummaryShowsStewardSkip (#1349): a pending ask the
+// Steward skipped carries the reason on its detail, and the Inbox item shows it.
+func TestInbox_PermissionSummaryShowsStewardSkip(t *testing.T) {
+	f := newFx(t)
+	f.perms = []runs.PendingPermission{perm("s1", &taskrunner.PermissionDetail{
+		Kind: "execute",
+		Policy: &taskrunner.PolicyInfo{
+			RuleID: runs.StewardSkipRuleID, Action: "ask",
+			Why: "outside the Steward's scope: segment 0 (curl https://example.com): curl is network, host or infra: the Human decides",
+		},
+	})}
+	items, err := f.svc.List(Filter{Kinds: []string{KindPermission}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 {
+		t.Fatalf("permission items = %s, want one", keysOf(items))
+	}
+	s := items[0].Summary
+	if !strings.Contains(s, "Steward skipped:") || !strings.Contains(s, "segment 0 (curl") {
+		t.Fatalf("summary = %q, want the skip reason", s)
+	}
+	if len([]rune(s)) > MaxSummary {
+		t.Fatalf("summary = %d runes, over %d", len([]rune(s)), MaxSummary)
+	}
+}
+
 func TestInboxState_GCWhenKeyGone(t *testing.T) {
 	f := newFx(t)
 	f.views = []validation.View{verdict(1, 1, "fail", false, false)}

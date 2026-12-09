@@ -1,6 +1,7 @@
 package permpolicy
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 )
@@ -87,5 +88,41 @@ func TestStewardMode_PythonHeredoc_InWorktreeAllowed_NotASandbox(t *testing.T) {
 	ok, why := StewardScope(req)
 	if !ok {
 		t.Fatalf("StewardScope refused an in-worktree python3 heredoc (%s); the scope check does not read interpreter code, update docs/modes.md if this changed", why)
+	}
+}
+
+// TestStewardScope_PythonHeredocGoTestGitCommit_Classified reproduces the live
+// request of #1349: a python3 heredoc editing two docs files in the worktree,
+// a go test, a git add and a git commit. Steward Mode must either judge it or
+// refuse it with the exact reason, never an unclassified refusal. The second
+// case is the same command with the heredoc terminator glued to the next
+// command: the splitter then cannot tell where the body ends, and the refusal
+// must name the segment.
+func TestStewardScope_PythonHeredocGoTestGitCommit_Classified(t *testing.T) {
+	t.Parallel()
+	wt := t.TempDir()
+	body := "import pathlib\n" +
+		"for f in ('docs/modes.md', 'docs/permissions-and-safety.md'):\n" +
+		"    p = pathlib.Path(f)\n" +
+		"    p.write_text(p.read_text())\n"
+	rest := "go test ./internal/gitsafe ./internal/permpolicy -run 'TestStewardScope|TestNormalize'\n" +
+		"git add docs/modes.md docs/permissions-and-safety.md\n" +
+		"git commit -m \"docs: clarify steward mode\""
+
+	clean := "python3 - <<E\n" + body + "E\n" + rest
+	if ok, why := StewardScope(Request{Tool: "Bash", Command: clean, Worktree: wt, Cwd: wt}); !ok {
+		t.Fatalf("StewardScope refused the in-worktree compound request (%s); update docs/modes.md if the scope narrowed", why)
+	}
+
+	glued := "python3 - <<E\n" + body + "E && " + rest
+	ok, why := StewardScope(Request{Tool: "Bash", Command: glued, Worktree: wt, Cwd: wt})
+	if ok {
+		t.Fatal("StewardScope judged a command whose heredoc terminator is glued to the next command")
+	}
+	// The terminator line is not exactly E, so the body runs to the end of the
+	// command: everything after the operator's line is the heredoc body.
+	want := fmt.Sprintf("segment 0 (python3 - <<E [heredoc %d bytes]): the command cannot be fully parsed", len(glued)-len("python3 - <<E\n"))
+	if why != want {
+		t.Fatalf("StewardScope reason = %q, want exactly %q", why, want)
 	}
 }
