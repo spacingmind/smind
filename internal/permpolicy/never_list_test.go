@@ -241,7 +241,7 @@ func TestFloorReasons_InDocs(t *testing.T) {
 	for file, path := range map[string]string{
 		"public page": "../../public-docs/permission-policy.md",
 		// ADR-0047 record was removed (#1444); its frozen text lives in git history.
-		"template":    "template.go",
+		"template": "template.go",
 	} {
 		b, err := os.ReadFile(path)
 		if err != nil {

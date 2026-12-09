@@ -7,7 +7,7 @@ const PATHS = [
   "web/packages/ui/src/components/file-preview.tsx",
   "web/packages/ui/src/components/file-explorer-pane.tsx",
   "internal/workspace/git.go",
-  "(removed 2026-12-09, see git history)",
+  "docs/validation/collector-spec.md",
 ];
 
 describe("fuzzyMatch", () => {

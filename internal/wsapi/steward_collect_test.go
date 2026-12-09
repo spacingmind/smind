@@ -24,7 +24,7 @@ const stewardContractDoc = `---
 v: 1
 milestone: "collector test"
 base: origin/develop
-planRef: (removed 2026-12-09, see git history)
+planRef: docs/validation/collector-spec.md
 writeScope:
   paths: [internal/wsapi, docs/x]
 acs:
@@ -138,7 +138,7 @@ func TestStewardCollect_ContractAndValidation(t *testing.T) {
 	if got := strings.Join(in.WriteScope, ","); got != "internal/wsapi,docs/x" {
 		t.Fatalf("writeScope = %q", got)
 	}
-	if in.PlanFile != "(removed 2026-12-09, see git history)" {
+	if in.PlanFile != "docs/validation/collector-spec.md" {
 		t.Fatalf("planFile = %q", in.PlanFile)
 	}
 	if in.Validation == nil {
@@ -442,14 +442,10 @@ func TestStewardCollect_TwoAxisSpecInputs(t *testing.T) {
 	c, svc, task := newStewardEnv(t)
 	c.withConfig(twoAxisCfg(true))
 	wt := *task.WorktreePath
-	if err := os.MkdirAll(filepath.Join(wt, "docs", "decisions"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(wt, "docs", "validation"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(wt, "docs", "plans", "active"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	commitTaskFile(t, wt, "(removed 2026-12-09, see git history)", "adr\n", "adr")
-	commitTaskFile(t, wt, "(removed 2026-12-09, see git history)", "## Acceptance Criteria\n- AC7 does it, TestRealOne and TestMissingOne\n", "plan")
+	commitTaskFile(t, wt, "docs/validation/collector-spec.md", "## Acceptance Criteria\n- AC7 does it, TestRealOne and TestMissingOne\n", "plan")
 	commitTaskFile(t, wt, "thing_test.go", "package x\n\nfunc TestRealOne(t *testing.T) {}\n", "test")
 	head := gitIn(t, wt, "rev-parse", "HEAD")
 	if _, err := svc.SubmitContract(task.ID, []byte(stewardContractDoc)); err != nil {
@@ -461,14 +457,14 @@ func TestStewardCollect_TwoAxisSpecInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp := in.TwoAxis.Spec
-	if sp.PlanPath != "(removed 2026-12-09, see git history)" || !strings.Contains(sp.PlanText, "AC7") {
+	if sp.PlanPath != "docs/validation/collector-spec.md" || !strings.Contains(sp.PlanText, "AC7") {
 		t.Fatalf("plan = %q / %q", sp.PlanPath, sp.PlanText)
 	}
 	if len(sp.ContractCriteria) != 1 || sp.ContractCriteria[0].ID != "AC1" {
 		t.Fatalf("contract criteria = %+v", sp.ContractCriteria)
 	}
-	if len(sp.ADRFiles) != 1 || sp.ADRFiles[0] != "0054-x.md" {
-		t.Fatalf("ADR files = %v", sp.ADRFiles)
+	if len(sp.ADRFiles) != 0 {
+		t.Fatalf("ADR files = %v, want none after #1444", sp.ADRFiles)
 	}
 	if !sp.TestsInTree["TestRealOne"] || sp.TestsInTree["TestMissingOne"] {
 		t.Fatalf("tests in tree = %v, want TestRealOne found and TestMissingOne not", sp.TestsInTree)

@@ -15,7 +15,7 @@ acs:
   - id: AC3
     text: "Affected tests, lint, and docs-site build/link check pass."
     covers:
-      tests: [hygiene, config, store-migrate, codex]
+      tests: [hygiene, config, store-migrate, codex, steward-digest, wsapi-steward-collect]
       commands: [ac3-mobile-filter]
   - id: AC4
     text: "AGENTS.md rule (d) tells agents how to raise an architecture question (Proposals Discussion) without the adr skill."
@@ -33,6 +33,12 @@ tests:
     timeoutSec: 120
   - name: codex
     run: "go test ./internal/codex -count=1 -run TestClient -timeout 300s"
+    timeoutSec: 300
+  - name: steward-digest
+    run: "go test ./internal/steward -run TestDigest_TestsChangedRatio -count=1 -timeout 300s"
+    timeoutSec: 300
+  - name: wsapi-steward-collect
+    run: "go test ./internal/wsapi -run TestStewardCollect_TwoAxisSpecInputs -count=1 -timeout 300s"
     timeoutSec: 300
 mutations: []
 commands:

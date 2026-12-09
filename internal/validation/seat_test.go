@@ -30,7 +30,7 @@ func TestValidatorPrompt_NeverContainsBodyOrLeadNotes(t *testing.T) {
 	a := ContractRecord{ID: 1, Sha256: "s", Contract: parseGood(t).Contract, Body: "one"}
 	b := a
 	b.Body = "completely different reasoning the lead wrote"
-	b.Contract.PlanRef = "(removed 2026-12-09, see git history)#lead-notes"
+	b.Contract.PlanRef = "docs/validation/secret.md#lead-notes"
 	if BuildPrompt(a, 1, sha1x, "") != BuildPrompt(b, 1, sha1x, "") {
 		t.Fatalf("the prompt depends on the body or the plan pointer")
 	}
