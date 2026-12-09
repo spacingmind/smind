@@ -59,6 +59,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"smind.wakeReconcile":              {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"wsapi.connectivityProbe":          {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"wsapi.fleetIdemSweeper":           {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
+	"wsapi.hostWatch":                  {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"wsapi.inboxLoop":                  {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"wsapi.pluginWatch":                {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"wsapi.policySweeper":              {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
