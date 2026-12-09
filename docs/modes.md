@@ -83,11 +83,13 @@ row is recorded.
 | **Managed** | A standing Supervisor plans, dispatches, validates and merges by rule; a Sentinel watches health. | Steward Mode |
 
 The Managed preset's operating rules (merge rule, validation, wake-ups, run
-health, resume after a restart, dispatch, reports) are packaged as an example
-plugin, [orchestration-pack](../plugin-examples/orchestration-pack/README.md):
-Supervisor, Lead and validator seats, a typed brief skill and the Sentinel,
-resume and release-check commands. The preset switches the knobs on; the pack
-teaches the seats the rules.
+health, resume after a restart, dispatch, reports) are packaged as the
+Engineering pack, a plugin built into the daemon: Supervisor, Lead and
+validator seats, a typed brief skill and the Sentinel, resume and
+release-check commands. Install it with
+`smind plugin install builtin:engineering` (or from Settings → Plugins,
+where it appears under **Recommended**). The preset switches the knobs on;
+the pack teaches the seats the rules.
 
 Applying a preset fills knobs that already exist; it never touches floors or
 Human-only scopes:

@@ -535,11 +535,10 @@ Five working example plugins live under `plugin-examples/` in the repository:
 `plugin-examples/hello-process/` (process plugin with RPCs, a hook and panels),
 `plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`),
 `plugin-examples/starter-pack/` (zero-process data-only plugin with a skill,
-profile, prompt command, light+dark theme, palette panel and MCP server),
-`plugin-examples/orchestration-pack/` (the Managed preset's operating rules:
-Supervisor, Lead and validator seats, a typed brief skill and the Sentinel,
-resume and release-check commands) and
-`plugin-examples/playbooks/` (data-only: skills and slash commands, no process);
+profile, prompt command, light+dark theme, palette panel and MCP server) and
+the [Engineering pack](#the-engineering-pack), `plugin-examples/engineering/`
+(the process skills, the Managed preset's seats and commands, and the
+playbooks; embedded in the daemon and installable as `builtin:engineering`).
 [Writing a plugin](plugins-authoring.md) walks through them.
 
 ## Further reading
