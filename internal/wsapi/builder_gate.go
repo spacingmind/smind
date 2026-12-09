@@ -19,6 +19,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -229,24 +230,66 @@ func tailOf(s string, n int) string {
 	return "...\n" + s
 }
 
-// gateEnv is the scrubbed environment of a gate run: no daemon home or
-// secrets, no ssh agent or prompts, a TMPDIR under the worktree (verify.sh
-// refuses one inside the daemon home).
-func gateEnv(base []string, tmp string) []string {
+// gateEnv is the scrubbed environment of a gate run (AC6): no daemon home or
+// secrets, no ssh agent or prompts, an isolated HOME (a gate-owned temp dir,
+// never the user's home, so nothing under ~/.smind is reachable through it),
+// and a TMPDIR/GOTMPDIR under the worktree's .scratch (verify.sh refuses a
+// TMPDIR inside the daemon home). GOCACHE and GOMODCACHE are pinned to the
+// caches the daemon's own HOME would have used, so verify.sh still builds
+// without a cold cache.
+func gateEnv(base []string, tmp, home string) []string {
 	var out []string
+	get := map[string]string{}
 	for _, kv := range base {
-		k, _, _ := strings.Cut(kv, "=")
+		k, v, _ := strings.Cut(kv, "=")
+		get[k] = v
 		u := strings.ToUpper(k)
 		switch {
 		case strings.HasPrefix(u, "SMIND_"), strings.HasPrefix(u, "GH_"), strings.HasPrefix(u, "GITHUB_"),
+			strings.HasPrefix(u, "XDG_"), strings.HasPrefix(u, "GIT_CONFIG"),
 			strings.Contains(u, "TOKEN"), strings.Contains(u, "SECRET"), strings.Contains(u, "PASSWORD"),
 			strings.Contains(u, "API_KEY"), strings.HasSuffix(u, "_KEY"),
-			u == "SSH_AUTH_SOCK", u == "TMPDIR", u == "GIT_ASKPASS", u == "GIT_TERMINAL_PROMPT":
+			u == "HOME", u == "SSH_AUTH_SOCK", u == "TMPDIR", u == "GOTMPDIR", u == "GOCACHE", u == "GOMODCACHE",
+			u == "GIT_ASKPASS", u == "GIT_TERMINAL_PROMPT":
 			continue
 		}
 		out = append(out, kv)
 	}
-	return append(out, "TMPDIR="+tmp, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=/usr/bin/false", "CI=1")
+	realHome := get["HOME"]
+	gocache := get["GOCACHE"]
+	if gocache == "" && realHome != "" {
+		if runtime.GOOS == "darwin" {
+			gocache = filepath.Join(realHome, "Library", "Caches", "go-build")
+		} else {
+			cache := get["XDG_CACHE_HOME"]
+			if cache == "" {
+				cache = filepath.Join(realHome, ".cache")
+			}
+			gocache = filepath.Join(cache, "go-build")
+		}
+	}
+	gomod := get["GOMODCACHE"]
+	if gomod == "" {
+		gopath := get["GOPATH"]
+		if i := strings.IndexByte(gopath, os.PathListSeparator); i >= 0 {
+			gopath = gopath[:i]
+		}
+		if gopath == "" && realHome != "" {
+			gopath = filepath.Join(realHome, "go")
+		}
+		if gopath != "" {
+			gomod = filepath.Join(gopath, "pkg", "mod")
+		}
+	}
+	out = append(out, "HOME="+home, "TMPDIR="+tmp, "GOTMPDIR="+tmp, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=/usr/bin/false",
+		"GIT_CONFIG_NOSYSTEM=1", "CI=1")
+	if gocache != "" {
+		out = append(out, "GOCACHE="+gocache)
+	}
+	if gomod != "" {
+		out = append(out, "GOMODCACHE="+gomod)
+	}
+	return out
 }
 
 // runGateCommand runs `sh -c command` in dir under timeout, in its own
@@ -256,11 +299,16 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
 		return gateRunResult{}, err
 	}
+	home, err := os.MkdirTemp(filepath.Join(dir, ".scratch"), "gate-home-")
+	if err != nil {
+		return gateRunResult{}, err
+	}
+	defer os.RemoveAll(home)
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = dir
-	cmd.Env = gateEnv(os.Environ(), tmp)
+	cmd.Env = gateEnv(os.Environ(), tmp, home)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	var buf capBuffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf

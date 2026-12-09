@@ -20,8 +20,8 @@ acs:
     text: "A workspace with no gate configured behaves as today."
     covers: { tests: [TestBuilderGate_Unconfigured_NoChange] }
   - id: AC6
-    text: "The gate runs in the task worktree at exactly the candidate SHA with a scrubbed environment (no SMIND_*, token or ssh-agent variables)."
-    covers: { tests: [TestBuilderGate_RefusesWrongHead], commands: [gateenv] }
+    text: "The gate runs in the task worktree at exactly the candidate SHA with a scrubbed environment (no SMIND_*, token or ssh-agent variables) and an isolated HOME (a gate-owned temp dir, never the user home); Go caches are pinned explicitly."
+    covers: { tests: [TestBuilderGate_RefusesWrongHead, TestBuilderGate_RunsWithIsolatedHome], commands: [gateenv], mutations: [M4] }
 tests:
   - { name: TestBuilderGate_FailRefusesHandoff, run: "go test ./internal/wsapi -run '^TestBuilderGate_FailRefusesHandoff$' -count=1", timeoutSec: 600 }
   - { name: TestBuilderGate_PassAttachesResult, run: "go test ./internal/wsapi -run '^TestBuilderGate_PassAttachesResult$' -count=1", timeoutSec: 600 }
@@ -30,11 +30,13 @@ tests:
   - { name: TestBuilderGate_Unconfigured_NoChange, run: "go test ./internal/wsapi -run '^TestBuilderGate_Unconfigured_NoChange$' -count=1", timeoutSec: 600 }
   - { name: TestBuilderGate_Timeout, run: "go test ./internal/wsapi -run '^TestBuilderGate_Timeout$' -count=1", timeoutSec: 600 }
   - { name: TestBuilderGate_RefusesWrongHead, run: "go test ./internal/wsapi -run '^TestBuilderGate_RefusesWrongHead$' -count=1", timeoutSec: 600 }
+  - { name: TestBuilderGate_RunsWithIsolatedHome, run: "go test ./internal/wsapi -run '^TestBuilderGate_RunsWithIsolatedHome$' -count=1", timeoutSec: 300 }
   - { name: TestBuilderGate_GateEnvScrubbed, run: "go test ./internal/wsapi -run '^TestBuilderGate_GateEnvScrubbed$' -count=1", timeoutSec: 300 }
 mutations:
   - { id: M1, file: "internal/wsapi/builder_gate.go", find: "if g.State != store.GateFail {", replace: "if true {", expectFail: [TestBuilderGate_FailRefusesHandoff] }
   - { id: M2, file: "internal/wsapi/builder_gate.go", find: "case r.ExitCode == 2:", replace: "case r.ExitCode == 2 && false:", expectFail: [TestBuilderGate_InconclusiveIsNotPass] }
   - { id: M3, file: "internal/wsapi/builder_gate.go", find: "} else if found && cached.Command == cfg.Command {", replace: "} else if false && found && cached.Command == cfg.Command {", expectFail: [TestBuilderGate_SameShaCached] }
+  - { id: M4, file: "internal/wsapi/builder_gate.go", find: "u == \"HOME\", u == \"SSH_AUTH_SOCK\"", replace: "u == \"SSH_AUTH_SOCK\"", expectFail: [TestBuilderGate_GateEnvScrubbed] }
 commands:
   - { id: gateenv, run: "go test ./internal/wsapi -run '^TestBuilderGate_GateEnvScrubbed$' -count=1" }
 writeScope:

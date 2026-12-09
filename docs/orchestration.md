@@ -409,9 +409,13 @@ workspace verify command in the task worktree at the candidate SHA.
 - **Validator evidence.** The validator prompt for that SHA gets a "Builder gate"
   section with the stored result and output tail.
 - **Environment.** The command runs in its own process group (a timeout kills the
-  tree) with a scrubbed environment: no `SMIND_*`, GitHub or token/secret
-  variables, no ssh agent, no git prompts, and `TMPDIR` under the worktree's
-  `.scratch`. It is not an OS sandbox; the gate command is human-configured.
+  tree) with a scrubbed environment: no `SMIND_*`, GitHub, `XDG_*` or
+  token/secret variables, no ssh agent, no git prompts or global git config. `HOME` is a
+  gate-owned temp directory under the worktree's `.scratch` (removed after the
+  run), never the user's home, so nothing under `~/.smind` is reachable through
+  it. `TMPDIR` and `GOTMPDIR` point under `.scratch` and `GOCACHE`/`GOMODCACHE`
+  are pinned to the daemon's own caches so the build stays warm. It is not an OS
+  sandbox: an absolute path in the command can still name a file.
 
 ## Validators and validation contracts
 

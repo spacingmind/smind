@@ -210,16 +210,42 @@ func TestBuilderGate_RefusesWrongHead(t *testing.T) {
 
 func TestBuilderGate_GateEnvScrubbed(t *testing.T) {
 	base := []string{"PATH=/usr/bin", "HOME=/h", "SMIND_HOME=/h/.smind", "GH_TOKEN=x", "GITHUB_TOKEN=y",
-		"SSH_AUTH_SOCK=/s", "MY_API_KEY=z", "TMPDIR=/h/.smind/tmp", "GOCACHE=/c"}
-	got := strings.Join(gateEnv(base, "/w/.scratch/tmp"), "\n")
-	for _, bad := range []string{"SMIND_HOME", "GH_TOKEN", "GITHUB_TOKEN", "SSH_AUTH_SOCK", "MY_API_KEY", "/h/.smind/tmp"} {
-		if strings.Contains(got, bad) {
+		"SSH_AUTH_SOCK=/s", "MY_API_KEY=z", "TMPDIR=/h/.smind/tmp", "XDG_CONFIG_HOME=/h/.smind/cfg", "GOPATH=/gp"}
+	env := gateEnv(base, "/w/.scratch/tmp", "/w/.scratch/gate-home-1")
+	got := strings.Join(env, "\n")
+	for _, bad := range []string{"SMIND_HOME", "GH_TOKEN", "GITHUB_TOKEN", "SSH_AUTH_SOCK", "MY_API_KEY", "/h/.smind", "XDG_CONFIG_HOME", "HOME=/h\n"} {
+		if strings.Contains(got+"\n", bad) {
 			t.Fatalf("gate env leaks %s: %s", bad, got)
 		}
 	}
-	for _, want := range []string{"PATH=/usr/bin", "HOME=/h", "GOCACHE=/c", "TMPDIR=/w/.scratch/tmp", "GIT_TERMINAL_PROMPT=0"} {
+	for _, want := range []string{"PATH=/usr/bin", "HOME=/w/.scratch/gate-home-1", "TMPDIR=/w/.scratch/tmp", "GOTMPDIR=/w/.scratch/tmp",
+		"GOMODCACHE=/gp/pkg/mod", "GOCACHE=/h/", "GIT_TERMINAL_PROMPT=0"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("gate env lacks %s: %s", want, got)
 		}
+	}
+	n := 0
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "HOME=") {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("want exactly one HOME, got %d: %s", n, got)
+	}
+}
+
+func TestBuilderGate_RunsWithIsolatedHome(t *testing.T) {
+	dir := t.TempDir()
+	res, err := runGateCommand(context.Background(), dir, `printf '%s' "$HOME"`, 10*time.Second)
+	if err != nil || res.ExitCode != 0 {
+		t.Fatalf("run: %v %+v", err, res)
+	}
+	real, _ := os.UserHomeDir()
+	if res.Output == real || !strings.HasPrefix(res.Output, filepath.Join(dir, ".scratch")) {
+		t.Fatalf("gate HOME must be a temp dir under the worktree scratch, got %q (real %q)", res.Output, real)
+	}
+	if _, err := os.Stat(res.Output); !os.IsNotExist(err) {
+		t.Fatalf("the isolated HOME must be removed after the run, stat err=%v", err)
 	}
 }
