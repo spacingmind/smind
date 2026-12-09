@@ -241,14 +241,6 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.quotaPoller != nil {
 			a.quotaPoller.SetTTL(time.Duration(newCfg.AccountUsage.TTLSeconds) * time.Second)
 		}
-	case "accountUsage.routing":
-		if a.router != nil {
-			a.router.SetUsageRouting(newCfg.AccountUsage.Routing)
-		}
-	case "accountUsage.exhaustThresholdPct":
-		if a.router != nil {
-			a.router.SetExhaustThresholdPct(newCfg.AccountUsage.ExhaustThresholdPct)
-		}
 	case "accountUsage.passive":
 		if a.passive != nil {
 			a.passive.SetEnabled(newCfg.AccountUsage.Enabled && newCfg.AccountUsage.Passive)

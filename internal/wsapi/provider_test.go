@@ -198,12 +198,8 @@ func TestServer_ProviderTest_CredentialPresent(t *testing.T) {
 	t.Cleanup(func() { _ = s.Close() })
 	wm := workspace.New(s)
 	registry := accounts.New(s)
-	if _, err := registry.AddOAuth("anthropic", "work", accounts.OAuthCredential{
-		AccessToken:  "at",
-		RefreshToken: "rt",
-		ExpiresAt:    time.Now().Add(time.Hour),
-	}); err != nil {
-		t.Fatalf("AddOAuth() error = %v", err)
+	if _, err := registry.AddAPIKey("anthropic", "work", "sk-ant-test"); err != nil {
+		t.Fatalf("AddAPIKey() error = %v", err)
 	}
 	runner := newTestRunner(wm)
 	srv := newTestWSServerWithAccounts(t, wm, registry, runner, s, "tok")
@@ -215,36 +211,6 @@ func TestServer_ProviderTest_CredentialPresent(t *testing.T) {
 	}
 	if result.Detail == "" {
 		t.Fatalf("provider.test detail is empty, want a description of which account it used")
-	}
-}
-
-// TestServer_ProviderTest_CredentialExpired proves a stored OAuth account
-// whose ExpiresAt is already in the past comes back not-ok, distinct from
-// having no account at all (accounts.Registry.EnsureFresh is the one that
-// would actually refresh it; this diagnostic never does).
-func TestServer_ProviderTest_CredentialExpired(t *testing.T) {
-	t.Parallel()
-	s, err := store.Open(filepath.Join(t.TempDir(), "smind.db"))
-	if err != nil {
-		t.Fatalf("store.Open() error = %v", err)
-	}
-	t.Cleanup(func() { _ = s.Close() })
-	wm := workspace.New(s)
-	registry := accounts.New(s)
-	if _, err := registry.AddOAuth("openai", "work", accounts.OAuthCredential{
-		AccessToken:  "at",
-		RefreshToken: "rt",
-		ExpiresAt:    time.Now().Add(-time.Hour),
-	}); err != nil {
-		t.Fatalf("AddOAuth() error = %v", err)
-	}
-	runner := newTestRunner(wm)
-	srv := newTestWSServerWithAccounts(t, wm, registry, runner, s, "tok")
-	ws := dialWS(t, srv, "tok")
-
-	result := callProviderTest(t, ws, "1", "openai")
-	if result.OK {
-		t.Fatalf("provider.test ok = true, want false (credential expired): detail = %q", result.Detail)
 	}
 }
 

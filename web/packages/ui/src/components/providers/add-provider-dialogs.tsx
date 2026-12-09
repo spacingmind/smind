@@ -11,7 +11,7 @@ import type { WsClient } from "@/lib/ws-client";
 import { useProvidersViewStore } from "@/stores/providers-view-store";
 
 const COPY = {
-  account: { title: "Connect an account", description: "Choose the provider, then sign in or paste a key." },
+  account: { title: "Add an API key", description: "Choose the provider and paste an API key." },
   instance: { title: "Add an instance", description: "A second login in its own config directory." },
   recipe: { title: "Add from a recipe", description: "Start from a ready-made compatible provider." },
 } as const;

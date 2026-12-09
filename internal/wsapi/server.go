@@ -32,7 +32,6 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/steward"
@@ -167,7 +166,6 @@ type API struct {
 	// ConfigReloadApplyHook is the exported alias of the test seam.
 	ConfigReloadApplyHook func(key, oldVal, newVal string) error
 	quotaPoller           *quota.Poller
-	router                *routing.Router
 	passive               *quota.Passive
 	reloadStall           func(int) error
 	// healthLimits are the live run-health thresholds (#1351).
@@ -185,7 +183,10 @@ type API struct {
 	// probe loop once StartConnectivityProbes starts it.
 	connectivity *connectivity.Tracker
 	proberMu     sync.Mutex
-	prober       *connectivity.Prober
+	// hostStop stops the hostwatch persistence loop (#1459).
+	hostMu   sync.Mutex
+	hostStop func()
+	prober   *connectivity.Prober
 
 	// github backs forge.search (SetGithubClient).
 	github *githubHolder
@@ -227,6 +228,7 @@ func (a *API) StartGitState(ctx context.Context) (stop func()) {
 // writer is left touching the database or a worktree directory.
 func (a *API) Close() {
 	a.StopConnectivityProbes()
+	a.StopHostWatch()
 	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
@@ -419,10 +421,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetFailureHook(gs.onFailure)
 	reg.SetQuotaHook(gs.notifyIfChanged)
 	acctReg.SetNotifier(busAccountNotifier{bus: bus, onChange: gs.credentialChanged})
-	coord := accounts.NewDefaultLoginCoordinator(acctReg)
 	treeLim := treechannel.NewLimiter()
 	treeNarr := treechannel.NewNarrator(db)
-	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, coord, db, gh, treeLim, treeNarr)
+	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, nil)
 	info := newDaemonInfo(time.Now())
 	for method, h := range gitHandlers(gitSvc, focus, prFocus) {
@@ -893,8 +894,7 @@ type busAccountNotifier struct {
 func (b busAccountNotifier) NotifyAccountUpdated(a store.Account) {
 	result := accountResult{
 		ID: a.ID, Provider: a.Provider, Label: a.Label, CredentialType: a.CredentialType,
-		HasIdentity: a.Identity != "",
-		CreatedAt:   a.CreatedAt.Format(time.RFC3339), UpdatedAt: a.UpdatedAt.Format(time.RFC3339),
+		CreatedAt: a.CreatedAt.Format(time.RFC3339), UpdatedAt: a.UpdatedAt.Format(time.RFC3339),
 	}
 	b.bus.Publish(Event{Topic: TopicAccountUpdated, Payload: accountUpdatedPayload{Account: result}})
 	if b.onChange != nil {

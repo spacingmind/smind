@@ -1258,3 +1258,14 @@ CREATE TABLE IF NOT EXISTS task_audit (
     created_at TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_task_audit_task ON task_audit(task_id, id);
+
+-- #1459: bounded host telemetry history (hostwatch). taken_at is unix seconds;
+-- free_json is the free-space list of the sample ([{path,freeBytes,totalBytes}]).
+CREATE TABLE IF NOT EXISTS host_samples (
+    taken_at    INTEGER PRIMARY KEY,
+    load1       REAL NOT NULL DEFAULT 0,
+    load15      REAL NOT NULL DEFAULT 0,
+    logical_cpu INTEGER NOT NULL DEFAULT 0,
+    disk_tps    REAL NOT NULL DEFAULT 0,
+    free_json   TEXT NOT NULL DEFAULT '[]'
+);

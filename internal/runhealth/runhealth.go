@@ -70,6 +70,39 @@ type Report struct {
 	// ok / degraded / down since <time> per known host. Omitted when the
 	// daemon knows nothing about any host.
 	Connectivity []connectivity.HostState `json:"connectivity,omitempty"`
+	// Host is the machine's latest sampled state (#1459). Always present;
+	// State is "unknown" when no sample exists or the platform cannot report.
+	Host HostBlock `json:"host"`
+}
+
+// Host states.
+const (
+	HostOK      = "ok"
+	HostUnknown = "unknown"
+)
+
+// FreeSpace is the free space of one watched path.
+type FreeSpace struct {
+	Path       string `json:"path"`
+	FreeBytes  uint64 `json:"freeBytes"`
+	TotalBytes uint64 `json:"totalBytes"`
+}
+
+// HostSample is the current host sample.
+type HostSample struct {
+	TakenAt    time.Time   `json:"takenAt"`
+	Load1      float64     `json:"load1"`
+	Load15     float64     `json:"load15"`
+	LogicalCPU int         `json:"logicalCpu"`
+	DiskTPS    float64     `json:"diskTps"`
+	FreeSpace  []FreeSpace `json:"freeSpace"`
+}
+
+// HostBlock is the host section of the report. Sample is nil when State is
+// "unknown"; unknown is a normal answer, never an error.
+type HostBlock struct {
+	State  string      `json:"state"`
+	Sample *HostSample `json:"sample,omitempty"`
 }
 
 // Overdue returns the OVERDUE threshold for a run of the given facts: the

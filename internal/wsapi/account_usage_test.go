@@ -744,9 +744,7 @@ func TestUsage_NoSecretInWSAPIPayload(t *testing.T) {
 		body    = "SENTINEL_PROVIDER_BODY_e12"
 	)
 	h := newUsageHarness(t, 0)
-	oauth, err := h.reg.AddOAuth("anthropic", "oauth", accounts.OAuthCredential{
-		AccessToken: access, RefreshToken: refresh, ExpiresAt: time.Now().Add(time.Hour),
-	})
+	oauth, err := h.reg.AddAPIKey("anthropic", "oauth", access)
 	if err != nil {
 		t.Fatal(err)
 	}

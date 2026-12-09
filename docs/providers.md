@@ -151,46 +151,25 @@ is to use `default` or `acceptEdits`.
 
 ## Accounts
 
-`internal/accounts` and the `accounts` table hold credentials: OAuth (Claude, Codex/OpenAI), API keys (Kimi, Z.AI and others).
+`internal/accounts` and the `accounts` table hold minimal API-key credentials (for example Kimi, Z.AI and custom API-key
+providers). Agent runs authenticate through each CLI's own login (`claude`, `codex app-server`, `agy acp`, `opencode`,
+`grok agent stdio`); smind does not perform subscription OAuth login or proxy model requests.
 
-- An account has a provider, a label, a credential type, optional model globs it serves and a stable vendor identity, so a
-  re-login updates the same account instead of adding a duplicate (ADR-0033).
-- **Login** (`internal/accounts`, `smind account login`): a browser OAuth flow (`oauth_login.go`), a device-code flow for
-  OpenAI/Codex (`device_login.go`, the default when the daemon is remote), and paste-the-redirect for Claude when the browser
-  is on another machine. Whether the daemon is "remote" is derived by the client from its connection.
-- Tokens are refreshed by `internal/accounts/refresh.go`.
-- Account management is over `account.*` RPCs and `smind account add|ls|login|rm|test|usage`.
+- An account has a provider, a label, an `api_key` credential (with optional `base_url` override), and optional model globs.
+- Account management is over `account.*` RPCs (`account.add`, `account.list`, `account.rename`, `account.updateCredential`,
+  `account.updateModels`, `account.remove`) and `smind account add|ls|rm|test|usage`.
 
 ## Usage windows
 
 `run_usage` (one row per run) holds what the agent itself reported for a run -- tokens, cache reads/writes, context used/size and cost -- normalized from provider events by `internal/taskrunner` (ADR-0020). Every field is nullable and never estimated: a missing count stays unknown, and no consumer may read it as 0. The daemon's wake-up meter (`internal/runs/wakemeter.go`, #1122) reads this table for the receiving chat's last reported context, its latest turn tokens and its cumulative cost; the cache share is cache reads over prompt tokens (input + cache read + cache write) and is omitted when that denominator is zero.
 
-`internal/quota` polls and caches each account's plan windows (5-hour, weekly, per model) into `quota_snapshots`, and exposes
-them through `smind account usage` and the usage UI. Provider usage endpoints are rate limited, so:
-
-- One daemon-wide call budget with a floor between calls, a cap per hour and single-flight per account; Retry-After is honoured
-  and failures back off.
-- `accountUsage` in config: `enabled` (kill switch for all outbound usage calls), `ttlSeconds` (default 300, minimum 300),
-  `routing`, `exhaustThresholdPct` (default 100) and `passive` (`internal/config`).
-- **Passive observation** (`internal/quota/passive.go`): the proxy reads rate-limit signals from responses it already sees, which
-  can start a persisted cooldown (`quota_cooldown`) without any extra call.
-- API-key accounts have no plan windows.
+`internal/quota` reads plan usage windows from official CLI sources (`agy usage --json`, Codex `account/rateLimits/read` via
+app-server) and Z.AI's API-key quota endpoint, exposing them through `smind account usage`, the `account_usage` MCP tool, and
+the Usage overview UI.
 
 Gate freshness (#1070): when a plan window (or any gate) has a known end time, the gate source arms one timer at the earliest
 pending edge and publishes `provider.updated` once when it passes — an open picker's stale gate clears itself without a poll and
 without any provider call. A second tick publishes nothing; the startup seed records the state without publishing.
-
-## Routing
-
-`internal/routing.Router.Route(ctx, sessionKey, policy, candidateIDs)` picks the account for a proxied request:
-
-- **Policies**: `hard` (a dedicated account) and `pool` (select among candidates).
-- **Session affinity**: a decision is stored in `routing_decisions` and reused for 24 h while the account is still a candidate and
-  not exhausted.
-- **Exhaustion** is judged from cached usage windows only. Route never fetches usage and never fails because data is missing.
-  A transient back-off routes around the pinned account for one request without rewriting the pin; if no other candidate
-  exists the pinned account is used anyway.
-- Model-aware: candidates are narrowed by the model a request names, and model-scoped windows count only for that model.
 
 ## Run failure classes and failover
 

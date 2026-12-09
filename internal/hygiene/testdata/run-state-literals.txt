@@ -62,8 +62,6 @@ internal/runs/parentnotify_test.go 2
 internal/runs/progress_digest_test.go 1
 internal/runs/purpose_test.go 3
 internal/runs/turnundo_test.go 1
-internal/server/proxy_test.go 1
-internal/server/proxy_usage_test.go 1
 internal/service/fake_test.go 1
 internal/service/launchd.go 1
 internal/service/windows.go 2

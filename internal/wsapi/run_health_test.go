@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/connectivity"
+	"github.com/spacingmind/smind/internal/hostwatch"
 	"github.com/spacingmind/smind/internal/runhealth"
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -225,5 +226,90 @@ func TestRunHealth_ValidatorAndLiveThresholds(t *testing.T) {
 	r, _ = rowByID(callHealth(t, e, &requestContext{}, map[string]any{}), "rh-val")
 	if len(r.Verdicts) != 0 {
 		t.Errorf("after raising the validator limit verdicts = %v, want none", r.Verdicts)
+	}
+}
+
+func TestRunHealthRPC_IncludesUnknownHostBlock(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "none"))
+	})
+	// No sample stored (the platform cannot report): unknown, not an error.
+	rep := callHealth(t, e, &requestContext{}, map[string]any{})
+	if rep.Host.State != runhealth.HostUnknown || rep.Host.Sample != nil {
+		t.Fatalf("host = %+v, want unknown with no sample", rep.Host)
+	}
+	raw, _ := json.Marshal(rep)
+	if !strings.Contains(string(raw), `"host":{"state":"unknown"}`) {
+		t.Fatalf("wire shape = %s, want host:{state:unknown}", raw)
+	}
+
+	// A stored sample renders ok with its free space; the call stays read-only.
+	at := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	if err := e.db.InsertHostSample(store.HostSampleRow{TakenAt: at, Load1: 3.5, Load15: 2, LogicalCPU: 8,
+		FreeJSON: `[{"path":"/w","freeBytes":5000000000,"totalBytes":10000000000}]`}); err != nil {
+		t.Fatal(err)
+	}
+	rep = callHealth(t, e, &requestContext{}, map[string]any{})
+	h := rep.Host
+	if h.State != runhealth.HostOK || h.Sample == nil || h.Sample.Load1 != 3.5 || h.Sample.LogicalCPU != 8 ||
+		len(h.Sample.FreeSpace) != 1 || h.Sample.FreeSpace[0].Path != "/w" || !h.Sample.TakenAt.Equal(at) {
+		t.Fatalf("host = %+v", h)
+	}
+}
+
+type fakeHostSource struct{ s hostwatch.Sample }
+
+func (f fakeHostSource) Sample(context.Context) (hostwatch.Sample, error) { return f.s, nil }
+
+func TestHostWatch_SourceFlowsToRunHealth(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "none"))
+	})
+	at := time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+	l1, l15, tps := 4.0, 2.5, 120.0
+	free, total := uint64(8e9), uint64(100e9)
+
+	// An unknown sample persists nothing: run.health stays unknown.
+	unknown := fakeHostSource{hostwatch.Sample{SampledAt: at, Status: hostwatch.StatusUnknown}}
+	if err := persistHostSample(context.Background(), e.db, unknown); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := e.db.CountHostSamples(); n != 0 {
+		t.Fatalf("unknown sample stored %d rows, want 0", n)
+	}
+
+	src := fakeHostSource{hostwatch.Sample{SampledAt: at, Status: hostwatch.StatusOK, LogicalCPU: 8, Load1: &l1, Load15: &l15,
+		Disks:   []hostwatch.DiskSample{{Device: "disk0", TPS: &tps, Status: hostwatch.StatusOK}},
+		Volumes: []hostwatch.VolumeSample{{Role: hostwatch.RoleWorktrees, Path: "/w", FreeBytes: &free, TotalBytes: &total, Status: hostwatch.StatusOK}, {Role: hostwatch.RoleGoCache, Path: "/g", Status: hostwatch.StatusUnknown}}}}
+	if err := persistHostSample(context.Background(), e.db, src); err != nil {
+		t.Fatal(err)
+	}
+	h := callHealth(t, e, &requestContext{}, map[string]any{}).Host
+	if h.State != runhealth.HostOK || h.Sample == nil || h.Sample.Load1 != 4 || h.Sample.Load15 != 2.5 || h.Sample.LogicalCPU != 8 || h.Sample.DiskTPS != 120 ||
+		len(h.Sample.FreeSpace) != 1 || h.Sample.FreeSpace[0].Path != "/w" || h.Sample.FreeSpace[0].FreeBytes != 8e9 || !h.Sample.TakenAt.Equal(at) {
+		t.Fatalf("host = %+v", h)
+	}
+}
+
+func TestHostWatch_PersistPrunesToCap(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "none"))
+	})
+	now := time.Now().UTC().Truncate(time.Second)
+	l := 1.0
+	// Old rows well past the window collapse to one per bucket.
+	base := now.Add(-48 * time.Hour).Truncate(store.HostSampleBucket)
+	for i := 0; i < 9; i++ { // all inside one bucket
+		_ = e.db.InsertHostSample(store.HostSampleRow{TakenAt: base.Add(time.Duration(i) * 30 * time.Second)})
+	}
+	src := fakeHostSource{hostwatch.Sample{SampledAt: now, Status: hostwatch.StatusOK, LogicalCPU: 4, Load1: &l}}
+	if err := persistHostSample(context.Background(), e.db, src); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := e.db.CountHostSamples(); n != 2 {
+		t.Fatalf("rows = %d, want 2 (one downsampled old bucket + the new sample)", n)
 	}
 }

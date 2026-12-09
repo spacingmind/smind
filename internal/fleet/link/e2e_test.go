@@ -17,8 +17,6 @@ import (
 	"github.com/spacingmind/smind/internal/fleet/identity"
 	"github.com/spacingmind/smind/internal/fleet/pairing"
 	"github.com/spacingmind/smind/internal/fleet/registry"
-	"github.com/spacingmind/smind/internal/quota"
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/server"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -30,12 +28,6 @@ import (
 // The two-daemon end-to-end tests: two real servers in one process, each
 // with its own store and home, wired the way cmd/smind's newFleet wires a
 // daemon, talking over loopback ws (direct transport).
-
-type e2eQuotaFetcher struct{}
-
-func (e2eQuotaFetcher) Fetch(context.Context, accounts.Account) (quota.Report, error) {
-	panic("quota fetch in a fleet e2e test")
-}
 
 type e2eDaemon struct {
 	name    string
@@ -68,8 +60,6 @@ func newE2EDaemonWith(t *testing.T, name, password string, wire func(srv *server
 	}
 	t.Cleanup(func() { _ = db.Close() })
 	areg := accounts.New(db)
-	poller := quota.New(db, areg, e2eQuotaFetcher{}, quota.WithEnabled(false))
-	t.Cleanup(poller.Close)
 	wm := workspace.New(db)
 	cfg := config.Default()
 	cfg.Fleet.Enabled = true
@@ -79,7 +69,7 @@ func newE2EDaemonWith(t *testing.T, name, password string, wire func(srv *server
 	}
 	cfg.Server.PasswordHash = hash
 	token := "token-" + name
-	srv, err := server.New(cfg, areg, routing.New(db, areg, poller), wm, taskrunner.New(wm), db, token)
+	srv, err := server.New(cfg, areg, wm, taskrunner.New(wm), db, token)
 	if err != nil {
 		t.Fatal(err)
 	}

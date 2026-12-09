@@ -4,7 +4,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spacingmind/smind/internal/routing"
 	"github.com/spacingmind/smind/internal/runs/failure"
 )
 
@@ -34,9 +33,16 @@ type Account struct {
 	Label string
 }
 
-// WindowReader is the read-only account window verdict (routing.Router).
+// Verdict reports whether an account's usage window is exhausted until Until.
+type Verdict struct {
+	Exhausted     bool
+	Until         time.Time
+	TransientOnly bool
+}
+
+// WindowReader is the read-only account window verdict.
 type WindowReader interface {
-	Exhaustion(accountID int64, model string, now time.Time) routing.Verdict
+	Exhaustion(accountID int64, model string, now time.Time) Verdict
 }
 
 // Inputs are the read-only sources of a derivation; any may be nil.
