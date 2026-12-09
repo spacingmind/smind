@@ -33,9 +33,9 @@ const SERVED_PROVIDERS = {
       defaultMode: "acceptEdits",
       liveModeSwitch: true,
       modes: [
-        { id: "acceptEdits", label: "Accept File Edits", description: "Automatically approves edit-focused tools without prompting" },
-        { id: "default", label: "Always Ask" },
-        { id: "plan", label: "Plan Mode" },
+        { id: "acceptEdits", label: "Accept file edits", description: "Automatically approves edit-focused tools without prompting" },
+        { id: "default", label: "Always ask" },
+        { id: "plan", label: "Plan mode" },
         { id: "auto", label: "Auto mode", autoApproves: true },
         { id: "bypassPermissions", label: "Bypass", description: "Skip all permission prompts (use with caution)", autoApproves: true },
       ],
@@ -523,7 +523,7 @@ describe("Composer", () => {
 
     fireEvent.click(screen.getByLabelText("Permission mode"));
     const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual(["Accept File Edits", "Always Ask", "Plan Mode", "Auto mode", "Bypass"]);
+    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual(["Accept file edits", "Always ask", "Plan mode", "Auto mode", "Bypass"]);
     const bypass = options[4];
     expect(bypass).toHaveAttribute("title", expect.stringContaining("Skip all permission prompts"));
 
@@ -541,17 +541,17 @@ describe("Composer", () => {
     renderComposer();
     fireEvent.click(screen.getByLabelText("Permission mode"));
     const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual(["Accept File Edits", "Always Ask", "Plan Mode", "Bypass"]);
+    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual(["Accept file edits", "Always ask", "Plan mode", "Bypass"]);
   });
 
   it("Shift+Tab in the composer cycles the provider's modes, wrapping, and submits the cycled-to value (W3)", async () => {
     const { submissions } = renderComposer();
 
     const trigger = () => screen.getByLabelText("Permission mode");
-    expect(trigger()).toHaveTextContent("Accept File Edits");
+    expect(trigger()).toHaveTextContent("Accept file edits");
 
     fireEvent.keyDown(textarea(), { key: "Tab", shiftKey: true });
-    expect(trigger()).toHaveTextContent("Always Ask");
+    expect(trigger()).toHaveTextContent("Always ask");
 
     fireEvent.keyDown(textarea(), { key: "Tab", shiftKey: true });
     fireEvent.keyDown(textarea(), { key: "Tab", shiftKey: true });
@@ -559,7 +559,7 @@ describe("Composer", () => {
 
     // Wraps past the last mode back to the first.
     fireEvent.keyDown(textarea(), { key: "Tab", shiftKey: true });
-    expect(trigger()).toHaveTextContent("Accept File Edits");
+    expect(trigger()).toHaveTextContent("Accept file edits");
 
     fireEvent.keyDown(textarea(), { key: "Tab", shiftKey: true });
     fireEvent.change(textarea(), { target: { value: "ask me" } });
@@ -575,7 +575,7 @@ describe("Composer", () => {
 
     fireEvent.keyDown(textarea(), { key: "Tab" });
 
-    expect(trigger()).toHaveTextContent("Accept File Edits");
+    expect(trigger()).toHaveTextContent("Accept file edits");
   });
 
   it("switching provider resets to that provider's own default mode; an ACP provider adds the Auto-accept toggle (W1)", async () => {
@@ -585,7 +585,7 @@ describe("Composer", () => {
     await flush();
 
     fireEvent.click(screen.getByLabelText("Permission mode"));
-    fireEvent.click(await screen.findByRole("option", { name: "Plan Mode" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Plan mode" }));
     await flush();
     expect(screen.queryByTestId("composer-auto-accept")).not.toBeInTheDocument();
 
@@ -621,11 +621,11 @@ describe("Composer", () => {
     await flush();
 
     fireEvent.click(screen.getByLabelText("Permission mode"));
-    fireEvent.click(await screen.findByRole("option", { name: "Plan Mode" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Plan mode" }));
     await flush();
 
     await pickModel("claude-native", "opus");
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
 
     fireEvent.change(textarea(), { target: { value: "still planning" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -1373,7 +1373,7 @@ describe("Composer diff-stat pill (Item 5)", () => {
       await flush();
 
       await applyProfileRow(1);
-      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
       expect(screen.queryByTestId("composer-agent-reset")).not.toBeInTheDocument();
       await openPickerRoot();
       expect(await screen.findByTestId("model-profile-row-1")).toHaveAttribute("aria-selected", "true");
@@ -1382,9 +1382,9 @@ describe("Composer diff-stat pill (Item 5)", () => {
       await flush();
 
       fireEvent.click(screen.getByLabelText("Permission mode"));
-      fireEvent.click(await screen.findByRole("option", { name: "Accept File Edits" }));
+      fireEvent.click(await screen.findByRole("option", { name: "Accept file edits" }));
       await flush();
-      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept File Edits");
+      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept file edits");
       // Hand-editing flips the applied profile's row to a "custom" badge
       // -- the change is a per-run override, not written back to the
       // stored profile (nothing here calls profile.update).
@@ -1404,7 +1404,7 @@ describe("Composer diff-stat pill (Item 5)", () => {
       // The ↺ reset restores the picked agent's own stored values.
       fireEvent.click(screen.getByTestId("composer-agent-reset"));
       await flush();
-      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
       expect(screen.queryByTestId("composer-agent-reset")).not.toBeInTheDocument();
       await openPickerRoot();
       expect(await screen.findByTestId("model-profile-row-1")).not.toHaveTextContent("custom");
@@ -1569,7 +1569,7 @@ describe("Composer diff-stat pill (Item 5)", () => {
       );
       const { submissions } = renderComposer({ taskId: 5 });
 
-      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept File Edits");
+      expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept file edits");
       expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Extended");
 
       fireEvent.change(textarea(), { target: { value: "hi" } });

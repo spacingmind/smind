@@ -3252,8 +3252,8 @@ describe("App header shell (app-header-and-tabs AH)", () => {
     await resolveSidebar(socket, [TASK_A]);
 
     const toggles = () => ({
-      sidebar: within(screen.getByTestId("sidebar-expanded-header")).queryAllByRole("button", { name: "Toggle Sidebar" }),
-      header: within(screen.getByTestId("app-header")).queryAllByRole("button", { name: "Toggle Sidebar" }),
+      sidebar: within(screen.getByTestId("sidebar-expanded-header")).queryAllByRole("button", { name: "Toggle sidebar" }),
+      header: within(screen.getByTestId("app-header")).queryAllByRole("button", { name: "Toggle sidebar" }),
     });
     expect(toggles().sidebar).toHaveLength(1);
     expect(toggles().header).toHaveLength(0);

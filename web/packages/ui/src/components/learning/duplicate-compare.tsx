@@ -18,7 +18,7 @@ export function DuplicateBanner({ name, similarity, human }: { name: string; sim
       }
       description={
         human
-          ? "That skill is one you or a plugin wrote: smind never edits it. You can still approve this one as a separate skill, or reject it."
+          ? "That skill is one you or a plugin wrote: sMind never edits it. You can still approve this one as a separate skill, or reject it."
           : "Merge it into the existing skill to keep one, or keep both."
       }
     />

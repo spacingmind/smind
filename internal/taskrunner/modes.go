@@ -67,9 +67,9 @@ const ACPModeDefault = "default"
 // in headless mode without ever emitting a can_use_tool request.
 func claudeModes(spec providers.Spec) []ModeInfo {
 	modes := []ModeInfo{
-		{ID: ClaudeModeAcceptEdits, Label: "Accept File Edits", Description: "Automatically approves edit-focused tools without prompting"},
-		{ID: ClaudeModeDefault, Label: "Always Ask", Description: "Prompts for permission the first time a tool is used"},
-		{ID: ClaudeModePlan, Label: "Plan Mode", Description: "Analyze the codebase without executing tools or edits"},
+		{ID: ClaudeModeAcceptEdits, Label: "Accept file edits", Description: "Automatically approves edit-focused tools without prompting"},
+		{ID: ClaudeModeDefault, Label: "Always ask", Description: "Prompts for permission the first time a tool is used"},
+		{ID: ClaudeModePlan, Label: "Plan mode", Description: "Analyze the codebase without executing tools or edits"},
 	}
 	// Bedrock/Vertex still omit auto entirely (the daemon-env rule). A
 	// gateway instance keeps the entry and marks it disabled, unless a
@@ -101,8 +101,8 @@ func claudeAutoModeAvailable() bool {
 
 func codexModes() []ModeInfo {
 	return []ModeInfo{
-		{ID: CodexModeAuto, Label: "Default Permissions", Description: "Edit files and run commands with Codex's default approval flow."},
-		{ID: CodexModeFullAccess, Label: "Full Access", Description: "Edit files, run commands, and access the network without additional prompts.", AutoApproves: true},
+		{ID: CodexModeAuto, Label: "Default permissions", Description: "Edit files and run commands with Codex's default approval flow."},
+		{ID: CodexModeFullAccess, Label: "Full access", Description: "Edit files, run commands, and access the network without additional prompts.", AutoApproves: true},
 	}
 }
 

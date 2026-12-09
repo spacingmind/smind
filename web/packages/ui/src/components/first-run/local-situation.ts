@@ -59,7 +59,7 @@ export function describeLocalSituation(status: DaemonStatus | null): LocalSituat
     return {
       ...base,
       existing: null,
-      runBlocked: `Another program is using this computer's smind port (127.0.0.1:4648) without answering as sMind. ${PORT_NOTE}`,
+      runBlocked: `Another program is using this computer's sMind port (127.0.0.1:4648) without answering as sMind. ${PORT_NOTE}`,
       preselect: null,
     };
   }

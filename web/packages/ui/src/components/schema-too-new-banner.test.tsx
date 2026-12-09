@@ -16,7 +16,7 @@ describe("SchemaTooNewBanner", () => {
       />,
     );
     const banner = screen.getByTestId("schema-too-new-banner");
-    expect(banner).toHaveTextContent("newer version of smind");
+    expect(banner).toHaveTextContent("newer version of sMind");
     expect(banner).toHaveTextContent("Update this app");
     expect(banner).toHaveTextContent("/Users/me/.smind/smind.db");
     expect(banner).toHaveTextContent("/Users/me/Library/Application Support/smind/managed-daemon/smind.log");

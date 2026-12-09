@@ -171,7 +171,7 @@ function DesktopNotificationsSection() {
         {on ? (
           <SettingsRow
             label="Desktop notifications are on"
-            description="If nothing appears, check System Settings > Notifications for sMind (the app cannot read that permission back)."
+            description="If nothing appears, check System Settings → Notifications for sMind (the app cannot read that permission back)."
             control={
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" data-testid="desktop-notify-test" onClick={() => void sendTest()}>

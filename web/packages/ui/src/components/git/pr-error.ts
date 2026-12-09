@@ -130,9 +130,9 @@ export function describeArchiveError(err: unknown, op: "archive" | "restore"): P
 export function describePrStale(stale: string): string {
   switch (stale) {
     case "budget":
-      return "Showing the last known state. smind is saving its GitHub request budget.";
+      return "Showing the last known state. sMind is saving its GitHub request budget.";
     case "backoff":
-      return "Showing the last known state. GitHub didn't answer, so smind is waiting before it asks again.";
+      return "Showing the last known state. GitHub didn't answer, so sMind is waiting before it asks again.";
     case "rate_limited":
       return "Showing the last known state. GitHub is rate limiting requests.";
     case "unauthenticated":

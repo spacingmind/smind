@@ -29,9 +29,9 @@ const PROVIDERS: ProviderInfo[] = [
     defaultMode: "acceptEdits",
     liveModeSwitch: true,
     modes: [
-      { id: "acceptEdits", label: "Accept File Edits" },
-      { id: "default", label: "Always Ask" },
-      { id: "plan", label: "Plan Mode" },
+      { id: "acceptEdits", label: "Accept file edits" },
+      { id: "default", label: "Always ask" },
+      { id: "plan", label: "Plan mode" },
     ],
     models: [{ id: "claude-opus-5-5", label: "Opus 5.5" }],
   },
@@ -292,7 +292,7 @@ describe("HomeLanding", () => {
     await flush();
     fireEvent.click(screen.getByLabelText("Permission mode"));
     const options = await screen.findAllByRole("option");
-    fireEvent.click(options.find((o) => (o.getAttribute("aria-label") ?? o.textContent) === "Plan Mode")!);
+    fireEvent.click(options.find((o) => (o.getAttribute("aria-label") ?? o.textContent) === "Plan mode")!);
     await flush();
     type("Plan it");
     fireEvent.click(screen.getByTestId("home-send-button"));
@@ -314,7 +314,7 @@ describe("HomeLanding", () => {
     });
     const { onCreated } = renderHome();
     await flush();
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
     type("Again");
     fireEvent.click(screen.getByTestId("home-send-button"));
     await waitFor(() => expect(onCreated).toHaveBeenCalled());
@@ -469,7 +469,7 @@ describe("HomeLanding chip labels", () => {
       expect(trigger.className).not.toContain("size-11");
     }
     expect(thinking).toHaveTextContent("Standard");
-    expect(mode).toHaveTextContent("Accept File Edits");
+    expect(mode).toHaveTextContent("Accept file edits");
     // The chips wrap onto their own row first below sm; send stays on the right of the bottom row.
     expect(screen.getByTestId("home-run-chips").className).toContain("max-sm:order-first");
     expect(screen.getByTestId("home-run-chips").className).toContain("max-sm:w-full");

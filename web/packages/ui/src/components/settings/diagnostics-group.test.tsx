@@ -146,7 +146,7 @@ describe("settings diagnostics group", () => {
     await click(screen.getByTestId("doctor-run"));
     const button = screen.getByTestId("doctor-run");
     expect(button).toBeDisabled();
-    expect(button).toHaveTextContent("Running...");
+    expect(button).toHaveTextContent("Running…");
     expect(d.count()).toBe(1);
   });
 

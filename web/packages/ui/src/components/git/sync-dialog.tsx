@@ -209,7 +209,7 @@ function SyncForm({ taskId, mode, onClose, onPending }: { taskId: number; mode: 
           {showRebaseWarning && (
             <Alert
               variant="warning"
-              description="smind can't force-push; a rebased published branch needs a manual push --force-with-lease."
+              description="sMind can't force-push; a rebased published branch needs a manual push --force-with-lease."
               testId="sync-rebase-warning"
             />
           )}

@@ -203,7 +203,7 @@ function DaemonSection() {
             data-testid="daemon-restart"
             onClick={() => run(() => desktop.daemonRestart())}
             disabled={locked || !status.binaryInstalled}
-            title={status.binaryInstalled ? undefined : "No app-managed daemon binary is installed yet -- use Update/Install first"}
+            title={status.binaryInstalled ? undefined : "No app-managed daemon binary is installed yet — use Update or Install first"}
           >
             Restart
           </Button>

@@ -145,7 +145,7 @@ function ProbeResult({ probe }: { probe: ProbeView }) {
       <ProbeArmRows arms={probe.arms} workspaceId={probe.workspaceId} />
       {skillArm?.diff && <ProbeDiff diff={skillArm.diff} diffBytes={skillArm.diffBytes} />}
       <div className="flex flex-col gap-0.5" data-testid="probe-disclaimer">
-        <Quiet>Behavioural contrast on one replay of the source episode, not a measurement.</Quiet>
+        <Quiet>Behavioral contrast on one replay of the source episode, not a measurement.</Quiet>
         <Quiet>It says whether this skill fixes the observed failure here, nothing more. The decision stays yours.</Quiet>
       </div>
     </div>

@@ -164,7 +164,7 @@ export function ProviderDetail({
         </p>
         {item.kind === "other" ? (
           <p className="text-ui-sm text-muted-foreground">
-            These accounts' providers have no sMind consumer today.
+            No provider in sMind reads these accounts.
           </p>
         ) : null}
         {summary && !info?.plugin ? (
@@ -221,12 +221,12 @@ export function ProviderDetail({
         >
           {isRecipe ? (
             <span className="flex flex-col gap-0.5">
-              <span className="text-ui-base text-muted-foreground">Managed by smind</span>
+              <span className="text-ui-base text-muted-foreground">Managed by sMind</span>
               <span className="text-ui-xs text-muted-foreground">
-                Authenticates with the key stored in smind, not a CLI login. Test only checks the CLI binary and health — no network call, the key is not used.
+                Authenticates with the key stored in sMind, not a CLI login. Test only checks the CLI binary and health — no network call, the key is not used.
               </span>
               <span className="text-ui-xs text-muted-foreground" data-testid={`provider-config-dir-${item.id}`}>
-                Config directory: private (managed by smind)
+                Config directory: private (managed by sMind)
               </span>
             </span>
           ) : (

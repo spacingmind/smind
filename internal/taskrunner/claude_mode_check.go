@@ -20,9 +20,9 @@ var claudeModeRank = map[string]int{
 // labels, kept static so the check never depends on which modes this machine
 // offers).
 var claudeModeWords = map[string]string{
-	ClaudeModePlan:        "Plan Mode (plan)",
+	ClaudeModePlan:        "Plan mode (plan)",
 	ClaudeModeDefault:     "Manual, asks before each tool (default)",
-	ClaudeModeAcceptEdits: "Accept File Edits (acceptEdits)",
+	ClaudeModeAcceptEdits: "Accept file edits (acceptEdits)",
 	ClaudeModeAuto:        "Auto mode (auto)",
 	ClaudeModeBypass:      "Bypass (bypassPermissions)",
 }

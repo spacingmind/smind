@@ -148,7 +148,7 @@ describe("CreatePrDialog", () => {
   it("shows the cherry-pick note", async () => {
     await openDialog(preview({ head: { branch: "smind/pr-task-1", ref: "refs/heads/smind/pr-task-1", strategy: "cherry-pick" } }));
     expect(screen.getByTestId("create-pr-cherry-pick-note")).toHaveTextContent(
-      "smind will open this from a rebased copy (smind/pr-task-1); later updates aren't automatic.",
+      "sMind will open this from a rebased copy (smind/pr-task-1); later updates aren't automatic.",
     );
   });
 

@@ -111,7 +111,7 @@ function WorkspacePolicySection(_ctx: SettingsSectionContext) {
           <SettingsGroup testId="workspace-policy-form">
             <SettingsRow
               label="Data class"
-              description="trainsOnData profiles/providers are refused outside open-source."
+              description="Profiles and providers that train on your data are refused unless the data class is Open source."
               control={
                 <Select value={draft.dataClass} onValueChange={(v) => setDraft({ ...draft, dataClass: v as WorkspacePolicy["dataClass"] })}>
                   <SelectTrigger aria-label="Data class" data-testid="workspace-policy-data-class" className="w-full max-w-xs">

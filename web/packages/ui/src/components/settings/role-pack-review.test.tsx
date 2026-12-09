@@ -129,7 +129,7 @@ describe("role-pack review dialog", () => {
     await openReview(stale);
     const f = screen.getByTestId("role-pack-field-lead-permissionMode");
     expect(f).toHaveTextContent("capability");
-    expect(f).toHaveTextContent("Stored: default -> Pack: plan");
+    expect(f).toHaveTextContent("Stored: default → Pack: plan");
   });
 
   it("rolepack_state_badges_do_not_wrap", async () => {

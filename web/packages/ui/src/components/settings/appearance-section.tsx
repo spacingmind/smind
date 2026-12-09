@@ -169,10 +169,10 @@ export function AppearanceSection() {
           control={<StepGroup groupLabel="theme" options={THEME_OPTIONS} value={preference} onChange={setPreference} />}
         />
         <SettingsRow
-          label="Accent colour"
+          label="Accent color"
           description="Used for buttons, links and focus rings."
           control={
-            <div role="radiogroup" aria-label="Accent colour" className="flex flex-wrap gap-2" data-testid="settings-accent-swatches">
+            <div role="radiogroup" aria-label="Accent color" className="flex flex-wrap gap-2" data-testid="settings-accent-swatches">
               {ACCENT_SWATCHES.map((swatch) => {
                 const selected = accent === swatch.id;
                 return (
@@ -219,7 +219,7 @@ export function AppearanceSection() {
       <SettingsGroup title="Accessibility">
         <SettingsRow
           label="Motion"
-          description="Honour the system reduced-motion setting by default, or override it for less or more motion."
+          description="Honor the system reduced-motion setting by default, or override it for less or more motion."
           control={
             <StepGroup
               groupLabel="motion"

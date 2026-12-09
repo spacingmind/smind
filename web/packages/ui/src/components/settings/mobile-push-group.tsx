@@ -67,7 +67,7 @@ export function MobilePushGroup() {
                     disabled={!ready || test.isPending}
                     onClick={() => test.mutate()}
                   >
-                    {test.isPending ? "Sending..." : "Send test notification"}
+                    {test.isPending ? "Sending…" : "Send test notification"}
                   </Button>
                 </div>
               }

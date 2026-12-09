@@ -145,7 +145,7 @@ describe("Settings → GitHub", () => {
     await mount(status({ canSetToken: false }));
     expect(screen.getByTestId("github-token-input")).toBeDisabled();
     expect(screen.getByTestId("github-insecure")).toHaveTextContent(
-      "This connection isn't encrypted, so smind won't send a token over it. Use the relay, an ssh tunnel or TLS.",
+      "This connection isn't encrypted, so sMind won't send a token over it. Use the relay, an ssh tunnel or TLS.",
     );
     expect(screen.getByTestId("github-token-submit")).toBeDisabled();
   });

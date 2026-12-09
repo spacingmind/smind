@@ -110,7 +110,7 @@ export function RolePackReviewDialog({
                       </div>
                       {f.kind === "capability" ? (
                         <p className="text-ui-sm text-foreground-muted">
-                          Stored: {f.stored || "(empty)"} -&gt; Pack: {f.want || "(empty)"}
+                          Stored: {f.stored || "(empty)"} → Pack: {f.want || "(empty)"}
                         </p>
                       ) : (
                         <DiffText diff={f.diff} />
@@ -146,7 +146,7 @@ export function RolePackReviewDialog({
             </Button>
             {defaultCount > 0 && (
               <Button type="button" disabled={pending} data-testid="role-pack-apply" onClick={() => send([])}>
-                {pending ? "Applying..." : `Apply ${defaultCount} ${defaultCount === 1 ? "update" : "updates"}`}
+                {pending ? "Applying…" : `Apply ${defaultCount} ${defaultCount === 1 ? "update" : "updates"}`}
               </Button>
             )}
           </DialogFooter>
@@ -162,7 +162,7 @@ export function RolePackReviewDialog({
         title={confirm ? `Change ${fieldLabel(confirm.field.name)} of ${confirm.seat}?` : ""}
         description={
           confirm
-            ? `${fieldLabel(confirm.field.name)} changes what this seat may do. Stored: ${confirm.field.stored || "(empty)"} -> Pack: ${confirm.field.want || "(empty)"}.`
+            ? `${fieldLabel(confirm.field.name)} changes what this seat may do. Stored: ${confirm.field.stored || "(empty)"} → Pack: ${confirm.field.want || "(empty)"}.`
             : ""
         }
         confirmLabel="Take"

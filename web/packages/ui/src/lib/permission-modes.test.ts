@@ -22,7 +22,7 @@ const served: ProviderInfo[] = [
     supportsAutoAccept: true,
     liveModeSwitch: true,
   },
-  { id: "codex-native", modes: [{ id: "auto", label: "Default Permissions" }], defaultMode: "auto" },
+  { id: "codex-native", modes: [{ id: "auto", label: "Default permissions" }], defaultMode: "auto" },
 ];
 
 describe("permission-modes", () => {
@@ -38,7 +38,7 @@ describe("permission-modes", () => {
   });
 
   it("resolves an empty mode to the provider default", () => {
-    expect(permissionModeLabel([], "claude-native", "")).toBe("Accept File Edits");
+    expect(permissionModeLabel([], "claude-native", "")).toBe("Accept file edits");
   });
 
   it("shows an unknown mode id verbatim", () => {
@@ -56,6 +56,6 @@ describe("permission-modes", () => {
 
   it("describes mode plus auto-accept", () => {
     expect(describePermission(served, "glm", "", true)).toBe("Default · Auto-accept");
-    expect(describePermission([], "claude-native", "plan", false)).toBe("Plan Mode");
+    expect(describePermission([], "claude-native", "plan", false)).toBe("Plan mode");
   });
 });

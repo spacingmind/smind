@@ -15,7 +15,7 @@ function omissionText(c: ChatCompaction): string {
   const o = c.omitted;
   const calls = o.toolCalls ?? 0;
   const decisions = o.permissionDecisions ?? 0;
-  if (calls === 0 && decisions === 0) return "No tool calls or permission decisions were summarised away.";
+  if (calls === 0 && decisions === 0) return "No tool calls or permission decisions were summarized away.";
   return `Left out of the summary: ${calls} tool call(s) and their results (${o.toolFailures ?? 0} failed), ${decisions} permission decision(s).`;
 }
 
@@ -83,7 +83,7 @@ export function CompactionBanner({
                   <ul data-testid="chat-compaction-history" className="flex flex-col gap-0.5">
                     {history.map((h) => (
                       <li key={h.id}>
-                        {formatWhen(h.createdAt)} · {h.actor} · {h.turnsSummarised} summarised, {h.turnsKept} kept · ~{h.tokenEstimate} tokens ·{" "}
+                        {formatWhen(h.createdAt)} · {h.actor} · {h.turnsSummarised} summarized, {h.turnsKept} kept · ~{h.tokenEstimate} tokens ·{" "}
                         {h.active ? "active" : h.restoredAt ? "restored" : "replaced"}
                       </li>
                     ))}
@@ -97,7 +97,7 @@ export function CompactionBanner({
     >
       <span data-testid="chat-compaction-facts">
         Compacted {formatWhen(compaction.createdAt)}{compaction.actor === "auto" ? " (automatic)" : ""}: {compaction.turnsSummarised} older turn
-        {compaction.turnsSummarised === 1 ? "" : "s"} summarised, {compaction.turnsKept} kept verbatim, about {compaction.tokenEstimate} tokens. Full history stays
+        {compaction.turnsSummarised === 1 ? "" : "s"} summarized, {compaction.turnsKept} kept verbatim, about {compaction.tokenEstimate} tokens. Full history stays
         stored.
       </span>
     </NoticeBanner>
@@ -149,7 +149,7 @@ export function CompactPanel({
       }
     >
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span>Summarise older turns and start the next run from the summary; history stays stored. Keep the last</span>
+        <span>Summarize older turns and start the next run from the summary; history stays stored. Keep the last</span>
         <input
           data-testid="chat-compact-keep"
           aria-label="Turns to keep verbatim"

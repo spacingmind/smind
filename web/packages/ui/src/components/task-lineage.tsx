@@ -36,7 +36,7 @@ export function TaskLineageChips({
       {usage && node && (
         <span
           data-testid="task-tree-usage"
-          title={`Task total (this task and its subtree) -- own: ${usageChipText(node.usage.own) ?? "—"} · tree: ${usageChipText(node.usage.subtree) ?? "—"}`}
+          title={`Task total (this task and its subtree) — own: ${usageChipText(node.usage.own) ?? "—"} · tree: ${usageChipText(node.usage.subtree) ?? "—"}`}
           className="min-w-0 truncate rounded-full border px-2 py-0.5"
         >
           Task {usage}

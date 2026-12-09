@@ -37,7 +37,7 @@ const toolbar = (
       taskId={1}
       chatId={10}
       profiles={[{ ID: 7, Name: "Agent 7", Provider: "claude-native", PermissionMode: "", AutoAccept: false, ThinkingLevel: "", Notes: "", CreatedAt: "2026-01-01T00:00:00Z", UpdatedAt: "2026-01-01T00:00:00Z" }]}
-      providers={[{ id: "claude-native", label: "Claude Code", defaultMode: "default", modes: [{ id: "default", label: "Always Ask" }], models: [{ id: "claude-opus-5-5", label: "Opus 5.5" }] }]}
+      providers={[{ id: "claude-native", label: "Claude Code", defaultMode: "default", modes: [{ id: "default", label: "Always ask" }], models: [{ id: "claude-opus-5-5", label: "Opus 5.5" }] }]}
     >
       <div data-testid="toolbar-row" className={`flex flex-wrap items-center rounded-xl border border-input-border bg-input px-2 pb-2 pt-1 ${COMPOSER_TOOLBAR_GAP_CLASS}`} style={{ marginLeft: x }}>
         <span className="inline-flex"><AttachMenu disabled={false} onPickFiles={() => {}} /></span>
@@ -54,7 +54,7 @@ const daemon = new FakeUsageDaemon([]);
 daemon.providers = {
   providers: [
     { id: "glm", label: "GLM", defaultMode: "default", modes: [{ id: "default", label: "Default" }], models: [{ id: "glm-5.3", label: "GLM 5.3" }] },
-    { id: "claude-native", label: "Claude Code", defaultMode: "default", modes: [{ id: "default", label: "Always Ask" }], models: [{ id: "claude-opus-5-5", label: "Opus 5.5" }, { id: "claude-sonnet-5-5", label: "Sonnet 5.5" }] },
+    { id: "claude-native", label: "Claude Code", defaultMode: "default", modes: [{ id: "default", label: "Always ask" }], models: [{ id: "claude-opus-5-5", label: "Opus 5.5" }, { id: "claude-sonnet-5-5", label: "Sonnet 5.5" }] },
     { id: "codex", label: "Codex", defaultMode: "default", modes: [{ id: "default", label: "Default" }], models: [{ id: "gpt-5", label: "GPT-5" }] },
   ],
 } as never;

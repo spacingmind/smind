@@ -74,7 +74,7 @@ describe("export a learned skill", () => {
     expect(radios[0]!.checked).toBe(true);
     expect(dialog().textContent).toContain("This repository (its skills folder)");
     expect(dialog().textContent).toContain("~/.claude/skills");
-    expect(dialog().textContent).toContain("smind stops managing it");
+    expect(dialog().textContent).toContain("sMind stops managing it");
     expect(within(dialog()).queryByTestId("skill-export-force")).toBeNull();
   });
 

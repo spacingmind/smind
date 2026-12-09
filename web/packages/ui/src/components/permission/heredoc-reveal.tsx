@@ -74,7 +74,7 @@ function HeredocRow({
         <div className="mt-1 flex flex-col gap-1">
           {loading && (
             <div aria-live="polite" className="text-foreground-muted">
-              Loading...
+              Loading…
             </div>
           )}
           {error !== null && !loading && (

@@ -446,9 +446,9 @@ describe("ProviderDetail", () => {
       const d = recipeDaemon({ recipe: "zai-coding" });
       renderWithDaemon(<ProviderDetail item={zaiItem()} client={d.client} />, d);
       await flush();
-      expect(screen.getByTestId("provider-config-dir-zai-claude")).toHaveTextContent("private (managed by smind)");
+      expect(screen.getByTestId("provider-config-dir-zai-claude")).toHaveTextContent("private (managed by sMind)");
       expect(screen.queryByTestId("provider-env-zai-claude")).toBeNull();
-      expect(screen.getByTestId("provider-external-zai-claude")).toHaveTextContent("Managed by smind");
+      expect(screen.getByTestId("provider-external-zai-claude")).toHaveTextContent("Managed by sMind");
     });
 
     it("a plain instance keeps the CLI-login wording and the pinned card", async () => {

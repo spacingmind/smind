@@ -36,7 +36,7 @@ func TestClaudeModeMismatchNote(t *testing.T) {
 		{"empty request is silent", "", initFrame(`,"permissionMode":"default"`), nil, nil},
 		{"auto downgraded to default", "auto", initFrame(`,"permissionMode":"default"`), []string{"Manual", "Auto mode", "permissions.disableAutoMode", "The mode shown for this run is the one requested"}, nil},
 		{"bypass downgraded to default", "bypassPermissions", initFrame(`,"permissionMode":"default"`), []string{"permissions.disableBypassPermissionsMode"}, nil},
-		{"acceptEdits downgraded to default", "acceptEdits", initFrame(`,"permissionMode":"default"`), []string{"Manual", "Accept File Edits"}, nil},
+		{"acceptEdits downgraded to default", "acceptEdits", initFrame(`,"permissionMode":"default"`), []string{"Manual", "Accept file edits"}, nil},
 		{"more permissive than requested warns", "default", initFrame(`,"permissionMode":"bypassPermissions"`), []string{"Warning:", "Bypass", "smind did not change the mode"}, nil},
 		{"unknown mode is reported, never echoed, never as more permissive", "auto", initFrame(`,"permissionMode":"futureMode"`), []string{"does not know"}, []string{"futureMode", "Warning:"}},
 		{"a hostile mode string is not echoed", "auto", initFrame(`,"permissionMode":"\u001b[31mEVIL\n` + strings.Repeat("x", 5000) + `"`), []string{"does not know"}, []string{"EVIL", "\u001b", "xxxxxxxx"}},
@@ -155,7 +155,7 @@ func TestInitFrameMorePermissiveWarns(t *testing.T) {
 func TestInitFrameModeCheckDefaultsToAcceptEdits(t *testing.T) {
 	// No mode requested: the run asks the CLI for acceptEdits, so a CLI that reports default is a mismatch against it.
 	notes := modeNotes(runModeInit(t, ClaudeModeDefault, ""))
-	if len(notes) != 1 || !strings.Contains(notes[0], "Accept File Edits") {
+	if len(notes) != 1 || !strings.Contains(notes[0], "Accept file edits") {
 		t.Fatalf("mode notes = %v, want one against acceptEdits", notes)
 	}
 }

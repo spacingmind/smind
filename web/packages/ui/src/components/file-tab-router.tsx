@@ -91,7 +91,7 @@ export default function FileTabRouter({
           <NoPreviewPanel
             testId="no-preview-panel"
             title="No preview for this file type"
-            description={`This is ${kindLabel(route.stat.kind)}. It can not be shown here.`}
+            description={`This is ${kindLabel(route.stat.kind)}. It can't be shown here.`}
             extra={
               <FileActionButtons
                 pathActions={pathActions}

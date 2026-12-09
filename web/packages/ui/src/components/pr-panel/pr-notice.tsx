@@ -18,7 +18,7 @@ export function PRNotice({ details }: { details: Pick<PRDetails, "stale" | "refr
       text = "Couldn't refresh from GitHub just now; showing the last data.";
       break;
     case "rate_limited":
-      text = "GitHub is rate limiting smind; showing the last data.";
+      text = "GitHub is rate limiting sMind; showing the last data.";
       break;
     case "unauthenticated":
       text = "Not signed in to GitHub on this machine.";

@@ -62,7 +62,7 @@ function ProposedTab({ workspace, onOpen, openId }: { workspace: LearningWorkspa
         <SettingsEmptyCard
           testId="learning-empty-proposed"
           title="No proposals waiting"
-          description="When a run shows a reusable pattern, the skill smind would learn from it appears here for you to approve."
+          description="When a run shows a reusable pattern, the skill sMind would learn from it appears here for you to approve."
         />
       )}
       {list.length > 0 && (
@@ -101,7 +101,7 @@ function SkillsTab({
               ? workspace.learningMode === "off"
                 ? "Turn learning on for this workspace to start collecting skill proposals."
                 : "Approved proposals become skills that agents in this workspace can load."
-              : "Skills you archive, or that smind merges into another, are kept here."
+              : "Skills you archive, or that sMind merges into another, are kept here."
           }
         />
       )}

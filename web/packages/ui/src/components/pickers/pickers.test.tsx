@@ -7,8 +7,8 @@ import { ThinkingSelect } from "@/components/pickers/thinking-select";
 import { THINKING_LEVELS } from "@/lib/thinking-levels";
 
 const MODES = [
-  { id: "acceptEdits", label: "Accept File Edits", description: "Automatically approves edit-focused tools without prompting" },
-  { id: "default", label: "Always Ask", description: "Prompts for permission the first time a tool is used" },
+  { id: "acceptEdits", label: "Accept file edits", description: "Automatically approves edit-focused tools without prompting" },
+  { id: "default", label: "Always ask", description: "Prompts for permission the first time a tool is used" },
   { id: "bypassPermissions", label: "Bypass", description: "Skip all permission prompts (use with caution)", autoApproves: true },
 ];
 
@@ -26,7 +26,7 @@ describe("ModeSelect", () => {
     const trigger = screen.getByLabelText("Permission mode");
     expect(trigger).toBeInTheDocument();
     expect(screen.getByTestId("mode-select")).toBe(trigger);
-    expect(trigger).toHaveTextContent("Accept File Edits");
+    expect(trigger).toHaveTextContent("Accept file edits");
     expect(within(document.body).queryAllByRole("option")).toHaveLength(0);
 
     fireEvent.click(trigger);
@@ -69,7 +69,7 @@ describe("ModeSelect", () => {
     expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Provider default");
     fireEvent.click(screen.getByLabelText("Permission mode"));
     const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Provider default", "Accept File Edits", "Always Ask", "Bypass"]);
+    expect(options.map((o) => o.textContent)).toEqual(["Provider default", "Accept file edits", "Always ask", "Bypass"]);
     fireEvent.click(options[3]);
     expect(onChange).toHaveBeenCalledWith("bypassPermissions");
 
@@ -88,7 +88,7 @@ describe("ModeSelect", () => {
   it("mode items show description and check", async () => {
     render(
       <ModeSelect
-        modes={[{ id: "default", label: "Always Ask", description: "Asks before running tools" }, { id: "plan", label: "Plan" }]}
+        modes={[{ id: "default", label: "Always ask", description: "Asks before running tools" }, { id: "plan", label: "Plan" }]}
         value="default"
         onChange={() => {}}
         variant="pill"
@@ -97,9 +97,9 @@ describe("ModeSelect", () => {
     const trigger = screen.getByLabelText("Permission mode");
     fireEvent.click(trigger);
     expect(await screen.findByText("Asks before running tools")).toBeVisible();
-    expect(screen.getByRole("option", { name: "Always Ask" })).toHaveAttribute("data-state", "checked");
+    expect(screen.getByRole("option", { name: "Always ask" })).toHaveAttribute("data-state", "checked");
     expect(screen.getByRole("option", { name: "Plan" })).toHaveAttribute("data-state", "unchecked");
-    expect(trigger).toHaveTextContent("Always Ask");
+    expect(trigger).toHaveTextContent("Always ask");
     expect(trigger).not.toHaveTextContent("Asks before running tools");
   });
 
