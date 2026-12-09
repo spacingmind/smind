@@ -62,6 +62,10 @@ jobs:
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+          # Pin the release branch. Without it the action follows the repo's
+          # default branch (master), reads the config from there and finds
+          # no commits, so the release PR stops updating.
+          target-branch: develop
 
   # The release commit's own CI must be green before anything is uploaded
   # ((removed 2026-12-09, see git history), item 2). `release-please`
