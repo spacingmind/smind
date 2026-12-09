@@ -133,6 +133,9 @@ type taskSendOutput struct {
 	// Warnings (#1068, R8) are advisory notes about the started run (the
 	// write-scope overlap warning); empty when there is nothing to say.
 	Warnings []string `json:"warnings,omitempty"`
+	// Headroom (#1430) is the cached-only quota headroom block for Supervisor
+	// callers; omitted for other callers.
+	Headroom string `json:"headroom,omitempty"`
 }
 
 // mcpTaskSend wraps run.start (the non-blocking half of task.prompt, the
@@ -319,6 +322,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			SteerFallback       string   `json:"steerFallback"`
 			SteerFallbackReason string   `json:"steerFallbackReason"`
 			Warnings            []string `json:"warnings"`
+			Headroom            string   `json:"headroom"`
 		}
 		if err := callWS(ctx, client, "task_send", "run.start", params, &start); err != nil {
 			return nil, taskSendOutput{}, err
@@ -327,7 +331,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			RunID: start.RunID, Queued: start.Queued, QueueItemID: start.QueueItemID,
 			Steered: start.Steered, SteerID: start.SteerID,
 			SteerFallback: start.SteerFallback, SteerFallbackReason: start.SteerFallbackReason,
-			Warnings: start.Warnings,
+			Warnings: start.Warnings, Headroom: start.Headroom,
 		}, nil
 	}
 }

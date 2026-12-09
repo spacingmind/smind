@@ -39,6 +39,13 @@ type taskView struct {
 	IssueNumbers []int                   `json:"issueNumbers,omitempty"`
 	Validations  []TaskValidationSummary `json:"validations,omitempty"`
 	PRSummary    *TaskPRSummary          `json:"prSummary,omitempty"`
+
+	// Quota headroom and auto-pick result (#1430), populated on task.create
+	// when applicable; omitted elsewhere.
+	Headroom       string `json:"headroom,omitempty"`
+	ProfileID      int64  `json:"profileId,omitempty"`
+	ProfileName    string `json:"profileName,omitempty"`
+	AutoPickReason string `json:"autoPickReason,omitempty"`
 }
 
 // annotateLatestRun fills LatestRunProfile* on views from two queries.

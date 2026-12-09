@@ -285,6 +285,13 @@ type Registry struct {
 	// time.Now. A test seam.
 	wakeMeterNow func() time.Time
 
+	// Quota headroom configuration (#1430). All guarded by mu.
+	headroomSource     QuotaHeadroomSource
+	headroomStaleAfter time.Duration
+	headroomScope      string
+	headroomExhaustPct float64
+	headroomPreference []string
+
 	// grantClock is the clock saved grants expire by; nil = time.Now (tests).
 	grantClock func() time.Time
 	// retryGrace is added to a rate limit's reset instant for a "wait"

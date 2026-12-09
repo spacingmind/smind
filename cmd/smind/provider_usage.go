@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/accounts"
 	"github.com/spacingmind/smind/internal/codex"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
@@ -31,6 +32,7 @@ var (
 	_ quota.InstanceCreds          = (*zaiInstanceSource)(nil)
 	_ wsapi.ProviderUsageInstances = (*zaiInstanceSource)(nil)
 	_ runs.ProviderQuota           = (*providerQuotaAdapter)(nil)
+	_ runs.QuotaHeadroomSource     = (*cachedHeadroomAdapter)(nil)
 )
 
 func (s *zaiInstanceSource) derive(base string) (string, bool) {
@@ -274,4 +276,105 @@ func (a *providerQuotaAdapter) ExhaustedProviders(now time.Time) map[string]time
 		}
 	}
 	return out
+}
+
+// cachedHeadroomAdapter implements runs.QuotaHeadroomSource using ONLY
+// in-memory/stored caches (ProviderUsage.Peek, Poller.Peek, Passive.Active/
+// Observed). It never calls Touch, Refresh, or any provider usage endpoint.
+type cachedHeadroomAdapter struct {
+	reg     *providers.Registry
+	pu      *quota.ProviderUsage
+	poller  *quota.Poller
+	accts   *accounts.Registry
+	passive wsapi.PassiveUsage
+}
+
+func (a *cachedHeadroomAdapter) CachedQuota(provider, model string, now time.Time) runs.CachedQuotaSnapshot {
+	var snap runs.CachedQuotaSnapshot
+	var bestReport *quota.Report
+
+	if a.pu != nil {
+		res := a.pu.Peek(provider)
+		if res.Report != nil {
+			bestReport = res.Report
+		}
+	}
+
+	var spec providers.Spec
+	if a.reg != nil {
+		if s, ok := a.reg.Get(provider); ok {
+			spec = s
+			if s.Label != "" {
+				snap.AccountLabel = s.Label
+			}
+		}
+	}
+
+	if a.accts != nil && spec.AccountProvider != "" {
+		if list, err := a.accts.List(); err == nil {
+			for _, acc := range list {
+				if acc.Provider != spec.AccountProvider {
+					continue
+				}
+				if a.passive != nil {
+					for _, c := range a.passive.Active(acc.ID, now) {
+						if c.Scope == quota.CooldownAccount || (c.Scope == quota.CooldownModel && (model == "" || strings.Contains(strings.ToLower(model), strings.ToLower(c.Model)))) {
+							if c.Until.After(snap.CooldownUntil) {
+								snap.CooldownUntil = c.Until
+							}
+						}
+					}
+				}
+				if a.poller == nil {
+					continue
+				}
+				res := a.poller.Peek(acc.ID)
+				rep := res.Report
+				if a.passive != nil {
+					if obs, ok := a.passive.Observed(acc.ID); ok {
+						if drep, ok := quota.DisplayReport(res, &obs, a.poller.TTL(), now); ok {
+							rep = &drep
+						}
+					}
+				}
+				if rep == nil {
+					continue
+				}
+				if bestReport == nil || (rep.Status == quota.StatusAvailable && (bestReport.Status != quota.StatusAvailable || rep.FetchedAt.After(bestReport.FetchedAt))) {
+					bestReport = rep
+					snap.AccountLabel = quota.DisplayName(acc)
+				}
+			}
+		}
+	}
+
+	if bestReport == nil {
+		return snap
+	}
+	if bestReport.Status == quota.StatusUnavailable && bestReport.Problem != nil && bestReport.Problem.Kind == quota.ProblemNoQuota {
+		snap.NoPlanQuota = true
+		return snap
+	}
+	if bestReport.Status != quota.StatusAvailable {
+		return snap
+	}
+	snap.HasReport = true
+	snap.FetchedAt = bestReport.FetchedAt
+	for _, w := range bestReport.Windows {
+		cw := runs.CachedQuotaWindow{
+			ID:       w.ID,
+			Label:    w.ShortLabel,
+			UsedPct:  w.UsedPct,
+			ResetsAt: w.ResetsAt,
+		}
+		if cw.Label == "" {
+			cw.Label = w.Label
+		}
+		if w.Scope != nil {
+			cw.Scope = string(w.Scope.Kind)
+			cw.ScopeName = w.Scope.Name
+		}
+		snap.Windows = append(snap.Windows, cw)
+	}
+	return snap
 }
