@@ -9,6 +9,7 @@ import { InviteHostDialog } from "@/components/hosts/invite-host-dialog";
 import type { SettingsSectionContext } from "@/components/settings/settings-registry";
 import { ConfigSwitchRow, OpenDaemonSettingsButton } from "@/components/settings/config-switch-row";
 import { SettingsEmptyCard, SettingsGroup } from "@/components/settings/settings-layout";
+import { SettingsSectionTitle } from "@/components/settings/settings-title";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -100,10 +101,7 @@ export function HostsSection(_props: SettingsSectionContext) {
   return (
     <div className="flex flex-col gap-6" data-testid="settings-section-hosts">
       <section className="flex flex-col gap-2">
-        <div className="flex items-center justify-between gap-2">
-          <h3 className="text-ui-base font-medium text-foreground">Other hosts</h3>
-          {headerActions}
-        </div>
+        <SettingsSectionTitle title="Other hosts" actions={headerActions} alwaysShow />
 
         {data && <FleetSwitch />}
         {data && <FleetStateLine running={!data.off} />}
