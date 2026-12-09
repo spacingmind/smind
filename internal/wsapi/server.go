@@ -676,7 +676,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// handoff.review records the Lead's accepted/rejected, with no
 	// permission effect (the names deliberately match neither approve,
 	// deny nor respond, ADR-0017 #1).
-	hs["handoff.submit"] = handleHandoffSubmit(wm, reg)
+	hs["handoff.submit"] = handleHandoffSubmit(wm, reg, newBuilderGate(wm, db))
 	hs["handoff.review"] = handleHandoffReview(reg, admit)
 	hs["handoff.show"] = handleHandoffShow(db)
 	hs["daemon.info"] = handleDaemonInfo(info, reg)

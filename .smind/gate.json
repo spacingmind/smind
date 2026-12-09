@@ -1,0 +1,4 @@
+{
+  "command": "sh scripts/verify.sh",
+  "timeoutSec": 900
+}

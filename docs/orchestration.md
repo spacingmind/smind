@@ -382,6 +382,44 @@ each >= 1). They are live: `config.reload` applies a change to the next
 Which tools a seat sees depends on its profile; Peers see no orchestration
 tools.
 
+## Builder gate (#1431)
+
+`handoff_submit` used to be a report only. With a gate configured, the daemon
+judges a `delivered` candidate before it stores the handoff: it runs the
+workspace verify command in the task worktree at the candidate SHA.
+
+- **Config.** `<workspace root>/.smind/gate.json`:
+  `{"command": "sh scripts/verify.sh", "timeoutSec": 900}`. It is read from the
+  human-owned workspace checkout, never from the task worktree, so the run being
+  gated cannot edit its own gate. No file (or an empty command) means no gate and
+  behaviour is unchanged. `timeoutSec` defaults to 900 and is capped at 3600.
+  This repo ships the file, so the gate is on here.
+- **Preconditions.** The worktree HEAD must be exactly the candidate commit and
+  have no uncommitted tracked changes; otherwise the submit is refused (the gate
+  would not be judging the SHA the handoff names).
+- **States.** The command runs as `sh -c`; exit 0 is PASS, exit 2 INCONCLUSIVE
+  (the `scripts/verify.sh` convention), a timeout INCONCLUSIVE, any other exit
+  FAIL.
+  - FAIL refuses the handoff with the last 3000 bytes of output; nothing is
+    stored, so no PR and no validator follow from it.
+  - PASS is stored in the handoff's `verification.verified`, and the submit result
+    carries a `gate` summary (command, sha, state, exit, durationMs).
+  - INCONCLUSIVE is accepted but recorded in `verification.unknown`, never in
+    `verified`; the result says `validatorRequired`.
+- **Cache.** One run per (task, SHA), stored in `handoff_gates`. A second submit
+  of the same SHA reads the stored result (a cached FAIL refuses again) and does
+  not run the command.
+- **Validator evidence.** The validator prompt for that SHA gets a "Builder gate"
+  section with the stored result and output tail.
+- **Environment.** The command runs in its own process group (a timeout kills the
+  tree) with a scrubbed environment: no `SMIND_*`, GitHub, `XDG_*` or
+  token/secret variables, no ssh agent, no git prompts or global git config. `HOME` is a
+  gate-owned temp directory under the worktree's `.scratch` (removed after the
+  run), never the user's home, so nothing under `~/.smind` is reachable through
+  it. `TMPDIR` and `GOTMPDIR` point under `.scratch` and `GOCACHE`/`GOMODCACHE`
+  are pinned to the daemon's own caches so the build stays warm. It is not an OS
+  sandbox: an absolute path in the command can still name a file.
+
 ## Validators and validation contracts
 
 (ADR-0045, #1193.) `internal/validation` holds the contract, the verdict and

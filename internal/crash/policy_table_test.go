@@ -38,6 +38,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"wsapi.pumpEvents":                 {"contain+compensate", "closes the connection, so the client sees the drop instead of a silently dead event stream"},
 	"wsapi.stewardModeCompleter":       {"contain+compensate", "one isolated model turn behind a request: the runner's defer closes events and the compensating send unblocks the caller instead of leaving it waiting on errCh; logged"},
 	"runs.forwardEvents":               {"contain+compensate", "cancels the run and drains events, so the runner cannot block and drive finishes the run"},
+	"wsapi.builderGateWait":            {"contain+compensate", "waits for one builder-gate subprocess: the compensating send unblocks the handoff.submit that is waiting on done (it kills the process group on timeout) instead of hanging; logged"},
 	"workspace.cloneWait":              {"contain+compensate", "waits for one clone subprocess: compensating send unblocks runClone so it kills the process group and returns an error instead of hanging"},
 	"smind.serveListener":              {"die", "the daemon's front door: a contained panic would leave the daemon up with nothing listening or bridged"},
 	"smind.relayBridge":                {"die", "the daemon's front door: a contained panic would leave the daemon up with nothing listening or bridged"},

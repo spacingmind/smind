@@ -206,6 +206,21 @@ CREATE TABLE IF NOT EXISTS run_handoffs (
     reviewed_at TIMESTAMP
 );
 
+-- #1431: the builder gate result per (task, candidate SHA): the workspace verify
+-- command run at that commit when a delivered handoff is submitted. One row per
+-- SHA is the cache; the validator prompt cites it.
+CREATE TABLE IF NOT EXISTS handoff_gates (
+    task_id INTEGER NOT NULL REFERENCES tasks(id),
+    sha TEXT NOT NULL,
+    command TEXT NOT NULL,
+    state TEXT NOT NULL, -- PASS | FAIL | INCONCLUSIVE
+    exit_code INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER NOT NULL DEFAULT 0,
+    output_tail TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL,
+    PRIMARY KEY (task_id, sha)
+);
+
 -- ADR-0057: a chat forked from a finished turn of another chat of the same
 -- task. A side table, so no existing query over chats changes. mode is
 -- 'native' (the provider forked its own session) or 'seeded' (a fresh session
