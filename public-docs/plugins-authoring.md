@@ -511,6 +511,7 @@ smind plugin install ./acme                       # a directory (copied)
 smind plugin link ./acme                          # a directory, used in place, for development
 smind plugin install git+https://example.com/acme.git@<40-hex commit>
 smind plugin install ./acme.tar.gz#sha256=<64-hex hash>
+smind plugin install builtin:engineering          # a plugin embedded in this smind binary
 ```
 
 A Git source must name a full 40-character commit, and an archive must carry its

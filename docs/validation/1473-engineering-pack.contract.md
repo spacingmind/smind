@@ -25,7 +25,7 @@ acs:
       tests: [TestBuiltin_UpdateRecopiesFromBinary, TestBuiltin_ListReportsSource]
       mutations: [M_DAEMON_STAMP]
   - id: FOLD
-    text: "orchestration-pack/ and playbooks/ are removed and their content lives in engineering/; every live reference (code, tests, docs, READMEs) points at engineering instead. Historical records (CHANGELOG.md, docs/validation/1352-orchestration-pack.contract.md) keep their original wording."
+    text: "orchestration-pack/ and playbooks/ are removed and their content lives in engineering/; every live reference (code, tests, docs, READMEs) points at engineering instead: the C_OLD_REFS grep must print nothing. Historical records (CHANGELOG.md, docs/validation/) keep their original wording; the bare word 'playbooks' for the playbook workflow the pack still ships is legitimate."
     covers:
       commands: [C_OLD_REFS]
   - id: CARD
@@ -113,7 +113,7 @@ mutations:
     expectFail: [recommended_card_hidden_when_installed]
 commands:
   - id: C_OLD_REFS
-    run: "cd <repo-root> && ! git grep -n -e orchestration-pack -e playbooks -- ':!CHANGELOG.md' ':!docs/validation/1352-orchestration-pack.contract.md'"
+    run: "cd <repo-root> && git grep -n -e orchestration-pack -e 'plugin-examples/playbooks' -e 'playbooks:' -- ':!CHANGELOG.md' ':!docs/validation/'"
     timeoutSec: 60
   - id: C_DOCS
     run: "cd <repo-root> && grep -n 'Engineering pack' public-docs/plugins.md && grep -n 'engineering' public-docs/plugins-authoring.md"
