@@ -21,6 +21,7 @@ type taskTreeResult struct {
 	Nodes     []tasktree.Node    `json:"nodes"`
 	Truncated bool               `json:"truncated"`
 	Relations []TaskRelationEdge `json:"relations,omitempty"`
+	LineStop  *LineStopResult    `json:"lineStop,omitempty"`
 }
 
 // handleTaskTree is the task.tree read model (plan §4.1): exactly one of
@@ -88,7 +89,16 @@ func handleTaskTree(db *store.Store, reg *runs.Registry, stalled *stalledSource)
 		if err != nil {
 			return nil, fmt.Errorf("task.tree: %w", err)
 		}
-		return taskTreeResult{Nodes: nodes, Truncated: truncated, Relations: edges}, nil
+		ls, ok, lerr := db.GetLineStop(p.WorkspaceID)
+		if lerr != nil {
+			return nil, fmt.Errorf("task.tree: line stop: %w", lerr)
+		}
+		var lsRes *LineStopResult
+		if ok {
+			r := lineStopResult(p.WorkspaceID, ls, true)
+			lsRes = &r
+		}
+		return taskTreeResult{Nodes: nodes, Truncated: truncated, Relations: edges, LineStop: lsRes}, nil
 	}
 }
 

@@ -110,6 +110,8 @@ func run(args []string) int {
 		return cmdSpace(args[1:])
 	case "task":
 		return cmdTask(args[1:])
+	case "line":
+		return cmdLine(args[1:])
 	case "turn":
 		return cmdTurn(args[1:])
 	case "profile":

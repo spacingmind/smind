@@ -117,6 +117,17 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return out
 		},
+		LineStops: func() []inbox.LineStop {
+			stops, err := db.ListLineStops()
+			if err != nil {
+				return nil
+			}
+			out := make([]inbox.LineStop, 0, len(stops))
+			for _, ls := range stops {
+				out = append(out, inbox.LineStop{WorkspaceID: ls.WorkspaceID, PulledBy: ls.PulledBy, Reason: ls.Reason, PulledAt: ls.PulledAt})
+			}
+			return out
+		},
 		FailedRuns: func() []inbox.FailedRun {
 			var out []inbox.FailedRun
 			for taskID, f := range reg.TaskRunFacts() {
