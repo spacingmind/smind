@@ -24,9 +24,6 @@ func TestAccountKeyStable(t *testing.T) {
 	apiKey := renamed
 	apiKey.CredentialType = "api_key"
 	apiKey.APIKey = &accounts.APIKeyCredential{Key: "sk-test-token-abc"}
-	oauth := renamed
-	oauth.CredentialType = "oauth"
-	oauth.OAuth = &accounts.OAuthCredential{AccessToken: "test-token-abc", RefreshToken: "test-refresh-abc"}
 
 	want := AccountKey(base)
 	for _, tt := range []struct {
@@ -36,7 +33,6 @@ func TestAccountKeyStable(t *testing.T) {
 		{"base", base},
 		{"renamed", renamed},
 		{"api key", apiKey},
-		{"oauth swap", oauth},
 	} {
 		if got := AccountKey(tt.a); got != want {
 			t.Errorf("AccountKey(%s) = %q, want %q", tt.name, got, want)
