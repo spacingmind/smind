@@ -181,6 +181,13 @@ func TestHandoffSeed_NoProviderCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	runGitT(t, *e.task.WorktreePath, "config", "core.fsmonitor", hook)
+	runGitT(t, *e.task.WorktreePath, "config", "filter.handoff.clean", hook)
+	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, ".gitattributes"), []byte("README.md filter=handoff\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, "README.md"), []byte("changed\n"), 0644); err != nil {
+		t.Fatal(err)
+	}
 	head, err := workspace.GitHead(context.Background(), *e.task.WorktreePath)
 	if err != nil {
 		t.Fatal(err)
@@ -192,7 +199,7 @@ func TestHandoffSeed_NoProviderCall(t *testing.T) {
 	e.reg.SetCompactSummariser(forbiddenHandoffSummariser{t})
 	// No Runner or provider client exists in this path.
 	seed, err := e.reg.claimHandoffSeed(context.Background(), handoffRun(e, newHandoffChat(t, e)))
-	if err != nil || !strings.Contains(seed, "answer 2") {
+	if err != nil || !strings.Contains(seed, "answer 2") || !strings.Contains(seed, "README.md") {
 		t.Fatalf("seed %q err %v", seed, err)
 	}
 	if _, err := os.Stat(filepath.Join(*e.task.WorktreePath, "fsmonitor-invoked")); !os.IsNotExist(err) {

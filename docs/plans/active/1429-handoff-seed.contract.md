@@ -30,7 +30,7 @@ acs:
     text: Seed construction makes no provider or network call.
     covers:
       tests: [TestHandoffSeed_NoProviderCall]
-      mutations: [no-git-callback]
+      mutations: [provider-summariser]
   - id: AC7
     text: The same seed reaches Claude-native, Codex-native and OpenCode.
     covers:
@@ -67,10 +67,10 @@ mutations:
     find: marker := omissionMarker(om)
     replace: 'marker := ""'
     expectFail: [TestHandoffSeed_WithinBudget_OmissionMarkerAlways]
-  - id: no-git-callback
+  - id: provider-summariser
     file: internal/runs/handoff_seed.go
-    find: 'exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)'
-    replace: 'exec.CommandContext(ctx, "git", args...)'
+    find: (ExtractiveSummariser{}).Summarise(ctx, turns, budget)
+    replace: reg.CompactOptions(0).Summariser.Summarise(ctx, turns, budget)
     expectFail: [TestHandoffSeed_NoProviderCall]
 commands: []
 writeScope:

@@ -655,6 +655,7 @@ The first user run of a new task chat receives a **task handoff seed** by
 default when an earlier chat of that task has user runs. The newest earlier
 chat with runs is the source, including archived chats. The daemon reads local
 state and git only; seed construction never calls a provider or the network.
+Header capture disables repository-configured hooks, filters and external drivers.
 Claude-native, Codex-native and OpenCode receive it through the same prompt path.
 
 The seed contains the task header (locally derived issue ids, branch, stored PR

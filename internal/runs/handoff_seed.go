@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 
+	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -216,10 +216,8 @@ func (reg *Registry) handoffHeader(ctx context.Context, task store.Task) string 
 		ctx, cancel := context.WithTimeout(ctx, provenanceTimeout)
 		defer cancel()
 		git := func(args ...string) string {
-			cmd := exec.CommandContext(ctx, "git", append([]string{"-c", "core.fsmonitor=false"}, args...)...)
-			cmd.Dir = *task.WorktreePath
-			if output, err := cmd.Output(); err == nil {
-				return strings.TrimSpace(string(output))
+			if output, err := gitstate.DefaultRunner(ctx, *task.WorktreePath, args...); err == nil {
+				return strings.TrimSpace(output)
 			}
 			return "unavailable"
 		}
