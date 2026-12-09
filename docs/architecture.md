@@ -18,7 +18,7 @@ from a single binary (ADR-0001). Every client, local or remote, talks to that da
 | Piece | Path | Role |
 |---|---|---|
 | Entrypoint | `cmd/smind` | `serve` runs the daemon; the other subcommands (`task`, `account`, `profile`, `relay`, `host`, `mcp`, `provider`, `config`, `doctor`, …) are thin clients of a running daemon |
-| HTTP server | `internal/server` | `/healthz`, `/api/token`, `/api/login`, `/api/shutdown`, `/ws`, the model proxy routes (`/v1/messages`, `/v1/chat/completions`) and the embedded UI |
+| HTTP server | `internal/server` | `/healthz`, `/api/token`, `/api/login`, `/api/shutdown`, `/api/drain`, `/ws` and the embedded UI |
 | Embedded UI | `internal/server/dist` | the built web bundle, embedded with `//go:embed`, served on `/` |
 | WebSocket API | `internal/wsapi` | JSON RPC and server-pushed events (below) |
 | Config | `internal/config` | `$SMIND_HOME/config.yaml` (default `~/.smind`); listen address, relay, fleet and limits |
@@ -171,14 +171,8 @@ daemon what it missed instead of refetching everything. ADRs stay frozen; this s
 ## Agents and providers
 
 A run launches an agent through a provider runner (Claude, Codex, or an ACP agent over `internal/acp`). The provider
-registry, accounts and routing are in `docs/providers.md`. Permission requests pass through the policy engine
+registry, API-key accounts and CLI usage windows are in `docs/providers.md`. Permission requests pass through the policy engine
 (`internal/permpolicy`) before they reach a human.
-
-## Model proxy and routing
-
-`internal/server` proxies Anthropic- and OpenAI-shaped requests. `internal/routing` picks an account per session with session
-affinity (24 h default) and two policies: `hard` (a dedicated account) and `pool` (shared accounts, skipping exhausted or
-cooling-down ones using cached usage windows from `internal/quota`). Decisions are stored in `routing_decisions`.
 
 ## Relay
 

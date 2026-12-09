@@ -39,10 +39,8 @@ One meaning per term. The UI label wins; use these words in code, docs, issues a
 ## Providers and accounts
 
 - **Provider** — A coding agent backend smind can run (a CLI or ACP agent). See [providers.md](providers.md).
-- **Account** — A credential for a provider (`internal/accounts`); several accounts can serve one provider.
-- **Pool / routing policy** — How a workspace picks an account among several (`internal/routing`).
-- **Usage window** — A provider's quota period (for example a five-hour window) that routing reads to avoid an
-  exhausted account (`internal/quota`).
+- **Account** — An API-key credential for a provider (`internal/accounts`).
+- **Usage window** — A provider's quota period (for example a five-hour window) read from official CLI sources (`internal/quota`).
 
 ## Permissions
 
