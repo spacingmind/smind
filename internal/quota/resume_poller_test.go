@@ -145,36 +145,6 @@ func Test_poller_forced_refresh_is_not_delayed_after_a_resume(t *testing.T) {
 	}
 }
 
-// A token that expired while the machine slept is refreshed like any other and
-// is never reported as "login expired": the poller, the real fetcher and a
-// refresher that succeeds, through a resume. Provider calls are counted.
-func Test_poller_expired_token_after_resume_is_not_an_expiry_error(t *testing.T) {
-	srv := newUsageServer(t)
-	ref := &fetcherRefresher{cred: accounts.OAuthCredential{AccessToken: "access-new", RefreshToken: "refresh-new", ExpiresAt: time.Now().Add(100000 * time.Hour)}}
-	r := newResumeRigMk(t, func(reg *accounts.Registry, clk *fakeClock) ReportFetcher {
-		src := newAnthropicSource(srv.srv.Client())
-		src.url = srv.srv.URL + pathAnthropic
-		return newAccountFetcher(reg, map[string]providerSpec{"anthropic": {source: src, refresher: ref}}, clk.Now)
-	}, 0)
-	close(r.release) // the spread wait ends at once
-	r.touch(r.addOAuth("prime"))
-	r.advance(10*time.Minute, time.Second)
-	id := r.addOAuthExpiring("anthropic", "stale", time.Now().Add(-time.Minute))
-	res := r.touch(id)
-	if res.Report != nil && res.Report.Problem != nil && res.Report.Problem.Kind == ProblemExpired {
-		t.Fatalf("report = %+v, must not be expired", res.Report.Problem)
-	}
-	if n := ref.calls.Load(); n != 1 {
-		t.Errorf("refresher calls = %d, want 1", n)
-	}
-	if n := srv.Calls(); n != 2 {
-		t.Errorf("usage calls = %d, want 2 (prime + the refreshed account)", n)
-	}
-	if st := r.state(id); st.ConsecutiveFailures != 0 {
-		t.Errorf("consecutive failures = %d, want 0", st.ConsecutiveFailures)
-	}
-}
-
 // A forced refresh that joins a flight already waiting in the spread is not
 // delayed: it ends the wait.
 func Test_poller_forced_refresh_joining_a_spread_flight_skips_the_wait(t *testing.T) {

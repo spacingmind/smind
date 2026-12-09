@@ -27,19 +27,13 @@ const (
 )
 
 // fingerprint identifies a credential without revealing it: the first 8
-// bytes of the SHA-256 of the OAuth access token (or API key), hex. It is
-// compared against the stored rejected fingerprint and never logged or sent.
+// bytes of the SHA-256 of the API key, hex. It is compared against the
+// stored rejected fingerprint and never logged or sent.
 func fingerprint(a accounts.Account) string {
-	var secret string
-	switch {
-	case a.OAuth != nil:
-		secret = a.OAuth.AccessToken
-	case a.APIKey != nil:
-		secret = a.APIKey.Key
-	default:
+	if a.APIKey == nil {
 		return ""
 	}
-	return secretFingerprint(secret)
+	return secretFingerprint(a.APIKey.Key)
 }
 
 func secretFingerprint(secret string) string {

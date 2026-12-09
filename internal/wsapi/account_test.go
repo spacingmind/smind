@@ -105,23 +105,16 @@ func TestAccount_UpdateCredentialNeverEchoesCredential(t *testing.T) {
 	var created accountResult
 	mustDecode(t, readEnvelopeFor(t, ws, "add", 5*time.Second).Result, &created)
 
-	// oauth swap (type changes), then api_key swap with a baseUrl.
+	// OAuth payload is rejected.
 	sendRequest(t, ws, "swap", "account.updateCredential", map[string]any{
 		"id":         created.ID,
 		"credential": `{"access_token":"access-new","refresh_token":"refresh-new","expires_at":"2030-01-01T00:00:00Z"}`,
 	})
 	resp := readEnvelopeFor(t, ws, "swap", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("account.updateCredential error = %v", resp.Error.Message)
-	}
-	if bytes.Contains(resp.Result, []byte("refresh-new")) || bytes.Contains(resp.Result, []byte("access-new")) {
-		t.Fatalf("account.updateCredential returned credential material: %s", resp.Result)
+	if resp.Error == nil {
+		t.Fatal("account.updateCredential(oauth) error = nil, want rejected")
 	}
 	var updated accountResult
-	mustDecode(t, resp.Result, &updated)
-	if updated.CredentialType != accounts.CredentialTypeOAuth {
-		t.Fatalf("credentialType after oauth swap = %q, want oauth", updated.CredentialType)
-	}
 
 	sendRequest(t, ws, "swap2", "account.updateCredential", map[string]any{
 		"id": created.ID, "credential": "sk-ant-new", "baseUrl": "http://127.0.0.1:8080",
@@ -420,53 +413,5 @@ func TestAccount_ModelsRoundTrip(t *testing.T) {
 	mustDecode(t, readEnvelopeFor(t, ws, "clr", 5*time.Second).Result, &cleared)
 	if len(cleared.Models) != 0 {
 		t.Fatalf("cleared models = %v, want empty", cleared.Models)
-	}
-}
-
-// TestAccount_ListExposesHasIdentityNeverIdentity: account.list tells the UI
-// whether a row carries a stable identity (ADR-0033 D6) as a boolean, and the
-// identity itself never reaches the wire -- asserted on the raw JSON.
-func TestAccount_ListExposesHasIdentityNeverIdentity(t *testing.T) {
-	t.Parallel()
-	srv, registry, _ := newAccountTestServer(t)
-	ws := dialWS(t, srv, "tok")
-
-	identity := accounts.AccountIdentity("anthropic", "vendor-subject-1")
-	withIdentity, err := registry.AddOAuthWithIdentity("anthropic", "has-identity", accounts.OAuthCredential{AccessToken: "a", RefreshToken: "r"}, identity)
-	if err != nil {
-		t.Fatalf("AddOAuthWithIdentity() error = %v", err)
-	}
-	plain, err := registry.AddAPIKey("anthropic", "plain", "sk-ant-plain")
-	if err != nil {
-		t.Fatalf("AddAPIKey() error = %v", err)
-	}
-
-	sendRequest(t, ws, "list", "account.list", nil)
-	resp := readEnvelopeFor(t, ws, "list", 5*time.Second)
-	if resp.Error != nil {
-		t.Fatalf("account.list error = %v", resp.Error.Message)
-	}
-	if bytes.Contains(resp.Result, []byte(`"identity"`)) || bytes.Contains(resp.Result, []byte(identity)) || bytes.Contains(resp.Result, []byte("vendor-subject-1")) {
-		t.Fatalf("account.list leaks the identity: %s", resp.Result)
-	}
-	var listed []accountResult
-	mustDecode(t, resp.Result, &listed)
-	if len(listed) != 2 {
-		t.Fatalf("account.list = %s, want 2 accounts", resp.Result)
-	}
-	for _, a := range listed {
-		switch a.ID {
-		case withIdentity.ID:
-			if !a.HasIdentity {
-				t.Errorf("account %d hasIdentity = false, want true", a.ID)
-			}
-		case plain.ID:
-			if a.HasIdentity {
-				t.Errorf("account %d hasIdentity = true, want false", a.ID)
-			}
-		}
-	}
-	if !bytes.Contains(resp.Result, []byte(`"hasIdentity":true`)) || !bytes.Contains(resp.Result, []byte(`"hasIdentity":false`)) {
-		t.Fatalf("account.list = %s, want the hasIdentity key on every row", resp.Result)
 	}
 }
