@@ -12,6 +12,11 @@ import (
 // and agent_session start NULL -- provider binds on the chat's first run
 // (see BindChatProvider), agent_session is P2's to populate.
 func (s *Store) CreateChat(taskID int64, title string) (Chat, error) {
+	return s.CreateChatWithSeed(taskID, title, false)
+}
+
+// CreateChatWithSeed persists the opt-out atomically with the new chat.
+func (s *Store) CreateChatWithSeed(taskID int64, title string, noSeed bool) (Chat, error) {
 	now := time.Now().UTC()
 	var id int64
 	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
@@ -24,6 +29,9 @@ func (s *Store) CreateChat(taskID int64, title string) (Chat, error) {
 		}
 		if id, err = res.LastInsertId(); err != nil {
 			return nil, fmt.Errorf("chat id: %w", err)
+		}
+		if _, err := tx.Exec(`INSERT INTO chat_handoff_seeds (chat_id, no_seed) VALUES (?, ?)`, id, noSeed); err != nil {
+			return nil, err
 		}
 		return chatEventTx(tx, events.KindChatCreated, id, nil), nil
 	})

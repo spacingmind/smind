@@ -1705,8 +1705,19 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 			if pa, ok := r.promptAttachments(); ok {
 				ctx = taskrunner.WithPromptAttachments(ctx, pa)
 			}
-			// A seeded fork (ADR-0057) carries the earlier turns in its first prompt, once;
+			// A new chat carries its task handoff in the first prompt once;
 			// the stored prompt stays the user's own text.
+			if r.chatID != 0 && r.purpose == "" {
+				if seed, err := reg.claimHandoffSeed(ctx, r); err != nil {
+					log.Printf("runs: run %s: handoff seed: %v", r.id, err)
+				} else if seed != "" {
+					prompt = seed + prompt
+					r.mu.Lock()
+					r.deliveredPrompt = prompt
+					r.mu.Unlock()
+				}
+			}
+			// Seeded forks (ADR-0057) and compactions retain their own claims.
 			seeded := false
 			compactSeeded := false
 			if r.chatID != 0 {

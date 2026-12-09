@@ -23,7 +23,7 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_new", Description: "Create a task in a workspace. Returns {task:{id,worktreePath,branch,...}} (or host create: {task,host,globalId,taskId,runId,branch,idempotencyKey,replayed,note}). Pick at most one of baseRef/branch/prNumber for start point; worktree='none' for no-git scratch task."}, mcpTaskNew(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_list", Description: "List tasks in a workspace. Keys: tasks[{id,title,status,branch,worktreePath,...}], nextCursor, host."}, mcpTaskList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "chat_list", Description: "List a task's chats. Keys: chats[{id,title,archived,...}]."}, mcpChatList(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "chat_new", Description: "Create a chat under a task. Keys: chat{id,title,...}."}, mcpChatNew(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "chat_new", Description: "Create a chat under a task. Its first run gets a bounded task handoff seed by default; noSeed opts out. Keys: chat{id,title,...}."}, mcpChatNew(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_send", Description: "Start a run (returns {runId} immediately). Keys: runId, chatId, queued, queueId, position, host. Optional: profileId, model, permissionMode (no auto-approving modes), prompt or promptFile, brief. With host: starts remote run."}, mcpTaskSend(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_archive", Description: "Archive a finished task (checkpoints uncommitted changes onto its branch, removes worktree dir). Refuses while a run is active. Keys: task{id,...}."}, mcpTaskArchive(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "pr_watch", Description: "Watch your own task's PR."}, mcpPRWatch(client))
@@ -218,6 +218,7 @@ func mcpChatList(client *wsclient.Client) mcp.ToolHandlerFor[chatListInput, chat
 type chatNewInput struct {
 	TaskID int64  `json:"taskId" jsonschema:"id of the task to create the chat under"`
 	Title  string `json:"title,omitempty" jsonschema:"optional title for the new chat"`
+	NoSeed bool   `json:"noSeed,omitempty" jsonschema:"skip the default first-run task handoff seed"`
 }
 
 // mcpChatNew wraps chat.create: {taskId, title?} -> the created chat. An
@@ -232,7 +233,7 @@ func mcpChatNew(client *wsclient.Client) mcp.ToolHandlerFor[chatNewInput, chatNe
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in chatNewInput) (*mcp.CallToolResult, chatNewOutput, error) {
 		var chat map[string]any
 		if err := callWS(ctx, client, "chat_new", "chat.create", map[string]any{
-			"taskId": in.TaskID, "title": in.Title,
+			"taskId": in.TaskID, "title": in.Title, "noSeed": in.NoSeed,
 		}, &chat); err != nil {
 			return nil, chatNewOutput{}, err
 		}

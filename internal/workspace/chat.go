@@ -20,10 +20,15 @@ const defaultChatTitle = "Chat"
 // created first chat, so a user-named chat with an empty title reads as
 // genuinely untitled, not as a second "Chat".
 func (m *Manager) CreateChat(taskID int64, title string) (store.Chat, error) {
+	return m.CreateChatWithSeed(taskID, title, false)
+}
+
+// CreateChatWithSeed creates a chat with a durable first-run seed preference.
+func (m *Manager) CreateChatWithSeed(taskID int64, title string, noSeed bool) (store.Chat, error) {
 	if _, err := m.store.GetTask(taskID); err != nil {
 		return store.Chat{}, fmt.Errorf("create chat: %w", err)
 	}
-	c, err := m.store.CreateChat(taskID, title)
+	c, err := m.store.CreateChatWithSeed(taskID, title, noSeed)
 	if err != nil {
 		return store.Chat{}, fmt.Errorf("create chat: %w", err)
 	}

@@ -1222,3 +1222,11 @@ CREATE TABLE IF NOT EXISTS workspace_permission_scopes (
     updated_by   TEXT NOT NULL DEFAULT '',
     PRIMARY KEY (workspace_id, scope)
 );
+
+-- #1429: first-run handoff eligibility and its durable one-time claim.
+CREATE TABLE IF NOT EXISTS chat_handoff_seeds (
+    chat_id INTEGER PRIMARY KEY REFERENCES chats(id) ON DELETE CASCADE,
+    no_seed INTEGER NOT NULL DEFAULT 0,
+    seed TEXT,
+    used_at DATETIME
+);

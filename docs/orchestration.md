@@ -652,6 +652,41 @@ refused outside `open-source` (the floor; allow lists cannot override it). Refus
 are typed (`workspace_policy`) and name the rule. `profile_list` reports per-workspace
 `available`/`reason` so agents can pick an allowed profile.
 
+## New-chat handoff seeds (issue #1429)
+
+The first user run of a new task chat receives a **task handoff seed** by
+default when an earlier chat of that task has user runs. The newest earlier
+chat with runs is the source, including archived chats. The daemon reads local
+state and git only; seed construction never calls a provider or the network.
+Header capture disables repository-configured hooks, filters and external drivers.
+Claude-native, Codex-native and OpenCode receive it through the same prompt path.
+
+The seed contains the task header (locally derived issue ids, branch, stored PR
+number, current head SHA, and `git diff --stat` against the task's recorded base),
+the current handoff note, and the source chat's active compaction summary. When
+there is no active compaction, the daemon extracts question/answer lines from
+finished turns. Missing git metadata is explicitly `unavailable`. Full history
+remains in storage. This seed reuses `chat.compactBudget` (default 6000 tokens,
+four bytes per token), clipping the components while reserving the omission
+marker and boundaries. All historical data is inside a fenced `untrusted` block;
+backticks and the new-message boundary in source text are escaped. Tool payloads
+are excluded and the omission marker reports tool calls, failures and permission
+decisions omitted from the summary, including zero counts.
+
+The current note is the latest daemon-stored `handoff_submit` report for that
+task (outcome, candidate, verification and residual notes). Submitting again
+rewrites that run's report and makes it current; review decisions do not replace
+it. `smind task handoff show <taskId>` prints the current report as a JSON document
+(or `null` before any submission). No handoff file is written in the worktree.
+
+Use `smind task chat new <taskId> [title] --no-seed` to opt out, or pass
+`noSeed: true` to MCP `chat_new` / RPC `chat.create`. The preference is persisted
+atomically with chat creation. The seed is claimed durably once before dispatch;
+a second run, a provider failure/retry, or a daemon restart does not repeat it.
+A task without earlier chat runs gets no seed. Forks and compacted chats keep
+their existing context mechanisms; existing chats and system runs do not acquire
+new-chat seeds. Only chats created after this feature have seed eligibility.
+
 ## Chat compaction (issue #1151)
 
 A long chat can be compacted so its next run fits the model's context window

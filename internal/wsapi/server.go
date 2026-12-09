@@ -678,6 +678,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// deny nor respond, ADR-0017 #1).
 	hs["handoff.submit"] = handleHandoffSubmit(wm, reg)
 	hs["handoff.review"] = handleHandoffReview(reg, admit)
+	hs["handoff.show"] = handleHandoffShow(db)
 	hs["daemon.info"] = handleDaemonInfo(info, reg)
 	hs["run.attachment"] = handleRunAttachment(reg)
 	hs["forge.repos"] = handleForgeRepos(gh)

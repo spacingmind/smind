@@ -1239,11 +1239,12 @@ func handleChatCreate(wm *workspace.Manager) handlerFunc {
 		var p struct {
 			TaskID int64  `json:"taskId"`
 			Title  string `json:"title"`
+			NoSeed bool   `json:"noSeed"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("chat.create: invalid params: %w", err)
 		}
-		c, err := wm.CreateChat(p.TaskID, p.Title)
+		c, err := wm.CreateChatWithSeed(p.TaskID, p.Title, p.NoSeed)
 		if err != nil {
 			return nil, fmt.Errorf("chat.create: %w", err)
 		}

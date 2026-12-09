@@ -60,6 +60,7 @@ forge.setToken
 forge.status
 fs.listDir
 handoff.review
+handoff.show
 handoff.submit
 inbox.act
 inbox.count

@@ -10,7 +10,9 @@ package wsapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -310,4 +312,27 @@ func callerSeatLimits(reg *runs.Registry, profs *profiles.Registry, rc *requestC
 		return 0, false
 	}
 	return int(*p.MaxConcurrentRuns), true
+}
+
+// handleHandoffShow reads the task's current stored note for the human CLI.
+func handleHandoffShow(db *store.Store) handlerFunc {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		if err := refuseAgent("handoff.show", rc); err != nil {
+			return nil, err
+		}
+		var p struct {
+			TaskID int64 `json:"taskId"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, fmt.Errorf("handoff.show: %w", err)
+		}
+		if _, err := db.GetTask(p.TaskID); err != nil {
+			return nil, err
+		}
+		h, err := db.CurrentTaskHandoff(p.TaskID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return h, err
+	}
 }

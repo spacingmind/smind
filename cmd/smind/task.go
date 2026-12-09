@@ -274,7 +274,7 @@ type runLogsResult struct {
 
 func cmdTask(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind task <new|ls|send|runs|attach|wait|logs|stop|permissions|approve|deny|answer|mode|options|set-option|chat|queue|tree|archive|follow|unfollow|budget> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind task <new|ls|send|runs|attach|wait|logs|stop|permissions|approve|deny|answer|mode|options|set-option|chat|handoff|queue|tree|archive|follow|unfollow|budget> ...")
 		return 2
 	}
 	switch args[0] {
@@ -308,6 +308,8 @@ func cmdTask(args []string) int {
 		return cmdTaskOptions(args[1:])
 	case "set-option":
 		return cmdTaskSetOption(args[1:])
+	case "handoff":
+		return cmdTaskHandoff(args[1:])
 	case "chat":
 		return cmdTaskChat(args[1:])
 	case "queue":
@@ -1974,7 +1976,7 @@ func cmdTaskChatLs(args []string) int {
 }
 
 // cmdTaskChatNewUsage is printed on any argument error in cmdTaskChatNew.
-const cmdTaskChatNewUsage = "usage: smind task chat new <taskId> [title]"
+const cmdTaskChatNewUsage = "usage: smind task chat new <taskId> [title] [--no-seed]"
 
 // cmdTaskChatNew creates a chat under taskId; title is optional (the
 // daemon stores an omitted title as a genuinely untitled chat, never
@@ -1990,7 +1992,16 @@ func cmdTaskChatNew(args []string) int {
 		fmt.Fprintf(os.Stderr, "task chat new: invalid taskId %q: %v\n", args[0], err)
 		return 2
 	}
-	title := strings.Join(args[1:], " ")
+	noSeed := false
+	var words []string
+	for _, arg := range args[1:] {
+		if arg == "--no-seed" {
+			noSeed = true
+		} else {
+			words = append(words, arg)
+		}
+	}
+	title := strings.Join(words, " ")
 
 	client, err := dialDaemon(context.Background())
 	if err != nil {
@@ -2000,7 +2011,7 @@ func cmdTaskChatNew(args []string) int {
 	defer client.Close()
 
 	var chat chatRow
-	if err := client.Call(context.Background(), "chat.create", map[string]any{"taskId": taskID, "title": title}, &chat); err != nil {
+	if err := client.Call(context.Background(), "chat.create", map[string]any{"taskId": taskID, "title": title, "noSeed": noSeed}, &chat); err != nil {
 		fmt.Fprintf(os.Stderr, "task chat new: %v\n", err)
 		return 1
 	}
@@ -2701,5 +2712,31 @@ func cmdTaskQueueCancel(args []string) int {
 		return 1
 	}
 	fmt.Printf("queue item %d cancelled\n", itemID)
+	return 0
+}
+
+// cmdTaskHandoff prints the daemon-stored current note as a JSON document.
+func cmdTaskHandoff(args []string) int {
+	if len(args) != 2 || args[0] != "show" {
+		fmt.Fprintln(os.Stderr, "usage: smind task handoff show <taskId>")
+		return 2
+	}
+	taskID, err := parseInt64(args[1])
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 2
+	}
+	client, err := dialDaemon(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer client.Close()
+	var note json.RawMessage
+	if err := client.Call(context.Background(), "handoff.show", map[string]any{"taskId": taskID}, &note); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	fmt.Println(string(note))
 	return 0
 }
