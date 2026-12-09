@@ -88,8 +88,8 @@ mutations:
     expectFail: [TestEngineering_PackHasNoRepoPaths]
   - id: M_TASK_TARGET
     file: plugin-examples/engineering/skills/plan/SKILL.md
-    find: "Write the spec before the code."
-    replace: "Write the spec before the code, then run `task test`."
+    find: "Commit the spec, or file it in the tracker, before any code is written,"
+    replace: "Commit the spec, or file it in the tracker, then run `task test` before any code is written,"
     expectFail: [TestEngineering_PackHasNoRepoPaths]
   - id: M_BUILTIN_UNKNOWN
     file: internal/plugins/source.go
