@@ -29,6 +29,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"quota.providerFetch":              {"contain", "one-shot provider usage fetch: a panic leaves the cached usage stale; logged"},
 	"quota.refreshAll":                 {"contain", "one-shot refresh fan-out: a panic leaves the cached usage stale; logged"},
 	"wsapi.usageFetch":                 {"contain", "one-shot usage fetch behind a request: a panic leaves the cache stale; logged"},
+	"smind.hostwatch":                  {"contain", "advisory-only host sampler: a panic stops host-pressure inbox advisories (it never blocks, stops or starts a run); logged"},
 	"wsapi.browserResolve":             {"contain", "one DNS lookup for a linked peer's name on the live deny list: a panic is already a failed lookup (the last good answer stays, a never-resolved name fails the browser closed) and the flight is released by a defer; logged"},
 	"wsapi.browserKillSwitchWatch":     {"contain", "polls the kill switch every two seconds: a panic stops the watcher, and the per-call and settings-change revocations still apply; logged"},
 	"wsapi.hostWatch":                  {"contain", "host-sample persist ticker (telemetry): a panic stops sampling and run.health reports the host as stale or unknown; done still closes by defer so StopHostWatch returns; logged"},

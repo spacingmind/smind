@@ -24,6 +24,7 @@ import (
 	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
+	"github.com/spacingmind/smind/internal/hostwatch"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
@@ -354,6 +355,14 @@ func cmdServe(args []string) int {
 	// watches means zero forge calls. Its calls book the prwatch budget lane.
 	prPoller := &prwatch.Poller{DB: db, Provider: srv.API().ForgeProvider, Sink: prwatch.JournalSink{DB: db}}
 	crash.GoFatal("smind.prwatchPoller", func() { prPoller.Run(ctx, 30*time.Second) })
+
+	// #1460: host-pressure advisories over the notice path. The loop samples
+	// the host, evaluates the orchestration.hostWatch thresholds and raises
+	// advisory inbox items for the live chats of running tasks; it never
+	// blocks a tool call, stops a run or starts one.
+	wtRoot, _ := cfg.Worktrees.ResolveRoot()
+	hostSrc := hostwatch.NewPlatformSource(hostwatch.DefaultRoots(wtRoot, config.Dir(), ""))
+	wireHostWatch(ctx, cfg.Orchestration.HostWatch, srv.API(), hostSrc)
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {
