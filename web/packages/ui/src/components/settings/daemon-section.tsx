@@ -18,7 +18,7 @@ import { desktop, isDesktop, type AppSettings, type DaemonProgress, type DaemonS
  * over), plus the log file location. Browser Settings exposes only paired
  * devices; desktop process management stays in this component.
  */
-function DaemonSection() {
+function DaemonSection({ showSetup = true }: { showSetup?: boolean }) {
   const [status, setStatus] = useState<DaemonStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -227,7 +227,7 @@ function DaemonSection() {
       <RelayHostURL />
       <RelayConnectField />
       <DiagnosticsGroup />
-      <SetupSection />
+      {showSetup && <SetupSection />}
       <RelayDevicesGroup />
       <TailscaleGroup />
     </div>
@@ -251,8 +251,8 @@ function TailscaleGroup() {
  * The daemon part of Settings -> Hosts: in the desktop app the local daemon's status, version and management plus
  * its relay, devices and network; in a browser only the devices paired with this daemon and its network.
  */
-export function DaemonSettingsBody() {
-  return isDesktop ? <DaemonSection /> : (
+export function DaemonSettingsBody({ showSetup = true }: { showSetup?: boolean } = {}) {
+  return isDesktop ? <DaemonSection showSetup={showSetup} /> : (
     <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
       <RelayDevicesGroup />
       <TailscaleGroup />

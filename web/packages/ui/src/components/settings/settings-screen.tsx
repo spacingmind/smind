@@ -196,12 +196,37 @@ export function SettingsScreen({
     () => findSection(sections, initialSectionId)?.id ?? sections[0]?.id ?? null,
   );
   // A deep link to an old section id (an alias) lands on the section that absorbed it, scrolled to that part.
+  // Sections above the anchor (such as Connections loading saved daemons asynchronously) may grow shortly after
+  // mount, so keep the anchor aligned briefly until the user scrolls.
   useEffect(() => {
     if (!initialSectionId || sections.some((s) => s.id === initialSectionId)) return;
-    const frame = requestAnimationFrame(() => {
-      document.getElementById(`settings-anchor-${initialSectionId}`)?.scrollIntoView?.({ block: "start" });
+    const anchorId = `settings-anchor-${initialSectionId}`;
+    const scrollToAnchor = () => {
+      document.getElementById(anchorId)?.scrollIntoView?.({ block: "start" });
+    };
+    const frame = requestAnimationFrame(scrollToAnchor);
+    if (typeof ResizeObserver === "undefined") return () => cancelAnimationFrame(frame);
+    const content = document.getElementById(anchorId)?.parentElement;
+    if (!content) return () => cancelAnimationFrame(frame);
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      observer.disconnect();
+    };
+    const observer = new ResizeObserver(() => {
+      if (!stopped) scrollToAnchor();
     });
-    return () => cancelAnimationFrame(frame);
+    observer.observe(content);
+    const timer = window.setTimeout(stop, 600);
+    window.addEventListener("wheel", stop, { passive: true, once: true });
+    window.addEventListener("touchstart", stop, { passive: true, once: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+    };
     // Only on mount: the deep link is a one-time landing, not a sticky scroll position.
   }, []);
   const narrow = useIsMobile();

@@ -20,7 +20,7 @@ export function HostsPage(ctx: SettingsSectionContext) {
         </div>
       )}
       <div id="settings-anchor-daemon" className="scroll-mt-4">
-        <DaemonSettingsBody />
+        <DaemonSettingsBody showSetup={false} />
       </div>
       <div id="settings-anchor-hosts" className="scroll-mt-4">
         <HostsSection {...ctx} />
