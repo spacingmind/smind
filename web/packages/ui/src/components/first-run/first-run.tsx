@@ -160,7 +160,7 @@ export function FirstRun({
       await sleep(pollIntervalMs);
       if ((await desktop.daemonStatus()).reachable) return;
     }
-    throw new Error(`The daemon did not start answering within ${Math.round(pollTimeoutMs / 1000)} seconds. Check the log from Settings → Daemon, then retry.`);
+    throw new Error(`The daemon did not start answering within ${Math.round(pollTimeoutMs / 1000)} seconds. Check the log in Settings → Hosts, then retry.`);
   }
 
   async function runHere() {

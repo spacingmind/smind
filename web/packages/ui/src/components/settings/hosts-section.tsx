@@ -6,7 +6,7 @@ import { EditGrantDialog } from "@/components/hosts/edit-grant-dialog";
 import { EditLabelsDialog } from "@/components/hosts/edit-labels-dialog";
 import { HostRow } from "@/components/hosts/host-row";
 import { InviteHostDialog } from "@/components/hosts/invite-host-dialog";
-import { registerSettingsSection, type SettingsSectionContext } from "@/components/settings/settings-registry";
+import type { SettingsSectionContext } from "@/components/settings/settings-registry";
 import { ConfigSwitchRow, OpenDaemonSettingsButton } from "@/components/settings/config-switch-row";
 import { SettingsEmptyCard, SettingsGroup } from "@/components/settings/settings-layout";
 import { SettingsSectionTitle } from "@/components/settings/settings-title";
@@ -33,7 +33,7 @@ function messageOf(err: unknown): string {
  * A daemon with fleet disabled answers method-not-found, which the hook reads as `off`: a quiet state
  * with no actions, not an error. Live through `fleet.hosts.changed` (the event bridge refetches the list).
  */
-function HostsSection(_props: SettingsSectionContext) {
+export function HostsSection(_props: SettingsSectionContext) {
   const query = useFleetHosts();
   const actions = useFleetHostActions();
   const data = query.data ?? null;
@@ -102,7 +102,7 @@ function HostsSection(_props: SettingsSectionContext) {
   return (
     <div className="flex flex-col gap-6" data-testid="settings-section-hosts">
       <section className="flex flex-col gap-2">
-        <SettingsSectionTitle title="Hosts" actions={headerActions} />
+        <SettingsSectionTitle title="Other hosts" actions={headerActions} />
 
         {data && <FleetSwitch />}
         {data && <FleetStateLine running={!data.off} />}
@@ -268,14 +268,6 @@ function HostsSection(_props: SettingsSectionContext) {
   );
 }
 
-registerSettingsSection({
-  id: "hosts",
-  label: "Hosts",
-  description: "Other sMind hosts paired with this one.",
-  order: 140,
-  icon: <Icons.host aria-hidden className="size-3.5" />,
-  render: (ctx) => <HostsSection {...ctx} />,
-});
 
 /**
  * One line saying where the fleet stands, from two facts: whether the daemon answers fleet.host.list

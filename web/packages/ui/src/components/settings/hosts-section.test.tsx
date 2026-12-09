@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
-import "@/components/settings/hosts-section";
+import { HostsSection } from "@/components/settings/hosts-section";
 import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 
@@ -33,9 +33,7 @@ async function openMenuItem(menuId: string, itemId: string): Promise<void> {
 }
 
 async function renderSection(daemon: FleetDaemon) {
-  const section = listSettingsSections().find((s) => s.id === "hosts");
-  if (!section) throw new Error("hosts section did not register");
-  const view = renderWithDaemon(<>{section.render({ client: daemon.client, events: daemon.events })}</>, daemon);
+  const view = renderWithDaemon(<HostsSection client={daemon.client} events={daemon.events} />, daemon);
   await flush();
   return view;
 }

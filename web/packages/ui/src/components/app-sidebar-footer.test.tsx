@@ -112,9 +112,12 @@ describe("sidebar footer", () => {
     expect(screen.getByTestId("sidebar-footer-host-dot")).toHaveAttribute("data-status", "danger");
   });
 
-  it("host popover shows daemon rows only on desktop", async () => {
-    const web = renderFooter();
+  it("host popover has one Manage hosts row that opens Settings -> Hosts, on web and desktop", async () => {
+    const webOpen = vi.fn();
+    const web = renderFooter({ onOpenSettings: webOpen });
     openHost();
+    fireEvent.click(screen.getByTestId("sidebar-footer-host-manage"));
+    expect(webOpen).toHaveBeenLastCalledWith("hosts");
     expect(screen.queryByTestId("sidebar-footer-host-daemon")).not.toBeInTheDocument();
     expect(screen.queryByTestId("sidebar-footer-host-connections")).not.toBeInTheDocument();
     web.unmount();
@@ -144,11 +147,8 @@ describe("sidebar footer", () => {
       </Provider>,
     );
     openHost();
-    fireEvent.click(screen.getByTestId("sidebar-footer-host-daemon"));
-    expect(onOpenSettings).toHaveBeenLastCalledWith("daemon");
-    openHost();
-    fireEvent.click(screen.getByTestId("sidebar-footer-host-connections"));
-    expect(onOpenSettings).toHaveBeenLastCalledWith("connections");
+    fireEvent.click(screen.getByTestId("sidebar-footer-host-manage"));
+    expect(onOpenSettings).toHaveBeenLastCalledWith("hosts");
   });
 
   describe("switching host (desktop)", () => {

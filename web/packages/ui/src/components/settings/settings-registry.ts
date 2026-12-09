@@ -16,6 +16,11 @@ export interface SettingsSectionContext {
 export interface SettingsSection {
   /** Stable identity: the list's key, and what a later re-registration under the same id replaces rather than duplicates. */
   id: string;
+  /**
+   * Older section ids that now open this section, e.g. "daemon" and "connections" since both moved into Hosts. A
+   * deep link to an alias opens this section and scrolls to the element with id `settings-anchor-<alias>`.
+   */
+  aliases?: string[];
   label: string;
   /**
    * Optional group heading this section nests under in the settings nav

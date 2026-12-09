@@ -6,7 +6,6 @@ import { RelayConnectField } from "@/components/settings/relay-connect-field";
 import { RelayHostURL } from "@/components/settings/relay-host-url";
 import { RelayDevicesGroup } from "@/components/settings/relay-devices-group";
 import { DiagnosticsGroup } from "@/components/settings/diagnostics-group";
-import { registerSettingsSection } from "@/components/settings/settings-registry";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -91,7 +90,7 @@ function DaemonSection() {
   if (status.platform === "unsupported") {
     return (
       <div className="flex flex-col gap-2" data-testid="settings-section-daemon">
-        <SettingsGroup title="Daemon">
+        <SettingsGroup title="This daemon">
           <p data-testid="daemon-unsupported" className="px-4 py-3 text-ui-base text-muted-foreground">
             This platform isn&apos;t supported for app-managed daemon install. The desktop app manages a
             daemon on Windows and macOS only.
@@ -106,7 +105,7 @@ function DaemonSection() {
 
   return (
     <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
-      <SettingsGroup title="Daemon">
+      <SettingsGroup title="This daemon">
         <SettingsRow
           label="Status"
           control={<span data-testid="daemon-reachable">{status.reachable ? "Running" : "Not running"}</span>}
@@ -249,17 +248,15 @@ function TailscaleGroup() {
   );
 }
 
-registerSettingsSection({
-    id: "daemon",
-    label: "Daemon",
-    groupLabel: "Connection",
-    description: isDesktop ? "Local daemon status, version and app management." : "Devices paired with this daemon.",
-    order: 160,
-    icon: <Icons.host aria-hidden className="size-3.5" />,
-    render: () => isDesktop ? <DaemonSection /> : (
-      <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
-        <RelayDevicesGroup />
-        <TailscaleGroup />
-      </div>
-    ),
-});
+/**
+ * The daemon part of Settings -> Hosts: in the desktop app the local daemon's status, version and management plus
+ * its relay, devices and network; in a browser only the devices paired with this daemon and its network.
+ */
+export function DaemonSettingsBody() {
+  return isDesktop ? <DaemonSection /> : (
+    <div className="flex flex-col gap-6" data-testid="settings-section-daemon">
+      <RelayDevicesGroup />
+      <TailscaleGroup />
+    </div>
+  );
+}

@@ -132,7 +132,7 @@ export function WebPairDialog({ onClose, desktop = false }: { onClose: () => voi
         ) : (
           <div className="grid gap-3 text-ui-base">
             {expired && <p role="status">Automatic approval has ended. The shared link still works with manual approval. Create a new offer to open another approval window.</p>}
-            {desktop ? <p className="text-muted-foreground">On the other desktop, open Settings → Connections, add a relay pairing link, and review the relay address and daemon key before adding it.</p> : <>
+            {desktop ? <p className="text-muted-foreground">On the other desktop, open Settings → Hosts, add a relay pairing link, and review the relay address and daemon key before adding it.</p> : <>
             <label htmlFor="web-pair-base" className="font-medium">Self-hosted web address (optional)</label>
             <Input id="web-pair-base" aria-label="Self-hosted web address (optional)" value={webUrl} onChange={(event) => setWebUrl(event.target.value)} autoComplete="off" spellCheck={false} placeholder="https://app.spacingmind.com/" disabled={pending} />
             <p className="text-muted-foreground">Leave blank to use app.spacingmind.com. Use HTTPS, or HTTP on loopback, without a query or fragment.</p>

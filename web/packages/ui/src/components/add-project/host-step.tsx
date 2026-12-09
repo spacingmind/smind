@@ -52,7 +52,7 @@ export function HostStep() {
           <Icons.host className="size-4 shrink-0" />
           <span className="min-w-0 truncate text-ui-base">{saved.label}</span>
           {saved.address && <span className="min-w-0 truncate text-ui-sm">{saved.address}</span>}
-          <span className="ml-auto shrink-0 text-ui-sm">Switch it in Settings → Connections</span>
+          <span className="ml-auto shrink-0 text-ui-sm">Switch it in Settings → Hosts</span>
         </div>
       ))}
       {hosts.fleet.map((host) => (

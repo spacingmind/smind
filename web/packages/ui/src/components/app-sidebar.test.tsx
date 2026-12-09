@@ -1401,7 +1401,8 @@ describe("AppSidebar footer Host popover and agent palette entries (run-config I
     expect(byTitle.has("Settings: Providers")).toBe(true);
     expect(byTitle.has("New profile…")).toBe(true);
     expect(byTitle.has("Use profile: Quick Fixes")).toBe(true);
-    // The Connection group of Settings is desktop-only (this file runs as a web build).
+    // Settings -> Hosts exists in every build (this file runs as a web build); the old daemon entries are gone.
+    expect(byTitle.has("Settings: Hosts")).toBe(true);
     expect(byTitle.has("Settings: Daemon server")).toBe(false);
     expect(byTitle.has("Settings: Daemon")).toBe(false);
 

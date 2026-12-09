@@ -200,6 +200,23 @@ describe("SettingsScreen shell", () => {
     expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
   });
 
+  it("a deep link to an old section id opens the section that absorbed it (daemon and connections open Hosts)", () => {
+    for (const oldId of ["daemon", "connections"]) {
+      const view = renderWithClientProp(<SettingsScreen client={null} onNavigateBack={() => {}} initialSectionId={oldId} />);
+      expect(screen.getByTestId("settings-section-hosts-page")).toBeInTheDocument();
+      expect(screen.getByTestId("settings-nav-hosts")).toHaveAttribute("aria-current", "true");
+      view.unmount();
+    }
+  });
+
+  it("Hosts is one nav entry: there are no separate Daemon or Daemon server sections", () => {
+    const ids = listSettingsSections().map((s) => s.id);
+    expect(ids).toContain("hosts");
+    expect(ids).not.toContain("daemon");
+    expect(ids).not.toContain("connections");
+    expect(listSettingsSections().find((s) => s.id === "hosts")?.aliases).toEqual(["connections", "daemon"]);
+  });
+
   it("an unknown initialSectionId falls back to the first registered section instead of blanking the screen", () => {
     renderWithClientProp(<SettingsScreen client={null} onNavigateBack={() => {}} initialSectionId="does-not-exist" />);
 

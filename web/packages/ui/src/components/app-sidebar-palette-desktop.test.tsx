@@ -51,27 +51,26 @@ describe("AppSidebar palette entries in a desktop build", () => {
     vi.doUnmock("@/hooks/use-local-path-actions");
   });
 
-  it("registers Settings: Daemon server and Settings: Daemon in a desktop build", async () => {
+  it("registers one Settings: Hosts entry in a desktop build, and no separate daemon entries", async () => {
     const commands = await mountDesktopSidebar();
     const byTitle = new Map(commands.map((c) => [c.title, c]));
 
-    expect(byTitle.get("Settings: Daemon server")?.group).toBe("Settings");
-    expect(byTitle.get("Settings: Daemon")?.group).toBe("Settings");
+    expect(byTitle.get("Settings: Hosts")?.group).toBe("Settings");
+    expect(byTitle.has("Settings: Daemon server")).toBe(false);
+    expect(byTitle.has("Settings: Daemon")).toBe(false);
     expect(byTitle.has("Settings: Profiles")).toBe(true);
     expect(byTitle.has("Settings: Providers")).toBe(true);
   });
 
-  it("Settings: Daemon server opens the connections section and Settings: Daemon opens the daemon section", async () => {
+  it("Settings: Hosts opens the hosts section", async () => {
     const commands = await mountDesktopSidebar();
     const byTitle = new Map(commands.map((c) => [c.title, c]));
     const listener = vi.fn();
     window.addEventListener("smind:open-settings", listener);
     try {
-      byTitle.get("Settings: Daemon server")!.run();
-      byTitle.get("Settings: Daemon")!.run();
-      expect(listener).toHaveBeenCalledTimes(2);
-      expect((listener.mock.calls[0]![0] as CustomEvent).detail).toEqual({ sectionId: "connections" });
-      expect((listener.mock.calls[1]![0] as CustomEvent).detail).toEqual({ sectionId: "daemon" });
+      byTitle.get("Settings: Hosts")!.run();
+      expect(listener).toHaveBeenCalledTimes(1);
+      expect((listener.mock.calls[0]![0] as CustomEvent).detail).toEqual({ sectionId: "hosts" });
     } finally {
       window.removeEventListener("smind:open-settings", listener);
     }

@@ -2,11 +2,9 @@ import { runSettingsBackGuard } from "@/lib/settings-back-guard";
 import { Fragment, useEffect, useState } from "react";
 
 import "@/components/settings/appearance-section";
-import "@/components/settings/connections-section";
-import "@/components/settings/daemon-section";
 import "@/components/settings/general-section";
 import "@/components/settings/github-section";
-import "@/components/settings/hosts-section";
+import "@/components/settings/hosts-page";
 import "@/components/settings/learned-skills-section";
 import "@/components/settings/mcp-servers-section";
 import "@/components/settings/notifications-section";
@@ -25,7 +23,7 @@ import "@/components/settings/permission-setup-section";
 
 import { DesktopWindowControls } from "@/components/desktop-window-controls";
 import { SectionTitleInHeaderProvider } from "@/components/settings/settings-title";
-import { listSettingsSections } from "@/components/settings/settings-registry";
+import { listSettingsSections, type SettingsSection } from "@/components/settings/settings-registry";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -169,6 +167,12 @@ function SettingsNav({
  * silently, so a user does not assume these survive clearing site data
  * or moving to a different browser.
  */
+/** The section a deep link names, by its id or by one of its aliases (an old id it absorbed). */
+function findSection(sections: SettingsSection[], id: string | undefined): SettingsSection | undefined {
+  if (!id) return undefined;
+  return sections.find((s) => s.id === id) ?? sections.find((s) => s.aliases?.includes(id));
+}
+
 export function SettingsScreen({
   client,
   events = null,
@@ -189,8 +193,17 @@ export function SettingsScreen({
   const modal = variant === "modal";
   const sections = listSettingsSections();
   const [activeId, setActiveId] = useState<string | null>(
-    () => sections.find((s) => s.id === initialSectionId)?.id ?? sections[0]?.id ?? null,
+    () => findSection(sections, initialSectionId)?.id ?? sections[0]?.id ?? null,
   );
+  // A deep link to an old section id (an alias) lands on the section that absorbed it, scrolled to that part.
+  useEffect(() => {
+    if (!initialSectionId || sections.some((s) => s.id === initialSectionId)) return;
+    const frame = requestAnimationFrame(() => {
+      document.getElementById(`settings-anchor-${initialSectionId}`)?.scrollIntoView?.({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only on mount: the deep link is a one-time landing, not a sticky scroll position.
+  }, []);
   const narrow = useIsMobile();
   const [screenRef, compact] = useCompactBelow(COMPACT_NAV_BELOW_PX);
   // Initial "detail" (not derived from `narrow`, which is false on the

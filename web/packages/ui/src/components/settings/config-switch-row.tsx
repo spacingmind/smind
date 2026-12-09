@@ -32,7 +32,7 @@ export function OpenDaemonSettingsButton({ testId }: { testId: string }) {
       data-testid={testId}
       onClick={() => window.dispatchEvent(new CustomEvent("smind:open-settings", { detail: { sectionId: "daemon" } }))}
     >
-      Open Daemon settings
+      Open Hosts settings
       <Icons.arrowRight aria-hidden />
     </Button>
   );

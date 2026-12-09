@@ -87,10 +87,8 @@ describe("connections-section (desktop build)", () => {
     }));
 
     const { listSettingsSections } = await import("@/components/settings/settings-registry");
-    await import("@/components/settings/connections-section");
-    const section = listSettingsSections().find((s) => s.id === "connections");
-    if (!section) throw new Error("connections section did not register");
-    render(<>{section.render({ client: null })}</>);
+    const { ConnectionsSection } = await import("@/components/settings/connections-section");
+    render(<ConnectionsSection />);
     await flush();
     const platform = await import("@/lib/platform");
     return platform.desktop;
@@ -451,13 +449,11 @@ describe("Add via relay link (desktop build)", () => {
       desktop: api,
     }));
     const { listSettingsSections } = await import("@/components/settings/settings-registry");
-    await import("@/components/settings/connections-section");
-    const section = listSettingsSections().find((s) => s.id === "connections");
-    if (!section) throw new Error("connections section did not register");
-    const view = render(<>{section.render({ client: null })}</>);
+    const { ConnectionsSection } = await import("@/components/settings/connections-section");
+    const view = render(<ConnectionsSection />);
     await flush();
     await openAdd("relay");
-    return { api, view, section };
+    return { api, view, ConnectionsSection };
   }
 
   async function paste(value: string) {
@@ -594,10 +590,10 @@ describe("Add via relay link (desktop build)", () => {
   });
 
   it("drops the pasted link on unmount", async () => {
-    const { view, section } = await renderRelay();
+    const { view, ConnectionsSection } = await renderRelay();
     fireEvent.change(screen.getByTestId("relay-link-input"), { target: { value: LINK } });
     view.unmount();
-    render(<>{section.render({ client: null })}</>);
+    render(<ConnectionsSection />);
     await flush();
     await openAdd("relay");
     expect(screen.getByTestId("relay-link-input")).toHaveValue("");
