@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/spacingmind/smind/internal/push"
@@ -41,6 +42,13 @@ func TestLineStop_AgentPullsCannotRelease(t *testing.T) {
 	}
 	if created, _ := m["created"].(bool); !created {
 		t.Fatalf("expected created=true")
+	}
+
+	// A second pull by the same agent within the window is rate-limited
+	// (one pull per agent per hour).
+	_, err = pull(context.Background(), agent, json.RawMessage(fmt.Sprintf(`{"workspaceId":%d,"reason":"again"}`, ws.ID)))
+	if err == nil || !strings.Contains(err.Error(), "rate limited") {
+		t.Fatalf("second agent pull err=%v want rate limited", err)
 	}
 
 	// Agent cannot release.

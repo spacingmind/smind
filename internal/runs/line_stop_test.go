@@ -15,6 +15,9 @@ func TestLineStop_EveryStartPathRefuses(t *testing.T) {
 
 	wm, st := newTestWorkspaceManager(t)
 	reg := newTestRegistry(t, st)
+	// Delivery must actually attempt a start (not no-op on a missing starter)
+	// for the leave-queued check below to mean anything.
+	reg.SetStarter(wm, taskrunner.New(wm))
 	ctx := context.Background()
 
 	repo := newTestRepo(t)
@@ -69,8 +72,8 @@ func TestLineStop_EveryStartPathRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListChatQueue after deliver: %v", err)
 	}
-	if len(items) != 1 {
-		t.Fatalf("items after deliver=%d want 1 (must remain queued)", len(items))
+	if len(items) != 1 || items[0].Status != store.ChatQueueStatusQueued {
+		t.Fatalf("items after deliver=%+v want 1 (must remain queued)", items)
 	}
 }
 
@@ -115,6 +118,9 @@ func TestLineStop_ReleaseResumesQueueOrder(t *testing.T) {
 
 	wm, st := newTestWorkspaceManager(t)
 	reg := newTestRegistry(t, st)
+	// Delivery must actually attempt a start (not no-op on a missing starter)
+	// for the leave-queued check below to mean anything.
+	reg.SetStarter(wm, taskrunner.New(wm))
 
 	repo := newTestRepo(t)
 	ws, err := wm.CreateWorkspace(repo, "ws", "manual", nil)
@@ -152,7 +158,7 @@ func TestLineStop_ReleaseResumesQueueOrder(t *testing.T) {
 	// deliverOne while stopped leaves them queued in original order.
 	reg.deliverOne(chat.ID)
 	items, _ = st.ListChatQueue(chat.ID)
-	if len(items) != 2 || items[0].Prompt != "first" {
+	if len(items) != 2 || items[0].Prompt != "first" || items[0].Status != store.ChatQueueStatusQueued || items[1].Status != store.ChatQueueStatusQueued {
 		t.Fatalf("after stopped deliver: %+v", items)
 	}
 
