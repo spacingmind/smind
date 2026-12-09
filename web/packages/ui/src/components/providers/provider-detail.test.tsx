@@ -99,7 +99,7 @@ describe("ProviderDetail", () => {
     const card = screen.getByTestId("provider-cli-login-card-glm");
     expect(card).toHaveTextContent("Use the CLI's own login");
     expect(within(card).getByText("Default")).toBeInTheDocument();
-    expect(card).toHaveTextContent("Accounts are optional — they only route sMind's /v1 proxy; runs use the CLI's own login.");
+    expect(card).toHaveTextContent("Agent runs use this provider's own CLI login.");
     // A proxy-consumed account provider pins it above its not-connected block.
     view.rerenderWith(d, <ProviderDetail item={item({ accountIds: [], tone: "neutral", connected: false })} client={d.client} />);
     await flush();
@@ -186,34 +186,14 @@ describe("ProviderDetail", () => {
     expect(useProvidersViewStore.getState().selectedProviderId).toBe("claude-native");
   });
 
-  it("detail shows the proxy note for claude and codex only", async () => {
+  it("detail does not show removed /v1 proxy note", async () => {
     const d = daemon([]);
-    const { rerenderWith } = renderWithDaemon(
+    renderWithDaemon(
       <ProviderDetail item={item({ accountIds: [1], tone: "ok", connected: true })} client={d.client} />,
       d,
     );
     await flush();
-    expect(screen.getByTestId("provider-group-note-claude-native")).toHaveTextContent(
-      "Accounts here route sMind's /v1 proxy; agent runs use the CLI's own login.",
-    );
-    rerenderWith(
-      d,
-      <ProviderDetail
-        item={item({ id: "codex-native", label: "Codex", accountProvider: "openai", accountIds: [], tone: "neutral", connected: false })}
-        client={d.client}
-      />,
-    );
-    await flush();
-    expect(screen.getByTestId("provider-group-note-codex-native")).toBeInTheDocument();
-    rerenderWith(
-      d,
-      <ProviderDetail
-        item={item({ id: "kimi", label: "Kimi", kind: "api-key", accountProvider: "kimi", accountIds: [], tone: "neutral", connected: false })}
-        client={d.client}
-      />,
-    );
-    await flush();
-    expect(screen.queryByTestId("provider-group-note-kimi")).toBeNull();
+    expect(screen.queryByTestId("provider-group-note-claude-native")).toBeNull();
   });
 
   it("detail shows models and a collapsed diagnostics block", async () => {
@@ -246,15 +226,13 @@ describe("ProviderDetail", () => {
     expect(screen.getByTestId("provider-detail")).toHaveTextContent("Claude Code");
   });
 
-  it("relogin of another account remounts the panel and keeps its confirm", async () => {
+  it("requestRelogin does not start subscription OAuth", async () => {
     const ws = new FakeWsClient();
-    const work = { ...account(1, "anthropic"), hasIdentity: true };
-    const oldKey = { ...account(9, "anthropic"), label: "old-key", hasIdentity: false };
     const d = new FakeUsageDaemon([]);
     d.providers = { providers: PROVIDERS } as unknown as ProviderListResult;
-    d.accounts = [work, oldKey];
+    d.accounts = [account(1, "anthropic")];
     renderWithDaemon(
-      <ProviderDetail item={item({ accountIds: [1, 9], tone: "ok", connected: true })} client={ws as never} />,
+      <ProviderDetail item={item({ accountIds: [1], tone: "ok", connected: true })} client={ws as never} />,
       d,
     );
     await flush();
@@ -262,20 +240,7 @@ describe("ProviderDetail", () => {
       useProvidersViewStore.getState().requestRelogin(1, "claude-native");
     });
     await flush();
-    const first = await waitFor(() => ws.nth("account.oauthStart", 0));
-    expect(first.params).toMatchObject({ accountId: 1 });
-    act(() => {
-      useProvidersViewStore.getState().requestRelogin(9, "claude-native");
-    });
-    await flush();
-    expect(first.options?.signal?.aborted).toBe(true);
-    expect(screen.getByTestId("relogin-confirm")).toHaveTextContent("old-key");
-    await act(async () => {
-      fireEvent.click(screen.getByTestId("relogin-confirm-continue"));
-    });
-    const second = await waitFor(() => ws.nth("account.oauthStart", 1));
-    expect(second.params).toMatchObject({ accountId: 9, label: "old-key" });
-    expect(second.options?.signal?.aborted).not.toBe(true);
+    expect(ws.calls.filter((c) => c.method === "account.oauthStart")).toHaveLength(0);
   });
 
   it("models search is cleared when the provider changes", async () => {

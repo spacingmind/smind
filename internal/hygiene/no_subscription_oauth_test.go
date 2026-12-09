@@ -49,7 +49,7 @@ func TestNoSubscriptionOAuth_SourceGrep(t *testing.T) {
 			return nil
 		}
 		ext := filepath.Ext(path)
-		if ext != ".go" {
+		if ext != ".go" && ext != ".ts" && ext != ".tsx" {
 			return nil
 		}
 		rel, err := filepath.Rel(root, path)
