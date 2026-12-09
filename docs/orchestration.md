@@ -421,6 +421,24 @@ validated on both load and reload):
 | `orchestration.hostWatch.freeSpaceMinPct` | `5` | `0..100` (volume free space below threshold in percent) |
 | `orchestration.hostWatch.diskTpsMax` | `0` | `>= 0` (sustained disk TPS threshold; `0` = off / platform default) |
 
+### Host-pressure advisories (#1460)
+
+The daemon samples the host every `orchestration.hostWatch.seconds` and maps
+each `Sample` onto the advisory evaluator: load1 with the logical CPU count,
+the worst free space and disk tps over the sampled volumes and disks. A field
+the platform could not measure stays unknown and never trips a threshold.
+When a threshold is crossed (load and disk tps after `sustainedSamples`
+consecutive breaching samples; free space on one sample), each live chat of a
+running task gets one `host_pressure` advisory inbox item. It is rate limited
+to one advisory per chat per 5 minutes; a severity increase (`warn` to `red`)
+bypasses the limit. The advisory is informational only: it never blocks a
+tool call, stops a run, starts a run or queues anything.
+
+Supervisor policy (a note for the supervisor seat, not daemon enforcement):
+while the host is red, hold new lead launches, and resume after 2 consecutive
+green samples. That AUTO-HOLD rule is documented here rather than coded in
+this daemon.
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:
