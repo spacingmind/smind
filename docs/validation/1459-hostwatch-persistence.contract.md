@@ -25,39 +25,42 @@ acs:
       tests: [TestRenderRunHealth_HostBlock]
 tests:
   - name: TestHostSamples_BoundedRetention
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go test ./internal/store -run '^TestHostSamples_BoundedRetention$' -count=1"
+    run: "go test ./internal/store -run '^TestHostSamples_BoundedRetention$' -count=1"
     timeoutSec: 600
   - name: TestRunHealthRPC_IncludesUnknownHostBlock
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go test ./internal/wsapi -run '^TestRunHealthRPC_IncludesUnknownHostBlock$' -count=1"
+    run: "go test ./internal/wsapi -run '^TestRunHealthRPC_IncludesUnknownHostBlock$' -count=1"
     timeoutSec: 600
   - name: TestHostWatch_SourceFlowsToRunHealth
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go test ./internal/wsapi -run '^TestHostWatch_SourceFlowsToRunHealth$' -count=1"
+    run: "go test ./internal/wsapi -run '^TestHostWatch_SourceFlowsToRunHealth$' -count=1"
     timeoutSec: 600
   - name: TestHostWatch_PersistPrunesToCap
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go test ./internal/wsapi -run '^TestHostWatch_PersistPrunesToCap$' -count=1"
+    run: "go test ./internal/wsapi -run '^TestHostWatch_PersistPrunesToCap$' -count=1"
     timeoutSec: 600
   - name: TestRunHealth_JSONShapeStable
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go test ./internal/runhealth -run '^TestRunHealth_JSONShapeStable$' -count=1"
+    run: "go test ./internal/runhealth -run '^TestRunHealth_JSONShapeStable$' -count=1"
     timeoutSec: 300
   - name: TestRenderRunHealth_HostBlock
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go test ./cmd/smind -run '^TestRenderRunHealth_HostBlock$' -count=1"
+    run: "go test ./cmd/smind -run '^TestRenderRunHealth_HostBlock$' -count=1"
     timeoutSec: 600
 mutations:
   - id: M1
     file: internal/store/host_samples.go
-    change: "delete the second DELETE (the maxRows cap) in PruneHostSamples so rows are never evicted past the cap"
+    find: 'LIMIT ?)`,'
+    replace: 'LIMIT ?)` + " AND 1=0",'
     expectFail: [TestHostSamples_BoundedRetention]
   - id: M2
     file: internal/wsapi/hostwatch_persist.go
-    change: "drop the Status != StatusOK guard in hostRowFromSample so unknown samples are persisted as zero rows"
+    find: 'if s.Status != hostwatch.StatusOK {'
+    replace: 'if false {'
     expectFail: [TestHostWatch_SourceFlowsToRunHealth]
   - id: M3
     file: internal/wsapi/run_health.go
-    change: "make hostBlock return state unknown unconditionally"
+    find: 'row, err := db.LatestHostSample()'
+    replace: "row, err := db.LatestHostSample()\n\tif true {\n\t\treturn runhealth.HostBlock{State: runhealth.HostUnknown}\n\t}"
     expectFail: [TestRunHealthRPC_IncludesUnknownHostBlock, TestHostWatch_SourceFlowsToRunHealth]
 commands:
   - id: C1
-    run: "cd /Volumes/SN7100/Coding/.local/worktrees/smind/4/1459-hostwatch-persistence-and-run-dng1bndckr2o && go vet ./internal/store ./internal/wsapi ./cmd/smind"
+    run: "go vet ./internal/store ./internal/wsapi ./cmd/smind"
     timeoutSec: 600
 writeScope:
   paths: []
