@@ -69,6 +69,9 @@ type inboxHost struct {
 	// reviews is the steward review source the server installs after the
 	// inbox loop is already running, hence atomic.
 	reviews atomic.Pointer[func() ([]inbox.Review, error)]
+	// hostAdv is the host-pressure advisory source (#1460), installed after
+	// the loop is running, hence atomic.
+	hostAdv atomic.Pointer[func() []inbox.HostAdvisory]
 	bus     *eventBus
 	poke    chan struct{}
 	done    chan struct{}
@@ -102,6 +105,12 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 				return (*f)()
 			}
 			return nil, nil
+		},
+		HostAdvisories: func() []inbox.HostAdvisory {
+			if f := h.hostAdv.Load(); f != nil {
+				return (*f)()
+			}
+			return nil
 		},
 		PRChanges: func() []inbox.PRChange { return prwatch.Changes(db) },
 		AckPR:     prwatch.Ack(db, time.Now),
@@ -232,6 +241,11 @@ func (h *inboxHost) setLinkIssues(f func() []inbox.HostLinkIssue) {
 // setReviews installs the source of steward reviews.
 func (h *inboxHost) setReviews(f func() ([]inbox.Review, error)) {
 	h.reviews.Store(&f)
+}
+
+// setHostAdvisories installs the source of host-pressure advisories.
+func (h *inboxHost) setHostAdvisories(f func() []inbox.HostAdvisory) {
+	h.hostAdv.Store(&f)
 }
 
 func (h *inboxHost) stop() {
