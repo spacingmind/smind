@@ -65,7 +65,7 @@ func (e *ChatBusyError) Error() string {
 // (RespondPermission) before it
 // auto-resolves to a deny option itself, rather than blocking the run
 // forever -- see PermissionResolvedByTimeout and
-// docs/plans/active/task-permission-ux.md Item 2. Kept as its own named
+// (removed 2026-12-09, see git history) Item 2. Kept as its own named
 // constant, not a magic duration inline in Decide, specifically so it's
 // easy to find and tune later. 5 minutes is long enough that a human
 // actually looking at the UI has time to notice and act, short enough that
@@ -1065,7 +1065,7 @@ func (reg *Registry) withStoredUsage(out []RunSummary) {
 // error return instead of one only surfacing asynchronously), and to
 // resolve chatID and bind/validate the chat's provider -- see below.
 //
-// chatID is docs/decisions/0016-multiple-chats-per-task.md's P1.3/P1.5: 0
+// chatID is (removed 2026-12-09, see git history)'s P1.3/P1.5: 0
 // means "the task's default chat" (wm.DefaultChat), preserving every
 // pre-chats caller's behavior unchanged; a nonzero value must name a
 // non-archived chat belonging to taskID. A chat's provider binds on its
@@ -1984,7 +1984,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 	policyOn := detail != nil && detail.Policy != nil
 	askedByRule := detail != nil && detail.Policy != nil && detail.Policy.RuleID != "" && detail.Policy.Action == string(permpolicy.ActionAsk)
 
-	// A saved grant (docs/plans/completed/saved-grants.md) only ever turns the
+	// A saved grant ((removed 2026-12-09, see git history)) only ever turns the
 	// engine's plain, grantable `ask` into allow_once, after the floor and every
 	// rule; a request that qualifies and has no usable grant is offered one.
 	var grant *grantOffer
@@ -2110,7 +2110,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		// us -- for claude-native, this is the real `claude` CLI
 		// subprocess's own internal auto-deny fallback firing (see
 		// PermissionResolvedByProviderCancellation and
-		// docs/plans/active/claude-native-permission-cancellation.md), well
+		// (removed 2026-12-09, see git history)), well
 		// before either a human or smind's own timeout got a chance to
 		// resolve it. No option was actually chosen -- there may not even
 		// be a relevant one to synthesize -- so this only records *that*

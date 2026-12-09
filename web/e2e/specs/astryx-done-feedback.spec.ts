@@ -3,7 +3,7 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test, waitForRpc } from '../fixtures/test'
 
-// The opt-in "done" feedback (docs/plans/active/astryx-done-feedback.md): a check that draws once next to the task title in the
+// The opt-in "done" feedback ((removed 2026-12-09, see git history)): a check that draws once next to the task title in the
 // header when the viewed task's run finishes. Off by default, never under reduced motion. Frames (light and dark, the animation
 // paused at 0, 25, 50, 75 and 100 percent, plus a reduced-motion frame) are written when W2_FRAMES_DIR is set.
 

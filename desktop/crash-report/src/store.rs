@@ -1,6 +1,6 @@
 //! Port of `internal/crash` Record + store/rotate: the bounded, redacted,
 //! local-only crash report store shared with the daemon
-//! (docs/plans/completed/crash-capture-desktop.md).
+//! ((removed 2026-12-09, see git history)).
 
 use std::collections::HashMap;
 use std::fs;

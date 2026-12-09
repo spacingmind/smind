@@ -33,7 +33,7 @@ type acpSessionState struct {
 // trackACPSession records (under Runner's own lock) the session runACP
 // just created, replacing any prior state for the chat -- a chat's turns
 // are strictly one-session-at-a-time from the Registry's perspective (see
-// docs/decisions/0016-multiple-chats-per-task.md §4: Registry.Start
+// (removed 2026-12-09, see git history) §4: Registry.Start
 // rejects a second concurrent run on the same chat), and the newest
 // session is the only one a config-option call could ever reach.
 func (r *Runner) trackACPSession(chatID int64, sessionID string, client acpBackend, options []acp.ConfigOption) {

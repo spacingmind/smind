@@ -118,7 +118,7 @@ type Notifier interface {
 	NotifyTaskArchived(t store.Task)
 	NotifyTaskDeleted(id, workspaceID int64, spaceID *int64)
 
-	// Chat lifecycle topics (docs/decisions/0016-multiple-chats-per-task.md,
+	// Chat lifecycle topics ((removed 2026-12-09, see git history),
 	// following ADR 0009's own create/update/archive shape -- a chat, like
 	// a task, is archived rather than deleted, so there is no
 	// NotifyChatDeleted).

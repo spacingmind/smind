@@ -1,5 +1,5 @@
 // PairingScreen.tsx is Milestone 1's proof-of-life screen, extracted from
-// App.tsx for Milestone 2 (docs/plans/active/mobile-app-milestone-2.md
+// App.tsx for Milestone 2 ((removed 2026-12-09, see git history)
 // Item 2): paste a pairing URL, Connect. The difference from Milestone 1
 // is that the connection is NOT one-shot anymore -- on success the live
 // RelayConnection is handed to the app's screen stack instead of closing

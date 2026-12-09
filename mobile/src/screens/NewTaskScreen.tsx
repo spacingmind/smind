@@ -1,4 +1,4 @@
-// NewTaskScreen is the create-a-task form (docs/plans/active/
+// NewTaskScreen is the create-a-task form ((removed 2026-12-09, see git history)
 // mobile-create-task.md): a keyboard-safe ScrollView of Card sections
 // (PairingScreen's rhythm) whose submit runs newTask.ts's pure pipeline.
 // All submit state lives here; pure shaping lives in newTaskForm.ts and

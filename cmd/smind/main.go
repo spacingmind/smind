@@ -5,7 +5,7 @@
 // project/plugin/schedule/hub/permission/agent-mode/multi-host machinery,
 // no --host remote daemon support (smind is single-machine for now), and
 // no persistent multi-turn sessions (every send/prompt is a fresh one-shot
-// subprocess turn -- see docs/plans/active/run-registry-and-cli.md).
+// subprocess turn -- see (removed 2026-12-09, see git history)).
 package main
 
 import (

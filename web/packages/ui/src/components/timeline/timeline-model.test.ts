@@ -99,7 +99,7 @@ describe("appendTimelineEvent", () => {
     expect(items.map((i) => i.kind)).not.toContain("unknown");
   });
 
-  it("renders a 'raw' event (docs/decisions/0010-preserve-unknown-acp-event-kinds.md) as a fallback row, keeping its ACP kind", () => {
+  it("renders a 'raw' event ((removed 2026-12-09, see git history)) as a fallback row, keeping its ACP kind", () => {
     // The daemon forwards an ACP session-update kind it doesn't recognize
     // (e.g. "plan") as a "raw" wire event instead of dropping it. The wire
     // `type` is always the generic "raw" -- not informative on its own --

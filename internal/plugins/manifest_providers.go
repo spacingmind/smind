@@ -12,7 +12,7 @@ import (
 )
 
 // Wave D: a plugin contributes ACP providers, ids "<plugin>/<provider>"
-// (ADR-0042 section 7, docs/plans/active/plugins-wave-d.md).
+// (ADR-0042 section 7, (removed 2026-12-09, see git history)).
 
 // Caps of one provider contribution.
 const (

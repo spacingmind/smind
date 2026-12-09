@@ -578,4 +578,4 @@ the global switch is on.
 ## Further reading
 
 - [Plugins](plugins.md): installing and managing plugins, the Plugins page, themes and prompt commands.
-- [Plugin system decision record](../docs/decisions/0042-plugin-system.md)
+- [Plugin system decision record (git history)](https://github.com/spacingmind/smind/blob/b84266ea4/docs/decisions/0042-plugin-system.md)

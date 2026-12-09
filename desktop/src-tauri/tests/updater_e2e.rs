@@ -4,7 +4,7 @@
 //! `install_pending` cores run against it. The signing key is generated here,
 //! per test run; no real key or secret is ever read.
 //!
-//! Not covered here (still manual, see docs/plans/active/desktop-update-e2e.md):
+//! Not covered here (still manual, see (removed 2026-12-09, see git history)):
 //! the webview window, the menu click and `app.restart()`.
 //!
 //! An integration test (not a lib unit test) so build.rs can give its Windows

@@ -39,7 +39,7 @@ export function OpenDaemonSettingsButton({ testId }: { testId: string }) {
 }
 
 /**
- * One switch row for a global config key (ADR-0062; docs/plans/active/config-switches-ui.md). Everything shown
+ * One switch row for a global config key (ADR-0062; (removed 2026-12-09, see git history)). Everything shown
  * is the daemon's own answer: `writable` decides whether a switch exists, the value is always the re-read
  * one (no optimistic state), and every refusal is the daemon's sentence. Turning a key on, or resuming the
  * automations engine, asks first with the daemon's confirm sentence; turning off or pausing (the brake) does not.

@@ -1178,7 +1178,7 @@ html[data-tab-dragging="true"] * {
   cursor: grabbing !important;
 }
 
-/* DoneCheck (ADR-0064, docs/plans/active/astryx-done-feedback.md): the check draws itself in 500 ms and ends fully
+/* DoneCheck (ADR-0064, (#1444, removed 2026-12-09)): the check draws itself in 500 ms and ends fully
    drawn; reduced motion shows it static. */
 @keyframes smind-done-check-draw {
   from {

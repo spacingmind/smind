@@ -232,7 +232,7 @@ Ordered by value (what it would have caught ÷ cost to add):
 Checked the plans that shaped `app-sidebar.tsx`'s current logic and the one
 active plan that will touch it next:
 
-- **`docs/plans/completed/web-ui-foundation.md`** (the plan that first
+- **`(removed 2026-12-09, see git history)`** (the plan that first
   wired `workspace.list`/`task.list` into the sidebar) — its Test
   Scenarios section (`:38-64`) requires a WS client round-trip test, a
   `GET /api/token` test, and manual verification "against the real built
@@ -241,7 +241,7 @@ active plan that will touch it next:
   and manual, presupposes data already exists. Zero scenarios mention an
   empty/first-run/pre-seed state. The gap isn't "the scenario existed and
   was skipped" — **it was never written**.
-- **`docs/plans/completed/space-model-wiring.md`** (the plan that added
+- **`(removed 2026-12-09, see git history)`** (the plan that added
   the `spaces.map`/`ungroupedTasks` grouping logic that's the second crash
   site in §3) — its Test Scenarios (`:36-65`) explicitly call out "a
   workspace with **zero spaces** (today's common case, and every workspace
@@ -256,7 +256,7 @@ active plan that will touch it next:
   actually crashed. The manual E2E step (`:59-65`) again starts from
   "create a workspace, a space in it, a task inside that space, and a
   second task with no space" — populated by construction.
-- **`docs/plans/completed/web-ui-diff-viewer.md`** shows the repo's spec
+- **`(removed 2026-12-09, see git history)`** shows the repo's spec
   process *can* produce exactly the right kind of scenario when someone
   thinks to ask for it: `:41-46` requires testing "the no-changes case"
   for `task.diff` at the Go level, `:47-48` explicitly requires "an
@@ -268,7 +268,7 @@ active plan that will touch it next:
   to `workspace.list`/`space.list`/`task.list` (whose "no-changes case" is
   "no rows exist yet," an even more basic version of the same idea) nor to
   `task.files` (§3's Go-side sibling).
-- **`docs/plans/active/tab-registry-side-dock.md`** (not yet completed,
+- **`(removed 2026-12-09, see git history)`** (not yet completed,
   next in line to touch this code) — its Test Scenarios (`:32-43`) cover
   cross-task tab identity, close behavior, and attention badges; no
   empty/first-run scenario named, same pattern as the other plans. Since

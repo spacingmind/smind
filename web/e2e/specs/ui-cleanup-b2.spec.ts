@@ -3,7 +3,7 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { expect, test } from '../fixtures/test'
 
-// UI cleanup B2 (docs/plans/active/ui-cleanup-b2.md): D1 (one content column, so no tab shifts the
+// UI cleanup B2 ((removed 2026-12-09, see git history)): D1 (one content column, so no tab shifts the
 // content left or right) and D2 (the Agents / Safety & usage nav groups), measured on the running UI.
 // Frames only when UICLEAN2_FRAMES_DIR is set: one per tab, <index>-<id>-<project>.png.
 

@@ -800,7 +800,7 @@ func Run() {
 
 	case "tool_call":
 		// Exercises every new claudecode.Message kind
-		// docs/decisions/0008-structured-run-events.md added support for:
+		// (removed 2026-12-09, see git history) added support for:
 		// a ThinkingBlock, two ToolUseBlocks (one that later succeeds, one
 		// that later fails), and their matching ToolResultBlocks arriving
 		// on a subsequent "user" message -- proving Runner's claudeEvents

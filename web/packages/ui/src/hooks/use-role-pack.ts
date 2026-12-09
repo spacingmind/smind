@@ -5,7 +5,7 @@ import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
 
 /**
- * Role-pack sync (docs/plans/active/role-pack-sync.md, PR 2) on the shared query cache (ADR-0032).
+ * Role-pack sync ((removed 2026-12-09, see git history), PR 2) on the shared query cache (ADR-0032).
  * `profile.rolePack.check` is a read, but it carries role prompt text, so it is kept off the run-scoped
  * methods and answered only for the Settings -> Profiles human; `profile.rolePack.apply` is human-only
  * and local-only, and the daemon's refusal (an `RpcError`) is the mutation's error message, as-is.

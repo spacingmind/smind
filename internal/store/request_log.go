@@ -10,7 +10,7 @@ import (
 
 // CreateRequestLog inserts one proxied-request trace row. Called from
 // internal/server's bounded async writer (never synchronously from the
-// request path -- see docs/plans/active/orchestration-and-metering.md
+// request path -- see (removed 2026-12-09, see git history)
 // "M1"), so a caller here has already decided the write is worth
 // attempting; a failure is reported back to the caller to count and log,
 // not retried.

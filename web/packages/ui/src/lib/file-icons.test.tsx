@@ -7,7 +7,7 @@ describe("fileIconKey", () => {
   it("resolves a known extension, case-insensitively and off the last dot", () => {
     expect(fileIconKey("internal/workspace/git.go")).toBe("go");
     expect(fileIconKey("src/App.TSX")).toBe("code");
-    expect(fileIconKey("docs/plans/active/ui.min.md")).toBe("markdown");
+    expect(fileIconKey("internal/docs/readme.md")).toBe("markdown");
   });
 
   it("falls back to the generic file icon for an unknown extension", () => {

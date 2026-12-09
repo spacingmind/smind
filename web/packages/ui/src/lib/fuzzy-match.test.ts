@@ -7,7 +7,7 @@ const PATHS = [
   "web/packages/ui/src/components/file-preview.tsx",
   "web/packages/ui/src/components/file-explorer-pane.tsx",
   "internal/workspace/git.go",
-  "docs/plans/active/ui-redesign-parity.md",
+  "docs/validation/collector-spec.md",
 ];
 
 describe("fuzzyMatch", () => {

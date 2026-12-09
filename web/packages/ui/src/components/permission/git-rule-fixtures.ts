@@ -26,7 +26,7 @@ export const gitCommitDetail: PermissionDetail = {
     command: 'git commit -m "feat: add parser"',
     branch: "smind/task-x",
     perCall: true,
-    stagedFiles: ["internal/parser/parse.go", "internal/parser/parse_test.go", "docs/plans/active/parser.md", "README.md"],
+    stagedFiles: ["internal/parser/parse.go", "internal/parser/parse_test.go", "(removed 2026-12-09, see git history)", "README.md"],
   },
 };
 

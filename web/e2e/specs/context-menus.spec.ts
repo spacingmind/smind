@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures/test'
 
 // DT2 (a): the context menus are drawn from menu models (lib/menu-models.tsx). In the browser build, which is what this suite
 // runs, they are the in-page Radix menus, unchanged: this pins their items and takes the frames. The native menus exist only in
-// the desktop app (see docs/plans/active/desktop-native-feel.md). Frames are written only when MENU_FRAMES_DIR is set.
+// the desktop app (see (removed 2026-12-09, see git history)). Frames are written only when MENU_FRAMES_DIR is set.
 
 /** Waits for the menu's enter animation to finish so the frame shows the settled menu. */
 async function settled(menu: Locator) {

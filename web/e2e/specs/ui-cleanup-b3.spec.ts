@@ -3,7 +3,7 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { expect, test } from '../fixtures/test'
 
-// UI cleanup B3 (docs/plans/active/ui-cleanup-b3.md): Settings is a modal dialog over the workspace.
+// UI cleanup B3 ((removed 2026-12-09, see git history)): Settings is a modal dialog over the workspace.
 // Frames only when UICLEAN3_FRAMES_DIR is set.
 
 const widthOf = (testInfo: TestInfo) => testInfo.project.use.viewport?.width ?? 1280

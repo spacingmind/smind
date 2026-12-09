@@ -2,7 +2,7 @@
 # Developer ID code signing, notarization and stapling of the built macOS app, including the Go
 # sidecar, with the hardened runtime and committed entitlements. GATED ON SECRETS: it refuses to
 # run (exit 3, names the missing variables) unless the Human's Apple credentials are in the
-# environment; nothing here has ever been run against Apple (docs/plans/active/
+# environment; nothing here has ever been run against Apple ((removed 2026-12-09, see git history)
 # desktop-notarization-prep.md, ADR-0060 draft).
 #
 # usage: sign-notarize.sh --app <sMind.app> [--out <dir>] [--dmg <out.dmg>] [--updater-tarball <out.app.tar.gz>]

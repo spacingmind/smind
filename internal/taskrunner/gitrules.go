@@ -756,7 +756,7 @@ func hasShortFlag(args []string, letter byte) bool {
 // `sh -c '...'`/`bash -lc "..."` matches: the CLI splits compounds and
 // strips env/VAR= prefixes itself but does not unwrap shells, and
 // `Bash(git push:*)` alone is not enough for `git -C . push`
-// (docs/plans/active/agent-git-approvals.md D3, verified on claude 2.1.303).
+// ((removed 2026-12-09, see git history) D3, verified on claude 2.1.303).
 type claudeAskRule struct {
 	ID       string
 	Words    string

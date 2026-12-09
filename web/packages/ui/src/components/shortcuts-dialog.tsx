@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * The grouped, searchable, rebindable binding list -- what the Settings
  * screen's Shortcuts section (`components/settings/shortcuts-section.tsx`)
  * renders. This used to be a standalone `Shift+?` dialog; moving rebinding
- * into Settings (AC5 of `docs/plans/active/web-keyboard-tabs.md`) folded
+ * into Settings (AC5 of `(removed 2026-12-09, see git history)`) folded
  * the dialog into this file's `<ShortcutRows />`, which is now the whole of
  * what this file exports.
  */

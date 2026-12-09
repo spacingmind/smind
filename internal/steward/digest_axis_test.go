@@ -11,7 +11,7 @@ import (
 // digest, each with a marker string the tests look for.
 func fullAxisDigest() Digest {
 	d := axisDigest("AC1")
-	d.Spec.Sources = []SpecSource{{Kind: "plan", Ref: "docs/plans/active/MARK-PLAN.md", Status: "found"}}
+	d.Spec.Sources = []SpecSource{{Kind: "plan", Ref: "docs/validation/MARK-PLAN.md", Status: "found"}}
 	d.Spec.TestsInTree = map[string]bool{"TestMarkSpec": true}
 	d.Standards = &StandardsSection{BaseRef: "MARK-BASE", Files: []StandardsFile{{Path: "MARK-STD.md"}}, ChangedInDiff: true}
 	d.Task.Title = "MARK-SHARED-TITLE"

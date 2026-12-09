@@ -97,7 +97,7 @@ function formFromSeed(seed: ProfileSeed): ProfileFormState {
 type OpenCard = number | "new" | null;
 
 /**
- * Settings -> Profiles (ADR-0014 / docs/plans/active/agent-profiles.md):
+ * Settings -> Profiles (ADR-0014 / (removed 2026-12-09, see git history)):
  * create, edit, and delete named provider/permissionMode/thinkingLevel
  * bundles, stored in the daemon so every client (web, desktop, mobile,
  * CLI) shares the same list. No `model` field -- dropped from v1 entirely,

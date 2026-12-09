@@ -237,7 +237,7 @@ func TestRunner_RunPrompt_ClaudeNative(t *testing.T) {
 // TestRunner_RunPrompt_ClaudeNative_ToolCallEvents proves a Claude Agent
 // SDK tool-use message produces a tool-call event with id/name/input, and
 // its later tool-result message (success or failure) completes the same
-// id in place -- the Go test scenario docs/decisions/0008-structured-run-events.md
+// id in place -- the Go test scenario (removed 2026-12-09, see git history)
 // calls for. Also covers ThinkingBlock -> EventTypeThinking, using the
 // fake CLI's "tool_call" scenario (see runFakeClaudeCLI).
 func TestRunner_RunPrompt_ClaudeNative_ToolCallEvents(t *testing.T) {
@@ -295,7 +295,7 @@ func TestRunner_RunPrompt_ClaudeNative_ToolCallEvents(t *testing.T) {
 // success -- using the fake ACP agent's "structured" scenario. Also
 // covers a "plan" update, a kind acpEvent doesn't recognize, surfacing as
 // EventTypeRaw instead of being dropped
-// (docs/decisions/0010-preserve-unknown-acp-event-kinds.md).
+// ((removed 2026-12-09, see git history)).
 func TestRunner_RunPrompt_GLM_StructuredEvents(t *testing.T) {
 	t.Parallel()
 	wm, task := newTestTask(t, "structured")

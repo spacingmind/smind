@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// CI-green gate for a release commit (docs/plans/active/
+// CI-green gate for a release commit ((removed 2026-12-09, see git history)
 // desktop-release-hygiene.md, item 2): the --job job of the NEWEST push run
 // of --workflow for exactly --sha must have concluded success, and --tag
 // (if given) must still resolve to --sha. The GitHub API is reached only

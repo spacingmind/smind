@@ -85,7 +85,7 @@ const (
 // with no task-execution counterpart here at all, so they have no
 // ProviderInfo entry and can't be rendered by deriving purely from
 // SupportedProviders (see accounts-dialog.tsx's doc comment and
-// docs/plans/active/task-permission-ux.md's Item 7d note for that gap).
+// (removed 2026-12-09, see git history)'s Item 7d note for that gap).
 // AccountProvider is empty for providers with no credential row (kind:
 // "cli") and equal to the underlying internal/accounts ID for the three
 // that do -- account.add/account.oauthStart must always be called with

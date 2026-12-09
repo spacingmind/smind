@@ -1,7 +1,7 @@
 #!/bin/sh
 # Tests scripts/verify-classify.sh against fixtures in testdata/verify/:
 # one named case per row of the classification table in
-# docs/plans/active/e9-tri-state-verify.md, plus the exit-0, flaky and
+# (removed 2026-12-09, see git history), plus the exit-0, flaky and
 # usage-error rules. Each case checks RESULT, CAUSE and the process exit
 # code (0/1/2 for PASS/FAIL/INCONCLUSIVE).
 #

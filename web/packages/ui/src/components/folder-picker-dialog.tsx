@@ -17,7 +17,7 @@ import type { WsClientLike } from "@/lib/ws-client";
 
 /**
  * Server-side folder browser for "New workspace"'s Path field -- see
- * docs/plans/active/workspace-folder-picker.md. The web UI runs in a
+ * (removed 2026-12-09, see git history) The web UI runs in a
  * browser, so it can't offer a real OS path string any other way: the File
  * System Access API's showDirectoryPicker() returns a sandboxed handle, not
  * a path workspace.create can use. This walks internal/hostfs's fs.listDir

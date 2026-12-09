@@ -1,6 +1,6 @@
 #!/bin/sh
 # Runs the repo's verification steps (task build, task test, task lint) and
-# reports PASS / FAIL / INCONCLUSIVE per docs/plans/active/e9-tri-state-verify.md:
+# reports PASS / FAIL / INCONCLUSIVE per (removed 2026-12-09, see git history):
 # each step's combined output is classified by scripts/verify-classify.sh, a
 # FAIL stops the later steps, an INCONCLUSIVE step does not, and the overall
 # exit is 0 (PASS), 1 (FAIL) or 2 (INCONCLUSIVE), FAIL beating INCONCLUSIVE.

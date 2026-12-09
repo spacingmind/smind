@@ -761,7 +761,7 @@ func checkLockfiles(_ context.Context, r *repo, _ Options) Finding {
 func checkConventions(_ context.Context, r *repo, _ Options) Finding {
 	const title = "Contribution or decision-record conventions"
 	var have []string
-	for _, n := range []string{"CONTRIBUTING.md", "docs/decisions", "docs/adr", "docs/plans"} {
+	for _, n := range []string{"CONTRIBUTING.md"} {
 		if _, ok := r.stat(n); ok {
 			have = append(have, n)
 		}

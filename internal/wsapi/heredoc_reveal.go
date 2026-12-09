@@ -12,7 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 )
 
-// The two heredoc reveals (docs/plans/active/permission-heredoc-reveal.md).
+// The two heredoc reveals ((removed 2026-12-09, see git history)).
 // Permission cards and tool calls show a heredoc body elided; these RPCs hand
 // one body to a human who asked for it, passed through the same redactor the
 // audit uses. Both are human-only (a local or relay connection, never a

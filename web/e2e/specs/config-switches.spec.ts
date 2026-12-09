@@ -3,7 +3,7 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { expect, test } from '../fixtures/test'
 
-// B5 (docs/plans/active/config-switches-ui.md): the global config keys have a switch in Settings. UC5-01..05 run
+// B5 ((removed 2026-12-09, see git history)): the global config keys have a switch in Settings. UC5-01..05 run
 // against the REAL daemon the harness starts (a direct loopback connection, so config.set is allowed) and read its
 // config.yaml back; UC5-06..08 stub config.get / config.set through page.routeWebSocket for the read-only, env and
 // refusal states. Each test starts from the config.yaml the harness wrote (the daemon re-reads it on every get and

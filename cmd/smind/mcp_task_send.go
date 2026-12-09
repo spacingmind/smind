@@ -21,7 +21,7 @@ import (
 // immediately for the orchestrator to feed into task_wait/task_logs.
 //
 // It also carries ADR-0019 decision 6's guard (carried over from
-// docs/plans/active/provider-native-permission-modes.md AC11/S17): an
+// (removed 2026-12-09, see git history) AC11/S17): an
 // orchestrating agent may not pick an auto-approving permission
 // configuration itself. Caller-supplied permissionMode/autoAccept values
 // are checked with taskrunner.ModeAutoApproves against the provider.list

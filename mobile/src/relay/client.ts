@@ -1,5 +1,5 @@
 // client.ts kept Milestone 1's proof-of-life entry point working on top of
-// Milestone 2's persistent RelayConnection (docs/plans/active/
+// Milestone 2's persistent RelayConnection ((removed 2026-12-09, see git history)
 // mobile-app-milestone-2.md Item 1): the admit -> E2EE handshake ->
 // workspace.list sequence is now RelayConnection.connect + one call(),
 // and the old one-shot "read exactly one response then close" behavior is

@@ -1,5 +1,5 @@
 // Package mcpservers provides McpServer CRUD on top of internal/store,
-// validating each write against ADR-0018's transport rules (docs/decisions/
+// validating each write against ADR-0018's transport rules ((removed 2026-12-09, see git history)
 // 0018-agent-mcp-servers.md). It exists as its own package, mirroring
 // internal/profiles, so transport-shape validation lives outside
 // internal/store (which must not grow provider-protocol knowledge) and the

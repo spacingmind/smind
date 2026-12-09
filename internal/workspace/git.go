@@ -293,7 +293,7 @@ func snapshotIndexCtx(ctx context.Context, worktreePath string) (env []string, t
 // neither `git diff` nor `git diff --cached` shows without staging them
 // first. Instead this uses a single technique, verified against a real
 // worktree with staged, unstaged, untracked, and actually-committed
-// changes all present at once (see docs/plans/active/web-ui-diff-viewer.md's
+// changes all present at once (see (removed 2026-12-09, see git history)'s
 // Decisions section):
 //
 //  1. Take base, the task's stored base_sha.

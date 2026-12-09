@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Verifies an assembled release dist/ directory as one consistent set
-// (docs/plans/completed/desktop-release-hygiene.md, item 1): source version
+// ((removed 2026-12-09, see git history), item 1): source version
 // fields, daemon archives, desktop assets, checksums.txt + minisign
 // signature, latest.json, and the versions embedded in the sidecar
 // binaries. Read-only; pure functions + CLI; no dependencies; tar/unzip

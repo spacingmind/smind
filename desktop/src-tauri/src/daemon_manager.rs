@@ -3,7 +3,7 @@
 //! logic in `smind_daemon_client::daemon_manager` with the OS calls it
 //! needs (spawning the daemon process, hitting the network) plus Tauri
 //! glue (app data dir, event emission, app version). See
-//! `docs/plans/completed/desktop-managed-daemon.md`.
+//! `(removed 2026-12-09, see git history)`.
 
 use std::time::{SystemTime, UNIX_EPOCH};
 

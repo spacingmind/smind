@@ -179,7 +179,7 @@ func isFinishedNode(n tasktree.Node) bool {
 // handleTaskArchiveFinished is task.archiveFinished (PR-H11): archive the
 // finished descendants of a task, deepest first, never the task itself and
 // never anything running, idle or with a queued prompt. See
-// docs/plans/active/task-hierarchy-tiers.md PR-H11.
+// (removed 2026-12-09, see git history) PR-H11.
 func handleTaskArchiveFinished(wm *workspace.Manager, db *store.Store, reg *runs.Registry) handlerFunc {
 	const method = "task.archiveFinished"
 	return func(ctx context.Context, _ *requestContext, raw json.RawMessage) (any, error) {

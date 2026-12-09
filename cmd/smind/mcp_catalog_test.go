@@ -54,7 +54,7 @@ func TestMCP_NoToolAnswersQuestions(t *testing.T) {
 }
 
 // TestMCP_NoToolSavesOrRevokesGrants: a saved "allow always in this project" is a
-// human's standing decision (docs/plans/completed/saved-grants.md), so the MCP
+// human's standing decision ((removed 2026-12-09, see git history)), so the MCP
 // catalog has no tool that lists, saves or revokes one.
 func TestMCP_NoToolSavesOrRevokesGrants(t *testing.T) {
 	env := newMCPSession(t)

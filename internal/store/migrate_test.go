@@ -183,7 +183,7 @@ func assertRunsHasApprovalPolicyColumn(t *testing.T, s *Store) {
 }
 
 // preChatsSchema recreates the schema shape from immediately before
-// docs/decisions/0016-multiple-chats-per-task.md: no chats table, no
+// (removed 2026-12-09, see git history): no chats table, no
 // runs.chat_id -- otherwise identical to today's schema.sql (including
 // approval_policy, so this exercises the chats migration in isolation from
 // the older approval_policy one). This is what a real pre-chats smind.db

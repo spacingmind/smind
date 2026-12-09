@@ -59,7 +59,7 @@ import { queryKeys } from "@/lib/query-keys";
  * LoginCoordinator only ever match against the former, so every add/connect
  * call below must use accountProvider, never id.
  *
- * Known gap (see docs/plans/active/task-permission-ux.md's Item 7d note):
+ * Known gap (see (removed 2026-12-09, see git history)'s Item 7d note):
  * xai and antigravity are accounts-only providers with no taskrunner
  * counterpart at all, so provider.list has no entry for them and this
  * dialog can no longer offer to add one -- unifying that would mean

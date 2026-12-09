@@ -1,6 +1,6 @@
 #!/bin/sh
 # Classifies one verification step's combined output into PASS / FAIL /
-# INCONCLUSIVE per docs/plans/active/e9-tri-state-verify.md: the first
+# INCONCLUSIVE per (removed 2026-12-09, see git history): the first
 # matching row of the classification table wins (rows 5 before 6 before
 # 7..10), and an unrecognised non-zero exit is FAIL (the classifier fails
 # closed).
