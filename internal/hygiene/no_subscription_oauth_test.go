@@ -79,3 +79,17 @@ func TestNoSubscriptionOAuth_SourceGrep(t *testing.T) {
 		t.Fatalf("forbidden subscription OAuth client IDs or endpoints found:\n%s", strings.Join(hits, "\n"))
 	}
 }
+
+// TestNoSubscriptionOAuth_NoUTLSInGoMod enforces AC2 of #1442: the uTLS
+// dependency is gone from go.mod.
+func TestNoSubscriptionOAuth_NoUTLSInGoMod(t *testing.T) {
+	t.Parallel()
+
+	data, err := os.ReadFile(filepath.Join(repoRoot(t), "go.mod"))
+	if err != nil {
+		t.Fatalf("read go.mod: %v", err)
+	}
+	if strings.Contains(string(data), "refraction-networking/utls") {
+		t.Fatal("go.mod still references github.com/refraction-networking/utls")
+	}
+}
