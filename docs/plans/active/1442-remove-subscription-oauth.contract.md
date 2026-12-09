@@ -28,12 +28,12 @@ tests:
   - { name: TestAccountUsage_CLISourcesOnly, run: "go test ./internal/wsapi -run TestAccountUsage_CLISourcesOnly -count=1", timeoutSec: 300 }
   - { name: TestProfileList_CooldownStillGates, run: "go test ./internal/wsapi -run TestProfileList_CooldownStillGates -count=1", timeoutSec: 300 }
   - { name: TestStoreMigration_DropsAccountTables_FreshAndUpgraded, run: "go test ./internal/store -run TestStoreMigration_DropsAccountTables_FreshAndUpgraded -count=1", timeoutSec: 300 }
-  - { name: web-usage-overview, run: "bun run --cwd web/packages/ui test -- src/components/settings/usage-section.test.tsx", timeoutSec: 300 }
+  - { name: web-usage-overview, run: "bun --cwd web/packages/ui run test -- src/components/settings/usage-section.test.tsx", timeoutSec: 300 }
 mutations:
   - { id: M1, file: internal/hygiene/no_subscription_oauth_test.go, find: "if strings.Contains(text, pat)", replace: "if false && strings.Contains(text, pat)", expectFail: [TestNoSubscriptionOAuth_SourceGrep] }
 commands:
   - { id: go-build, run: "go build ./...", timeoutSec: 300 }
-  - { id: web-typecheck, run: "bun run --cwd web/packages/ui typecheck", timeoutSec: 300 }
+  - { id: web-typecheck, run: "cd web/packages/ui && bun run typecheck", timeoutSec: 300 }
   - { id: no-utls-in-gomod, run: "go test ./internal/hygiene -run TestNoSubscriptionOAuth_NoUTLSInGoMod -count=1", timeoutSec: 300 }
 writeScope:
   paths:
