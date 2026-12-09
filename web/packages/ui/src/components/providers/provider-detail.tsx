@@ -68,7 +68,7 @@ function CliLoginCard({ id }: { id: string }): JSX.Element {
         <StatusBadge status="neutral">Default</StatusBadge>
       </div>
       <p className="text-ui-sm text-muted-foreground">
-        Accounts are optional — they only route sMind's /v1 proxy; runs use the CLI's own login.
+        Agent runs use this provider's own CLI login.
       </p>
     </div>
   );
@@ -92,9 +92,7 @@ export function ProviderDetail({
     if (client) ensure();
   }, [client, ensure, providers]);
   const connectProviderId = useProvidersViewStore((s) => s.connectProviderId);
-  const reloginAccountId = useProvidersViewStore((s) => s.reloginAccountId);
   const clearConnect = useProvidersViewStore((s) => s.clearConnect);
-  const clearRelogin = useProvidersViewStore((s) => s.clearRelogin);
   const requestRelogin = useProvidersViewStore((s) => s.requestRelogin);
   const diagnosticText = useMemo(
     () =>
@@ -123,9 +121,8 @@ export function ProviderDetail({
   // The connect panel never renders for the other bucket or cli items; the
   // three ways it can open are mutually exclusive (the store flags win over
   // the local + Connect toggle).
-  const canConnect = item.kind !== "other" && item.kind !== "cli" && item.accountProvider !== undefined;
+  const canConnect = item.kind === "api-key" && item.accountProvider !== undefined;
   const connectOpen = canConnect && connectProviderId === item.id;
-  const reloginAccount = canConnect ? itemRows.find((r) => r.account.id === reloginAccountId)?.account ?? null : null;
   const proxyConsumer = item.accountProvider !== undefined && providerConsumer(item.accountProvider) === "proxy";
   // Runs on these providers use the CLI's own login, not an smind account.
   const isRecipe = info !== null && info.recipe !== undefined;
@@ -169,12 +166,7 @@ export function ProviderDetail({
         </p>
         {item.kind === "other" ? (
           <p className="text-ui-sm text-muted-foreground">
-            These accounts' providers have no sMind consumer — no agent runner and no proxy endpoint uses them today.
-          </p>
-        ) : null}
-        {item.accountProvider && providerConsumer(item.accountProvider) === "proxy" ? (
-          <p className="text-ui-xs text-muted-foreground" data-testid={`provider-group-note-${item.id}`}>
-            Accounts here route sMind's /v1 proxy; agent runs use the CLI's own login.
+            These accounts' providers have no sMind consumer today.
           </p>
         ) : null}
         {summary && !info?.plugin ? (
@@ -215,19 +207,7 @@ export function ProviderDetail({
           client={client}
           providers={providers}
           initialProviderId={item.accountProvider}
-          autoStart
           onClose={clearConnect}
-          onConnected={onConnected}
-        />
-      ) : null}
-      {reloginAccount ? (
-        <ConnectAccountPanel
-          key={`relogin-${reloginAccount.id}`}
-          client={client}
-          providers={providers}
-          relogin={reloginAccount}
-          autoStart
-          onClose={clearRelogin}
           onConnected={onConnected}
         />
       ) : null}

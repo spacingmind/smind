@@ -52,7 +52,7 @@ describe("FirstAccountCard", () => {
       expect(screen.getByTestId(`provider-empty-state-${id}`).textContent).not.toBe("");
     }
     expect(screen.getByTestId("first-account-connect-kimi")).toHaveTextContent("Add Kimi key");
-    expect(screen.getByTestId("first-account-connect-claude-native")).toHaveTextContent("Connect Claude Code");
+    expect(screen.queryByTestId("first-account-connect-claude-native")).not.toBeInTheDocument();
     expect(screen.getByTestId("provider-empty-state-glm")).toHaveTextContent("Not installed");
     expect(screen.getByTestId("first-account-guide-glm")).toHaveTextContent("Install guide");
     expect(screen.queryByTestId("first-account-connect-glm")).not.toBeInTheDocument();
