@@ -884,6 +884,12 @@ func (reg *Registry) deliverOne(chatID int64) {
 			var folderErr *FolderBusyError
 			var treeErr *TreeBusyError
 			var budgetErr *BudgetExceededError
+			var lineStopErr *LineStoppedError
+			if errors.As(err, &lineStopErr) {
+				// Line stop is active: leave the item queued in original order.
+				// Release triggers delivery again.
+				return
+			}
 			if errors.As(err, &budgetErr) {
 				if item.Source == store.ChatQueueSourceChildEvent {
 					return

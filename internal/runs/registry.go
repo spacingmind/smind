@@ -1479,6 +1479,11 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	if task.ArchivedAt != nil {
 		return fail(fmt.Errorf("runs: start: task %d is archived", taskID))
 	}
+	if stop, ok, serr := reg.st.GetLineStop(task.WorkspaceID); serr == nil && ok {
+		return fail(&LineStoppedError{WorkspaceID: task.WorkspaceID, PulledBy: stop.PulledBy, Reason: stop.Reason, PulledAt: stop.PulledAt})
+	} else if serr != nil {
+		return fail(fmt.Errorf("runs: start: check line stop: %w", serr))
+	}
 
 	chat, err := resolveChat(wm, taskID, chatID)
 	if err != nil {
