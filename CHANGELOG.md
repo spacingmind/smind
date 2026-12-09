@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.26.0](https://github.com/spacingmind/smind/compare/v0.25.0...v0.26.0) (2026-12-09)
+
+
+### Features
+
+* **plugins:** built-in engineering pack ([#1476](https://github.com/spacingmind/smind/issues/1476)) ([41cb6f3](https://github.com/spacingmind/smind/commit/41cb6f3b9b4a98750d92abcd0fc63b482b62e6ca))
+* Settings Hosts & About, Usage tabs/tokens, and per-provider docs ([#1472](https://github.com/spacingmind/smind/issues/1472)) ([07242e5](https://github.com/spacingmind/smind/commit/07242e5aae3b89741a21999f1b9dc31821dcd7a0))
+
 ## [0.25.0](https://github.com/spacingmind/smind/compare/v0.24.0...v0.25.0) (2026-12-09)
 
 
