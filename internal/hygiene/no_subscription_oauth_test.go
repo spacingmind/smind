@@ -8,35 +8,12 @@ import (
 	"testing"
 )
 
-// TestNoSubscriptionOAuth_SourceGrep enforces AC1 of #1442: no Go source file
-// carries Claude.ai / ChatGPT subscription OAuth client IDs or authorize,
-// device, token, or OAuth usage probe endpoints.
-func TestNoSubscriptionOAuth_SourceGrep(t *testing.T) {
-	t.Parallel()
-
-	root := repoRoot(t)
-	forbidden := []string{
-		"9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-		"app_EMoamEEZ73f0CkXaXp7hrann",
-		"claude.ai/oauth/authorize",
-		"console.anthropic.com/v1/oauth/token",
-		"api.anthropic.com/api/oauth/usage",
-		"chatgpt.com/backend-api/wham/usage",
-		"auth.openai.com/oauth/authorize",
-		"auth.openai.com/api/accounts/deviceauth",
-	}
-
-	skipDirs := map[string]bool{
-		".git":         true,
-		"node_modules": true,
-		"refs":         true,
-		"dist":         true,
-		".scratch":     true,
-		"target":       true,
-	}
-
-	selfRel := filepath.ToSlash(filepath.Join("internal", "hygiene", "no_subscription_oauth_test.go"))
-	var hits []string
+// scanForbiddenSubscriptionOAuth walks root and returns one hit per source
+// file and forbidden pattern it contains, with the number of source files it
+// read. skipRel is a root-relative file to ignore (the test's own source);
+// skipDirs are directory names never entered.
+func scanForbiddenSubscriptionOAuth(t *testing.T, root string, forbidden []string, skipDirs map[string]bool, skipRel string) (hits []string, scanned int) {
+	t.Helper()
 
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -57,13 +34,14 @@ func TestNoSubscriptionOAuth_SourceGrep(t *testing.T) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if rel == selfRel {
+		if rel == skipRel {
 			return nil
 		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
+		scanned++
 		text := string(data)
 		for _, pat := range forbidden {
 			if strings.Contains(text, pat) {
@@ -73,10 +51,62 @@ func TestNoSubscriptionOAuth_SourceGrep(t *testing.T) {
 		return nil
 	})
 	if err != nil {
-		t.Fatalf("walk repo: %v", err)
+		t.Fatalf("walk %s: %v", root, err)
+	}
+	return hits, scanned
+}
+
+// TestNoSubscriptionOAuth_SourceGrep enforces AC1 of #1442: no Go source file
+// carries Claude.ai / ChatGPT subscription OAuth client IDs or authorize,
+// device, token, or OAuth usage probe endpoints.
+func TestNoSubscriptionOAuth_SourceGrep(t *testing.T) {
+	t.Parallel()
+
+	root := repoRoot(t)
+	forbidden := []string{
+		"9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+		"app_EMoamEEZ73f0CkXaXp7hrann",
+		"claude.ai/oauth/authorize",
+		"console.anthropic.com/v1/oauth/token",
+		"api.anthropic.com/api/oauth/usage",
+		"chatgpt.com/backend-api/wham/usage",
+		"auth.openai.com/oauth/authorize",
+		"auth.openai.com/api/accounts/deviceauth",
+	}
+	if len(forbidden) == 0 {
+		t.Fatal("the forbidden list is empty: the gate checks nothing")
+	}
+
+	skipDirs := map[string]bool{
+		".git":         true,
+		"node_modules": true,
+		"refs":         true,
+		"dist":         true,
+		".scratch":     true,
+		"target":       true,
+	}
+
+	selfRel := filepath.ToSlash(filepath.Join("internal", "hygiene", "no_subscription_oauth_test.go"))
+
+	hits, scanned := scanForbiddenSubscriptionOAuth(t, root, forbidden, skipDirs, selfRel)
+	if scanned < 100 {
+		t.Fatalf("scanned only %d source files under %s: the walk did not cover the repo", scanned, root)
 	}
 	if len(hits) > 0 {
 		t.Fatalf("forbidden subscription OAuth client IDs or endpoints found:\n%s", strings.Join(hits, "\n"))
+	}
+
+	// Self-check: the scan must DETECT a planted sample, so a mutation that
+	// disables detection (contract M1) cannot leave this test green. The
+	// sample lives in a temp tree, never in the repo.
+	planted := t.TempDir()
+	sample := filepath.Join(planted, "sample.go")
+	if err := os.WriteFile(sample, []byte("const plantedClientID = \""+forbidden[0]+"\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plantedHits, plantedScanned := scanForbiddenSubscriptionOAuth(t, planted, forbidden, nil, "")
+	if plantedScanned != 1 || len(plantedHits) != 1 || !strings.Contains(plantedHits[0], forbidden[0]) {
+		t.Fatalf("the scan did not detect a planted forbidden pattern: scanned %d, hits %v", plantedScanned, plantedHits)
 	}
 }
 
