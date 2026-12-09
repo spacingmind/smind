@@ -15,19 +15,22 @@ acs:
     covers: { tests: [TestACP_OpenCode_LongCommand_FullTextReachesPolicy, TestACP_Antigravity_PermissionRequest_ExtractsCommand, TestACP_OpenCode_PermissionRequest_ExtractsCommand, TestACP_ExecuteWithoutCommand_RecordsDoubt] }
   - id: AC4
     text: "Diff review: only the permission detail extraction and its ACP extraction test change; no unrelated files."
-    covers: { files: [internal/taskrunner/permission_detail.go, internal/taskrunner/permission_acp_extract_test.go, docs/plans/active/1313-conflicting-command-keys.contract.md] }
+    covers: { commands: [diff] }
 tests:
   - { name: TestACP_ConflictingCommandKeys_Asks, run: "go test ./internal/taskrunner -run TestACP_ConflictingCommandKeys_Asks -count=1", timeoutSec: 300 }
   - { name: TestACP_OpenCode_LongCommand_FullTextReachesPolicy, run: "go test ./internal/taskrunner -run TestACP_OpenCode_LongCommand_FullTextReachesPolicy -count=1", timeoutSec: 300 }
   - { name: TestACP_Antigravity_PermissionRequest_ExtractsCommand, run: "go test ./internal/taskrunner -run TestACP_Antigravity_PermissionRequest_ExtractsCommand -count=1", timeoutSec: 300 }
   - { name: TestACP_OpenCode_PermissionRequest_ExtractsCommand, run: "go test ./internal/taskrunner -run TestACP_OpenCode_PermissionRequest_ExtractsCommand -count=1", timeoutSec: 300 }
   - { name: TestACP_ExecuteWithoutCommand_RecordsDoubt, run: "go test ./internal/taskrunner -run TestACP_ExecuteWithoutCommand_RecordsDoubt -count=1", timeoutSec: 300 }
+commands:
+  - id: diff
+    run: git diff origin/develop -- internal/taskrunner/permission_detail.go internal/taskrunner/permission_acp_extract_test.go docs/plans/active/1313-conflicting-command-keys.contract.md
 mutations:
   - id: M1
     file: internal/taskrunner/permission_detail.go
     find: "return \"conflicting command keys in rawInput (\" + strings.Join(setKeys, \", \") + \")\""
     replace: "return \"\""
-    expectFail: "go test ./internal/taskrunner -run TestACP_ConflictingCommandKeys_Asks -count=1"
+    expectFail: [TestACP_ConflictingCommandKeys_Asks]
 writeScope:
   paths:
     - internal/taskrunner/permission_detail.go
