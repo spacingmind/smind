@@ -16,6 +16,7 @@ acs:
     text: "Affected tests, lint, and docs-site build/link check pass."
     covers:
       tests: [hygiene, config, store-migrate, codex]
+      commands: [ac3-mobile-filter]
   - id: AC4
     text: "AGENTS.md rule (d) tells agents how to raise an architecture question (Proposals Discussion) without the adr skill."
     covers:
@@ -44,6 +45,9 @@ commands:
   - id: ac4-agents-rule
     run: "grep -q Proposals AGENTS.md"
     timeoutSec: 30
+  - id: ac3-mobile-filter
+    run: "sh scripts/mobile-check-filter_test.sh"
+    timeoutSec: 60
 ---
 # 1444 remove legacy ADR archive, retired plans, and adr skill
 
