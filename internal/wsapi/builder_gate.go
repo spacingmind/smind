@@ -24,6 +24,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -210,10 +212,7 @@ func requireCleanAt(ctx context.Context, dir, commit string) error {
 }
 
 func gateGit(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
-	out, err := cmd.Output()
-	return string(out), err
+	return gitstate.DefaultRunner(ctx, dir, args...)
 }
 
 // tailOf returns the last n bytes of s, cut at a line boundary when it can.
@@ -315,7 +314,7 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 		return gateRunResult{}, err
 	}
 	done := make(chan error, 1)
-	go func() { done <- cmd.Wait() }()
+	crash.GoThen("wsapi.builderGateWait", func() { done <- cmd.Wait() }, func() { done <- errors.New("gate wait panicked") })
 	select {
 	case err := <-done:
 		return gateRunResult{ExitCode: exitCodeOf(err), Output: buf.String()}, nil

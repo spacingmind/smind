@@ -43,6 +43,7 @@ writeScope:
   paths:
     - internal/wsapi
     - internal/store
+    - internal/crash/policy_table_test.go
     - docs/orchestration.md
     - docs/plans/active
     - .smind/gate.json
