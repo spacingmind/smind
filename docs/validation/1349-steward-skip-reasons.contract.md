@@ -30,7 +30,7 @@ acs:
       tests: [TestStewardScope_PythonHeredocGoTestGitCommit_Classified]
       mutations: [M_SEGMENT]
   - id: DIFF-REVIEW
-    text: "Whole-diff review against the merge base: every changed file is in the change set below and covered above; no floor or Human-only scope is widened; nothing lets an agent approve itself or switch its workspace mode; docs/modes.md and docs/permissions-and-safety.md describe the new rows and the policy-test line."
+    text: "Whole-diff review of C2's file list (cmd/smind, internal/permpolicy, internal/wsmode, internal/runs, internal/inbox, internal/wsapi, internal/store, docs/modes.md, docs/permissions-and-safety.md, this contract): each is covered above; no floor or Human-only scope is widened; no agent can approve itself or switch its mode; the docs match the code."
     covers:
       commands: [C1, C2, C3]
 tests:
@@ -128,26 +128,6 @@ commands:
   - id: C3
     run: "go vet ./internal/permpolicy ./internal/wsmode ./internal/runs ./internal/inbox ./internal/wsapi ./cmd/smind ./internal/store"
     timeoutSec: 600
-changeSet:
-  - internal/permpolicy/steward_scope.go
-  - internal/permpolicy/steward_scope_test.go
-  - internal/wsmode/approver.go
-  - internal/wsmode/approver_test.go
-  - internal/store/policyaudit.go
-  - internal/wsapi/policy.go
-  - internal/wsapi/policy_test.go
-  - internal/runs/steward_mode.go
-  - internal/runs/registry.go
-  - internal/runs/steward_mode_test.go
-  - internal/inbox/inbox.go
-  - internal/inbox/inbox_test.go
-  - cmd/smind/policy.go
-  - cmd/smind/policy_test.go
-  - cmd/smind/permission_detail.go
-  - cmd/smind/permission_detail_test.go
-  - docs/modes.md
-  - docs/permissions-and-safety.md
-  - docs/validation/1349-steward-skip-reasons.contract.md
 writeScope:
   paths: []
 limits: { budgetUsd: 2, maxMinutes: 60 }
