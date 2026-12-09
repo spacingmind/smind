@@ -52,7 +52,10 @@ For a zero-process, data-only plugin (no external runtime required), see
 a read-only reviewer profile, a prompt-backed slash command (`/review-pr`), a
 light+dark theme (`Slate Sand`), a static `palette` panel, and an example MCP
 server declaration. `plugin-examples/orchestration-pack/` is another data-only
-example: the Managed preset's seats, skills and commands. CI installs and exercises every example under
+example: the Managed preset's seats, skills and commands.
+`plugin-examples/playbooks/` is the smallest data-only example: two skills
+(`lead`, `comment-pass`) and five prompt-backed slash commands (`/bug`,
+`/feature`, `/visual`, `/checklist`, `/comment-pass`), no process. CI installs and exercises every example under
 `plugin-examples/` via `TestExamples_InstallAndExercise`.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
