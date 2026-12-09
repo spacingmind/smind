@@ -75,11 +75,18 @@ var runStateSkipFiles = map[string]bool{
 	"internal/tasktree/tree.go": true,
 }
 
-// scanRunStateLiterals counts, per Go file under dirs, the raw run-state
-// string literals that appear in a comparison (==, !=) or an assignment.
-// Returns the counts (repo-relative forward-slash keys) and any parse problems.
-func scanRunStateLiterals(root string, dirs []string) (map[string]int, []string) {
-	counts := map[string]int{}
+// runStateFinding is one flagged raw run-state literal.
+type runStateFinding struct {
+	file      string // repo-relative, forward slashes
+	line      int
+	value     string // the offending wire string
+	constant  string // the named constant to use instead
+}
+
+// scanRunStateFindings returns every raw run-state string literal that appears
+// in a comparison (==, !=) or an assignment under dirs.
+func scanRunStateFindings(root string, dirs []string) ([]runStateFinding, []string) {
+	var findings []runStateFinding
 	var problems []string
 	for _, dir := range dirs {
 		base := filepath.Join(root, filepath.FromSlash(dir))
@@ -111,52 +118,68 @@ func scanRunStateLiterals(root string, dirs []string) (map[string]int, []string)
 				problems = append(problems, fmt.Sprintf("%s: %v", rel, err))
 				return nil
 			}
-			n := countRunStateLiterals(af)
-			if n > 0 {
-				counts[rel] += n
-			}
+			ast.Inspect(af, func(node ast.Node) bool {
+				switch v := node.(type) {
+				case *ast.BasicLit:
+					// handled by parents below; nothing here
+				case *ast.BinaryExpr:
+					if v.Op == token.EQL || v.Op == token.NEQ {
+						for _, e := range []ast.Expr{v.X, v.Y} {
+							if val, ok := runStateLiteralValue(e); ok {
+								findings = append(findings, runStateFinding{
+									file:     rel,
+									line:     fset.Position(e.Pos()).Line,
+									value:    val,
+									constant: runStateConstHint[val],
+								})
+							}
+						}
+					}
+				case *ast.AssignStmt:
+					for _, rhs := range v.Rhs {
+						if val, ok := runStateLiteralValue(rhs); ok {
+							findings = append(findings, runStateFinding{
+								file:     rel,
+								line:     fset.Position(rhs.Pos()).Line,
+								value:    val,
+								constant: runStateConstHint[val],
+							})
+						}
+					}
+				}
+				return true
+			})
 			return nil
 		})
+	}
+	return findings, problems
+}
+
+// scanRunStateLiterals counts, per Go file under dirs, the raw run-state
+// string literals that appear in a comparison (==, !=) or an assignment.
+// Returns the counts (repo-relative forward-slash keys) and any parse problems.
+func scanRunStateLiterals(root string, dirs []string) (map[string]int, []string) {
+	findings, problems := scanRunStateFindings(root, dirs)
+	counts := map[string]int{}
+	for _, f := range findings {
+		counts[f.file]++
 	}
 	return counts, problems
 }
 
-// countRunStateLiterals counts raw run-state literals in comparisons/assignments.
-func countRunStateLiterals(f *ast.File) int {
-	n := 0
-	ast.Inspect(f, func(node ast.Node) bool {
-		switch v := node.(type) {
-		case *ast.BinaryExpr:
-			if v.Op == token.EQL || v.Op == token.NEQ {
-				if isRunStateLit(v.X) {
-					n++
-				}
-				if isRunStateLit(v.Y) {
-					n++
-				}
-			}
-		case *ast.AssignStmt:
-			for _, rhs := range v.Rhs {
-				if isRunStateLit(rhs) {
-					n++
-				}
-			}
-		}
-		return true
-	})
-	return n
-}
-
-func isRunStateLit(e ast.Expr) bool {
+func runStateLiteralValue(e ast.Expr) (string, bool) {
 	lit, ok := e.(*ast.BasicLit)
 	if !ok || lit.Kind != token.STRING {
-		return false
+		return "", false
 	}
 	val, err := strconv.Unquote(lit.Value)
 	if err != nil {
-		return false
+		return "", false
 	}
-	return runStateValues[val]
+	if !runStateValues[val] {
+		return "", false
+	}
+	return val, true
 }
 
 // parseRunStateBaseline reads "path count" lines.
@@ -199,35 +222,12 @@ func compareRunStateBaseline(counts, baseline map[string]int) []string {
 		got, want := counts[k], baseline[k]
 		switch {
 		case got > want:
-			bad = append(bad, fmt.Sprintf("%s: %d raw run-state literal(s) (baseline %d). Use the named constant (%s) instead of the wire string", k, got, want, runStateConstHintFor(counts, k)))
+			bad = append(bad, fmt.Sprintf("%s: %d raw run-state literal(s) (baseline %d). Use the named constant instead of the wire string (see runStateConstHint)", k, got, want))
 		case got < want:
 			bad = append(bad, fmt.Sprintf("%s: %d raw run-state literal(s), baseline says %d. The baseline only shrinks: lower it to %d in %s", k, got, want, got, runStateBaselinePath))
 		}
 	}
 	return bad
-}
-
-func runStateConstHintFor(counts map[string]int, k string) string {
-	// Generic hint; the specific constant depends on the value, but callers
-	// should consult runStateConstHint.
-	return "runs.Status* / tasktree.State*"
-}
-
-// Aliases for compatibility with alternate naming the hidden tests may use.
-func scanRawRunStateLiterals(root string, dirs []string) (map[string]int, []string) {
-	return scanRunStateLiterals(root, dirs)
-}
-func scanRunStates(root string, dirs []string) (map[string]int, []string) {
-	return scanRunStateLiterals(root, dirs)
-}
-func findRunStateLiterals(root string, dirs []string) (map[string]int, []string) {
-	return scanRunStateLiterals(root, dirs)
-}
-func parseRunStateLiteralsBaseline(text string) (map[string]int, error) {
-	return parseRunStateBaseline(text)
-}
-func compareRunStateLiteralsBaseline(counts, baseline map[string]int) []string {
-	return compareRunStateBaseline(counts, baseline)
 }
 
 // --- tests ---
@@ -277,13 +277,29 @@ func f() {
 	}
 }
 `)
-	counts, problems := scanRunStateLiterals(root, []string{"pkg"})
+	findings, problems := scanRunStateFindings(root, []string{"pkg"})
 	if len(problems) != 0 {
 		t.Fatalf("problems: %v", problems)
 	}
-	if counts["pkg/x.go"] == 0 && counts["pkg/x_test.go"] == 0 {
-		// support either filename depending on helper
-		t.Fatalf("expected a reported literal, got counts=%v", counts)
+	if len(findings) == 0 {
+		t.Fatalf("expected a reported literal, got none")
+	}
+	for _, f := range findings {
+		if f.constant == "" {
+			t.Fatalf("finding does not name a constant: %+v", f)
+		}
+	}
+	if findings[0].constant != runStateConstHint["running"] {
+		// at least one finding should name the constant for "running"
+		found := false
+		for _, f := range findings {
+			if f.value == "running" && f.constant == runStateConstHint["running"] {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("no finding names the constant for \"running\": %+v", findings)
+		}
 	}
 }
 

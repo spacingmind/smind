@@ -34,8 +34,6 @@ modification times), not content hashes or transient writes removed before the
 comparison. Concurrent edits inside existing worktrees also cause drift: a real-root
 proof needs a quiet interval. A failed comparison must not be reported as unchanged.
 
-## Commands
-
 ## Run-state literals
 
 Raw run-state wire strings (`"running"`, `"done"`, ...) outside the defining
@@ -45,6 +43,8 @@ packages (`internal/runs`, `internal/tasktree`) are guarded by
 constants (`runs.Status*`, `tasktree.State*`, `runs.ProgressState*`) instead;
 the baseline in `internal/hygiene/testdata/run-state-baseline.txt` may only
 shrink.
+
+## Commands
 
 Run from the repository root:
 
