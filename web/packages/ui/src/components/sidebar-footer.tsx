@@ -277,16 +277,7 @@ function HostButton({
             ))}
           </div>
         )}
-        {isDesktop && (
-          <>
-            <HostRow label="Daemon" testId="sidebar-footer-host-daemon" onSelect={() => select("daemon")} />
-            <HostRow
-              label="Daemon server"
-              testId="sidebar-footer-host-connections"
-              onSelect={() => select("connections")}
-            />
-          </>
-        )}
+        <HostRow label="Manage hosts" testId="sidebar-footer-host-manage" onSelect={() => select("hosts")} />
         {hasOthers && (
           <div data-testid="sidebar-footer-host-others">
             <SectionLabel>Other hosts</SectionLabel>

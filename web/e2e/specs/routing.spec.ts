@@ -53,7 +53,7 @@ test('J51 websocket refused at load shows Retry; un-refusing then Retry loads wo
   const { page, daemon } = app
   await refuseWebSocket(page)
   await page.goto(`${daemon.url}/`, { waitUntil: 'load' })
-  const toggle = page.getByRole('button', { name: 'Toggle Sidebar' }).first()
+  const toggle = page.getByRole('button', { name: 'Toggle sidebar' }).first()
   const cant = page.getByText("Can't reach the daemon").first()
   if (app.narrow) await toggle.click()
   await expect(cant).toBeVisible({ timeout: 20_000 })

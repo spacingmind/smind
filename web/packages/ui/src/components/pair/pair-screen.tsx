@@ -158,7 +158,7 @@ export function PairScreen({
         {offer !== null && (
           <p data-testid="pair-fingerprint-note" className="text-ui-sm text-muted-foreground">
             Your browser cannot verify the relay fingerprint itself. Compare it with the one `smind relay offer` printed
-            and pair only if you recognise the relay.
+            and pair only if you recognize the relay.
           </p>
         )}
         <div className="flex flex-col gap-1.5">

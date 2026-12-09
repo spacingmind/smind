@@ -61,7 +61,7 @@ describe("chat compaction (#1151)", () => {
     await flush();
     expect(screen.queryByTestId("chat-compact-panel")).toBeNull();
     const facts = screen.getByTestId("chat-compaction-facts");
-    expect(facts).toHaveTextContent("5 older turns summarised, 3 kept verbatim, about 900 tokens");
+    expect(facts).toHaveTextContent("5 older turns summarized, 3 kept verbatim, about 900 tokens");
     expect(facts).toHaveTextContent("Full history stays stored");
   });
 

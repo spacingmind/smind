@@ -20,7 +20,7 @@ export interface ThinkingLevelInfo {
 }
 
 export const THINKING_LEVELS: ThinkingLevelInfo[] = [
-  { id: "off", label: "Off", help: "No extended thinking -- responds immediately." },
+  { id: "off", label: "Off", help: "No extended thinking — responds immediately." },
   { id: "standard", label: "Standard", help: "The model adapts how much it thinks to the turn." },
   {
     id: "extended",

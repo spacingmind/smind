@@ -4,6 +4,7 @@ import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { describe, expect, it } from "vitest";
 
 import { listSettingsSections } from "@/components/settings/settings-registry";
+import { SettingsScreen } from "@/components/settings/settings-screen";
 import { sumColumn } from "@/components/settings/usage-section";
 import "@/components/settings/usage-section";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
@@ -39,10 +40,13 @@ async function flush(): Promise<void> {
   });
 }
 
-function renderSection(client: FakeWsClient) {
+function renderSection(client: FakeWsClient, tab: "plan" | "tokens" = "tokens") {
   const section = listSettingsSections().find((s) => s.id === "usage");
   if (!section) throw new Error("usage section did not register");
   render(<>{section.render({ client: client as never, events: null })}</>);
+  if (tab === "tokens") {
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+  }
 }
 
 describe("usage-section", () => {
@@ -90,37 +94,35 @@ describe("usage-section", () => {
     expect(params.scope).toBe("all");
   });
 
-  it("choosing proxy switches groupBy to model and disables the runs-only groupBys", async () => {
+  it("offers no proxy scope (the model proxy was removed in #1442)", async () => {
     const client = new FakeWsClient();
     renderSection(client);
     client.nth("usage.summary").resolve([]);
     await flush();
 
-    fireEvent.click(screen.getByTestId("settings-usage-scope-proxy"));
-    await flush();
-
-    expect(client.calls.filter((c) => c.method === "usage.summary")).toHaveLength(2);
-    const params = client.nth("usage.summary", 1).params as Record<string, unknown>;
-    expect(params.scope).toBe("proxy");
-    expect(params.groupBy).toBe("model");
-    expect((screen.getByTestId("settings-usage-group-by-task") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-usage-group-by-provider") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-usage-group-by-workspace") as HTMLButtonElement).disabled).toBe(true);
-    expect((screen.getByTestId("settings-usage-group-by-model") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.queryByTestId("settings-usage-scope-proxy")).toBeNull();
+    expect(screen.getByTestId("settings-usage-scope-runs")).toBeTruthy();
+    expect(screen.getByTestId("settings-usage-scope-all")).toBeTruthy();
   });
 
-  it("renders rows with thousands separators and costs", async () => {
+  it("renders rows with compact token units, exact title tooltips and costs", async () => {
     const client = new FakeWsClient();
     renderSection(client);
     client.nth("usage.summary").resolve([runRow()]);
     await flush();
 
     const row = screen.getByTestId("usage-row-runs-11");
-    expect(within(row).getByTestId("usage-cell-inputTokens")).toHaveTextContent("12,345");
-    expect(within(row).getByTestId("usage-cell-outputTokens")).toHaveTextContent("6,789");
+    const inputCell = within(row).getByTestId("usage-cell-inputTokens");
+    expect(inputCell).toHaveTextContent("12.3K");
+    expect(inputCell).toHaveAttribute("title", "12,345");
+    const outputCell = within(row).getByTestId("usage-cell-outputTokens");
+    expect(outputCell).toHaveTextContent("6.8K");
+    expect(outputCell).toHaveAttribute("title", "6,789");
     expect(within(row).getByTestId("usage-cell-costUsd")).toHaveTextContent("$0.042");
     expect(within(row).getByTestId("usage-cell-count")).toHaveTextContent("3");
-    expect(within(row).getByTestId("usage-cell-cacheReadTokens")).toHaveTextContent("1,000");
+    const cacheCell = within(row).getByTestId("usage-cell-cacheReadTokens");
+    expect(cacheCell).toHaveTextContent("1K");
+    expect(cacheCell).toHaveAttribute("title", "1,000");
   });
 
   it("shows an em dash for unreported tokens and null cost, never 0", async () => {
@@ -179,6 +181,7 @@ describe("usage-section", () => {
         {section.render({ client: client as never, events: null })}
       </>,
     );
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
     client.nth("usage.summary").resolve([runRow({ key: "11" })]);
     client.nth("workspace.list").resolve([...WORKSPACES, { ...WORKSPACES[0]!, ID: 2, Title: "Beta" }]);
     await flush();
@@ -208,19 +211,23 @@ describe("usage-section", () => {
     if (!section) throw new Error("usage section did not register");
     const client = new FakeWsClient();
     const mounted = render(<>{section.render({ client: client as never, events: null })}</>);
-    client.nth("usage.summary").resolve([runRow()]);
-    await flush();
 
     const root = screen.getByTestId("settings-section-usage");
     expect(root.className).toContain("gap-6");
     expect(root.className).not.toContain("gap-8");
 
-    // Both blocks are settings groups now, with the filter row and the
-    // table inside the token group's card (no card wrapper of its own).
+    // Plan usage is active by default, inside its own settings group.
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("settings-plan-usage")).toHaveAttribute("data-slot", "settings-group");
+    expect(screen.queryByTestId("settings-token-usage")).toBeNull();
+
+    // Switching to Token usage mounts the token settings group and fetches usage.summary.
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+    client.nth("usage.summary").resolve([runRow()]);
+    await flush();
+
     const tokens = screen.getByTestId("settings-token-usage");
     expect(tokens).toHaveAttribute("data-slot", "settings-group");
-    expect(document.querySelectorAll("[data-slot='settings-group']").length).toBeGreaterThanOrEqual(2);
     expect(within(tokens).getByTestId("usage-refresh")).toBeInTheDocument();
     expect(within(tokens).getByTestId("settings-usage-scope-runs")).toBeInTheDocument();
     expect(within(tokens).getByTestId("usage-row-runs-11")).toBeInTheDocument();
@@ -229,6 +236,7 @@ describe("usage-section", () => {
 
     const client2 = new FakeWsClient();
     render(<>{section.render({ client: client2 as never, events: null })}</>);
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
     client2.nth("usage.summary").resolve([]);
     await flush();
 
@@ -259,7 +267,8 @@ describe("usage-section", () => {
 
     expect(screen.getByTestId("usage-row-runs-gemini")).toBeInTheDocument();
     expect(screen.queryByTestId("usage-row-runs-11")).not.toBeInTheDocument();
-    expect(screen.getByTestId("usage-cell-inputTokens")).toHaveTextContent("12,345");
+    expect(screen.getByTestId("usage-cell-inputTokens")).toHaveTextContent("12.3K");
+    expect(screen.getByTestId("usage-cell-inputTokens")).toHaveAttribute("title", "12,345");
   });
   describe("subscription cost label", () => {
     const HINT = "Estimated at API list prices; subscription plans are not billed per token";
@@ -372,18 +381,27 @@ describe("usage-section", () => {
       expect(within(screen.getByTestId("usage-row-runs-space:1")).getByTestId("usage-cell-costUsd")).toHaveTextContent("—");
       expect(within(screen.getByTestId("usage-row-runs-space:2")).getByTestId("usage-cell-costUsd")).toHaveTextContent("$1.00");
     });
+  });
+  it("remembers the chosen tab while SettingsScreen stays open and resets on reopen", async () => {
+    const client = new FakeWsClient();
+    const first = render(<SettingsScreen client={client as never} onNavigateBack={() => {}} initialSectionId="usage" />);
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-plan-usage")).toBeInTheDocument();
 
-    it("usage-section Space option is disabled for proxy scope", async () => {
-      const client = new FakeWsClient();
-      renderSection(client);
-      client.nth("usage.summary").resolve([]);
-      await flush();
-      expect((screen.getByTestId("settings-usage-group-by-space") as HTMLButtonElement).disabled).toBe(false);
+    // Switch to Token usage, navigate away to General, then return to Usage.
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+    expect(screen.getByTestId("usage-tab-tokens")).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByTestId("settings-nav-general"));
+    expect(screen.queryByTestId("settings-section-usage")).toBeNull();
+    fireEvent.click(screen.getByTestId("settings-nav-usage"));
+    expect(screen.getByTestId("usage-tab-tokens")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-token-usage")).toBeInTheDocument();
 
-      fireEvent.click(screen.getByTestId("settings-usage-scope-proxy"));
-      await flush();
-      expect((screen.getByTestId("settings-usage-group-by-space") as HTMLButtonElement).disabled).toBe(true);
-    });
+    // Closing and reopening (or deep-linking to plan-usage) lands back on Plan usage.
+    first.unmount();
+    render(<SettingsScreen client={client as never} onNavigateBack={() => {}} initialSectionId="plan-usage" />);
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("settings-plan-usage")).toBeInTheDocument();
   });
 });
 

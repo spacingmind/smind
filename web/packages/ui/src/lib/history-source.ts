@@ -31,11 +31,11 @@ interface SkeletonRow {
  */
 const SKELETON_ROWS: Record<string, SkeletonRow> = {
   rebuild_not_requested: { tone: "info", message: "Showing a summary: large tool output was trimmed.", loadable: true },
-  provider_cannot_rebuild: { tone: "info", message: "Showing a summary: this provider does not keep a history smind can read." },
+  provider_cannot_rebuild: { tone: "info", message: "Showing a summary: this provider does not keep a history sMind can read." },
   native_session_missing: { tone: "warning", message: "Showing a summary: the provider's session file is no longer there." },
   native_session_in_use: { tone: "info", message: "Showing a summary: this chat is running. Try again when it ends.", loadable: true },
   slice_not_found: { tone: "warning", message: "Showing a summary: this turn could not be matched in the provider's session." },
-  format_drift: { tone: "warning", message: "Showing a summary: the provider's session format was not recognised." },
+  format_drift: { tone: "warning", message: "Showing a summary: the provider's session format was not recognized." },
   rebuild_failed: { tone: "warning", message: "Showing a summary: the full history could not be loaded (it may be too large or took too long).", loadable: true },
   confirm_required: { tone: "info", message: "Showing a summary: loading this history needs your confirmation.", loadable: true },
   rebuild_busy: { tone: "info", message: "Showing a summary: another history is loading. Try again in a moment.", loadable: true },

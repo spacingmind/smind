@@ -1,12 +1,11 @@
 import { runSettingsBackGuard } from "@/lib/settings-back-guard";
 import { Fragment, useEffect, useState } from "react";
 
+import "@/components/settings/about-section";
 import "@/components/settings/appearance-section";
-import "@/components/settings/connections-section";
-import "@/components/settings/daemon-section";
 import "@/components/settings/general-section";
 import "@/components/settings/github-section";
-import "@/components/settings/hosts-section";
+import "@/components/settings/hosts-page";
 import "@/components/settings/learned-skills-section";
 import "@/components/settings/mcp-servers-section";
 import "@/components/settings/notifications-section";
@@ -24,8 +23,9 @@ import "@/components/settings/workspace-mode-section";
 import "@/components/settings/permission-setup-section";
 
 import { DesktopWindowControls } from "@/components/desktop-window-controls";
+import { SettingsSectionTabProvider } from "@/components/settings/settings-tab-state";
 import { SectionTitleInHeaderProvider } from "@/components/settings/settings-title";
-import { listSettingsSections } from "@/components/settings/settings-registry";
+import { listSettingsSections, type SettingsSection } from "@/components/settings/settings-registry";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -33,6 +33,7 @@ import { usePageLeftInset, usePageSidebarKept } from "@/hooks/use-page-chrome";
 import { isDesktop } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
+import type { AppUpdateController } from "@/lib/app-update";
 import type { WsClient } from "@/lib/ws-client";
 import { Icons } from "@/lib/icons";
 
@@ -169,13 +170,13 @@ function SettingsNav({
  * silently, so a user does not assume these survive clearing site data
  * or moving to a different browser.
  */
-export function SettingsScreen({
-  client,
-  events = null,
-  onNavigateBack,
-  initialSectionId,
-  variant = "page",
-}: {
+/** The section a deep link names, by its id or by one of its aliases (an old id it absorbed). */
+function findSection(sections: SettingsSection[], id: string | undefined): SettingsSection | undefined {
+  if (!id) return undefined;
+  return sections.find((s) => s.id === id) ?? sections.find((s) => s.aliases?.includes(id));
+}
+
+export function SettingsScreen(props: {
   client: WsClient | null;
   /** The app's shared events.subscribe surface, forwarded to each section's render context -- optional (defaults null) so existing callers/tests that don't care about live updates need no change. */
   events?: DaemonEvents | null;
@@ -185,12 +186,70 @@ export function SettingsScreen({
   initialSectionId?: string;
   /** "page" is the full-pane screen the app renders today. "modal" (UI cleanup B3 D8) is the chrome-less variant SettingsDialog mounts: no back row, no window controls, no title-bar drag region, no traffic-light inset -- the dialog's own X (and the narrow back arrows) close it. */
   variant?: "page" | "modal";
+  /** Shared desktop update controller from the app shell, forwarded to Settings -> About. */
+  appUpdate?: AppUpdateController;
+}) {
+  return (
+    <SettingsSectionTabProvider>
+      <SettingsScreenBody {...props} />
+    </SettingsSectionTabProvider>
+  );
+}
+
+function SettingsScreenBody({
+  client,
+  events = null,
+  onNavigateBack,
+  initialSectionId,
+  variant = "page",
+  appUpdate,
+}: {
+  client: WsClient | null;
+  events?: DaemonEvents | null;
+  onNavigateBack: () => void;
+  initialSectionId?: string;
+  variant?: "page" | "modal";
+  appUpdate?: AppUpdateController;
 }) {
   const modal = variant === "modal";
   const sections = listSettingsSections();
   const [activeId, setActiveId] = useState<string | null>(
-    () => sections.find((s) => s.id === initialSectionId)?.id ?? sections[0]?.id ?? null,
+    () => findSection(sections, initialSectionId)?.id ?? sections[0]?.id ?? null,
   );
+  // A deep link to an old section id (an alias) lands on the section that absorbed it, scrolled to that part.
+  // Sections above the anchor (such as Connections loading saved daemons asynchronously) may grow shortly after
+  // mount, so keep the anchor aligned briefly until the user scrolls.
+  useEffect(() => {
+    if (!initialSectionId || sections.some((s) => s.id === initialSectionId)) return;
+    const anchorId = `settings-anchor-${initialSectionId}`;
+    const scrollToAnchor = () => {
+      document.getElementById(anchorId)?.scrollIntoView?.({ block: "start" });
+    };
+    const frame = requestAnimationFrame(scrollToAnchor);
+    if (typeof ResizeObserver === "undefined") return () => cancelAnimationFrame(frame);
+    const content = document.getElementById(anchorId)?.parentElement;
+    if (!content) return () => cancelAnimationFrame(frame);
+    let stopped = false;
+    const stop = () => {
+      stopped = true;
+      observer.disconnect();
+    };
+    const observer = new ResizeObserver(() => {
+      if (!stopped) scrollToAnchor();
+    });
+    observer.observe(content);
+    const timer = window.setTimeout(stop, 600);
+    window.addEventListener("wheel", stop, { passive: true, once: true });
+    window.addEventListener("touchstart", stop, { passive: true, once: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+      observer.disconnect();
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("touchstart", stop);
+    };
+    // Only on mount: the deep link is a one-time landing, not a sticky scroll position.
+  }, []);
   const narrow = useIsMobile();
   const [screenRef, compact] = useCompactBelow(COMPACT_NAV_BELOW_PX);
   // Initial "detail" (not derived from `narrow`, which is false on the
@@ -246,7 +305,7 @@ export function SettingsScreen({
   // in-body title is dropped (its actions stay) -- see settings-title.tsx.
   const activeContent = (
     <SectionTitleInHeaderProvider value>
-      {active ? active.render({ client, events, closeSettings: onNavigateBack }) : <EmptyState testId="settings-empty" title="No settings sections registered" />}
+      {active ? active.render({ client, events, closeSettings: onNavigateBack, appUpdate }) : <EmptyState testId="settings-empty" title="No settings sections registered" />}
     </SectionTitleInHeaderProvider>
   );
   const dragRegion = isDesktop && !modal ? "deep" : undefined;

@@ -12,6 +12,17 @@ const dist = path.join(root, 'docs')
 const problems = []
 const need = (ok, msg) => ok || problems.push(msg)
 
+function listHtmlFiles(dir, rel = '') {
+  const out = []
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const nextRel = rel ? `${rel}/${entry.name}` : entry.name
+    if (entry.isDirectory()) out.push(...listHtmlFiles(path.join(dir, entry.name), nextRel))
+    else if (entry.isFile() && entry.name.endsWith('.html')) out.push(nextRel)
+  }
+  return out
+}
+const allHtmlFiles = listHtmlFiles(dist)
+
 for (const p of readPages()) {
   const html = fs.readFileSync(path.join(dist, p.slug === 'index' ? 'index.html' : `${p.slug}.html`), 'utf8')
   const w = p.slug
@@ -64,14 +75,14 @@ if (fs.existsSync(path.join(root, '_headers'))) {
   const scriptSrc = /script-src ([^;\n]*)/.exec(headers)?.[1] ?? ''
   need(!/'unsafe-eval'|'unsafe-inline'/.test(scriptSrc), "_headers: script-src must not allow 'unsafe-eval' or 'unsafe-inline'")
   need(headers.includes("connect-src 'self' https://search-for-agents.spacingmind.com"), "_headers: connect-src must include the AI search origin")
-  for (const f of fs.readdirSync(dist).filter((n) => n.endsWith('.html'))) {
+  for (const f of allHtmlFiles) {
     for (const hash of inlineScriptHashes(fs.readFileSync(path.join(dist, f), 'utf8'))) need(scriptSrc.includes(hash), `${f}: an inline script is not in the CSP (${hash})`)
   }
 }
 const sitemap = fs.readFileSync(path.join(dist, 'sitemap.xml'), 'utf8')
 for (const p of readPages()) need(sitemap.includes(`<loc>${pageUrl(p.slug)}</loc>`), `${p.slug}: sitemap URL`)
 for (const loc of sitemap.matchAll(/<loc>(.*?)<\/loc>/g)) need(loc[1].startsWith(SITE_URL + '/'), `sitemap escapes docs: ${loc[1]}`)
-for (const file of fs.readdirSync(dist).filter((f) => f.endsWith('.html'))) {
+for (const file of allHtmlFiles) {
   const html = fs.readFileSync(path.join(dist, file), 'utf8')
   problems.push(...internalLinkProblems(html, pageUrl(file.replace(/\.html$/, ''))).map((p) => `${file}: ${p}`))
   for (const attr of html.matchAll(/(?:href|src)="(\/docs\/[^"?#]*)/g)) {

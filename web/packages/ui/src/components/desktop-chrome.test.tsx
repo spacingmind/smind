@@ -302,7 +302,7 @@ describe("window-level sidebar toggle (desktop shell)", () => {
       </SidebarProvider>,
     );
     act(() => win.emit({ maximized: false, fullscreen }));
-    expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
     expect(screen.getByTestId("window-sidebar-toggle").style.left).toBe(`${left}px`);
     const row = screen.getByTestId("sidebar-expanded-header");
     expect(row.style.paddingLeft).toBe(`${zoneEnd}px`);
@@ -321,7 +321,7 @@ describe("window-level sidebar toggle (desktop shell)", () => {
       </SidebarProvider>,
     );
     expect(screen.getByTestId("window-sidebar-toggle")).toHaveClass("pointer-events-none");
-    expect(screen.getByRole("button", { name: "Toggle Sidebar" })).toHaveClass("pointer-events-auto");
+    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveClass("pointer-events-auto");
   });
 
   it("DesktopTitlebar_NoBackForward", async () => {
@@ -348,20 +348,20 @@ describe("window-level sidebar toggle (desktop shell)", () => {
       </SidebarProvider>,
     );
     expect(screen.getByTestId("window-sidebar-toggle")).toHaveClass("pointer-events-none");
-    expect(screen.getByRole("button", { name: "Toggle Sidebar" })).toHaveClass("pointer-events-auto");
+    expect(screen.getByRole("button", { name: "Toggle sidebar" })).toHaveClass("pointer-events-auto");
   });
 
   it("App on macOS: collapsing keeps the very same toggle node (focus survives) and puts the rail under a panel-coloured bar", async () => {
     const win = mockPlatform({ desktop: true, os: "macos" });
     const { App } = await import("@/App");
     render(<App connect={() => Promise.reject(new Error("no daemon"))} />);
-    const toggle = await screen.findByRole("button", { name: "Toggle Sidebar" });
-    expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
+    const toggle = await screen.findByRole("button", { name: "Toggle sidebar" });
+    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
     expect(screen.queryByTestId("sidebar-rail-bar")).not.toBeInTheDocument();
     expect(screen.getByTestId("app-content-panel")).toHaveClass("dark:rounded-tl-xl", "dark:border-l");
     toggle.focus();
     fireEvent.click(toggle);
-    expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })[0]).toBe(toggle);
+    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })[0]).toBe(toggle);
     expect(toggle).toHaveFocus();
     expect(screen.getByTestId("sidebar-rail-bar")).toBeInTheDocument();
     // The rail/content divider is the main content's own left border (one 1px line, not two).
@@ -389,7 +389,7 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     );
     const { App } = await import("@/App");
     render(<App connect={() => Promise.reject(new Error("no daemon"))} />);
-    const toggle = await screen.findByRole("button", { name: "Toggle Sidebar" });
+    const toggle = await screen.findByRole("button", { name: "Toggle sidebar" });
     const content = screen.getByTestId("sidebar-content");
     expect(content).not.toHaveAttribute("data-settling");
     fireEvent.click(toggle);
@@ -429,9 +429,9 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     mockPlatform({ desktop: true, os: "windows" });
     const { App } = await import("@/App");
     render(<App connect={() => Promise.reject(new Error("no daemon"))} />);
-    const toggle = await screen.findByRole("button", { name: "Toggle Sidebar" });
+    const toggle = await screen.findByRole("button", { name: "Toggle sidebar" });
     fireEvent.click(toggle);
-    expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
     expect(screen.getByTestId("sidebar-rail-inset")).toBeInTheDocument();
     expect(screen.queryByTestId("sidebar-rail-bar")).not.toBeInTheDocument();
     expect(screen.getByTestId("app-content-panel")).toHaveClass("dark:rounded-tl-xl", "dark:border-l");
@@ -446,7 +446,7 @@ describe("window-level sidebar toggle (desktop shell)", () => {
       render(<App connect={() => Promise.reject(new Error("no daemon"))} />);
       await screen.findByTestId("app-header");
       expect(screen.queryByTestId("window-sidebar-toggle")).not.toBeInTheDocument();
-      expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
       expect(screen.getByTestId("app-header").style.paddingLeft).toBe("92px");
     } finally {
       Object.defineProperty(window, "innerWidth", { configurable: true, value: prev });
@@ -471,7 +471,7 @@ describe("window-level sidebar toggle (desktop shell)", () => {
     const header = screen.getByTestId("app-header");
     expect(header.style.paddingLeft).toBe(extra > 0 ? `${8 + extra}px` : "");
     // It owns no toggle of its own: the window-level one is the only one.
-    expect(screen.queryByRole("button", { name: "Toggle Sidebar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Toggle sidebar" })).not.toBeInTheDocument();
   });
 });
 

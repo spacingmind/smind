@@ -161,13 +161,22 @@ export default defineConfig({
     fs.copyFileSync(path.join(__dirname, '../assets/icon-192.png'), path.join(out, 'icon-192.png'))
     fs.writeFileSync(path.join(out, 'llms.txt'), buildLlmsTxt(pages))
     fs.writeFileSync(path.join(out, 'llms-full.txt'), buildLlmsFullTxt(pages))
-    for (const p of pages) fs.writeFileSync(path.join(out, `${p.slug}.md`), rawMarkdown(p, v))
+    for (const p of pages) {
+      const mdOut = path.join(out, `${p.slug}.md`)
+      fs.mkdirSync(path.dirname(mdOut), { recursive: true })
+      fs.writeFileSync(mdOut, rawMarkdown(p, v))
+    }
     // Cloudflare Workers static assets apply this file to every response (docs-site/wrangler.docs.jsonc); the CSP lists the hash of
     // every inline script of the built pages.
-    const html = fs
-      .readdirSync(out)
-      .filter((f) => f.endsWith('.html'))
-      .map((f) => fs.readFileSync(path.join(out, f), 'utf8'))
-    fs.writeFileSync(path.join(out, '_headers'), docsHeadersFile(allInlineScriptHashes(html)))
+    const collectHtml = (dir: string): string[] => {
+      const found: string[] = []
+      for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, entry.name)
+        if (entry.isDirectory()) found.push(...collectHtml(full))
+        else if (entry.isFile() && entry.name.endsWith('.html')) found.push(fs.readFileSync(full, 'utf8'))
+      }
+      return found
+    }
+    fs.writeFileSync(path.join(out, '_headers'), docsHeadersFile(allInlineScriptHashes(collectHtml(out))))
   },
 })

@@ -108,7 +108,7 @@ describe("possible duplicate", () => {
     await flush();
     const banner = screen.getByTestId("duplicate-banner");
     expect(banner.textContent).toContain("Possible duplicate of human-skill (64%)");
-    expect(banner.textContent).toContain("smind never edits it");
+    expect(banner.textContent).toContain("sMind never edits it");
     expect(screen.queryByTestId("duplicate-compare")).toBeNull();
     expect(screen.queryByTestId("proposal-merge")).toBeNull();
     // The normal decision stays available.

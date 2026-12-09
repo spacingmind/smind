@@ -8,7 +8,7 @@ import { listSettingsSections } from "@/components/settings/settings-registry";
 import "@/components/settings/automations-link-section";
 import type { ConfigKeyView } from "@/lib/config-keys";
 import "@/components/settings/plugins-section";
-import "@/components/settings/hosts-section";
+import { HostsSection } from "@/components/settings/hosts-section";
 import "@/components/settings/learned-skills-section";
 import { automation, AutomationDaemon } from "@/test/automation-fixtures";
 import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";
@@ -188,8 +188,7 @@ describe("config homes: plugins, fleet, learning", () => {
   it("hosts_off_card_becomes_the_fleet_switch_with_restart_notice", async () => {
     const d = withConfig(new FleetDaemon(), [view("fleet.enabled", { restart: true })]);
     d.daemon.off = true;
-    const section = listSettingsSections().find((s) => s.id === "hosts")!;
-    renderWithDaemon(<>{section.render({ client: d.daemon.client, events: d.daemon.events })}</>, d.daemon);
+    renderWithDaemon(<HostsSection client={d.daemon.client} events={d.daemon.events} />, d.daemon);
     await waitFor(() => expect(screen.getByTestId("config-fleet-enabled-switch")).toBeInTheDocument());
     expect(screen.queryByTestId("hosts-off")).toBeNull();
     // Hosts has its own state line (the one place that says what a restart changes); the confirm says it too.
@@ -202,8 +201,7 @@ describe("config homes: plugins, fleet, learning", () => {
   it("hosts_fleet_switch_stays_above_the_list_when_on", async () => {
     const d = withConfig(new FleetDaemon(), [view("fleet.enabled", { value: "true", restart: true })]);
     d.daemon.hosts = [fleetHost()];
-    const section = listSettingsSections().find((s) => s.id === "hosts")!;
-    renderWithDaemon(<>{section.render({ client: d.daemon.client, events: d.daemon.events })}</>, d.daemon);
+    renderWithDaemon(<HostsSection client={d.daemon.client} events={d.daemon.events} />, d.daemon);
     const sw = await screen.findByTestId("config-fleet-enabled-switch");
     expect(sw).toHaveAttribute("aria-checked", "true");
     expect(sw.compareDocumentPosition(await screen.findByTestId("hosts-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

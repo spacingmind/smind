@@ -18,7 +18,7 @@ describe("describeHistorySource", () => {
     });
     expect(describeHistorySource(skeleton("provider_cannot_rebuild"))).toEqual({
       tone: "info",
-      message: "Showing a summary: this provider does not keep a history smind can read.",
+      message: "Showing a summary: this provider does not keep a history sMind can read.",
       canLoad: false,
     });
     expect(describeHistorySource(skeleton("native_session_missing"))).toEqual({
@@ -38,7 +38,7 @@ describe("describeHistorySource", () => {
     });
     expect(describeHistorySource(skeleton("format_drift"))).toEqual({
       tone: "warning",
-      message: "Showing a summary: the provider's session format was not recognised.",
+      message: "Showing a summary: the provider's session format was not recognized.",
       canLoad: false,
     });
     expect(describeHistorySource(skeleton("rebuild_failed"))).toEqual({

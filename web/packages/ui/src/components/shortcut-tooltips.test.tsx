@@ -55,7 +55,7 @@ describe("shortcut tooltips", () => {
         <SidebarTrigger />
       </SidebarProvider>,
     );
-    fireEvent.focus(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    fireEvent.focus(screen.getByRole("button", { name: "Toggle sidebar" }));
     expect(screen.getByRole("tooltip")).toHaveTextContent("Toggle sidebar (⌘B)");
   });
 
@@ -65,7 +65,7 @@ describe("shortcut tooltips", () => {
         <SidebarTrigger />
       </SidebarProvider>,
     );
-    fireEvent.focus(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    fireEvent.focus(screen.getByRole("button", { name: "Toggle sidebar" }));
     expect(screen.getByRole("tooltip")).toHaveTextContent(/^Toggle sidebar$/);
   });
 });

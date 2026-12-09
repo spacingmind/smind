@@ -85,7 +85,6 @@ facing commits") with 187 commits stuck unreleased. The guards that
 existed only patched the first failure. Single-branch releases remove
 the failure mode instead of guarding it: the release commit lands on
 `develop` and can't be clobbered by a promotion that no longer exists.
-Full analysis: `docs/release-model-review.md`.
 
 ## Conventional Commits
 

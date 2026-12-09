@@ -49,7 +49,16 @@ func repoRoot(t *testing.T) string {
 
 func docPages(t *testing.T, root string) []string {
 	t.Helper()
-	pages, err := filepath.Glob(filepath.Join(root, "public-docs", "*.md"))
+	var pages []string
+	err := filepath.WalkDir(filepath.Join(root, "public-docs"), func(p string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() && strings.HasSuffix(d.Name(), ".md") {
+			pages = append(pages, p)
+		}
+		return nil
+	})
 	if err != nil || len(pages) == 0 {
 		t.Fatalf("no pages under public-docs/: %v", err)
 	}

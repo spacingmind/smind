@@ -71,11 +71,8 @@ async function renderSection(desktopApi: Record<string, unknown>) {
       ...desktopApi,
     },
   }));
-  const { listSettingsSections } = await import("@/components/settings/settings-registry");
-  await import("@/components/settings/daemon-section");
-  const section = listSettingsSections().find((s) => s.id === "daemon");
-  if (!section) throw new Error("daemon section did not register");
-  render(withDaemonQueryClient(<>{section.render({ client: null })}</>));
+  const { DaemonSettingsBody } = await import("@/components/settings/daemon-section");
+  render(withDaemonQueryClient(<DaemonSettingsBody />));
   await flush();
   const platform = await import("@/lib/platform");
   return platform.desktop;
@@ -84,11 +81,8 @@ async function renderSection(desktopApi: Record<string, unknown>) {
 describe("daemon-section registration", () => {
   it("pair_web_daemon_section_registered_in_browser", async () => {
     vi.doMock("@/lib/platform", () => ({ isDesktop: false, desktop: {} }));
-    const { listSettingsSections } = await import("@/components/settings/settings-registry");
-    await import("@/components/settings/daemon-section");
-    const section = listSettingsSections().find((s) => s.id === "daemon");
-    expect(section).toBeDefined();
-    render(withDaemonQueryClient(<>{section!.render({ client: null })}</>));
+    const { DaemonSettingsBody } = await import("@/components/settings/daemon-section");
+    render(withDaemonQueryClient(<DaemonSettingsBody />));
     await flush();
     expect(screen.getByRole("button", { name: "Pair a web browser" })).toBeInTheDocument();
     expect(screen.queryByTestId("daemon-restart")).toBeNull();
@@ -277,10 +271,8 @@ describe("daemon-section (desktop build)", () => {
         ),
       },
     }));
-    const { listSettingsSections } = await import("@/components/settings/settings-registry");
-    await import("@/components/settings/daemon-section");
-    const section = listSettingsSections().find((s) => s.id === "daemon");
-    render(withDaemonQueryClient(<>{section?.render({ client: null })}</>));
+    const { DaemonSettingsBody } = await import("@/components/settings/daemon-section");
+    render(withDaemonQueryClient(<DaemonSettingsBody />));
     await flush();
 
     fireEvent.click(screen.getByTestId("daemon-install"));

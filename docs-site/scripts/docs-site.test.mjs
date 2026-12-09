@@ -88,6 +88,13 @@ test('jsonld', () => {
   const faq = { slug: 'x', fm: { title: 'X', description: 'd', summary: 's' }, body: '# X\n\n## Does it work?\n\nYes, it does.\n\n## Other\n\ntext\n' }
   assert.deepEqual(extractFaq(faq.body), [{ q: 'Does it work?', a: 'Yes, it does.' }])
   assert.ok(jsonLd(faq).some((g) => g['@type'] === 'FAQPage'))
+  const nested = pages.find((p) => p.slug === 'providers/claude-code')
+  assert.ok(nested, 'providers/claude-code page exists')
+  const crumbs = jsonLd(nested).find((g) => g['@type'] === 'BreadcrumbList').itemListElement
+  assert.deepEqual(
+    crumbs.map((c) => c.name),
+    ['sMind', 'Providers', 'Claude Code'],
+  )
 })
 
 test('og card', () => {

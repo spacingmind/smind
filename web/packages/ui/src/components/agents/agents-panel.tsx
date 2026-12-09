@@ -16,6 +16,7 @@ import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { queryKeys } from "@/lib/query-keys";
 import { useActiveInterval } from "@/hooks/use-page-active";
 import type { Task } from "@/lib/types";
+import { formatTokens } from "@/lib/usage-format";
 import { cn } from "@/lib/utils";
 import type { WsClient } from "@/lib/ws-client";
 
@@ -38,9 +39,7 @@ function fmtElapsed(ms: number | null): string {
 
 function fmtTokens(n: number | null | undefined): string {
   if (typeof n !== "number" || !Number.isFinite(n)) return "n/a";
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
-  return String(Math.round(n));
+  return formatTokens(n, "compact");
 }
 
 function fmtCost(n: number | null | undefined): string {

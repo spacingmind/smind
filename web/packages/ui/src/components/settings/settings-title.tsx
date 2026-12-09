@@ -20,13 +20,16 @@ export function SettingsSectionTitle({
   title,
   description,
   actions,
+  alwaysShow = false,
 }: {
   title: string;
   /** A muted line under the title; kept when the title itself is hidden so its information isn't lost. */
   description?: ReactNode;
   actions?: ReactNode;
+  /** Keep the title even inside SettingsScreen (e.g. a subsection heading inside a merged page). */
+  alwaysShow?: boolean;
 }) {
-  const titleInHeader = useContext(SectionTitleInHeaderContext);
+  const titleInHeader = useContext(SectionTitleInHeaderContext) && !alwaysShow;
   if (titleInHeader && !actions && !description) return null;
   return (
     <div className="flex items-center justify-between gap-2">

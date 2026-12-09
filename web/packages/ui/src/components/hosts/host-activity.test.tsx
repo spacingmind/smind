@@ -3,8 +3,7 @@ import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { shortSummary } from "@/components/hosts/host-activity";
-import { listSettingsSections } from "@/components/settings/settings-registry";
-import "@/components/settings/hosts-section";
+import { HostsSection } from "@/components/settings/hosts-section";
 import type { FleetAuditEntry } from "@/lib/fleet-types";
 import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";
 import { renderWithDaemon } from "@/test/render-with-daemon";
@@ -16,9 +15,7 @@ async function flush(): Promise<void> {
 }
 
 async function renderSection(daemon: FleetDaemon) {
-  const section = listSettingsSections().find((s) => s.id === "hosts");
-  if (!section) throw new Error("hosts section did not register");
-  const view = renderWithDaemon(<>{section.render({ client: daemon.client, events: daemon.events })}</>, daemon);
+  const view = renderWithDaemon(<HostsSection client={daemon.client} events={daemon.events} />, daemon);
   await flush();
   return view;
 }

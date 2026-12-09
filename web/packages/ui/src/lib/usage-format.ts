@@ -5,25 +5,28 @@ export const EM_DASH = "—";
 /**
  * Formats a token count. null/undefined means "not reported" and renders
  * as an em dash -- never 0, which is a real reported value (ADR-0020).
- * "full" groups thousands en-US style; "compact" abbreviates (842, 1.2k,
- * 12.3k, 123k, 1.3M) with one decimal below 100 of a unit and none above,
- * promoting a rounded 1000 to the next unit (999,950 -> "1M", never "1000k").
+ * "full" groups thousands en-US style; "compact" abbreviates (950, 1.1K,
+ * 12.3K, 123K, 4.5M, 1.2B) with one decimal below 100 of a unit and none
+ * above, trimming a trailing ".0", and promoting a rounded 1000 to the next
+ * unit (999,999 -> "1M", never "1000K").
  */
 export function formatTokens(n: number | null | undefined, mode: "full" | "compact" = "full"): string {
-  if (n === null || n === undefined) return EM_DASH;
+  if (n === null || n === undefined || !Number.isFinite(n)) return EM_DASH;
   if (mode === "full") return n.toLocaleString("en-US");
 
-  const units = ["", "k", "M", "B", "T"];
-  let value = n;
+  const sign = n < 0 ? "-" : "";
+  const units = ["", "K", "M", "B", "T"];
+  let value = Math.abs(n);
   let unit = 0;
   while (unit < units.length - 1 && Math.round(value) >= 1000) {
     value /= 1000;
     unit += 1;
   }
-  const rounded = Math.round(value);
-  if (unit === 0 || rounded >= 100) return `${rounded}${units[unit]}`;
-  const text = value.toFixed(1).replace(/\.0$/, "");
-  return `${text}${units[unit]}`;
+  if (unit === 0) return `${sign}${Math.round(value)}`;
+  if (value >= 100) return `${sign}${Math.round(value)}${units[unit]}`;
+  const oneDecimal = Math.round(value * 10) / 10;
+  if (oneDecimal >= 100) return `${sign}${Math.round(oneDecimal)}${units[unit]}`;
+  return `${sign}${oneDecimal}${units[unit]}`;
 }
 
 /** Formats a USD cost: 4 decimals below $0.01, 3 below $1, else 2. null is an em dash; a reported 0 is $0.00. */

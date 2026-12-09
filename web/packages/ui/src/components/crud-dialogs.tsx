@@ -142,7 +142,7 @@ export function CreateSpaceDialog({
       {open && (
         <CrudForm
           title="New space"
-          description="Groups tasks inside this workspace -- it isn't its own repo; the workspace already points at that."
+          description="Groups tasks inside this workspace — it isn't its own repo; the workspace already points at that."
           submitLabel="Create space"
           onOpenChange={onOpenChange}
           submitTestId="dialog-new-space-submit"
@@ -337,7 +337,7 @@ function DeleteConsequences({ tasksRemoved, spacesRemoved }: { tasksRemoved: num
   return (
     <p className="mt-2">
       This removes {spaceClause}
-      {tasksRemoved} task{tasksRemoved === 1 ? "" : "s"} from sMind only -- files on disk are untouched.
+      {tasksRemoved} task{tasksRemoved === 1 ? "" : "s"} from sMind only — files on disk are untouched.
       Uncommitted work in any task worktree is checkpointed to its branch first. This cannot be undone in
       sMind.
     </p>

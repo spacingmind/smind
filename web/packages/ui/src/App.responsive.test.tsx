@@ -197,7 +197,7 @@ describe("App compact layout (Item 21)", () => {
     await resolveSidebar(socket);
 
     expect(document.querySelector('[data-mobile="true"]')).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
     await flush();
 
     // shadcn's Sidebar primitive renders its mobile branch as a Sheet
@@ -218,7 +218,7 @@ describe("App compact layout (Item 21)", () => {
     await resolveSidebar(socket);
 
     for (const round of [1, 2]) {
-      fireEvent.click(screen.getByRole("button", { name: "Toggle Sidebar" }));
+      fireEvent.click(screen.getByRole("button", { name: "Toggle sidebar" }));
       await flush();
       expect(document.querySelector('[data-mobile="true"]'), `sheet open before pick #${round}`).not.toBeNull();
 
@@ -318,15 +318,15 @@ describe("App compact header (app-header-and-tabs)", () => {
     await resolveSidebar(socket);
 
     const header = screen.getByTestId("app-header");
-    expect(within(header).getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
-    expect(screen.getAllByRole("button", { name: "Toggle Sidebar" })).toHaveLength(1);
+    expect(within(header).getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
+    expect(screen.getAllByRole("button", { name: "Toggle sidebar" })).toHaveLength(1);
   });
 
   it("AH-AC13 compact header shows toggle, title, task menu and terminal; editor pill is container-hidden", async () => {
     await mountCompactWithTask();
     const header = screen.getByTestId("app-header");
     expect(header.className).toContain("@container/app-header");
-    expect(within(header).getByRole("button", { name: "Toggle Sidebar" })).toBeInTheDocument();
+    expect(within(header).getByRole("button", { name: "Toggle sidebar" })).toBeInTheDocument();
     expect(within(header).getByTestId("app-header-title")).toHaveTextContent("Fix the bug");
     expect(within(header).getByTestId("app-header-title").querySelector(".truncate")).not.toBeNull();
     expect(within(header).getByTestId("app-header-task-menu")).toBeInTheDocument();

@@ -272,7 +272,7 @@ function CreatePrForm({
 
       {data?.head.strategy === "cherry-pick" && (
         <p className="text-ui-sm text-foreground-muted" data-testid="create-pr-cherry-pick-note">
-          smind will open this from a rebased copy (<code className="font-mono">smind/pr-task-{taskId}</code>); later updates aren&apos;t automatic.
+          sMind will open this from a rebased copy (<code className="font-mono">smind/pr-task-{taskId}</code>); later updates aren&apos;t automatic.
         </p>
       )}
 

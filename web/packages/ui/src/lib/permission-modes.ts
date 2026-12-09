@@ -15,17 +15,17 @@ const STATIC_MODES: Record<ProviderRunner, { modes: ModeInfo[]; defaultMode: str
   "claude-native": {
     defaultMode: "acceptEdits",
     modes: [
-      { id: "acceptEdits", label: "Accept File Edits", description: "Automatically approves edit-focused tools without prompting" },
-      { id: "default", label: "Always Ask", description: "Prompts for permission the first time a tool is used" },
-      { id: "plan", label: "Plan Mode", description: "Analyze the codebase without executing tools or edits" },
+      { id: "acceptEdits", label: "Accept file edits", description: "Automatically approves edit-focused tools without prompting" },
+      { id: "default", label: "Always ask", description: "Prompts for permission the first time a tool is used" },
+      { id: "plan", label: "Plan mode", description: "Analyze the codebase without executing tools or edits" },
       { id: "bypassPermissions", label: "Bypass", description: "Skip all permission prompts (use with caution)", autoApproves: true },
     ],
   },
   "codex-native": {
     defaultMode: "auto",
     modes: [
-      { id: "auto", label: "Default Permissions", description: "Edit files and run commands with Codex's default approval flow." },
-      { id: "full-access", label: "Full Access", description: "Edit files, run commands, and access the network without additional prompts.", autoApproves: true },
+      { id: "auto", label: "Default permissions", description: "Edit files and run commands with Codex's default approval flow." },
+      { id: "full-access", label: "Full access", description: "Edit files, run commands, and access the network without additional prompts.", autoApproves: true },
     ],
   },
   acp: { defaultMode: "default", modes: [{ id: "default", label: "Default", description: "The agent's own starting mode" }] },
@@ -73,7 +73,7 @@ export function supportsLiveModeSwitch(providers: ProviderInfo[], provider: stri
 export const AUTO_ACCEPT_LABEL = "Auto-accept";
 export const AUTO_ACCEPT_HELP = "Automatically approves every permission prompt from this agent.";
 
-/** The run-config summary for a mode (+ auto-accept), e.g. "Plan Mode" or "Default · Auto-accept". */
+/** The run-config summary for a mode (+ auto-accept), e.g. "Plan mode" or "Default · Auto-accept". */
 export function describePermission(providers: ProviderInfo[], provider: string, mode: string, autoAccept: boolean): string {
   const label = permissionModeLabel(providers, provider, mode);
   return autoAccept ? `${label} · ${AUTO_ACCEPT_LABEL}` : label;

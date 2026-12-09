@@ -187,7 +187,7 @@ describe("PRPanelPane", () => {
     expect(screen.getByTestId("pr-notice").textContent).toMatch(/GitHub refresh limit reached; showing the last data\. Next refresh .*\d.*\./);
     cleanup();
     await show(prDetails({ stale: "rate_limited" }));
-    expect(screen.getByTestId("pr-notice").textContent).toBe("GitHub is rate limiting smind; showing the last data.");
+    expect(screen.getByTestId("pr-notice").textContent).toBe("GitHub is rate limiting sMind; showing the last data.");
     cleanup();
     await show(prDetails({ stale: "unavailable" }));
     expect(screen.getByTestId("pr-notice").textContent).toBe("Couldn't reach GitHub; showing the last data.");

@@ -144,14 +144,14 @@ describe("profiles-section", () => {
     const { daemon } = await renderWithProfiles([PROFILE]);
 
     // The stored profile's card line uses the provider's own mode label.
-    expect(screen.getByTestId("profile-row-1")).toHaveTextContent("Plan Mode");
+    expect(screen.getByTestId("profile-row-1")).toHaveTextContent("Plan mode");
 
     fireEvent.click(screen.getByTestId("profile-new-button"));
     await flush();
     fireEvent.change(screen.getByTestId("profile-form-name"), { target: { value: "Bypass bot" } });
     fireEvent.click(screen.getByTestId("profile-form-permission-mode"));
     const options = await screen.findAllByRole("option");
-    expect(options.map((o) => o.textContent)).toEqual(["Provider default", "Accept File Edits", "Always Ask", "Plan Mode", "Bypass"]);
+    expect(options.map((o) => o.textContent)).toEqual(["Provider default", "Accept file edits", "Always ask", "Plan mode", "Bypass"]);
     fireEvent.click(options[4]);
     await flush();
     // Claude takes no auto-accept.
@@ -747,7 +747,7 @@ describe("profile editor with a provider instance", () => {
   it("offers the instance in the provider picker and saves it as the profile's provider", async () => {
     const providers = {
       providers: [
-        { id: "claude-native", label: "Claude Code", runner: "claude-native", defaultMode: "acceptEdits", modes: [{ id: "acceptEdits", label: "Accept File Edits" }], models: [] },
+        { id: "claude-native", label: "Claude Code", runner: "claude-native", defaultMode: "acceptEdits", modes: [{ id: "acceptEdits", label: "Accept file edits" }], models: [] },
         {
           id: "claude-work",
           label: "Claude work",
@@ -755,7 +755,7 @@ describe("profile editor with a provider instance", () => {
           extends: "claude-native",
           custom: true,
           defaultMode: "acceptEdits",
-          modes: [{ id: "acceptEdits", label: "Accept File Edits" }],
+          modes: [{ id: "acceptEdits", label: "Accept file edits" }],
           models: [],
         },
       ],
@@ -785,7 +785,7 @@ describe("profile editor Claude effort", () => {
         label: "Claude Code",
         runner: "claude-native",
         defaultMode: "acceptEdits",
-        modes: [{ id: "acceptEdits", label: "Accept File Edits" }],
+        modes: [{ id: "acceptEdits", label: "Accept file edits" }],
         models: [
           { id: "opus", label: "Opus", default: true, efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }] },
           { id: "gw", label: "Gateway", efforts: [{ id: "low" }, { id: "medium" }, { id: "high" }] },
@@ -833,7 +833,7 @@ describe("profile editor Claude effort", () => {
 describe("profile editor reasoning level for codex-native", () => {
   const providers = {
     providers: [
-      { id: "claude-native", label: "Claude Code", runner: "claude-native", defaultMode: "acceptEdits", modes: [{ id: "acceptEdits", label: "Accept File Edits" }], models: [] },
+      { id: "claude-native", label: "Claude Code", runner: "claude-native", defaultMode: "acceptEdits", modes: [{ id: "acceptEdits", label: "Accept file edits" }], models: [] },
       {
         id: "codex-native",
         label: "Codex",

@@ -8,7 +8,7 @@ export function SchemaTooNewBanner({ info }: { info: SchemaTooNewInfo }) {
   return (
     <NoticeBanner tone="error" testId="schema-too-new-banner">
       <div className="flex flex-col gap-0.5">
-        <span className="font-medium">This local database was created by a newer version of smind.</span>
+        <span className="font-medium">This local database was created by a newer version of sMind.</span>
         <span className="text-muted-foreground">
           Update this app to open it. Your data is safe; the older daemon refused to open the database.
         </span>

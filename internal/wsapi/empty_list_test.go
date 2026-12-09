@@ -15,8 +15,7 @@ import (
 // "null". Assertions deliberately compare the raw json.RawMessage rather
 // than decoding into a Go slice -- a typed decode accepts null and leaves a
 // nil slice indistinguishable from an empty one, which is exactly how this
-// bug class stayed invisible to the existing Go suite (see
-// docs/research/test-gap-audit.md §2).
+// bug class stayed invisible to the existing Go suite.
 func emptyListResult(t *testing.T, ws *websocket.Conn, id, method string, params any, want string) {
 	t.Helper()
 	sendRequest(t, ws, id, method, params)

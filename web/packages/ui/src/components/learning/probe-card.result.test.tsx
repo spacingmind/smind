@@ -44,7 +44,7 @@ describe("ProbeCard result", () => {
   it("shows the disclaimer and the scope wording", async () => {
     await renderProbeCard({ probe: probeView() });
     const text = screen.getByTestId("probe-disclaimer").textContent ?? "";
-    expect(text).toContain("Behavioural contrast on one replay of the source episode, not a measurement.");
+    expect(text).toContain("Behavioral contrast on one replay of the source episode, not a measurement.");
     expect(text).toContain("fixes the observed failure here");
     expect(screen.getByTestId("probe-card").textContent).not.toMatch(/generali[sz]/i);
   });

@@ -1,4 +1,1 @@
 # Findings that existed before the docs gates. Two-way ratchet: a new finding fails, a fixed one fails until its line is deleted.
-# docs/release-model-review.md is a dated report of the release setup of its day, so it cites since-removed files.
-docs/release-model-review.md: `.github/workflows/sync-develop.yml` does not exist
-docs/release-model-review.md: `scripts/check-release-metadata.sh` does not exist

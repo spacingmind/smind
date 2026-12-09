@@ -12,18 +12,20 @@ that smind starts for a task. Six of them are native ACP built-ins: OpenCode,
 GitHub Copilot, Cline, Goose, Cursor and Antigravity. See
 [Native ACP providers](#native-acp-providers).
 
-| Provider id | Name in the UI | What smind starts |
-| --- | --- | --- |
-| `claude-native` | Claude Code | the `claude` command |
-| `codex-native` | Codex | `codex app-server` |
-| `glm` | GLM | `npx -y glm-acp-agent` (needs Node.js) |
-| `kimi` | Kimi | `kimi acp` |
-| `opencode` | OpenCode | `opencode acp` |
-| `copilot` | GitHub Copilot | `copilot --acp` |
-| `cline` | Cline | `cline --acp` |
-| `goose` | Goose | `goose acp` |
-| `cursor` | Cursor | `cursor-agent acp` |
-| `antigravity` | Antigravity | `agy acp` |
+| Provider id | Name in the UI | What smind starts | Guide |
+| --- | --- | --- | --- |
+| `claude-native` | Claude Code | the `claude` command | [Claude Code](providers/claude-code.md) |
+| `codex-native` | Codex | `codex app-server` | [Codex](providers/codex.md) |
+| `glm` | GLM | `npx -y glm-acp-agent` (needs Node.js) | [GLM](providers/glm.md) |
+| `kimi` | Kimi | `kimi acp` | [Kimi](providers/kimi.md) |
+| `opencode` | OpenCode | `opencode acp` | [OpenCode](providers/opencode.md) |
+| `copilot` | GitHub Copilot | `copilot --acp` | [GitHub Copilot](providers/github-copilot.md) |
+| `cline` | Cline | `cline --acp` | [Cline](providers/cline.md) |
+| `goose` | Goose | `goose acp` | [Goose](providers/goose.md) |
+| `cursor` | Cursor | `cursor-agent acp` | [Cursor](providers/cursor.md) |
+| `antigravity` | Antigravity | `agy acp` | [Antigravity](providers/antigravity.md) |
+
+For third-party APIs, gateways, local servers (Ollama, LM Studio, LiteLLM) and custom ACP agents, see [Compatible and local endpoints](providers/compatible-endpoints.md).
 
 Install the agent's own command first. smind does not install it for you,
 except that GLM downloads through `npx`.
@@ -246,7 +248,7 @@ or shown on mobile.
 | Recipe id | Harness | Needs | Source | Verified |
 | --- | --- | --- | --- | --- |
 | `zai-glm` | Claude Code | key | vendor docs | no |
-| `qwen-dashscope` | Claude Code | key | A reference workbench docs | no |
+| `qwen-dashscope` | Claude Code | key | vendor docs | no |
 | `deepseek` | Claude Code | key | vendor docs | no |
 | `kimi-moonshot` | Claude Code | key | **inferred** | **no: the Claude Code base URL is a guess** |
 | `minimax` | Claude Code | key | vendor docs | no |
@@ -254,8 +256,8 @@ or shown on mobile.
 | `ollama` | Claude Code | a model id (local, no key) | vendor docs | no |
 | `lm-studio` | Claude Code | a model id (local, no key) | vendor docs | no |
 | `litellm` | Claude Code | URL, key, model ids | vendor docs | no |
-| `anthropic-compatible` | Claude Code | URL, key, model ids | A reference workbench docs | no |
-| `openai-responses-compatible` | Codex | URL, key, model ids | A reference workbench docs | no |
+| `anthropic-compatible` | Claude Code | URL, key, model ids | protocol docs | no |
+| `openai-responses-compatible` | Codex | URL, key, model ids | protocol docs | no |
 | `chat-completions-via-opencode` | OpenCode | URL, key, model ids | vendor docs | no |
 
 "Verified: no" means no row has been run against a live endpoint yet; the

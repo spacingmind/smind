@@ -18,7 +18,7 @@ import { Icons } from "@/lib/icons";
 import type { ForgeHostStatus } from "@/lib/types";
 
 const INSECURE_SENTENCE =
-  "This connection isn't encrypted, so smind won't send a token over it. Use the relay, an ssh tunnel or TLS.";
+  "This connection isn't encrypted, so sMind won't send a token over it. Use the relay, an ssh tunnel or TLS.";
 
 /** Mirrors the daemon's hostname rule so an obvious typo never leaves the form. */
 const HOST_PATTERN = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:\d{1,5})?$/;

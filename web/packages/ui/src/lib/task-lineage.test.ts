@@ -50,13 +50,13 @@ describe("usageChipText", () => {
   });
 
   it("usageChipText sums input and output when only one is reported", () => {
-    expect(usageChipText(usage({ runs: 1, inputTokens: 1200 }))).toBe("1.2k tok");
-    expect(usageChipText(usage({ runs: 3, inputTokens: 700, outputTokens: 300 }))).toBe("1k tok");
+    expect(usageChipText(usage({ runs: 1, inputTokens: 1200 }))).toBe("1.2K tok");
+    expect(usageChipText(usage({ runs: 3, inputTokens: 700, outputTokens: 300 }))).toBe("1K tok");
   });
 
   it("usageChipText never shows a dollar figure", () => {
     const text = usageChipText(usage({ runs: 3, inputTokens: 700, outputTokens: 300, costUsd: 1.5 }));
-    expect(text).toBe("1k tok");
+    expect(text).toBe("1K tok");
     expect(text).not.toContain("$");
   });
 });

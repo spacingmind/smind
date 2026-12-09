@@ -508,7 +508,7 @@ export function TaskDetailPane({
               <button
                 type="button"
                 data-testid="task-run-config-pill"
-                title="Agent profile -- click to edit the run config"
+                title="Agent profile — click to edit the run config"
                 onClick={focusToolbar}
                 className="truncate rounded-full border px-2 py-0.5 text-ui-sm text-foreground-muted transition-colors hover:bg-hover hover:text-foreground"
               >
@@ -531,7 +531,7 @@ export function TaskDetailPane({
               variant="ghost"
               size="xs"
               data-testid="chat-compact-action"
-              title="Summarise the older turns so the next run fits the context window; history stays stored"
+              title="Summarize the older turns so the next run fits the context window; history stays stored"
               aria-expanded={compactOpen}
               disabled={!client || !!runningRun}
               onClick={() => setCompactOpen((o) => !o)}
@@ -618,7 +618,7 @@ export function TaskDetailPane({
           testId="connection-banner"
           variant="warning"
           className="rounded-none border-x-0 border-t-0"
-          description="Connection lost -- reconnecting to daemon…"
+          description="Connection lost — reconnecting to the daemon…"
         />
       )}
 

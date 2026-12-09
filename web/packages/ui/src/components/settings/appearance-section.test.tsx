@@ -89,7 +89,7 @@ describe("AppearanceSection celebrate switch", () => {
 describe("AppearanceSection accent picker", () => {
   it("shows six accent swatches and persists the choice", () => {
     render(<AppearanceSection />);
-    const group = screen.getByRole("radiogroup", { name: "Accent colour" });
+    const group = screen.getByRole("radiogroup", { name: "Accent color" });
     expect(group).toBeInTheDocument();
     const radios = screen.getAllByRole("radio");
     // 6 accent swatches; other controls may not be radios

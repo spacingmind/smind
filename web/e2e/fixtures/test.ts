@@ -107,7 +107,7 @@ export const test = base.extend<{ app: App }, { daemon: Daemon }>({
         if (!narrow) return
         const quick = page.getByTestId('sidebar-quick-actions').first()
         if (await quick.isVisible()) return
-        await page.getByRole('button', { name: 'Toggle Sidebar' }).first().click()
+        await page.getByRole('button', { name: 'Toggle sidebar' }).first().click()
         await expect(quick).toBeVisible()
       },
       openTask: async (title) => {

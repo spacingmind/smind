@@ -12,9 +12,9 @@ const PROVIDERS: ProviderInfo[] = [
       { id: "opus", label: "Opus" },
     ],
     modes: [
-      { id: "acceptEdits", label: "Accept File Edits" },
-      { id: "default", label: "Always Ask" },
-      { id: "plan", label: "Plan Mode" },
+      { id: "acceptEdits", label: "Accept file edits" },
+      { id: "default", label: "Always ask" },
+      { id: "plan", label: "Plan mode" },
       { id: "bypassPermissions", label: "Bypass", autoApproves: true },
     ],
     defaultMode: "acceptEdits",
@@ -39,19 +39,19 @@ function profile(overrides: Partial<AgentProfile> = {}): AgentProfile {
 
 describe("describeProfile", () => {
   it("shows the provider label, resolved mode, and Standard thinking even when the profile leaves them default", () => {
-    expect(describeProfile(profile(), PROVIDERS)).toBe("Claude Code · Accept File Edits · Standard");
+    expect(describeProfile(profile(), PROVIDERS)).toBe("Claude Code · Accept file edits · Standard");
   });
 
   it("includes a pinned model's label and the given mode/thinking labels", () => {
     expect(describeProfile(profile({ Model: "opus", PermissionMode: "plan", ThinkingLevel: "extended" }), PROVIDERS)).toBe(
-      "Claude Code · Opus · Plan Mode · Extended",
+      "Claude Code · Opus · Plan mode · Extended",
     );
-    expect(describeProfile(profile({ ThinkingLevel: "xhigh" }), PROVIDERS)).toBe("Claude Code · Accept File Edits · Extra high");
+    expect(describeProfile(profile({ ThinkingLevel: "xhigh" }), PROVIDERS)).toBe("Claude Code · Accept file edits · Extra high");
   });
 
   it("falls back to the raw model id when the catalog lacks it, and appends Auto-accept", () => {
     expect(describeProfile(profile({ Model: "mystery", AutoAccept: true }), PROVIDERS)).toBe(
-      "Claude Code · mystery · Accept File Edits · Auto-accept · Standard",
+      "Claude Code · mystery · Accept file edits · Auto-accept · Standard",
     );
   });
 
@@ -62,8 +62,8 @@ describe("describeProfile", () => {
   it("is a pure function of the profile and the provider list", () => {
     const defaults = profile();
     const pinned = profile({ Model: "sonnet", PermissionMode: "plan", ThinkingLevel: "off" });
-    expect(describeProfile(defaults, PROVIDERS)).toBe("Claude Code · Accept File Edits · Standard");
-    expect(describeProfile(pinned, PROVIDERS)).toBe("Claude Code · Sonnet · Plan Mode · Off");
+    expect(describeProfile(defaults, PROVIDERS)).toBe("Claude Code · Accept file edits · Standard");
+    expect(describeProfile(pinned, PROVIDERS)).toBe("Claude Code · Sonnet · Plan mode · Off");
     expect(describeProfile(pinned, PROVIDERS)).toBe(describeProfile(pinned, PROVIDERS));
   });
 });

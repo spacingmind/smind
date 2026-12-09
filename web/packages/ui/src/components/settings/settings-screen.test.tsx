@@ -54,7 +54,7 @@ describe("SettingsScreen shell", () => {
     expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
   });
 
-  it("groups the nav with browser daemon pairing under Connection", () => {
+  it("groups the nav with Hosts ungrouped and no Connection group", () => {
     renderScreen();
 
     // Each group heading renders once, above its first member.
@@ -63,13 +63,14 @@ describe("SettingsScreen shell", () => {
     expect(screen.getByTestId("settings-nav-agents")).toHaveTextContent("Profiles");
     expect(screen.getByTestId("settings-nav-providers")).toHaveTextContent("Providers");
 
-    // Browser Settings exposes daemon pairing; connection switching stays desktop-only.
-    expect(screen.getByText("Connection")).toBeInTheDocument();
+    // Daemon server and Daemon merged into Hosts; the old Connection group and nav entries are gone.
+    expect(screen.queryByText("Connection")).not.toBeInTheDocument();
     expect(screen.queryByTestId("settings-nav-connections")).not.toBeInTheDocument();
-    expect(screen.getByTestId("settings-nav-daemon")).toBeInTheDocument();
+    expect(screen.queryByTestId("settings-nav-daemon")).not.toBeInTheDocument();
+    expect(screen.getByTestId("settings-nav-hosts")).toBeInTheDocument();
 
     // Order (Paseo-style): the ungrouped app sections first (General ·
-    // Appearance · Notifications · Shortcuts · GitHub · Hosts), then the groups -- Connection, Agents, then
+    // Appearance · Notifications · Shortcuts · GitHub · Hosts), then the groups -- Agents, then
     // Safety & usage.
     const ids = screen
       .getAllByRole("listitem")
@@ -82,7 +83,6 @@ describe("SettingsScreen shell", () => {
       "settings-nav-shortcuts",
       "settings-nav-github",
       "settings-nav-hosts",
-      "settings-nav-daemon",
       "settings-nav-agents",
       "settings-nav-providers",
       "settings-nav-mcp-servers",
@@ -96,6 +96,7 @@ describe("SettingsScreen shell", () => {
       "settings-nav-workspace-policy",
       "settings-nav-workspace-mode",
       "settings-nav-permission-setup",
+      "settings-nav-about",
     ]);
   });
 
@@ -135,7 +136,7 @@ describe("SettingsScreen shell", () => {
       ["agents", "Profiles", "profile-new-button"],
       ["mcp-servers", "MCP servers", "mcp-new-button"],
       ["providers", "Providers", "providers-add-menu"],
-      ["usage", "Usage", "usage-refresh"],
+      ["usage", "Usage", "usage-tab-plan"],
     ] as const) {
       fireEvent.click(screen.getByTestId(`settings-nav-${id}`));
       expect(screen.getByRole("heading", { level: 1, name: label })).toBeInTheDocument();
@@ -198,6 +199,23 @@ describe("SettingsScreen shell", () => {
 
     expect(screen.getByTestId("settings-section-shortcuts")).toBeInTheDocument();
     expect(screen.queryByTestId("settings-section-appearance")).not.toBeInTheDocument();
+  });
+
+  it("a deep link to an old section id opens the section that absorbed it (daemon and connections open Hosts)", () => {
+    for (const oldId of ["daemon", "connections"]) {
+      const view = renderWithClientProp(<SettingsScreen client={null} onNavigateBack={() => {}} initialSectionId={oldId} />);
+      expect(screen.getByTestId("settings-section-hosts-page")).toBeInTheDocument();
+      expect(screen.getByTestId("settings-nav-hosts")).toHaveAttribute("aria-current", "true");
+      view.unmount();
+    }
+  });
+
+  it("Hosts is one nav entry: there are no separate Daemon or Daemon server sections", () => {
+    const ids = listSettingsSections().map((s) => s.id);
+    expect(ids).toContain("hosts");
+    expect(ids).not.toContain("daemon");
+    expect(ids).not.toContain("connections");
+    expect(listSettingsSections().find((s) => s.id === "hosts")?.aliases).toEqual(["connections", "daemon"]);
   });
 
   it("an unknown initialSectionId falls back to the first registered section instead of blanking the screen", () => {

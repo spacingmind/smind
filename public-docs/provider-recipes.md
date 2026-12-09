@@ -42,7 +42,7 @@ refused.
 | Recipe id | Runs on | You provide | Source | Verified |
 | --- | --- | --- | --- | --- |
 | `zai-glm` | Claude Code | key | vendor docs | no |
-| `qwen-dashscope` | Claude Code | key | A reference workbench docs | no |
+| `qwen-dashscope` | Claude Code | key | vendor docs | no |
 | `deepseek` | Claude Code | key | vendor docs | no |
 | `kimi-moonshot` | Claude Code | key | inferred | no: the Claude Code base URL is a guess |
 | `minimax` | Claude Code | key | vendor docs | no |
@@ -50,8 +50,8 @@ refused.
 | `ollama` | Claude Code | a model id (local, no key) | vendor docs | no |
 | `lm-studio` | Claude Code | a model id (local, no key) | vendor docs | no |
 | `litellm` | Claude Code | URL, key, model ids | vendor docs | no |
-| `anthropic-compatible` | Claude Code | URL, key, model ids | A reference workbench docs | no |
-| `openai-responses-compatible` | Codex | URL, key, model ids | A reference workbench docs | no |
+| `anthropic-compatible` | Claude Code | URL, key, model ids | protocol docs | no |
+| `openai-responses-compatible` | Codex | URL, key, model ids | protocol docs | no |
 | `chat-completions-via-opencode` | OpenCode | URL, key, model ids | vendor docs | no |
 
 "Verified: no" means no row has been run against a live endpoint yet. Treat
@@ -96,4 +96,6 @@ add it you can also see the plan's usage windows: see
 
 - [Providers](providers.md): accounts, instances, and the `providers.custom`
   config for an endpoint no recipe covers.
+- [Compatible and local endpoints](providers/compatible-endpoints.md): guide to
+  local servers, gateways, and custom endpoints.
 - [Write-only secrets](write-only-secrets.md): where the key goes.

@@ -911,7 +911,7 @@ export function TerminalPane({
           testId="connection-banner"
           variant="warning"
           className="rounded-none border-x-0 border-t-0"
-          description="Connection lost -- reconnecting to daemon…"
+          description="Connection lost — reconnecting to the daemon…"
         />
       )}
       {endedStatus === "interrupted" && (

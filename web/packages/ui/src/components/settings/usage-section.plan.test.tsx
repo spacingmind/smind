@@ -59,19 +59,26 @@ describe("Settings -> Usage: Plan usage", () => {
     expect(screen.getByTestId("usage-report-2")).toBeInTheDocument();
   });
 
-  it("plan_usage_block_sits_above_token_usage_and_token_table_is_unchanged", async () => {
+  it("splits Plan usage and Token usage into two tabs, defaulting to Plan usage", async () => {
     const daemon = new FakeUsageDaemon([claudeAccount()]);
     renderSection(daemon);
     await flush();
+    expect(screen.getByTestId("usage-tab-plan")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByTestId("usage-tab-tokens")).toHaveAttribute("aria-selected", "false");
     const plan = screen.getByTestId("settings-plan-usage");
-    const tokens = screen.getByTestId("settings-token-usage");
-    expect(plan.compareDocumentPosition(tokens) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(within(plan).getByRole("heading", { name: "Plan usage" })).toBeInTheDocument();
+    expect(screen.queryByTestId("settings-token-usage")).toBeNull();
+    expect(screen.getByTestId("settings-section-usage")).toBeInTheDocument();
+
+    // Switching to Token usage shows the token table with its own controls and ids.
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+    await flush();
+    expect(screen.getByTestId("usage-tab-tokens")).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByTestId("settings-plan-usage")).toBeNull();
+    const tokens = screen.getByTestId("settings-token-usage");
     expect(within(tokens).getByRole("heading", { name: "Token usage" })).toBeInTheDocument();
-    // The token block keeps its own controls and ids.
     expect(within(tokens).getByTestId("usage-refresh")).toBeInTheDocument();
     expect(screen.getByTestId("settings-usage-scope-runs")).toBeInTheDocument();
-    expect(screen.getByTestId("settings-section-usage")).toBeInTheDocument();
   });
 
   it("settings_control_is_visible_above_the_reports (labelled, in the block body)", async () => {
@@ -102,11 +109,13 @@ describe("Settings -> Usage: Plan usage", () => {
     const daemon = new FakeUsageDaemon([claudeAccount()]);
     renderSection(daemon, wrap);
     await flush();
-    // Both blocks keep a heading even where the screen header already names the section.
+    // Plan usage tab renders by default; switching tabs reveals Token usage.
     expect(screen.getByRole("heading", { name: "Plan usage" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Token usage" })).toBeInTheDocument();
     expect(screen.getByTestId("usage-report-1")).toBeInTheDocument();
     expect(screen.getByTestId("settings-section-usage")).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId("usage-tab-tokens"));
+    await flush();
+    expect(screen.getByRole("heading", { name: "Token usage" })).toBeInTheDocument();
   });
 
   it("refresh_all_forces_a_fresh_report (exactly one forced request; plain loads never force)", async () => {

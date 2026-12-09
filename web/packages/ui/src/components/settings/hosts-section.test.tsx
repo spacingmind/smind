@@ -2,8 +2,7 @@ import { act } from "react";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { listSettingsSections } from "@/components/settings/settings-registry";
-import "@/components/settings/hosts-section";
+import { HostsSection } from "@/components/settings/hosts-section";
 import { FleetDaemon, fleetHost } from "@/test/fleet-fixtures";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 
@@ -33,9 +32,7 @@ async function openMenuItem(menuId: string, itemId: string): Promise<void> {
 }
 
 async function renderSection(daemon: FleetDaemon) {
-  const section = listSettingsSections().find((s) => s.id === "hosts");
-  if (!section) throw new Error("hosts section did not register");
-  const view = renderWithDaemon(<>{section.render({ client: daemon.client, events: daemon.events })}</>, daemon);
+  const view = renderWithDaemon(<HostsSection client={daemon.client} events={daemon.events} />, daemon);
   await flush();
   return view;
 }
@@ -111,7 +108,7 @@ describe("settings-hosts section", () => {
       // The state line is the one place that says what a restart changes: the switch row adds neither its own
       // restart line nor a second link (frame review of the real window showed both, twice).
       expect(screen.queryByTestId("config-fleet-enabled-restart")).toBeNull();
-      expect(screen.getAllByRole("button", { name: /Open Daemon settings/ })).toHaveLength(1);
+      expect(screen.getAllByRole("button", { name: /Open Hosts settings/ })).toHaveLength(1);
     } finally {
       desktopFlag = false;
     }

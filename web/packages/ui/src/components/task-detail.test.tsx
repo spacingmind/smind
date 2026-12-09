@@ -835,7 +835,7 @@ describe("TaskDetailPane", () => {
     client.nth("run.list", 0).resolve([]);
     await flush();
 
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept File Edits");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept file edits");
 
     fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "do the thing" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
@@ -853,7 +853,7 @@ describe("TaskDetailPane", () => {
     await flush();
 
     fireEvent.click(screen.getByLabelText("Permission mode"));
-    fireEvent.click(await screen.findByRole("option", { name: "Plan Mode" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Plan mode" }));
     fireEvent.change(screen.getByLabelText("Prompt"), { target: { value: "do the thing" } });
     fireEvent.click(screen.getByRole("button", { name: "Send" }));
     await flush();
@@ -1061,12 +1061,12 @@ describe("TaskDetailPane", () => {
     expect(screen.queryByText("Mode:")).not.toBeInTheDocument();
     expect(screen.getAllByLabelText("Permission mode")).toHaveLength(1);
     const pill = screen.getByLabelText("Permission mode");
-    expect(pill).toHaveTextContent("Accept File Edits");
+    expect(pill).toHaveTextContent("Accept file edits");
     // Claude takes no auto-accept toggle.
     expect(screen.queryByTestId("composer-auto-accept")).not.toBeInTheDocument();
 
     fireEvent.click(pill);
-    fireEvent.click(await screen.findByRole("option", { name: "Plan Mode" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Plan mode" }));
     await flush();
 
     const setCall = client.nth("run.setPermissionMode", 0);
@@ -1074,7 +1074,7 @@ describe("TaskDetailPane", () => {
     await act(async () => {
       setCall.resolve({ permissionMode: "plan", autoAccept: false });
     });
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
   });
 
   it("the Auto-accept pill flips a running ACP run via run.setPermissionMode", async () => {
@@ -1108,7 +1108,7 @@ describe("TaskDetailPane", () => {
     await flush();
 
     fireEvent.click(screen.getByLabelText("Permission mode"));
-    fireEvent.click(await screen.findByRole("option", { name: "Plan Mode" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Plan mode" }));
     await flush();
 
     await act(async () => {
@@ -1142,10 +1142,10 @@ describe("TaskDetailPane", () => {
     await flush();
 
     fireEvent.click(screen.getByLabelText("Permission mode"));
-    fireEvent.click(await screen.findByRole("option", { name: "Plan Mode" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Plan mode" }));
     await flush();
     expect(client.calls.filter((c) => c.method === "run.setPermissionMode")).toHaveLength(0);
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
   });
 
   it("shows Retry with higher effort for a failed Claude run below extended and resubmits at the next tier", async () => {

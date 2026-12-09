@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
+import type { AppUpdateController } from "@/lib/app-update";
 import type { WsClient } from "@/lib/ws-client";
 
 /** What a registered section's render function receives -- the live daemon connection, so a section (Items 14/15's Accounts/Quota) can make its own RPC calls without SettingsScreen needing to know what those calls are, plus the app's shared events.subscribe surface (ADR-0014's Profiles section uses this for live profile.* updates). */
@@ -10,12 +11,19 @@ export interface SettingsSectionContext {
   events?: DaemonEvents | null;
   /** Leaves Settings and returns to the app (what Back/Escape do); a section that links into the app (a run's chat) calls it before navigating. */
   closeSettings?: () => void;
+  /** Desktop app update controller owned by the shell (so About shares state and opens the existing update dialog). */
+  appUpdate?: AppUpdateController;
 }
 
 /** One entry in the settings screen's section list (audit-workbench.md §4's list+detail shape). */
 export interface SettingsSection {
   /** Stable identity: the list's key, and what a later re-registration under the same id replaces rather than duplicates. */
   id: string;
+  /**
+   * Older section ids that now open this section, e.g. "daemon" and "connections" since both moved into Hosts. A
+   * deep link to an alias opens this section and scrolls to the element with id `settings-anchor-<alias>`.
+   */
+  aliases?: string[];
   label: string;
   /**
    * Optional group heading this section nests under in the settings nav

@@ -1,5 +1,5 @@
 # Runs on every push to `develop`, the single integration branch (see
-# CONTRIBUTING.md and docs/release-model-review.md for why the old
+# CONTRIBUTING.md for why the old
 # release-only `master` + sync-back model was dropped: it stalled the
 # pipeline for real -- sync-develop's own merge commits made develop
 # un-rebaseable, forcing a 125-commit squash promotion that left

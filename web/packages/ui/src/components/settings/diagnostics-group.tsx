@@ -49,7 +49,7 @@ export function DiagnosticsGroup() {
                   disabled={!ready || mutation.isPending}
                   onClick={() => mutation.mutate()}
                 >
-                  {mutation.isPending ? "Running..." : "Run checks"}
+                  {mutation.isPending ? "Running…" : "Run checks"}
                 </Button>
               }
             />

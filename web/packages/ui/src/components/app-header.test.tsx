@@ -142,7 +142,7 @@ describe("AppHeader tap target (B-07)", () => {
   it("the sidebar toggle grows to a 36px hit area below sm (structural, jsdom has no layout)", async () => {
     mockPlatform({ desktop: false, os: null });
     await mountHeader();
-    const toggle = screen.getByRole("button", { name: "Toggle Sidebar" });
+    const toggle = screen.getByRole("button", { name: "Toggle sidebar" });
     expect(toggle.className).toContain("max-sm:min-h-9");
     expect(toggle.className).toContain("max-sm:min-w-9");
   });

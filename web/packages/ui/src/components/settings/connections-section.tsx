@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ConnectMethodPanel, CONNECT_METHOD_LABELS, useConnectMethod, type ConnectMethodId } from "@/components/first-run/connect-methods";
 import { SetupSection } from "@/components/first-run/setup-section";
-import { registerSettingsSection } from "@/components/settings/settings-registry";
 import { SettingsGroup, SettingsRow } from "@/components/settings/settings-layout";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -10,7 +9,7 @@ import { FormError } from "@/components/ui/form-error";
 import { Switch } from "@/components/ui/switch";
 
 import { RelayConnectionStatus, useRelayStatus } from "@/components/settings/relay-connection-status";
-import { desktop, isDesktop, type AppSettings, type Connection, type UnsupportedConnection } from "@/lib/platform";
+import { desktop, type AppSettings, type Connection, type UnsupportedConnection } from "@/lib/platform";
 import { Icons } from "@/lib/icons";
 
 /**
@@ -62,7 +61,7 @@ function SshTargetLine({ baseUrl }: { baseUrl: string }) {
 
 const ADD_METHODS: ConnectMethodId[] = ["url", "ssh", "relay"];
 
-function ConnectionsSection() {
+export function ConnectionsSection() {
   const [connections, setConnections] = useState<Connection[]>([]);
   // Saved entries written by a newer app version: shown only as a note,
   // never as list rows (and never with their baseUrl).
@@ -138,7 +137,7 @@ function ConnectionsSection() {
     <div className="flex flex-col gap-6" data-testid="settings-section-connections">
       <section className="flex flex-col gap-2">
         <SettingsGroup
-          title="Daemon connections"
+          title="Connections"
           actions={
             <div className="relative">
               <Button
@@ -367,14 +366,3 @@ function ManageLocalDaemon() {
   );
 }
 
-if (isDesktop) {
-  registerSettingsSection({
-    id: "connections",
-    label: "Daemon server",
-    groupLabel: "Connection",
-    description: "Saved daemon connections and local daemon management.",
-    order: 150,
-    icon: <Icons.connections aria-hidden className="size-3.5" />,
-    render: () => <ConnectionsSection />,
-  });
-}

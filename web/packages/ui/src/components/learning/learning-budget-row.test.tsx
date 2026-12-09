@@ -36,7 +36,7 @@ describe("learning budget row", () => {
     await flush();
     expect(row().textContent).toContain("Learning budget (last 24 h)");
     expect(within(row()).getByTestId("learning-budget-cost").textContent).toBe("$0.04 of $0.25");
-    expect(within(row()).getByTestId("learning-budget-tokens").textContent).toBe("18k of 150k tokens");
+    expect(within(row()).getByTestId("learning-budget-tokens").textContent).toBe("18K of 150K tokens");
     const bars = within(row()).getAllByRole("progressbar");
     expect(bars.map((b) => b.getAttribute("aria-valuenow"))).toEqual(["16", "12"]);
     expect(row().getAttribute("data-level")).toBe("ok");

@@ -158,7 +158,6 @@ func TestNoSubscriptionOAuth_DocsAndADRsRemoved(t *testing.T) {
 		"docs/homelab.md",
 		"docs/remote-access.md",
 		"docs/ui.md",
-		"docs/ROADMAP.md",
 		"public-docs/cli-reference.md",
 		"public-docs/configuration.md",
 		"public-docs/providers.md",

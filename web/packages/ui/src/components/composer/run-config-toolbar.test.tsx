@@ -18,9 +18,9 @@ const SERVED_PROVIDERS: ProviderInfo[] = [
     defaultMode: "acceptEdits",
     liveModeSwitch: true,
     modes: [
-      { id: "acceptEdits", label: "Accept File Edits", description: "Automatically approves edit-focused tools without prompting" },
-      { id: "default", label: "Always Ask" },
-      { id: "plan", label: "Plan Mode" },
+      { id: "acceptEdits", label: "Accept file edits", description: "Automatically approves edit-focused tools without prompting" },
+      { id: "default", label: "Always ask" },
+      { id: "plan", label: "Plan mode" },
       { id: "auto", label: "Auto mode", autoApproves: true },
       { id: "bypassPermissions", label: "Bypass", description: "Skip all permission prompts (use with caution)", autoApproves: true },
     ],
@@ -199,9 +199,9 @@ describe("RunConfigToolbar live run (D1)", () => {
   it("live run: the mode pill shows the running run's mode and changing it calls the live onChange", async () => {
     const liveRun = live();
     renderToolbar({ liveRun });
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
 
-    await pick("Permission mode", "Always Ask");
+    await pick("Permission mode", "Always ask");
     expect(liveRun.onChange).toHaveBeenCalledWith({ modeId: "default" });
   });
 
@@ -218,21 +218,21 @@ describe("RunConfigToolbar live run (D1)", () => {
   it("live run: a failed switch is shown inline", async () => {
     const liveRun = live({ onChange: vi.fn().mockRejectedValue(new Error("run already finished")) });
     renderToolbar({ liveRun });
-    await pick("Permission mode", "Always Ask");
+    await pick("Permission mode", "Always ask");
     expect(screen.getByTestId("permission-mode-error")).toHaveTextContent("run already finished");
   });
 
   it("live run: a successful switch also becomes the next run's config (a follow-up goes out with what the pill shows)", async () => {
     const onChange = vi.fn();
     renderToolbar({ liveRun: live(), onChange });
-    await pick("Permission mode", "Always Ask");
+    await pick("Permission mode", "Always ask");
     expect(onChange.mock.calls.at(-1)![0].state.permissionMode).toBe("default");
   });
 
   it("live run: the failed-switch message is cleared once the run is no longer live", async () => {
     const liveRun = live({ onChange: vi.fn().mockRejectedValue(new Error("run already finished")) });
     const { props, rerender } = renderToolbar({ liveRun });
-    await pick("Permission mode", "Always Ask");
+    await pick("Permission mode", "Always ask");
     expect(screen.getByTestId("permission-mode-error")).toBeInTheDocument();
     rerender(
       <RunConfigToolbar {...props} liveRun={null}>
@@ -245,8 +245,8 @@ describe("RunConfigToolbar live run (D1)", () => {
   it("no live run: the mode pill edits the next run's config and makes no RPC", async () => {
     const onChange = vi.fn();
     renderToolbar({ liveRun: null, onChange });
-    await pick("Permission mode", "Plan Mode");
-    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan Mode");
+    await pick("Permission mode", "Plan mode");
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Plan mode");
     expect(onChange.mock.calls.at(-1)![0].state.permissionMode).toBe("plan");
   });
 
@@ -298,7 +298,7 @@ describe("RunConfigToolbar with a provider instance", () => {
     custom: true,
     defaultMode: "acceptEdits",
     liveModeSwitch: true,
-    modes: [{ id: "acceptEdits", label: "Accept File Edits" }],
+    modes: [{ id: "acceptEdits", label: "Accept file edits" }],
     models: [{ id: "claude-opus-5-5", label: "Opus 5.5" }],
   };
   const CUSTOM_ACP: ProviderInfo = { id: "my-acp", label: "My ACP agent", runner: "acp", custom: true, defaultMode: "default", modes: [{ id: "default", label: "Default" }], models: [] };

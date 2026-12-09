@@ -98,7 +98,7 @@ export function LoginScreen({
     >
       <form onSubmit={submit} className="flex w-full max-w-xs flex-col gap-4" noValidate>
         <div className="flex flex-col gap-1">
-          <h1 className="text-ui-lg font-medium">Sign in to smind</h1>
+          <h1 className="text-ui-lg font-medium">Sign in to sMind</h1>
           <p className="text-ui-base text-muted-foreground">
             {notice ?? "This daemon requires a password."}
           </p>

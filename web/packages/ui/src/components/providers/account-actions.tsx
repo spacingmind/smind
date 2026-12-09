@@ -271,7 +271,7 @@ export function RemoveAccountDialog({
         <div className="flex flex-col gap-1">
           <span>
             Removes <span className="font-medium text-foreground">{account.label}</span> and
-            its routing affinity, quota history, and workspace links.
+            its quota history and workspace links.
           </span>
           {warning === null ? (
             <span>Checking running tasks…</span>

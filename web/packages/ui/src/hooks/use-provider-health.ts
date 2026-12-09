@@ -22,8 +22,8 @@ import { ConnectionClosedError, type WsClient } from "@/lib/ws-client";
  * providers (their runs use the CLI's own login, not an smind account) and a
  * stored-credential check for kimi, whose id is also its account id. This used
  * to ask by account id ("anthropic"), which reported "no account configured"
- * beside a Claude Code that runs fine: those accounts only route the daemon's
- * /v1 proxy, and the Accounts dialog still tests them under the account id.
+ * beside a Claude Code that runs fine: runs never read those accounts, and the
+ * Accounts dialog still tests them under the account id.
  * The sidebar's "N healthy" footer and the Agents dots read the SAME answers. `health[id]` never triggers a fetch
  * (skipToken cache read); `ensure()` fills the missing keys with
  * `fetchQuery` -- single-flight per key (a key already fetching or cached is

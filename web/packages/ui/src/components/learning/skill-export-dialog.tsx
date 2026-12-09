@@ -79,7 +79,7 @@ function ExportForm({ skill, onClose }: { skill: LearnedSkillView; onClose: () =
       <DialogHeader>
         <DialogTitle>Export {skill.name}</DialogTitle>
         <DialogDescription>
-          Writes SKILL.md. After export the file is yours: smind stops managing it, so later edits and approvals here do not
+          Writes SKILL.md. After export the file is yours: sMind stops managing it, so later edits and approvals here do not
           change it.
         </DialogDescription>
       </DialogHeader>

@@ -9,7 +9,7 @@ describe("budgetState", () => {
   it("formats both values against their caps", () => {
     const s = budgetState(base);
     expect(s.costLabel).toBe("$0.04 of $0.25");
-    expect(s.tokensLabel).toBe("18k of 150k tokens");
+    expect(s.tokensLabel).toBe("18K of 150K tokens");
     expect(s.level).toBe("ok");
   });
 
@@ -50,9 +50,9 @@ describe("formatTokens", () => {
   it("abbreviates thousands and millions", () => {
     expect(formatTokens(0)).toBe("0");
     expect(formatTokens(950)).toBe("950");
-    expect(formatTokens(1_500)).toBe("1.5k");
-    expect(formatTokens(18_000)).toBe("18k");
-    expect(formatTokens(149_600)).toBe("150k");
+    expect(formatTokens(1_500)).toBe("1.5K");
+    expect(formatTokens(18_000)).toBe("18K");
+    expect(formatTokens(149_600)).toBe("150K");
     expect(formatTokens(1_250_000)).toBe("1.3M");
   });
 });

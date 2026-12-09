@@ -113,7 +113,7 @@ export function GitHubRepoPicker({ client, hostName, disabled = false, onPick, o
               disabled={disabled || retryBlocked || search.isFetching}
               onClick={() => void search.refetch()}
             >
-              {retryBlocked ? "Rate-limited" : "Try again"}
+              {retryBlocked ? "Rate limited" : "Try again"}
             </Button>
           </Alert>
         ) : search.isPending ? (
