@@ -7,23 +7,33 @@ describe("usage-format", () => {
     expect(formatTokens(null)).toBe(EM_DASH);
     expect(formatTokens(undefined)).toBe(EM_DASH);
     expect(formatTokens(null, "compact")).toBe(EM_DASH);
+    expect(formatTokens(undefined, "compact")).toBe(EM_DASH);
     // A reported 0 is a real value and renders as 0.
     expect(formatTokens(0)).toBe("0");
+    expect(formatTokens(0, "compact")).toBe("0");
   });
 
   it("formatTokens groups thousands in full mode and abbreviates in compact mode", () => {
     expect(formatTokens(12345)).toBe("12,345");
     expect(formatTokens(1234567)).toBe("1,234,567");
 
+    expect(formatTokens(0, "compact")).toBe("0");
     expect(formatTokens(842, "compact")).toBe("842");
-    expect(formatTokens(1234, "compact")).toBe("1.2k");
-    expect(formatTokens(12345, "compact")).toBe("12.3k");
-    expect(formatTokens(123000, "compact")).toBe("123k");
-    expect(formatTokens(1300000, "compact")).toBe("1.3M");
-    // A trailing ".0" is trimmed, never "1.0k".
-    expect(formatTokens(1000, "compact")).toBe("1k");
-    // Rounding up to 1000 of a unit promotes to the next unit, never "1000k".
+    expect(formatTokens(999, "compact")).toBe("999");
+    expect(formatTokens(1000, "compact")).toBe("1K");
+    expect(formatTokens(1049, "compact")).toBe("1K");
+    expect(formatTokens(1050, "compact")).toBe("1.1K");
+    expect(formatTokens(1234, "compact")).toBe("1.2K");
+    expect(formatTokens(12_345, "compact")).toBe("12.3K");
+    expect(formatTokens(99_949, "compact")).toBe("99.9K");
+    expect(formatTokens(99_950, "compact")).toBe("100K");
+    expect(formatTokens(123_000, "compact")).toBe("123K");
     expect(formatTokens(999_950, "compact")).toBe("1M");
+    expect(formatTokens(999_999, "compact")).toBe("1M");
+    expect(formatTokens(1_000_000, "compact")).toBe("1M");
+    expect(formatTokens(1_300_000, "compact")).toBe("1.3M");
+    expect(formatTokens(4_500_000, "compact")).toBe("4.5M");
+    expect(formatTokens(1_234_567_890, "compact")).toBe("1.2B");
   });
 
   it("formatCost uses 4/3/2 decimals by magnitude, null is an em dash, a reported 0 is $0.00", () => {

@@ -72,7 +72,7 @@ describe("formatAmount", () => {
 
   it("abbreviates token counts", () => {
     expect(formatAmount(842, "tokens", "en")).toBe("842");
-    expect(formatAmount(84_200, "tokens", "en")).toBe("84.2k");
+    expect(formatAmount(84_200, "tokens", "en")).toBe("84.2K");
     expect(formatAmount(1_300_000, "tokens", "en")).toBe("1.3M");
   });
 

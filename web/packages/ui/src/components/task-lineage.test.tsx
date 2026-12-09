@@ -159,7 +159,7 @@ describe("TaskLineageHeader (unit)", () => {
     render(<TaskLineageHeader lineage={lineage} />);
     const chip = screen.getByTestId("task-tree-usage");
     expect(chip.textContent).toBe(`Task ${usageChipText(subtree)}`);
-    expect(chip.textContent).toContain("7.5k tok");
+    expect(chip.textContent).toContain("7.5K tok");
     expect(chip.textContent).not.toContain("$");
     expect(chip.getAttribute("title")).not.toContain("$");
   });
@@ -176,7 +176,7 @@ describe("TaskLineageHeader (unit)", () => {
       children: [],
     };
     render(<TaskLineageHeader lineage={lineage} />);
-    expect(screen.getByTestId("task-tree-usage").textContent).toContain("1.5k tok");
+    expect(screen.getByTestId("task-tree-usage").textContent).toContain("1.5K tok");
   });
 });
 
@@ -355,7 +355,7 @@ describe("task lineage header (in the pane)", () => {
     expect(row).toContainElement(screen.getByTestId("task-tree-summary"));
     expect(row).toContainElement(screen.getByTestId("task-child-pill"));
     expect(screen.getByTestId("task-tree-usage").textContent).toMatch(/^Task /);
-    expect(screen.getByTestId("task-tree-usage").textContent).toContain("557k tok");
+    expect(screen.getByTestId("task-tree-usage").textContent).toContain("557K tok");
     expect(screen.getByTestId("task-tree-usage").textContent).not.toContain("$");
     expect(screen.queryByTestId("task-lineage-header")).toBeNull();
     expect(row.className).not.toMatch(/(^|\s)border(-b)?(\s|$)/);

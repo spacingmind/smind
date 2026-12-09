@@ -157,11 +157,10 @@ function PlanUsageBlock() {
 
 /**
  * Settings -> Usage (ADR-0020's UI follow-up, U5): the `usage.summary`
- * table over runs/proxy requests, grouped and ranged client-side. The
- * data contract's one rule -- null/unreported NEVER means 0 -- drives the
- * cell rendering: a token field named in the row's `unreported` array is
- * an em dash, and cost is an em dash when null or the row came from the
- * proxy (which reports no cost).
+ * table over runs, grouped and ranged client-side. The data contract's one
+ * rule -- null/unreported NEVER means 0 -- drives the cell rendering: a
+ * token field named in the row's `unreported` array is an em dash, and
+ * cost is an em dash when null.
  */
 function UsageSection({ client }: SettingsSectionContext) {
   const [scope, setScope] = useState<UsageScope>("runs");
@@ -242,17 +241,6 @@ function UsageSection({ client }: SettingsSectionContext) {
     );
   }, [fetched, groupBy, spaces]);
 
-  function changeScope(next: UsageScope) {
-    // The proxy scope only accepts groupBy "model"; switching in one state
-    // update means exactly one usage.summary per click.
-    if (next === "proxy") {
-      setScope(next);
-      setGroupBy("model");
-    } else {
-      setScope(next);
-    }
-  }
-
   function labelFor(row: UsageSummaryRow): string {
     if (groupBy === "provider") return providerLabel(row.key, providerList);
     if (groupBy === "model") return row.key === "" ? "Unknown model" : row.key;
@@ -262,15 +250,18 @@ function UsageSection({ client }: SettingsSectionContext) {
     return groupBy === "task" ? `Task #${row.key}` : `Workspace #${row.key}`;
   }
 
-  const countHeader = scope === "runs" ? "Runs" : scope === "proxy" ? "Requests" : "Count";
+  const countHeader = scope === "runs" ? "Runs" : "Count";
 
-  function cell(row: UsageSummaryRow, field: TokenField): string {
-    if (row.unreported?.includes(field)) return EM_DASH;
-    return formatTokens(row[field], "full");
+  function cell(row: UsageSummaryRow, field: TokenField): { text: string; title?: string } {
+    if (row.unreported?.includes(field)) return { text: EM_DASH };
+    const value = row[field];
+    return {
+      text: formatTokens(value, "compact"),
+      title: typeof value === "number" ? formatTokens(value, "full") : undefined,
+    };
   }
 
   function costCell(row: UsageSummaryRow): ReactNode {
-    if (row.scope === "proxy") return EM_DASH;
     const cost = formatCost(row.costUsd);
     if (row.costUsd == null || !row.providers?.some((id) => subscriptionProviders.has(id))) return cost;
     return (
@@ -312,7 +303,7 @@ function UsageSection({ client }: SettingsSectionContext) {
         <div className="flex flex-wrap items-end gap-4 px-4 py-3">
           <div className="flex flex-col gap-1">
             <span className="text-ui-sm text-muted-foreground">Scope</span>
-            <StepGroup groupLabel="usage-scope" options={SCOPE_OPTIONS} value={scope} onChange={changeScope} />
+            <StepGroup groupLabel="usage-scope" options={SCOPE_OPTIONS} value={scope} onChange={setScope} />
           </div>
           <div className="flex flex-col gap-1">
             <span className="text-ui-sm text-muted-foreground">Group by</span>
@@ -322,7 +313,6 @@ function UsageSection({ client }: SettingsSectionContext) {
               options={GROUP_BY_OPTIONS}
               value={groupBy}
               onChange={setGroupBy}
-              isDisabled={(value) => scope === "proxy" && value !== "model"}
             />
           </div>
           <div className="flex flex-col gap-1">
@@ -336,10 +326,14 @@ function UsageSection({ client }: SettingsSectionContext) {
               testId="usage-stat-strip"
               stats={[
                 { label: countHeader, value: (rows ?? []).reduce((n, r) => n + r.count, 0).toLocaleString("en-US") },
-                ...TOKEN_COLUMNS.map((col) => ({
-                  label: col.label,
-                  value: formatTokens(sumColumn(rows ?? [], col.field), "full"),
-                })),
+                ...TOKEN_COLUMNS.map((col) => {
+                  const total = sumColumn(rows ?? [], col.field);
+                  return {
+                    label: col.label,
+                    value: formatTokens(total, "compact"),
+                    title: total === null ? undefined : formatTokens(total, "full"),
+                  };
+                }),
               ]}
             />
             <div className="overflow-x-auto">
@@ -371,15 +365,19 @@ function UsageSection({ client }: SettingsSectionContext) {
                       <td data-testid="usage-cell-count" className="px-3 py-2 text-right tabular-nums text-foreground">
                         {row.count.toLocaleString("en-US")}
                       </td>
-                      {TOKEN_COLUMNS.map((col) => (
-                        <td
-                          key={col.field}
-                          data-testid={`usage-cell-${col.field}`}
-                          className="px-3 py-2 text-right tabular-nums text-foreground"
-                        >
-                          {cell(row, col.field)}
-                        </td>
-                      ))}
+                      {TOKEN_COLUMNS.map((col) => {
+                        const formatted = cell(row, col.field);
+                        return (
+                          <td
+                            key={col.field}
+                            data-testid={`usage-cell-${col.field}`}
+                            title={formatted.title}
+                            className="px-3 py-2 text-right tabular-nums text-foreground"
+                          >
+                            {formatted.text}
+                          </td>
+                        );
+                      })}
                       <td data-testid="usage-cell-costUsd" className="px-3 py-2 text-right tabular-nums text-foreground">
                         {costCell(row)}
                       </td>

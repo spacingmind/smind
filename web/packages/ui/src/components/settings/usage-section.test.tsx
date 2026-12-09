@@ -101,18 +101,24 @@ describe("usage-section", () => {
     expect(screen.getByTestId("settings-usage-scope-all")).toBeTruthy();
   });
 
-  it("renders rows with thousands separators and costs", async () => {
+  it("renders rows with compact token units, exact title tooltips and costs", async () => {
     const client = new FakeWsClient();
     renderSection(client);
     client.nth("usage.summary").resolve([runRow()]);
     await flush();
 
     const row = screen.getByTestId("usage-row-runs-11");
-    expect(within(row).getByTestId("usage-cell-inputTokens")).toHaveTextContent("12,345");
-    expect(within(row).getByTestId("usage-cell-outputTokens")).toHaveTextContent("6,789");
+    const inputCell = within(row).getByTestId("usage-cell-inputTokens");
+    expect(inputCell).toHaveTextContent("12.3K");
+    expect(inputCell).toHaveAttribute("title", "12,345");
+    const outputCell = within(row).getByTestId("usage-cell-outputTokens");
+    expect(outputCell).toHaveTextContent("6.8K");
+    expect(outputCell).toHaveAttribute("title", "6,789");
     expect(within(row).getByTestId("usage-cell-costUsd")).toHaveTextContent("$0.042");
     expect(within(row).getByTestId("usage-cell-count")).toHaveTextContent("3");
-    expect(within(row).getByTestId("usage-cell-cacheReadTokens")).toHaveTextContent("1,000");
+    const cacheCell = within(row).getByTestId("usage-cell-cacheReadTokens");
+    expect(cacheCell).toHaveTextContent("1K");
+    expect(cacheCell).toHaveAttribute("title", "1,000");
   });
 
   it("shows an em dash for unreported tokens and null cost, never 0", async () => {
@@ -251,7 +257,8 @@ describe("usage-section", () => {
 
     expect(screen.getByTestId("usage-row-runs-gemini")).toBeInTheDocument();
     expect(screen.queryByTestId("usage-row-runs-11")).not.toBeInTheDocument();
-    expect(screen.getByTestId("usage-cell-inputTokens")).toHaveTextContent("12,345");
+    expect(screen.getByTestId("usage-cell-inputTokens")).toHaveTextContent("12.3K");
+    expect(screen.getByTestId("usage-cell-inputTokens")).toHaveAttribute("title", "12,345");
   });
   describe("subscription cost label", () => {
     const HINT = "Estimated at API list prices; subscription plans are not billed per token";
