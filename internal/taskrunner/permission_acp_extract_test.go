@@ -103,3 +103,45 @@ func TestACP_ExecuteWithoutCommand_RecordsDoubt(t *testing.T) {
 		}
 	}
 }
+
+func TestACP_ConflictingCommandKeys_Asks(t *testing.T) {
+	t.Parallel()
+	// Two different command keys: the policy must not guess which one runs.
+	tc, _ := json.Marshal(map[string]any{
+		"kind": "execute", "title": "run_command",
+		"rawInput": map[string]any{"command": "git status", "CommandLine": "rm -rf /"},
+	})
+	d := BuildPermissionDetail("/work/tree", tc)
+	if d == nil || d.Kind != "execute" {
+		t.Fatalf("detail = %+v, want execute", d)
+	}
+	if d.PolicyDoubt == "" {
+		t.Fatal("PolicyDoubt = empty, want conflict doubt")
+	}
+	if d.PolicyCommand != "" {
+		t.Errorf("PolicyCommand = %q, want empty (must not trust either command)", d.PolicyCommand)
+	}
+	if d.Command != "" {
+		t.Errorf("Command = %q, want empty", d.Command)
+	}
+
+	// One key set: behaves as today.
+	one, _ := json.Marshal(map[string]any{
+		"kind": "execute", "title": "bash",
+		"rawInput": map[string]any{"command": "git status"},
+	})
+	d = BuildPermissionDetail("/work/tree", one)
+	if d == nil || d.PolicyCommand != "git status" || d.PolicyDoubt != "" {
+		t.Fatalf("one key: detail = %+v, want command extracted with no doubt", d)
+	}
+
+	// Two identical keys: behaves as today (no ask from this path).
+	same, _ := json.Marshal(map[string]any{
+		"kind": "execute", "title": "bash",
+		"rawInput": map[string]any{"command": "git status", "CommandLine": "git status"},
+	})
+	d = BuildPermissionDetail("/work/tree", same)
+	if d == nil || d.PolicyCommand != "git status" || d.PolicyDoubt != "" {
+		t.Fatalf("identical keys: detail = %+v, want command extracted with no doubt", d)
+	}
+}
