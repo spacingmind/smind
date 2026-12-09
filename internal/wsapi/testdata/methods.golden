@@ -105,6 +105,7 @@ mcp.update
 permission.grants.list
 permission.grants.revoke
 permission.revealHeredoc
+plugin.builtins
 plugin.call
 plugin.commands
 plugin.disable
