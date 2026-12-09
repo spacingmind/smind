@@ -240,3 +240,17 @@ Agents' files are first-class results on every transport. Nothing here changes a
   an allow-listed extension and were written during the run get a card (at most 6 per run). A card opens nothing by itself.
 - **Open in app** (`desktop/src-tauri/src/open_path.rs`): the desktop command canonicalises the path, requires a regular file
   inside the workspace root with an allow-listed extension, and opens it without a shell.
+
+## Import boundaries (issue #1411)
+
+`internal/hygiene/import_boundaries_test.go` enforces, via an AST scan of non-test
+sources, that load-bearing packages do not grow dependencies on the transport
+layer. The forbidden edges (each with a written reason) are:
+
+- `internal/steward` must not import `internal/wsapi` or `internal/server`
+- `internal/permpolicy` must not import `internal/wsapi` or `internal/server`
+- `internal/validation` must not import `internal/wsapi` or `internal/server`
+
+Existing violations are recorded in
+`internal/hygiene/testdata/import-boundaries-baseline.txt` and that baseline can
+only shrink: a new edge fails the test naming the edge to remove.

@@ -1,0 +1,2 @@
+# Forbidden import edges that existed before the guard.
+# One key per line: "from -> to: file". This baseline can only shrink.
