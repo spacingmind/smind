@@ -158,6 +158,36 @@ func rawString(raw map[string]any, keys []string) (string, bool) {
 func rawCommand(raw map[string]any) (string, bool) { return rawString(raw, rawCommandKeys) }
 func rawPath(raw map[string]any) (string, bool)    { return rawString(raw, rawPathKeys) }
 
+// rawCommandDoubt reports when rawInput carries more than one command key with
+// different non-empty values. rawCommand returns the first, but the policy must
+// not judge a command that may not be the one the agent runs, so the caller
+// fails closed by asking.
+func rawCommandDoubt(raw map[string]any) string {
+	setKeys := make([]string, 0, 2)
+	var first string
+	firstSet := false
+	different := false
+	for _, k := range rawCommandKeys {
+		s, ok := raw[k].(string)
+		if !ok || strings.TrimSpace(s) == "" {
+			continue
+		}
+		setKeys = append(setKeys, k)
+		if !firstSet {
+			first = s
+			firstSet = true
+			continue
+		}
+		if s != first {
+			different = true
+		}
+	}
+	if len(setKeys) < 2 || !different {
+		return ""
+	}
+	return "conflicting command keys in rawInput (" + strings.Join(setKeys, ", ") + ")"
+}
+
 // BuildPermissionDetail derives a PermissionDetail from an ACP permission
 // toolCall (raw ToolCallUpdate JSON). It returns nil when the call is not an
 // edit/execute or cannot be parsed.
@@ -208,7 +238,9 @@ func buildPermissionDetailForTask(worktree string, toolCall json.RawMessage, git
 	switch kind {
 	case "execute":
 		d := &PermissionDetail{Kind: "execute"}
-		if cmd, ok := rawCommand(tc.RawInput); ok {
+		if doubt := rawCommandDoubt(tc.RawInput); doubt != "" {
+			d.PolicyDoubt = doubt
+		} else if cmd, ok := rawCommand(tc.RawInput); ok {
 			d.setExecuteCommand(cmd)
 			d.GitRule = gitRuleInfoForTask(worktree, cmd, gitless)
 		} else {
