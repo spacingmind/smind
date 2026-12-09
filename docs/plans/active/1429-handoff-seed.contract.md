@@ -37,25 +37,25 @@ acs:
       tests: [TestHandoffSeed_AllProviders]
 tests:
   - name: TestHandoffSeed_NewChatOnTask_HasHeaderNoteSummary
-    run: go test ./internal/runs -run ^TestHandoffSeed_NewChatOnTask_HasHeaderNoteSummary$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_NewChatOnTask_HasHeaderNoteSummary -count=1
   - name: TestHandoffNote_UpdatedByHandoffSubmit
-    run: go test ./internal/wsapi -run ^TestHandoffNote_UpdatedByHandoffSubmit$ -count=1
+    run: go test ./internal/wsapi -run TestHandoffNote_UpdatedByHandoffSubmit -count=1
   - name: TestHandoffSeed_WithinBudget_OmissionMarkerAlways
-    run: go test ./internal/runs -run ^TestHandoffSeed_WithinBudget_OmissionMarkerAlways$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_WithinBudget_OmissionMarkerAlways -count=1
   - name: TestHandoffSeed_RunOutputFencedUntrusted
-    run: go test ./internal/runs -run ^TestHandoffSeed_RunOutputFencedUntrusted$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_RunOutputFencedUntrusted -count=1
   - name: TestHandoffSeed_NoEarlierChat_NoSeed
-    run: go test ./internal/runs -run ^TestHandoffSeed_NoEarlierChat_NoSeed$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_NoEarlierChat_NoSeed -count=1
   - name: TestHandoffSeed_NoSeedFlag
-    run: go test ./internal/wsapi -run ^TestHandoffSeed_NoSeedFlag$ -count=1
+    run: go test ./internal/wsapi -run TestHandoffSeed_NoSeedFlag -count=1
   - name: TestHandoffSeed_DeliveredOnce
-    run: go test ./internal/runs -run ^TestHandoffSeed_DeliveredOnce$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_DeliveredOnce -count=1
   - name: TestHandoffSeed_NoProviderCall
-    run: go test ./internal/runs -run ^TestHandoffSeed_NoProviderCall$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_NoProviderCall -count=1
   - name: TestHandoffSeed_AllProviders
-    run: go test ./internal/runs -run ^TestHandoffSeed_AllProviders$ -count=1
+    run: go test ./internal/runs -run TestHandoffSeed_AllProviders -count=1
   - name: TestHandoffSeed_CLIAndMCPOptOut
-    run: go test ./cmd/smind -run ^TestHandoffSeed_CLIAndMCPOptOut$ -count=1
+    run: go test ./cmd/smind -run TestHandoffSeed_CLIAndMCPOptOut -count=1
 mutations:
   - id: repeat-seed
     file: internal/store/handoff_seeds.go
