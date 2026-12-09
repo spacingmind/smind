@@ -393,6 +393,15 @@ daemon knows, `{host, provider, state, since, lastErr?}` with state `ok`,
 it as a `HOST PROVIDER STATE SINCE` table after the run rows and `--json`
 carries it unchanged; `/healthz` carries the same states without `lastErr`.
 
+The report also carries `host` (#1459): `{state, sample?}`. `state` is `ok` with
+the newest persisted host sample (`takenAt`, `load1`, `load15`, `logicalCpu`,
+`diskTps`, `freeSpace[{path,freeBytes,totalBytes}]`) or `unknown` with no
+sample when nothing is stored or the platform cannot report; unknown is never
+an error. The call only reads the store. `smind run health` prints it as a
+`host:` line plus one `free <path>` line per watched path. Samples live in the
+`host_samples` table with fixed retention: native resolution for 24h, one
+sample per 5 minutes beyond that, and never more than 4000 rows.
+
 The limits are `orchestration.health.staleMinutes`, `overdueSMinutes`,
 `overdueMMinutes`, `overdueLMinutes` and `overdueValidatorMinutes` (minutes,
 each >= 1). They are live: `config.reload` applies a change to the next

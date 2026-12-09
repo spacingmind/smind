@@ -251,6 +251,7 @@ func cmdServe(args []string) int {
 	// outage is noticed and recovered without waiting for another run to fail;
 	// the push notifier above taps the resulting down notices.
 	srv.API().StartConnectivityProbes(connectivity.ProbeDNS)
+	startHostWatch(srv.API(), db, cfg)
 	httpSrv := &http.Server{
 		Addr:              srv.Addr(),
 		Handler:           srv.Handler(),
