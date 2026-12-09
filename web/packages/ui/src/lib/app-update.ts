@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
 import { toast } from "@/components/ui/toast";
 import { desktop, isDesktop, type AppUpdateCheck, type AppUpdateProgress } from "@/lib/platform";
@@ -24,8 +24,17 @@ export type AppUpdateState =
   | { stage: "downloading"; info: AppUpdateInfo; progress: AppUpdateProgress }
   | { stage: "installing"; info: AppUpdateInfo };
 
+/** Check status for inline surfaces such as Settings -> About. */
+export type AppUpdateCheckStatus =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "upToDate"; currentVersion: string }
+  | { status: "available"; info: AppUpdateInfo }
+  | { status: "unsupported" }
+  | { status: "error"; message: string };
+
 export type AppUpdateAction =
-  | { type: "checkResult"; check: AppUpdateCheck; manual: boolean; dismissed: ReadonlySet<string> }
+  | { type: "checkResult"; check: AppUpdateCheck; manual: boolean; dismissed: ReadonlySet<string>; openPrompt?: boolean }
   | { type: "dismiss" }
   | { type: "reopen" }
   | { type: "confirm" }
@@ -46,6 +55,8 @@ export function appUpdateReducer(state: AppUpdateState, action: AppUpdateAction)
         notes: action.check.notes,
         date: action.check.date,
       };
+      // Inline checks (Settings -> About) surface "Update available" with an Update button rather than popping the dialog immediately.
+      if (action.openPrompt === false) return { stage: "idle", available: info };
       // A version dismissed this session isn't re-prompted by the launch
       // check (the header badge still offers it); a manual check always asks again.
       if (!action.manual && action.dismissed.has(action.check.version)) return { stage: "idle", available: info };
@@ -98,6 +109,7 @@ export function useAppUpdate() {
   // A task window has no updater permission (ADR-0013 amendment): it never checks, listens or installs.
   const updatesActive = isDesktop && !isTaskWindow;
   const [state, dispatch] = useReducer(appUpdateReducer, initialAppUpdateState);
+  const [checkStatus, setCheckStatus] = useState<AppUpdateCheckStatus>({ status: "idle" });
   const dismissedRef = useRef<Set<string>>(new Set());
   // A ref, not effect deps: the launch check runs exactly once per session,
   // including across a StrictMode remount.
@@ -105,24 +117,50 @@ export function useAppUpdate() {
   const stateRef = useRef(state);
   stateRef.current = state;
 
-  const runCheck = useCallback((manual: boolean) => {
+  const runCheck = useCallback((manual: boolean, opts?: { openPrompt?: boolean }) => {
+    const openPrompt = opts?.openPrompt ?? true;
+    if (manual) setCheckStatus({ status: "checking" });
     desktop
       .appUpdateCheck()
       .then((check) => {
-        if (check.kind === "upToDate" && manual) {
-          toast({ variant: "success", title: `sMind is up to date (v${check.currentVersion})` });
+        if (check.kind === "upToDate") {
+          setCheckStatus({ status: "upToDate", currentVersion: check.currentVersion });
+          if (manual && openPrompt) {
+            toast({ variant: "success", title: `sMind is up to date (v${check.currentVersion})` });
+          }
+        } else if (check.kind === "available") {
+          setCheckStatus({
+            status: "available",
+            info: {
+              version: check.version,
+              currentVersion: check.currentVersion,
+              notes: check.notes,
+              date: check.date,
+            },
+          });
+        } else if (check.kind === "unsupported") {
+          setCheckStatus({ status: "unsupported" });
         }
-        dispatch({ type: "checkResult", check, manual, dismissed: dismissedRef.current });
+        dispatch({ type: "checkResult", check, manual, dismissed: dismissedRef.current, openPrompt });
       })
       .catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : String(err);
         // Being offline at launch is normal; only a manual check surfaces it.
         if (manual) {
-          toast({ variant: "error", title: "Update check failed", description: err instanceof Error ? err.message : String(err) });
+          setCheckStatus({ status: "error", message });
+          if (openPrompt) {
+            toast({ variant: "error", title: "Update check failed", description: message });
+          }
         } else {
           console.debug("launch update check failed", err);
         }
       });
   }, []);
+
+  const checkForUpdates = useCallback(() => {
+    if (!updatesActive) return;
+    runCheck(true, { openPrompt: false });
+  }, [runCheck, updatesActive]);
 
   useEffect(() => {
     if (!updatesActive || launchedRef.current) return;
@@ -159,5 +197,5 @@ export function useAppUpdate() {
 
   const reopen = useCallback(() => dispatch({ type: "reopen" }), []);
 
-  return { state, confirm, dismiss, reopen };
+  return { state, checkStatus, checkForUpdates, confirm, dismiss, reopen };
 }

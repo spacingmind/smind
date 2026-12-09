@@ -5,10 +5,11 @@ import { NoticeAction, NoticeBanner } from "@/components/ui/notice-banner";
 import { useCopyFeedback } from "@/components/timeline/message-actions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { compareVersions, dismissNotice, isNoticeDismissed, managedByLabel, noticeToken, updateCommands, type UpdateCommand } from "@/lib/daemon-version";
+import { dismissNotice, isNoticeDismissed, managedByLabel, noticeToken, updateCommands, type UpdateCommand } from "@/lib/daemon-version";
+import { useConnectedDaemonVersion } from "@/hooks/use-connected-daemon-version";
 import { Icons } from "@/lib/icons";
 import { CONNECTION_CHANGED_EVENT } from "@/lib/local-paths";
-import { desktop, isDesktop, type Connection, type ConnectionVersionInfo, type DaemonProgress } from "@/lib/platform";
+import { desktop, isDesktop, type DaemonProgress } from "@/lib/platform";
 import type { WsClient } from "@/lib/ws-client";
 
 /**
@@ -48,61 +49,27 @@ export function DesktopDaemonBanner({
   runningRuns?: number;
   client?: WsClient | null;
 }) {
-  const [current, setCurrent] = useState<Connection | null>(null);
-  const [info, setInfo] = useState<ConnectionVersionInfo | null>(null);
-  const [managed, setManaged] = useState(false);
+  const { current, info, daemonVersion, managedBy, comparison, versionUnknown, actionable, refresh } =
+    useConnectedDaemonVersion(client);
   const [busy, setBusy] = useState(false);
   const [stageMessage, setStageMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [armed, setArmed] = useState(true);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  /** What `daemon.info` said, when `/healthz` could not tell us (relay); "unsupported" = the daemon predates the method. */
-  const [reported, setReported] = useState<DaemonReport | "unsupported" | null>(null);
   const [dismissedToken, setDismissedToken] = useState<string | null>(null);
 
   /** (connection id, daemon version) pairs already auto-updated this app session, so a failure never loops. */
   const autoFiredRef = useRef<Set<string>>(new Set());
 
-  /** Bumped per refresh, so a slow answer for a connection the user has since left never lands. */
-  const refreshSeq = useRef(0);
-
-  const refresh = useCallback(() => {
-    if (!isDesktop) return;
-    const seq = ++refreshSeq.current;
-    desktop
-      .getCurrentConnection()
-      .then(async (c) => {
-        const versionInfo = await desktop.connectionVersion(c.id);
-        // Learn whether the app manages the daemon *before* publishing any of
-        // it: published piecemeal, a managed local daemon would flash the
-        // copy-this-command notice until its status arrived.
-        const isManaged = c.kind === "local" ? (await desktop.daemonStatus()).managedState === "managed" : false;
-        if (seq !== refreshSeq.current) return;
-        setCurrent(c);
-        setInfo(versionInfo);
-        setManaged(isManaged);
-      })
-      .catch(() => {
-        // Best-effort: a version-skew notice is cosmetic, never load-bearing.
-      });
-  }, []);
-
-  useEffect(() => {
-    refresh();
-  }, [refresh]);
-
-  // Switching connections: everything learned about the old one (its
-  // daemon.info answer, a dismissal) is about a different daemon now.
+  // Switching connections clears the local dismissal/error state; the shared version hook refreshes itself.
   useEffect(() => {
     const onChanged = () => {
-      setReported(null);
       setDismissedToken(null);
       setError(null);
-      refresh();
     };
     window.addEventListener(CONNECTION_CHANGED_EVENT, onChanged);
     return () => window.removeEventListener(CONNECTION_CHANGED_EVENT, onChanged);
-  }, [refresh]);
+  }, []);
 
   useEffect(() => {
     if (!isDesktop) return;
@@ -124,42 +91,6 @@ export function DesktopDaemonBanner({
     }
   }, [refresh]);
 
-  // `/healthz` is out of reach for a relay connection (and can fail for a
-  // tunnel); the connection itself can still answer `daemon.info`. Asked
-  // only when the probe produced no version, and never for an older daemon
-  // that lacks the method -- its absence is the answer.
-  const needsReport = info !== null && info.daemonVersion === null;
-  useEffect(() => {
-    if (!needsReport || !client) return;
-    let cancelled = false;
-    // A daemon from before this method never answers an unknown method (it
-    // drops the request), so silence has to count as "unsupported" too. The
-    // verdict is provisional: a real answer that merely arrives late (a slow
-    // relay) replaces it.
-    const timer = setTimeout(() => {
-      if (!cancelled) setReported((prev) => prev ?? "unsupported");
-    }, DAEMON_INFO_TIMEOUT_MS);
-    client
-      .call<DaemonReport>("daemon.info")
-      .then((r) => !cancelled && setReported(r))
-      .catch((err: unknown) => {
-        // "method not found" is the pre-daemon.info daemon (newer daemons say
-        // so); anything else (connection not ready, dropped) tells us
-        // nothing -- stay quiet.
-        if (!cancelled && err instanceof Error && /method not found/i.test(err.message)) setReported("unsupported");
-      });
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [needsReport, client, current?.id]);
-
-  const daemonVersion = info?.daemonVersion ?? (reported && reported !== "unsupported" ? reported.version : null);
-  const managedBy = info?.managedBy ?? (reported && reported !== "unsupported" ? (reported.managedBy ?? null) : null);
-  const comparison = info === null ? "unknown" : info.daemonVersion !== null ? info.comparison : daemonVersion !== null ? compareVersions(info.appVersion, daemonVersion) : "unknown";
-  const versionUnknown = current?.kind === "relay" && info !== null && daemonVersion === null && reported === "unsupported";
-
-  const actionable = current?.kind === "local" && managed;
   const older = comparison === "older";
   const token = info ? noticeToken(daemonVersion, info.appVersion) : "";
   const dismissed = current !== null && (dismissedToken === token || isNoticeDismissed(current.id, token));
@@ -286,16 +217,6 @@ export function DesktopDaemonBanner({
           : null}
     </NoticeBanner>
   );
-}
-
-/** How long a connected daemon gets to answer `daemon.info` before it counts as predating the method. */
-const DAEMON_INFO_TIMEOUT_MS = 4000;
-
-/** What `daemon.info` returns that the banner reads. */
-interface DaemonReport {
-  version: string;
-  commit?: string;
-  managedBy?: string;
 }
 
 /**

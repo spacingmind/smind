@@ -1925,6 +1925,7 @@ function AppShell({
             events={events}
             initialSectionId={settingsInitialSectionId ?? undefined}
             openNonce={settingsOpenNonce}
+            appUpdate={appUpdate}
           />
         )}
         </div>

@@ -1,6 +1,7 @@
 import { runSettingsBackGuard } from "@/lib/settings-back-guard";
 import { Fragment, useEffect, useState } from "react";
 
+import "@/components/settings/about-section";
 import "@/components/settings/appearance-section";
 import "@/components/settings/general-section";
 import "@/components/settings/github-section";
@@ -32,6 +33,7 @@ import { usePageLeftInset, usePageSidebarKept } from "@/hooks/use-page-chrome";
 import { isDesktop } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
+import type { AppUpdateController } from "@/lib/app-update";
 import type { WsClient } from "@/lib/ws-client";
 import { Icons } from "@/lib/icons";
 
@@ -184,6 +186,8 @@ export function SettingsScreen(props: {
   initialSectionId?: string;
   /** "page" is the full-pane screen the app renders today. "modal" (UI cleanup B3 D8) is the chrome-less variant SettingsDialog mounts: no back row, no window controls, no title-bar drag region, no traffic-light inset -- the dialog's own X (and the narrow back arrows) close it. */
   variant?: "page" | "modal";
+  /** Shared desktop update controller from the app shell, forwarded to Settings -> About. */
+  appUpdate?: AppUpdateController;
 }) {
   return (
     <SettingsSectionTabProvider>
@@ -198,12 +202,14 @@ function SettingsScreenBody({
   onNavigateBack,
   initialSectionId,
   variant = "page",
+  appUpdate,
 }: {
   client: WsClient | null;
   events?: DaemonEvents | null;
   onNavigateBack: () => void;
   initialSectionId?: string;
   variant?: "page" | "modal";
+  appUpdate?: AppUpdateController;
 }) {
   const modal = variant === "modal";
   const sections = listSettingsSections();
@@ -299,7 +305,7 @@ function SettingsScreenBody({
   // in-body title is dropped (its actions stay) -- see settings-title.tsx.
   const activeContent = (
     <SectionTitleInHeaderProvider value>
-      {active ? active.render({ client, events, closeSettings: onNavigateBack }) : <EmptyState testId="settings-empty" title="No settings sections registered" />}
+      {active ? active.render({ client, events, closeSettings: onNavigateBack, appUpdate }) : <EmptyState testId="settings-empty" title="No settings sections registered" />}
     </SectionTitleInHeaderProvider>
   );
   const dragRegion = isDesktop && !modal ? "deep" : undefined;

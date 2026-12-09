@@ -4,6 +4,7 @@ import { SettingsScreen } from "@/components/settings/settings-screen";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { useWindowState } from "@/hooks/use-window-state";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
+import type { AppUpdateController } from "@/lib/app-update";
 import { desktopOS, isDesktop } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { hasTrafficLights } from "@/lib/window-chrome";
@@ -17,6 +18,7 @@ export function SettingsDialog({
   events,
   initialSectionId,
   openNonce,
+  appUpdate,
 }: {
   open: boolean;
   onClose: () => void;
@@ -25,6 +27,7 @@ export function SettingsDialog({
   initialSectionId?: string;
   /** Bumped by every open request: remounts the screen onto the requested section. */
   openNonce: number;
+  appUpdate?: AppUpdateController;
 }) {
   const contentRef = useRef<HTMLDivElement | null>(null);
   const openerRef = useRef<HTMLElement | null>(null);
@@ -93,6 +96,7 @@ export function SettingsDialog({
             events={events}
             onNavigateBack={onClose}
             initialSectionId={initialSectionId}
+            appUpdate={appUpdate}
           />
       </DialogContent>
     </Dialog>

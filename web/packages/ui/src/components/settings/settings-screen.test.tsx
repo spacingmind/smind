@@ -96,6 +96,7 @@ describe("SettingsScreen shell", () => {
       "settings-nav-workspace-policy",
       "settings-nav-workspace-mode",
       "settings-nav-permission-setup",
+      "settings-nav-about",
     ]);
   });
 
