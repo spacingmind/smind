@@ -1,4 +1,4 @@
-import type { PluginConsent, PluginInfo, PluginListing, PluginUpdateResult, SkillEntry } from "@/lib/plugin-types";
+import type { PluginBuiltin, PluginConsent, PluginInfo, PluginListing, PluginUpdateResult, SkillEntry } from "@/lib/plugin-types";
 import type { McpServer } from "@/lib/types";
 import { RpcError } from "@/lib/ws-client";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
@@ -42,8 +42,22 @@ export function plugin(over: Partial<Omit<PluginInfo, "consent">> & { consent?: 
   };
 }
 
-/** The daemon's own owned-row shape on mcp.list. */
-export function ownedMcp(over: Partial<McpServer> = {}): McpServer {
+/** One `plugin.builtins` row: the built-in Engineering pack as the Recommended card sees it. */
+export function builtinPack(over: Partial<PluginBuiltin> = {}): PluginBuiltin {
+  return {
+    id: "engineering",
+    name: "Engineering pack",
+    version: "0.1.0",
+    description:
+      "sMind's software-engineering process as one data-only pack: spec-first planning, tri-state verify, two-axis code review, bug diagnosis, retros and typed lead briefs; the supervisor, lead and validator seats; and the bug, feature, visual and checklist playbooks. Nothing runs: everything it adds is text an agent reads.",
+    skills: 14,
+    commands: 9,
+    profiles: 3,
+    ...over,
+  };
+}
+
+/** The daemon's own owned-row shape on mcp.list. */export function ownedMcp(over: Partial<McpServer> = {}): McpServer {
   return {
     id: 1099511627777,
     name: "acme__docs",
@@ -69,6 +83,10 @@ export function ownedMcp(over: Partial<McpServer> = {}): McpServer {
  */
 export class PluginDaemon extends FakeUsageDaemon {
   listing: PluginListing = { globalEnabled: true, plugins: [] };
+  /** Answers `plugin.builtins`. */
+  builtins: PluginBuiltin[] = [];
+  /** When true, `plugin.builtins` rejects (an older daemon without the method). */
+  builtinsRefuse: boolean = false;
   skills: SkillEntry[] = [];
   mcp: McpServer[] = [];
   /** When set, every plugin.* mutation rejects with it. */
@@ -83,6 +101,11 @@ export class PluginDaemon extends FakeUsageDaemon {
       if (method === "plugin.list") {
         this.calls.push({ method, params });
         return this.listing;
+      }
+      if (method === "plugin.builtins") {
+        this.calls.push({ method, params });
+        if (this.builtinsRefuse) throw new RpcError("plugin.builtins: method not found", "method_not_found");
+        return { builtins: this.builtins };
       }
       if (method === "skill.list") {
         this.calls.push({ method, params });

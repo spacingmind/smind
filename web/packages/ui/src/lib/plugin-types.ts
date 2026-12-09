@@ -1,7 +1,7 @@
 // The plugin.* wire (internal/plugins Info/Consent/Listing, internal/wsapi/plugins.go; ADR-0042). Reads are open to
 // every connection; every mutation is human + local only and may answer `forbidden`.
 
-export type PluginSourceKind = "dir" | "link" | "git" | "archive";
+export type PluginSourceKind = "dir" | "link" | "git" | "archive" | "builtin";
 
 export interface PluginHookEvent {
   event: string;
@@ -53,6 +53,8 @@ export interface PluginConsent {
   profiles?: PluginProfileEntry[];
   /** Set for a linked source: its files are read live, so changes after consent are not re-reviewed. */
   linkWarning?: string;
+  /** Set for a built-in source: the daemon version the installed copy was staged from. Informational. */
+  daemonVersion?: string;
   fingerprint: string;
 }
 
@@ -97,6 +99,21 @@ export interface PluginUpdateResult {
 export interface PluginUpdatedPayload {
   id: string;
   globalEnabled: boolean;
+}
+
+/** One row of `plugin.builtins`: a plugin embedded in the daemon, with the counts the Recommended card shows. */
+export interface PluginBuiltin {
+  id: string;
+  name: string;
+  version: string;
+  description?: string;
+  skills: number;
+  commands: number;
+  profiles: number;
+}
+
+export interface PluginBuiltinsResult {
+  builtins: PluginBuiltin[];
 }
 
 /** One row of `skill.list`: a bundled skill, or an active plugin's as "<plugin>:<skill>". */

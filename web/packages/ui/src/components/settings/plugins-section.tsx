@@ -19,11 +19,11 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Switch } from "@/components/ui/switch";
 import { useConfirmAction } from "@/hooks/use-confirm-action";
 import { useLastDefined } from "@/hooks/use-last-defined";
-import { usePluginActions, usePlugins } from "@/hooks/use-plugins";
+import { usePluginActions, usePluginBuiltins, usePlugins } from "@/hooks/use-plugins";
 import { Icons } from "@/lib/icons";
 import { diffConsent } from "@/lib/plugin-diff";
 import { PLUGINS_SECTION_ID, subscribePluginFocus, takePluginFocus } from "@/lib/plugin-focus";
-import type { PluginInfo } from "@/lib/plugin-types";
+import type { PluginBuiltin, PluginInfo } from "@/lib/plugin-types";
 import { formatRelativeTime } from "@/lib/relative-time";
 
 /** The daemon's refusal of a human-local action (a relay session, or a remote login with plugins.allowRemoteManage off). */
@@ -41,6 +41,9 @@ function pluginsOffReason(globalEnabled: boolean): string | null {
 }
 
 const SOURCE_PLACEHOLDER = "path, git+https://…@<sha> or archive#sha256=<hash>";
+
+/** The install source of the recommended built-in pack (issue #1473). */
+const RECOMMENDED_BUILTIN_SOURCE = "builtin:engineering";
 
 /**
  * Settings -> Plugins (ADR-0042, AC15): the global switch (config.set, ADR-0062), every installed plugin with its status and last error, the consent summary before Enable, and
@@ -96,6 +99,10 @@ function PluginsSection(_props: SettingsSectionContext) {
   const [source, setSource] = useState("");
   const [installing, setInstalling] = useState(false);
   const [installError, setInstallError] = useState<string | null>(null);
+
+  // --- the recommended built-in pack (issue #1473)
+  const builtinsQuery = usePluginBuiltins();
+  const recommended = plugins !== null ? builtinsQuery.data?.builtins.find((b) => b.id === "engineering") ?? null : null;
 
   async function handleInstall(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -171,6 +178,20 @@ function PluginsSection(_props: SettingsSectionContext) {
           <Alert variant="info" testId="plugins-read-only" title="Plugins can't be managed from this connection" description={readOnlyReason} />
         )}
         {notice && <Alert variant="success" testId="plugins-notice" description={notice} />}
+
+        {plugins !== null && recommended !== null && (
+          <RecommendedCard
+            builtin={recommended}
+            plugins={plugins}
+            globalEnabled={globalEnabled}
+            readOnlyReason={readOnlyReason}
+            fail={fail}
+            onInstalled={(info) => {
+              setExpanded(info.id);
+              setNotice(`Installed ${info.name}. It is disabled until you enable it: review what it does below.`);
+            }}
+          />
+        )}
 
         {installOpen && (
           <SettingsGroup>
@@ -451,8 +472,94 @@ function PluginsSection(_props: SettingsSectionContext) {
   );
 }
 
-function StatusChips({ plugin, globalEnabled }: { plugin: PluginInfo; globalEnabled: boolean }) {
-  const id = plugin.id;
+/**
+ * The Recommended card (issue #1473): one line about the built-in Engineering
+ * pack with what it adds, and an Install button that calls plugin.install with
+ * `builtin:engineering`. Shown only while the pack is not installed; the
+ * list upsert after an install makes it go away. With the global switch off
+ * the card explains that and offers the existing config switch row (its own
+ * confirm dialog); no agent-facing tool can flip the switch. On a read-only
+ * connection (or an older daemon without plugin.builtins) the card does not
+ * render or offers nothing clickable.
+ */
+function RecommendedCard({
+  builtin,
+  plugins,
+  globalEnabled,
+  readOnlyReason,
+  fail,
+  onInstalled,
+}: {
+  builtin: PluginBuiltin;
+  plugins: PluginInfo[];
+  globalEnabled: boolean;
+  readOnlyReason: string | null;
+  fail: (err: unknown) => string;
+  onInstalled: (info: PluginInfo) => void;
+}) {
+  const actions = usePluginActions();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const installed = plugins.some((p) => p.id === "engineering");
+  if (installed) return null;
+
+  async function install() {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const info = await actions.install(RECOMMENDED_BUILTIN_SOURCE);
+      onInstalled(info);
+    } catch (err) {
+      setError(fail(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SettingsGroup testId="plugins-recommended">
+      <SettingsListRow className="flex flex-col gap-2">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="text-ui-base font-medium text-foreground">{builtin.name}</span>
+              <span className="shrink-0 rounded-full border border-border px-1.5 text-ui-sm text-muted-foreground">Recommended</span>
+            </span>
+            <p className="text-ui-sm text-foreground-muted">{builtin.description}</p>
+            <p className="text-ui-sm text-foreground-muted" data-testid="plugin-recommended-adds">
+              Adds {builtin.skills} skills, {builtin.commands} commands and {builtin.profiles} agent profiles.
+            </p>
+          </div>
+          <div className="shrink-0">
+            {globalEnabled && (
+              <Button type="button" size="sm" data-testid="plugin-recommended-install" disabled={busy || readOnlyReason !== null} onClick={() => void install()}>
+                <Icons.add aria-hidden className="size-3.5" /> {busy ? "Installing…" : "Install"}
+              </Button>
+            )}
+          </div>
+        </div>
+        {!globalEnabled && (
+          <div className="flex flex-col gap-2" data-testid="plugin-recommended-switch-off">
+            <p className="text-ui-sm text-foreground-muted">
+              Plugins are off. Turn them on here to install the pack; each plugin still needs its own consent.
+            </p>
+            <ConfigSwitchRow
+              configKey="plugins.enabled"
+              label="Plugins"
+              description="Lets installed plugins run. Each plugin still needs its own consent."
+              testId="recommended-plugins-enabled"
+              flush
+            />
+          </div>
+        )}
+        {error && <FormError message={error} size="sm" testId="plugin-recommended-error" />}
+      </SettingsListRow>
+    </SettingsGroup>
+  );
+}
+
+function StatusChips({ plugin, globalEnabled }: { plugin: PluginInfo; globalEnabled: boolean }) {  const id = plugin.id;
   return (
     <>
       <StatusBadge

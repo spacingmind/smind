@@ -2,7 +2,7 @@ import { useQuery, useQueryClient, type QueryClient } from "@tanstack/react-quer
 
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
-import type { PluginInfo, PluginListing, PluginUpdateResult, SkillEntry } from "@/lib/plugin-types";
+import type { PluginBuiltinsResult, PluginInfo, PluginListing, PluginUpdateResult, SkillEntry } from "@/lib/plugin-types";
 
 /**
  * The plugin list and the global switch (`plugin.list`, ADR-0042), ONE cache entry per connection: Settings ->
@@ -37,6 +37,26 @@ export function useSkillList() {
     queryFn: async (): Promise<SkillEntry[]> => {
       if (!client) throw new Error("no daemon connection");
       return (await client.call<SkillEntry[]>("skill.list")) ?? [];
+    },
+  });
+}
+
+/**
+ * `plugin.builtins` (#1473): the plugins embedded in the daemon, with the counts the Recommended card shows.
+ * Static per daemon build, so it is read once; an older daemon that lacks the method answers an error and no card shows.
+ */
+export function usePluginBuiltins() {
+  const { client } = useDaemonConnection();
+  return useQuery({
+    queryKey: queryKeys.pluginBuiltins(),
+    enabled: client !== null,
+    staleTime: Infinity,
+    retry: false,
+    retryOnMount: false,
+    queryFn: async (): Promise<PluginBuiltinsResult> => {
+      if (!client) throw new Error("no daemon connection");
+      const res = await client.call<PluginBuiltinsResult>("plugin.builtins");
+      return { builtins: res?.builtins ?? [] };
     },
   });
 }

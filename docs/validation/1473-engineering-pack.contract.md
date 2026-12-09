@@ -64,16 +64,16 @@ tests:
     run: "cd <repo-root> && go test ./internal/wsapi -run '^TestPluginBuiltins_ListsAndInstallsOverRPC$' -count=1"
     timeoutSec: 300
   - name: recommended_card_shows_when_not_installed
-    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended_card'"
+    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended'"
     timeoutSec: 300
   - name: recommended_card_hidden_when_installed
-    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended_card'"
+    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended'"
     timeoutSec: 300
   - name: recommended_install_calls_builtin_source
-    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended_card'"
+    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended'"
     timeoutSec: 300
   - name: recommended_card_switch_off_needs_confirm
-    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended_card'"
+    run: "cd <repo-root>/web && bun run --filter '@smind/ui' test src/components/settings/plugins-section.test.tsx -t 'recommended'"
     timeoutSec: 300
 mutations:
   - id: M_PACK_SKILL_DROP
