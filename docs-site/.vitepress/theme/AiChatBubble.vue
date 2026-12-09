@@ -26,6 +26,14 @@ async function mountBubble() {
     el.setAttribute('api-url', apiUrl)
     el.setAttribute('placeholder', 'Ask about sMind...')
     el.setAttribute('theme', isDark.value ? 'dark' : 'light')
+    el.setAttribute('hide-branding', 'true')
+    el.setAttribute('translations', JSON.stringify({
+      chatTitle: 'Ask sMind',
+      chatPlaceholder: 'Ask about sMind...',
+      chatEmptyTitle: 'Ask about sMind',
+      chatEmptyDescription: 'Questions on setup, worktrees, providers, or orchestration.',
+      assistantAvatar: 'sM',
+    }))
     document.body.appendChild(el)
     bubble.value = el
   }
