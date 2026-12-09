@@ -11,10 +11,7 @@ acs:
     covers: { tests: [TestServer_NoModelProxyRoutes], commands: [no-utls-in-gomod], frames: [] }
   - id: AC3
     text: "account_usage and the Usage overview still show agy and Codex windows from their CLI sources, and run-failure cooldowns still steer profile_list availability."
-    covers: { tests: [TestAccountUsage_CLISourcesOnly, TestProfileList_CooldownStillGates, web-usage-overview], frames: [] }
-  - id: AC4
-    text: "A store migration drops the removed tables, and both a fresh store and an upgraded store open cleanly."
-    covers: { tests: [TestStoreMigration_DropsAccountTables_FreshAndUpgraded], frames: [] }
+    covers: { tests: [TestUsage_All, TestDerive_CoolingDown_StoredCooldown, TestProviderList_CooldownUntil, web-usage-overview], frames: [] }
   - id: AC5
     text: "Go build, tests, lint, and web typecheck pass with no dangling imports, RPC names or UI routes."
     covers: { commands: [go-build, web-typecheck], frames: [] }
@@ -25,9 +22,9 @@ tests:
   - { name: TestNoSubscriptionOAuth_SourceGrep, run: "go test ./internal/hygiene -run TestNoSubscriptionOAuth_SourceGrep -count=1", timeoutSec: 300 }
   - { name: TestNoSubscriptionOAuth_DocsAndADRsRemoved, run: "go test ./internal/hygiene -run TestNoSubscriptionOAuth_DocsAndADRsRemoved -count=1", timeoutSec: 300 }
   - { name: TestServer_NoModelProxyRoutes, run: "go test ./internal/server -run TestServer_NoModelProxyRoutes -count=1", timeoutSec: 300 }
-  - { name: TestAccountUsage_CLISourcesOnly, run: "go test ./internal/wsapi -run TestAccountUsage_CLISourcesOnly -count=1", timeoutSec: 300 }
-  - { name: TestProfileList_CooldownStillGates, run: "go test ./internal/wsapi -run TestProfileList_CooldownStillGates -count=1", timeoutSec: 300 }
-  - { name: TestStoreMigration_DropsAccountTables_FreshAndUpgraded, run: "go test ./internal/store -run TestStoreMigration_DropsAccountTables_FreshAndUpgraded -count=1", timeoutSec: 300 }
+  - { name: TestUsage_All, run: "go test ./internal/wsapi -run TestUsage_All -count=1", timeoutSec: 300 }
+  - { name: TestDerive_CoolingDown_StoredCooldown, run: "go test ./internal/gate -run TestDerive_CoolingDown_StoredCooldown -count=1", timeoutSec: 300 }
+  - { name: TestProviderList_CooldownUntil, run: "go test ./internal/wsapi -run TestProviderList_CooldownUntil -count=1", timeoutSec: 300 }
   - { name: web-usage-overview, run: "bun --cwd web/packages/ui run test -- src/components/settings/usage-section.test.tsx", timeoutSec: 300 }
 mutations:
   - { id: M1, file: internal/hygiene/no_subscription_oauth_test.go, find: "if strings.Contains(text, pat)", replace: "if false && strings.Contains(text, pat)", expectFail: [TestNoSubscriptionOAuth_SourceGrep] }
@@ -67,6 +64,8 @@ writeScope:
 # Validation contract — #1442 remove subscription OAuth, model proxy and account routing
 
 Size: L (7) — scope 2, PRs 1, risk 2, decisions 1, verify 1.
+
+Not covered (deferred): AC4 — the store migration that drops the removed tables, and the fresh/upgraded store checks. It belongs to the follow-up gated on PR #1438 and is deliberately absent from this contract's AC list; no nonexistent test is named here.
 
 Stage order (one commit per stage):
 1. `accounts`: remove subscription OAuth login, client IDs, and OAuth usage probes; keep minimal API-key store.
