@@ -37,7 +37,7 @@ var commitSHA = regexp.MustCompile(`^[0-9a-fA-F]{40}$`)
 // handleHandoffSubmit stores a run's structured handoff (#1068). A
 // run-scoped caller submits its OWN run (the only one it may speak for);
 // an unscoped (human/CLI) caller may submit for any run.
-func handleHandoffSubmit(wm *workspace.Manager, reg *runs.Registry) handlerFunc {
+func handleHandoffSubmit(wm *workspace.Manager, reg *runs.Registry, gate *builderGate) handlerFunc {
 	return func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			RunID string `json:"runId"`
@@ -130,11 +130,26 @@ func handleHandoffSubmit(wm *workspace.Manager, reg *runs.Registry) handlerFunc 
 			}
 		}
 
+		// #1431: the builder gate judges the candidate before it is stored.
+		// A FAIL refuses the handoff; PASS and INCONCLUSIVE are attached.
+		var gateRes *gateSummary
+		if p.Outcome == store.HandoffDelivered && gate != nil {
+			g, err := gate.check(ctx, st.TaskID, p.Candidate.Commit)
+			if err != nil {
+				return nil, fmt.Errorf("handoff.submit: %w", err)
+			}
+			if g != nil {
+				attachGate(&h.Verify, *g)
+				sum := summarizeGate(*g)
+				gateRes = &sum
+			}
+		}
+
 		h.SubmittedAt = time.Now().UTC()
 		if err := reg.SubmitHandoff(h); err != nil {
 			return nil, fmt.Errorf("handoff.submit: %w", err)
 		}
-		return handoffSubmitResult{RunID: p.RunID, Outcome: p.Outcome, Stored: true}, nil
+		return handoffSubmitResult{RunID: p.RunID, Outcome: p.Outcome, Stored: true, Gate: gateRes}, nil
 	}
 }
 
@@ -143,6 +158,8 @@ type handoffSubmitResult struct {
 	RunID   string `json:"runId"`
 	Outcome string `json:"outcome"`
 	Stored  bool   `json:"stored"`
+	// Gate is the builder gate result (#1431); nil when none is configured.
+	Gate *gateSummary `json:"gate,omitempty"`
 }
 
 // handoffText validates one free-text field: required per the caller's ask,

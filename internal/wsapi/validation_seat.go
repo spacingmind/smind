@@ -242,7 +242,7 @@ func (s *validationSeat) request(ctx context.Context, rc *requestContext, raw js
 		opts = append(opts, runs.WithModel(prof.Model))
 	}
 	runID, err := s.reg.Start(context.Background(), s.wm, s.runner, vtask.ID, chat.ID, taskrunner.Provider(prof.Provider),
-		validation.BuildPrompt(rec, val.ID, sha, ciState),
+		validation.BuildPrompt(rec, val.ID, sha, ciState)+gateEvidence(s.db, lead.ID, sha),
 		taskrunner.PermissionSettings{Mode: prof.PermissionMode, AutoAccept: prof.AutoAccept},
 		taskrunner.ThinkingLevel(prof.ThinkingLevel), opts...)
 	if err != nil {

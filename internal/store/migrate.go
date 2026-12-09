@@ -822,6 +822,25 @@ var migrations = []migration{
 		},
 	},
 	{
+		// #1431: the builder gate result per (task, candidate SHA); also in
+		// schema.sql, re-created here for an older database.
+		name: "handoff_gates",
+		apply: func(db *sql.DB) error {
+			_, err := db.Exec(`CREATE TABLE IF NOT EXISTS handoff_gates (
+				task_id INTEGER NOT NULL REFERENCES tasks(id),
+				sha TEXT NOT NULL,
+				command TEXT NOT NULL,
+				state TEXT NOT NULL,
+				exit_code INTEGER NOT NULL DEFAULT 0,
+				duration_ms INTEGER NOT NULL DEFAULT 0,
+				output_tail TEXT NOT NULL DEFAULT '',
+				created_at TIMESTAMP NOT NULL,
+				PRIMARY KEY (task_id, sha)
+			)`)
+			return err
+		},
+	},
+	{
 		// Workspace policy (accepted Proposal #1135 / issue #1137): data-class
 		// floor plus allow/deny lists and defaults, stored on the workspace row.
 		// Existing workspaces default to private with empty lists.
