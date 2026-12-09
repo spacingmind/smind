@@ -22,7 +22,6 @@ import (
 	"runtime"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"github.com/spacingmind/smind/internal/store"
@@ -309,7 +308,7 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 	cmd := exec.Command("sh", "-c", command)
 	cmd.Dir = dir
 	cmd.Env = gateEnv(os.Environ(), tmp, home)
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+	gateOwnProcessGroup(cmd)
 	var buf capBuffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
 	if err := cmd.Start(); err != nil {
@@ -321,7 +320,7 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 	case err := <-done:
 		return gateRunResult{ExitCode: exitCodeOf(err), Output: buf.String()}, nil
 	case <-cctx.Done():
-		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+		gateKillTree(cmd)
 		<-done
 		return gateRunResult{ExitCode: -1, Output: buf.String(), TimedOut: cctx.Err() == context.DeadlineExceeded}, nil
 	}
