@@ -101,15 +101,6 @@ func addAPIKeyAccount(t *testing.T, reg *accounts.Registry, provider, label, key
 	return a.ID
 }
 
-func addOAuthAccount(t *testing.T, reg *accounts.Registry, provider, label string, cred accounts.OAuthCredential) int64 {
-	t.Helper()
-	a, err := reg.AddOAuth(provider, label, cred)
-	if err != nil {
-		t.Fatalf("AddOAuth() error = %v", err)
-	}
-	return a.ID
-}
-
 func TestProxy_Anthropic_APIKeySuccess(t *testing.T) {
 	t.Parallel()
 
@@ -183,43 +174,6 @@ func TestProxy_OpenAI_APIKeySuccess(t *testing.T) {
 	}
 	if gotAuth != "Bearer sk-openai-real" {
 		t.Errorf("upstream Authorization = %q, want Bearer sk-openai-real", gotAuth)
-	}
-}
-
-func TestProxy_Anthropic_OAuthCredentialAndBetaMerge(t *testing.T) {
-	t.Parallel()
-
-	var gotAuth, gotBeta string
-	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotAuth = r.Header.Get("Authorization")
-		gotBeta = r.Header.Get("anthropic-beta")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer upstream.Close()
-
-	p, reg := newTestProxy(t, withAnthropicHTTPClient(testHTTPClient(t, upstream)))
-	addOAuthAccount(t, reg, providerAnthropic, "oauth1", accounts.OAuthCredential{
-		AccessToken:  "access-tok",
-		RefreshToken: "refresh-tok",
-		ExpiresAt:    time.Now().Add(time.Hour),
-	})
-
-	req := httptest.NewRequest(http.MethodPost, "/v1/messages", strings.NewReader(`{}`))
-	req.Header.Set("anthropic-beta", "client-beta")
-	w := httptest.NewRecorder()
-
-	p.handleAnthropic(w, req)
-
-	if w.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200; body = %s", w.Code, w.Body.String())
-	}
-	if gotAuth != "Bearer access-tok" {
-		t.Errorf("upstream Authorization = %q, want Bearer access-tok", gotAuth)
-	}
-	wantBeta := "claude-code-20250219,oauth-2025-04-20,client-beta"
-	if gotBeta != wantBeta {
-		t.Errorf("upstream anthropic-beta = %q, want %q", gotBeta, wantBeta)
 	}
 }
 

@@ -226,9 +226,8 @@ func Test_passive_cooldown_persists_restart(t *testing.T) {
 }
 
 func Test_passive_zero_http_calls(t *testing.T) {
-	srv := newUsageServer(t)
 	src := &lateSource{}
-	e := newEnv(t, func(reg *accounts.Registry, clk *fakeClock) ReportFetcher { return a3aFetcher(srv, reg, clk) }, WithCooldowns(src))
+	e := newEnv(t, func(*accounts.Registry, *fakeClock) ReportFetcher { return NewAccountFetcher() }, WithCooldowns(src))
 	id := e.addOAuth("tok")
 	p := NewPassive(e.st, WithPassiveClock(e.clk.Now), WithPassiveGrace(fixedGrace))
 	t.Cleanup(p.Close)
@@ -276,7 +275,6 @@ func Test_passive_zero_http_calls(t *testing.T) {
 	}
 	flush(t, p)
 
-	a3aWantCalls(t, srv, 0, "after 1000 observed responses")
 	after, _, err := e.st.GetQuotaPollState(id)
 	if err != nil {
 		t.Fatalf("GetQuotaPollState: %v", err)

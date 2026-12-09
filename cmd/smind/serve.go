@@ -120,7 +120,7 @@ func cmdServe(args []string) int {
 	passive := quota.NewPassive(db, quota.WithPassiveEnabled(uc.Enabled && uc.Passive))
 	defer passive.Close()
 	registry.SetCredentialReplacedHook(passive.ClearCooldown)
-	poller := quota.New(db, registry, quota.NewAccountFetcher(registry),
+	poller := quota.New(db, registry, quota.NewAccountFetcher(),
 		quota.WithEnabled(uc.Enabled),
 		quota.WithTTL(time.Duration(uc.TTLSeconds)*time.Second),
 		quota.WithCooldowns(passive))

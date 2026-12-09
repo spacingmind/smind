@@ -56,10 +56,8 @@ type proxy struct {
 	registry *accounts.Registry
 	router   *routing.Router
 
-	anthropicClient    *http.Client
-	openaiClient       *http.Client
-	anthropicRefresher accounts.OAuthRefresher
-	openaiRefresher    accounts.OAuthRefresher
+	anthropicClient *http.Client
+	openaiClient    *http.Client
 
 	reqLog              *requestLogWriter
 	requestLogQueueSize int
@@ -197,8 +195,6 @@ func newProxy(reg *accounts.Registry, router *routing.Router, db *store.Store, o
 		router:              router,
 		anthropicClient:     transport.StreamClient(utls.HelloFirefox_Auto),
 		openaiClient:        transport.StreamClient(utls.HelloChrome_Auto),
-		anthropicRefresher:  accounts.NewAnthropicRefresher(),
-		openaiRefresher:     accounts.NewOpenAIRefresher(),
 		requestLogQueueSize: defaultRequestLogQueueSize,
 		timeouts: upstreamTimeouts{
 			header:     defaultUpstreamHeaderTimeout,
@@ -239,18 +235,18 @@ func (p *proxy) Close() {
 }
 
 func (p *proxy) handleAnthropic(w http.ResponseWriter, r *http.Request) {
-	p.serve(w, r, providerAnthropic, false, p.anthropicClient, p.anthropicRefresher)
+	p.serve(w, r, providerAnthropic, false, p.anthropicClient)
 }
 
 // handleAnthropicCountTokens serves POST /v1/messages/count_tokens: routed
 // and forwarded like /v1/messages (model-aware routing included) but
 // unmetered -- no request_log row, no usage extraction.
 func (p *proxy) handleAnthropicCountTokens(w http.ResponseWriter, r *http.Request) {
-	p.serve(w, r, providerAnthropic, true, p.anthropicClient, p.anthropicRefresher)
+	p.serve(w, r, providerAnthropic, true, p.anthropicClient)
 }
 
 func (p *proxy) handleOpenAI(w http.ResponseWriter, r *http.Request) {
-	p.serve(w, r, providerOpenAI, false, p.openaiClient, p.openaiRefresher)
+	p.serve(w, r, providerOpenAI, false, p.openaiClient)
 }
 
 // serve routes r to an account for provider and forwards it over client,
@@ -275,7 +271,7 @@ func (p *proxy) handleOpenAI(w http.ResponseWriter, r *http.Request) {
 // every route-failure exit (nothing was ever routed to), and set for
 // every exit from the point an account was actually chosen onward,
 // including an upstream-side failure.
-func (p *proxy) serve(w http.ResponseWriter, r *http.Request, provider string, countTokens bool, client *http.Client, refresher accounts.OAuthRefresher) {
+func (p *proxy) serve(w http.ResponseWriter, r *http.Request, provider string, countTokens bool, client *http.Client) {
 	ctx := r.Context()
 	start := time.Now()
 
@@ -296,14 +292,6 @@ func (p *proxy) serve(w http.ResponseWriter, r *http.Request, provider string, c
 		row.DurationMs = time.Since(start).Milliseconds()
 		enqueue(row)
 		writeProviderError(w, provider, status, err.Error())
-	}
-	reloginError := func(_ error) {
-		row.Status = http.StatusUnauthorized
-		row.Outcome = store.RequestLogOutcomeRouteError
-		row.Error = truncatedError(accounts.ErrNeedsRelogin) // never the provider's refresh response
-		row.DurationMs = time.Since(start).Milliseconds()
-		enqueue(row)
-		writeProviderAuthError(w, provider, http.StatusUnauthorized, loginExpiredMessage)
 	}
 
 	forwardBody, contentLength, meta, metaOK, prefix := readRequestBody(r, provider)
@@ -395,25 +383,11 @@ func (p *proxy) serve(w http.ResponseWriter, r *http.Request, provider string, c
 		outReq.ContentLength = contentLength
 		forwardHeaders(outReq.Header, r.Header)
 
-		ierr := p.injectCredentials(ctx, provider, account, refresher, outReq, r)
+		ierr := p.injectCredentials(ctx, provider, account, outReq, r)
 		if ierr == nil {
 			break
 		}
-		if errors.Is(ierr, accounts.ErrNeedsRelogin) {
-			rest := make([]accounts.Account, 0, len(providerAccounts))
-			for _, a := range providerAccounts {
-				if a.ID != account.ID {
-					rest = append(rest, a)
-				}
-			}
-			if len(rest) == 0 {
-				reloginError(accounts.ErrNeedsRelogin)
-				return
-			}
-			providerAccounts = rest
-			continue
-		}
-		routeError(http.StatusServiceUnavailable, fmt.Errorf("credential refresh: %w", ierr))
+		routeError(http.StatusServiceUnavailable, fmt.Errorf("credential inject: %w", ierr))
 		return
 	}
 
@@ -452,22 +426,6 @@ func (p *proxy) serve(w http.ResponseWriter, r *http.Request, provider string, c
 		resp.Body = &watchedBody{ReadCloser: resp.Body, watch: watch, ctx: upCtx}
 	}
 	defer resp.Body.Close()
-
-	// Before copyResponse, so a concurrent next request already sees any
-	// cooldown this response starts. count_tokens is not observed: it is
-	// unmetered and has its own, separate rate limit, so a 429 with Retry-After
-	// there would otherwise start a bare-429 back-off that keeps real
-	// /v1/messages calls off the account.
-	if !countTokens && provider == providerAnthropic && account.CredentialType == accounts.CredentialTypeOAuth {
-		p.observe(quota.Response{
-			AccountID: account.ID,
-			Provider:  providerAnthropic,
-			Model:     model,
-			Status:    resp.StatusCode,
-			Header:    resp.Header,
-			At:        time.Now(),
-		})
-	}
 
 	upstreamStatus := resp.StatusCode
 	row.UpstreamStatus = &upstreamStatus
@@ -617,7 +575,7 @@ func truncatedError(err error) *string {
 // injectCredentials sets outReq's auth headers for account, refreshing an
 // oauth credential first if needed. It assumes forwardHeaders has already
 // stripped whatever credential header the incoming caller sent.
-func (p *proxy) injectCredentials(ctx context.Context, provider string, account accounts.Account, refresher accounts.OAuthRefresher, outReq, incoming *http.Request) error {
+func (p *proxy) injectCredentials(_ context.Context, provider string, account accounts.Account, outReq, _ *http.Request) error {
 	switch account.CredentialType {
 	case accounts.CredentialTypeAPIKey:
 		if account.APIKey == nil {
@@ -630,18 +588,6 @@ func (p *proxy) injectCredentials(ctx context.Context, provider string, account 
 			outReq.Header.Set("Authorization", "Bearer "+account.APIKey.Key)
 		}
 		return nil
-
-	case accounts.CredentialTypeOAuth:
-		fresh, err := p.registry.EnsureFresh(ctx, account.ID, refresher)
-		if err != nil {
-			return err
-		}
-		outReq.Header.Set("Authorization", "Bearer "+fresh.OAuth.AccessToken)
-		if provider == providerAnthropic {
-			outReq.Header.Set("anthropic-beta", mergeAnthropicBetas(incoming.Header.Get("anthropic-beta")))
-		}
-		return nil
-
 	default:
 		return fmt.Errorf("account %d: unknown credential type %q", account.ID, account.CredentialType)
 	}

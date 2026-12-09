@@ -348,28 +348,28 @@ func TestServer_AccountAddListRoundTrip(t *testing.T) {
 
 	sendRequest(t, ws, "1", "account.add", map[string]any{
 		"provider": "anthropic", "label": "personal",
-		"credential": `{"access_token":"access-test","refresh_token":"refresh-test","expires_at":"2030-01-02T03:04:05Z"}`,
+		"credential": "sk-ant-secret-test",
 	})
 	resp := readEnvelopeFor(t, ws, "1", 5*time.Second)
 	if resp.Error != nil {
 		t.Fatalf("account.add error = %v", resp.Error.Message)
 	}
-	if bytes.Contains(resp.Result, []byte("refresh-test")) || bytes.Contains(resp.Result, []byte("access-test")) {
+	if bytes.Contains(resp.Result, []byte("sk-ant-secret-test")) {
 		t.Fatalf("account.add returned credential material: %s", resp.Result)
 	}
 	var created accountResult
 	if err := json.Unmarshal(resp.Result, &created); err != nil {
 		t.Fatalf("decode account.add result: %v", err)
 	}
-	if created.CredentialType != accounts.CredentialTypeOAuth {
-		t.Fatalf("credential type = %q, want %q", created.CredentialType, accounts.CredentialTypeOAuth)
+	if created.CredentialType != accounts.CredentialTypeAPIKey {
+		t.Fatalf("credential type = %q, want %q", created.CredentialType, accounts.CredentialTypeAPIKey)
 	}
 	stored, err := registry.Get(created.ID)
 	if err != nil {
 		t.Fatalf("registry.Get() error = %v", err)
 	}
-	if stored.OAuth == nil || stored.OAuth.RefreshToken != "refresh-test" {
-		t.Fatalf("stored OAuth = %+v, want refresh credential", stored.OAuth)
+	if stored.APIKey == nil || stored.APIKey.Key != "sk-ant-secret-test" {
+		t.Fatalf("stored APIKey = %+v, want api key credential", stored.APIKey)
 	}
 
 	sendRequest(t, ws, "2", "account.list", nil)
@@ -377,7 +377,7 @@ func TestServer_AccountAddListRoundTrip(t *testing.T) {
 	if resp.Error != nil {
 		t.Fatalf("account.list error = %v", resp.Error.Message)
 	}
-	if bytes.Contains(resp.Result, []byte("refresh-test")) {
+	if bytes.Contains(resp.Result, []byte("sk-ant-secret-test")) {
 		t.Fatalf("account.list returned credential material: %s", resp.Result)
 	}
 	var listed []accountResult
