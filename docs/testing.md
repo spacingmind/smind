@@ -174,3 +174,11 @@ Local runs on a busy developer machine can still fail the full-root comparison
 when other agents legitimately create or edit worktrees in the same roots during
 the run. That is expected and meaningful: it is not a leak and must not be
 suppressed or excluded. Rerun on a quiet machine or a dedicated CI runner.
+
+## Import boundaries
+
+`internal/hygiene/import_boundaries_test.go` scans non-test sources for forbidden
+import edges between load-bearing packages and the transport layer
+(`internal/wsapi`, `internal/server`). The table of edges and reasons lives in the
+test file; `testdata/import-boundaries-baseline.txt` is a shrinking baseline of
+pre-existing violations.
