@@ -77,10 +77,10 @@ var runStateSkipFiles = map[string]bool{
 
 // runStateFinding is one flagged raw run-state literal.
 type runStateFinding struct {
-	file      string // repo-relative, forward slashes
-	line      int
-	value     string // the offending wire string
-	constant  string // the named constant to use instead
+	file     string // repo-relative, forward slashes
+	line     int
+	value    string // the offending wire string
+	constant string // the named constant to use instead
 }
 
 // scanRunStateFindings returns every raw run-state string literal that appears
