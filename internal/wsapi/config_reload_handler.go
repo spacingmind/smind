@@ -177,6 +177,21 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.Runs != nil {
 			a.Runs.SetFollowOnSend(newVal == "true")
 		}
+	case "orchestration.headroom.scope":
+		if newVal != "" && newVal != "supervisor" && newVal != "all" {
+			return fmt.Errorf("invalid value %q", newVal)
+		}
+		if a.Runs != nil {
+			a.Runs.SetHeadroomScope(newVal)
+		}
+	case "orchestration.headroom.staleMinutes":
+		n, err := strconv.Atoi(newVal)
+		if err != nil || n < 1 {
+			return fmt.Errorf("invalid value %q", newVal)
+		}
+		if a.Runs != nil {
+			a.Runs.SetHeadroomStaleAfter(time.Duration(n) * time.Minute)
+		}
 	case "orchestration.progressDigestSeconds":
 		n, err := strconv.Atoi(newVal)
 		if err != nil || n < 1 {

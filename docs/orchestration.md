@@ -243,6 +243,39 @@ unnoticed run.
   `<child-response>` element: a batch gets exactly one line, a retried wake
   gets a fresh sample (the previous one is stripped), and computing it makes
   no provider call and starts no run.
+- **Per-seat quota headroom and `task_new` `profile: auto` (#1430):**
+  - **Headroom block (`internal/runs/headroom.go`):** A daemon-computed
+    `[quota headroom]` block built from cached usage and cooldown state only
+    (`quota.ProviderUsage.Peek`, `quota.Poller.Peek`, `quota.Passive`, stored
+    provider cooldowns, and in-memory live run counts — zero usage-endpoint
+    calls). One short line per child profile (capped at 12 lines and 160 chars
+    per line, with `… +N more` when truncated): seat name, provider/account,
+    tightest applicable window used % and reset time, active cooldown, and live
+    count/limit. Cached reports older than `orchestration.headroom.staleMinutes`
+    (default 15 minutes, live-reloadable) read `stale, `; missing values read
+    `unknown` (never `0%`); models with no plan quota (e.g. `opencode-go/*`,
+    `:free`, or `no_quota` accounts) read `rate-limit only`.
+  - **Surfaces and scope:** By default (`orchestration.headroom.scope:
+    "supervisor"`, live-reloadable; `"all"` opts every coordinator seat in),
+    only Supervisor seats receive the block: appended once to Supervisor
+    wake-ups (check-ins and `[child event]` deliveries, stripped on retry like
+    the wake meter) and returned as `headroom` in `task_new` (`task.create`)
+    and `task_send` (`run.start`) results.
+  - **Auto pick (`task_new` `profile: "auto"`):** `task_new` / `task.create`
+    accepts `profile: "auto"` with `seatClass` (`lead`, `peer`, or `validator`).
+    It filters the caller's allowed child profiles to that class, skips any
+    disallowed by workspace policy, in active cooldown, with an exhausted
+    window, or at their per-profile live limit (`maxConcurrentRuns`), and picks
+    the eligible profile with the most remaining headroom first within the
+    configured preference order (`orchestration.headroom.preferenceOrder`,
+    defaulting to the seat's `childProfileIds` order). Rate-limit-only models
+    are ranked by preference order alone. If none is eligible, `task.create`
+    refuses before creating a task and names every candidate's skip reason. On
+    success, the chosen profile and reason are written to `task_audit`
+    (`kind: "profile_auto_pick"`) and returned on the result (`profileId`,
+    `profileName`, `autoPickReason`). Shared dispatch preparation lives in
+    `internal/wsapi/dispatch.go` so seat preflight (#1423) slots into the same
+    `task.create` / `run.start` hook.
 - A tree with unfinished work and no meaningful progress for its seat's
   stuck-after (or `orchestration.stallAlertMinutes`, default 15, 0 = off, when
   the seat has none) raises a stall alert once per episode (`internal/stall`).

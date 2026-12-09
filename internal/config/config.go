@@ -801,6 +801,26 @@ type OrchestrationConfig struct {
 	Follow FollowConfig `yaml:"follow"`
 	// Health tunes the run-health view (#1351); live-reloadable.
 	Health HealthConfig `yaml:"health"`
+	// Headroom tunes the cached-only quota-headroom block and task_new profile: auto (#1430).
+	Headroom HeadroomConfig `yaml:"headroom"`
+}
+
+// HeadroomConfig is orchestration.headroom (#1430).
+type HeadroomConfig struct {
+	// Scope controls which seats receive the quota-headroom block:
+	// "supervisor" (default, Human decision on #1430) or "all" (every coordinator seat).
+	Scope string `yaml:"scope"`
+	// StaleMinutes is the age past which cached plan-window usage is labelled "stale, ".
+	// Default 15 (Human decision on #1430); Load rejects values < 1.
+	StaleMinutes int `yaml:"staleMinutes"`
+	// PreferenceOrder is an optional ordered list of profile names for task_new profile: auto.
+	// When empty, the caller seat's childProfileIds order applies.
+	PreferenceOrder []string `yaml:"preferenceOrder"`
+}
+
+// DefaultHeadroom returns the built-in quota-headroom settings (#1430).
+func DefaultHeadroom() HeadroomConfig {
+	return HeadroomConfig{Scope: "supervisor", StaleMinutes: 15}
 }
 
 // HealthConfig is orchestration.health: the thresholds behind the verdicts of
@@ -841,7 +861,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth()},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -939,6 +959,14 @@ func LoadFile(path string) (Config, error) {
 		if n < 1 {
 			return cfg, fmt.Errorf("config %s: orchestration.health.%s must be >= 1, got %d", path, key, n)
 		}
+	}
+	switch cfg.Orchestration.Headroom.Scope {
+	case "", "supervisor", "all":
+	default:
+		return cfg, fmt.Errorf("config %s: orchestration.headroom.scope must be \"supervisor\" or \"all\", got %q", path, cfg.Orchestration.Headroom.Scope)
+	}
+	if n := cfg.Orchestration.Headroom.StaleMinutes; n < 1 {
+		return cfg, fmt.Errorf("config %s: orchestration.headroom.staleMinutes must be >= 1, got %d", path, n)
 	}
 	if ttl := cfg.AccountUsage.TTLSeconds; ttl < MinAccountUsageTTLSeconds {
 		return cfg, fmt.Errorf("config %s: accountUsage.ttlSeconds must be >= %d, got %d", path, MinAccountUsageTTLSeconds, ttl)

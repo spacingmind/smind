@@ -57,23 +57,25 @@ func callWS(ctx context.Context, client *wsclient.Client, tool, method string, p
 
 // taskNewInput is task_new's argument shape (wrapping task.create).
 type taskNewInput struct {
-	WorkspaceID  int64  `json:"workspaceId" jsonschema:"id of the workspace the task is created in"`
-	SpaceID      *int64 `json:"spaceId,omitempty" jsonschema:"optional space id within the workspace to group the task under"`
-	ParentTaskID *int64 `json:"parentTaskId,omitempty" jsonschema:"optional id of an existing task in the same workspace to make this task a child of"`
+	WorkspaceID  int64  `json:"workspaceId" jsonschema:"workspace id"`
+	SpaceID      *int64 `json:"spaceId,omitempty" jsonschema:"optional space id"`
+	ParentTaskID *int64 `json:"parentTaskId,omitempty" jsonschema:"optional parent task id in same workspace"`
 	Title        string `json:"title" jsonschema:"title for the new task"`
-	ProfileID    int64  `json:"profileId,omitempty" jsonschema:"optional profile whose defaultWorktree selects task isolation; explicit worktree overrides it; does not start a run"`
+	ProfileID    int64  `json:"profileId,omitempty" jsonschema:"optional profile id for defaultWorktree; does not start a run"`
+	Profile      string `json:"profile,omitempty" jsonschema:"'auto' with seatClass picks highest-headroom child profile"`
+	SeatClass    string `json:"seatClass,omitempty" jsonschema:"with profile:'auto': lead, peer, or validator"`
 	// BaseRef/Branch/PRNumber are mutually exclusive ref modes; the
 	// jsonschema descriptions state the exclusion so the model sees it.
-	BaseRef  string `json:"baseRef,omitempty" jsonschema:"optional git ref (e.g. origin/develop) to branch the new task branch from at that ref's commit; mutually exclusive with branch and prNumber"`
-	Branch   string `json:"branch,omitempty" jsonschema:"optional name of an EXISTING branch (local, or origin/<name>) to check out into the new worktree without creating a new branch; mutually exclusive with baseRef and prNumber"`
-	PRNum    *int64 `json:"prNumber,omitempty" jsonschema:"optional GitHub pull request number to build the task from (GitHub-hosted origin only); mutually exclusive with baseRef and branch"`
-	Worktree string `json:"worktree,omitempty" jsonschema:"optional worktree mode: 'git' (default) creates a git worktree/branch, 'none' creates no branch/worktree and runs in a per-task scratch folder (for coordination/review/automation tasks); mutually exclusive with baseRef, branch, prNumber"`
+	BaseRef  string `json:"baseRef,omitempty" jsonschema:"git ref to branch from (exclusive with branch, prNumber)"`
+	Branch   string `json:"branch,omitempty" jsonschema:"existing branch to check out (exclusive with baseRef, prNumber)"`
+	PRNum    *int64 `json:"prNumber,omitempty" jsonschema:"GitHub PR number (exclusive with baseRef, branch)"`
+	Worktree string `json:"worktree,omitempty" jsonschema:"'git' (default) or 'none' (scratch folder; exclusive with baseRef/branch/prNumber)"`
 	// Host fields: a remote task_new creates the task AND starts its first run.
 	Host           any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	Provider       string `json:"provider,omitempty" jsonschema:"only with host: provider id for the first run (required with host)"`
 	Model          string `json:"model,omitempty" jsonschema:"only with host: model id for the first run (required with host)"`
 	Prompt         string `json:"prompt,omitempty" jsonschema:"only with host: the first prompt (required with host)"`
-	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"only with host: key from an earlier ambiguous or local_write_failed answer; reuse it to retry without creating twice"`
+	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"with host: retry key from earlier ambiguous/failed reply"`
 }
 
 // Output-shape note: the outputs below deliberately wrap daemon results
@@ -101,6 +103,11 @@ type taskNewOutput struct {
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 	Replayed       bool   `json:"replayed,omitempty"`
 	Note           string `json:"note,omitempty"`
+	// Quota headroom and auto-pick result (#1430).
+	Headroom       string `json:"headroom,omitempty"`
+	ProfileID      int64  `json:"profileId,omitempty"`
+	ProfileName    string `json:"profileName,omitempty"`
+	AutoPickReason string `json:"autoPickReason,omitempty"`
 }
 
 // mcpTaskNew wraps task.create: {workspaceId, title, spaceId?} -> the
@@ -108,8 +115,8 @@ type taskNewOutput struct {
 func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNewOutput] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in taskNewInput) (*mcp.CallToolResult, taskNewOutput, error) {
 		if mcpHostSet(in.Host) {
-			if in.Worktree != "" || in.ProfileID != 0 {
-				return nil, taskNewOutput{}, fmt.Errorf("task_new: worktree and profileId are supported for local task creation only")
+			if in.Worktree != "" || in.ProfileID != 0 || in.Profile != "" || in.SeatClass != "" {
+				return nil, taskNewOutput{}, fmt.Errorf("task_new: worktree, profileId, profile and seatClass are supported for local task creation only")
 			}
 			out, err := remoteTaskNew(ctx, client, in)
 			return nil, out, err
@@ -133,6 +140,12 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		if in.ProfileID != 0 {
 			params["profileId"] = in.ProfileID
 		}
+		if in.Profile != "" {
+			params["profile"] = in.Profile
+		}
+		if in.SeatClass != "" {
+			params["seatClass"] = in.SeatClass
+		}
 		if in.Worktree != "" {
 			params["worktree"] = in.Worktree
 		}
@@ -140,7 +153,20 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		if err := callWS(ctx, client, "task_new", "task.create", params, &task); err != nil {
 			return nil, taskNewOutput{}, err
 		}
-		return nil, taskNewOutput{Task: task}, nil
+		out := taskNewOutput{Task: task}
+		if h, ok := task["headroom"].(string); ok {
+			out.Headroom = h
+		}
+		if pid, ok := task["profileId"].(float64); ok && pid > 0 {
+			out.ProfileID = int64(pid)
+		}
+		if pname, ok := task["profileName"].(string); ok {
+			out.ProfileName = pname
+		}
+		if reason, ok := task["autoPickReason"].(string); ok {
+			out.AutoPickReason = reason
+		}
+		return nil, out, nil
 	}
 }
 

@@ -1245,3 +1245,16 @@ CREATE TABLE IF NOT EXISTS chat_handoff_seeds (
     seed TEXT,
     used_at DATETIME
 );
+
+-- task_audit: append-only per-task audit records (e.g., #1430 profile_auto_pick
+-- recording the chosen profile and reason when task_new uses profile: auto).
+CREATE TABLE IF NOT EXISTS task_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL,
+    profile_id INTEGER,
+    profile_name TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_task_audit_task ON task_audit(task_id, id);
