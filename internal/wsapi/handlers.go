@@ -637,6 +637,10 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			PRNum     *int64 `json:"prNumber"`
 			Worktree  string `json:"worktree"`
 			ProfileID int64  `json:"profileId"`
+			// Profile ("auto") + SeatClass ("lead"|"peer"|"validator") pick the
+			// eligible child profile with the most headroom (#1430).
+			Profile   string `json:"profile"`
+			SeatClass string `json:"seatClass"`
 			// BudgetUSD is the opt-in tree budget (ADR-0041 A5): human only,
 			// root tasks only.
 			BudgetUSD json.RawMessage `json:"budgetUsd"`
@@ -692,14 +696,12 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 		if refModes > 1 {
 			return nil, fmt.Errorf("task.create: pass at most one of baseRef, branch, prNumber")
 		}
-		if p.ProfileID != 0 {
-			prof, err := db.GetAgentProfile(p.ProfileID)
-			if err != nil {
-				return nil, fmt.Errorf("task.create: profile: %w", err)
-			}
-			if p.Worktree == "" {
-				p.Worktree = prof.DefaultWorktree
-			}
+		disp, err := prepareTaskCreateDispatch(rc, reg, db, p.WorkspaceID, p.ProfileID, p.Profile, p.SeatClass)
+		if err != nil {
+			return nil, err
+		}
+		if p.Worktree == "" && disp.DefaultWorktree != "" {
+			p.Worktree = disp.DefaultWorktree
 		}
 		var opts []workspace.CreateTaskOption
 		if p.Worktree != "" {
@@ -739,14 +741,34 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			}
 			task.Size = p.Size
 		}
+		if err := recordTaskCreateAudit(db, task.ID, disp); err != nil {
+			return nil, fmt.Errorf("task.create: task %d created but auto-pick audit was not saved: %w", task.ID, err)
+		}
+		attachDispatch := func(v taskView) taskView {
+			v.Headroom = disp.Headroom
+			if disp.AutoPicked {
+				v.ProfileID = disp.ProfileID
+				v.ProfileName = disp.ProfileName
+				v.AutoPickReason = disp.AutoPickReason
+			}
+			return v
+		}
 		if budget == nil {
-			return viewTask(db, task)
+			v, err := viewTask(db, task)
+			if err != nil {
+				return taskView{}, err
+			}
+			return attachDispatch(v), nil
 		}
 		if err := db.SetTaskBudget(task.ID, budget); err != nil {
 			return nil, fmt.Errorf("task.create: task %d created but its budget was not saved: %w", task.ID, err)
 		}
 		task.BudgetUSD = budget
-		return viewTask(db, task)
+		v, err := viewTask(db, task)
+		if err != nil {
+			return taskView{}, err
+		}
+		return attachDispatch(v), nil
 	}
 }
 
@@ -1539,26 +1561,33 @@ type runQueuedResult struct {
 	SteerFallback       string `json:"steerFallback,omitempty"`
 	SteerFallbackReason string `json:"steerFallbackReason,omitempty"`
 	SteerID             string `json:"steerId,omitempty"`
+	Headroom            string `json:"headroom,omitempty"`
 }
 
 // runSteeredResult is the terminal result when whenBusy steer injected the
 // text into the running turn. The same run continues; nothing is attached.
 type runSteeredResult struct {
-	Steered bool   `json:"steered"`
-	RunID   string `json:"runId"`
-	SteerID string `json:"steerId"`
+	Steered  bool   `json:"steered"`
+	RunID    string `json:"runId"`
+	SteerID  string `json:"steerId"`
+	Headroom string `json:"headroom,omitempty"`
 }
 
 // startBusyResult returns the steered or queued result when the start did
 // not open a new run the caller should stream. ok is false for a normal start.
 func startBusyResult(out runs.StartOutcome) (any, bool) {
+	return startBusyResultWithHeadroom(out, "")
+}
+
+func startBusyResultWithHeadroom(out runs.StartOutcome, headroom string) (any, bool) {
 	if out.Steered {
-		return runSteeredResult{Steered: true, RunID: out.RunID, SteerID: out.SteerID}, true
+		return runSteeredResult{Steered: true, RunID: out.RunID, SteerID: out.SteerID, Headroom: headroom}, true
 	}
 	if out.Queued {
 		return runQueuedResult{
 			Queued: true, QueueItemID: out.QueueItemID, Model: out.Model,
 			SteerFallback: out.SteerFallback, SteerFallbackReason: out.SteerFallbackReason, SteerID: out.SteerID,
+			Headroom: headroom,
 		}, true
 	}
 	return nil, false
@@ -1769,6 +1798,9 @@ type runStartResult struct {
 	// Warnings (#1068, R8) are advisory notes about the started run (the
 	// write-scope overlap warning); empty when there is nothing to say.
 	Warnings []string `json:"warnings,omitempty"`
+	// Headroom (#1430) is the cached-only quota headroom block for Supervisor
+	// callers; omitted for other callers.
+	Headroom string `json:"headroom,omitempty"`
 }
 
 // handleRunStart is task.prompt's first half on its own: it starts a Run
@@ -1990,15 +2022,20 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				startOpts = append(startOpts, runs.WithSendGrant(rc.sendGrantID))
 			}
 		}
+		var getProfile func(int64) (store.AgentProfile, error)
+		if profReg != nil {
+			getProfile = profReg.Get
+		}
+		disp := prepareRunStartDispatch(rc, reg, getProfile)
 		out, err := reg.StartWhenBusy(context.Background(), wm, runner, p.TaskID, p.ChatID, p.Provider, p.Prompt, taskrunner.PermissionSettings{Mode: p.PermissionMode, AutoAccept: p.AutoAccept}, p.ThinkingLevel, p.WhenBusy, p.Source, p.FromTaskID, p.FromChatID, startOpts...)
 		if err != nil {
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
-		if res, ok := startBusyResult(out); ok {
+		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom); ok {
 			return res, nil
 		}
-		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: out.Warnings}, nil
+		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: out.Warnings, Headroom: disp.Headroom}, nil
 	}
 }
 

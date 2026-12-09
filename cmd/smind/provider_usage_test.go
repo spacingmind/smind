@@ -184,3 +184,22 @@ func TestProviderQuotaAdapter_NonZaiProviderIgnored(t *testing.T) {
 		t.Fatalf("providers = %v", m)
 	}
 }
+
+func TestCachedHeadroomAdapter_CacheOnlyNoRequests(t *testing.T) {
+	a, hits := warmed(t, 45, true, 100)
+	h := &cachedHeadroomAdapter{pu: a.pu}
+	now := time.Now()
+	for i := 0; i < 10; i++ {
+		snap := h.CachedQuota("z1", "", now)
+		if !snap.HasReport || len(snap.Windows) == 0 || snap.Windows[0].UsedPct == nil || *snap.Windows[0].UsedPct != 45 {
+			t.Fatalf("CachedQuota(z1) = %+v, want cached 45%% window", snap)
+		}
+		miss := h.CachedQuota("never-fetched", "", now)
+		if miss.HasReport {
+			t.Fatalf("CachedQuota(never-fetched) = %+v, want HasReport=false", miss)
+		}
+	}
+	if hits.Load() != 1 {
+		t.Fatalf("usage endpoint hits = %d, want 1 (from warm only, 0 from CachedQuota)", hits.Load())
+	}
+}

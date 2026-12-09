@@ -84,6 +84,8 @@ var configKeys = []ConfigKey{
 	{Key: "orchestration.notifyParent", Kind: kindBool, Default: "true", Reload: "live"},
 	{Key: "orchestration.follow.pendingLimitMinutes", Kind: kindInt, Default: "30", Reload: "live"},
 	{Key: "orchestration.follow.onSend", Kind: kindBool, Default: "true", Reload: "live"},
+	{Key: "orchestration.headroom.scope", Kind: kindString, Default: "supervisor", Reload: "live"},
+	{Key: "orchestration.headroom.staleMinutes", Kind: kindInt, Default: "15", Reload: "live"},
 	{Key: "orchestration.stallAlertMinutes", Kind: kindInt, Default: "15", Reload: "live"},
 	{Key: "orchestration.health.staleMinutes", Kind: kindInt, Default: "15", Reload: "live"},
 	{Key: "orchestration.health.overdueSMinutes", Kind: kindInt, Default: "120", Reload: "live"},

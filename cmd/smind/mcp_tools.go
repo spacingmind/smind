@@ -62,6 +62,8 @@ type taskNewInput struct {
 	ParentTaskID *int64 `json:"parentTaskId,omitempty" jsonschema:"optional id of an existing task in the same workspace to make this task a child of"`
 	Title        string `json:"title" jsonschema:"title for the new task"`
 	ProfileID    int64  `json:"profileId,omitempty" jsonschema:"optional profile whose defaultWorktree selects task isolation; explicit worktree overrides it; does not start a run"`
+	Profile      string `json:"profile,omitempty" jsonschema:"set to 'auto' with seatClass (lead, peer, validator) to pick the eligible child profile with the most cached quota headroom"`
+	SeatClass    string `json:"seatClass,omitempty" jsonschema:"seat class for profile: 'auto' (lead, peer, or validator)"`
 	// BaseRef/Branch/PRNumber are mutually exclusive ref modes; the
 	// jsonschema descriptions state the exclusion so the model sees it.
 	BaseRef  string `json:"baseRef,omitempty" jsonschema:"optional git ref (e.g. origin/develop) to branch the new task branch from at that ref's commit; mutually exclusive with branch and prNumber"`
@@ -101,6 +103,11 @@ type taskNewOutput struct {
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 	Replayed       bool   `json:"replayed,omitempty"`
 	Note           string `json:"note,omitempty"`
+	// Quota headroom and auto-pick result (#1430).
+	Headroom       string `json:"headroom,omitempty"`
+	ProfileID      int64  `json:"profileId,omitempty"`
+	ProfileName    string `json:"profileName,omitempty"`
+	AutoPickReason string `json:"autoPickReason,omitempty"`
 }
 
 // mcpTaskNew wraps task.create: {workspaceId, title, spaceId?} -> the
@@ -108,8 +115,8 @@ type taskNewOutput struct {
 func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNewOutput] {
 	return func(ctx context.Context, _ *mcp.CallToolRequest, in taskNewInput) (*mcp.CallToolResult, taskNewOutput, error) {
 		if mcpHostSet(in.Host) {
-			if in.Worktree != "" || in.ProfileID != 0 {
-				return nil, taskNewOutput{}, fmt.Errorf("task_new: worktree and profileId are supported for local task creation only")
+			if in.Worktree != "" || in.ProfileID != 0 || in.Profile != "" || in.SeatClass != "" {
+				return nil, taskNewOutput{}, fmt.Errorf("task_new: worktree, profileId, profile and seatClass are supported for local task creation only")
 			}
 			out, err := remoteTaskNew(ctx, client, in)
 			return nil, out, err
@@ -133,6 +140,12 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		if in.ProfileID != 0 {
 			params["profileId"] = in.ProfileID
 		}
+		if in.Profile != "" {
+			params["profile"] = in.Profile
+		}
+		if in.SeatClass != "" {
+			params["seatClass"] = in.SeatClass
+		}
 		if in.Worktree != "" {
 			params["worktree"] = in.Worktree
 		}
@@ -140,7 +153,20 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		if err := callWS(ctx, client, "task_new", "task.create", params, &task); err != nil {
 			return nil, taskNewOutput{}, err
 		}
-		return nil, taskNewOutput{Task: task}, nil
+		out := taskNewOutput{Task: task}
+		if h, ok := task["headroom"].(string); ok {
+			out.Headroom = h
+		}
+		if pid, ok := task["profileId"].(float64); ok && pid > 0 {
+			out.ProfileID = int64(pid)
+		}
+		if pname, ok := task["profileName"].(string); ok {
+			out.ProfileName = pname
+		}
+		if reason, ok := task["autoPickReason"].(string); ok {
+			out.AutoPickReason = reason
+		}
+		return nil, out, nil
 	}
 }
 
