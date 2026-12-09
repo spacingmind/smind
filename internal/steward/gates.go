@@ -348,7 +348,7 @@ func gateScope(in Inputs, paths []string) Gate {
 }
 
 // outsideScope lists the changed paths the write scope (plus the plan file)
-// does not cover; anything under docs/plans/ is always allowed.
+// does not cover; anything under (removed 2026-12-09, see git history) is always allowed.
 func outsideScope(in Inputs, paths []string) []string {
 	allowed := append([]string{}, in.WriteScope...)
 	if in.PlanFile != "" {
@@ -356,7 +356,7 @@ func outsideScope(in Inputs, paths []string) []string {
 	}
 	var outside []string
 	for _, p := range paths {
-		if !strings.HasPrefix(p, "docs/plans/") && !scopeMatched(p, allowed) {
+		if !strings.HasPrefix(p, "(removed 2026-12-09, see git history)") && !scopeMatched(p, allowed) {
 			outside = append(outside, p)
 		}
 	}

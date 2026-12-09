@@ -1,5 +1,5 @@
 //! Opt-in end-to-end test for `daemon-survives-app-update` (U7 of
-//! `docs/plans/active/desktop-auto-update.md`) against a REAL `smind serve`.
+//! `(removed 2026-12-09, see git history)`) against a REAL `smind serve`.
 //! Skips cleanly unless `SMIND_REAL_DAEMON_BIN` points at a built smind:
 //!
 //! ```text

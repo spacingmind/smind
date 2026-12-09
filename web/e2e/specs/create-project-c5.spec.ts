@@ -4,7 +4,7 @@ import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test } from '../fixtures/test'
 import { openRpc } from '../fixtures/rpc'
 
-// C5 (docs/plans/active/create-project-c5.md): the Add project dialog's "From a past session" method, as
+// C5 ((removed 2026-12-09, see git history)): the Add project dialog's "From a past session" method, as
 // one browser journey (UC-C5-01) over a mocked scan. The daemon the harness starts is real -- the dialog's
 // other reads, the host step and workspace.create all reach it -- but session.projects is answered from the
 // test seam, so no ~/.claude or ~/.codex is ever read (and the daemon in this branch has no scan yet: the

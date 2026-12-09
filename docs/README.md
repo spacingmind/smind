@@ -32,6 +32,6 @@ Also here: [WORKSPACE_PROTOCOL.md](WORKSPACE_PROTOCOL.md) (the multi-agent worki
 | An accepted proposal | Becomes a Feature issue that links the Discussion |
 | The outcome | Written into the topic doc above, in the PR that implements it |
 
-`decisions/` is a frozen archive of the earlier architecture decision records: read it for history, but the topic docs
-are the source of truth for current behaviour. No new records are added. `plans/` is retired: specs now live in
-issues. Research notes stay local-only in `research/local/`.
+Research notes stay local-only in `research/local/`.
+
+ADRs (`docs/decisions/`) and plans (`docs/plans/`) were removed on 2026-12-09; `git show b84266ea4:docs/decisions/` reads them.

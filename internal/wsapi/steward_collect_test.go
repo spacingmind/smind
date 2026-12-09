@@ -24,7 +24,7 @@ const stewardContractDoc = `---
 v: 1
 milestone: "collector test"
 base: origin/develop
-planRef: docs/plans/active/x.md
+planRef: (removed 2026-12-09, see git history)
 writeScope:
   paths: [internal/wsapi, docs/x]
 acs:
@@ -138,7 +138,7 @@ func TestStewardCollect_ContractAndValidation(t *testing.T) {
 	if got := strings.Join(in.WriteScope, ","); got != "internal/wsapi,docs/x" {
 		t.Fatalf("writeScope = %q", got)
 	}
-	if in.PlanFile != "docs/plans/active/x.md" {
+	if in.PlanFile != "(removed 2026-12-09, see git history)" {
 		t.Fatalf("planFile = %q", in.PlanFile)
 	}
 	if in.Validation == nil {
@@ -448,8 +448,8 @@ func TestStewardCollect_TwoAxisSpecInputs(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wt, "docs", "plans", "active"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	commitTaskFile(t, wt, "docs/decisions/0054-x.md", "adr\n", "adr")
-	commitTaskFile(t, wt, "docs/plans/active/x.md", "## Acceptance Criteria\n- AC7 does it, TestRealOne and TestMissingOne\n", "plan")
+	commitTaskFile(t, wt, "(removed 2026-12-09, see git history)", "adr\n", "adr")
+	commitTaskFile(t, wt, "(removed 2026-12-09, see git history)", "## Acceptance Criteria\n- AC7 does it, TestRealOne and TestMissingOne\n", "plan")
 	commitTaskFile(t, wt, "thing_test.go", "package x\n\nfunc TestRealOne(t *testing.T) {}\n", "test")
 	head := gitIn(t, wt, "rev-parse", "HEAD")
 	if _, err := svc.SubmitContract(task.ID, []byte(stewardContractDoc)); err != nil {
@@ -461,7 +461,7 @@ func TestStewardCollect_TwoAxisSpecInputs(t *testing.T) {
 		t.Fatal(err)
 	}
 	sp := in.TwoAxis.Spec
-	if sp.PlanPath != "docs/plans/active/x.md" || !strings.Contains(sp.PlanText, "AC7") {
+	if sp.PlanPath != "(removed 2026-12-09, see git history)" || !strings.Contains(sp.PlanText, "AC7") {
 		t.Fatalf("plan = %q / %q", sp.PlanPath, sp.PlanText)
 	}
 	if len(sp.ContractCriteria) != 1 || sp.ContractCriteria[0].ID != "AC1" {

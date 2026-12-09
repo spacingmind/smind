@@ -1,6 +1,6 @@
 // Package gate derives, for a provider (and optionally a model), why a picker
 // row cannot run right now and the concrete way out: the preventive twin of a
-// run failure class (internal/runs/failure, docs/plans/active/picker-gate-reasons.md).
+// run failure class (internal/runs/failure, (removed 2026-12-09, see git history)).
 // One derivation serves provider.list, the non-human send guard and the MCP
 // text; no client computes a gate.
 //

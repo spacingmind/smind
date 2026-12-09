@@ -11,7 +11,7 @@ import (
 
 // TestEncodeDecodeEvent_RawPayload_RoundTripsLargeNestedPayload proves
 // encodeEvent/decodeEvent round-trip an EventTypeRaw's RawPayload byte for
-// byte (docs/decisions/0010-preserve-unknown-acp-event-kinds.md) even for a
+// byte ((removed 2026-12-09, see git history)) even for a
 // payload deep and large enough to expose truncation (a column/buffer
 // limit) or double-encoding (RawPayload accidentally re-marshaled as a
 // JSON string instead of embedded as raw JSON) -- neither of which the

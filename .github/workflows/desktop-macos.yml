@@ -16,7 +16,7 @@ name: desktop-macos
 # per-arch daemon artifact (`daemon-version` input) instead of compiling Go
 # a second time with different flags; on a PR (or manual run) there is no
 # such artifact, so it builds the daemon itself with `task desktop:mac:daemon`
-# (stamped with the app version). See docs/plans/active/desktop-macos-app.md.
+# (stamped with the app version). See (removed 2026-12-09, see git history)
 #
 # Full app builds run after a merge to develop, not on every PR; PRs get the
 # cheaper Rust gate in desktop-check.yml.

@@ -51,7 +51,7 @@ const VARIANT_CLASSES: Record<AlertVariant, string> = {
  * root) is the sole subscriber that turns this into rendered DOM; nothing
  * about this primitive depends on where in the tree it's called from.
  *
- * No consumer wires this up yet (see docs/plans/active/ui-redesign-parity.md's
+ * No consumer wires this up yet (see (removed 2026-12-09, see git history)'s
  * Item 2 Decisions) -- it's infrastructure for later items (commit/PR
  * success, composer errors) to adopt without inventing their own toast
  * shape first.

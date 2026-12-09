@@ -11,7 +11,7 @@ import (
 )
 
 // pluginLaunch is the ONLY way a plugin provider's agent is started (Wave D,
-// docs/plans/active/plugins-wave-d.md, PD2): the command is re-resolved and
+// (removed 2026-12-09, see git history), PD2): the command is re-resolved and
 // re-confined at this very call (a plugin file swapped since registration is
 // refused), the environment is BUILT (never the daemon's: no SMIND_*, no
 // tokens, a private HOME, the fixed PATH), and the plugin's own secret slots

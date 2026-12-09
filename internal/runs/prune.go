@@ -15,7 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/workspace"
 )
 
-// Run events retention (docs/plans/completed/run-events-retention.md): finished
+// Run events retention ((removed 2026-12-09, see git history)): finished
 // runs older than the configured number of days lose their event rows but keep
 // the run row, usage, failure class and a final text.
 

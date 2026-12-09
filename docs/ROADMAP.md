@@ -2,7 +2,7 @@
 
 ## Status as of 2026-10-27
 
-Audited against `develop` @ `91ae5ca0` (release v0.15.0, tag dated 2026-10-26; v0.14.0 was cut 2026-10-22, #446), merged PRs, the plans in `docs/plans/` and the code itself. **done** = built and
+Audited against `develop` @ `91ae5ca0` (release v0.15.0, tag dated 2026-10-26; v0.14.0 was cut 2026-10-22, #446), merged PRs, the plans in `(removed 2026-12-09, see git history)` and the code itself. **done** = built and
 tested; **partial** = built but a DoD item is missing or only partly verified; **missing** = not started; **unverified** is
 called out where something is built but no evidence shows it was ever run for real (a real phone, a real Windows machine,
 a live provider account). The per-phase sections below keep the original goals and checklists; where this table and an older
@@ -93,7 +93,7 @@ Goal: proxy Anthropic/OpenAI-compatible requests across multiple accounts.
 - [x] Routing engine: session affinity (24h TTL), failover chain, routing policy v1 (`hard`/`pool` fill-first) — `internal/routing`
 - [x] Proxy endpoints: Anthropic `/v1/messages`, OpenAI `/v1/chat/completions` — wires `internal/routing` + `internal/accounts` + `internal/transport` into `internal/server`. Also added real OAuth token refresh (`internal/accounts`) for Anthropic, OpenAI, Kimi, xAI, and Antigravity (Google Vertex/Gemini skipped — needs a service-account JWT-bearer flow, not a refresh-token flow, tracked as a separate future task)
 
-Phase 1 is functionally complete but not yet exercised with a real provider account: `smind account add`/`smind account ls` (paste a credential blob) and, as of `docs/plans/completed/oauth-account-login.md`, `smind account login <provider> <label>` plus the accounts dialog's "Connect" button (real browser-based OAuth for `anthropic`/`openai`, the two providers `proxy.go` actually routes) now manage local accounts through the daemon, but real two-account failover still needs real provider credentials to validate end-to-end -- untested against a live Anthropic/OpenAI account in this environment (no vendor accounts, no browser available here; see that plan's Validation section).
+Phase 1 is functionally complete but not yet exercised with a real provider account: `smind account add`/`smind account ls` (paste a credential blob) and, as of `(removed 2026-12-09, see git history)`, `smind account login <provider> <label>` plus the accounts dialog's "Connect" button (real browser-based OAuth for `anthropic`/`openai`, the two providers `proxy.go` actually routes) now manage local accounts through the daemon, but real two-account failover still needs real provider credentials to validate end-to-end -- untested against a live Anthropic/OpenAI account in this environment (no vendor accounts, no browser available here; see that plan's Validation section).
 
 Definition of done: Claude Code pointed at `ANTHROPIC_BASE_URL=localhost:4648` works across 2 accounts with real failover.
 
@@ -112,7 +112,7 @@ Goal: replace a reference workbench as daily driver.
 - [x] `smind` CLI: `task new`, `ls`, `attach`, `send`, `logs`, `stop` — run registry + streaming CLI over `internal/wsapi`
 
 **Phase 2 complete (2026-09-16).** The dogfood gate was reached: five real
-sessions logged through smind's UI (`docs/plans/completed/smind-dogfood.md`),
+sessions logged through smind's UI (`(removed 2026-12-09, see git history)`),
 including the closing one that routed a Perplexity Pro subscription through
 smind's own proxy as a provider (via
 [perplexity-proxy-go](https://github.com/spacingmind/perplexity-proxy-go)
@@ -148,7 +148,7 @@ noted here so Phase 3 design starts from this rather than re-litigating it.
       (gRPC wire contract + admission auth per ADR-0011 + forwarding with
       bounded reconnect buffer + multi-device fanout; TLS cert + workspace
       enrollment CLI; daemon-side client with fingerprint pinning and
-      session-resume semantics — see `docs/plans/completed/relay-e2ee-mobile.md`)
+      session-resume semantics — see `(removed 2026-12-09, see git history)`)
 - [x] E2EE handshake: X25519 + ChaCha20-Poly1305, QR pairing
       (daemon↔mobile ends incl. URL-fragment QR offer with relay
       fingerprint pin; verified end-to-end through a real in-process TLS
@@ -159,7 +159,7 @@ noted here so Phase 3 design starts from this rather than re-litigating it.
       amendment — while rotation starts a fresh session)
 - [ ] Mobile app (Expo + @expo/ui): pairing + workspace/task list, realtime
       agent timeline + follow-up, push notifications, mobile permission approval
-      (push notifications: ADR-0040 Accepted, `docs/plans/completed/mobile-push-notifications.md`)
+      (push notifications: ADR-0040 Accepted, `(removed 2026-12-09, see git history)`)
   - [x] Pairing, workspace/task list, realtime timeline, follow-up
         prompts, mobile permission approval (PRs #175, #176, #178) --
         design-token/native-control polish on top (PRs #181, #183)

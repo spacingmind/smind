@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Icons } from "@/lib/icons";
 
 /**
- * AC5 of `docs/plans/active/web-keyboard-tabs.md`: rebinding's permanent
+ * AC5 of `(removed 2026-12-09, see git history)`: rebinding's permanent
  * home, replacing the old standalone `Shift+?` dialog (`shortcuts.help`
  * now deep-links here instead -- App.tsx). `<ShortcutRows />` already
  * carries search/rebind/reset/reset-all/conflicts; this file is just the

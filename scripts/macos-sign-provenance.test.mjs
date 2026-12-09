@@ -1,4 +1,4 @@
-// The signing job signs only an app that came out of OUR release process (docs/plans/active/
+// The signing job signs only an app that came out of OUR release process ((removed 2026-12-09, see git history)
 // desktop-notarization-prep.md): the release is published, stable and on develop (check-release.sh),
 // and the app tarball is listed in a checksums.txt signed with the committed updater key
 // (provenance.mjs). Unit tests with a throwaway key, a temporary git repository and a fake `gh`.

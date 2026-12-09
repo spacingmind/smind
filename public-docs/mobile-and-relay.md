@@ -500,4 +500,4 @@ mobile**. Plugin text is shown as plain text, and the phone runs no plugin code.
 
 ## Further reading
 
-- [ADR-0040: push notifications](../docs/decisions/0040-mobile-push-notifications.md)
+- [ADR-0040: push notifications](../(removed 2026-12-09, see git history))

@@ -3,7 +3,7 @@ import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
 import { type App, expect, test } from '../fixtures/test'
 
-// C3 (docs/plans/active/create-project-c3.md): the Add project dialog's "Clone from Git" method, as one
+// C3 ((removed 2026-12-09, see git history)): the Add project dialog's "Clone from Git" method, as one
 // browser journey (UC-C3-01) over a mocked clone transport. The daemon the harness starts is real -- the
 // dialog's reads, the host step and everything else the app does reach it -- but workspace.clone,
 // workspace.clone.cancel and the three workspace.clone.* event topics are answered from the test seam, so

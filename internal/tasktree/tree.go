@@ -1,5 +1,5 @@
 // Package tasktree is the pure computation behind the task.tree read model
-// (docs/plans/active/task-hierarchy-tiers.md §4.1): it turns a flat set of
+// ((removed 2026-12-09, see git history) §4.1): it turns a flat set of
 // tasks, per-task run facts, and per-task usage totals into the flat
 // depth-first pre-order node list the wire contract specifies, with subtree
 // usage rollups (archived descendants included) and status counts (live

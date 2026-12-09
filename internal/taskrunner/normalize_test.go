@@ -10,7 +10,7 @@ import (
 
 // TestClaudeEvents covers every claudecode content block claudeEvents can
 // see, per-message-kind -- the provider-native half of
-// docs/decisions/0008-structured-run-events.md. The end-to-end fake-CLI
+// (removed 2026-12-09, see git history) The end-to-end fake-CLI
 // test (TestRunner_RunPrompt_ClaudeNative_ToolCallEvents) proves the
 // plumbing; this proves the translation table itself, including the block
 // kinds that scenario doesn't produce: a tool_result arriving on an
@@ -214,7 +214,7 @@ func TestACPEvent(t *testing.T) {
 			wantOK: true,
 		},
 		{
-			// Regression for docs/decisions/0010-preserve-unknown-acp-event-kinds.md:
+			// Regression for (removed 2026-12-09, see git history):
 			// plan was the concrete example of a session-update kind
 			// acpEvent doesn't otherwise recognize; it must now surface as
 			// a raw event rather than disappear.

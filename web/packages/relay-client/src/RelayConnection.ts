@@ -1,6 +1,6 @@
 // RelayConnection.ts is Milestone 2's Item 1 -- the persistent, multi-call
 // generalization of Milestone 1's one-shot connectAndFetchWorkspaceList
-// (docs/plans/active/mobile-app-milestone-2.md) -- grown into the mobile half
+// ((removed 2026-12-09, see git history)) -- grown into the mobile half
 // of ADR-0031 D9's multi-device relay (P13b): the connection has a device
 // identity, proves it with relay.device_hello, keeps its stream alive with
 // keepalives, and survives drops by resuming (or, when the daemon lost the

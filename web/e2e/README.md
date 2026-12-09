@@ -1,6 +1,6 @@
 # @smind/e2e
 
-Playwright regression suite for the web UI (UAT phase 3, `docs/plans/active/uat-ui-phase3.md`). It drives the real web app served by a real `smind serve` with a fake agent: no model call, no provider secret, nothing under the real `~/.smind`.
+Playwright regression suite for the web UI (UAT phase 3, `(removed 2026-12-09, see git history)`). It drives the real web app served by a real `smind serve` with a fake agent: no model call, no provider secret, nothing under the real `~/.smind`.
 
 ## Run it
 
@@ -146,7 +146,7 @@ No spec needed strengthening in the 2026-12-03 pass beyond the `permissions.spec
 
 ## Hosted web client (specs-hosted)
 
-`specs-hosted/` is a separate suite for the hosted web client (ADR-0052, `docs/plans/active/web-relay-client.md`): the real UI built with `build:hosted`, served by `vite preview` on `127.0.0.1:4174`, against a real Go relay and daemon hub (`internal/relay/bridge/devharness`, started per test by `fixtures/relay-harness.ts` with `-allowed-origin http://127.0.0.1:4174`). It needs Google Chrome 137 or newer (WebCrypto Ed25519; Playwright's bundled Chromium is too old) and Go; no provider, no network beyond localhost.
+`specs-hosted/` is a separate suite for the hosted web client (ADR-0052, `(removed 2026-12-09, see git history)`): the real UI built with `build:hosted`, served by `vite preview` on `127.0.0.1:4174`, against a real Go relay and daemon hub (`internal/relay/bridge/devharness`, started per test by `fixtures/relay-harness.ts` with `-allowed-origin http://127.0.0.1:4174`). It needs Google Chrome 137 or newer (WebCrypto Ed25519; Playwright's bundled Chromium is too old) and Go; no provider, no network beyond localhost.
 
 ```sh
 cd web/e2e

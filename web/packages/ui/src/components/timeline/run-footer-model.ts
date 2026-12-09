@@ -8,7 +8,7 @@ import type { RunStatusValue, RunUsage } from "@/lib/types";
 /**
  * The run footer's pure view model (readable run footers). Everything the
  * component renders -- sentences, tones, durations, ages -- is decided
- * here so the table in docs/plans/active/run-footer-readable.md is
+ * here so the table in (removed 2026-12-09, see git history) is
  * testable without mounting anything.
  */
 

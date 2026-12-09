@@ -219,7 +219,7 @@ function base64ToBytes(b64: string): Uint8Array {
  * real, interactive shell (internal/terminal, PTY-backed) rendered via
  * xterm.js, wired to terminal.create/attach/write/resize. Deliberately not
  * wired into App.tsx/task-detail.tsx yet -- see
- * docs/plans/active/web-ui-terminal.md's Decisions for why (a file
+ * (removed 2026-12-09, see git history)'s Decisions for why (a file
  * explorer and a diff viewer are being built in parallel against those
  * same shell files).
  *
@@ -441,7 +441,7 @@ export function TerminalPane({
   // without it, a client-reference change alone would re-run this effect
   // and call terminal.create again, spawning a duplicate shell next to the
   // one still running server-side (see
-  // docs/plans/active/daemon-restart-resync.md's Acceptance Criteria).
+  // (removed 2026-12-09, see git history)'s Acceptance Criteria).
   useEffect(() => {
     setError(null);
     setEndedStatus(null);

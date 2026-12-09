@@ -78,7 +78,7 @@ export function composerPlaceholder({
 /**
  * The task composer (ui-redesign-parity Item 10, reshaped to the input
  * card anatomy by web-ui-dogfood-polish Item 5, then to ZCode's card with
- * Paseo's chips by docs/plans/active/composer-redesign.md):
+ * Paseo's chips by (removed 2026-12-09, see git history)):
  * one rounded card whose top is the autogrowing prompt textarea (two rows
  * at rest) and whose bottom edge is the toolbar -- icon+label run-config
  * pills on the left, the icon-only Send/Stop cluster on the right -- with
@@ -614,7 +614,7 @@ export function Composer({
       void handleStop();
       return;
     }
-    // AC7 of docs/plans/active/web-keyboard-tabs.md, ported from Paseo's
+    // AC7 of (removed 2026-12-09, see git history), ported from Paseo's
     // Shift+Tab mode cycle (composer/agent-controls/mode.ts): cycles the
     // same permission mode the toolbar's own Select controls, so the
     // Select re-rendering with the new value *is* the visible feedback --

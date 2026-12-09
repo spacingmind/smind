@@ -9,10 +9,10 @@ import (
 )
 
 func TestSpec_SourcesResolveInOrder(t *testing.T) {
-	in := Inputs{PR: &PRInfo{Body: "Spec: docs/plans/active/x.md and more words\n\nCloses #12. See ADR-0054 and ADR-0047.\n\nRefs #3\n"}}
+	in := Inputs{PR: &PRInfo{Body: "Spec: (removed 2026-12-09, see git history) and more words\n\nCloses #12. See ADR-0054 and ADR-0047.\n\nRefs #3\n"}}
 	in.TwoAxis = &TwoAxisInputs{Spec: SpecInput{
 		ContractCriteria: []SpecCriterionInput{{ID: "AC1", Text: "criterion one", NamedTests: []string{"TestFoo"}}},
-		PlanPath:         "docs/plans/active/x.md",
+		PlanPath:         "(removed 2026-12-09, see git history)",
 		PlanText:         "# Plan\n\nbody\n",
 		ADRFiles:         []string{"0047-steward-seat.md", "0054-steward-two-axis-review.md"},
 	}}
@@ -21,7 +21,7 @@ func TestSpec_SourcesResolveInOrder(t *testing.T) {
 	sum := sha256.Sum256([]byte("# Plan\n\nbody\n"))
 	want := []SpecSource{
 		{Kind: SpecSourceContract, Ref: "validation-contract", Status: SpecStatusFound},
-		{Kind: SpecSourcePlan, Ref: "docs/plans/active/x.md", Status: SpecStatusFound, SHA256: hex.EncodeToString(sum[:])},
+		{Kind: SpecSourcePlan, Ref: "(removed 2026-12-09, see git history)", Status: SpecStatusFound, SHA256: hex.EncodeToString(sum[:])},
 		{Kind: SpecSourcePRBody, Ref: "pr-body-spec-line", Status: SpecStatusUnavailable},
 		{Kind: SpecSourceIssue, Ref: "#12", Status: SpecStatusUnavailable},
 		{Kind: SpecSourceIssue, Ref: "#3", Status: SpecStatusUnavailable},
@@ -48,7 +48,7 @@ func TestSpec_SourcesResolveInOrder(t *testing.T) {
 func TestSpec_ContractBeatsPlanOnSameID(t *testing.T) {
 	in := Inputs{TwoAxis: &TwoAxisInputs{Spec: SpecInput{
 		ContractCriteria: []SpecCriterionInput{{ID: "AC1", Text: "contract text", NamedTests: []string{"TestContract"}}},
-		PlanPath:         "docs/plans/active/x.md",
+		PlanPath:         "(removed 2026-12-09, see git history)",
 		PlanText:         "## Acceptance Criteria\n\n- AC1 plan text naming TestPlan\n- AC2 plan only\n",
 	}}}
 
@@ -70,7 +70,7 @@ func TestSpec_ContractBeatsPlanOnSameID(t *testing.T) {
 func TestSpec_PlanAcceptanceCriteriaParsed(t *testing.T) {
 	plan := "# Plan\n\nintro\n\n## Acceptance Criteria\n\n- AC1 first criterion, verified by TestAlpha and TestBeta\n- AC10a a letter suffix\n- not-a-bullet AC3\n- AC4\n\n## Test Scenarios\n\n- AC99 must not be picked up here\n"
 	in := Inputs{TwoAxis: &TwoAxisInputs{Spec: SpecInput{
-		PlanPath:    "docs/plans/active/x.md",
+		PlanPath:    "(removed 2026-12-09, see git history)",
 		PlanText:    plan,
 		TestsInTree: map[string]bool{"TestAlpha": true},
 	}}}

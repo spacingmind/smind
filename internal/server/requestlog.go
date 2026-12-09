@@ -29,7 +29,7 @@ type requestLogStore interface {
 // requestLogWriter is the bounded async writer M1 requires: proxy.serve
 // enqueues a row per request and returns immediately, never waiting on the
 // database. A full queue or a failed insert is never surfaced to the
-// caller -- it only bumps Dropped and logs, per docs/plans/active/
+// caller -- it only bumps Dropped and logs, per (removed 2026-12-09, see git history)
 // orchestration-and-metering.md's "Rows go through a bounded async
 // writer" acceptance criterion. One goroutine drains the channel
 // sequentially, so writes are never concurrent against db.

@@ -2,8 +2,8 @@
 // the smind daemon and a paired client (mobile or desktop app): a Noise-NK
 // shaped X25519 handshake with a fresh ephemeral key on both ends and key
 // confirmation, then ChaCha20-Poly1305 AEAD with 12-byte counter-based
-// nonces, per docs/decisions/0007-relay-architecture.md (c)/(d)/(e)/(g) as
-// amended by docs/decisions/0035-relay-e2ee-v2-daemon-ephemeral.md.
+// nonces, per (removed 2026-12-09, see git history) (c)/(d)/(e)/(g) as
+// amended by (removed 2026-12-09, see git history)
 //
 // The relay itself never sees any of this material: it forwards opaque
 // ciphertext frames between the two ends (ADR-0007 (a)/(b)).

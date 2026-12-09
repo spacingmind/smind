@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// Run events retention (docs/plans/completed/run-events-retention.md). Pruning a
+// Run events retention ((removed 2026-12-09, see git history)). Pruning a
 // run is two-phase so a crash never leaves it half visible: MarkRunPruned
 // stores the run's final text and stamps history_pruned_at (from then on every
 // reader serves the summary and ignores leftover rows), then

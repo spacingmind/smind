@@ -12,7 +12,7 @@ import (
 // meaningful to persist, and not guaranteed to survive a JSON round-trip for
 // every provider.
 //
-// New fields (added by docs/decisions/0008-structured-run-events.md) are
+// New fields (added by (removed 2026-12-09, see git history)) are
 // additive: a row persisted before that change decodes with them absent
 // (hence zero-valued), and this shape needs no store schema migration --
 // event_data is already a free-form JSON column.

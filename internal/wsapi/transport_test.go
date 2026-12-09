@@ -3,7 +3,7 @@ package wsapi
 // transport_test.go proves the Transport refactor (conn.go/server.go) is
 // dispatch-identical to the WebSocket path over a Transport with no
 // WebSocket, and no relay, involved at all -- the "fake implementation"
-// unit test called for in docs/plans/active/mobile-app-milestone-1.md's
+// unit test called for in (removed 2026-12-09, see git history)'s
 // Item 1 Test Scenarios.
 
 import (

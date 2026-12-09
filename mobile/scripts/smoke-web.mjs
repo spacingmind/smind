@@ -1,4 +1,4 @@
-// smoke-web.mjs (docs/plans/active/mobile-web-smoke-test.md): drives the
+// smoke-web.mjs ((removed 2026-12-09, see git history)): drives the
 // app's Expo web target in headless Chromium via Playwright. This is
 // verification tooling, not product code -- it is not part of `npm test`
 // and not wired into CI (it needs a browser, and --full needs the Go

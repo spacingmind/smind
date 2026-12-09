@@ -297,7 +297,7 @@ describe("FileEditorPane preview mode", () => {
   });
 });
 
-// Conflict-detection tests (docs/plans/active/file-conflict-detection.md):
+// Conflict-detection tests ((removed 2026-12-09, see git history)):
 // conditional save rejected with a coded error -> banner; Reload re-reads;
 // Overwrite force-writes without expectedMtime; the deleted-on-disk state;
 // and the terminal run.status probe showing the banner before any save.

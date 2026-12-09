@@ -14,7 +14,7 @@ import type { PermissionResolutionReason } from "@/lib/types";
  * `provider_cancellation` as worth a second look (nobody decided in
  * time, or the request vanished out from under the decider before anyone
  * could -- see
- * docs/plans/active/claude-native-permission-cancellation.md). A reason
+ * (removed 2026-12-09, see git history)). A reason
  * this build has never heard of has no entry here, and
  * `permissionResolutionLabel` reads it as "Resolved" in the neutral
  * tone, never the raw wire text; a payload with no reason at all (an

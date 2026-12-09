@@ -9,7 +9,7 @@ import (
 )
 
 // task_send tests: the ADR-0019 decision-6 guard (S17 of
-// docs/plans/active/provider-native-permission-modes.md, AC11) plus the
+// (removed 2026-12-09, see git history), AC11) plus the
 // plan's own task_send scenarios (runId returned immediately and the run
 // really started, invalid args, chat-scoped send).
 

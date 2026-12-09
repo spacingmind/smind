@@ -231,7 +231,7 @@ boundary against its own agents. What it adds is cheap and provider-side:
   sandbox or a container. The learning probe already does this for its own
   runs.
 
-Further reading: the [plugin system decision record](../docs/decisions/0042-plugin-system.md)
+Further reading: the [plugin system decision record](../(removed 2026-12-09, see git history))
 states the same same-user limit for plugin processes.
 
 ## One tree at a time

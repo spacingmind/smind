@@ -44,7 +44,7 @@ func wantKeys(t *testing.T, what string, got []string, want ...string) {
 }
 
 // TestProbeView_WireContractKeys pins the producer side of "Probe wire
-// contract" in docs/plans/active/learning-probe.md: the exact JSON keys of
+// contract" in (removed 2026-12-09, see git history): the exact JSON keys of
 // ProbeView, ArmView, ContrastView and MetricRow, and the null / [] rules.
 func TestProbeView_WireContractKeys(t *testing.T) {
 	t.Parallel()

@@ -575,4 +575,4 @@ the global switch is on.
 ## Further reading
 
 - [Plugins](plugins.md): installing and managing plugins, the Plugins page, themes and prompt commands.
-- [Plugin system decision record](../docs/decisions/0042-plugin-system.md)
+- [Plugin system decision record](../(removed 2026-12-09, see git history))

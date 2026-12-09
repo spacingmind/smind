@@ -182,7 +182,7 @@ const (
 
 // claudeFixedDenyMessage is surfaced to the model as the reason for a
 // human-denied tool use. A custom per-decision deny message is out of scope
-// for this pass (see docs/plans/active/permission-prompts.md's Decisions).
+// for this pass (see (removed 2026-12-09, see git history)'s Decisions).
 const claudeFixedDenyMessage = "denied by human reviewer"
 
 // TimeoutReasonPrefix starts the deny reason of a permission request that
@@ -207,7 +207,7 @@ func IsTimeoutReason(reason string) bool { return strings.HasPrefix(reason, Time
 // tuple Claude Code's protocol expects. updatedPermissions/interrupt are
 // always the zero value (nil / false): letting a human edit permission
 // rules or interrupt the turn from this UI is out of scope for this pass
-// (see docs/plans/completed/permission-prompts.md's Decisions) -- a plain
+// (see (removed 2026-12-09, see git history)'s Decisions) -- a plain
 // allow/deny is all PermissionDecider's two-option shape can express.
 type claudeDeciderAdapter struct {
 	gitless bool

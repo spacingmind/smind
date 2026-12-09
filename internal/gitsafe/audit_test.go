@@ -158,6 +158,6 @@ func Test_audit_every_git_call_site_is_in_the_plan(t *testing.T) {
 	}
 	if len(missing) > 0 {
 		sort.Strings(missing)
-		t.Errorf("%d git call site(s) the plan's audit table does not name. Every non-test file that spawns git directly needs a row with a verdict in docs/plans/active/p0-git-diff-hardening.md, or its call routed through a D2 choke point; do not silence this by widening the test:\n  %s", len(missing), strings.Join(missing, "\n  "))
+		t.Errorf("%d git call site(s) the plan's audit table does not name. Every non-test file that spawns git directly needs a row with a verdict in (removed 2026-12-09, see git history), or its call routed through a D2 choke point; do not silence this by widening the test:\n  %s", len(missing), strings.Join(missing, "\n  "))
 	}
 }
