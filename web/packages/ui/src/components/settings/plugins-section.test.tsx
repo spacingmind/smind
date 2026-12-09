@@ -6,8 +6,9 @@ import { listSettingsSections } from "@/components/settings/settings-registry";
 import "@/components/settings/plugins-section";
 import { takePluginFocus, setPluginFocus } from "@/lib/plugin-focus";
 import { renderWithDaemon } from "@/test/render-with-daemon";
-import { consent, forbidden, plugin, PluginDaemon } from "@/test/plugin-fixtures";
+import { consent, forbidden, plugin, PluginDaemon, builtinPack } from "@/test/plugin-fixtures";
 import { RpcError } from "@/lib/ws-client";
+import { CONFIG_CONFIRM, type ConfigKeyView } from "@/lib/config-keys";
 
 async function flush(): Promise<void> {
   await act(async () => {
@@ -344,5 +345,106 @@ describe("settings-plugins section", () => {
     setPluginFocus("acme");
     await renderSection(daemonWith([DIR]));
     expect(screen.getByTestId("plugin-detail-acme")).toBeInTheDocument();
+  });
+});
+
+describe("settings-plugins recommended card", () => {
+  afterEach(() => {
+    takePluginFocus();
+  });
+
+  /** Wraps a daemon's client so config.get answers a mutable table and config.set applies; every config call is recorded. */
+  function withConfig(d: PluginDaemon, initial: ConfigKeyView[], onSet?: (params: { key: string; value: string }) => void) {
+    let keys = initial;
+    const base = d.client.call.bind(d.client);
+    const log: [string, unknown][] = [];
+    (d.client as { call: unknown }).call = async (method: string, params?: unknown) => {
+      if (method === "config.get") {
+        log.push([method, params]);
+        if (keys.length === 0) throw new Error("config.get: daemon is restarting");
+        return { keys };
+      }
+      if (method === "config.set") {
+        log.push([method, params]);
+        const p = params as { key: string; value: string };
+        onSet?.(p);
+        keys = keys.map((k) => (k.key === p.key ? { ...k, value: p.value } : k));
+        return { key: p.key, value: p.value, restart: false };
+      }
+      return base(method, params);
+    };
+    return { sets: () => log.filter((c) => c[0] === "config.set") };
+  }
+
+  function configView(key: string, over: Partial<ConfigKeyView> = {}): ConfigKeyView {
+    return { key, value: "false", default: "false", source: "file", restart: false, writable: true, ...over };
+  }
+
+  it("recommended_card_shows_when_not_installed", async () => {
+    const d = daemonWith([]);
+    d.builtins = [builtinPack()];
+    await renderSection(d);
+    const card = screen.getByTestId("plugins-recommended");
+    expect(card).toHaveTextContent("Engineering pack");
+    expect(card).toHaveTextContent("Recommended");
+    expect(card).toHaveTextContent("Adds 14 skills, 9 commands and 3 agent profiles.");
+    expect(screen.getByTestId("plugin-recommended-install")).toBeEnabled();
+    expect(d.countCalls("plugin.install")).toBe(0);
+    expect(d.countCalls("plugin.builtins")).toBe(1);
+  });
+
+  it("recommended_card_hidden_when_installed", async () => {
+    const d = daemonWith([plugin({ id: "engineering", name: "Engineering pack" })]);
+    d.builtins = [builtinPack()];
+    await renderSection(d);
+    expect(screen.queryByTestId("plugins-recommended")).toBeNull();
+    expect(screen.getByTestId("plugin-row-engineering")).toBeInTheDocument();
+  });
+
+  it("recommended_card_hidden_when_builtins_unavailable", async () => {
+    const d = daemonWith([]);
+    d.builtins = [builtinPack()];
+    d.builtinsRefuse = true;
+    await renderSection(d);
+    expect(screen.queryByTestId("plugins-recommended")).toBeNull();
+    // the page itself still works
+    expect(screen.getByTestId("plugins-empty-state")).toBeInTheDocument();
+  });
+
+  it("recommended_install_calls_builtin_source", async () => {
+    const d = daemonWith([]);
+    d.builtins = [builtinPack()];
+    d.onMutation["plugin.install"] = () => plugin({ id: "engineering", name: "Engineering pack" });
+    await renderSection(d);
+    await click(screen.getByTestId("plugin-recommended-install"));
+    expect(d.calls.find((c) => c.method === "plugin.install")?.params).toEqual({ source: "builtin:engineering" });
+    expect(d.countCalls("plugin.enable")).toBe(0);
+    // the upsert added the row and the card went away with the usual consent-first note
+    expect(screen.getByTestId("plugin-row-engineering")).toBeInTheDocument();
+    expect(screen.queryByTestId("plugins-recommended")).toBeNull();
+    expect(screen.getByTestId("plugins-notice")).toHaveTextContent("disabled until you enable it");
+    expect(screen.getByTestId("plugin-detail-engineering")).toBeInTheDocument();
+  });
+
+  it("recommended_card_switch_off_needs_confirm", async () => {
+    const d = daemonWith([], false);
+    d.builtins = [builtinPack()];
+    const cfg = withConfig(d, [configView("plugins.enabled")]);
+    await renderSection(d);
+    const card = screen.getByTestId("plugins-recommended");
+    expect(card).toHaveTextContent("Plugins are off");
+    // The card offers the existing config switch; turning plugins on asks first.
+    const sw = within(card).getByTestId("recommended-plugins-enabled-switch");
+    fireEvent.click(sw);
+    const dialog = await screen.findByTestId("recommended-plugins-enabled-dialog");
+    expect(dialog).toHaveTextContent(CONFIG_CONFIRM["plugins.enabled"]);
+    expect(cfg.sets()).toHaveLength(0);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(cfg.sets()).toEqual([["config.set", { key: "plugins.enabled", value: "true" }]]));
+    // With the switch on, the card offers Install instead of the switch.
+    d.listing = { globalEnabled: true, plugins: [] };
+    act(() => d.emit("plugin.updated", { id: "", globalEnabled: true }));
+    await waitFor(() => expect(within(card).getByTestId("plugin-recommended-install")).toBeEnabled());
+    expect(within(card).queryByTestId("plugin-recommended-switch-off")).toBeNull();
   });
 });

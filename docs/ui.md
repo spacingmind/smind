@@ -346,6 +346,22 @@ undoes the compaction and is disabled once a run started from the view.
 summary at 1280 and 390 in both themes from an isolated fixture
 (`CHAT_COMPACTION_FRAMES_OUT=<dir> node web/e2e/chat-compaction-frames.mjs`).
 
+## Recommended plugin card (issue #1473)
+
+Settings → Plugins offers the built-in Engineering pack while it is not
+installed: a **Recommended** card with the pack's one-line description and
+the counts of what it adds, read once from `plugin.builtins` (an older
+daemon answers an error and no card shows). Its **Install** button calls
+`plugin.install` with `builtin:engineering`; the mutation's list upsert
+hides the card and opens the new row's consent summary, exactly like the
+Install form. With `plugins.enabled` off the card shows no button and
+offers the same `ConfigSwitchRow` the page header has (its confirm dialog
+before `config.set`); no agent-facing tool can flip the switch. The four
+`recommended_card_*` tests in `plugins-section.test.tsx` cover the states;
+`web/e2e/plugins-recommended-frames.mjs` captures the card (switch on),
+card (switch off) and after-install states in both themes from the
+`plugins-recommended-frames.html` fixture.
+
 ## Chat history loading and attention resync (issue #1371)
 
 Opening a chat backfills only the newest page of run transcripts

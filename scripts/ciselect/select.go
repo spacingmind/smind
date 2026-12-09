@@ -47,7 +47,7 @@ var repoWideGuardPackages = []string{
 // fullGo and fullWeb are the shared inputs that can change any test's result.
 var fullGoPrefixes = []string{
 	".github/workflows/", "internal/testutil/", "scripts/ciselect/", "scripts/testdata/",
-	"testdata/",
+	"testdata/", "plugin-examples/",
 }
 
 var fullGoFiles = map[string]bool{

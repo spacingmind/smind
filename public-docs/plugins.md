@@ -71,19 +71,66 @@ warning "live directory: changes after consent are not re-reviewed", and
 their names say. Disabling or removing a plugin takes its servers, skills and
 profiles away at once.
 
+## The Engineering pack
+
+One plugin is built into the daemon itself: the **Engineering pack**
+(`engineering`), sMind's own software-engineering process as one data-only
+plugin. It adds the process skills (spec-first planning, tri-state verify,
+two-axis code review, bug diagnosis, retros, typed lead briefs), the Managed
+preset's operating seats (a supervisor, a lead and a validator profile, the
+supervisor and lead-brief skills, `/brief`, `/sentinel-tick`, `/resume-held`
+and `/release-check`), and the bug, feature, visual and checklist playbooks
+(`/bug`, `/feature`, `/visual`, `/checklist`, `/comment-pass` with the lead
+and comment-pass skills). Nothing it declares runs code: everything it adds
+is text an agent reads.
+
+Because it is embedded in the binary, it installs with no network and no
+repository checkout, in the app or from the CLI:
+
+- **In the app**: Settings → Plugins shows the pack under **Recommended**
+  while it is not installed — one line about it, what it adds (the counts of
+  skills, commands and agent profiles) and an **Install** button that calls
+  `plugin.install` with `builtin:engineering`. After the install the card
+  goes away and the plugin appears in the list, disabled like any install,
+  with its consent summary in the details before you enable it. With
+  `plugins.enabled` off, the card says so and offers the same switch the
+  page's header has; turning plugins on asks first, and no agent-facing tool
+  can flip that switch.
+- **From the CLI**: `smind plugin install builtin:engineering`, then
+  `smind plugin enable engineering` after you confirm what it adds.
+
+An install from a repository checkout works too (the pack's source is
+`plugin-examples/engineering/` in the repository). The installed copy
+records the smind version it came from (`smind plugin show` prints it), and
+`smind plugin update engineering` re-copies it from the running binary —
+run that once after upgrading smind to pick up the newer pack. An unknown
+`builtin:<name>` is refused with the list of what your smind ships.
+
+Enable, disable and remove work exactly as for any plugin: enabling asks
+you to confirm the summary (the pack's profiles are flagged: the supervisor
+gets orchestration tools and may launch child agents), disabling takes its
+skills and commands off the next run, and `smind plugin remove engineering`
+deletes its files.
+
 ## The Plugins page
 
 Settings → Plugins shows what is installed and lets you manage it in the web
-app and the desktop app. The page cannot turn plugins on: with `plugins.enabled`
-off it shows **Plugins are off**, how to set it in `config.yaml`, and every
-action stays disabled until you edit the file.
+app and the desktop app. The page's **Plugins** switch (and the
+**Recommended** card's copy of it, shown while the built-in pack is not
+installed) turns plugins on after a confirm dialog; while plugins are off
+every other action stays disabled.
 
-Each plugin is a row with its name, version, where it came from (`dir`, `link`,
-`git` or `archive`) and its status: **Enabled** or **Disabled**, plus **Pending
-update** and **Error** when they apply. An error row shows the last error the
-daemon recorded. A linked plugin carries the line "Live directory: changes after
-consent are not re-reviewed". With no plugins the page says **No plugins
-installed** and shows `smind plugin install <path>`.
+Each plugin is a row with its name, version, where it came from (`dir`,
+`link`, `git`, `archive` or `builtin`) and its status: **Enabled** or
+**Disabled**, plus **Pending update** and **Error** when they apply. An error
+row shows the last error the daemon recorded. A linked plugin carries the
+line "Live directory: changes after consent are not re-reviewed". With no
+plugins the page says **No plugins installed** and shows
+`smind plugin install <path>`.
+
+- **Recommended**: while the built-in Engineering pack is not installed, a
+  card offers it with what it adds and an **Install** button; see
+  [The Engineering pack](#the-engineering-pack).
 
 - **Details** (the arrow on the row) show the same summary `smind plugin enable`
   prints: whether anything runs, the capabilities, each command, the hook
@@ -99,9 +146,10 @@ installed** and shows `smind plugin install <path>`.
   box, off by default; a linked directory is never deleted.
 - An update that changes what a plugin runs shows **Update available** with each
   change; **Review and apply** asks you to confirm the new summary.
-- **Install plugin** takes a plugin directory, a Git URL pinned to a full commit
-  or an archive pinned with `#sha256=`. The plugin is installed disabled, and
-  its details open so you can review it before enabling.
+- **Install plugin** takes a plugin directory, a Git URL pinned to a full commit,
+  an archive pinned with `#sha256=`, or a built-in name (`builtin:engineering`).
+  The plugin is installed disabled, and its details open so you can review it
+  before enabling.
 
 These actions are refused on a relay connection, and on a remote login unless
 `plugins.allowRemoteManage` is set. The page shows the daemon's message and
@@ -535,11 +583,10 @@ Five working example plugins live under `plugin-examples/` in the repository:
 `plugin-examples/hello-process/` (process plugin with RPCs, a hook and panels),
 `plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`),
 `plugin-examples/starter-pack/` (zero-process data-only plugin with a skill,
-profile, prompt command, light+dark theme, palette panel and MCP server),
-`plugin-examples/orchestration-pack/` (the Managed preset's operating rules:
-Supervisor, Lead and validator seats, a typed brief skill and the Sentinel,
-resume and release-check commands) and
-`plugin-examples/playbooks/` (data-only: skills and slash commands, no process);
+profile, prompt command, light+dark theme, palette panel and MCP server) and
+the [Engineering pack](#the-engineering-pack), `plugin-examples/engineering/`
+(the process skills, the Managed preset's seats and commands, and the
+playbooks; embedded in the daemon and installable as `builtin:engineering`).
 [Writing a plugin](plugins-authoring.md) walks through them.
 
 ## Further reading

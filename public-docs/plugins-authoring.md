@@ -51,12 +51,12 @@ For a zero-process, data-only plugin (no external runtime required), see
 `plugin-examples/starter-pack/`: it ships a skill (`starter-pack:concise-review`),
 a read-only reviewer profile, a prompt-backed slash command (`/review-pr`), a
 light+dark theme (`Slate Sand`), a static `palette` panel, and an example MCP
-server declaration. `plugin-examples/orchestration-pack/` is another data-only
-example: the Managed preset's seats, skills and commands.
-`plugin-examples/playbooks/` is the smallest data-only example: two skills
-(`lead`, `comment-pass`) and five prompt-backed slash commands (`/bug`,
-`/feature`, `/visual`, `/checklist`, `/comment-pass`), no process. CI installs and exercises every example under
-`plugin-examples/` via `TestExamples_InstallAndExercise`.
+server declaration. `plugin-examples/engineering/` is the largest data-only
+example: sMind's own process skills (plan, verify, two-axis review, bug
+diagnosis), the Managed preset's seats, skills and commands, and the
+bug/feature/visual/checklist playbooks — it is also embedded in the daemon and
+installs with no repository as `builtin:engineering`. CI installs and exercises
+every example under `plugin-examples/` via `TestExamples_InstallAndExercise`.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
 repository root:
@@ -511,6 +511,7 @@ smind plugin install ./acme                       # a directory (copied)
 smind plugin link ./acme                          # a directory, used in place, for development
 smind plugin install git+https://example.com/acme.git@<40-hex commit>
 smind plugin install ./acme.tar.gz#sha256=<64-hex hash>
+smind plugin install builtin:engineering          # a plugin embedded in this smind binary
 ```
 
 A Git source must name a full 40-character commit, and an archive must carry its

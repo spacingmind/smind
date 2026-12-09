@@ -162,6 +162,12 @@ func pluginHandlers(mgr *plugins.Manager, ev *pluginEvents) map[string]handlerFu
 	hs["plugin.commands"] = func(context.Context, *requestContext, json.RawMessage) (any, error) {
 		return orEmpty(mgr.Commands()), nil
 	}
+	// plugin.builtins: the plugins embedded in this binary with the counts
+	// the Recommended card shows. Data only, readable like plugin.list (so
+	// never by an agent: it is not on RunScopedMethods).
+	hs["plugin.builtins"] = func(context.Context, *requestContext, json.RawMessage) (any, error) {
+		return map[string]any{"builtins": orEmpty(mgr.Builtins())}, nil
+	}
 	// plugin.panels: the panels and sidebar items of the ACTIVE plugins,
 	// held back above the caller's reported ui level. Data only, readable
 	// like plugin.commands (relay sessions too), never by an agent; a nil

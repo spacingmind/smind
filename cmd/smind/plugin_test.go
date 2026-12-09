@@ -99,6 +99,29 @@ func TestPluginInstall_PrintsConsentSummaryAndAbsolutizesPath(t *testing.T) {
 	}
 }
 
+func TestPluginInstall_BuiltinSourcePassesThrough(t *testing.T) {
+	in := sampleInfo()
+	in.Source, in.SourceKind = "builtin:engineering", "builtin"
+	in.Consent.Source, in.Consent.SourceKind = "builtin:engineering", "builtin"
+	in.Consent.DaemonVersion = "0.26.0"
+	f := &fakePluginDaemon{handlers: map[string]func(map[string]any) (any, error){
+		"plugin.install": func(map[string]any) (any, error) { return in, nil },
+	}}
+	code, out, errOut := runPluginCLI(t, f, "", false, "install", "builtin:engineering")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, errOut)
+	}
+	// A built-in name is not a path: it reaches the daemon exactly as typed.
+	if got := f.calls[0].params["source"]; got != "builtin:engineering" {
+		t.Fatalf("a built-in source must pass through untouched: %v", got)
+	}
+	for _, want := range []string{"builtin:engineering", "Shipped with: smind 0.26.0"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("consent summary lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestEnable_RequiresConfirmation_CLI(t *testing.T) {
 	mk := func() *fakePluginDaemon {
 		return &fakePluginDaemon{handlers: map[string]func(map[string]any) (any, error){

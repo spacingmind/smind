@@ -94,6 +94,8 @@ export const queryKeys = {
   rolePackCheck: () => ["profile.rolePack.check"] as const,
   /** `plugin.list` (ADR-0042): the global switch and every plugin; live via the `plugin.updated` event. */
   pluginList: () => ["plugin.list"] as const,
+  /** `plugin.builtins` (#1473): the plugins embedded in the daemon, with what they add. Static per daemon build. */
+  pluginBuiltins: () => ["plugin.builtins"] as const,
   /** `fleet.host.list` (ADR-0048): every connected host and its link state; live via the `fleet.hosts.changed` event. */
   fleetHosts: () => ["fleet.host.list"] as const,
   /** The connected daemon's version (`daemon.info`), read by the footer's Hosts popover. */
