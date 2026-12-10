@@ -313,7 +313,7 @@ def self_test() -> int:
             original_scandir = os.scandir
 
             def scandir(path):
-                if Path(path) == blocked:
+                if Path(path).resolve() == blocked.resolve():
                     raise PermissionError("synthetic unreadable subdirectory")
                 return original_scandir(path)
 

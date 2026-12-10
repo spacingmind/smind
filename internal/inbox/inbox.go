@@ -590,9 +590,13 @@ func (s *Service) derive() ([]Item, error) {
 			if sd.Decision == "error" {
 				verb, attention = "Steward failed, you were asked: ", "high"
 			}
+			// Reason first, then the target: the reason is the part a person needs
+			// to read, and clipping must not cut it off when the target path is long
+			// (issue #1471). The target is the path/command; truncate that, not the
+			// reason.
 			items = append(items, Item{
 				Key: "stwd:" + sd.RequestID, Kind: KindStewardDecision, TaskID: sd.TaskID, Title: s.title(sd.TaskID),
-				Summary: clip(verb+sd.Target+" ("+sd.Reason+")", MaxSummary), CreatedAt: sd.At, Attention: attention,
+				Summary: clip(verb+sd.Reason+" ("+sd.Target+")", MaxSummary), CreatedAt: sd.At, Attention: attention,
 				Links: Links{TaskID: sd.TaskID, PermissionRequestID: sd.RequestID},
 			})
 		}
