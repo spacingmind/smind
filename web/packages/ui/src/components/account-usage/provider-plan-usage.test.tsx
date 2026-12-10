@@ -111,4 +111,45 @@ describe("TestPlanUsage", () => {
     expect(screen.queryByTestId("provider-plan-usage")).toBeNull();
     expect(d.countCalls("provider.usage")).toBe(0);
   });
+
+  it("Settings Usage renders passive Claude windows and waiting message before first event", async () => {
+    const d = new FakeUsageDaemon([claudeAccount()]);
+    d.providerUsageRows = [
+      {
+        accountId: 0,
+        key: "claude-native",
+        provider: "claude-native",
+        displayName: "Claude Code",
+        instanceId: "claude-native",
+        report: {
+          status: "available",
+          fetchedAt: "2026-05-15T12:00:00Z",
+          windows: [
+            { id: "five_hour", label: "5-hour", usedPct: 25, resetsAt: "2026-05-15T17:00:00Z", source: "observed", status: "allowed", tone: "ok" },
+            { id: "seven_day", label: "Weekly", usedPct: 50, resetsAt: "2026-05-22T12:00:00Z", source: "observed", status: "allowed", tone: "ok" },
+          ],
+        },
+      },
+      {
+        accountId: 0,
+        key: "claude-work",
+        provider: "claude-native",
+        displayName: "Work Claude",
+        instanceId: "claude-work",
+        report: {
+          status: "unavailable",
+          problem: { kind: "no_quota", detail: "Updates automatically during Claude runs" },
+          fetchedAt: "2026-05-15T12:00:00Z",
+        },
+      },
+    ] as unknown as ProviderUsageRow[];
+    renderSettings(d);
+    await flush();
+    expect(screen.getByTestId("provider-plan-usage")).toBeInTheDocument();
+    const claude = screen.getByTestId("provider-usage-claude-native");
+    expect(claude.textContent).toMatch(/5-hour/);
+    expect(claude.textContent).toMatch(/Weekly/);
+    const waiting = screen.getByTestId("provider-usage-claude-work");
+    expect(waiting.textContent).toMatch(/Updates automatically during Claude runs/);
+  });
 });
