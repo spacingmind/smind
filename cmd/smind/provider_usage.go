@@ -208,40 +208,17 @@ func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, 
 	if a == nil || a.pu == nil || sig == nil {
 		return
 	}
-	used := sig.Utilization * 100
-	if used < 0 {
-		used = 0
+	existing := quota.Report{}
+	if res := a.pu.Peek(providerID); res.Report != nil {
+		existing = *res.Report
 	}
-	if used > 100 {
-		used = 100
-	}
-	u := used
-	var resets *time.Time
-	if !sig.ResetsAt.IsZero() {
-		rt := sig.ResetsAt.UTC()
-		resets = &rt
-	}
-	id := sig.Type
-	if id == "" {
-		id = "five_hour"
-	}
-	label := "5-hour"
-	switch sig.Type {
-	case "five_hour":
-		label = "5-hour"
-	case "weekly":
-		label = "Weekly"
-	}
-	rep := quota.Report{Status: quota.StatusAvailable, FetchedAt: time.Now().UTC()}
-	uu := u
-	rep.Windows = append(rep.Windows, quota.Window{
-		ID:       id,
-		Label:    label,
-		UsedPct:  &uu,
-		ResetsAt: resets,
-		Tone:     quota.ToneFromUsedPct(&uu),
-	})
-	a.pu.Record(providerID, rep)
+	merged := quota.MergeClaudeRateLimitReport(existing, quota.ClaudeRateLimitSignal{
+		Status:      sig.Status,
+		Type:        sig.Type,
+		Utilization: sig.Utilization,
+		ResetsAt:    sig.ResetsAt,
+	}, time.Now())
+	a.pu.Record(providerID, merged)
 }
 
 // providerQuotaAdapter feeds routing from the ProviderUsage cache only: it
