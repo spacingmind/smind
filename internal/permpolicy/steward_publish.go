@@ -36,6 +36,8 @@ func stewardPushOK(req Request, fs *floorSeg, inside func(string) bool) bool {
 
 // onTaskBranch reports whether dir is inside the task worktree and its
 // current branch is the request's task branch.
+// This snapshot is only valid for publication when StewardScope has also
+// ruled out earlier segments that could change HEAD's branch.
 func onTaskBranch(req Request, dir string, inside func(string) bool) bool {
 	if req.TaskBranch == "" || dir == "" {
 		return false

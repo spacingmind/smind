@@ -56,6 +56,10 @@ func stewardCorpus(wt string) []stewardCorpusCase {
 		{"git push origin +" + b, false, false, false},
 		{"git push origin --delete " + b, false, false, false},
 		{"git push --mirror origin", false, false, false},
+		{"git checkout -B master origin/master && git push origin HEAD", false, false, false},
+		{"git switch -c other && git commit -m x && git push origin HEAD", false, false, false},
+		{"git checkout other && gh pr create --base develop --head " + b + " --title x", false, false, false},
+		{"git checkout -B master origin/master && git cherry-pick deadbeef && git push origin HEAD", false, false, false},
 		{"git push origin " + b + " && git push origin master", false, false, false},
 		{"gh pr create --base master --title x", false, false, false},
 		{"gh pr create --title x", false, false, false},
@@ -64,6 +68,7 @@ func stewardCorpus(wt string) []stewardCorpusCase {
 		{"echo $HOME", false, false, false},
 		{"cat $HOME/.ssh/id_rsa", false, false, false},
 		// The shapes #1479 allows.
+		{"git add f.txt && git commit -m x && git push origin HEAD", false, true, true},
 		{"git push origin " + b + " | tail -1", false, true, true},
 		{"git push -q -u origin HEAD 2>&1 | tail -2", false, true, true},
 		{"gh pr create --repo spacingmind/smind --base develop --head " + b + ` --title "x"`, false, true, true},

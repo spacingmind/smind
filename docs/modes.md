@@ -19,7 +19,12 @@ own branch. It also judges a Lead's publish step and read-only chains:
 worktree while its current branch is the task branch, and `gh pr create` for that
 branch with an explicit `--base` equal to the workspace's default base branch (optional
 `--head` = the task branch, `--repo` = origin's own repo, title, body, a body
-file in the worktree or a temp dir, `--draft`, `--fill`); read-only git on
+file in the worktree or a temp dir, `--draft`, `--fill`). A publish segment stays
+Human-only if an earlier Git segment in the same command could change HEAD's
+branch (`checkout`, `switch`, `cherry-pick`, `branch`, or another verb outside
+the branch-stable set). Readers and `add`, `commit`, `rm`, `mv` keep publishing
+eligible, as does a validated push followed by PR creation. A `cd` outside the
+worktree still refuses the whole chain. It also judges read-only git on
 fetched refs (`log`, `show`, `diff`, `ls-tree`, `rev-list`, `merge-base`,
 `cat-file -p`, `rev-parse` on `origin/*`); `cd` into the worktree; and a dynamic
 word only as the argument of `echo`, `printf`, `head`, `tail`, `wc`, `ls`, `cmp`

@@ -72,6 +72,40 @@ func TestStewardAllowsPushHeadOnTaskBranch(t *testing.T) {
 	}
 }
 
+func TestStewardSkipsPublishAfterBranchChange(t *testing.T) {
+	t.Parallel()
+	req := pubRequest(t)
+	for _, cmd := range []string{
+		"git checkout -B master origin/master && git push origin HEAD",
+		"git switch -c other && git commit -m x && git push origin HEAD",
+		"git checkout other && gh pr create --base develop --head " + pubBranch + " --title x",
+		"git checkout -B master origin/master && git cherry-pick deadbeef && git push origin HEAD",
+		"git checkout other && git checkout " + pubBranch + " && git push origin HEAD",
+		"git branch other && git push origin HEAD",
+	} {
+		t.Run(cmd, func(t *testing.T) {
+			if ok, why := stewardJudges(req, cmd); ok {
+				t.Fatalf("publish after a branch-changing segment was allowed: %s", why)
+			}
+		})
+	}
+}
+
+func TestStewardAllowsPublishAfterBranchStableGit(t *testing.T) {
+	t.Parallel()
+	req := pubRequest(t)
+	for _, cmd := range []string{
+		"git add -A && git commit -m x && git push origin HEAD",
+		"git add f.txt && git commit -m x && git push origin HEAD",
+		"git status && git diff && git log -1 && git push origin HEAD",
+		"git push origin HEAD && gh pr create --base develop --head " + pubBranch + " --title x",
+	} {
+		if ok, why := stewardJudges(req, cmd); !ok {
+			t.Errorf("branch-stable publish chain %q refused: %s", cmd, why)
+		}
+	}
+}
+
 func TestStewardAsksForceOrOtherBranchPush(t *testing.T) {
 	t.Parallel()
 	req := pubRequest(t)
@@ -217,6 +251,8 @@ func TestStewardSkipsDynamicWordInCommandOrWrite(t *testing.T) {
 		`echo x > $f`,
 		`echo x > "$f"`,
 		`$cmd a`,
+		`$cmd && git push origin HEAD`,
+		`git checkout $branch && git push origin HEAD`,
 		`for f in *; do rm $f; done`,
 		`for f in a b; do rm $f; done`,
 		`for f in a b; do $f; done`,
@@ -270,6 +306,8 @@ func TestStewardSkipsCdOutsideWorktree(t *testing.T) {
 		"cd " + other + " && ls",
 		"cd " + req.Worktree + "/.. && ls",
 		"cd / && git push origin " + pubBranch,
+		"cd " + other + " && cd " + req.Worktree + " && git push origin HEAD",
+		"cd " + other + " && cd " + req.Worktree + " && gh pr create --base develop --head " + pubBranch + " --title x",
 	} {
 		if ok, _ := stewardJudges(req, cmd); ok {
 			t.Errorf("%q must stay refused", cmd)

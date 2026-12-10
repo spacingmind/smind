@@ -44,6 +44,7 @@ func StewardScope(req Request) (ok bool, why string) {
 	switch {
 	case isBash:
 		lv := &loopVars{}
+		headMayMove := false
 		for i, s := range p.Segments {
 			lv.observe(s)
 			concrete, cwhy := lv.concretize(req, s, cwd)
@@ -71,6 +72,9 @@ func StewardScope(req Request) (ok bool, why string) {
 					if !stewardPushOK(req, fs, inside) && !stewardPRCreateOK(req, fs, inside) {
 						return false, segmentRef(i, cs) + ": " + why
 					}
+					if headMayMove {
+						return false, segmentRef(i, cs) + ": an earlier git segment may change HEAD or its branch: the Human decides"
+					}
 					publish = true
 				}
 				floorReq := req
@@ -85,6 +89,10 @@ func StewardScope(req Request) (ok bool, why string) {
 							return false, segmentRef(i, cs) + ": the command reaches outside the task worktree: " + path
 						}
 					}
+				}
+				if !publish && fs.name() == "git" {
+					g, ok := fs.parseGit()
+					headMayMove = headMayMove || !ok || !stewardBranchStableGitVerbs[g.sub]
 				}
 				cwd = fs.cwdAfter()
 			}
@@ -144,6 +152,17 @@ var stewardGitVerbs = map[string]bool{
 	// Read-only readers of the object store and of remote-tracking refs
 	// (origin/*): reading what is already fetched is local, not remote work (#1479).
 	"ls-tree": true, "rev-list": true, "merge-base": true, "cat-file": true,
+}
+
+// These commands may advance HEAD's commit but keep it attached to the same
+// branch. Other git verbs invalidate the branch lookup used by a later publish
+// segment: that lookup runs before the shell executes any segment. A validated
+// publish itself is also branch-stable, so push followed by PR creation works.
+var stewardBranchStableGitVerbs = map[string]bool{
+	"status": true, "diff": true, "log": true, "show": true, "rev-parse": true,
+	"ls-files": true, "blame": true, "grep": true, "describe": true, "show-ref": true,
+	"ls-tree": true, "rev-list": true, "merge-base": true, "cat-file": true,
+	"add": true, "commit": true, "rm": true, "mv": true,
 }
 
 func stewardHumanOnlyCommand(fs *floorSeg) string {
