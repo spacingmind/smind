@@ -103,11 +103,12 @@ type taskNewOutput struct {
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 	Replayed       bool   `json:"replayed,omitempty"`
 	Note           string `json:"note,omitempty"`
-	// Quota headroom and auto-pick result (#1430).
-	Headroom       string `json:"headroom,omitempty"`
-	ProfileID      int64  `json:"profileId,omitempty"`
-	ProfileName    string `json:"profileName,omitempty"`
-	AutoPickReason string `json:"autoPickReason,omitempty"`
+	// Quota headroom, auto-pick result (#1430), and preflight warnings (#1423).
+	Headroom       string   `json:"headroom,omitempty"`
+	ProfileID      int64    `json:"profileId,omitempty"`
+	ProfileName    string   `json:"profileName,omitempty"`
+	AutoPickReason string   `json:"autoPickReason,omitempty"`
+	Warnings       []string `json:"warnings,omitempty"`
 }
 
 // mcpTaskNew wraps task.create: {workspaceId, title, spaceId?} -> the
@@ -165,6 +166,13 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		}
 		if reason, ok := task["autoPickReason"].(string); ok {
 			out.AutoPickReason = reason
+		}
+		if rawWarnings, ok := task["warnings"].([]any); ok {
+			for _, w := range rawWarnings {
+				if s, ok := w.(string); ok && s != "" {
+					out.Warnings = append(out.Warnings, s)
+				}
+			}
 		}
 		return nil, out, nil
 	}
