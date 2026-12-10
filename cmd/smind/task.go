@@ -493,11 +493,17 @@ func cmdTaskNew(args []string) int {
 		params["worktree"] = "none"
 	}
 
-	var task store.Task
+	var task struct {
+		store.Task
+		Warnings []string `json:"warnings"`
+	}
 	err = client.Call(context.Background(), "task.create", params, &task)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "task new: %v\n", err)
 		return 1
+	}
+	for _, w := range task.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
 	if parentID != nil {
 		// The daemon stacks a sub-task on its parent's branch by default;
@@ -1001,19 +1007,23 @@ func cmdTaskSend(args []string) int {
 		}
 	}
 	var start struct {
-		RunID               string `json:"runId"`
-		Queued              bool   `json:"queued"`
-		QueueItemID         int64  `json:"queueItemId"`
-		Model               string `json:"model"`
-		Steered             bool   `json:"steered"`
-		SteerID             string `json:"steerId"`
-		SteerFallback       string `json:"steerFallback"`
-		SteerFallbackReason string `json:"steerFallbackReason"`
+		RunID               string   `json:"runId"`
+		Queued              bool     `json:"queued"`
+		QueueItemID         int64    `json:"queueItemId"`
+		Model               string   `json:"model"`
+		Steered             bool     `json:"steered"`
+		SteerID             string   `json:"steerId"`
+		SteerFallback       string   `json:"steerFallback"`
+		SteerFallbackReason string   `json:"steerFallbackReason"`
+		Warnings            []string `json:"warnings"`
 	}
 	err = client.Call(ctx, "run.start", params, &start)
 	if err != nil {
 		fmt.Fprint(os.Stderr, taskSendErrorLine(err))
 		return 1
+	}
+	for _, w := range start.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
 	fmt.Fprint(os.Stderr, unpinnedModelNote(provider, model, start.Model))
 	if start.Steered {

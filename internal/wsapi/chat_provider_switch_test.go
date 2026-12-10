@@ -21,7 +21,7 @@ func Test_chat_provider_switch_human_only_not_run_scoped(t *testing.T) {
 	}
 	t.Cleanup(reg.CloseAll)
 	profReg := profiles.New(db)
-	h := handleRunStart(wm, runner, reg, profReg, nil)
+	h := handleRunStart(wm, runner, reg, profReg, nil, nil)
 
 	task := newTestTask(t, wm, "")
 	raw, _ := json.Marshal(map[string]any{
@@ -49,7 +49,7 @@ func Test_chat_provider_switch_refused_unconfigured_provider(t *testing.T) {
 		return nil
 	})
 	profReg := profiles.New(db)
-	h := handleRunStart(wm, runner, reg, profReg, nil)
+	h := handleRunStart(wm, runner, reg, profReg, nil, nil)
 
 	task := newTestTask(t, wm, "")
 	chat, err := db.CreateChat(task.ID, "main")
@@ -125,7 +125,7 @@ func Test_chat_provider_switch_failed_start_retains_staged(t *testing.T) {
 	}
 	t.Cleanup(reg.CloseAll)
 	profReg := profiles.New(db)
-	h := handleRunStart(wm, runner, reg, profReg, nil)
+	h := handleRunStart(wm, runner, reg, profReg, nil, nil)
 
 	task := newTestTask(t, wm, "")
 	chat, err := db.CreateChat(task.ID, "main")
@@ -163,7 +163,7 @@ func Test_chat_provider_switch_clears_after_apply(t *testing.T) {
 	}
 	t.Cleanup(reg.CloseAll)
 	profReg := profiles.New(db)
-	h := handleRunStart(wm, runner, reg, profReg, nil)
+	h := handleRunStart(wm, runner, reg, profReg, nil, nil)
 
 	task := newTestTask(t, wm, "echo")
 	chat, err := db.CreateChat(task.ID, "main")

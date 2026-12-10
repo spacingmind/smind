@@ -276,6 +276,31 @@ unnoticed run.
     `profileName`, `autoPickReason`). Shared dispatch preparation lives in
     `internal/wsapi/dispatch.go` so seat preflight (#1423) slots into the same
     `task.create` / `run.start` hook.
+- **Seat preflight (`task_new`, `task_send`, `smind profile check <id>`, #1423):**
+  One shared preflight engine (`internal/wsapi/preflight.go`) runs before
+  `task.create` (when a profile is passed or auto-picked) and `run.start`
+  (CLI, MCP, and RPC), and on demand via `profile.check` / `smind profile check <id>`:
+  - **Provider login (`login`):** Refuses before any process starts when the
+    provider has unset required secrets, a recent `auth_expired` gate mark, or
+    expired smind account credentials, naming the provider and login command.
+    Never reads or copies external CLI token/credential files; when no reliable
+    signal is available, reports `unknown` and does not refuse.
+  - **Model and thinking level (`model`, `thinking`):** Refuses an unsupported
+    model or thinking level with the valid options listed (or `none` for
+    providers that take no reasoning level).
+  - **Chat provider (`chat_provider`):** On `run.start`, refuses if the target
+    chat is already bound to a different provider (unless `switchProvider` is
+    set), hinting `smind task chat new`.
+  - **Child profile (`child_profile`):** For managed seat callers, refuses
+    profiles outside the caller's allowed child profiles (`childPolicy` /
+    `child_profile_ids`) on both `task.create` and `run.start`.
+  - **Policy seat (`policy_seat`):** For `lead` and `validator` seats when a
+    permission policy is active or present, warns (never refuses) if the seat
+    (by exact name or role) is absent from every policy rule's `seats:` list.
+  - **Plan window (`plan_window`):** Warns (never refuses) when the provider's
+    plan window is known exhausted, including the reset time when known.
+  Warnings are returned on `task.create` and `run.start` results (RPC and MCP)
+  and printed to stderr by `smind task new` and `smind task send`.
 - A tree with unfinished work and no meaningful progress for its seat's
   stuck-after (or `orchestration.stallAlertMinutes`, default 15, 0 = off, when
   the seat has none) raises a stall alert once per episode (`internal/stall`).

@@ -129,6 +129,7 @@ policy.test
 pr.unwatch
 pr.watch
 pr.watches
+profile.check
 profile.create
 profile.delete
 profile.get
