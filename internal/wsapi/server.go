@@ -440,7 +440,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	acctReg.SetNotifier(busAccountNotifier{bus: bus, onChange: gs.credentialChanged})
 	treeLim := treechannel.NewLimiter()
 	treeNarr := treechannel.NewNarrator(db)
-	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr)
+	pf := &preflightDeps{runner: runner, acctReg: acctReg, reg: reg, profReg: profReg, db: db, gate: gs}
+	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr, pf)
+	hs["profile.check"] = handleProfileCheck(pf)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, nil)
 	info := newDaemonInfo(time.Now())
 	for method, h := range gitHandlers(gitSvc, focus, prFocus) {
@@ -575,7 +577,8 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))
 	reg.AddObserver(browserH)
-	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, configFleetEnabled), gitSvc, fauth.provider)
+	fleetEnabled, resetFleet := memoFleetEnabled(func() bool { return configFleetEnabled() })
+	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, fleetEnabled), gitSvc, fauth.provider, fleetEnabled, resetFleet)
 	inboxRef.Store(inboxH)
 	origValPublish := valSvc.Publish
 	valSvc.Publish = func(taskID, id int64, status string) {
@@ -635,6 +638,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		Path: filepath.Join(config.Dir(), "steward", "policy.yaml"), Enabled: configStewardPolicyEnabled, Audit: db,
 		SmindHome: config.Dir(), WorkspaceRules: wsmode.WorkspaceRules(db),
 	})
+	pf.policyEngine = policyEngine
 	reg.SetPolicyEngine(policyEngine)
 	// Steward Mode (#1334, #1338): the approver reads each workspace's mode on
 	// every ask, so a switch is live; Supervised workspaces never reach its

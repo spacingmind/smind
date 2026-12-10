@@ -49,7 +49,7 @@ func Test_run_start_refused_for_a_busy_folder_answers_folder_busy(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = handleRunStart(wm, runner, reg, nil, nil)(ctx, nil, raw)
+	_, err = handleRunStart(wm, runner, reg, nil, nil, nil)(ctx, nil, raw)
 	if err == nil {
 		t.Fatal("second start succeeded in a busy folder")
 	}

@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
-import { eventTaskId } from "@/lib/event-scope";
+import { eventParentTaskId, eventTaskId } from "@/lib/event-scope";
 import { queryKeys } from "@/lib/query-keys";
 import type { Task } from "@/lib/types";
 import type { WsClientLike } from "@/lib/ws-client";
@@ -38,9 +38,9 @@ export function useTaskRelations(
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = (payload?: unknown) => {
       const id = eventTaskId(payload);
-      // task.git/run.status/validation.updated fire for any task: only the shown task's own events matter.
-      
-      if (id !== null && id !== taskId) return;
+      const parentId = eventParentTaskId(payload);
+      // task.*/task.git/run.status/validation.updated fire for any task: only the shown task (or its direct child) matters.
+      if (id !== null && id !== taskId && parentId !== taskId) return;
       clearTimeout(timer);
       timer = setTimeout(() => {
         void queryClient.invalidateQueries({ queryKey: queryKeys.taskRelations(taskId) });

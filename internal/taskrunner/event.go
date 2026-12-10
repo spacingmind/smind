@@ -179,6 +179,16 @@ type RateLimitSignal struct {
 	// Utilization is the backend's reported utilization fraction (0..1)
 	// for non-rejected events; zero when unknown.
 	Utilization float64
+	// Windows carries per-window observations when the event reports more
+	// than one window. When empty, the top-level fields are the only window.
+	Windows []RateLimitWindow
+}
+
+// RateLimitWindow is one window carried by a rate_limit_event.
+type RateLimitWindow struct {
+	Type        string
+	Utilization float64
+	ResetsAt    time.Time
 }
 
 // McpServerState status values for Event.McpServers (ADR-0018): a server

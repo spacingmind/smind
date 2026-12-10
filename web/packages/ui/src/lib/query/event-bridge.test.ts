@@ -74,18 +74,34 @@ describe("applyDaemonEvent", () => {
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.archivedTasksAll() });
   });
 
-  it("a terminal run.status invalidates that task's path index, the shared run list and the tree budgets only", () => {
+  it("a terminal run.status invalidates that task's path index, its scoped budget and the exact shared run list only", () => {
     const qc = createQueryClient();
     const invalidate = vi.spyOn(qc, "invalidateQueries");
     applyDaemonEvent(qc, "run.status", { runId: "r", taskId: 4, chatId: 1, status: "running" });
     expect(invalidate).not.toHaveBeenCalled();
     applyDaemonEvent(qc, "run.status", { runId: "r", taskId: 4, chatId: 1, status: "done" });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskSearchIndex(4) });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.runList() });
-    // Every tree budget's spend (ADR-0041 A5): the ended run may belong to any task in a budgeted tree.
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskBudgetAll() });
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskTreeAll() });
-    expect(invalidate).toHaveBeenCalledTimes(4);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskBudget(4) });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.runList(), exact: true });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.taskTreeAll() });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.taskBudgetAll() });
+    expect(invalidate).toHaveBeenCalledTimes(3);
+  });
+
+  it("a child's terminal run.status invalidates its cached root budget without invalidating unrelated tasks", () => {
+    const qc = createQueryClient();
+    qc.setQueryData(queryKeys.taskTree(5), {
+      nodes: [
+        { id: 5, parentId: null, depth: 0, title: "root", run: { state: "idle", pendingPermissions: 0 } },
+        { id: 6, parentId: 5, depth: 1, title: "child", run: { state: "running", pendingPermissions: 0 } },
+      ],
+      truncated: false,
+    });
+    const invalidate = vi.spyOn(qc, "invalidateQueries");
+    applyDaemonEvent(qc, "run.status", { runId: "r", taskId: 6, chatId: 1, status: "done" });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskBudget(6) });
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.taskBudget(5) });
+    expect(invalidate).not.toHaveBeenCalledWith({ queryKey: queryKeys.taskBudget(99) });
   });
 
   it("account.updated upserts the account list and re-reads the cached usage list", () => {
@@ -230,6 +246,24 @@ describe("applyDaemonEvent", () => {
       const qc = createQueryClient();
       const invalidate = vi.spyOn(qc, "invalidateQueries");
       applyDaemonEvent(qc, "event.dropped", {});
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+    });
+
+    it("task.created for a workspace not in the held tree invalidates the tree", () => {
+      const qc = createQueryClient();
+      const invalidate = vi.spyOn(qc, "invalidateQueries");
+      const ws = { vcs: "git", ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+      qc.setQueryData(queryKeys.workspaceTree(), [{ ...ws, spaces: [], ungroupedTasks: [] }]);
+      applyDaemonEvent(qc, "task.created", { task: { inPlace: false, ID: 2, WorkspaceID: 2, SpaceID: null, Title: "two", Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null } });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+    });
+
+    it("task.created for an unfetched space invalidates the tree", () => {
+      const qc = createQueryClient();
+      const invalidate = vi.spyOn(qc, "invalidateQueries");
+      const ws = { vcs: "git", ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+      qc.setQueryData(queryKeys.workspaceTree(), [{ ...ws, spaces: [], ungroupedTasks: [] }]);
+      applyDaemonEvent(qc, "task.created", { task: { inPlace: false, ID: 2, WorkspaceID: 1, SpaceID: 99, Title: "two", Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null } });
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
     });
   });
