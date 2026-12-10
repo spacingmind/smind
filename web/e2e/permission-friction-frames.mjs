@@ -53,7 +53,7 @@ const server = await createServer({
 })
 let browser
 try {
-  await server.listen()
+  if (server.config.server.host === '127.0.0.1') await server.listen(); else throw new Error('Frame server must use loopback')
   const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
   const installedChrome = process.platform === 'darwin' ? await fs.access(macChrome).then(() => macChrome, () => undefined) : undefined
   browser = await chromium.launch({ executablePath: process.argv[3] ?? process.env.PW_CHROMIUM_PATH ?? installedChrome })
