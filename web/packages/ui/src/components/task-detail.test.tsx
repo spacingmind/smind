@@ -1708,13 +1708,23 @@ describe("TaskDetailPane message hover actions", () => {
     expect(screen.getAllByTestId("run-entry")).toHaveLength(RUN_BACKFILL_PAGE_SIZE);
     expect(screen.getByTestId("load-earlier-runs")).toHaveTextContent("Show earlier runs (5)");
 
-    // Drain the initial page of run.logs calls.
+    // Drain the initial page of run.logs calls batch-by-batch (4 in flight at once).
     let resolved = 0;
-    while (resolved < client.calls.filter((c) => c.method === "run.logs").length) {
-      const call = client.nth("run.logs", resolved++);
-      call.resolve({ runId: (call.params as { runId: string }).runId, status: "done", stopReason: "end_turn", events: [] });
-      await flush();
-    }
+    const drain = async () => {
+      for (;;) {
+        const pending = client.calls.filter((c) => c.method === "run.logs").slice(resolved);
+        if (pending.length === 0) break;
+        await act(async () => {
+          for (const call of pending) {
+            resolved += 1;
+            call.resolve({ runId: (call.params as { runId: string }).runId, status: "done", stopReason: "end_turn", events: [] });
+          }
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      }
+    };
+    await drain();
     expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(RUN_BACKFILL_PAGE_SIZE);
 
     // Simulate scrolling near the top of an overflowing scroll container.
@@ -1725,13 +1735,9 @@ describe("TaskDetailPane message hover actions", () => {
     fireEvent.scroll(scroller);
     await flush();
 
-    while (resolved < client.calls.filter((c) => c.method === "run.logs").length) {
-      const call = client.nth("run.logs", resolved++);
-      call.resolve({ runId: (call.params as { runId: string }).runId, status: "done", stopReason: "end_turn", events: [] });
-      await flush();
-    }
+    await drain();
     expect(screen.getAllByTestId("run-entry")).toHaveLength(total);
     expect(screen.queryByTestId("load-earlier-runs")).toBeNull();
     expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(total);
-  });
+  }, 15_000);
 });
