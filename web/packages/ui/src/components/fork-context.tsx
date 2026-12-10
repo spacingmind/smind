@@ -61,7 +61,7 @@ export function ForkContext({
           )}
           <div className="select-text opacity-60">
             <ul className="space-y-4">
-              {(inherited ?? []).map((run) => (
+              {(earlierTurns > 0 ? (inherited ?? []).slice(earlierTurns) : (inherited ?? [])).map((run) => (
                 <RunTimeline key={run.id} run={run} detailLevel="overview" worktreePath={worktreePath} />
               ))}
             </ul>
