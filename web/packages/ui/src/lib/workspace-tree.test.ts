@@ -163,13 +163,6 @@ describe("applyLifecycleEvent", () => {
     expect(applyLifecycleEvent(tree, "task.created", { task: task(9, { SpaceID: 99 }) })).toBe(tree);
   });
 
-  it("upsertTask places a task whose space the tree has not fetched", () => {
-    const tree = base();
-    // The pure splice cannot place the row (the space is not held); it leaves
-    // the tree untouched and the event bridge re-reads the tree instead.
-    expect(applyLifecycleEvent(tree, "task.created", { task: task(9, { SpaceID: 99 }) })).toBe(tree);
-  });
-
   it("task.created with SpaceID null lands in ungroupedTasks", () => {
     const next = applyLifecycleEvent(base(), "task.created", { task: task(6) });
     expect(ids(next).ungrouped).toContain(6);
