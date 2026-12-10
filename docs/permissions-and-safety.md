@@ -58,6 +58,8 @@ so: when its stop reason is `cancelled`, the run's error text carries the cause
 which `smind task runs`, the run row in the UI and the parent's child event show.
 A provider cancellation or deadline error also retains the cause when the
 provider abandons its request without emitting a stop event.
+The permission cause stays visible even when the provider also reports a generic
+failure class; its existing recovery actions remain available.
 A later allowed request clears the cause.
 
 Visibility: a pending request sends one `permission.pending` event, which the

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
@@ -73,5 +74,17 @@ func TestRunEndCauseProviderAbandonmentWithoutStopEvent(t *testing.T) {
 	}
 	if got := permissionFailureCause("", r.permCause, errors.New("unrelated failure")); got != "" {
 		t.Fatalf("unrelated error attributed to a permission: %q", got)
+	}
+}
+
+func TestRunEndCauseErrorShownInChildEvent(t *testing.T) {
+	e := newNotifyEnv(t)
+	cause := `cancelled: permission "make test" was abandoned by the provider`
+	facts := e.reg.childEventFacts(e.child, store.Run{
+		ID: "permission-error", TaskID: e.child.ID, Status: string(StatusError),
+		ErrMsg: cause, FailureKind: "cli_exited",
+	})
+	if got := BuildChildEventBlock(facts); !strings.Contains(got, cause) {
+		t.Fatalf("error child event hid permission cause: %s", got)
 	}
 }

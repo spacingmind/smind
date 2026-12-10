@@ -2274,6 +2274,9 @@ func runStatusCell(r runSummaryRow, now time.Time) string {
 
 func runStatusText(r runSummaryRow, now time.Time) string {
 	status, disposition, errText := r.Status, r.Disposition, r.Err
+	if strings.HasPrefix(errText, runs.StopReasonCancelled+": permission ") {
+		return status + " (" + strings.Join(strings.Fields(errText), " ") + ")"
+	}
 	if status == "error" && failure.IsKnown(r.FailureKind) && r.FailureKind != failure.KindCLIExited {
 		return status + ": " + failureText(r.FailureKind, r.FailureWindow, r.FailureResetAt, r.FailureResetInferred, r.FailureAction, now)
 	}
@@ -2287,10 +2290,6 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 	}
 	if status == string(runs.StatusRunning) && r.PermissionHeld {
 		return "running (waiting on the Human: permission held)"
-	}
-	if status != string(runs.StatusError) && strings.HasPrefix(errText, "cancelled: permission ") {
-		// A permission ended the run (#1479): say which one, not just "done".
-		return status + " (" + strings.Join(strings.Fields(errText), " ") + ")"
 	}
 	if disposition == "" {
 		return status

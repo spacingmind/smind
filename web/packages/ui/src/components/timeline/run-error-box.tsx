@@ -23,6 +23,7 @@ export function RunErrorBox({ run, onRetry }: { run: RunEntry; onRetry?: (run: R
   if (!run.err) return null;
   const card = describeFailureCard(run, new Date());
   const view = describeRunError(run.err, { rateLimited: isPlanLimitKind(run.failureKind), hasReset: Boolean(run.failureResetAt) });
+  const permissionCause = run.err.startsWith("cancelled: permission ");
   const zoneNote = resetZoneNote(run.failureResetZone);
   return (
     <div
@@ -32,7 +33,7 @@ export function RunErrorBox({ run, onRetry }: { run: RunEntry; onRetry?: (run: R
     >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <p className={card?.tone === "warning" ? "min-w-0 flex-1 text-ui-sm text-warning break-words" : "min-w-0 flex-1 text-ui-sm text-destructive break-words"} data-testid="run-error">
-          {card ? card.message : view.message}
+          {permissionCause ? view.message : card ? card.message : view.message}
         </p>
         {card?.control === "sign_in" && (
           <Button type="button" variant="outline" size="xs" data-testid="run-failure-signin" onClick={() => openFailureSettings(run.failureAction)}>

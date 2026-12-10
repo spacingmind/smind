@@ -74,7 +74,7 @@ func BuildChildEventBlock(f ChildEventFacts) string {
 	if f.SideEffects == store.SideEffectsSome {
 		parts = append(parts, "It may have changed things (it ran commands or used the browser).")
 	}
-	if f.EndCause != "" && f.FailureKind == "" {
+	if f.EndCause != "" {
 		parts = append(parts, strings.Join(strings.Fields(f.EndCause), " "))
 	}
 	if f.FailureKind != "" {
