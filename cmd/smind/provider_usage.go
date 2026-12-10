@@ -100,10 +100,10 @@ func (s *zaiInstanceSource) Creds(instanceID string) (string, string, error) {
 	return url, val, nil
 }
 
-// cliInstanceSource lists the built-in CLI providers (Claude, Codex,
-// Antigravity) as plan-usage instances.
+// cliInstanceSource lists active provider instances for plan usage.
 type cliInstanceSource struct {
-	reg *providers.Registry
+	reg     *providers.Registry
+	secrets taskrunner.ProviderSecretSource
 }
 
 func isPassiveClaudeUsageInstanceID(reg *providers.Registry, instanceID string) bool {
@@ -157,6 +157,9 @@ func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
 		if spec.Extends == providers.IDClaudeNative && strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != "" {
 			continue
 		}
+		if s.hasUnsetRequiredSecret(spec) {
+			continue
+		}
 		if seen[spec.ID] {
 			continue
 		}
@@ -169,6 +172,38 @@ func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+func (s *cliInstanceSource) hasUnsetRequiredSecret(spec providers.Spec) bool {
+	if s == nil || s.secrets == nil {
+		return false
+	}
+	checked := false
+	for _, slot := range spec.SecretSlots {
+		if !slot.Required {
+			continue
+		}
+		checked = true
+		val, found, err := s.secrets.GetProviderSecret(spec.ID, slot.Name)
+		if err != nil || !found || strings.TrimSpace(val) == "" {
+			return true
+		}
+	}
+	if checked {
+		return false
+	}
+	// No required slot metadata: fall back to secret env bindings.
+	for _, name := range spec.SecretEnv {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		val, found, err := s.secrets.GetProviderSecret(spec.ID, name)
+		if err != nil || !found || strings.TrimSpace(val) == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // cliInstanceFetcher probes CLI providers for plan usage without reading

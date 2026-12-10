@@ -203,7 +203,7 @@ func cmdServe(args []string) int {
 	}
 	srv.API().AttachUsage(poller, registry, passive)
 	zsrc := &zaiInstanceSource{reg: providers.Default(), secrets: db}
-	cliSrc := &cliInstanceSource{reg: providers.Default()}
+	cliSrc := &cliInstanceSource{reg: providers.Default(), secrets: db}
 	combinedSrc := &combinedUsageInstances{sources: []wsapi.ProviderUsageInstances{zsrc, cliSrc}}
 	cliFetcher := &cliInstanceFetcher{reg: providers.Default()}
 	combinedFetcher := &combinedInstanceFetcher{reg: providers.Default(), zai: quota.NewZaiInstanceFetcher(zsrc, nil), cli: cliFetcher}

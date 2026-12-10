@@ -244,20 +244,28 @@ func TestCLIInstanceSource_IncludesClaudeDefaultAndNativeExcludesGateways(t *tes
 func TestCLIInstanceSource_ListsConnectedProvidersOnly(t *testing.T) {
 	reg := testRegistry(t,
 		providers.Spec{ID: "claude-default", Label: "Claude Default", Extends: providers.IDClaudeNative, Custom: true, InheritClaudeConfig: true},
+		providers.Spec{
+			ID: "needs-key", Label: "Needs Key", Custom: true, Runner: providers.RunnerACP,
+			Command:     []string{"needs-key-agent"},
+			SecretEnv:   map[string]string{"TOKEN": "api-key"},
+			SecretSlots: []providers.SecretSlot{{Name: "api-key", Label: "API key", Required: true}},
+		},
 	)
-	src := &cliInstanceSource{reg: reg}
+	src := &cliInstanceSource{reg: reg, secrets: fakeSecrets{}}
 	got := src.UsageInstances()
 	ids := map[string]bool{}
 	for _, it := range got {
 		ids[it.ID] = true
 	}
-	// Active builtins and custom instances are listed.
-	if !ids["opencode"] || !ids["claude-default"] || !ids["claude-native"] {
-		t.Fatalf("expected active providers listed: %v", got)
+	// A builtin/spec with an unset required secret is NOT listed.
+	if ids["needs-key"] {
+		t.Fatalf("unset-secret provider should not be listed: %v", got)
 	}
-	// A provider not in the registry (inactive/unregistered) is not listed.
-	if ids["not-registered"] {
-		t.Fatalf("unexpected provider listed: %v", got)
+	// Connected/active providers are listed.
+	for _, want := range []string{"claude-native", "claude-default", "opencode"} {
+		if !ids[want] {
+			t.Fatalf("missing %s in %v", want, got)
+		}
 	}
 
 	// No-plan-source providers get an explicit no-plan problem.
