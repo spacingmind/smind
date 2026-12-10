@@ -1,6 +1,8 @@
 package runs
 
 import (
+	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -58,5 +60,18 @@ func TestRunEndCauseShownInChildEvent(t *testing.T) {
 	})
 	if !strings.Contains(block, `permission "git ls-tree origin/develop" timed out after 5m0s`) {
 		t.Fatalf("child event hides the cause: %s", block)
+	}
+}
+
+func TestRunEndCauseProviderAbandonmentWithoutStopEvent(t *testing.T) {
+	r := &run{}
+	feedPermission(r, "1", "make test", taskrunner.PermissionResolvedByProviderCancellation, "")
+	for _, err := range []error{context.Canceled, context.DeadlineExceeded} {
+		if got := permissionFailureCause("", r.permCause, err); !strings.Contains(got, "abandoned by the provider") {
+			t.Fatalf("missing cause for %v: %q", err, got)
+		}
+	}
+	if got := permissionFailureCause("", r.permCause, errors.New("unrelated failure")); got != "" {
+		t.Fatalf("unrelated error attributed to a permission: %q", got)
 	}
 }

@@ -1,7 +1,6 @@
 package permpolicy
 
 import (
-	"os"
 	"testing"
 )
 
@@ -17,8 +16,7 @@ type stewardCorpusCase struct {
 
 // stewardCorpus is the pre-existing TestStewardScope corpus, the issue's
 // real fixtures and the look-alike writes. before is what the code at the
-// merge base returned (rerun with STEWARD_BASELINE=1 against that code to
-// check the column).
+// pre-change scope returned (checked against the frozen implementation).
 func stewardCorpus(wt string) []stewardCorpusCase {
 	b := pubBranch
 	return []stewardCorpusCase{
@@ -83,13 +81,28 @@ func stewardCorpus(wt string) []stewardCorpusCase {
 func TestStewardCorpusEquivalence(t *testing.T) {
 	t.Parallel()
 	req := pubRequest(t)
-	baseline := os.Getenv("STEWARD_BASELINE") == "1"
+	engine, st, _ := newTestEngine(t, true, "")
 	for _, c := range stewardCorpus(req.Worktree) {
+		req.Command = c.cmd
+		before, _ := baseline1479StewardScope(req)
+		if before != c.before {
+			t.Errorf("%q: frozen pre-1479 scope = %v, recorded baseline = %v", c.cmd, before, c.before)
+		}
+		// Evaluate the actual policy input and audit, before considering the
+		// Steward. A scope allow must never bypass a floor deny. The engine
+		// itself is unchanged by #1479. With no rules loaded it must remain
+		// ask/deny; trace that evaluated input before comparing scope below.
+		decision, on := engine.Evaluate(req)
+		if !on || decision.Action == ActionAllow {
+			t.Fatalf("%q: engine allowed without a policy: %+v", c.cmd, decision)
+		}
+		rows := auditRows(t, st)
+		row := rows[0]
+		if row.Target != engine.auditRow(req, decision, 0).Target || row.Decision != string(decision.Action) {
+			t.Fatalf("%q: audit did not trace evaluated input: %+v", c.cmd, row)
+		}
 		got, why := stewardJudges(req, c.cmd)
 		want := c.after
-		if baseline {
-			want = c.before
-		}
 		if got != want {
 			t.Errorf("%q: StewardScope = %v (%s), want %v", c.cmd, got, why, want)
 		}
@@ -98,6 +111,24 @@ func TestStewardCorpusEquivalence(t *testing.T) {
 		}
 		if c.before && !c.after {
 			t.Errorf("%q was allowed before and is refused now: a narrowing nobody asked for", c.cmd)
+		}
+		// Effective permission outcomes with an affirmative Steward judgement:
+		// only an engine ask may reach that judgement, and only listed flips
+		// may change an old ask/deny into an allow.
+		beforeAction, afterAction := decision.Action, decision.Action
+		if decision.Action == ActionAsk {
+			if before {
+				beforeAction = ActionAllow
+			}
+			if got {
+				afterAction = ActionAllow
+			}
+		}
+		if beforeAction != afterAction && !c.flip {
+			t.Errorf("%q: unintended effective decision flip: %s -> %s", c.cmd, beforeAction, afterAction)
+		}
+		if c.flip && afterAction != ActionAllow {
+			t.Errorf("%q: listed allow blocked by engine: %+v", c.cmd, decision)
 		}
 	}
 }

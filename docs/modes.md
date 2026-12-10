@@ -17,7 +17,7 @@ worktree: edits, heredoc writes, scripts, tests, builds, and git on the task's
 own branch. It also judges a Lead's publish step and read-only chains:
 `git push [-q|-v|-u] origin HEAD` (or `origin <task branch>`) from the task
 worktree while its current branch is the task branch, and `gh pr create` for that
-branch with an explicit `--base` equal to the task's base branch (optional
+branch with an explicit `--base` equal to the workspace's default base branch (optional
 `--head` = the task branch, `--repo` = origin's own repo, title, body, a body
 file in the worktree or a temp dir, `--draft`, `--fill`); read-only git on
 fetched refs (`log`, `show`, `diff`, `ls-tree`, `rev-list`, `merge-base`,

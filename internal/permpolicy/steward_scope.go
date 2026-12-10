@@ -7,12 +7,13 @@ import (
 
 // StewardScope reports whether a request is one Steward Mode (#1334) may judge
 // instead of the Human: every effect stays inside the task worktree. It is
-// pure and compiled in, like AutoAcceptFloor, and it only ever narrows: ok=false
+// compiled in, like AutoAcceptFloor, and it only ever narrows: ok=false
 // means the request goes to the Human, with why as the reason. The floor
 // (CheckFloor) has already denied what it denies before a request gets here;
 // this adds the Human-only scopes the floor does not name: other paths, the
 // network, package installs, host/system tools, money and infra, and tools the
 // engine cannot place (MCP, web).
+// Publish checks also read the worktree's current branch and origin locally.
 func StewardScope(req Request) (ok bool, why string) {
 	if req.Worktree == "" {
 		return false, "no task worktree known for this request"

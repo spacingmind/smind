@@ -42,7 +42,7 @@ parks a pending request, publishes `permission.pending`, records
   - `hold` (the default): the request is **held**. It is not answered, the run
     stays blocked on it and shows as waiting on the Human (`PermissionHeld` on
     the run status, `running (waiting on the Human: permission held)` in
-    `smind task runs`, a timeline note), and `smind task approve|deny`, the web
+    `smind task runs`, a timeline note and the parent's child event), and `smind task approve|deny`, the web
     card or a Supervisor with a grant still resolve it later, as a normal human
     answer. A held request counts in `expiredPermissions`. The browser gate
     keeps its own short timeout and always denies at it.
@@ -56,11 +56,14 @@ A run that ends after a denied, timed-out or provider-abandoned permission says
 so: when its stop reason is `cancelled`, the run's error text carries the cause
 (`cancelled: permission "git ls-tree origin/develop" timed out after 5m0s`),
 which `smind task runs`, the run row in the UI and the parent's child event show.
+A provider cancellation or deadline error also retains the cause when the
+provider abandons its request without emitting a stop event.
 A later allowed request clears the cause.
 
 Visibility: a pending request sends one `permission.pending` event, which the
 web card and the push notifier consume (push is deduplicated per request id).
-After a request expires it leaves the pending views, so the run status
+In deny mode an expired request leaves the pending views; a held request stays
+pending until answered or cancelled. The run status
 (`ExpiredPermissions`, `LastPermissionExpiredAt`), `task.tree`
 (`run.expiredPermissions`, kept for an hour), `smind task permissions` and the
 `task_permissions` tool list it as expired: a seat that keeps timing out shows.

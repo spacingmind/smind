@@ -175,6 +175,9 @@ type loopBinding struct {
 	values []string // nil = unusable (a value was not a plain literal)
 }
 
+// shellLoopDone is a shell keyword, unrelated to a run's lifecycle status.
+const shellLoopDone = "done"
+
 // observe updates the stack for a `for` or `done` segment.
 func (lv *loopVars) observe(s Segment) {
 	if len(s.Argv) == 0 {
@@ -193,7 +196,7 @@ func (lv *loopVars) observe(s Segment) {
 			b.values = append([]string(nil), s.Argv[3:]...)
 		}
 		lv.stack = append(lv.stack, b)
-	case s.Argv[0] == "done" && len(lv.stack) > 0:
+	case s.Argv[0] == shellLoopDone && len(lv.stack) > 0:
 		lv.stack = lv.stack[:len(lv.stack)-1]
 	}
 }

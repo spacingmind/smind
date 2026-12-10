@@ -1,6 +1,8 @@
 package runs
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -90,4 +92,14 @@ func EndCause(stopReason, permCause string) string {
 		return ""
 	}
 	return stopReason + ": " + permCause
+}
+
+// A provider may abandon its pending request by returning a context error
+// without emitting a cancelled stop event. Preserve the permission cause in
+// that error path too, without attributing unrelated provider errors to it.
+func permissionFailureCause(stopReason, permCause string, err error) string {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		stopReason = StopReasonCancelled
+	}
+	return EndCause(stopReason, permCause)
 }

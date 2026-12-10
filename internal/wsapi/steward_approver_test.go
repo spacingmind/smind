@@ -74,7 +74,7 @@ func TestStewardModeApprover_EndToEnd_AllowDenyAuditInboxAndOverride(t *testing.
 
 	// In-worktree edit outside the brief -> DENIED.
 	denyReq := permpolicy.Request{
-		Tool: "Edit", Paths: []string{filepath.Join(wt, "internal/billing/invoice.go")},
+		Tool: "Edit", Paths: []string{"internal/billing/invoice.go"},
 		Worktree: wt, Cwd: wt, WorkspaceID: ws.ID, TaskID: task.ID, RequestID: "req-deny", RunID: "run-1",
 	}
 	allow, reason, handled := approver.Approve(context.Background(), denyReq, "Edit internal/billing/invoice.go", false)
@@ -84,7 +84,7 @@ func TestStewardModeApprover_EndToEnd_AllowDenyAuditInboxAndOverride(t *testing.
 
 	// In-worktree edit inside the brief -> ALLOWED.
 	allowReq := permpolicy.Request{
-		Tool: "Edit", Paths: []string{filepath.Join(wt, "internal/auth/session.go")},
+		Tool: "Edit", Paths: []string{"internal/auth/session.go"},
 		Worktree: wt, Cwd: wt, WorkspaceID: ws.ID, TaskID: task.ID, RequestID: "req-allow", RunID: "run-1",
 	}
 	allow, reason, handled = approver.Approve(context.Background(), allowReq, "Edit internal/auth/session.go", false)

@@ -83,6 +83,10 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 		req.WorkspaceID = task.WorkspaceID
 		if ws, err := d.reg.st.GetWorkspace(task.WorkspaceID); err == nil {
 			req.Workspace = ws.Title
+			req.BaseBranch = ws.DefaultBase
+			if wm, _, _ := d.reg.starterDeps(); wm != nil {
+				req.BaseBranch = wm.WorkspaceDefaultBase(ws)
+			}
 		}
 		if task.WorktreePath != nil {
 			req.Worktree = *task.WorktreePath
@@ -91,7 +95,6 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 		if task.Branch != nil {
 			req.TaskBranch = *task.Branch
 		}
-		req.BaseBranch = task.BaseRef
 	}
 	return req
 }

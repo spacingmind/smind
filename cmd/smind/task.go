@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -2284,10 +2285,10 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 	if status == "error" && strings.TrimSpace(errText) != "" {
 		return status + ": " + runErrCause(errText)
 	}
-	if status == "running" && r.PermissionHeld {
+	if status == string(runs.StatusRunning) && r.PermissionHeld {
 		return "running (waiting on the Human: permission held)"
 	}
-	if status != "error" && strings.HasPrefix(errText, "cancelled: permission ") {
+	if status != string(runs.StatusError) && strings.HasPrefix(errText, "cancelled: permission ") {
 		// A permission ended the run (#1479): say which one, not just "done".
 		return status + " (" + strings.Join(strings.Fields(errText), " ") + ")"
 	}

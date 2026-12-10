@@ -2212,6 +2212,16 @@ func (d runPermissionDecider) hold(requestID, summary string) {
 		p.heldAt = &now
 	}
 	d.r.mu.Unlock()
+	d.reg.notifyRunStatus(d.r)
+	if !d.r.noNotify {
+		block := BuildChildEventBlock(ChildEventFacts{
+			TaskID: d.r.taskID, RunID: d.r.id, Status: string(StatusRunning),
+			EndCause: "waiting on the Human: permission held; approve or deny the pending request",
+		})
+		if err := d.reg.FollowConsumer().noticeFollowers(d.r.taskID, block, "permission-held:"+d.r.id+":"+requestID, "permission hold"); err != nil {
+			log.Printf("runs: permission hold notice: %v", err)
+		}
+	}
 	log.Printf("runs: run %s: permission request %s (%s) unanswered after %s: held for the Human, the run stays blocked", d.r.id, requestID, summary, d.waitFor())
 }
 
@@ -2514,6 +2524,9 @@ func (reg *Registry) finish(r *run, err error) {
 			// The agent said why in its own words before the generic error
 			// ("[error] 429 Usage limit reached ... resets 17:35"): lead with it.
 			errMsg = joinErrorCause(cause, errMsg)
+		}
+		if permissionCause := permissionFailureCause(stopReason, permCause, err); permissionCause != "" {
+			errMsg = joinErrorCause(permissionCause, errMsg)
 		}
 		if r.isolation != nil || r.probe != nil {
 			errMsg = clipErrMsg(errMsg)

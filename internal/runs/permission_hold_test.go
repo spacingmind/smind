@@ -89,6 +89,29 @@ func TestHeldAskApprovedLateRunContinues(t *testing.T) {
 	}
 }
 
+func TestHeldAskDeniedLateRunContinues(t *testing.T) {
+	t.Parallel()
+	reg, r, runID, _ := policyRun(t, taskrunner.PermissionSettings{}, "-", false)
+	reg.SetPermissionTimeout(30 * time.Millisecond)
+	out, reqID := decideAsync(t, runPermissionDecider{reg: reg, r: r}, bashDetail("git push origin x"))
+	waitHeld(t, r)
+	if err := reg.RespondPermission(runID, reqID, "deny-1"); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case got := <-out:
+		if got != "deny-1" {
+			t.Fatalf("late deny = %q", got)
+		}
+	case <-time.After(3 * time.Second):
+		t.Fatal("late deny left the decider blocked")
+	}
+	_, resolved := permEvents(r)
+	if len(resolved) != 1 || resolved[0].PermissionResolution != taskrunner.PermissionResolvedByHuman {
+		t.Fatalf("late deny resolutions = %+v", resolved)
+	}
+}
+
 // A held run is visible: the run status says so and `task runs` words it.
 func TestHeldRunVisibleInRunsAndChildEvent(t *testing.T) {
 	t.Parallel()
@@ -113,5 +136,26 @@ func TestHeldRunVisibleInRunsAndChildEvent(t *testing.T) {
 	r.mu.Unlock()
 	if !strings.Contains(note, "held") || !strings.Contains(note, "Human") {
 		t.Fatalf("the timeline note does not say the ask is held: %q", note)
+	}
+}
+
+func TestHeldAskNotifiesParent(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	r := &run{id: "held-child", taskID: e.child.ID, status: StatusRunning,
+		pendingPermissions: map[string]*pendingPermission{"p": {}}}
+	d := runPermissionDecider{reg: e.reg, r: r}
+	d.hold("p", "git ls-tree origin/develop")
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 || !strings.Contains(items[0].Prompt, "waiting on the Human: permission held") {
+		t.Fatalf("parent hold notification = %+v", items)
+	}
+	// The same hold notice cannot wake the parent twice.
+	d.hold("p", "git ls-tree origin/develop")
+	if items := e.events(t, e.parentChat.ID); len(items) != 1 {
+		t.Fatalf("duplicate hold notices: %+v", items)
+	}
+	if len(r.pendingPermissions) != 1 {
+		t.Fatal("notifying the parent must not resolve the permission")
 	}
 }
