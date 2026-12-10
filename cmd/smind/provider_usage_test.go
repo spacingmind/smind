@@ -203,3 +203,78 @@ func TestCachedHeadroomAdapter_CacheOnlyNoRequests(t *testing.T) {
 		t.Fatalf("usage endpoint hits = %d, want 1 (from warm only, 0 from CachedQuota)", hits.Load())
 	}
 }
+
+func TestCLIInstanceSource_IncludesClaudeDefaultAndNativeExcludesGateways(t *testing.T) {
+	reg := testRegistry(t,
+		providers.Spec{
+			ID: "claude-default", Label: "Claude Default", Extends: providers.IDClaudeNative, Custom: true,
+			InheritClaudeConfig: true,
+		},
+		providers.Spec{
+			ID: "claude-work", Label: "Work Claude", Extends: providers.IDClaudeNative, Custom: true,
+			Env: map[string]string{"CLAUDE_CONFIG_DIR": "/tmp/claude-work"},
+		},
+		providers.Spec{
+			ID: "zai-gateway", Label: "Z.AI", Extends: providers.IDClaudeNative, Custom: true, Vendor: providers.VendorZAI,
+			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://api.z.ai/api/anthropic", "ANTHROPIC_AUTH_TOKEN": "x"},
+		},
+		providers.Spec{
+			ID: "openrouter-gateway", Label: "OpenRouter", Extends: providers.IDClaudeNative, Custom: true,
+			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://openrouter.ai/api"},
+		},
+	)
+	src := &cliInstanceSource{reg: reg}
+	got := src.UsageInstances()
+	ids := map[string]bool{}
+	for _, it := range got {
+		ids[it.ID] = true
+	}
+	for _, want := range []string{"antigravity", "claude-default", "claude-native", "claude-work", "codex-native", "opencode"} {
+		if !ids[want] {
+			t.Fatalf("missing %s in %v", want, got)
+		}
+	}
+	for _, bad := range []string{"zai-gateway", "openrouter-gateway"} {
+		if ids[bad] {
+			t.Fatalf("unexpected gateway instance %s in %v", bad, got)
+		}
+	}
+}
+
+func TestCLIInstanceSource_ListsConnectedProvidersOnly(t *testing.T) {
+	reg := testRegistry(t,
+		providers.Spec{ID: "claude-default", Label: "Claude Default", Extends: providers.IDClaudeNative, Custom: true, InheritClaudeConfig: true},
+		providers.Spec{
+			ID: "needs-key", Label: "Needs Key", Custom: true, Runner: providers.RunnerACP,
+			Command:     []string{"needs-key-agent"},
+			SecretEnv:   map[string]string{"TOKEN": "api-key"},
+			SecretSlots: []providers.SecretSlot{{Name: "api-key", Label: "API key", Required: true}},
+		},
+	)
+	src := &cliInstanceSource{reg: reg, secrets: fakeSecrets{}}
+	got := src.UsageInstances()
+	ids := map[string]bool{}
+	for _, it := range got {
+		ids[it.ID] = true
+	}
+	// A builtin/spec with an unset required secret is NOT listed.
+	if ids["needs-key"] {
+		t.Fatalf("unset-secret provider should not be listed: %v", got)
+	}
+	// Connected/active providers are listed.
+	for _, want := range []string{"claude-native", "claude-default", "opencode"} {
+		if !ids[want] {
+			t.Fatalf("missing %s in %v", want, got)
+		}
+	}
+
+	// No-plan-source providers get an explicit no-plan problem.
+	f := &cliInstanceFetcher{reg: reg}
+	rep, err := f.Fetch(context.Background(), "opencode")
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if rep.Status != quota.StatusUnavailable || rep.Problem == nil || rep.Problem.Detail != "No plan limits reported by this provider" {
+		t.Fatalf("report = %#v", rep)
+	}
+}

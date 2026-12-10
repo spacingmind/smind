@@ -78,6 +78,13 @@ is not an error. If the login has expired, the card says to sign in again.
 smind keeps the number of calls to provider usage endpoints low, so a refresh
 can be refused for a while.
 
+Claude Code plan windows are passive and ToS-compliant: sMind learns them only
+from the `rate_limit_event` messages the official `claude` CLI emits during a
+normal run. It makes no extra network request and reads no Claude credentials.
+Each Claude login (a separate `CLAUDE_CONFIG_DIR` instance) tracks its own
+windows. Before the first run emits an event, the card says the usage updates
+automatically during Claude runs.
+
 From the command line:
 
 ```sh

@@ -71,20 +71,22 @@ type inboxHost struct {
 	reviews atomic.Pointer[func() ([]inbox.Review, error)]
 	// hostAdv is the host-pressure advisory source (#1460), installed after
 	// the loop is running, hence atomic.
-	hostAdv atomic.Pointer[func() []inbox.HostAdvisory]
-	bus     *eventBus
-	poke    chan struct{}
-	done    chan struct{}
-	once    sync.Once
+	hostAdv      atomic.Pointer[func() []inbox.HostAdvisory]
+	fleetEnabled func() bool
+	bus          *eventBus
+	poke         chan struct{}
+	done         chan struct{}
+	once         sync.Once
 
 	mu   sync.Mutex
 	last string
 }
 
-func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair, git gitStateService, forgeFn func() forge.Provider) *inboxHost {
-	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{}), git: git, forge: forgeFn}
+func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair, git gitStateService, forgeFn func() forge.Provider, fleetEnabled func() bool, resetFleet func()) *inboxHost {
+	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{}), git: git, forge: forgeFn, fleetEnabled: fleetEnabled}
 	latestVals := latestValidationViews(db, vals)
 	h.svc = &inbox.Service{
+		BeforeDerive:      resetFleet,
 		DB:                db,
 		Permissions:       reg.PendingPermissions,
 		Questions:         reg.PendingQuestions,

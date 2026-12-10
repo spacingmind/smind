@@ -167,6 +167,12 @@ providers). Agent runs authenticate through each CLI's own login (`claude`, `cod
 app-server) and Z.AI's API-key quota endpoint, exposing them through `smind account usage`, the `account_usage` MCP tool, and
 the Usage overview UI.
 
+Claude Code (`claude-native`, and custom instances that extend it with their own `CLAUDE_CONFIG_DIR`) is passive and
+ToS-compliant: `internal/quota` merges the `rate_limit_event` windows the official `claude` CLI emits in stream-json
+during a normal run (no extra network request, no HTTP probe, no reading `~/.claude` or `CLAUDE_CONFIG_DIR` credentials).
+Windows are merged by type, expired windows are pruned, and the latest snapshot per instance is persisted in `smind.db`
+so it survives a daemon restart until its reset time passes. Before the first event, the instance reports a waiting hint.
+
 Gate freshness (#1070): when a plan window (or any gate) has a known end time, the gate source arms one timer at the earliest
 pending edge and publishes `provider.updated` once when it passes — an open picker's stale gate clears itself without a poll and
 without any provider call. A second tick publishes nothing; the startup seed records the state without publishing.

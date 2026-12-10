@@ -1003,7 +1003,7 @@ function toRunEntry(r: RunSummary): RunEntry {
  * click adds: a chat with hundreds of runs must not fire one run.logs per
  * run (#1371).
  */
-export const RUN_BACKFILL_PAGE_SIZE = 30;
+export const RUN_BACKFILL_PAGE_SIZE = 20;
 /** How many run.logs requests one backfill keeps in flight at once (#1371's concurrency cap, not a burst). */
 export const RUN_BACKFILL_CONCURRENCY = 4;
 
