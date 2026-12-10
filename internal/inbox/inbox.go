@@ -332,6 +332,9 @@ type Service struct {
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
+	// BeforeDerive, when set, runs at the start of each derive so the caller
+	// can reset per-derive caches (for example a config snapshot).
+	BeforeDerive func()
 
 	mu        sync.Mutex
 	firstSeen map[string]time.Time // permission and question keys: when this process first saw them
@@ -398,6 +401,9 @@ func IsQuestionKey(key string) bool { return strings.HasPrefix(key, "ques:") }
 
 // derive builds every current item (state not yet applied).
 func (s *Service) derive() ([]Item, error) {
+	if s.BeforeDerive != nil {
+		s.BeforeDerive()
+	}
 	now := s.now()
 	var items []Item
 
