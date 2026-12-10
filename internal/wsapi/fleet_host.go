@@ -386,7 +386,7 @@ func (a *API) SetFleet(o FleetOptions) {
 		f.onChanged = a.inbox.Poke
 		enabled := a.inbox.fleetEnabled
 		if enabled == nil {
-			enabled = configFleetEnabled
+			enabled = func() bool { return configFleetEnabled() }
 		}
 		a.inbox.setLinkIssues(fleetInboxLinkIssues(o.Links, enabled))
 	}
