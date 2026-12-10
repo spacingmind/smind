@@ -14,12 +14,24 @@ type ClaudeRateLimitSignal struct {
 	Type        string    // e.g. "five_hour", "seven_day"
 	Utilization float64   // 0..1 fraction, as reported
 	ResetsAt    time.Time // zero when unknown
+	// Windows carries per-window observations when the event includes
+	// unifiedWindows. When empty, the top-level fields are the only window.
+	Windows []ClaudeRateLimitWindow
+}
+
+// ClaudeRateLimitWindow is one window from a rate_limit_event.
+type ClaudeRateLimitWindow struct {
+	Type        string
+	Utilization float64
+	ResetsAt    time.Time
 }
 
 // MergeClaudeRateLimitReport merges sig into existing by window ID and returns
-// the updated report. It keeps other non-expired windows, replaces the window
-// for sig.Type, and drops windows whose reset time is already in the past.
-// The result is a passive, observed report with no network origin.
+// the updated report. It keeps other non-expired windows, replaces windows
+// reported by the signal, and drops windows whose reset time is already in the
+// past. When sig.Windows is non-empty each entry is merged; otherwise the
+// top-level fields are used. The result is a passive, observed report with no
+// network origin.
 func MergeClaudeRateLimitReport(existing Report, sig ClaudeRateLimitSignal, now time.Time) Report {
 	now = now.UTC()
 	out := pruneClaudeWindows(existing, now)
@@ -29,17 +41,23 @@ func MergeClaudeRateLimitReport(existing Report, sig ClaudeRateLimitSignal, now 
 	out.Problem = nil
 	out.Error = ""
 
-	w := claudeRateLimitWindow(sig)
-	merged := false
-	for i := range out.Windows {
-		if out.Windows[i].ID == w.ID {
-			out.Windows[i] = w
-			merged = true
-			break
-		}
+	windows := sig.Windows
+	if len(windows) == 0 {
+		windows = []ClaudeRateLimitWindow{{Type: sig.Type, Utilization: sig.Utilization, ResetsAt: sig.ResetsAt}}
 	}
-	if !merged {
-		out.Windows = append(out.Windows, w)
+	for _, rw := range windows {
+		w := claudeRateLimitWindowFrom(sig.Status, rw)
+		merged := false
+		for i := range out.Windows {
+			if out.Windows[i].ID == w.ID {
+				out.Windows[i] = w
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			out.Windows = append(out.Windows, w)
+		}
 	}
 	out = pruneClaudeWindows(out, now)
 	return out
@@ -88,14 +106,14 @@ func pruneClaudeWindows(rep Report, now time.Time) Report {
 	return out
 }
 
-func claudeRateLimitWindow(sig ClaudeRateLimitSignal) Window {
-	id := strings.TrimSpace(sig.Type)
+func claudeRateLimitWindowFrom(status string, rw ClaudeRateLimitWindow) Window {
+	id := strings.TrimSpace(rw.Type)
 	if id == "" {
 		id = "unknown"
 	}
 	label := claudeRateLimitLabel(id)
 
-	usedPct := sig.Utilization * 100
+	usedPct := rw.Utilization * 100
 	if usedPct < 0 {
 		usedPct = 0
 	}
@@ -103,8 +121,8 @@ func claudeRateLimitWindow(sig ClaudeRateLimitSignal) Window {
 		usedPct = 100
 	}
 
-	status := strings.ToLower(strings.TrimSpace(sig.Status))
-	switch status {
+	st := strings.ToLower(strings.TrimSpace(status))
+	switch st {
 	case statusRejected:
 		usedPct = 100
 	case statusAllowed, statusAllowedWarning:
@@ -115,16 +133,16 @@ func claudeRateLimitWindow(sig ClaudeRateLimitSignal) Window {
 
 	u := usedPct
 	var resets *time.Time
-	if !sig.ResetsAt.IsZero() {
-		rt := sig.ResetsAt.UTC()
+	if !rw.ResetsAt.IsZero() {
+		rt := rw.ResetsAt.UTC()
 		resets = &rt
 	}
 
 	w := newWindow(id, label, "", false, &u, resets)
 	w.Source = windowSourceObserved
-	w.Status = status
+	w.Status = st
 
-	switch status {
+	switch st {
 	case statusRejected:
 		w.Tone = ToneDanger
 		if w.UsedPct == nil {

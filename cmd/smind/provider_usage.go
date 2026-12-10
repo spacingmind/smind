@@ -260,11 +260,16 @@ func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, 
 	if res := a.pu.Peek(providerID); res.Report != nil {
 		existing = *res.Report
 	}
+	windows := make([]quota.ClaudeRateLimitWindow, 0, len(sig.Windows))
+	for _, w := range sig.Windows {
+		windows = append(windows, quota.ClaudeRateLimitWindow{Type: w.Type, Utilization: w.Utilization, ResetsAt: w.ResetsAt})
+	}
 	merged := quota.MergeClaudeRateLimitReport(existing, quota.ClaudeRateLimitSignal{
 		Status:      sig.Status,
 		Type:        sig.Type,
 		Utilization: sig.Utilization,
 		ResetsAt:    sig.ResetsAt,
+		Windows:     windows,
 	}, time.Now())
 	a.pu.Record(providerID, merged)
 	if a.store != nil {
