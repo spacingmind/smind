@@ -172,7 +172,7 @@ func runPreflight(deps *preflightDeps, in preflightInput) preflightResult {
 
 	// 5. Thinking level check (AC2).
 	if provider != "" {
-		add(preflightCheckThinking(deps, provider, model, thinking))
+		add(preflightCheckThinking(deps, provider, model, thinking, in.Profile != nil))
 	}
 
 	// 6. Permission policy seat check (AC4 — warns only, never refuses).
@@ -191,7 +191,7 @@ func runPreflight(deps *preflightDeps, in preflightInput) preflightResult {
 }
 
 func preflightCheckChildProfile(deps *preflightDeps, rc *requestContext, target *store.AgentProfile) (preflightCheck, bool) {
-	if rc == nil || !rc.runScoped || target == nil {
+	if rc == nil || !rc.runScoped || rc.sendGrantID != 0 || target == nil {
 		return preflightCheck{}, false
 	}
 	var getProfile func(int64) (store.AgentProfile, error)
@@ -414,7 +414,7 @@ func preflightCheckModel(deps *preflightDeps, provider, model string, now time.T
 	}, true
 }
 
-func preflightCheckThinking(deps *preflightDeps, provider, model string, thinking taskrunner.ThinkingLevel) preflightCheck {
+func preflightCheckThinking(deps *preflightDeps, provider, model string, thinking taskrunner.ThinkingLevel, hasProfile bool) preflightCheck {
 	if thinking == "" {
 		return preflightCheck{
 			Name:    "thinking",
@@ -466,7 +466,15 @@ func preflightCheckThinking(deps *preflightDeps, provider, model string, thinkin
 				Message: fmt.Sprintf("thinking level %q for %s not yet verified (models not discovered)", thinking, provider),
 			}
 		}
-		// Providers that take no reasoning level (e.g. ACP providers without per-model thinking options).
+		// Providers that take no reasoning level (e.g. ACP providers without per-model thinking options):
+		// refuse on profile/seat preflight; raw sends keep ResolveLevel's drop-with-note behavior.
+		if !hasProfile {
+			return preflightCheck{
+				Name:    "thinking",
+				Status:  preflightOK,
+				Message: note,
+			}
+		}
 		return preflightCheck{
 			Name:    "thinking",
 			Status:  preflightFail,

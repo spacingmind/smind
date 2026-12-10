@@ -16,6 +16,7 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -23,6 +24,7 @@ import (
 // TestProfileCheck_CLI verifies AC5 (`smind profile check <id>`) and AC4
 // (`smind task send` prints preflight warnings to stderr).
 func TestProfileCheck_CLI(t *testing.T) {
+	testutil.Integration(t)
 	home := t.TempDir()
 	t.Setenv("SMIND_HOME", home)
 
@@ -134,6 +136,7 @@ rules:
 // TestTaskSend_SeatNotInPolicy_CLIWarns verifies AC4's CLI surface: `smind task send`
 // prints the policy-seat warning to stderr and still starts the run.
 func TestTaskSend_SeatNotInPolicy_CLIWarns(t *testing.T) {
+	testutil.Integration(t)
 	client, taskID := hangingTask(t)
 	policyDir := filepath.Join(os.Getenv("SMIND_HOME"), "steward")
 	if err := os.MkdirAll(policyDir, 0o700); err != nil {

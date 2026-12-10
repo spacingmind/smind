@@ -12,6 +12,7 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 type stubProviderQuota struct {
@@ -38,6 +39,7 @@ func (s *stubProviderQuota) ExhaustedProviders(now time.Time) map[string]time.Ti
 // process starts, naming the provider and the login command, while a provider
 // with no reliable login signal reports "unknown" and does not refuse.
 func TestPreflight_ExpiredLogin_Refuses(t *testing.T) {
+	testutil.Integration(t)
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "")
 	api, err := New(wm, newTestAccountsRegistry(t), newTestRunner(wm), db, "tok")
@@ -120,6 +122,7 @@ func TestPreflight_ExpiredLogin_Refuses(t *testing.T) {
 // thinking level refuses both task.create --profile and run.start with the
 // valid options listed.
 func TestPreflight_InvalidThinkingVariant_Refuses(t *testing.T) {
+	testutil.Integration(t)
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "")
 	api, err := New(wm, newTestAccountsRegistry(t), newTestRunner(wm), db, "tok")
@@ -183,6 +186,7 @@ func TestPreflight_InvalidThinkingVariant_Refuses(t *testing.T) {
 // caller's child profiles refuses both task.create --profile and run.start
 // with that reason.
 func TestPreflight_ProfileNotChild_Refuses(t *testing.T) {
+	testutil.Integration(t)
 	var allowed, outsider store.AgentProfile
 	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
 		allowed = e.peer(t, "peer-allowed")
@@ -222,6 +226,7 @@ func TestPreflight_ProfileNotChild_Refuses(t *testing.T) {
 // absent from every permission policy rule warns (does not refuse) in
 // task.create and run.start results, while a covered seat produces no warning.
 func TestPreflight_SeatNotInPolicy_Warns(t *testing.T) {
+	testutil.Integration(t)
 	home := t.TempDir()
 	t.Setenv("SMIND_HOME", home)
 	policyDir := filepath.Join(home, "steward")
@@ -319,6 +324,7 @@ rules:
 // window is known exhausted, preflight warns with the reset time and does not
 // refuse the send.
 func TestPreflight_PlanWindowExhausted_Warns(t *testing.T) {
+	testutil.Integration(t)
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "")
 	api, err := New(wm, newTestAccountsRegistry(t), newTestRunner(wm), db, "tok")
@@ -375,6 +381,7 @@ func TestPreflight_PlanWindowExhausted_Warns(t *testing.T) {
 // TestPreflight_ChatProviderMismatch_Refuses verifies that sending a different
 // provider to an already-bound chat refuses in preflight with a clear fix hint.
 func TestPreflight_ChatProviderMismatch_Refuses(t *testing.T) {
+	testutil.Integration(t)
 	wm, db := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "")
 	chat, err := wm.DefaultChat(task.ID)
