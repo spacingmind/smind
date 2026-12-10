@@ -11,6 +11,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)
@@ -130,3 +131,28 @@ func (f *fakeQuotaFetcher) Fetch(ctx context.Context, instanceID string) (quota.
 }
 
 func ptrF(v float64) *float64 { return &v }
+
+func TestRecordClaudeRateLimit_KeepsInstancesSeparate(t *testing.T) {
+	now := time.Now().UTC()
+	pu := quota.NewProviderUsage(&fakeQuotaFetcher{}, quota.WithProviderUsageClock(func() time.Time { return now }))
+	defer pu.Close()
+	a := &providerUsageRecorderAdapter{pu: pu}
+
+	a.RecordClaudeRateLimit("claude-default", &taskrunner.RateLimitSignal{Status: "allowed", Type: "five_hour", Utilization: 0.25, ResetsAt: now.Add(5 * time.Hour)})
+	a.RecordClaudeRateLimit("claude-native", &taskrunner.RateLimitSignal{Status: "allowed", Type: "five_hour", Utilization: 0.80, ResetsAt: now.Add(3 * time.Hour)})
+
+	def := pu.Peek("claude-default")
+	nat := pu.Peek("claude-native")
+	if def.Report == nil || len(def.Report.Windows) != 1 {
+		t.Fatalf("claude-default = %#v", def)
+	}
+	if nat.Report == nil || len(nat.Report.Windows) != 1 {
+		t.Fatalf("claude-native = %#v", nat)
+	}
+	if *def.Report.Windows[0].UsedPct != 25 {
+		t.Fatalf("claude-default used = %v", *def.Report.Windows[0].UsedPct)
+	}
+	if *nat.Report.Windows[0].UsedPct != 80 {
+		t.Fatalf("claude-native used = %v", *nat.Report.Windows[0].UsedPct)
+	}
+}

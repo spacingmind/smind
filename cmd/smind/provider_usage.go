@@ -127,10 +127,11 @@ func isPassiveClaudeUsageInstance(spec providers.Spec) bool {
 	if !spec.Custom || spec.Extends != providers.IDClaudeNative {
 		return false
 	}
+	// Exclude gateway/recipe endpoints that point at a third-party API.
 	if strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != "" {
 		return false
 	}
-	return strings.TrimSpace(spec.Env["CLAUDE_CONFIG_DIR"]) != ""
+	return true
 }
 
 func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
@@ -149,8 +150,9 @@ func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
 		out = append(out, wsapi.ProviderUsageInstance{ID: id, Label: label})
 		seen[id] = true
 	}
-	// Include custom claude-native instances with their own CLAUDE_CONFIG_DIR,
-	// excluding gateway/recipe instances that set ANTHROPIC_BASE_URL.
+	// Include every non-gateway Claude instance (claude-native plus any
+	// instance extending claude-native without a third-party ANTHROPIC_BASE_URL),
+	// whether or not it sets its own CLAUDE_CONFIG_DIR.
 	for _, spec := range s.reg.List() {
 		if seen[spec.ID] || !isPassiveClaudeUsageInstance(spec) {
 			continue
