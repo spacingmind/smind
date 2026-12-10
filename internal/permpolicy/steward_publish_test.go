@@ -82,6 +82,7 @@ func TestStewardSkipsPublishAfterBranchChange(t *testing.T) {
 		"git checkout -B master origin/master && git cherry-pick deadbeef && git push origin HEAD",
 		"git checkout other && git checkout " + pubBranch + " && git push origin HEAD",
 		"git branch other && git push origin HEAD",
+		"GIT checkout -B master origin/master && git push origin HEAD",
 	} {
 		t.Run(cmd, func(t *testing.T) {
 			if ok, why := stewardJudges(req, cmd); ok {

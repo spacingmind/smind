@@ -90,7 +90,7 @@ func StewardScope(req Request) (ok bool, why string) {
 						}
 					}
 				}
-				if !publish && fs.name() == "git" {
+				if !publish && stewardCommandName(fs) == "git" {
 					g, ok := fs.parseGit()
 					headMayMove = headMayMove || !ok || !stewardBranchStableGitVerbs[g.sub]
 				}
@@ -165,9 +165,13 @@ var stewardBranchStableGitVerbs = map[string]bool{
 	"add": true, "commit": true, "rm": true, "mv": true,
 }
 
-func stewardHumanOnlyCommand(fs *floorSeg) string {
+func stewardCommandName(fs *floorSeg) string {
 	name := strings.ToLower(fs.name())
-	name = strings.TrimSuffix(name, ".exe")
+	return strings.TrimSuffix(name, ".exe")
+}
+
+func stewardHumanOnlyCommand(fs *floorSeg) string {
+	name := stewardCommandName(fs)
 	if stewardHumanCommands[name] {
 		return name + " is network, host or infra: the Human decides"
 	}
