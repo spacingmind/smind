@@ -203,3 +203,40 @@ func TestCachedHeadroomAdapter_CacheOnlyNoRequests(t *testing.T) {
 		t.Fatalf("usage endpoint hits = %d, want 1 (from warm only, 0 from CachedQuota)", hits.Load())
 	}
 }
+
+func TestCLIInstanceSource_IncludesClaudeConfigDirInstancesExcludesGateways(t *testing.T) {
+	reg := testRegistry(t,
+		providers.Spec{
+			ID: "claude-work", Label: "Work Claude", Extends: providers.IDClaudeNative, Custom: true,
+			Env: map[string]string{"CLAUDE_CONFIG_DIR": "/tmp/claude-work"},
+		},
+		providers.Spec{
+			ID: "claude-personal", Label: "Personal Claude", Extends: providers.IDClaudeNative, Custom: true,
+			Env: map[string]string{"CLAUDE_CONFIG_DIR": "/tmp/claude-personal"},
+		},
+		providers.Spec{
+			ID: "zai-gateway", Label: "Z.AI", Extends: providers.IDClaudeNative, Custom: true, Vendor: providers.VendorZAI,
+			Env: map[string]string{"ANTHROPIC_BASE_URL": "https://api.z.ai/api/anthropic", "ANTHROPIC_AUTH_TOKEN": "x"},
+		},
+		providers.Spec{
+			ID: "claude-no-config", Label: "No Config", Extends: providers.IDClaudeNative, Custom: true,
+			Env: map[string]string{},
+		},
+	)
+	src := &cliInstanceSource{reg: reg}
+	got := src.UsageInstances()
+	ids := make([]string, 0, len(got))
+	for _, it := range got {
+		ids = append(ids, it.ID)
+	}
+	want := []string{"antigravity", "claude-native", "claude-personal", "claude-work", "codex-native"}
+	if fmt.Sprint(ids) != fmt.Sprint(want) {
+		t.Fatalf("instances = %v, want %v", ids, want)
+	}
+	// Excluded: gateway and no-config.
+	for _, it := range got {
+		if it.ID == "zai-gateway" || it.ID == "claude-no-config" {
+			t.Fatalf("unexpected instance: %+v", it)
+		}
+	}
+}

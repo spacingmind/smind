@@ -134,6 +134,7 @@ func isPassiveClaudeUsageInstance(spec providers.Spec) bool {
 func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
 	ids := []string{providers.IDClaudeNative, providers.IDCodexNative, providers.IDAntigravity}
 	var out []wsapi.ProviderUsageInstance
+	seen := map[string]bool{}
 	for _, id := range ids {
 		spec, ok := s.reg.Get(id)
 		if !ok {
@@ -144,6 +145,20 @@ func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
 			label = id
 		}
 		out = append(out, wsapi.ProviderUsageInstance{ID: id, Label: label})
+		seen[id] = true
+	}
+	// Include custom claude-native instances with their own CLAUDE_CONFIG_DIR,
+	// excluding gateway/recipe instances that set ANTHROPIC_BASE_URL.
+	for _, spec := range s.reg.List() {
+		if seen[spec.ID] || !isPassiveClaudeUsageInstance(spec) {
+			continue
+		}
+		label := spec.Label
+		if label == "" {
+			label = spec.ID
+		}
+		out = append(out, wsapi.ProviderUsageInstance{ID: spec.ID, Label: label})
+		seen[spec.ID] = true
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
