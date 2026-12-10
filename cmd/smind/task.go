@@ -2206,6 +2206,9 @@ type runSummaryRow struct {
 	ThinkingLevel string
 	// AutoAccept is whether the run auto-approves its permission prompts.
 	AutoAccept bool
+	// PermissionHeld: a request passed the permission timeout and is held for
+	// the Human (#1479).
+	PermissionHeld bool
 	// Model is the requested model ("" = the provider's default); Usage.Model
 	// is the model the agent reported using, when it reported one.
 	Model string
@@ -2280,6 +2283,9 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 	}
 	if status == "error" && strings.TrimSpace(errText) != "" {
 		return status + ": " + runErrCause(errText)
+	}
+	if status == "running" && r.PermissionHeld {
+		return "running (waiting on the Human: permission held)"
 	}
 	if status != "error" && strings.HasPrefix(errText, "cancelled: permission ") {
 		// A permission ended the run (#1479): say which one, not just "done".

@@ -66,6 +66,7 @@ func startPermissionRun(t *testing.T, n Notifier, timeout time.Duration) (*Regis
 	reg.SetNotifier(n)
 	if timeout > 0 {
 		reg.SetPermissionTimeout(timeout)
+		reg.SetHoldOnAskTimeout(false)
 	}
 	runID, err := reg.Start(context.Background(), wm, newTestRunner(wm), task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
 	if err != nil {
