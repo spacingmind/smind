@@ -12,6 +12,7 @@ import type {
 import type { LearnedSkillProbePayload } from "@/lib/probe-types";
 import { queryKeys } from "@/lib/query-keys";
 import { applyLifecycleEvent, LIFECYCLE_TOPICS, type WorkspaceWithTree } from "@/lib/workspace-tree";
+import type { TaskTreeResult } from "@/lib/task-lineage";
 import type { Account, AgentProfile, ForgeStatus, RunStatusEventPayload, Task, TaskGit, TaskGitEventPayload, TaskGitListResult } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
 import { applyResume, applyResync } from "@/lib/query/resume";
@@ -278,16 +279,17 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
     case "run.status": {
       // A run that just ended may have created or removed files: the `@` mention's path index is stale.
       const p = payload as Partial<RunStatusEventPayload> | null;
-      if (typeof p?.taskId === "number" && (p.status === "done" || p.status === "error" || p.status === "stopped")) {
+      const terminal = p?.status === "done" || p?.status === "error" || p?.status === "stopped";
+      if (!terminal) return;
+      if (typeof p?.taskId === "number") {
         void queryClient.invalidateQueries({ queryKey: queryKeys.taskSearchIndex(p.taskId) });
-      }
-      // A run that ended reported its usage (and model): the shared run list is stale (the composer chip reads it),
-      // and so is every tree budget's spend (the run may belong to any task in a budgeted tree).
-      if (p?.status === "done" || p?.status === "error" || p?.status === "stopped") {
+        invalidateTaskBudgetsFor(queryClient, p.taskId);
+      } else {
         void queryClient.invalidateQueries({ queryKey: queryKeys.taskBudgetAll() });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.runList() });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.taskTreeAll() });
       }
+      // Only the exact shared run list (`useObservedModel`) refreshes here; `useAgentMonitoring`
+      // is the sole scoped, debounced owner of `runListForTasks` and `taskTree`.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.runList(), exact: true });
       return;
     }
     case "task.created":
@@ -310,7 +312,6 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
         );
       }
       void queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasksAll() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.taskTreeAll() });
       return;
     }
     case "task.archived":
@@ -319,7 +320,6 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
         held ? applyLifecycleEvent(held, topic, payload) : held,
       );
       void queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasksAll() });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.taskTreeAll() });
       return;
     }
     case "task.git": {
@@ -406,4 +406,40 @@ function upsertById(list: Account[], account: Account): Account[] {
   const next = list.slice();
   next[index] = account;
   return next;
+}
+
+/**
+ * Invalidates `task.get` (`taskBudget` / `taskRelations`) for `taskId` and any
+ * cached tree root containing `taskId`, so a child's ended run refreshes its
+ * root's tree budget without refetching unrelated tasks.
+ */
+function invalidateTaskBudgetsFor(queryClient: QueryClient, taskId: number): void {
+  const targets = new Set<number>([taskId]);
+  for (const [key, tree] of queryClient.getQueriesData<TaskTreeResult>({ queryKey: queryKeys.taskTreeAll() })) {
+    if (!tree?.nodes?.some((n) => n.id === taskId)) continue;
+    const params = key[1] as { taskId?: unknown } | undefined;
+    if (typeof params?.taskId === "number") targets.add(params.taskId);
+    const rootId = tree.nodes[0]?.id;
+    if (typeof rootId === "number") targets.add(rootId);
+  }
+  const workspaces = queryClient.getQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree());
+  if (workspaces) {
+    const parentById = new Map<number, number | null>();
+    for (const ws of workspaces) {
+      for (const t of ws.ungroupedTasks) parentById.set(t.ID, t.ParentTaskID ?? null);
+      for (const sp of ws.spaces) {
+        for (const t of sp.tasks) parentById.set(t.ID, t.ParentTaskID ?? null);
+      }
+    }
+    let cur: number | null = parentById.get(taskId) ?? null;
+    const seen = new Set<number>([taskId]);
+    while (cur !== null && !seen.has(cur)) {
+      seen.add(cur);
+      targets.add(cur);
+      cur = parentById.get(cur) ?? null;
+    }
+  }
+  for (const id of targets) {
+    void queryClient.invalidateQueries({ queryKey: queryKeys.taskBudget(id) });
+  }
 }

@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TaskBudgetControl } from "@/components/task-budget-control";
 import { useAgentMonitoring } from "@/hooks/use-agent-monitoring";
 import { useTaskRelations } from "@/hooks/use-task-relations";
+import { applyDaemonEvent } from "@/lib/query/event-bridge";
 import { TRACK_NODES } from "@/test/chat-tracks-fixtures";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import "@/test/query-scheduler";
@@ -22,10 +23,13 @@ function setup() {
       return () => listeners.get(topic)!.delete(cb);
     },
   };
-  // Debounce timers are created inside the listeners: fake them from the first emit, advance them in settle().
+  // Mirrors useDaemonEvents: applyDaemonEvent runs on the query cache before notifying listeners.
   const emit = (topic: string, payload?: unknown) => {
     if (!vi.isFakeTimers()) vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    return act(() => listeners.get(topic)?.forEach((cb) => cb(payload)));
+    return act(() => {
+      applyDaemonEvent(qc, topic, payload);
+      listeners.get(topic)?.forEach((cb) => cb(payload));
+    });
   };
   const wrapper = ({ children }: { children: React.ReactNode }) => <QueryClientProvider client={qc}>{children}</QueryClientProvider>;
   return { client, events, emit, wrapper };
@@ -48,14 +52,23 @@ describe("event refetch scoping (#1370)", () => {
     expect(count(client, "task.tree")).toBe(1);
 
     emit("run.status", { taskId: 9999, status: "running" });
+    emit("run.status", { taskId: 9999, status: "done" });
     emit("permission.pending", { taskId: 9999 });
+    emit("task.created", { task: { ID: 9998, ParentTaskID: 9999 } });
+    emit("task.updated", { task: { ID: 9999, ParentTaskID: null } });
+    emit("task.deleted", { id: 9999 });
     await settle();
     expect(count(client, "task.tree")).toBe(1);
 
-    emit("run.status", { taskId: 2, status: "running" });
+    emit("run.status", { taskId: 2, status: "done" });
     emit("run.status", { taskId: 1, status: "running" });
     await settle();
     expect(count(client, "task.tree")).toBe(2);
+
+    // A new direct child under the shown tree wakes it.
+    emit("task.created", { task: { ID: 777, ParentTaskID: 1 } });
+    await settle();
+    expect(count(client, "task.tree")).toBe(3);
   });
 
   it("monitoring_task_tree_call_carries_an_abort_signal", async () => {
@@ -71,8 +84,11 @@ describe("event refetch scoping (#1370)", () => {
     const first = await waitFor(() => client.nth("task.get", 0));
     await act(async () => first.resolve({ ID: 5 }));
     emit("task.git", { taskId: 6 });
-    emit("run.status", { taskId: 6 });
+    emit("run.status", { taskId: 6, status: "done" });
     emit("validation.updated", { taskId: 6 });
+    emit("task.created", { task: { ID: 6, ParentTaskID: 999 } });
+    emit("task.updated", { task: { ID: 6, ParentTaskID: null } });
+    emit("task.deleted", { id: 6 });
     await settle();
     expect(count(client, "task.get")).toBe(1);
     emit("task.git", { taskId: 5 });
@@ -93,10 +109,11 @@ describe("event refetch scoping (#1370)", () => {
     await act(async () => first.resolve([]));
 
     emit("run.status", { taskId: 9999, status: "running" });
+    emit("run.status", { taskId: 9999, status: "done" });
     await settle();
     expect(count(client, "run.list")).toBe(1);
 
-    emit("run.status", { taskId: 1, status: "running" });
+    emit("run.status", { taskId: 1, status: "done" });
     emit("run.status", { taskId: 2, status: "running" });
     await settle();
     expect(count(client, "run.list")).toBe(2);
@@ -115,6 +132,7 @@ describe("event refetch scoping (#1370)", () => {
     // Header + relations hook = ONE task.get.
     expect(count(client, "task.get")).toBe(1);
     emit("run.status", { taskId: 6, status: "running" });
+    emit("run.status", { taskId: 6, status: "done" });
     emit("task.git", { taskId: 6 });
     await settle();
     expect(count(client, "task.get")).toBe(1);

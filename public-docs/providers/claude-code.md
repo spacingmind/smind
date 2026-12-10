@@ -77,7 +77,7 @@ Claude Code does not use the ACP `autoAccept` toggle; pick one of the modes abov
 ## Usage and limits
 
 - **Token usage:** sMind records input, cached, output and reasoning tokens plus estimated USD cost from Claude Code's stream output in **Settings → Usage → Token usage**. Because subscription plans are not billed per token, cost is marked as an API-price estimate.
-- **Plan usage:** sMind does **not** currently show Claude Code plan-usage windows (5-hour or weekly percentages) in **Settings → Usage → Plan usage**.
+- **Plan usage:** sMind shows Claude Code plan-usage windows passively in **Settings → Usage → Plan usage**. During a normal `claude` run sMind reads the `rate_limit_event` messages that the official Claude CLI already emits in its stream-json output and merges them by window (for example 5-hour and weekly). sMind makes no extra network requests, no HTTP probe, and reads no credentials from `~/.claude` or `CLAUDE_CONFIG_DIR`. Before the first run emits an event, the card shows that usage updates automatically during Claude runs. Windows survive a daemon restart until their reset time passes.
 - **Rate limits:** When a run hits a Claude rate limit, sMind detects the CLI error and places that provider or instance on cooldown.
 
 ## Troubleshooting

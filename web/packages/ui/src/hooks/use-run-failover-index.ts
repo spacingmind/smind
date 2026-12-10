@@ -32,8 +32,11 @@ export function useRunFailoverIndex(client: WsClientLike | null, taskId: number 
     };
     load();
     const offStatus = events?.subscribe("run.status", (payload) => {
-      const p = payload as { taskId?: number } | null;
-      if (p?.taskId === taskId) load();
+      const p = payload as { taskId?: number; status?: string; failoverOf?: string } | null;
+      if (p?.taskId !== taskId) return;
+      const terminal = p.status === "done" || p.status === "error" || p.status === "stopped";
+      if (!terminal && !p.failoverOf) return;
+      load();
     });
     const offDropped = events?.subscribe("event.dropped", load);
     return () => {
