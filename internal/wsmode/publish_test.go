@@ -6,11 +6,13 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // A Lead's publish step reaches the Steward and is answered steward_allow; a
 // push of another branch is skipped (steward_skip) for the Human (#1479).
 func TestApprover_PublishStepAllowedRiskyNeighbourSkipped(t *testing.T) {
+	testutil.Integration(t)
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not available")
