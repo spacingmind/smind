@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/runs"
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -98,28 +100,110 @@ func (s *zaiInstanceSource) Creds(instanceID string) (string, string, error) {
 	return url, val, nil
 }
 
-// cliInstanceSource lists the built-in CLI providers (Claude, Codex,
-// Antigravity) as plan-usage instances.
+// cliInstanceSource lists active provider instances for plan usage.
 type cliInstanceSource struct {
-	reg *providers.Registry
+	reg     *providers.Registry
+	secrets taskrunner.ProviderSecretSource
+}
+
+func isPassiveClaudeUsageInstanceID(reg *providers.Registry, instanceID string) bool {
+	if instanceID == providers.IDClaudeNative {
+		return true
+	}
+	if reg == nil {
+		return false
+	}
+	spec, ok := reg.Get(instanceID)
+	if !ok {
+		return false
+	}
+	return isPassiveClaudeUsageInstance(spec)
+}
+
+func isPassiveClaudeUsageInstance(spec providers.Spec) bool {
+	if spec.ID == providers.IDClaudeNative {
+		return true
+	}
+	if !spec.Custom || spec.Extends != providers.IDClaudeNative {
+		return false
+	}
+	// Exclude gateway/recipe endpoints that point at a third-party API.
+	if strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != "" {
+		return false
+	}
+	return true
+}
+
+func isClaudeFamilyProvider(reg *providers.Registry, instanceID string) bool {
+	if instanceID == providers.IDClaudeNative {
+		return true
+	}
+	if reg == nil {
+		return false
+	}
+	spec, ok := reg.Get(instanceID)
+	if !ok {
+		return false
+	}
+	return spec.Extends == providers.IDClaudeNative
 }
 
 func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
-	ids := []string{providers.IDClaudeNative, providers.IDCodexNative, providers.IDAntigravity}
+	seen := map[string]bool{}
 	var out []wsapi.ProviderUsageInstance
-	for _, id := range ids {
-		spec, ok := s.reg.Get(id)
-		if !ok {
+	for _, spec := range s.reg.List() {
+		// Third-party gateway/recipe Claude endpoints are not Claude plan-usage
+		// sources (Z.AI is handled by zaiInstanceSource).
+		if spec.Extends == providers.IDClaudeNative && strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != "" {
+			continue
+		}
+		if s.hasUnsetRequiredSecret(spec) {
+			continue
+		}
+		if seen[spec.ID] {
 			continue
 		}
 		label := spec.Label
 		if label == "" {
-			label = id
+			label = spec.ID
 		}
-		out = append(out, wsapi.ProviderUsageInstance{ID: id, Label: label})
+		seen[spec.ID] = true
+		out = append(out, wsapi.ProviderUsageInstance{ID: spec.ID, Label: label})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+func (s *cliInstanceSource) hasUnsetRequiredSecret(spec providers.Spec) bool {
+	if s == nil || s.secrets == nil {
+		return false
+	}
+	checked := false
+	for _, slot := range spec.SecretSlots {
+		if !slot.Required {
+			continue
+		}
+		checked = true
+		val, found, err := s.secrets.GetProviderSecret(spec.ID, slot.Name)
+		if err != nil || !found || strings.TrimSpace(val) == "" {
+			return true
+		}
+	}
+	if checked {
+		return false
+	}
+	// No required slot metadata: fall back to secret env bindings.
+	for _, name := range spec.SecretEnv {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		val, found, err := s.secrets.GetProviderSecret(spec.ID, name)
+		if err != nil || !found || strings.TrimSpace(val) == "" {
+			return true
+		}
+	}
+	return false
 }
 
 // cliInstanceFetcher probes CLI providers for plan usage without reading
@@ -129,11 +213,12 @@ type cliInstanceFetcher struct {
 }
 
 func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quota.Report, error) {
-	switch instanceID {
-	case providers.IDClaudeNative:
+	if isPassiveClaudeUsageInstanceID(f.reg, instanceID) {
 		// Claude usage arrives passively via rate_limit_events; nothing to
 		// probe. Report unavailable until a run records one.
-		return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "no plan windows yet"}}, nil
+		return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "Updates automatically during Claude runs"}}, nil
+	}
+	switch instanceID {
 	case providers.IDAntigravity:
 		return quota.FetchAgy(ctx, nil)
 	case providers.IDCodexNative:
@@ -160,7 +245,8 @@ func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quot
 		}
 		return rep, nil
 	}
-	return quota.Report{}, quota.ErrInstanceUnsupported
+	// No official plan-usage source for this provider. Never probe.
+	return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "No plan limits reported by this provider"}}, nil
 }
 
 // combinedUsageInstances merges several instance sources.
@@ -201,47 +287,71 @@ func (f *combinedInstanceFetcher) Fetch(ctx context.Context, instanceID string) 
 // providerUsageRecorderAdapter records Claude rate-limit signals into the
 // ProviderUsage cache as per-instance plan usage.
 type providerUsageRecorderAdapter struct {
-	pu *quota.ProviderUsage
+	pu    *quota.ProviderUsage
+	store *store.Store
+	reg   *providers.Registry
 }
 
 func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, sig *taskrunner.RateLimitSignal) {
 	if a == nil || a.pu == nil || sig == nil {
 		return
 	}
-	used := sig.Utilization * 100
-	if used < 0 {
-		used = 0
+	if !isClaudeFamilyProvider(a.reg, providerID) {
+		return
 	}
-	if used > 100 {
-		used = 100
+	existing := quota.Report{}
+	if res := a.pu.Peek(providerID); res.Report != nil {
+		existing = *res.Report
 	}
-	u := used
-	var resets *time.Time
-	if !sig.ResetsAt.IsZero() {
-		rt := sig.ResetsAt.UTC()
-		resets = &rt
+	windows := make([]quota.ClaudeRateLimitWindow, 0, len(sig.Windows))
+	for _, w := range sig.Windows {
+		windows = append(windows, quota.ClaudeRateLimitWindow{Type: w.Type, Utilization: w.Utilization, ResetsAt: w.ResetsAt})
 	}
-	id := sig.Type
-	if id == "" {
-		id = "five_hour"
+	merged := quota.MergeClaudeRateLimitReport(existing, quota.ClaudeRateLimitSignal{
+		Status:      sig.Status,
+		Type:        sig.Type,
+		Utilization: sig.Utilization,
+		ResetsAt:    sig.ResetsAt,
+		Windows:     windows,
+	}, time.Now())
+	a.pu.Record(providerID, merged)
+	if a.store != nil {
+		data, err := quota.EncodeReport(merged)
+		if err != nil {
+			log.Printf("provider usage: encode passive snapshot %s: %v", providerID, err)
+			return
+		}
+		if err := a.store.SaveProviderUsagePassive(store.ProviderUsagePassive{
+			InstanceID: providerID,
+			ReportJSON: data,
+			UpdatedAt:  time.Now().UTC(),
+		}); err != nil {
+			log.Printf("provider usage: persist passive snapshot %s: %v", providerID, err)
+		}
 	}
-	label := "5-hour"
-	switch sig.Type {
-	case "five_hour":
-		label = "5-hour"
-	case "weekly":
-		label = "Weekly"
+}
+
+func hydratePassiveProviderUsage(st *store.Store, pu *quota.ProviderUsage) {
+	if st == nil || pu == nil {
+		return
 	}
-	rep := quota.Report{Status: quota.StatusAvailable, FetchedAt: time.Now().UTC()}
-	uu := u
-	rep.Windows = append(rep.Windows, quota.Window{
-		ID:       id,
-		Label:    label,
-		UsedPct:  &uu,
-		ResetsAt: resets,
-		Tone:     quota.ToneFromUsedPct(&uu),
-	})
-	a.pu.Record(providerID, rep)
+	rows, err := st.ListProviderUsagePassive()
+	if err != nil {
+		log.Printf("provider usage: load passive snapshots: %v", err)
+		return
+	}
+	now := time.Now().UTC()
+	for _, row := range rows {
+		rep, ok := quota.DecodeReport(row.ReportJSON)
+		if !ok {
+			continue
+		}
+		rep = quota.PruneClaudeRateLimitReport(rep, now)
+		if len(rep.Windows) == 0 {
+			continue
+		}
+		pu.Record(row.InstanceID, rep)
+	}
 }
 
 // providerQuotaAdapter feeds routing from the ProviderUsage cache only: it

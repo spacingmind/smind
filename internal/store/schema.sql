@@ -460,6 +460,17 @@ CREATE TABLE IF NOT EXISTS quota_poll_state (
     last_error TEXT NOT NULL DEFAULT ''
 );
 
+-- provider_usage_passive: the latest passive plan-usage report per provider
+-- instance (ADR-0028 §7.3). Written by the passive Claude rate_limit_event
+-- observer; read on startup to hydrate the in-memory cache. JSON payload is a
+-- quota.Report. Additive: CREATE TABLE IF NOT EXISTS applies it to existing
+-- databases on the next Open, so no migrate.go entry.
+CREATE TABLE IF NOT EXISTS provider_usage_passive (
+    instance_id TEXT PRIMARY KEY,
+    report_json TEXT NOT NULL,
+    updated_at  TIMESTAMP NOT NULL
+);
+
 -- quota_cooldown: passive rejection cooldowns (ADR-0028 §7), one row per
 -- account and scope. scope_model '' is a credential-wide cooldown; a model id
 -- scopes it to that model. Additive: CREATE TABLE IF NOT EXISTS applies it to
