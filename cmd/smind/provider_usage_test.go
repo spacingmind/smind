@@ -225,17 +225,48 @@ func TestCLIInstanceSource_IncludesClaudeDefaultAndNativeExcludesGateways(t *tes
 	)
 	src := &cliInstanceSource{reg: reg}
 	got := src.UsageInstances()
-	ids := make([]string, 0, len(got))
+	ids := map[string]bool{}
 	for _, it := range got {
-		ids = append(ids, it.ID)
+		ids[it.ID] = true
 	}
-	want := []string{"antigravity", "claude-default", "claude-native", "claude-work", "codex-native"}
-	if fmt.Sprint(ids) != fmt.Sprint(want) {
-		t.Fatalf("instances = %v, want %v", ids, want)
-	}
-	for _, it := range got {
-		if it.ID == "zai-gateway" || it.ID == "openrouter-gateway" {
-			t.Fatalf("unexpected gateway instance: %+v", it)
+	for _, want := range []string{"antigravity", "claude-default", "claude-native", "claude-work", "codex-native", "opencode"} {
+		if !ids[want] {
+			t.Fatalf("missing %s in %v", want, got)
 		}
+	}
+	for _, bad := range []string{"zai-gateway", "openrouter-gateway"} {
+		if ids[bad] {
+			t.Fatalf("unexpected gateway instance %s in %v", bad, got)
+		}
+	}
+}
+
+func TestCLIInstanceSource_ListsConnectedProvidersOnly(t *testing.T) {
+	reg := testRegistry(t,
+		providers.Spec{ID: "claude-default", Label: "Claude Default", Extends: providers.IDClaudeNative, Custom: true, InheritClaudeConfig: true},
+	)
+	src := &cliInstanceSource{reg: reg}
+	got := src.UsageInstances()
+	ids := map[string]bool{}
+	for _, it := range got {
+		ids[it.ID] = true
+	}
+	// Active builtins and custom instances are listed.
+	if !ids["opencode"] || !ids["claude-default"] || !ids["claude-native"] {
+		t.Fatalf("expected active providers listed: %v", got)
+	}
+	// A provider not in the registry (inactive/unregistered) is not listed.
+	if ids["not-registered"] {
+		t.Fatalf("unexpected provider listed: %v", got)
+	}
+
+	// No-plan-source providers get an explicit no-plan problem.
+	f := &cliInstanceFetcher{reg: reg}
+	rep, err := f.Fetch(context.Background(), "opencode")
+	if err != nil {
+		t.Fatalf("fetch: %v", err)
+	}
+	if rep.Status != quota.StatusUnavailable || rep.Problem == nil || rep.Problem.Detail != "No plan limits reported by this provider" {
+		t.Fatalf("report = %#v", rep)
 	}
 }

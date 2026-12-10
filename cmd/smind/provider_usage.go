@@ -134,35 +134,38 @@ func isPassiveClaudeUsageInstance(spec providers.Spec) bool {
 	return true
 }
 
+func isClaudeFamilyProvider(reg *providers.Registry, instanceID string) bool {
+	if instanceID == providers.IDClaudeNative {
+		return true
+	}
+	if reg == nil {
+		return false
+	}
+	spec, ok := reg.Get(instanceID)
+	if !ok {
+		return false
+	}
+	return spec.Extends == providers.IDClaudeNative
+}
+
 func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
-	ids := []string{providers.IDClaudeNative, providers.IDCodexNative, providers.IDAntigravity}
-	var out []wsapi.ProviderUsageInstance
 	seen := map[string]bool{}
-	for _, id := range ids {
-		spec, ok := s.reg.Get(id)
-		if !ok {
+	var out []wsapi.ProviderUsageInstance
+	for _, spec := range s.reg.List() {
+		// Third-party gateway/recipe Claude endpoints are not Claude plan-usage
+		// sources (Z.AI is handled by zaiInstanceSource).
+		if spec.Extends == providers.IDClaudeNative && strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != "" {
 			continue
 		}
-		label := spec.Label
-		if label == "" {
-			label = id
-		}
-		out = append(out, wsapi.ProviderUsageInstance{ID: id, Label: label})
-		seen[id] = true
-	}
-	// Include every non-gateway Claude instance (claude-native plus any
-	// instance extending claude-native without a third-party ANTHROPIC_BASE_URL),
-	// whether or not it sets its own CLAUDE_CONFIG_DIR.
-	for _, spec := range s.reg.List() {
-		if seen[spec.ID] || !isPassiveClaudeUsageInstance(spec) {
+		if seen[spec.ID] {
 			continue
 		}
 		label := spec.Label
 		if label == "" {
 			label = spec.ID
 		}
-		out = append(out, wsapi.ProviderUsageInstance{ID: spec.ID, Label: label})
 		seen[spec.ID] = true
+		out = append(out, wsapi.ProviderUsageInstance{ID: spec.ID, Label: label})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
@@ -207,7 +210,8 @@ func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quot
 		}
 		return rep, nil
 	}
-	return quota.Report{}, quota.ErrInstanceUnsupported
+	// No official plan-usage source for this provider. Never probe.
+	return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "No plan limits reported by this provider"}}, nil
 }
 
 // combinedUsageInstances merges several instance sources.
@@ -250,10 +254,14 @@ func (f *combinedInstanceFetcher) Fetch(ctx context.Context, instanceID string) 
 type providerUsageRecorderAdapter struct {
 	pu    *quota.ProviderUsage
 	store *store.Store
+	reg   *providers.Registry
 }
 
 func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, sig *taskrunner.RateLimitSignal) {
 	if a == nil || a.pu == nil || sig == nil {
+		return
+	}
+	if !isClaudeFamilyProvider(a.reg, providerID) {
 		return
 	}
 	existing := quota.Report{}

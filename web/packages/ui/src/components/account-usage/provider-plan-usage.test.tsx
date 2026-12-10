@@ -152,4 +152,26 @@ describe("TestPlanUsage", () => {
     const waiting = screen.getByTestId("provider-usage-claude-work");
     expect(waiting.textContent).toMatch(/Updates automatically during Claude runs/);
   });
+
+  it("renders a no-plan-limits row with token counts for a provider without a plan source", async () => {
+    const d = new FakeUsageDaemon([claudeAccount()]);
+    d.providerUsageRows = [
+      {
+        accountId: 0,
+        key: "opencode",
+        provider: "opencode",
+        displayName: "OpenCode",
+        instanceId: "opencode",
+        report: {
+          status: "unavailable",
+          problem: { kind: "no_quota", detail: "No plan limits reported by this provider" },
+          fetchedAt: "2026-05-15T12:00:00Z",
+        },
+      },
+    ] as unknown as ProviderUsageRow[];
+    renderSettings(d);
+    await flush();
+    const row = screen.getByTestId("provider-usage-opencode");
+    expect(row.textContent).toMatch(/No plan limits reported by this provider/);
+  });
 });

@@ -212,7 +212,7 @@ func cmdServe(args []string) int {
 	defer pu.Close()
 	srv.API().AttachProviderUsage(pu, combinedSrc)
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})
-	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu, store: db})
+	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu, store: db, reg: providers.Default()})
 	srv.API().Runs.SetHeadroomSource(&cachedHeadroomAdapter{reg: providers.Default(), pu: pu, poller: poller, accts: registry, passive: passive})
 	srv.API().Runs.SetHeadroomScope(cfg.Orchestration.Headroom.Scope)
 	srv.API().Runs.SetHeadroomStaleAfter(time.Duration(cfg.Orchestration.Headroom.StaleMinutes) * time.Minute)

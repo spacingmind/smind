@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -134,9 +135,13 @@ func ptrF(v float64) *float64 { return &v }
 
 func TestRecordClaudeRateLimit_KeepsInstancesSeparate(t *testing.T) {
 	now := time.Now().UTC()
+	reg := providers.New()
+	if err := reg.SetCustom([]providers.Spec{{ID: "claude-default", Extends: providers.IDClaudeNative, Custom: true, InheritClaudeConfig: true}}); err != nil {
+		t.Fatal(err)
+	}
 	pu := quota.NewProviderUsage(&fakeQuotaFetcher{}, quota.WithProviderUsageClock(func() time.Time { return now }))
 	defer pu.Close()
-	a := &providerUsageRecorderAdapter{pu: pu}
+	a := &providerUsageRecorderAdapter{pu: pu, reg: reg}
 
 	a.RecordClaudeRateLimit("claude-default", &taskrunner.RateLimitSignal{Status: "allowed", Type: "five_hour", Utilization: 0.25, ResetsAt: now.Add(5 * time.Hour)})
 	a.RecordClaudeRateLimit("claude-native", &taskrunner.RateLimitSignal{Status: "allowed", Type: "five_hour", Utilization: 0.80, ResetsAt: now.Add(3 * time.Hour)})
@@ -154,5 +159,19 @@ func TestRecordClaudeRateLimit_KeepsInstancesSeparate(t *testing.T) {
 	}
 	if *nat.Report.Windows[0].UsedPct != 80 {
 		t.Fatalf("claude-native used = %v", *nat.Report.Windows[0].UsedPct)
+	}
+}
+
+func TestRecordClaudeRateLimit_IgnoresNonClaudeProvider(t *testing.T) {
+	now := time.Now().UTC()
+	reg := providers.New()
+	pu := quota.NewProviderUsage(&fakeQuotaFetcher{}, quota.WithProviderUsageClock(func() time.Time { return now }))
+	defer pu.Close()
+	a := &providerUsageRecorderAdapter{pu: pu, reg: reg}
+
+	a.RecordClaudeRateLimit("opencode", &taskrunner.RateLimitSignal{Status: "allowed", Type: "five_hour", Utilization: 0.5, ResetsAt: now.Add(time.Hour)})
+	res := pu.Peek("opencode")
+	if res.Report != nil {
+		t.Fatalf("expected no report, got %#v", res.Report)
 	}
 }
