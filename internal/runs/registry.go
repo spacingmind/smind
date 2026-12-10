@@ -197,6 +197,10 @@ type Registry struct {
 	// permissionTimeout overrides defaultPermissionTimeout when non-zero --
 	// see SetPermissionTimeout.
 	permissionTimeout time.Duration
+	// denyOnAskTimeout is permissions.onAskTimeout "deny": an ask that reaches
+	// the permission timeout is answered with a reject. The default (false)
+	// holds it, blocked on the Human (#1479).
+	denyOnAskTimeout bool
 
 	// starterWM/starterRunner, wired via SetStarter (ADR-0021 §3), are the
 	// dependencies queue delivery needs to start runs itself -- the same
@@ -389,6 +393,20 @@ func (reg *Registry) SetPermissionTimeout(d time.Duration) {
 	reg.mu.Lock()
 	reg.permissionTimeout = d
 	reg.mu.Unlock()
+}
+
+// SetHoldOnAskTimeout sets permissions.onAskTimeout: true (the default) holds
+// an unanswered ask past the timeout; false answers it with a reject.
+func (reg *Registry) SetHoldOnAskTimeout(hold bool) {
+	reg.mu.Lock()
+	reg.denyOnAskTimeout = !hold
+	reg.mu.Unlock()
+}
+
+func (reg *Registry) holdOnAskTimeout() bool {
+	reg.mu.Lock()
+	defer reg.mu.Unlock()
+	return !reg.denyOnAskTimeout
 }
 
 func (reg *Registry) getPermissionTimeout() time.Duration {
@@ -876,6 +894,12 @@ type run struct {
 	expiredPermissions int
 	lastExpiredAt      time.Time
 
+	// permNotes/permCause/permWait: the permission that ended this run (#1479,
+	// endcause.go). In memory only; finish copies the cause into the run's err.
+	permNotes map[string]permRequestNote
+	permCause string
+	permWait  time.Duration
+
 	// pendingQuestions and questionAsks are ADR-0055's question state:
 	// the parked requests of this run by request id, and the recent asks the
 	// repeat guard counts. Both lazily initialised under mu (question.go).
@@ -932,6 +956,12 @@ func (r *run) noteExpiredPermission(at time.Time) {
 	r.mu.Unlock()
 }
 
+func (r *run) setPermWait(w time.Duration) {
+	r.mu.Lock()
+	r.permWait = w
+	r.mu.Unlock()
+}
+
 func (r *run) statusLocked() RunStatus {
 	rs := RunStatus{
 		TraceID:     trace.TraceIDFromRunID(r.id),
@@ -977,6 +1007,11 @@ func (r *run) statusLocked() RunStatus {
 	rs.ExpiredPermissions = r.expiredPermissions
 	rs.LastPermissionExpiredAt = timePtrIfSet(r.lastExpiredAt)
 	rs.PendingPermission = len(r.pendingPermissions) > 0
+	for _, p := range r.pendingPermissions {
+		if p.heldAt != nil {
+			rs.PermissionHeld = true
+		}
+	}
 	rs.FailureResetAt = cloneTimePtr(r.failureResetAt)
 	rs.FailureResetInferred = r.failureResetInferred
 	rs.FailureResetZone = r.failureResetZone
@@ -2038,115 +2073,156 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 
 	timer := time.NewTimer(d.waitFor())
 	defer timer.Stop()
+	timerC := timer.C
 
-	select {
-	case answer := <-ch:
-		optionID := answer.optionID
-		// Recorded here, on the same goroutine right after Decide wakes up
-		// -- not by RespondPermission directly -- so there's exactly one
-		// code path appending both the request and its resolution to
-		// history, in the correct order relative to Decide actually
-		// returning (see RespondPermission's own doc comment).
-		resolved := taskrunner.Event{
-			Type:                 taskrunner.EventTypePermissionResolved,
-			PermissionRequestID:  requestID,
-			PermissionOptionID:   optionID,
-			PermissionResolution: taskrunner.PermissionResolvedByHuman,
-		}
-		if answer.saveGrant && grant != nil {
-			if id := d.saveGrant(requestID, grant, answer.actor, answer.runnerOptIn); id != 0 {
-				resolved.PermissionRuleID = fmt.Sprintf("grant-saved:%d", id)
+	// A timeout holds the request by default (#1479): the run stays blocked on
+	// it, shown as waiting on the Human, so the loop goes round once more with
+	// no timer. The browser gate (its own timeout) and permissions.onAskTimeout
+	// "deny" keep the old answer-with-a-reject.
+	for {
+		select {
+		case answer := <-ch:
+			optionID := answer.optionID
+			// Recorded here, on the same goroutine right after Decide wakes up
+			// -- not by RespondPermission directly -- so there's exactly one
+			// code path appending both the request and its resolution to
+			// history, in the correct order relative to Decide actually
+			// returning (see RespondPermission's own doc comment).
+			resolved := taskrunner.Event{
+				Type:                 taskrunner.EventTypePermissionResolved,
+				PermissionRequestID:  requestID,
+				PermissionOptionID:   optionID,
+				PermissionResolution: taskrunner.PermissionResolvedByHuman,
 			}
-		}
-		d.reg.record(d.r, resolved)
-		d.notifyResolved(requestID, optionID, "human")
-		if policyOn {
-			outcome := permpolicy.OutcomeHumanDeny
-			if o, ok := optionByID(options, optionID); ok && strings.HasPrefix(o.Kind, "allow") {
-				outcome = permpolicy.OutcomeHumanAllow
+			if answer.saveGrant && grant != nil {
+				if id := d.saveGrant(requestID, grant, answer.actor, answer.runnerOptIn); id != 0 {
+					resolved.PermissionRuleID = fmt.Sprintf("grant-saved:%d", id)
+				}
 			}
-			d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), outcome)
-		}
-		if permSpan != nil {
-			permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "human"))
-		}
-		return optionID, answer.reason, nil
+			d.reg.record(d.r, resolved)
+			d.notifyResolved(requestID, optionID, "human")
+			if policyOn {
+				outcome := permpolicy.OutcomeHumanDeny
+				if o, ok := optionByID(options, optionID); ok && strings.HasPrefix(o.Kind, "allow") {
+					outcome = permpolicy.OutcomeHumanAllow
+				}
+				d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), outcome)
+			}
+			if permSpan != nil {
+				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "human"))
+			}
+			return optionID, answer.reason, nil
 
-	case <-timer.C:
-		// Nobody answered within the timeout: auto-resolve to deny (never
-		// allow, regardless of permission mode -- see
-		// PermissionResolvedByTimeout) so the run continues instead of
-		// hanging forever on one unanswered request. abandon first, so a
-		// RespondPermission call that arrives right after this fires gets a
-		// clear "already resolved" error instead of racing a send into a
-		// channel nobody will read from again (same reasoning as the
-		// ctx.Done()/d.r.ctx.Done() cases below).
-		d.abandon(requestID)
-		if d.timedOut != nil {
-			*d.timedOut = true
-		}
-		optionID, ok := firstOptionByKind(options, "reject_once", "reject_always")
-		if !ok {
-			return "", "", fmt.Errorf("runs: permission request %q timed out with no reject option offered: %+v", requestID, options)
-		}
-		wait := d.waitFor()
-		d.r.noteExpiredPermission(time.Now())
-		log.Printf("runs: run %s: permission request %s (%s) expired unanswered after %s: resolved as a timeout, not a human denial", d.r.id, requestID, summary, wait)
-		d.reg.record(d.r, taskrunner.Event{
-			Type:                 taskrunner.EventTypePermissionResolved,
-			PermissionRequestID:  requestID,
-			PermissionOptionID:   optionID,
-			PermissionResolution: taskrunner.PermissionResolvedByTimeout,
-		})
-		d.notifyResolved(requestID, optionID, "timeout")
-		if policyOn {
-			d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), permpolicy.OutcomeTimeoutDeny)
-		}
-		// The reason lets a provider that can carry a message (claude-native)
-		// say "timed out". ACP and Codex answer with an option only: the agent
-		// sees the reject choice, while the run log records the timeout.
-		if permSpan != nil {
-			permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "timeout"))
-		}
-		return optionID, taskrunner.TimeoutReason(wait), nil
+		case <-timerC:
+			if d.timedOut == nil && d.timeout == 0 && d.reg.holdOnAskTimeout() {
+				timerC = nil
+				d.hold(requestID, summary)
+				continue
+			}
+			// Nobody answered within the timeout: auto-resolve to deny (never
+			// allow, regardless of permission mode -- see
+			// PermissionResolvedByTimeout) so the run continues instead of
+			// hanging forever on one unanswered request. abandon first, so a
+			// RespondPermission call that arrives right after this fires gets a
+			// clear "already resolved" error instead of racing a send into a
+			// channel nobody will read from again (same reasoning as the
+			// ctx.Done()/d.r.ctx.Done() cases below).
+			d.abandon(requestID)
+			if d.timedOut != nil {
+				*d.timedOut = true
+			}
+			optionID, ok := firstOptionByKind(options, "reject_once", "reject_always")
+			if !ok {
+				return "", "", fmt.Errorf("runs: permission request %q timed out with no reject option offered: %+v", requestID, options)
+			}
+			wait := d.waitFor()
+			d.r.noteExpiredPermission(time.Now())
+			d.r.setPermWait(wait)
+			log.Printf("runs: run %s: permission request %s (%s) expired unanswered after %s: resolved as a timeout, not a human denial", d.r.id, requestID, summary, wait)
+			d.reg.record(d.r, taskrunner.Event{
+				Type:                 taskrunner.EventTypePermissionResolved,
+				PermissionRequestID:  requestID,
+				PermissionOptionID:   optionID,
+				PermissionResolution: taskrunner.PermissionResolvedByTimeout,
+			})
+			d.notifyResolved(requestID, optionID, "timeout")
+			if policyOn {
+				d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), permpolicy.OutcomeTimeoutDeny)
+			}
+			// The reason lets a provider that can carry a message (claude-native)
+			// say "timed out". ACP and Codex answer with an option only: the agent
+			// sees the reject choice, while the run log records the timeout.
+			if permSpan != nil {
+				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "timeout"))
+			}
+			return optionID, taskrunner.TimeoutReason(wait), nil
 
-	case <-ctx.Done():
-		// The provider's own per-request ctx was cancelled out from under
-		// us -- for claude-native, this is the real `claude` CLI
-		// subprocess's own internal auto-deny fallback firing (see
-		// PermissionResolvedByProviderCancellation and
-		// (removed 2026-12-09, see git history)), well
-		// before either a human or smind's own timeout got a chance to
-		// resolve it. No option was actually chosen -- there may not even
-		// be a relevant one to synthesize -- so this only records *that*
-		// it was cancelled, distinguishably from the other three
-		// resolution reasons.
-		d.abandon(requestID)
-		d.reg.record(d.r, taskrunner.Event{
-			Type:                 taskrunner.EventTypePermissionResolved,
-			PermissionRequestID:  requestID,
-			PermissionResolution: taskrunner.PermissionResolvedByProviderCancellation,
-		})
-		d.notifyResolved(requestID, "", "providerCancelled")
-		if permSpan != nil {
-			permSpan.End(trace.StatusError, ctx.Err(), trace.StringAttr("permission.resolution", "providerCancelled"))
-		}
-		return "", "", ctx.Err()
+		case <-ctx.Done():
+			// The provider's own per-request ctx was cancelled out from under
+			// us -- for claude-native, this is the real `claude` CLI
+			// subprocess's own internal auto-deny fallback firing (see
+			// PermissionResolvedByProviderCancellation and
+			// (removed 2026-12-09, see git history)), well
+			// before either a human or smind's own timeout got a chance to
+			// resolve it. No option was actually chosen -- there may not even
+			// be a relevant one to synthesize -- so this only records *that*
+			// it was cancelled, distinguishably from the other three
+			// resolution reasons.
+			d.abandon(requestID)
+			d.reg.record(d.r, taskrunner.Event{
+				Type:                 taskrunner.EventTypePermissionResolved,
+				PermissionRequestID:  requestID,
+				PermissionResolution: taskrunner.PermissionResolvedByProviderCancellation,
+			})
+			d.notifyResolved(requestID, "", "providerCancelled")
+			if permSpan != nil {
+				permSpan.End(trace.StatusError, ctx.Err(), trace.StringAttr("permission.resolution", "providerCancelled"))
+			}
+			return "", "", ctx.Err()
 
-	case <-d.r.ctx.Done():
-		// The run itself was stopped. ctx above is the provider's own
-		// per-request context, which for ACP is context.Background() and
-		// so would never fire here on its own -- d.r.ctx (the run's own
-		// cancellable context, cancelled by Registry.Stop) is what
-		// guarantees this Decide call unblocks instead of hanging forever
-		// once a pending permission request's run is stopped.
-		d.abandon(requestID)
-		d.notifyResolved(requestID, "", "runEnded")
-		if permSpan != nil {
-			permSpan.End(trace.StatusError, d.r.ctx.Err(), trace.StringAttr("permission.resolution", "runEnded"))
+		case <-d.r.ctx.Done():
+			// The run itself was stopped. ctx above is the provider's own
+			// per-request context, which for ACP is context.Background() and
+			// so would never fire here on its own -- d.r.ctx (the run's own
+			// cancellable context, cancelled by Registry.Stop) is what
+			// guarantees this Decide call unblocks instead of hanging forever
+			// once a pending permission request's run is stopped.
+			d.abandon(requestID)
+			d.notifyResolved(requestID, "", "runEnded")
+			if permSpan != nil {
+				permSpan.End(trace.StatusError, d.r.ctx.Err(), trace.StringAttr("permission.resolution", "runEnded"))
+			}
+			return "", "", d.r.ctx.Err()
 		}
-		return "", "", d.r.ctx.Err()
 	}
+}
+
+// hold marks requestID as held past the timeout: it stays pending, the run
+// shows as waiting on the Human, and a later approve or deny still resolves it.
+func (d runPermissionDecider) hold(requestID, summary string) {
+	now := time.Now()
+	d.r.noteExpiredPermission(now)
+	d.reg.record(d.r, taskrunner.Event{
+		Type: taskrunner.EventTypeSessionNote,
+		Text: fmt.Sprintf("Permission %s is held: nobody answered within %s, so the run stays blocked until the Human approves or denies it (smind task approve / deny).", quoteSummary(summary), d.waitFor().Round(time.Second)),
+	})
+	// heldAt is set last: a reader that sees the hold sees the count and the note.
+	d.r.mu.Lock()
+	if p := d.r.pendingPermissions[requestID]; p != nil {
+		p.heldAt = &now
+	}
+	d.r.mu.Unlock()
+	d.reg.notifyRunStatus(d.r)
+	if !d.r.noNotify {
+		block := BuildChildEventBlock(ChildEventFacts{
+			TaskID: d.r.taskID, RunID: d.r.id, Status: string(StatusRunning),
+			EndCause: "waiting on the Human: permission held; approve or deny the pending request",
+		})
+		if err := d.reg.FollowConsumer().noticeFollowers(d.r.taskID, block, "permission-held:"+d.r.id+":"+requestID, "permission hold"); err != nil {
+			log.Printf("runs: permission hold notice: %v", err)
+		}
+	}
+	log.Printf("runs: run %s: permission request %s (%s) unanswered after %s: held for the Human, the run stays blocked", d.r.id, requestID, summary, d.waitFor())
 }
 
 // firstOptionByKind returns the ID of the first option in options whose
@@ -2286,6 +2362,9 @@ type pendingPermission struct {
 	carriesReason bool
 	// grant is the saved-grant offer this request carried, nil when it could not be saved.
 	grant *grantOffer
+	// heldAt is when the request passed the permission timeout and was held
+	// for the Human instead of denied (#1479); nil = still inside the timeout.
+	heldAt *time.Time
 }
 
 // record appends e to r's history and broadcasts it to every subscriber
@@ -2305,6 +2384,7 @@ func (reg *Registry) record(r *run, e Event) {
 	// a long-running run's history does not grow with it (#1376).
 	he := e
 	he.Raw = nil
+	r.notePermissionEventLocked(e)
 	r.history = append(r.history, he)
 	r.histBytes += eventBytes(he)
 	if e.Type == taskrunner.EventTypeDone && r.stopReason == "" {
@@ -2410,6 +2490,7 @@ func (reg *Registry) finish(r *run, err error) {
 	offered := r.offered
 	cause := agentErrorCause(r.history)
 	rateSignal := r.rateSignal
+	permCause := r.permCause
 	r.mu.Unlock()
 
 	if pluginStoppedNote != "" {
@@ -2444,11 +2525,16 @@ func (reg *Registry) finish(r *run, err error) {
 			// ("[error] 429 Usage limit reached ... resets 17:35"): lead with it.
 			errMsg = joinErrorCause(cause, errMsg)
 		}
+		if permissionCause := permissionFailureCause(stopReason, permCause, err); permissionCause != "" {
+			errMsg = joinErrorCause(permissionCause, errMsg)
+		}
 		if r.isolation != nil || r.probe != nil {
 			errMsg = clipErrMsg(errMsg)
 		}
 	default:
 		status = StatusDone
+		// A turn a permission cut short says why (#1479).
+		errMsg = EndCause(stopReason, permCause)
 		// Claude Code answers an exhausted account with a normal, EMPTY result
 		// whose only text is its refusal ("You've hit your session limit ·
 		// resets 1pm"): the run "succeeds" with zero work and the tree stalls

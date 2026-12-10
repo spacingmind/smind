@@ -223,6 +223,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{Auto: cfg.Chat.AutoCompact, KeepTurns: cfg.Chat.CompactKeepTurns, Budget: cfg.Chat.CompactBudget})
 	srv.API().Runs.SetTracingConfig(cfg.Tracing)
+	srv.API().Runs.SetHoldOnAskTimeout(cfg.Permissions.OnAskTimeout != config.OnAskTimeoutDeny)
 	if cfg.Logging.Requests {
 		if rl, err := wsapi.NewRequestLog(); err != nil {
 			log.Printf("wsapi request log: %v (request logging disabled)", err)

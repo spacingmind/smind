@@ -686,7 +686,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 			return s
 		},
 	}))
-	for method, h := range policyHandlers(policyEngine, db) {
+	for method, h := range policyHandlers(policyEngine, db, wm.WorkspaceDefaultBase) {
 		hs[method] = h
 	}
 	for method, h := range heredocRevealHandlers(reg, db) {

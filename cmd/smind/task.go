@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -2216,6 +2217,9 @@ type runSummaryRow struct {
 	ThinkingLevel string
 	// AutoAccept is whether the run auto-approves its permission prompts.
 	AutoAccept bool
+	// PermissionHeld: a request passed the permission timeout and is held for
+	// the Human (#1479).
+	PermissionHeld bool
 	// Model is the requested model ("" = the provider's default); Usage.Model
 	// is the model the agent reported using, when it reported one.
 	Model string
@@ -2280,6 +2284,9 @@ func runStatusCell(r runSummaryRow, now time.Time) string {
 
 func runStatusText(r runSummaryRow, now time.Time) string {
 	status, disposition, errText := r.Status, r.Disposition, r.Err
+	if strings.HasPrefix(errText, runs.StopReasonCancelled+": permission ") {
+		return status + " (" + strings.Join(strings.Fields(errText), " ") + ")"
+	}
 	if status == "error" && failure.IsKnown(r.FailureKind) && r.FailureKind != failure.KindCLIExited {
 		return status + ": " + failureText(r.FailureKind, r.FailureWindow, r.FailureResetAt, r.FailureResetInferred, r.FailureAction, now)
 	}
@@ -2290,6 +2297,9 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 	}
 	if status == "error" && strings.TrimSpace(errText) != "" {
 		return status + ": " + runErrCause(errText)
+	}
+	if status == string(runs.StatusRunning) && r.PermissionHeld {
+		return "running (waiting on the Human: permission held)"
 	}
 	if disposition == "" {
 		return status

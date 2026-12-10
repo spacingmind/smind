@@ -258,6 +258,7 @@ it("hosted_app_a_batched_revoke_then_repair_never_mounts_the_old_app", async () 
   controller.state = { kind: "connected" };
   render(<HostedApp />);
   expect(await screen.findByTestId("app-stub")).toBeInTheDocument();
+  await waitFor(() => expect(controller.listeners.size).toBeGreaterThanOrEqual(2));
   // all three emissions inside one act: React renders once, with the final state only
   act(() => {
     controller.emit({ kind: "revoked" });

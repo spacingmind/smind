@@ -110,7 +110,7 @@ func TestStewardMode_OutsideWorktreeAsk_GoesToHuman(t *testing.T) {
 	t.Parallel()
 	reg, r, runID, calls, _ := stewardRun(t, store.ModeSteward, allowJudge)
 	other := t.TempDir()
-	for _, cmd := range []string{"cat " + filepath.Join(other, "secret.txt"), "curl https://example.com", "npm install left-pad", "git push origin HEAD"} {
+	for _, cmd := range []string{"cat " + filepath.Join(other, "secret.txt"), "curl https://example.com", "npm install left-pad", "git push origin someone-elses-branch"} {
 		d := runPermissionDecider{reg: reg, r: r}
 		out, reqID := decideAsync(t, d, bashDetail(cmd))
 		if calls.Load() != 0 {
