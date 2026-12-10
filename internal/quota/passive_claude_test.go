@@ -1,6 +1,7 @@
 package quota
 
 import (
+	"context"
 	"testing"
 	"time"
 )
@@ -160,3 +161,38 @@ func TestPassiveClaude_PrunesExpiredWindowsOnMergeAndRead(t *testing.T) {
 }
 
 func ptrFloat64(v float64) *float64 { return &v }
+
+func TestProviderUsage_RefreshDoesNotClobberPassiveClaudeReport(t *testing.T) {
+	f := &fakeInstanceFetcher{}
+	f.set(Report{Status: StatusUnavailable, Problem: &Problem{Kind: ProblemNoQuota, Detail: "Updates automatically during Claude runs"}}, nil)
+	u, clk := newTestUsage(f)
+	defer u.Close()
+
+	now := clk.now()
+	reset := now.Add(2 * time.Hour)
+	u.Record("claude-native", Report{
+		Status:    StatusAvailable,
+		FetchedAt: now,
+		Windows: []Window{{
+			ID: "five_hour", Label: "5-hour", Source: windowSourceObserved,
+			Status: "allowed", UsedPct: ptrFloat64(25), RemainingPct: ptrFloat64(75),
+			ResetsAt: &reset, Tone: ToneOK,
+		}},
+	})
+
+	// Force refresh past the floor.
+	clk.advance(31 * time.Second)
+	res := u.Refresh(context.Background(), "claude-native")
+	if res.Report == nil {
+		t.Fatalf("report = nil")
+	}
+	if res.Report.Status != StatusAvailable {
+		t.Fatalf("status = %q", res.Report.Status)
+	}
+	if len(res.Report.Windows) != 1 || res.Report.Windows[0].ID != "five_hour" {
+		t.Fatalf("windows = %#v", res.Report.Windows)
+	}
+	if res.Report.Windows[0].UsedPct == nil || *res.Report.Windows[0].UsedPct != 25 {
+		t.Fatalf("used = %v", res.Report.Windows[0].UsedPct)
+	}
+}

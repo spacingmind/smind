@@ -53,6 +53,23 @@ func PruneClaudeRateLimitReport(rep Report, now time.Time) Report {
 	return out
 }
 
+func pruneExpiredWindows(rep *Report, now time.Time) {
+	pruned := PruneClaudeRateLimitReport(*rep, now)
+	rep.Windows = pruned.Windows
+}
+
+func hasNonExpiredObservedWindows(windows []Window, now time.Time) bool {
+	for _, w := range windows {
+		if w.Source != windowSourceObserved {
+			continue
+		}
+		if w.ResetsAt == nil || w.ResetsAt.After(now.UTC()) {
+			return true
+		}
+	}
+	return false
+}
+
 func pruneClaudeWindows(rep Report, now time.Time) Report {
 	out := rep
 	if len(rep.Windows) == 0 {

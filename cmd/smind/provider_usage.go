@@ -104,6 +104,33 @@ type cliInstanceSource struct {
 	reg *providers.Registry
 }
 
+func isPassiveClaudeUsageInstanceID(reg *providers.Registry, instanceID string) bool {
+	if instanceID == providers.IDClaudeNative {
+		return true
+	}
+	if reg == nil {
+		return false
+	}
+	spec, ok := reg.Get(instanceID)
+	if !ok {
+		return false
+	}
+	return isPassiveClaudeUsageInstance(spec)
+}
+
+func isPassiveClaudeUsageInstance(spec providers.Spec) bool {
+	if spec.ID == providers.IDClaudeNative {
+		return true
+	}
+	if !spec.Custom || spec.Extends != providers.IDClaudeNative {
+		return false
+	}
+	if strings.TrimSpace(spec.Env["ANTHROPIC_BASE_URL"]) != "" {
+		return false
+	}
+	return strings.TrimSpace(spec.Env["CLAUDE_CONFIG_DIR"]) != ""
+}
+
 func (s *cliInstanceSource) UsageInstances() []wsapi.ProviderUsageInstance {
 	ids := []string{providers.IDClaudeNative, providers.IDCodexNative, providers.IDAntigravity}
 	var out []wsapi.ProviderUsageInstance
@@ -129,11 +156,12 @@ type cliInstanceFetcher struct {
 }
 
 func (f *cliInstanceFetcher) Fetch(ctx context.Context, instanceID string) (quota.Report, error) {
-	switch instanceID {
-	case providers.IDClaudeNative:
+	if isPassiveClaudeUsageInstanceID(f.reg, instanceID) {
 		// Claude usage arrives passively via rate_limit_events; nothing to
 		// probe. Report unavailable until a run records one.
-		return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "no plan windows yet"}}, nil
+		return quota.Report{Status: quota.StatusUnavailable, Problem: &quota.Problem{Kind: quota.ProblemNoQuota, Detail: "Updates automatically during Claude runs"}}, nil
+	}
+	switch instanceID {
 	case providers.IDAntigravity:
 		return quota.FetchAgy(ctx, nil)
 	case providers.IDCodexNative:
