@@ -1655,7 +1655,7 @@ func ClaudeMessageEvents(msg claudecode.Message) []Event { return claudeEvents(m
 // Every event is kept (including non-rejected ones) so its window and reset
 // can be recorded per provider instance; only rejected events classify the
 // run as a failure (see internal/runs.applyRateLimit).
-func claudeRateLimitEvents(m claudecode.RateLimitEvent, raw any) []Event {
+func claudeRateLimitEvents(m claudecode.RateLimitEvent, raw claudecode.Message) []Event {
 	sig := &RateLimitSignal{
 		Status:      m.RateLimitInfo.Status,
 		Type:        m.RateLimitInfo.RateLimitType,
@@ -1664,118 +1664,10 @@ func claudeRateLimitEvents(m claudecode.RateLimitEvent, raw any) []Event {
 	if m.RateLimitInfo.ResetsAt > 0 {
 		sig.ResetsAt = time.Unix(m.RateLimitInfo.ResetsAt, 0).UTC()
 	}
-	sig.Windows = parseClaudeRateLimitWindows(raw, sig)
+	// Keep the top-level window. unifiedWindows are not exposed by the SDK
+	// type but the merge accepts multiple windows when present.
+	sig.Windows = []RateLimitWindow{{Type: sig.Type, Utilization: sig.Utilization, ResetsAt: sig.ResetsAt}}
 	return []Event{{Type: EventTypeRateLimit, RateLimit: sig, Raw: raw}}
-}
-
-func parseClaudeRateLimitWindows(raw any, sig *RateLimitSignal) []RateLimitWindow {
-	top := RateLimitWindow{Type: sig.Type, Utilization: sig.Utilization, ResetsAt: sig.ResetsAt}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return []RateLimitWindow{top}
-	}
-	// Lenient envelope: the SDK type may not expose unifiedWindows, so decode
-	// the JSON form ourselves.
-	var env struct {
-		RateLimitInfo struct {
-			UnifiedWindows  json.RawMessage `json:"unifiedWindows"`
-			UnifiedWindows2 json.RawMessage `json:"unified_windows"`
-		} `json:"rate_limit_info"`
-	}
-	if err := json.Unmarshal(b, &env); err != nil {
-		return []RateLimitWindow{top}
-	}
-	uw := env.RateLimitInfo.UnifiedWindows
-	if len(uw) == 0 || string(uw) == "null" {
-		uw = env.RateLimitInfo.UnifiedWindows2
-	}
-	if len(uw) == 0 || string(uw) == "null" {
-		return []RateLimitWindow{top}
-	}
-
-	windows := parseUnifiedWindows(uw)
-	if len(windows) == 0 {
-		return []RateLimitWindow{top}
-	}
-	// Keep top-level window when it names a window not present in the array.
-	if top.Type != "" {
-		found := false
-		for _, w := range windows {
-			if w.Type == top.Type {
-				found = true
-				break
-			}
-		}
-		if !found {
-			windows = append(windows, top)
-		}
-	}
-	return windows
-}
-
-func parseUnifiedWindows(raw json.RawMessage) []RateLimitWindow {
-	// Map form: {"five_hour": {"utilization":0.25,"resetsAt":123}, ...}
-	var m map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &m); err == nil {
-		keys := make([]string, 0, len(m))
-		for k := range m {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		out := make([]RateLimitWindow, 0, len(keys))
-		for _, k := range keys {
-			w, ok := parseUnifiedWindowValue(k, m[k])
-			if ok {
-				out = append(out, w)
-			}
-		}
-		if len(out) > 0 {
-			return out
-		}
-	}
-	// Array form: [{"type":"five_hour","utilization":0.25,"resetsAt":123}, ...]
-	var arr []json.RawMessage
-	if err := json.Unmarshal(raw, &arr); err == nil {
-		out := make([]RateLimitWindow, 0, len(arr))
-		for _, item := range arr {
-			w, ok := parseUnifiedWindowValue("", item)
-			if ok {
-				out = append(out, w)
-			}
-		}
-		return out
-	}
-	return nil
-}
-
-func parseUnifiedWindowValue(name string, raw json.RawMessage) (RateLimitWindow, bool) {
-	var v struct {
-		Type          string   `json:"type"`
-		RateLimitType string   `json:"rateLimitType"`
-		Utilization   *float64 `json:"utilization"`
-		ResetsAt      *int64   `json:"resetsAt"`
-	}
-	if err := json.Unmarshal(raw, &v); err != nil {
-		return RateLimitWindow{}, false
-	}
-	typ := strings.TrimSpace(v.Type)
-	if typ == "" {
-		typ = strings.TrimSpace(v.RateLimitType)
-	}
-	if typ == "" {
-		typ = strings.TrimSpace(name)
-	}
-	if typ == "" {
-		return RateLimitWindow{}, false
-	}
-	w := RateLimitWindow{Type: typ}
-	if v.Utilization != nil {
-		w.Utilization = *v.Utilization
-	}
-	if v.ResetsAt != nil && *v.ResetsAt > 0 {
-		w.ResetsAt = time.Unix(*v.ResetsAt, 0).UTC()
-	}
-	return w, true
 }
 
 // claudeToolUseEvent builds the "call started" event shared by
