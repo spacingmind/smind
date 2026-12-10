@@ -175,3 +175,44 @@ func TestRecordClaudeRateLimit_IgnoresNonClaudeProvider(t *testing.T) {
 		t.Fatalf("expected no report, got %#v", res.Report)
 	}
 }
+
+func TestNewHydratedProviderUsage_LoadsSavedSnapshot(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "smind.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+
+	now := time.Now().UTC()
+	future := now.Add(2 * time.Hour)
+	stored := quota.Report{
+		Status:    quota.StatusAvailable,
+		FetchedAt: now,
+		Windows: []quota.Window{{
+			ID: "five_hour", Label: "5-hour", Source: "observed", Status: "allowed",
+			UsedPct: ptrF(25), RemainingPct: ptrF(75), ResetsAt: &future, Tone: quota.ToneOK,
+		}},
+	}
+	data, err := quota.EncodeReport(stored)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.SaveProviderUsagePassive(store.ProviderUsagePassive{InstanceID: "claude-default", ReportJSON: data, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+
+	f := &fakeQuotaFetcher{}
+	pu := newHydratedProviderUsage(db, f, quota.WithProviderUsageClock(func() time.Time { return now }))
+	defer pu.Close()
+
+	res := pu.Peek("claude-default")
+	if res.Report == nil || len(res.Report.Windows) != 1 {
+		t.Fatalf("report = %#v", res)
+	}
+	if res.Report.Windows[0].ID != "five_hour" || *res.Report.Windows[0].UsedPct != 25 {
+		t.Fatalf("window = %#v", res.Report.Windows[0])
+	}
+	if f.calls.Load() != 0 {
+		t.Fatalf("unexpected fetch calls: %d", f.calls.Load())
+	}
+}

@@ -207,8 +207,7 @@ func cmdServe(args []string) int {
 	combinedSrc := &combinedUsageInstances{sources: []wsapi.ProviderUsageInstances{zsrc, cliSrc}}
 	cliFetcher := &cliInstanceFetcher{reg: providers.Default()}
 	combinedFetcher := &combinedInstanceFetcher{reg: providers.Default(), zai: quota.NewZaiInstanceFetcher(zsrc, nil), cli: cliFetcher}
-	pu := quota.NewProviderUsage(combinedFetcher, quota.WithProviderUsageEnabled(uc.Enabled))
-	hydratePassiveProviderUsage(db, pu)
+	pu := newHydratedProviderUsage(db, combinedFetcher, quota.WithProviderUsageEnabled(uc.Enabled))
 	defer pu.Close()
 	srv.API().AttachProviderUsage(pu, combinedSrc)
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})

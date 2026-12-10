@@ -331,6 +331,12 @@ func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, 
 	}
 }
 
+func newHydratedProviderUsage(st *store.Store, f quota.InstanceFetcher, opts ...quota.ProviderUsageOption) *quota.ProviderUsage {
+	pu := quota.NewProviderUsage(f, opts...)
+	hydratePassiveProviderUsage(st, pu)
+	return pu
+}
+
 func hydratePassiveProviderUsage(st *store.Store, pu *quota.ProviderUsage) {
 	if st == nil || pu == nil {
 		return
