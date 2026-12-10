@@ -41,6 +41,7 @@ func MergeClaudeRateLimitReport(existing Report, sig ClaudeRateLimitSignal, now 
 	if !merged {
 		out.Windows = append(out.Windows, w)
 	}
+	out = pruneClaudeWindows(out, now)
 	return out
 }
 

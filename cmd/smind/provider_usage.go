@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"sort"
 	"strings"
 	"time"
@@ -13,6 +14,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/quota"
 	"github.com/spacingmind/smind/internal/runs"
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -244,7 +246,8 @@ func (f *combinedInstanceFetcher) Fetch(ctx context.Context, instanceID string) 
 // providerUsageRecorderAdapter records Claude rate-limit signals into the
 // ProviderUsage cache as per-instance plan usage.
 type providerUsageRecorderAdapter struct {
-	pu *quota.ProviderUsage
+	pu    *quota.ProviderUsage
+	store *store.Store
 }
 
 func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, sig *taskrunner.RateLimitSignal) {
@@ -262,6 +265,43 @@ func (a *providerUsageRecorderAdapter) RecordClaudeRateLimit(providerID string, 
 		ResetsAt:    sig.ResetsAt,
 	}, time.Now())
 	a.pu.Record(providerID, merged)
+	if a.store != nil {
+		data, err := quota.EncodeReport(merged)
+		if err != nil {
+			log.Printf("provider usage: encode passive snapshot %s: %v", providerID, err)
+			return
+		}
+		if err := a.store.SaveProviderUsagePassive(store.ProviderUsagePassive{
+			InstanceID: providerID,
+			ReportJSON: data,
+			UpdatedAt:  time.Now().UTC(),
+		}); err != nil {
+			log.Printf("provider usage: persist passive snapshot %s: %v", providerID, err)
+		}
+	}
+}
+
+func hydratePassiveProviderUsage(st *store.Store, pu *quota.ProviderUsage) {
+	if st == nil || pu == nil {
+		return
+	}
+	rows, err := st.ListProviderUsagePassive()
+	if err != nil {
+		log.Printf("provider usage: load passive snapshots: %v", err)
+		return
+	}
+	now := time.Now().UTC()
+	for _, row := range rows {
+		rep, ok := quota.DecodeReport(row.ReportJSON)
+		if !ok {
+			continue
+		}
+		rep = quota.PruneClaudeRateLimitReport(rep, now)
+		if len(rep.Windows) == 0 {
+			continue
+		}
+		pu.Record(row.InstanceID, rep)
+	}
 }
 
 // providerQuotaAdapter feeds routing from the ProviderUsage cache only: it
