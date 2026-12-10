@@ -1,6 +1,8 @@
 package wsapi
 
 import (
+	"sync"
+
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/fleet/registry"
 	"github.com/spacingmind/smind/internal/inbox"
@@ -18,6 +20,39 @@ import (
 var configFleetEnabled = func() bool {
 	cfg, err := config.Load()
 	return err == nil && cfg.Fleet.Enabled
+}
+
+// memoFleetEnabled caches one load() result until reset, so a single derive
+// reads config once even when several sources consult fleet.enabled.
+func memoFleetEnabled(load func() bool) (enabled func() bool, reset func()) {
+	var (
+		mu  sync.Mutex
+		set bool
+		val bool
+	)
+	enabled = func() bool {
+		mu.Lock()
+		if set {
+			v := val
+			mu.Unlock()
+			return v
+		}
+		mu.Unlock()
+		v := load()
+		mu.Lock()
+		if !set {
+			val, set = v, true
+		}
+		v = val
+		mu.Unlock()
+		return v
+	}
+	reset = func() {
+		mu.Lock()
+		set = false
+		mu.Unlock()
+	}
+	return
 }
 
 // fleetInboxPairs lists the responder-side pending pairings: the hosts that

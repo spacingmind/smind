@@ -94,7 +94,7 @@ func newMergeReadyWiring(t *testing.T) *mergeReadyWiring {
 		body: "Fixes #1405",
 	}
 	git := &fakeInboxGit{pr: &forge.PR{Number: 42, State: forge.PRStateOpen, HeadSha: head, Checks: &forge.Checks{State: forge.ChecksSuccess}}}
-	h := newInboxHost(e.db, newEventBus(), e.api.Runs, newValidationService(e.db, nil), &stalledSource{}, nil, git, func() forge.Provider { return f })
+	h := newInboxHost(e.db, newEventBus(), e.api.Runs, newValidationService(e.db, nil), &stalledSource{}, nil, git, func() forge.Provider { return f }, func() bool { return false }, func() {})
 	t.Cleanup(h.stop)
 	return &mergeReadyWiring{identEnv: e, host: h, hs: inboxHandlers(h), forge: f, git: git, head: head}
 }

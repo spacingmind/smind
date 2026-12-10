@@ -384,7 +384,11 @@ func (a *API) SetFleet(o FleetOptions) {
 	a.fleet = f
 	if a.inbox != nil {
 		f.onChanged = a.inbox.Poke
-		a.inbox.setLinkIssues(fleetInboxLinkIssues(o.Links, func() bool { return configFleetEnabled() }))
+		enabled := a.inbox.fleetEnabled
+		if enabled == nil {
+			enabled = configFleetEnabled
+		}
+		a.inbox.setLinkIssues(fleetInboxLinkIssues(o.Links, enabled))
 	}
 	a.hs[hello.MethodChallenge] = f.handleChallenge
 	a.hs[hello.MethodHello] = f.handleHello
