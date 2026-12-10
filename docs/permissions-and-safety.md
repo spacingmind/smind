@@ -37,11 +37,26 @@ parks a pending request, publishes `permission.pending`, records
 
 - a human answer (`run.respondPermission`; `smind task approve|deny`; the
   inbox `permission` item),
-- the timeout (5 minutes by default; resolution `timeout`, a deny that is never
-  reported as a human denial: claude-native gets a "timed out, not a human
-  denial" message; ACP and Codex only take an option, so for them the run log
-  and the run's `expiredPermissions` count carry the fact),
+- the timeout (5 minutes by default). What happens next is
+  `permissions.onAskTimeout` (live-reloadable):
+  - `hold` (the default): the request is **held**. It is not answered, the run
+    stays blocked on it and shows as waiting on the Human (`PermissionHeld` on
+    the run status, `running (waiting on the Human: permission held)` in
+    `smind task runs`, a timeline note), and `smind task approve|deny`, the web
+    card or a Supervisor with a grant still resolve it later, as a normal human
+    answer. A held request counts in `expiredPermissions`. The browser gate
+    keeps its own short timeout and always denies at it.
+  - `deny`: the old behaviour. Resolution `timeout`, a deny that is never
+    reported as a human denial: claude-native gets a "timed out, not a human
+    denial" message; ACP and Codex only take an option, so for them the run log
+    and the run's `expiredPermissions` count carry the fact,
 - provider cancellation or run stop.
+
+A run that ends after a denied, timed-out or provider-abandoned permission says
+so: when its stop reason is `cancelled`, the run's error text carries the cause
+(`cancelled: permission "git ls-tree origin/develop" timed out after 5m0s`),
+which `smind task runs`, the run row in the UI and the parent's child event show.
+A later allowed request clears the cause.
 
 Visibility: a pending request sends one `permission.pending` event, which the
 web card and the push notifier consume (push is deduplicated per request id).
