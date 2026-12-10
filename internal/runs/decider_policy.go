@@ -91,6 +91,7 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 		if task.Branch != nil {
 			req.TaskBranch = *task.Branch
 		}
+		req.BaseBranch = task.BaseRef
 	}
 	return req
 }

@@ -212,6 +212,9 @@ func policyHandlers(engine *permpolicy.Engine, db *store.Store) map[string]handl
 			if req.TaskBranch == "" && task.Branch != nil {
 				req.TaskBranch = *task.Branch
 			}
+			if req.BaseBranch == "" {
+				req.BaseBranch = task.BaseRef
+			}
 		}
 		x := engine.Explain(req)
 		// In Steward Mode, say what the Steward would do with this request:

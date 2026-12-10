@@ -42,34 +42,51 @@ func StewardScope(req Request) (ok bool, why string) {
 	}
 	switch {
 	case isBash:
+		lv := &loopVars{}
 		for i, s := range p.Segments {
-			var paths []string
-			s, paths, err = scopedSegmentPaths(req, s, cwd)
-			if err != nil {
-				return false, segmentRef(i, s) + ": " + err.Error()
+			lv.observe(s)
+			concrete, cwhy := lv.concretize(req, s, cwd)
+			if cwhy != "" {
+				return false, segmentRef(i, s) + ": " + cwhy
 			}
-			fs := newFloorSeg(req, s, cwd)
-			if len(fs.argv) == 0 {
-				return false, segmentRef(i, s) + ": an empty command segment"
-			}
-			if s.Dynamic || len(s.Env) > 0 || len(fs.assigns) > 0 {
-				return false, segmentRef(i, s) + ": the command uses a dynamic word or an environment assignment"
-			}
-			if why := stewardHumanOnlyCommand(fs); why != "" {
-				return false, segmentRef(i, s) + ": " + why
-			}
-			floorReq := req
-			floorReq.Tool = "Read"
-			floorReq.Paths = paths
-			if hit, ok := CheckFloorPaths(floorReq); ok {
-				return false, segmentRef(i, s) + ": floor " + hit.ID + ": " + hit.Reason
-			}
-			for _, path := range paths {
-				if !inside(path) {
-					return false, segmentRef(i, s) + ": the command reaches outside the task worktree: " + path
+			for _, cs := range concrete {
+				var paths []string
+				cs, paths, err = scopedSegmentPaths(req, cs, cwd)
+				if err != nil {
+					return false, segmentRef(i, cs) + ": " + err.Error()
 				}
+				fs := newFloorSeg(req, cs, cwd)
+				if len(fs.argv) == 0 {
+					return false, segmentRef(i, cs) + ": an empty command segment"
+				}
+				if cs.Dynamic || len(cs.Env) > 0 || len(fs.assigns) > 0 {
+					return false, segmentRef(i, cs) + ": the command uses a dynamic word or an environment assignment"
+				}
+				// A Lead's publish step (#1479): the push of its own branch and the
+				// PR for it. The checks below still run, except that a PR body file
+				// may sit in a temp dir (stewardPRCreateOK vetted it).
+				publish := false
+				if why := stewardHumanOnlyCommand(fs); why != "" {
+					if !stewardPushOK(req, fs, inside) && !stewardPRCreateOK(req, fs, inside) {
+						return false, segmentRef(i, cs) + ": " + why
+					}
+					publish = true
+				}
+				floorReq := req
+				floorReq.Tool = "Read"
+				floorReq.Paths = paths
+				if hit, ok := CheckFloorPaths(floorReq); ok {
+					return false, segmentRef(i, cs) + ": floor " + hit.ID + ": " + hit.Reason
+				}
+				if !publish {
+					for _, path := range paths {
+						if !inside(path) {
+							return false, segmentRef(i, cs) + ": the command reaches outside the task worktree: " + path
+						}
+					}
+				}
+				cwd = fs.cwdAfter()
 			}
-			cwd = fs.cwdAfter()
 		}
 		return true, ""
 	case req.Tool == "Edit" || req.Tool == "Write" || req.Tool == "MultiEdit" || req.Tool == "NotebookEdit":
@@ -123,6 +140,9 @@ var stewardGitVerbs = map[string]bool{
 	"status": true, "diff": true, "log": true, "show": true, "add": true, "commit": true, "rm": true, "mv": true,
 	"restore": true, "switch": true, "checkout": true, "rev-parse": true, "ls-files": true, "blame": true,
 	"grep": true, "describe": true, "show-ref": true, "branch": true, "apply": true, "cherry-pick": true,
+	// Read-only readers of the object store and of remote-tracking refs
+	// (origin/*): reading what is already fetched is local, not remote work (#1479).
+	"ls-tree": true, "rev-list": true, "merge-base": true, "cat-file": true,
 }
 
 func stewardHumanOnlyCommand(fs *floorSeg) string {
@@ -154,6 +174,9 @@ func stewardHumanOnlyCommand(fs *floorSeg) string {
 			if w == "-c" || w == "--git-dir" || w == "--work-tree" || strings.HasPrefix(w, "--git-dir=") || strings.HasPrefix(w, "--work-tree=") {
 				return "git global options that redirect the repository or its config are the Human's"
 			}
+		}
+		if g.sub == "cat-file" && !catFileReadOnly(g.args) {
+			return "git cat-file " + strings.Join(g.args, " ") + " is not a plain object read: the Human decides"
 		}
 		if g.sub == "branch" {
 			for _, a := range g.args {
@@ -201,4 +224,19 @@ func Normalize(req Request) string {
 		return splitCommand(req.Command, req.pl().windows).Normalized
 	}
 	return req.Tool + " " + strings.Join(req.Paths, " ")
+}
+
+// catFileReadOnly: `git cat-file -p|-t|-s|-e <object>`; the --batch family and
+// --textconv/--filters read paths or stdin and stay the Human's.
+func catFileReadOnly(args []string) bool {
+	flags := 0
+	for _, a := range args {
+		if strings.HasPrefix(a, "-") {
+			if a != "-p" && a != "-t" && a != "-s" && a != "-e" {
+				return false
+			}
+			flags++
+		}
+	}
+	return flags == 1
 }
