@@ -131,7 +131,12 @@ the task worktree. It does not cover another branch, `develop`/`main`/`master`,
 tags, `--force`, `--force-with-lease`, `--delete`, another remote, `git -C`, or a
 `cd` out of the worktree; those stay `ask`, and the
 floor still denies force pushes and pushes to protected branches. A profile whose name
-starts with neither a role nor a listed name still asks.
+starts with neither a role nor a listed name still asks. Seat preflight (#1423,
+`internal/wsapi/preflight.go`) checks `steward/policy.yaml`'s `seats:` lists for
+`lead` and `validator` profiles on `task.create`, `run.start` (`task_new` /
+`task_send`), and `smind profile check <id>`: if a seat is absent from every
+policy rule, preflight returns a warning (never refuses) that commands will ask
+a human. The policy file stays human-edited.
 
 The shorthand forms of that same push are resolved before matching (#1344):
 `git push`, `git push origin HEAD` and `git push -u origin HEAD` are judged as
