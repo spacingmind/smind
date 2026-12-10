@@ -45,6 +45,7 @@ func leadPushRun(t *testing.T, seat string) (*Registry, *run, *pendingCounter, s
 		t.Fatalf("task branch: %v %v", task.Branch, err)
 	}
 	reg.SetPermissionTimeout(30 * time.Millisecond)
+	reg.SetHoldOnAskTimeout(false)
 	return reg, r, n, *task.Branch
 }
 
