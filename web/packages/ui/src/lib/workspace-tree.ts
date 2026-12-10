@@ -124,7 +124,7 @@ function removeTask(tree: WorkspaceWithTree[], taskId: number): WorkspaceWithTre
  * dropping the row would be worse than ignoring the event, since the next
  * reconnect refetch reconciles either way.
  */
-function upsertTask(tree: WorkspaceWithTree[], task: Task): WorkspaceWithTree[] {
+export function upsertTask(tree: WorkspaceWithTree[], task: Task): WorkspaceWithTree[] {
   const wsIndex = tree.findIndex((ws) => ws.ID === task.WorkspaceID);
   if (wsIndex === -1) return tree;
   if (task.SpaceID !== null && !tree[wsIndex].spaces.some((sp) => sp.ID === task.SpaceID)) return tree;
