@@ -178,6 +178,7 @@ func (u *ProviderUsage) build(e *instUsage, now time.Time, refused, ctxEnded boo
 	res.RefreshBlocked, res.NextRefreshAt = forcedGate(e.st, "", now)
 	if e.report != nil {
 		clone := cloneReport(*e.report)
+		pruneExpiredWindows(&clone, now)
 		res.Report = &clone
 		if res.LastError != "" || now.Sub(e.st.LastAttemptAt) > u.ttl {
 			res.Stale = true
@@ -375,6 +376,11 @@ func (u *ProviderUsage) complete(e *instUsage, fl *flight, rep Report, fetchErr 
 		st.LastError = ""
 		st.ConsecutiveFailures = 0
 		st.NextAllowedAt = time.Time{}
+		// A passive-observed report with non-expired windows is never replaced
+		// by an unavailable probe (passive-only providers have nothing to probe).
+		if e.report != nil && e.report.Status == StatusAvailable && hasNonExpiredObservedWindows(e.report.Windows, now) {
+			storeReport = false
+		}
 	default:
 		st.ConsecutiveFailures = 0
 		st.NextAllowedAt = time.Time{}
