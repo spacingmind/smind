@@ -38,6 +38,8 @@ type ChildEventFacts struct {
 	// Unsettled is true when a lead, peer, or validator run ended without a
 	// json handoff (done/blocked/failed) or validation verdict (#1207).
 	Unsettled bool
+	// EndCause is why a permission ended the run ("cancelled: permission … timed out", #1479); "" = none.
+	EndCause string
 	// Validation is set when the task is a validator task with a verdict (#1341).
 	Validation *ValidationNote
 }
@@ -71,6 +73,9 @@ func BuildChildEventBlock(f ChildEventFacts) string {
 	parts := []string{state}
 	if f.SideEffects == store.SideEffectsSome {
 		parts = append(parts, "It may have changed things (it ran commands or used the browser).")
+	}
+	if f.EndCause != "" && f.FailureKind == "" {
+		parts = append(parts, strings.Join(strings.Fields(f.EndCause), " "))
 	}
 	if f.FailureKind != "" {
 		fail := f.FailureKind

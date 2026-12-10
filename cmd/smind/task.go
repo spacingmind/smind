@@ -2281,6 +2281,10 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 	if status == "error" && strings.TrimSpace(errText) != "" {
 		return status + ": " + runErrCause(errText)
 	}
+	if status != "error" && strings.HasPrefix(errText, "cancelled: permission ") {
+		// A permission ended the run (#1479): say which one, not just "done".
+		return status + " (" + strings.Join(strings.Fields(errText), " ") + ")"
+	}
 	if disposition == "" {
 		return status
 	}

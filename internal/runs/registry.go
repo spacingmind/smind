@@ -876,6 +876,12 @@ type run struct {
 	expiredPermissions int
 	lastExpiredAt      time.Time
 
+	// permNotes/permCause/permWait: the permission that ended this run (#1479,
+	// endcause.go). In memory only; finish copies the cause into the run's err.
+	permNotes map[string]permRequestNote
+	permCause string
+	permWait  time.Duration
+
 	// pendingQuestions and questionAsks are ADR-0055's question state:
 	// the parked requests of this run by request id, and the recent asks the
 	// repeat guard counts. Both lazily initialised under mu (question.go).
@@ -929,6 +935,12 @@ func (r *run) noteExpiredPermission(at time.Time) {
 	r.mu.Lock()
 	r.expiredPermissions++
 	r.lastExpiredAt = at
+	r.mu.Unlock()
+}
+
+func (r *run) setPermWait(w time.Duration) {
+	r.mu.Lock()
+	r.permWait = w
 	r.mu.Unlock()
 }
 
@@ -2091,6 +2103,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		}
 		wait := d.waitFor()
 		d.r.noteExpiredPermission(time.Now())
+		d.r.setPermWait(wait)
 		log.Printf("runs: run %s: permission request %s (%s) expired unanswered after %s: resolved as a timeout, not a human denial", d.r.id, requestID, summary, wait)
 		d.reg.record(d.r, taskrunner.Event{
 			Type:                 taskrunner.EventTypePermissionResolved,
@@ -2305,6 +2318,7 @@ func (reg *Registry) record(r *run, e Event) {
 	// a long-running run's history does not grow with it (#1376).
 	he := e
 	he.Raw = nil
+	r.notePermissionEventLocked(e)
 	r.history = append(r.history, he)
 	r.histBytes += eventBytes(he)
 	if e.Type == taskrunner.EventTypeDone && r.stopReason == "" {
@@ -2412,6 +2426,7 @@ func (reg *Registry) finish(r *run, err error) {
 	offered := r.offered
 	cause := agentErrorCause(r.history)
 	rateSignal := r.rateSignal
+	permCause := r.permCause
 	r.mu.Unlock()
 
 	if pluginStoppedNote != "" {
@@ -2451,6 +2466,8 @@ func (reg *Registry) finish(r *run, err error) {
 		}
 	default:
 		status = StatusDone
+		// A turn a permission cut short says why (#1479).
+		errMsg = EndCause(stopReason, permCause)
 		// Claude Code answers an exhausted account with a normal, EMPTY result
 		// whose only text is its refusal ("You've hit your session limit ·
 		// resets 1pm"): the run "succeeds" with zero work and the tree stalls
