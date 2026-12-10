@@ -34,7 +34,7 @@ var RunScopedMethods = []string{
 	"chat.create", "chat.list", "chat.queueCancel", "chat.queueList",
 	"handoff.submit", "handoff.review",
 	"pr.watch", // an agent's own task's PR only (#1385); notification-only
-	"profile.get", "profile.list",
+	"profile.check", "profile.get", "profile.list",
 	"provider.list",
 	"remote.hosts", "remote.read", "remote.select", "remote.write",
 	"run.health", "run.list", "run.listConfigOptions", "run.logs", "run.setConfigOption",
