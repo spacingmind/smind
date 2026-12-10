@@ -297,9 +297,12 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       // dropping it would leave the sidebar stale. Re-read the whole tree instead (ADR 0009 reconciliation).
       const held = queryClient.getQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree());
       const ws = held?.find((w) => w.ID === task?.WorkspaceID);
+      // A task we cannot place (its workspace is not held, or its SpaceID names a space we have not
+      // fetched) cannot be spliced into the tree; re-read the whole tree instead of dropping the row.
+      const workspaceMissing = held !== undefined && !ws;
       const spaceMissing =
         !!ws && typeof task?.SpaceID === "number" && !ws.spaces.some((sp) => sp.ID === task.SpaceID);
-      if (spaceMissing) {
+      if (workspaceMissing || spaceMissing) {
         void queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTree() });
       } else {
         queryClient.setQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree(), (current) =>

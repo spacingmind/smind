@@ -232,6 +232,24 @@ describe("applyDaemonEvent", () => {
       applyDaemonEvent(qc, "event.dropped", {});
       expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
     });
+
+    it("task.created for a workspace not in the held tree invalidates the tree", () => {
+      const qc = createQueryClient();
+      const invalidate = vi.spyOn(qc, "invalidateQueries");
+      const ws = { vcs: "git", ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+      qc.setQueryData(queryKeys.workspaceTree(), [{ ...ws, spaces: [], ungroupedTasks: [] }]);
+      applyDaemonEvent(qc, "task.created", { task: { inPlace: false, ID: 2, WorkspaceID: 2, SpaceID: null, Title: "two", Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null } });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+    });
+
+    it("task.created for an unfetched space invalidates the tree", () => {
+      const qc = createQueryClient();
+      const invalidate = vi.spyOn(qc, "invalidateQueries");
+      const ws = { vcs: "git", ID: 1, Path: "/a", Title: "A", RoutingPolicy: "", CreatedAt: "", UpdatedAt: "" };
+      qc.setQueryData(queryKeys.workspaceTree(), [{ ...ws, spaces: [], ungroupedTasks: [] }]);
+      applyDaemonEvent(qc, "task.created", { task: { inPlace: false, ID: 2, WorkspaceID: 1, SpaceID: 99, Title: "two", Status: "idle", WorktreePath: null, Branch: null, CreatedAt: "", UpdatedAt: "", ArchivedAt: null } });
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: queryKeys.workspaceTree() });
+    });
   });
 
   describe("learnedSkill.probe.*", () => {
