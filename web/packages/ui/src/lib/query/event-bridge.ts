@@ -13,7 +13,7 @@ import type { LearnedSkillProbePayload } from "@/lib/probe-types";
 import { queryKeys } from "@/lib/query-keys";
 import { applyLifecycleEvent, LIFECYCLE_TOPICS, type WorkspaceWithTree } from "@/lib/workspace-tree";
 import type { TaskTreeResult } from "@/lib/task-lineage";
-import type { Account, AgentProfile, ForgeStatus, RunStatusEventPayload, TaskGit, TaskGitEventPayload, TaskGitListResult } from "@/lib/types";
+import type { Account, AgentProfile, ForgeStatus, RunStatusEventPayload, Task, TaskGit, TaskGitEventPayload, TaskGitListResult } from "@/lib/types";
 import { toast } from "@/components/ui/toast";
 import { applyResume, applyResync } from "@/lib/query/resume";
 
@@ -293,7 +293,27 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
       return;
     }
     case "task.created":
-    case "task.updated":
+    case "task.updated": {
+      const task = (payload as { task?: Task } | null)?.task;
+      // A task whose SpaceID names a space this client has not fetched cannot be spliced into the tree, so
+      // dropping it would leave the sidebar stale. Re-read the whole tree instead (ADR 0009 reconciliation).
+      const held = queryClient.getQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree());
+      const ws = held?.find((w) => w.ID === task?.WorkspaceID);
+      // A task we cannot place (its workspace is not held, or its SpaceID names a space we have not
+      // fetched) cannot be spliced into the tree; re-read the whole tree instead of dropping the row.
+      const workspaceMissing = held !== undefined && !ws;
+      const spaceMissing =
+        !!ws && typeof task?.SpaceID === "number" && !ws.spaces.some((sp) => sp.ID === task.SpaceID);
+      if (workspaceMissing || spaceMissing) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.workspaceTree() });
+      } else {
+        queryClient.setQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree(), (current) =>
+          current ? applyLifecycleEvent(current, topic, payload) : current,
+        );
+      }
+      void queryClient.invalidateQueries({ queryKey: queryKeys.archivedTasksAll() });
+      return;
+    }
     case "task.archived":
     case "task.deleted": {
       queryClient.setQueryData<WorkspaceWithTree[]>(queryKeys.workspaceTree(), (held) =>
