@@ -355,7 +355,7 @@ func captureManifest(root string) rootManifest {
 			return rootManifest{err: err.Error()}
 		}
 		if hasGit {
-			if err := captureGitMetadata(&m, path1, name1); err != nil {
+			if err := captureGitMetadata(&m, path1, name1, resolvedWalkRoot); err != nil {
 				return rootManifest{err: err.Error()}
 			}
 			continue
@@ -383,7 +383,7 @@ func captureManifest(root string) rootManifest {
 				continue
 			}
 			m.entries[rel2] = dirSig(info2)
-			if err := captureGitMetadata(&m, path2, rel2); err != nil {
+			if err := captureGitMetadata(&m, path2, rel2, resolvedWalkRoot); err != nil {
 				return rootManifest{err: err.Error()}
 			}
 		}
@@ -422,75 +422,6 @@ func hasGitEntry(dir string) (bool, error) {
 		return false, nil
 	}
 	return false, err
-}
-
-func captureGitMetadata(m *rootManifest, wtPath, wtRel string) error {
-	gitPath := filepath.Join(wtPath, ".git")
-	info, err := os.Lstat(gitPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	gitRel := wtRel + "/.git"
-	if info.IsDir() {
-		m.entries[gitRel] = dirSig(info)
-		return captureAdminFiles(m, gitPath, gitRel, standaloneGitFiles)
-	}
-	sig, data, err := fileSigWithHash(gitPath, info)
-	if err != nil {
-		return err
-	}
-	m.entries[gitRel] = sig
-	if fsutil.IsLink(info.Mode()) {
-		if resolved, rerr := filepath.EvalSymlinks(gitPath); rerr == nil {
-			if rinfo, serr := os.Stat(resolved); serr == nil && rinfo.IsDir() {
-				return captureAdminFiles(m, resolved, gitRel, standaloneGitFiles)
-			}
-		}
-		return nil
-	}
-	if gitdir := parseGitDir(wtPath, data); gitdir != "" {
-		return captureAdminFiles(m, gitdir, gitRel, linkedGitFiles)
-	}
-	return nil
-}
-
-// Small git metadata files whose rewrite must be caught. No index, objects or
-// logs: those change constantly during normal git use.
-var (
-	standaloneGitFiles = []string{"HEAD", "config", "packed-refs"}
-	linkedGitFiles     = []string{"HEAD", "gitdir", "config"}
-)
-
-func captureAdminFiles(m *rootManifest, adminDir, gitRel string, names []string) error {
-	for _, name := range names {
-		if err := captureHeadFile(m, filepath.Join(adminDir, name), gitRel+"/"+name); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func captureHeadFile(m *rootManifest, headPath, key string) error {
-	info, err := os.Lstat(headPath)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil
-		}
-		return err
-	}
-	if info.IsDir() {
-		m.entries[key] = dirSig(info)
-		return nil
-	}
-	sig, _, err := fileSigWithHash(headPath, info)
-	if err != nil {
-		return err
-	}
-	m.entries[key] = sig
-	return nil
 }
 
 func parseGitDir(wtPath string, data []byte) string {
@@ -538,6 +469,7 @@ func fileSigWithHash(path string, info fs.FileInfo) (fileSig, []byte, error) {
 	}
 	sig.Hash = sha256.Sum256(data)
 	sig.HasHash = true
+	sig.ModUnix = 0 // small files: mode+size+content hash only
 	return sig, data, nil
 }
 

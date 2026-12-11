@@ -17,14 +17,21 @@ Two guards prevent regressions:
   and explicit `SMIND_HOME` when different), isolates `SMIND_HOME`, `HOME`, and
   `USERPROFILE` to temporary directories, preserves Go caches, resolves symlink
   roots, and fails closed on snapshot/config read errors. Its manifest tracks
-  top-level root entries, worktree slots, and each worktree's `.git` signature
-  plus small git metadata files (`HEAD`, `config`, `packed-refs` for a
-  standalone `.git`; `HEAD`, `gitdir`, `config` of a linked worktree's admin
-  dir; never the index, objects or logs) — catching created, removed, or metadata-rewritten worktrees
+  top-level root entries, worktree slots, and each worktree's git metadata
+  (set below), catching created, removed, or metadata-rewritten worktrees
   without walking working-tree files (`node_modules`, build output, concurrent
   edits in sibling worktrees) or the current worktree's `tmp/`. Teardown fails
   on add, modify, or delete manifest drift. It never prints config or file
   contents.
+
+  Tracked git metadata (files up to 64 KiB by mode + size + sha256, larger
+  ones by mode + size + mtime):
+
+  | Layout | Tracked | Deliberately ignored |
+  | --- | --- | --- |
+  | Standalone `.git/` | `HEAD`, `config`, `packed-refs`, `shallow`, `description`, `info/exclude`, `hooks/` entries (names + signatures, no subdirs), everything under `refs/` (add, modify, delete; bounded walk of 2000 entries, beyond that the manifest fails closed) | `index`, `objects/`, `logs/`, `COMMIT_EDITMSG`, `FETCH_HEAD`, `ORIG_HEAD`, `*.lock` |
+  | Linked worktree | the `.git` file; admin dir `HEAD`, `gitdir`, `commondir`, `config`; and `refs/` + `packed-refs` of the common dir only when it lies under the protected root | common dir outside the protected root, plus the ignored set above |
+  | Anywhere | — | working-tree file edits, `node_modules`, build output, the current worktree's `tmp/` |
 - **Proof script** (`scripts/test-isolation-proof.py`): snapshots real roots,
   runs Go tests with isolated temp `SMIND_HOME`/`HOME` and an explicit temp
   `worktrees.root`, then compares snapshots after the run. It fails on drift
