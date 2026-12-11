@@ -39,6 +39,20 @@ func nonPathArgs(argv []string) map[int]bool {
 			if strings.HasPrefix(w, "-e") && len(w) > 2 || name == "rg" && strings.HasPrefix(w, "-g") && len(w) > 2 {
 				skip[i] = true
 			}
+		case "gh":
+			// The argument of --jq/-q/--template/-t is a jq filter or a Go
+			// template, program text and not a path (#1493).
+			for _, f := range []string{"--jq", "--template"} {
+				if strings.HasPrefix(w, f+"=") {
+					skip[i] = true
+				}
+				if w == f {
+					separate = true
+				}
+			}
+			if w == "-q" || w == "-t" {
+				separate = true
+			}
 		case "git":
 			if commit {
 				if w == "-m" || w == "--message" {

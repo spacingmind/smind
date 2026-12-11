@@ -69,13 +69,19 @@ func StewardScope(req Request) (ok bool, why string) {
 				// may sit in a temp dir (stewardPRCreateOK vetted it).
 				publish := false
 				if why := stewardHumanOnlyCommand(fs); why != "" {
-					if !stewardPushOK(req, fs, inside) && !stewardPRCreateOK(req, fs, inside) {
-						return false, segmentRef(i, cs) + ": " + why
+					// A Supervisor's own orchestration command and a read-only gh
+					// query (#1493) do not touch HEAD, so they skip the publish checks.
+					if smindOK, smindPaths := stewardSmindOK(req, cs, fs, len(p.Segments), inside); smindOK {
+						paths = smindPaths
+					} else if !stewardGhReadOK(req, fs, inside) {
+						if !stewardPushOK(req, fs, inside) && !stewardPRCreateOK(req, fs, inside) {
+							return false, segmentRef(i, cs) + ": " + why
+						}
+						if headMayMove {
+							return false, segmentRef(i, cs) + ": an earlier git segment may change HEAD or its branch: the Human decides"
+						}
+						publish = true
 					}
-					if headMayMove {
-						return false, segmentRef(i, cs) + ": an earlier git segment may change HEAD or its branch: the Human decides"
-					}
-					publish = true
 				}
 				floorReq := req
 				floorReq.Tool = "Read"
