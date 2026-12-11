@@ -8,8 +8,9 @@ order: 3
 # Providers
 
 smind runs the coding-agent providers listed below. Each one is a coding agent
-that smind starts for a task. Six of them are native ACP built-ins: OpenCode,
-GitHub Copilot, Cline, Goose, Cursor and Antigravity. See
+that smind starts for a task. Claude Code, Codex and Grok (native) run their
+own CLIs directly; six of them are native ACP built-ins: OpenCode, GitHub
+Copilot, Cline, Goose, Cursor and Antigravity. See
 [Native ACP providers](#native-acp-providers).
 
 | Provider id | Name in the UI | What smind starts | Guide |
