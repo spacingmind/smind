@@ -111,8 +111,9 @@ func TestNoInboxApproveAllMethod(t *testing.T) {
 	allowed := map[string]bool{}
 	for _, m := range inboxMethods {
 		allowed[m] = true
-		if runScopedSet[m] {
-			t.Errorf("%s must not be run-scoped", m)
+		wantRunScoped := m == "inbox.list" || m == "inbox.count"
+		if runScopedSet[m] != wantRunScoped {
+			t.Errorf("%s runScopedSet = %v, want %v", m, runScopedSet[m], wantRunScoped)
 		}
 		if e.api.hs[m] == nil {
 			t.Errorf("%s is not registered", m)
@@ -449,4 +450,241 @@ func TestInbox_PokeWithNoSubscribers_NoDerive(t *testing.T) {
 	if n := calls.Load(); n != 0 {
 		t.Fatalf("derive ran %d times with no subscribers", n)
 	}
+}
+
+func TestInboxList_AgentWithOrchestrationToolsAllowed(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		mk   func(e *admEnv) store.AgentProfile
+	}{
+		{
+			name: "lead",
+			mk: func(e *admEnv) store.AgentProfile {
+				return e.mkProfile(t, seatProfile("lead", "leaf"))
+			},
+		},
+		{
+			name: "supervisor",
+			mk: func(e *admEnv) store.AgentProfile {
+				lead := e.mkProfile(t, seatProfile("child-lead", "leaf"))
+				return e.mkProfile(t, seatProfile("supervisor", "profiles", lead.ID))
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newAdmEnv(t, tc.mk)
+			since := time.Unix(1_700_000_000, 0)
+			e.api.SetStalledSource(func() map[int64]time.Time { return map[int64]time.Time{e.seatTask.ID: since} })
+			key := "stall:" + itoa64(e.seatTask.ID) + ":" + itoa64(since.Unix())
+
+			human := &requestContext{local: true}
+			humanList, err := budgetCall(t, e.api, human, "inbox.list", map[string]any{})
+			if err != nil {
+				t.Fatalf("human inbox.list: %v", err)
+			}
+			humanCount, err := budgetCall(t, e.api, human, "inbox.count", map[string]any{})
+			if err != nil {
+				t.Fatalf("human inbox.count: %v", err)
+			}
+
+			ws := e.identified(t)
+			listResp := callWS(t, ws, "inbox.list", map[string]any{})
+			wantOK(t, listResp, "inbox.list")
+			if string(listResp.Result) != string(humanList) {
+				t.Fatalf("seat inbox.list = %s, want human %s", listResp.Result, humanList)
+			}
+			if !strings.Contains(string(listResp.Result), key) {
+				t.Fatalf("seat inbox.list = %s, want key %s", listResp.Result, key)
+			}
+
+			countResp := callWS(t, ws, "inbox.count", map[string]any{})
+			wantOK(t, countResp, "inbox.count")
+			if string(countResp.Result) != string(humanCount) {
+				t.Fatalf("seat inbox.count = %s, want human %s", countResp.Result, humanCount)
+			}
+
+			// Filter params work identically for the seat.
+			filtered := callWS(t, ws, "inbox.list", map[string]any{"kinds": []string{"permission"}, "limit": 5})
+			wantOK(t, filtered, "filtered inbox.list")
+			if !strings.Contains(string(filtered.Result), `"items":[]`) {
+				t.Fatalf("filtered inbox.list = %s, want empty items", filtered.Result)
+			}
+		})
+	}
+}
+
+func TestInboxList_PeerAndValidatorRefused(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		mk   func(e *admEnv) store.AgentProfile
+	}{
+		{
+			name: "peer",
+			mk: func(e *admEnv) store.AgentProfile {
+				return e.peer(t, "peer-sonnet")
+			},
+		},
+		{
+			name: "validator",
+			mk: func(e *admEnv) store.AgentProfile {
+				return e.mkProfile(t, store.AgentProfile{Name: "validator", OrchestrationTools: boolp(false), ChildPolicy: "none"})
+			},
+		},
+		{
+			name: "unmanaged",
+			mk: func(e *admEnv) store.AgentProfile {
+				return e.mkProfile(t, store.AgentProfile{Name: "plain"})
+			},
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newAdmEnv(t, tc.mk)
+			ws := e.identified(t)
+			for _, m := range []string{"inbox.list", "inbox.count"} {
+				wantForbidden(t, callWS(t, ws, m, map[string]any{}), "not available to agents")
+			}
+		})
+	}
+}
+
+func TestInboxSetters_AlwaysRefuseAgents(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		lead := e.mkProfile(t, seatProfile("child-lead", "leaf"))
+		return e.mkProfile(t, seatProfile("supervisor", "profiles", lead.ID))
+	})
+	since := time.Unix(1_700_000_000, 0)
+	e.api.SetStalledSource(func() map[int64]time.Time { return map[int64]time.Time{e.seatTask.ID: since} })
+	key := "stall:" + itoa64(e.seatTask.ID) + ":" + itoa64(since.Unix())
+
+	mutators := append(append([]string(nil), inboxSetters...), "inbox.act")
+	until := time.Now().Add(time.Hour).UTC().Format(time.RFC3339)
+	agent := &requestContext{runScoped: true, ident: runIdentity{runID: e.runID, taskID: e.seatTask.ID}}
+	ws := e.identified(t)
+
+	for _, m := range mutators {
+		if runScopedSet[m] {
+			t.Errorf("%s must not be in RunScopedMethods", m)
+		}
+		params := map[string]any{"keys": []string{key}, "key": key, "until": until}
+		_, err := budgetCall(t, e.api, agent, m, params)
+		wantErrCode(t, err, codeForbidden)
+		wantForbidden(t, callWS(t, ws, m, params), "not available to agents")
+	}
+	if st, _ := e.db.ListInboxStates(); len(st) != 0 {
+		t.Fatalf("an agent mutated inbox state: %+v", st)
+	}
+}
+
+func TestInboxList_ReadDoesNotMarkSeen(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "leaf"))
+	})
+	since := time.Unix(1_700_000_000, 0)
+	e.api.SetStalledSource(func() map[int64]time.Time { return map[int64]time.Time{e.seatTask.ID: since} })
+	// Establish initial fingerprint before counting pokes/events.
+	e.api.inbox.check()
+
+	var changed atomic.Int32
+	e.api.bus.setTap(func(ev Event) {
+		if ev.Topic == TopicInboxChanged {
+			changed.Add(1)
+		}
+	})
+
+	ws := e.identified(t)
+	for range 2 {
+		listResp := callWS(t, ws, "inbox.list", map[string]any{})
+		wantOK(t, listResp, "inbox.list")
+		var listed struct {
+			Items []struct {
+				Key, State string
+			}
+		}
+		if err := json.Unmarshal(listResp.Result, &listed); err != nil {
+			t.Fatal(err)
+		}
+		if len(listed.Items) != 1 || listed.Items[0].State != "new" {
+			t.Fatalf("items = %+v, want 1 item still in state new", listed.Items)
+		}
+
+		countResp := callWS(t, ws, "inbox.count", map[string]any{})
+		wantOK(t, countResp, "inbox.count")
+		if !strings.Contains(string(countResp.Result), `"total":1`) || !strings.Contains(string(countResp.Result), `"unseen":1`) {
+			t.Fatalf("count = %s, want total=1 unseen=1", countResp.Result)
+		}
+	}
+
+	if st, err := e.db.ListInboxStates(); err != nil || len(st) != 0 {
+		t.Fatalf("inbox_states after reads = %+v (err=%v), want empty", st, err)
+	}
+	time.Sleep(inboxDebounce * 2) // sleep-ok: negative window confirming reads did not poke the inbox consumer
+	if n := changed.Load(); n != 0 {
+		t.Fatalf("inbox.changed emitted %d times during reads, want 0", n)
+	}
+}
+
+func TestInboxList_PermissionRowMatchesTaskPermissionsDetail(t *testing.T) {
+	t.Parallel()
+	e := newAdmEnv(t, func(e *admEnv) store.AgentProfile {
+		return e.mkProfile(t, seatProfile("lead", "leaf"))
+	})
+	permTask := newTestTask(t, e.wm, "permission")
+	starter := dialWS(t, e.srv, "tok")
+	sendRequest(t, starter, "1", "task.prompt", map[string]any{"taskId": permTask.ID, "provider": "glm", "prompt": "hi"})
+	permEnv := readEnvelopeFor(t, starter, "1", 5*time.Second)
+	if permEnv.Event != "permission_request" {
+		t.Fatalf("first message = %+v", permEnv)
+	}
+	var req permissionRequestParams
+	if err := json.Unmarshal(permEnv.Params, &req); err != nil {
+		t.Fatal(err)
+	}
+	e.api.inbox.Poke()
+
+	ws := e.identified(t)
+	listResp := callWS(t, ws, "inbox.list", map[string]any{"kinds": []string{"permission"}})
+	wantOK(t, listResp, "inbox.list")
+
+	var listed struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(listResp.Result, &listed); err != nil {
+		t.Fatal(err)
+	}
+	if len(listed.Items) != 1 {
+		t.Fatalf("permission items = %s, want 1", listResp.Result)
+	}
+	row := listed.Items[0]
+	if row["key"] != "perm:"+req.RequestID || row["kind"] != "permission" {
+		t.Fatalf("permission row = %+v, want key perm:%s", row, req.RequestID)
+	}
+	summary, _ := row["summary"].(string)
+	if strings.Contains(summary, "risky") {
+		t.Fatalf("permission summary leaked raw request text: %q", summary)
+	}
+	// Permission row must not expose fields beyond the redacted inbox.Item
+	// shape (never options, raw detail, command, diff, or preview).
+	for _, forbiddenField := range []string{"options", "detail", "command", "diff", "preview", "input", "raw"} {
+		if _, has := row[forbiddenField]; has {
+			t.Fatalf("permission row contains unexpected field %q: %+v", forbiddenField, row)
+		}
+	}
+	links, _ := row["links"].(map[string]any)
+	if links["permissionRequestId"] != req.RequestID || links["runId"] == "" {
+		t.Fatalf("permission links = %+v, want permissionRequestId=%s and runId", links, req.RequestID)
+	}
+
+	// Clean up the pending permission so the run exits cleanly before TempDir cleanup.
+	runID, _ := links["runId"].(string)
+	_, _ = budgetCall(t, e.api, &requestContext{local: true}, "run.respondPermission", map[string]any{
+		"runId": runID, "requestId": req.RequestID, "optionId": "allow-1",
+	})
 }
