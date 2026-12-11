@@ -207,6 +207,7 @@ task.retrySetup
 task.searchIndex
 task.setBase
 task.setBudget
+task.setKeep
 task.stage
 task.stopTree
 task.tree
