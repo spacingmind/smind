@@ -31,8 +31,9 @@ type Step struct {
 	GapMs         int                        `json:"gapMs,omitempty"`
 	Exact         bool                       `json:"exact,omitempty"`
 	Then          *Step                      `json:"then,omitempty"`
-	Mocks         map[string]json.RawMessage `json:"mocks,omitempty"`
-	ReducedMotion *bool                      `json:"reducedMotion,omitempty"`
+	Mocks           map[string]json.RawMessage `json:"mocks,omitempty"`
+	ReducedMotion   *bool                      `json:"reducedMotion,omitempty"`
+	AllowEmptyState bool                       `json:"allowEmptyState,omitempty"`
 }
 
 // ErrSendRefused is returned before any process starts when a scenario sends a

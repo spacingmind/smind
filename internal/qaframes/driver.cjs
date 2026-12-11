@@ -23,6 +23,7 @@ async function run(job) {
     const ctx = await browser.newContext({ viewport: { width: shot.viewport[0], height: shot.viewport[1] }, colorScheme: shot.theme });
     const page = await ctx.newPage();
     seq = 0;
+    shot._currentRoute = shot.route || '';
     fs.mkdirSync(shot.dir, { recursive: true });
     try {
       for (const st of shot.steps) await step(page, st, shot, res, job);
@@ -48,10 +49,32 @@ async function snap(page, shot, res, name, t0) {
   res.files.push({ file, name, tMs: t0 === undefined ? 0 : Date.now() - t0 });
 }
 
+async function checkUnexpectedEmptyState(page, shot, st) {
+  if (st.allowEmptyState) return;
+  const notFound = page.locator('[data-testid="task-not-found"]');
+  if (await notFound.count() > 0 && await notFound.first().isVisible()) {
+    const txt = (await notFound.first().innerText()).split('\n')[0].trim() || 'task not found';
+    throw new Error('unexpected empty state: ' + txt);
+  }
+  const route = String(shot._currentRoute || '').trim();
+  const isHomeRoute = route === '' || route === '/' || route === '#/' || route === '#';
+  if (!isHomeRoute) {
+    const home = page.locator('[data-testid="app-empty-state"]');
+    if (await home.count() > 0 && await home.first().isVisible()) {
+      throw new Error('unexpected empty state: landed on home screen for route ' + route);
+    }
+  }
+}
+
 async function step(page, st, shot, res, job) {
   res.steps.push(describe(st));
   switch (st.do) {
-    case 'goto': await page.goto(job.base + '/' + (st.route || shot.route)); break;
+    case 'goto': {
+      const r = st.route || shot.route || '';
+      shot._currentRoute = r;
+      await page.goto(job.base + '/' + r);
+      break;
+    }
     case 'reload': await page.reload(); break;
     case 'wait': await page.waitForTimeout(st.ms || 500); break;
     case 'waitFor': await page.waitForSelector(st.sel, { timeout: st.timeoutMs || 10000 }); break;
@@ -65,8 +88,19 @@ async function step(page, st, shot, res, job) {
       if (!body.includes(st.text)) throw new Error('expected text not on page: ' + st.text);
       break;
     }
-    case 'shot': await snap(page, shot, res, st.name || 'shot'); break;
-    case 'eval': await page.evaluate(st.script); break;
+    case 'expectNotText': {
+      const body = await page.locator('body').innerText();
+      const needle = String(st.text || '');
+      const matched = st.exact ? body.includes(needle) : body.toLowerCase().includes(needle.toLowerCase());
+      if (needle && matched) throw new Error('unexpected text on page: ' + st.text);
+      break;
+    }
+    case 'shot': {
+      await snap(page, shot, res, st.name || 'shot');
+      await checkUnexpectedEmptyState(page, shot, st);
+      break;
+    }
+    case 'eval': await page.evaluate(st.script || ''); break;
     case 'burst': {
       // timed screenshots at a fixed step while an action runs: the transition frames
       const n = Math.min(st.frames || 12, 12), gap = st.gapMs || 80, t0 = Date.now();
@@ -110,10 +144,6 @@ async function step(page, st, shot, res, job) {
           }
         });
       });
-      break;
-    }
-    case 'eval': {
-      await page.evaluate(st.script || '');
       break;
     }
     case 'emulateMedia': {
