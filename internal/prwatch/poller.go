@@ -352,6 +352,8 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 		var pendingNotice *OwnerNotice
 		if e.Name == EvCheckFailed {
 			if seen, err := p.DB.HasPRWatchEvent(w.ID, e.Fingerprint); err == nil && seen {
+				// Already handled: no re-run can be pending for it.
+				next.RerunAwaiting = false
 				continue
 			}
 			var emit bool

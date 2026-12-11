@@ -73,6 +73,12 @@ func coarseChanged(prev *Snapshot, cur forge.PR) bool {
 	if prev == nil || !prev.Primed {
 		return true
 	}
+	// A pending automatic re-run changes the checks without touching the list
+	// row (same state, same count, same updatedAt): read the details again on
+	// every poll until the re-run settles (#1421).
+	if prev.RerunAwaiting {
+		return true
+	}
 	cs, failed := checksState(cur.Checks)
 	return prev.State != cur.State || prev.Checks != cs || prev.Failed != failed || prev.Review != cur.ReviewDecision ||
 		prev.Mergeable != cur.Mergeable || prev.HeadSha != cur.HeadSha || prev.Draft != cur.Draft || prev.UpdatedAt != cur.UpdatedAt
@@ -148,7 +154,15 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 		return next, []Event{e}
 	}
 
-	rerunFailedAgain := old.RerunAwaiting && prev != nil && old.HeadSha == cur.HeadSha && old.UpdatedAt != cur.UpdatedAt
+	// A re-run was started at the previous poll and the head's checks are red
+	// again: the re-run failed, whatever the PR's updatedAt says (the re-run may
+	// have started and finished between two polls). GitHub flips the run to
+	// queued as soon as the re-run is accepted, so a red read one poll later is
+	// the re-run's own result.
+	rerunFailedAgain := old.RerunAwaiting && prev != nil && old.HeadSha == cur.HeadSha
+	if cs != forge.ChecksFailure && cs != forge.ChecksPending {
+		next.RerunAwaiting = false
+	}
 	if cur.Checks != nil && cs == forge.ChecksFailure && (prevChecks != forge.ChecksFailure || rerunFailedAgain) {
 		e := base(EvCheckFailed)
 		e.Fingerprint = fp("checks", cur.HeadSha+":failure")

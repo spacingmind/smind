@@ -754,8 +754,18 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
     derives it from stored state (the head's `pr_watch_reruns` row used, no re-run pending, no uncleared stored
     `check_failed` for the head) and stores it again if missing; it stays until the head changes or a `check_passed`.
     A failed step of a test/build kind anywhere in a job (even beside a failed setup or post step) makes that job, and so
-    the PR, `test`. Known limit: while a re-run is pending (`rerunAwaiting`) a second failure is only seen once the PR's
-    `updatedAt` changes.
+    the PR, `test`.
+    - **Pending re-run.** While a re-run is pending (`rerunAwaiting`, persisted in the watch's snapshot, so it survives a
+      daemon restart) the details are re-read on **every poll** regardless of the list row or `updatedAt` (the only place
+      that spends extra GitHub calls: one details read, two booked calls, per poll per such watch). A red read at the
+      next poll on the same head is the re-run's own failure and is classified; `rerunAwaiting` clears on a head change,
+      a settled non-red/non-pending rollup, a classified failure, or an already-seen fingerprint.
+    - **State audit.** Decisions read: the list row (state, counts, `updatedAt`), the persisted snapshot, stored events,
+      `pr_watch_reruns` and the audit log; all are in SQLite, so a restart between polls changes nothing. In-memory only:
+      the per-repo 15 s floor, the repo cache and the auth-suspension map; losing them costs at most one early list call
+      or one status recheck, never a missed or duplicated decision. A failing check set that changes without the rollup
+      changing (same head, no re-run pending) is not re-classified until the rollup transitions; the stored escalation
+      or test notice for the head stays valid meanwhile.
   - **`test`:** never re-run. The poller fetches a bounded, sanitized log tail via `CheckLog` (at most 40 lines / 4 KiB,
     fenced as untrusted data) and delivers the failing check name(s) and excerpt to the owning task's newest runnable chat
     via `Runs.NotifyTaskPRFailure`, without placing raw log text in `pr_watch_events`.

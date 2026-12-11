@@ -10,6 +10,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/inbox"
+	"github.com/spacingmind/smind/internal/store"
 )
 
 // rerunFakeForge extends fakeForge with WorkflowJobLister, WorkflowRerunner,
@@ -252,6 +253,66 @@ func TestPRWatch_SecondInfraFailure_EscalationSurvivesNextPoll(t *testing.T) {
 	if got := rf.rerunIDs(); len(got) != 1 {
 		t.Fatalf("reruns = %v, want exactly one", got)
 	}
+}
+
+func TestPRWatch_SecondInfraFailure_RerunCompletesBetweenPolls_UnchangedUpdatedAt(t *testing.T) {
+	r, rf := newRerunRig(t)
+	w := r.watch(17)
+	ib := inboxOf(r)
+
+	// Poll 1: cancelled job -> one re-run. UpdatedAt stays "t0" throughout.
+	r.f.open = []forge.PR{pr(17, "sha1", forge.ChecksFailure, 1)}
+	r.f.details = infraDetails(1101, 1, "CANCELLED", "e2e")
+	r.tick(0)
+	if got := rf.rerunIDs(); len(got) != 1 {
+		t.Fatalf("reruns = %v, want one", got)
+	}
+	if items := prItems(t, ib); len(items) != 0 {
+		t.Fatalf("items after first rerun = %+v", items)
+	}
+
+	// Poll 2: the re-run started and failed again between the polls: the list
+	// row is identical (failure, 1 failed, same updatedAt), only the details
+	// differ (a new attempt cancelled).
+	_, _, d1 := r.f.counts()
+	r.f.details = infraDetails(1101, 2, "CANCELLED", "e2e")
+	r.tick(6 * time.Minute)
+	_, _, d2 := r.f.counts()
+	if d2 != d1+1 {
+		t.Fatalf("details reads = %d, want exactly one extra (%d)", d2, d1+1)
+	}
+	if got := rf.rerunIDs(); len(got) != 1 {
+		t.Fatalf("second failure must not re-run: %v", got)
+	}
+	items := prItems(t, ib)
+	if len(items) != 1 || items[0].Attention != "high" || !strings.Contains(items[0].Summary, "infra failure persisted") {
+		t.Fatalf("escalation missing: %+v", items)
+	}
+
+	// Poll 3, identical: nothing new, no extra reads.
+	r.tick(6 * time.Minute)
+	_, _, d3 := r.f.counts()
+	if d3 != d2 {
+		t.Fatalf("settled watch still reads details: %d -> %d", d2, d3)
+	}
+	if items := prItems(t, ib); len(items) != 1 {
+		t.Fatalf("items after third poll = %+v", items)
+	}
+	if got := rf.rerunIDs(); len(got) != 1 {
+		t.Fatalf("reruns = %v", got)
+	}
+	evs, _ := r.db.ListPRWatchEvents(w.ID, 0)
+	if n := count(eventNames(evs), EvCheckFailed); n != 1 {
+		t.Fatalf("check_failed events = %d, want 1", n)
+	}
+}
+
+func eventNames(evs []store.PRWatchEvent) []string {
+	var out []string
+	for _, e := range evs {
+		out = append(out, e.Event)
+	}
+	return out
 }
 
 func TestPRWatch_SetupFailureDoesNotMaskTestFailure(t *testing.T) {
