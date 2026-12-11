@@ -16,8 +16,13 @@ Two guards prevent regressions:
   configured worktree roots before overriding env (both actual `HOME/.smind`
   and explicit `SMIND_HOME` when different), isolates `SMIND_HOME`, `HOME`, and
   `USERPROFILE` to temporary directories, preserves Go caches, resolves symlink
-  roots, and fails closed on snapshot/config read errors. Teardown fails on add,
-  modify, or delete manifest drift. It never prints config or file contents.
+  roots, and fails closed on snapshot/config read errors. Its manifest tracks
+  top-level root entries, worktree slots, and each worktree's `.git` signature
+  and `HEAD` — catching created, removed, or metadata-rewritten worktrees
+  without walking working-tree files (`node_modules`, build output, concurrent
+  edits in sibling worktrees) or the current worktree's `tmp/`. Teardown fails
+  on add, modify, or delete manifest drift. It never prints config or file
+  contents.
 - **Proof script** (`scripts/test-isolation-proof.py`): snapshots real roots,
   runs Go tests with isolated temp `SMIND_HOME`/`HOME` and an explicit temp
   `worktrees.root`, then compares snapshots after the run. It fails on drift
@@ -29,10 +34,13 @@ Regression coverage for #1164 includes `internal/workspace.TestCreateTask_Worktr
 which asserts task worktrees resolve under the isolated default root rather than
 the real home.
 
-The comparison covers persistent filesystem metadata (paths, modes, sizes, and
-modification times), not content hashes or transient writes removed before the
-comparison. Concurrent edits inside existing worktrees also cause drift: a real-root
-proof needs a quiet interval. A failed comparison must not be reported as unchanged.
+The full-root proof script comparison covers persistent filesystem metadata
+(paths, modes, sizes, and modification times), not content hashes or transient
+writes removed before the comparison. Concurrent edits inside existing worktrees
+can still drift the proof script's full-root walk (whereas `GuardHome` ignores
+working-tree file edits inside existing worktrees and the current worktree's
+`tmp/`): a full real-root proof needs a quiet interval. A failed comparison must
+not be reported as unchanged.
 
 ## Run-state literals
 
