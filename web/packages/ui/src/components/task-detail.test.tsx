@@ -1740,4 +1740,38 @@ describe("TaskDetailPane message hover actions", () => {
     expect(screen.queryByTestId("load-earlier-runs")).toBeNull();
     expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(total);
   }, 15_000);
+
+  it("renders ValidationCard and ValidationHistory when validations exist (#1215)", async () => {
+    const client = new FakeWsClient();
+    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
+    expect(screen.queryByTestId("validation-card")).toBeNull();
+
+    client.nth("validation.list", 0).resolve([
+      {
+        id: 2,
+        taskId: TASK_A.ID,
+        contractId: 1,
+        contractVersion: 2,
+        commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        status: "pass",
+        mergeReady: true,
+        createdAt: "2026-12-03T22:00:00Z",
+      },
+      {
+        id: 1,
+        taskId: TASK_A.ID,
+        contractId: 1,
+        contractVersion: 1,
+        commitSha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        status: "fail",
+        mergeReady: false,
+        notReadyReason: "the latest verdict is not a pass",
+        createdAt: "2026-12-03T21:00:00Z",
+      },
+    ]);
+    await flush();
+
+    expect(screen.getByTestId("validation-card")).toBeInTheDocument();
+    expect(screen.getByTestId("validation-history")).toBeInTheDocument();
+  });
 });
