@@ -77,6 +77,7 @@ export const SIDEBAR_GROUPS = [
     slugs: [
       'providers/claude-code',
       'providers/codex',
+      'providers/grok',
       'providers/opencode',
       'providers/antigravity',
       'providers/kimi',

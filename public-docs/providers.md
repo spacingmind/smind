@@ -1,21 +1,23 @@
 ---
 title: Providers
 description: Log in to the coding-agent providers smind runs, and choose each provider's config directory.
-summary: "This page explains the coding-agent providers sMind runs (Claude Code, Codex, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor and Antigravity), including login and each provider's config directory. It is for anyone setting up accounts."
+summary: "This page explains the coding-agent providers sMind runs (Claude Code, Codex, Grok, GLM, Kimi, OpenCode, GitHub Copilot, Cline, Goose, Cursor and Antigravity), including login and each provider's config directory. It is for anyone setting up accounts."
 order: 3
 ---
 
 # Providers
 
 smind runs the coding-agent providers listed below. Each one is a coding agent
-that smind starts for a task. Six of them are native ACP built-ins: OpenCode,
-GitHub Copilot, Cline, Goose, Cursor and Antigravity. See
+that smind starts for a task. Claude Code, Codex and Grok (native) run their
+own CLIs directly; six of them are native ACP built-ins: OpenCode, GitHub
+Copilot, Cline, Goose, Cursor and Antigravity. See
 [Native ACP providers](#native-acp-providers).
 
 | Provider id | Name in the UI | What smind starts | Guide |
 | --- | --- | --- | --- |
 | `claude-native` | Claude Code | the `claude` command | [Claude Code](providers/claude-code.md) |
 | `codex-native` | Codex | `codex app-server` | [Codex](providers/codex.md) |
+| `grok-native` | Grok (native) | `grok -p - --output-format stream-json` | [Grok](providers/grok.md) |
 | `glm` | GLM | `npx -y glm-acp-agent` (needs Node.js) | [GLM](providers/glm.md) |
 | `kimi` | Kimi | `kimi acp` | [Kimi](providers/kimi.md) |
 | `opencode` | OpenCode | `opencode acp` | [OpenCode](providers/opencode.md) |
@@ -52,6 +54,7 @@ or with `smind account`.
 ```sh
 smind account test claude-native
 smind account test codex-native
+smind account test grok-native
 smind account test glm
 smind account test kimi
 smind account test opencode
@@ -64,10 +67,11 @@ smind account ls
 ```
 
 `account test` prints `ok` and a detail line when the provider can start. For
-`claude-native`, `codex-native` and `glm` it checks that the command is on the
-daemon's `PATH`, and the six native ACP providers are checked the same way.
-For `kimi` it checks for a stored, unexpired credential. It never starts a run
-and never calls the network.
+`claude-native`, `codex-native`, `grok-native` and `glm` it checks that the
+command is on the daemon's `PATH` (for `grok-native` it also prints its login
+note and "not verified against a real login"), and the six native ACP providers
+are checked the same way. For `kimi` it checks for a stored, unexpired
+credential. It never starts a run and never calls the network.
 
 In the UI, use the **Test** button on a provider's page or on an account row.
 
@@ -80,6 +84,14 @@ the way its documentation says. Then run `smind account test claude-native`.
 
 Agent runs use the `codex` command's own login. Log in with Codex first, then
 run `smind account test codex-native`.
+
+## Grok (`grok-native`)
+
+Grok runs headlessly via `grok -p - --output-format stream-json` (not ACP).
+Install the `grok` CLI and authenticate with it outside smind, then run
+`smind account test grok-native`. smind keeps no credentials for it. Not yet
+verified against a real login (tested against a fake CLI only). See
+[Grok](providers/grok.md).
 
 ## GLM
 
@@ -181,7 +193,7 @@ providers:
       CLAUDE_CONFIG_DIR: ~/.claude-work
 ```
 
-GLM and Kimi have no launch environment field.
+Grok (native), GLM and Kimi have no launch environment field.
 
 ## Recipes: compatible endpoints
 
@@ -321,8 +333,8 @@ providers:
 
 - `id` is 1 to 64 characters of `a-z`, `0-9`, `.`, `_` and `-`, starting with a
   letter or digit. It may not be a built-in id (`claude-native`, `codex-native`,
-  `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor`,
-  `antigravity`) and must be unique.
+  `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`,
+  `cursor`, `antigravity`) and must be unique.
 - `extends` is a built-in provider id or the id of an earlier ACP entry in
   the list. An instance cannot extend another instance.
 - `env` takes typed values, and only the names the provider's harness allows;
