@@ -1023,6 +1023,13 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1422: Supervisor target lead count on agent_profiles (NULL = feature off).
+		name: "agent_profiles_target_lead_count",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "target_lead_count", "INTEGER")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

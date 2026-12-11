@@ -45,3 +45,20 @@ func TestStuckAfter_ProfileOverrideBeatsSeatDefault(t *testing.T) {
 		t.Fatalf("plain fallback = %v, want 7m", got)
 	}
 }
+
+func TestTargetLeadCount_Validation(t *testing.T) {
+	p := store.AgentProfile{Name: "supervisor", Provider: "glm"}
+	if err := validateLimits(&p); err != nil {
+		t.Fatalf("nil targetLeadCount unexpected err: %v", err)
+	}
+	p.TargetLeadCount = int64Ptr(3)
+	if err := validateLimits(&p); err != nil {
+		t.Fatalf("positive targetLeadCount unexpected err: %v", err)
+	}
+	for _, bad := range []int64{0, -2} {
+		p.TargetLeadCount = int64Ptr(bad)
+		if err := validateLimits(&p); err == nil {
+			t.Fatalf("targetLeadCount=%d: expected validation error, got nil", bad)
+		}
+	}
+}
