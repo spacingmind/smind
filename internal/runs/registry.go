@@ -602,6 +602,9 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 // run is a Registry's internal bookkeeping for one Run: identity fields
 // are immutable after Start, everything else is guarded by mu.
 type run struct {
+	// denies counts policy denies per rule for this run (#1505).
+	denies policyDenyState
+
 	// streamedAtFinish: the run had streamed assistant text when finish ran,
 	// before retain could evict its history (the fallback guard reads it).
 	streamedAtFinish bool
@@ -1643,51 +1646,70 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 		}
 	}()
 	events := make(chan taskrunner.Event)
-	forwardDone := make(chan struct{})
-	// If this forwarder panics, nobody would drain events and the runner could
-	// block on its next send while the run sat "running" forever: record it,
-	// then cancel the run and drain what is still coming so the runner can end
-	// and drive finishes the run (as an error, since it was cancelled).
-	crash.GoThen("runs.forwardEvents", func() {
-		defer close(forwardDone)
-		for e := range events {
-			if reg.forwardHook != nil {
-				reg.forwardHook(e)
-			}
-			if e.Type == taskrunner.EventTypePermissionModeChanged {
-				reg.applyReportedMode(r, e.Text, e.Initial)
-				continue
-			}
-			if e.Type == taskrunner.EventTypeRateLimit {
-				reg.applyRateLimit(r, e.RateLimit)
-				continue
-			}
-			// #1068 (ADR-0027 R5): the daemon-side budget stop for
-			// providers with no budget flag. Strictly before finish (the
-			// forwarder drains before finish reads stopReason), and only
-			// on a REPORTED cost -- unreported usage is never estimated.
-			if e.Type == taskrunner.EventTypeUsage {
-				reg.checkRunBudget(r, e.Usage)
-			}
-			if e.Type == taskrunner.EventTypeEffort {
-				reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
-				continue
-			}
-			// Claude replays user lines. A line equal to the pending steer
-			// becomes user_steer echoed; a line equal to the prompt is the
-			// human's own text and is dropped. ACP user lines are recorded.
-			if e.Type == taskrunner.EventTypeUserMessage && r.runner != nil && r.runner.IsClaude(r.provider) {
-				if reg.absorbClaudeUserLine(r, e.Text) {
+	// resumeMsg / capErr are the forwarder's verdict on a turn a policy deny
+	// cut short (#1505); drive reads them only after forwardDone closes.
+	var resumeMsg string
+	var capErr error
+	forward := func(events chan taskrunner.Event) chan struct{} {
+		forwardDone := make(chan struct{})
+		// If this forwarder panics, nobody would drain events and the runner could
+		// block on its next send while the run sat "running" forever: record it,
+		// then cancel the run and drain what is still coming so the runner can end
+		// and drive finishes the run (as an error, since it was cancelled).
+		crash.GoThen("runs.forwardEvents", func() {
+			defer close(forwardDone)
+			for e := range events {
+				if reg.forwardHook != nil {
+					reg.forwardHook(e)
+				}
+				if e.Type == taskrunner.EventTypePermissionModeChanged {
+					reg.applyReportedMode(r, e.Text, e.Initial)
 					continue
 				}
+				if e.Type == taskrunner.EventTypeRateLimit {
+					reg.applyRateLimit(r, e.RateLimit)
+					continue
+				}
+				// #1068 (ADR-0027 R5): the daemon-side budget stop for
+				// providers with no budget flag. Strictly before finish (the
+				// forwarder drains before finish reads stopReason), and only
+				// on a REPORTED cost -- unreported usage is never estimated.
+				if e.Type == taskrunner.EventTypeUsage {
+					reg.checkRunBudget(r, e.Usage)
+				}
+				if e.Type == taskrunner.EventTypeEffort {
+					reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
+					continue
+				}
+				// Claude replays user lines. A line equal to the pending steer
+				// becomes user_steer echoed; a line equal to the prompt is the
+				// human's own text and is dropped. ACP user lines are recorded.
+				if e.Type == taskrunner.EventTypeUserMessage && r.runner != nil && r.runner.IsClaude(r.provider) {
+					if reg.absorbClaudeUserLine(r, e.Text) {
+						continue
+					}
+				}
+				if e.Type == taskrunner.EventTypeDone && e.StopReason == "cancelled" {
+					// A provider that ends its turn "cancelled" after a policy deny
+					// is resumed (below the per-rule cap), not ended (#1505).
+					resume, cerr := r.onCancelledDone()
+					capErr = cerr
+					if resume != "" {
+						resumeMsg = resume
+						reg.record(r, taskrunner.Event{Type: taskrunner.EventTypeSessionNote, Text: "a policy deny ended the turn; resuming with the rule named"})
+						continue
+					}
+				}
+				reg.record(r, e)
 			}
-			reg.record(r, e)
-		}
-	}, func() {
-		r.cancel() // set once at construction: no lock (the panic may have been inside one)
-		for range events {
-		}
-	})
+		}, func() {
+			r.cancel() // set once at construction: no lock (the panic may have been inside one)
+			for range events {
+			}
+		})
+		return forwardDone
+	}
+	forwardDone := forward(events)
 
 	// No second "running" notification for the base: clients treat each
 	// run.status as a status change. A live run's base reaches the UI with
@@ -1774,6 +1796,21 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				)
 			}
 			err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
+			// A turn a policy deny cut short is resumed with the rule named,
+			// until one rule has denied MaxPolicyDeniesPerRule calls (#1505).
+			for err == nil {
+				<-forwardDone
+				if resumeMsg == "" {
+					break
+				}
+				prompt, resumeMsg = resumeMsg, ""
+				events = make(chan taskrunner.Event)
+				forwardDone = forward(events)
+				err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
+			}
+			if err == nil && capErr != nil {
+				err = capErr
+			}
 			if turnSpan != nil {
 				turnStatus := trace.StatusOK
 				if err != nil {

@@ -158,6 +158,7 @@ func (d runPermissionDecider) applyPolicy(requestID, summary string, detail *tas
 			return "", "", true, detail, ""
 		}
 		d.recordPolicyResolved(requestID, summary, withPolicy(detail, info), options, id, taskrunner.PermissionResolvedByPolicyDeny, ruleID)
+		d.r.denies.noteDeny(ruleID, dec.Why)
 		return id, reason, true, detail, ""
 	}
 	info.Action = string(permpolicy.ActionAsk)

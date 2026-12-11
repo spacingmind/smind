@@ -855,6 +855,41 @@ func runPromptScript(promptMsg message, cwd string) {
 		return
 	}
 
+	if scenario == "deny-cancel" || scenario == "deny-cancel-always" {
+		// Like OpenCode over ACP: the agent asks to run `git stash` (a floor
+		// denies it) and, once rejected, ends the turn "cancelled". The count
+		// file tells later turns apart: "deny-cancel" runs the denied call on
+		// the first turn only and then recovers with "recovered";
+		// "deny-cancel-always" keeps asking, every turn.
+		turn := 1
+		countPath := filepath.Join(cwd, "deny-turns")
+		if data, err := os.ReadFile(countPath); err == nil {
+			turn = len(strings.TrimSpace(string(data))) + 1
+		}
+		_ = os.WriteFile(countPath, []byte(strings.Repeat("x", turn)), 0o644)
+		_ = os.WriteFile(filepath.Join(cwd, "deny-prompt-"+strconv.Itoa(turn)), []byte(promptText(promptMsg)), 0o644)
+		if scenario == "deny-cancel" && turn > 1 {
+			sessionUpdate("recovered")
+			respond(promptMsg.ID, map[string]any{"stopReason": "end_turn"})
+			return
+		}
+		call("session/request_permission", map[string]any{
+			"sessionId": sessionID,
+			"toolCall": map[string]any{
+				"toolCallId": "tc-deny-" + strconv.Itoa(turn),
+				"title":      "Run git stash",
+				"kind":       "execute",
+				"rawInput":   map[string]any{"command": "git stash"},
+			},
+			"options": []map[string]any{
+				{"optionId": "allow-1", "name": "Allow", "kind": "allow_once"},
+				{"optionId": "deny-1", "name": "Deny", "kind": "reject_once"},
+			},
+		})
+		respond(promptMsg.ID, map[string]any{"stopReason": "cancelled"})
+		return
+	}
+
 	if scenario == "permission-edit" {
 		// Unlike "permission" above, this scenario needs genuine
 		// happens-before ordering, not a race: a test proving a mid-run
@@ -1153,4 +1188,19 @@ func runUsageScript(promptMsg message, scenario string) {
 		result["usage"] = usage
 	}
 	respond(promptMsg.ID, result)
+}
+
+// promptText is the concatenated text blocks of a session/prompt request.
+func promptText(m message) string {
+	var p struct {
+		Prompt []struct {
+			Text string `json:"text"`
+		} `json:"prompt"`
+	}
+	_ = json.Unmarshal(m.Params, &p)
+	var b strings.Builder
+	for _, blk := range p.Prompt {
+		b.WriteString(blk.Text)
+	}
+	return b.String()
 }
