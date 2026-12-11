@@ -17,20 +17,20 @@ var ForbiddenPorts = []int{4648, 4870}
 
 // Step is one scenario step; the driver defines the vocabulary.
 type Step struct {
-	Do            string                     `json:"do"`
-	Route         string                     `json:"route,omitempty"`
-	Sel           string                     `json:"sel,omitempty"`
-	SendSel       string                     `json:"sendSel,omitempty"`
-	Text          string                     `json:"text,omitempty"`
-	Key           string                     `json:"key,omitempty"`
-	Name          string                     `json:"name,omitempty"`
-	Script        string                     `json:"script,omitempty"`
-	Ms            int                        `json:"ms,omitempty"`
-	TimeoutMs     int                        `json:"timeoutMs,omitempty"`
-	Frames        int                        `json:"frames,omitempty"`
-	GapMs         int                        `json:"gapMs,omitempty"`
-	Exact         bool                       `json:"exact,omitempty"`
-	Then          *Step                      `json:"then,omitempty"`
+	Do              string                     `json:"do"`
+	Route           string                     `json:"route,omitempty"`
+	Sel             string                     `json:"sel,omitempty"`
+	SendSel         string                     `json:"sendSel,omitempty"`
+	Text            string                     `json:"text,omitempty"`
+	Key             string                     `json:"key,omitempty"`
+	Name            string                     `json:"name,omitempty"`
+	Script          string                     `json:"script,omitempty"`
+	Ms              int                        `json:"ms,omitempty"`
+	TimeoutMs       int                        `json:"timeoutMs,omitempty"`
+	Frames          int                        `json:"frames,omitempty"`
+	GapMs           int                        `json:"gapMs,omitempty"`
+	Exact           bool                       `json:"exact,omitempty"`
+	Then            *Step                      `json:"then,omitempty"`
 	Mocks           map[string]json.RawMessage `json:"mocks,omitempty"`
 	ReducedMotion   *bool                      `json:"reducedMotion,omitempty"`
 	AllowEmptyState bool                       `json:"allowEmptyState,omitempty"`
