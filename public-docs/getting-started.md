@@ -145,12 +145,20 @@ directly in the folder (see [Workspaces and tasks](workspaces-and-tasks.md#folde
 From the command line:
 
 ```sh
-smind workspace create /path/to/repo "my project" hard
-smind workspace ls
+WS_ID=$(smind workspace create /path/to/repo "my project" hard | cut -f1)
 ```
 
-The path must be absolute. `ls` prints each workspace's ID, which you need for
-the next step.
+`workspace create` takes three arguments:
+
+- `/path/to/repo` — an absolute path to the repository or folder.
+- `"my project"` — the display name for the workspace.
+- `hard` — a required routing-policy label stored on the workspace. The CLI
+  requires this third argument even though the daemon does not act on it yet;
+  pass `hard`.
+
+The command prints tab-separated fields starting with the new workspace ID, so
+`cut -f1` captures `WS_ID` for the next step without copying it by hand. Run
+`smind workspace ls` at any time to list registered workspaces and their IDs.
 
 In the web UI, open the **New workspace** dialog from the sidebar, enter the
 repository path (or use **Browse…**), optionally a title, and choose
@@ -161,12 +169,19 @@ repository path (or use **Browse…**), optionally a title, and choose
 From the command line:
 
 ```sh
-smind task new <workspaceId> "fix the failing test"
-smind task send <taskId> glm "fix the failing test"
+TASK_ID=$(smind task new "$WS_ID" "fix the failing test" | head -n1 | cut -f1)
+smind task send "$TASK_ID" claude-native "fix the failing test"
 ```
 
-`task new` creates the task and its worktree. `task send` starts a run with the
-named provider and streams it. Press Ctrl+C to detach. The run keeps going.
+`task new` creates the task and its worktree, printing the task ID as the first
+tab-separated field on the first line (followed by the branch and worktree
+path). `head -n1 | cut -f1` captures `TASK_ID`.
+
+`task send` starts a run with Claude Code (`claude-native`) and streams its
+output. Press Ctrl+C to detach; the run keeps going. Follow-up prompts in the
+same chat can omit the provider (`smind task send "$TASK_ID" "follow-up prompt"`),
+or you can pass `--profile <profileId>` instead of a provider id.
+
 The provider id is one of the built-in providers — `claude-native`,
 `codex-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`,
 `cursor`, `antigravity` — or one you added yourself under `providers.custom`.
