@@ -119,6 +119,9 @@ type API struct {
 	Pruner    *runs.Pruner
 	Terminals *terminal.Registry
 
+	// requestLog records one JSON line per wsapi dispatch (issue #1415); nil disables it.
+	requestLog *RequestLog
+
 	automations *automationHost
 	browser     *browserHost
 	inbox       *inboxHost
@@ -247,6 +250,9 @@ func (a *API) Close() {
 	a.browser.close()
 	a.Runs.CloseAll()
 	a.Terminals.CloseAll()
+	if a.requestLog != nil {
+		_ = a.requestLog.Close()
+	}
 }
 
 // SetAuthorizer replaces the /ws admission rule. internal/server uses it to
@@ -254,6 +260,16 @@ func (a *API) Close() {
 // to keep the daemon-token query rule for true loopback callers only. It is not
 // safe to call while requests are being served.
 func (a *API) SetAuthorizer(fn func(*http.Request) bool) { a.authorize = fn }
+
+// SetRequestLog installs the wsapi request logger (issue #1415). nil disables it.
+func (a *API) SetRequestLog(l *RequestLog) { a.requestLog = l }
+
+// CloseRequestLog flushes and closes the wsapi request log, if configured.
+func (a *API) CloseRequestLog() {
+	if a.requestLog != nil {
+		_ = a.requestLog.Close()
+	}
+}
 
 // ServeTransport serves one RPC connection to completion over tr (channel
 // "e2ee": a relay-bridged session) -- same
@@ -294,6 +310,7 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 	c.heavyLimit = a.heavyReadLimit
 	c.admit = a.admit
 	c.runs = a.Runs // run-scoped identity is set later by session.identify
+	c.reqLog = a.requestLog
 	c.eventsSub = newSubscriber()
 	c.eventsBus = a.bus
 	c.eventsJournal = a.jb

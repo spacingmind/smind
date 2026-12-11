@@ -224,6 +224,13 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{Auto: cfg.Chat.AutoCompact, KeepTurns: cfg.Chat.CompactKeepTurns, Budget: cfg.Chat.CompactBudget})
 	srv.API().Runs.SetTracingConfig(cfg.Tracing)
 	srv.API().Runs.SetHoldOnAskTimeout(cfg.Permissions.OnAskTimeout != config.OnAskTimeoutDeny)
+	if cfg.Logging.Requests {
+		if rl, err := wsapi.NewRequestLog(); err != nil {
+			log.Printf("wsapi request log: %v (request logging disabled)", err)
+		} else {
+			srv.API().SetRequestLog(rl)
+		}
+	}
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
 	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)

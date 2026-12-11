@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"runtime/debug"
 	"sync"
+	"time"
 
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/runs"
@@ -186,6 +187,9 @@ type conn struct {
 	// maxMessage is the largest message this connection's transport carries
 	// (DirectMaxMessage on /ws, RelayMaxMessage over a relay); 0 = relay's.
 	maxMessage int
+
+	// reqLog records one line per dispatched call; nil disables logging.
+	reqLog *RequestLog
 }
 
 func newConn(tr Transport, handlers map[string]handlerFunc) *conn {
@@ -275,10 +279,54 @@ func (c *conn) handleCancel(params json.RawMessage) {
 	}
 }
 
+func (c *conn) logRequest(method string, start time.Time, outcome string) {
+	if c.reqLog == nil {
+		return
+	}
+	runID := ""
+	if id, scoped := c.identity(); scoped {
+		runID = id.runID
+	}
+	c.reqLog.logDispatch(method, start, outcome, runID)
+}
+
 func (c *conn) dispatch(connCtx context.Context, env envelope) {
+	start := time.Now()
+	logged := false
+	logOutcome := func(outcome string) {
+		if logged {
+			return
+		}
+		logged = true
+		c.logRequest(env.Method, start, outcome)
+	}
+	// A panic in any method must not take the daemon down, nor leave the
+	// caller waiting: record it (redacted, local only) and answer with a
+	// generic internal error. This outer defer also guarantees one log line
+	// even if a panic happens before the in-flight registration below.
+	defer func() {
+		if v := recover(); v != nil {
+			crash.Default().Record("wsapi.dispatch", v, debug.Stack())
+			alreadyLogged := logged
+			if !alreadyLogged {
+				logOutcome("panic")
+			}
+			if c.terminate(env.ID) {
+				c.writeEnvelope(envelope{ID: env.ID, Error: codedError(errors.New("internal error"))})
+				return
+			}
+			if !alreadyLogged {
+				// Panic before the request was registered in flight: no terminal
+				// slot exists, so answer directly.
+				c.writeEnvelope(envelope{ID: env.ID, Error: codedError(errors.New("internal error"))})
+			}
+		}
+	}()
+
 	// Before the handler lookup: a run-scoped connection fails closed, so
 	// even an unregistered method name gets "not available to agents".
 	if err := c.gate(env.Method); err != nil {
+		logOutcome("gated")
 		c.writeEnvelope(envelope{ID: env.ID, Error: codedError(err)})
 		return
 	}
@@ -290,6 +338,7 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 		// through there silently dropped the answer, leaving the client waiting
 		// forever for a "method not found". Not registering it also keeps a
 		// stray duplicate id from clobbering a running request's entry.
+		logOutcome("not_found")
 		c.writeEnvelope(envelope{ID: env.ID, Error: codedError(fmt.Errorf("method not found: %s", env.Method))})
 		return
 	}
@@ -301,22 +350,11 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 	c.inflight[env.ID] = &inflightRequest{cancel: cancel}
 	c.mu.Unlock()
 
-	// A panic in any method must not take the daemon down, nor leave the
-	// caller waiting: record it (redacted, local only) and answer with a
-	// generic internal error. Registered after the in-flight entry so the
-	// answer goes through the one-terminal-response guard; cancel() above
-	// still runs afterwards.
-	defer func() {
-		if v := recover(); v != nil {
-			crash.Default().Record("wsapi.dispatch", v, debug.Stack())
-			c.sendError(env.ID, errors.New("internal error"))
-		}
-	}()
-
 	ident, scoped := c.identity()
 	rc := &requestContext{connectionContext: connCtx, conn: c, id: env.ID, runScoped: scoped, ident: ident, local: c.local, deviceID: c.deviceID, channel: c.channel, strictLocal: c.strictLocal}
 	if scoped {
 		if err := c.admit.admit(rc, env.Method, env.Params); err != nil {
+			logOutcome("error")
 			c.sendError(env.ID, err)
 			return
 		}
@@ -329,9 +367,11 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 		result, err = h(reqCtx, rc, env.Params)
 	}
 	if err != nil {
+		logOutcome("error")
 		c.sendError(env.ID, err)
 		return
 	}
+	logOutcome("ok")
 	c.sendResult(env.ID, result)
 	if rc.afterResponse != nil {
 		rc.afterResponse()

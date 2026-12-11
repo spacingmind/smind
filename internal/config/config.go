@@ -34,6 +34,7 @@ type Config struct {
 	Browser       BrowserConfig       `yaml:"browser"`
 	Fleet         FleetConfig         `yaml:"fleet"`
 	Log           LogConfig           `yaml:"log"`
+	Logging       LoggingConfig       `yaml:"logging"`
 	Runs          RunsConfig          `yaml:"runs"`
 	Events        EventsConfig        `yaml:"events"`
 	Chat          ChatConfig          `yaml:"chat"`
@@ -282,6 +283,13 @@ type LogConfig struct {
 	// included (daemon.log, daemon.log.1, ...). Default 5; Load rejects
 	// values < 1.
 	MaxFiles int `yaml:"maxFiles"`
+}
+
+// LoggingConfig tunes diagnostic request logging.
+type LoggingConfig struct {
+	// Requests writes one JSON line per wsapi dispatch to
+	// $SMIND_HOME/logs/wsapi-requests.jsonl. Default true.
+	Requests bool `yaml:"requests"`
 }
 
 // Defaults for LogConfig.
@@ -933,6 +941,7 @@ func Default() Config {
 		Validation:  ValidationConfig{MaxBudgetUsd: 5, DefaultBudgetUsd: 1.5, Profiles: []string{"validator"}},
 		Fleet:       DefaultFleet(),
 		Log:         LogConfig{MaxSizeMB: DefaultLogMaxSizeMB, MaxFiles: DefaultLogMaxFiles},
+		Logging:     LoggingConfig{Requests: true},
 		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
 		Permissions: PermissionsConfig{OnAskTimeout: OnAskTimeoutHold},
 		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
