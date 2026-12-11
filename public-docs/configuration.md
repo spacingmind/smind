@@ -41,7 +41,7 @@ Only these paths can be set:
 | `server.port` | A port from 1 to 65535. |
 | `server.listen` | `host:port` to bind. |
 | `server.hostnames` | Comma-separated host names. |
-| `providers.<id>.defaultModel` | A model name. `<id>` is any built-in provider id: `claude-native`, `codex-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor` or `antigravity`. |
+| `providers.<id>.defaultModel` | A model name. `<id>` is any built-in provider id: `claude-native`, `codex-native`, `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`, `cursor` or `antigravity`. |
 | `fleet.enabled` | `true` or `false`. Needs a restart. |
 | `plugins.enabled` | `true` or `false`. Applies on the next call. |
 | `learning.enabled` | `true` or `false`. Needs a restart. |
