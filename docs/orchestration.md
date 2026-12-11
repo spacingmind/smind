@@ -571,10 +571,13 @@ traced to specific tests, mutations, frames, and diff scope.
    rejects a test or command whose `cd` target does not resolve in the Lead's
    worktree.
 3. **Once, on the final head.** Request validation once, on the final PR head,
-   after GitHub CI is green on that exact commit. `validation.request` refuses
-   while CI on that commit is pending or red, unless `noCIGate`/`--no-ci-gate`
-   is set. A repo without a GitHub remote is unaffected. Re-request only after
-   fixing a fail/blocked verdict.
+   after GitHub CI is green on that exact commit. `validation.request` refreshes
+   the task's PR CI snapshot before deciding and refuses while CI on that commit
+   is pending or red, unless `noCIGate`/`--no-ci-gate` is set. If CI state cannot
+   be refreshed (or the poller can only return a stale cached snapshot), the gate
+   fails closed with a `could not refresh CI state` error rather than silently
+   using stale cached state. A repo without a GitHub remote is unaffected.
+   Re-request only after fixing a fail/blocked verdict.
 4. **Verdict.** A `validator` or `validator-<suffix>` seat reads the exact
    commit and submits a **verdict**: `pass`, `fail` or `blocked`, bound to that
    commit (`verdict.go`; parsed strictly, 256 KiB cap). The prompt states the

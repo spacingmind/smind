@@ -423,7 +423,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		return err == nil && view.MergeReady
 	})
 	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
-		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
+		return validationCIGate(ctx, gitSvc, ghCIForge{gh}, db, taskID, sha)
 	}
 	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
 	valSeat.reconcileAll()
