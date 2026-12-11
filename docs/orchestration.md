@@ -742,6 +742,21 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
   `merged`/`closed` (terminal: the watch completes). A push is a cursor update, not an event, so a fix push that fails CI is
   a new `check_failed` by design. A PR first seen never replays its reviews and comments. Events carry ids, enums, handles and
   capped check names: **never a review body, a comment body or a check log**.
+- **Infra vs test failure classification and auto-rerun (#1421).** When a watched PR's checks transition to failing, the
+  poller classifies each failed check as `infra` (`CANCELLED`, `TIMED_OUT`, `STARTUP_FAILURE`, a runner-lost job with no
+  failed step, or a known setup/checkout/cache step failure inspected via `gh run view <runId> --json jobs` behind the
+  `forge.WorkflowJobLister` seam) or `test` (any failed test/build step, or unknown). If **any** failed check on the PR is
+  `test` (including when `fail-fast` cancels sibling jobs), the failure is classified as `test`.
+  - **`infra`:** re-runs the failed workflow run via `gh run rerun <runId> --failed` (`forge.WorkflowRerunner`), capped at
+    **1 re-run per head SHA** and **5 per PR** (persisted in `pr_watch_reruns`). The first auto-rerun suppresses the
+    high-attention inbox item while the re-run executes; a second infra failure on the same head (or past the 5-per-PR cap)
+    is **not** re-run and escalates to a high-attention `pr` inbox item.
+  - **`test`:** never re-run. The poller fetches a bounded, sanitized log tail via `CheckLog` (at most 40 lines / 4 KiB,
+    fenced as untrusted data) and delivers the failing check name(s) and excerpt to the owning task's newest runnable chat
+    via `Runs.NotifyTaskPRFailure`, without placing raw log text in `pr_watch_events`.
+  - **Audit:** every classification and decision (`rerun`, `escalate`, `rerun_failed`, `notify_owner`) writes an append-only
+    `task_audit` row (`kind: "pr_watch_check_failure"`). All GitHub calls are booked on the `prwatch:` budget lane and fire
+    only on check-change transitions.
 - **Surfaces.** Each poll appends one `watch.pr` journal event (bus topic `watch.pr`): the task's followers get **one
   coalesced `[child event]` notice per poll**, and the inbox gets a **derived `pr` item** (nothing is stored as a
   notification row): the newest unacknowledged event that still matters, `check_failed` leaving when a later

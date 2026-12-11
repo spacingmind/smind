@@ -606,6 +606,55 @@ func (c *FollowConsumer) noticeFollowers(taskID int64, block, noticeID, what str
 	return nil
 }
 
+// NotifyTaskPRFailure delivers a PR watch test-failure notice (failing check
+// name and bounded log excerpt, #1421 AC3) to the owning task's newest runnable
+// unarchived chat, using the same durable child_event queue as follow wakes.
+func (reg *Registry) NotifyTaskPRFailure(taskID int64, noticeID, block string) error {
+	if reg == nil || reg.st == nil || taskID <= 0 || block == "" {
+		return nil
+	}
+	t, err := reg.st.GetTask(taskID)
+	if err != nil || t.ArchivedAt != nil {
+		return nil
+	}
+	chats, err := reg.st.ListChatsByTask(taskID, true)
+	if err != nil || len(chats) == 0 {
+		return nil
+	}
+	seed := chats[len(chats)-1].ID
+	chatID, prev, live := reg.liveParentChat(seed)
+	if !live {
+		return nil
+	}
+	cfgJSON, err := json.Marshal(reg.stickyWakeConfig(prev))
+	if err != nil {
+		return err
+	}
+	reg.notifyMu.Lock()
+	debounce, maxHold := reg.notifyDebounce, reg.notifyMaxHold
+	reg.notifyMu.Unlock()
+	_, _, err = reg.st.EnqueueChildEvent(store.ChildEventInput{
+		ChatID: chatID, Block: block, RunConfig: string(cfgJSON),
+		Notices: []string{noticeID}, NoticeRunIDs: []string{""},
+		Now: time.Now(), Debounce: debounce, MaxHold: maxHold,
+	})
+	switch {
+	case errors.Is(err, store.ErrChildEventAlreadyNotified):
+		return nil
+	case errors.Is(err, store.ErrQueueFull):
+		log.Printf("runs: pr failure notice for task %d: chat %d queue full", taskID, chatID)
+		return nil
+	case err != nil:
+		return err
+	}
+	reg.notifyQueueUpdated(chatID)
+	reg.armQueueWake()
+	if debounce <= 0 {
+		reg.deliverOne(chatID)
+	}
+	return nil
+}
+
 // NotifyPendingChildren is the reconcile and startup entry (#1245): it sweeps
 // every follow with a finished, unnoticed run. Notices make it safe to repeat.
 func (reg *Registry) NotifyPendingChildren() {

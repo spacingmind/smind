@@ -4,7 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -45,6 +47,10 @@ type Poller struct {
 	Provider func() forge.Provider
 	Now      func() time.Time
 	Sink     Sink
+	// NotifyOwner is called when a watched PR fails a test/build check (#1421
+	// AC3), passing the failing check names and a bounded log excerpt to the
+	// owning task.
+	NotifyOwner func(OwnerNotice) error
 
 	mu        sync.Mutex
 	floor     map[string]time.Time // host/repo -> last list call
@@ -339,9 +345,21 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 		det = &d
 	}
 	next, evs := MapEvents(repo.NameWithOwner, prev, cur, det)
-	enc, _ := json.Marshal(next)
 	var fresh []store.PRWatchEvent
-	for _, e := range evs {
+	var ownerNotices []OwnerNotice
+	for i := range evs {
+		e := evs[i]
+		var pendingNotice *OwnerNotice
+		if e.Name == EvCheckFailed {
+			if seen, err := p.DB.HasPRWatchEvent(w.ID, e.Fingerprint); err == nil && seen {
+				continue
+			}
+			var emit bool
+			emit, pendingNotice = p.handleCheckFailure(ctx, prov, repo, dir, w, cur, det, &next, &e, now)
+			if !emit {
+				continue
+			}
+		}
 		payload, _ := json.Marshal(e.Payload)
 		row, ok, err := p.DB.InsertPRWatchEvent(store.PRWatchEvent{WatchID: w.ID, Fingerprint: e.Fingerprint, Event: e.Name, HeadSha: e.HeadSha, Payload: string(payload)}, now)
 		if err != nil {
@@ -350,8 +368,13 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 		}
 		if ok {
 			fresh = append(fresh, row)
+			if pendingNotice != nil {
+				pendingNotice.EventID = row.ID
+				ownerNotices = append(ownerNotices, *pendingNotice)
+			}
 		}
 	}
+	enc, _ := json.Marshal(next)
 	nextAt := now.Add(interval(w))
 	if err := p.DB.SetPRWatchPoll(w.ID, string(enc), &nextAt, 0, "", now); err != nil {
 		log.Printf("prwatch %d: save poll: %v", w.ID, err)
@@ -359,11 +382,212 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 	if p.Sink != nil && len(fresh) > 0 {
 		p.Sink.Events(w, fresh)
 	}
+	if p.NotifyOwner != nil {
+		for _, n := range ownerNotices {
+			if err := p.NotifyOwner(n); err != nil {
+				log.Printf("prwatch %d: notify owner: %v", w.ID, err)
+			}
+		}
+	}
 	if terminal {
 		if ok, _ := p.DB.EndPRWatch(w.TaskID, store.PRWatchCompleted, now); ok && p.Sink != nil {
 			w.Status = store.PRWatchCompleted
 			p.Sink.Completed(w)
 		}
+	}
+}
+
+// handleCheckFailure classifies a check_failed transition as infra vs test
+// (#1421), enforces the 1-per-head / 5-per-PR re-run cap, audits every
+// decision, and returns whether EvCheckFailed should be stored/emitted plus
+// any owner notice for a test failure.
+func (p *Poller) handleCheckFailure(
+	ctx context.Context,
+	prov forge.Provider,
+	repo forge.Repo,
+	dir string,
+	w store.PRWatch,
+	cur forge.PR,
+	det *forge.PRDetails,
+	next *Snapshot,
+	ev *Event,
+	now time.Time,
+) (bool, *OwnerNotice) {
+	reserveOne := func() error { return p.reserve(repo, now, false) }
+	cls := classifyChecks(ctx, prov, dir, det, reserveOne)
+	checkNames := make([]string, 0, len(cls.FailedChecks))
+	for _, c := range cls.FailedChecks {
+		if c.Name != "" {
+			checkNames = append(checkNames, c.Name)
+		}
+	}
+	ev.Payload["classification"] = cls.Class
+
+	if cls.Class == ClassInfra {
+		return p.handleInfraFailure(ctx, prov, repo, dir, w, cur, cls, checkNames, next, ev, now), nil
+	}
+
+	// Test/build failure: never re-run; notify the owning task with the check
+	// name(s) and a bounded log excerpt.
+	next.RerunAwaiting = false
+	var excerpt string
+	if p.NotifyOwner != nil {
+		excerpt = p.fetchTestLogExcerpt(ctx, prov, repo, dir, cls.FailedChecks, now)
+	}
+	p.auditCheckDecision(w, cur.HeadSha, ClassTest, "notify_owner", cls.Detail, 0, checkNames, now)
+	if len(checkNames) > 0 {
+		ev.Payload["checks"] = clean(strings.Join(checkNames, ", "))
+	}
+	notice := &OwnerNotice{
+		WatchID:    w.ID,
+		TaskID:     w.TaskID,
+		PRNumber:   w.PRNumber,
+		Repo:       w.Repo,
+		HeadSha:    cur.HeadSha,
+		Checks:     checkNames,
+		FailedStep: cls.FailedStep,
+		LogExcerpt: excerpt,
+	}
+	return true, notice
+}
+
+func (p *Poller) handleInfraFailure(
+	ctx context.Context,
+	prov forge.Provider,
+	repo forge.Repo,
+	dir string,
+	w store.PRWatch,
+	cur forge.PR,
+	cls CheckClassification,
+	checkNames []string,
+	next *Snapshot,
+	ev *Event,
+	now time.Time,
+) bool {
+	headCount, prCount, err := p.DB.CountPRWatchReruns(w.Repo, w.PRNumber, cur.HeadSha)
+	if err != nil {
+		log.Printf("prwatch %d: count reruns: %v", w.ID, err)
+		next.RerunAwaiting = false
+		ev.Payload["escalated"] = true
+		ev.Payload["escalationReason"] = "store_error"
+		p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "escalate", "store_error:"+cls.Detail, 0, checkNames, now)
+		return true
+	}
+	if headCount >= MaxRerunsPerHead {
+		next.RerunAwaiting = false
+		ev.Payload["escalated"] = true
+		ev.Payload["escalationReason"] = "head_rerun_cap"
+		p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "escalate", fmt.Sprintf("head_rerun_cap(%d/%d):%s", headCount, MaxRerunsPerHead, cls.Detail), 0, checkNames, now)
+		return true
+	}
+	if prCount >= MaxRerunsPerPR {
+		next.RerunAwaiting = false
+		ev.Payload["escalated"] = true
+		ev.Payload["escalationReason"] = "pr_rerun_cap"
+		p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "escalate", fmt.Sprintf("pr_rerun_cap(%d/%d):%s", prCount, MaxRerunsPerPR, cls.Detail), 0, checkNames, now)
+		return true
+	}
+	rerunner, ok := prov.(forge.WorkflowRerunner)
+	if !ok || len(cls.RerunRunIDs) == 0 {
+		reason := "no_run_id"
+		if !ok {
+			reason = "rerun_unsupported"
+		}
+		next.RerunAwaiting = false
+		ev.Payload["escalated"] = true
+		ev.Payload["escalationReason"] = reason
+		p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "escalate", reason+":"+cls.Detail, 0, checkNames, now)
+		return true
+	}
+
+	var succeededRunID int64
+	for _, runID := range cls.RerunRunIDs {
+		if err := p.reserve(repo, now, false); err != nil {
+			log.Printf("prwatch %d: reserve rerun %d: %v", w.ID, runID, err)
+			continue
+		}
+		cctx, cancel := context.WithTimeout(ctx, callTimeout)
+		rerr := rerunner.RerunFailed(cctx, dir, runID)
+		cancel()
+		if rerr != nil {
+			log.Printf("prwatch %d: rerun %d: %v", w.ID, runID, rerr)
+			continue
+		}
+		if succeededRunID == 0 {
+			succeededRunID = runID
+		}
+	}
+	if succeededRunID == 0 {
+		next.RerunAwaiting = false
+		ev.Payload["escalated"] = true
+		ev.Payload["escalationReason"] = "rerun_failed"
+		p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "rerun_failed", cls.Detail, cls.RerunRunIDs[0], checkNames, now)
+		return true
+	}
+
+	if _, err := p.DB.RecordPRWatchRerun(store.PRWatchRerun{
+		WatchID:  w.ID,
+		Repo:     w.Repo,
+		PRNumber: w.PRNumber,
+		HeadSha:  cur.HeadSha,
+		RunID:    succeededRunID,
+		Reason:   cls.Detail,
+	}, now); err != nil {
+		log.Printf("prwatch %d: record rerun: %v", w.ID, err)
+	}
+	next.RerunAwaiting = true
+	p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "rerun", cls.Detail, succeededRunID, checkNames, now)
+	return false
+}
+
+func (p *Poller) fetchTestLogExcerpt(ctx context.Context, prov forge.Provider, repo forge.Repo, dir string, checks []forge.CheckItem, now time.Time) string {
+	for _, c := range checks {
+		runID, jobID, ok := forge.ParseCheckID(c.ID)
+		if !ok {
+			continue
+		}
+		if err := p.reserve(repo, now, false); err != nil {
+			return ""
+		}
+		cctx, cancel := context.WithTimeout(ctx, callTimeout)
+		raw, err := prov.CheckLog(cctx, dir, runID, jobID)
+		cancel()
+		if err != nil {
+			log.Printf("prwatch: check log run=%d job=%d: %v", runID, jobID, err)
+			return ""
+		}
+		return boundLogExcerpt(raw)
+	}
+	return ""
+}
+
+func (p *Poller) auditCheckDecision(w store.PRWatch, headSha, class, action, detail string, runID int64, checks []string, now time.Time) {
+	sha := headSha
+	if len(sha) > 12 {
+		sha = sha[:12]
+	}
+	parts := []string{
+		fmt.Sprintf("pr=#%d", w.PRNumber),
+		"head=" + sha,
+		"class=" + class,
+		"action=" + action,
+	}
+	if runID > 0 {
+		parts = append(parts, fmt.Sprintf("runId=%d", runID))
+	}
+	if len(checks) > 0 {
+		parts = append(parts, "checks="+clean(strings.Join(checks, ",")))
+	}
+	if detail != "" {
+		parts = append(parts, "detail="+clean(detail))
+	}
+	if _, err := p.DB.AppendTaskAudit(store.TaskAuditRow{
+		TaskID:    w.TaskID,
+		Kind:      AuditKindCheckFailure,
+		Reason:    strings.Join(parts, " "),
+		CreatedAt: now,
+	}); err != nil {
+		log.Printf("prwatch %d: audit: %v", w.ID, err)
 	}
 }
 

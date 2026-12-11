@@ -36,18 +36,19 @@ const (
 // Snapshot is what a poll remembers of a PR: coarse state for change
 // detection, plus the keys of the reviews and comments already seen.
 type Snapshot struct {
-	State      string   `json:"state"`
-	Checks     string   `json:"checks"`
-	Failed     int      `json:"failed"`
-	Review     string   `json:"review"`
-	Mergeable  string   `json:"mergeable"`
-	HeadSha    string   `json:"headSha"`
-	Draft      bool     `json:"draft"`
-	UpdatedAt  string   `json:"updatedAt"`
-	HadFailure bool     `json:"hadFailure"`
-	Primed     bool     `json:"primed"`
-	Reviews    []string `json:"reviews,omitempty"`
-	Comments   []string `json:"comments,omitempty"`
+	State         string   `json:"state"`
+	Checks        string   `json:"checks"`
+	Failed        int      `json:"failed"`
+	Review        string   `json:"review"`
+	Mergeable     string   `json:"mergeable"`
+	HeadSha       string   `json:"headSha"`
+	Draft         bool     `json:"draft"`
+	UpdatedAt     string   `json:"updatedAt"`
+	HadFailure    bool     `json:"hadFailure"`
+	RerunAwaiting bool     `json:"rerunAwaiting,omitempty"`
+	Primed        bool     `json:"primed"`
+	Reviews       []string `json:"reviews,omitempty"`
+	Comments      []string `json:"comments,omitempty"`
 }
 
 // Event is one mapped change. Payload holds scalars only.
@@ -117,13 +118,14 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 	}
 	cs, failed := checksState(cur.Checks)
 	next := Snapshot{State: cur.State, Checks: cs, Failed: failed, Review: cur.ReviewDecision, Mergeable: cur.Mergeable,
-		HeadSha: cur.HeadSha, Draft: cur.Draft, UpdatedAt: cur.UpdatedAt, HadFailure: old.HadFailure, Primed: old.Primed,
+		HeadSha: cur.HeadSha, Draft: cur.Draft, UpdatedAt: cur.UpdatedAt, HadFailure: old.HadFailure, RerunAwaiting: old.RerunAwaiting, Primed: old.Primed,
 		Reviews: old.Reviews, Comments: old.Comments}
 	// A push to the PR is a cursor update, not a signal: the rollup of the new
 	// head is judged afresh.
 	prevChecks, prevMergeable := old.Checks, old.Mergeable
 	if prev != nil && old.HeadSha != cur.HeadSha {
 		prevChecks, prevMergeable = "", ""
+		next.RerunAwaiting = false
 	}
 	base := func(name string) Event {
 		return Event{Name: name, HeadSha: cur.HeadSha, Payload: map[string]any{
@@ -146,7 +148,8 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 		return next, []Event{e}
 	}
 
-	if cur.Checks != nil && cs == forge.ChecksFailure && prevChecks != forge.ChecksFailure {
+	rerunFailedAgain := old.RerunAwaiting && prev != nil && old.HeadSha == cur.HeadSha && old.UpdatedAt != cur.UpdatedAt
+	if cur.Checks != nil && cs == forge.ChecksFailure && (prevChecks != forge.ChecksFailure || rerunFailedAgain) {
 		e := base(EvCheckFailed)
 		e.Fingerprint = fp("checks", cur.HeadSha+":failure")
 		e.Payload["failedCount"] = failed
@@ -162,11 +165,14 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 		next.HadFailure = true
 		evs = append(evs, e)
 	}
-	if cs == forge.ChecksSuccess && old.HadFailure {
-		e := base(EvCheckPassed)
-		e.Fingerprint = fp("checks", cur.HeadSha+":success")
-		next.HadFailure = false
-		evs = append(evs, e)
+	if cs == forge.ChecksSuccess {
+		next.RerunAwaiting = false
+		if old.HadFailure {
+			e := base(EvCheckPassed)
+			e.Fingerprint = fp("checks", cur.HeadSha+":success")
+			next.HadFailure = false
+			evs = append(evs, e)
+		}
 	}
 	if cur.Mergeable == forge.MergeableConflicting && prevMergeable != forge.MergeableConflicting {
 		e := base(EvConflict)
