@@ -562,4 +562,101 @@ func TestHomeGuard_CatchesGitMetadataRewrite(t *testing.T) {
 			t.Fatalf("Close(0) = %d, want 1", code)
 		}
 	})
+
+	t.Run("standalone .git config rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		gitDir := filepath.Join(root, "4", "standalone-cfg", ".git")
+		if err := os.MkdirAll(gitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		cfg := filepath.Join(gitDir, "config")
+		if err := os.WriteFile(cfg, []byte("[core]\n\tbare = false\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		if err := os.WriteFile(cfg, []byte("[core]\n\tbare = true\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/standalone-cfg/.git/config") {
+			t.Fatalf("Check() = %v, want .git/config rewrite drift", err)
+		}
+	})
+
+	t.Run("standalone .git packed-refs rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		gitDir := filepath.Join(root, "4", "standalone-pr", ".git")
+		if err := os.MkdirAll(gitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		pr := filepath.Join(gitDir, "packed-refs")
+		if err := os.WriteFile(pr, []byte("aaa refs/heads/a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		if err := os.WriteFile(pr, []byte("bbb refs/heads/a\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/standalone-pr/.git/packed-refs") {
+			t.Fatalf("Check() = %v, want packed-refs rewrite drift", err)
+		}
+	})
+
+	t.Run("linked admin config rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		wt := filepath.Join(root, "4", "linked-cfg")
+		admin := filepath.Join(t.TempDir(), "admin")
+		makeLinkedWorktree(t, wt, admin, "ref: refs/heads/smind/orig\n")
+		cfg := filepath.Join(admin, "config")
+		if err := os.WriteFile(cfg, []byte("[core]\n\ta = 1\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		if err := os.WriteFile(cfg, []byte("[core]\n\ta = 2\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/linked-cfg/.git/config") {
+			t.Fatalf("Check() = %v, want linked config rewrite drift", err)
+		}
+	})
+
+	t.Run("linked admin gitdir pointer rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		wt := filepath.Join(root, "4", "linked-ptr")
+		admin := filepath.Join(t.TempDir(), "admin")
+		makeLinkedWorktree(t, wt, admin, "ref: refs/heads/smind/orig\n")
+		ptr := filepath.Join(admin, "gitdir")
+		if err := os.WriteFile(ptr, []byte(filepath.Join(wt, ".git")+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		if err := os.WriteFile(ptr, []byte("/elsewhere/.git\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/linked-ptr/.git/gitdir") {
+			t.Fatalf("Check() = %v, want gitdir pointer rewrite drift", err)
+		}
+	})
 }

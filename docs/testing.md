@@ -18,7 +18,9 @@ Two guards prevent regressions:
   `USERPROFILE` to temporary directories, preserves Go caches, resolves symlink
   roots, and fails closed on snapshot/config read errors. Its manifest tracks
   top-level root entries, worktree slots, and each worktree's `.git` signature
-  and `HEAD` — catching created, removed, or metadata-rewritten worktrees
+  plus small git metadata files (`HEAD`, `config`, `packed-refs` for a
+  standalone `.git`; `HEAD`, `gitdir`, `config` of a linked worktree's admin
+  dir; never the index, objects or logs) — catching created, removed, or metadata-rewritten worktrees
   without walking working-tree files (`node_modules`, build output, concurrent
   edits in sibling worktrees) or the current worktree's `tmp/`. Teardown fails
   on add, modify, or delete manifest drift. It never prints config or file

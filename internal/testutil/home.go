@@ -436,7 +436,7 @@ func captureGitMetadata(m *rootManifest, wtPath, wtRel string) error {
 	gitRel := wtRel + "/.git"
 	if info.IsDir() {
 		m.entries[gitRel] = dirSig(info)
-		return captureHeadFile(m, filepath.Join(gitPath, "HEAD"), gitRel+"/HEAD")
+		return captureAdminFiles(m, gitPath, gitRel, standaloneGitFiles)
 	}
 	sig, data, err := fileSigWithHash(gitPath, info)
 	if err != nil {
@@ -446,13 +446,29 @@ func captureGitMetadata(m *rootManifest, wtPath, wtRel string) error {
 	if fsutil.IsLink(info.Mode()) {
 		if resolved, rerr := filepath.EvalSymlinks(gitPath); rerr == nil {
 			if rinfo, serr := os.Stat(resolved); serr == nil && rinfo.IsDir() {
-				return captureHeadFile(m, filepath.Join(resolved, "HEAD"), gitRel+"/HEAD")
+				return captureAdminFiles(m, resolved, gitRel, standaloneGitFiles)
 			}
 		}
 		return nil
 	}
 	if gitdir := parseGitDir(wtPath, data); gitdir != "" {
-		return captureHeadFile(m, filepath.Join(gitdir, "HEAD"), gitRel+"/HEAD")
+		return captureAdminFiles(m, gitdir, gitRel, linkedGitFiles)
+	}
+	return nil
+}
+
+// Small git metadata files whose rewrite must be caught. No index, objects or
+// logs: those change constantly during normal git use.
+var (
+	standaloneGitFiles = []string{"HEAD", "config", "packed-refs"}
+	linkedGitFiles     = []string{"HEAD", "gitdir", "config"}
+)
+
+func captureAdminFiles(m *rootManifest, adminDir, gitRel string, names []string) error {
+	for _, name := range names {
+		if err := captureHeadFile(m, filepath.Join(adminDir, name), gitRel+"/"+name); err != nil {
+			return err
+		}
 	}
 	return nil
 }
