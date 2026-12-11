@@ -180,6 +180,16 @@ func (s *Store) AckPRWatch(id, eventID int64, now time.Time) error {
 	return err
 }
 
+// HasPRWatchEvent reports whether watchID already has an event with fingerprint.
+func (s *Store) HasPRWatchEvent(watchID int64, fingerprint string) (bool, error) {
+	var n int
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pr_watch_events WHERE watch_id = ? AND fingerprint = ?`,
+		watchID, fingerprint).Scan(&n); err != nil {
+		return false, err
+	}
+	return n > 0, nil
+}
+
 // InsertPRWatchEvent records ev unless the watch already holds its
 // fingerprint; fresh reports whether a row was inserted.
 func (s *Store) InsertPRWatchEvent(ev PRWatchEvent, now time.Time) (PRWatchEvent, bool, error) {
@@ -214,4 +224,42 @@ func (s *Store) ListPRWatchEvents(watchID, afterID int64) ([]PRWatchEvent, error
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// PRWatchRerun records one automatic re-run triggered by the PR watch for an
+// infrastructure failure (#1421).
+type PRWatchRerun struct {
+	ID        int64
+	WatchID   int64
+	Repo      string
+	PRNumber  int
+	HeadSha   string
+	RunID     int64
+	Reason    string
+	CreatedAt time.Time
+}
+
+// RecordPRWatchRerun inserts a durable re-run record for cap enforcement.
+func (s *Store) RecordPRWatchRerun(r PRWatchRerun, now time.Time) (int64, error) {
+	res, err := s.db.Exec(`INSERT INTO pr_watch_reruns (watch_id, repo, pr_number, head_sha, run_id, reason, created_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`, r.WatchID, r.Repo, r.PRNumber, r.HeadSha, r.RunID, r.Reason, now.UTC())
+	if err != nil {
+		return 0, fmt.Errorf("record pr watch rerun: %w", err)
+	}
+	id, _ := res.LastInsertId()
+	return id, nil
+}
+
+// CountPRWatchReruns returns how many automatic infra re-runs have been
+// triggered for (repo, prNumber, headSha) and for (repo, prNumber) overall.
+func (s *Store) CountPRWatchReruns(repo string, prNumber int, headSha string) (headCount, prCount int, err error) {
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pr_watch_reruns WHERE repo = ? AND pr_number = ? AND head_sha = ?`,
+		repo, prNumber, headSha).Scan(&headCount); err != nil {
+		return 0, 0, fmt.Errorf("count pr watch reruns for head: %w", err)
+	}
+	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pr_watch_reruns WHERE repo = ? AND pr_number = ?`,
+		repo, prNumber).Scan(&prCount); err != nil {
+		return 0, 0, fmt.Errorf("count pr watch reruns for pr: %w", err)
+	}
+	return headCount, prCount, nil
 }
