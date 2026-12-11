@@ -694,6 +694,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	policySweep := startPolicySweeper(db)
 	admit := newSeatAdmission(reg, profReg, db)
+	inboxH.admit = admit
 	profileListRaw := hs["profile.list"] // the plugin session must not get the seat-filtered form
 	hs["profile.list"] = admit.wrapProfileList(hs["profile.list"])
 	// #1068 (ADR-0027 R6): the structured handoff pair. handoff.submit is a
