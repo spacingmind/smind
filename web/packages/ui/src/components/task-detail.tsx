@@ -8,6 +8,9 @@ import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 import { TaskLineageChips, TaskSpawnedBy } from "@/components/task-lineage";
 import { TaskRelatedSection } from "@/components/task-related-section";
 import { ValidationBadge } from "@/components/validation/validation-badge";
+import { ValidationCard } from "@/components/validation/validation-card";
+import { ValidationHistory } from "@/components/validation/validation-history";
+import { useValidations } from "@/hooks/use-validations";
 import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { AttachmentDropOverlay } from "@/components/composer/attachment-drop-overlay";
@@ -216,6 +219,7 @@ export function TaskDetailPane({
   // git state fresh (task.gitFocus): TaskDetail is mounted exactly while a task is open.
   const git = useTaskGit(task);
   useTaskGitFocus(taskHasGit(task) ? task.ID : null);
+  const { data: validations = [] } = useValidations(task.ID);
 
   // Every run currently holding an unanswered permission request or agent
   // question (ADR-0055) -- in practice at most one (a task has one active
@@ -606,6 +610,12 @@ export function TaskDetailPane({
         task={task}
         client={client as WsClient | null}
       />
+      {validations.length > 0 && (
+        <div className="flex flex-col gap-2 border-b px-3 py-2">
+          <ValidationCard validations={validations} prHeadSha={git?.pr?.headSha} />
+          <ValidationHistory validations={validations} prHeadSha={git?.pr?.headSha} />
+        </div>
+      )}
 
       {task.worktreeMode === "none" && (
         <p data-testid="no-worktree-notice" className="border-b px-3 py-2 text-ui-sm text-foreground-muted">
