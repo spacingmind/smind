@@ -1023,6 +1023,33 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1425: the keep marker (a human's "never garbage-collect this task",
+		// e.g. a standing Supervisor) and the worktree GC's audit log.
+		name: "worktree_gc",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS task_keep (
+					task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+					created_at TIMESTAMP NOT NULL
+				)`,
+				`CREATE TABLE IF NOT EXISTS worktree_gc_audit (
+					id         INTEGER PRIMARY KEY AUTOINCREMENT,
+					task_id    INTEGER NOT NULL,
+					decision   TEXT NOT NULL,
+					reason     TEXT NOT NULL,
+					dry_run    INTEGER NOT NULL DEFAULT 0,
+					created_at TIMESTAMP NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_worktree_gc_audit_created ON worktree_gc_audit(created_at)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and
