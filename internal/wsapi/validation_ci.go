@@ -34,6 +34,25 @@ func (g ghCIForge) Repo(ctx context.Context, dir string) (forge.Repo, error) {
 	return g.h.c.Repo(ctx, dir)
 }
 
+// ciGateInapplicableErr reports whether a gitstate.Service.Refresh error means
+// the CI gate does not apply to this task (not tracked, gitless / no git, no
+// worktree, or no GitHub remote) rather than a transient or unknown failure
+// that must fail closed.
+func ciGateInapplicableErr(err error) bool {
+	if errors.Is(err, gitstate.ErrNotTracked) {
+		return true
+	}
+	var fe *forge.Error
+	if errors.As(err, &fe) && fe.Code == forge.CodeNoRemote {
+		return true
+	}
+	var pe *forge.PRError
+	if errors.As(err, &pe) && pe.Code == forge.CodeTaskNoWorktree {
+		return true
+	}
+	return false
+}
+
 // validationCIGate reports CI state for commit sha on task taskID, used by
 // validation.request. It refreshes the task's PR snapshot first so a stale
 // cached "pending" (for example after `gh pr update-branch`) is not read, and
@@ -47,8 +66,7 @@ func validationCIGate(ctx context.Context, gitSvc gitStateService, f ciForge, db
 	}
 	tg, err := gitSvc.Refresh(taskID)
 	if err != nil {
-		if errors.Is(err, gitstate.ErrNotTracked) {
-			// Not tracked / no git: unaffected.
+		if ciGateInapplicableErr(err) {
 			return "", false, nil
 		}
 		return "", true, fmt.Errorf("could not refresh CI state: %w", err)

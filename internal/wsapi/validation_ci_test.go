@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
@@ -208,5 +209,96 @@ func TestValidationCIGate_RefreshError_NotSilentlyStale(t *testing.T) {
 	state, hasRemote, err := validationCIGate(context.Background(), untrackedFake, fakeCIForge{available: true}, nil, e.seatTask.ID, e.head)
 	if err != nil || hasRemote || state != "" {
 		t.Fatalf("ErrNotTracked = (%q, %v, %v), want (\"\", false, nil)", state, hasRemote, err)
+	}
+}
+
+func TestValidationCIGate_RefreshErrorClasses(t *testing.T) {
+	t.Parallel()
+	const sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+	cases := []struct {
+		name           string
+		err            error
+		wantFailClosed bool
+	}{
+		// Inapplicable classes: gate must return ("", false, nil) and leave the request unaffected.
+		{
+			name:           "not_tracked_or_gitless",
+			err:            gitstate.ErrNotTracked,
+			wantFailClosed: false,
+		},
+		{
+			name:           "no_worktree",
+			err:            forge.NewPRError(forge.CodeTaskNoWorktree, "task has no worktree"),
+			wantFailClosed: false,
+		},
+		{
+			name:           "no_github_remote",
+			err:            forge.NewError(forge.CodeNoRemote, "no git remotes found"),
+			wantFailClosed: false,
+		},
+		// Transient / unknown classes: gate must fail closed with "could not refresh CI state".
+		{
+			name:           "transient_refresh_limited",
+			err:            &gitstate.RefreshLimitedError{RetryAt: time.Now().Add(5 * time.Second)},
+			wantFailClosed: true,
+		},
+		{
+			name:           "transient_rate_limit",
+			err:            forge.NewError(forge.CodeRateLimited, "API rate limit exceeded"),
+			wantFailClosed: true,
+		},
+		{
+			name:           "transient_auth",
+			err:            forge.NewError(forge.CodeUnauthenticated, "gh auth login required"),
+			wantFailClosed: true,
+		},
+		{
+			name:           "transient_network_timeout",
+			err:            forge.NewError(forge.CodeTimeout, "i/o timeout"),
+			wantFailClosed: true,
+		},
+		{
+			name:           "transient_context_deadline",
+			err:            context.DeadlineExceeded,
+			wantFailClosed: true,
+		},
+		{
+			name:           "transient_gh_missing",
+			err:            forge.NewError(forge.CodeCLIMissing, "executable file not found"),
+			wantFailClosed: true,
+		},
+		{
+			name:           "unknown_forge_error",
+			err:            forge.NewError(forge.CodeError, "http 503"),
+			wantFailClosed: true,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			fake := &fakeGitSvc{
+				// Seed Get with stale "success" so any silent fallback would be caught.
+				getPR:  newPR(sha, newChecks("success")),
+				refErr: tc.err,
+			}
+			state, hasRemote, err := validationCIGate(context.Background(), fake, fakeCIForge{available: true}, nil, 1, sha)
+			if fake.getCalls.Load() != 0 {
+				t.Fatalf("expected 0 Get fallback calls, got %d", fake.getCalls.Load())
+			}
+			if tc.wantFailClosed {
+				if err == nil {
+					t.Fatalf("expected fail-closed error, got (%q, %v, nil)", state, hasRemote)
+				}
+				if !strings.Contains(err.Error(), "could not refresh CI state") {
+					t.Fatalf("err = %v, want mention of %q", err, "could not refresh CI state")
+				}
+				return
+			}
+			if err != nil || hasRemote || state != "" {
+				t.Fatalf("got (%q, %v, %v), want (\"\", false, nil)", state, hasRemote, err)
+			}
+		})
 	}
 }
