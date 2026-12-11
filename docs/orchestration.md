@@ -725,6 +725,19 @@ steward, stall and fleet events, and inbox setters) with a 250 ms debounce and
 no periodic 2 s poll. When the derived fingerprint changes, `wsapi` publishes
 `inbox.changed`.
 
+**Agent read-only access (#1478):** Two read-only MCP tools (`inbox_list` with
+optional `{kinds, states, limit}`, and `inbox_count`, both annotated
+`ReadOnlyHint: true`) wrap `inbox.list` and `inbox.count`. The daemon admits
+run-scoped callers only when the caller's seat profile grants
+`orchestrationTools` (supervisor/lead seats); peers, validators, unmanaged
+profiles and unprofiled runs are refused with the standard agent-refusal error.
+Reads return the same derived rows and counts as the web inbox (permission rows
+carry only the redacted summary and ids, never more detail than
+`task_permissions`), never mark items seen, never poke the inbox consumer, and
+make no provider or network call. `inbox.seen`, `inbox.snooze`, `inbox.resolve`
+and `inbox.act` stay Human-only, remain off `RunScopedMethods`, and have no MCP
+tool.
+
 ## Watching a PR (#1385)
 
 A **watch** is a persisted, declared interest in one task's pull request (`pr_watches`, with the mapped changes in
