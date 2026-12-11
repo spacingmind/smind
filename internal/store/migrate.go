@@ -1042,6 +1042,12 @@ var migrations = []migration{
 					created_at TIMESTAMP NOT NULL
 				)`,
 				`CREATE INDEX IF NOT EXISTS idx_worktree_gc_audit_created ON worktree_gc_audit(created_at)`,
+				// A GC-archived task whose worktree cleanup has not completed. Written in
+				// the archive's own transaction, deleted when the cleanup finished.
+				`CREATE TABLE IF NOT EXISTS worktree_gc_cleanup (
+					task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+					created_at TIMESTAMP NOT NULL
+				)`,
 			} {
 				if _, err := db.Exec(q); err != nil {
 					return err

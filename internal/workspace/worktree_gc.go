@@ -5,6 +5,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
+	"github.com/spacingmind/smind/internal/store"
 )
 
 // GCFacts is what the worktree GC (#1425) reads about one task. It comes from
@@ -132,15 +133,20 @@ func (m *Manager) ArchiveForGC(id int64) (deletedBranch bool, err error) {
 	if !changed {
 		return false, fmt.Errorf("archive task %d: already archived", id)
 	}
-	if err := m.checkpointAndRemoveWorktree(t); err != nil {
-		return false, fmt.Errorf("task %d archived but its worktree was not removed: %w", id, err)
-	}
-	m.closedScratch(id)
+	// The archive transaction also recorded the cleanup as pending. A failure
+	// from here leaves it there: a later sweep retries CleanupForGC.
 	if at, gerr := m.store.GetTask(id); gerr == nil {
 		if n := m.getNotifier(); n != nil {
 			n.NotifyTaskArchived(at)
 		}
 		m.notifyTask(at)
+	}
+	if err := m.checkpointAndRemoveWorktree(t); err != nil {
+		return false, fmt.Errorf("task %d: %w: %v", id, store.ErrCleanupPending, err)
+	}
+	m.closedScratch(id)
+	if err := m.store.ClearGCCleanup(id); err != nil {
+		return false, fmt.Errorf("task %d: %w: cleanup done but not recorded: %v", id, store.ErrCleanupPending, err)
 	}
 	if !deletable || tip == "" {
 		return false, nil
@@ -152,4 +158,24 @@ func (m *Manager) ArchiveForGC(id int64) (deletedBranch bool, err error) {
 		return true, fmt.Errorf("archive task %d: branch deleted but not recorded: %w", id, err)
 	}
 	return true, nil
+}
+
+// CleanupForGC retries the worktree cleanup of a task the GC already archived
+// (a checkpoint or removal failed the first time). It never re-decides the
+// archive and never forces: it is the same checkpoint-then-remove step, which
+// is idempotent (an already-removed worktree is a no-op). The branch is left
+// alone on a retry. On success the task leaves the pending list.
+func (m *Manager) CleanupForGC(id int64) error {
+	t, err := m.store.GetTask(id)
+	if err != nil {
+		return fmt.Errorf("cleanup task %d: %w", id, err)
+	}
+	if t.ArchivedAt == nil {
+		return fmt.Errorf("cleanup task %d: not archived", id)
+	}
+	if err := m.checkpointAndRemoveWorktree(t); err != nil {
+		return err
+	}
+	m.closedScratch(id)
+	return m.store.ClearGCCleanup(id)
 }

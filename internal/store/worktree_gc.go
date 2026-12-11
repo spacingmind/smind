@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"fmt"
 	"time"
 )
@@ -10,6 +11,10 @@ const (
 	GCArchived     = "archived"
 	GCSkipped      = "skipped"
 	GCWouldArchive = "would_archive"
+	// GCCleanupDone and GCCleanupFailed record one retry of an archived task's
+	// worktree cleanup.
+	GCCleanupDone   = "cleanup_done"
+	GCCleanupFailed = "cleanup_failed"
 )
 
 // SetTaskKeep marks (keep) or unmarks task id as never to be garbage-collected
@@ -34,6 +39,36 @@ func (s *Store) TaskKept(id int64) (bool, error) {
 		return false, err
 	}
 	return n > 0, nil
+}
+
+// ErrCleanupPending is returned (wrapped) by the GC archive when the task row
+// was archived but the worktree cleanup failed: the task stays on the
+// worktree_gc_cleanup list and later sweeps retry the cleanup.
+var ErrCleanupPending = errors.New("archived, worktree cleanup pending")
+
+// ListGCCleanupPending returns the archived tasks whose GC cleanup has not
+// completed, oldest first.
+func (s *Store) ListGCCleanupPending() ([]int64, error) {
+	rows, err := s.db.Query(`SELECT task_id FROM worktree_gc_cleanup ORDER BY task_id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	return ids, rows.Err()
+}
+
+// ClearGCCleanup removes task id from the pending-cleanup list.
+func (s *Store) ClearGCCleanup(id int64) error {
+	_, err := s.db.Exec(`DELETE FROM worktree_gc_cleanup WHERE task_id = ?`, id)
+	return err
 }
 
 // ListActiveTaskIDs returns every non-archived task id, ordered by id.

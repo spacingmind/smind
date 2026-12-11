@@ -251,6 +251,15 @@ func (h worktreeGCHost) Archive(taskID int64) (bool, error) {
 	return h.wm.ArchiveForGC(taskID)
 }
 
+func (h worktreeGCHost) Cleanup(taskID int64) error {
+	release, err := h.reg.TryBeginArchive(taskID)
+	if err != nil {
+		return err
+	}
+	defer release()
+	return h.wm.CleanupForGC(taskID)
+}
+
 // targetTaskOrChatGone reports whether a target-mode fire's task or chat is
 // gone (deleted or archived), so the queued item can never be delivered. It
 // reads the target from the automation definition (not an in-memory map) so it

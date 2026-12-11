@@ -1046,3 +1046,22 @@ integration branch, nobody else has it checked out, and its tip did not move
 during the archive. A branch with commits is always kept. Every archive and
 every skip is written to the `worktree_gc_audit` table and the daemon log with
 its reason; a repeated identical skip is not re-audited.
+
+The sweep is idempotent and self-healing. The archive update also inserts the
+task into `worktree_gc_cleanup` in the same transaction, and the row is deleted
+only when the cleanup finished. Every sweep first retries the cleanup of the
+tasks still listed (the same checkpoint-then-remove step, which is a no-op for
+a worktree that is already gone). It never re-decides the archive, never forces,
+and skips a task a human has marked keep. Each retry is audited as
+`cleanup_done` or `cleanup_failed` with its reason, one row per attempt. A
+retry does not delete the branch: a leftover branch is harmless, and the
+no-commits-of-its-own proof is only taken at archive time.
+
+| Step | If it fails midway |
+| --- | --- |
+| archive row (+ cleanup-pending row) | One transaction: both or neither. A keep marker makes it a no-op, so a kept task is untouched. |
+| checkpoint | The task stays archived and pending; the worktree is untouched; the next sweep retries and audits. |
+| worktree removal | Same: pending, retried. Removal of a missing worktree succeeds. |
+| branch deletion | Not retried by design: the branch stays, nothing leaks but a ref. If it ran but was not recorded, the audit says so. |
+| clearing the pending row | The retry runs again on the next sweep and finds nothing to remove. |
+| audit write | Logged only; it never blocks or reverses the work, and the pending row, not the audit, drives the retry. |

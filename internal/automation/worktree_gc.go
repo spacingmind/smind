@@ -51,6 +51,10 @@ type GCHost interface {
 	// qualifies but has no known PR; it returns the PR state afterwards.
 	LookupPR(taskID int64) string
 	Archive(taskID int64) (deletedBranch bool, err error)
+	// Cleanup retries the worktree cleanup of a task the GC archived whose
+	// cleanup failed (store.ErrCleanupPending). It never re-decides the archive
+	// and never forces.
+	Cleanup(taskID int64) error
 }
 
 type gcState struct {
@@ -82,6 +86,9 @@ func (e *Engine) gcSweepLocked(cfg Config, now time.Time, force bool) {
 		log.Printf("worktree gc: list tasks: %v", err)
 		return
 	}
+	if !cfg.WorktreeGCDryRun {
+		e.gcRetryCleanups(now)
+	}
 	targets := e.gcAutomationTargets()
 	// Highest id first: children are created after their parents, so a tree is
 	// collected leaf-first inside one pass.
@@ -109,6 +116,14 @@ func (e *Engine) gcSweepLocked(cfg Config, now time.Time, force bool) {
 				e.gcSkip(id, "keep: marked by a human during the sweep, never collected", now)
 				continue
 			}
+			if errors.Is(err, store.ErrCleanupPending) {
+				// The task row is archived (a decision never retried); only the
+				// worktree cleanup is pending and later sweeps retry it.
+				archives++
+				delete(e.gc.lastSkip, id)
+				e.gcAudit(id, store.GCArchived, reason+"; worktree cleanup pending, will retry: "+err.Error(), false, now)
+				continue
+			}
 			if err != nil {
 				e.gcSkip(id, "archive refused: "+err.Error(), now)
 				continue
@@ -133,6 +148,31 @@ func (e *Engine) gcSweepLocked(cfg Config, now time.Time, force bool) {
 		if _, err := e.d.Store.PruneWorktreeGCAudit(now.Add(-auditRetention)); err != nil {
 			log.Printf("worktree gc: prune audit: %v", err)
 		}
+	}
+}
+
+// gcRetryCleanups retries the worktree cleanup of tasks the GC archived whose
+// cleanup failed. The archive is never re-decided and nothing is forced; every
+// attempt is audited with its result. A task a human has since marked keep is
+// left alone.
+func (e *Engine) gcRetryCleanups(now time.Time) {
+	ids, err := e.d.Store.ListGCCleanupPending()
+	if err != nil {
+		log.Printf("worktree gc: list pending cleanups: %v", err)
+		return
+	}
+	for i, id := range ids {
+		if i >= gcMaxArchives {
+			break
+		}
+		if kept, err := e.d.Store.TaskKept(id); err != nil || kept {
+			continue
+		}
+		if err := e.d.GC.Cleanup(id); err != nil {
+			e.gcAudit(id, store.GCCleanupFailed, "retry of the worktree cleanup failed, will retry: "+err.Error(), false, now)
+			continue
+		}
+		e.gcAudit(id, store.GCCleanupDone, "retry of the worktree cleanup succeeded", false, now)
 	}
 }
 

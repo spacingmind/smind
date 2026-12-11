@@ -3,6 +3,7 @@ package automation
 import (
 	"context"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -19,15 +20,18 @@ type fakeGC struct {
 	deleted    map[int64]bool
 	st         *store.Store // archives for real, so a parent sees its child gone
 
-	archived   []int64
-	removed    []int64
-	afterFacts func(id int64)
-	factsCalls int
-	lookups    int
+	archived []int64
+	removed  []int64
+	cleanups []int64
+	// checkpointFails[id] is how many checkpoint attempts fail before one succeeds.
+	checkpointFails map[int64]int
+	afterFacts      func(id int64)
+	factsCalls      int
+	lookups         int
 }
 
 func newFakeGC() *fakeGC {
-	return &fakeGC{facts: map[int64]GCFacts{}, factsErr: map[int64]error{}, lookup: map[int64]string{}, archiveErr: map[int64]error{}, deleted: map[int64]bool{}}
+	return &fakeGC{facts: map[int64]GCFacts{}, factsErr: map[int64]error{}, lookup: map[int64]string{}, archiveErr: map[int64]error{}, deleted: map[int64]bool{}, checkpointFails: map[int64]int{}}
 }
 
 func (f *fakeGC) Facts(id int64) (GCFacts, error) {
@@ -57,9 +61,27 @@ func (f *fakeGC) Archive(id int64) (bool, error) {
 			return false, err
 		}
 	}
-	f.removed = append(f.removed, id) // worktree and branch go only after the archive committed
 	f.archived = append(f.archived, id)
+	if f.checkpointFails[id] > 0 { // the archive committed, the checkpoint failed
+		f.checkpointFails[id]--
+		return false, fmt.Errorf("task %d: %w: checkpoint failed", id, store.ErrCleanupPending)
+	}
+	f.removed = append(f.removed, id) // worktree and branch go only after the archive committed
+	if f.st != nil {
+		_ = f.st.ClearGCCleanup(id)
+	}
 	return f.deleted[id], nil
+}
+
+// Cleanup is the retry: the same checkpoint step, failing while the test says so.
+func (f *fakeGC) Cleanup(id int64) error {
+	f.cleanups = append(f.cleanups, id)
+	if f.checkpointFails[id] > 0 {
+		f.checkpointFails[id]--
+		return errors.New("checkpoint failed again")
+	}
+	f.removed = append(f.removed, id)
+	return f.st.ClearGCCleanup(id)
 }
 
 type gcEnv struct {
@@ -354,6 +376,91 @@ func TestWorktreeGC_NoWorktreeAndRecent_Skip(t *testing.T) {
 	e2.eng.SweepWorktreeGC()
 	if r, ok := e2.auditFor(fresh.ID); !ok || !strings.Contains(r.Reason, "minimum idle") || len(e2.gc.archived) != 0 {
 		t.Fatalf("audit = %+v, archived %v", r, e2.gc.archived)
+	}
+}
+
+// The archive committed but the checkpoint failed: the next sweep retries the
+// cleanup (not the archive), audits each attempt, and never touches a kept task.
+func TestWorktreeGC_CheckpointFailure_RetriedNextSweep(t *testing.T) {
+	e := newGCEnv(t)
+	tk := e.task("checkpoint fails once", nil)
+	e.merged(tk.ID)
+	kept := e.task("standing", nil)
+	e.merged(kept.ID)
+	if err := e.st.SetTaskKeep(kept.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	e.gc.checkpointFails[tk.ID] = 1
+
+	e.eng.SweepWorktreeGC() // archive commits, checkpoint fails
+	got, err := e.st.GetTask(tk.ID)
+	if err != nil || got.ArchivedAt == nil {
+		t.Fatalf("task not archived: %+v err=%v", got, err)
+	}
+	if len(e.gc.removed) != 0 {
+		t.Fatalf("worktree removed despite the failed checkpoint: %v", e.gc.removed)
+	}
+	if pend, _ := e.st.ListGCCleanupPending(); len(pend) != 1 || pend[0] != tk.ID {
+		t.Fatalf("pending cleanups = %v, want [%d]", pend, tk.ID)
+	}
+	r, ok := e.auditFor(tk.ID)
+	if !ok || r.Decision != store.GCArchived || !strings.Contains(r.Reason, "cleanup pending") {
+		t.Fatalf("first audit = %+v, ok = %v", r, ok)
+	}
+
+	e.eng.SweepWorktreeGC() // the retry succeeds
+	if len(e.gc.removed) != 1 || e.gc.removed[0] != tk.ID {
+		t.Fatalf("worktree not removed on the second sweep: %v", e.gc.removed)
+	}
+	if len(e.gc.archived) != 1 {
+		t.Fatalf("the archive decision was repeated: %v", e.gc.archived)
+	}
+	if pend, _ := e.st.ListGCCleanupPending(); len(pend) != 0 {
+		t.Fatalf("cleanup still pending after success: %v", pend)
+	}
+	var rows []store.WorktreeGCAudit
+	for _, a := range e.audits() {
+		if a.TaskID == tk.ID {
+			rows = append(rows, a)
+		}
+	}
+	if len(rows) != 2 || rows[0].Decision != store.GCCleanupDone || rows[1].Decision != store.GCArchived {
+		t.Fatalf("want one audit row per attempt (archive, retry), got %+v", rows)
+	}
+
+	e.eng.SweepWorktreeGC()                              // nothing left to do
+	if len(e.gc.cleanups) != 1 || len(e.audits()) != 3 { // 2 for tk + the keep skip
+		t.Fatalf("a finished cleanup was retried or re-audited: cleanups=%v audits=%+v", e.gc.cleanups, e.audits())
+	}
+	for _, id := range append(append([]int64{}, e.gc.archived...), e.gc.removed...) {
+		if id == kept.ID {
+			t.Fatalf("kept task touched")
+		}
+	}
+}
+
+// A retry that fails again is audited as a failure, stays pending, and succeeds later.
+func TestWorktreeGC_CheckpointFailure_RetryFailsThenSucceeds(t *testing.T) {
+	e := newGCEnv(t)
+	tk := e.task("flaky", nil)
+	e.merged(tk.ID)
+	e.gc.checkpointFails[tk.ID] = 2
+
+	e.eng.SweepWorktreeGC()
+	e.eng.SweepWorktreeGC()
+	if pend, _ := e.st.ListGCCleanupPending(); len(pend) != 1 {
+		t.Fatalf("pending = %v, want the task still pending", pend)
+	}
+	e.eng.SweepWorktreeGC()
+	if pend, _ := e.st.ListGCCleanupPending(); len(pend) != 0 || len(e.gc.removed) != 1 {
+		t.Fatalf("pending = %v removed = %v", pend, e.gc.removed)
+	}
+	var decisions []string
+	for _, a := range e.audits() {
+		decisions = append(decisions, a.Decision)
+	}
+	if strings.Join(decisions, ",") != store.GCCleanupDone+","+store.GCCleanupFailed+","+store.GCArchived {
+		t.Fatalf("audit decisions (newest first) = %v", decisions)
 	}
 }
 

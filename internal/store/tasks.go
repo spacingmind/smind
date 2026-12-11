@@ -384,6 +384,12 @@ func (s *Store) archiveTask(id int64, unlessKept bool) (changed bool, err error)
 			return nil, nil // already archived: no transition
 		}
 		changed = true
+		if unlessKept {
+			// Same transaction as the archive: the cleanup debt can never be lost.
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO worktree_gc_cleanup (task_id, created_at) VALUES (?, ?)`, id, now); err != nil {
+				return nil, err
+			}
+		}
 		if err := cancelFollowsForTaskTx(tx, id, now); err != nil {
 			return nil, err
 		}
