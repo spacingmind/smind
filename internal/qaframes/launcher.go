@@ -234,7 +234,6 @@ loop:
 			var ev struct {
 				Event string `json:"event"`
 				PID   int    `json:"pid"`
-				Error string `json:"error"`
 				DriverResult
 			}
 			if json.Unmarshal([]byte(ln), &ev) != nil {

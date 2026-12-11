@@ -73,7 +73,6 @@ internal/plugins/host/hosttest:TestHelpers_DieWithTestBinary
 internal/push:TestExpoBadTicketCount
 internal/push:TestExpoContextCancelled
 internal/push:TestExpoSendsAndMapsTickets
-internal/qaframes:TestFramesRun_E2E_RealBrowser
 internal/qaframes:TestFramesRun_SelfCleaning_NoOrphans
 internal/qaframes:TestSupervisor_KillAll_StopsStartedChild_AllOSes
 internal/quota:TestGetBodyCancelledContext
