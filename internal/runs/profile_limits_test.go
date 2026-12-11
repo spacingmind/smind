@@ -98,6 +98,126 @@ func TestRecord_DoneDoesNotOverwriteDaemonStopReason(t *testing.T) {
 	}
 }
 
+// TestRun_BudgetBreachStickyAcrossTurnEndInterleavings deterministically forces
+// the bad interleavings between the usage-event budget check and turn end
+// (#1336) through the real forwardEvent -> checkRunBudget -> record -> finish
+// pipeline, with no sleeps and no dependence on CPU scheduling:
+//   - usage over budget followed by a racing Done{end_turn} (when the runner's
+//     select sends Done even after ctx cancellation);
+//   - Done{end_turn} recorded before the over-budget usage event;
+//   - usage over budget with a racing Done{end_turn} and RunPrompt returning
+//     context.Canceled.
+func TestRun_BudgetBreachStickyAcrossTurnEndInterleavings(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		events    []taskrunner.Event
+		finishErr error
+	}{
+		{
+			name: "usage over budget then racing end_turn",
+			events: []taskrunner.Event{
+				{Type: taskrunner.EventTypeUsage, Usage: &taskrunner.Usage{Source: taskrunner.UsageSourceACPUsageUpdate, CostUSD: f64(0.50)}},
+				{Type: taskrunner.EventTypeDone, StopReason: "end_turn"},
+			},
+		},
+		{
+			name: "end_turn before usage over budget",
+			events: []taskrunner.Event{
+				{Type: taskrunner.EventTypeDone, StopReason: "end_turn"},
+				{Type: taskrunner.EventTypeUsage, Usage: &taskrunner.Usage{Source: taskrunner.UsageSourceACPUsageUpdate, CostUSD: f64(0.50)}},
+			},
+		},
+		{
+			name: "usage over budget then racing end_turn with context canceled",
+			events: []taskrunner.Event{
+				{Type: taskrunner.EventTypeUsage, Usage: &taskrunner.Usage{Source: taskrunner.UsageSourceACPUsageUpdate, CostUSD: f64(0.50)}},
+				{Type: taskrunner.EventTypeDone, StopReason: "end_turn"},
+			},
+			finishErr: context.Canceled,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			e := newTreeGuardEnv(t, 1, false)
+			chat, err := e.wm.CreateChat(e.tasks[0].ID, "budget-race")
+			if err != nil {
+				t.Fatalf("CreateChat() error = %v", err)
+			}
+			prof, err := e.st.CreateAgentProfile(store.AgentProfile{Name: "capped", Provider: "glm", BudgetUSD: f64(0.10)})
+			if err != nil {
+				t.Fatalf("CreateAgentProfile() error = %v", err)
+			}
+
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+
+			now := time.Now()
+			r := &run{
+				id:          "run-budget-sticky",
+				taskID:      e.tasks[0].ID,
+				chatID:      chat.ID,
+				provider:    taskrunner.ProviderGLM,
+				prompt:      "hi",
+				profileID:   prof.ID,
+				limits:      &RunLimits{BudgetUSD: f64(0.10)},
+				contract:    true,
+				startedAt:   now,
+				ctx:         ctx,
+				cancel:      cancel,
+				closedCh:    make(chan struct{}),
+				status:      StatusRunning,
+				subscribers: make(map[int]*subQueue),
+			}
+			if _, err := e.st.CreateRun(store.Run{
+				ID: r.id, TaskID: r.taskID, ChatID: r.chatID, Provider: string(r.provider),
+				Prompt: r.prompt, Status: string(StatusRunning), StartedAt: r.startedAt, ProfileID: r.profileID,
+			}); err != nil {
+				t.Fatalf("CreateRun() error = %v", err)
+			}
+			e.reg.mu.Lock()
+			e.reg.runs[r.id] = r
+			e.reg.mu.Unlock()
+
+			for _, ev := range tc.events {
+				e.reg.forwardEvent(r, ev)
+			}
+			if ctx.Err() == nil {
+				t.Fatal("budget breach did not cancel the run context")
+			}
+			e.reg.finish(r, tc.finishErr)
+
+			_, status, err := e.reg.History(r.id)
+			if err != nil {
+				t.Fatalf("History() error = %v", err)
+			}
+			if status.Status != StatusDone {
+				t.Fatalf("status = %q, want %q", status.Status, StatusDone)
+			}
+			if status.StopReason != StopReasonBudgetExceeded {
+				t.Fatalf("stop reason = %q, want %q", status.StopReason, StopReasonBudgetExceeded)
+			}
+			if status.Disposition != DispositionNeedsContinue {
+				t.Fatalf("disposition = %q, want %q", status.Disposition, DispositionNeedsContinue)
+			}
+			if status.Err != "" {
+				t.Fatalf("err = %q, want empty", status.Err)
+			}
+
+			row, err := e.st.GetRun(r.id)
+			if err != nil {
+				t.Fatalf("GetRun() error = %v", err)
+			}
+			if row.Status != string(StatusDone) || row.StopReason != StopReasonBudgetExceeded {
+				t.Fatalf("persisted row = {%s, %q}, want {done, budget_exceeded}", row.Status, row.StopReason)
+			}
+		})
+	}
+}
+
 // TestRun_UnreportedUsageShownAsNotEnforced pins the honest half of the
 // budget (#1068, ADR-0020): a capped run that never reports a cost is
 // never estimated and never stopped -- and says so, as a field a client
