@@ -821,6 +821,11 @@ type run struct {
 	status     Status
 	finishedAt *time.Time
 	stopReason string
+	// budgetExceeded is sticky once checkRunBudget sees a reported cost
+	// over the profile's budget (#1336): neither a racing agent Done
+	// event (end_turn) nor a Done-before-Usage ordering can replace
+	// StopReasonBudgetExceeded with end_turn. Guarded by mu.
+	budgetExceeded bool
 	// rearmedAt is set when a reconcile pass keeps this run alive and
 	// re-arms its timers (#1244).
 	rearmedAt time.Time
@@ -1686,37 +1691,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 	crash.GoThen("runs.forwardEvents", func() {
 		defer close(forwardDone)
 		for e := range events {
-			if reg.forwardHook != nil {
-				reg.forwardHook(e)
-			}
-			if e.Type == taskrunner.EventTypePermissionModeChanged {
-				reg.applyReportedMode(r, e.Text, e.Initial)
-				continue
-			}
-			if e.Type == taskrunner.EventTypeRateLimit {
-				reg.applyRateLimit(r, e.RateLimit)
-				continue
-			}
-			// #1068 (ADR-0027 R5): the daemon-side budget stop for
-			// providers with no budget flag. Strictly before finish (the
-			// forwarder drains before finish reads stopReason), and only
-			// on a REPORTED cost -- unreported usage is never estimated.
-			if e.Type == taskrunner.EventTypeUsage {
-				reg.checkRunBudget(r, e.Usage)
-			}
-			if e.Type == taskrunner.EventTypeEffort {
-				reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
-				continue
-			}
-			// Claude replays user lines. A line equal to the pending steer
-			// becomes user_steer echoed; a line equal to the prompt is the
-			// human's own text and is dropped. ACP user lines are recorded.
-			if e.Type == taskrunner.EventTypeUserMessage && r.runner != nil && r.runner.IsClaude(r.provider) {
-				if reg.absorbClaudeUserLine(r, e.Text) {
-					continue
-				}
-			}
-			reg.record(r, e)
+			reg.forwardEvent(r, e)
 		}
 	}, func() {
 		r.cancel() // set once at construction: no lock (the panic may have been inside one)
@@ -1833,6 +1808,41 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 	<-forwardDone
 	finishing = true
 	reg.finish(r, err)
+}
+
+// forwardEvent processes one runner event in drive's event-forwarder loop.
+func (reg *Registry) forwardEvent(r *run, e taskrunner.Event) {
+	if reg.forwardHook != nil {
+		reg.forwardHook(e)
+	}
+	if e.Type == taskrunner.EventTypePermissionModeChanged {
+		reg.applyReportedMode(r, e.Text, e.Initial)
+		return
+	}
+	if e.Type == taskrunner.EventTypeRateLimit {
+		reg.applyRateLimit(r, e.RateLimit)
+		return
+	}
+	// #1068 (ADR-0027 R5): the daemon-side budget stop for
+	// providers with no budget flag. Strictly before finish (the
+	// forwarder drains before finish reads stopReason), and only
+	// on a REPORTED cost -- unreported usage is never estimated.
+	if e.Type == taskrunner.EventTypeUsage {
+		reg.checkRunBudget(r, e.Usage)
+	}
+	if e.Type == taskrunner.EventTypeEffort {
+		reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
+		return
+	}
+	// Claude replays user lines. A line equal to the pending steer
+	// becomes user_steer echoed; a line equal to the prompt is the
+	// human's own text and is dropped. ACP user lines are recorded.
+	if e.Type == taskrunner.EventTypeUserMessage && r.runner != nil && r.runner.IsClaude(r.provider) {
+		if reg.absorbClaudeUserLine(r, e.Text) {
+			return
+		}
+	}
+	reg.record(r, e)
 }
 
 // runPermissionDecider implements taskrunner.PermissionDecider for one run,
@@ -2387,11 +2397,11 @@ func (reg *Registry) record(r *run, e Event) {
 	r.notePermissionEventLocked(e)
 	r.history = append(r.history, he)
 	r.histBytes += eventBytes(he)
-	if e.Type == taskrunner.EventTypeDone && r.stopReason == "" {
-		// Keep the first terminal reason (#1368): a daemon-set reason such as
-		// budget_exceeded may already be in place when the agent's Done event
-		// arrives (runner select can race ctx cancellation vs Done send). The
-		// agent's end_turn must not overwrite it.
+	if e.Type == taskrunner.EventTypeDone && !r.budgetExceeded && r.stopReason == "" {
+		// Keep the first terminal reason (#1336, #1368): a daemon-set reason
+		// such as budget_exceeded may already be in place when the agent's
+		// Done event arrives (runner select can race ctx cancellation vs
+		// Done send). The agent's end_turn must not overwrite it.
 		r.stopReason = e.StopReason
 	}
 	if e.Type == taskrunner.EventTypeUsage && e.Usage != nil {
@@ -2485,6 +2495,10 @@ func (reg *Registry) finish(r *run, err error) {
 	stopRequested := r.stopRequested
 	pluginStoppedNote := r.pluginStoppedNote
 	stopReason := r.stopReason
+	if r.budgetExceeded && (stopReason == "" || stopReason == "end_turn") {
+		stopReason = StopReasonBudgetExceeded
+		r.stopReason = stopReason
+	}
 	usage := r.usage
 	toolCalls := len(r.toolCallIDs)
 	offered := r.offered
