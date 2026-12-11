@@ -1037,3 +1037,72 @@ commits beyond its base or a dirty worktree is kept and an audit row records
 a human archive (worktree removed, branch kept) and an audit row records
 `archived`. The check runs on run end in the tree and once at daemon start for
 tasks left over.
+
+### Worktree GC (#1425)
+
+Finished task worktrees pile up on disk. The engine can collect them on its own
+tick. It is **off until a human sets `automations.worktreeGc: true`** in
+`config.yaml` (never writable through `config.set`), it runs only while the
+automation kill switch `automations.enabled` is on and the engine is not paused,
+and `automations.worktreeGcDryRun: true` makes it report only (every decision is
+audited as `would_archive`, nothing is archived or deleted). A sweep runs at
+most every 30 minutes, archives at most 10 tasks, and handles a tree leaf-first.
+
+A task is archived only when every one of these holds; the first that fails is
+the audited skip reason:
+
+1. It carries no keep marker. `smind task keep <id>` (and `--off`) is the RPC
+   `task.setKeep`: human-only, not on the agent method list, named in the
+   human-only table and refused to run-scoped callers, so an agent can neither
+   set nor clear it. Mark a standing Supervisor.
+2. It is not the target task of an automation.
+3. Every child task is already archived.
+4. It was untouched for an hour, and its tree has no running or waiting run, no
+   queued prompt and no pending permission or question.
+5. It has a worktree to reclaim (in-place, worktree-none and gitless tasks are
+   left alone) and its pull request is not open.
+6. Its pull request is merged or closed, or it is merged by ancestry, or it has
+   no commits beyond the integration branch. Facts come from local git and the
+   cached PR snapshot; only a task that otherwise qualifies but has no known PR
+   spends the git state service's bounded forge lookup, at most three per sweep.
+7. The #1405 archive guard passes (no uncommitted tracked changes, no commits
+   off the pushed branch). It is re-run at archive time and never forced.
+
+The facts above are read before the archive, so the archive itself is the commit
+point. It is one conditional update (`archive only while there is no keep
+marker`), and a keep a human sets at any point before it wins: the sweep records
+a skip with the reason `keep`. The checkpoint, worktree removal and branch
+deletion happen only after that update succeeded. The other conditions can
+change between the facts and the archive too, and the archive step covers them
+without a re-read: the archive guard (7) is re-run at archive time, so new
+uncommitted or unpushed work refuses it; a run or permission that appears after
+the read is refused by the registry's archive claim (`TryBeginArchive`); an
+automation that starts targeting the task only pauses on the archived target as
+it would for a human archive; and a pull request that opens leaves the pushed
+branch intact, so nothing is lost.
+
+After the archive the task's local branch is deleted only when smind created
+it, it has no commit of its own past its fork point and none beyond the
+integration branch, nobody else has it checked out, and its tip did not move
+during the archive. A branch with commits is always kept. Every archive and
+every skip is written to the `worktree_gc_audit` table and the daemon log with
+its reason; a repeated identical skip is not re-audited.
+
+The sweep is idempotent and self-healing. The archive update also inserts the
+task into `worktree_gc_cleanup` in the same transaction, and the row is deleted
+only when the cleanup finished. Every sweep first retries the cleanup of the
+tasks still listed (the same checkpoint-then-remove step, which is a no-op for
+a worktree that is already gone). It never re-decides the archive, never forces,
+and skips a task a human has marked keep. Each retry is audited as
+`cleanup_done` or `cleanup_failed` with its reason, one row per attempt. A
+retry does not delete the branch: a leftover branch is harmless, and the
+no-commits-of-its-own proof is only taken at archive time.
+
+| Step | If it fails midway |
+| --- | --- |
+| archive row (+ cleanup-pending row) | One transaction: both or neither. A keep marker makes it a no-op, so a kept task is untouched. |
+| checkpoint | The task stays archived and pending; the worktree is untouched; the next sweep retries and audits. |
+| worktree removal | Same: pending, retried. Removal of a missing worktree succeeds. |
+| branch deletion | Not retried by design: the branch stays, nothing leaks but a ref. If it ran but was not recorded, the audit says so. |
+| clearing the pending row | The retry runs again on the next sweep and finds nothing to remove. |
+| audit write | Logged only; it never blocks or reverses the work, and the pending row, not the audit, drives the retry. |

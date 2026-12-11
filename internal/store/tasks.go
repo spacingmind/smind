@@ -342,17 +342,53 @@ func (s *Store) UpdateTaskSpace(id int64, spaceID *int64) (Task, error) {
 // first archival time rather than being bumped forward on a repeated or
 // retried call.
 func (s *Store) ArchiveTask(id int64) (Task, error) {
+	if _, err := s.archiveTask(id, false); err != nil {
+		return Task{}, err
+	}
+	return s.GetTask(id)
+}
+
+// ErrTaskKept is returned by ArchiveTaskUnlessKept when the task carries the
+// keep marker at the moment of the archive.
+var ErrTaskKept = errors.New("task is marked keep")
+
+// ArchiveTaskUnlessKept is the worktree GC's archive (#1425): one conditional
+// UPDATE that archives the task only while it carries no keep marker, so a keep
+// a human sets at any point before this commit wins. It returns ErrTaskKept
+// when the marker is there and changed=false when the task was already archived.
+func (s *Store) ArchiveTaskUnlessKept(id int64) (changed bool, err error) {
+	return s.archiveTask(id, true)
+}
+
+func (s *Store) archiveTask(id int64, unlessKept bool) (changed bool, err error) {
 	now := time.Now().UTC()
-	err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
-		res, err := tx.Exec(
-			`UPDATE tasks SET status = 'archived', archived_at = ? WHERE id = ? AND status != 'archived'`,
-			now, id,
-		)
+	q := `UPDATE tasks SET status = 'archived', archived_at = ? WHERE id = ? AND status != 'archived'`
+	if unlessKept {
+		q += ` AND NOT EXISTS (SELECT 1 FROM task_keep WHERE task_keep.task_id = tasks.id)`
+	}
+	err = s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		res, err := tx.Exec(q, now, id)
 		if err != nil {
 			return nil, err
 		}
 		if n, _ := res.RowsAffected(); n == 0 {
+			if unlessKept {
+				var kept int
+				if err := tx.QueryRow(`SELECT COUNT(*) FROM task_keep WHERE task_id = ?`, id).Scan(&kept); err != nil {
+					return nil, err
+				}
+				if kept > 0 {
+					return nil, ErrTaskKept
+				}
+			}
 			return nil, nil // already archived: no transition
+		}
+		changed = true
+		if unlessKept {
+			// Same transaction as the archive: the cleanup debt can never be lost.
+			if _, err := tx.Exec(`INSERT OR IGNORE INTO worktree_gc_cleanup (task_id, created_at) VALUES (?, ?)`, id, now); err != nil {
+				return nil, err
+			}
 		}
 		if err := cancelFollowsForTaskTx(tx, id, now); err != nil {
 			return nil, err
@@ -360,9 +396,12 @@ func (s *Store) ArchiveTask(id int64) (Task, error) {
 		return taskEventTx(tx, events.KindTaskArchived, id, nil), nil
 	})
 	if err != nil {
-		return Task{}, fmt.Errorf("archive task %d: %w", id, err)
+		if errors.Is(err, ErrTaskKept) {
+			return false, err
+		}
+		return false, fmt.Errorf("archive task %d: %w", id, err)
 	}
-	return s.GetTask(id)
+	return changed, nil
 }
 
 // SetTaskBranchDeleted stamps branch_deleted_at on task id (archive deleted its

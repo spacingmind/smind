@@ -233,6 +233,15 @@ type AutomationsConfig struct {
 	AllowUnattendedModes bool `yaml:"allowUnattendedModes"`
 	// MaxBudgetUSD is the ceiling for a template's per-run budget.
 	MaxBudgetUSD float64 `yaml:"maxBudgetUsd"`
+	// WorktreeGC turns on the worktree garbage collector (#1425): on the
+	// engine's tick it archives finished, merged, idle tasks and removes their
+	// worktrees. Off by default; a human edit of config.yaml, never writable
+	// through config.set. It also needs Enabled (the kill switch) and not
+	// Paused.
+	WorktreeGC bool `yaml:"worktreeGc"`
+	// WorktreeGCDryRun makes the collector only report: every decision is
+	// audited as would_archive, nothing is archived or deleted.
+	WorktreeGCDryRun bool `yaml:"worktreeGcDryRun"`
 }
 
 // DefaultMaxAutomationBudgetUSD is AutomationsConfig.MaxBudgetUSD's default.

@@ -69,6 +69,8 @@ var configKeys = []ConfigKey{
 	{Key: "automations.allowUnattendedModes", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "automations.maxBudgetUsd", Kind: kindFloat, Default: strconv.FormatFloat(DefaultMaxAutomationBudgetUSD, 'f', -1, 64), Reload: "live"},
 	{Key: "automations.allowRemoteManage", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "automations.worktreeGc", Kind: kindBool, Default: "false", Reload: "live"},
+	{Key: "automations.worktreeGcDryRun", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "plugins.allowRemoteManage", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "relay.legacyDevices", Kind: kindBool, Default: "false", Reload: "restart"},
 	{Key: "relay.maxDevices", Kind: kindInt, Default: strconv.Itoa(DefaultRelayMaxDevices), Reload: "restart"},
