@@ -181,6 +181,121 @@ func TestPRWatch_SecondInfraFailure_EscalatesNoRerun(t *testing.T) {
 	}
 }
 
+func infraDetails(runID int64, jobID int, conclusion string, names ...string) forge.PRDetails {
+	var items []forge.CheckItem
+	for i, n := range names {
+		items = append(items, forge.CheckItem{ID: fmt.Sprintf("run:%d:job:%d", runID, jobID+i), Name: n, State: forge.CheckFailure, Status: "COMPLETED", Conclusion: conclusion})
+	}
+	return forge.PRDetails{Checks: forge.DetailChecks{Items: items}}
+}
+
+func TestPRWatch_SecondInfraFailure_EscalationSurvivesNextPoll(t *testing.T) {
+	r, rf := newRerunRig(t)
+	r.watch(15)
+	ib := inboxOf(r)
+
+	// First infra failure -> one re-run.
+	r.f.open = []forge.PR{pr(15, "sha1", forge.ChecksFailure, 1)}
+	r.f.details = infraDetails(901, 1, "TIMED_OUT", "e2e")
+	r.tick(0)
+	// Re-run pending, then failing again: escalation.
+	r.f.open = []forge.PR{pr(15, "sha1", forge.ChecksPending, 0)}
+	r.tick(6 * time.Minute)
+	r.f.open = []forge.PR{pr(15, "sha1", forge.ChecksFailure, 1)}
+	r.f.details = infraDetails(901, 2, "CANCELLED", "e2e")
+	r.tick(6 * time.Minute)
+	if items := prItems(t, ib); len(items) != 1 || items[0].Attention != "high" || !strings.Contains(items[0].Summary, "infra failure persisted") {
+		t.Fatalf("after escalation items = %+v", items)
+	}
+
+	// Later polls: same fingerprint, a different failing check set and a new
+	// updatedAt must not drop the item or re-run.
+	for i := 0; i < 3; i++ {
+		cur := pr(15, "sha1", forge.ChecksFailure, 2)
+		cur.UpdatedAt = fmt.Sprintf("t%d", i+1)
+		r.f.open = []forge.PR{cur}
+		r.f.details = infraDetails(901, 3, "CANCELLED", "e2e", "unit")
+		r.tick(6 * time.Minute)
+		if items := prItems(t, ib); len(items) != 1 || items[0].Attention != "high" {
+			t.Fatalf("poll %d: escalation dropped: %+v", i, items)
+		}
+	}
+	if got := rf.rerunIDs(); len(got) != 1 {
+		t.Fatalf("reruns = %v, want exactly one", got)
+	}
+
+	// Stored state, not memory: with the escalation event gone, the next poll
+	// derives it again from the used re-run row.
+	if _, err := r.db.DB().Exec(`DELETE FROM pr_watch_events WHERE event = ?`, EvCheckFailed); err != nil {
+		t.Fatal(err)
+	}
+	if items := prItems(t, ib); len(items) != 0 {
+		t.Fatalf("items after event delete = %+v", items)
+	}
+	r.tick(6 * time.Minute)
+	if items := prItems(t, ib); len(items) != 1 || !strings.Contains(items[0].Summary, "infra failure persisted") {
+		t.Fatalf("escalation not derived from stored state: %+v", items)
+	}
+
+	// Green clears it; red again on the same head escalates again (no re-run).
+	r.f.open = []forge.PR{pr(15, "sha1", forge.ChecksSuccess, 0)}
+	r.tick(6 * time.Minute)
+	if items := prItems(t, ib); len(items) != 0 {
+		t.Fatalf("green must clear the item: %+v", items)
+	}
+	r.f.open = []forge.PR{pr(15, "sha1", forge.ChecksFailure, 1)}
+	r.f.details = infraDetails(901, 4, "CANCELLED", "e2e")
+	r.tick(6 * time.Minute)
+	if items := prItems(t, ib); len(items) != 1 || !strings.Contains(items[0].Summary, "infra failure persisted") {
+		t.Fatalf("second red on same head lost its escalation: %+v", items)
+	}
+	if got := rf.rerunIDs(); len(got) != 1 {
+		t.Fatalf("reruns = %v, want exactly one", got)
+	}
+}
+
+func TestPRWatch_SetupFailureDoesNotMaskTestFailure(t *testing.T) {
+	r, rf := newRerunRig(t)
+	r.watch(16)
+	var notices []OwnerNotice
+	r.p.NotifyOwner = func(n OwnerNotice) error {
+		notices = append(notices, n)
+		return nil
+	}
+	// Job "unit" has a failed post/setup step AND a failed test step; job
+	// "lint" failed in checkout only.
+	rf.jobsByRun[3001] = []forge.WorkflowJob{
+		{ID: 41, Name: "unit", Status: "completed", Conclusion: "failure", Steps: []forge.WorkflowStep{
+			{Number: 1, Name: "Set up job", Conclusion: "success"},
+			{Number: 2, Name: "Run go test ./...", Conclusion: "failure"},
+			{Number: 3, Name: "Post Run actions/checkout", Conclusion: "failure"},
+		}},
+		{ID: 42, Name: "lint", Status: "completed", Conclusion: "failure", Steps: []forge.WorkflowStep{
+			{Number: 1, Name: "Run actions/checkout@v4", Conclusion: "failure"},
+		}},
+	}
+	r.f.open = []forge.PR{pr(16, "sha-mix", forge.ChecksFailure, 2)}
+	r.f.details = forge.PRDetails{Checks: forge.DetailChecks{Items: []forge.CheckItem{
+		{ID: "run:3001:job:42", Name: "lint", State: forge.CheckFailure, Status: "COMPLETED", Conclusion: "FAILURE"},
+		{ID: "run:3001:job:41", Name: "unit", State: forge.CheckFailure, Status: "COMPLETED", Conclusion: "FAILURE"},
+	}}}
+	r.tick(0)
+	if got := rf.rerunIDs(); len(got) != 0 {
+		t.Fatalf("a test failure must never be re-run: %v", got)
+	}
+	if len(notices) != 1 || len(notices[0].Checks) != 1 || notices[0].Checks[0] != "unit" || notices[0].FailedStep != "Run go test ./..." {
+		t.Fatalf("owner notices = %+v", notices)
+	}
+
+	// Same job: a setup step failing before a later failed test step.
+	if cls, _, _ := classifyJob(forge.WorkflowJob{Conclusion: "failure", Steps: []forge.WorkflowStep{
+		{Name: "Setup Go", Conclusion: "failure"},
+		{Name: "Run go test", Conclusion: "failure"},
+	}}); cls != ClassTest {
+		t.Fatalf("setup+test in one job = %q, want test", cls)
+	}
+}
+
 func TestPRWatch_PerPRRerunCap_EscalatesAfterFive(t *testing.T) {
 	r, rf := newRerunRig(t)
 	w := r.watch(13)

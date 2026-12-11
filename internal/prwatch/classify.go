@@ -274,7 +274,27 @@ func matchJob(jobs []forge.WorkflowJob, jobID int64, name string) (forge.Workflo
 	return forge.WorkflowJob{}, false
 }
 
+// classifyJob looks at every step of the job: a failed test/build step anywhere
+// makes the job a test failure, even when a setup or post step also failed
+// (a setup failure must never mask a real test failure, #1421 AC3).
 func classifyJob(j forge.WorkflowJob) (class, detail, failedStep string) {
+	var cancelledStep, setupStep string
+	for _, s := range j.Steps {
+		switch strings.ToLower(strings.TrimSpace(s.Conclusion)) {
+		case "failure":
+			if isInfraSetupStep(s.Name) {
+				if setupStep == "" {
+					setupStep = s.Name
+				}
+				continue
+			}
+			return ClassTest, "failed_step:" + clean(s.Name), s.Name
+		case "cancelled", "timed_out":
+			if cancelledStep == "" {
+				cancelledStep = s.Name
+			}
+		}
+	}
 	switch strings.ToLower(strings.TrimSpace(j.Conclusion)) {
 	case "cancelled":
 		return ClassInfra, "job_conclusion:cancelled", ""
@@ -283,19 +303,8 @@ func classifyJob(j forge.WorkflowJob) (class, detail, failedStep string) {
 	case "startup_failure":
 		return ClassInfra, "job_conclusion:startup_failure", ""
 	}
-	var cancelledStep string
-	for _, s := range j.Steps {
-		switch strings.ToLower(strings.TrimSpace(s.Conclusion)) {
-		case "failure":
-			if isInfraSetupStep(s.Name) {
-				return ClassInfra, "setup_step:" + clean(s.Name), s.Name
-			}
-			return ClassTest, "failed_step:" + clean(s.Name), s.Name
-		case "cancelled", "timed_out":
-			if cancelledStep == "" {
-				cancelledStep = s.Name
-			}
-		}
+	if setupStep != "" {
+		return ClassInfra, "setup_step:" + clean(setupStep), setupStep
 	}
 	if cancelledStep != "" {
 		return ClassInfra, "step_cancelled:" + clean(cancelledStep), cancelledStep

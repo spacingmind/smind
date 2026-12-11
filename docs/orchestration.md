@@ -750,7 +750,12 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
   - **`infra`:** re-runs the failed workflow run via `gh run rerun <runId> --failed` (`forge.WorkflowRerunner`), capped at
     **1 re-run per head SHA** and **5 per PR** (persisted in `pr_watch_reruns`). The first auto-rerun suppresses the
     high-attention inbox item while the re-run executes; a second infra failure on the same head (or past the 5-per-PR cap)
-    is **not** re-run and escalates to a high-attention `pr` inbox item.
+    is **not** re-run and escalates to a high-attention `pr` inbox item. The escalation is **durable**: every poll also
+    derives it from stored state (the head's `pr_watch_reruns` row used, no re-run pending, no uncleared stored
+    `check_failed` for the head) and stores it again if missing; it stays until the head changes or a `check_passed`.
+    A failed step of a test/build kind anywhere in a job (even beside a failed setup or post step) makes that job, and so
+    the PR, `test`. Known limit: while a re-run is pending (`rerunAwaiting`) a second failure is only seen once the PR's
+    `updatedAt` changes.
   - **`test`:** never re-run. The poller fetches a bounded, sanitized log tail via `CheckLog` (at most 40 lines / 4 KiB,
     fenced as untrusted data) and delivers the failing check name(s) and excerpt to the owning task's newest runnable chat
     via `Runs.NotifyTaskPRFailure`, without placing raw log text in `pr_watch_events`.

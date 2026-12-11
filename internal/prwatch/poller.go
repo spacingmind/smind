@@ -374,6 +374,9 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 			}
 		}
 	}
+	if row, ok := p.ensureEscalation(w, cur, det, &next, terminal, now); ok {
+		fresh = append(fresh, row)
+	}
 	enc, _ := json.Marshal(next)
 	nextAt := now.Add(interval(w))
 	if err := p.DB.SetPRWatchPoll(w.ID, string(enc), &nextAt, 0, "", now); err != nil {
@@ -395,6 +398,63 @@ func (p *Poller) observe(ctx context.Context, prov forge.Provider, repo forge.Re
 			p.Sink.Completed(w)
 		}
 	}
+}
+
+// ensureEscalation makes the "infra failure persisted" escalation durable: it
+// is derived from stored state on every poll, not from an in-memory
+// transition. While the head's checks are red, its one automatic re-run was
+// already used, no re-run is pending, and no stored check_failed event for the
+// head is still uncleared by a later check_passed, one escalation event is
+// stored. The inbox then keeps it until the head changes or the checks go
+// green (a later check_passed).
+func (p *Poller) ensureEscalation(w store.PRWatch, cur forge.PR, det *forge.PRDetails, next *Snapshot, terminal bool, now time.Time) (store.PRWatchEvent, bool) {
+	if terminal || cur.Checks == nil || cur.Checks.State != forge.ChecksFailure || next.RerunAwaiting {
+		return store.PRWatchEvent{}, false
+	}
+	headCount, _, err := p.DB.CountPRWatchReruns(w.Repo, w.PRNumber, cur.HeadSha)
+	if err != nil || headCount < MaxRerunsPerHead {
+		return store.PRWatchEvent{}, false
+	}
+	stored, err := p.DB.ListPRWatchEvents(w.ID, 0)
+	if err != nil {
+		return store.PRWatchEvent{}, false
+	}
+	open, episode := false, 0
+	for _, e := range stored {
+		switch {
+		case e.Event == EvCheckPassed:
+			open = false
+			episode++
+		case e.Event == EvCheckFailed && e.HeadSha == cur.HeadSha:
+			open = true
+		}
+	}
+	if open {
+		return store.PRWatchEvent{}, false
+	}
+	payload := map[string]any{
+		"repo": w.Repo, "prNumber": cur.Number, "prUrl": cur.URL, "event": EvCheckFailed, "headSha": cur.HeadSha,
+		"baseRef": cur.BaseRef, "mergeable": cur.Mergeable, "failedCount": cur.Checks.Failed,
+		"classification": ClassInfra, "escalated": true, "escalationReason": "head_rerun_cap",
+	}
+	if det != nil {
+		var names []string
+		for _, c := range det.Checks.Items {
+			if c.State == forge.CheckFailure {
+				names = append(names, c.Name)
+			}
+		}
+		payload["checks"] = clean(strings.Join(names, ", "))
+	}
+	enc, _ := json.Marshal(payload)
+	fp := fmt.Sprintf("ghpr:%s:%d:checks:%s:escalated:%d", w.Repo, cur.Number, cur.HeadSha, episode)
+	row, ok, err := p.DB.InsertPRWatchEvent(store.PRWatchEvent{WatchID: w.ID, Fingerprint: fp, Event: EvCheckFailed, HeadSha: cur.HeadSha, Payload: string(enc)}, now)
+	if err != nil || !ok {
+		return store.PRWatchEvent{}, false
+	}
+	next.HadFailure = true
+	p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "escalate", "head_rerun_cap:derived", 0, nil, now)
+	return row, true
 }
 
 // handleCheckFailure classifies a check_failed transition as infra vs test
