@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spacingmind/smind/internal/testutil"
 	"github.com/spacingmind/smind/internal/validation"
 )
 
@@ -40,6 +41,7 @@ func prepareRealBrowserTest(t *testing.T) (root string, env Env, bin string) {
 // module, a Chromium and a built web UI (internal/server/dist/index.html);
 // without them it SKIPS with the reason, it does not pass silently.
 func TestFramesRun_E2E_RealBrowser(t *testing.T) {
+	testutil.Integration(t)
 	root, env, bin := prepareRealBrowserTest(t)
 	evRoot := t.TempDir()
 	l := &RealLauncher{Bin: bin, RepoRoot: root, Log: os.Stderr}
@@ -76,6 +78,7 @@ func TestFramesRun_E2E_RealBrowser(t *testing.T) {
 // with mockRpc render the validation card (data-testid="validation-card") on
 // both the task view and the PR panel, in light and dark themes.
 func TestQaframesMocks_RenderValidationCard(t *testing.T) {
+	testutil.Integration(t)
 	root, env, bin := prepareRealBrowserTest(t)
 	raw, err := os.ReadFile(filepath.Join(root, "docs", "validation", "1174-validation-verdicts.scenarios.json"))
 	if err != nil {
@@ -120,6 +123,7 @@ func TestQaframesMocks_RenderValidationCard(t *testing.T) {
 // on "Task 1 not found", falls back to the home screen on a non-root route, or
 // trips expectNotText fails the frame and makes the qaframes CLI exit non-zero.
 func TestQaframes_FailsOnUnexpectedEmptyState(t *testing.T) {
+	testutil.Integration(t)
 	root, env, bin := prepareRealBrowserTest(t)
 	l := &RealLauncher{Bin: bin, RepoRoot: root, Log: os.Stderr}
 
