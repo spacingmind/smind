@@ -204,7 +204,7 @@ func automationConfig() automation.Config {
 		return automation.Config{Limits: automation.Limits{MaxBudgetUSD: config.DefaultMaxAutomationBudgetUSD}}
 	}
 	a := cfg.Automations
-	return automation.Config{Enabled: a.Enabled, Paused: a.Paused,
+	return automation.Config{Enabled: a.Enabled, Paused: a.Paused, WorktreeGC: a.WorktreeGC, WorktreeGCDryRun: a.WorktreeGCDryRun,
 		Limits: automation.Limits{MaxBudgetUSD: a.MaxBudgetUSD, AllowUnattendedModes: a.AllowUnattendedModes}}
 }
 
@@ -225,6 +225,30 @@ func (a automationArchiver) ArchiveTask(taskID int64) error {
 
 func (a automationArchiver) HasUnmergedWork(taskID int64) (bool, error) {
 	return a.wm.TaskHasUnmergedWork(taskID)
+}
+
+// worktreeGCHost is the worktree GC's workspace side (#1425): git facts from
+// the cached state, one bounded PR lookup, and an archive that runs the #1405
+// guard, never forces, and deletes only a branch with no commits of its own.
+type worktreeGCHost struct {
+	wm  *workspace.Manager
+	reg *runs.Registry
+}
+
+func (h worktreeGCHost) Facts(taskID int64) (automation.GCFacts, error) {
+	f, err := h.wm.TaskGCFacts(taskID)
+	return automation.GCFacts{HasWorktree: f.HasWorktree, Merged: f.Merged, PRState: f.PRState, AheadOfBase: f.AheadOfBase}, err
+}
+
+func (h worktreeGCHost) LookupPR(taskID int64) string { return h.wm.GCPRLookup(taskID) }
+
+func (h worktreeGCHost) Archive(taskID int64) (bool, error) {
+	release, err := h.reg.TryBeginArchive(taskID)
+	if err != nil {
+		return false, err
+	}
+	defer release()
+	return h.wm.ArchiveForGC(taskID)
 }
 
 // targetTaskOrChatGone reports whether a target-mode fire's task or chat is
@@ -306,6 +330,7 @@ func wireAutomations(ctx context.Context, db *store.Store, api *wsapi.API, wm *w
 		Config:   automationConfig,
 		Sink:     api.AutomationSink(),
 		Archiver: automationArchiver{wm: wm, reg: api.Runs},
+		GC:       worktreeGCHost{wm: wm, reg: api.Runs},
 		TreeLive: func(taskID int64) (bool, error) { return automationTreeLive(db, api.Runs, taskID) },
 	})
 	api.SetAutomations(eng)

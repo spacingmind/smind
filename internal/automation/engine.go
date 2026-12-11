@@ -31,6 +31,10 @@ const (
 type Config struct {
 	Enabled bool
 	Paused  bool
+	// WorktreeGC turns the worktree GC on (#1425; off by default, and it needs
+	// Enabled and not Paused); WorktreeGCDryRun makes it report only.
+	WorktreeGC       bool
+	WorktreeGCDryRun bool
 	Limits
 }
 
@@ -124,6 +128,8 @@ type Deps struct {
 	// archiveWhenDone (#1106): running/waiting runs, queued prompts, or
 	// pending permission/question requests. Nil means unknown (conservative).
 	TreeLive func(taskID int64) (bool, error)
+	// GC is the worktree GC's workspace side (#1425). Nil means no GC.
+	GC GCHost
 }
 
 // Engine evaluates signals against the rails. Tick and Fire are serialised.
@@ -131,6 +137,9 @@ type Engine struct {
 	d         Deps
 	mu        sync.Mutex
 	lastPrune time.Time
+	// gc is the worktree GC's pacing and skip dedupe; lastGCPrune its audit prune.
+	gc          gcState
+	lastGCPrune time.Time
 }
 
 // New builds an Engine; drive it with Tick (see Run).
@@ -204,6 +213,7 @@ func (e *Engine) Tick(ctx context.Context) {
 		}
 	}
 	e.sweepArchiveWhenDoneLocked(now)
+	e.gcSweepLocked(cfg, now, false)
 	if now.Sub(e.lastPrune) > 24*time.Hour {
 		e.lastPrune = now
 		if _, err := e.d.Store.PruneAutomationAudit(now.Add(-auditRetention)); err != nil {
