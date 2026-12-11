@@ -362,7 +362,20 @@ func cmdServe(args []string) int {
 	// blocks a tool call, stops a run or starts one.
 	wtRoot, _ := cfg.Worktrees.ResolveRoot()
 	hostSrc := hostwatch.NewPlatformSource(hostwatch.DefaultRoots(wtRoot, config.Dir(), ""))
-	wireHostWatch(ctx, cfg.Orchestration.HostWatch, srv.API(), hostSrc)
+	hostAdv := wireHostWatch(ctx, cfg.Orchestration.HostWatch, srv.API(), hostSrc)
+
+	// #1422: capacity nudge for idle Supervisors with targetLeadCount set.
+	// Uses the host-pressure advisor as its machine gate, queries open issues
+	// lazily through the forge seam with caching, and delivers nudges through
+	// the existing child_event notice queue.
+	capNudger := runs.NewCapacityNudger(runs.CapacityNudgerConfig{
+		Registry: srv.API().Runs,
+		Forge:    srv.API().ForgeProvider,
+		Gate:     func() bool { return hostAdv.Level() == hostwatch.LevelOK },
+	})
+	crash.GoFatal("smind.capacityNudge", func() {
+		capNudger.Run(ctx, runs.DefaultCapacityNudgeInterval)
+	})
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {
