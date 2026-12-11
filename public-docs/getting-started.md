@@ -168,8 +168,8 @@ smind task send <taskId> glm "fix the failing test"
 `task new` creates the task and its worktree. `task send` starts a run with the
 named provider and streams it. Press Ctrl+C to detach. The run keeps going.
 The provider id is one of the built-in providers — `claude-native`,
-`codex-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`, `goose`,
-`cursor`, `antigravity` — or one you added yourself under `providers.custom`.
+`codex-native`, `grok-native`, `glm`, `kimi`, `opencode`, `copilot`, `cline`,
+`goose`, `cursor`, `antigravity` — or one you added yourself under `providers.custom`.
 See [Providers](providers.md).
 
 In the web UI, use **Add task** in the workspace's menu in the sidebar, enter

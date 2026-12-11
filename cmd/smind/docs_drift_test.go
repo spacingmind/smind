@@ -25,6 +25,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/providers"
 )
 
 const (
@@ -514,5 +516,66 @@ func TestCLIReferenceMatchesHelp(t *testing.T) {
 	}
 	if want != md {
 		t.Errorf("public-docs/%s is out of date with `smind --help`; run `task docs:cli`", cliPage)
+	}
+}
+
+// providersTableIDs extracts the backtick-quoted provider ids from the first
+// column of the "Provider id" table in public-docs/providers.md.
+func providersTableIDs(md string) []string {
+	var ids []string
+	inTable := false
+	for _, l := range strings.Split(stripFences(md), "\n") {
+		trimmed := strings.TrimSpace(l)
+		if !inTable {
+			if strings.HasPrefix(trimmed, "| Provider id |") {
+				inTable = true
+			}
+			continue
+		}
+		if !strings.HasPrefix(trimmed, "|") {
+			break
+		}
+		cells := strings.Split(trimmed, "|")
+		if len(cells) < 3 {
+			continue
+		}
+		cell := strings.TrimSpace(cells[1])
+		if strings.HasPrefix(cell, "---") {
+			continue
+		}
+		id := strings.Trim(cell, "`")
+		if id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
+func TestDocsProvidersTableMatchesRegistry(t *testing.T) {
+	root := repoRoot(t)
+	md := readFile(t, filepath.Join(root, "public-docs", "providers.md"))
+	tableIDs := providersTableIDs(md)
+	if len(tableIDs) == 0 {
+		t.Fatal("public-docs/providers.md: could not parse Provider id table")
+	}
+	inTable := make(map[string]bool, len(tableIDs))
+	for _, id := range tableIDs {
+		if inTable[id] {
+			t.Errorf("public-docs/providers.md: duplicate provider id %q in table", id)
+		}
+		inTable[id] = true
+	}
+	builtins := providers.BuiltinIDs()
+	isBuiltin := make(map[string]bool, len(builtins))
+	for _, id := range builtins {
+		isBuiltin[id] = true
+		if !inTable[id] {
+			t.Errorf("public-docs/providers.md: built-in provider %q is missing from the providers table", id)
+		}
+	}
+	for _, id := range tableIDs {
+		if !isBuiltin[id] {
+			t.Errorf("public-docs/providers.md: table lists %q, which is not a built-in provider id", id)
+		}
 	}
 }
