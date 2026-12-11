@@ -324,6 +324,8 @@ func cmdTask(args []string) int {
 		return cmdTaskUnfollow(args[1:])
 	case "budget":
 		return cmdTaskBudget(args[1:])
+	case "keep":
+		return cmdTaskKeep(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "smind task: unknown subcommand %q\n", args[0])
 		return 2
