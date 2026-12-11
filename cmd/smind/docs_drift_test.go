@@ -516,3 +516,279 @@ func TestCLIReferenceMatchesHelp(t *testing.T) {
 		t.Errorf("public-docs/%s is out of date with `smind --help`; run `task docs:cli`", cliPage)
 	}
 }
+
+var helpFlagRe = regexp.MustCompile(`--[a-z][a-z0-9-]*|-[a-zA-Z]\b`)
+
+// cliHelpFlags parses `smind --help`, `smind relay --help`, and subcommand
+// usage strings into a map from command key (e.g. "task send", "workspace
+// create", "serve") to the set of flags documented for that command.
+func cliHelpFlags() map[string]map[string]bool {
+	var b bytes.Buffer
+	printUsage(&b)
+	b.WriteByte('\n')
+	printRelayUsage(&b)
+	b.WriteByte('\n')
+	b.WriteString("  " + cmdTaskNewUsage + "\n")
+	b.WriteString("  " + cmdTaskSendUsage + "\n")
+
+	out := map[string]map[string]bool{}
+	var curKeys []string
+	for _, line := range strings.Split(b.String(), "\n") {
+		if m := helpLineRe.FindStringSubmatch(line); m != nil {
+			words := strings.Fields(m[1])
+			curKeys = nil
+			for i := 1; i <= len(words); i++ {
+				k := strings.Join(words[:i], " ")
+				curKeys = append(curKeys, k)
+				if out[k] == nil {
+					out[k] = map[string]bool{}
+				}
+			}
+		} else if strings.TrimSpace(line) == "" {
+			curKeys = nil
+			continue
+		}
+		if len(curKeys) == 0 {
+			continue
+		}
+		for _, fl := range helpFlagRe.FindAllString(line, -1) {
+			for _, k := range curKeys {
+				out[k][fl] = true
+			}
+		}
+	}
+	return out
+}
+
+// extractFencedSmindCommands extracts every `smind ...` invocation from fenced
+// shell code blocks (skipping ```text blocks and comment lines), returning each
+// command's tokenized arguments (without the leading "smind").
+func extractFencedSmindCommands(md string) [][]string {
+	var cmds [][]string
+	in, prose := false, false
+	for _, raw := range strings.Split(md, "\n") {
+		t := strings.TrimSpace(raw)
+		if strings.HasPrefix(t, "```") {
+			in = !in
+			prose = in && strings.TrimSpace(strings.TrimPrefix(t, "```")) == "text"
+			continue
+		}
+		if !in || prose || t == "" || strings.HasPrefix(t, "#") {
+			continue
+		}
+		cmds = append(cmds, scanSmindInvocations(t)...)
+	}
+	return cmds
+}
+
+// scanSmindInvocations finds every `smind ...` invocation in a single shell
+// line, stopping each command at unquoted shell separators (|, ), ;, &, #).
+func scanSmindInvocations(line string) [][]string {
+	var out [][]string
+	for i := 0; i < len(line); i++ {
+		if !strings.HasPrefix(line[i:], "smind") {
+			continue
+		}
+		if i > 0 {
+			prev := line[i-1]
+			if prev != ' ' && prev != '\t' && prev != '(' && prev != ';' && prev != '&' && prev != '|' {
+				continue
+			}
+		}
+		j := i + len("smind")
+		if j < len(line) && line[j] != ' ' && line[j] != '\t' && line[j] != ')' && line[j] != '|' && line[j] != ';' {
+			continue
+		}
+		var args []string
+		var cur strings.Builder
+		inArg := false
+		quote := byte(0)
+		for ; j < len(line); j++ {
+			c := line[j]
+			if quote != 0 {
+				if c == quote {
+					quote = 0
+				} else {
+					cur.WriteByte(c)
+				}
+				continue
+			}
+			if c == '"' || c == '\'' {
+				quote = c
+				inArg = true
+				continue
+			}
+			if c == '|' || c == ')' || c == ';' || c == '&' || c == '#' {
+				break
+			}
+			if c == ' ' || c == '\t' {
+				if inArg {
+					args = append(args, cur.String())
+					cur.Reset()
+					inArg = false
+				}
+				continue
+			}
+			cur.WriteByte(c)
+			inArg = true
+		}
+		if inArg {
+			args = append(args, cur.String())
+		}
+		if len(args) > 0 {
+			out = append(out, args)
+		}
+		i = j
+	}
+	return out
+}
+
+// gettingStartedProblems checks public-docs/getting-started.md for command,
+// flag, and quickstart drift: every fenced `smind ...` command must use valid
+// subcommands and documented flags, no hand-copied <workspaceId>/<taskId>
+// placeholders, claude-native as the example provider, and any `hard` policy
+// argument explained in prose.
+func gettingStartedProblems(tree map[string]map[string]bool, helpFlags map[string]map[string]bool, md string) []string {
+	var bad []string
+	cmds := extractFencedSmindCommands(md)
+	if len(cmds) == 0 {
+		return []string{"getting-started.md: no fenced `smind` commands found"}
+	}
+	sawWSCreate, sawTaskNew, sawTaskSend := false, false, false
+	usesHardPolicy := false
+	for _, words := range cmds {
+		if p := commandProblem(tree, words); p != "" {
+			bad = append(bad, fmt.Sprintf("`smind %s`: %s", strings.Join(words, " "), p))
+		}
+		// Build the longest matching command key for flag lookup.
+		key := words[0]
+		if len(words) >= 2 && bareWordRe.MatchString(words[1]) {
+			if _, ok := helpFlags[words[0]+" "+words[1]]; ok {
+				key = words[0] + " " + words[1]
+			}
+		}
+		allowedFlags := helpFlags[key]
+		for _, w := range words[1:] {
+			if strings.HasPrefix(w, "-") && w != "-" && w != "--" {
+				fl, _, _ := strings.Cut(w, "=")
+				if !allowedFlags[fl] {
+					bad = append(bad, fmt.Sprintf("`smind %s`: flag %q not in CLI help for %q", strings.Join(words, " "), fl, key))
+				}
+			}
+			if w == "<workspaceId>" || w == "<taskId>" {
+				bad = append(bad, fmt.Sprintf("`smind %s`: hand-copied ID placeholder %s in quickstart", strings.Join(words, " "), w))
+			}
+		}
+		if len(words) >= 2 && words[0] == "workspace" && words[1] == "create" {
+			sawWSCreate = true
+			if len(words) >= 5 && words[4] == "hard" {
+				usesHardPolicy = true
+			}
+		}
+		if len(words) >= 2 && words[0] == "task" && words[1] == "new" {
+			sawTaskNew = true
+		}
+		if len(words) >= 2 && words[0] == "task" && words[1] == "send" {
+			sawTaskSend = true
+			var positionals []string
+			for i := 2; i < len(words); i++ {
+				if strings.HasPrefix(words[i], "-") {
+					if !strings.Contains(words[i], "=") && words[i] != "--auto-accept" && words[i] != "--detach" && words[i] != "--verbose" {
+						i++ // skip flag value
+					}
+					continue
+				}
+				positionals = append(positionals, words[i])
+			}
+			if len(positionals) >= 3 && positionals[1] != "claude-native" {
+				bad = append(bad, fmt.Sprintf("`smind %s`: quickstart example provider should be claude-native, got %q", strings.Join(words, " "), positionals[1]))
+			}
+		}
+	}
+	if !sawWSCreate || !sawTaskNew || !sawTaskSend {
+		bad = append(bad, "getting-started.md: expected fenced workspace create, task new, and task send commands")
+	}
+	if usesHardPolicy {
+		prose := stripFences(md)
+		if !strings.Contains(prose, "`hard`") {
+			bad = append(bad, "getting-started.md: `workspace create` passes `hard` without explaining `hard` in prose")
+		}
+	}
+	return bad
+}
+
+func TestDocsGettingStartedCommands(t *testing.T) {
+	root := repoRoot(t)
+	tree := cliTree(t)
+	helpFlags := cliHelpFlags()
+	pagePath := filepath.Join(root, "public-docs", "getting-started.md")
+	if override := os.Getenv("SMIND_GETTING_STARTED_PATH"); override != "" {
+		pagePath = override
+	}
+	md := readFile(t, pagePath)
+	for _, msg := range gettingStartedProblems(tree, helpFlags, md) {
+		t.Error(msg)
+	}
+}
+
+func TestDocsGettingStartedChecksCatchDrift(t *testing.T) {
+	tree := cliTree(t)
+	helpFlags := cliHelpFlags()
+
+	// Old getting-started.md quickstart sections: unexplained `hard`,
+	// hand-copied <workspaceId>/<taskId>, and `glm` provider.
+	oldQuickstart := "## Create your first workspace\n\n```sh\nsmind workspace create /path/to/repo \"my project\" hard\nsmind workspace ls\n```\n\n## Create your first task\n\n```sh\nsmind task new <workspaceId> \"fix the failing test\"\nsmind task send <taskId> glm \"fix the failing test\"\n```\n"
+	oldProblems := gettingStartedProblems(tree, helpFlags, oldQuickstart)
+	if len(oldProblems) < 4 {
+		t.Fatalf("expected old quickstart to fail on <workspaceId>, <taskId>, glm, and unexplained hard; got %v", oldProblems)
+	}
+
+	// Unknown flag on a real subcommand must fail.
+	badFlag := "```sh\nWS_ID=$(smind workspace create /path/to/repo \"my project\" hard --json | cut -f1)\nTASK_ID=$(smind task new \"$WS_ID\" \"fix\" | head -n1 | cut -f1)\nsmind task send \"$TASK_ID\" claude-native \"fix\"\n```\nExplains `hard`.\n"
+	flagProblems := gettingStartedProblems(tree, helpFlags, badFlag)
+	if len(flagProblems) == 0 || !strings.Contains(strings.Join(flagProblems, "\n"), `--json`) {
+		t.Fatalf("expected unknown --json flag to fail; got %v", flagProblems)
+	}
+}
+
+func TestDocsGettingStartedShellCapture(t *testing.T) {
+	newTestProfileDaemon(t)
+	repo := newTestRepo(t)
+
+	var code int
+	wsOut := captureStdout(t, func() {
+		code = run([]string{"workspace", "create", repo, "my project", "hard"})
+	})
+	if code != 0 {
+		t.Fatalf("workspace create exited %d: %q", code, wsOut)
+	}
+	wsID, _, ok := strings.Cut(strings.TrimSpace(wsOut), "\t")
+	if !ok {
+		t.Fatalf("workspace create output missing tab separator: %q", wsOut)
+	}
+	if _, err := strconv.ParseInt(wsID, 10, 64); err != nil {
+		t.Fatalf("workspace create first field %q is not an integer ID (output: %q)", wsID, wsOut)
+	}
+
+	lsOut := captureStdout(t, func() {
+		code = run([]string{"workspace", "ls"})
+	})
+	if code != 0 || !strings.Contains(lsOut, "my project") {
+		t.Fatalf("workspace ls exited %d: %q", code, lsOut)
+	}
+
+	taskOut := captureStdout(t, func() {
+		code = run([]string{"task", "new", wsID, "fix the failing test"})
+	})
+	if code != 0 {
+		t.Fatalf("task new exited %d: %q", code, taskOut)
+	}
+	firstLine, _, _ := strings.Cut(taskOut, "\n")
+	taskID, _, ok := strings.Cut(firstLine, "\t")
+	if !ok {
+		t.Fatalf("task new first line missing tab separator: %q", firstLine)
+	}
+	if _, err := strconv.ParseInt(taskID, 10, 64); err != nil {
+		t.Fatalf("task new first field %q is not an integer ID (output: %q)", taskID, taskOut)
+	}
+}
