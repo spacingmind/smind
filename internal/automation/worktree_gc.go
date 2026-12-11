@@ -1,6 +1,7 @@
 package automation
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"sort"
@@ -104,6 +105,10 @@ func (e *Engine) gcSweepLocked(cfg Config, now time.Time, force bool) {
 				continue
 			}
 			deleted, err := e.d.GC.Archive(id)
+			if errors.Is(err, store.ErrTaskKept) {
+				e.gcSkip(id, "keep: marked by a human during the sweep, never collected", now)
+				continue
+			}
 			if err != nil {
 				e.gcSkip(id, "archive refused: "+err.Error(), now)
 				continue

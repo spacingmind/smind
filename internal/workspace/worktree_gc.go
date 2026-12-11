@@ -81,7 +81,9 @@ func (m *Manager) GCPRLookup(id int64) string {
 
 // ArchiveForGC archives task id for the worktree GC. It re-runs the archive
 // guard (no uncommitted tracked changes, no commits off the pushed branch) and
-// refuses with its reason; it never forces. The branch is deleted afterwards
+// refuses with its reason; it never forces. The task is archived first, by a
+// conditional update that loses to a keep marker (store.ErrTaskKept); the
+// worktree and branch are touched only after it succeeded. The branch is deleted afterwards
 // only when it holds no commit of its own: smind created it, it is not ahead
 // of its base, nobody else has it checked out, and its tip did not move
 // during the archive (the checkpoint commit counts as a commit of its own).
@@ -119,8 +121,26 @@ func (m *Manager) ArchiveForGC(id int64) (deletedBranch bool, err error) {
 			tip = gitHeadSha(ws.Path, "refs/heads/"+branch)
 		}
 	}
-	if _, err := m.ArchiveTask(id); err != nil {
+	// The commit point: one conditional update that archives only while the task
+	// has no keep marker, so a keep set at any time before it wins. The
+	// checkpoint, worktree removal and branch deletion all come after it, so a
+	// kept task loses nothing.
+	changed, err := m.store.ArchiveTaskUnlessKept(id)
+	if err != nil {
 		return false, err
+	}
+	if !changed {
+		return false, fmt.Errorf("archive task %d: already archived", id)
+	}
+	if err := m.checkpointAndRemoveWorktree(t); err != nil {
+		return false, fmt.Errorf("task %d archived but its worktree was not removed: %w", id, err)
+	}
+	m.closedScratch(id)
+	if at, gerr := m.store.GetTask(id); gerr == nil {
+		if n := m.getNotifier(); n != nil {
+			n.NotifyTaskArchived(at)
+		}
+		m.notifyTask(at)
 	}
 	if !deletable || tip == "" {
 		return false, nil

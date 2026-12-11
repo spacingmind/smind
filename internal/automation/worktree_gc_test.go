@@ -20,6 +20,8 @@ type fakeGC struct {
 	st         *store.Store // archives for real, so a parent sees its child gone
 
 	archived   []int64
+	removed    []int64
+	afterFacts func(id int64)
 	factsCalls int
 	lookups    int
 }
@@ -30,6 +32,11 @@ func newFakeGC() *fakeGC {
 
 func (f *fakeGC) Facts(id int64) (GCFacts, error) {
 	f.factsCalls++
+	defer func() {
+		if f.afterFacts != nil {
+			f.afterFacts(id)
+		}
+	}()
 	if err := f.factsErr[id]; err != nil {
 		return GCFacts{}, err
 	}
@@ -46,10 +53,11 @@ func (f *fakeGC) Archive(id int64) (bool, error) {
 		return false, err
 	}
 	if f.st != nil {
-		if _, err := f.st.ArchiveTask(id); err != nil {
+		if _, err := f.st.ArchiveTaskUnlessKept(id); err != nil {
 			return false, err
 		}
 	}
+	f.removed = append(f.removed, id) // worktree and branch go only after the archive committed
 	f.archived = append(f.archived, id)
 	return f.deleted[id], nil
 }
@@ -346,5 +354,32 @@ func TestWorktreeGC_NoWorktreeAndRecent_Skip(t *testing.T) {
 	e2.eng.SweepWorktreeGC()
 	if r, ok := e2.auditFor(fresh.ID); !ok || !strings.Contains(r.Reason, "minimum idle") || len(e2.gc.archived) != 0 {
 		t.Fatalf("audit = %+v, archived %v", r, e2.gc.archived)
+	}
+}
+
+// A keep set after the GC read the task's facts but before it archives wins:
+// the conditional archive refuses, nothing is removed, the audit says kept.
+func TestWorktreeGC_KeepSetDuringFacts_NotArchived(t *testing.T) {
+	e := newGCEnv(t)
+	tk := e.task("racy", nil)
+	e.merged(tk.ID)
+	e.gc.afterFacts = func(id int64) {
+		if err := e.st.SetTaskKeep(id, true); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	e.eng.SweepWorktreeGC()
+
+	got, err := e.st.GetTask(tk.ID)
+	if err != nil || got.ArchivedAt != nil {
+		t.Fatalf("kept task was archived: %+v err=%v", got, err)
+	}
+	if len(e.gc.removed) != 0 || len(e.gc.archived) != 0 {
+		t.Fatalf("worktree/branch touched for a kept task: removed=%v archived=%v", e.gc.removed, e.gc.archived)
+	}
+	r, ok := e.auditFor(tk.ID)
+	if !ok || r.Decision != store.GCSkipped || !strings.Contains(r.Reason, "keep") {
+		t.Fatalf("audit = %+v, ok = %v", r, ok)
 	}
 }

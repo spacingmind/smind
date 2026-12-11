@@ -1,6 +1,7 @@
 package store
 
 import (
+	"errors"
 	"testing"
 	"time"
 )
@@ -53,5 +54,28 @@ func TestWorktreeGCAudit_RoundTripAndPrune(t *testing.T) {
 	n, err := s.PruneWorktreeGCAudit(time.Now().Add(-90 * 24 * time.Hour))
 	if err != nil || n != 1 {
 		t.Fatalf("pruned %d, err %v", n, err)
+	}
+}
+
+func TestArchiveTaskUnlessKept(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	ws, _ := s.CreateWorkspace(Workspace{Path: "/r", Title: "r", RoutingPolicy: "hard"})
+	kept, _ := s.CreateTask(Task{WorkspaceID: ws.ID, Title: "kept", Status: "created"})
+	free, _ := s.CreateTask(Task{WorkspaceID: ws.ID, Title: "free", Status: "created"})
+	if err := s.SetTaskKeep(kept.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ArchiveTaskUnlessKept(kept.ID); !errors.Is(err, ErrTaskKept) {
+		t.Fatalf("kept err = %v, want ErrTaskKept", err)
+	}
+	if got, _ := s.GetTask(kept.ID); got.ArchivedAt != nil {
+		t.Fatal("kept task archived")
+	}
+	if changed, err := s.ArchiveTaskUnlessKept(free.ID); err != nil || !changed {
+		t.Fatalf("free: changed=%v err=%v", changed, err)
+	}
+	if changed, err := s.ArchiveTaskUnlessKept(free.ID); err != nil || changed {
+		t.Fatalf("second archive: changed=%v err=%v", changed, err)
 	}
 }

@@ -1027,6 +1027,19 @@ the audited skip reason:
 7. The #1405 archive guard passes (no uncommitted tracked changes, no commits
    off the pushed branch). It is re-run at archive time and never forced.
 
+The facts above are read before the archive, so the archive itself is the commit
+point. It is one conditional update (`archive only while there is no keep
+marker`), and a keep a human sets at any point before it wins: the sweep records
+a skip with the reason `keep`. The checkpoint, worktree removal and branch
+deletion happen only after that update succeeded. The other conditions can
+change between the facts and the archive too, and the archive step covers them
+without a re-read: the archive guard (7) is re-run at archive time, so new
+uncommitted or unpushed work refuses it; a run or permission that appears after
+the read is refused by the registry's archive claim (`TryBeginArchive`); an
+automation that starts targeting the task only pauses on the archived target as
+it would for a human archive; and a pull request that opens leaves the pushed
+branch intact, so nothing is lost.
+
 After the archive the task's local branch is deleted only when smind created
 it, it has no commit of its own past its fork point and none beyond the
 integration branch, nobody else has it checked out, and its tip did not move
