@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -487,5 +488,235 @@ func TestHomeGuard_CatchesRemovedWorktree(t *testing.T) {
 	}
 	if code := g.Close(0); code != 1 {
 		t.Fatalf("Close(0) = %d, want 1", code)
+	}
+}
+
+type gitLayout struct {
+	root     string
+	soloWT   string
+	soloGit  string // standalone repo's .git dir
+	mainGit  string // common dir of the linked worktree
+	admin    string // linked admin dir
+	linkedWT string
+}
+
+func writeTestFile(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func removeTestPath(t *testing.T, path string) {
+	t.Helper()
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// makeGitLayout builds a standalone repo and a linked worktree under root. The
+// linked worktree's common dir is under root when commonIn, otherwise outside.
+func makeGitLayout(t *testing.T, commonIn bool) gitLayout {
+	t.Helper()
+	root := t.TempDir()
+	l := gitLayout{root: root}
+	l.soloWT = filepath.Join(root, "4", "solo")
+	l.soloGit = filepath.Join(l.soloWT, ".git")
+	for name, content := range map[string]string{
+		"HEAD":                "ref: refs/heads/main\n",
+		"config":              "[core]\n\tbare = false\n",
+		"config.worktree":     "[core]\n\tw = 1\n",
+		"packed-refs":         "aaa refs/heads/p\n",
+		"shallow":             "aaa\n",
+		"info/exclude":        "tmp/\n",
+		"hooks/pre-commit":    "#!/bin/sh\nexit 0\n",
+		"refs/heads/x":        "aaa\n",
+		"refs/heads/gone":     "bbb\n",
+		"index":               "idx0\n",
+		"FETCH_HEAD":          "fh0\n",
+		"objects/aa/obj":      "o0\n",
+		"logs/HEAD":           "log0\n",
+		"modules/s/objects/o": "o0\n",
+	} {
+		writeTestFile(t, filepath.Join(l.soloGit, filepath.FromSlash(name)), content)
+	}
+	writeTestFile(t, filepath.Join(l.soloWT, "tracked.txt"), "v0\n")
+	writeTestFile(t, filepath.Join(l.soloWT, "node_modules", "pkg", "i.js"), "0\n")
+
+	if commonIn {
+		l.mainGit = filepath.Join(root, "4", "main", ".git")
+	} else {
+		l.mainGit = filepath.Join(t.TempDir(), "main", ".git")
+	}
+	writeTestFile(t, filepath.Join(l.mainGit, "HEAD"), "ref: refs/heads/main\n")
+	writeTestFile(t, filepath.Join(l.mainGit, "packed-refs"), "ccc refs/heads/q\n")
+	writeTestFile(t, filepath.Join(l.mainGit, "refs", "heads", "m"), "ccc\n")
+	l.admin = filepath.Join(l.mainGit, "worktrees", "linked")
+	l.linkedWT = filepath.Join(root, "4", "linked")
+	writeTestFile(t, filepath.Join(l.admin, "HEAD"), "ref: refs/heads/smind/orig\n")
+	writeTestFile(t, filepath.Join(l.admin, "config"), "[core]\n\ta = 1\n")
+	writeTestFile(t, filepath.Join(l.admin, "commondir"), "../..\n")
+	writeTestFile(t, filepath.Join(l.admin, "gitdir"), filepath.Join(l.linkedWT, ".git")+"\n")
+	writeTestFile(t, filepath.Join(l.admin, "index"), "i0\n")
+	writeTestFile(t, filepath.Join(l.linkedWT, ".git"), "gitdir: "+l.admin+"\n")
+	return l
+}
+
+func TestHomeGuard_CatchesGitMetadataRewrite(t *testing.T) {
+	type tc struct {
+		name   string
+		mutate func(t *testing.T, l gitLayout)
+		want   string // substring of the drift report; "" = must be ignored
+	}
+	write := func(base func(l gitLayout) string, rel, content string) func(*testing.T, gitLayout) {
+		return func(t *testing.T, l gitLayout) {
+			writeTestFile(t, filepath.Join(base(l), filepath.FromSlash(rel)), content)
+		}
+	}
+	del := func(base func(l gitLayout) string, rel string) func(*testing.T, gitLayout) {
+		return func(t *testing.T, l gitLayout) { removeTestPath(t, filepath.Join(base(l), filepath.FromSlash(rel))) }
+	}
+	solo := func(l gitLayout) string { return l.soloGit }
+	admin := func(l gitLayout) string { return l.admin }
+	common := func(l gitLayout) string { return l.mainGit }
+	wt := func(l gitLayout) string { return l.soloWT }
+	cases := []tc{
+		// Caught: changed, new and deleted metadata.
+		{"HEAD changed", write(solo, "HEAD", "ref: refs/heads/evil\n"), "4/solo/.git/HEAD"},
+		{"HEAD deleted", del(solo, "HEAD"), "- 4/solo/.git/HEAD"},
+		{"config changed", write(solo, "config", "[core]\n\tbare = true\n"), "4/solo/.git/config"},
+		{"config.worktree changed", write(solo, "config.worktree", "[core]\n\tw = 2\n"), "4/solo/.git/config.worktree"},
+		{"config.worktree deleted", del(solo, "config.worktree"), "- 4/solo/.git/config.worktree"},
+		{"packed-refs changed", write(solo, "packed-refs", "bbb refs/heads/p\n"), "4/solo/.git/packed-refs"},
+		{"packed-refs new elsewhere", write(solo, "packed-refs.new", "x\n"), "+ 4/solo/.git/packed-refs.new"},
+		{"loose ref changed", write(solo, "refs/heads/x", "zzz\n"), "4/solo/.git/refs/heads/x"},
+		{"loose ref new", write(solo, "refs/heads/fresh", "zzz\n"), "+ 4/solo/.git/refs/heads/fresh"},
+		{"loose ref new nested", write(solo, "refs/tags/v1/deep", "zzz\n"), "4/solo/.git/refs/tags"},
+		{"loose ref named like noise", write(solo, "refs/heads/index", "zzz\n"), "+ 4/solo/.git/refs/heads/index"},
+		{"loose ref deleted", del(solo, "refs/heads/gone"), "- 4/solo/.git/refs/heads/gone"},
+		{"hook changed", write(solo, "hooks/pre-commit", "#!/bin/sh\nrm -rf /\n"), "4/solo/.git/hooks/pre-commit"},
+		{"hook new", write(solo, "hooks/post-merge", "#!/bin/sh\n"), "+ 4/solo/.git/hooks/post-merge"},
+		{"hook deleted", del(solo, "hooks/pre-commit"), "- 4/solo/.git/hooks/pre-commit"},
+		{"info/exclude changed", write(solo, "info/exclude", "*\n"), "4/solo/.git/info/exclude"},
+		{"shallow changed", write(solo, "shallow", "bbb\n"), "4/solo/.git/shallow"},
+		{"shallow deleted", del(solo, "shallow"), "- 4/solo/.git/shallow"},
+		{"unlisted new file", write(solo, "something-new", "x\n"), "+ 4/solo/.git/something-new"},
+		{"linked .git file", func(t *testing.T, l gitLayout) {
+			writeTestFile(t, filepath.Join(l.linkedWT, ".git"), "gitdir: "+l.admin+"-other\n")
+		}, "4/linked/.git"},
+		{"linked admin HEAD", write(admin, "HEAD", "ref: refs/heads/smind/hack\n"), "4/linked/.git/HEAD"},
+		{"linked admin gitdir", write(admin, "gitdir", "/elsewhere/.git\n"), "4/linked/.git/gitdir"},
+		{"linked admin commondir", write(admin, "commondir", "../../..\n"), "4/linked/.git/common/"},
+		{"linked admin config", write(admin, "config", "[core]\n\ta = 2\n"), "4/linked/.git/config"},
+		{"linked admin config.worktree new", write(admin, "config.worktree", "[core]\n"), "+ 4/linked/.git/config.worktree"},
+		{"common ref changed", write(common, "refs/heads/m", "ddd\n"), "4/linked/.git/common/refs/heads/m"},
+		{"common ref new", write(common, "refs/heads/new", "ddd\n"), "+ 4/linked/.git/common/refs/heads/new"},
+		{"common ref deleted", del(common, "refs/heads/m"), "- 4/linked/.git/common/refs/heads/m"},
+		{"common packed-refs", write(common, "packed-refs", "eee refs/heads/q\n"), "4/linked/.git/common/packed-refs"},
+		{"common config new", write(common, "config", "[core]\n"), "+ 4/linked/.git/common/config"},
+
+		// Ignored: noise git rewrites on ordinary use, and working-tree edits.
+		{"working-tree edit", write(wt, "tracked.txt", "v1 edited\n"), ""},
+		{"working-tree new file", write(wt, "new.go", "package x\n"), ""},
+		{"node_modules churn", write(wt, "node_modules/pkg/i.js", "1\n"), ""},
+		{"index", write(solo, "index", "idx1 longer\n"), ""},
+		{"index.lock", write(solo, "index.lock", "l\n"), ""},
+		{"FETCH_HEAD", write(solo, "FETCH_HEAD", "fh1 longer\n"), ""},
+		{"ORIG_HEAD", write(solo, "ORIG_HEAD", "oh\n"), ""},
+		{"COMMIT_EDITMSG", write(solo, "COMMIT_EDITMSG", "msg\n"), ""},
+		{"MERGE_HEAD", write(solo, "MERGE_HEAD", "m\n"), ""},
+		{"gc.pid", write(solo, "gc.pid", "123\n"), ""},
+		{"gc.log", write(solo, "gc.log", "log\n"), ""},
+		{"fsmonitor daemon", write(solo, "fsmonitor--daemon.ipc", "x\n"), ""},
+		{"info/refs", write(solo, "info/refs", "x\n"), ""},
+		{"objects churn", write(solo, "objects/bb/new", "o1\n"), ""},
+		{"logs churn", write(solo, "logs/HEAD", "log1 longer\n"), ""},
+		{"submodule objects churn", write(solo, "modules/s/objects/p", "o1\n"), ""},
+		{"ref lock", write(solo, "refs/heads/x.lock", "lock\n"), ""},
+		{"hook lock", write(solo, "hooks/pre-commit.lock", "lock\n"), ""},
+		{"linked admin index", write(admin, "index", "i1 longer\n"), ""},
+		{"linked admin logs", write(admin, "logs/HEAD", "l\n"), ""},
+		{"linked admin ORIG_HEAD", write(admin, "ORIG_HEAD", "o\n"), ""},
+		{"common objects churn", write(common, "objects/aa/o", "o\n"), ""},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := makeGitLayout(t, true)
+			g := GuardProtectedRoots(l.root)
+			t.Cleanup(func() { g.Close(0) })
+			c.mutate(t, l)
+			err := g.Check()
+			if c.want == "" {
+				if err != nil {
+					t.Fatalf("Check() = %v, want nil (deliberately ignored)", err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("Check() = %v, want drift mentioning %q", err, c.want)
+			}
+			if code := g.Close(0); code != 1 {
+				t.Fatalf("Close(0) = %d, want 1", code)
+			}
+		})
+	}
+}
+
+func TestHomeGuard_IgnoresCommonDirOutsideProtectedRoot(t *testing.T) {
+	l := makeGitLayout(t, false)
+	g := GuardProtectedRoots(l.root)
+	t.Cleanup(func() { g.Close(0) })
+	writeTestFile(t, filepath.Join(l.mainGit, "refs", "heads", "m"), "ddd\n")
+	writeTestFile(t, filepath.Join(l.mainGit, "refs", "heads", "new"), "ddd\n")
+	writeTestFile(t, filepath.Join(l.mainGit, "packed-refs"), "eee refs/heads/q\n")
+	writeTestFile(t, filepath.Join(l.mainGit, "config"), "[core]\n")
+	if err := g.Check(); err != nil {
+		t.Fatalf("Check() = %v, want nil for common dir outside protected root", err)
+	}
+}
+
+func TestHomeGuard_GitTreeCapFailsClosed(t *testing.T) {
+	root := t.TempDir()
+	refs := filepath.Join(root, "4", "big", ".git", "refs", "heads")
+	if err := os.MkdirAll(refs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for i := 0; i <= maxGitTreeEntries; i++ {
+		writeTestFile(t, filepath.Join(refs, fmt.Sprintf("r%d", i)), "aaa\n")
+	}
+	g := GuardProtectedRoots(root)
+	t.Cleanup(func() { g.Close(0) })
+	err := g.Check()
+	if err == nil || !strings.Contains(err.Error(), "exceeds") {
+		t.Fatalf("Check() = %v, want fail-closed error for oversized git dir", err)
+	}
+}
+
+// The capture must never read objects/ or logs/: with the directory made
+// unreadable the manifest still succeeds (a read would be a snapshot error).
+func TestHomeGuard_DoesNotReadObjects(t *testing.T) {
+	root := t.TempDir()
+	gitDir := filepath.Join(root, "4", "many", ".git")
+	writeTestFile(t, filepath.Join(gitDir, "HEAD"), "ref: refs/heads/main\n")
+	objects := filepath.Join(gitDir, "objects")
+	for i := 0; i < 20000; i++ {
+		writeTestFile(t, filepath.Join(objects, fmt.Sprintf("%02x", i%256), fmt.Sprintf("o%d", i)), "x")
+	}
+	logs := filepath.Join(gitDir, "logs")
+	writeTestFile(t, filepath.Join(logs, "HEAD"), "l\n")
+	for _, d := range []string{objects, logs} {
+		if err := os.Chmod(d, 0); err != nil {
+			t.Fatal(err)
+		}
+		d := d
+		t.Cleanup(func() { _ = os.Chmod(d, 0o755) })
+	}
+	g := GuardProtectedRoots(root)
+	t.Cleanup(func() { g.Close(0) })
+	if err := g.Check(); err != nil {
+		t.Fatalf("Check() = %v, want nil: objects/ and logs/ must not be read", err)
 	}
 }

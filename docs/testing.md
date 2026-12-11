@@ -24,14 +24,21 @@ Two guards prevent regressions:
   on add, modify, or delete manifest drift. It never prints config or file
   contents.
 
-  Tracked git metadata (files up to 64 KiB by mode + size + sha256, larger
-  ones by mode + size + mtime):
+  Git metadata is tracked by a deny-list, so the manifest is complete by
+  default: every entry under a `.git` directory is recorded (files up to
+  64 KiB by mode + size + sha256, larger ones by mode + size; directories by
+  mode) except this fixed noise set, which git rewrites on ordinary use:
+  `objects/` and `logs/` (never read), `modules/*/objects`, `modules/*/logs`,
+  `worktrees/*/logs`, `index`, `*.lock`, `FETCH_HEAD`, `ORIG_HEAD`,
+  `COMMIT_EDITMSG`, `MERGE_*`, `gc.log`, `gc.pid`, `fsmonitor--daemon*` and
+  `info/refs`. Under `refs/` only `*.lock` is ignored. A walk is capped at
+  5000 entries; beyond that the manifest fails closed with an error.
 
-  | Layout | Tracked | Deliberately ignored |
-  | --- | --- | --- |
-  | Standalone `.git/` | `HEAD`, `config`, `packed-refs`, `shallow`, `description`, `info/exclude`, `hooks/` entries (names + signatures, no subdirs), everything under `refs/` (add, modify, delete; bounded walk of 2000 entries, beyond that the manifest fails closed) | `index`, `objects/`, `logs/`, `COMMIT_EDITMSG`, `FETCH_HEAD`, `ORIG_HEAD`, `*.lock` |
-  | Linked worktree | the `.git` file; admin dir `HEAD`, `gitdir`, `commondir`, `config`; and `refs/` + `packed-refs` of the common dir only when it lies under the protected root | common dir outside the protected root, plus the ignored set above |
-  | Anywhere | — | working-tree file edits, `node_modules`, build output, the current worktree's `tmp/` |
+  | Layout | Walked (deny-list applied) |
+  | --- | --- |
+  | Standalone `.git/` | the whole `.git` directory |
+  | Linked worktree | the `.git` file, its admin dir, and the common dir only when it lies under the protected root |
+  | Anywhere else | nothing: working-tree edits, `node_modules`, build output and the current worktree's `tmp/` are ignored |
 - **Proof script** (`scripts/test-isolation-proof.py`): snapshots real roots,
   runs Go tests with isolated temp `SMIND_HOME`/`HOME` and an explicit temp
   `worktrees.root`, then compares snapshots after the run. It fails on drift
