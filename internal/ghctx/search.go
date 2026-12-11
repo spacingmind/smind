@@ -30,6 +30,10 @@ type ghItemJSON struct {
 	HeadRefName string `json:"headRefName"`
 	// IsCrossRepository is only requested for pr lists.
 	IsCrossRepository bool `json:"isCrossRepository"`
+	// Labels is requested for issue lists (#1422).
+	Labels []struct {
+		Name string `json:"name"`
+	} `json:"labels"`
 }
 
 // ghURLRe matches a github.com PR/issue URL with a strict owner/repo and
@@ -64,7 +68,7 @@ func (c *Client) search(ctx context.Context, dir, kind, query string, limit int)
 	}
 	fields := "number,title,state,author,url,updatedAt,headRefName,isCrossRepository"
 	if kind == "issue" {
-		fields = "number,title,state,author,url,updatedAt"
+		fields = "number,title,state,author,url,updatedAt,labels"
 	}
 	args := []string{kind, "list", "--state", "open", "--limit", strconv.Itoa(limit), "--json", fields}
 	if q := strings.TrimSpace(query); q != "" {
@@ -80,6 +84,15 @@ func (c *Client) search(ctx context.Context, dir, kind, query string, limit int)
 	}
 	items := make([]forge.Item, len(rows))
 	for i, r := range rows {
+		var labels []string
+		if len(r.Labels) > 0 {
+			labels = make([]string, 0, len(r.Labels))
+			for _, l := range r.Labels {
+				if name := strings.TrimSpace(l.Name); name != "" {
+					labels = append(labels, name)
+				}
+			}
+		}
 		items[i] = forge.Item{
 			Number:    r.Number,
 			Title:     r.Title,
@@ -89,6 +102,7 @@ func (c *Client) search(ctx context.Context, dir, kind, query string, limit int)
 			UpdatedAt: r.UpdatedAt,
 			HeadRef:   r.HeadRefName,
 			FromFork:  r.IsCrossRepository,
+			Labels:    labels,
 		}
 	}
 	return forge.SearchResult{Repo: repo, Items: items}, nil

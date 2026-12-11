@@ -44,17 +44,27 @@ func TestGithubSearch_ArgvAndJSONFields(t *testing.T) {
 		t.Fatalf("argv = %v, want %q", list[0].args, want)
 	}
 
-	// Non-empty query appends --search; issue list uses issue fields and
-	// clamps the limit.
+	// Non-empty query appends --search; issue list uses issue fields (including
+	// labels for #1422) and clamps the limit.
 	s.calls = nil
-	if _, err := c.Search(context.Background(), "/w", "issue", "memory leak", 99); err != nil {
+	s.fn = func(call stubCall) (string, error) {
+		if call.args[0] == "repo" {
+			return `{"nameWithOwner":"o/r"}`, nil
+		}
+		return `[{"number":7,"title":"Leak","state":"OPEN","author":{"login":"carol"},"url":"u7","updatedAt":"2026-01-04T00:00:00Z","labels":[{"name":"priority: P1"},{"name":"bug"}]}]`, nil
+	}
+	res2, err := c.Search(context.Background(), "/w", "issue", "memory leak", 99)
+	if err != nil {
 		t.Fatalf("Search(issue): %v", err)
+	}
+	if len(res2.Items) != 1 || len(res2.Items[0].Labels) != 2 || res2.Items[0].Labels[0] != "priority: P1" || res2.Items[0].Labels[1] != "bug" {
+		t.Fatalf("issue labels = %+v, want [priority: P1 bug]", res2.Items)
 	}
 	list2 := s.callsWith("issue")
 	if len(list2) != 1 {
 		t.Fatalf("issue list calls = %d, want 1", len(list2))
 	}
-	if want := "issue list --state open --limit 30 --json number,title,state,author,url,updatedAt --search memory leak"; strings.Join(list2[0].args, " ") != want {
+	if want := "issue list --state open --limit 30 --json number,title,state,author,url,updatedAt,labels --search memory leak"; strings.Join(list2[0].args, " ") != want {
 		t.Fatalf("argv = %v, want %q", list2[0].args, want)
 	}
 }
