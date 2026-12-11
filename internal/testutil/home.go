@@ -1,6 +1,7 @@
 package testutil
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io/fs"
 	"os"
@@ -37,7 +38,11 @@ type fileSig struct {
 	Size    int64
 	ModUnix int64
 	IsDir   bool
+	Hash    [32]byte
+	HasHash bool
 }
+
+const maxGitMetaBytes = 64 * 1024
 
 type rootManifest struct {
 	exists  bool
@@ -311,29 +316,213 @@ func captureManifest(root string) rootManifest {
 		m.entries["."] = sigFromInfo(info)
 		return m
 	}
-	walkErr := filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+
+	resolvedWalkRoot := walkRoot
+	if r, err := filepath.EvalSymlinks(walkRoot); err == nil {
+		resolvedWalkRoot = r
+	}
+	ownTmp := currentWorktreeTmpDir()
+
+	// Inspect top-level entries and worktree slots without walking working-tree
+	// files (node_modules, build output, concurrent edits in other worktrees,
+	// or the current worktree's gitignored tmp/). Under smind's layout,
+	// worktrees live at <root>/<workspace-id>/<slug>, and synthetic roots may
+	// also place a worktree directly at <root>/<slug>.
+	entries1, err := os.ReadDir(walkRoot)
+	if err != nil {
+		return rootManifest{err: err.Error()}
+	}
+	for _, e1 := range entries1 {
+		name1 := e1.Name()
+		path1 := filepath.Join(walkRoot, name1)
+		if ownTmp != "" && filepath.Join(resolvedWalkRoot, name1) == ownTmp {
+			continue
+		}
+		info1, err := os.Lstat(path1)
 		if err != nil {
-			return err
+			if os.IsNotExist(err) {
+				continue
+			}
+			return rootManifest{err: err.Error()}
 		}
-		rel, rerr := filepath.Rel(walkRoot, path)
-		if rerr != nil {
-			return rerr
+		if !info1.IsDir() {
+			m.entries[name1] = sigFromInfo(info1)
+			continue
 		}
-		rel = filepath.ToSlash(rel)
-		if rel == "." {
-			return nil
+		m.entries[name1] = dirSig(info1)
+		hasGit, err := hasGitEntry(path1)
+		if err != nil {
+			return rootManifest{err: err.Error()}
 		}
-		info, ierr := d.Info()
-		if ierr != nil {
-			return ierr
+		if hasGit {
+			if err := captureGitMetadata(&m, path1, name1); err != nil {
+				return rootManifest{err: err.Error()}
+			}
+			continue
 		}
-		m.entries[rel] = sigFromInfo(info)
-		return nil
-	})
-	if walkErr != nil {
-		return rootManifest{err: walkErr.Error()}
+		entries2, err := os.ReadDir(path1)
+		if err != nil {
+			return rootManifest{err: err.Error()}
+		}
+		for _, e2 := range entries2 {
+			name2 := e2.Name()
+			path2 := filepath.Join(path1, name2)
+			rel2 := name1 + "/" + name2
+			if ownTmp != "" && filepath.Join(resolvedWalkRoot, name1, name2) == ownTmp {
+				continue
+			}
+			info2, err := os.Lstat(path2)
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				return rootManifest{err: err.Error()}
+			}
+			if !info2.IsDir() {
+				m.entries[rel2] = sigFromInfo(info2)
+				continue
+			}
+			m.entries[rel2] = dirSig(info2)
+			if err := captureGitMetadata(&m, path2, rel2); err != nil {
+				return rootManifest{err: err.Error()}
+			}
+		}
 	}
 	return m
+}
+
+func currentWorktreeTmpDir() string {
+	wd, err := os.Getwd()
+	if err != nil || strings.TrimSpace(wd) == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(wd); err == nil {
+		wd = resolved
+	}
+	wd = filepath.Clean(wd)
+	dir := wd
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return filepath.Join(dir, "tmp")
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return filepath.Join(wd, "tmp")
+		}
+		dir = parent
+	}
+}
+
+func hasGitEntry(dir string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+func captureGitMetadata(m *rootManifest, wtPath, wtRel string) error {
+	gitPath := filepath.Join(wtPath, ".git")
+	info, err := os.Lstat(gitPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	gitRel := wtRel + "/.git"
+	if info.IsDir() {
+		m.entries[gitRel] = dirSig(info)
+		return captureHeadFile(m, filepath.Join(gitPath, "HEAD"), gitRel+"/HEAD")
+	}
+	sig, data, err := fileSigWithHash(gitPath, info)
+	if err != nil {
+		return err
+	}
+	m.entries[gitRel] = sig
+	if fsutil.IsLink(info.Mode()) {
+		if resolved, rerr := filepath.EvalSymlinks(gitPath); rerr == nil {
+			if rinfo, serr := os.Stat(resolved); serr == nil && rinfo.IsDir() {
+				return captureHeadFile(m, filepath.Join(resolved, "HEAD"), gitRel+"/HEAD")
+			}
+		}
+		return nil
+	}
+	if gitdir := parseGitDir(wtPath, data); gitdir != "" {
+		return captureHeadFile(m, filepath.Join(gitdir, "HEAD"), gitRel+"/HEAD")
+	}
+	return nil
+}
+
+func captureHeadFile(m *rootManifest, headPath, key string) error {
+	info, err := os.Lstat(headPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	if info.IsDir() {
+		m.entries[key] = dirSig(info)
+		return nil
+	}
+	sig, _, err := fileSigWithHash(headPath, info)
+	if err != nil {
+		return err
+	}
+	m.entries[key] = sig
+	return nil
+}
+
+func parseGitDir(wtPath string, data []byte) string {
+	line := strings.TrimSpace(string(data))
+	if idx := strings.IndexByte(line, '\n'); idx >= 0 {
+		line = strings.TrimSpace(line[:idx])
+	}
+	if !strings.HasPrefix(line, "gitdir:") {
+		return ""
+	}
+	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
+	if target == "" {
+		return ""
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(wtPath, target)
+	}
+	return filepath.Clean(target)
+}
+
+func dirSig(info fs.FileInfo) fileSig {
+	return fileSig{
+		Mode:  info.Mode(),
+		IsDir: true,
+	}
+}
+
+func fileSigWithHash(path string, info fs.FileInfo) (fileSig, []byte, error) {
+	sig := sigFromInfo(info)
+	if fsutil.IsLink(info.Mode()) {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return fileSig{}, nil, err
+		}
+		sig.Hash = sha256.Sum256([]byte(target))
+		sig.HasHash = true
+		return sig, nil, nil
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxGitMetaBytes {
+		return sig, nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fileSig{}, nil, err
+	}
+	sig.Hash = sha256.Sum256(data)
+	sig.HasHash = true
+	return sig, data, nil
 }
 
 func safeRel(root, path string) string {

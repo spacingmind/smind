@@ -317,3 +317,249 @@ func TestHomeGuard_ConfigCustomRootAbsoluteAndTilde(t *testing.T) {
 	}
 	_ = g2.Close(0)
 }
+
+func makeLinkedWorktree(t *testing.T, wtDir, adminDir, head string) {
+	t.Helper()
+	if err := os.MkdirAll(wtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(adminDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(adminDir, "HEAD"), []byte(head), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wtDir, ".git"), []byte("gitdir: "+adminDir+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestHomeGuard_IgnoresFileEditsInsideOtherWorktrees(t *testing.T) {
+	root := t.TempDir()
+	admin := filepath.Join(t.TempDir(), "git-admin")
+
+	otherNested := filepath.Join(root, "4", "other-lead-task")
+	makeLinkedWorktree(t, otherNested, filepath.Join(admin, "wt1"), "ref: refs/heads/smind/other\n")
+	existingFile := filepath.Join(otherNested, "README.md")
+	if err := os.WriteFile(existingFile, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(otherNested, "node_modules", "pkg"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	otherTop := filepath.Join(root, "top-level-wt")
+	makeLinkedWorktree(t, otherTop, filepath.Join(admin, "wt2"), "ref: refs/heads/smind/top\n")
+
+	g := GuardProtectedRoots(root)
+	t.Cleanup(func() { g.Close(0) })
+
+	// Concurrent edits, new files, build output, and deletions inside existing worktrees.
+	if err := os.WriteFile(existingFile, []byte("after concurrent edit\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otherNested, "dirty.go"), []byte("package dirty\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otherNested, "node_modules", "pkg", "index.js"), []byte("module.exports = {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(otherTop, "notes.txt"), []byte("ok\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(existingFile); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := g.Check(); err != nil {
+		t.Fatalf("Check() = %v, want nil for edits inside other worktrees", err)
+	}
+	if code := g.Close(0); code != 0 {
+		t.Fatalf("Close(0) = %d, want 0", code)
+	}
+}
+
+func TestHomeGuard_IgnoresOwnWorktreeTmp(t *testing.T) {
+	origWD, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(origWD) })
+
+	t.Run("nested worktree with .git", func(t *testing.T) {
+		root := t.TempDir()
+		ownWT := filepath.Join(root, "4", "1471-own-task")
+		makeLinkedWorktree(t, ownWT, filepath.Join(t.TempDir(), "admin"), "ref: refs/heads/smind/own\n")
+		if err := os.Chdir(ownWT); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		tmpDir := filepath.Join(ownWT, "tmp")
+		if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmpDir, "wsapi-run.log"), []byte("PASS\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := g.Check(); err != nil {
+			t.Fatalf("Check() = %v, want nil for own worktree tmp/", err)
+		}
+		if code := g.Close(0); code != 0 {
+			t.Fatalf("Close(0) = %d, want 0", code)
+		}
+	})
+
+	t.Run("direct worktree without .git", func(t *testing.T) {
+		root := t.TempDir()
+		ownWT := filepath.Join(root, "own-plain-wt")
+		if err := os.MkdirAll(ownWT, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chdir(ownWT); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		tmpDir := filepath.Join(ownWT, "tmp")
+		if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tmpDir, "run.log"), []byte("ok\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		if err := g.Check(); err != nil {
+			t.Fatalf("Check() = %v, want nil for own worktree tmp/", err)
+		}
+		if code := g.Close(0); code != 0 {
+			t.Fatalf("Close(0) = %d, want 0", code)
+		}
+	})
+}
+
+func TestHomeGuard_CatchesNewWorktreeUnderRoot(t *testing.T) {
+	root := t.TempDir()
+	existing := filepath.Join(root, "4", "existing-task")
+	makeLinkedWorktree(t, existing, filepath.Join(t.TempDir(), "admin1"), "ref: refs/heads/smind/existing\n")
+
+	g := GuardProtectedRoots(root)
+	t.Cleanup(func() { g.Close(0) })
+
+	leaked := filepath.Join(root, "4", "leaked-new-task")
+	makeLinkedWorktree(t, leaked, filepath.Join(t.TempDir(), "admin2"), "ref: refs/heads/smind/leaked\n")
+
+	err := g.Check()
+	if err == nil {
+		t.Fatal("Check() = nil, want drift for new worktree")
+	}
+	if !strings.Contains(err.Error(), "protected worktree root changed") || !strings.Contains(err.Error(), "4/leaked-new-task") {
+		t.Fatalf("Check() error = %v, want diff mentioning 4/leaked-new-task", err)
+	}
+	if code := g.Close(0); code != 1 {
+		t.Fatalf("Close(0) = %d, want 1", code)
+	}
+}
+
+func TestHomeGuard_CatchesRemovedWorktree(t *testing.T) {
+	root := t.TempDir()
+	existing := filepath.Join(root, "4", "existing-task")
+	makeLinkedWorktree(t, existing, filepath.Join(t.TempDir(), "admin"), "ref: refs/heads/smind/existing\n")
+
+	g := GuardProtectedRoots(root)
+	t.Cleanup(func() { g.Close(0) })
+
+	if err := os.RemoveAll(existing); err != nil {
+		t.Fatal(err)
+	}
+
+	err := g.Check()
+	if err == nil {
+		t.Fatal("Check() = nil, want drift for removed worktree")
+	}
+	if !strings.Contains(err.Error(), "protected worktree root changed") || !strings.Contains(err.Error(), "- 4/existing-task") {
+		t.Fatalf("Check() error = %v, want diff mentioning removed 4/existing-task", err)
+	}
+	if code := g.Close(0); code != 1 {
+		t.Fatalf("Close(0) = %d, want 1", code)
+	}
+}
+
+func TestHomeGuard_CatchesGitMetadataRewrite(t *testing.T) {
+	t.Run("linked .git file rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		wt := filepath.Join(root, "4", "linked-task")
+		admin := filepath.Join(t.TempDir(), "admin-a")
+		makeLinkedWorktree(t, wt, admin, "ref: refs/heads/smind/main\n")
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		otherAdmin := filepath.Join(filepath.Dir(admin), "admin-b")
+		if err := os.WriteFile(filepath.Join(wt, ".git"), []byte("gitdir: "+otherAdmin+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/linked-task/.git") {
+			t.Fatalf("Check() = %v, want .git rewrite drift", err)
+		}
+		if code := g.Close(0); code != 1 {
+			t.Fatalf("Close(0) = %d, want 1", code)
+		}
+	})
+
+	t.Run("linked worktree HEAD rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		wt := filepath.Join(root, "4", "linked-head-task")
+		admin := filepath.Join(t.TempDir(), "admin")
+		makeLinkedWorktree(t, wt, admin, "ref: refs/heads/smind/orig\n")
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		if err := os.WriteFile(filepath.Join(admin, "HEAD"), []byte("ref: refs/heads/smind/hack\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/linked-head-task/.git/HEAD") {
+			t.Fatalf("Check() = %v, want HEAD rewrite drift", err)
+		}
+		if code := g.Close(0); code != 1 {
+			t.Fatalf("Close(0) = %d, want 1", code)
+		}
+	})
+
+	t.Run("standalone .git dir HEAD rewrite", func(t *testing.T) {
+		root := t.TempDir()
+		wt := filepath.Join(root, "4", "standalone-task")
+		gitDir := filepath.Join(wt, ".git")
+		if err := os.MkdirAll(gitDir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/main\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		g := GuardProtectedRoots(root)
+		t.Cleanup(func() { g.Close(0) })
+
+		if err := os.WriteFile(filepath.Join(gitDir, "HEAD"), []byte("ref: refs/heads/evil\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+
+		err := g.Check()
+		if err == nil || !strings.Contains(err.Error(), "4/standalone-task/.git/HEAD") {
+			t.Fatalf("Check() = %v, want .git/HEAD rewrite drift", err)
+		}
+		if code := g.Close(0); code != 1 {
+			t.Fatalf("Close(0) = %d, want 1", code)
+		}
+	})
+}
