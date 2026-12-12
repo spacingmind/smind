@@ -315,6 +315,7 @@ func (m *Manager) profileFor(owner string, in Info, ps ProfileSpec, ids map[stri
 		PermissionMode: ps.PermissionMode, AutoAccept: ps.AutoAccept, ThinkingLevel: ps.ThinkingLevel,
 		Model: ps.Model, Notes: ps.Notes, OnRateLimit: ps.OnRateLimit, Questions: ps.Questions, OrchestrationTools: ps.OrchestrationTools,
 		Instructions: ps.Instructions, Skills: append([]string(nil), ps.Skills...), ChildPolicy: ps.ChildPolicy,
+		MaxTurns: ps.MaxTurns, BudgetUSD: ps.BudgetUSD,
 		CreatedAt: in.InstalledAt, UpdatedAt: in.UpdatedAt, Owner: &ow, ReadOnly: true,
 	}
 	if p.OnRateLimit == "" {

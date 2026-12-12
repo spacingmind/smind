@@ -58,6 +58,11 @@ type ProfileSpec struct {
 	Skills             []string `json:"skills,omitempty"`
 	ChildPolicy        string   `json:"childPolicy,omitempty"`
 	ChildProfiles      []string `json:"childProfiles,omitempty"`
+	// MaxTurns and BudgetUSD are the per-run caps of a stored profile (#1282),
+	// with the same ceilings as `profile create` (validateLimits): maxTurns at
+	// least 1, budgetUsd positive. nil = no cap.
+	MaxTurns  *int64   `json:"maxTurns,omitempty"`
+	BudgetUSD *float64 `json:"budgetUsd,omitempty"`
 }
 
 // loadContributions reads the skill directories and profile files the
@@ -147,6 +152,12 @@ func validateProfileSpec(pluginID string, p ProfileSpec) error {
 	}
 	if owner, _, hasSlash := strings.Cut(p.Provider, "/"); hasSlash && owner != pluginID {
 		return fmt.Errorf("plugin %s: profile %q may not use provider %q from another plugin %q", pluginID, p.Name, p.Provider, owner)
+	}
+	if p.MaxTurns != nil && *p.MaxTurns < 1 {
+		return fmt.Errorf("profile %q maxTurns must be at least 1 when set", p.Name)
+	}
+	if p.BudgetUSD != nil && *p.BudgetUSD <= 0 {
+		return fmt.Errorf("profile %q budgetUsd must be positive when set", p.Name)
 	}
 	if len(p.Instructions) > 16<<10 {
 		return fmt.Errorf("profile %q instructions are over 16 KiB", p.Name)
