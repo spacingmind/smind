@@ -37,8 +37,11 @@ const (
 )
 
 type pendingQuestion struct {
-	req taskrunner.QuestionRequest
-	ch  chan taskrunner.QuestionAnswer
+	askedAt   time.Time
+	held      bool
+	escalated bool
+	req       taskrunner.QuestionRequest
+	ch        chan taskrunner.QuestionAnswer
 }
 
 type questionAsk struct {
@@ -193,7 +196,7 @@ func (d runPermissionDecider) DecideQuestion(ctx context.Context, req taskrunner
 		return taskrunner.QuestionOutcome{Resolution: taskrunner.QuestionResolvedNonBlocking}, nil
 	}
 
-	pq := &pendingQuestion{req: req, ch: make(chan taskrunner.QuestionAnswer, 1)}
+	pq := &pendingQuestion{req: req, ch: make(chan taskrunner.QuestionAnswer, 1), askedAt: time.Now()}
 	d.r.mu.Lock()
 	if d.r.repeatedLocked(questionHash(req), time.Now()) {
 		d.r.mu.Unlock()
@@ -216,34 +219,48 @@ func (d runPermissionDecider) DecideQuestion(ctx context.Context, req taskrunner
 	timeout := d.reg.getPermissionTimeout()
 	timer := time.NewTimer(timeout)
 	defer timer.Stop()
+	timerC := timer.C
 
-	select {
-	case ans := <-pq.ch:
-		return d.answered(requestID, ans), nil
-
-	case <-timer.C:
-		if ans, ok := d.settleQuestion(requestID, pq); ok {
+	for {
+		select {
+		case ans := <-pq.ch:
 			return d.answered(requestID, ans), nil
-		}
-		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedTimeout, nil)
-		d.notifyQuestionResolved(requestID, string(taskrunner.QuestionResolvedTimeout))
-		return declineOutcome(taskrunner.QuestionResolvedTimeout, taskrunner.QuestionNoteTimeout(timeout)), nil
 
-	case <-ctx.Done():
-		if ans, ok := d.settleQuestion(requestID, pq); ok {
-			return d.answered(requestID, ans), nil
-		}
-		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedProviderStop, nil)
-		d.notifyQuestionResolved(requestID, string(taskrunner.QuestionResolvedProviderStop))
-		return taskrunner.QuestionOutcome{}, ctx.Err()
+		case <-timerC:
+			if d.reg.unattended() {
+				// An unanswered unattended question waits for a Human, just like
+				// a held permission. Escalation never invents an answer or decline.
+				d.r.mu.Lock()
+				if d.r.pendingQuestions[requestID] == pq {
+					pq.held = true
+				}
+				d.r.mu.Unlock()
+				timerC = nil
+				continue
+			}
+			if ans, ok := d.settleQuestion(requestID, pq); ok {
+				return d.answered(requestID, ans), nil
+			}
+			d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedTimeout, nil)
+			d.notifyQuestionResolved(requestID, string(taskrunner.QuestionResolvedTimeout))
+			return declineOutcome(taskrunner.QuestionResolvedTimeout, taskrunner.QuestionNoteTimeout(timeout)), nil
 
-	case <-d.r.ctx.Done():
-		if ans, ok := d.settleQuestion(requestID, pq); ok {
-			return d.answered(requestID, ans), nil
+		case <-ctx.Done():
+			if ans, ok := d.settleQuestion(requestID, pq); ok {
+				return d.answered(requestID, ans), nil
+			}
+			d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedProviderStop, nil)
+			d.notifyQuestionResolved(requestID, string(taskrunner.QuestionResolvedProviderStop))
+			return taskrunner.QuestionOutcome{}, ctx.Err()
+
+		case <-d.r.ctx.Done():
+			if ans, ok := d.settleQuestion(requestID, pq); ok {
+				return d.answered(requestID, ans), nil
+			}
+			d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedRunEnded, nil)
+			d.notifyQuestionResolved(requestID, string(taskrunner.QuestionResolvedRunEnded))
+			return taskrunner.QuestionOutcome{}, d.r.ctx.Err()
 		}
-		d.recordQuestionResolved(requestID, taskrunner.QuestionResolvedRunEnded, nil)
-		d.notifyQuestionResolved(requestID, string(taskrunner.QuestionResolvedRunEnded))
-		return taskrunner.QuestionOutcome{}, d.r.ctx.Err()
 	}
 }
 

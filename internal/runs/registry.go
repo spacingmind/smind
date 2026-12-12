@@ -60,16 +60,10 @@ func (e *ChatBusyError) Error() string {
 	return fmt.Sprintf("runs: start: chat %d already has a running run (%s)", e.ChatID, e.RunID)
 }
 
-// defaultPermissionTimeout is how long a pending permission request (see
-// runPermissionDecider.Decide) waits for either a human response
-// (RespondPermission) before it
-// auto-resolves to a deny option itself, rather than blocking the run
-// forever -- see PermissionResolvedByTimeout and
-// (removed 2026-12-09, see git history) Item 2. Kept as its own named
-// constant, not a magic duration inline in Decide, specifically so it's
-// easy to find and tune later. 5 minutes is long enough that a human
-// actually looking at the UI has time to notice and act, short enough that
-// an unattended run doesn't hang indefinitely on one unanswered request.
+// defaultPermissionTimeout is how long an unanswered permission request waits
+// before being held for the Human (or rejected when onAskTimeout is deny).
+// Unattended held asks have a separate escalation wait; escalation never
+// answers them.
 const defaultPermissionTimeout = 5 * time.Minute
 
 // Registry owns the lifetime of every Run started through it: Start
@@ -78,6 +72,7 @@ const defaultPermissionTimeout = 5 * time.Minute
 // connection, at any later time -- observe or stop it by ID.
 type Registry struct {
 	restartResumeOnce sync.Once
+	heldAskWait       atomic.Int64
 	mu                sync.Mutex
 	runs              map[string]*run
 
@@ -2059,7 +2054,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 
 	ch := make(chan permissionAnswer, 1)
 	d.r.mu.Lock()
-	d.r.pendingPermissions[requestID] = &pendingPermission{ch: ch, options: options, carriesReason: carriesReason, grant: grant}
+	d.r.pendingPermissions[requestID] = &pendingPermission{ch: ch, options: options, carriesReason: carriesReason, grant: grant, askedAt: time.Now()}
 	d.r.mu.Unlock()
 
 	if n := d.reg.getNotifier(); n != nil {
@@ -2368,6 +2363,8 @@ type permissionAnswer struct {
 // arrives on, the options it offered, and whether the provider can pass a
 // human's deny reason to the model.
 type pendingPermission struct {
+	askedAt       time.Time
+	escalated     bool
 	ch            chan permissionAnswer
 	options       []taskrunner.PermissionOption
 	carriesReason bool
