@@ -132,3 +132,20 @@ func TestTree_ExchangeRefund_GivesBackUndeliveredSend(t *testing.T) {
 		t.Fatalf("a refunded exchange must not count: %v", err)
 	}
 }
+
+// TestRun_PartialResultUpdates_NotRepeats: ACP-style calls whose result arrives
+// in an update before a status-only completion keep that result, so three
+// different results never read as a loop.
+func TestRun_PartialResultUpdates_NotRepeats(t *testing.T) {
+	t.Parallel()
+	var st loopState
+	cfg := &loopConfig{repeats: 3, window: 20}
+	for i := 0; i < 3; i++ {
+		id := fmt.Sprint("c", i)
+		st.noteToolEvent(cfg, taskrunner.Event{Type: taskrunner.EventTypeToolCall, ToolCallID: id, ToolName: "execute", ToolInput: json.RawMessage(`{"cmd":"ls"}`), ToolStatus: taskrunner.ToolStatusRunning})
+		st.noteToolEvent(cfg, taskrunner.Event{Type: taskrunner.EventTypeToolCall, ToolCallID: id, ToolStatus: taskrunner.ToolStatusRunning, ToolResult: json.RawMessage(fmt.Sprintf(`"out %d"`, i))})
+		if st.noteToolEvent(cfg, taskrunner.Event{Type: taskrunner.EventTypeToolCall, ToolCallID: id, ToolStatus: taskrunner.ToolStatusSuccess}) {
+			t.Fatalf("call %d with a distinct result read as a loop", i)
+		}
+	}
+}

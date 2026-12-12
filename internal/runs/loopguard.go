@@ -53,8 +53,9 @@ type loopState struct {
 }
 
 type toolSig struct {
-	name  string
-	input []byte
+	name   string
+	input  []byte
+	result []byte
 }
 
 // noteToolEvent feeds one tool-call event to the run's detector and reports
@@ -74,13 +75,17 @@ func (st *loopState) noteToolEvent(cfg *loopConfig, e taskrunner.Event) bool {
 	if len(e.ToolInput) > 0 {
 		sig.input = e.ToolInput
 	}
+	// A partial update may carry the result before a status-only completion.
+	if len(e.ToolResult) > 0 {
+		sig.result = e.ToolResult
+	}
 	if e.ToolStatus != taskrunner.ToolStatusSuccess && e.ToolStatus != taskrunner.ToolStatusFailure {
 		st.calls[e.ToolCallID] = sig
 		return false
 	}
 	delete(st.calls, e.ToolCallID)
 	h := sha256.New()
-	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", sig.name, sig.input, e.ToolStatus, e.ToolResult)
+	fmt.Fprintf(h, "%s\x00%s\x00%s\x00%s", sig.name, sig.input, e.ToolStatus, sig.result)
 	sum := hex.EncodeToString(h.Sum(nil))
 	st.recent = append(st.recent, sum)
 	if len(st.recent) > cfg.window {

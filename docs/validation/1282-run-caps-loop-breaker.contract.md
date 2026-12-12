@@ -9,7 +9,7 @@ acs:
     covers: {tests: [TestPluginProfile_CapsLoaded_WithCeilings], mutations: [plugincaps]}
   - id: AC2
     text: With orchestration.loopRepeats set, a run whose finished tool calls repeat the same (tool, args, result) that many times is stopped with stop reason loop_detected; unconfigured, nothing changes.
-    covers: {tests: [TestRun_RepeatedToolCall_StopsLoopDetected, TestRun_RepeatedToolCall_OffByDefault], mutations: [loop]}
+    covers: {tests: [TestRun_RepeatedToolCall_StopsLoopDetected, TestRun_RepeatedToolCall_OffByDefault, TestRun_PartialResultUpdates_NotRepeats], mutations: [loop, partial]}
   - id: AC3
     text: With orchestration.maxParentChildExchanges set, the send past the cap between one parent and child is refused; siblings and the off state are free; a refused or held send gives its exchange back.
     covers: {tests: [TestTree_ParentChildExchangeCap_Enforced, TestRunStart_AgentExchangeCap_CountsHumanSourcedSend], mutations: [exchange, handler, refund]}
@@ -23,6 +23,8 @@ tests:
     run: go test ./internal/runs -run TestRun_RepeatedToolCall_StopsLoopDetected -count=1
   - name: TestRun_RepeatedToolCall_OffByDefault
     run: go test ./internal/runs -run TestRun_RepeatedToolCall_OffByDefault -count=1
+  - name: TestRun_PartialResultUpdates_NotRepeats
+    run: go test ./internal/runs -run TestRun_PartialResultUpdates_NotRepeats -count=1
   - name: TestTree_ParentChildExchangeCap_Enforced
     run: go test ./internal/runs -run TestTree_ParentChildExchangeCap_Enforced -count=1
   - name: TestRunStart_AgentExchangeCap_CountsHumanSourcedSend
@@ -53,6 +55,11 @@ mutations:
     find: 'if !exchangeDelivered {'
     replace: 'if !exchangeDelivered && false {'
     expectFail: [TestRunStart_AgentExchangeCap_CountsHumanSourcedSend]
+  - id: partial
+    file: internal/runs/loopguard.go
+    find: 'sig.result = e.ToolResult'
+    replace: '_ = e.ToolResult'
+    expectFail: [TestRun_PartialResultUpdates_NotRepeats]
 commands:
   - id: diff
     run: git diff origin/develop --stat
