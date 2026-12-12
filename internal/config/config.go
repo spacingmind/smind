@@ -822,6 +822,12 @@ type OrchestrationConfig struct {
 	// dispatch before task.tree marks it no_progress. Default 20; 0 turns the
 	// detector off; Load rejects negatives.
 	NoProgressMinutes int `yaml:"noProgressMinutes"`
+	// RouteConfidenceFloor (#1280) is the lowest route confidence a seat's
+	// task_send may carry and still start the child: below it the child is not
+	// started and a question goes to the parent or the Human. 0 (the default)
+	// turns the floor off. Set only here, by the Human; Load rejects values
+	// outside 0..1. Read at daemon start.
+	RouteConfidenceFloor float64 `yaml:"routeConfidenceFloor"`
 	// AutoResumeAfterRestart opts into automatically resuming interrupted
 	// needs-continue runs with no side effects once after a daemon restart
 	// (#1207). Default false (opt-in); live-reloadable via config.reload.
@@ -1016,6 +1022,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.StallAlertMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.stallAlertMinutes must be >= 0, got %d", path, n)
+	}
+	if f := cfg.Orchestration.RouteConfidenceFloor; !(f >= 0 && f <= 1) {
+		return cfg, fmt.Errorf("config %s: orchestration.routeConfidenceFloor must be between 0 and 1, got %v", path, f)
 	}
 	if n := cfg.Orchestration.NoProgressMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.noProgressMinutes must be >= 0, got %d", path, n)

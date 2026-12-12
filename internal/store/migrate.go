@@ -936,6 +936,13 @@ var migrations = []migration{
 		},
 	},
 	{
+		// #1280: the structured routing decision recorded on a child launch.
+		name: "runs.route",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "runs", "route", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
+	{
 		name: "automations.target_existing_chat",
 		apply: func(db *sql.DB) error {
 			if err := addColumnIfMissing(db, "automations", "target_task_id", "INTEGER REFERENCES tasks(id) ON DELETE SET NULL"); err != nil {

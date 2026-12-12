@@ -1756,6 +1756,10 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			// chat's next turn and applies it atomically on this send. Human
 			// only; run-scoped and agent callers are refused like chat.fork.
 			SwitchProvider bool `json:"switchProvider"`
+			// Route (#1280) is the sender's structured routing decision:
+			// recorded on the run and shown in the task tree. Below the
+			// daemon's confidence floor the child is held, not started.
+			Route *store.RunRoute `json:"route"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("run.start: invalid params: %w", err)
@@ -1827,6 +1831,15 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			}
 		}
 
+		if p.Route != nil {
+			if err := p.Route.Validate(); err != nil {
+				return nil, fmt.Errorf("run.start: %w", err)
+			}
+			if floor := reg.RouteConfidenceFloor(); floor > 0 && p.Route.Confidence < floor {
+				return holdRoute(rc, pf, p.TaskID, *p.Route, floor), nil
+			}
+		}
+
 		if rc != nil && rc.sendGrantID != 0 {
 			// Grant-authorized follow-up (Issue #1203): caller must not pick
 			// settings. Resolve from the chat's inherited human-authored profile,
@@ -1890,6 +1903,9 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 		}
 		if p.SwitchProvider {
 			startOpts = append(startOpts, runs.WithSwitchProvider())
+		}
+		if p.Route != nil {
+			startOpts = append(startOpts, runs.WithRoute(*p.Route))
 		}
 		if rc != nil && rc.runScoped {
 			// #1068 (ADR-0027 R5): a run-scoped caller's own profile may

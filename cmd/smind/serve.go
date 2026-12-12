@@ -233,6 +233,7 @@ func cmdServe(args []string) int {
 	}
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
+	srv.API().Runs.SetRouteConfidenceFloor(cfg.Orchestration.RouteConfidenceFloor)
 	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)
 	srv.API().Runs.SetProgressDigest(time.Duration(cfg.Orchestration.ProgressDigestSeconds) * time.Second)
 	// E6 (#1275): run.progress summaries go to the event journal, where the

@@ -180,7 +180,10 @@ CREATE TABLE IF NOT EXISTS runs (
     -- turn. '' = not captured. tree_status is '' | 'ok' | 'too_large'.
     tree_before TEXT NOT NULL DEFAULT '',
     tree_after TEXT NOT NULL DEFAULT '',
-    tree_status TEXT NOT NULL DEFAULT ''
+    tree_status TEXT NOT NULL DEFAULT '',
+    -- #1280: the structured routing decision (JSON RunRoute) the sender
+    -- recorded for this child launch; '' = none.
+    route TEXT NOT NULL DEFAULT ''
 );
 
 -- ADR-0027 R6 (#1068): one structured handoff per run, submitted by the run

@@ -98,12 +98,14 @@ func TestRoute_RecordedOnRun_ShownInTree(t *testing.T) {
 	}
 	var tree struct {
 		Nodes []struct {
-			ID    int64 `json:"id"`
-			Route *struct {
-				Profile    string  `json:"profile"`
-				Reason     string  `json:"reason"`
-				Confidence float64 `json:"confidence"`
-			} `json:"route"`
+			ID  int64 `json:"id"`
+			Run struct {
+				Route *struct {
+					Profile    string  `json:"profile"`
+					Reason     string  `json:"reason"`
+					Confidence float64 `json:"confidence"`
+				} `json:"route"`
+			} `json:"run"`
 		} `json:"nodes"`
 	}
 	if err := json.Unmarshal(resp.Result, &tree); err != nil {
@@ -114,12 +116,12 @@ func TestRoute_RecordedOnRun_ShownInTree(t *testing.T) {
 		switch n.ID {
 		case child.ID:
 			seen = true
-			if n.Route == nil || n.Route.Profile != "peer-oc-beam" || n.Route.Reason != "small Go fix" || n.Route.Confidence != 0.8 {
-				t.Fatalf("child node route = %+v, want the recorded route", n.Route)
+			if n.Run.Route == nil || n.Run.Route.Profile != "peer-oc-beam" || n.Run.Route.Reason != "small Go fix" || n.Run.Route.Confidence != 0.8 {
+				t.Fatalf("child node run.route = %+v, want the recorded route", n.Run.Route)
 			}
 		case sup.ID:
-			if n.Route != nil {
-				t.Fatalf("supervisor node route = %+v, want none", n.Route)
+			if n.Run.Route != nil {
+				t.Fatalf("supervisor node run.route = %+v, want none", n.Run.Route)
 			}
 		}
 	}

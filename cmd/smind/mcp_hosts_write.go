@@ -144,6 +144,7 @@ func remoteTaskSend(ctx context.Context, client *wsclient.Client, in taskSendInp
 		{"fromTaskId", in.FromTaskID != nil},
 		{"fromChatId", in.FromChatID != nil},
 		{"thinkingLevel", in.ThinkingLevel != ""},
+		{"route", in.Route != nil},
 	} {
 		if f.set {
 			return taskSendOutput{}, fmt.Errorf("task_send: %s is not supported with host (the host's own settings apply)", f.name)
