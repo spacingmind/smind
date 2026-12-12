@@ -1664,6 +1664,10 @@ func claudeRateLimitEvents(m claudecode.RateLimitEvent, raw claudecode.Message) 
 	if m.RateLimitInfo.ResetsAt > 0 {
 		sig.ResetsAt = time.Unix(m.RateLimitInfo.ResetsAt, 0).UTC()
 	}
+	// Keep the single top-level window. Multi-window parsing needs a real
+	// SDK field (unifiedWindows is not exposed by the current SDK type);
+	// tracked separately by Lead.
+	sig.Windows = []RateLimitWindow{{Type: sig.Type, Utilization: sig.Utilization, ResetsAt: sig.ResetsAt}}
 	return []Event{{Type: EventTypeRateLimit, RateLimit: sig, Raw: raw}}
 }
 

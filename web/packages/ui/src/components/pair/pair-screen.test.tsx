@@ -4,7 +4,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { base64UrlEncode } from "@smind/relay-client/src/base64";
 import { InvalidOfferError } from "@smind/relay-web";
-import { PairScreen } from "@/components/pair/pair-screen";
+import {
+  GETTING_STARTED_URL,
+  HOME_URL,
+  INSTALL_COMMAND,
+  OFFER_COMMAND,
+  PairScreen,
+  RELAY_DOCS_URL,
+} from "@/components/pair/pair-screen";
 
 const SECRET = base64UrlEncode(new Uint8Array(16).fill(0x5a));
 
@@ -175,4 +182,56 @@ it("pair_screen_disclosure_names_the_host_it_is_served_from", () => {
   expect(screen.getByTestId("pair-disclosure")).toHaveTextContent("served from app.spacingmind.com");
   rerender(<PairScreen supported defaultLabel="d" host="pair.example.org" buildId="abc123" onPair={async () => {}} />);
   expect(screen.getByTestId("pair-disclosure")).toHaveTextContent("served from pair.example.org (build abc123)");
+});
+
+it("pair_screen_has_copy_button_for_command", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  vi.stubGlobal("navigator", Object.assign(Object.create(navigator), { clipboard: { writeText } }));
+  const onPair = vi.fn().mockResolvedValue(undefined);
+  render(<PairScreen supported defaultLabel="Laptop" onPair={onPair} />);
+
+  const offerCopy = screen.getByTestId("pair-offer-copy");
+  expect(offerCopy).toHaveTextContent("Copy");
+  fireEvent.click(offerCopy);
+  await flush();
+  expect(writeText).toHaveBeenCalledWith(OFFER_COMMAND);
+  expect(offerCopy).toHaveTextContent("Copied");
+  expect(onPair).not.toHaveBeenCalled();
+
+  const installCopy = screen.getByTestId("pair-install-copy");
+  expect(installCopy).toHaveTextContent("Copy");
+  fireEvent.click(installCopy);
+  await flush();
+  expect(writeText).toHaveBeenCalledWith(INSTALL_COMMAND);
+  expect(installCopy).toHaveTextContent("Copied");
+});
+
+it("pair_screen_links_to_install_docs_home", () => {
+  render(<PairScreen supported defaultLabel="Laptop" onPair={async () => {}} />);
+
+  expect(screen.getByTestId("pair-install")).toHaveTextContent(INSTALL_COMMAND);
+
+  const gettingStarted = screen.getByTestId("pair-link-getting-started");
+  expect(gettingStarted).toHaveAttribute("href", GETTING_STARTED_URL);
+  expect(gettingStarted).toHaveAttribute("target", "_blank");
+  expect(gettingStarted).toHaveAttribute("rel", "noreferrer noopener");
+
+  const relayDocs = screen.getByTestId("pair-link-relay-docs");
+  expect(relayDocs).toHaveAttribute("href", RELAY_DOCS_URL);
+
+  const home = screen.getByTestId("pair-link-home");
+  expect(home).toHaveAttribute("href", HOME_URL);
+});
+
+it("pair_screen_explains_self_hosted_relay_requirement", () => {
+  render(<PairScreen supported defaultLabel="Laptop" onPair={async () => {}} />);
+
+  expect(screen.getByTestId("pair-intro")).toHaveTextContent(/remote for an sMind daemon you already run/i);
+
+  const relayNote = screen.getByTestId("pair-relay-note");
+  expect(relayNote).toHaveTextContent(/self-hosted relay/i);
+  expect(relayNote).toHaveTextContent(/public relay refuses/i);
+  expect(relayNote).toHaveTextContent(OFFER_COMMAND);
+
+  expect(screen.getByTestId("pair-relay-docs-inline")).toHaveAttribute("href", RELAY_DOCS_URL);
 });

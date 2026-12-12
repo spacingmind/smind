@@ -201,6 +201,7 @@ func TestDecider_AskTimeoutDeniesAndAudits(t *testing.T) {
 	t.Parallel()
 	reg, r, _, _ := policyRun(t, taskrunner.PermissionSettings{}, goTestAllowPolicy, true)
 	reg.SetPermissionTimeout(50 * time.Millisecond)
+	reg.SetHoldOnAskTimeout(false)
 	got, err := (runPermissionDecider{reg: reg, r: r}).DecideDetailed(context.Background(), "run Bash", bashDetail("make build"), allowDenyOptions)
 	if err != nil || got != "deny-1" {
 		t.Fatalf("DecideDetailed = %q, %v; want deny-1", got, err)
@@ -241,6 +242,7 @@ func TestDecider_PolicyOffMatchesGolden(t *testing.T) {
 			}
 			// Timeout path.
 			reg.SetPermissionTimeout(30 * time.Millisecond)
+			reg.SetHoldOnAskTimeout(false)
 			if got, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("git stash"), allowDenyOptions); err != nil || got != "deny-1" {
 				t.Fatalf("timeout path = %q, %v", got, err)
 			}

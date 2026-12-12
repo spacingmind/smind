@@ -58,6 +58,9 @@ var HumanOnlyRPCs = []string{
 	"profile.rolePack.apply",
 	"config.set",
 	"config.reload",
+	// task.setKeep (#1425) sets the marker that exempts a task from the
+	// worktree GC: an agent cannot protect or expose its own worktree.
+	"task.setKeep",
 	// workspace.policy.set (issue #1137) changes which agents may run in a
 	// workspace: an agent cannot widen its own workspace policy.
 	"workspace.policy.set",
@@ -117,6 +120,7 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"host"}, verbs: []string{"approve", "reject"}},
 	{path: []string{"relay", "devices"}, verbs: []string{"approve", "revoke"}},
 	{path: []string{"task", "chat"}, verbs: []string{"fork"}, bare: true},
+	{path: []string{"task"}, verbs: []string{"keep"}, bare: true},
 	{path: []string{"turn"}, verbs: []string{"undo"}, bare: true},
 	// A live eval spends a provider's quota on every case (#1153): on demand, by a person.
 	{path: []string{"eval"}, verbs: []string{"run"}, bare: true},

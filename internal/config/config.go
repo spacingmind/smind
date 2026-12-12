@@ -30,15 +30,33 @@ type Config struct {
 	Automations   AutomationsConfig   `yaml:"automations"`
 	Validation    ValidationConfig    `yaml:"validation"`
 	Steward       StewardConfig       `yaml:"steward"`
+	Permissions   PermissionsConfig   `yaml:"permissions"`
 	Browser       BrowserConfig       `yaml:"browser"`
 	Fleet         FleetConfig         `yaml:"fleet"`
 	Log           LogConfig           `yaml:"log"`
+	Logging       LoggingConfig       `yaml:"logging"`
 	Runs          RunsConfig          `yaml:"runs"`
 	Events        EventsConfig        `yaml:"events"`
 	Chat          ChatConfig          `yaml:"chat"`
 	Debug         DebugConfig         `yaml:"debug"`
 	Tracing       TracingConfig       `yaml:"tracing"`
 }
+
+// PermissionsConfig tunes how the daemon treats a permission ask nobody
+// answers (#1479).
+type PermissionsConfig struct {
+	// OnAskTimeout is what happens when an ask reaches the permission timeout:
+	// "hold" (default) leaves the run blocked on that request, visible as
+	// waiting on the Human, until someone approves or denies it; "deny" answers
+	// it with a reject at the timeout. Live-reloadable.
+	OnAskTimeout string `yaml:"onAskTimeout"`
+}
+
+// Permission timeout policies (PermissionsConfig.OnAskTimeout).
+const (
+	OnAskTimeoutHold = "hold"
+	OnAskTimeoutDeny = "deny"
+)
 
 // ChatConfig tunes chat compaction (#1151): a stored summary of older turns
 // that replaces them in the prompt a fresh provider session starts from. The
@@ -215,6 +233,15 @@ type AutomationsConfig struct {
 	AllowUnattendedModes bool `yaml:"allowUnattendedModes"`
 	// MaxBudgetUSD is the ceiling for a template's per-run budget.
 	MaxBudgetUSD float64 `yaml:"maxBudgetUsd"`
+	// WorktreeGC turns on the worktree garbage collector (#1425): on the
+	// engine's tick it archives finished, merged, idle tasks and removes their
+	// worktrees. Off by default; a human edit of config.yaml, never writable
+	// through config.set. It also needs Enabled (the kill switch) and not
+	// Paused.
+	WorktreeGC bool `yaml:"worktreeGc"`
+	// WorktreeGCDryRun makes the collector only report: every decision is
+	// audited as would_archive, nothing is archived or deleted.
+	WorktreeGCDryRun bool `yaml:"worktreeGcDryRun"`
 }
 
 // DefaultMaxAutomationBudgetUSD is AutomationsConfig.MaxBudgetUSD's default.
@@ -265,6 +292,13 @@ type LogConfig struct {
 	// included (daemon.log, daemon.log.1, ...). Default 5; Load rejects
 	// values < 1.
 	MaxFiles int `yaml:"maxFiles"`
+}
+
+// LoggingConfig tunes diagnostic request logging.
+type LoggingConfig struct {
+	// Requests writes one JSON line per wsapi dispatch to
+	// $SMIND_HOME/logs/wsapi-requests.jsonl. Default true.
+	Requests bool `yaml:"requests"`
 }
 
 // Defaults for LogConfig.
@@ -916,7 +950,9 @@ func Default() Config {
 		Validation:  ValidationConfig{MaxBudgetUsd: 5, DefaultBudgetUsd: 1.5, Profiles: []string{"validator"}},
 		Fleet:       DefaultFleet(),
 		Log:         LogConfig{MaxSizeMB: DefaultLogMaxSizeMB, MaxFiles: DefaultLogMaxFiles},
+		Logging:     LoggingConfig{Requests: true},
 		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
+		Permissions: PermissionsConfig{OnAskTimeout: OnAskTimeoutHold},
 		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
 		Tracing:     TracingConfig{RetentionDays: DefaultTracingRetentionDays, MaxFiles: DefaultTracingMaxFiles},
@@ -1045,6 +1081,13 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Events.MaxRows; n < 100 {
 		return cfg, fmt.Errorf("config %s: events.maxRows must be >= 100, got %d", path, n)
+	}
+	switch cfg.Permissions.OnAskTimeout {
+	case OnAskTimeoutHold, OnAskTimeoutDeny:
+	case "":
+		cfg.Permissions.OnAskTimeout = OnAskTimeoutHold
+	default:
+		return cfg, fmt.Errorf("config %s: permissions.onAskTimeout must be \"hold\" or \"deny\", got %q", path, cfg.Permissions.OnAskTimeout)
 	}
 	if n := cfg.Chat.CompactKeepTurns; n < 1 {
 		return cfg, fmt.Errorf("config %s: chat.compactKeepTurns must be >= 1, got %d", path, n)

@@ -23,13 +23,14 @@ import (
 )
 
 // The inbox.* RPCs (ADR-0045 §5): one derived list of what needs a person.
-// Reads are open to every connection that may call them, relay sessions
-// included. The three setters (seen, snooze, resolve) change only the Human's
-// own display state, so they are allowed over the relay too, but never for a
-// run-scoped agent (and so never for a task an automation started). There is
-// no method that answers a permission, approves anything or merges: acting on
-// a permission from the inbox is the existing run.respondPermission, with the
-// same params and the same audit.
+// Reads (inbox.list, inbox.count) are open to Human connections (local and
+// relay) and to run-scoped seats whose profile grants orchestrationTools
+// (supervisor/lead seats, #1478); peers, validators and unprofiled runs are
+// refused. The three setters (seen, snooze, resolve) and inbox.act stay
+// Human-only and always refuse run-scoped agents. There is no method that
+// answers a permission, approves anything or merges: acting on a permission
+// from the inbox is the existing run.respondPermission, with the same params
+// and the same audit.
 
 // TopicInboxChanged is published (empty payload, coalesced) when what an
 // inbox client would render changed: a permission appeared or left, a verdict
@@ -56,7 +57,8 @@ var (
 )
 
 type inboxHost struct {
-	svc *inbox.Service
+	svc   *inbox.Service
+	admit *seatAdmission
 	// git is the per-task git snapshot the merge_ready source reads its PR
 	// head and CI rollup from; nil derives no merge_ready row.
 	git gitStateService
@@ -71,20 +73,22 @@ type inboxHost struct {
 	reviews atomic.Pointer[func() ([]inbox.Review, error)]
 	// hostAdv is the host-pressure advisory source (#1460), installed after
 	// the loop is running, hence atomic.
-	hostAdv atomic.Pointer[func() []inbox.HostAdvisory]
-	bus     *eventBus
-	poke    chan struct{}
-	done    chan struct{}
-	once    sync.Once
+	hostAdv      atomic.Pointer[func() []inbox.HostAdvisory]
+	fleetEnabled func() bool
+	bus          *eventBus
+	poke         chan struct{}
+	done         chan struct{}
+	once         sync.Once
 
 	mu   sync.Mutex
 	last string
 }
 
-func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair, git gitStateService, forgeFn func() forge.Provider) *inboxHost {
-	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{}), git: git, forge: forgeFn}
+func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *validation.Service, stalled *stalledSource, hostPairs func() []inbox.HostPair, git gitStateService, forgeFn func() forge.Provider, fleetEnabled func() bool, resetFleet func()) *inboxHost {
+	h := &inboxHost{bus: bus, poke: make(chan struct{}, 1), done: make(chan struct{}), git: git, forge: forgeFn, fleetEnabled: fleetEnabled}
 	latestVals := latestValidationViews(db, vals)
 	h.svc = &inbox.Service{
+		BeforeDerive:      resetFleet,
 		DB:                db,
 		Permissions:       reg.PendingPermissions,
 		Questions:         reg.PendingQuestions,
@@ -394,7 +398,7 @@ func inboxHandlers(h *inboxHost) map[string]handlerFunc {
 
 	hs["inbox.list"] = func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		const m = "inbox.list"
-		if err := refuseAgent(m, rc); err != nil {
+		if err := h.allowRead(m, rc); err != nil {
 			return nil, err
 		}
 		var p struct {
@@ -410,7 +414,7 @@ func inboxHandlers(h *inboxHost) map[string]handlerFunc {
 	}
 
 	hs["inbox.count"] = func(_ context.Context, rc *requestContext, _ json.RawMessage) (any, error) {
-		if err := refuseAgent("inbox.count", rc); err != nil {
+		if err := h.allowRead("inbox.count", rc); err != nil {
 			return nil, err
 		}
 		return h.svc.Count()
@@ -450,9 +454,33 @@ type inboxSetParams struct {
 	Until string   `json:"until"`
 }
 
-// refuseAgent: the inbox is the Human's console. No inbox method is in
-// RunScopedMethods, and a handler reached with a run-scoped context (a task a
-// seat or an automation started) refuses too.
+// allowRead admits Human connections (local or relay) and run-scoped seats
+// whose profile grants orchestrationTools (supervisor/lead seats). Peers,
+// validators, unmanaged profiles, and unprofiled runs are refused with the
+// existing agent-refusal error.
+func (h *inboxHost) allowRead(method string, rc *requestContext) error {
+	if rc == nil {
+		return forbidden(method + " is not available to agents")
+	}
+	if !rc.runScoped {
+		return nil
+	}
+	if h.admit == nil {
+		return forbidden(method + " is not available to agents")
+	}
+	seat, ok, err := h.admit.callerSeat(rc)
+	if err != nil {
+		return err
+	}
+	if !ok || seat.OrchestrationTools == nil || !*seat.OrchestrationTools {
+		return forbidden(method + " is not available to agents")
+	}
+	return nil
+}
+
+// refuseAgent: inbox state setters (seen, snooze, resolve) and inbox.act are
+// Human-only. None is in RunScopedMethods, and a handler reached with a
+// run-scoped context (a task a seat or an automation started) refuses too.
 func refuseAgent(method string, rc *requestContext) error {
 	if rc == nil || rc.runScoped {
 		return forbidden(method + " is not available to agents")

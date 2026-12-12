@@ -364,16 +364,16 @@ card (switch off) and after-install states in both themes from the
 
 ## Chat history loading and attention resync (issue #1371)
 
-Opening a chat backfills only the newest page of run transcripts
-(`RUN_BACKFILL_PAGE_SIZE`, 30, with at most `RUN_BACKFILL_CONCURRENCY`, 4,
-`run.logs` in flight at once); every older run is still a row, and the
-**Show earlier runs (N)** button above the list fetches the next page on
-demand. Reconnecting, switching chats or opening a fork's parent chat re-loads
-one page, never one `run.logs` per run. The sidebar attention resync reads one
-`run.list` snapshot: an unresolved permission comes from each run row's
-`PendingPermission` flag (the daemon derives it from the run's open requests),
-not from fetching every running run's whole log, and a burst of
-`event.dropped` notifications collapses into one debounced resync.
+Opening a chat backfills and renders only the newest page of run transcripts
+(`RUN_BACKFILL_PAGE_SIZE`, 20, with at most `RUN_BACKFILL_CONCURRENCY`, 4,
+`run.logs` in flight at once); scrolling near the top of the timeline (or
+clicking **Show earlier runs (N)**) fetches and prepends the next page while
+preserving scroll position. Reconnecting, switching chats or opening a fork's
+parent chat re-loads one page, never one `run.logs` per run. The sidebar
+attention resync reads one `run.list` snapshot: an unresolved permission comes
+from each run row's `PendingPermission` flag (the daemon derives it from the
+run's open requests), not from fetching every running run's whole log, and a
+burst of `event.dropped` notifications collapses into one debounced resync.
 
 ## Review rules for UI changes
 
