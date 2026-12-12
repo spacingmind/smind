@@ -795,7 +795,8 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
     derives it from stored state (the head's `pr_watch_reruns` row used, no re-run pending, no uncleared stored
     `check_failed` for the head) and stores it again if missing; it stays until the head changes or a `check_passed`.
     A failed step of a test/build kind anywhere in a job (even beside a failed setup or post step) makes that job, and so
-    the PR, `test`.
+    the PR, `test`, including when the job or check concluded cancelled or timed out. Job steps are inspected before
+    falling back to the check conclusion.
     - **Pending re-run.** While a re-run is pending (`rerunAwaiting`, persisted in the watch's snapshot, so it survives a
       daemon restart) the details are re-read on **every poll** regardless of the list row or `updatedAt` (the only place
       that spends extra GitHub calls: one details read, two booked calls, per poll per such watch). A red read at the

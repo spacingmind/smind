@@ -68,6 +68,43 @@ func (f *rerunFakeForge) rerunIDs() []int64 {
 	return append([]int64(nil), f.reruns...)
 }
 
+func TestClassify_CancelledJobWithFailedTestStep_IsTestFailure(t *testing.T) {
+	for _, conclusion := range []string{"CANCELLED", "TIMED_OUT"} {
+		t.Run(conclusion, func(t *testing.T) {
+			r, rf := newRerunRig(t)
+			rf.jobsByRun[501] = []forge.WorkflowJob{{ID: 601, Conclusion: conclusion, Steps: []forge.WorkflowStep{
+				{Name: "Run go test", Conclusion: "failure"},
+				{Name: "Upload artifacts", Conclusion: "cancelled"},
+			}}}
+			det := &forge.PRDetails{Checks: forge.DetailChecks{Items: []forge.CheckItem{{ID: "run:501:job:601", Name: "unit", State: forge.CheckFailure, Conclusion: conclusion}}}}
+			cls := classifyChecks(context.Background(), rf, r.ws.Path, det, nil)
+			if cls.Class != ClassTest || cls.FailedStep != "Run go test" || len(cls.RerunRunIDs) != 0 {
+				t.Fatalf("classification = %+v, want test failure with failed step", cls)
+			}
+		})
+	}
+}
+
+func TestPRWatch_CancelledJobWithFailedTestStep_NotifiesOwnerNoRerun(t *testing.T) {
+	r, rf := newRerunRig(t)
+	w := r.watch(10)
+	var notices []OwnerNotice
+	r.p.NotifyOwner = func(n OwnerNotice) error { notices = append(notices, n); return nil }
+	rf.jobsByRun[501] = []forge.WorkflowJob{{ID: 601, Conclusion: "cancelled", Steps: []forge.WorkflowStep{
+		{Name: "Run go test", Conclusion: "failure"},
+		{Name: "Upload artifacts", Conclusion: "cancelled"},
+	}}}
+	r.f.open = []forge.PR{pr(10, "sha1", forge.ChecksFailure, 1)}
+	r.f.details = forge.PRDetails{Checks: forge.DetailChecks{Items: []forge.CheckItem{{ID: "run:501:job:601", Name: "unit", State: forge.CheckFailure, Conclusion: "CANCELLED"}}}}
+	r.tick(0)
+	if got := rf.rerunIDs(); len(got) != 0 {
+		t.Fatalf("reruns = %v, want none", got)
+	}
+	if rf.jobCalls != 1 || len(notices) != 1 || notices[0].TaskID != w.TaskID || notices[0].FailedStep != "Run go test" {
+		t.Fatalf("job calls = %d, notices = %+v", rf.jobCalls, notices)
+	}
+}
+
 func TestPRWatch_InfraCancel_RerunsOncePerHead(t *testing.T) {
 	r, rf := newRerunRig(t)
 	w := r.watch(10)
@@ -91,8 +128,8 @@ func TestPRWatch_InfraCancel_RerunsOncePerHead(t *testing.T) {
 	if got := rf.rerunIDs(); len(got) != 1 || got[0] != 501 {
 		t.Fatalf("reruns = %v, want [501]", got)
 	}
-	if rf.jobCalls != 0 {
-		t.Fatalf("RunJobs called %d times for CANCELLED conclusion, want 0", rf.jobCalls)
+	if rf.jobCalls != 1 {
+		t.Fatalf("RunJobs called %d times for CANCELLED conclusion, want 1", rf.jobCalls)
 	}
 	// First infra failure was handled by re-run: no high-attention inbox item.
 	if items := prItems(t, ib); len(items) != 0 {

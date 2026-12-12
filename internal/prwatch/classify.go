@@ -143,8 +143,8 @@ func isInfraSetupStep(name string) bool {
 // classifyChecks classifies the failing checks in det as ClassInfra or
 // ClassTest. If any failing check is a test/build failure, the overall
 // classification is ClassTest (preventing re-runs when fail-fast cancels
-// sibling jobs). RunJobs is called at most once per distinct runID and only
-// when conclusion alone does not already establish an infra failure.
+// sibling jobs). RunJobs is called at most once per distinct runID: failed
+// steps take precedence even over a cancelled or timed-out check conclusion.
 func classifyChecks(ctx context.Context, prov forge.Provider, dir string, det *forge.PRDetails, reserve func() error) CheckClassification {
 	if det == nil {
 		return CheckClassification{Class: ClassTest, Detail: "no_check_details"}
@@ -218,15 +218,6 @@ func classifyOneCheck(
 	jobsErr map[int64]bool,
 ) (class, detail, failedStep string) {
 	conc := strings.ToUpper(strings.TrimSpace(c.Conclusion))
-	switch conc {
-	case "CANCELLED":
-		return ClassInfra, "conclusion:cancelled", ""
-	case "TIMED_OUT":
-		return ClassInfra, "conclusion:timed_out", ""
-	case "STARTUP_FAILURE":
-		return ClassInfra, "conclusion:startup_failure", ""
-	}
-
 	runID, jobID, ok := forge.ParseCheckID(c.ID)
 	if ok && hasLister {
 		jobs, cached := jobsByRun[runID]
@@ -251,6 +242,10 @@ func classifyOneCheck(
 		if job, found := matchJob(jobs, jobID, c.Name); found {
 			return classifyJob(job)
 		}
+	}
+	switch conc {
+	case "CANCELLED", "TIMED_OUT", "STARTUP_FAILURE":
+		return ClassInfra, "conclusion:" + strings.ToLower(conc), ""
 	}
 	if conc == "" {
 		return ClassTest, "conclusion:unknown", ""
