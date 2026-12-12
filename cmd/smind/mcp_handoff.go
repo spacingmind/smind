@@ -33,9 +33,9 @@ type handoffSubmitInput struct {
 	Verification   *handoffVerificationInput `json:"verification,omitempty" jsonschema:"what was actually verified, kept separate from what was not; required for delivered"`
 	ResidualRisk   string                    `json:"residualRisk,omitempty" jsonschema:"what remains unaddressed (say \"none\"); required"`
 	Ownership      string                    `json:"ownership,omitempty" jsonschema:"whether you keep or give up the write scope; required"`
-	Evidence       string                    `json:"evidence,omitempty" jsonschema:"required for reopen_request, dependency_request and blocked"`
-	Consequence    string                    `json:"consequence,omitempty" jsonschema:"required for reopen_request, dependency_request and blocked"`
-	DecisionNeeded string                    `json:"decisionNeeded,omitempty" jsonschema:"required for reopen_request, dependency_request and blocked"`
+	Evidence       string                    `json:"evidence,omitempty" jsonschema:"required unless delivered"`
+	Consequence    string                    `json:"consequence,omitempty" jsonschema:"required unless delivered"`
+	DecisionNeeded string                    `json:"decisionNeeded,omitempty" jsonschema:"required unless delivered"`
 	OpenQuestions  []string                  `json:"openQuestions,omitempty" jsonschema:"blocked only: questions"`
 }
 
