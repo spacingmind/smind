@@ -1,6 +1,8 @@
 package wsapi
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -329,5 +331,52 @@ func TestBrief_QueuedResult_CarriesBriefWarning(t *testing.T) {
 	q, isQueued := res.(runQueuedResult)
 	if !isQueued || len(q.Warnings) != 2 || !strings.Contains(q.Warnings[1], "stop condition") {
 		t.Fatalf("queued result = %#v, want dispatch plus stop-condition warnings", res)
+	}
+}
+
+// TestBrief_QueuedFirstBrief_WarningOnWire: through run.start, a first brief with no stop
+// condition that queues behind another task in the same folder returns the warning on the
+// queued wire result.
+func TestBrief_QueuedFirstBrief_WarningOnWire(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	ws, err := e.db.CreateWorkspaceWithVcs(t.TempDir(), "Folder", "hard", store.VcsNone)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(ws.Path, "scenario"), []byte("hang"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	mk := func(title string) store.Task {
+		t.Helper()
+		task, err := e.db.CreateTask(store.Task{WorkspaceID: ws.ID, Title: title, Status: "created", InPlace: true, WorktreePath: &ws.Path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := e.db.CreateChat(task.ID, "Chat"); err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	writer, waiting := mk("Writer"), mk("Waiting")
+	if msg := e.call(t, "writer", "run.start", map[string]any{"taskId": writer.ID, "provider": "glm", "prompt": "hi"}, nil); msg != "" {
+		t.Fatalf("writer run.start: %s", msg)
+	}
+	noStop := strings.TrimSuffix(fullTestBrief, "\nStop condition: the test is green")
+	var res struct {
+		Queued   bool     `json:"queued"`
+		Warnings []string `json:"warnings"`
+	}
+	if msg := e.call(t, "queued", "run.start", map[string]any{
+		"taskId": waiting.ID, "provider": "glm", "prompt": noStop, "profileId": e.profileID,
+		"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID, "whenBusy": "queue",
+	}, &res); msg != "" {
+		t.Fatalf("queued first brief: %s", msg)
+	}
+	if !res.Queued {
+		t.Fatalf("result = %+v, want a queued result (folder busy)", res)
+	}
+	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "stop condition") {
+		t.Fatalf("queued Warnings = %v, want the stop-condition warning", res.Warnings)
 	}
 }
