@@ -358,6 +358,10 @@ func cmdServe(args []string) int {
 	// true in config.yaml (read on every tick); it is off by default.
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
 		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db), automation.NewPRSource(db))
+	srv.API().Runs.ResumeSupervisorsAfterRestart(func(ws store.Workspace) bool {
+		return supervisorRestartEnabled(db, cfg, ws.ID)
+	})
+	srv.API().Runs.DeliverQueued()
 
 	// #1385: the PR watch poller. A watch is a persisted declared interest, so
 	// it polls with no client connected and needs no automations.enabled; zero

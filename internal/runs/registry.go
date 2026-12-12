@@ -77,8 +77,9 @@ const defaultPermissionTimeout = 5 * time.Minute
 // called Start), and Subscribe/History/Stop/List let any caller -- on any
 // connection, at any later time -- observe or stop it by ID.
 type Registry struct {
-	mu   sync.Mutex
-	runs map[string]*run
+	restartResumeOnce sync.Once
+	mu                sync.Mutex
+	runs              map[string]*run
 
 	// finishWG counts finish calls in flight; CloseAll waits for it so a
 	// finish that already published "done" still completes before the store
