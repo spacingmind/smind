@@ -363,15 +363,16 @@ capacity checks use the separate capacity-nudge rules below.
 
 ### Unattended held-ask escalation (#1422)
 
-A permission held after its normal ask timeout, or a question whose timeout
-arrives with no Human connected, stays pending for a Human response. Once
+With `permissions.onAskTimeout: hold` (the default), a permission held after
+its normal ask timeout, or a question whose timeout arrives with no Human
+connected, stays pending for a Human response. Once
 `permissions.heldAskMinutes` has elapsed from the initial ask (default `10`,
 positive integer), the daemon emits one escalation while no Human is connected.
 The check runs every minute and requires the ask to have reached its held
 state. A question that times out with a Human connected retains its existing
-timeout decline. The existing explicit `permissions.onAskTimeout: deny`
-permission policy is unchanged; such permissions resolve at timeout instead
-of becoming held asks.
+timeout decline. With explicit `permissions.onAskTimeout: deny`, permissions
+and questions resolve at timeout instead of becoming held asks, including
+when no Human is connected.
 
 Human presence means an open local or relay UI/API connection, excluding
 identified agent-run and paired-host connections. An agent's own connection
@@ -937,8 +938,8 @@ never an agent (`run.answerQuestion` is on `permpolicy.HumanOnlyRPCs`, and the
 policy floor denies a shell that spells the command). The task tree shows
 `waiting_question` while a run waits; a resolved or timed-out question keeps
 one inbox row with its resolution and timestamp. A timeout with a Human
-connected declines with a note the agent reads; an unattended question is
-held and escalates as described above.
+connected declines with a note the agent reads; an unattended question with
+`permissions.onAskTimeout: hold` is held and escalates as described above.
 
 Codex questions are opt-in per profile (`agentQuestions`, default off, human
 only, plus `questions: ask`): only then does the Codex client advertise

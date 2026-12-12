@@ -149,6 +149,32 @@ func TestQuestion_TimeoutDeclinesWithNote(t *testing.T) {
 	}
 }
 
+func TestQuestion_UnattendedOnAskTimeoutDeny_StillDeclinesAtTimeout(t *testing.T) {
+	t.Parallel()
+	reg, r, _ := startedRun(t, taskrunner.PermissionSettings{})
+	n := &heldAskRecorder{resolvedRecorder: newResolvedRecorder()}
+	reg.SetNotifier(n) // No Human connected.
+	reg.SetHoldOnAskTimeout(false)
+	reg.SetPermissionTimeout(40 * time.Millisecond)
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	out, err := runPermissionDecider{reg: reg, r: r}.DecideQuestion(ctx, colourQ("Which colour?"))
+	if err != nil {
+		t.Fatalf("deny mode must decline at the ask timeout: %v", err)
+	}
+	wantDeclined(t, out, taskrunner.QuestionResolvedTimeout, "No human answered")
+	_, resolved := questionEvents(r)
+	if len(resolved) != 1 || resolved[0].Question.Resolution != taskrunner.QuestionResolvedTimeout || resolved[0].Question.Answer != nil {
+		t.Fatalf("resolved: %+v", resolved)
+	}
+	if len(reg.PendingQuestions()) != 0 {
+		t.Fatal("a timed-out question stays pending")
+	}
+	if reg.EscalateHeldAsks(time.Now().Add(time.Hour)) != 0 || n.calls.Load() != 0 {
+		t.Fatal("a declined question escalated")
+	}
+}
+
 func TestQuestion_SeatAndSystemRunDeclineAtOnce(t *testing.T) {
 	t.Parallel()
 	reg, r, _ := startedRun(t, taskrunner.PermissionSettings{})

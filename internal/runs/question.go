@@ -227,7 +227,7 @@ func (d runPermissionDecider) DecideQuestion(ctx context.Context, req taskrunner
 			return d.answered(requestID, ans), nil
 
 		case <-timerC:
-			if d.reg.unattended() {
+			if d.reg.holdOnAskTimeout() && d.reg.unattended() {
 				// An unanswered unattended question waits for a Human, just like
 				// a held permission. Escalation never invents an answer or decline.
 				d.r.mu.Lock()
