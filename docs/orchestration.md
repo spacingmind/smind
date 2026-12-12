@@ -341,6 +341,53 @@ unnoticed run.
   validator runs are never auto-resumed; a second interruption of an
   auto-resumed run goes to the follower and inbox instead of resuming again.
 
+### Supervisor restart continuation (#1422)
+
+At daemon startup, an eligible root Supervisor task receives one short
+`[restart resume]` continue notice through the existing `child_event` queue.
+Its most recent run across active chats must be `stopped` with
+`needs-continue`, or `interrupted` with `sideEffects: none`. Runs with
+`sideEffects: some` remain held for Human review. The task must have a profile
+with orchestration tools enabled or the Supervisor seat kind; a plain
+Human-started task never qualifies. Archived tasks, system runs, workspaces
+with a line stop, and chats with queued work are skipped.
+
+This recovery runs only when the automation engine is enabled and not paused
+(`automations.enabled: true`, `automations.paused: false`), or that workspace
+is in Steward Mode. The separate `steward.enabled` review switch alone does
+not enable recovery. It does not require `targetLeadCount` or
+the general `orchestration.autoResumeAfterRestart` opt-in. The notice preserves
+the chat's profile/provider settings and uses normal queue delivery guards.
+There is at most one startup nudge per task per daemon start; further idle
+capacity checks use the separate capacity-nudge rules below.
+
+### Unattended held-ask escalation (#1422)
+
+A permission held after its normal ask timeout, or a question whose timeout
+arrives with no Human connected, stays pending for a Human response. Once
+`permissions.heldAskMinutes` has elapsed from the initial ask (default `10`,
+positive integer), the daemon emits one escalation while no Human is connected.
+The check runs every minute and requires the ask to have reached its held
+state. A question that times out with a Human connected retains its existing
+timeout decline. The existing explicit `permissions.onAskTimeout: deny`
+permission policy is unchanged; such permissions resolve at timeout instead
+of becoming held asks.
+
+Human presence means an open local or relay UI/API connection, excluding
+identified agent-run and paired-host connections. An agent's own connection
+does not suppress escalation. The escalation sends a push (when push is
+enabled and a device is registered) and refreshes the inbox, where the original
+pending request remains actionable. Its push key differs from the initial
+ask notification, and repeated checks do not send another escalation for the
+same ask. A late Human answer still resolves the original request.
+
+`permissions.heldAskPolicy` supports only `escalate` (the default). Both held-ask
+settings are Human-authored and live-reloadable via `config.reload`. Escalation
+never auto-allows, auto-denies, or invents a question answer. Other held-ask
+policy values and automatic resolution after waiting are future work requiring
+a Human decision. Provider cancellation, stopping the run, and daemon restart
+retain their existing request cleanup behavior.
+
 ## Tree channel (E9, #1278)
 
 A task tree has one shared channel, scoped to the root task (one journal topic per root: `tree.post` and `tree.mention` kinds in the event journal). Membership follows tree membership: an agent may post/read only for a tree it belongs to.
@@ -889,8 +936,9 @@ human answers through the UI, `smind task answer`, or a decline with a note —
 never an agent (`run.answerQuestion` is on `permpolicy.HumanOnlyRPCs`, and the
 policy floor denies a shell that spells the command). The task tree shows
 `waiting_question` while a run waits; a resolved or timed-out question keeps
-one inbox row with its resolution and timestamp. A timeout declines with a
-note the agent reads.
+one inbox row with its resolution and timestamp. A timeout with a Human
+connected declines with a note the agent reads; an unattended question is
+held and escalates as described above.
 
 Codex questions are opt-in per profile (`agentQuestions`, default off, human
 only, plus `questions: ask`): only then does the Codex client advertise
