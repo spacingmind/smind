@@ -40,6 +40,12 @@ func Summary(prNumber int, ev store.PRWatchEvent) (summary, attention string) {
 	case EvCheckFailed:
 		attention = "high"
 		n, _ := m["failedCount"].(float64)
+		if escalated, _ := m["escalated"].(bool); escalated && str(m, "classification") == ClassInfra {
+			if n >= 1 {
+				return fmt.Sprintf("PR #%d: CI infra failure persisted (%d check%s, re-run cap reached)", prNumber, int(n), plural(int(n))), attention
+			}
+			return fmt.Sprintf("PR #%d: CI infra failure persisted (re-run cap reached)", prNumber), attention
+		}
 		if n >= 1 {
 			return fmt.Sprintf("PR #%d: CI failed (%d check%s)", prNumber, int(n), plural(int(n))), attention
 		}

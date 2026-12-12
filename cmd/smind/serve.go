@@ -362,7 +362,15 @@ func cmdServe(args []string) int {
 	// #1385: the PR watch poller. A watch is a persisted declared interest, so
 	// it polls with no client connected and needs no automations.enabled; zero
 	// watches means zero forge calls. Its calls book the prwatch budget lane.
-	prPoller := &prwatch.Poller{DB: db, Provider: srv.API().ForgeProvider, Sink: prwatch.JournalSink{DB: db}}
+	prPoller := &prwatch.Poller{
+		DB:       db,
+		Provider: srv.API().ForgeProvider,
+		Sink:     prwatch.JournalSink{DB: db},
+		NotifyOwner: func(n prwatch.OwnerNotice) error {
+			noticeID := fmt.Sprintf("prwatch-owner:%d:%d", n.WatchID, n.EventID)
+			return srv.API().Runs.NotifyTaskPRFailure(n.TaskID, noticeID, prwatch.FormatOwnerNotice(n))
+		},
+	}
 	crash.GoFatal("smind.prwatchPoller", func() { prPoller.Run(ctx, 30*time.Second) })
 
 	// #1460: host-pressure advisories over the notice path. The loop samples
