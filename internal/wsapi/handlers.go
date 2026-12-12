@@ -1976,26 +1976,20 @@ func checkSendBrief(wm *workspace.Manager, reg *runs.Registry, profReg *profiles
 	if !agentSend || profReg == nil {
 		return nil, nil
 	}
-	profID := int64(0)
-	switch {
-	case profileID != nil:
-		profID = *profileID
-	case chatID > 0:
-		profID = reg.InheritedProfile(chatID)
+	// An omitted chatId means the task's default chat: resolve it first, so the sticky
+	// profile and the "already ran" test look at the chat the send will land in.
+	if chatID == 0 {
+		if c, err := wm.DefaultChat(taskID); err == nil {
+			chatID = c.ID
+		}
 	}
+	profID := reg.SendProfile(taskID, chatID, profileID)
 	if profID <= 0 {
 		return nil, nil
 	}
 	prof, err := profReg.Get(profID)
 	if err != nil || prof.Brief != profiles.BriefRequired {
 		return nil, nil
-	}
-	// An omitted chatId means the task's default chat: resolve it before asking
-	// whether the chat already ran, or a follow-up would be checked as a first brief.
-	if chatID == 0 {
-		if c, err := wm.DefaultChat(taskID); err == nil {
-			chatID = c.ID
-		}
 	}
 	if chatID > 0 {
 		if _, ok, err := reg.LatestChatRun(chatID); err == nil && ok {

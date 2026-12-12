@@ -195,3 +195,25 @@ func TestBrief_FollowUpWithoutChatID_NotChecked(t *testing.T) {
 		t.Fatalf("follow-up without chatId: error = %q, want it free text", msg)
 	}
 }
+
+// TestBrief_WorkspaceDefaultProfile_StillChecked: an agent send that names no profile runs
+// with the workspace's default profile; when that seat requires a brief, it is checked.
+func TestBrief_WorkspaceDefaultProfile_StillChecked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	pol, err := e.db.GetWorkspacePolicy(e.parent.WorkspaceID)
+	if err != nil {
+		t.Fatalf("GetWorkspacePolicy() error = %v", err)
+	}
+	pol.DefaultProfileID = &e.profileID
+	if _, err := e.db.SetWorkspacePolicy(e.parent.WorkspaceID, pol); err != nil {
+		t.Fatalf("SetWorkspacePolicy() error = %v", err)
+	}
+	msg := e.call(t, "dflt", "run.start", map[string]any{
+		"taskId": e.child.ID, "provider": "glm", "prompt": "please fix the bug",
+		"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID,
+	}, nil)
+	if !strings.Contains(msg, "missing goal") {
+		t.Fatalf("no profileId, workspace default requires a brief: error = %q, want it refused", msg)
+	}
+}
