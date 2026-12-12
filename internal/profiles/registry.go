@@ -283,6 +283,9 @@ func validateLimits(p *store.AgentProfile) error {
 	if p.StuckAfterMinutes != nil && *p.StuckAfterMinutes < 1 {
 		return fmt.Errorf("stuckAfterMinutes must be at least 1 when set")
 	}
+	if p.TargetLeadCount != nil && *p.TargetLeadCount < 1 {
+		return fmt.Errorf("targetLeadCount must be at least 1 when set")
+	}
 	return nil
 }
 

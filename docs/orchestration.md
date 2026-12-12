@@ -128,6 +128,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `childProfileIds` | allowed child profiles; required with `profiles`, rejected otherwise |
 | `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
 | `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
+| `targetLeadCount` | optional Human-only Supervisor target for concurrent live product leads (#1422); unset disables the capacity nudge |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
 `lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
@@ -496,6 +497,41 @@ Supervisor policy (a note for the supervisor seat, not daemon enforcement):
 while the host is red, hold new lead launches, and resume after 2 consecutive
 green samples. That AUTO-HOLD rule is documented here rather than coded in
 this daemon.
+
+### Supervisor capacity nudge (#1422)
+
+When a Supervisor profile sets `targetLeadCount` (Human-only via
+`profile.create`/`profile.update`; unset by default, so existing profiles see
+no behaviour change), `runs.CapacityNudger` checks on a periodic tick (default
+1 minute) whether an idle Supervisor task has free product-lead slots:
+
+- **Eligibility:** the Supervisor task is non-archived, not currently running,
+  has a runnable chat with no queued work, belongs to a workspace with no
+  active line stop, and has fewer live product-lead child tasks than
+  `targetLeadCount` (validator, steward, and peer children do not consume lead
+  slots).
+- **Machine gate:** the host-pressure advisor (`internal/hostwatch`) must be
+  `ok`. While the gate fails, all slots are full, or no Supervisor has
+  `targetLeadCount` set, no nudge is sent and no forge call is made.
+- **Lazy cached issue lookup:** only when the gate passes and a slot is free,
+  the daemon queries open issues through the existing forge seam
+  (`forge.Provider.Search`) with a per-workspace TTL cache (default 5 minutes).
+  Each refresh makes at most two searches, each limited to 30 results after
+  filtering by open state, priority label (including supported aliases), and
+  exclusion of `blocked`. Separate P1 and P2 pages prevent newer ineligible
+  issues or P2s from hiding P1s; each page prefers older issues. Blocked-label
+  variants and live-task references are checked locally, so more than 30
+  such exclusions within one priority can still exhaust that bounded page.
+  Eligible issues are open, labelled priority P1 or P2, not labelled `blocked`,
+  and not already referenced by any live (non-archived) task title or branch in
+  the workspace; they are ordered P1 before P2, then by issue number.
+- **Notice delivery & dedupe:** the daemon enqueues one `[capacity nudge]`
+  block through the existing `child_event` notice queue (reusing the same
+  sticky wake settings, debounce, headroom block, and wake meter), naming the
+  free slot count and top candidate issues. Repeated idle ticks are deduplicated
+  and rate-limited to at most one nudge per window (default 15 minutes) until
+  the free slot count or candidate issue list changes. The daemon never chooses
+  seats or writes briefs.
 
 ## MCP tools for orchestration
 
