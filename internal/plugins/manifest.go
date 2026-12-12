@@ -249,10 +249,18 @@ func (v *manifestVal) bad(field, problem, fix string) {
 }
 
 // ParseManifest parses and validates a manifest against the running daemon
-// version ("dev" and unparseable build versions skip the engines check, so a
-// development build can load what it builds). Every problem is reported with
-// its field and the fix.
+// version. "dev" and unparseable build versions skip the engines check, and a
+// "-dev" prerelease build (x.y.z-dev+sha) is checked as its release core
+// x.y.z, so a development build satisfies ">=x.0.0" ranges. Any other
+// prerelease keeps the npm rule. Every problem is reported with its field and
+// the fix.
 func ParseManifest(data []byte, daemonVersion string) (*Manifest, error) {
+	return parseManifest(data, daemonVersion, false)
+}
+
+// parseManifest is ParseManifest with an opt-out of the engines check, used
+// for plugins embedded in the running binary (they ship with this smind).
+func parseManifest(data []byte, daemonVersion string, skipEngines bool) (*Manifest, error) {
 	v := &manifestVal{}
 	if len(data) > MaxManifestBytes {
 		v.bad("(file)", fmt.Sprintf("%s is %d bytes, over the %d byte cap", ManifestFile, len(data), MaxManifestBytes), "shrink the manifest; move bulk data into files it references")
@@ -314,7 +322,7 @@ func ParseManifest(data []byte, daemonVersion string) (*Manifest, error) {
 			v.bad("engines", shortErr(err), `engines only accepts "smind"; remove or correct the key`)
 		} else if rng, err := parseRange(m.Engines.Smind); err != nil {
 			v.bad("engines.smind", err.Error(), `use a semver range such as ">=0.15.0" or "^0.15.0"`)
-		} else if dv, perr := parseSemver(daemonVersion); perr == nil && !rng.satisfies(dv) {
+		} else if dv, perr := parseSemver(daemonVersion); perr == nil && !skipEngines && !rng.satisfies(enginesVersion(dv)) {
 			v.bad("engines.smind", fmt.Sprintf("%q is not satisfied by smind %s", m.Engines.Smind, daemonVersion), "upgrade smind, or install a plugin version that supports it")
 		}
 	}
