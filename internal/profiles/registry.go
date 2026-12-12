@@ -178,7 +178,10 @@ func (r *Registry) refuseOwnedName(name string) error {
 // does not check skills or child references: those may name plugins that are
 // not active.
 func (r *Registry) ValidateOwned(p store.AgentProfile) error {
-	return r.validateFields(&p)
+	if err := r.validateFields(&p); err != nil {
+		return err
+	}
+	return validateLimits(&p)
 }
 
 // Update validates p and replaces the stored profile with id p.ID (a

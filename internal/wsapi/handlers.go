@@ -1820,6 +1820,23 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			return nil, fmt.Errorf("run.start: source %q requires fromTaskId and fromChatId", p.Source)
 		}
 
+		exchangeDelivered := false
+		// An identified agent caller counts whatever source it claimed: a
+		// profile-based task_send rides as source=human (#1282).
+		if p.Source == store.ChatQueueSourceAgent || (rc != nil && rc.runScoped) {
+			refund, err := reg.ChargeExchange(p.FromTaskID, p.TaskID)
+			if err != nil {
+				return nil, fmt.Errorf("run.start: %w", err)
+			}
+			// Only a send that reached the chat counts: any refusal or hold
+			// after this point gives the exchange back.
+			defer func() {
+				if !exchangeDelivered {
+					refund()
+				}
+			}()
+		}
+
 		if p.ProfileID != nil {
 			if *p.ProfileID < 0 {
 				return nil, fmt.Errorf("run.start: profile %d not found", *p.ProfileID)
@@ -1955,6 +1972,7 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
+		exchangeDelivered = true
 		warnings := append(append([]string(nil), disp.Warnings...), out.Warnings...)
 		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom, warnings); ok {
 			return res, nil

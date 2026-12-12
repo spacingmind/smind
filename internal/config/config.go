@@ -822,6 +822,15 @@ type OrchestrationConfig struct {
 	// dispatch before task.tree marks it no_progress. Default 20; 0 turns the
 	// detector off; Load rejects negatives.
 	NoProgressMinutes int `yaml:"noProgressMinutes"`
+	// LoopRepeats (#1282) stops a run with stop reason loop_detected once the
+	// same (tool, arguments, result) appears this many times among its last
+	// LoopWindow finished tool calls. 0 (the default) turns it off.
+	LoopRepeats int `yaml:"loopRepeats"`
+	// LoopWindow is that window; 0 means max(LoopRepeats, 20).
+	LoopWindow int `yaml:"loopWindow"`
+	// MaxParentChildExchanges (#1282) caps agent task_send exchanges between
+	// one parent task and one child task in a tree. 0 (default) = no cap.
+	MaxParentChildExchanges int `yaml:"maxParentChildExchanges"`
 	// RouteConfidenceFloor (#1280) is the lowest route confidence a seat's
 	// task_send may carry and still start the child: below it the child is not
 	// started and a question goes to the parent or the Human. 0 (the default)
@@ -1025,6 +1034,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if f := cfg.Orchestration.RouteConfidenceFloor; !(f >= 0 && f <= 1) {
 		return cfg, fmt.Errorf("config %s: orchestration.routeConfidenceFloor must be between 0 and 1, got %v", path, f)
+	}
+	if cfg.Orchestration.LoopRepeats < 0 || cfg.Orchestration.LoopWindow < 0 || cfg.Orchestration.MaxParentChildExchanges < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.loopRepeats, loopWindow and maxParentChildExchanges must be >= 0", path)
 	}
 	if n := cfg.Orchestration.NoProgressMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.noProgressMinutes must be >= 0, got %d", path, n)
