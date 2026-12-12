@@ -20,7 +20,7 @@ import (
 // registerMCPHandoffTools adds handoff_submit and handoff_review to the
 // catalog, beside the other smind tools.
 func registerMCPHandoffTools(srv *mcp.Server, client *wsclient.Client) {
-	mcp.AddTool(srv, &mcp.Tool{Name: "handoff_submit", Description: "Report your own run handoff (runId optional when scoped): delivered, reopen_request, dependency_request or blocked. Required: summary, residualRisk (say \"none\"), ownership. Delivered needs candidate {commit,base,changedPaths} and verification {verified,untested,failed,unknown}; signals need evidence,consequence,decisionNeeded; blocked may add openQuestions for your lead. The daemon checks candidate SHAs and paths against task git. Replaces this run's report and the task's current note for new-chat seeds. Reporting only; no permission effect."}, mcpHandoffSubmit(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "handoff_submit", Description: "Report your own run handoff (runId optional when scoped): delivered, reopen_request, dependency_request or blocked. Required: summary, residualRisk (say \"none\"), ownership. Delivered needs candidate {commit,base,changedPaths} and verification {verified,untested,failed,unknown}; signals need evidence,consequence,decisionNeeded. The daemon checks candidate SHAs and paths against task git. Replaces this run's report and the task's current note for new-chat seeds. Reporting only; no permission effect."}, mcpHandoffSubmit(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "handoff_review", Description: "Record a Lead's review of a run's handoff: decision accepted or rejected, plus the reason. Per run; it reviews the work and has NO permission effect (it cannot approve or deny a permission request). A run-scoped reviewer can only review runs of its own child tasks."}, mcpHandoffReview(client))
 }
 
@@ -36,7 +36,7 @@ type handoffSubmitInput struct {
 	Evidence       string                    `json:"evidence,omitempty" jsonschema:"required for reopen_request, dependency_request and blocked"`
 	Consequence    string                    `json:"consequence,omitempty" jsonschema:"required for reopen_request, dependency_request and blocked"`
 	DecisionNeeded string                    `json:"decisionNeeded,omitempty" jsonschema:"required for reopen_request, dependency_request and blocked"`
-	OpenQuestions  []string                  `json:"openQuestions,omitempty" jsonschema:"blocked only: questions for your lead (at most 10, each under 500 bytes); stored with the handoff and shown in the lead follow notice"`
+	OpenQuestions  []string                  `json:"openQuestions,omitempty" jsonschema:"blocked only: questions"`
 }
 
 // handoffCandidateInput is the candidate commits of a handoff.
