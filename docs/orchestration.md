@@ -533,6 +533,31 @@ no behaviour change), `runs.CapacityNudger` checks on a periodic tick (default
   the free slot count or candidate issue list changes. The daemon never chooses
   seats or writes briefs.
 
+## Routing decision on a child launch (#1280)
+
+Choosing a profile for a child is an LLM decision; a seat can now record it. `task_send`
+(and the `run.start` RPC under it) takes an optional `route: {profile, reason, confidence}`:
+`profile` is the profile name the seat chose (as `profile_list` shows it), `reason` one
+sentence (max 500 characters), `confidence` a number from 0 to 1. A bad route (no profile,
+confidence outside 0..1) is refused before anything starts. `task_new` takes no route: it
+creates a task and starts no run; the route belongs to the `task_send` that starts one.
+`route` is not supported together with `host`, and `smind task send` has no flag for it.
+
+- **Recorded.** The route is stored on the run (`runs.route`, JSON), is kept when the
+  prompt is queued behind a busy chat and delivered later, and shows on the task's node in
+  `task.tree` as `run.route` (the newest run's route; omitted when it has none).
+- **Confidence floor.** `orchestration.routeConfidenceFloor` (config file only, read at
+  daemon start, default `0` = off, valid `0`..`1`) is a Human setting: no tool or RPC lets a
+  seat change it. With it set, a `run.start` whose route confidence is below the floor
+  **does not start the child**. The call answers `{held: true, reason: "route_below_floor",
+  floor, question, posted}` and posts the question to the tree channel, mentioning the
+  caller's parent task when it has one (otherwise the Human reads it in the tree). Send again
+  once it is answered. A route at or above the floor, and a send with no route, start as before.
+- **Eval fixtures.** `docs/validation/eval-sets/routing.yaml` is a set of briefs with the
+  expected profile, in the decision-case format of the evaluation harness below; it is scored
+  offline (`TestRoute_FixtureExport_ForEval`) and a prompt change is measured by feeding the
+  same scenarios through the prompt under test.
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:
@@ -713,7 +738,8 @@ and Lead reasoning never enter the validator prompt.
 `smind eval` runs a set of named tasks against one profile and records pass/fail, cost,
 duration and failure kind per case, with a baseline comparison and a JSON export. It is
 on demand and human-only (it spends real quota); cases run as tasks of a workspace reserved
-for evals. See [validation/eval-harness.md](validation/eval-harness.md).
+for evals. See [validation/eval-harness.md](validation/eval-harness.md). The routing
+fixtures (`routing.yaml`) live with the other decision sets.
 
 ### Seat brief evaluation
 
