@@ -1820,6 +1820,12 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			return nil, fmt.Errorf("run.start: source %q requires fromTaskId and fromChatId", p.Source)
 		}
 
+		if p.Source == store.ChatQueueSourceAgent {
+			if err := reg.ChargeExchange(p.FromTaskID, p.TaskID); err != nil {
+				return nil, fmt.Errorf("run.start: %w", err)
+			}
+		}
+
 		if p.ProfileID != nil {
 			if *p.ProfileID < 0 {
 				return nil, fmt.Errorf("run.start: profile %d not found", *p.ProfileID)
