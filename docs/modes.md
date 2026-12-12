@@ -39,16 +39,17 @@ It also judges two explicit allowlists (#1493):
   `smind task queue ls`, `smind task chat new|ls` and
   `smind validation request|list|show|status|contract show|contract submit`.
   Only the listed flags pass (`--profile`, `--model`, `--base`, `--branch`,
-  `--parent`, `--pr`, `--chat`, `--kinds`, `--until`, `--when-busy`, `--tail`,
-  `--thinking`, `--at`, `--reason`, `--commit`, `--detach`, `--follow`, `--json`,
-  `--verbose`, `--all`, `--archived`, `--no-seed`, `--seeded`, `--no-ci-gate`, `-f`);
+  `--parent`, `--chat`, `--kinds`, `--until`, `--when-busy`, `--tail`,
+  `--thinking`, `--commit`, `--detach`, `--follow`, `--json`,
+  `--verbose`, `--all`, `--archived`, `--no-seed`, `--no-ci-gate`, `-f`),
+  restricted to the verbs that use them, with duplicate flags refused;
   `--host`, `--url`, `--token`, `--space`, `--budget`, `--mode`, `--auto-accept`
   and `--no-worktree` do not. What the request names is scoped to the caller:
   the workspace id of `task new|ls`, the follower of `task follow|unfollow` and
   `--parent` must be its own, and a contract file must sit in the task worktree.
-  Other task ids (the Lead being sent to, followed or validated) are not checked
-  against the caller's tree (the permission engine has no task tree); the daemon
-  enforces that on the call. `smind stop`, `serve`, `task approve|deny|answer|stop|mode`,
+  The daemon resolves task, run, chat and validation IDs from its local records:
+  they must belong to the caller's task or descendants in the same workspace.
+  Missing ownership records keep the decision with you. `smind stop`, `serve`, `task approve|deny|answer|stop|mode`,
   permission grants and profile or config edits stay yours.
 - **Read-only `gh pr list|view|checks|diff` and `gh issue list|view`**, with only
   filter, state, limit and similar flags, number or branch positionals and, when

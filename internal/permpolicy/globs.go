@@ -42,7 +42,7 @@ func nonPathArgs(argv []string) map[int]bool {
 		case "gh":
 			// The argument of --jq/-q/--template/-t is a jq filter or a Go
 			// template, program text and not a path (#1493).
-			for _, f := range []string{"--jq", "--template"} {
+			for _, f := range []string{"--jq", "--template", "-q", "-t"} {
 				if strings.HasPrefix(w, f+"=") {
 					skip[i] = true
 				}

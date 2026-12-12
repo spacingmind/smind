@@ -31,13 +31,13 @@ var (
 // workspace), --mode/--auto-accept/--approval-policy (permissions),
 // --budget (spend), --no-worktree (the main checkout).
 var smindValueFlags = map[string]bool{
-	"--profile": true, "--model": true, "--base": true, "--branch": true, "--parent": true, "--pr": true,
+	"--profile": true, "--model": true, "--base": true, "--branch": true, "--parent": true,
 	"--chat": true, "--kinds": true, "--until": true, "--when-busy": true, "--tail": true, "--thinking": true,
-	"--at": true, "--reason": true, "--commit": true,
+	"--commit": true,
 }
 var smindBoolFlags = map[string]bool{
 	"--detach": true, "--follow": true, "--json": true, "--verbose": true, "--all": true, "--archived": true,
-	"--no-seed": true, "--seeded": true, "--no-ci-gate": true, "-f": true,
+	"--no-seed": true, "--no-ci-gate": true, "-f": true,
 }
 
 // smindOrchestrationVerbs maps the allowed `smind <group> <verb>` pairs to the
@@ -49,14 +49,14 @@ var smindOrchestrationVerbs = map[string]string{
 	"task follow":                "follow",          // <ownTaskId> <targetTaskId>
 	"task unfollow":              "follow",
 	"task runs":                  "names",
-	"task logs":                  "names",
+	"task logs":                  "run",
 	"task show":                  "names",
 	"task queue ls":              "none",
 	"task chat new":              "id-text",
 	"task chat ls":               "names",
 	"validation request":         "ids",
 	"validation list":            "ids",
-	"validation show":            "ids",
+	"validation show":            "validation",
 	"validation status":          "ids",
 	"validation contract submit": "contract-file",
 	"validation contract show":   "ids",
@@ -66,9 +66,8 @@ var smindOrchestrationVerbs = map[string]string{
 // command: a Supervisor-role seat (SeatRole of the profile name), exactly one
 // segment with no redirect or wrapper, a verb from smindOrchestrationVerbs, only
 // the flags above, and positionals of the verb's shape. A task id cannot be
-// mapped to the caller's tree here (the engine is pure), so only what the
-// request itself names is checked: the workspace id of `task new|ls`, the
-// follower of `task follow|unfollow` and `--parent` must be the caller's own.
+// mapped to the caller's tree by syntax alone: the daemon supplies a trusted
+// ownership resolver. Unknown ownership keeps the decision with the Human.
 // paths are the files the command reads, for the caller's inside-worktree check.
 func stewardSmindOK(req Request, seg Segment, fs *floorSeg, nSegs int, inside func(string) bool) (ok bool, paths []string) {
 	if SeatRole(req.Seat) != "supervisor" || nSegs != 1 || len(seg.Redirects) > 0 || len(fs.wrappers) > 0 || fs.name() != "smind" {
@@ -84,6 +83,9 @@ func stewardSmindOK(req Request, seg Segment, fs *floorSeg, nSegs int, inside fu
 			continue
 		}
 		name, val, hasVal := strings.Cut(w, "=")
+		if _, duplicate := flags[name]; duplicate {
+			return false, nil
+		}
 		switch {
 		case smindBoolFlags[name] && !hasVal:
 			flags[name] = ""
@@ -120,6 +122,38 @@ func stewardSmindOK(req Request, seg Segment, fs *floorSeg, nSegs int, inside fu
 	if key == "" {
 		return false, nil
 	}
+	// Flags are per verb: a union alone could reinterpret an ID or change
+	// the command's authority when a CLI gains another flag.
+	allowedFlags := map[string]string{
+		"task new":                   "--profile --model --base --branch --parent",
+		"task ls":                    "--json --all --archived --parent",
+		"task send":                  "--profile --model --chat --detach --verbose --thinking --when-busy",
+		"task follow":                "--kinds --until --chat",
+		"task unfollow":              "",
+		"task runs":                  "--json --chat",
+		"task logs":                  "--tail --follow -f --verbose",
+		"task show":                  "--json",
+		"task queue ls":              "--chat",
+		"task chat new":              "--no-seed",
+		"task chat ls":               "--all",
+		"validation request":         "--commit --no-ci-gate --json",
+		"validation list":            "--json",
+		"validation show":            "--json",
+		"validation status":          "--json",
+		"validation contract submit": "--json",
+		"validation contract show":   "--json",
+	}
+	for flag := range flags {
+		if !strings.Contains(" "+allowedFlags[key]+" ", " "+flag+" ") {
+			return false, nil
+		}
+	}
+	inScope := func(kind, id string) bool {
+		return req.OrchestrationScope != nil && req.OrchestrationScope(kind, id)
+	}
+	if chat, has := flags["--chat"]; has && !inScope("chat", chat) {
+		return false, nil
+	}
 	own := strconv.FormatInt(req.TaskID, 10)
 	ownWS := strconv.FormatInt(req.WorkspaceID, 10)
 	if v, has := flags["--parent"]; has && (req.TaskID == 0 || v != own) {
@@ -135,21 +169,23 @@ func stewardSmindOK(req Request, seg Segment, fs *floorSeg, nSegs int, inside fu
 	}
 	switch shape {
 	case "none":
-		return len(words) == 0, nil
+		return len(words) == 0 && flags["--chat"] != "", nil
 	case "workspace":
 		return len(words) == 1 && req.WorkspaceID != 0 && words[0] == ownWS, nil
 	case "workspace-title":
 		return len(words) >= 2 && req.WorkspaceID != 0 && words[0] == ownWS, nil
 	case "id-text":
-		return len(words) >= 1 && idWord.MatchString(words[0]), nil
+		return len(words) >= 1 && idWord.MatchString(words[0]) && inScope("task", words[0]), nil
 	case "follow":
-		return len(words) == 2 && req.TaskID != 0 && words[0] == own && idWord.MatchString(words[1]), nil
+		return len(words) == 2 && req.TaskID != 0 && words[0] == own && idWord.MatchString(words[1]) && inScope("task", words[1]), nil
 	case "names":
-		return len(words) >= 1 && len(words) <= 2 && all(nameWord), nil
+		return len(words) == 1 && all(idWord) && inScope("task", words[0]), nil
+	case "run", "validation":
+		return len(words) == 1 && all(nameWord) && inScope(shape, words[0]), nil
 	case "ids":
-		return len(words) == 1 && idWord.MatchString(words[0]), nil
+		return len(words) == 1 && idWord.MatchString(words[0]) && inScope("task", words[0]), nil
 	case "contract-file":
-		if len(words) != 2 || !idWord.MatchString(words[0]) || strings.ContainsAny(words[1], "$`") {
+		if len(words) != 2 || !idWord.MatchString(words[0]) || !inScope("task", words[0]) || strings.ContainsAny(words[1], "$`") {
 			return false, nil
 		}
 		r, err := req.pl().resolve(words[1], fs.cwd)
