@@ -28,7 +28,35 @@ worktree still refuses the whole chain. It also judges read-only git on
 fetched refs (`log`, `show`, `diff`, `ls-tree`, `rev-list`, `merge-base`,
 `cat-file -p`, `rev-parse` on `origin/*`); `cd` into the worktree; and a dynamic
 word only as the argument of `echo`, `printf`, `head`, `tail`, `wc`, `ls`, `cmp`
-or `cat`, where it is `$?` or a variable of a `for` over plain literal words. It judges each ask against the task brief and the policy and answers
+or `cat`, where it is `$?` or a variable of a `for` over plain literal words.
+
+It also judges two explicit allowlists (#1493):
+
+- **A Supervisor seat's own orchestration commands**, only for a profile whose role
+  is `supervisor` (a Lead, Peer, Validator or unnamed seat still goes to you), as
+  exactly one command (no `;`, `&&`, pipe, redirect, `$(...)`, env prefix or
+  wrapper): `smind task new|ls|send|follow|unfollow|runs|logs|show`,
+  `smind task queue ls`, `smind task chat new|ls` and
+  `smind validation request|list|show|status|contract show|contract submit`.
+  Only the listed flags pass (`--profile`, `--model`, `--base`, `--branch`,
+  `--parent`, `--chat`, `--kinds`, `--until`, `--when-busy`, `--tail`,
+  `--thinking`, `--commit`, `--detach`, `--follow`, `--json`,
+  `--verbose`, `--all`, `--archived`, `--no-seed`, `--no-ci-gate`, `-f`),
+  restricted to the verbs that use them, with duplicate flags refused;
+  `--host`, `--url`, `--token`, `--space`, `--budget`, `--mode`, `--auto-accept`
+  and `--no-worktree` do not. What the request names is scoped to the caller:
+  the workspace id of `task new|ls`, the follower of `task follow|unfollow` and
+  `--parent` must be its own, and a contract file must sit in the task worktree.
+  The daemon resolves task, run, chat and validation IDs from its local records:
+  they must belong to the caller's task or descendants in the same workspace.
+  Missing ownership records keep the decision with you. `smind stop`, `serve`, `task approve|deny|answer|stop|mode`,
+  permission grants and profile or config edits stay yours.
+- **Read-only `gh pr list|view|checks|diff` and `gh issue list|view`**, with only
+  filter, state, limit and similar flags, number or branch positionals and, when
+  given, `--repo` equal to origin's own repo. The argument after `--jq`/`-q` and
+  `--template`/`-t` is a filter, never a path. `--web` and `--watch` stay yours.
+
+The Steward judges each ask against the task brief and the policy and answers
 allow or deny with a one-line reason. The run log shows the answer as "Allowed
 by the Steward" (or "Denied by the Steward"), and every decision is recorded in
 the policy audit (`steward_allow`, `steward_deny`) and in the Inbox digest

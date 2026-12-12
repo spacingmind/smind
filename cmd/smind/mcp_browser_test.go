@@ -45,6 +45,25 @@ type fakeSocketCall struct {
 	fields []string // the top-level keys, sorted
 }
 
+// Keep fixtures inside TMPDIR and choose the shorter socket spelling for
+// sockaddr_un. The listener and caller run in the same test process.
+func browserTestSocketPath(t *testing.T, dir string) string {
+	t.Helper()
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	absolute := filepath.Join(dir, "s.sock")
+	path, err := filepath.Rel(cwd, absolute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(path) < len(absolute) {
+		return path
+	}
+	return absolute
+}
+
 // fakeBrowserSocket serves a short-path unix socket. It records every request
 // and answers each with the reply the test last installed.
 func fakeBrowserSocket(t *testing.T) (string, <-chan fakeSocketCall, func(fakeBrowserReply)) {
@@ -55,7 +74,7 @@ func fakeBrowserSocket(t *testing.T) (string, <-chan fakeSocketCall, func(fakeBr
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	path := filepath.Join(dir, "s.sock")
+	path := browserTestSocketPath(t, dir)
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
@@ -457,7 +476,7 @@ func TestBrowserMCP_RefusedOrMissingSocketIsAToolError(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(dir) })
-	path := filepath.Join(dir, "s.sock")
+	path := browserTestSocketPath(t, dir)
 	ln, err := net.Listen("unix", path)
 	if err != nil {
 		t.Fatal(err)
