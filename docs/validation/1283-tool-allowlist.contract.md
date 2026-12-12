@@ -34,34 +34,34 @@ acs:
       commands: [diff-scope]
 tests:
   - name: TestProfile_ToolAllowlist_HidesOthers
-    run: go test ./internal/taskrunner -run ^TestProfile_ToolAllowlist_HidesOthers$ -count=1
+    run: go test ./internal/taskrunner -run TestProfile_ToolAllowlist_HidesOthers -count=1
     timeoutSec: 300
   - name: TestToolAllowlist_UnsetChangesNothing
-    run: go test ./internal/taskrunner -run ^TestToolAllowlist_UnsetChangesNothing$ -count=1
+    run: go test ./internal/taskrunner -run TestToolAllowlist_UnsetChangesNothing -count=1
     timeoutSec: 300
   - name: TestToolVisibleAndServerVisible
-    run: go test ./internal/toolfilter -run ^TestToolVisibleAndServerVisible$ -count=1
+    run: go test ./internal/toolfilter -run TestToolVisibleAndServerVisible -count=1
     timeoutSec: 120
   - name: TestProfile_ToolAllowlist_HidesOthers_Builtin
-    run: go test ./cmd/smind -run ^TestProfile_ToolAllowlist_HidesOthers_Builtin$ -count=1
+    run: go test ./cmd/smind -run TestProfile_ToolAllowlist_HidesOthers_Builtin -count=1
     timeoutSec: 300
   - name: TestAllowlistFromEnv
-    run: go test ./cmd/smind -run ^TestAllowlistFromEnv$ -count=1
+    run: go test ./cmd/smind -run TestAllowlistFromEnv -count=1
     timeoutSec: 300
   - name: TestRunContract_CarriesProfileTools
-    run: go test ./internal/runs -run ^TestRunContract_CarriesProfileTools$ -count=1
+    run: go test ./internal/runs -run TestRunContract_CarriesProfileTools -count=1
     timeoutSec: 300
   - name: TestRunContract_ValidatorIgnoresProfileTools
-    run: go test ./internal/runs -run ^TestRunContract_ValidatorIgnoresProfileTools$ -count=1
+    run: go test ./internal/runs -run TestRunContract_ValidatorIgnoresProfileTools -count=1
     timeoutSec: 300
   - name: TestStore_AgentProfileToolsRoundTrip
-    run: go test ./internal/store -run ^TestStore_AgentProfileToolsRoundTrip$ -count=1
+    run: go test ./internal/store -run TestStore_AgentProfileToolsRoundTrip -count=1
     timeoutSec: 300
   - name: TestTools_Validation
-    run: go test ./internal/profiles -run ^TestTools_Validation$ -count=1
+    run: go test ./internal/profiles -run TestTools_Validation -count=1
     timeoutSec: 120
   - name: TestRunStats_ToolSelectionErrors_Counted
-    run: go test ./internal/runstats -run ^TestRunStats_ToolSelectionErrors_Counted$ -count=1
+    run: go test ./internal/runstats -run TestRunStats_ToolSelectionErrors_Counted -count=1
     timeoutSec: 120
 mutations:
   - id: server-filter-off
