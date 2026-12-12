@@ -1884,6 +1884,10 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				}
 			}
 		}
+		briefWarnings, err := checkSendBrief(wm, reg, profReg, isAgentSend(rc, p.Source, p.FromTaskID), p.TaskID, p.ProfileID, p.ChatID, p.Prompt)
+		if err != nil {
+			return nil, fmt.Errorf("run.start: %w", err)
+		}
 		set, err := acceptAttachments(ctx, wm, reg, gh, p.TaskID, p.Attachments)
 		if err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)
@@ -1955,12 +1959,87 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
-		warnings := append(append([]string(nil), disp.Warnings...), out.Warnings...)
+		// The brief warnings ride every result shape: a queued or steered first brief
+		// without a stop condition still draws its warning.
+		warnings := mergeStartWarnings(disp.Warnings, out.Warnings, briefWarnings)
 		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom, warnings); ok {
 			return res, nil
 		}
 		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: warnings, Headroom: disp.Headroom}, nil
 	}
+}
+
+// mergeStartWarnings joins the dispatch, start and brief warnings into one fresh slice.
+func mergeStartWarnings(lists ...[]string) []string {
+	var out []string
+	for _, l := range lists {
+		out = append(out, l...)
+	}
+	return out
+}
+
+// checkSendBrief is the #1281 brief check: a prompt another agent sends to a seat whose
+// profile sets brief: required must follow the brief template. Only an agent-sent prompt
+// that starts the chat (no earlier run) is checked: a human's message and a follow-up to
+// a running peer are free text. It returns the advisory warnings, or a refusal naming the
+// missing sections.
+func checkSendBrief(wm *workspace.Manager, reg *runs.Registry, profReg *profiles.Registry, agentSend bool, taskID int64, profileID *int64, chatID int64, prompt string) ([]string, error) {
+	if !agentSend || profReg == nil {
+		return nil, nil
+	}
+	// An omitted chatId means the task's default chat: resolve it first, so the sticky
+	// profile and the "already ran" test look at the chat the send will land in.
+	if chatID == 0 {
+		if c, err := wm.DefaultChat(taskID); err == nil {
+			chatID = c.ID
+		}
+	}
+	profID := reg.SendProfile(taskID, chatID, profileID)
+	if profID <= 0 {
+		return nil, nil
+	}
+	prof, err := profReg.Get(profID)
+	if err != nil || prof.Brief != profiles.BriefRequired {
+		return nil, nil
+	}
+	if chatID > 0 && chatAlreadyBriefed(reg, chatID) {
+		return nil, nil
+	}
+	c := profiles.CheckBrief(prompt)
+	if err := c.Err(); err != nil {
+		return nil, err
+	}
+	return c.Warnings, nil
+}
+
+// chatAlreadyBriefed says whether the chat already took its first prompt: it has a run,
+// or an agent's first prompt still waits in its queue (a send held behind worktree setup
+// or a busy tree), so the next message is a follow-up, not a second brief. A cancelled
+// item does not count: the peer never got it.
+func chatAlreadyBriefed(reg *runs.Registry, chatID int64) bool {
+	if _, ok, err := reg.LatestChatRun(chatID); err == nil && ok {
+		return true
+	}
+	items, err := reg.ListChatQueue(chatID)
+	if err != nil {
+		return false
+	}
+	for _, it := range items {
+		if it.Status == store.ChatQueueStatusQueued && (it.Source == store.ChatQueueSourceAgent || it.Source == store.ChatQueueSourceOrchestrator || it.Source == store.ChatQueueSourceHuman) {
+			return true
+		}
+	}
+	return false
+}
+
+// isAgentSend says whether a run.start comes from another agent. It trusts the
+// authenticated identity (a run-scoped caller) and the sender ids the MCP layer sends,
+// never the claimed source alone: task_send rides a named profile as source=human.
+func isAgentSend(rc *requestContext, source string, fromTaskID int64) bool {
+	if rc != nil && rc.runScoped {
+		return true
+	}
+	return fromTaskID > 0 || source == store.ChatQueueSourceAgent || source == store.ChatQueueSourceOrchestrator
 }
 
 // runListRow is one run.list entry: the run summary plus, additively, the
@@ -3132,6 +3211,8 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			// TargetLeadCount is the Supervisor's target live lead count (#1422).
 			TargetLeadCount *int64 `json:"targetLeadCount"`
 			TrainsOnData    bool   `json:"trainsOnData"`
+			// Brief "required" (#1281) checks agent-sent briefs to this seat.
+			Brief string `json:"brief"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -3163,6 +3244,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			StuckAfterMinutes:  p.StuckAfterMinutes,
 			TargetLeadCount:    p.TargetLeadCount,
 			TrainsOnData:       p.TrainsOnData,
+			Brief:              p.Brief,
 		})
 		if err != nil {
 			return nil, err
@@ -3314,6 +3396,8 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			// (disabling the capacity nudge).
 			TargetLeadCount *int64 `json:"targetLeadCount"`
 			TrainsOnData    *bool  `json:"trainsOnData"`
+			// Brief (#1281): absent keeps the stored value; "none" clears it.
+			Brief *string `json:"brief"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3365,6 +3449,16 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				defaultWorktree = cur.DefaultWorktree
 			}
 		}
+		brief := ""
+		if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			brief = cur.Brief
+		}
+		if p.Brief != nil {
+			brief = *p.Brief
+			if brief == "none" {
+				brief = ""
+			}
+		}
 		updated, err := func() (store.AgentProfile, error) {
 			next := store.AgentProfile{
 				AgentQuestions:     agentQ,
@@ -3391,6 +3485,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				StuckAfterMinutes:  stuckAfter,
 				TargetLeadCount:    targetLeadCount,
 				TrainsOnData:       trainsOnData,
+				Brief:              brief,
 			}
 			if p.ExpectedUpdatedAt != nil {
 				return profReg.UpdateIf(next, *p.ExpectedUpdatedAt)

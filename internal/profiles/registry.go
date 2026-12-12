@@ -294,6 +294,9 @@ func (r *Registry) validateFields(p *store.AgentProfile) error {
 	if p.DefaultWorktree != "" && p.DefaultWorktree != "git" && p.DefaultWorktree != "none" {
 		return fmt.Errorf("defaultWorktree must be git or none")
 	}
+	if p.Brief != "" && p.Brief != BriefRequired {
+		return fmt.Errorf("brief must be %q or empty", BriefRequired)
+	}
 	if strings.TrimSpace(p.Name) == "" {
 		return fmt.Errorf("name is required")
 	}

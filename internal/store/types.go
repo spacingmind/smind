@@ -462,8 +462,11 @@ type AgentProfile struct {
 	// data. The workspace policy floor refuses it outside open-source
 	// workspaces (issue #1137).
 	TrainsOnData bool `json:"trainsOnData"`
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Brief "required" (#1281) makes a send from another agent that starts this seat's
+	// first run refuse a prompt lacking the brief template's sections. "" = unchecked.
+	Brief     string `json:"brief,omitempty"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	// Owner is the id of the plugin that contributes this profile (ADR-0042),
 	// nil for a user row. Owned profiles are never stored: they come from the
 	// ProfileOverlay, carry an ID at or above OwnedIDBase and are

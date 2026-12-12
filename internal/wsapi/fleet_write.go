@@ -13,6 +13,7 @@ import (
 	"github.com/spacingmind/smind/internal/fleet/serve"
 	"github.com/spacingmind/smind/internal/fleet/wire"
 	"github.com/spacingmind/smind/internal/gitsafe"
+	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -136,6 +137,11 @@ func (b *fleetBackend) SetTaskOrigin(taskID int64, originHost, originTrace strin
 // (which forces the run off AutoAccept and stamps runs.origin_host), no
 // reply chat and no finish notification -- nobody local is waiting.
 func (b *fleetBackend) StartRun(taskID int64, provider, model, prompt, originHost string) (string, error) {
+	// A paired host's prompt is another agent's prompt: a seat that requires a brief
+	// refuses an incomplete first one here too (#1281). A follow-up is free text.
+	if _, err := checkSendBrief(b.a.wm, b.a.Runs, profiles.New(b.db), true, taskID, nil, 0, prompt); err != nil {
+		return "", serve.NewRefusal(wire.CodeInvalid, err.Error())
+	}
 	out, err := b.a.Runs.StartWhenBusy(context.Background(), b.a.wm, b.a.runner, taskID, 0,
 		taskrunner.Provider(provider), prompt, taskrunner.PermissionSettings{}, "",
 		runs.WhenBusyReject, store.ChatQueueSourceRemote, 0, 0,
