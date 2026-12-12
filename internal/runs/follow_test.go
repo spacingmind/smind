@@ -433,3 +433,24 @@ func TestTreeChannel_MentionWakesOnlyTarget(t *testing.T) {
 		}
 	}
 }
+
+// TestFollow_OpenQuestions_RenderedForLead (#1281): the questions stored with a blocked
+// handoff are part of the child event facts and the block the follow delivers (the
+// notice text is BuildChildEventBlock(childEventFacts), see ParentDispatch_Equivalent).
+func TestFollow_OpenQuestions_RenderedForLead(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	runID := e.childRun(t, e.child.ID, StatusDone)
+	if err := e.st.UpsertRunHandoff(store.RunHandoff{
+		RunID: runID, TaskID: e.child.ID, Outcome: store.HandoffBlocked, Summary: "s", ResidualRisk: "r", Ownership: "o",
+		OpenQuestions: []string{"Which API?", "30 days <ok>?"}, SubmittedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	run, _ := e.st.GetRun(runID)
+	child, _ := e.st.GetTask(e.child.ID)
+	block := BuildChildEventBlock(e.reg.childEventFacts(child, run))
+	if !strings.Contains(block, `<open-questions task="`) || !strings.Contains(block, "Which API? | 30 days &lt;ok&gt;?") {
+		t.Fatalf("block = %q, want the escaped open questions", block)
+	}
+}

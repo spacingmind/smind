@@ -883,6 +883,18 @@ var migrations = []migration{
 		},
 	},
 	{
+		name: "profile_brief",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "brief", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
+	{
+		name: "handoff_open_questions",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "run_handoffs", "open_questions", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
+	{
 		name: "task_worktree_mode",
 		apply: func(db *sql.DB) error {
 			return addColumnIfMissing(db, "tasks", "worktree_mode", "TEXT NOT NULL DEFAULT 'git'")

@@ -1867,6 +1867,10 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				}
 			}
 		}
+		briefWarnings, err := checkSendBrief(reg, profReg, p.Source, p.ProfileID, p.ChatID, p.Prompt)
+		if err != nil {
+			return nil, fmt.Errorf("run.start: %w", err)
+		}
 		set, err := acceptAttachments(ctx, wm, reg, gh, p.TaskID, p.Attachments)
 		if err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)
@@ -1912,8 +1916,43 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom); ok {
 			return res, nil
 		}
-		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: out.Warnings, Headroom: disp.Headroom}, nil
+		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: append(out.Warnings, briefWarnings...), Headroom: disp.Headroom}, nil
 	}
+}
+
+// checkSendBrief is the #1281 brief check: a prompt another agent sends to a seat whose
+// profile sets brief: required must follow the brief template. Only an agent-sent prompt
+// that starts the chat (no earlier run) is checked: a human's message and a follow-up to
+// a running peer are free text. It returns the advisory warnings, or a refusal naming the
+// missing sections.
+func checkSendBrief(reg *runs.Registry, profReg *profiles.Registry, source string, profileID *int64, chatID int64, prompt string) ([]string, error) {
+	if (source != store.ChatQueueSourceAgent && source != store.ChatQueueSourceOrchestrator) || profReg == nil {
+		return nil, nil
+	}
+	profID := int64(0)
+	switch {
+	case profileID != nil:
+		profID = *profileID
+	case chatID > 0:
+		profID = reg.InheritedProfile(chatID)
+	}
+	if profID <= 0 {
+		return nil, nil
+	}
+	prof, err := profReg.Get(profID)
+	if err != nil || prof.Brief != profiles.BriefRequired {
+		return nil, nil
+	}
+	if chatID > 0 {
+		if _, ok, err := reg.LatestChatRun(chatID); err == nil && ok {
+			return nil, nil
+		}
+	}
+	c := profiles.CheckBrief(prompt)
+	if err := c.Err(); err != nil {
+		return nil, err
+	}
+	return c.Warnings, nil
 }
 
 // runListRow is one run.list entry: the run summary plus, additively, the
@@ -3083,6 +3122,8 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			// StuckAfterMinutes overrides the seat kind's stuck-after (E6, #1275).
 			StuckAfterMinutes *int64 `json:"stuckAfterMinutes"`
 			TrainsOnData      bool   `json:"trainsOnData"`
+			// Brief "required" (#1281) checks agent-sent briefs to this seat.
+			Brief string `json:"brief"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -3113,6 +3154,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			MaxConcurrentRuns:  p.MaxConcurrentRuns,
 			StuckAfterMinutes:  p.StuckAfterMinutes,
 			TrainsOnData:       p.TrainsOnData,
+			Brief:              p.Brief,
 		})
 		if err != nil {
 			return nil, err
@@ -3261,6 +3303,8 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			// 0 clears it back to the seat kind's default.
 			StuckAfterMinutes *int64 `json:"stuckAfterMinutes"`
 			TrainsOnData      *bool  `json:"trainsOnData"`
+			// Brief (#1281): absent keeps the stored value; "none" clears it.
+			Brief *string `json:"brief"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3309,6 +3353,16 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				defaultWorktree = cur.DefaultWorktree
 			}
 		}
+		brief := ""
+		if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			brief = cur.Brief
+		}
+		if p.Brief != nil {
+			brief = *p.Brief
+			if brief == "none" {
+				brief = ""
+			}
+		}
 		updated, err := func() (store.AgentProfile, error) {
 			next := store.AgentProfile{
 				AgentQuestions:     agentQ,
@@ -3334,6 +3388,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				MaxConcurrentRuns:  maxConc,
 				StuckAfterMinutes:  stuckAfter,
 				TrainsOnData:       trainsOnData,
+				Brief:              brief,
 			}
 			if p.ExpectedUpdatedAt != nil {
 				return profReg.UpdateIf(next, *p.ExpectedUpdatedAt)

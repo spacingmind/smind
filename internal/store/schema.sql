@@ -200,6 +200,7 @@ CREATE TABLE IF NOT EXISTS run_handoffs (
     evidence TEXT NOT NULL DEFAULT '',
     consequence TEXT NOT NULL DEFAULT '',
     decision_needed TEXT NOT NULL DEFAULT '',
+    open_questions TEXT NOT NULL DEFAULT '', -- #1281: JSON list a blocked peer asks its lead
     submitted_at TIMESTAMP NOT NULL,
     review_outcome TEXT NOT NULL DEFAULT '', -- '' | accepted | rejected
     review_reason TEXT NOT NULL DEFAULT '',
@@ -328,7 +329,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     budget_usd REAL,
     max_concurrent_runs INTEGER,
     -- #1107: task worktree mode for tasks created for this seat/profile.
-    default_worktree TEXT NOT NULL DEFAULT ''
+    default_worktree TEXT NOT NULL DEFAULT '',
+    -- #1281: 'required' = agent-sent briefs to this seat are checked against the template.
+    brief TEXT NOT NULL DEFAULT ''
 );
 
 CREATE TABLE IF NOT EXISTS mcp_servers (

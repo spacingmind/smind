@@ -177,6 +177,7 @@ func handoffSummaryOf(h store.RunHandoff) *RunHandoff {
 		Evidence:       h.Evidence,
 		Consequence:    h.Consequence,
 		DecisionNeeded: h.DecisionNeeded,
+		OpenQuestions:  h.OpenQuestions,
 		SubmittedAt:    h.SubmittedAt,
 	}
 	if h.ReviewOutcome != "" {
@@ -198,6 +199,7 @@ type RunHandoff struct {
 	Evidence       string                    `json:"evidence,omitempty"`
 	Consequence    string                    `json:"consequence,omitempty"`
 	DecisionNeeded string                    `json:"decisionNeeded,omitempty"`
+	OpenQuestions  []string                  `json:"openQuestions,omitempty"`
 	SubmittedAt    time.Time                 `json:"submittedAt"`
 	// Review is the Lead's accepted/rejected record (handoff_review): a
 	// report on the work with no permission effect. nil until recorded.
