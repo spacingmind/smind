@@ -18,13 +18,13 @@ acs:
     covers: {commands: [diff]}
 tests:
   - name: TestPluginProfile_CapsLoaded_WithCeilings
-    run: go test ./internal/plugins -run ^TestPluginProfile_CapsLoaded_WithCeilings$ -count=1
+    run: go test ./internal/plugins -run TestPluginProfile_CapsLoaded_WithCeilings -count=1
   - name: TestRun_RepeatedToolCall_StopsLoopDetected
-    run: go test ./internal/runs -run ^TestRun_RepeatedToolCall_StopsLoopDetected$ -count=1
+    run: go test ./internal/runs -run TestRun_RepeatedToolCall_StopsLoopDetected -count=1
   - name: TestRun_RepeatedToolCall_OffByDefault
-    run: go test ./internal/runs -run ^TestRun_RepeatedToolCall_OffByDefault$ -count=1
+    run: go test ./internal/runs -run TestRun_RepeatedToolCall_OffByDefault -count=1
   - name: TestTree_ParentChildExchangeCap_Enforced
-    run: go test ./internal/runs -run ^TestTree_ParentChildExchangeCap_Enforced$ -count=1
+    run: go test ./internal/runs -run TestTree_ParentChildExchangeCap_Enforced -count=1
 mutations:
   - id: plugincaps
     file: internal/plugins/contrib.go
