@@ -85,6 +85,19 @@ anything it cannot fully parse or resolve is `ask`.
   `no-add-all`, `no-self-approve`, `no-catastrophic`, and the host floor ids of
   "Auto-accept never leaves the worktree" below. The floor runs over every
   segment of a shell command, even when the command did not fully parse.
+- **A deny does not end the run.** A floor or rule deny only refuses that one
+  call: the command never runs. Claude Code and Codex hand the refusal back to
+  the agent and keep working. An ACP agent such as OpenCode ends its turn
+  `cancelled` after a rejected permission; smind then resumes the chat with a
+  message naming the rule and its reason, so the agent can pick another way.
+  Each continuation also repeats the original delivered task prompt and latest
+  user message, so a provider without session resume (or a failed resume)
+  retains the goal when starting fresh.
+  Each run counts denies per rule: the third deny by the same rule
+  (`MaxPolicyDeniesPerRule`) cancels the run with that rule in its end cause
+  (`cancelled: policy rule no-secrets denied 3 tool calls ...`). That cap stays
+  reached even if another rule denies a call before the turn ends. Grok keeps its
+  old behaviour (no resume). Tests: `TestPolicyDeny_*` in `internal/runs`.
 - **Policy file** (`load.go`): rules with `allow` / `deny` / `ask`, capped in
   size and list length; an invalid file runs as floor + ask, never partially.
   A Bash `allow` always counts as mutating and needs a path scope.

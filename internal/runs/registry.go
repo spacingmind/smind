@@ -620,6 +620,9 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 // run is a Registry's internal bookkeeping for one Run: identity fields
 // are immutable after Start, everything else is guarded by mu.
 type run struct {
+	// denies counts policy denies per rule for this run (#1505).
+	denies policyDenyState
+
 	// streamedAtFinish: the run had streamed assistant text when finish ran,
 	// before retain could evict its history (the fallback guard reads it).
 	streamedAtFinish bool
@@ -1683,21 +1686,40 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 		}
 	}()
 	events := make(chan taskrunner.Event)
-	forwardDone := make(chan struct{})
-	// If this forwarder panics, nobody would drain events and the runner could
-	// block on its next send while the run sat "running" forever: record it,
-	// then cancel the run and drain what is still coming so the runner can end
-	// and drive finishes the run (as an error, since it was cancelled).
-	crash.GoThen("runs.forwardEvents", func() {
-		defer close(forwardDone)
-		for e := range events {
-			reg.forwardEvent(r, e)
-		}
-	}, func() {
-		r.cancel() // set once at construction: no lock (the panic may have been inside one)
-		for range events {
-		}
-	})
+	// resumeMsg / capErr are the forwarder's verdict on a turn a policy deny
+	// cut short (#1505); drive reads them only after forwardDone closes.
+	var resumeMsg string
+	var capErr error
+	forward := func(events chan taskrunner.Event) chan struct{} {
+		forwardDone := make(chan struct{})
+		// If this forwarder panics, nobody would drain events and the runner could
+		// block on its next send while the run sat "running" forever: record it,
+		// then cancel the run and drain what is still coming so the runner can end
+		// and drive finishes the run (as an error, since it was cancelled).
+		crash.GoThen("runs.forwardEvents", func() {
+			defer close(forwardDone)
+			for e := range events {
+				if e.Type == taskrunner.EventTypeDone && e.StopReason == "cancelled" {
+					// A provider that ends its turn "cancelled" after a policy deny
+					// is resumed (below the per-rule cap), not ended (#1505).
+					resume, cerr := r.onCancelledDone()
+					capErr = cerr
+					if resume != "" {
+						resumeMsg = resume
+						reg.record(r, taskrunner.Event{Type: taskrunner.EventTypeSessionNote, Text: "a policy deny ended the turn; resuming with the rule named"})
+						continue
+					}
+				}
+				reg.forwardEvent(r, e)
+			}
+		}, func() {
+			r.cancel() // set once at construction: no lock (the panic may have been inside one)
+			for range events {
+			}
+		})
+		return forwardDone
+	}
+	forwardDone := forward(events)
 
 	// No second "running" notification for the base: clients treat each
 	// run.status as a status change. A live run's base reaches the UI with
@@ -1783,7 +1805,23 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					trace.StringAttr("model", r.model),
 				)
 			}
+			originalPrompt := prompt
 			err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
+			// A turn a policy deny cut short is resumed with the rule named,
+			// until one rule has denied MaxPolicyDeniesPerRule calls (#1505).
+			for err == nil {
+				<-forwardDone
+				if resumeMsg == "" {
+					break
+				}
+				prompt, resumeMsg = r.denyContinuePrompt(originalPrompt, resumeMsg), ""
+				events = make(chan taskrunner.Event)
+				forwardDone = forward(events)
+				err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
+			}
+			if err == nil && capErr != nil {
+				err = capErr
+			}
 			if turnSpan != nil {
 				turnStatus := trace.StatusOK
 				if err != nil {
