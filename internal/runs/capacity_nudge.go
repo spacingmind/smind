@@ -450,7 +450,7 @@ func (n *CapacityNudger) enqueueNudge(
 	n.reg.notifyQueueUpdated(sup.chatID)
 	n.reg.armQueueWake()
 	if debounce <= 0 {
-		crash.GoFatal("runs.deliverOne", func() { n.reg.deliverOne(sup.chatID) })
+		crash.GoFatal("runs.capacityNudgeDeliver", func() { n.reg.deliverOne(sup.chatID) })
 	}
 	return nil
 }
