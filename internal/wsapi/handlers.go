@@ -1884,7 +1884,7 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 				}
 			}
 		}
-		briefWarnings, err := checkSendBrief(reg, profReg, p.Source, p.ProfileID, p.ChatID, p.Prompt)
+		briefWarnings, err := checkSendBrief(wm, reg, profReg, isAgentSend(rc, p.Source, p.FromTaskID), p.TaskID, p.ProfileID, p.ChatID, p.Prompt)
 		if err != nil {
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
@@ -1972,8 +1972,8 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 // that starts the chat (no earlier run) is checked: a human's message and a follow-up to
 // a running peer are free text. It returns the advisory warnings, or a refusal naming the
 // missing sections.
-func checkSendBrief(reg *runs.Registry, profReg *profiles.Registry, source string, profileID *int64, chatID int64, prompt string) ([]string, error) {
-	if (source != store.ChatQueueSourceAgent && source != store.ChatQueueSourceOrchestrator) || profReg == nil {
+func checkSendBrief(wm *workspace.Manager, reg *runs.Registry, profReg *profiles.Registry, agentSend bool, taskID int64, profileID *int64, chatID int64, prompt string) ([]string, error) {
+	if !agentSend || profReg == nil {
 		return nil, nil
 	}
 	profID := int64(0)
@@ -1990,6 +1990,13 @@ func checkSendBrief(reg *runs.Registry, profReg *profiles.Registry, source strin
 	if err != nil || prof.Brief != profiles.BriefRequired {
 		return nil, nil
 	}
+	// An omitted chatId means the task's default chat: resolve it before asking
+	// whether the chat already ran, or a follow-up would be checked as a first brief.
+	if chatID == 0 {
+		if c, err := wm.DefaultChat(taskID); err == nil {
+			chatID = c.ID
+		}
+	}
 	if chatID > 0 {
 		if _, ok, err := reg.LatestChatRun(chatID); err == nil && ok {
 			return nil, nil
@@ -2000,6 +2007,16 @@ func checkSendBrief(reg *runs.Registry, profReg *profiles.Registry, source strin
 		return nil, err
 	}
 	return c.Warnings, nil
+}
+
+// isAgentSend says whether a run.start comes from another agent. It trusts the
+// authenticated identity (a run-scoped caller) and the sender ids the MCP layer sends,
+// never the claimed source alone: task_send rides a named profile as source=human.
+func isAgentSend(rc *requestContext, source string, fromTaskID int64) bool {
+	if rc != nil && rc.runScoped {
+		return true
+	}
+	return fromTaskID > 0 || source == store.ChatQueueSourceAgent || source == store.ChatQueueSourceOrchestrator
 }
 
 // runListRow is one run.list entry: the run summary plus, additively, the

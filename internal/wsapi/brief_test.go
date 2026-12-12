@@ -162,3 +162,36 @@ func TestBrief_OpenQuestions_StoredAndDelivered(t *testing.T) {
 	}
 
 }
+
+// TestBrief_NamedProfileSend_StillChecked: task_send rides a named profile as source=human
+// with the sender ids; the check must follow the sender ids, not the claimed source.
+func TestBrief_NamedProfileSend_StillChecked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	msg := e.call(t, "named", "run.start", map[string]any{
+		"taskId": e.child.ID, "provider": "glm", "prompt": "please fix the bug", "profileId": e.profileID,
+		"source": "human", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID,
+	}, nil)
+	if !strings.Contains(msg, "missing goal") {
+		t.Fatalf("source=human with sender ids: error = %q, want the brief refused", msg)
+	}
+}
+
+// TestBrief_FollowUpWithoutChatID_NotChecked: a follow-up that omits chatId targets the
+// task's default chat; once that chat ran it is free text.
+func TestBrief_FollowUpWithoutChatID_NotChecked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	var res runStartResult
+	if msg := e.send(t, "first", fullTestBrief, &res); msg != "" {
+		t.Fatalf("first brief: %s", msg)
+	}
+	// The default chat has a running run, so the follow-up queues; it must not be refused.
+	msg := e.call(t, "follow", "run.start", map[string]any{
+		"taskId": e.child.ID, "provider": "glm", "prompt": "also check the docs", "profileId": e.profileID,
+		"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID, "whenBusy": "queue",
+	}, nil)
+	if strings.Contains(msg, "missing") {
+		t.Fatalf("follow-up without chatId: error = %q, want it free text", msg)
+	}
+}
