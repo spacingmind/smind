@@ -91,7 +91,7 @@ tool or RPC lets a seat change them.
 - **Exchange cap.** `orchestration.maxParentChildExchanges` (default `0` = no cap) limits the
   `run.start` (task_send) messages an identified agent sends between one parent task and one direct child task,
   counted per pair in either direction. The send past the cap is refused with an
-  `exchange cap reached` error telling the seat to report to the Human. The count is in
+  `exchange cap reached` error telling the seat to report to the Human. A send that is refused or held (bad profile, route below the floor, start error) gives its exchange back. The count is in
   memory and resets when the daemon restarts.
 - **Plugin profile caps.** A plugin profile file may set `maxTurns` (>= 1) and `budgetUsd`
   (> 0), the same ceilings as `profile create`; a value below them rejects the plugin at install.

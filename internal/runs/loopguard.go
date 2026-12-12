@@ -139,12 +139,14 @@ func (reg *Registry) SetMaxParentChildExchanges(n int) {
 // ChargeExchange counts one agent send from task `from` to task `to` against
 // the cap and refuses it once the pair has used it up. Only a send between a
 // task and its direct parent or child counts; every other send, and any send
-// while the cap is off, is free. The count is in memory: a daemon restart
+// while the cap is off, is free. The returned refund gives the exchange back
+// when the send did not go through. The count is in memory: a daemon restart
 // resets it.
-func (reg *Registry) ChargeExchange(from, to int64) error {
+func (reg *Registry) ChargeExchange(from, to int64) (refund func(), err error) {
+	noop := func() {}
 	limit := reg.maxExchanges.Load()
 	if limit <= 0 || from == 0 || to == 0 || from == to {
-		return nil
+		return noop, nil
 	}
 	parentOf := func(id int64) int64 {
 		chain, err := reg.treeAncestorsOf(id)
@@ -154,7 +156,7 @@ func (reg *Registry) ChargeExchange(from, to int64) error {
 		return chain[1]
 	}
 	if parentOf(to) != from && parentOf(from) != to {
-		return nil
+		return noop, nil
 	}
 	key := exchangeKey{lo: min(from, to), hi: max(from, to)}
 	c := &reg.exchanges
@@ -164,8 +166,14 @@ func (reg *Registry) ChargeExchange(from, to int64) error {
 		c.n = make(map[exchangeKey]int)
 	}
 	if int64(c.n[key]) >= limit {
-		return fmt.Errorf("exchange cap reached: tasks #%d and #%d already exchanged %d messages in this tree (orchestration.maxParentChildExchanges); report to the Human instead of messaging again", from, to, limit)
+		return noop, fmt.Errorf("exchange cap reached: tasks #%d and #%d already exchanged %d messages in this tree (orchestration.maxParentChildExchanges); report to the Human instead of messaging again", from, to, limit)
 	}
 	c.n[key]++
-	return nil
+	return func() {
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		if c.n[key] > 0 {
+			c.n[key]--
+		}
+	}, nil
 }

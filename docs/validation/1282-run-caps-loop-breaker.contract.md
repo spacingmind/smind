@@ -11,8 +11,8 @@ acs:
     text: With orchestration.loopRepeats set, a run whose finished tool calls repeat the same (tool, args, result) that many times is stopped with stop reason loop_detected; unconfigured, nothing changes.
     covers: {tests: [TestRun_RepeatedToolCall_StopsLoopDetected, TestRun_RepeatedToolCall_OffByDefault], mutations: [loop]}
   - id: AC3
-    text: With orchestration.maxParentChildExchanges set, the send past the cap between one parent and child is refused; siblings and the off state are free.
-    covers: {tests: [TestTree_ParentChildExchangeCap_Enforced, TestRunStart_AgentExchangeCap_CountsHumanSourcedSend], mutations: [exchange, handler]}
+    text: With orchestration.maxParentChildExchanges set, the send past the cap between one parent and child is refused; siblings and the off state are free; a refused or held send gives its exchange back.
+    covers: {tests: [TestTree_ParentChildExchangeCap_Enforced, TestRunStart_AgentExchangeCap_CountsHumanSourcedSend], mutations: [exchange, handler, refund]}
   - id: SCOPE
     text: Review every changed file; all new settings are config-file only and default off, and no merge or permission policy changes.
     covers: {commands: [diff]}
@@ -47,6 +47,11 @@ mutations:
     file: internal/wsapi/handlers.go
     find: 'p.Source == store.ChatQueueSourceAgent || (rc != nil && rc.runScoped)'
     replace: 'p.Source == store.ChatQueueSourceAgent'
+    expectFail: [TestRunStart_AgentExchangeCap_CountsHumanSourcedSend]
+  - id: refund
+    file: internal/wsapi/handlers.go
+    find: 'if !exchangeDelivered {'
+    replace: 'if !exchangeDelivered && false {'
     expectFail: [TestRunStart_AgentExchangeCap_CountsHumanSourcedSend]
 commands:
   - id: diff

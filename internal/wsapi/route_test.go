@@ -237,6 +237,14 @@ func TestRunStart_AgentExchangeCap_CountsHumanSourcedSend(t *testing.T) {
 	rc := &requestContext{runScoped: true, ident: runIdentity{runID: "r", taskID: sup.ID, chatID: 1}}
 	raw, _ := json.Marshal(map[string]any{"taskId": child.ID, "provider": "glm", "prompt": "hi", "source": "human"})
 
+	// A refused send (unknown profile) gives its exchange back, however often.
+	bad, _ := json.Marshal(map[string]any{"taskId": child.ID, "provider": "glm", "prompt": "hi", "source": "human", "profileId": -1})
+	for i := 0; i < 3; i++ {
+		if _, err := api.hs["run.start"](context.Background(), rc, bad); err == nil || strings.Contains(err.Error(), "exchange cap") {
+			t.Fatalf("refused send %d = %v, want a profile error, never the cap", i, err)
+		}
+	}
+
 	_, err1 := api.hs["run.start"](context.Background(), rc, raw)
 	if err1 != nil && strings.Contains(err1.Error(), "exchange cap") {
 		t.Fatalf("first send hit the cap: %v", err1)
