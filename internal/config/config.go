@@ -50,6 +50,11 @@ type PermissionsConfig struct {
 	// waiting on the Human, until someone approves or denies it; "deny" answers
 	// it with a reject at the timeout. Live-reloadable.
 	OnAskTimeout string `yaml:"onAskTimeout"`
+	// HeldAskPolicy only supports escalation; automatic resolution is future work.
+	HeldAskPolicy string `yaml:"heldAskPolicy"`
+	// HeldAskMinutes is the wait from the initial ask before escalating an
+	// unattended held permission or question. Default 10; must be positive.
+	HeldAskMinutes int `yaml:"heldAskMinutes"`
 }
 
 // Permission timeout policies (PermissionsConfig.OnAskTimeout).
@@ -952,7 +957,7 @@ func Default() Config {
 		Log:         LogConfig{MaxSizeMB: DefaultLogMaxSizeMB, MaxFiles: DefaultLogMaxFiles},
 		Logging:     LoggingConfig{Requests: true},
 		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
-		Permissions: PermissionsConfig{OnAskTimeout: OnAskTimeoutHold},
+		Permissions: PermissionsConfig{OnAskTimeout: OnAskTimeoutHold, HeldAskPolicy: "escalate", HeldAskMinutes: 10},
 		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
 		Tracing:     TracingConfig{RetentionDays: DefaultTracingRetentionDays, MaxFiles: DefaultTracingMaxFiles},
@@ -1081,6 +1086,15 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Events.MaxRows; n < 100 {
 		return cfg, fmt.Errorf("config %s: events.maxRows must be >= 100, got %d", path, n)
+	}
+	if cfg.Permissions.HeldAskPolicy == "" {
+		cfg.Permissions.HeldAskPolicy = "escalate"
+	}
+	if cfg.Permissions.HeldAskPolicy != "escalate" {
+		return cfg, fmt.Errorf("config %s: permissions.heldAskPolicy only supports \"escalate\"", path)
+	}
+	if cfg.Permissions.HeldAskMinutes < 1 {
+		return cfg, fmt.Errorf("config %s: permissions.heldAskMinutes must be positive", path)
 	}
 	switch cfg.Permissions.OnAskTimeout {
 	case OnAskTimeoutHold, OnAskTimeoutDeny:

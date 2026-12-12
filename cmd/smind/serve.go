@@ -224,6 +224,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{Auto: cfg.Chat.AutoCompact, KeepTurns: cfg.Chat.CompactKeepTurns, Budget: cfg.Chat.CompactBudget})
 	srv.API().Runs.SetTracingConfig(cfg.Tracing)
 	srv.API().Runs.SetHoldOnAskTimeout(cfg.Permissions.OnAskTimeout != config.OnAskTimeoutDeny)
+	srv.API().Runs.SetHeldAskEscalationAfter(time.Duration(cfg.Permissions.HeldAskMinutes) * time.Minute)
 	if cfg.Logging.Requests {
 		if rl, err := wsapi.NewRequestLog(); err != nil {
 			log.Printf("wsapi request log: %v (request logging disabled)", err)
@@ -348,6 +349,7 @@ func cmdServe(args []string) int {
 	// ADR-0053: runs that were running at an upgrade or interrupted by a crash
 	// never reached finish; collapse their rows to skeleton form now.
 	crash.GoFatal("smind.finalizePending", func() { srv.API().Runs.FinalizePending(ctx) })
+	crash.GoFatal("smind.heldAskEscalation", func() { srv.API().Runs.RunHeldAskEscalation(ctx) })
 	stopGitState := srv.API().StartGitState(ctx)
 
 	// ADR-0042: tidy install leftovers and re-validate enabled plugins.
@@ -358,6 +360,10 @@ func cmdServe(args []string) int {
 	// true in config.yaml (read on every tick); it is off by default.
 	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
 		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db), automation.NewPRSource(db))
+	srv.API().Runs.ResumeSupervisorsAfterRestart(func(ws store.Workspace) bool {
+		return supervisorRestartEnabled(db, cfg, ws.ID)
+	})
+	srv.API().Runs.DeliverQueued()
 
 	// #1385: the PR watch poller. A watch is a persisted declared interest, so
 	// it polls with no client connected and needs no automations.enabled; zero

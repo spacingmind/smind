@@ -109,8 +109,9 @@ func (t wsTransport) Close() error { return t.ws.Close() }
 // connection uses. Every other caller (existing tests, wsclient) only needs
 // the http.Handler and should keep using Handler below.
 type API struct {
-	daemonHooks *daemonHooks
-	clones      *cloneHost
+	humanPresence *humanPresence
+	daemonHooks   *daemonHooks
+	clones        *cloneHost
 	// gate derives the picker gates (provider_gate.go).
 	gate *gateSource
 
@@ -316,6 +317,8 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 	c.eventsJournal = a.jb
 	c.focus = a.focus
 	c.prFocus = a.prFocus
+	a.humanPresence.add(c)
+	defer a.humanPresence.remove(c)
 	c.serve(ctx)
 }
 
@@ -406,8 +409,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	wm.SetGitFacts(gitSvc.Fresh)
 	wm.SetPRLookup(gitSvc.LookupPR)
 	inboxRef := &atomic.Pointer[inboxHost]{}
+	presence := &humanPresence{}
 	wm.SetNotifier(busWorkspaceNotifier{bus: bus, db: db, git: gitSvc})
-	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc, inbox: inboxRef})
+	reg.SetNotifier(busRunNotifier{bus: bus, db: db, git: gitSvc, inbox: inboxRef, presence: presence})
 	profReg.SetNotifier(busProfileNotifier{bus: bus})
 	mcpReg.SetNotifier(busMcpServerNotifier{bus: bus})
 
@@ -729,6 +733,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.AddObserver(pluginHooks{pluginMgr})
 	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
+	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.
 	if cfg, err := config.Load(); err == nil {
 		api.configPrevCfg = cfg
@@ -977,10 +982,11 @@ func (b busMcpServerNotifier) NotifyMcpServerDeleted(id int64) {
 // busRunNotifier adapts the shared event bus to runs.Notifier, translating
 // each Registry lifecycle notification into its ADR-0005 wire payload.
 type busRunNotifier struct {
-	bus   *eventBus
-	db    *store.Store
-	git   *gitstate.Service
-	inbox *atomic.Pointer[inboxHost]
+	presence *humanPresence
+	bus      *eventBus
+	db       *store.Store
+	git      *gitstate.Service
+	inbox    *atomic.Pointer[inboxHost]
 }
 
 func (b busRunNotifier) pokeInbox() {
