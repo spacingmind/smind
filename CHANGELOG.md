@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.28.0](https://github.com/spacingmind/smind/compare/v0.27.0...v0.28.0) (2026-12-12)
+
+
+### Features
+
+* **route:** record a structured routing decision for each child launch ([#1280](https://github.com/spacingmind/smind/issues/1280)) ([#1514](https://github.com/spacingmind/smind/issues/1514)) ([fd3bd5f](https://github.com/spacingmind/smind/commit/fd3bd5f85a9a9dd8a71947bba8dab83faef3075c))
+* **runs:** plugin profile caps, repeat-loop breaker, exchange cap ([#1282](https://github.com/spacingmind/smind/issues/1282)) ([#1516](https://github.com/spacingmind/smind/issues/1516)) ([bdb2045](https://github.com/spacingmind/smind/commit/bdb2045eca8cfdff32f943f191cb6255774469e1))
+
+
+### Bug Fixes
+
+* **permpolicy:** Steward allows Supervisor orchestration commands within its task tree ([#1493](https://github.com/spacingmind/smind/issues/1493)) ([#1511](https://github.com/spacingmind/smind/issues/1511)) ([461ea34](https://github.com/spacingmind/smind/commit/461ea34606e4ca126d2ee2645e8c234c25967161))
+
 ## [0.27.0](https://github.com/spacingmind/smind/compare/v0.26.0...v0.27.0) (2026-12-12)
 
 
