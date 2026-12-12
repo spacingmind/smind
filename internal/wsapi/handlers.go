@@ -3140,6 +3140,8 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			ChildPolicy          string          `json:"childPolicy"`
 			ChildProfileIDs      []int64         `json:"childProfileIds"`
 			DefaultWorktree      string          `json:"defaultWorktree"`
+			// Tools is the MCP tool allowlist (#1283); absent = unset.
+			Tools []string `json:"tools"`
 			// The per-profile limits (#1068, ADR-0027 R5): nil = unset on
 			// create.
 			MaxTurns          *int64   `json:"maxTurns"`
@@ -3172,6 +3174,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			OrchestrationTools: p.OrchestrationTools,
 			Instructions:       p.Instructions,
 			Skills:             p.Skills,
+			Tools:              p.Tools,
 			ChildPolicy:        p.ChildPolicy,
 			ChildProfileIDs:    p.ChildProfileIDs,
 			DefaultWorktree:    p.DefaultWorktree,
@@ -3331,7 +3334,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			// TargetLeadCount (#1422): absent keeps the stored value, 0 clears it
 			// (disabling the capacity nudge).
 			TargetLeadCount *int64 `json:"targetLeadCount"`
-			TrainsOnData    *bool  `json:"trainsOnData"`
+			// Tools (#1283): absent keeps the stored allowlist, [] clears it.
+			Tools        *[]string `json:"tools"`
+			TrainsOnData *bool     `json:"trainsOnData"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3377,6 +3382,12 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 		if p.TargetLeadCount != nil {
 			targetLeadCount = nonZeroPtr(p.TargetLeadCount)
 		}
+		var tools []string
+		if p.Tools != nil {
+			tools = *p.Tools
+		} else if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			tools = cur.Tools
+		}
 		defaultWorktree := p.DefaultWorktree
 		if defaultWorktree == "" {
 			if cur, gerr := profReg.Get(p.ID); gerr == nil {
@@ -3400,6 +3411,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				OrchestrationTools: p.OrchestrationTools,
 				Instructions:       p.Instructions,
 				Skills:             p.Skills,
+				Tools:              tools,
 				ChildPolicy:        p.ChildPolicy,
 				ChildProfileIDs:    p.ChildProfileIDs,
 				DefaultWorktree:    defaultWorktree,

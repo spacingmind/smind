@@ -129,7 +129,7 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
 	c.MaxTurns, c.MaxBudgetUSD = profileRunLimits(p)
 	extraEnv, validator := reg.runEnv(r.taskID)
-	if !validator && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 {
+	if !validator && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 {
 		return ctx
 	}
 	if validator {
@@ -152,6 +152,10 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 		c.DisallowedTools = append(append([]string(nil), disallow...), spec.DisallowedTools...)
 		return taskrunner.WithRunContract(ctx, c)
 	}
+	// #1283: the profile's MCP tool allowlist narrows what a profile run sees.
+	// Validator and daemon-owned seat runs returned above keep their fixed
+	// catalogue: the allowlist cannot widen, and those seats are not user-narrowed.
+	c.Tools = append([]string(nil), p.Tools...)
 	if p.OrchestrationTools != nil {
 		c.Mcp = &taskrunner.McpPolicy{Orchestration: *p.OrchestrationTools}
 		if *p.OrchestrationTools {

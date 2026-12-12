@@ -140,7 +140,13 @@ func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
 		}
 		return newStewardMCPServer(client, senv), nil
 	}
-	return newMCPServer(client), nil
+	allow, aerr := allowlistFromEnv()
+	if aerr != nil {
+		return nil, aerr
+	}
+	srv := newMCPServer(client)
+	applyToolAllowlist(srv, allow)
+	return srv, nil
 }
 
 // newMCPServer builds the MCP server and registers its tool catalog: the

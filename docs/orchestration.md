@@ -149,6 +149,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
 | `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
 | `targetLeadCount` | optional Human-only Supervisor target for concurrent live product leads (#1422); unset disables the capacity nudge |
+| `tools` | optional MCP tool allowlist (#1283), see [Per-profile tool allowlist](#per-profile-tool-allowlist-1283); unset shows every tool as before |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
 `lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
@@ -159,6 +160,35 @@ keeps its last profile.
 
 The daemon enforces who may launch whom. This is a drift guard, not a
 sandbox: the provider permission mode is the real boundary.
+
+### Per-profile tool allowlist (#1283)
+
+`tools` is a list of patterns that limits which MCP servers and tools a run of
+the profile sees, so its context holds fewer similar tools. A pattern is a bare
+name or glob (`github`, `git*`: every tool of each matching server) or
+`server__tool` with a glob on each side (`github__list_*`, `*__search`); `*` and
+`?` are the only wildcards. Unset or `[]` changes nothing. `profile.update`
+keeps a stored list when `tools` is absent and clears it with `[]`.
+
+- **Server level, every provider.** The daemon drops from a run's MCP rows each
+  server (registered, plugin-contributed, the built-in `smind` entry and
+  `smind-browser`) that no pattern can match. A server that is kept is delivered
+  whole.
+- **Tool level, built-in server only.** The built-in `smind` entry receives the
+  list in `SMIND_MCP_TOOLS` and leaves the other tools out of `tools/list` and
+  refuses their calls. A broken value fails closed (the server does not start).
+  Other servers cannot be narrowed below the server (the daemon does not see
+  their catalogue), so `github__list_*` keeps the whole `github` server.
+- **It only narrows.** The list is a context filter, not a permission: it never
+  adds a server, never changes the permission mode, policy or merge rules, and
+  validator and daemon-owned seat runs keep their fixed catalogue.
+- **Lazy loading is not built.** Loading a plugin server's tools on first use
+  behind a search tool needs a design decision (a proxy between the agent and
+  the server) and is tracked on #1283.
+
+`smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
+denied call is logged as a failed call) and calls that re-ran a named tool right
+after a failure of that tool (`toolSelectionErrors` in the JSON report).
 
 ## Learning across seats
 

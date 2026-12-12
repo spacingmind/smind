@@ -1,0 +1,55 @@
+package toolfilter
+
+import "testing"
+
+func TestToolVisibleAndServerVisible(t *testing.T) {
+	t.Parallel()
+	p := []string{"github__list_*", "docs", "*__search"}
+	cases := []struct {
+		server, tool string
+		server_ok    bool
+		tool_ok      bool
+	}{
+		{"github", "list_issues", true, true},
+		{"github", "delete_repo", true, false},
+		{"docs", "anything", true, true},
+		{"jira", "search", true, true}, // *__search names every server
+		{"jira", "create", true, false},
+		{"smind", "task_list", true, false},
+	}
+	for _, c := range cases {
+		if got := ServerVisible(p, c.server); got != c.server_ok {
+			t.Errorf("ServerVisible(%s) = %v", c.server, got)
+		}
+		if got := ToolVisible(p, c.server, c.tool); got != c.tool_ok {
+			t.Errorf("ToolVisible(%s,%s) = %v", c.server, c.tool, got)
+		}
+	}
+	if !ServerVisible(nil, "x") || !ToolVisible(nil, "x", "y") {
+		t.Error("unset must show everything")
+	}
+	if ServerVisible([]string{"github__*"}, "jira") {
+		t.Error("a server no pattern names must be hidden")
+	}
+}
+
+func TestValidate(t *testing.T) {
+	t.Parallel()
+	for _, ok := range [][]string{nil, {"github"}, {"github__list_*", "a-b.c:d", "s?rver__*"}} {
+		if err := Validate(ok); err != nil {
+			t.Errorf("Validate(%v) = %v", ok, err)
+		}
+	}
+	for _, bad := range [][]string{{""}, {" x"}, {"a/b"}, {"a[b"}, {"a b"}, {"x\n"}} {
+		if Validate(bad) == nil {
+			t.Errorf("Validate(%q) must fail", bad)
+		}
+	}
+	long := make([]string, MaxPatterns+1)
+	for i := range long {
+		long[i] = "a"
+	}
+	if Validate(long) == nil {
+		t.Error("over-long list must fail")
+	}
+}

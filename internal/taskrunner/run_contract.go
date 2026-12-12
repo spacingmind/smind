@@ -35,6 +35,11 @@ type RunContract struct {
 	// the next usage event whose REPORTED cost exceeds it; unreported
 	// usage is never estimated, ADR-0020).
 	MaxBudgetUSD float64
+
+	// Tools is the profile's MCP tool allowlist (#1283); nil = unset = every
+	// server and tool as today. It only narrows what the run sees (see
+	// internal/toolfilter) and is not a permission.
+	Tools []string
 }
 
 // McpPolicy makes a run's MCP server set managed by the daemon: the name

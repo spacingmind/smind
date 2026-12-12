@@ -62,3 +62,18 @@ func TestTargetLeadCount_Validation(t *testing.T) {
 		}
 	}
 }
+
+func TestTools_Validation(t *testing.T) {
+	p := store.AgentProfile{Name: "p", Provider: "glm"}
+	if err := validateLimits(&p); err != nil {
+		t.Fatalf("unset tools: %v", err)
+	}
+	p.Tools = []string{"github__list_*", "docs"}
+	if err := validateLimits(&p); err != nil {
+		t.Fatalf("valid tools: %v", err)
+	}
+	p.Tools = []string{"bad name"}
+	if err := validateLimits(&p); err == nil {
+		t.Fatal("a pattern with a space must be refused")
+	}
+}
