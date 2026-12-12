@@ -1,6 +1,6 @@
 import { ChatTracks } from "@/components/chat-tracks";
 import { taskHasGit } from "@/lib/vcs";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Icons } from "@/lib/icons";
 import { providerLabel, providerRunner } from "@/lib/provider-catalog";
@@ -8,6 +8,9 @@ import { providerLabel, providerRunner } from "@/lib/provider-catalog";
 import { TaskLineageChips, TaskSpawnedBy } from "@/components/task-lineage";
 import { TaskRelatedSection } from "@/components/task-related-section";
 import { ValidationBadge } from "@/components/validation/validation-badge";
+import { ValidationCard } from "@/components/validation/validation-card";
+import { ValidationHistory } from "@/components/validation/validation-history";
+import { useValidations } from "@/hooks/use-validations";
 import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { AttachmentDropOverlay } from "@/components/composer/attachment-drop-overlay";
@@ -216,6 +219,7 @@ export function TaskDetailPane({
   // git state fresh (task.gitFocus): TaskDetail is mounted exactly while a task is open.
   const git = useTaskGit(task);
   useTaskGitFocus(taskHasGit(task) ? task.ID : null);
+  const { data: validations = [] } = useValidations(task.ID);
 
   // Every run currently holding an unanswered permission request or agent
   // question (ADR-0055) -- in practice at most one (a task has one active
@@ -284,7 +288,50 @@ export function TaskDetailPane({
   // the transcript, and it's O(runs) rather than O(items) to compute.
   const itemCount = runs?.reduce((total, run) => total + run.items.length, 0) ?? 0;
   const follow = useAutoFollow<HTMLDivElement>(itemCount);
-  const outline = useChatOutline(follow.ref, runs);
+  const visibleRuns = useMemo(() => (runs ? (earlierRuns > 0 ? runs.slice(earlierRuns) : runs) : null), [runs, earlierRuns]);
+  const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
+  const lastAutoLoadedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    lastAutoLoadedKeyRef.current = null;
+    prependAnchorRef.current = null;
+  }, [chat.ID]);
+  const loadEarlierWithAnchor = useCallback(
+    (fn: () => void) => {
+      const el = follow.ref.current;
+      if (el) prependAnchorRef.current = { scrollHeight: el.scrollHeight, scrollTop: el.scrollTop };
+      fn();
+    },
+    [follow.ref],
+  );
+  useLayoutEffect(() => {
+    const anchor = prependAnchorRef.current;
+    const el = follow.ref.current;
+    if (!anchor || !el) return;
+    const delta = el.scrollHeight - anchor.scrollHeight;
+    if (delta > 0) el.scrollTop = anchor.scrollTop + delta;
+    prependAnchorRef.current = null;
+  }, [visibleRuns?.length, forkSource.earlierRuns, follow.ref]);
+  const handleTimelineScroll = useCallback(() => {
+    follow.onScroll();
+    const el = follow.ref.current;
+    if (!el || el.scrollHeight <= el.clientHeight || el.scrollTop > 160) return;
+    if (earlierRuns > 0) {
+      const key = `runs:${earlierRuns}`;
+      if (lastAutoLoadedKeyRef.current !== key) {
+        lastAutoLoadedKeyRef.current = key;
+        loadEarlierWithAnchor(loadEarlier);
+      }
+      return;
+    }
+    if (forkSource.earlierRuns > 0) {
+      const key = `fork:${forkSource.earlierRuns}`;
+      if (lastAutoLoadedKeyRef.current !== key) {
+        lastAutoLoadedKeyRef.current = key;
+        loadEarlierWithAnchor(forkSource.loadEarlier);
+      }
+    }
+  }, [follow, earlierRuns, loadEarlier, forkSource.earlierRuns, forkSource.loadEarlier, loadEarlierWithAnchor]);
+  const outline = useChatOutline(follow.ref, visibleRuns);
 
   // Chat Find's revision signal: item count alone misses a streamed chunk
   // appended to the *last* item (no new item, just more text), so this
@@ -563,6 +610,12 @@ export function TaskDetailPane({
         task={task}
         client={client as WsClient | null}
       />
+      {validations.length > 0 && (
+        <div className="flex flex-col gap-2 border-b px-3 py-2">
+          <ValidationCard validations={validations} prHeadSha={git?.pr?.headSha} />
+          <ValidationHistory validations={validations} prHeadSha={git?.pr?.headSha} />
+        </div>
+      )}
 
       {task.worktreeMode === "none" && (
         <p data-testid="no-worktree-notice" className="border-b px-3 py-2 text-ui-sm text-foreground-muted">
@@ -625,7 +678,7 @@ export function TaskDetailPane({
       <div className="relative flex-1 min-h-0">
         <div
           ref={follow.ref}
-          onScroll={follow.onScroll}
+          onScroll={handleTimelineScroll}
           onFocus={chatFind.onFocus}
           onBlur={chatFind.onBlur}
           tabIndex={-1}
@@ -652,7 +705,7 @@ export function TaskDetailPane({
                 loading={forkSource.loading}
                 worktreePath={task.WorktreePath ?? undefined}
                 earlierTurns={forkSource.earlierRuns}
-                onLoadEarlier={forkSource.loadEarlier}
+                onLoadEarlier={() => loadEarlierWithAnchor(forkSource.loadEarlier)}
               />
             )}
             {error && <Alert variant="error" description={error} />}
@@ -668,15 +721,15 @@ export function TaskDetailPane({
               <>
                 {earlierRuns > 0 && (
                   // #1371: a chat opens with only the newest page of
-                  // transcripts; this fetches the next page of older runs.
+                  // transcripts; scrolling near the top (or clicking here) fetches the next page.
                   <div className="flex justify-center pb-3">
-                    <Button type="button" variant="outline" size="sm" data-testid="load-earlier-runs" onClick={loadEarlier}>
+                    <Button type="button" variant="outline" size="sm" data-testid="load-earlier-runs" onClick={() => loadEarlierWithAnchor(loadEarlier)}>
                       Show earlier runs ({earlierRuns})
                     </Button>
                   </div>
                 )}
                 <ul className="space-y-4">
-                  {runs.map((run) => (
+                  {(visibleRuns ?? []).map((run) => (
                     <RunTimeline
                       key={run.id}
                       run={run}

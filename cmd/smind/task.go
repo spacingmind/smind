@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -324,6 +325,8 @@ func cmdTask(args []string) int {
 		return cmdTaskUnfollow(args[1:])
 	case "budget":
 		return cmdTaskBudget(args[1:])
+	case "keep":
+		return cmdTaskKeep(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "smind task: unknown subcommand %q\n", args[0])
 		return 2
@@ -493,11 +496,17 @@ func cmdTaskNew(args []string) int {
 		params["worktree"] = "none"
 	}
 
-	var task store.Task
+	var task struct {
+		store.Task
+		Warnings []string `json:"warnings"`
+	}
 	err = client.Call(context.Background(), "task.create", params, &task)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "task new: %v\n", err)
 		return 1
+	}
+	for _, w := range task.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
 	if parentID != nil {
 		// The daemon stacks a sub-task on its parent's branch by default;
@@ -1001,19 +1010,23 @@ func cmdTaskSend(args []string) int {
 		}
 	}
 	var start struct {
-		RunID               string `json:"runId"`
-		Queued              bool   `json:"queued"`
-		QueueItemID         int64  `json:"queueItemId"`
-		Model               string `json:"model"`
-		Steered             bool   `json:"steered"`
-		SteerID             string `json:"steerId"`
-		SteerFallback       string `json:"steerFallback"`
-		SteerFallbackReason string `json:"steerFallbackReason"`
+		RunID               string   `json:"runId"`
+		Queued              bool     `json:"queued"`
+		QueueItemID         int64    `json:"queueItemId"`
+		Model               string   `json:"model"`
+		Steered             bool     `json:"steered"`
+		SteerID             string   `json:"steerId"`
+		SteerFallback       string   `json:"steerFallback"`
+		SteerFallbackReason string   `json:"steerFallbackReason"`
+		Warnings            []string `json:"warnings"`
 	}
 	err = client.Call(ctx, "run.start", params, &start)
 	if err != nil {
 		fmt.Fprint(os.Stderr, taskSendErrorLine(err))
 		return 1
+	}
+	for _, w := range start.Warnings {
+		fmt.Fprintf(os.Stderr, "warning: %s\n", w)
 	}
 	fmt.Fprint(os.Stderr, unpinnedModelNote(provider, model, start.Model))
 	if start.Steered {
@@ -2206,6 +2219,9 @@ type runSummaryRow struct {
 	ThinkingLevel string
 	// AutoAccept is whether the run auto-approves its permission prompts.
 	AutoAccept bool
+	// PermissionHeld: a request passed the permission timeout and is held for
+	// the Human (#1479).
+	PermissionHeld bool
 	// Model is the requested model ("" = the provider's default); Usage.Model
 	// is the model the agent reported using, when it reported one.
 	Model string
@@ -2270,6 +2286,9 @@ func runStatusCell(r runSummaryRow, now time.Time) string {
 
 func runStatusText(r runSummaryRow, now time.Time) string {
 	status, disposition, errText := r.Status, r.Disposition, r.Err
+	if strings.HasPrefix(errText, runs.StopReasonCancelled+": permission ") {
+		return status + " (" + strings.Join(strings.Fields(errText), " ") + ")"
+	}
 	if status == "error" && failure.IsKnown(r.FailureKind) && r.FailureKind != failure.KindCLIExited {
 		return status + ": " + failureText(r.FailureKind, r.FailureWindow, r.FailureResetAt, r.FailureResetInferred, r.FailureAction, now)
 	}
@@ -2280,6 +2299,9 @@ func runStatusText(r runSummaryRow, now time.Time) string {
 	}
 	if status == "error" && strings.TrimSpace(errText) != "" {
 		return status + ": " + runErrCause(errText)
+	}
+	if status == string(runs.StatusRunning) && r.PermissionHeld {
+		return "running (waiting on the Human: permission held)"
 	}
 	if disposition == "" {
 		return status

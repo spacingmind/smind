@@ -223,6 +223,7 @@ Usage:
       [--no-worktree] [--profile <id>]                       use scratch cwd, or select a profile’s default worktree mode
       [--budget <usd>]                                     cap the reported cost of its task tree (root tasks only)
   smind task budget <taskId> [<usd> | --clear]            show, set or clear a root task's tree budget (humans only)
+  smind task keep <taskId> [--off]                        never garbage-collect this task's worktree (humans only)
   smind task ls <workspaceId>                              list a workspace's tasks
   smind task tree <workspaceId> | --task <taskId> [--json]  show the task hierarchy with run state, permissions and cost
   smind task send <taskId> <provider> <prompt>            start a run, stream it (Ctrl+C to detach)

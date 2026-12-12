@@ -840,3 +840,85 @@ func TestParentNotify_ArchivedReplyChatFollowsHandover(t *testing.T) {
 		t.Fatal("archived original chat was woken")
 	}
 }
+
+func TestChildEvent_TwoRunnableChats_NewestWins(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	// Both e.parentChat (healthy glm run from newNotifyEnv) and newer (healthy
+	// kimi run from handover) are runnable; recency alone must pick newer.
+	newer := e.handover(t)
+
+	e.row(t, "two-runnable-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	evalFollows(t, e.reg, e.child.ID)
+
+	if stale := e.events(t, e.parentChat.ID); len(stale) != 0 {
+		t.Fatalf("older runnable chat received child event: %+v", stale)
+	}
+	waitUntil(t, "event on newer runnable chat", func() bool { return len(e.events(t, newer.ID)) == 1 })
+	it := waitDelivered(t, e, e.events(t, newer.ID)[0].ID)
+	e.waitDone(t, *it.RunID)
+
+	r, err := e.st.GetRun(*it.RunID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.ChatID != newer.ID || r.Provider != "kimi" || r.ProfileID != 42 || r.Model != "fake-model-b" || r.PermissionMode != "default" || !r.AutoAccept {
+		t.Fatalf("wake = %+v; want newer runnable chat %d with kimi and profile 42", r, newer.ID)
+	}
+}
+
+func TestChildEvent_NoRunOnStaleChat(t *testing.T) {
+	t.Parallel()
+	e := newNotifyEnv(t)
+	beforeRuns, err := e.st.ListUserRunsByChat(e.parentChat.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(beforeRuns) != 1 {
+		t.Fatalf("stale chat initial runs = %d, want 1", len(beforeRuns))
+	}
+	newer := e.handover(t)
+
+	e.row(t, "no-stale-run-child", e.child.ID, "done", "", "user", e.parentChat.ID, time.Now())
+	evalFollows(t, e.reg, e.child.ID)
+
+	var itemID int64
+	waitUntil(t, "child event enqueued", func() bool {
+		if items := e.events(t, newer.ID); len(items) == 1 {
+			itemID = items[0].ID
+			return true
+		}
+		if items := e.events(t, e.parentChat.ID); len(items) == 1 {
+			itemID = items[0].ID
+			return true
+		}
+		return false
+	})
+	it := waitDelivered(t, e, itemID)
+	e.waitDone(t, *it.RunID)
+
+	afterRuns, err := e.st.ListUserRunsByChat(e.parentChat.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(afterRuns) != len(beforeRuns) || afterRuns[0].ID != beforeRuns[0].ID {
+		t.Fatalf("stale chat runs = %+v, want only initial run %s", afterRuns, beforeRuns[0].ID)
+	}
+
+	taskRuns, err := e.st.ListRunsByTask(e.task.ID, 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var childEventRuns []store.Run
+	for _, r := range taskRuns {
+		if r.Origin == store.ChatQueueSourceChildEvent {
+			childEventRuns = append(childEventRuns, r)
+		}
+	}
+	if len(childEventRuns) != 1 || childEventRuns[0].ChatID != newer.ID {
+		t.Fatalf("child_event runs = %+v, want single run on newer chat %d", childEventRuns, newer.ID)
+	}
+	if stale := e.events(t, e.parentChat.ID); len(stale) != 0 {
+		t.Fatalf("stale chat queue items = %+v, want none", stale)
+	}
+}

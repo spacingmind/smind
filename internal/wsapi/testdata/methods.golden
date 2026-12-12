@@ -129,6 +129,7 @@ policy.test
 pr.unwatch
 pr.watch
 pr.watches
+profile.check
 profile.create
 profile.delete
 profile.get
@@ -207,6 +208,7 @@ task.retrySetup
 task.searchIndex
 task.setBase
 task.setBudget
+task.setKeep
 task.stage
 task.stopTree
 task.tree

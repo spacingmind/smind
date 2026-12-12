@@ -3,35 +3,37 @@
     {
       "do": "mockRpc",
       "mocks": {
-        "workspace.tree": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
-          }
+        "daemon.info": { "version": "test", "pid": 1 },
+        "events.subscribe": { "ok": true },
+        "events.unsubscribe": { "ok": true },
+        "config.get": {},
+        "inbox.count": { "count": 0 },
+        "workspace.list": [
+          { "ID": 1, "Name": "Workspace", "Path": "/tmp/w" }
         ],
+        "space.list": [
+          { "ID": 1, "WorkspaceID": 1, "Name": "Space" }
+        ],
+        "task.list": {
+          "__cases": [
+            { "when": { "archived": true }, "result": [] }
+          ],
+          "__default": [
+            {
+              "ID": 1,
+              "WorkspaceID": 1,
+              "SpaceID": 1,
+              "Title": "Root lead",
+              "Status": "active",
+              "WorktreePath": "/tmp/w",
+              "Branch": "b",
+              "BaseRef": "develop",
+              "CreatedAt": "2026-12-03T22:00:00Z",
+              "UpdatedAt": "2026-12-03T22:00:00Z",
+              "ArchivedAt": null
+            }
+          ]
+        },
         "task.get": {
           "ID": 1,
           "WorkspaceID": 1,
@@ -45,21 +47,17 @@
           "UpdatedAt": "2026-12-03T22:00:00Z",
           "ArchivedAt": null
         },
-        "task.list": [
+        "chat.list": [
           {
             "ID": 1,
-            "WorkspaceID": 1,
-            "SpaceID": 1,
-            "Title": "Root lead",
-            "Status": "active",
-            "WorktreePath": "/tmp/w",
-            "Branch": "b",
-            "BaseRef": "develop",
+            "TaskID": 1,
+            "Title": "Main",
             "CreatedAt": "2026-12-03T22:00:00Z",
-            "UpdatedAt": "2026-12-03T22:00:00Z",
-            "ArchivedAt": null
+            "UpdatedAt": "2026-12-03T22:00:00Z"
           }
         ],
+        "run.list": [],
+        "task.gitList": { "items": [] },
         "task.git": {
           "taskId": 1,
           "untrusted": false,
@@ -72,11 +70,11 @@
             "state": "open",
             "draft": false,
             "headRef": "b",
-            "headSha": "aaaaaaa",
-            "baseRef": "main",
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "baseRef": "develop",
             "fromFork": false,
             "mergeable": "mergeable",
-            "reviewDecision": "none",
+            "reviewDecision": "approved",
             "fetchedAt": "2026-12-03T22:00:00Z",
             "stale": "",
             "refreshAvailableAt": ""
@@ -84,93 +82,76 @@
         },
         "validation.list": [
           {
+            "id": 2,
+            "taskId": 1,
+            "contractId": 1,
+            "contractVersion": 2,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "pass",
+            "mergeReady": true,
+            "validatorProfile": "validator",
+            "validatorTaskId": 42,
+            "createdAt": "2026-12-03T22:00:00Z",
+            "finishedAt": "2026-12-03T22:02:00Z"
+          },
+          {
             "id": 1,
             "taskId": 1,
             "contractId": 1,
             "contractVersion": 1,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "status": "pass",
-            "mergeReady": true,
-            "createdAt": "2026-12-03T22:00:00Z"
-          }
-        ],
-        "workspace.list": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "status": "fail",
+            "mergeReady": false,
+            "notReadyReason": "the latest verdict is not a pass",
+            "validatorProfile": "validator",
+            "validatorTaskId": 41,
+            "createdAt": "2026-12-03T21:00:00Z",
+            "finishedAt": "2026-12-03T21:03:00Z"
           }
         ]
       }
     },
-    {
-      "do": "goto",
-      "route": "#/workspace/1/task/1"
-    },
-    {
-      "do": "wait",
-      "ms": 1500
-    },
-    {
-      "do": "shot",
-      "name": "idle"
-    }
+    { "do": "goto", "route": "#/workspace/1/task/1/chat/1" },
+    { "do": "waitFor", "sel": "[data-testid=\"validation-card\"]", "timeoutMs": 15000 },
+    { "do": "expectNotText", "text": "not found" },
+    { "do": "wait", "ms": 300 },
+    { "do": "shot", "name": "idle" }
   ],
   "validation-card-task-390": [
     {
       "do": "mockRpc",
       "mocks": {
-        "workspace.tree": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
-          }
+        "daemon.info": { "version": "test", "pid": 1 },
+        "events.subscribe": { "ok": true },
+        "events.unsubscribe": { "ok": true },
+        "config.get": {},
+        "inbox.count": { "count": 0 },
+        "workspace.list": [
+          { "ID": 1, "Name": "Workspace", "Path": "/tmp/w" }
         ],
+        "space.list": [
+          { "ID": 1, "WorkspaceID": 1, "Name": "Space" }
+        ],
+        "task.list": {
+          "__cases": [
+            { "when": { "archived": true }, "result": [] }
+          ],
+          "__default": [
+            {
+              "ID": 1,
+              "WorkspaceID": 1,
+              "SpaceID": 1,
+              "Title": "Root lead",
+              "Status": "active",
+              "WorktreePath": "/tmp/w",
+              "Branch": "b",
+              "BaseRef": "develop",
+              "CreatedAt": "2026-12-03T22:00:00Z",
+              "UpdatedAt": "2026-12-03T22:00:00Z",
+              "ArchivedAt": null
+            }
+          ]
+        },
         "task.get": {
           "ID": 1,
           "WorkspaceID": 1,
@@ -184,21 +165,17 @@
           "UpdatedAt": "2026-12-03T22:00:00Z",
           "ArchivedAt": null
         },
-        "task.list": [
+        "chat.list": [
           {
             "ID": 1,
-            "WorkspaceID": 1,
-            "SpaceID": 1,
-            "Title": "Root lead",
-            "Status": "active",
-            "WorktreePath": "/tmp/w",
-            "Branch": "b",
-            "BaseRef": "develop",
+            "TaskID": 1,
+            "Title": "Main",
             "CreatedAt": "2026-12-03T22:00:00Z",
-            "UpdatedAt": "2026-12-03T22:00:00Z",
-            "ArchivedAt": null
+            "UpdatedAt": "2026-12-03T22:00:00Z"
           }
         ],
+        "run.list": [],
+        "task.gitList": { "items": [] },
         "task.git": {
           "taskId": 1,
           "untrusted": false,
@@ -211,11 +188,11 @@
             "state": "open",
             "draft": false,
             "headRef": "b",
-            "headSha": "aaaaaaa",
-            "baseRef": "main",
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "baseRef": "develop",
             "fromFork": false,
             "mergeable": "mergeable",
-            "reviewDecision": "none",
+            "reviewDecision": "approved",
             "fetchedAt": "2026-12-03T22:00:00Z",
             "stale": "",
             "refreshAvailableAt": ""
@@ -223,93 +200,76 @@
         },
         "validation.list": [
           {
+            "id": 2,
+            "taskId": 1,
+            "contractId": 1,
+            "contractVersion": 2,
+            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "status": "pass",
+            "mergeReady": true,
+            "validatorProfile": "validator",
+            "validatorTaskId": 42,
+            "createdAt": "2026-12-03T22:00:00Z",
+            "finishedAt": "2026-12-03T22:02:00Z"
+          },
+          {
             "id": 1,
             "taskId": 1,
             "contractId": 1,
             "contractVersion": 1,
-            "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-            "status": "pass",
-            "mergeReady": true,
-            "createdAt": "2026-12-03T22:00:00Z"
-          }
-        ],
-        "workspace.list": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
+            "commitSha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "status": "fail",
+            "mergeReady": false,
+            "notReadyReason": "the latest verdict is not a pass",
+            "validatorProfile": "validator",
+            "validatorTaskId": 41,
+            "createdAt": "2026-12-03T21:00:00Z",
+            "finishedAt": "2026-12-03T21:03:00Z"
           }
         ]
       }
     },
-    {
-      "do": "goto",
-      "route": "#/workspace/1/task/1"
-    },
-    {
-      "do": "wait",
-      "ms": 1500
-    },
-    {
-      "do": "shot",
-      "name": "idle"
-    }
+    { "do": "goto", "route": "#/workspace/1/task/1/chat/1" },
+    { "do": "waitFor", "sel": "[data-testid=\"validation-card\"]", "timeoutMs": 15000 },
+    { "do": "expectNotText", "text": "not found" },
+    { "do": "wait", "ms": 300 },
+    { "do": "shot", "name": "idle" }
   ],
   "validation-card-pr-1280": [
     {
       "do": "mockRpc",
       "mocks": {
-        "workspace.tree": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
-          }
+        "daemon.info": { "version": "test", "pid": 1 },
+        "events.subscribe": { "ok": true },
+        "events.unsubscribe": { "ok": true },
+        "config.get": {},
+        "inbox.count": { "count": 0 },
+        "workspace.list": [
+          { "ID": 1, "Name": "Workspace", "Path": "/tmp/w" }
         ],
+        "space.list": [
+          { "ID": 1, "WorkspaceID": 1, "Name": "Space" }
+        ],
+        "task.list": {
+          "__cases": [
+            { "when": { "archived": true }, "result": [] }
+          ],
+          "__default": [
+            {
+              "ID": 1,
+              "WorkspaceID": 1,
+              "SpaceID": 1,
+              "Title": "Root lead",
+              "Status": "active",
+              "WorktreePath": "/tmp/w",
+              "Branch": "b",
+              "BaseRef": "develop",
+              "CreatedAt": "2026-12-03T22:00:00Z",
+              "UpdatedAt": "2026-12-03T22:00:00Z",
+              "ArchivedAt": null
+            }
+          ]
+        },
         "task.get": {
           "ID": 1,
           "WorkspaceID": 1,
@@ -323,21 +283,17 @@
           "UpdatedAt": "2026-12-03T22:00:00Z",
           "ArchivedAt": null
         },
-        "task.list": [
+        "chat.list": [
           {
             "ID": 1,
-            "WorkspaceID": 1,
-            "SpaceID": 1,
-            "Title": "Root lead",
-            "Status": "active",
-            "WorktreePath": "/tmp/w",
-            "Branch": "b",
-            "BaseRef": "develop",
+            "TaskID": 1,
+            "Title": "Main",
             "CreatedAt": "2026-12-03T22:00:00Z",
-            "UpdatedAt": "2026-12-03T22:00:00Z",
-            "ArchivedAt": null
+            "UpdatedAt": "2026-12-03T22:00:00Z"
           }
         ],
+        "run.list": [],
+        "task.gitList": { "items": [] },
         "task.git": {
           "taskId": 1,
           "untrusted": false,
@@ -350,105 +306,108 @@
             "state": "open",
             "draft": false,
             "headRef": "b",
-            "headSha": "aaaaaaa",
-            "baseRef": "main",
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "baseRef": "develop",
             "fromFork": false,
             "mergeable": "mergeable",
-            "reviewDecision": "none",
+            "reviewDecision": "approved",
             "fetchedAt": "2026-12-03T22:00:00Z",
             "stale": "",
             "refreshAvailableAt": ""
           }
         },
+        "task.prDetailsFocus": {},
+        "task.prDetails": {
+          "taskId": 1,
+          "number": 7,
+          "repo": "o/r",
+          "url": "https://github.com/o/r/pull/7",
+          "title": "Add thing",
+          "state": "open",
+          "draft": false,
+          "mergeable": "mergeable",
+          "reviewDecision": "approved",
+          "body": "Validates the validation card and badge.",
+          "bodyTruncated": false,
+          "checks": {
+            "state": "pass",
+            "passed": 3,
+            "failed": 0,
+            "pending": 0,
+            "total": 3,
+            "items": [],
+            "truncated": false
+          },
+          "reviews": {
+            "approvals": 1,
+            "required": 1,
+            "items": [],
+            "awaiting": [],
+            "truncated": false
+          },
+          "threads": { "items": [], "truncated": false },
+          "fetchedAt": "2026-12-03T22:00:00Z",
+          "stale": "",
+          "refreshAvailableAt": ""
+        },
         "validation.list": [
           {
-            "id": 1,
+            "id": 2,
             "taskId": 1,
             "contractId": 1,
-            "contractVersion": 1,
+            "contractVersion": 2,
             "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "status": "pass",
             "mergeReady": true,
-            "createdAt": "2026-12-03T22:00:00Z"
-          }
-        ],
-        "workspace.list": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
+            "validatorProfile": "validator",
+            "validatorTaskId": 42,
+            "createdAt": "2026-12-03T22:00:00Z",
+            "finishedAt": "2026-12-03T22:02:00Z"
           }
         ]
       }
     },
-    {
-      "do": "goto",
-      "route": "#/workspace/1/task/1/pr"
-    },
-    {
-      "do": "wait",
-      "ms": 1500
-    },
-    {
-      "do": "shot",
-      "name": "idle"
-    }
+    { "do": "goto", "route": "#/workspace/1/task/1/pr" },
+    { "do": "waitFor", "sel": "[data-testid=\"pr-validation-badge\"] [data-testid=\"validation-card\"]", "timeoutMs": 15000 },
+    { "do": "expectNotText", "text": "not found" },
+    { "do": "wait", "ms": 300 },
+    { "do": "shot", "name": "idle" }
   ],
   "validation-card-pr-390": [
     {
       "do": "mockRpc",
       "mocks": {
-        "workspace.tree": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
-          }
+        "daemon.info": { "version": "test", "pid": 1 },
+        "events.subscribe": { "ok": true },
+        "events.unsubscribe": { "ok": true },
+        "config.get": {},
+        "inbox.count": { "count": 0 },
+        "workspace.list": [
+          { "ID": 1, "Name": "Workspace", "Path": "/tmp/w" }
         ],
+        "space.list": [
+          { "ID": 1, "WorkspaceID": 1, "Name": "Space" }
+        ],
+        "task.list": {
+          "__cases": [
+            { "when": { "archived": true }, "result": [] }
+          ],
+          "__default": [
+            {
+              "ID": 1,
+              "WorkspaceID": 1,
+              "SpaceID": 1,
+              "Title": "Root lead",
+              "Status": "active",
+              "WorktreePath": "/tmp/w",
+              "Branch": "b",
+              "BaseRef": "develop",
+              "CreatedAt": "2026-12-03T22:00:00Z",
+              "UpdatedAt": "2026-12-03T22:00:00Z",
+              "ArchivedAt": null
+            }
+          ]
+        },
         "task.get": {
           "ID": 1,
           "WorkspaceID": 1,
@@ -462,21 +421,17 @@
           "UpdatedAt": "2026-12-03T22:00:00Z",
           "ArchivedAt": null
         },
-        "task.list": [
+        "chat.list": [
           {
             "ID": 1,
-            "WorkspaceID": 1,
-            "SpaceID": 1,
-            "Title": "Root lead",
-            "Status": "active",
-            "WorktreePath": "/tmp/w",
-            "Branch": "b",
-            "BaseRef": "develop",
+            "TaskID": 1,
+            "Title": "Main",
             "CreatedAt": "2026-12-03T22:00:00Z",
-            "UpdatedAt": "2026-12-03T22:00:00Z",
-            "ArchivedAt": null
+            "UpdatedAt": "2026-12-03T22:00:00Z"
           }
         ],
+        "run.list": [],
+        "task.gitList": { "items": [] },
         "task.git": {
           "taskId": 1,
           "untrusted": false,
@@ -489,70 +444,71 @@
             "state": "open",
             "draft": false,
             "headRef": "b",
-            "headSha": "aaaaaaa",
-            "baseRef": "main",
+            "headSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "baseRef": "develop",
             "fromFork": false,
             "mergeable": "mergeable",
-            "reviewDecision": "none",
+            "reviewDecision": "approved",
             "fetchedAt": "2026-12-03T22:00:00Z",
             "stale": "",
             "refreshAvailableAt": ""
           }
         },
+        "task.prDetailsFocus": {},
+        "task.prDetails": {
+          "taskId": 1,
+          "number": 7,
+          "repo": "o/r",
+          "url": "https://github.com/o/r/pull/7",
+          "title": "Add thing",
+          "state": "open",
+          "draft": false,
+          "mergeable": "mergeable",
+          "reviewDecision": "approved",
+          "body": "Validates the validation card and badge.",
+          "bodyTruncated": false,
+          "checks": {
+            "state": "pass",
+            "passed": 3,
+            "failed": 0,
+            "pending": 0,
+            "total": 3,
+            "items": [],
+            "truncated": false
+          },
+          "reviews": {
+            "approvals": 1,
+            "required": 1,
+            "items": [],
+            "awaiting": [],
+            "truncated": false
+          },
+          "threads": { "items": [], "truncated": false },
+          "fetchedAt": "2026-12-03T22:00:00Z",
+          "stale": "",
+          "refreshAvailableAt": ""
+        },
         "validation.list": [
           {
-            "id": 1,
+            "id": 2,
             "taskId": 1,
             "contractId": 1,
-            "contractVersion": 1,
+            "contractVersion": 2,
             "commitSha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "status": "pass",
             "mergeReady": true,
-            "createdAt": "2026-12-03T22:00:00Z"
-          }
-        ],
-        "workspace.list": [
-          {
-            "ID": 1,
-            "Name": "Workspace",
-            "Path": "/tmp/w",
-            "Spaces": [
-              {
-                "ID": 1,
-                "WorkspaceID": 1,
-                "Name": "Space",
-                "Tasks": [
-                  {
-                    "ID": 1,
-                    "WorkspaceID": 1,
-                    "SpaceID": 1,
-                    "Title": "Root lead",
-                    "Status": "active",
-                    "WorktreePath": "/tmp/w",
-                    "Branch": "b",
-                    "BaseRef": "develop",
-                    "CreatedAt": "2026-12-03T22:00:00Z",
-                    "UpdatedAt": "2026-12-03T22:00:00Z",
-                    "ArchivedAt": null
-                  }
-                ]
-              }
-            ]
+            "validatorProfile": "validator",
+            "validatorTaskId": 42,
+            "createdAt": "2026-12-03T22:00:00Z",
+            "finishedAt": "2026-12-03T22:02:00Z"
           }
         ]
       }
     },
-    {
-      "do": "goto",
-      "route": "#/workspace/1/task/1/pr"
-    },
-    {
-      "do": "wait",
-      "ms": 1500
-    },
-    {
-      "do": "shot",
-      "name": "idle"
-    }
+    { "do": "goto", "route": "#/workspace/1/task/1/pr" },
+    { "do": "waitFor", "sel": "[data-testid=\"pr-validation-badge\"] [data-testid=\"validation-card\"]", "timeoutMs": 15000 },
+    { "do": "expectNotText", "text": "not found" },
+    { "do": "wait", "ms": 300 },
+    { "do": "shot", "name": "idle" }
   ]
 }

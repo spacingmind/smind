@@ -163,6 +163,17 @@ describe("applyLifecycleEvent", () => {
     expect(applyLifecycleEvent(tree, "task.created", { task: task(9, { SpaceID: 99 }) })).toBe(tree);
   });
 
+  it("task.created with SpaceID null lands in ungroupedTasks", () => {
+    const next = applyLifecycleEvent(base(), "task.created", { task: task(6) });
+    expect(ids(next).ungrouped).toContain(6);
+  });
+
+  it("task.created for a task this client just created appears once (no duplicate after the refetch)", () => {
+    const once = applyLifecycleEvent(base(), "task.created", { task: task(6) });
+    const twice = applyLifecycleEvent(once, "task.created", { task: task(6, { Title: "renamed" }) });
+    expect(ids(twice).ungrouped.filter((id) => id === 6)).toHaveLength(1);
+  });
+
   it("a malformed or unknown payload never throws and never mutates", () => {
     const tree = base();
     for (const payload of [null, undefined, 42, "nope", {}, { task: null }, { task: { Title: "no id" } }, { id: "3" }]) {

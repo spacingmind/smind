@@ -130,6 +130,9 @@ func (s *Server) DrainSignal() <-chan time.Duration {
 func (s *Server) Close() {
 	s.runs.CloseAll()
 	s.terminals.CloseAll()
+	if s.api != nil {
+		s.api.CloseRequestLog()
+	}
 }
 
 // Handler returns the root http handler.

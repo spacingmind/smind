@@ -219,6 +219,20 @@ Structured tracing is opt-in (`tracing.enabled`, default false). `internal/trace
 
 When enabled, each run creates one trace (trace id derived from the run id, no schema change) and records spans for the run, model turn, tool calls, permission waits, and git provenance operations. Span attributes carry safe metadata (provider, model, tool name, status) and never include secrets or prompt text unless explicitly enabled (`tracing.capturePrompts`). Traces are written to `$SMIND_HOME/traces/<runID>.jsonl` and pruned by age/count.
 
+## wsapi request log (issue #1415)
+
+Each dispatched wsapi call writes one JSON line to `$SMIND_HOME/logs/wsapi-requests.jsonl`. The log is enabled by default (`logging.requests: true` in config) and is bounded by size rotation (10 MB per file, 3 files total, active file included).
+
+Fields per line:
+
+- `time` — RFC3339Nano UTC timestamp when dispatch started.
+- `method` — the wsapi method name.
+- `duration_ms` — wall-clock dispatch duration in milliseconds.
+- `outcome` — `ok`, `error`, `panic`, `not_found`, or `gated`.
+- `run_id` — the caller run id when the connection is run-scoped; omitted otherwise.
+
+The line never contains request params, result payloads, or any other payload bytes. Writes go through a bounded in-memory queue drained by a single writer goroutine: a full queue drops the line and counts the drop, and a write error never fails or slows the request. On daemon shutdown the queue is flushed before the log is closed.
+
 ## Office mode: documents as deliverables (ADR-0049)
 
 Agents' files are first-class results on every transport. Nothing here changes a prompt, tool, permission or store schema.

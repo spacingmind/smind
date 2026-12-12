@@ -98,6 +98,10 @@ carries the offer in the fragment, so the hosting origin never receives it.
 - The relay only serves gRPC-web to browsers whose `Origin` is on its allowlist. The default is `https://app.spacingmind.com`
   (`internal/relay/server.DefaultWebOrigin`); operators add origins and can drop the default
   (`internal/relay/server/origin.go`). Entries must be bare `http(s)://host[:port]` origins, with no path or credentials.
+- Pairing screen (`web/packages/ui/src/components/pair/pair-screen.tsx`): states that the page is a remote for an existing
+  sMind daemon and that browser pairing requires a self-hosted relay (the public relay refuses `smind relay offer --web`),
+  with copyable `smind relay offer --web` and install commands and links to Getting started (`/docs/getting-started`),
+  the relay docs (`/docs/mobile-and-relay`), and `spacingmind.com`.
 - Scanning: the pairing screen has a "Scan QR" action that uses the browser's native `BarcodeDetector` and camera
   (`web/packages/ui/src/components/pair/browser-qr-scanner.tsx`). No decoder library is bundled and the camera is requested
   only after the person presses the action; the stream is stopped when scanning ends. Where `BarcodeDetector` or a camera is

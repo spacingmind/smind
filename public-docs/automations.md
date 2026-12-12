@@ -123,6 +123,20 @@ lists the decision (fire, deduped, capped, paused, missed), the reason and the
 task it started. History older than 90 days is removed, but the last 100 entries
 of each automation are always kept.
 
+## Cleaning up finished worktrees
+
+The same engine can free the disk that finished tasks hold. Set
+`automations.worktreeGc: true` in `config.yaml` (it is off by default, needs
+`automations.enabled`, and stops while the engine is paused). Every half hour it
+archives, leaf-first, tasks whose tree is idle, whose pull request is merged or
+closed (or that have nothing beyond the integration branch), and that pass the
+archive guard: no uncommitted tracked changes and no commits off the pushed
+branch. It never touches a task you marked with `smind task keep <id>`
+(`--off` clears it), for example a standing Supervisor, and it deletes a local
+branch only when the branch holds no commits of its own. Each archive and each
+skip is recorded with its reason. Set `automations.worktreeGcDryRun: true` first
+to see what it would do without archiving anything.
+
 ## Who can do what
 
 - On the computer (a direct local connection) you can create, edit, enable,
