@@ -13,14 +13,18 @@ import (
 )
 
 type fakeCapacityForge struct {
-	items []forge.Item
-	err   error
-	calls atomic.Int64
+	items  []forge.Item
+	err    error
+	calls  atomic.Int64
+	search func(query string, limit int) (forge.SearchResult, error)
 }
 
 func (f *fakeCapacityForge) Name() string { return "fake" }
-func (f *fakeCapacityForge) Search(_ context.Context, _, kind, _ string, _ int) (forge.SearchResult, error) {
+func (f *fakeCapacityForge) Search(_ context.Context, _, kind, query string, limit int) (forge.SearchResult, error) {
 	f.calls.Add(1)
+	if f.search != nil {
+		return f.search(query, limit)
+	}
 	if f.err != nil {
 		return forge.SearchResult{}, f.err
 	}
@@ -201,6 +205,82 @@ func (e *capacityNudgeEnv) markQueuedDelivered(t *testing.T) {
 	}
 }
 
+func TestCapacityNudge_EligibleP1BeyondFirst30Ineligible_StillNudged(t *testing.T) {
+	for _, crowd := range []string{"unlabelled", "blocked", "P2"} {
+		t.Run(crowd, func(t *testing.T) {
+			e := newCapacityNudgeEnv(t, int64Ptr(2))
+			var backlog []forge.Item
+			for i := 1; i <= 30; i++ {
+				labels := []string{"enhancement"}
+				if crowd == "blocked" {
+					labels = []string{"priority: P1", "blocked"}
+				} else if crowd == "P2" {
+					labels = []string{"priority: P2"}
+				}
+				backlog = append(backlog, forge.Item{Number: i, State: "open", Labels: labels})
+			}
+			backlog = append(backlog, forge.Item{
+				Number: 31, Title: "Eligible P1", State: "open", Labels: []string{"priority: P1"},
+			})
+			// Serve a search page: apply the remote query before limiting. An
+			// unfiltered search returns only the first 30, hiding issue #31.
+			e.fakeForge.search = func(query string, limit int) (forge.SearchResult, error) {
+				if limit != 30 {
+					t.Fatalf("search limit = %d, want bounded page of 30", limit)
+				}
+				var page []forge.Item
+				for _, item := range backlog {
+					if query != "" {
+						if !strings.Contains(query, "is:open") || !strings.Contains(query, "is:issue") {
+							t.Fatalf("missing state/kind filters: %q", query)
+						}
+						wantLabel := "priority: P2"
+						if strings.Contains(query, `label:"P1"`) {
+							wantLabel = "priority: P1"
+						}
+						if !strings.Contains(query, `"`+wantLabel+`"`) {
+							t.Fatalf("missing priority alias: %q", query)
+						}
+						matches, blocked := false, false
+						for _, label := range item.Labels {
+							matches = matches || label == wantLabel
+							blocked = blocked || label == "blocked"
+						}
+						if !matches || (blocked && strings.Contains(query, "-label:blocked")) {
+							continue
+						}
+					}
+					page = append(page, item)
+					if len(page) == limit {
+						break
+					}
+				}
+				return forge.SearchResult{Repo: "o/r", Items: page}, nil
+			}
+			nudger := NewCapacityNudger(CapacityNudgerConfig{
+				Registry: e.reg, Forge: func() forge.Provider { return e.fakeForge },
+				Gate: func() bool { return true }, MaxCandidates: 1,
+			})
+			if got := nudger.Evaluate(context.Background()); got != 1 {
+				t.Fatalf("Evaluate() = %d, want 1", got)
+			}
+			queued := e.queuedChildEvents(t)
+			if len(queued) != 1 || !strings.Contains(queued[0].Prompt, "#31 [P1]") {
+				t.Fatalf("expected eligible P1 #31 in nudge: %+v", queued)
+			}
+			if !strings.Contains(queued[0].Prompt, "free lead slots: 2") {
+				t.Fatalf("expected two free slots: %s", queued[0].Prompt)
+			}
+			if got := nudger.Evaluate(context.Background()); got != 0 {
+				t.Fatalf("cached Evaluate() = %d, want 0", got)
+			}
+			if calls := e.fakeForge.calls.Load(); calls != 2 {
+				t.Fatalf("forge calls = %d, want two cached priority pages", calls)
+			}
+		})
+	}
+}
+
 func TestCapacityNudge_FreeSlotsAndBacklog_NudgesOnce(t *testing.T) {
 	t.Parallel()
 	e := newCapacityNudgeEnv(t, int64Ptr(3))
@@ -275,8 +355,8 @@ func TestCapacityNudge_FreeSlotsAndBacklog_NudgesOnce(t *testing.T) {
 	if got := nudger.Evaluate(context.Background()); got != 0 {
 		t.Fatalf("second Evaluate() = %d, want 0", got)
 	}
-	if calls := e.fakeForge.calls.Load(); calls != 1 {
-		t.Fatalf("forge calls = %d, want 1 (lazy + cached)", calls)
+	if calls := e.fakeForge.calls.Load(); calls != 2 {
+		t.Fatalf("forge calls = %d, want 2 (bounded priority pages + cached)", calls)
 	}
 
 	// Default unset targetLeadCount disables the feature with zero forge calls.

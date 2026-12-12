@@ -516,6 +516,12 @@ no behaviour change), `runs.CapacityNudger` checks on a periodic tick (default
 - **Lazy cached issue lookup:** only when the gate passes and a slot is free,
   the daemon queries open issues through the existing forge seam
   (`forge.Provider.Search`) with a per-workspace TTL cache (default 5 minutes).
+  Each refresh makes at most two searches, each limited to 30 results after
+  filtering by open state, priority label (including supported aliases), and
+  exclusion of `blocked`. Separate P1 and P2 pages prevent newer ineligible
+  issues or P2s from hiding P1s; each page prefers older issues. Blocked-label
+  variants and live-task references are checked locally, so more than 30
+  such exclusions within one priority can still exhaust that bounded page.
   Eligible issues are open, labelled priority P1 or P2, not labelled `blocked`,
   and not already referenced by any live (non-archived) task title or branch in
   the workspace; they are ordered P1 before P2, then by issue number.

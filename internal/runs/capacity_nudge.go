@@ -35,7 +35,7 @@ const (
 	// DefaultCapacityMaxCandidates caps how many waiting issues are listed in
 	// one nudge.
 	DefaultCapacityMaxCandidates = 10
-	// capacityIssueFetchLimit is the page size passed to forge.Provider.Search.
+	// capacityIssueFetchLimit bounds each priority's filtered search page.
 	capacityIssueFetchLimit = 30
 	// maxCapacityIssueTitleLen clips untrusted GitHub issue titles in nudges.
 	maxCapacityIssueTitleLen = 120
@@ -377,11 +377,25 @@ func (n *CapacityNudger) fetchWorkspaceIssues(ctx context.Context, ws store.Work
 	if fp == nil {
 		return nil, nil
 	}
-	res, err := fp.Search(ctx, ws.Path, "issue", "", capacityIssueFetchLimit)
+	// Search each priority separately so newer ineligible issues and P2s cannot
+	// consume the P1 page. Keep the refresh bounded to two calls per cache TTL;
+	// local filtering still checks blocked-label variants and live task issues.
+	var items []forge.Item
+	var err error
+	for _, priority := range []string{"P1", "P2"} {
+		query := fmt.Sprintf(`is:issue is:open label:"%s","priority: %s","priority:%s","priority/%s","priority-%s" -label:blocked sort:created-asc`,
+			priority, priority, priority, priority, priority)
+		var res forge.SearchResult
+		res, err = fp.Search(ctx, ws.Path, "issue", query, capacityIssueFetchLimit)
+		if err != nil {
+			break
+		}
+		items = append(items, res.Items...)
+	}
 	n.mu.Lock()
 	n.issueCache[ws.ID] = capacityIssueCacheEntry{
 		fetchedAt: now,
-		items:     res.Items,
+		items:     items,
 		err:       err,
 	}
 	n.mu.Unlock()
@@ -389,7 +403,7 @@ func (n *CapacityNudger) fetchWorkspaceIssues(ctx context.Context, ws store.Work
 		log.Printf("runs: capacity nudge: workspace %d forge search: %v", ws.ID, err)
 		return nil, err
 	}
-	return res.Items, nil
+	return items, nil
 }
 
 func (n *CapacityNudger) shouldNudge(taskID int64, stateKey string, now time.Time) bool {
