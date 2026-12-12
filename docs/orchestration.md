@@ -77,6 +77,26 @@ the UI shows "not reported", and context fill is labelled as context/resource
 use, never task completion. Open chat/stop actions reuse existing task/run
 controls; the view adds no new approval or merge authority.
 
+## Repeat guards (#1282)
+
+Both are Human settings in the config file (read at daemon start), default off, and no
+tool or RPC lets a seat change them.
+
+- **Repeat-loop breaker.** `orchestration.loopRepeats` (default `0` = off) and
+  `orchestration.loopWindow` (default `0` = `max(loopRepeats, 20)`). The daemon hashes every
+  finished tool call as (tool, arguments, status, result) over the run's last `loopWindow`
+  calls; when one hash reaches `loopRepeats` the run is stopped with stop reason
+  `loop_detected` (status `done`, no error, not needs-continue: continuing unchanged would
+  loop again). This is distinct from the time-based `no_progress` flag above.
+- **Exchange cap.** `orchestration.maxParentChildExchanges` (default `0` = no cap) limits the
+  agent `run.start` (task_send) messages between one parent task and one direct child task,
+  counted per pair in either direction. The send past the cap is refused with an
+  `exchange cap reached` error telling the seat to report to the Human. The count is in
+  memory and resets when the daemon restarts.
+- **Plugin profile caps.** A plugin profile file may set `maxTurns` (>= 1) and `budgetUsd`
+  (> 0), the same ceilings as `profile create`; a value below them rejects the plugin at install.
+
+
 ## Task relations
 
 Beyond parent → child trees, `internal/wsapi/task_relations.go` derives typed
