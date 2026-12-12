@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/spacingmind/smind/internal/profiles"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/workspace"
 )
@@ -215,5 +217,101 @@ func TestBrief_WorkspaceDefaultProfile_StillChecked(t *testing.T) {
 	}, nil)
 	if !strings.Contains(msg, "missing goal") {
 		t.Fatalf("no profileId, workspace default requires a brief: error = %q, want it refused", msg)
+	}
+}
+
+// setDefaultProfile makes the brief-required profile the workspace default.
+func (e *briefEnv) setDefaultProfile(t *testing.T) {
+	t.Helper()
+	pol, err := e.db.GetWorkspacePolicy(e.parent.WorkspaceID)
+	if err != nil {
+		t.Fatalf("GetWorkspacePolicy() error = %v", err)
+	}
+	pol.DefaultProfileID = &e.profileID
+	if _, err := e.db.SetWorkspacePolicy(e.parent.WorkspaceID, pol); err != nil {
+		t.Fatalf("SetWorkspacePolicy() error = %v", err)
+	}
+}
+
+// TestBrief_RemoteHostFirstPrompt_Checked: a paired host's first prompt to a seat that
+// requires a brief is refused with the missing section, like a local agent's.
+func TestBrief_RemoteHostFirstPrompt_Checked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	e.setDefaultProfile(t)
+	reg, err := runs.New(e.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reg.CloseAll)
+	b := &fleetBackend{a: &API{wm: e.wm, Runs: reg}, db: e.db}
+	_, err = b.StartRun(e.child.ID, "glm", "", "please fix the bug", "host-a")
+	if err == nil || !strings.Contains(err.Error(), "missing goal") {
+		t.Fatalf("remote first prompt: error = %v, want the brief refused", err)
+	}
+}
+
+// TestBrief_NewChatOnSameTask_Checked: a fresh chat on a task whose other chat already
+// ran has no run of its own, so its first agent prompt is a brief.
+func TestBrief_NewChatOnSameTask_Checked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	var res runStartResult
+	if msg := e.send(t, "first", fullTestBrief, &res); msg != "" {
+		t.Fatalf("first brief: %s", msg)
+	}
+	chat, err := e.wm.CreateChat(e.child.ID, "second")
+	if err != nil {
+		t.Fatalf("CreateChat() error = %v", err)
+	}
+	msg := e.call(t, "second", "run.start", map[string]any{
+		"taskId": e.child.ID, "chatId": chat.ID, "provider": "glm", "prompt": "please fix the bug", "profileId": e.profileID,
+		"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID,
+	}, nil)
+	if !strings.Contains(msg, "missing goal") {
+		t.Fatalf("first prompt on a new chat: error = %q, want the brief refused", msg)
+	}
+}
+
+// TestBrief_InterruptAndSteerFollowUp_NotChecked: a steer or interrupt lands on a chat
+// that already ran, so it is free text.
+func TestBrief_InterruptAndSteerFollowUp_NotChecked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	var res runStartResult
+	if msg := e.send(t, "first", fullTestBrief, &res); msg != "" {
+		t.Fatalf("first brief: %s", msg)
+	}
+	for _, mode := range []string{"interrupt", "steer"} {
+		msg := e.call(t, mode, "run.start", map[string]any{
+			"taskId": e.child.ID, "provider": "glm", "prompt": "change of plan", "profileId": e.profileID,
+			"source": "agent", "fromTaskId": e.parent.ID, "fromChatId": e.parentChat.ID, "whenBusy": mode,
+		}, nil)
+		if strings.Contains(msg, "missing") {
+			t.Fatalf("whenBusy=%s follow-up: error = %q, want it free text", mode, msg)
+		}
+	}
+}
+
+// TestBrief_QueuedFirstBrief_FollowUpNotChecked: while the first brief still waits in the
+// chat's queue (no run yet), a second message is a follow-up, not another brief.
+func TestBrief_QueuedFirstBrief_FollowUpNotChecked(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	reg, err := runs.New(e.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reg.CloseAll)
+	chat, err := e.wm.DefaultChat(e.child.ID)
+	if err != nil {
+		t.Fatalf("DefaultChat() error = %v", err)
+	}
+	if _, err := e.db.EnqueueChatPrompt(chat.ID, fullTestBrief, "", store.ChatQueueSourceAgent, 0, e.parent.ID, e.parentChat.ID); err != nil {
+		t.Fatalf("EnqueueChatPrompt() error = %v", err)
+	}
+	pid := e.profileID
+	if _, err := checkSendBrief(e.wm, reg, profiles.New(e.db), true, e.child.ID, &pid, chat.ID, "also check the docs"); err != nil {
+		t.Fatalf("follow-up behind a queued brief: error = %v, want it free text", err)
 	}
 }

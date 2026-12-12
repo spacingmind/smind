@@ -1991,16 +1991,34 @@ func checkSendBrief(wm *workspace.Manager, reg *runs.Registry, profReg *profiles
 	if err != nil || prof.Brief != profiles.BriefRequired {
 		return nil, nil
 	}
-	if chatID > 0 {
-		if _, ok, err := reg.LatestChatRun(chatID); err == nil && ok {
-			return nil, nil
-		}
+	if chatID > 0 && chatAlreadyBriefed(reg, chatID) {
+		return nil, nil
 	}
 	c := profiles.CheckBrief(prompt)
 	if err := c.Err(); err != nil {
 		return nil, err
 	}
 	return c.Warnings, nil
+}
+
+// chatAlreadyBriefed says whether the chat already took its first prompt: it has a run,
+// or an agent's first prompt still waits in its queue (a send held behind worktree setup
+// or a busy tree), so the next message is a follow-up, not a second brief. A cancelled
+// item does not count: the peer never got it.
+func chatAlreadyBriefed(reg *runs.Registry, chatID int64) bool {
+	if _, ok, err := reg.LatestChatRun(chatID); err == nil && ok {
+		return true
+	}
+	items, err := reg.ListChatQueue(chatID)
+	if err != nil {
+		return false
+	}
+	for _, it := range items {
+		if it.Status == store.ChatQueueStatusQueued && (it.Source == store.ChatQueueSourceAgent || it.Source == store.ChatQueueSourceOrchestrator || it.Source == store.ChatQueueSourceHuman) {
+			return true
+		}
+	}
+	return false
 }
 
 // isAgentSend says whether a run.start comes from another agent. It trusts the
