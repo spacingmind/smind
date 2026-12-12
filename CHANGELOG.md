@@ -3,6 +3,16 @@
 ## [0.27.0](https://github.com/spacingmind/smind/compare/v0.26.0...v0.27.0) (2026-12-12)
 
 
+### ⚠ Behaviour changes to know before upgrading
+
+* **Unanswered permission requests are held, not denied.** After the 5-minute timeout a request now stays open and the run waits on you (`running (waiting on the Human: permission held)`); approve or deny it later from the Inbox, the web card or `smind task approve|deny`. Set `permissions.onAskTimeout: deny` in `config.yaml` for the old behaviour ([#1490](https://github.com/spacingmind/smind/issues/1490)).
+* **Steward Mode answers more on its own:** pushing the task's own branch, opening that branch's pull request against the task's base, and read-only command chains ([#1490](https://github.com/spacingmind/smind/issues/1490)).
+* **A policy deny no longer ends the run.** The agent gets the rule and reason and continues; three denies of the same rule in one run cancel it ([#1508](https://github.com/spacingmind/smind/issues/1508)).
+* **Seat preflight** checks the provider login, model and thinking level before `task_new` / `task_send` start a process, and refuses a seat that cannot run, naming the fix ([#1491](https://github.com/spacingmind/smind/issues/1491)).
+* **Request log on by default:** every wsapi call writes one JSON line to `$SMIND_HOME/logs/wsapi-requests.jsonl`, rotated at 10 MB with 3 files kept; turn it off with `logging.requests: false` ([#1492](https://github.com/spacingmind/smind/issues/1492)).
+* New, off by default: worktree GC (`automations.worktreeGc: true`, [#1507](https://github.com/spacingmind/smind/issues/1507)) and the Supervisor capacity nudge (`targetLeadCount`, [#1504](https://github.com/spacingmind/smind/issues/1504)).
+
+
 ### Features
 
 * **automation:** worktree GC on the engine tick, guarded by the archive guard ([#1507](https://github.com/spacingmind/smind/issues/1507)) ([01c4028](https://github.com/spacingmind/smind/commit/01c4028d13fd908558a0ee69763147b486e9cf8b))
