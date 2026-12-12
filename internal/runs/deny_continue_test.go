@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,20 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/taskrunner"
 )
+
+func TestDenyContinue_CapReachedThenOtherRuleDeny_StillEndsRun(t *testing.T) {
+	r := &run{ctx: context.Background(), provider: taskrunner.ProviderGLM}
+	for range MaxPolicyDeniesPerRule {
+		r.denies.noteDeny("no-stash", "stash is forbidden")
+	}
+	r.denies.noteDeny("no-secrets", "secrets are forbidden")
+	for range 2 {
+		resume, err := r.onCancelledDone()
+		if resume != "" || err == nil || !strings.Contains(err.Error(), "no-stash denied 3") {
+			t.Fatalf("onCancelledDone() = %q, %v; want sticky no-stash cap error", resume, err)
+		}
+	}
+}
 
 // denyRun starts a GLM (ACP) run on the fake agent scenario with the policy
 // engine on, so its `git stash` request is denied by the no-stash floor.

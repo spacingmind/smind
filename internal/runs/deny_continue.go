@@ -21,6 +21,8 @@ type policyDenyState struct {
 	// last is the most recent unconsumed deny: set by the decider, consumed
 	// when the turn ends.
 	last *policyDeny
+	// capped retains the first rule to reach the limit for the entire run.
+	capped *policyDeny
 }
 
 type policyDeny struct {
@@ -38,12 +40,18 @@ func (s *policyDenyState) noteDeny(rule, reason string) {
 	}
 	s.counts[rule]++
 	s.last = &policyDeny{rule: rule, reason: reason, count: s.counts[rule]}
+	if s.capped == nil && s.last.count >= MaxPolicyDeniesPerRule {
+		s.capped = s.last
+	}
 }
 
 // take returns and clears the latest deny (nil when none).
 func (s *policyDenyState) take() *policyDeny {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.capped != nil {
+		return s.capped
+	}
 	d := s.last
 	s.last = nil
 	return d
