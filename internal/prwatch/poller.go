@@ -47,9 +47,8 @@ type Poller struct {
 	Provider func() forge.Provider
 	Now      func() time.Time
 	Sink     Sink
-	// NotifyOwner is called when a watched PR fails a test/build check (#1421
-	// AC3), passing the failing check names and a bounded log excerpt to the
-	// owning task.
+	// NotifyOwner reports test/build failures (#1421 AC3) with bounded logs,
+	// or a store error that prevented safely dispatching an infrastructure rerun.
 	NotifyOwner func(OwnerNotice) error
 
 	mu        sync.Mutex
@@ -486,7 +485,16 @@ func (p *Poller) handleCheckFailure(
 	ev.Payload["classification"] = cls.Class
 
 	if cls.Class == ClassInfra {
-		return p.handleInfraFailure(ctx, prov, repo, dir, w, cur, cls, checkNames, next, ev, now), nil
+		emit := p.handleInfraFailure(ctx, prov, repo, dir, w, cur, cls, checkNames, next, ev, now)
+		if !emit {
+			return false, nil
+		}
+		reason, _ := ev.Payload["escalationReason"].(string)
+		if reason != "store_error" {
+			return true, nil
+		}
+		return true, &OwnerNotice{WatchID: w.ID, TaskID: w.TaskID, PRNumber: w.PRNumber, Repo: w.Repo,
+			HeadSha: cur.HeadSha, Checks: checkNames, EscalationReason: reason}
 	}
 
 	// Test/build failure: never re-run; notify the owning task with the check
@@ -562,10 +570,26 @@ func (p *Poller) handleInfraFailure(
 		return true
 	}
 
+	// Consume the allowance before any remote side effect. A crash after this
+	// insert may leave an undispatched claim, but can never grant a second run.
+	claimID, err := p.DB.RecordPRWatchRerun(store.PRWatchRerun{
+		WatchID: w.ID, Repo: w.Repo, PRNumber: w.PRNumber, HeadSha: cur.HeadSha,
+		RunID: cls.RerunRunIDs[0], Reason: "dispatch_claimed:" + cls.Detail,
+	}, now)
+	if err != nil {
+		log.Printf("prwatch %d: claim rerun: %v", w.ID, err)
+		next.RerunAwaiting = false
+		ev.Payload["escalated"] = true
+		ev.Payload["escalationReason"] = "store_error"
+		p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "escalate", "store_error:"+cls.Detail, 0, checkNames, now)
+		return true
+	}
 	var succeededRunID int64
+	var failedRunIDs []string
 	for _, runID := range cls.RerunRunIDs {
 		if err := p.reserve(repo, now, false); err != nil {
 			log.Printf("prwatch %d: reserve rerun %d: %v", w.ID, runID, err)
+			failedRunIDs = append(failedRunIDs, fmt.Sprint(runID))
 			continue
 		}
 		cctx, cancel := context.WithTimeout(ctx, callTimeout)
@@ -573,11 +597,20 @@ func (p *Poller) handleInfraFailure(
 		cancel()
 		if rerr != nil {
 			log.Printf("prwatch %d: rerun %d: %v", w.ID, runID, rerr)
+			failedRunIDs = append(failedRunIDs, fmt.Sprint(runID))
 			continue
 		}
 		if succeededRunID == 0 {
 			succeededRunID = runID
 		}
+	}
+	result := "dispatched:" + cls.Detail
+	if len(failedRunIDs) > 0 {
+		result = "dispatch_failed_runs=" + strings.Join(failedRunIDs, ",") + ":" + cls.Detail
+	}
+	if err := p.DB.SetPRWatchRerunResult(claimID, result); err != nil {
+		// The claim remains consumed even when recording the outcome fails.
+		log.Printf("prwatch %d: record rerun result: %v", w.ID, err)
 	}
 	if succeededRunID == 0 {
 		next.RerunAwaiting = false
@@ -587,16 +620,6 @@ func (p *Poller) handleInfraFailure(
 		return true
 	}
 
-	if _, err := p.DB.RecordPRWatchRerun(store.PRWatchRerun{
-		WatchID:  w.ID,
-		Repo:     w.Repo,
-		PRNumber: w.PRNumber,
-		HeadSha:  cur.HeadSha,
-		RunID:    succeededRunID,
-		Reason:   cls.Detail,
-	}, now); err != nil {
-		log.Printf("prwatch %d: record rerun: %v", w.ID, err)
-	}
 	next.RerunAwaiting = true
 	p.auditCheckDecision(w, cur.HeadSha, ClassInfra, "rerun", cls.Detail, succeededRunID, checkNames, now)
 	return false

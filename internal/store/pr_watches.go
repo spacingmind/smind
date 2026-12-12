@@ -226,8 +226,8 @@ func (s *Store) ListPRWatchEvents(watchID, afterID int64) ([]PRWatchEvent, error
 	return out, rows.Err()
 }
 
-// PRWatchRerun records one automatic re-run triggered by the PR watch for an
-// infrastructure failure (#1421).
+// PRWatchRerun records a consumed automatic re-run allowance for an
+// infrastructure failure (#1421), including failed or interrupted dispatches.
 type PRWatchRerun struct {
 	ID        int64
 	WatchID   int64
@@ -250,8 +250,17 @@ func (s *Store) RecordPRWatchRerun(r PRWatchRerun, now time.Time) (int64, error)
 	return id, nil
 }
 
+// SetPRWatchRerunResult records the dispatch outcome without releasing its cap.
+func (s *Store) SetPRWatchRerunResult(id int64, reason string) error {
+	_, err := s.db.Exec(`UPDATE pr_watch_reruns SET reason = ? WHERE id = ?`, reason, id)
+	if err != nil {
+		return fmt.Errorf("record pr watch rerun result: %w", err)
+	}
+	return nil
+}
+
 // CountPRWatchReruns returns how many automatic infra re-runs have been
-// triggered for (repo, prNumber, headSha) and for (repo, prNumber) overall.
+// claimed for (repo, prNumber, headSha) and for (repo, prNumber) overall.
 func (s *Store) CountPRWatchReruns(repo string, prNumber int, headSha string) (headCount, prCount int, err error) {
 	if err := s.db.QueryRow(`SELECT COUNT(*) FROM pr_watch_reruns WHERE repo = ? AND pr_number = ? AND head_sha = ?`,
 		repo, prNumber, headSha).Scan(&headCount); err != nil {

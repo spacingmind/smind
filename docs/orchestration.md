@@ -797,6 +797,9 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
     A failed step of a test/build kind anywhere in a job (even beside a failed setup or post step) makes that job, and so
     the PR, `test`, including when the job or check concluded cancelled or timed out. Job steps are inspected before
     falling back to the check conclusion.
+    The allowance is claimed durably before dispatch. A failed ledger insert blocks dispatch and escalates to the
+    owner and inbox. Dispatch failures are recorded on the claim and consume the allowance; interrupted dispatches
+    leave a claimed row, so a crash cannot silently grant another attempt.
     - **Pending re-run.** While a re-run is pending (`rerunAwaiting`, persisted in the watch's snapshot, so it survives a
       daemon restart) the details are re-read on **every poll** regardless of the list row or `updatedAt` (the only place
       that spends extra GitHub calls: one details read, two booked calls, per poll per such watch). A red read at the

@@ -40,18 +40,20 @@ type CheckClassification struct {
 	FailedStep   string
 }
 
-// OwnerNotice is sent to the task that owns a watched PR when a test or build
-// check fails (#1421 AC3). LogExcerpt is bounded, sanitized CI output.
+// OwnerNotice reports a test/build failure (#1421 AC3), or a store error
+// preventing an infrastructure rerun, to the owning task. LogExcerpt is bounded,
+// sanitized CI output.
 type OwnerNotice struct {
-	WatchID    int64
-	TaskID     int64
-	PRNumber   int
-	Repo       string
-	HeadSha    string
-	Checks     []string
-	FailedStep string
-	LogExcerpt string
-	EventID    int64
+	WatchID          int64
+	TaskID           int64
+	PRNumber         int
+	Repo             string
+	HeadSha          string
+	Checks           []string
+	FailedStep       string
+	LogExcerpt       string
+	EventID          int64
+	EscalationReason string
 }
 
 // FormatOwnerNotice formats an OwnerNotice as a bounded prompt block for the
@@ -66,6 +68,10 @@ func FormatOwnerNotice(n OwnerNotice) string {
 		checks = "unknown check"
 	}
 	var b strings.Builder
+	if n.EscalationReason != "" {
+		fmt.Fprintf(&b, "[pr watch #%d] PR #%d CI infrastructure failure on %s: %s. Automatic re-run stopped (%s); owner attention required.", n.WatchID, n.PRNumber, sha, clean(checks), clean(n.EscalationReason))
+		return b.String()
+	}
 	fmt.Fprintf(&b, "[pr watch #%d] PR #%d CI test failure on %s: %s", n.WatchID, n.PRNumber, sha, clean(checks))
 	if n.FailedStep != "" {
 		fmt.Fprintf(&b, " (failed step: %s)", clean(n.FailedStep))

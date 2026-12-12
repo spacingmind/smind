@@ -24,6 +24,7 @@ type rerunFakeForge struct {
 	rerunErr  error
 	jobCalls  int
 	logCalls  int
+	onRerun   func()
 }
 
 func newRerunRig(t *testing.T) (*rig, *rerunFakeForge) {
@@ -48,6 +49,9 @@ func (f *rerunFakeForge) RunJobs(_ context.Context, _ string, runID int64) ([]fo
 func (f *rerunFakeForge) RerunFailed(_ context.Context, _ string, runID int64) error {
 	f.rmu.Lock()
 	defer f.rmu.Unlock()
+	if f.onRerun != nil {
+		f.onRerun()
+	}
 	f.reruns = append(f.reruns, runID)
 	return f.rerunErr
 }
@@ -102,6 +106,70 @@ func TestPRWatch_CancelledJobWithFailedTestStep_NotifiesOwnerNoRerun(t *testing.
 	}
 	if rf.jobCalls != 1 || len(notices) != 1 || notices[0].TaskID != w.TaskID || notices[0].FailedStep != "Run go test" {
 		t.Fatalf("job calls = %d, notices = %+v", rf.jobCalls, notices)
+	}
+}
+
+func setupInfraFailure(r *rig) {
+	r.watch(10)
+	r.f.open = []forge.PR{pr(10, "sha1", forge.ChecksFailure, 1)}
+	r.f.details = forge.PRDetails{Checks: forge.DetailChecks{Items: []forge.CheckItem{{ID: "run:501:job:601", Name: "unit", State: forge.CheckFailure, Conclusion: "CANCELLED"}}}}
+}
+
+func TestPRWatch_LedgerWriteFails_NoRerun(t *testing.T) {
+	r, rf := newRerunRig(t)
+	setupInfraFailure(r)
+	if _, err := r.db.DB().Exec(`CREATE TRIGGER reject_rerun_claim BEFORE INSERT ON pr_watch_reruns BEGIN SELECT RAISE(FAIL, 'ledger unavailable'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var notices []OwnerNotice
+	r.p.NotifyOwner = func(n OwnerNotice) error { notices = append(notices, n); return nil }
+	r.tick(0)
+	r.tick(6 * time.Minute)
+	if got := rf.rerunIDs(); len(got) != 0 {
+		t.Fatalf("reruns = %v after rejected ledger inserts, want none", got)
+	}
+	if len(notices) != 1 || !strings.Contains(FormatOwnerNotice(notices[0]), "store_error") {
+		t.Fatalf("owner escalation notices = %+v, want one store_error notice", notices)
+	}
+	if items := prItems(t, inboxOf(r)); len(items) != 1 {
+		t.Fatalf("escalation inbox items = %+v, want one", items)
+	}
+}
+
+func TestPRWatch_RerunClaimPrecedesDispatch(t *testing.T) {
+	r, rf := newRerunRig(t)
+	setupInfraFailure(r)
+	rf.onRerun = func() {
+		head, total, err := r.db.CountPRWatchReruns("o/r", 10, "sha1")
+		if err != nil || head != 1 || total != 1 {
+			t.Errorf("at dispatch: ledger = (%d, %d, %v), want durable claim (1, 1, nil)", head, total, err)
+		}
+	}
+	r.tick(0)
+	if got := rf.rerunIDs(); len(got) != 1 || got[0] != 501 {
+		t.Fatalf("reruns = %v, want [501]", got)
+	}
+}
+
+func TestPRWatch_RerunDispatchFails_ClaimRetained(t *testing.T) {
+	r, rf := newRerunRig(t)
+	setupInfraFailure(r)
+	rf.rerunErr = fmt.Errorf("dispatch unavailable")
+	r.tick(0)
+	var reason string
+	if err := r.db.DB().QueryRow(`SELECT reason FROM pr_watch_reruns WHERE repo = 'o/r' AND pr_number = 10 AND head_sha = 'sha1'`).Scan(&reason); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(reason, "dispatch_failed") {
+		t.Fatalf("claim reason = %q, want dispatch_failed", reason)
+	}
+	// A later red transition on the same head cannot reclaim the allowance.
+	r.f.open = []forge.PR{pr(10, "sha1", forge.ChecksPending, 0)}
+	r.tick(6 * time.Minute)
+	r.f.open = []forge.PR{pr(10, "sha1", forge.ChecksFailure, 1)}
+	r.tick(6 * time.Minute)
+	if got := rf.rerunIDs(); len(got) != 1 {
+		t.Fatalf("reruns = %v after failed dispatch, want one attempt", got)
 	}
 }
 
