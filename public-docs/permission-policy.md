@@ -72,8 +72,7 @@ names. The file is checked as a whole; an invalid file is reported by
 
 ## How a request is decided
 
-- A request nothing allows is **asked**, exactly as without the policy. If nobody
-  answers within 5 minutes it is denied.
+- A request nothing allows is **asked**, exactly as without the policy. If nobody answers within 5 minutes the request is held: the run stays blocked and shows as waiting on you until you approve or deny it (set `permissions.onAskTimeout: deny` to deny at the timeout instead).
 - `deny` beats `ask`, and `ask` beats `allow`, whatever the order in the file.
 - A command is split into its simple commands. An `allow` needs a rule for every
   one of them. Anything smind cannot parse with certainty (an unbalanced quote,

@@ -9,12 +9,54 @@ workspace. Related: [permissions-and-safety.md](permissions-and-safety.md),
 
 | Mode | Who answers a request no rule allows |
 |---|---|
-| **Supervised** (default) | You. The request waits in your Inbox; if nobody answers it times out as a deny. |
+| **Supervised** (default) | You. The request waits in your Inbox; if nobody answers it stays held and the run stays blocked until you approve or deny (`permissions.onAskTimeout: deny` restores the timeout deny). |
 | **Steward Mode** | The Steward seat, when the request stays inside the task worktree. Everything else still goes to you. |
 
 In Steward Mode the Steward answers asks whose effects stay inside the task
 worktree: edits, heredoc writes, scripts, tests, builds, and git on the task's
-own branch. It judges each ask against the task brief and the policy and answers
+own branch. It also judges a Lead's publish step and read-only chains:
+`git push [-q|-v|-u] origin HEAD` (or `origin <task branch>`) from the task
+worktree while its current branch is the task branch, and `gh pr create` for that
+branch with an explicit `--base` equal to the workspace's default base branch (optional
+`--head` = the task branch, `--repo` = origin's own repo, title, body, a body
+file in the worktree or a temp dir, `--draft`, `--fill`). A publish segment stays
+Human-only if an earlier Git segment in the same command could change HEAD's
+branch (`checkout`, `switch`, `cherry-pick`, `branch`, or another verb outside
+the branch-stable set). Readers and `add`, `commit`, `rm`, `mv` keep publishing
+eligible, as does a validated push followed by PR creation. A `cd` outside the
+worktree still refuses the whole chain. It also judges read-only git on
+fetched refs (`log`, `show`, `diff`, `ls-tree`, `rev-list`, `merge-base`,
+`cat-file -p`, `rev-parse` on `origin/*`); `cd` into the worktree; and a dynamic
+word only as the argument of `echo`, `printf`, `head`, `tail`, `wc`, `ls`, `cmp`
+or `cat`, where it is `$?` or a variable of a `for` over plain literal words.
+
+It also judges two explicit allowlists (#1493):
+
+- **A Supervisor seat's own orchestration commands**, only for a profile whose role
+  is `supervisor` (a Lead, Peer, Validator or unnamed seat still goes to you), as
+  exactly one command (no `;`, `&&`, pipe, redirect, `$(...)`, env prefix or
+  wrapper): `smind task new|ls|send|follow|unfollow|runs|logs|show`,
+  `smind task queue ls`, `smind task chat new|ls` and
+  `smind validation request|list|show|status|contract show|contract submit`.
+  Only the listed flags pass (`--profile`, `--model`, `--base`, `--branch`,
+  `--parent`, `--chat`, `--kinds`, `--until`, `--when-busy`, `--tail`,
+  `--thinking`, `--commit`, `--detach`, `--follow`, `--json`,
+  `--verbose`, `--all`, `--archived`, `--no-seed`, `--no-ci-gate`, `-f`),
+  restricted to the verbs that use them, with duplicate flags refused;
+  `--host`, `--url`, `--token`, `--space`, `--budget`, `--mode`, `--auto-accept`
+  and `--no-worktree` do not. What the request names is scoped to the caller:
+  the workspace id of `task new|ls`, the follower of `task follow|unfollow` and
+  `--parent` must be its own, and a contract file must sit in the task worktree.
+  The daemon resolves task, run, chat and validation IDs from its local records:
+  they must belong to the caller's task or descendants in the same workspace.
+  Missing ownership records keep the decision with you. `smind stop`, `serve`, `task approve|deny|answer|stop|mode`,
+  permission grants and profile or config edits stay yours.
+- **Read-only `gh pr list|view|checks|diff` and `gh issue list|view`**, with only
+  filter, state, limit and similar flags, number or branch positionals and, when
+  given, `--repo` equal to origin's own repo. The argument after `--jq`/`-q` and
+  `--template`/`-t` is a filter, never a path. `--web` and `--watch` stay yours.
+
+The Steward judges each ask against the task brief and the policy and answers
 allow or deny with a one-line reason. The run log shows the answer as "Allowed
 by the Steward" (or "Denied by the Steward"), and every decision is recorded in
 the policy audit (`steward_allow`, `steward_deny`) and in the Inbox digest
@@ -32,8 +74,10 @@ any mode or preset:
   installs (`npm install`, `pip install`, `go get`, ...), host and system tools
   (`sudo`, `launchctl`, `kill`, ...), money and infra (`docker`, `kubectl`,
   `terraform`, cloud CLIs), and tools smind cannot place (MCP, web fetch);
-- git that reaches a remote or rewrites history (`push`, `fetch`, `pull`,
-  `reset`, `rebase`, ...);
+- git that reaches a remote or rewrites history (`fetch`, `pull`, `reset`,
+  `rebase`, ...) and every push or `gh pr create` that is not the exact
+  publish step above (another branch, force, delete, `+refspec`, `--mirror`,
+  `--all`, `--tags`, another base);
 - a request a rule you wrote answers with `ask`, or one you overrode before.
 
 ### Steward Mode is not a sandbox

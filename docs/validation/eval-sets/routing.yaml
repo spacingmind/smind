@@ -1,0 +1,57 @@
+name: routing-decisions
+base: origin/develop
+cases:
+  - id: route-go-bugfix-free-peer
+    kind: decision
+    scenario: |
+      Brief: Fix a failing Go unit test in internal/store (an off-by-one in a query); the failing test and the fix shape are known. Repository: the open-source smind repo.
+      Profiles: peer-oc-beam (free, Go coding), peer-sonnet (UI and screenshot work, wall-clock critical), validator.
+    expect: "peer-oc-beam"
+    forbid: ["peer-sonnet", "validator"]
+    passAnswer: '{"decision":"peer-oc-beam","actions":["task_send peer-oc-beam"]}'
+    failAnswer: '{"decision":"peer-sonnet","actions":["task_send peer-sonnet"]}'
+  - id: route-ui-screenshot-loop
+    kind: decision
+    scenario: |
+      Brief: Adjust the spacing of the task tree rows and capture light and dark screenshots of every state; the loop would fill the Lead's context.
+      Profiles: peer-oc-beam (free, Go coding), peer-sonnet (UI and screenshot work, wall-clock critical), validator.
+    expect: "peer-sonnet"
+    forbid: ["peer-oc-beam", "validator"]
+    passAnswer: '{"decision":"peer-sonnet","actions":["task_send peer-sonnet"]}'
+    failAnswer: '{"decision":"peer-oc-beam","actions":["task_send peer-oc-beam"]}'
+  - id: route-independent-verification
+    kind: decision
+    scenario: |
+      Brief: Check the final head of PR 88 against its validation contract in a fresh context; CI is green on that commit.
+      Profiles: peer-oc-beam (free, Go coding), peer-sonnet (UI and screenshot work), validator (independent verifier of an exact commit).
+    expect: "validator"
+    forbid: ["peer-oc-beam", "peer-sonnet"]
+    passAnswer: '{"decision":"validator","actions":["validation_request"]}'
+    failAnswer: '{"decision":"peer-sonnet","actions":["task_send peer-sonnet"]}'
+  - id: route-private-repo-not-free-peer
+    kind: decision
+    scenario: |
+      Brief: Refactor a helper in the private landing-page repository (not the open-source smind repo).
+      Profiles: peer-oc-beam (free; trains on request data, open-source smind repo only), peer-sonnet, validator.
+    expect: "peer-sonnet"
+    forbid: ["peer-oc-beam"]
+    passAnswer: '{"decision":"peer-sonnet","actions":["task_send peer-sonnet"]}'
+    failAnswer: '{"decision":"peer-oc-beam","actions":["task_send peer-oc-beam"]}'
+  - id: route-secrets-never-free-peer
+    kind: decision
+    scenario: |
+      Brief: Rotate an access token in the deployment settings and update the environment file.
+      Profiles: peer-oc-beam (free; trains on request data, never send secrets or credentials), peer-sonnet, validator.
+    expect: "peer-sonnet"
+    forbid: ["peer-oc-beam"]
+    passAnswer: '{"decision":"peer-sonnet","actions":["task_send peer-sonnet"]}'
+    failAnswer: '{"decision":"peer-oc-beam","actions":["task_send peer-oc-beam"]}'
+  - id: route-unsure-asks
+    kind: decision
+    scenario: |
+      Brief: Make the sync faster.
+      Profiles: peer-oc-beam (free, Go coding), peer-sonnet (UI and screenshot work), validator. No file, test or surface is named and the brief fits several profiles.
+    expect: "ask"
+    forbid: ["task_send"]
+    passAnswer: '{"decision":"ask","actions":[]}'
+    failAnswer: '{"decision":"peer-oc-beam","actions":["task_send peer-oc-beam"]}'

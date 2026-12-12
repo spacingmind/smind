@@ -77,6 +77,16 @@ type RunFact struct {
 	// WakeNoDispatch: an orchestrator wake/run ended without starting or
 	// queueing a child run (no task_new/task_send tool call).
 	WakeNoDispatch bool
+	// Route is the routing decision recorded on the task's newest run (#1280).
+	Route *Route
+}
+
+// Route is a seat's structured routing decision for a child launch: the
+// profile it chose, why, and its confidence from 0 to 1.
+type Route struct {
+	Profile    string  `json:"profile"`
+	Reason     string  `json:"reason,omitempty"`
+	Confidence float64 `json:"confidence"`
 }
 
 // Run state constants for RunFact.State / Node.Run.State.
@@ -162,6 +172,9 @@ type NodeRun struct {
 	// WakeNoDispatch marks an orchestrator wake/run that ended without
 	// starting or queueing a child run.
 	WakeNoDispatch bool `json:"wakeNoDispatch,omitempty"`
+	// Route is the routing decision recorded on the task's newest run
+	// (#1280); omitted when none.
+	Route *Route `json:"route,omitempty"`
 }
 
 // NodeUsage bundles a node's own usage, its subtree rollup (every
@@ -379,6 +392,7 @@ func BuildWithRemote(tasks []Task, facts map[int64]RunFact, usage map[int64]Usag
 				ExpiredPermissions: f.ExpiredPermissions, LastPermissionExpiredAt: f.LastPermissionExpiredAt,
 				FailureKind: f.FailureKind, Window: f.Window, ResetAt: f.ResetAt, ResetInferred: f.ResetInferred, Action: f.Action,
 				NoProgress: f.NoProgress, WaitingDecision: f.WaitingDecision, WakeNoDispatch: f.WakeNoDispatch,
+				Route: f.Route,
 			},
 			Counts: rec.counts,
 			Usage:  NodeUsage{Own: usage[t.ID], Subtree: rec.usage, ArchivedDescendants: rec.archived},

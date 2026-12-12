@@ -26,12 +26,16 @@ and click **Create workspace**. Without a title, smind uses the folder name.
 From the command line:
 
 ```sh
-smind workspace create ~/code/my-app my-app hard
+WS_ID=$(smind workspace create ~/code/my-app my-app hard | cut -f1)
 smind workspace ls
 ```
 
-`workspace create` takes the repository path, a name and a policy word. It
-prints the new workspace id. You need the id for the other commands.
+`workspace create` takes three arguments: the folder path, a display name, and
+a routing-policy label (`hard` — currently required by the CLI and stored on
+the workspace, though not acted on by the daemon yet). It prints tab-separated
+fields starting with the new workspace ID, so `cut -f1` captures `WS_ID` for
+later commands. Run `smind workspace ls` to list existing workspaces and their
+IDs.
 
 A workspace can also run setup and teardown scripts in each task worktree. See
 `smind workspace setup show|set|clear` in the [CLI reference](cli-reference.md),

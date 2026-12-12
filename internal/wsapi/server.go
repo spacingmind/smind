@@ -119,6 +119,9 @@ type API struct {
 	Pruner    *runs.Pruner
 	Terminals *terminal.Registry
 
+	// requestLog records one JSON line per wsapi dispatch (issue #1415); nil disables it.
+	requestLog *RequestLog
+
 	automations *automationHost
 	browser     *browserHost
 	inbox       *inboxHost
@@ -247,6 +250,9 @@ func (a *API) Close() {
 	a.browser.close()
 	a.Runs.CloseAll()
 	a.Terminals.CloseAll()
+	if a.requestLog != nil {
+		_ = a.requestLog.Close()
+	}
 }
 
 // SetAuthorizer replaces the /ws admission rule. internal/server uses it to
@@ -254,6 +260,16 @@ func (a *API) Close() {
 // to keep the daemon-token query rule for true loopback callers only. It is not
 // safe to call while requests are being served.
 func (a *API) SetAuthorizer(fn func(*http.Request) bool) { a.authorize = fn }
+
+// SetRequestLog installs the wsapi request logger (issue #1415). nil disables it.
+func (a *API) SetRequestLog(l *RequestLog) { a.requestLog = l }
+
+// CloseRequestLog flushes and closes the wsapi request log, if configured.
+func (a *API) CloseRequestLog() {
+	if a.requestLog != nil {
+		_ = a.requestLog.Close()
+	}
+}
 
 // ServeTransport serves one RPC connection to completion over tr (channel
 // "e2ee": a relay-bridged session) -- same
@@ -294,6 +310,7 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 	c.heavyLimit = a.heavyReadLimit
 	c.admit = a.admit
 	c.runs = a.Runs // run-scoped identity is set later by session.identify
+	c.reqLog = a.requestLog
 	c.eventsSub = newSubscriber()
 	c.eventsBus = a.bus
 	c.eventsJournal = a.jb
@@ -406,7 +423,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		return err == nil && view.MergeReady
 	})
 	valCI := func(ctx context.Context, taskID int64, sha string) (string, bool, error) {
-		return validationCIGate(ctx, gitSvc, gh, db, taskID, sha)
+		return validationCIGate(ctx, gitSvc, ghCIForge{gh}, db, taskID, sha)
 	}
 	valSeat := newValidationSeat(valSvc, wm, db, reg, runner, profReg, valCI)
 	valSeat.reconcileAll()
@@ -423,7 +440,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	acctReg.SetNotifier(busAccountNotifier{bus: bus, onChange: gs.credentialChanged})
 	treeLim := treechannel.NewLimiter()
 	treeNarr := treechannel.NewNarrator(db)
-	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr)
+	pf := &preflightDeps{runner: runner, acctReg: acctReg, reg: reg, profReg: profReg, db: db, gate: gs, treeLim: treeLim}
+	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr, pf)
+	hs["profile.check"] = handleProfileCheck(pf)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, nil)
 	info := newDaemonInfo(time.Now())
 	for method, h := range gitHandlers(gitSvc, focus, prFocus) {
@@ -558,7 +577,8 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	reg.SetBrowserSockets(browserH)
 	reg.SetBrowserGate(runs.StoreBrowserGate(db, func() bool { return browserH.killSwitch() }))
 	reg.AddObserver(browserH)
-	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, configFleetEnabled), gitSvc, fauth.provider)
+	fleetEnabled, resetFleet := memoFleetEnabled(func() bool { return configFleetEnabled() })
+	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, fleetEnabled), gitSvc, fauth.provider, fleetEnabled, resetFleet)
 	inboxRef.Store(inboxH)
 	origValPublish := valSvc.Publish
 	valSvc.Publish = func(taskID, id int64, status string) {
@@ -618,6 +638,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		Path: filepath.Join(config.Dir(), "steward", "policy.yaml"), Enabled: configStewardPolicyEnabled, Audit: db,
 		SmindHome: config.Dir(), WorkspaceRules: wsmode.WorkspaceRules(db),
 	})
+	pf.policyEngine = policyEngine
 	reg.SetPolicyEngine(policyEngine)
 	// Steward Mode (#1334, #1338): the approver reads each workspace's mode on
 	// every ask, so a switch is live; Supervised workspaces never reach its
@@ -665,7 +686,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 			return s
 		},
 	}))
-	for method, h := range policyHandlers(policyEngine, db) {
+	for method, h := range policyHandlers(policyEngine, db, wm.WorkspaceDefaultBase) {
 		hs[method] = h
 	}
 	for method, h := range heredocRevealHandlers(reg, db) {
@@ -673,6 +694,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	policySweep := startPolicySweeper(db)
 	admit := newSeatAdmission(reg, profReg, db)
+	inboxH.admit = admit
 	profileListRaw := hs["profile.list"] // the plugin session must not get the seat-filtered form
 	hs["profile.list"] = admit.wrapProfileList(hs["profile.list"])
 	// #1068 (ADR-0027 R6): the structured handoff pair. handoff.submit is a

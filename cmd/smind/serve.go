@@ -203,15 +203,16 @@ func cmdServe(args []string) int {
 	}
 	srv.API().AttachUsage(poller, registry, passive)
 	zsrc := &zaiInstanceSource{reg: providers.Default(), secrets: db}
-	cliSrc := &cliInstanceSource{reg: providers.Default()}
+	cliSrc := &cliInstanceSource{reg: providers.Default(), secrets: db}
 	combinedSrc := &combinedUsageInstances{sources: []wsapi.ProviderUsageInstances{zsrc, cliSrc}}
 	cliFetcher := &cliInstanceFetcher{reg: providers.Default()}
 	combinedFetcher := &combinedInstanceFetcher{reg: providers.Default(), zai: quota.NewZaiInstanceFetcher(zsrc, nil), cli: cliFetcher}
 	pu := quota.NewProviderUsage(combinedFetcher, quota.WithProviderUsageEnabled(uc.Enabled))
+	hydratePassiveProviderUsage(db, pu)
 	defer pu.Close()
 	srv.API().AttachProviderUsage(pu, combinedSrc)
 	srv.API().Runs.SetProviderQuota(&providerQuotaAdapter{pu: pu, inst: zsrc, routing: uc.Routing, thresholdPct: float64(uc.ExhaustThresholdPct)})
-	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu})
+	srv.API().Runs.SetProviderUsageRecorder(&providerUsageRecorderAdapter{pu: pu, store: db, reg: providers.Default()})
 	srv.API().Runs.SetHeadroomSource(&cachedHeadroomAdapter{reg: providers.Default(), pu: pu, poller: poller, accts: registry, passive: passive})
 	srv.API().Runs.SetHeadroomScope(cfg.Orchestration.Headroom.Scope)
 	srv.API().Runs.SetHeadroomStaleAfter(time.Duration(cfg.Orchestration.Headroom.StaleMinutes) * time.Minute)
@@ -222,8 +223,17 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{Auto: cfg.Chat.AutoCompact, KeepTurns: cfg.Chat.CompactKeepTurns, Budget: cfg.Chat.CompactBudget})
 	srv.API().Runs.SetTracingConfig(cfg.Tracing)
+	srv.API().Runs.SetHoldOnAskTimeout(cfg.Permissions.OnAskTimeout != config.OnAskTimeoutDeny)
+	if cfg.Logging.Requests {
+		if rl, err := wsapi.NewRequestLog(); err != nil {
+			log.Printf("wsapi request log: %v (request logging disabled)", err)
+		} else {
+			srv.API().SetRequestLog(rl)
+		}
+	}
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
+	srv.API().Runs.SetRouteConfidenceFloor(cfg.Orchestration.RouteConfidenceFloor)
 	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)
 	srv.API().Runs.SetProgressDigest(time.Duration(cfg.Orchestration.ProgressDigestSeconds) * time.Second)
 	// E6 (#1275): run.progress summaries go to the event journal, where the
@@ -353,7 +363,15 @@ func cmdServe(args []string) int {
 	// #1385: the PR watch poller. A watch is a persisted declared interest, so
 	// it polls with no client connected and needs no automations.enabled; zero
 	// watches means zero forge calls. Its calls book the prwatch budget lane.
-	prPoller := &prwatch.Poller{DB: db, Provider: srv.API().ForgeProvider, Sink: prwatch.JournalSink{DB: db}}
+	prPoller := &prwatch.Poller{
+		DB:       db,
+		Provider: srv.API().ForgeProvider,
+		Sink:     prwatch.JournalSink{DB: db},
+		NotifyOwner: func(n prwatch.OwnerNotice) error {
+			noticeID := fmt.Sprintf("prwatch-owner:%d:%d", n.WatchID, n.EventID)
+			return srv.API().Runs.NotifyTaskPRFailure(n.TaskID, noticeID, prwatch.FormatOwnerNotice(n))
+		},
+	}
 	crash.GoFatal("smind.prwatchPoller", func() { prPoller.Run(ctx, 30*time.Second) })
 
 	// #1460: host-pressure advisories over the notice path. The loop samples
@@ -362,7 +380,20 @@ func cmdServe(args []string) int {
 	// blocks a tool call, stops a run or starts one.
 	wtRoot, _ := cfg.Worktrees.ResolveRoot()
 	hostSrc := hostwatch.NewPlatformSource(hostwatch.DefaultRoots(wtRoot, config.Dir(), ""))
-	wireHostWatch(ctx, cfg.Orchestration.HostWatch, srv.API(), hostSrc)
+	hostAdv := wireHostWatch(ctx, cfg.Orchestration.HostWatch, srv.API(), hostSrc)
+
+	// #1422: capacity nudge for idle Supervisors with targetLeadCount set.
+	// Uses the host-pressure advisor as its machine gate, queries open issues
+	// lazily through the forge seam with caching, and delivers nudges through
+	// the existing child_event notice queue.
+	capNudger := runs.NewCapacityNudger(runs.CapacityNudgerConfig{
+		Registry: srv.API().Runs,
+		Forge:    srv.API().ForgeProvider,
+		Gate:     func() bool { return hostAdv.Level() == hostwatch.LevelOK },
+	})
+	crash.GoFatal("smind.capacityNudge", func() {
+		capNudger.Run(ctx, runs.DefaultCapacityNudgeInterval)
+	})
 
 	stopStall := wireStallAlert(ctx, db, srv.API(), srv.API().Runs, cfg.Orchestration.StallAlertMinutes)
 	srv.API().SetStallReloader(func(minutes int) error {

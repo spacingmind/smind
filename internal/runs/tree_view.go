@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/runs/failure"
+	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/tasktree"
 )
 
@@ -50,6 +51,9 @@ type TaskRunFact struct {
 	// WakeNoDispatch marks an orchestrator wake/run that ended without
 	// starting or queueing a child run (no task_new/task_send tool call).
 	WakeNoDispatch bool
+	// Route is the structured routing decision recorded on the task's newest
+	// run (#1280), nil when that run has none.
+	Route *store.RunRoute
 }
 
 // taskRunFactSnapshot is one run's contribution to TaskRunFacts, read
@@ -79,6 +83,8 @@ type taskRunFactSnapshot struct {
 	noProgress      bool
 	waitingDecision bool
 	wakeNoDispatch  bool
+
+	route string
 }
 
 // TaskRunFacts summarizes the registry's in-memory runs per task id in
@@ -130,6 +136,8 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 			noProgress:      noProgress,
 			waitingDecision: waitingDecisionFlag,
 			wakeNoDispatch:  wakeNoDispatchFlag,
+
+			route: r.route,
 		})
 		r.mu.Unlock()
 	}
@@ -145,6 +153,8 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		expired          int
 		lastExpired      time.Time
 		noProgress       bool
+		newest           taskRunFactSnapshot // newest-started run of any state
+		hasNewest        bool
 	}
 	byTask := make(map[int64]*acc, len(snaps))
 	for _, s := range snaps {
@@ -152,6 +162,10 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 		if a == nil {
 			a = &acc{}
 			byTask[s.taskID] = a
+		}
+		if !a.hasNewest || s.startedAt > a.newest.startedAt {
+			a.newest = s
+			a.hasNewest = true
 		}
 		a.pending += s.pending
 		a.pendingQuestions += s.pendingQuestions
@@ -177,6 +191,9 @@ func (reg *Registry) TaskRunFacts() map[int64]TaskRunFact {
 	for taskID, a := range byTask {
 		f := TaskRunFact{PendingPermissions: a.pending, PendingQuestions: a.pendingQuestions, RunningRunIDs: []string{}}
 		f.ExpiredPermissions, f.LastPermissionExpiredAt = a.expired, timePtrIfSet(a.lastExpired)
+		if rt, ok := store.DecodeRunRoute(a.newest.route); ok {
+			f.Route = &rt
+		}
 		if a.hasRunning {
 			// A running run is the task's live state; waiting_permission /
 			// waiting_question win while any run has a pending request (§4.1, ADR-0055 §3).

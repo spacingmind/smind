@@ -24,7 +24,7 @@ func registerMCPTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_list", Description: "List tasks in a workspace. Keys: tasks[{id,title,status,branch,worktreePath,...}], nextCursor, host."}, mcpTaskList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "chat_list", Description: "List a task's chats. Keys: chats[{id,title,archived,...}]."}, mcpChatList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "chat_new", Description: "Create a chat under a task. Its first run gets a bounded task handoff seed by default; noSeed opts out. Keys: chat{id,title,...}."}, mcpChatNew(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_send", Description: "Start a run (returns {runId} immediately). Keys: runId, chatId, queued, queueId, position, host. Optional: profileId, model, permissionMode (no auto-approving modes), prompt or promptFile, brief. With host: starts remote run."}, mcpTaskSend(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_send", Description: "Start a run (returns {runId} immediately). Keys: runId, chatId, queued, queueId, position, host. Optional: profileId, model, permissionMode (no auto-approving modes), prompt or promptFile, brief, route. With host: starts remote run."}, mcpTaskSend(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_archive", Description: "Archive a finished task (checkpoints uncommitted changes onto its branch, removes worktree dir). Refuses while a run is active. Keys: task{id,...}."}, mcpTaskArchive(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "pr_watch", Description: "Watch your own task's PR."}, mcpPRWatch(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_follow", Description: "Follow a task: hear about its finished runs on your own chat without sending to it. Keys: follow{id,targetTaskId,kinds,state,followUntil}, suppressed. Optional kinds (run|failure|handoff) and followUntil (RFC3339)."}, mcpTaskFollow(client))
@@ -103,11 +103,12 @@ type taskNewOutput struct {
 	IdempotencyKey string `json:"idempotencyKey,omitempty"`
 	Replayed       bool   `json:"replayed,omitempty"`
 	Note           string `json:"note,omitempty"`
-	// Quota headroom and auto-pick result (#1430).
-	Headroom       string `json:"headroom,omitempty"`
-	ProfileID      int64  `json:"profileId,omitempty"`
-	ProfileName    string `json:"profileName,omitempty"`
-	AutoPickReason string `json:"autoPickReason,omitempty"`
+	// Quota headroom, auto-pick result (#1430), and preflight warnings (#1423).
+	Headroom       string   `json:"headroom,omitempty"`
+	ProfileID      int64    `json:"profileId,omitempty"`
+	ProfileName    string   `json:"profileName,omitempty"`
+	AutoPickReason string   `json:"autoPickReason,omitempty"`
+	Warnings       []string `json:"warnings,omitempty"`
 }
 
 // mcpTaskNew wraps task.create: {workspaceId, title, spaceId?} -> the
@@ -165,6 +166,13 @@ func mcpTaskNew(client *wsclient.Client) mcp.ToolHandlerFor[taskNewInput, taskNe
 		}
 		if reason, ok := task["autoPickReason"].(string); ok {
 			out.AutoPickReason = reason
+		}
+		if rawWarnings, ok := task["warnings"].([]any); ok {
+			for _, w := range rawWarnings {
+				if s, ok := w.(string); ok && s != "" {
+					out.Warnings = append(out.Warnings, s)
+				}
+			}
 		}
 		return nil, out, nil
 	}

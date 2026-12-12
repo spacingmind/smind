@@ -129,6 +129,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
 | `brief` | `required` checks the brief an agent sends to this seat (see "Lead-to-Peer briefs"); empty (default) = free text. `profile.update` keeps the stored value when absent; `none` clears it |
 | `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
+| `targetLeadCount` | optional Human-only Supervisor target for concurrent live product leads (#1422); unset disables the capacity nudge |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
 `lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
@@ -299,6 +300,31 @@ unnoticed run.
     `profileName`, `autoPickReason`). Shared dispatch preparation lives in
     `internal/wsapi/dispatch.go` so seat preflight (#1423) slots into the same
     `task.create` / `run.start` hook.
+- **Seat preflight (`task_new`, `task_send`, `smind profile check <id>`, #1423):**
+  One shared preflight engine (`internal/wsapi/preflight.go`) runs before
+  `task.create` (when a profile is passed or auto-picked) and `run.start`
+  (CLI, MCP, and RPC), and on demand via `profile.check` / `smind profile check <id>`:
+  - **Provider login (`login`):** Refuses before any process starts when the
+    provider has unset required secrets, a recent `auth_expired` gate mark, or
+    expired smind account credentials, naming the provider and login command.
+    Never reads or copies external CLI token/credential files; when no reliable
+    signal is available, reports `unknown` and does not refuse.
+  - **Model and thinking level (`model`, `thinking`):** Refuses an unsupported
+    model or thinking level with the valid options listed (or `none` for
+    providers that take no reasoning level).
+  - **Chat provider (`chat_provider`):** On `run.start`, refuses if the target
+    chat is already bound to a different provider (unless `switchProvider` is
+    set), hinting `smind task chat new`.
+  - **Child profile (`child_profile`):** For managed seat callers, refuses
+    profiles outside the caller's allowed child profiles (`childPolicy` /
+    `child_profile_ids`) on both `task.create` and `run.start`.
+  - **Policy seat (`policy_seat`):** For `lead` and `validator` seats when a
+    permission policy is active or present, warns (never refuses) if the seat
+    (by exact name or role) is absent from every policy rule's `seats:` list.
+  - **Plan window (`plan_window`):** Warns (never refuses) when the provider's
+    plan window is known exhausted, including the reset time when known.
+  Warnings are returned on `task.create` and `run.start` results (RPC and MCP)
+  and printed to stderr by `smind task new` and `smind task send`.
 - A tree with unfinished work and no meaningful progress for its seat's
   stuck-after (or `orchestration.stallAlertMinutes`, default 15, 0 = off, when
   the seat has none) raises a stall alert once per episode (`internal/stall`).
@@ -495,6 +521,66 @@ while the host is red, hold new lead launches, and resume after 2 consecutive
 green samples. That AUTO-HOLD rule is documented here rather than coded in
 this daemon.
 
+### Supervisor capacity nudge (#1422)
+
+When a Supervisor profile sets `targetLeadCount` (Human-only via
+`profile.create`/`profile.update`; unset by default, so existing profiles see
+no behaviour change), `runs.CapacityNudger` checks on a periodic tick (default
+1 minute) whether an idle Supervisor task has free product-lead slots:
+
+- **Eligibility:** the Supervisor task is non-archived, not currently running,
+  has a runnable chat with no queued work, belongs to a workspace with no
+  active line stop, and has fewer live product-lead child tasks than
+  `targetLeadCount` (validator, steward, and peer children do not consume lead
+  slots).
+- **Machine gate:** the host-pressure advisor (`internal/hostwatch`) must be
+  `ok`. While the gate fails, all slots are full, or no Supervisor has
+  `targetLeadCount` set, no nudge is sent and no forge call is made.
+- **Lazy cached issue lookup:** only when the gate passes and a slot is free,
+  the daemon queries open issues through the existing forge seam
+  (`forge.Provider.Search`) with a per-workspace TTL cache (default 5 minutes).
+  Each refresh makes at most two searches, each limited to 30 results after
+  filtering by open state, priority label (including supported aliases), and
+  exclusion of `blocked`. Separate P1 and P2 pages prevent newer ineligible
+  issues or P2s from hiding P1s; each page prefers older issues. Blocked-label
+  variants and live-task references are checked locally, so more than 30
+  such exclusions within one priority can still exhaust that bounded page.
+  Eligible issues are open, labelled priority P1 or P2, not labelled `blocked`,
+  and not already referenced by any live (non-archived) task title or branch in
+  the workspace; they are ordered P1 before P2, then by issue number.
+- **Notice delivery & dedupe:** the daemon enqueues one `[capacity nudge]`
+  block through the existing `child_event` notice queue (reusing the same
+  sticky wake settings, debounce, headroom block, and wake meter), naming the
+  free slot count and top candidate issues. Repeated idle ticks are deduplicated
+  and rate-limited to at most one nudge per window (default 15 minutes) until
+  the free slot count or candidate issue list changes. The daemon never chooses
+  seats or writes briefs.
+
+## Routing decision on a child launch (#1280)
+
+Choosing a profile for a child is an LLM decision; a seat can now record it. `task_send`
+(and the `run.start` RPC under it) takes an optional `route: {profile, reason, confidence}`:
+`profile` is the profile name the seat chose (as `profile_list` shows it), `reason` one
+sentence (max 500 characters), `confidence` a number from 0 to 1. A bad route (no profile,
+confidence outside 0..1) is refused before anything starts. `task_new` takes no route: it
+creates a task and starts no run; the route belongs to the `task_send` that starts one.
+`route` is not supported together with `host`, and `smind task send` has no flag for it.
+
+- **Recorded.** The route is stored on the run (`runs.route`, JSON), is kept when the
+  prompt is queued behind a busy chat and delivered later, and shows on the task's node in
+  `task.tree` as `run.route` (the newest run's route; omitted when it has none).
+- **Confidence floor.** `orchestration.routeConfidenceFloor` (config file only, read at
+  daemon start, default `0` = off, valid `0`..`1`) is a Human setting: no tool or RPC lets a
+  seat change it. With it set, a `run.start` whose route confidence is below the floor
+  **does not start the child**. The call answers `{held: true, reason: "route_below_floor",
+  floor, question, posted}` and posts the question to the tree channel, mentioning the
+  caller's parent task when it has one (otherwise the Human reads it in the tree). Send again
+  once it is answered. A route at or above the floor, and a send with no route, start as before.
+- **Eval fixtures.** `docs/validation/eval-sets/routing.yaml` is a set of briefs with the
+  expected profile, in the decision-case format of the evaluation harness below; it is scored
+  offline (`TestRoute_FixtureExport_ForEval`) and a prompt change is measured by feeding the
+  same scenarios through the prompt under test.
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:
@@ -569,10 +655,13 @@ traced to specific tests, mutations, frames, and diff scope.
    rejects a test or command whose `cd` target does not resolve in the Lead's
    worktree.
 3. **Once, on the final head.** Request validation once, on the final PR head,
-   after GitHub CI is green on that exact commit. `validation.request` refuses
-   while CI on that commit is pending or red, unless `noCIGate`/`--no-ci-gate`
-   is set. A repo without a GitHub remote is unaffected. Re-request only after
-   fixing a fail/blocked verdict.
+   after GitHub CI is green on that exact commit. `validation.request` refreshes
+   the task's PR CI snapshot before deciding and refuses while CI on that commit
+   is pending or red, unless `noCIGate`/`--no-ci-gate` is set. If CI state cannot
+   be refreshed (or the poller can only return a stale cached snapshot), the gate
+   fails closed with a `could not refresh CI state` error rather than silently
+   using stale cached state. A repo without a GitHub remote is unaffected.
+   Re-request only after fixing a fail/blocked verdict.
 4. **Verdict.** A `validator` or `validator-<suffix>` seat reads the exact
    commit and submits a **verdict**: `pass`, `fail` or `blocked`, bound to that
    commit (`verdict.go`; parsed strictly, 256 KiB cap). The prompt states the
@@ -672,7 +761,8 @@ and Lead reasoning never enter the validator prompt.
 `smind eval` runs a set of named tasks against one profile and records pass/fail, cost,
 duration and failure kind per case, with a baseline comparison and a JSON export. It is
 on demand and human-only (it spends real quota); cases run as tasks of a workspace reserved
-for evals. See [validation/eval-harness.md](validation/eval-harness.md).
+for evals. See [validation/eval-harness.md](validation/eval-harness.md). The routing
+fixtures (`routing.yaml`) live with the other decision sets.
 
 ### Seat brief evaluation
 
@@ -748,6 +838,19 @@ steward, stall and fleet events, and inbox setters) with a 250 ms debounce and
 no periodic 2 s poll. When the derived fingerprint changes, `wsapi` publishes
 `inbox.changed`.
 
+**Agent read-only access (#1478):** Two read-only MCP tools (`inbox_list` with
+optional `{kinds, states, limit}`, and `inbox_count`, both annotated
+`ReadOnlyHint: true`) wrap `inbox.list` and `inbox.count`. The daemon admits
+run-scoped callers only when the caller's seat profile grants
+`orchestrationTools` (supervisor/lead seats); peers, validators, unmanaged
+profiles and unprofiled runs are refused with the standard agent-refusal error.
+Reads return the same derived rows and counts as the web inbox (permission rows
+carry only the redacted summary and ids, never more detail than
+`task_permissions`), never mark items seen, never poke the inbox consumer, and
+make no provider or network call. `inbox.seen`, `inbox.snooze`, `inbox.resolve`
+and `inbox.act` stay Human-only, remain off `RunScopedMethods`, and have no MCP
+tool.
+
 ## Watching a PR (#1385)
 
 A **watch** is a persisted, declared interest in one task's pull request (`pr_watches`, with the mapped changes in
@@ -765,6 +868,40 @@ a PR, ended its turn and nobody heard about CI. Decided 2026-12-08 on #1385 (the
   `merged`/`closed` (terminal: the watch completes). A push is a cursor update, not an event, so a fix push that fails CI is
   a new `check_failed` by design. A PR first seen never replays its reviews and comments. Events carry ids, enums, handles and
   capped check names: **never a review body, a comment body or a check log**.
+- **Infra vs test failure classification and auto-rerun (#1421).** When a watched PR's checks transition to failing, the
+  poller classifies each failed check as `infra` (`CANCELLED`, `TIMED_OUT`, `STARTUP_FAILURE`, a runner-lost job with no
+  failed step, or a known setup/checkout/cache step failure inspected via `gh run view <runId> --json jobs` behind the
+  `forge.WorkflowJobLister` seam) or `test` (any failed test/build step, or unknown). If **any** failed check on the PR is
+  `test` (including when `fail-fast` cancels sibling jobs), the failure is classified as `test`.
+  - **`infra`:** re-runs the failed workflow run via `gh run rerun <runId> --failed` (`forge.WorkflowRerunner`), capped at
+    **1 re-run per head SHA** and **5 per PR** (persisted in `pr_watch_reruns`). The first auto-rerun suppresses the
+    high-attention inbox item while the re-run executes; a second infra failure on the same head (or past the 5-per-PR cap)
+    is **not** re-run and escalates to a high-attention `pr` inbox item. The escalation is **durable**: every poll also
+    derives it from stored state (the head's `pr_watch_reruns` row used, no re-run pending, no uncleared stored
+    `check_failed` for the head) and stores it again if missing; it stays until the head changes or a `check_passed`.
+    A failed step of a test/build kind anywhere in a job (even beside a failed setup or post step) makes that job, and so
+    the PR, `test`, including when the job or check concluded cancelled or timed out. Job steps are inspected before
+    falling back to the check conclusion.
+    The allowance is claimed durably before dispatch. A failed ledger insert blocks dispatch and escalates to the
+    owner and inbox. Dispatch failures are recorded on the claim and consume the allowance; interrupted dispatches
+    leave a claimed row, so a crash cannot silently grant another attempt.
+    - **Pending re-run.** While a re-run is pending (`rerunAwaiting`, persisted in the watch's snapshot, so it survives a
+      daemon restart) the details are re-read on **every poll** regardless of the list row or `updatedAt` (the only place
+      that spends extra GitHub calls: one details read, two booked calls, per poll per such watch). A red read at the
+      next poll on the same head is the re-run's own failure and is classified; `rerunAwaiting` clears on a head change,
+      a settled non-red/non-pending rollup, a classified failure, or an already-seen fingerprint.
+    - **State audit.** Decisions read: the list row (state, counts, `updatedAt`), the persisted snapshot, stored events,
+      `pr_watch_reruns` and the audit log; all are in SQLite, so a restart between polls changes nothing. In-memory only:
+      the per-repo 15 s floor, the repo cache and the auth-suspension map; losing them costs at most one early list call
+      or one status recheck, never a missed or duplicated decision. A failing check set that changes without the rollup
+      changing (same head, no re-run pending) is not re-classified until the rollup transitions; the stored escalation
+      or test notice for the head stays valid meanwhile.
+  - **`test`:** never re-run. The poller fetches a bounded, sanitized log tail via `CheckLog` (at most 40 lines / 4 KiB,
+    fenced as untrusted data) and delivers the failing check name(s) and excerpt to the owning task's newest runnable chat
+    via `Runs.NotifyTaskPRFailure`, without placing raw log text in `pr_watch_events`.
+  - **Audit:** every classification and decision (`rerun`, `escalate`, `rerun_failed`, `notify_owner`) writes an append-only
+    `task_audit` row (`kind: "pr_watch_check_failure"`). All GitHub calls are booked on the `prwatch:` budget lane and fire
+    only on check-change transitions.
 - **Surfaces.** Each poll appends one `watch.pr` journal event (bus topic `watch.pr`): the task's followers get **one
   coalesced `[child event]` notice per poll**, and the inbox gets a **derived `pr` item** (nothing is stored as a
   notification row): the newest unacknowledged event that still matters, `check_failed` leaving when a later
@@ -1019,3 +1156,72 @@ commits beyond its base or a dirty worktree is kept and an audit row records
 a human archive (worktree removed, branch kept) and an audit row records
 `archived`. The check runs on run end in the tree and once at daemon start for
 tasks left over.
+
+### Worktree GC (#1425)
+
+Finished task worktrees pile up on disk. The engine can collect them on its own
+tick. It is **off until a human sets `automations.worktreeGc: true`** in
+`config.yaml` (never writable through `config.set`), it runs only while the
+automation kill switch `automations.enabled` is on and the engine is not paused,
+and `automations.worktreeGcDryRun: true` makes it report only (every decision is
+audited as `would_archive`, nothing is archived or deleted). A sweep runs at
+most every 30 minutes, archives at most 10 tasks, and handles a tree leaf-first.
+
+A task is archived only when every one of these holds; the first that fails is
+the audited skip reason:
+
+1. It carries no keep marker. `smind task keep <id>` (and `--off`) is the RPC
+   `task.setKeep`: human-only, not on the agent method list, named in the
+   human-only table and refused to run-scoped callers, so an agent can neither
+   set nor clear it. Mark a standing Supervisor.
+2. It is not the target task of an automation.
+3. Every child task is already archived.
+4. It was untouched for an hour, and its tree has no running or waiting run, no
+   queued prompt and no pending permission or question.
+5. It has a worktree to reclaim (in-place, worktree-none and gitless tasks are
+   left alone) and its pull request is not open.
+6. Its pull request is merged or closed, or it is merged by ancestry, or it has
+   no commits beyond the integration branch. Facts come from local git and the
+   cached PR snapshot; only a task that otherwise qualifies but has no known PR
+   spends the git state service's bounded forge lookup, at most three per sweep.
+7. The #1405 archive guard passes (no uncommitted tracked changes, no commits
+   off the pushed branch). It is re-run at archive time and never forced.
+
+The facts above are read before the archive, so the archive itself is the commit
+point. It is one conditional update (`archive only while there is no keep
+marker`), and a keep a human sets at any point before it wins: the sweep records
+a skip with the reason `keep`. The checkpoint, worktree removal and branch
+deletion happen only after that update succeeded. The other conditions can
+change between the facts and the archive too, and the archive step covers them
+without a re-read: the archive guard (7) is re-run at archive time, so new
+uncommitted or unpushed work refuses it; a run or permission that appears after
+the read is refused by the registry's archive claim (`TryBeginArchive`); an
+automation that starts targeting the task only pauses on the archived target as
+it would for a human archive; and a pull request that opens leaves the pushed
+branch intact, so nothing is lost.
+
+After the archive the task's local branch is deleted only when smind created
+it, it has no commit of its own past its fork point and none beyond the
+integration branch, nobody else has it checked out, and its tip did not move
+during the archive. A branch with commits is always kept. Every archive and
+every skip is written to the `worktree_gc_audit` table and the daemon log with
+its reason; a repeated identical skip is not re-audited.
+
+The sweep is idempotent and self-healing. The archive update also inserts the
+task into `worktree_gc_cleanup` in the same transaction, and the row is deleted
+only when the cleanup finished. Every sweep first retries the cleanup of the
+tasks still listed (the same checkpoint-then-remove step, which is a no-op for
+a worktree that is already gone). It never re-decides the archive, never forces,
+and skips a task a human has marked keep. Each retry is audited as
+`cleanup_done` or `cleanup_failed` with its reason, one row per attempt. A
+retry does not delete the branch: a leftover branch is harmless, and the
+no-commits-of-its-own proof is only taken at archive time.
+
+| Step | If it fails midway |
+| --- | --- |
+| archive row (+ cleanup-pending row) | One transaction: both or neither. A keep marker makes it a no-op, so a kept task is untouched. |
+| checkpoint | The task stays archived and pending; the worktree is untouched; the next sweep retries and audits. |
+| worktree removal | Same: pending, retried. Removal of a missing worktree succeeds. |
+| branch deletion | Not retried by design: the branch stays, nothing leaks but a ref. If it ran but was not recorded, the audit says so. |
+| clearing the pending row | The retry runs again on the next sweep and finds nothing to remove. |
+| audit write | Logged only; it never blocks or reverses the work, and the pending row, not the audit, drives the retry. |

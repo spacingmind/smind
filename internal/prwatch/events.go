@@ -36,18 +36,19 @@ const (
 // Snapshot is what a poll remembers of a PR: coarse state for change
 // detection, plus the keys of the reviews and comments already seen.
 type Snapshot struct {
-	State      string   `json:"state"`
-	Checks     string   `json:"checks"`
-	Failed     int      `json:"failed"`
-	Review     string   `json:"review"`
-	Mergeable  string   `json:"mergeable"`
-	HeadSha    string   `json:"headSha"`
-	Draft      bool     `json:"draft"`
-	UpdatedAt  string   `json:"updatedAt"`
-	HadFailure bool     `json:"hadFailure"`
-	Primed     bool     `json:"primed"`
-	Reviews    []string `json:"reviews,omitempty"`
-	Comments   []string `json:"comments,omitempty"`
+	State         string   `json:"state"`
+	Checks        string   `json:"checks"`
+	Failed        int      `json:"failed"`
+	Review        string   `json:"review"`
+	Mergeable     string   `json:"mergeable"`
+	HeadSha       string   `json:"headSha"`
+	Draft         bool     `json:"draft"`
+	UpdatedAt     string   `json:"updatedAt"`
+	HadFailure    bool     `json:"hadFailure"`
+	RerunAwaiting bool     `json:"rerunAwaiting,omitempty"`
+	Primed        bool     `json:"primed"`
+	Reviews       []string `json:"reviews,omitempty"`
+	Comments      []string `json:"comments,omitempty"`
 }
 
 // Event is one mapped change. Payload holds scalars only.
@@ -70,6 +71,12 @@ func checksState(c *forge.Checks) (string, int) {
 // reviews and comments) always counts.
 func coarseChanged(prev *Snapshot, cur forge.PR) bool {
 	if prev == nil || !prev.Primed {
+		return true
+	}
+	// A pending automatic re-run changes the checks without touching the list
+	// row (same state, same count, same updatedAt): read the details again on
+	// every poll until the re-run settles (#1421).
+	if prev.RerunAwaiting {
 		return true
 	}
 	cs, failed := checksState(cur.Checks)
@@ -117,13 +124,14 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 	}
 	cs, failed := checksState(cur.Checks)
 	next := Snapshot{State: cur.State, Checks: cs, Failed: failed, Review: cur.ReviewDecision, Mergeable: cur.Mergeable,
-		HeadSha: cur.HeadSha, Draft: cur.Draft, UpdatedAt: cur.UpdatedAt, HadFailure: old.HadFailure, Primed: old.Primed,
+		HeadSha: cur.HeadSha, Draft: cur.Draft, UpdatedAt: cur.UpdatedAt, HadFailure: old.HadFailure, RerunAwaiting: old.RerunAwaiting, Primed: old.Primed,
 		Reviews: old.Reviews, Comments: old.Comments}
 	// A push to the PR is a cursor update, not a signal: the rollup of the new
 	// head is judged afresh.
 	prevChecks, prevMergeable := old.Checks, old.Mergeable
 	if prev != nil && old.HeadSha != cur.HeadSha {
 		prevChecks, prevMergeable = "", ""
+		next.RerunAwaiting = false
 	}
 	base := func(name string) Event {
 		return Event{Name: name, HeadSha: cur.HeadSha, Payload: map[string]any{
@@ -146,7 +154,16 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 		return next, []Event{e}
 	}
 
-	if cur.Checks != nil && cs == forge.ChecksFailure && prevChecks != forge.ChecksFailure {
+	// A re-run was started at the previous poll and the head's checks are red
+	// again: the re-run failed, whatever the PR's updatedAt says (the re-run may
+	// have started and finished between two polls). GitHub flips the run to
+	// queued as soon as the re-run is accepted, so a red read one poll later is
+	// the re-run's own result.
+	rerunFailedAgain := old.RerunAwaiting && prev != nil && old.HeadSha == cur.HeadSha
+	if cs != forge.ChecksFailure && cs != forge.ChecksPending {
+		next.RerunAwaiting = false
+	}
+	if cur.Checks != nil && cs == forge.ChecksFailure && (prevChecks != forge.ChecksFailure || rerunFailedAgain) {
 		e := base(EvCheckFailed)
 		e.Fingerprint = fp("checks", cur.HeadSha+":failure")
 		e.Payload["failedCount"] = failed
@@ -162,11 +179,14 @@ func MapEvents(repo string, prev *Snapshot, cur forge.PR, det *forge.PRDetails) 
 		next.HadFailure = true
 		evs = append(evs, e)
 	}
-	if cs == forge.ChecksSuccess && old.HadFailure {
-		e := base(EvCheckPassed)
-		e.Fingerprint = fp("checks", cur.HeadSha+":success")
-		next.HadFailure = false
-		evs = append(evs, e)
+	if cs == forge.ChecksSuccess {
+		next.RerunAwaiting = false
+		if old.HadFailure {
+			e := base(EvCheckPassed)
+			e.Fingerprint = fp("checks", cur.HeadSha+":success")
+			next.HadFailure = false
+			evs = append(evs, e)
+		}
 	}
 	if cur.Mergeable == forge.MergeableConflicting && prevMergeable != forge.MergeableConflicting {
 		e := base(EvConflict)

@@ -318,6 +318,9 @@ type Run struct {
 	// ReplyChatID is the parent task's chat to tell when this run finishes
 	// (ADR-0041 B3); 0 = none, stored as NULL.
 	ReplyChatID int64
+	// Route is the JSON RunRoute the sender recorded for this child launch
+	// (#1280); "" = none. Decode with DecodeRunRoute.
+	Route string
 	// NoFollowNotify is true when the send opted out of the finish notice
 	// (WithNotifyOnFinish(false)); the standing parent follow skips such a run.
 	NoFollowNotify bool
@@ -452,6 +455,9 @@ type AgentProfile struct {
 	// progress before it counts as stuck (E6, #1275). Nil = the seat kind's
 	// default in internal/profiles.
 	StuckAfterMinutes *int64 `json:"stuckAfterMinutes,omitempty"`
+	// TargetLeadCount is the desired number of concurrent live lead tasks in a
+	// Supervisor's tree (#1422). Nil (unset) disables the capacity nudge.
+	TargetLeadCount *int64 `json:"targetLeadCount,omitempty"`
 	// TrainsOnData marks a profile whose provider/model trains on request
 	// data. The workspace policy floor refuses it outside open-source
 	// workspaces (issue #1137).

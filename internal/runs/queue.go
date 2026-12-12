@@ -143,6 +143,9 @@ type chatQueueRunConfig struct {
 	// WriteScope (#1068, R8): the run's declared write scope, advisory
 	// only, so the delivered run keeps warning later starts about it.
 	WriteScope []string `json:"writeScope,omitempty"`
+	// Route (#1280): the structured routing decision, JSON RunRoute, kept so
+	// the delivered run records it; "" = none.
+	Route string `json:"route,omitempty"`
 	// SendGrantID is a human-issued chat send grant authorizing this follow-up
 	// (Issue #1203). 0 = none. Delivery rechecks it.
 	SendGrantID int64 `json:"sendGrantId,omitempty"`
@@ -348,7 +351,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		o := resolveStartOptions(opts)
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, NoNotify: !notify, ProfileID: profileID,
-			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, Route: o.route, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 		})
 		if err != nil {
 			restoreSwitched()
@@ -435,6 +438,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		noNotify:           !notify,
 		profileID:          profileID,
 		interrupt:          resolveStartOptions(opts).interrupt,
+		route:              resolveStartOptions(opts).route,
 		attachments:        resolveStartOptions(opts).attachments,
 		attachStore:        resolveStartOptions(opts).attachStore,
 		worktree:           worktree,
@@ -574,7 +578,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		o := resolveStartOptions(opts)
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
-			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, Route: o.route, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 		})
 		if err != nil {
 			restoreSwitched()
@@ -644,7 +648,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	o := resolveStartOptions(opts)
 	cfg, err := json.Marshal(chatQueueRunConfig{
 		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, NoNotify: !notify, ProfileID: profileID,
-		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope, Route: o.route, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
 	})
 	if err != nil {
 		restoreSwitched()
@@ -867,6 +871,9 @@ func (reg *Registry) deliverOne(chatID int64) {
 		}
 		if len(cfg.WriteScope) > 0 {
 			startOpts = append(startOpts, WithWriteScope(cfg.WriteScope))
+		}
+		if cfg.Route != "" {
+			startOpts = append(startOpts, withRouteText(cfg.Route))
 		}
 		if cfg.FailoverOf != "" {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
@@ -1217,6 +1224,10 @@ type startOptions struct {
 	// gets a warning, never a rejection.
 	writeScope []string
 
+	// route (#1280): the JSON RunRoute the sender recorded for this launch;
+	// "" = none. Stored on the run and shown in the task tree.
+	route string
+
 	// switchProvider: the human asked to switch this bound chat to a
 	// different provider for the next turn. The actual rebind happens in
 	// prepareStart and is rolled back if the send fails.
@@ -1411,6 +1422,17 @@ func WithWriteScope(paths []string) StartOption {
 			o.writeScope = append([]string(nil), paths...)
 		}
 	}
+}
+
+// WithRoute records the sender's structured routing decision on the run
+// (#1280). The caller has validated it (store.RunRoute.Validate).
+func WithRoute(r store.RunRoute) StartOption {
+	return func(o *startOptions) { o.route = store.EncodeRunRoute(r) }
+}
+
+// withRouteText is WithRoute for an already encoded route (a queued item).
+func withRouteText(route string) StartOption {
+	return func(o *startOptions) { o.route = route }
 }
 
 // WithSwitchProvider makes the send switch the chat to provider for this turn

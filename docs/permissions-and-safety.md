@@ -9,7 +9,7 @@ Principle: smind never decides by itself that a tool call is safe. The
 provider's own permission mode is the boundary; smind's deterministic policy
 can only deny or defer to a person (ADR-0019).
 
-The one deliberate exception is Steward Mode, a per-workspace choice you make: the Steward seat then answers asks that stay inside the task worktree, never one a floor or a Human-only scope covers. See [modes.md](modes.md).
+The one deliberate exception is Steward Mode, a per-workspace choice you make: the Steward seat then answers asks that stay inside the task worktree, never one a floor or a Human-only scope covers. It also answers a Supervisor seat's own `smind task`/`smind validation` orchestration commands and read-only `gh pr|issue` queries from fixed allowlists, never `smind stop|serve`, `task approve|deny` or permission grants. See [modes.md](modes.md).
 
 ## Permission modes
 
@@ -37,15 +37,35 @@ parks a pending request, publishes `permission.pending`, records
 
 - a human answer (`run.respondPermission`; `smind task approve|deny`; the
   inbox `permission` item),
-- the timeout (5 minutes by default; resolution `timeout`, a deny that is never
-  reported as a human denial: claude-native gets a "timed out, not a human
-  denial" message; ACP and Codex only take an option, so for them the run log
-  and the run's `expiredPermissions` count carry the fact),
+- the timeout (5 minutes by default). What happens next is
+  `permissions.onAskTimeout` (live-reloadable):
+  - `hold` (the default): the request is **held**. It is not answered, the run
+    stays blocked on it and shows as waiting on the Human (`PermissionHeld` on
+    the run status, `running (waiting on the Human: permission held)` in
+    `smind task runs`, a timeline note and the parent's child event), and `smind task approve|deny`, the web
+    card or a Supervisor with a grant still resolve it later, as a normal human
+    answer. A held request counts in `expiredPermissions`. The browser gate
+    keeps its own short timeout and always denies at it.
+  - `deny`: the old behaviour. Resolution `timeout`, a deny that is never
+    reported as a human denial: claude-native gets a "timed out, not a human
+    denial" message; ACP and Codex only take an option, so for them the run log
+    and the run's `expiredPermissions` count carry the fact,
 - provider cancellation or run stop.
+
+A run that ends after a denied, timed-out or provider-abandoned permission says
+so: when its stop reason is `cancelled`, the run's error text carries the cause
+(`cancelled: permission "git ls-tree origin/develop" timed out after 5m0s`),
+which `smind task runs`, the run row in the UI and the parent's child event show.
+A provider cancellation or deadline error also retains the cause when the
+provider abandons its request without emitting a stop event.
+The permission cause stays visible even when the provider also reports a generic
+failure class; its existing recovery actions remain available.
+A later allowed request clears the cause.
 
 Visibility: a pending request sends one `permission.pending` event, which the
 web card and the push notifier consume (push is deduplicated per request id).
-After a request expires it leaves the pending views, so the run status
+In deny mode an expired request leaves the pending views; a held request stays
+pending until answered or cancelled. The run status
 (`ExpiredPermissions`, `LastPermissionExpiredAt`), `task.tree`
 (`run.expiredPermissions`, kept for an hour), `smind task permissions` and the
 `task_permissions` tool list it as expired: a seat that keeps timing out shows.
@@ -65,6 +85,19 @@ anything it cannot fully parse or resolve is `ask`.
   `no-add-all`, `no-self-approve`, `no-catastrophic`, and the host floor ids of
   "Auto-accept never leaves the worktree" below. The floor runs over every
   segment of a shell command, even when the command did not fully parse.
+- **A deny does not end the run.** A floor or rule deny only refuses that one
+  call: the command never runs. Claude Code and Codex hand the refusal back to
+  the agent and keep working. An ACP agent such as OpenCode ends its turn
+  `cancelled` after a rejected permission; smind then resumes the chat with a
+  message naming the rule and its reason, so the agent can pick another way.
+  Each continuation also repeats the original delivered task prompt and latest
+  user message, so a provider without session resume (or a failed resume)
+  retains the goal when starting fresh.
+  Each run counts denies per rule: the third deny by the same rule
+  (`MaxPolicyDeniesPerRule`) cancels the run with that rule in its end cause
+  (`cancelled: policy rule no-secrets denied 3 tool calls ...`). That cap stays
+  reached even if another rule denies a call before the turn ends. Grok keeps its
+  old behaviour (no resume). Tests: `TestPolicyDeny_*` in `internal/runs`.
 - **Policy file** (`load.go`): rules with `allow` / `deny` / `ask`, capped in
   size and list length; an invalid file runs as floor + ask, never partially.
   A Bash `allow` always counts as mutating and needs a path scope.
@@ -131,7 +164,12 @@ the task worktree. It does not cover another branch, `develop`/`main`/`master`,
 tags, `--force`, `--force-with-lease`, `--delete`, another remote, `git -C`, or a
 `cd` out of the worktree; those stay `ask`, and the
 floor still denies force pushes and pushes to protected branches. A profile whose name
-starts with neither a role nor a listed name still asks.
+starts with neither a role nor a listed name still asks. Seat preflight (#1423,
+`internal/wsapi/preflight.go`) checks `steward/policy.yaml`'s `seats:` lists for
+`lead` and `validator` profiles on `task.create`, `run.start` (`task_new` /
+`task_send`), and `smind profile check <id>`: if a seat is absent from every
+policy rule, preflight returns a warning (never refuses) that commands will ask
+a human. The policy file stays human-edited.
 
 The shorthand forms of that same push are resolved before matching (#1344):
 `git push`, `git push origin HEAD` and `git push -u origin HEAD` are judged as

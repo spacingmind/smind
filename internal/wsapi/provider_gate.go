@@ -144,6 +144,51 @@ func (g *gateSource) fill(in gate.Inputs, e *providerListEntry, now time.Time) {
 	e.ModelGates = gate.ModelGates(in, id, models, now)
 }
 
+// isRecentAuthExpired reports whether provider has an unexpired auth_expired mark.
+func (g *gateSource) isRecentAuthExpired(provider string, now time.Time) bool {
+	if g == nil {
+		return false
+	}
+	return g.recent.Has(provider, "", gate.ReasonNotSignedIn, now)
+}
+
+// isRecentModelNotInPlan reports whether (provider, model) has an unexpired model_not_in_plan mark.
+func (g *gateSource) isRecentModelNotInPlan(provider, model string, now time.Time) bool {
+	if g == nil || model == "" {
+		return false
+	}
+	return g.recent.Has(provider, model, gate.ReasonModelNotInPlan, now)
+}
+
+// planWindowExhausted reports whether provider's plan window (or cooldown, or
+// every smind account window for the provider) is known exhausted at now,
+// returning the reset time when known. Cache/DB only; never fetches.
+func (g *gateSource) planWindowExhausted(provider, model string, now time.Time) (time.Time, bool) {
+	if g == nil {
+		return time.Time{}, false
+	}
+	in := g.inputs()
+	in.Recent = nil
+	origProvider := in.Provider
+	in.Provider = func(id string) (gate.Provider, bool) {
+		p, ok := origProvider(id)
+		if !ok {
+			return p, false
+		}
+		p.Inactive = false
+		p.UnsetSecrets = nil
+		return p, true
+	}
+	dg := gate.Derive(in, provider, model, now)
+	if dg == nil || (dg.Reason != gate.ReasonOutOfPlan && dg.Reason != gate.ReasonCoolingDown) {
+		return time.Time{}, false
+	}
+	if dg.Until != nil {
+		return *dg.Until, true
+	}
+	return time.Time{}, true
+}
+
 // onFailure is runs.Registry's failure hook: a run that failed signed out, or
 // on a model outside the plan, gates the row right away (advisory, in memory),
 // and any plan-limit class may have set a cooldown.

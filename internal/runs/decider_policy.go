@@ -2,6 +2,7 @@ package runs
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/spacingmind/smind/internal/permpolicy"
@@ -81,8 +82,15 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 	}
 	if task, err := d.reg.st.GetTask(d.r.taskID); err == nil {
 		req.WorkspaceID = task.WorkspaceID
+		if permpolicy.SeatRole(req.Seat) == "supervisor" {
+			req.OrchestrationScope = d.orchestrationScope
+		}
 		if ws, err := d.reg.st.GetWorkspace(task.WorkspaceID); err == nil {
 			req.Workspace = ws.Title
+			req.BaseBranch = ws.DefaultBase
+			if wm, _, _ := d.reg.starterDeps(); wm != nil {
+				req.BaseBranch = wm.WorkspaceDefaultBase(ws)
+			}
 		}
 		if task.WorktreePath != nil {
 			req.Worktree = *task.WorktreePath
@@ -93,6 +101,47 @@ func (d runPermissionDecider) policyRequest(requestID, summary string, detail *t
 		}
 	}
 	return req
+}
+
+// orchestrationScope uses local ownership records, not agent-provided IDs or
+// names, and checks every ancestor's workspace. Cycles and missing rows refuse.
+func (d runPermissionDecider) orchestrationScope(kind, id string) bool {
+	taskID, err := strconv.ParseInt(id, 10, 64)
+	if kind == "run" {
+		r, e := d.reg.st.GetRun(id)
+		taskID, err = r.TaskID, e
+	} else if kind == "chat" {
+		c, e := d.reg.st.GetChat(taskID)
+		taskID, err = c.TaskID, e
+	} else if kind == "validation" {
+		v, e := d.reg.st.GetValidation(taskID)
+		taskID, err = v.TaskID, e
+	} else if kind != "task" {
+		return false
+	}
+	if err != nil || taskID <= 0 {
+		return false
+	}
+	own, err := d.reg.st.GetTask(d.r.taskID)
+	if err != nil {
+		return false
+	}
+	seen := map[int64]bool{}
+	for !seen[taskID] {
+		seen[taskID] = true
+		task, err := d.reg.st.GetTask(taskID)
+		if err != nil || task.WorkspaceID != own.WorkspaceID {
+			return false
+		}
+		if task.ID == own.ID {
+			return true
+		}
+		if task.ParentTaskID == nil {
+			return false
+		}
+		taskID = *task.ParentTaskID
+	}
+	return false
 }
 
 // optionByID returns the offered option with the given id.
@@ -158,6 +207,7 @@ func (d runPermissionDecider) applyPolicy(requestID, summary string, detail *tas
 			return "", "", true, detail, ""
 		}
 		d.recordPolicyResolved(requestID, summary, withPolicy(detail, info), options, id, taskrunner.PermissionResolvedByPolicyDeny, ruleID)
+		d.r.denies.noteDeny(ruleID, dec.Why)
 		return id, reason, true, detail, ""
 	}
 	info.Action = string(permpolicy.ActionAsk)

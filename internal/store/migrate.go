@@ -948,6 +948,13 @@ var migrations = []migration{
 		},
 	},
 	{
+		// #1280: the structured routing decision recorded on a child launch.
+		name: "runs.route",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "runs", "route", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
+	{
 		name: "automations.target_existing_chat",
 		apply: func(db *sql.DB) error {
 			if err := addColumnIfMissing(db, "automations", "target_task_id", "INTEGER REFERENCES tasks(id) ON DELETE SET NULL"); err != nil {
@@ -1033,6 +1040,46 @@ var migrations = []migration{
 				}
 			}
 			return nil
+		},
+	},
+	{
+		// #1425: the keep marker (a human's "never garbage-collect this task",
+		// e.g. a standing Supervisor) and the worktree GC's audit log.
+		name: "worktree_gc",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS task_keep (
+					task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+					created_at TIMESTAMP NOT NULL
+				)`,
+				`CREATE TABLE IF NOT EXISTS worktree_gc_audit (
+					id         INTEGER PRIMARY KEY AUTOINCREMENT,
+					task_id    INTEGER NOT NULL,
+					decision   TEXT NOT NULL,
+					reason     TEXT NOT NULL,
+					dry_run    INTEGER NOT NULL DEFAULT 0,
+					created_at TIMESTAMP NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_worktree_gc_audit_created ON worktree_gc_audit(created_at)`,
+				// A GC-archived task whose worktree cleanup has not completed. Written in
+				// the archive's own transaction, deleted when the cleanup finished.
+				`CREATE TABLE IF NOT EXISTS worktree_gc_cleanup (
+					task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+					created_at TIMESTAMP NOT NULL
+				)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
+	{
+		// #1422: Supervisor target lead count on agent_profiles (NULL = feature off).
+		name: "agent_profiles_target_lead_count",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "target_lead_count", "INTEGER")
 		},
 	},
 }

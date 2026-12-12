@@ -103,14 +103,19 @@ func (reg *Registry) checkRunBudget(r *run, u *taskrunner.Usage) {
 	if r.limits != nil && r.limits.BudgetUSD != nil {
 		budget = *r.limits.BudgetUSD
 	}
-	if budget <= 0 || r.status != StatusRunning || r.stopReason != "" || *u.CostUSD <= budget {
+	if budget <= 0 || r.status != StatusRunning || r.budgetExceeded || *u.CostUSD <= budget {
 		r.mu.Unlock()
 		return
 	}
-	r.stopReason = StopReasonBudgetExceeded
+	r.budgetExceeded = true
+	if r.stopReason == "" || r.stopReason == "end_turn" {
+		r.stopReason = StopReasonBudgetExceeded
+	}
 	cancel := r.cancel
 	r.mu.Unlock()
-	cancel()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 // writeScopeOverlap returns the advisory warning lines for starting a run

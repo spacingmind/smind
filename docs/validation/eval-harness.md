@@ -83,7 +83,7 @@ Recorded sample answers may be stored on the case as `passAnswer`/`failAnswer`
 (and aliases) and used as fixtures.
 
 Sets for the Supervisor prompt and the Steward live under `docs/validation/eval-sets/`
-(`supervisor.yaml`, `steward.yaml`). They are prompt-agnostic: the scenario is the
+(`supervisor.yaml`, `steward.yaml`, and `routing.yaml`: briefs with the expected profile, #1280). They are prompt-agnostic: the scenario is the
 input, so a prompt change is scored by feeding the same scenarios through the
 prompt under test. Live runs remain human-only (`smind eval run`); decision cases
 themselves are scored offline against fixtures.

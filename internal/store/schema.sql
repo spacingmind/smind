@@ -180,7 +180,10 @@ CREATE TABLE IF NOT EXISTS runs (
     -- turn. '' = not captured. tree_status is '' | 'ok' | 'too_large'.
     tree_before TEXT NOT NULL DEFAULT '',
     tree_after TEXT NOT NULL DEFAULT '',
-    tree_status TEXT NOT NULL DEFAULT ''
+    tree_status TEXT NOT NULL DEFAULT '',
+    -- #1280: the structured routing decision (JSON RunRoute) the sender
+    -- recorded for this child launch; '' = none.
+    route TEXT NOT NULL DEFAULT ''
 );
 
 -- ADR-0027 R6 (#1068): one structured handoff per run, submitted by the run
@@ -330,6 +333,8 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     max_concurrent_runs INTEGER,
     -- #1107: task worktree mode for tasks created for this seat/profile.
     default_worktree TEXT NOT NULL DEFAULT '',
+    -- #1422: Supervisor target live lead count; NULL = capacity nudge off.
+    target_lead_count INTEGER,
     -- #1281: 'required' = agent-sent briefs to this seat are checked against the template.
     brief TEXT NOT NULL DEFAULT ''
 );
@@ -461,6 +466,17 @@ CREATE TABLE IF NOT EXISTS quota_poll_state (
     forced_at TEXT NOT NULL DEFAULT '[]',
     rejected_fp TEXT NOT NULL DEFAULT '',
     last_error TEXT NOT NULL DEFAULT ''
+);
+
+-- provider_usage_passive: the latest passive plan-usage report per provider
+-- instance (ADR-0028 §7.3). Written by the passive Claude rate_limit_event
+-- observer; read on startup to hydrate the in-memory cache. JSON payload is a
+-- quota.Report. Additive: CREATE TABLE IF NOT EXISTS applies it to existing
+-- databases on the next Open, so no migrate.go entry.
+CREATE TABLE IF NOT EXISTS provider_usage_passive (
+    instance_id TEXT PRIMARY KEY,
+    report_json TEXT NOT NULL,
+    updated_at  TIMESTAMP NOT NULL
 );
 
 -- quota_cooldown: passive rejection cooldowns (ADR-0028 §7), one row per
@@ -1272,3 +1288,17 @@ CREATE TABLE IF NOT EXISTS host_samples (
     disk_tps    REAL NOT NULL DEFAULT 0,
     free_json   TEXT NOT NULL DEFAULT '[]'
 );
+
+-- #1421: PR watch infra-failure re-run ledger, enforcing 1 re-run per head SHA
+-- and 5 per PR across restarts.
+CREATE TABLE IF NOT EXISTS pr_watch_reruns (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    watch_id   INTEGER NOT NULL REFERENCES pr_watches(id) ON DELETE CASCADE,
+    repo       TEXT NOT NULL,
+    pr_number  INTEGER NOT NULL,
+    head_sha   TEXT NOT NULL,
+    run_id     INTEGER NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pr_watch_reruns_pr ON pr_watch_reruns(repo, pr_number, head_sha);

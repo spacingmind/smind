@@ -43,3 +43,21 @@ func TestWatch_EventsReachFollowers(t *testing.T) {
 		}
 	}
 }
+
+func TestWatch_NotifyTaskPRFailure_DeliversOnceToOwner(t *testing.T) {
+	e := newNotifyEnv(t)
+	e.reg.SetNotifyDebounce(time.Hour)
+	block := "[pr watch #3] PR #42 CI test failure on abc123: unit."
+	for i := 0; i < 2; i++ {
+		if err := e.reg.NotifyTaskPRFailure(e.task.ID, "prwatch-owner:3:99", block); err != nil {
+			t.Fatalf("NotifyTaskPRFailure[%d]: %v", i, err)
+		}
+	}
+	items := e.events(t, e.parentChat.ID)
+	if len(items) != 1 {
+		t.Fatalf("owner items = %d, want 1: %+v", len(items), items)
+	}
+	if !strings.Contains(items[0].Prompt, "PR #42 CI test failure") || !strings.Contains(items[0].Prompt, "unit") {
+		t.Fatalf("owner prompt = %q", items[0].Prompt)
+	}
+}

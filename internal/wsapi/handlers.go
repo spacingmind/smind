@@ -34,7 +34,7 @@ import (
 
 // methodHandlers returns the full set of RPC methods this package serves,
 // bound to wm, runner, reg, treg, profReg, mcpReg, and db.
-func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator) map[string]handlerFunc {
+func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunner.Runner, reg *runs.Registry, treg *terminal.Registry, profReg *profiles.Registry, mcpReg *mcpservers.Registry, db *store.Store, gh *githubHolder, treeLim *treechannel.Limiter, treeNarrator *treechannel.Narrator, pf *preflightDeps) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"account.add":              handleAccountAdd(acctReg),
 		"provider.list":            handleProviderList(runner, reg, nil, nil),
@@ -54,10 +54,11 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"space.list":               handleSpaceList(wm),
 		"space.get":                handleSpaceGet(wm),
 		"space.delete":             handleSpaceDelete(wm),
-		"task.create":              handleTaskCreate(wm, db, reg),
+		"task.create":              handleTaskCreate(wm, db, reg, pf),
 		"task.list":                handleTaskList(wm, db),
 		"task.get":                 handleTaskGet(wm, db),
 		"task.setBudget":           handleTaskSetBudget(db, reg),
+		"task.setKeep":             handleTaskSetKeep(db),
 		"debug.memory":             handleDebugMemory(reg),
 		"task.archive":             handleTaskArchive(wm, reg),
 		"task.follow":              handleTaskFollow(db),
@@ -102,7 +103,7 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"chat.sendGrant.revoke":    handleChatSendGrantRevoke(db),
 		"chat.sendGrant.list":      handleChatSendGrantList(db),
 		"task.prompt":              handleTaskPrompt(wm, runner, reg, gh),
-		"run.start":                handleRunStart(wm, runner, reg, profReg, gh),
+		"run.start":                handleRunStart(wm, runner, reg, profReg, gh, pf),
 		"run.list":                 handleRunList(reg, db),
 		"run.attach":               handleRunAttach(reg),
 		"run.logs":                 handleRunLogs(reg),
@@ -499,7 +500,7 @@ func handleSpaceDelete(wm *workspace.Manager) handlerFunc {
 	}
 }
 
-func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry) handlerFunc {
+func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry, pf *preflightDeps) handlerFunc {
 	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			WorkspaceID  int64  `json:"workspaceId"`
@@ -573,7 +574,7 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 		if refModes > 1 {
 			return nil, fmt.Errorf("task.create: pass at most one of baseRef, branch, prNumber")
 		}
-		disp, err := prepareTaskCreateDispatch(rc, reg, db, p.WorkspaceID, p.ProfileID, p.Profile, p.SeatClass)
+		disp, err := prepareTaskCreateDispatch(rc, reg, db, pf, p.WorkspaceID, p.ProfileID, p.Profile, p.SeatClass)
 		if err != nil {
 			return nil, err
 		}
@@ -623,6 +624,7 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 		}
 		attachDispatch := func(v taskView) taskView {
 			v.Headroom = disp.Headroom
+			v.Warnings = disp.Warnings
 			if disp.AutoPicked {
 				v.ProfileID = disp.ProfileID
 				v.ProfileName = disp.ProfileName
@@ -1435,36 +1437,38 @@ type runQueuedResult struct {
 	Model string `json:"model,omitempty"`
 	// SteerFallback is "queue" when a steer degraded to the queue.
 	// SteerFallbackReason says why. SteerID is that steer's id.
-	SteerFallback       string `json:"steerFallback,omitempty"`
-	SteerFallbackReason string `json:"steerFallbackReason,omitempty"`
-	SteerID             string `json:"steerId,omitempty"`
-	Headroom            string `json:"headroom,omitempty"`
+	SteerFallback       string   `json:"steerFallback,omitempty"`
+	SteerFallbackReason string   `json:"steerFallbackReason,omitempty"`
+	SteerID             string   `json:"steerId,omitempty"`
+	Warnings            []string `json:"warnings,omitempty"`
+	Headroom            string   `json:"headroom,omitempty"`
 }
 
 // runSteeredResult is the terminal result when whenBusy steer injected the
 // text into the running turn. The same run continues; nothing is attached.
 type runSteeredResult struct {
-	Steered  bool   `json:"steered"`
-	RunID    string `json:"runId"`
-	SteerID  string `json:"steerId"`
-	Headroom string `json:"headroom,omitempty"`
+	Steered  bool     `json:"steered"`
+	RunID    string   `json:"runId"`
+	SteerID  string   `json:"steerId"`
+	Warnings []string `json:"warnings,omitempty"`
+	Headroom string   `json:"headroom,omitempty"`
 }
 
 // startBusyResult returns the steered or queued result when the start did
 // not open a new run the caller should stream. ok is false for a normal start.
 func startBusyResult(out runs.StartOutcome) (any, bool) {
-	return startBusyResultWithHeadroom(out, "")
+	return startBusyResultWithHeadroom(out, "", nil)
 }
 
-func startBusyResultWithHeadroom(out runs.StartOutcome, headroom string) (any, bool) {
+func startBusyResultWithHeadroom(out runs.StartOutcome, headroom string, warnings []string) (any, bool) {
 	if out.Steered {
-		return runSteeredResult{Steered: true, RunID: out.RunID, SteerID: out.SteerID, Headroom: headroom}, true
+		return runSteeredResult{Steered: true, RunID: out.RunID, SteerID: out.SteerID, Warnings: warnings, Headroom: headroom}, true
 	}
 	if out.Queued {
 		return runQueuedResult{
 			Queued: true, QueueItemID: out.QueueItemID, Model: out.Model,
 			SteerFallback: out.SteerFallback, SteerFallbackReason: out.SteerFallbackReason, SteerID: out.SteerID,
-			Headroom: headroom,
+			Warnings: warnings, Headroom: headroom,
 		}, true
 	}
 	return nil, false
@@ -1691,7 +1695,7 @@ type runStartResult struct {
 // matters (Ctrl+C during a foreground `task send` must detach the watch,
 // not stop the run, which task.prompt's own request-scoped stop-on-detach
 // behavior cannot support).
-func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.Registry, profReg *profiles.Registry, gh *githubHolder) handlerFunc {
+func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.Registry, profReg *profiles.Registry, gh *githubHolder, pf *preflightDeps) handlerFunc {
 	return func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			TaskID int64 `json:"taskId"`
@@ -1752,6 +1756,10 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			// chat's next turn and applies it atomically on this send. Human
 			// only; run-scoped and agent callers are refused like chat.fork.
 			SwitchProvider bool `json:"switchProvider"`
+			// Route (#1280) is the sender's structured routing decision:
+			// recorded on the run and shown in the task tree. Below the
+			// daemon's confidence floor the child is held, not started.
+			Route *store.RunRoute `json:"route"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("run.start: invalid params: %w", err)
@@ -1823,6 +1831,15 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			}
 		}
 
+		if p.Route != nil {
+			if err := p.Route.Validate(); err != nil {
+				return nil, fmt.Errorf("run.start: %w", err)
+			}
+			if floor := reg.RouteConfidenceFloor(); floor > 0 && p.Route.Confidence < floor {
+				return holdRoute(rc, pf, p.TaskID, *p.Route, floor), nil
+			}
+		}
+
 		if rc != nil && rc.sendGrantID != 0 {
 			// Grant-authorized follow-up (Issue #1203): caller must not pick
 			// settings. Resolve from the chat's inherited human-authored profile,
@@ -1891,6 +1908,9 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 		if p.SwitchProvider {
 			startOpts = append(startOpts, runs.WithSwitchProvider())
 		}
+		if p.Route != nil {
+			startOpts = append(startOpts, runs.WithRoute(*p.Route))
+		}
 		if rc != nil && rc.runScoped {
 			// #1068 (ADR-0027 R5): a run-scoped caller's own profile may
 			// cap the running runs in its task subtree. The caller's task
@@ -1907,16 +1927,43 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 		if profReg != nil {
 			getProfile = profReg.Get
 		}
-		disp := prepareRunStartDispatch(rc, reg, getProfile)
+		var targetProf *store.AgentProfile
+		if getProfile != nil {
+			if p.ProfileID != nil && *p.ProfileID > 0 {
+				if prof, err := getProfile(*p.ProfileID); err == nil {
+					targetProf = &prof
+				}
+			} else if p.ProfileID == nil && p.ChatID > 0 {
+				if inheritedID := reg.InheritedProfile(p.ChatID); inheritedID > 0 {
+					if prof, err := getProfile(inheritedID); err == nil {
+						targetProf = &prof
+					}
+				}
+			}
+		}
+		disp, err := prepareRunStartDispatch(rc, reg, getProfile, pf, preflightInput{
+			TaskID:         p.TaskID,
+			ChatID:         p.ChatID,
+			Profile:        targetProf,
+			Provider:       string(p.Provider),
+			Model:          p.Model,
+			ThinkingLevel:  p.ThinkingLevel,
+			SwitchProvider: p.SwitchProvider,
+		})
+		if err != nil {
+			reg.DiscardAttachments(set)
+			return nil, fmt.Errorf("run.start: %w", err)
+		}
 		out, err := reg.StartWhenBusy(context.Background(), wm, runner, p.TaskID, p.ChatID, p.Provider, p.Prompt, taskrunner.PermissionSettings{Mode: p.PermissionMode, AutoAccept: p.AutoAccept}, p.ThinkingLevel, p.WhenBusy, p.Source, p.FromTaskID, p.FromChatID, startOpts...)
 		if err != nil {
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
-		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom); ok {
+		warnings := append(append([]string(nil), disp.Warnings...), out.Warnings...)
+		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom, warnings); ok {
 			return res, nil
 		}
-		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: append(out.Warnings, briefWarnings...), Headroom: disp.Headroom}, nil
+		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: append(warnings, briefWarnings...), Headroom: disp.Headroom}, nil
 	}
 }
 
@@ -3121,7 +3168,9 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			MaxConcurrentRuns *int64   `json:"maxConcurrentRuns"`
 			// StuckAfterMinutes overrides the seat kind's stuck-after (E6, #1275).
 			StuckAfterMinutes *int64 `json:"stuckAfterMinutes"`
-			TrainsOnData      bool   `json:"trainsOnData"`
+			// TargetLeadCount is the Supervisor's target live lead count (#1422).
+			TargetLeadCount *int64 `json:"targetLeadCount"`
+			TrainsOnData    bool   `json:"trainsOnData"`
 			// Brief "required" (#1281) checks agent-sent briefs to this seat.
 			Brief string `json:"brief"`
 		}
@@ -3153,6 +3202,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			BudgetUSD:          p.BudgetUSD,
 			MaxConcurrentRuns:  p.MaxConcurrentRuns,
 			StuckAfterMinutes:  p.StuckAfterMinutes,
+			TargetLeadCount:    p.TargetLeadCount,
 			TrainsOnData:       p.TrainsOnData,
 			Brief:              p.Brief,
 		})
@@ -3302,7 +3352,10 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			// StuckAfterMinutes (E6, #1275): absent keeps the stored value,
 			// 0 clears it back to the seat kind's default.
 			StuckAfterMinutes *int64 `json:"stuckAfterMinutes"`
-			TrainsOnData      *bool  `json:"trainsOnData"`
+			// TargetLeadCount (#1422): absent keeps the stored value, 0 clears it
+			// (disabling the capacity nudge).
+			TargetLeadCount *int64 `json:"targetLeadCount"`
+			TrainsOnData    *bool  `json:"trainsOnData"`
 			// Brief (#1281): absent keeps the stored value; "none" clears it.
 			Brief *string `json:"brief"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
@@ -3330,10 +3383,10 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			trainsOnData = cur.TrainsOnData
 		}
 		// #1068: the same keep-when-absent rule for the per-profile limits.
-		var maxTurns, maxConc, stuckAfter *int64
+		var maxTurns, maxConc, stuckAfter, targetLeadCount *int64
 		var budget *float64
 		if cur, gerr := profReg.Get(p.ID); gerr == nil {
-			maxTurns, budget, maxConc, stuckAfter = cur.MaxTurns, cur.BudgetUSD, cur.MaxConcurrentRuns, cur.StuckAfterMinutes
+			maxTurns, budget, maxConc, stuckAfter, targetLeadCount = cur.MaxTurns, cur.BudgetUSD, cur.MaxConcurrentRuns, cur.StuckAfterMinutes, cur.TargetLeadCount
 		}
 		if p.MaxTurns != nil {
 			maxTurns = nonZeroPtr(p.MaxTurns)
@@ -3346,6 +3399,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 		}
 		if p.StuckAfterMinutes != nil {
 			stuckAfter = nonZeroPtr(p.StuckAfterMinutes)
+		}
+		if p.TargetLeadCount != nil {
+			targetLeadCount = nonZeroPtr(p.TargetLeadCount)
 		}
 		defaultWorktree := p.DefaultWorktree
 		if defaultWorktree == "" {
@@ -3387,6 +3443,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				BudgetUSD:          budget,
 				MaxConcurrentRuns:  maxConc,
 				StuckAfterMinutes:  stuckAfter,
+				TargetLeadCount:    targetLeadCount,
 				TrainsOnData:       trainsOnData,
 				Brief:              brief,
 			}

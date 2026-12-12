@@ -1,5 +1,44 @@
 # Changelog
 
+## [0.27.0](https://github.com/spacingmind/smind/compare/v0.26.0...v0.27.0) (2026-12-12)
+
+
+### ⚠ Behaviour changes to know before upgrading
+
+* **Unanswered permission requests are held, not denied.** After the 5-minute timeout a request now stays open and the run waits on you (`running (waiting on the Human: permission held)`); approve or deny it later from the Inbox, the web card or `smind task approve|deny`. Set `permissions.onAskTimeout: deny` in `config.yaml` for the old behaviour ([#1490](https://github.com/spacingmind/smind/issues/1490)).
+* **Steward Mode answers more on its own:** pushing the task's own branch, opening that branch's pull request against the task's base, and read-only command chains ([#1490](https://github.com/spacingmind/smind/issues/1490)).
+* **A policy deny no longer ends the run.** The agent gets the rule and reason and continues; three denies of the same rule in one run cancel it ([#1508](https://github.com/spacingmind/smind/issues/1508)).
+* **Seat preflight** checks the provider login, model and thinking level before `task_new` / `task_send` start a process, and refuses a seat that cannot run, naming the fix ([#1491](https://github.com/spacingmind/smind/issues/1491)).
+* **Request log on by default:** every wsapi call writes one JSON line to `$SMIND_HOME/logs/wsapi-requests.jsonl`, rotated at 10 MB with 3 files kept; turn it off with `logging.requests: false` ([#1492](https://github.com/spacingmind/smind/issues/1492)).
+* New, off by default: worktree GC (`automations.worktreeGc: true`, [#1507](https://github.com/spacingmind/smind/issues/1507)) and the Supervisor capacity nudge (`targetLeadCount`, [#1504](https://github.com/spacingmind/smind/issues/1504)).
+
+
+### Features
+
+* **automation:** worktree GC on the engine tick, guarded by the archive guard ([#1507](https://github.com/spacingmind/smind/issues/1507)) ([01c4028](https://github.com/spacingmind/smind/commit/01c4028d13fd908558a0ee69763147b486e9cf8b))
+* **mcp:** read-only inbox_list and inbox_count for orchestration seats ([#1478](https://github.com/spacingmind/smind/issues/1478)) ([#1506](https://github.com/spacingmind/smind/issues/1506)) ([919c5da](https://github.com/spacingmind/smind/commit/919c5dafd34ec10c0bebc72c719fe5f5fc56eead))
+* **preflight:** seat preflight on task_new, task_send, and profile check ([#1491](https://github.com/spacingmind/smind/issues/1491)) ([3b12c36](https://github.com/spacingmind/smind/commit/3b12c36e0d913fd4d7d4b7dcd5bea66f4b739fb7))
+* **prwatch:** distinguish infra cancels from test failures and rerun infra once per head ([#1421](https://github.com/spacingmind/smind/issues/1421)) ([#1503](https://github.com/spacingmind/smind/issues/1503)) ([0fdc4bf](https://github.com/spacingmind/smind/commit/0fdc4bf8a8da21ca7902f10ab753a3649eb40261))
+* **quota:** passive Claude plan usage per instance, persisted ([#1474](https://github.com/spacingmind/smind/issues/1474)) ([#1480](https://github.com/spacingmind/smind/issues/1480)) ([fe7d6c0](https://github.com/spacingmind/smind/commit/fe7d6c0de4121ab1e2736fb71af2996be4c64060))
+* **runs:** daemon capacity nudge for idle Supervisors ([#1422](https://github.com/spacingmind/smind/issues/1422)) ([#1504](https://github.com/spacingmind/smind/issues/1504)) ([f96aa4e](https://github.com/spacingmind/smind/commit/f96aa4ec6a2311e7495003e51c1f9f8ba64bdf5b))
+* **wsapi:** one-line-per-call rotating request log ([#1415](https://github.com/spacingmind/smind/issues/1415)) ([#1492](https://github.com/spacingmind/smind/issues/1492)) ([031e44d](https://github.com/spacingmind/smind/commit/031e44d2a0af95ae48b4c017e3c49b6d5af49c7f))
+
+
+### Bug Fixes
+
+* **crash:** name the capacity nudge goroutine sites ([#1422](https://github.com/spacingmind/smind/issues/1422)) ([#1510](https://github.com/spacingmind/smind/issues/1510)) ([ac72e71](https://github.com/spacingmind/smind/commit/ac72e71a4accc9fba9bbfbba958557675e8a5533))
+* **inbox:** memoize fleet config per derive ([#1375](https://github.com/spacingmind/smind/issues/1375)) ([#1484](https://github.com/spacingmind/smind/issues/1484)) ([ec78f27](https://github.com/spacingmind/smind/commit/ec78f271466fbc4017312a433c5f2dd87d2670f1))
+* make two tests independent of TMPDIR location and length ([#1471](https://github.com/spacingmind/smind/issues/1471)) ([#1486](https://github.com/spacingmind/smind/issues/1486)) ([1855d97](https://github.com/spacingmind/smind/commit/1855d97174c690a2ef0252e1540856caaf74df34))
+* **permissions:** hold unanswered asks and allow scoped publishing ([#1490](https://github.com/spacingmind/smind/issues/1490)) ([bb3ed86](https://github.com/spacingmind/smind/commit/bb3ed86054924beab1ac32d45bf3a6214af123c1))
+* **qaframes:** render validation card and fail on unexpected empty states ([#1215](https://github.com/spacingmind/smind/issues/1215)) ([#1498](https://github.com/spacingmind/smind/issues/1498)) ([eb5e5bd](https://github.com/spacingmind/smind/commit/eb5e5bd3da6bbe0e94959a5c87b655c4e1631c41))
+* **runs:** a policy deny resumes the run, 3 denies of one rule cancel it ([#1508](https://github.com/spacingmind/smind/issues/1508)) ([999bd01](https://github.com/spacingmind/smind/commit/999bd01555eae27557ba0c22b02827de7637ba4d))
+* **runs:** make budget breach stop reason sticky across turn end ([#1336](https://github.com/spacingmind/smind/issues/1336)) ([#1501](https://github.com/spacingmind/smind/issues/1501)) ([cda4f7b](https://github.com/spacingmind/smind/commit/cda4f7bae0573ae1ce35502f4a9d887f82d55d7e))
+* **testutil:** scope HomeGuard manifest to worktree entries and git metadata ([#1502](https://github.com/spacingmind/smind/issues/1502)) ([cfb45c0](https://github.com/spacingmind/smind/commit/cfb45c075c1919c824b608c212a0e63bca597acc))
+* **ui:** show a newly created task in its workspace list ([#1477](https://github.com/spacingmind/smind/issues/1477)) ([#1481](https://github.com/spacingmind/smind/issues/1481)) ([8bb8b6d](https://github.com/spacingmind/smind/commit/8bb8b6d7cdc4386e3d2b57363bd550e7dc024c5d))
+* **web:** explain self-hosted relay, add copy buttons and links on pair screen ([#1487](https://github.com/spacingmind/smind/issues/1487)) ([#1495](https://github.com/spacingmind/smind/issues/1495)) ([1781d96](https://github.com/spacingmind/smind/commit/1781d9695e2abb5cb883bd1da0d53ec0d7e54d6e))
+* **web:** finish event-bridge scoping and scroll-to-load timeline backfill ([#1370](https://github.com/spacingmind/smind/issues/1370), [#1371](https://github.com/spacingmind/smind/issues/1371)) ([#1482](https://github.com/spacingmind/smind/issues/1482)) ([e6a7212](https://github.com/spacingmind/smind/commit/e6a7212bafc0c3daf8d437f4a9ef6fb2cb70284e))
+* **wsapi:** fail closed on validation CI-gate refresh errors and harden gate tests ([#1288](https://github.com/spacingmind/smind/issues/1288)) ([#1500](https://github.com/spacingmind/smind/issues/1500)) ([ac70b41](https://github.com/spacingmind/smind/commit/ac70b418630f5f8ba07639bf4f67c8abc25031c0))
+
 ## [0.26.0](https://github.com/spacingmind/smind/compare/v0.25.0...v0.26.0) (2026-12-09)
 
 

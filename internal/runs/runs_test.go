@@ -1073,6 +1073,7 @@ func TestRegistry_PermissionRequest_TimesOutAutoResolvesToDenyDistinguishableFro
 	runner := newTestRunner(wm)
 	reg := newTestRegistry(t, st)
 	reg.SetPermissionTimeout(50 * time.Millisecond)
+	reg.SetHoldOnAskTimeout(false)
 
 	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
 	if err != nil {

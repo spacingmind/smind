@@ -6,15 +6,16 @@ import (
 
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
-// Shared dispatch preparation for task.create and run.start (#1430).
-// Kept in one place so #1423 (seat preflight) can slot its pre-dispatch checks
-// into prepareTaskCreateDispatch and prepareRunStartDispatch without
-// duplicating caller-seat resolution or profile lookup.
+// Shared dispatch preparation for task.create and run.start (#1430, #1423).
+// Kept in one place so seat preflight slots into prepareTaskCreateDispatch
+// and prepareRunStartDispatch without duplicating caller-seat resolution or
+// profile lookup.
 
 // taskCreateDispatch carries the resolved profile, auto-pick audit metadata,
-// and Supervisor headroom block for a task.create call.
+// preflight warnings, and Supervisor headroom block for a task.create call.
 type taskCreateDispatch struct {
 	ProfileID       int64
 	ProfileName     string
@@ -22,11 +23,14 @@ type taskCreateDispatch struct {
 	AutoPicked      bool
 	AutoPickReason  string
 	Headroom        string
+	Warnings        []string
 }
 
-// runStartDispatch carries the Supervisor headroom block for a run.start call.
+// runStartDispatch carries the Supervisor headroom block and preflight
+// warnings for a run.start call.
 type runStartDispatch struct {
 	Headroom string
+	Warnings []string
 }
 
 // dispatchCallerSeat resolves the caller's seat profile when the connection is
@@ -48,10 +52,9 @@ func dispatchCallerSeat(rc *requestContext, reg *runs.Registry, getProfile func(
 }
 
 // prepareTaskCreateDispatch resolves explicit profileId or profile: "auto"
-// (with seatClass) and computes the cached-only headroom block for Supervisor
-// callers. #1423 seat preflight checks slot in right after profile resolution
-// here before any task is created.
-func prepareTaskCreateDispatch(rc *requestContext, reg *runs.Registry, db *store.Store, workspaceID int64, profileID int64, profileMode, seatClass string) (taskCreateDispatch, error) {
+// (with seatClass), runs seat preflight (#1423) before any task is created,
+// and computes the cached-only headroom block for Supervisor callers.
+func prepareTaskCreateDispatch(rc *requestContext, reg *runs.Registry, db *store.Store, pf *preflightDeps, workspaceID int64, profileID int64, profileMode, seatClass string) (taskCreateDispatch, error) {
 	var d taskCreateDispatch
 	var getProfile func(int64) (store.AgentProfile, error)
 	if db != nil {
@@ -62,6 +65,7 @@ func prepareTaskCreateDispatch(rc *requestContext, reg *runs.Registry, db *store
 		d.Headroom = reg.HeadroomBlockForSeat(callerSeat)
 	}
 
+	var resolved *store.AgentProfile
 	mode := strings.ToLower(strings.TrimSpace(profileMode))
 	switch mode {
 	case "":
@@ -73,6 +77,7 @@ func prepareTaskCreateDispatch(rc *requestContext, reg *runs.Registry, db *store
 			if err != nil {
 				return taskCreateDispatch{}, fmt.Errorf("task.create: profile: %w", err)
 			}
+			resolved = &prof
 			d.ProfileID = prof.ID
 			d.ProfileName = prof.Name
 			d.DefaultWorktree = prof.DefaultWorktree
@@ -92,13 +97,29 @@ func prepareTaskCreateDispatch(rc *requestContext, reg *runs.Registry, db *store
 		if err != nil {
 			return taskCreateDispatch{}, fmt.Errorf("task.create: %w", err)
 		}
-		d.ProfileID = pick.Profile.ID
-		d.ProfileName = pick.Profile.Name
-		d.DefaultWorktree = pick.Profile.DefaultWorktree
+		prof := pick.Profile
+		resolved = &prof
+		d.ProfileID = prof.ID
+		d.ProfileName = prof.Name
+		d.DefaultWorktree = prof.DefaultWorktree
 		d.AutoPicked = true
 		d.AutoPickReason = pick.Reason
 	default:
 		return taskCreateDispatch{}, fmt.Errorf("task.create: unknown profile %q (expected \"auto\" or omit and pass profileId)", profileMode)
+	}
+
+	if resolved != nil && pf != nil {
+		pfRes := runPreflight(pf, preflightInput{
+			RC:            rc,
+			Profile:       resolved,
+			Provider:      resolved.Provider,
+			Model:         resolved.Model,
+			ThinkingLevel: taskrunner.ThinkingLevel(resolved.ThinkingLevel),
+		})
+		if err := pfRes.FirstError(); err != nil {
+			return taskCreateDispatch{}, fmt.Errorf("task.create: preflight: %w", err)
+		}
+		d.Warnings = pfRes.Warnings
 	}
 
 	return d, nil
@@ -121,13 +142,23 @@ func recordTaskCreateAudit(db *store.Store, taskID int64, d taskCreateDispatch) 
 	return err
 }
 
-// prepareRunStartDispatch computes the cached-only headroom block for
-// Supervisor callers on run.start. #1423 seat preflight checks slot in here
-// before reg.StartWhenBusy starts any run.
-func prepareRunStartDispatch(rc *requestContext, reg *runs.Registry, getProfile func(int64) (store.AgentProfile, error)) runStartDispatch {
+// prepareRunStartDispatch runs seat preflight (#1423) and computes the
+// cached-only headroom block for Supervisor callers on run.start, before
+// reg.StartWhenBusy starts any run.
+func prepareRunStartDispatch(rc *requestContext, reg *runs.Registry, getProfile func(int64) (store.AgentProfile, error), pf *preflightDeps, in preflightInput) (runStartDispatch, error) {
+	var d runStartDispatch
 	callerSeat, hasSeat := dispatchCallerSeat(rc, reg, getProfile)
-	if !hasSeat || reg == nil {
-		return runStartDispatch{}
+	if hasSeat && reg != nil {
+		d.Headroom = reg.HeadroomBlockForSeat(callerSeat)
 	}
-	return runStartDispatch{Headroom: reg.HeadroomBlockForSeat(callerSeat)}
+	if pf != nil {
+		in.RC = rc
+		in.IncludeChat = true
+		pfRes := runPreflight(pf, in)
+		if err := pfRes.FirstError(); err != nil {
+			return runStartDispatch{}, fmt.Errorf("preflight: %w", err)
+		}
+		d.Warnings = pfRes.Warnings
+	}
+	return d, nil
 }

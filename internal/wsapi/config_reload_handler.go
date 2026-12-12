@@ -217,6 +217,13 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.healthLimits != nil {
 			a.healthLimits.Set(runhealth.FromConfig(newCfg.Orchestration.Health))
 		}
+	case "permissions.onAskTimeout":
+		if newVal != config.OnAskTimeoutHold && newVal != config.OnAskTimeoutDeny {
+			return fmt.Errorf("invalid value %q", newVal)
+		}
+		if a.Runs != nil {
+			a.Runs.SetHoldOnAskTimeout(newVal != config.OnAskTimeoutDeny)
+		}
 	case "orchestration.autoResumeAfterRestart":
 		b := newVal == "true"
 		if a.Runs != nil {

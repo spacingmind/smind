@@ -37,17 +37,17 @@ import (
 type taskSendInput struct {
 	TaskID         int64  `json:"taskId" jsonschema:"id of the task to send the prompt to"`
 	Prompt         string `json:"prompt,omitempty" jsonschema:"the prompt to send; use this or promptFile"`
-	PromptFile     string `json:"promptFile,omitempty" jsonschema:"alternative to prompt: path RELATIVE to the task's worktree of a regular file (max 64 KiB) whose contents are the prompt; no absolute paths, no .. components, no symlinks leaving the worktree"`
+	PromptFile     string `json:"promptFile,omitempty" jsonschema:"instead of prompt: regular file (max 64 KiB) path relative to the task's worktree; no absolute paths, .. or symlinks leaving it"`
 	Provider       string `json:"provider,omitempty" jsonschema:"provider id (e.g. glm, claude-native, codex-native); optional when profileId names one or chatId names an already-bound chat"`
 	ChatID         *int64 `json:"chatId,omitempty" jsonschema:"optional id of the chat (conversation thread) to send to; defaults to the task's default chat"`
-	PermissionMode string `json:"permissionMode,omitempty" jsonschema:"one of the provider's own permission mode ids (see provider.list); may not name an auto-approving mode"`
-	AutoAccept     bool   `json:"autoAccept,omitempty" jsonschema:"approve every permission prompt without asking a human (ACP providers only); may not be set by an orchestrating agent"`
-	Model          string `json:"model,omitempty" jsonschema:"optional model id for the run: any id from the chosen provider's catalog (see provider_list models; claude-native also takes any syntax-valid id such as sonnet or claude-opus-5-5). Omit for the provider default; overrides the profile's model"`
-	ThinkingLevel  string `json:"thinkingLevel,omitempty" jsonschema:"optional reasoning level. claude-native: off, standard, extended, or an effort id low, medium, high, xhigh, max (a gateway instance offers only low, medium, high). codex-native: one of the model's own effort ids. Omit for the provider or profile default. Not supported with host"`
+	PermissionMode string `json:"permissionMode,omitempty" jsonschema:"a provider permission mode id (provider.list); not an auto-approving one"`
+	AutoAccept     bool   `json:"autoAccept,omitempty" jsonschema:"auto-approve every prompt (ACP only); an orchestrating agent may not set it"`
+	Model          string `json:"model,omitempty" jsonschema:"optional model id from the provider's catalog (provider_list models; claude-native also takes syntax-valid ids such as sonnet). Omit for the default; overrides the profile's model"`
+	ThinkingLevel  string `json:"thinkingLevel,omitempty" jsonschema:"optional reasoning level: claude-native off, standard, extended or an effort id (low..max); codex-native a model effort id. Omit for the default. Not with host"`
 	ProfileID      *int64 `json:"profileId,omitempty" jsonschema:"optional id of a human-authored agent profile supplying the provider and permission settings; omit to continue the chat's last profile (a seat stays a seat); 0 = no profile"`
-	NotifyOnFinish *bool  `json:"notifyOnFinish,omitempty" jsonschema:"set false for a fire-and-forget child: the daemon will not wake you when it finishes; default true"`
-	WhenBusy       string `json:"whenBusy,omitempty" jsonschema:"what to do when the chat already has a running run: reject (error), queue (append, delivered at the next turn boundary -- the default), interrupt (stop the running run and deliver first), or steer (inject the text into the running turn when the provider supports it; otherwise the text is queued)"`
-	FromTaskID     *int64 `json:"fromTaskId,omitempty" jsonschema:"optional: your own task id, for the [message from task #T, chat #C] provenance header on the delivered prompt"`
+	NotifyOnFinish *bool  `json:"notifyOnFinish,omitempty" jsonschema:"false = fire-and-forget: no wake when it finishes; default true"`
+	WhenBusy       string `json:"whenBusy,omitempty" jsonschema:"when the chat has a running run: reject (error), queue (default, delivered at the next turn boundary), interrupt (stop it, deliver first), or steer (inject into the running turn if supported, else queue)"`
+	FromTaskID     *int64 `json:"fromTaskId,omitempty" jsonschema:"optional: your own task id, for the provenance header on the delivered prompt"`
 	FromChatID     *int64 `json:"fromChatId,omitempty" jsonschema:"optional: your own chat id, paired with fromTaskId"`
 	Host           any    `json:"host,omitempty" jsonschema:"optional peer host alias/id or {labels,any} selector (hop limit 1); see instructions. Omit for local."`
 	IdempotencyKey string `json:"idempotencyKey,omitempty" jsonschema:"only with host: key from an earlier ambiguous or local_write_failed answer; reuse it to retry without sending twice"`
@@ -55,7 +55,17 @@ type taskSendInput struct {
 	// prompt in a fixed template. Its writeScope is also recorded on the
 	// run, so a later start in the same tree with an overlapping scope
 	// gets an advisory warning.
-	Brief *taskSendBrief `json:"brief,omitempty" jsonschema:"optional structured brief: outcome, writeScope, invariants, acceptance, checks, reopenWhen; rendered into the prompt in a fixed template, with writeScope recorded on the run for overlap warnings"`
+	// Route (#1280) is the seat's structured routing decision for this launch.
+	Route *taskSendRoute `json:"route,omitempty" jsonschema:"routing decision {profile,reason,confidence 0-1}, recorded on the run; below the Human-set floor nothing starts (held)"`
+	Brief *taskSendBrief `json:"brief,omitempty" jsonschema:"optional structured brief (outcome, writeScope, invariants, acceptance, checks, reopenWhen), rendered into the prompt; writeScope is recorded for overlap warnings"`
+}
+
+// taskSendRoute is the routing decision a seat records on a child launch
+// (#1280): the profile it chose, one sentence of why, and its confidence.
+type taskSendRoute struct {
+	Profile    string  `json:"profile" jsonschema:"chosen profile name"`
+	Reason     string  `json:"reason,omitempty" jsonschema:"why, one sentence"`
+	Confidence float64 `json:"confidence" jsonschema:"confidence 0-1"`
 }
 
 // taskSendBrief is the brief a Lead sends a Peer (#1068, R8): the seven
@@ -136,6 +146,12 @@ type taskSendOutput struct {
 	// Headroom (#1430) is the cached-only quota headroom block for Supervisor
 	// callers; omitted for other callers.
 	Headroom string `json:"headroom,omitempty"`
+	// Held (#1280): the route was below the daemon's confidence floor, so
+	// nothing was started. Question is what was posted to the tree for your
+	// parent or the Human; send again with a higher-confidence route once it
+	// is answered.
+	Held     bool   `json:"held,omitempty"`
+	Question string `json:"question,omitempty"`
 }
 
 // mcpTaskSend wraps run.start (the non-blocking half of task.prompt, the
@@ -309,6 +325,9 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 		if in.Brief != nil && len(in.Brief.WriteScope) > 0 {
 			params["writeScope"] = in.Brief.WriteScope
 		}
+		if in.Route != nil {
+			params["route"] = in.Route
+		}
 		if source == "agent" || (in.FromTaskID != nil && in.FromChatID != nil) {
 			params["fromTaskId"] = *in.FromTaskID
 			params["fromChatId"] = *in.FromChatID
@@ -323,6 +342,8 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			SteerFallbackReason string   `json:"steerFallbackReason"`
 			Warnings            []string `json:"warnings"`
 			Headroom            string   `json:"headroom"`
+			Held                bool     `json:"held"`
+			Question            string   `json:"question"`
 		}
 		if err := callWS(ctx, client, "task_send", "run.start", params, &start); err != nil {
 			return nil, taskSendOutput{}, err
@@ -332,6 +353,7 @@ func mcpTaskSend(client *wsclient.Client) mcp.ToolHandlerFor[taskSendInput, task
 			Steered: start.Steered, SteerID: start.SteerID,
 			SteerFallback: start.SteerFallback, SteerFallbackReason: start.SteerFallbackReason,
 			Warnings: start.Warnings, Headroom: start.Headroom,
+			Held: start.Held, Question: start.Question,
 		}, nil
 	}
 }

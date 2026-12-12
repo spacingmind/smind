@@ -134,6 +134,11 @@ type RunStatus struct {
 	// detect one. Omitted when false; in memory only.
 	PendingPermission bool `json:"PendingPermission,omitempty"`
 
+	// PermissionHeld is true while a pending request has passed the permission
+	// timeout and is held for the Human instead of denied (#1479): the run is
+	// waiting on the Human, with no clock running. In memory only.
+	PermissionHeld bool `json:"PermissionHeld,omitempty"`
+
 	// HistoryPrunedAt is when retention deleted this run's detailed events;
 	// nil while they exist. History/Tail then serve a summary.
 	HistoryPrunedAt *time.Time

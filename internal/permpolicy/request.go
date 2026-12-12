@@ -27,6 +27,9 @@ type Request struct {
 	Cwd        string
 	Worktree   string
 	TaskBranch string
+	// BaseBranch is the branch the task's PR targets (the workspace's default
+	// base); "" = unknown, which keeps `gh pr create` the Human's (#1479).
+	BaseBranch string
 	Seat       string
 	Workspace  string
 
@@ -44,6 +47,11 @@ type Request struct {
 
 	TaskID      int64
 	WorkspaceID int64
+
+	// OrchestrationScope is supplied by the daemon, never by tool input. It
+	// resolves a task, run, chat or validation ID to this seat's task tree in
+	// its own workspace. Missing or unreadable ownership fails closed.
+	OrchestrationScope func(kind, id string) bool `json:"-"`
 
 	// path flavour; nil = the host's. Tests set it so the Windows rules run on any OS.
 	plat *platform

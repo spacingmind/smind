@@ -236,6 +236,9 @@ func toTreeFacts(facts map[int64]runs.TaskRunFact) map[int64]tasktree.RunFact {
 			FailureKind: f.FailureKind, Window: f.FailureWindow, ResetInferred: f.FailureResetInferred, Action: f.FailureAction,
 			NoProgress: f.NoProgress, WaitingDecision: f.WaitingDecision, WakeNoDispatch: f.WakeNoDispatch,
 		}
+		if f.Route != nil {
+			rf.Route = &tasktree.Route{Profile: f.Route.Profile, Reason: f.Route.Reason, Confidence: f.Route.Confidence}
+		}
 		rf.ExpiredPermissions = f.ExpiredPermissions
 		if f.LastPermissionExpiredAt != nil {
 			rf.LastPermissionExpiredAt = f.LastPermissionExpiredAt.UTC().Format(time.RFC3339)
