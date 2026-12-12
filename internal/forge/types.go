@@ -18,6 +18,8 @@ type Item struct {
 	// (isCrossRepository); only PR list rows carry it, so the picker can
 	// badge a fork PR before a task is created from it (ADR-0039 section 7).
 	FromFork bool `json:"fromFork,omitempty"`
+	// Labels carries issue label names when listed through the forge seam (#1422).
+	Labels []string `json:"labels,omitempty"`
 }
 
 // SearchResult is Search's answer: the repo the results belong to (the

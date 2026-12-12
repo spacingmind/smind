@@ -250,6 +250,8 @@ An unknown provider id under `providers.<id>` is an error. See
 | `automations.maxBudgetUsd` | `10` | The most a single automation run's budget may be. |
 | `automations.allowRemoteManage` | `false` | Lets a direct non-loopback connection create, enable, resume or fire automations. Relay sessions and agents are refused either way. |
 | `automations.allowUnattendedModes` | `false` | Lets an automation use `autoAccept` or a full-access permission mode. |
+| `automations.worktreeGc` | `false` | Archives finished, merged, idle tasks and removes their worktrees on the engine tick. Needs `automations.enabled` and not paused. A task marked with `smind task keep` is never collected. |
+| `automations.worktreeGcDryRun` | `false` | With `automations.worktreeGc` on, only report what would be archived. |
 
 ### validation
 

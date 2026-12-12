@@ -328,7 +328,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     budget_usd REAL,
     max_concurrent_runs INTEGER,
     -- #1107: task worktree mode for tasks created for this seat/profile.
-    default_worktree TEXT NOT NULL DEFAULT ''
+    default_worktree TEXT NOT NULL DEFAULT '',
+    -- #1422: Supervisor target live lead count; NULL = capacity nudge off.
+    target_lead_count INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS mcp_servers (
@@ -1280,3 +1282,17 @@ CREATE TABLE IF NOT EXISTS host_samples (
     disk_tps    REAL NOT NULL DEFAULT 0,
     free_json   TEXT NOT NULL DEFAULT '[]'
 );
+
+-- #1421: PR watch infra-failure re-run ledger, enforcing 1 re-run per head SHA
+-- and 5 per PR across restarts.
+CREATE TABLE IF NOT EXISTS pr_watch_reruns (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    watch_id   INTEGER NOT NULL REFERENCES pr_watches(id) ON DELETE CASCADE,
+    repo       TEXT NOT NULL,
+    pr_number  INTEGER NOT NULL,
+    head_sha   TEXT NOT NULL,
+    run_id     INTEGER NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_pr_watch_reruns_pr ON pr_watch_reruns(repo, pr_number, head_sha);

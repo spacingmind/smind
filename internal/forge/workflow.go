@@ -32,3 +32,33 @@ type WorkflowRunQuery struct {
 type WorkflowRunLister interface {
 	WorkflowRuns(ctx context.Context, dir string, q WorkflowRunQuery) ([]WorkflowRun, error)
 }
+
+// WorkflowStep is one step inside a CI job (#1421). Status and Conclusion are
+// lowercase ("completed", "success", "failure", "cancelled", "timed_out", ...).
+type WorkflowStep struct {
+	Number     int    `json:"number"`
+	Name       string `json:"name"`
+	Status     string `json:"status"`
+	Conclusion string `json:"conclusion"`
+}
+
+// WorkflowJob is one CI job of a workflow run (#1421).
+type WorkflowJob struct {
+	ID         int64          `json:"id"`
+	Name       string         `json:"name"`
+	Status     string         `json:"status"`
+	Conclusion string         `json:"conclusion"`
+	Steps      []WorkflowStep `json:"steps"`
+}
+
+// WorkflowJobLister fetches the jobs and steps of a workflow run with one call.
+// Separate interface so Providers opt in without changing Provider's shape.
+type WorkflowJobLister interface {
+	RunJobs(ctx context.Context, dir string, runID int64) ([]WorkflowJob, error)
+}
+
+// WorkflowRerunner re-runs the failed jobs of a workflow run (`gh run rerun
+// <runID> --failed`). Separate interface so Providers opt in cleanly.
+type WorkflowRerunner interface {
+	RerunFailed(ctx context.Context, dir string, runID int64) error
+}

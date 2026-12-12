@@ -452,6 +452,9 @@ type AgentProfile struct {
 	// progress before it counts as stuck (E6, #1275). Nil = the seat kind's
 	// default in internal/profiles.
 	StuckAfterMinutes *int64 `json:"stuckAfterMinutes,omitempty"`
+	// TargetLeadCount is the desired number of concurrent live lead tasks in a
+	// Supervisor's tree (#1422). Nil (unset) disables the capacity nudge.
+	TargetLeadCount *int64 `json:"targetLeadCount,omitempty"`
 	// TrainsOnData marks a profile whose provider/model trains on request
 	// data. The workspace policy floor refuses it outside open-source
 	// workspaces (issue #1137).
