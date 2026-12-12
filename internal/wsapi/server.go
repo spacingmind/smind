@@ -440,7 +440,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	acctReg.SetNotifier(busAccountNotifier{bus: bus, onChange: gs.credentialChanged})
 	treeLim := treechannel.NewLimiter()
 	treeNarr := treechannel.NewNarrator(db)
-	pf := &preflightDeps{runner: runner, acctReg: acctReg, reg: reg, profReg: profReg, db: db, gate: gs}
+	pf := &preflightDeps{runner: runner, acctReg: acctReg, reg: reg, profReg: profReg, db: db, gate: gs, treeLim: treeLim}
 	hs := methodHandlers(wm, acctReg, runner, reg, treg, profReg, mcpReg, db, gh, treeLim, treeNarr, pf)
 	hs["profile.check"] = handleProfileCheck(pf)
 	hs["provider.list"] = handleProviderList(runner, reg, gs, nil)

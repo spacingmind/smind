@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/spacingmind/smind/internal/treechannel"
 	"strings"
 	"time"
 
@@ -47,6 +48,9 @@ type preflightDeps struct {
 	db           *store.Store
 	gate         *gateSource
 	policyEngine *permpolicy.Engine
+	// treeLim rate-limits the tree posts this daemon writes on a seat's behalf
+	// (the route-held question, #1280); nil = unlimited.
+	treeLim *treechannel.Limiter
 }
 
 // preflightInput is one dispatch or profile.check evaluation request.

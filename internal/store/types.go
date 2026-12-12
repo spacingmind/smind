@@ -318,6 +318,9 @@ type Run struct {
 	// ReplyChatID is the parent task's chat to tell when this run finishes
 	// (ADR-0041 B3); 0 = none, stored as NULL.
 	ReplyChatID int64
+	// Route is the JSON RunRoute the sender recorded for this child launch
+	// (#1280); "" = none. Decode with DecodeRunRoute.
+	Route string
 	// NoFollowNotify is true when the send opted out of the finish notice
 	// (WithNotifyOnFinish(false)); the standing parent follow skips such a run.
 	NoFollowNotify bool

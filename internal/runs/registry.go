@@ -155,6 +155,9 @@ type Registry struct {
 	// noProgressNanos mirrors noProgressThreshold for record, which reads it
 	// while holding r.mu (never reg.mu: the lock order is reg.mu then r.mu).
 	noProgressNanos atomic.Int64
+	// routeFloorBits is math.Float64bits of orchestration.routeConfidenceFloor
+	// (#1280); 0 = off. Atomic: run.start reads it without reg.mu.
+	routeFloorBits atomic.Uint64
 	// progressDigest is the least time between two run.progress summaries of
 	// one run (E6, #1275); atomic for the same reason as noProgressNanos.
 	progressDigest atomic.Int64
@@ -592,6 +595,7 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 		profileID:            row.ProfileID,
 		failoverOf:           row.FailoverOf,
 		interrupt:            row.Interrupt,
+		route:                row.Route,
 		attachments:          decodeStoredAttachments(row.Attachments),
 		startedAt:            row.StartedAt,
 		ctx:                  ctx,
@@ -718,6 +722,8 @@ type run struct {
 	// interrupt. Set at start, immutable, persisted on the row.
 	origin    string
 	interrupt bool
+	// route is the JSON store.RunRoute the sender recorded (#1280); "" = none.
+	route string
 
 	// originHost is the paired fleet host a remote-origin run arrived
 	// from ("" = local), persisted to runs.origin_host (ADR-0048) so the
@@ -1239,6 +1245,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		purpose:            startPurpose(opts),
 		origin:             resolveStartOptions(opts).origin,
 		interrupt:          resolveStartOptions(opts).interrupt,
+		route:              resolveStartOptions(opts).route,
 		replyChatID:        resolveStartOptions(opts).replyChatID,
 		noNotify:           resolveStartOptions(opts).notifySet && !resolveStartOptions(opts).notify,
 		profileID:          profileID,
@@ -1375,7 +1382,7 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 	if _, err := reg.st.CreateRun(store.Run{
 		ID: r.id, TaskID: r.taskID, ChatID: r.chatID, Provider: string(r.provider), Prompt: r.prompt,
 		Status: string(StatusRunning), StartedAt: r.startedAt,
-		PermissionMode: r.perm.Mode, AutoAccept: r.perm.AutoAccept, Model: r.model, Purpose: r.purpose, Origin: r.origin, Interrupt: r.interrupt,
+		PermissionMode: r.perm.Mode, AutoAccept: r.perm.AutoAccept, Model: r.model, Purpose: r.purpose, Origin: r.origin, Interrupt: r.interrupt, Route: r.route,
 		ReplyChatID: r.replyChatID, NoFollowNotify: r.noNotify, ProfileID: r.profileID, FailoverOf: r.failoverOf, QueueItemID: r.queueItemID,
 		Attachments: attach.EncodeSet(r.attachments),
 	}); err != nil {
