@@ -269,7 +269,7 @@ func handle(msg message, sessionCwd *string) {
 			caps["promptCapabilities"] = map[string]any{}
 		}
 		switch capsMode {
-		case "loadSession":
+		case "loadSession", "loadSessionFail":
 			caps["loadSession"] = true
 		case "resume":
 			caps["sessionCapabilities"] = map[string]any{"resume": map[string]any{}}
@@ -499,7 +499,7 @@ func handleResumeSession(msg message, sessionCwd *string) {
 	}
 	_ = json.Unmarshal(msg.Params, &params)
 	dumpMcpServers(params.McpServers)
-	if params.SessionID != sessionID {
+	if params.SessionID != sessionID || capsMode == "loadSessionFail" {
 		writeMessage(message{JSONRPC: "2.0", ID: msg.ID, Error: &rpcError{
 			Code: -32000, Message: "unknown session: " + params.SessionID,
 		}})

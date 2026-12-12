@@ -1805,6 +1805,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					trace.StringAttr("model", r.model),
 				)
 			}
+			originalPrompt := prompt
 			err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)
 			// A turn a policy deny cut short is resumed with the rule named,
 			// until one rule has denied MaxPolicyDeniesPerRule calls (#1505).
@@ -1813,7 +1814,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				if resumeMsg == "" {
 					break
 				}
-				prompt, resumeMsg = resumeMsg, ""
+				prompt, resumeMsg = r.denyContinuePrompt(originalPrompt, resumeMsg), ""
 				events = make(chan taskrunner.Event)
 				forwardDone = forward(events)
 				err = runner.RunPrompt(ctx, r.taskID, r.chatID, r.provider, prompt, decider, r.getPerm(), r.thinkingLevel, r.model, events)

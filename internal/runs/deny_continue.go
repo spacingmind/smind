@@ -5,6 +5,7 @@ import (
 	"sync"
 
 	"github.com/spacingmind/smind/internal/providers"
+	"github.com/spacingmind/smind/internal/taskrunner"
 )
 
 // MaxPolicyDeniesPerRule is how many times one policy rule (a floor id or a
@@ -71,6 +72,30 @@ func ContinuesAfterPolicyDeny(runner providers.Runner) bool {
 // denyContinueMessage is the prompt that resumes a turn a deny cut short.
 func denyContinueMessage(d *policyDeny) string {
 	return fmt.Sprintf("Your last tool call was NOT run: it was denied by policy rule %s (%s). The rule is not negotiable and the same call will be denied again. Do not retry it; pick another way to reach the goal and continue the task.", d.rule, d.reason)
+}
+
+// denyContinuePrompt repeats the task context on every continuation. Resume
+// capability alone is insufficient: even a supported session load can fail
+// and the runner then starts a fresh session. Keep the original delivered
+// prompt (including seeds) stable rather than nesting earlier warnings.
+func (r *run) denyContinuePrompt(original, warning string) string {
+	r.mu.Lock()
+	latest := ""
+	for i := len(r.history) - 1; i >= 0; i-- {
+		e := r.history[i]
+		if e.Type == taskrunner.EventTypeUserMessage ||
+			(e.Type == taskrunner.EventTypeUserSteer && e.Steer != nil &&
+				(e.Steer.State == steerStateSent || e.Steer.State == steerStateEchoed)) {
+			latest = e.Text
+			break
+		}
+	}
+	r.mu.Unlock()
+	msg := "Original task context:\n" + original
+	if latest != "" && latest != r.prompt && latest != original {
+		msg += "\n\nLast user message:\n" + latest
+	}
+	return msg + "\n\n" + warning
 }
 
 // denyCapError is the end cause of a run cancelled by repeated denies.
