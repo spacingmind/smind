@@ -26,10 +26,22 @@ import (
 // to the catalog.
 func registerMCPRunTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_status", Description: "Non-blocking run snapshot (last ~20 events + pending permission/question). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, baseSha, headSha, dirty, events, pendingPermission, pendingQuestion, host/globalId/costUsd/statusUnknown/note (host reads)."}, mcpTaskStatus(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's transcript and current status. Default: a bounded tail plus the final reply and any handoff block (not the whole transcript). Params: tail (last N events), kinds (filter: final,tool,permission,question,text,user,thinking,raw or raw event types), sinceSeq (skip first N events), maxChars (cap returned event text; default 16000), finalOnly (only final reply + handoff block). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, action, failureNote, events[{type,text,toolName,title,status,input,result,summary,requestId,detail,...}], host/nextCursor/hasMore (host reads)."}, mcpTaskLogs(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_logs", Description: "Read a run's transcript (bounded tail + final/handoff by default; filter with tail/kinds/sinceSeq/maxChars/finalOnly). Keys: runId, status, stopReason, stopNote, disposition, err, failureKind, action, failureNote, events, host/nextCursor/hasMore."}, mcpTaskLogs(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_permissions", Description: "List still-pending permission requests (read-only). Keys: runId, pending[{requestId,summary,options,detail}], expired[{requestId,summary,expiredAt}]. Humans approve/deny out of band."}, mcpTaskPermissions(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "Block until a run reaches a wait-worthy state or timeout (default 120s). Use runId, runIds (2-16), or childrenOf. Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, window, resetAt, action, failureNote, pendingPermission, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, fallbackProfileId, host/nextCursor/done/waitingPermission/events (host reads). Host mode: bounded long poll (max 25s), runId required, returns nextCursor."}, mcpTaskWait(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "task_wait", Description: "Block until runId, runIds (2-16), or childrenOf reaches a wait-worthy state or timeout (default 120s; host max 25s, runId required). Keys: runId, status, state, stopReason, stopNote, disposition, err, failureKind, action, pendingPermissions, pendingQuestions, timedOut, message, sideEffects, host/nextCursor/events."}, mcpTaskWait(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "run_health", Description: "Running runs in your own tree (read-only): age, idle, rate-limit retries, verdicts RATE-LIMIT|STALE|OVERDUE."}, mcpRunHealth(client))
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "inbox_list",
+		Description: "Human inbox items (kinds?, states?, limit?; read-only).",
+		InputSchema: map[string]any{"type": "object"},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, mcpInboxList(client))
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "inbox_count",
+		Description: "Human inbox counts (read-only).",
+		InputSchema: map[string]any{"type": "object"},
+		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true},
+	}, mcpInboxCount(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_stop", Description: "Stop a running run. With host (and the remote taskId) it stops a run on a peer host."}, mcpTaskStop(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_pull", Description: "Pull line stop (reason, haltRuns).", InputSchema: map[string]any{"type": "object"}}, mcpLineStopPull(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "line_stop_status", Description: "Line stop status.", InputSchema: map[string]any{"type": "object"}}, mcpLineStopStatus(client))
@@ -1011,5 +1023,66 @@ func mcpRunHealth(client *wsclient.Client) mcp.ToolHandlerFor[runHealthInput, ru
 			out.Runs = []runhealth.Row{}
 		}
 		return nil, runHealthMCPReport{Runs: out.Runs}, nil
+	}
+}
+
+// inboxListInput is inbox_list's argument shape (wrapping inbox.list).
+type inboxListInput struct {
+	Kinds  []string `json:"kinds,omitempty"`
+	States []string `json:"states,omitempty"`
+	Limit  int      `json:"limit,omitempty"`
+}
+
+// inboxListOutput is inbox_list's structured output shape (used in tests).
+type inboxListOutput struct {
+	Items []map[string]any `json:"items"`
+}
+
+// mcpInboxList wraps inbox.list (read-only; daemon admits only seats with
+// orchestrationTools). Reads never mark items seen or poke the consumer.
+func mcpInboxList(client *wsclient.Client) mcp.ToolHandlerFor[inboxListInput, map[string]any] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, in inboxListInput) (*mcp.CallToolResult, map[string]any, error) {
+		params := map[string]any{}
+		if len(in.Kinds) > 0 {
+			params["kinds"] = in.Kinds
+		}
+		if len(in.States) > 0 {
+			params["states"] = in.States
+		}
+		if in.Limit != 0 {
+			params["limit"] = in.Limit
+		}
+		var out inboxListOutput
+		if err := callWS(ctx, client, "inbox_list", "inbox.list", params, &out); err != nil {
+			return nil, nil, err
+		}
+		if out.Items == nil {
+			out.Items = []map[string]any{}
+		}
+		return nil, map[string]any{"items": out.Items}, nil
+	}
+}
+
+type inboxCountInput struct{}
+
+// inboxCountOutput is inbox_count's structured output shape (used in tests).
+type inboxCountOutput struct {
+	Total  int            `json:"total"`
+	Unseen int            `json:"unseen"`
+	ByKind map[string]int `json:"byKind"`
+}
+
+// mcpInboxCount wraps inbox.count (read-only; daemon admits only seats with
+// orchestrationTools).
+func mcpInboxCount(client *wsclient.Client) mcp.ToolHandlerFor[inboxCountInput, map[string]any] {
+	return func(ctx context.Context, _ *mcp.CallToolRequest, _ inboxCountInput) (*mcp.CallToolResult, map[string]any, error) {
+		var out inboxCountOutput
+		if err := callWS(ctx, client, "inbox_count", "inbox.count", map[string]any{}, &out); err != nil {
+			return nil, nil, err
+		}
+		if out.ByKind == nil {
+			out.ByKind = map[string]int{}
+		}
+		return nil, map[string]any{"total": out.Total, "unseen": out.Unseen, "byKind": out.ByKind}, nil
 	}
 }

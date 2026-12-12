@@ -1,10 +1,12 @@
 package testutil
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -37,7 +39,11 @@ type fileSig struct {
 	Size    int64
 	ModUnix int64
 	IsDir   bool
+	Hash    [32]byte
+	HasHash bool
 }
+
+const maxGitMetaBytes = 64 * 1024
 
 type rootManifest struct {
 	exists  bool
@@ -311,29 +317,318 @@ func captureManifest(root string) rootManifest {
 		m.entries["."] = sigFromInfo(info)
 		return m
 	}
-	walkErr := filepath.WalkDir(walkRoot, func(path string, d fs.DirEntry, err error) error {
+
+	resolvedWalkRoot := walkRoot
+	if r, err := filepath.EvalSymlinks(walkRoot); err == nil {
+		resolvedWalkRoot = r
+	}
+	ownTmp := currentWorktreeTmpDir()
+
+	// Inspect top-level entries and worktree slots without walking working-tree
+	// files (node_modules, build output, concurrent edits in other worktrees,
+	// or the current worktree's gitignored tmp/). Under smind's layout,
+	// worktrees live at <root>/<workspace-id>/<slug>, and synthetic roots may
+	// also place a worktree directly at <root>/<slug>.
+	entries1, err := os.ReadDir(walkRoot)
+	if err != nil {
+		return rootManifest{err: err.Error()}
+	}
+	for _, e1 := range entries1 {
+		name1 := e1.Name()
+		path1 := filepath.Join(walkRoot, name1)
+		if ownTmp != "" && filepath.Join(resolvedWalkRoot, name1) == ownTmp {
+			continue
+		}
+		info1, err := os.Lstat(path1)
 		if err != nil {
+			if os.IsNotExist(err) {
+				continue
+			}
+			return rootManifest{err: err.Error()}
+		}
+		if !info1.IsDir() {
+			m.entries[name1] = sigFromInfo(info1)
+			continue
+		}
+		m.entries[name1] = dirSig(info1)
+		hasGit, err := hasGitEntry(path1)
+		if err != nil {
+			return rootManifest{err: err.Error()}
+		}
+		if hasGit {
+			if err := captureGitMetadata(&m, path1, name1, resolvedWalkRoot); err != nil {
+				return rootManifest{err: err.Error()}
+			}
+			continue
+		}
+		entries2, err := os.ReadDir(path1)
+		if err != nil {
+			return rootManifest{err: err.Error()}
+		}
+		for _, e2 := range entries2 {
+			name2 := e2.Name()
+			path2 := filepath.Join(path1, name2)
+			rel2 := name1 + "/" + name2
+			if ownTmp != "" && filepath.Join(resolvedWalkRoot, name1, name2) == ownTmp {
+				continue
+			}
+			info2, err := os.Lstat(path2)
+			if err != nil {
+				if os.IsNotExist(err) {
+					continue
+				}
+				return rootManifest{err: err.Error()}
+			}
+			if !info2.IsDir() {
+				m.entries[rel2] = sigFromInfo(info2)
+				continue
+			}
+			m.entries[rel2] = dirSig(info2)
+			if err := captureGitMetadata(&m, path2, rel2, resolvedWalkRoot); err != nil {
+				return rootManifest{err: err.Error()}
+			}
+		}
+	}
+	return m
+}
+
+func currentWorktreeTmpDir() string {
+	wd, err := os.Getwd()
+	if err != nil || strings.TrimSpace(wd) == "" {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(wd); err == nil {
+		wd = resolved
+	}
+	wd = filepath.Clean(wd)
+	dir := wd
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); err == nil {
+			return filepath.Join(dir, "tmp")
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return filepath.Join(wd, "tmp")
+		}
+		dir = parent
+	}
+}
+
+func hasGitEntry(dir string) (bool, error) {
+	_, err := os.Lstat(filepath.Join(dir, ".git"))
+	if err == nil {
+		return true, nil
+	}
+	if os.IsNotExist(err) {
+		return false, nil
+	}
+	return false, err
+}
+
+// maxGitTreeEntries bounds one recursive walk of a git directory. Beyond it the
+// manifest fails closed instead of silently skipping metadata.
+const maxGitTreeEntries = 5000
+
+// captureGitMetadata records the git metadata of one worktree slot. Everything
+// under a git directory is tracked except the noise set in gitNoise; the
+// working tree itself is never walked.
+func captureGitMetadata(m *rootManifest, wtPath, wtRel, protectedRoot string) error {
+	gitPath := filepath.Join(wtPath, ".git")
+	info, err := os.Lstat(gitPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	gitRel := wtRel + "/.git"
+	if info.IsDir() {
+		m.entries[gitRel] = dirSig(info)
+		return walkGitDir(m, gitPath, gitRel)
+	}
+	sig, data, err := fileSigWithHash(gitPath, info)
+	if err != nil {
+		return err
+	}
+	m.entries[gitRel] = sig
+	if fsutil.IsLink(info.Mode()) {
+		if resolved, rerr := filepath.EvalSymlinks(gitPath); rerr == nil {
+			if rinfo, serr := os.Stat(resolved); serr == nil && rinfo.IsDir() {
+				return walkGitDir(m, resolved, gitRel)
+			}
+		}
+		return nil
+	}
+	admin := parseGitDir(wtPath, data)
+	if admin == "" {
+		return nil
+	}
+	if err := walkGitDir(m, admin, gitRel); err != nil {
+		return err
+	}
+	common := resolveCommonDir(admin)
+	if common == "" || !underRoot(protectedRoot, common) {
+		return nil
+	}
+	return walkGitDir(m, common, gitRel+"/common")
+}
+
+// resolveCommonDir reads an admin dir's commondir file; "" when absent.
+func resolveCommonDir(adminDir string) string {
+	data, err := os.ReadFile(filepath.Join(adminDir, "commondir"))
+	if err != nil {
+		return ""
+	}
+	target := strings.TrimSpace(string(data))
+	if target == "" {
+		return ""
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(adminDir, target)
+	}
+	resolved, err := filepath.EvalSymlinks(filepath.Clean(target))
+	if err != nil {
+		return ""
+	}
+	return resolved
+}
+
+func underRoot(root, p string) bool {
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
+// gitNoise reports whether a path (slash-separated, relative to a git dir) is
+// state git rewrites on ordinary use: object stores, reflogs, the index,
+// lock files and transient state files. Names under refs/ are user data and
+// only *.lock is ignored there.
+func gitNoise(rel string, isDir bool) bool {
+	base := path.Base(rel)
+	if strings.HasSuffix(base, ".lock") {
+		return true
+	}
+	if strings.HasPrefix(rel, "refs/") {
+		return false
+	}
+	if isDir {
+		if rel == "objects" || rel == "logs" {
+			return true
+		}
+		return (base == "objects" || base == "logs") &&
+			(strings.HasPrefix(rel, "modules/") || strings.HasPrefix(rel, "worktrees/"))
+	}
+	switch {
+	case base == "index", base == "FETCH_HEAD", base == "ORIG_HEAD", base == "COMMIT_EDITMSG",
+		base == "gc.log", base == "gc.pid", strings.HasPrefix(base, "MERGE_"),
+		strings.HasPrefix(base, "fsmonitor--daemon"), rel == "info/refs":
+		return true
+	}
+	return false
+}
+
+// walkGitDir records every entry of a git directory except gitNoise, bounded
+// by maxGitTreeEntries (beyond it the manifest errors, never skips silently).
+func walkGitDir(m *rootManifest, gitDir, keyPrefix string) error {
+	count := 0
+	return filepath.WalkDir(gitDir, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
 			return err
 		}
-		rel, rerr := filepath.Rel(walkRoot, path)
+		rel, rerr := filepath.Rel(gitDir, p)
 		if rerr != nil {
 			return rerr
 		}
-		rel = filepath.ToSlash(rel)
 		if rel == "." {
 			return nil
 		}
-		info, ierr := d.Info()
+		rel = filepath.ToSlash(rel)
+		if gitNoise(rel, d.IsDir()) {
+			if d.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		count++
+		if count > maxGitTreeEntries {
+			return fmt.Errorf("git dir %s exceeds %d entries", gitDir, maxGitTreeEntries)
+		}
+		fi, ierr := d.Info()
 		if ierr != nil {
+			if os.IsNotExist(ierr) {
+				return nil
+			}
 			return ierr
 		}
-		m.entries[rel] = sigFromInfo(info)
+		key := keyPrefix + "/" + rel
+		if fi.IsDir() {
+			m.entries[key] = dirSig(fi)
+			return nil
+		}
+		sig, _, serr := fileSigWithHash(p, fi)
+		if serr != nil {
+			if os.IsNotExist(serr) {
+				return nil
+			}
+			return serr
+		}
+		m.entries[key] = sig
 		return nil
 	})
-	if walkErr != nil {
-		return rootManifest{err: walkErr.Error()}
+}
+
+func parseGitDir(wtPath string, data []byte) string {
+	line := strings.TrimSpace(string(data))
+	if idx := strings.IndexByte(line, '\n'); idx >= 0 {
+		line = strings.TrimSpace(line[:idx])
 	}
-	return m
+	if !strings.HasPrefix(line, "gitdir:") {
+		return ""
+	}
+	target := strings.TrimSpace(strings.TrimPrefix(line, "gitdir:"))
+	if target == "" {
+		return ""
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(wtPath, target)
+	}
+	return filepath.Clean(target)
+}
+
+func dirSig(info fs.FileInfo) fileSig {
+	return fileSig{
+		Mode:  info.Mode(),
+		IsDir: true,
+	}
+}
+
+func fileSigWithHash(path string, info fs.FileInfo) (fileSig, []byte, error) {
+	sig := sigFromInfo(info)
+	sig.ModUnix = 0 // git metadata: mode+size(+content hash), never mtime
+	if fsutil.IsLink(info.Mode()) {
+		target, err := os.Readlink(path)
+		if err != nil {
+			return fileSig{}, nil, err
+		}
+		sig.Hash = sha256.Sum256([]byte(target))
+		sig.HasHash = true
+		return sig, nil, nil
+	}
+	if !info.Mode().IsRegular() || info.Size() > maxGitMetaBytes {
+		return sig, nil, nil
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fileSig{}, nil, err
+	}
+	sig.Hash = sha256.Sum256(data)
+	sig.HasHash = true
+	return sig, data, nil
 }
 
 func safeRel(root, path string) string {

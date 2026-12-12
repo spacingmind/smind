@@ -17,6 +17,30 @@ func TestDefault_OrchestrationMaxDepth(t *testing.T) {
 	}
 }
 
+func TestLoad_LoggingRequestsDefaultAndOverride(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if !cfg.Logging.Requests {
+		t.Fatalf("missing file: Logging.Requests = false, want default true")
+	}
+
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("logging:\n  requests: false\n"), 0o600); err != nil {
+		t.Fatalf("write config: %v", err)
+	}
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	if cfg.Logging.Requests {
+		t.Fatalf("override: Logging.Requests = true, want false")
+	}
+}
+
 // TestLoad_OrchestrationMaxDepthOverride proves orchestration.maxDepth is
 // configured from config.yaml on top of the default, and that a missing
 // file keeps the default.

@@ -159,9 +159,10 @@ Size S by a strong Lead: CI green plus self-review is enough; the PR body says
 When a validator is required, the Lead writes a **validation contract** before
 code and requests validation once, on the final PR head, after GitHub CI is green
 on that exact commit (ADR-0045, #1193). The contract lists the named tests each
-AC rests on and mutations — not broad suites CI already runs. `validation.request`
-refuses while CI on that commit is pending or red unless `--no-ci-gate` is set; a
-repo without a GitHub remote is unaffected. The `validator` seat judges the exact
+AC rests on and mutations — not broad suites CI already runs. `validation.request` refreshes CI state before deciding, refuses while CI on that
+commit is pending or red unless `--no-ci-gate` is set, and fails closed if CI state
+cannot be refreshed rather than silently reading stale cache; a repo without a
+GitHub remote is unaffected. The `validator` seat judges the exact
 commit against the stored contract in a fresh context and issues a structured
 pass/fail/blocked verdict bound to that commit. The Lead cannot write or waive a
 verdict, a verdict is stale after a push, and `mergeReady` is a label for the

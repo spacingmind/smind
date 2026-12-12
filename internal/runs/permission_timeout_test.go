@@ -15,6 +15,7 @@ func TestPermissionTimeout_ReportedAsTimeout(t *testing.T) {
 	t.Parallel()
 	reg, r, _, _ := policyRun(t, taskrunner.PermissionSettings{}, "-", false)
 	reg.SetPermissionTimeout(30 * time.Millisecond)
+	reg.SetHoldOnAskTimeout(false)
 	d := runPermissionDecider{reg: reg, r: r}
 	optionID, reason, err := d.DecideDetailedWithReason(context.Background(), "run Bash", bashDetail("make build"), allowDenyOptions)
 	if err != nil || optionID != "deny-1" {
@@ -43,6 +44,7 @@ func TestPermissionPending_NotifiesHuman(t *testing.T) {
 	t.Parallel()
 	reg, r, _, n := policyRun(t, taskrunner.PermissionSettings{}, "-", false)
 	reg.SetPermissionTimeout(30 * time.Millisecond)
+	reg.SetHoldOnAskTimeout(false)
 	d := runPermissionDecider{reg: reg, r: r}
 	if _, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("make build"), allowDenyOptions); err != nil {
 		t.Fatal(err)
@@ -64,6 +66,7 @@ func TestPermissionTimeout_VisibleAfterExpiry(t *testing.T) {
 	t.Parallel()
 	reg, r, runID, _ := policyRun(t, taskrunner.PermissionSettings{}, "-", false)
 	reg.SetPermissionTimeout(20 * time.Millisecond)
+	reg.SetHoldOnAskTimeout(false)
 	d := runPermissionDecider{reg: reg, r: r}
 	for i := 0; i < 2; i++ {
 		if _, err := d.DecideDetailed(context.Background(), "run Bash", bashDetail("make build"), allowDenyOptions); err != nil {

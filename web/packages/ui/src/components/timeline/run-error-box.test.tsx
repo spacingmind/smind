@@ -121,3 +121,17 @@ describe("RunErrorBox failure classes", () => {
     expect(screen.queryByTestId("run-failure-review-policy")).toBeNull();
   });
 });
+
+describe("RunErrorBox permission end cause (#1479)", () => {
+  it("the permission cause stays visible with a generic provider failure class", () => {
+    const err = 'cancelled: permission "make test" was abandoned by the provider';
+    render(<RunErrorBox run={entry({ status: "error", failureKind: "cli_exited", err })} />);
+    expect(screen.getByTestId("run-error").textContent).toBe(err);
+  });
+
+  it("a done run cut short by a permission names the permission", () => {
+    const err = 'cancelled: permission "git ls-tree origin/develop" timed out after 5m0s';
+    render(<RunErrorBox run={entry({ status: "done", err })} />);
+    expect(screen.getByTestId("run-error").textContent).toBe(err);
+  });
+});

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"os"
 	"strconv"
@@ -12,6 +13,8 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 )
 
+const cmdProfileCheckUsage = "usage: smind profile check <id> [--json]"
+
 const cmdProfileSeedUsage = "usage: smind profile seed roles [--check | --diff [seat[.field]] | --apply [--backup-dir <dir>] [--take <seat>[.<field>]]... [--dry-run]]"
 
 const cmdProfileAddUsage = "usage: smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept] [--thinking-level=<level>] [--model=<model>] [--on-rate-limit=<none|wait|fallback>] [--fallback-profile=<id>] [--questions=<ask|decline|disabled>] [--agent-questions[=true|false]] [--notes=<text>] [--orchestration-tools=true|false] [--instructions=<text>] [--instructions-file=<path>] [--skills=a,b] [--child-policy=none|leaf|profiles] [--child-profiles=1,2]"
@@ -20,7 +23,7 @@ const cmdProfileEditUsage = "usage: smind profile edit <id> [--name=..] [--provi
 
 func cmdProfile(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind profile <add|edit|ls|rm|seed> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind profile <add|edit|ls|rm|check|seed> ...")
 		return 2
 	}
 	switch args[0] {
@@ -32,6 +35,8 @@ func cmdProfile(args []string) int {
 		return cmdProfileList(args[1:])
 	case "rm":
 		return cmdProfileRemove(args[1:])
+	case "check":
+		return cmdProfileCheck(args[1:])
 	case "seed":
 		return cmdProfileSeed(args[1:])
 	default:
@@ -596,6 +601,95 @@ func seedMissingSeats() int {
 	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "profile seed: %v\n", err)
+		return 1
+	}
+	return 0
+}
+
+type profileCheckItem struct {
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Reason  string `json:"reason,omitempty"`
+	Message string `json:"message,omitempty"`
+	Hint    string `json:"hint,omitempty"`
+}
+
+type profileCheckResult struct {
+	OK        bool               `json:"ok"`
+	ProfileID int64              `json:"profileId,omitempty"`
+	Profile   string             `json:"profile,omitempty"`
+	Provider  string             `json:"provider,omitempty"`
+	Checks    []profileCheckItem `json:"checks"`
+	Warnings  []string           `json:"warnings,omitempty"`
+}
+
+func cmdProfileCheck(args []string) int {
+	var idArg string
+	asJSON := false
+	for _, a := range args {
+		switch {
+		case a == "--json":
+			asJSON = true
+		case strings.HasPrefix(a, "-"):
+			fmt.Fprintf(os.Stderr, "profile check: unknown flag %q\n%s\n", a, cmdProfileCheckUsage)
+			return 2
+		case idArg == "":
+			idArg = a
+		default:
+			fmt.Fprintln(os.Stderr, cmdProfileCheckUsage)
+			return 2
+		}
+	}
+	if idArg == "" {
+		fmt.Fprintln(os.Stderr, cmdProfileCheckUsage)
+		return 2
+	}
+	id, err := parseInt64(idArg)
+	if err != nil || id <= 0 {
+		fmt.Fprintf(os.Stderr, "profile check: invalid id %q: must be a positive integer\n", idArg)
+		return 2
+	}
+	client, err := dialDaemon(context.Background())
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer client.Close()
+
+	var res profileCheckResult
+	if err := client.Call(context.Background(), "profile.check", map[string]any{"id": id}, &res); err != nil {
+		fmt.Fprintf(os.Stderr, "profile check: %v\n", err)
+		return 1
+	}
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		_ = enc.Encode(res)
+		if !res.OK {
+			return 1
+		}
+		return 0
+	}
+	fmt.Printf("profile %d (%s, provider %s): ", res.ProfileID, res.Profile, res.Provider)
+	if res.OK {
+		if len(res.Warnings) > 0 {
+			fmt.Printf("OK (%d warning(s))\n", len(res.Warnings))
+		} else {
+			fmt.Println("OK")
+		}
+	} else {
+		fmt.Println("FAIL")
+	}
+	tw := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	for _, c := range res.Checks {
+		line := c.Message
+		if c.Hint != "" {
+			line += " (fix: " + c.Hint + ")"
+		}
+		fmt.Fprintf(tw, "  %s\t%s\t%s\n", strings.ToUpper(c.Status), c.Name, line)
+	}
+	_ = tw.Flush()
+	if !res.OK {
 		return 1
 	}
 	return 0

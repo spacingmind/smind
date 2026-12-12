@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { FakeWsClient } from "@/test/fake-ws-client";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { agentChipLabel, TaskDetailPane } from "@/components/task-detail";
+import { RUN_BACKFILL_PAGE_SIZE } from "@/hooks/use-run-timeline";
 import type { RunConfigState } from "@/components/composer/run-config-toolbar";
 import type { AgentProfile, Chat, ProviderListResult, RunLogsResult, RunSummary, Task } from "@/lib/types";
 
@@ -1687,5 +1688,90 @@ describe("TaskDetailPane message hover actions", () => {
     await flush();
     expect(input.value).toBe("my notes\n\ndo the thing");
     expect(input).toHaveFocus();
+  });
+
+  it("renders only the newest page on open and fetches older runs when scrolled near the top (#1371)", async () => {
+    const client = new FakeWsClient();
+    const total = RUN_BACKFILL_PAGE_SIZE + 5;
+    const runs = Array.from({ length: total }, (_, i) =>
+      doneRun({
+        ID: `run-${i + 1}`,
+        Prompt: `prompt ${i + 1}`,
+        StartedAt: new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString(),
+      }),
+    );
+    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
+    client.nth("run.list", 0).resolve(runs);
+    await flush();
+
+    // Only the newest page is rendered initially; the remaining 5 sit behind the top control.
+    expect(screen.getAllByTestId("run-entry")).toHaveLength(RUN_BACKFILL_PAGE_SIZE);
+    expect(screen.getByTestId("load-earlier-runs")).toHaveTextContent("Show earlier runs (5)");
+
+    // Drain the initial page of run.logs calls batch-by-batch (4 in flight at once).
+    let resolved = 0;
+    const drain = async () => {
+      for (;;) {
+        const pending = client.calls.filter((c) => c.method === "run.logs").slice(resolved);
+        if (pending.length === 0) break;
+        await act(async () => {
+          for (const call of pending) {
+            resolved += 1;
+            call.resolve({ runId: (call.params as { runId: string }).runId, status: "done", stopReason: "end_turn", events: [] });
+          }
+          await Promise.resolve();
+          await Promise.resolve();
+        });
+      }
+    };
+    await drain();
+    expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(RUN_BACKFILL_PAGE_SIZE);
+
+    // Simulate scrolling near the top of an overflowing scroll container.
+    const scroller = screen.getByTestId("run-log-scroll");
+    Object.defineProperty(scroller, "scrollHeight", { value: 2000, configurable: true });
+    Object.defineProperty(scroller, "clientHeight", { value: 600, configurable: true });
+    Object.defineProperty(scroller, "scrollTop", { value: 40, writable: true, configurable: true });
+    fireEvent.scroll(scroller);
+    await flush();
+
+    await drain();
+    expect(screen.getAllByTestId("run-entry")).toHaveLength(total);
+    expect(screen.queryByTestId("load-earlier-runs")).toBeNull();
+    expect(client.calls.filter((c) => c.method === "run.logs")).toHaveLength(total);
+  }, 15_000);
+
+  it("renders ValidationCard and ValidationHistory when validations exist (#1215)", async () => {
+    const client = new FakeWsClient();
+    render(<TaskDetailPane client={client} task={TASK_A} chat={CHAT_A} isDefaultChat />);
+    expect(screen.queryByTestId("validation-card")).toBeNull();
+
+    client.nth("validation.list", 0).resolve([
+      {
+        id: 2,
+        taskId: TASK_A.ID,
+        contractId: 1,
+        contractVersion: 2,
+        commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        status: "pass",
+        mergeReady: true,
+        createdAt: "2026-12-03T22:00:00Z",
+      },
+      {
+        id: 1,
+        taskId: TASK_A.ID,
+        contractId: 1,
+        contractVersion: 1,
+        commitSha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        status: "fail",
+        mergeReady: false,
+        notReadyReason: "the latest verdict is not a pass",
+        createdAt: "2026-12-03T21:00:00Z",
+      },
+    ]);
+    await flush();
+
+    expect(screen.getByTestId("validation-card")).toBeInTheDocument();
+    expect(screen.getByTestId("validation-history")).toBeInTheDocument();
   });
 });

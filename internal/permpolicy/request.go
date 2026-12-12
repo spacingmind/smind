@@ -27,6 +27,9 @@ type Request struct {
 	Cwd        string
 	Worktree   string
 	TaskBranch string
+	// BaseBranch is the branch the task's PR targets (the workspace's default
+	// base); "" = unknown, which keeps `gh pr create` the Human's (#1479).
+	BaseBranch string
 	Seat       string
 	Workspace  string
 

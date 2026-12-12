@@ -156,7 +156,7 @@ func decisionView(d permpolicy.Decision) policyDecisionView {
 	return v
 }
 
-func policyHandlers(engine *permpolicy.Engine, db *store.Store) map[string]handlerFunc {
+func policyHandlers(engine *permpolicy.Engine, db *store.Store, defaultBase ...func(store.Workspace) string) map[string]handlerFunc {
 	hs := map[string]handlerFunc{}
 
 	hs["policy.get"] = func(_ context.Context, rc *requestContext, _ json.RawMessage) (any, error) {
@@ -201,9 +201,13 @@ func policyHandlers(engine *permpolicy.Engine, db *store.Store) map[string]handl
 				return nil, &rpcCodeError{code: codeInvalid, msg: m + ": unknown task", err: err}
 			}
 			req.TaskID, req.WorkspaceID = task.ID, task.WorkspaceID
-			if req.Workspace == "" {
-				if ws, err := db.GetWorkspace(task.WorkspaceID); err == nil {
+			if ws, err := db.GetWorkspace(task.WorkspaceID); err == nil {
+				if req.Workspace == "" {
 					req.Workspace = ws.Title
+				}
+				req.BaseBranch = ws.DefaultBase
+				if len(defaultBase) > 0 && defaultBase[0] != nil {
+					req.BaseBranch = defaultBase[0](ws)
 				}
 			}
 			if req.Worktree == "" && task.WorktreePath != nil {

@@ -36,6 +36,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"wsapi.providerUsageFetch":         {"contain", "one-shot provider usage fetch behind a request: a panic leaves the cache stale; logged"},
 	"wsapi.providerCLILookup":          {"contain", "one-shot provider CLI lookup behind a cache: a panic leaves the answer unset; logged"},
 	"wsapi.heavyRead":                  {"contain", "one deduplicated heavy read behind a request: a panic ends that call and is logged, the connection lives and the next identical request starts a fresh call"},
+	"wsapi.requestLog":                 {"contain", "best-effort diagnostic request log writer: a panic stops writing lines (the bounded queue drops new entries instead of blocking dispatch) and defer wg.Done lets Close return; logged"},
 	"wsapi.workspaceClone":             {"contain", "one async clone operation: its own defer releases the operation slot, cancels its context, decrements workers and sends a redacted failure; this wrapper is a net"},
 	"wsapi.pumpEvents":                 {"contain+compensate", "closes the connection, so the client sees the drop instead of a silently dead event stream"},
 	"wsapi.stewardModeCompleter":       {"contain+compensate", "one isolated model turn behind a request: the runner's defer closes events and the compensating send unblocks the caller instead of leaving it waiting on errCh; logged"},

@@ -65,6 +65,12 @@ func (r *Recent) get(provider, model, reason string, now time.Time) (recentEntry
 	return e, true
 }
 
+// Has reports whether a non-expired mark for (provider, model, reason) is present.
+func (r *Recent) Has(provider, model, reason string, now time.Time) bool {
+	_, ok := r.get(provider, model, reason, now)
+	return ok
+}
+
 // ClearAll drops every mark (a credential changed somewhere).
 func (r *Recent) ClearAll() {
 	if r == nil {

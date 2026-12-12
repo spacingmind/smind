@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { skipToken, useQuery, useQueryClient, queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { DaemonEvents } from "@/hooks/use-daemon-events";
 import { useProfileList } from "@/hooks/use-profiles";
-import { eventTaskId } from "@/lib/event-scope";
+import { eventParentTaskId, eventTaskId } from "@/lib/event-scope";
 import { buildAgentMonitoring } from "@/lib/agent-monitoring";
 import { queryKeys } from "@/lib/query-keys";
 import type { TaskTreeResult } from "@/lib/task-lineage";
@@ -28,21 +28,27 @@ const REFRESH_DEBOUNCE_MS = 150;
 // still cost one cancel + one refetch per burst of events.
 const pendingRefresh = new WeakMap<QueryClient, Map<number, ReturnType<typeof setTimeout>>>();
 
-function scheduleRefresh(queryClient: QueryClient, taskId: number) {
+function scheduleRefresh(queryClient: QueryClient, taskId: number, getTreeTaskIds: () => readonly number[]) {
   let timers = pendingRefresh.get(queryClient);
   if (!timers) pendingRefresh.set(queryClient, (timers = new Map()));
   clearTimeout(timers.get(taskId));
   // Cancel an older snapshot before scheduling its replacement. Even a
   // transport that cannot cancel RPCs cannot commit that old answer.
+  const runIds = getTreeTaskIds();
   void queryClient.cancelQueries({ queryKey: queryKeys.taskTree(taskId) });
-  void queryClient.cancelQueries({ queryKey: queryKeys.runList() });
+  if (runIds.length > 0) {
+    void queryClient.cancelQueries({ queryKey: queryKeys.runListForTasks(runIds), exact: true });
+  }
   const map = timers;
   map.set(
     taskId,
     setTimeout(() => {
       map.delete(taskId);
       void queryClient.invalidateQueries({ queryKey: queryKeys.taskTree(taskId) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.runList() });
+      const currentRunIds = getTreeTaskIds();
+      if (currentRunIds.length > 0) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.runListForTasks(currentRunIds), exact: true });
+      }
       // Same burst, same timer: the Agents board overview refreshes here, not on its own interval.
       void queryClient.invalidateQueries({ queryKey: queryKeys.treeOverview(taskId) });
     }, REFRESH_DEBOUNCE_MS),
@@ -78,17 +84,28 @@ export function useAgentMonitoring(
   // Task ids of the shown tree: an event for any other task cannot change this view.
   const treeIds = useRef<Set<number>>(new Set());
   treeIds.current = new Set(treeQuery.data?.nodes?.map((n) => n.id) ?? []);
+  const treeTaskIdsRef = useRef<readonly number[]>(treeTaskIds);
+  treeTaskIdsRef.current = treeTaskIds;
   useEffect(() => {
     if (!events) return;
-    const refresh = () => scheduleRefresh(queryClient, taskId);
+    const refresh = () => scheduleRefresh(queryClient, taskId, () => treeTaskIdsRef.current);
     const scoped = (payload: unknown) => {
       const id = eventTaskId(payload);
-      if (id !== null && id !== taskId && !treeIds.current.has(id)) return;
+      const parentId = eventParentTaskId(payload);
+      if (id !== null && id !== taskId && !treeIds.current.has(id)) {
+        if (parentId === null || (parentId !== taskId && !treeIds.current.has(parentId))) return;
+      }
       refresh();
     };
-    // Lifecycle events stay unscoped: a new child is not in the tree yet.
-    const offs = ["task.created", "task.updated", "task.archived", "task.deleted"].map((topic) => events.subscribe(topic, refresh));
-    offs.push(...["run.status", "permission.pending", "question.pending"].map((topic) => events.subscribe(topic, scoped)));
+    const offs = [
+      "task.created",
+      "task.updated",
+      "task.archived",
+      "task.deleted",
+      "run.status",
+      "permission.pending",
+      "question.pending",
+    ].map((topic) => events.subscribe(topic, scoped));
     offs.push(events.subscribe("event.dropped", refresh));
     offs.push(
       events.subscribe("connection.closed", () => {

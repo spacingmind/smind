@@ -119,7 +119,7 @@ func TestMCPCalledMethodsAreRunScopedAllowed(t *testing.T) {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("glob: %v (%d files)", err, len(files))
 	}
-	re := regexp.MustCompile(`"((?:task|run|chat|workspace|provider|profile|account|usage|queue|session|handoff)\.[A-Za-z]+)"`)
+	re := regexp.MustCompile(`"((?:task|run|chat|workspace|provider|profile|account|usage|queue|session|handoff|inbox)\.[A-Za-z]+)"`)
 	seen := 0
 	for _, f := range files {
 		if strings.HasSuffix(f, "_test.go") {
