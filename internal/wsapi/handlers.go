@@ -1820,7 +1820,9 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			return nil, fmt.Errorf("run.start: source %q requires fromTaskId and fromChatId", p.Source)
 		}
 
-		if p.Source == store.ChatQueueSourceAgent {
+		// An identified agent caller counts whatever source it claimed: a
+		// profile-based task_send rides as source=human (#1282).
+		if p.Source == store.ChatQueueSourceAgent || (rc != nil && rc.runScoped) {
 			if err := reg.ChargeExchange(p.FromTaskID, p.TaskID); err != nil {
 				return nil, fmt.Errorf("run.start: %w", err)
 			}

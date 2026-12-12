@@ -1,6 +1,7 @@
 package wsapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http/httptest"
 	"strings"
@@ -217,5 +218,31 @@ func TestRoute_FloorOff_StartsLowConfidence(t *testing.T) {
 	})
 	if errObj != nil || got.RunID == "" || got.Held {
 		t.Fatalf("start = %+v err=%v, want a started run with the floor off", got, errObj)
+	}
+}
+
+// TestRunStart_AgentExchangeCap_CountsHumanSourcedSend: an identified agent's
+// send counts against the parent/child exchange cap whatever source it
+// claims (a profile-based task_send rides as source=human) (#1282).
+func TestRunStart_AgentExchangeCap_CountsHumanSourcedSend(t *testing.T) {
+	t.Parallel()
+	wm, db := newTestWorkspaceManager(t)
+	api, err := New(wm, newTestAccountsRegistry(t), newTestRunner(wm), db, "tok")
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	t.Cleanup(api.Close)
+	api.Runs.SetMaxParentChildExchanges(1)
+	sup, child := routeTree(t, wm)
+	rc := &requestContext{runScoped: true, ident: runIdentity{runID: "r", taskID: sup.ID, chatID: 1}}
+	raw, _ := json.Marshal(map[string]any{"taskId": child.ID, "provider": "glm", "prompt": "hi", "source": "human"})
+
+	_, err1 := api.hs["run.start"](context.Background(), rc, raw)
+	if err1 != nil && strings.Contains(err1.Error(), "exchange cap") {
+		t.Fatalf("first send hit the cap: %v", err1)
+	}
+	_, err2 := api.hs["run.start"](context.Background(), rc, raw)
+	if err2 == nil || !strings.Contains(err2.Error(), "exchange cap") {
+		t.Fatalf("second send = %v, want the exchange cap refusal", err2)
 	}
 }

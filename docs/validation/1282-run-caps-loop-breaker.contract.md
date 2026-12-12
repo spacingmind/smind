@@ -12,7 +12,7 @@ acs:
     covers: {tests: [TestRun_RepeatedToolCall_StopsLoopDetected, TestRun_RepeatedToolCall_OffByDefault], mutations: [loop]}
   - id: AC3
     text: With orchestration.maxParentChildExchanges set, the send past the cap between one parent and child is refused; siblings and the off state are free.
-    covers: {tests: [TestTree_ParentChildExchangeCap_Enforced], mutations: [exchange]}
+    covers: {tests: [TestTree_ParentChildExchangeCap_Enforced, TestRunStart_AgentExchangeCap_CountsHumanSourcedSend], mutations: [exchange, handler]}
   - id: SCOPE
     text: Review every changed file; all new settings are config-file only and default off, and no merge or permission policy changes.
     covers: {commands: [diff]}
@@ -25,6 +25,8 @@ tests:
     run: go test ./internal/runs -run TestRun_RepeatedToolCall_OffByDefault -count=1
   - name: TestTree_ParentChildExchangeCap_Enforced
     run: go test ./internal/runs -run TestTree_ParentChildExchangeCap_Enforced -count=1
+  - name: TestRunStart_AgentExchangeCap_CountsHumanSourcedSend
+    run: go test ./internal/wsapi -run TestRunStart_AgentExchangeCap_CountsHumanSourcedSend -count=1
 mutations:
   - id: plugincaps
     file: internal/plugins/contrib.go
@@ -41,6 +43,11 @@ mutations:
     find: 'if int64(c.n[key]) >= limit {'
     replace: 'if false {'
     expectFail: [TestTree_ParentChildExchangeCap_Enforced]
+  - id: handler
+    file: internal/wsapi/handlers.go
+    find: 'p.Source == store.ChatQueueSourceAgent || (rc != nil && rc.runScoped)'
+    replace: 'p.Source == store.ChatQueueSourceAgent'
+    expectFail: [TestRunStart_AgentExchangeCap_CountsHumanSourcedSend]
 commands:
   - id: diff
     run: git diff origin/develop --stat

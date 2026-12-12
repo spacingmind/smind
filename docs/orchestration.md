@@ -89,7 +89,7 @@ tool or RPC lets a seat change them.
   `loop_detected` (status `done`, no error, not needs-continue: continuing unchanged would
   loop again). This is distinct from the time-based `no_progress` flag above.
 - **Exchange cap.** `orchestration.maxParentChildExchanges` (default `0` = no cap) limits the
-  agent `run.start` (task_send) messages between one parent task and one direct child task,
+  `run.start` (task_send) messages an identified agent sends between one parent task and one direct child task,
   counted per pair in either direction. The send past the cap is refused with an
   `exchange cap reached` error telling the seat to report to the Human. The count is in
   memory and resets when the daemon restarts.
