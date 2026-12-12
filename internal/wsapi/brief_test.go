@@ -244,7 +244,7 @@ func TestBrief_RemoteHostFirstPrompt_Checked(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(reg.CloseAll)
-	b := &fleetBackend{a: &API{wm: e.wm, Runs: reg}, db: e.db}
+	b := &fleetBackend{a: &API{wm: e.wm, Runs: reg, runner: newTestRunner(e.wm)}, db: e.db}
 	_, err = b.StartRun(e.child.ID, "glm", "", "please fix the bug", "host-a")
 	if err == nil || !strings.Contains(err.Error(), "missing goal") {
 		t.Fatalf("remote first prompt: error = %v, want the brief refused", err)
@@ -313,5 +313,21 @@ func TestBrief_QueuedFirstBrief_FollowUpNotChecked(t *testing.T) {
 	pid := e.profileID
 	if _, err := checkSendBrief(e.wm, reg, profiles.New(e.db), true, e.child.ID, &pid, chat.ID, "also check the docs"); err != nil {
 		t.Fatalf("follow-up behind a queued brief: error = %v, want it free text", err)
+	}
+}
+
+// TestBrief_QueuedResult_CarriesBriefWarning: a queued first brief without a stop condition
+// returns the warning on the queued result, not only on a started run.
+func TestBrief_QueuedResult_CarriesBriefWarning(t *testing.T) {
+	t.Parallel()
+	brief := profiles.CheckBrief(strings.TrimSuffix(fullTestBrief, "\nStop condition: the test is green"))
+	warnings := mergeStartWarnings([]string{"dispatch"}, nil, brief.Warnings)
+	res, ok := startBusyResultWithHeadroom(runs.StartOutcome{Queued: true, QueueItemID: 7}, "", warnings)
+	if !ok {
+		t.Fatal("queued outcome not mapped to a busy result")
+	}
+	q, isQueued := res.(runQueuedResult)
+	if !isQueued || len(q.Warnings) != 2 || !strings.Contains(q.Warnings[1], "stop condition") {
+		t.Fatalf("queued result = %#v, want dispatch plus stop-condition warnings", res)
 	}
 }

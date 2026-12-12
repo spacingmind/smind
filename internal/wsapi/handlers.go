@@ -1959,12 +1959,23 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
-		warnings := append(append([]string(nil), disp.Warnings...), out.Warnings...)
+		// The brief warnings ride every result shape: a queued or steered first brief
+		// without a stop condition still draws its warning.
+		warnings := mergeStartWarnings(disp.Warnings, out.Warnings, briefWarnings)
 		if res, ok := startBusyResultWithHeadroom(out, disp.Headroom, warnings); ok {
 			return res, nil
 		}
-		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: append(warnings, briefWarnings...), Headroom: disp.Headroom}, nil
+		return runStartResult{RunID: out.RunID, Model: out.Model, Warnings: warnings, Headroom: disp.Headroom}, nil
 	}
+}
+
+// mergeStartWarnings joins the dispatch, start and brief warnings into one fresh slice.
+func mergeStartWarnings(lists ...[]string) []string {
+	var out []string
+	for _, l := range lists {
+		out = append(out, l...)
+	}
+	return out
 }
 
 // checkSendBrief is the #1281 brief check: a prompt another agent sends to a seat whose
