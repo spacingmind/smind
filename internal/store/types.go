@@ -462,8 +462,12 @@ type AgentProfile struct {
 	// data. The workspace policy floor refuses it outside open-source
 	// workspaces (issue #1137).
 	TrainsOnData bool `json:"trainsOnData"`
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	// Tools narrows the MCP tools a run of this profile sees (#1283): bare
+	// names match a whole server, `server__tool` globs match single tools.
+	// Empty = unset = no change. It never widens and is not a permission.
+	Tools     []string `json:"tools,omitempty"`
+	CreatedAt time.Time
+	UpdatedAt time.Time
 	// Owner is the id of the plugin that contributes this profile (ADR-0042),
 	// nil for a user row. Owned profiles are never stored: they come from the
 	// ProfileOverlay, carry an ID at or above OwnedIDBase and are
