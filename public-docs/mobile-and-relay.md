@@ -90,30 +90,43 @@ JavaScript server the app loads from. Changing a native module or a plugin entry
 
 ## Pair a phone
 
-You need a relay address, a relay host id and its secret. If you run the relay
-yourself, create the host on the relay machine:
+You need a `relay://` URL for a relay host. If you run the relay yourself,
+create the host on the relay machine:
 
 ```sh
-smind relay host new phone
+smind relay host new phone                  # method=grpc (the default)
+smind relay host new phone --method socket  # method=socket
 ```
 
-The secret is printed once. The relay stores only its hash. Other host
-commands are `smind relay host ls`, `smind relay host rm <id>` and
-`smind relay host rotate <id>`. Host changes take effect when the relay
-restarts.
+The URL is printed once. The relay stores only the secret's hash. Choose the
+transport first; it is written into the URL as `method`:
+
+- **gRPC** (default): Desktop. Speaks native gRPC directly to the relay. Less
+  overhead, so it is the faster choice for the desktop app.
+- **WebSocket**: Mobile and web. Uses a WebSocket so browsers and phones can
+  connect, including through a proxy. This only records `method=socket`; the
+  daemon then dials the relay's existing WebSocket listener.
+
+The URL's host is the relay's listener as it started (`127.0.0.1` when it
+listens on all interfaces); if the daemon runs on another machine, put the
+relay's reachable name there. Other host commands are `smind relay host ls`,
+`smind relay host rm <id>` and `smind relay host rotate <id>`. Host changes
+take effect when the relay restarts.
 
 On the machine that runs `smind serve`, connect the daemon to the relay:
 
 ```sh
-smind relay connect relay.example.com:7400 phone <secret>
+smind relay connect 'relay://relay.example.com:7400/phone?secret=<hex>&fingerprint=<hex>&method=grpc'
 ```
 
-`connect` first checks the relay's certificate like a web browser. If your
-system trusts it, nothing is pinned. Otherwise it shows the certificate
-fingerprint and asks you to confirm it. Compare it with the fingerprint the
-relay printed at start. It never pins a certificate silently. To skip the
-prompt, pass `--fingerprint <hex>`. Restart `smind serve` if it was already
-running; it dials the relay on every start.
+The URL is read locally and never fetched. No port means 443, and the port is
+the port of the chosen transport. A `fingerprint` in the URL is pinned. With
+none, the relay's certificate must be trusted by your system, or nothing is
+saved; a certificate is never pinned silently. The older form
+`smind relay connect relay.example.com:7400 phone <secret>` still works: it
+shows the certificate fingerprint and asks you to confirm it (or takes
+`--fingerprint <hex>`). Restart `smind serve` if it was already running; it
+dials the relay on every start.
 
 Then print a pairing link:
 
@@ -128,7 +141,7 @@ existing file).
 > **Treat the link like a password.** Anyone who has it can reach your daemon
 > through the relay. To cut off every link at once, run
 > `smind relay host rotate <id>` on the relay, then `smind relay connect` again
-> on the daemon with the new secret.
+> on the daemon with the new URL.
 
 In the mobile app, paste the link on the pairing screen and press **Connect**.
 The first time, the app creates a device key and keeps it in the phone's
@@ -250,18 +263,19 @@ speaks, so read "What the tunnel can and cannot carry" first.
 
    ```sh
    smind relay --listen 127.0.0.1:7400 --grpc-web-listen 127.0.0.1:7401
-   smind relay host new phone          # prints the host secret once
+   smind relay host new phone          # prints a relay:// URL once
    ```
 
-   Keep the two ports adjacent (the pairing link derives the second from the first). The relay
+   Keep the two ports adjacent (with `method=grpc` the pairing link derives the second from the first). The relay
    prints its self-signed certificate's fingerprint at start. The relay needs **no `--tls-cert`**
    here: the phone never sees this certificate, it sees Cloudflare's.
 
-2. **Connect the daemon to it directly**, pinning the fingerprint the relay printed (a
-   self-signed certificate has no public CA to verify):
+2. **Connect the daemon to it directly** with the URL from step 1. It points at
+   `127.0.0.1:7400` and carries the relay's fingerprint, which is pinned (a self-signed
+   certificate has no public CA to verify):
 
    ```sh
-   smind relay connect --fingerprint <hex> 127.0.0.1:7400 phone <secret>
+   smind relay connect '<relay:// URL from step 1>'
    ```
 
    Restart `smind serve` if it was running.
