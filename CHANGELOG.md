@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.29.0](https://github.com/spacingmind/smind/compare/v0.28.0...v0.29.0) (2026-12-13)
+
+
+### Features
+
+* **orchestration:** validate Lead-to-Peer briefs at send time ([#1281](https://github.com/spacingmind/smind/issues/1281)) ([#1515](https://github.com/spacingmind/smind/issues/1515)) ([9fe2b58](https://github.com/spacingmind/smind/commit/9fe2b58b48a516f54957c24c0983e8fc72670587))
+* **plugins:** guardrails example pack for unattended runs ([#1286](https://github.com/spacingmind/smind/issues/1286)) ([#1521](https://github.com/spacingmind/smind/issues/1521)) ([42790bf](https://github.com/spacingmind/smind/commit/42790bfcdd0ac13a13abab0eeb1aa97c2f15d35c))
+* **plugins:** starter pack demonstrates typed findings, untrusted input and typed briefs ([#1285](https://github.com/spacingmind/smind/issues/1285)) ([#1518](https://github.com/spacingmind/smind/issues/1518)) ([d9ffc1b](https://github.com/spacingmind/smind/commit/d9ffc1b35c2546254b4e11dd2549fd1aa01ab7e6))
+* **plugins:** triage example pack ([#1287](https://github.com/spacingmind/smind/issues/1287)) ([#1525](https://github.com/spacingmind/smind/issues/1525)) ([8c25c61](https://github.com/spacingmind/smind/commit/8c25c61d00b83e5b515cf73daf9901397b2da638))
+
 ## [0.28.0](https://github.com/spacingmind/smind/compare/v0.27.0...v0.28.0) (2026-12-13)
 
 
