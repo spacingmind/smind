@@ -202,6 +202,34 @@ closing change what is sent, and only on change), and in `menu.rs`
 `app_menu_state_stale_and_unknown_ids_change_nothing`. Context menus stay on
 their own model.
 
+## Desktop task windows
+
+**Open in new window** on a task opens it in its own window (`window_open_task`, `desktop/src-tauri/src/windows.rs`).
+The page passes one integer task id; Rust picks a label from the fixed pool `task-1..task-8` and builds the URL. A task
+has at most one window (opening it again focuses that window), and a ninth window is refused with a plain message. Task
+windows get the same chrome as `main` (`window_chrome::configure`: on macOS the overlay title bar with a hidden title,
+traffic lights inside the UI's 48 px header and sidebar vibrancy), the same navigation guard and `window.open` deny.
+Closing a task window destroys it and frees its slot; only `main` hides to the tray on close.
+
+**macOS window tabbing is not shipped (#1058).** No window sets `tabbing_identifier`, so windows never group into
+native macOS tabs. A throwaway probe build on a real Mac (2026-12-03, macOS 27.2.1, Apple silicon) added
+`tabbing_identifier` to the task windows, in a second pass to `main` as well, and gave each task window a real title.
+In both passes AppKit offered no tabbing at all: the Window menu held only Minimize and Hide, with no Show Tab Bar,
+Merge All Windows or Move Tab to New Window, so no tab group could be formed. The titles themselves were right
+(`sMind - task N`). Because no group ever formed, nothing could be checked about a native tab bar against the 48 px
+header and vibrancy, the traffic lights inside a group, `main`'s hide-on-close inside a group, restoring a group after
+Cmd+Q, or confusion between a native tab bar and the in-app tab strip. Shipping the identifier would therefore add a
+setting that does nothing today and whose chrome effects are untested, so windows stay untabbed. This follows the
+issue's recommendation and is the Human's to reverse.
+
+To revisit it, first find out why AppKit shows no tabbing items for these windows (for example the app's or the
+windows' tabbing mode, or how the Window menu is registered with AppKit) and get a probe build in which Merge All
+Windows appears. Then run the remaining probe checks in a real window: the tab bar against the 48 px header and
+vibrancy, traffic lights after resize and after moving a tab out, `main`'s hide-on-close in a group, restore after
+Cmd+Q, and native tabs next to the in-app tab strip. Shipping would then also need a real title per task window,
+`main` kept out of the group (or tested in it), a Rust source pin for the builder call and the `main` exclusion, and
+the exact-list capability test unchanged.
+
 ## Mobile
 
 (ADR-0036.) `mobile/` is an Expo app. Routing is Expo Router's native stack:
