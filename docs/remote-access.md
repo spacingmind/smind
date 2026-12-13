@@ -41,6 +41,28 @@ subcommands are `host`, `workspace`, `connect`, `offer` and `devices`.
 | Devices | `internal/relay/devices` | registry of paired devices (Ed25519 identities) |
 | Pairing | `internal/relay/pairing` | offer encoding, deep link and QR code |
 
+### Connecting the daemon (`relay://` URL)
+
+The daemon is connected with one URL, parsed locally by `internal/relay/connecturi` and never fetched, so the secret never
+sits on an `https://` URL:
+
+```
+relay://<host>[:<port>]/<host-id>?secret=<hex>[&fingerprint=<hex>][&method=grpc|socket]
+```
+
+- No port means 443. The port is the port of the chosen transport; neither port is derived from the other.
+- `method=grpc`, or no `method`, dials native gRPC. `method=socket` dials the grpc-web WebSocket transport at that host and
+  port. Any other value is refused. Both use the same host id, secret and fingerprint.
+- `secret` is required. A `fingerprint` is pinned; without one the certificate is verified against the system roots and
+  nothing is ever pinned silently.
+- `smind relay host new|rotate <id> [--method grpc|socket]` prints the URL, and the desktop host screen offers the same two
+  choices. `smind relay connect '<url>'` and the desktop "Connect this daemon" paste field consume it; the saved
+  `method` decides how `smind serve` dials.
+- The public host `relay.spacingmind.com` (native gRPC on 443) is desktop-only for now. `smind relay offer` refuses a mobile
+  or browser offer there instead of inventing port 444; `--desktop` offers carry the native address. On any other relay a
+  mobile offer from a `method=grpc` connection uses the native port + 1, and from a `method=socket` connection the saved
+  WebSocket address as is.
+
 ### Admission (relay <-> daemon)
 
 Admission is its own state machine, separate from E2EE: passing one never implies the other (ADR-0011).
