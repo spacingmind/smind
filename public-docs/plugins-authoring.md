@@ -48,8 +48,11 @@ a `run.finished` hook that logs, a typed setting (`greeting`) and two panels
 (one served over an RPC, one from a view file).
 
 For a zero-process, data-only plugin (no external runtime required), see
-`plugin-examples/starter-pack/`: it ships a skill (`starter-pack:concise-review`),
-a read-only reviewer profile, a prompt-backed slash command (`/review-pr`), a
+`plugin-examples/starter-pack/`: it ships two skills (`starter-pack:concise-review` with a typed
+finding schema, an untrusted-input rule and a json handoff, and
+`starter-pack:handoff-brief`), a read-only reviewer profile (no orchestration
+tools, no child agents, pinned low-cost model), prompt-backed slash commands
+(`/review-pr`, `/brief`), a
 light+dark theme (`Slate Sand`), a static `palette` panel, and an example MCP
 server declaration. `plugin-examples/engineering/` is the largest data-only
 example: sMind's own process skills (plan, verify, two-axis review, bug

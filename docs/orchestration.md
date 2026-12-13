@@ -147,6 +147,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `childPolicy` | `none`, `leaf` or `profiles` (validated in `internal/profiles/registry.go`) |
 | `childProfileIds` | allowed child profiles; required with `profiles`, rejected otherwise |
 | `orchestrationTools` | `false` forces `childPolicy: none`; a Peer has none |
+| `brief` | `required` checks the brief an agent sends to this seat (see "Lead-to-Peer briefs"); empty (default) = free text. `profile.update` keeps the stored value when absent; `none` clears it |
 | `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
 | `targetLeadCount` | optional Human-only Supervisor target for concurrent live product leads (#1422); unset disables the capacity nudge |
 | `tools` | optional MCP tool allowlist (#1283), see [Per-profile tool allowlist](#per-profile-tool-allowlist-1283); unset shows every tool as before |
@@ -189,6 +190,29 @@ keeps a stored list when `tools` is absent and clears it with `[]`.
 `smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
 denied call is logged as a failed call) and calls that re-ran a named tool right
 after a failure of that tool (`toolSelectionErrors` in the JSON report).
+
+## Lead-to-Peer briefs (#1281)
+
+The upward handoff is typed; the downward brief has a template
+(`internal/profiles/brief.go`, `BriefTemplate`): `Goal`, `Constraints`,
+`Files`, `Commands`, `Out of scope`, `Stop condition`. A section is a
+`Name: text` line (bullets and bold allowed) or a `## Name` heading with text
+below it.
+
+For a seat whose profile sets `brief: required`, `run.start` / `task_send`
+checks the prompt when an agent (a Lead, or the orchestrator source) sends it
+and the chat has no earlier run. A missing `goal`, `constraints`, `files`,
+`commands` or `out of scope` refuses the send and names every missing section.
+A missing `stop condition` does not refuse: the result carries a warning in
+`warnings`. Human messages and follow-ups to a chat that already ran are
+never checked. A paired host's prompt (`fleet.task.create` / `fleet.task.send`)
+is checked the same way, and its `warnings` ride the wire result back to the caller.
+
+A Peer that cannot go on answers `blocked` and may add `openQuestions`
+(`open_questions` is accepted too): at most 10, each under 500 bytes, only on
+the `blocked` outcome. They are stored with the handoff (`run_handoffs.open_questions`,
+shown by `handoff.show`) and the Lead's follow notice carries them in an
+`<open-questions untrusted="true">` element after the `<child-response>`.
 
 ## Learning across seats
 

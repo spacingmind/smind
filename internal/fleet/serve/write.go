@@ -142,12 +142,12 @@ func (s *Server) createTask(principal, method string, p wire.TaskCreateParams, n
 	if err := s.opts.Backend.SetTaskOrigin(ti.ID, principal, p.Prov.Trace); err != nil {
 		return nil, err
 	}
-	runID, err := s.opts.Backend.StartRun(ti.ID, p.Provider, p.Model, p.Prompt, principal)
+	runID, warnings, err := s.opts.Backend.StartRun(ti.ID, p.Provider, p.Model, p.Prompt, principal)
 	if err != nil {
 		return nil, err
 	}
 	row.RunID = runID
-	out := wire.TaskCreateResult{TaskID: ti.ID, RunID: runID, Branch: ti.Branch}
+	out := wire.TaskCreateResult{TaskID: ti.ID, RunID: runID, Branch: ti.Branch, Warnings: warnings}
 	if err := s.storeIdem(principal, method, p.IdempotencyKey, row.TaskID, runID, out, now); err != nil {
 		return nil, err
 	}
@@ -199,12 +199,12 @@ func (s *Server) sendTask(principal, method string, p wire.TaskSendParams, now t
 	if !s.opts.Backend.ProviderConfigured(prev.Provider) {
 		return nil, refuse(wire.CodeProviderNotConfigured, "provider is not configured on this host")
 	}
-	runID, err := s.opts.Backend.StartRun(task.ID, prev.Provider, prev.Model, p.Prompt, principal)
+	runID, warnings, err := s.opts.Backend.StartRun(task.ID, prev.Provider, prev.Model, p.Prompt, principal)
 	if err != nil {
 		return nil, err
 	}
 	row.RunID = runID
-	out := wire.TaskSendResult{TaskID: task.ID, RunID: runID}
+	out := wire.TaskSendResult{TaskID: task.ID, RunID: runID, Warnings: warnings}
 	if err := s.storeIdem(principal, method, p.IdempotencyKey, row.TaskID, runID, out, now); err != nil {
 		return nil, err
 	}

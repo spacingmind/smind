@@ -38,6 +38,8 @@ type ChildEventFacts struct {
 	// Unsettled is true when a lead, peer, or validator run ended without a
 	// json handoff (done/blocked/failed) or validation verdict (#1207).
 	Unsettled bool
+	// OpenQuestions are the questions a blocked peer stored with its handoff (#1281).
+	OpenQuestions []string
 	// EndCause is why a permission ended the run ("cancelled: permission … timed out", #1479); "" = none.
 	EndCause string
 	// Validation is set when the task is a validator task with a verdict (#1341).
@@ -121,6 +123,13 @@ func BuildChildEventBlock(f ChildEventFacts) string {
 	fmt.Fprintf(&b, "- task #%d \"%s\" run %s: %s", f.TaskID, childEventTitle(f.Title), f.RunID, strings.Join(parts, " · "))
 	if text := strings.TrimSpace(f.LastText); text != "" {
 		fmt.Fprintf(&b, "\n<child-response task=\"%d\" untrusted=\"true\">%s</child-response>", f.TaskID, escapeChildText(text))
+	}
+	if len(f.OpenQuestions) > 0 {
+		var qs []string
+		for _, q := range f.OpenQuestions {
+			qs = append(qs, escapeXML(strings.Join(strings.Fields(q), " ")))
+		}
+		fmt.Fprintf(&b, "\n<open-questions task=\"%d\" untrusted=\"true\">%s</open-questions>", f.TaskID, strings.Join(qs, " | "))
 	}
 	return b.String()
 }

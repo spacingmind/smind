@@ -29,7 +29,9 @@ type RunHandoff struct {
 	Evidence       string
 	Consequence    string
 	DecisionNeeded string
-	SubmittedAt    time.Time
+	// OpenQuestions (#1281) are what a blocked peer asks its lead; stored as JSON.
+	OpenQuestions []string
+	SubmittedAt   time.Time
 	// Review: the Lead's record (handoff_review), never a permission.
 	ReviewOutcome string // "" | accepted | rejected
 	ReviewReason  string
@@ -81,16 +83,20 @@ func (s *Store) UpsertRunHandoff(h RunHandoff) error {
 	if err != nil {
 		return fmt.Errorf("encode handoff verification: %w", err)
 	}
+	questions, err := encodeOpenQuestions(h.OpenQuestions)
+	if err != nil {
+		return err
+	}
 	_, err = s.db.Exec(
-		`INSERT INTO run_handoffs (run_id, task_id, outcome, summary, candidate, verification, residual_risk, ownership, evidence, consequence, decision_needed, submitted_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO run_handoffs (run_id, task_id, outcome, summary, candidate, verification, residual_risk, ownership, evidence, consequence, decision_needed, open_questions, submitted_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(run_id) DO UPDATE SET
 		   outcome = excluded.outcome, summary = excluded.summary, candidate = excluded.candidate,
 		   verification = excluded.verification, residual_risk = excluded.residual_risk, ownership = excluded.ownership,
-		   evidence = excluded.evidence, consequence = excluded.consequence, decision_needed = excluded.decision_needed,
+		   evidence = excluded.evidence, consequence = excluded.consequence, decision_needed = excluded.decision_needed, open_questions = excluded.open_questions,
 		   submitted_at = excluded.submitted_at, review_outcome = '', review_reason = '', reviewed_at = NULL`,
 		h.RunID, h.TaskID, h.Outcome, h.Summary, string(cand), string(verify),
-		h.ResidualRisk, h.Ownership, h.Evidence, h.Consequence, h.DecisionNeeded, h.SubmittedAt,
+		h.ResidualRisk, h.Ownership, h.Evidence, h.Consequence, h.DecisionNeeded, questions, h.SubmittedAt,
 	)
 	if err != nil {
 		return fmt.Errorf("upsert run handoff %s: %w", h.RunID, err)
@@ -117,7 +123,7 @@ func (s *Store) SetRunHandoffReview(runID, outcome, reason string, at time.Time)
 // GetRunHandoff returns the run's handoff row, or sql.ErrNoRows.
 func (s *Store) GetRunHandoff(runID string) (RunHandoff, error) {
 	return scanRunHandoff(s.db.QueryRow(
-		`SELECT run_id, task_id, outcome, summary, candidate, verification, residual_risk, ownership, evidence, consequence, decision_needed, submitted_at, review_outcome, review_reason, reviewed_at
+		`SELECT run_id, task_id, outcome, summary, candidate, verification, residual_risk, ownership, evidence, consequence, decision_needed, open_questions, submitted_at, review_outcome, review_reason, reviewed_at
 		 FROM run_handoffs WHERE run_id = ?`, runID,
 	))
 }
@@ -138,10 +144,10 @@ func (s *Store) RunHandoffExists(runID string) (bool, error) {
 
 func scanRunHandoff(row rowScanner) (RunHandoff, error) {
 	var h RunHandoff
-	var cand, verify string
+	var cand, verify, questions string
 	var reviewedAt sql.NullTime
 	if err := row.Scan(&h.RunID, &h.TaskID, &h.Outcome, &h.Summary, &cand, &verify,
-		&h.ResidualRisk, &h.Ownership, &h.Evidence, &h.Consequence, &h.DecisionNeeded,
+		&h.ResidualRisk, &h.Ownership, &h.Evidence, &h.Consequence, &h.DecisionNeeded, &questions,
 		&h.SubmittedAt, &h.ReviewOutcome, &h.ReviewReason, &reviewedAt); err != nil {
 		return RunHandoff{}, err
 	}
@@ -155,8 +161,35 @@ func scanRunHandoff(row rowScanner) (RunHandoff, error) {
 			return RunHandoff{}, fmt.Errorf("decode handoff verification for %s: %w", h.RunID, err)
 		}
 	}
+	oq, err := decodeOpenQuestions(h.RunID, questions)
+	if err != nil {
+		return RunHandoff{}, err
+	}
+	h.OpenQuestions = oq
 	h.ReviewedAt = nullToTimePtr(reviewedAt)
 	return h, nil
+}
+
+func encodeOpenQuestions(q []string) (string, error) {
+	if len(q) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(q)
+	if err != nil {
+		return "", fmt.Errorf("encode handoff open questions: %w", err)
+	}
+	return string(b), nil
+}
+
+func decodeOpenQuestions(runID, text string) ([]string, error) {
+	if text == "" {
+		return nil, nil
+	}
+	var q []string
+	if err := json.Unmarshal([]byte(text), &q); err != nil {
+		return nil, fmt.Errorf("decode handoff open questions for %s: %w", runID, err)
+	}
+	return q, nil
 }
 
 // RunHandoffWithChat pairs a stored handoff with the chat id of its run (when
@@ -171,7 +204,7 @@ type RunHandoffWithChat struct {
 func (s *Store) ListRunHandoffsByWorkspace(workspaceID int64) ([]RunHandoffWithChat, error) {
 	rows, err := s.db.Query(
 		`SELECT h.run_id, h.task_id, h.outcome, h.summary, h.candidate, h.verification,
-		        h.residual_risk, h.ownership, h.evidence, h.consequence, h.decision_needed,
+		        h.residual_risk, h.ownership, h.evidence, h.consequence, h.decision_needed, h.open_questions,
 		        h.submitted_at, h.review_outcome, h.review_reason, h.reviewed_at, r.chat_id
 		 FROM run_handoffs h
 		 JOIN tasks t ON t.id = h.task_id
@@ -186,11 +219,11 @@ func (s *Store) ListRunHandoffsByWorkspace(workspaceID int64) ([]RunHandoffWithC
 	var out []RunHandoffWithChat
 	for rows.Next() {
 		var item RunHandoffWithChat
-		var cand, verify string
+		var cand, verify, questions string
 		var reviewedAt sql.NullTime
 		var chatID sql.NullInt64
 		if err := rows.Scan(&item.RunID, &item.TaskID, &item.Outcome, &item.Summary, &cand, &verify,
-			&item.ResidualRisk, &item.Ownership, &item.Evidence, &item.Consequence, &item.DecisionNeeded,
+			&item.ResidualRisk, &item.Ownership, &item.Evidence, &item.Consequence, &item.DecisionNeeded, &questions,
 			&item.SubmittedAt, &item.ReviewOutcome, &item.ReviewReason, &reviewedAt, &chatID); err != nil {
 			return nil, fmt.Errorf("scan run handoff for workspace %d: %w", workspaceID, err)
 		}
@@ -204,6 +237,11 @@ func (s *Store) ListRunHandoffsByWorkspace(workspaceID int64) ([]RunHandoffWithC
 				return nil, fmt.Errorf("decode handoff verification for %s: %w", item.RunID, err)
 			}
 		}
+		oq, err := decodeOpenQuestions(item.RunID, questions)
+		if err != nil {
+			return nil, err
+		}
+		item.OpenQuestions = oq
 		item.ReviewedAt = nullToTimePtr(reviewedAt)
 		if chatID.Valid {
 			v := chatID.Int64

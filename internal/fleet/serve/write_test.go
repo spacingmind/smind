@@ -72,6 +72,7 @@ type fakeBackend struct {
 	startCalls   int
 	stopCalls    []string
 	lastPrompt   string
+	warnings     []string
 }
 
 func (b *fakeBackend) ProviderConfigured(provider string) bool {
@@ -93,19 +94,19 @@ func (b *fakeBackend) SetTaskOrigin(taskID int64, host, trace string) error {
 	return b.st.SetTaskOrigin(taskID, host, trace)
 }
 
-func (b *fakeBackend) StartRun(taskID int64, provider, model, prompt, originHost string) (string, error) {
+func (b *fakeBackend) StartRun(taskID int64, provider, model, prompt, originHost string) (string, []string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	b.startCalls++
 	runID := fmt.Sprintf("run-%d", b.startCalls)
 	if _, err := b.st.CreateRun(store.Run{ID: runID, TaskID: taskID, Provider: provider, Model: model, Status: "running", StartedAt: time.Now().UTC()}); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := b.st.SetRunOrigin(runID, originHost); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	b.lastPrompt = prompt
-	return runID, nil
+	return runID, b.warnings, nil
 }
 
 func (b *fakeBackend) StopRun(runID string) error {
@@ -323,6 +324,26 @@ func TestFleetSendOnlyOwnTasks(t *testing.T) {
 	}
 	wantRow(t, au, 2, "ok", "", wire.MethodTaskCreate, fmt.Sprint(cr.TaskID))
 	wantRow(t, au, 3, "ok", "", wire.MethodTaskSend, fmt.Sprint(cr.TaskID))
+}
+
+// TestFleetWriteResults_CarryRunWarnings: the backend's advisory warnings for the started
+// run ride the create and the send wire results (#1281).
+func TestFleetWriteResults_CarryRunWarnings(t *testing.T) {
+	st := openStore(t)
+	clk := newClock()
+	ws := fleetWorkspace(t, st)
+	be := &fakeBackend{st: st, warnings: []string{"brief has no stop condition"}}
+	s, _ := writeServer(clk, st, writeGrant(ws, 3), be, nil)
+	cr := callResult[wire.TaskCreateResult](t, s, clk, "B", wire.MethodTaskCreate, createParams("k-w", ws))
+	if len(cr.Warnings) != 1 || cr.Warnings[0] != "brief has no stop condition" {
+		t.Fatalf("create Warnings = %v", cr.Warnings)
+	}
+	sr := callResult[wire.TaskSendResult](t, s, clk, "B", wire.MethodTaskSend, map[string]any{
+		"idempotencyKey": "k-ws", "taskId": cr.TaskID, "prompt": "go on",
+	})
+	if len(sr.Warnings) != 1 || sr.Warnings[0] != "brief has no stop condition" {
+		t.Fatalf("send Warnings = %v", sr.Warnings)
+	}
 }
 
 func TestFleetStopOnlyOwnTasks(t *testing.T) {

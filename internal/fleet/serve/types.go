@@ -105,8 +105,9 @@ type Backend interface {
 	SetTaskOrigin(taskID int64, originHost, originTrace string) error
 	// StartRun starts a run with the remote source, WhenBusy reject, the
 	// callee's asking permission mode; a busy chat is a *Refusal with code
-	// "run_busy".
-	StartRun(taskID int64, provider, model, prompt, originHost string) (runID string, err error)
+	// "run_busy". warnings are advisory notes about the run, returned to the
+	// caller (a brief without a stop condition, #1281).
+	StartRun(taskID int64, provider, model, prompt, originHost string) (runID string, warnings []string, err error)
 	// StopRun stops the run and waits for it to end.
 	StopRun(runID string) error
 	WaitingPermission(runID string) bool
