@@ -923,3 +923,97 @@ describe("profile editor reasoning level for codex-native", () => {
     });
   });
 });
+
+// Issue 1061 AC12/AC13/AC16 in the profile editor: a gateway instance (custom ANTHROPIC_BASE_URL) lists auto disabled
+// with the daemon's reason and only the gateway-safe efforts; bypass and the safe efforts still save.
+describe("profile editor on a Claude gateway instance (issue 1061)", () => {
+  const GATEWAY_AUTO_REASON =
+    "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check";
+  const MODES = [
+    { id: "acceptEdits", label: "Accept file edits" },
+    { id: "default", label: "Always ask" },
+    { id: "plan", label: "Plan mode" },
+    { id: "auto", label: "Auto mode", autoApproves: true },
+    { id: "bypassPermissions", label: "Bypass", autoApproves: true },
+  ];
+  const ALL_EFFORTS = [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }];
+  const providers = {
+    providers: [
+      { id: "claude-native", label: "Claude Code", runner: "claude-native", defaultMode: "acceptEdits", modes: MODES, models: [{ id: "opus", label: "Opus", default: true, efforts: ALL_EFFORTS }] },
+      {
+        id: "claude-gw",
+        label: "Claude gateway",
+        runner: "claude-native",
+        extends: "claude-native",
+        custom: true,
+        defaultMode: "acceptEdits",
+        modes: MODES.map((m) => (m.id === "auto" ? { ...m, disabled: true, disabledReason: GATEWAY_AUTO_REASON } : m)),
+        models: [{ id: "opus", label: "Opus", default: true, efforts: ALL_EFFORTS.slice(0, 3) }],
+      },
+    ],
+  };
+
+  async function openOnGateway() {
+    const view = await renderWithProfiles([PROFILE], providers);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+    fireEvent.change(screen.getByTestId("profile-form-name"), { target: { value: "Gateway seat" } });
+    fireEvent.click(screen.getByTestId("profile-form-provider"));
+    { const profilesTab = screen.queryByTestId("model-profiles-tab"); if (profilesTab) fireEvent.click(profilesTab); }
+    const drill = screen.queryByTestId("model-provider-claude-gw");
+    if (drill) fireEvent.click(drill);
+    fireEvent.click(await screen.findByTestId("model-row-claude-gw:opus"));
+    await flush();
+    return view;
+  }
+
+  it("the mode field shows auto disabled with the reason and saves bypass unchanged", async () => {
+    const { daemon } = await openOnGateway();
+    fireEvent.click(screen.getByTestId("profile-form-permission-mode"));
+    const options = await screen.findAllByRole("option");
+    // A field item with a description (here the disabled reason) carries its label as aria-label; the others are their text.
+    expect(options.map((o) => o.getAttribute("aria-label") ?? o.textContent)).toEqual(["Provider default", "Accept file edits", "Always ask", "Plan mode", "Auto mode", "Bypass"]);
+    const auto = options[4];
+    expect(auto).toHaveAttribute("aria-disabled", "true");
+    expect(auto).toHaveTextContent(GATEWAY_AUTO_REASON);
+    fireEvent.click(auto);
+    await flush();
+    expect(screen.getByTestId("profile-form-permission-mode")).toHaveTextContent("Provider default");
+    fireEvent.click(screen.getByRole("option", { name: "Bypass" }));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-submit"));
+    await flush();
+    expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({ provider: "claude-gw", permissionMode: "bypassPermissions" });
+  });
+
+  it("the thinking field offers only low, medium and high effort and saves the pick", async () => {
+    const { daemon } = await openOnGateway();
+    fireEvent.click(screen.getByTestId("profile-form-thinking-level"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Composer default", "Off", "Standard", "Extended", "Low", "Medium", "High"]);
+    fireEvent.click(screen.getByRole("option", { name: "Medium" }));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-submit"));
+    await flush();
+    expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({ provider: "claude-gw", model: "opus", thinkingLevel: "medium" });
+  });
+
+  it("an effort the gateway does not list is cleared when the profile moves to it", async () => {
+    await renderWithProfiles([PROFILE], providers);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+    fireEvent.click(screen.getByTestId("profile-form-thinking-level"));
+    fireEvent.click(await screen.findByRole("option", { name: "Max" }));
+    await flush();
+    expect(screen.getByTestId("profile-form-thinking-level")).toHaveTextContent("Max");
+    fireEvent.click(screen.getByTestId("profile-form-provider"));
+    { const profilesTab = screen.queryByTestId("model-profiles-tab"); if (profilesTab) fireEvent.click(profilesTab); }
+    const back = screen.queryByTestId("model-picker-back");
+    if (back && !screen.queryByTestId("model-row-claude-gw:opus")) fireEvent.click(back);
+    const drill = screen.queryByTestId("model-provider-claude-gw");
+    if (drill) fireEvent.click(drill);
+    fireEvent.click(await screen.findByTestId("model-row-claude-gw:opus"));
+    await flush();
+    expect(screen.getByTestId("profile-form-thinking-level")).toHaveTextContent("Composer default");
+  });
+});

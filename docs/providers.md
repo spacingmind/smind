@@ -144,7 +144,8 @@ no native auto mode, adds a synthetic auto-accept mode that approves ACP permiss
 A claude-native instance with a custom base URL (`endpoint.baseUrl` or `ANTHROPIC_BASE_URL` in its resolved env — the instance
 spec only, never the daemon's own env) lists `auto` **disabled with a reason** (#1061): naming it explicitly is refused with
 that message, an inherited `auto` drops to the instance default (`acceptEdits`, never anything more permissive) with a session
-note, and `bypassPermissions` is unchanged. A human can re-enable it per instance with the `allowGatewayAuto` opt-in
+note, and `bypassPermissions` is unchanged. Every picker (composer, profile editor, mobile) shows the disabled entry with its
+reason and will not select it, and the composer's Shift+Tab mode cycle steps over it. A human can re-enable it per instance with the `allowGatewayAuto` opt-in
 (`provider.updateInstance`, human-only); the instance editor is the only writer. A gateway whose CLI cannot answer Anthropic's
 auto-mode safety check refuses actions; that refusal classifies as `gateway_auto_unavailable` — a human-fix failure whose action
 is to use `default` or `acceptEdits`.
