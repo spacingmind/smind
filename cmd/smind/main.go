@@ -102,6 +102,8 @@ func run(args []string) int {
 		return cmdRelay(args[1:])
 	case "host":
 		return cmdHost(args[1:])
+	case "identity":
+		return cmdIdentity(args[1:])
 	case "workspace":
 		return cmdWorkspace(args[1:])
 	case "account":
@@ -202,6 +204,8 @@ Usage:
   smind relay [--listen <addr>] [--data-dir <dir>]        start the self-hostable E2EE relay
   smind relay host new|ls|rm|rotate [<id>]                manage relay hosts (prints a relay:// URL once)
   smind host add|ls|rm|invite|approve|reject|enable-reverse|disable-reverse|rename|test|route|audit   pair and manage connected hosts (needs fleet.enabled)
+  smind identity reset [--yes]                            give this copy a new relay and host identity, forget pairings
+                                                           (daemon stopped; backs up to identity-backups/; humans only)
 
   smind workspace create <repoPath> <name> <policy>       register a workspace
   smind workspace ls                                      list workspaces

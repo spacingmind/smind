@@ -32,7 +32,12 @@ func Paths(home string) (files, dirs []string) {
 	}
 	// ADR-0042: each plugin's persistent data dir (settings and secrets live
 	// in smind.db, covered above).
-	dirs = []string{filepath.Join(home, "plugins", "*", "data")}
+	dirs = []string{
+		filepath.Join(home, "plugins", "*", "data"),
+		// #1140: an identity reset copies the replaced key pair, host key and
+		// relay enrolment here (internal/daemonid).
+		filepath.Join(home, "identity-backups"),
+	}
 	return files, dirs
 }
 

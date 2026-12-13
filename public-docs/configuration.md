@@ -241,6 +241,12 @@ An unknown provider id under `providers.<id>` is an error. See
 | `fleet.replayWindowMinutes` | `10` | How long a request id is remembered to refuse a replay. |
 | `fleet.auditRetentionDays` | `30` | How long the fleet audit trail is kept. |
 
+### instance
+
+| Key | Default | Meaning |
+|---|---|---|
+| `instance.id` | `""` | Names this copy of a machine image. The first id the daemon sees is recorded; when a later start sees a different one, the daemon makes a new identity and forgets its pairings on that copy. Empty changes nothing. See [Copy a machine image](running-the-daemon.md#copy-a-machine-image). |
+
 ### automations
 
 | Key | Default | Meaning |
@@ -385,6 +391,7 @@ show failed runs, corrections (interrupted runs) or rework (repeated runs).
 | `SMIND_RUN_HISTORY_BUDGET_MB` | A positive number overrides `runs.historyBudgetMB`. |
 | `SMIND_RUN_REBUILD_CACHE_MB` | A whole number of megabytes (0 or more) overrides `runs.rebuildCacheMB`. |
 | `SMIND_RUN_HISTORY_RETENTION_DAYS` | A whole number of days (0 or more) overrides `runs.historyRetentionDays`. |
+| `SMIND_INSTANCE_ID` | Overrides `instance.id`. |
 | `SMIND_PPROF` | `1`, `true`, `on`, `yes`, `y`, `t` or `enabled` turns `debug.pprof` on. |
 | `SMIND_VERSION`, `SMIND_INSTALL_DIR`, `SMIND_APP_DIR` | Read by the install scripts. See [Getting started](getting-started.md). |
 

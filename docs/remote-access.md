@@ -79,6 +79,10 @@ Peers that send no `device_hello` are refused unless `relay.legacyDevices` is se
 route. If a daemon password is set, every relay device must also supply it; with none set, approval alone admits a device
 (the daemon logs a warning).
 
+A copied machine image shares the daemon's key pair, relay enrolment and paired devices. With an instance id set
+(`instance.id` / `SMIND_INSTANCE_ID`), a copy started under a new id makes a new key pair and forgets its devices and relay
+enrolment; `smind identity reset` does the same by hand. See "Daemon identity and copied images" in `docs/architecture.md`.
+
 ## Clients over the relay
 
 | Client | Code | Notes |

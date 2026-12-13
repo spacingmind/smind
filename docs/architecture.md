@@ -184,7 +184,7 @@ and pairing, and end-to-end encryption the relay cannot read. It is documented i
 With `fleet.enabled: false` (the default) none of this exists at run time: no host key, no `fleet.*` method, no table
 row. The schema is created by migration either way, so enabling later never reopens the store.
 
-- **Host key** (`internal/fleet/identity`): an Ed25519 seed in `$SMIND_HOME/host-key`, mode 0600 through
+- **Host key** (`internal/fleet/identity`): an Ed25519 seed in `$SMIND_HOME/fleet/host-key`, mode 0600 through
   `internal/securefile`, created lazily the first time fleet is enabled. It is separate from the relay's X25519 key and from
   device keys. `hostId = base32(SHA-256(pub))[:26]`, the same derivation as a device id. A missing file is created; an
   unreadable, corrupt or group/world-readable one stops fleet and is never regenerated or chmodded.
@@ -212,6 +212,26 @@ row. The schema is created by migration either way, so enabling later never reop
   remote finish is delivered once to the local follower as a child event with host provenance (`NotifyRemoteChild`).
 - **Config** (`fleet.*`, `internal/config`): the switch and the limits. Only a human edit of `config.yaml` changes them; there
   is no environment override.
+
+## Daemon identity and copied images (issue #1140)
+
+`internal/daemonid` owns the list of files that make up a daemon's identity: `relay-keypair.json`, `fleet/host-key`,
+`relay-connect.json` (the relay enrolment), `relay-devices.json`, `push-registrations.json`, `fleet-secrets` and the
+`instance-id` record, plus the connected-host rows in `smind.db` (`fleet_hosts`, `fleet_links`, `fleet_watches`,
+`fleet_idem`, `fleet_remote_tasks`; `fleet_audit` is history and stays).
+
+- **Instance id.** `instance.id`, overridden by `SMIND_INSTANCE_ID`. `smind serve` checks it right after opening the store,
+  before anything reads an identity file. Empty: nothing happens. No record yet: the id is written to `instance-id` and
+  nothing else changes. Same id: nothing changes. Different id: a reset.
+- **Reset.** Copies every present identity file (and a JSON dump of the connected-host rows) into
+  `identity-backups/<UTC stamp>/`, writes a new relay key pair and host key into a staging folder (each only if the home
+  had one, so a daemon without the fleet never grows a host key), then swaps them in, removes the other identity files and
+  clears the connected-host rows. Any failure puts the backed-up files back, removes the backup folder and leaves the
+  record unchanged: the daemon logs an error, keeps serving the old identity and tries again at the next start. Only the
+  newest five backup folders are kept.
+- **`smind identity reset [--yes]`** runs the same reset by hand. It is human-only (`internal/permpolicy` table), refuses
+  while a daemon answers `/healthz` on the configured port (or when that cannot be told), asks the human to type `reset`
+  unless `--yes` is given, and records the configured instance id when one is set.
 
 ## Run tracing (issue #1152)
 
