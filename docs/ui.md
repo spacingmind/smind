@@ -93,6 +93,41 @@ Rules:
   provider calls by mounting, focusing or retrying; tests assert call counts.
 - New UI uses the shared stores and pickers rather than a private fetch.
 
+## Restoring the view on reconnect
+
+(#1143.) The daemon keeps each client's own view: the open workspace and task,
+and each task's tabs, panes, focused pane and split sizes (`client.view.get` /
+`client.view.set`, `internal/wsapi/client_view.go`, table `client_view_state`).
+The web UI sends it, debounced, whenever the layout changes
+(`hooks/use-client-view-sync.ts`, `lib/client-view.ts`). On every connection it
+reads the view back and, once the sidebar tree has loaded:
+
+- replaces each named task's layout with the stored one (a replace, never a
+  merge), after `restoreLayout` drops repeated tabs (also across panes), tabs
+  of another task and tasks the tree no longer holds, so a reconnect never
+  shows a tab twice;
+- on the first connection of a page with no task in the URL, opens the view's
+  task (a URL still wins);
+- keeps changes made while disconnected: when the layout differs from what the
+  daemon last stored, it is sent instead of restored over.
+
+Who the client is comes from the connection where it can: a relay session is
+keyed by its verified device id (a clientId it sends is ignored); a direct
+connection by a random id the browser keeps (`smind:client-id`). The window
+label is part of the key, so two desktop windows keep separate views. Bounds:
+64 KiB and 50 tasks per view (the web UI sends at most 20), 64 views in all,
+the least recently written dropped first. A revoked device's views are deleted
+(on `relay.device.revoke`, at startup for any device no longer approved, and on
+its next read). Neither method is offered to agents or plugins. A daemon
+without these methods leaves the local behaviour unchanged.
+
+A workspace deleted on the daemon disappears from every client: the sidebar
+drops its row on `workspace.deleted` (or the resume refetch), the open task is
+closed when it belonged to that workspace (the URL is cleared), its tasks'
+stored layouts are dropped, and `client.view.get` never returns a deleted or
+archived task or a deleted workspace. Unsent drafts are not synced between
+devices.
+
 ## Appearance
 
 The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or

@@ -96,6 +96,8 @@ Protocol version 2 (ADR-0035). The daemon is the responder with a static X25519 
 4. A device first seen inside the window becomes *pending* and a human approves it (`relay.device.approve`,
    `smind relay devices`). Devices can be listed, renamed and revoked (`internal/relay/devices`, `internal/wsapi/relay_devices.go`).
 5. `relay.device.*` and `relay.offer.create` are refused to relay sessions and to agents: only a direct local human may call them.
+6. Revoking a device also deletes the view the daemon kept for it (#1143; see "Restoring the view on reconnect" in
+   [ui.md](ui.md)). A device's stored view is keyed by its verified device id, so one device never reads another's.
 
 Peers that send no `device_hello` are refused unless `relay.legacyDevices` is set, which turns device security off for that
 route. If a daemon password is set, every relay device must also supply it; with none set, approval alone admits a device

@@ -170,6 +170,39 @@ function dropPanelTabs(layout: TaskLayout): TaskLayout {
   return changed ? { ...layout, root } : layout;
 }
 
+/**
+ * Keeps the first occurrence of each tab key across the whole tree (a pane's own list is already de-duplicated by
+ * normalizeLayout): a layout restored from storage or from the daemon (#1143) never shows one tab twice. Same identity
+ * when nothing repeats.
+ */
+function dedupeTabsAcrossPanes(layout: TaskLayout): TaskLayout {
+  const seen = new Set<string>();
+  let root = layout.root;
+  let changed = false;
+  for (const pane of collectAllPanes(layout.root)) {
+    const keep = pane.tabs.filter((t) => !seen.has(t.key));
+    for (const t of keep) seen.add(t.key);
+    if (keep.length === pane.tabs.length) continue;
+    changed = true;
+    root = updatePaneInTree(root, {
+      paneId: pane.id,
+      updater: (p) => ({ ...p, tabs: keep, activeKey: keep.some((t) => t.key === p.activeKey) ? p.activeKey : (keep[0]?.key ?? null) }),
+    });
+  }
+  return changed ? { ...layout, root } : layout;
+}
+
+/**
+ * One task's stored layout made safe to show: normalized, without the panel tabs an older build kept, without a tab
+ * repeated across panes, or null when a tab claims another task (a stale or hand-edited blob: the task reseeds on its
+ * next visit). Used for the local copy and for the copy the daemon keeps per client (#1143).
+ */
+export function restoreLayout(taskId: number, raw: unknown): TaskLayout | null {
+  const layout = dedupeTabsAcrossPanes(dropPanelTabs(normalizeLayout(raw)));
+  if (collectAllTabs(layout.root).some((t) => t.taskId !== taskId)) return null;
+  return layout;
+}
+
 function readPersisted(): Map<number, TaskLayout> {
   const raw = readStored(
     STORAGE_KEYS.taskTabs,
@@ -180,12 +213,11 @@ function readPersisted(): Map<number, TaskLayout> {
   for (const [key, value] of Object.entries(raw)) {
     const taskId = Number(key);
     if (!Number.isFinite(taskId)) continue;
-    const layout = dropPanelTabs(normalizeLayout(value));
     // Same cross-task-leakage guard as before the tree: a hand-edited or
     // stale-build blob whose tabs claim a different taskId than the map
     // key degrades this one task to reseed-on-next-visit.
-    if (collectAllTabs(layout.root).some((t) => t.taskId !== taskId)) continue;
-    map.set(taskId, layout);
+    const layout = restoreLayout(taskId, value);
+    if (layout) map.set(taskId, layout);
   }
   return map;
 }
@@ -674,8 +706,47 @@ export function useTaskTabs(options: UseTaskTabsOptions = {}) {
     [setTabsByTask],
   );
 
+  /**
+   * Replaces the named tasks' layouts wholesale with ones restored from the daemon (#1143) -- a replace, never a merge,
+   * so a reconnect cannot add a second copy of a tab already open. Other tasks are left alone; an unchanged layout
+   * writes nothing.
+   */
+  const replaceLayouts = useCallback(
+    (layouts: ReadonlyMap<number, TaskLayout>): void => {
+      setTabsByTask((prev) => {
+        let next: Map<number, TaskLayout> | null = null;
+        for (const [taskId, layout] of layouts) {
+          const existing = prev.get(taskId);
+          if (existing && JSON.stringify(existing) === JSON.stringify(layout)) continue;
+          next ??= new Map(prev);
+          next.set(taskId, layout);
+        }
+        return next ?? prev;
+      });
+    },
+    [setTabsByTask],
+  );
+
+  /** Forgets the named tasks' layouts (their workspace was deleted, #1143). */
+  const dropTasks = useCallback(
+    (taskIds: Iterable<number>): void => {
+      setTabsByTask((prev) => {
+        let next: Map<number, TaskLayout> | null = null;
+        for (const taskId of taskIds) {
+          if (!prev.has(taskId)) continue;
+          next ??= new Map(prev);
+          next.delete(taskId);
+        }
+        return next ?? prev;
+      });
+    },
+    [setTabsByTask],
+  );
+
   return {
     tabsByTask,
+    replaceLayouts,
+    dropTasks,
     ensureTaskChats,
     updateChatTabTitle,
     openTab,

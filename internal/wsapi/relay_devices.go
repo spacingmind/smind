@@ -31,9 +31,20 @@ type RelayDeviceAdmin interface {
 // relay-served session (ServeTransport) gets a "forbidden" error, so a paired
 // device can never approve or revoke devices.
 func (a *API) SetRelayDevices(admin RelayDeviceAdmin) {
+	if ap, ok := admin.(interface{ DeviceApproved(id string) bool }); ok && a.clientViews != nil {
+		a.clientViews.deviceApproved = ap.DeviceApproved
+		a.clientViews.pruneDevices()
+	}
 	a.hs["relay.device.list"] = localOnly("relay.device.list", handleRelayDeviceList(a, admin))
 	a.hs["relay.device.approve"] = localOnly("relay.device.approve", handleRelayDeviceByID(admin, "approve", func(id string, _ relayDeviceParams) (devices.Device, error) { return admin.ApproveDevice(id) }))
-	a.hs["relay.device.revoke"] = localOnly("relay.device.revoke", handleRelayDeviceByID(admin, "revoke", func(id string, _ relayDeviceParams) (devices.Device, error) { return admin.RevokeDevice(id) }))
+	a.hs["relay.device.revoke"] = localOnly("relay.device.revoke", handleRelayDeviceByID(admin, "revoke", func(id string, _ relayDeviceParams) (devices.Device, error) {
+		d, err := admin.RevokeDevice(id)
+		if err == nil && a.clientViews != nil {
+			// #1143: a revoked device's stored views (one per window) go with it.
+			a.clientViews.forgetDevice(id)
+		}
+		return d, err
+	}))
 	a.hs["relay.device.rename"] = localOnly("relay.device.rename", handleRelayDeviceByID(admin, "rename", func(id string, p relayDeviceParams) (devices.Device, error) { return admin.RenameDevice(id, p.Label) }))
 	a.hs["relay.device.window"] = localOnly("relay.device.window", handleRelayDeviceWindow(admin))
 }
