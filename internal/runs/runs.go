@@ -122,6 +122,14 @@ type RunStatus struct {
 	ProfileID  int64
 	FailoverOf string
 
+	// Carry is how the run's provider session began (#1147): "native" (it
+	// resumed the chat's own provider session), "summary" (a fresh session
+	// given a summary of earlier turns; run.carriedSummary returns the text)
+	// or "none" (a fresh session, nothing carried). Omitted when not
+	// recorded: a run that has not reached its provider yet, a system run,
+	// or a row older than #1147.
+	Carry string `json:"carry,omitempty"`
+
 	// ExpiredPermissions counts this run's permission requests that expired
 	// with no answer (#1206); LastPermissionExpiredAt is when the latest did.
 	// Both omitted while none expired; in memory only.

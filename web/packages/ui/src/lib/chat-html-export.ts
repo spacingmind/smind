@@ -1,4 +1,5 @@
-import type { AttachmentMeta } from "@/lib/types";
+import type { AttachmentMeta, RunCarry } from "@/lib/types";
+import { providerBoundaryAt, providerBoundaryText } from "@/lib/provider-boundary";
 import type { RunEntry } from "@/hooks/use-run-timeline";
 import type { TimelineItem } from "@/hooks/use-run-timeline";
 import { runWasTrimmed, describeHistorySource } from "@/lib/history-source";
@@ -9,6 +10,9 @@ export const CHAT_HTML_EXPORT_IMAGE_CAP_BYTES = 1 << 20;
 
 export interface ChatHtmlExportRun {
   id?: string;
+  /** The run's provider; a change from the previous run writes a boundary divider (#1147). */
+  provider?: string;
+  carry?: RunCarry;
   prompt?: string;
   status?: string;
   startedAt?: string;
@@ -26,6 +30,8 @@ export interface ChatHtmlExportOptions {
   exportedAt?: string | Date | number;
   imageCapBytes?: number;
   includeImages?: boolean;
+  /** Provider display names by id, for the boundary divider; an unknown id is shown as is. */
+  providerLabels?: Record<string, string>;
 }
 
 export type ChatHtmlExportInput = ChatHtmlExportOptions & {
@@ -148,6 +154,7 @@ function normalize(input: unknown, options?: ChatHtmlExportOptions) {
   let runs: ChatHtmlExportRun[] = [];
   let imageCapBytes = CHAT_HTML_EXPORT_IMAGE_CAP_BYTES;
   let includeImages = true;
+  let providerLabels: Record<string, string> = {};
 
   if (typeof input === "string") {
     title = input;
@@ -163,6 +170,7 @@ function normalize(input: unknown, options?: ChatHtmlExportOptions) {
     if (o.exportedAt !== undefined) exportedAt = o.exportedAt as string | Date | number;
     if (typeof o.imageCapBytes === "number") imageCapBytes = o.imageCapBytes;
     if (typeof o.includeImages === "boolean") includeImages = o.includeImages;
+    if (o.providerLabels && typeof o.providerLabels === "object") providerLabels = o.providerLabels as Record<string, string>;
   }
 
   if (options) {
@@ -172,13 +180,14 @@ function normalize(input: unknown, options?: ChatHtmlExportOptions) {
     if (options.exportedAt !== undefined) exportedAt = options.exportedAt;
     if (typeof options.imageCapBytes === "number") imageCapBytes = options.imageCapBytes;
     if (typeof options.includeImages === "boolean") includeImages = options.includeImages;
+    if (options.providerLabels) providerLabels = options.providerLabels;
   }
 
   if (input === null || input === undefined) runs = runs || [];
 
   const exported = exportedAt instanceof Date ? exportedAt.toISOString() : typeof exportedAt === "number" ? new Date(exportedAt).toISOString() : (exportedAt as string | undefined) || new Date().toISOString();
 
-  return { title, exportedAt: exported, runs, imageCapBytes, includeImages };
+  return { title, exportedAt: exported, runs, imageCapBytes, includeImages, providerLabels };
 }
 
 function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number, includeImages: boolean): string {
@@ -251,10 +260,15 @@ function renderRun(run: ChatHtmlExportRun, index: number, imageCapBytes: number,
 }
 
 export function buildChatHtml(input?: ChatHtmlExportInput | ChatHtmlExportRun[] | string | null, options?: ChatHtmlExportOptions): string {
-  const { title, exportedAt, runs, imageCapBytes, includeImages } = normalize(input, options);
+  const { title, exportedAt, runs, imageCapBytes, includeImages, providerLabels } = normalize(input, options);
 
+  // #1147: a plain text divider where the chat moves to another provider (the carried summary is not exported).
+  const boundaryHtml = (i: number): string => {
+    const b = providerBoundaryAt(runs as ChatHtmlExportRun[], i);
+    return b ? `<p class="boundary" role="separator">${escapeHtml(providerBoundaryText(providerLabels[b.provider] || b.provider, b.carry))}</p>\n` : "";
+  };
   const runsHtml = runs.length
-    ? runs.map((r, i) => renderRun(r as ChatHtmlExportRun, i, imageCapBytes, includeImages)).join("\n")
+    ? runs.map((r, i) => boundaryHtml(i) + renderRun(r as ChatHtmlExportRun, i, imageCapBytes, includeImages)).join("\n")
     : `<section class="empty"><p>No runs in this chat.</p></section>`;
 
   const omittedSummary = runs.some((r) => {
@@ -285,6 +299,7 @@ export function buildChatHtml(input?: ChatHtmlExportInput | ChatHtmlExportRun[] 
     @media (prefers-color-scheme: dark) { .tool-call { border-color: rgb(48,54,61); } }
     details { margin: 4px 0; }
     summary { cursor: pointer; }
+    .boundary { text-align: center; color: rgb(101,109,118); ${'font-size'}: 0.85rem; margin: 16px 0; }
     .marker { font-style: italic; color: rgb(101,109,118); margin: 4px 0; }
     .att-img img { max-width: 100%; height: auto; margin-top: 4px; }
     .omitted { font-style: italic; color: rgb(164,14,38); }

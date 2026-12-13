@@ -11,11 +11,14 @@ export function ChatHtmlExportDialog({
   onOpenChange,
   title,
   runs,
+  providerLabels,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
   runs: RunEntry[];
+  /** Provider display names by id, for the export's provider boundary dividers (#1147). */
+  providerLabels?: Record<string, string>;
 }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -28,7 +31,7 @@ export function ChatHtmlExportDialog({
     setPending(true);
     setError(null);
     try {
-      const html = buildChatHtml({ title, runs, exportedAt: new Date() });
+      const html = buildChatHtml({ title, runs, exportedAt: new Date(), providerLabels });
       saveBlob(new Blob([html], { type: "text/html;charset=utf-8" }), chatHtmlDownloadName(title));
       onOpenChange(false);
     } catch (err) {

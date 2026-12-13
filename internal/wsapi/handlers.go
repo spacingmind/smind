@@ -90,6 +90,7 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"chat.get":                 handleChatGet(wm, db),
 		"chat.fork":                handleChatFork(wm, reg, db),
 		"chat.forkSeed":            handleChatForkSeed(db),
+		"run.carriedSummary":       handleRunCarriedSummary(db),
 		"chat.compact":             handleChatCompact(reg),
 		"chat.compactions":         handleChatCompactions(db),
 		"chat.compactRestore":      handleChatCompactRestore(reg, db),

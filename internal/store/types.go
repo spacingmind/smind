@@ -343,7 +343,22 @@ type Run struct {
 	// changed: SideEffectsNone, SideEffectsSome, or "" (unknown, or the run
 	// was not interrupted by a restart). Json-tagged for the wire.
 	SideEffects string `json:"sideEffects,omitempty"`
+	// CarryMode is how the run's provider session began (#1147): RunCarry*,
+	// or "" when not recorded (a pre-#1147 row, a system run). The carried
+	// text itself is read with GetRunCarriedSeed.
+	CarryMode string
 }
+
+// Values of Run.CarryMode (#1147).
+const (
+	// RunCarryNative: the run resumed the provider's own session for the chat.
+	RunCarryNative = "native"
+	// RunCarrySummary: a fresh session was given a summary of earlier turns
+	// (a compaction, seeded fork or handoff seed) ahead of the prompt.
+	RunCarrySummary = "summary"
+	// RunCarryNone: a fresh session with nothing carried.
+	RunCarryNone = "none"
+)
 
 // Values of Run.SideEffects.
 const (

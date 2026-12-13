@@ -156,6 +156,7 @@ func (reg *Registry) summaryFromRow(row store.Run) RunSummary {
 		Attachments:    publicItems(decodeStoredAttachments(row.Attachments)),
 		ProfileID:      row.ProfileID,
 		FailoverOf:     row.FailoverOf,
+		Carry:          row.CarryMode,
 		FailureKind:    row.FailureKind,
 		FailureWindow:  row.FailureWindow,
 		FailureResetAt: cloneTimePtr(row.FailureResetAt), FailureResetInferred: row.FailureResetInferred, FailureResetZone: row.FailureResetZone,

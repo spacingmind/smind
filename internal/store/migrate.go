@@ -1089,6 +1089,18 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "agent_profiles", "tools", "TEXT NOT NULL DEFAULT ''")
 		},
 	},
+	{
+		// #1147: how a run's provider session began (carry_mode: native,
+		// summary, none; '' = not recorded) and, for summary, the exact text
+		// the daemon put ahead of the prompt (carried_seed).
+		name: "runs.carry",
+		apply: func(db *sql.DB) error {
+			if err := addColumnIfMissing(db, "runs", "carry_mode", "TEXT NOT NULL DEFAULT ''"); err != nil {
+				return err
+			}
+			return addColumnIfMissing(db, "runs", "carried_seed", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

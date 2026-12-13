@@ -82,6 +82,27 @@ func (s *Store) UpdateRunStatus(id, status string, finishedAt *time.Time, stopRe
 	return s.GetRun(id)
 }
 
+// SetRunCarry records how run id's provider session began (#1147): mode is
+// one of RunCarry*, seed the text put ahead of its prompt ("" unless mode is
+// RunCarrySummary).
+func (s *Store) SetRunCarry(id, mode, seed string) error {
+	if _, err := s.db.Exec(`UPDATE runs SET carry_mode = ?, carried_seed = ? WHERE id = ?`, mode, seed, id); err != nil {
+		return fmt.Errorf("set run %q carry: %w", id, err)
+	}
+	return nil
+}
+
+// GetRunCarriedSeed returns the text run id's fresh session was given ahead of
+// its prompt (#1147), "" when it was given none. sql.ErrNoRows for an unknown
+// run.
+func (s *Store) GetRunCarriedSeed(id string) (string, error) {
+	var seed string
+	if err := s.db.QueryRow(`SELECT carried_seed FROM runs WHERE id = ?`, id).Scan(&seed); err != nil {
+		return "", err
+	}
+	return seed, nil
+}
+
 // UpdateRunSideEffects persists the side-effects classification of an
 // interrupted run. Used by a wake/reconcile pass that interrupts a single
 // run without going through MarkRunningRunsInterrupted.
@@ -356,7 +377,7 @@ func (s *Store) ListRunEvents(runID string) ([]RunEvent, error) {
 
 // runColumns is the run SELECT column list; scanRun's Scan argument order
 // must stay in lockstep with it.
-const runColumns = "id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, model, base_sha, head_sha, dirty, purpose, origin, interrupt, attachments, failure_kind, failure_window, failure_reset_at, failure_reset_inferred, failure_reset_zone, reply_chat_id, parent_notified_at, profile_id, failover_of, history_pruned_at, side_effects, route"
+const runColumns = "id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, model, base_sha, head_sha, dirty, purpose, origin, interrupt, attachments, failure_kind, failure_window, failure_reset_at, failure_reset_inferred, failure_reset_zone, reply_chat_id, parent_notified_at, profile_id, failover_of, history_pruned_at, side_effects, route, carry_mode"
 
 // runColumnsAs is runColumns with every column qualified by alias.
 func runColumnsAs(alias string) string {
@@ -383,7 +404,7 @@ func scanRun(row rowScanner) (Run, error) {
 	if err := row.Scan(&r.ID, &r.TaskID, &chatID, &r.Provider, &r.Prompt, &r.Status,
 		&r.StartedAt, &finishedAt, &r.StopReason, &r.ErrMsg, &r.PermissionMode, &r.AutoAccept, &model,
 		&baseSHA, &headSHA, &dirty, &r.Purpose, &r.Origin, &r.Interrupt, &r.Attachments,
-		&r.FailureKind, &r.FailureWindow, &failureResetAt, &r.FailureResetInferred, &r.FailureResetZone, &replyChatID, &parentNotifiedAt, &profileID, &r.FailoverOf, &prunedAt, &r.SideEffects, &r.Route); err != nil {
+		&r.FailureKind, &r.FailureWindow, &failureResetAt, &r.FailureResetInferred, &r.FailureResetZone, &replyChatID, &parentNotifiedAt, &profileID, &r.FailoverOf, &prunedAt, &r.SideEffects, &r.Route, &r.CarryMode); err != nil {
 		return Run{}, err
 	}
 	// NULL decodes as ChatID 0 ("unknown"/pre-chats) -- see CreateRun's

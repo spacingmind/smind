@@ -789,6 +789,8 @@ export interface RunSummary {
   ProfileID?: number;
   /** ADR-0041 F2: the failed run this one continues after a rate limit ("" / absent = none). */
   FailoverOf?: string;
+  /** #1147: how the run's provider session began; absent when not recorded. */
+  carry?: RunCarry;
   /**
    * True while the run waits on an unanswered permission request (#1371):
    * the attention resync reads it from run.list instead of fetching each
@@ -1577,11 +1579,21 @@ export interface RunStatusEventPayload {
   /** ADR-0041 F2: omitted when none. */
   profileId?: number;
   failoverOf?: string;
+  /** #1147: how the run's provider session began; omitted until recorded. */
+  carry?: RunCarry;
   /** The effort the run header shows (issue 1061 AC11); omitted when the run asked for none. */
   appliedEffort?: string;
   /** True when appliedEffort is the requested level (D6). */
   effortUnconfirmed?: boolean;
 }
+
+/**
+ * How a run's provider session began (#1147): "native" resumed the chat's own
+ * provider session; "summary" started a fresh session given a summary of the
+ * earlier turns (run.carriedSummary returns it); "none" started a fresh
+ * session with nothing carried.
+ */
+export type RunCarry = "native" | "summary" | "none";
 
 // Payload of permission.pending: {runId, taskId, chatId, requestId,
 // summary, options} -- same option shape as PermissionOption. chatId is

@@ -542,6 +542,38 @@ func chatHasSession(st *store.Store, chatID int64) bool {
 	return err == nil && chat.AgentSession != nil && chat.Provider != nil
 }
 
+// recordCarry records how r's provider session begins (#1147): a summary when
+// a seed was put ahead of the prompt, a native resume when the chat holds a
+// session handle for r's provider, otherwise a fresh session with nothing
+// carried. A store failure is logged: the timeline then shows no carry mode.
+func (reg *Registry) recordCarry(r *run, carried string) {
+	mode := store.RunCarryNone
+	switch {
+	case carried != "":
+		mode = store.RunCarrySummary
+	case chatHasSessionFor(reg.st, r.chatID, string(r.provider)):
+		mode = store.RunCarryNative
+	}
+	r.mu.Lock()
+	r.carryMode = mode
+	r.mu.Unlock()
+	if err := reg.st.SetRunCarry(r.id, mode, carried); err != nil {
+		log.Printf("runs: run %s: record carry: %v", r.id, err)
+	}
+}
+
+// chatHasSessionFor reports whether chatID holds a stored session handle for
+// provider: the one RunPrompt resumes, read by taskrunner.ChatSessionStore's
+// rule (a handle made for another provider is never resumed).
+func chatHasSessionFor(st *store.Store, chatID int64, provider string) bool {
+	_, ok := taskrunner.NewChatSessionStore(st).Get(chatID)
+	if !ok {
+		return false
+	}
+	chat, err := st.GetChat(chatID)
+	return err == nil && chat.Provider != nil && *chat.Provider == provider
+}
+
 // resumableKind is a failure kind DispositionOf may offer a continue for;
 // only those runs pay the chat lookup. The human-action classes never
 // resume: a plain "continue" on the same session cannot fix an outgrown
@@ -598,6 +630,7 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 		replyChatID:          row.ReplyChatID,
 		profileID:            row.ProfileID,
 		failoverOf:           row.FailoverOf,
+		carryMode:            row.CarryMode,
 		interrupt:            row.Interrupt,
 		route:                row.Route,
 		attachments:          decodeStoredAttachments(row.Attachments),
@@ -748,6 +781,9 @@ type run struct {
 	// failoverOf is the id of the run this one continues after a rate limit
 	// (ADR-0041 F2b); "" = none. Set at start, immutable, persisted.
 	failoverOf string
+	// carryMode is how the run's provider session began (#1147, store.RunCarry*);
+	// "" until drive records it, and for system runs. Guarded by mu.
+	carryMode string
 	// queueItemID is the chat_queue item this run delivered (#1218); 0 = none.
 	queueItemID int64
 
@@ -1015,6 +1051,7 @@ func (r *run) statusLocked() RunStatus {
 		Attachments:       publicItems(r.attachments),
 		ProfileID:         r.profileID,
 		FailoverOf:        r.failoverOf,
+		Carry:             r.carryMode,
 
 		HistoryPrunedAt: cloneTimePtr(r.histPrunedAt),
 		FailureKind:     r.failureKind,
@@ -1764,6 +1801,9 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 			if pa, ok := r.promptAttachments(); ok {
 				ctx = taskrunner.WithPromptAttachments(ctx, pa)
 			}
+			// carried is every seed put ahead of the prompt below, in the
+			// order the agent reads them (#1147 records it on the run).
+			carried := ""
 			// A new chat carries its task handoff in the first prompt once;
 			// the stored prompt stays the user's own text.
 			if r.chatID != 0 && r.purpose == "" {
@@ -1771,6 +1811,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					log.Printf("runs: run %s: handoff seed: %v", r.id, err)
 				} else if seed != "" {
 					prompt = seed + prompt
+					carried = seed + carried
 					r.mu.Lock()
 					r.deliveredPrompt = prompt
 					r.mu.Unlock()
@@ -1788,6 +1829,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					log.Printf("runs: run %s: claim compaction seed: %v", r.id, cerr)
 				} else if ok {
 					prompt = seed + prompt
+					carried = seed + carried
 					compactSeeded = true
 					r.mu.Lock()
 					r.deliveredPrompt = prompt
@@ -1799,6 +1841,7 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					log.Printf("runs: run %s: claim fork seed: %v", r.id, serr)
 				} else if ok {
 					prompt = seed + prompt
+					carried = seed + carried
 					seeded = true
 					// The provider's session records the prompt it was given, so the
 					// native_ref hash that finds this turn again is of that text.
@@ -1806,6 +1849,9 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					r.deliveredPrompt = prompt
 					r.mu.Unlock()
 				}
+			}
+			if r.chatID != 0 && r.purpose == "" {
+				reg.recordCarry(r, carried)
 			}
 			if note := r.modeNote; note != "" {
 				select {

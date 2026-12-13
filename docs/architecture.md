@@ -36,6 +36,8 @@ Workspace → Space → Task → Chat → Run. Tables live in `internal/store/sc
 - **Task** — a unit of agent work; tasks form trees (`internal/tasktree`) with a per-tree budget.
 - **Chat** — a conversation inside a task; a task can hold several, and a chat can be forked.
 - **Run** — one agent turn: its status, usage, stop reason and structured events (`run_events`), driven by `internal/runs`.
+  `runs.carry_mode` records how its provider session began (`native`, `summary` or `none`, #1147) and
+  `runs.carried_seed` the summary text it was given, if any.
 - **Agent profile** — a named launch configuration (provider, model, prompt, permissions) stored in `agent_profiles`
   (`internal/profiles`).
 - **Chat compaction** — `chat_compactions` (#1151): one row per compaction of a chat (summary, the seed text delivered

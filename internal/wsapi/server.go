@@ -1017,7 +1017,7 @@ func runStatusPayloadOf(s runs.RunStatus) runStatusPayload {
 		FailureKind: s.FailureKind, Window: s.FailureWindow, ResetAt: runs.FailureResetRFC3339(s), ResetInferred: s.FailureResetInferred,
 		Action:  s.FailureAction,
 		BaseSHA: derefStr(s.BaseSHA), HeadSHA: derefStr(s.HeadSHA), Dirty: s.Dirty,
-		ProfileID: s.ProfileID, FailoverOf: s.FailoverOf,
+		ProfileID: s.ProfileID, FailoverOf: s.FailoverOf, Carry: s.Carry,
 		AppliedEffort: s.AppliedEffort, EffortUnconfirmed: s.EffortUnconfirmed,
 	}
 }

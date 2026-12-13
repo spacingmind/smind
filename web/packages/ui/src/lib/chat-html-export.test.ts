@@ -104,4 +104,23 @@ describe("chat html export", () => {
     fireEvent.click(screen.getByTestId("chat-html-export-cancel"));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
+
+  // #1147 (the Human decision recommended in the issue): a provider change is a plain text divider; the summary is not exported.
+  it("writes a plain text divider where the chat moves to another provider, and none for the same provider", () => {
+    const html = buildChatHtml({
+      title: "Switch",
+      exportedAt: "2024-01-01T00:00:00Z",
+      providerLabels: { glm: "GLM" },
+      runs: [
+        { id: "r1", provider: "claude-native", prompt: "first", items: [] },
+        { id: "r2", provider: "claude-native", carry: "native", prompt: "second", items: [] },
+        { id: "r3", provider: "glm", carry: "summary", prompt: "third", items: [] },
+      ],
+    });
+    const dividers = html.match(/<p class="boundary" role="separator">[^<]*<\/p>/g) ?? [];
+    expect(dividers).toEqual(['<p class="boundary" role="separator">Continued on GLM · earlier turns carried as a summary</p>']);
+    expect(html.indexOf("second")).toBeLessThan(html.indexOf("Continued on GLM"));
+    expect(html.indexOf("Continued on GLM")).toBeLessThan(html.indexOf("third"));
+    expect(html).not.toContain("Summary sent to the agent");
+  });
 });
