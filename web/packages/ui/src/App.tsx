@@ -111,6 +111,7 @@ import { focusSettingsTarget } from "@/lib/failure-class";
 import { useTaskChats } from "@/hooks/use-task-chats";
 import { useUnreadTasks } from "@/hooks/use-unread-tasks";
 import { isMovableKind, useTaskTabs, type PaneId, type SplitDirection, type TabPlacement } from "@/hooks/use-task-tabs";
+import { useClientViewSync } from "@/hooks/use-client-view-sync";
 import { useSettledSidebarOpen } from "@/hooks/use-settled-sidebar-open";
 import { useSidebarResize } from "@/hooks/use-sidebar-resize";
 import { SIDEBAR_ICON_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, useSidebarWidth } from "@/hooks/use-sidebar-width";
@@ -410,6 +411,8 @@ function AppShell({
 
   const {
     tabsByTask,
+    replaceLayouts,
+    dropTasks,
     ensureTaskChats,
     updateChatTabTitle,
     openTab,
@@ -472,6 +475,24 @@ function AppShell({
     [treeLoaded, allTasks],
   );
   const { unread, markUnread } = useUnreadTasks(attention, selectedTask?.ID ?? null, liveTaskIds);
+
+  // #1143: the daemon keeps this client's open task and every task's tabs, panes and split sizes; a reconnect (or a
+  // fresh load with no task in the URL) restores them from there, replacing rather than merging so no tab doubles.
+  const selectedView = useMemo(
+    () => (selectedTask ? { workspaceId: selectedTask.WorkspaceID, taskId: selectedTask.ID } : null),
+    [selectedTask],
+  );
+  useClientViewSync({
+    client,
+    tabsByTask,
+    selected: selectedView,
+    liveTaskIds,
+    replaceLayouts,
+    onRestoreOpenTask: (taskId) => {
+      if (typeof window === "undefined" || window.location.hash !== "" || activeView !== "workspace") return;
+      setPendingRoute((prev) => prev ?? { workspaceId: 0, taskId, tab: { kind: "default" } });
+    },
+  });
 
   // DT5 C AC9: tells the desktop shell what is in front and what has focus,
   // so it knows when a notification banner may show (a no-op in a browser
@@ -670,6 +691,23 @@ function AppShell({
     });
     return off;
   }, [events, selectedTask, allTasks, selectTask]);
+
+  // #1143: a workspace deleted on the daemon (by this client or another) takes its open task and its tasks' layouts
+  // with it, so no pane, header or restored view keeps showing a project the sidebar no longer lists.
+  useEffect(() => {
+    if (!events) return;
+    const off = events.subscribe("workspace.deleted", (payload) => {
+      const id = (payload as { id?: unknown } | null)?.id;
+      if (typeof id !== "number") return;
+      dropTasks(allTasks.filter((t) => t.WorkspaceID === id).map((t) => t.ID));
+      if (selectedTask?.WorkspaceID !== id) return;
+      setSelectedTask(null);
+      if (typeof window !== "undefined" && window.location.hash !== "") {
+        window.history.replaceState(null, "", window.location.pathname + window.location.search);
+      }
+    });
+    return off;
+  }, [events, selectedTask, allTasks, dropTasks]);
 
   function openFileTab(path: string, forTaskId?: number) {
     if (!selectedTask) return;

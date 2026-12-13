@@ -182,6 +182,8 @@ type API struct {
 	info                 *DaemonInfo
 	// pushRegistered reports whether a device has a push registration; set by SetPush when enabled.
 	pushRegistered func(string) bool
+	// clientViews serves client.view.* (#1143); SetRelayDevices hooks device revocation into it.
+	clientViews *clientViewHost
 
 	// connectivity tracks provider-host reachability (#1387); prober runs the
 	// probe loop once StartConnectivityProbes starts it.
@@ -721,6 +723,10 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		hs[method] = h
 	}
 	hs["workspace.delete"] = learning.beforeWorkspaceDelete(hs["workspace.delete"])
+	clientViews := newClientViewHost(db)
+	for method, h := range clientViewHandlers(clientViews) {
+		hs[method] = h
+	}
 	pluginHS := make(map[string]handlerFunc, len(hs))
 	for k, v := range hs {
 		pluginHS[k] = v
@@ -731,7 +737,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
 	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.

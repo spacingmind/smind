@@ -1302,3 +1302,16 @@ CREATE TABLE IF NOT EXISTS pr_watch_reruns (
     created_at TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_pr_watch_reruns_pr ON pr_watch_reruns(repo, pr_number, head_sha);
+
+-- #1143: each client's own view (open workspace and task, each task's tabs,
+-- panes and split sizes), so a reconnecting client restores its own layout from
+-- the daemon. client_id is "<principal>/<window>", where the principal is
+-- "device:<relay device id>" or "local:<client id>". The state is an opaque
+-- bounded JSON object owned by the client; wsapi bounds its size and the
+-- number of rows, prunes deleted tasks and workspaces on read, and deletes a
+-- device's rows when the device is revoked.
+CREATE TABLE IF NOT EXISTS client_view_state (
+    client_id  TEXT PRIMARY KEY,
+    state      TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);

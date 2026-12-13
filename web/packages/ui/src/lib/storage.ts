@@ -53,6 +53,8 @@ export const STORAGE_KEYS = {
   rightPanel: "smind:right-panel",
   /** Ambient quota notices the person dismissed (ADR-0059 F); see lib/quota-notice-store.ts. */
   dismissedQuotaNotices: "smind:dismissed-quota-notices",
+  /** This browser's random id, naming its stored view on a direct connection (#1143); see lib/client-view.ts. */
+  clientId: "smind:client-id",
 } as const;
 
 /**
