@@ -247,7 +247,7 @@ func TestBrief_RemoteHostFirstPrompt_Checked(t *testing.T) {
 	}
 	t.Cleanup(reg.CloseAll)
 	b := &fleetBackend{a: &API{wm: e.wm, Runs: reg, runner: newTestRunner(e.wm)}, db: e.db}
-	_, err = b.StartRun(e.child.ID, "glm", "", "please fix the bug", "host-a")
+	_, _, err = b.StartRun(e.child.ID, "glm", "", "please fix the bug", "host-a")
 	if err == nil || !strings.Contains(err.Error(), "missing goal") {
 		t.Fatalf("remote first prompt: error = %v, want the brief refused", err)
 	}
@@ -378,5 +378,30 @@ func TestBrief_QueuedFirstBrief_WarningOnWire(t *testing.T) {
 	}
 	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "stop condition") {
 		t.Fatalf("queued Warnings = %v, want the stop-condition warning", res.Warnings)
+	}
+}
+
+// TestBrief_RemoteFirstPromptMissingOnlyStopCondition_Warns: a paired host's first prompt
+// that misses only the stop condition starts the run and returns the STOP-WARN warning.
+func TestBrief_RemoteFirstPromptMissingOnlyStopCondition_Warns(t *testing.T) {
+	t.Parallel()
+	e := newBriefEnv(t)
+	e.setDefaultProfile(t)
+	reg, err := runs.New(e.db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(reg.CloseAll)
+	b := &fleetBackend{a: &API{wm: e.wm, Runs: reg, runner: newTestRunner(e.wm)}, db: e.db}
+	noStop := strings.TrimSuffix(fullTestBrief, "\nStop condition: the test is green")
+	runID, warnings, err := b.StartRun(e.child.ID, "glm", "", noStop, "host-a")
+	if err != nil {
+		t.Fatalf("StartRun() error = %v, want the run started", err)
+	}
+	if runID == "" {
+		t.Fatal("StartRun() returned no run id")
+	}
+	if len(warnings) != 1 || !strings.Contains(warnings[0], "stop condition") {
+		t.Fatalf("warnings = %v, want one naming the stop condition", warnings)
 	}
 }
