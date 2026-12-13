@@ -44,6 +44,7 @@ func Render(w io.Writer, r *Report) {
 	for _, k := range ages {
 		p("  %-8s rows %-9d %s", k, r.ByAge[k].Rows, mib(r.ByAge[k].Bytes))
 	}
+	p("\ntool-selection errors: %d failed or denied calls, %d retried after a failure", r.ToolErrors.Failed, r.ToolErrors.Retried)
 	p("\nby tool (%d distinct calls)", r.ToolCalls)
 	for _, t := range r.ByTool {
 		p("  %s: calls %d", t.Tool, t.Calls)

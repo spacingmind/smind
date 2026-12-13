@@ -244,3 +244,23 @@ func TestProfileDefaultWorktree_MigrationAndExplicitOverrideSurviveReopen(t *tes
 		t.Fatal("invalid mode accepted")
 	}
 }
+
+func TestStore_AgentProfileToolsRoundTrip(t *testing.T) {
+	t.Parallel()
+	s := newTestStore(t)
+	p, err := s.CreateAgentProfile(AgentProfile{Name: "t", Provider: "glm", Tools: []string{"github__list_*", "docs"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.GetAgentProfile(p.ID)
+	if err != nil || len(got.Tools) != 2 || got.Tools[0] != "github__list_*" {
+		t.Fatalf("tools = %v, err %v", got.Tools, err)
+	}
+	got.Tools = nil
+	if _, err := s.UpdateAgentProfile(got); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ = s.GetAgentProfile(p.ID); len(got.Tools) != 0 {
+		t.Fatalf("cleared tools = %v", got.Tools)
+	}
+}

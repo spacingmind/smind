@@ -1082,6 +1082,13 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "agent_profiles", "target_lead_count", "INTEGER")
 		},
 	},
+	{
+		// #1283: per-profile MCP tool allowlist (JSON list; '' = unset = all tools).
+		name: "agent_profiles_tools",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "tools", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

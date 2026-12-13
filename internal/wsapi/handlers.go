@@ -1820,6 +1820,23 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			return nil, fmt.Errorf("run.start: source %q requires fromTaskId and fromChatId", p.Source)
 		}
 
+		exchangeDelivered := false
+		// An identified agent caller counts whatever source it claimed: a
+		// profile-based task_send rides as source=human (#1282).
+		if p.Source == store.ChatQueueSourceAgent || (rc != nil && rc.runScoped) {
+			refund, err := reg.ChargeExchange(p.FromTaskID, p.TaskID)
+			if err != nil {
+				return nil, fmt.Errorf("run.start: %w", err)
+			}
+			// Only a send that reached the chat counts: any refusal or hold
+			// after this point gives the exchange back.
+			defer func() {
+				if !exchangeDelivered {
+					refund()
+				}
+			}()
+		}
+
 		if p.ProfileID != nil {
 			if *p.ProfileID < 0 {
 				return nil, fmt.Errorf("run.start: profile %d not found", *p.ProfileID)
@@ -1959,6 +1976,7 @@ func handleRunStart(wm *workspace.Manager, runner *taskrunner.Runner, reg *runs.
 			reg.DiscardAttachments(set)
 			return nil, fmt.Errorf("run.start: %w", err)
 		}
+		exchangeDelivered = true
 		// The brief warnings ride every result shape: a queued or steered first brief
 		// without a stop condition still draws its warning.
 		warnings := mergeStartWarnings(disp.Warnings, out.Warnings, briefWarnings)
@@ -3201,6 +3219,8 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			ChildPolicy          string          `json:"childPolicy"`
 			ChildProfileIDs      []int64         `json:"childProfileIds"`
 			DefaultWorktree      string          `json:"defaultWorktree"`
+			// Tools is the MCP tool allowlist (#1283); absent = unset.
+			Tools []string `json:"tools"`
 			// The per-profile limits (#1068, ADR-0027 R5): nil = unset on
 			// create.
 			MaxTurns          *int64   `json:"maxTurns"`
@@ -3235,6 +3255,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			OrchestrationTools: p.OrchestrationTools,
 			Instructions:       p.Instructions,
 			Skills:             p.Skills,
+			Tools:              p.Tools,
 			ChildPolicy:        p.ChildPolicy,
 			ChildProfileIDs:    p.ChildProfileIDs,
 			DefaultWorktree:    p.DefaultWorktree,
@@ -3395,7 +3416,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			// TargetLeadCount (#1422): absent keeps the stored value, 0 clears it
 			// (disabling the capacity nudge).
 			TargetLeadCount *int64 `json:"targetLeadCount"`
-			TrainsOnData    *bool  `json:"trainsOnData"`
+			// Tools (#1283): absent keeps the stored allowlist, [] clears it.
+			Tools        *[]string `json:"tools"`
+			TrainsOnData *bool     `json:"trainsOnData"`
 			// Brief (#1281): absent keeps the stored value; "none" clears it.
 			Brief *string `json:"brief"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
@@ -3443,6 +3466,12 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 		if p.TargetLeadCount != nil {
 			targetLeadCount = nonZeroPtr(p.TargetLeadCount)
 		}
+		var tools []string
+		if p.Tools != nil {
+			tools = *p.Tools
+		} else if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			tools = cur.Tools
+		}
 		defaultWorktree := p.DefaultWorktree
 		if defaultWorktree == "" {
 			if cur, gerr := profReg.Get(p.ID); gerr == nil {
@@ -3476,6 +3505,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				OrchestrationTools: p.OrchestrationTools,
 				Instructions:       p.Instructions,
 				Skills:             p.Skills,
+				Tools:              tools,
 				ChildPolicy:        p.ChildPolicy,
 				ChildProfileIDs:    p.ChildProfileIDs,
 				DefaultWorktree:    defaultWorktree,

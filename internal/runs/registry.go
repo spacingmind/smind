@@ -158,6 +158,11 @@ type Registry struct {
 	// routeFloorBits is math.Float64bits of orchestration.routeConfidenceFloor
 	// (#1280); 0 = off. Atomic: run.start reads it without reg.mu.
 	routeFloorBits atomic.Uint64
+	// loopCfg is the repeat-loop detector setting (#1282); nil or repeats 0 = off.
+	loopCfg atomic.Pointer[loopConfig]
+	// maxExchanges caps agent sends between one parent and child task (#1282); 0 = off.
+	maxExchanges atomic.Int64
+	exchanges    exchangeCounter
 	// progressDigest is the least time between two run.progress summaries of
 	// one run (E6, #1275); atomic for the same reason as noProgressNanos.
 	progressDigest atomic.Int64
@@ -835,6 +840,10 @@ type run struct {
 	// event (end_turn) nor a Done-before-Usage ordering can replace
 	// StopReasonBudgetExceeded with end_turn. Guarded by mu.
 	budgetExceeded bool
+	// loopDetected is sticky once the repeat detector fired (#1282); loop is its
+	// per-run memory. Guarded by mu.
+	loopDetected bool
+	loop         loopState
 	// rearmedAt is set when a reconcile pass keeps this run alive and
 	// re-arms its timers (#1244).
 	rearmedAt time.Time
@@ -1875,6 +1884,7 @@ func (reg *Registry) forwardEvent(r *run, e taskrunner.Event) {
 	if e.Type == taskrunner.EventTypeUsage {
 		reg.checkRunBudget(r, e.Usage)
 	}
+	reg.checkLoop(r, e)
 	if e.Type == taskrunner.EventTypeEffort {
 		reg.applyReportedEffort(r, e.Text, e.EffortUnconfirmed)
 		return
@@ -2442,7 +2452,7 @@ func (reg *Registry) record(r *run, e Event) {
 	r.notePermissionEventLocked(e)
 	r.history = append(r.history, he)
 	r.histBytes += eventBytes(he)
-	if e.Type == taskrunner.EventTypeDone && !r.budgetExceeded && r.stopReason == "" {
+	if e.Type == taskrunner.EventTypeDone && !r.budgetExceeded && !r.loopDetected && r.stopReason == "" {
 		// Keep the first terminal reason (#1336, #1368): a daemon-set reason
 		// such as budget_exceeded may already be in place when the agent's
 		// Done event arrives (runner select can race ctx cancellation vs
@@ -2544,6 +2554,10 @@ func (reg *Registry) finish(r *run, err error) {
 		stopReason = StopReasonBudgetExceeded
 		r.stopReason = stopReason
 	}
+	if r.loopDetected && (stopReason == "" || stopReason == "end_turn") {
+		stopReason = StopReasonLoopDetected
+		r.stopReason = stopReason
+	}
 	usage := r.usage
 	toolCalls := len(r.toolCallIDs)
 	offered := r.offered
@@ -2571,6 +2585,10 @@ func (reg *Registry) finish(r *run, err error) {
 		errMsg = pluginStoppedNote
 	case stopRequested:
 		status = StatusStopped
+	case stopReason == StopReasonLoopDetected:
+		// #1282: the daemon cut a repeating run; it ends done with the
+		// stop reason saying why (never an error, never needs-continue).
+		status = StatusDone
 	case stopReason == StopReasonBudgetExceeded:
 		// #1068 (ADR-0027 R5): the daemon cut the run at the budget cap.
 		// It ends done (no new status): the disposition and stop reason

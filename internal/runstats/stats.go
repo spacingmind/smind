@@ -84,6 +84,21 @@ type ToolStats struct {
 	Result Dist   `json:"resultBytes"`
 }
 
+// ToolErrors counts the tool-selection errors of a run's tool calls (#1283),
+// from the stored tool_call events alone.
+//
+// Failed is the number of distinct calls that ended with a failure status: a
+// denied call (a refused permission, or a tool the profile does not offer)
+// reaches the log as a failed call, so denials are inside this count. Retried
+// is the number of calls that re-ran a named tool right after a call of the
+// same tool had failed, with no success of that tool in between. A tool whose
+// name is free-form (reported as "other"/"unknown") is never matched by name,
+// so it can add to Failed but not to Retried.
+type ToolErrors struct {
+	Failed  int64 `json:"failed"`
+	Retried int64 `json:"retried"`
+}
+
 // Coalescing is the estimated effect of write-time chunk coalescing (PR1).
 type Coalescing struct {
 	ChunkRowsNow       int64 `json:"chunkRowsNow"`
@@ -146,10 +161,12 @@ type Report struct {
 	ByAge       map[string]Bucket `json:"byRunAge"`
 	ByTool      []ToolStats       `json:"byTool"`
 	ToolCalls   int64             `json:"toolCalls"`
-	Payload     Dist              `json:"payloadBytes"`
-	Coalescing  Coalescing        `json:"coalescing"`
-	Thresholds  []Threshold       `json:"thresholds"`
-	Estimate    Estimate          `json:"estimate"`
+	// ToolErrors counts tool-selection errors (#1283); totals only.
+	ToolErrors ToolErrors  `json:"toolSelectionErrors"`
+	Payload    Dist        `json:"payloadBytes"`
+	Coalescing Coalescing  `json:"coalescing"`
+	Thresholds []Threshold `json:"thresholds"`
+	Estimate   Estimate    `json:"estimate"`
 }
 
 var typeNames = map[int]string{
@@ -197,6 +214,7 @@ type row struct {
 	Text       json.RawMessage `json:"text"`
 	ToolCallID string          `json:"toolCallId"`
 	ToolName   string          `json:"toolName"`
+	ToolStatus string          `json:"toolStatus"`
 	ToolInput  json.RawMessage `json:"toolInput"`
 	ToolResult json.RawMessage `json:"toolResult"`
 	RawPayload json.RawMessage `json:"rawPayload"`
@@ -236,6 +254,8 @@ type runAcc struct {
 	provider    string
 	rows, bytes int64
 	calls       map[uint64]string // call id hash -> tool name label
+	failedCalls map[uint64]bool   // call ids already counted as failed
+	failedTool  map[string]bool   // tool label -> its latest call failed
 	bound, idle coBuf
 	lastAt      time.Time
 	runText     int // open contiguous text run (skeleton answer row)
@@ -256,6 +276,7 @@ type collector struct {
 	chunkRows, chunkBytes int64
 	bound, idle           [2]int64
 	toolCalls             int64
+	toolErrors            ToolErrors
 	thinkBytes            int64
 
 	// skeleton model
@@ -291,12 +312,7 @@ func Compute(ctx context.Context, db *sql.DB, path string, now time.Time) (*Repo
 	if err != nil {
 		return nil, err
 	}
-	c := &collector{
-		types:     map[int]*typeAcc{},
-		providers: map[string]*provAcc{},
-		tools:     map[string]*toolAcc{},
-		age:       map[string]Bucket{},
-	}
+	c := newCollector()
 	acc := map[string]*runAcc{}
 	rows, err := db.QueryContext(ctx, `SELECT run_id, event_data, created_at FROM run_events ORDER BY id`)
 	if err != nil {
@@ -312,7 +328,7 @@ func Compute(ctx context.Context, db *sql.DB, path string, now time.Time) (*Repo
 		}
 		ra := acc[runID]
 		if ra == nil {
-			ra = &runAcc{provider: providerLabel(runs[runID].provider), calls: map[uint64]string{}}
+			ra = newRunAcc(providerLabel(runs[runID].provider))
 			acc[runID] = ra
 		}
 		c.observe(ra, data, toTime(created))
@@ -327,6 +343,19 @@ func Compute(ctx context.Context, db *sql.DB, path string, now time.Time) (*Repo
 		c.finishRun(ra, runs[id], now)
 	}
 	return c.report(ctx, db, path, now, nrows, total, len(runs))
+}
+
+func newCollector() *collector {
+	return &collector{
+		types:     map[int]*typeAcc{},
+		providers: map[string]*provAcc{},
+		tools:     map[string]*toolAcc{},
+		age:       map[string]Bucket{},
+	}
+}
+
+func newRunAcc(provider string) *runAcc {
+	return &runAcc{provider: provider, calls: map[uint64]string{}, failedCalls: map[uint64]bool{}, failedTool: map[string]bool{}}
 }
 
 func providerLabel(p string) string {
@@ -503,6 +532,7 @@ func (c *collector) toolEvent(ra *runAcc, pa *provAcc, r row) {
 		ra.calls[id] = name
 	}
 	ta := c.tool(name)
+	c.selectionErrors(ra, id, name, seen, r)
 	if !seen && r.ToolCallID != "" {
 		c.toolCalls++
 		ta.calls++
@@ -526,6 +556,34 @@ func (c *collector) toolEvent(ra *runAcc, pa *provAcc, r row) {
 	}
 	payload(nonEmpty(r.ToolInput), ArgsSummaryCap, &ta.input, &pa.input)
 	payload(nonEmpty(r.ToolResult), ResultSummaryCap, &ta.result, &pa.result)
+}
+
+// selectionErrors folds one tool_call event into the tool-selection counters
+// (see ToolErrors). A call without an id cannot be told apart from another, so
+// it is not counted.
+func (c *collector) selectionErrors(ra *runAcc, id uint64, name string, seen bool, r row) {
+	if r.ToolCallID == "" {
+		return
+	}
+	nameable := name != "other" && name != "unknown"
+	if !seen && nameable && ra.failedTool[name] {
+		c.toolErrors.Retried++
+		ra.failedTool[name] = false
+	}
+	switch r.ToolStatus {
+	case taskrunner.ToolStatusFailure:
+		if !ra.failedCalls[id] {
+			ra.failedCalls[id] = true
+			c.toolErrors.Failed++
+		}
+		if nameable {
+			ra.failedTool[name] = true
+		}
+	case taskrunner.ToolStatusSuccess:
+		if nameable {
+			ra.failedTool[name] = false
+		}
+	}
 }
 
 // ADR-0053 starting thresholds, used by the whole-database estimate.
@@ -586,7 +644,7 @@ func dist(sizes []int32) Dist {
 func (c *collector) report(ctx context.Context, db *sql.DB, path string, now time.Time, nrows, total int64, nruns int) (*Report, error) {
 	rep := &Report{GeneratedAt: now.UTC(), Runs: nruns, Rows: nrows, EventBytes: total,
 		RowsPerRun: dist(c.rowsPerRun), BytesPerRun: dist(c.bytesRun), ByAge: c.age,
-		ToolCalls: c.toolCalls, Payload: dist(c.payloads)}
+		ToolCalls: c.toolCalls, ToolErrors: c.toolErrors, Payload: dist(c.payloads)}
 	rep.DB = dbPages(ctx, db, path, nrows, total)
 	ov := rep.DB.RowOverheadBytes
 

@@ -469,3 +469,27 @@ func TestFingerprint_StableWithoutProfiles(t *testing.T) {
 		t.Fatalf("fingerprint %s differs from the PA.1 formula %s", c.Fingerprint, want)
 	}
 }
+
+// TestPluginProfile_CapsLoaded_WithCeilings: maxTurns and budgetUsd load into
+// the owned profile, and a value below the `profile create` ceilings (maxTurns
+// >= 1, budgetUsd > 0) is rejected at install.
+func TestPluginProfile_CapsLoaded_WithCeilings(t *testing.T) {
+	e := newContribEnv(t, nil)
+	files := map[string]string{"p.json": `{"name":"capped","provider":"claude-native","maxTurns":12,"budgetUsd":1.5}`}
+	enableDemo(t, e, "demo", `"contributes":{"profiles":["p.json"]}`, files)
+	ps := e.m.OwnedProfiles()
+	if len(ps) != 1 || ps[0].MaxTurns == nil || *ps[0].MaxTurns != 12 || ps[0].BudgetUSD == nil || *ps[0].BudgetUSD != 1.5 {
+		t.Fatalf("caps not loaded: %+v", ps)
+	}
+	for name, body := range map[string]string{
+		"zero turns":     `{"name":"a","provider":"claude-native","maxTurns":0}`,
+		"negative spend": `{"name":"a","provider":"claude-native","budgetUsd":-1}`,
+		"zero spend":     `{"name":"a","provider":"claude-native","budgetUsd":0}`,
+	} {
+		e2 := newContribEnv(t, nil)
+		_, err := e2.m.Install(bg, writePluginDir(t, manifestWith("bad", "1.0.0", `"contributes":{"profiles":["p.json"]}`), map[string]string{"p.json": body}))
+		if err == nil {
+			t.Fatalf("%s: want rejection", name)
+		}
+	}
+}

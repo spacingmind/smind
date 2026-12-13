@@ -21,6 +21,7 @@ import (
 	"github.com/spacingmind/smind/internal/skills"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/toolfilter"
 )
 
 // Registry provides validated AgentProfile CRUD backed by a store.Store.
@@ -178,7 +179,10 @@ func (r *Registry) refuseOwnedName(name string) error {
 // does not check skills or child references: those may name plugins that are
 // not active.
 func (r *Registry) ValidateOwned(p store.AgentProfile) error {
-	return r.validateFields(&p)
+	if err := r.validateFields(&p); err != nil {
+		return err
+	}
+	return validateLimits(&p)
 }
 
 // Update validates p and replaces the stored profile with id p.ID (a
@@ -285,6 +289,9 @@ func validateLimits(p *store.AgentProfile) error {
 	}
 	if p.TargetLeadCount != nil && *p.TargetLeadCount < 1 {
 		return fmt.Errorf("targetLeadCount must be at least 1 when set")
+	}
+	if err := toolfilter.Validate(p.Tools); err != nil {
+		return err
 	}
 	return nil
 }

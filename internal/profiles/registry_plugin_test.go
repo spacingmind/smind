@@ -113,3 +113,14 @@ func TestOwnedProfiles_ReadOnly_ForEveryCaller(t *testing.T) {
 	_, err = r.Create(store.AgentProfile{Name: "fb", Provider: "codex-native", OnRateLimit: "fallback", FallbackProfileID: &fb})
 	wantErr(t, err, "belongs to a plugin")
 }
+
+func TestValidateOwned_AppliesProfileCreateLimits(t *testing.T) {
+	r := newTestRegistry(t)
+	zero, ok := int64(0), 1.5
+	if err := r.ValidateOwned(store.AgentProfile{Name: "a", Provider: "claude-native", MaxTurns: &zero}); err == nil {
+		t.Fatal("maxTurns 0 must be rejected")
+	}
+	if err := r.ValidateOwned(store.AgentProfile{Name: "a", Provider: "claude-native", BudgetUSD: &ok}); err != nil {
+		t.Fatalf("valid budget: %v", err)
+	}
+}

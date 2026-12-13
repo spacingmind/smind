@@ -13,6 +13,7 @@ import (
 	"github.com/spacingmind/smind/internal/acp"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/toolfilter"
 
 	"github.com/spacingmind/smind/internal/securefile"
 )
@@ -343,9 +344,10 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 		return nil, err
 	}
 	rows = withoutName(withHookMcp(ctx, rows), browserMcpName)
+	tools := RunContractFrom(ctx).Tools
 	policy := RunContractFrom(ctx).Mcp
 	if policy == nil {
-		return rows, nil
+		return narrowRows(rows, tools), nil
 	}
 	out := make([]store.McpServer, 0, len(rows)+1)
 	for _, row := range rows {
@@ -368,11 +370,11 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 			Args: string(args), Env: string(envJSON), Enabled: true,
 		})
 	}
-	if policy.Browser != nil && openSocket != nil {
+	if policy.Browser != nil && openSocket != nil && toolfilter.ServerVisible(tools, browserMcpName) {
 		sock, serr := openSocket(policy.Browser)
 		if serr != nil || sock == "" {
 			// No socket, no browser (logged by the host that failed): the run goes on without it.
-			return out, nil
+			return narrowRows(out, tools), nil
 		}
 		args, _ := json.Marshal([]string{"mcp", "browser"})
 		env := map[string]string{}
@@ -389,7 +391,36 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 			Args: string(args), Env: string(envJSON), Enabled: true,
 		})
 	}
-	return out, nil
+	return narrowRows(out, tools), nil
+}
+
+// narrowRows applies a profile's MCP tool allowlist (#1283) to the run's rows:
+// a server that can show no allowed tool is dropped, and the built-in smind
+// server is told which of its own tools stay (env SMIND_MCP_TOOLS). Unset
+// patterns return rows untouched. It only removes; a row is never added.
+func narrowRows(rows []store.McpServer, tools []string) []store.McpServer {
+	if len(tools) == 0 {
+		return rows
+	}
+	out := make([]store.McpServer, 0, len(rows))
+	for _, row := range rows {
+		if !toolfilter.ServerVisible(tools, row.Name) {
+			continue
+		}
+		if row.Name == smindMcpName {
+			env := map[string]string{}
+			if strings.TrimSpace(row.Env) != "" {
+				_ = json.Unmarshal([]byte(row.Env), &env)
+			}
+			b, _ := json.Marshal(tools)
+			env[toolfilter.EnvTools] = string(b)
+			if envJSON, err := json.Marshal(env); err == nil {
+				row.Env = string(envJSON)
+			}
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 // redactedPlaceholder replaces a known MCP secret inside scrubbed text.

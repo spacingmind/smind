@@ -77,6 +77,26 @@ the UI shows "not reported", and context fill is labelled as context/resource
 use, never task completion. Open chat/stop actions reuse existing task/run
 controls; the view adds no new approval or merge authority.
 
+## Repeat guards (#1282)
+
+Both are Human settings in the config file (read at daemon start), default off, and no
+tool or RPC lets a seat change them.
+
+- **Repeat-loop breaker.** `orchestration.loopRepeats` (default `0` = off) and
+  `orchestration.loopWindow` (default `0` = `max(loopRepeats, 20)`). The daemon hashes every
+  finished tool call as (tool, arguments, status, result) over the run's last `loopWindow`
+  calls; when one hash reaches `loopRepeats` the run is stopped with stop reason
+  `loop_detected` (status `done`, no error, not needs-continue: continuing unchanged would
+  loop again). This is distinct from the time-based `no_progress` flag above.
+- **Exchange cap.** `orchestration.maxParentChildExchanges` (default `0` = no cap) limits the
+  `run.start` (task_send) messages an identified agent sends between one parent task and one direct child task,
+  counted per pair in either direction. The send past the cap is refused with an
+  `exchange cap reached` error telling the seat to report to the Human. A send that is refused or held (bad profile, route below the floor, start error) gives its exchange back. The count is in
+  memory and resets when the daemon restarts.
+- **Plugin profile caps.** A plugin profile file may set `maxTurns` (>= 1) and `budgetUsd`
+  (> 0), the same ceilings as `profile create`; a value below them rejects the plugin at install.
+
+
 ## Task relations
 
 Beyond parent → child trees, `internal/wsapi/task_relations.go` derives typed
@@ -130,6 +150,7 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `brief` | `required` checks the brief an agent sends to this seat (see "Lead-to-Peer briefs"); empty (default) = free text. `profile.update` keeps the stored value when absent; `none` clears it |
 | `onRateLimit` | seats are seeded with `wait`: a rate-limited prompt is re-queued for the reset time, unless the reset is more than 24 hours away (then the run stays failed and the follower and inbox are told) |
 | `targetLeadCount` | optional Human-only Supervisor target for concurrent live product leads (#1422); unset disables the capacity nudge |
+| `tools` | optional MCP tool allowlist (#1283), see [Per-profile tool allowlist](#per-profile-tool-allowlist-1283); unset shows every tool as before |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
 `lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
@@ -140,6 +161,35 @@ keeps its last profile.
 
 The daemon enforces who may launch whom. This is a drift guard, not a
 sandbox: the provider permission mode is the real boundary.
+
+### Per-profile tool allowlist (#1283)
+
+`tools` is a list of patterns that limits which MCP servers and tools a run of
+the profile sees, so its context holds fewer similar tools. A pattern is a bare
+name or glob (`github`, `git*`: every tool of each matching server) or
+`server__tool` with a glob on each side (`github__list_*`, `*__search`); `*` and
+`?` are the only wildcards. Unset or `[]` changes nothing. `profile.update`
+keeps a stored list when `tools` is absent and clears it with `[]`.
+
+- **Server level, every provider.** The daemon drops from a run's MCP rows each
+  server (registered, plugin-contributed, the built-in `smind` entry and
+  `smind-browser`) that no pattern can match. A server that is kept is delivered
+  whole.
+- **Tool level, built-in server only.** The built-in `smind` entry receives the
+  list in `SMIND_MCP_TOOLS` and leaves the other tools out of `tools/list` and
+  refuses their calls. A broken value fails closed (the server does not start).
+  Other servers cannot be narrowed below the server (the daemon does not see
+  their catalogue), so `github__list_*` keeps the whole `github` server.
+- **It only narrows.** The list is a context filter, not a permission: it never
+  adds a server, never changes the permission mode, policy or merge rules, and
+  validator and daemon-owned seat runs keep their fixed catalogue.
+- **Lazy loading is not built.** Loading a plugin server's tools on first use
+  behind a search tool needs a design decision (a proxy between the agent and
+  the server) and is tracked on #1283.
+
+`smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
+denied call is logged as a failed call) and calls that re-ran a named tool right
+after a failure of that tool (`toolSelectionErrors` in the JSON report).
 
 ## Lead-to-Peer briefs (#1281)
 
@@ -155,7 +205,8 @@ and the chat has no earlier run. A missing `goal`, `constraints`, `files`,
 `commands` or `out of scope` refuses the send and names every missing section.
 A missing `stop condition` does not refuse: the result carries a warning in
 `warnings`. Human messages and follow-ups to a chat that already ran are
-never checked.
+never checked. A paired host's prompt (`fleet.task.create` / `fleet.task.send`)
+is checked the same way, and its `warnings` ride the wire result back to the caller.
 
 A Peer that cannot go on answers `blocked` and may add `openQuestions`
 (`open_questions` is accepted too): at most 10, each under 500 bytes, only on
