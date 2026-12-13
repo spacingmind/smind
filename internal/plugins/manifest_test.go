@@ -185,6 +185,11 @@ func TestEngines_SemverAndPrerelease(t *testing.T) {
 		{">=1.0.0-alpha.2", "1.0.0-alpha.10", true}, // numeric identifiers compare numerically
 		{">=1.0.0-alpha", "1.0.0-alpha.1", true},
 		{"<1.0.0-beta", "1.0.0-alpha", true},
+		{">=0.15.0", "0.26.0-dev+abc", true}, // a -dev build is checked as its release core
+		{">=0.27.0", "0.26.0-dev+abc", false},
+		{">=0.27.0-rc.1", "0.26.0-dev+abc", false},
+		{">=0.27.0-rc.1", "0.27.0-rc.2", true}, // a real prerelease keeps the semver rule
+		{">=0.14.0", "0.15.0-rc.1", false},
 	}
 	for _, c := range cases {
 		r, err := parseRange(c.rng)
@@ -195,7 +200,7 @@ func TestEngines_SemverAndPrerelease(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", c.ver, err)
 		}
-		if got := r.satisfies(v); got != c.want {
+		if got := r.satisfies(enginesVersion(v)); got != c.want {
 			t.Errorf("%q satisfies %q = %v, want %v", c.ver, c.rng, got, c.want)
 		}
 	}
@@ -211,5 +216,19 @@ func TestEngines_SemverAndPrerelease(t *testing.T) {
 	// A real version below the range is refused with the field named.
 	if _, err := ParseManifest([]byte(`{"id":"demo","name":"D","version":"1.0.0","api":1,"engines":{"smind":">=99.0.0"}}`), "0.15.0"); err == nil {
 		t.Fatal("engines gate not enforced")
+	}
+}
+
+// TestParseManifest_DevBuildEngines: ParseManifest accepts a -dev build for a
+// range its release core satisfies and rejects one it does not.
+func TestParseManifest_DevBuildEngines(t *testing.T) {
+	m := func(rng string) []byte {
+		return []byte(`{"id":"demo","name":"Demo","version":"1.0.0","api":1,"engines":{"smind":"` + rng + `"},"capabilities":["tasks.read"]}`)
+	}
+	if _, err := ParseManifest(m(">=0.15.0"), "0.26.0-dev+abc"); err != nil {
+		t.Fatalf("dev build rejected: %v", err)
+	}
+	if _, err := ParseManifest(m(">=0.27.0"), "0.26.0-dev+abc"); err == nil {
+		t.Fatal("dev build 0.26.0 accepted for >=0.27.0")
 	}
 }

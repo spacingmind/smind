@@ -88,7 +88,7 @@ func (m *Manager) Builtins() []BuiltinInfo {
 				slog.Warn("plugins: embedded pack has no manifest", "plugin", name, "err", err)
 				continue
 			}
-			man, err := ParseManifest(raw, m.version)
+			man, err := parseManifest(raw, m.version, true)
 			if err != nil {
 				slog.Warn("plugins: embedded pack manifest is invalid", "plugin", name, "err", err)
 				continue

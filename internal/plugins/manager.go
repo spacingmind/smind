@@ -340,7 +340,7 @@ func (m *Manager) stage(ctx context.Context, src Source) (*staged, error) {
 		sum := sha256.Sum256(raw)
 		st.hash = hex.EncodeToString(sum[:])
 	}
-	if st.man, err = ParseManifest(raw, m.version); err != nil {
+	if st.man, err = parseManifest(raw, m.version, src.Kind == SourceBuiltin); err != nil {
 		return fail(err)
 	}
 	if err := checkDeclared(tree, st.man, src.Kind != SourceLink); err != nil {
@@ -545,7 +545,7 @@ func (m *Manager) loadInstalled(p store.Plugin) (*Manifest, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	man, err := ParseManifest(raw, m.version)
+	man, err := parseManifest(raw, m.version, SourceKind(p.SourceKind) == SourceBuiltin)
 	if err != nil {
 		return nil, "", err
 	}

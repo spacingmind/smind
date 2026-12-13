@@ -208,3 +208,27 @@ func TestBuiltin_ListReportsSource(t *testing.T) {
 		t.Fatalf("builtins is not stable: %+v", again)
 	}
 }
+
+// TestBuiltin_EnablesOnDevAndOldDaemon: a builtin:* plugin is never rejected by
+// its own engines range, on a develop build (x.y.z-dev+sha) or on a daemon
+// older than the range.
+func TestBuiltin_EnablesOnDevAndOldDaemon(t *testing.T) {
+	for _, ver := range []string{"0.26.0-dev+bb3ed8605", "0.1.0"} {
+		e := newEnv(t)
+		on := true
+		e.m = New(Options{Home: e.home, Store: e.st, Version: ver, Enabled: func() bool { return on }})
+		in := mustInstall(t, e, BuiltinSourcePrefix+engineeringPackID)
+		if _, err := e.m.Enable(engineeringPackID, in.Consent.Fingerprint); err != nil {
+			t.Fatalf("%s: enable: %v", ver, err)
+		}
+		if got := len(e.m.Skills()); got != len(engineeringSkills) {
+			t.Errorf("%s: enabled skills = %d, want %d", ver, got, len(engineeringSkills))
+		}
+		infos, _ := e.m.List()
+		for _, i := range infos.Plugins {
+			if i.ID == engineeringPackID && i.LastError != "" {
+				t.Errorf("%s: last error %q", ver, i.LastError)
+			}
+		}
+	}
+}

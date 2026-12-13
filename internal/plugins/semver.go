@@ -234,3 +234,14 @@ func (r versionRange) satisfies(v semver) bool {
 	}
 	return false
 }
+
+// enginesVersion maps a development build (a "-dev" prerelease, as
+// deploy-develop and release-please builds produce) to its release core, so
+// engines ranges are checked against 0.26.0 rather than rejecting
+// 0.26.0-dev+sha under the npm prerelease rule. Other prereleases are kept.
+func enginesVersion(v semver) semver {
+	if len(v.pre) == 1 && v.pre[0] == "dev" {
+		v.pre = nil
+	}
+	return v
+}

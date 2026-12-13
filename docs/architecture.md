@@ -262,3 +262,13 @@ layer. The forbidden edges (each with a written reason) are:
 Existing violations are recorded in
 `internal/hygiene/testdata/import-boundaries-baseline.txt` and that baseline can
 only shrink: a new edge fails the test naming the edge to remove.
+
+## Plugin engines.smind check
+
+A plugin manifest's `engines.smind` range is checked against the running daemon
+version (`internal/plugins/manifest.go`, `semver.go`). `dev` and unparseable
+builds skip the check. A `-dev` prerelease build (`x.y.z-dev+sha`, what
+develop deploys produce) is compared by its release core `x.y.z`, so
+`>=0.15.0` accepts `0.26.0-dev+sha`; any other prerelease keeps the npm rule
+(`>=0.14.0` does not match `0.15.0-rc.1`). A plugin installed from
+`builtin:*` ships inside the binary and skips the check entirely.
