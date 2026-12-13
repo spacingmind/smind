@@ -177,6 +177,8 @@ export function applyDaemonEvent(queryClient: QueryClient, topic: string, payloa
     }
     case "fleet.hosts.changed": {
       void queryClient.invalidateQueries({ queryKey: queryKeys.fleetHosts() });
+      // A link or grant change can open or close a host as a new-task target.
+      void queryClient.invalidateQueries({ queryKey: queryKeys.remoteTargets() });
       return;
     }
     case "profile.created":

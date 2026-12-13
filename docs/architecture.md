@@ -210,6 +210,12 @@ row. The schema is created by migration either way, so enabling later never reop
   (reset cursor, re-read status) on a `resync` response. The hello handshake bumps `fleetV` to 2 and advertises
   `fleet.journal.watch`; an older peer (v1) is accepted and the watcher falls back to the v1 `fleet.run.wait` long poll. A
   remote finish is delivered once to the local follower as a child event with host provenance (`NotifyRemoteChild`).
+- **Host targets (#1142)** (`internal/wsapi/fleet_remote_targets.go`, `remote.targets`): the client's "Runs on" picker
+  asks which approved hosts a new task may be created on. A host is offered only when its link is connected and its own
+  `fleet.info` limits (the grant it holds for this host) include `create`; otherwise the row carries `host_unavailable`
+  or `not_granted` and a display reason. It is local-only like every `remote.*` method and not run-scoped. A person's
+  `remote.write` create may name `parentTaskId`, an existing local task, so the mirror is filed under it and shows in
+  the tree; a run's create is always filed under its own task and is refused a `parentTaskId`.
 - **Config** (`fleet.*`, `internal/config`): the switch and the limits. Only a human edit of `config.yaml` changes them; there
   is no environment override.
 

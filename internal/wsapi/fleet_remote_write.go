@@ -48,6 +48,10 @@ type RemoteWriteParams struct {
 	TimeoutSeconds int    `json:"timeoutSeconds"`
 	IdempotencyKey string `json:"idempotencyKey"`
 	Notify         *bool  `json:"notify"`
+	// ParentTaskID files a create from a person's client (not a run) under
+	// an existing local task, so the remote task shows in that task's tree
+	// (issue #1142). A run's create is always filed under its own task.
+	ParentTaskID int64 `json:"parentTaskId"`
 }
 
 // RemoteWriteResult wraps the wire write result with the host it ran on.
@@ -96,6 +100,12 @@ func (r *fleetRemote) handleWrite(ctx context.Context, rc *requestContext, raw j
 	if rc.runScoped && rc.ident.taskID != 0 {
 		co.OriginTask = strconv.FormatInt(rc.ident.taskID, 10)
 	}
+	if p.ParentTaskID != 0 {
+		if err := r.checkParent(method, rc, p); err != nil {
+			return nil, err
+		}
+		co.OriginTask = strconv.FormatInt(p.ParentTaskID, 10)
+	}
 	switch p.Op {
 	case "create":
 		return r.writeCreate(ctx, rc, h, p, co)
@@ -129,7 +139,7 @@ func (r *fleetRemote) writeCreate(ctx context.Context, rc *requestContext, h reg
 	mirror := store.FleetRemoteTask{
 		HostID:       h.HostID,
 		RemoteTaskID: remoteTaskID,
-		LocalTaskID:  rc.ident.taskID,
+		LocalTaskID:  localParent(rc, p),
 		Title:        p.Title,
 		Branch:       res.Branch,
 		State:        string(runs.StatusRunning),
@@ -154,6 +164,36 @@ func (r *fleetRemote) writeCreate(ctx context.Context, rc *requestContext, h reg
 		WatchID:        watchID,
 		Events:         []wire.Event{},
 	}, nil
+}
+
+// checkParent admits parentTaskId: only on a create from a person's client,
+// and only naming a local task that exists. A run never picks its parent.
+func (r *fleetRemote) checkParent(method string, rc *requestContext, p RemoteWriteParams) error {
+	if p.Op != "create" {
+		return &rpcCodeError{code: codeInvalid, msg: method + ": parentTaskId is only taken by create"}
+	}
+	if rc.runScoped {
+		return &rpcCodeError{code: codeInvalid, msg: method + ": a run's create is filed under its own task; drop parentTaskId"}
+	}
+	if p.ParentTaskID < 0 {
+		return &rpcCodeError{code: codeInvalid, msg: method + ": parentTaskId must be > 0"}
+	}
+	if r.f.opts.Store == nil {
+		return &rpcCodeError{code: codeInvalid, msg: method + ": parentTaskId needs the task store"}
+	}
+	if _, err := r.f.opts.Store.GetTask(p.ParentTaskID); err != nil {
+		return &rpcCodeError{code: codeNotFound, msg: fmt.Sprintf("%s: no local task %d", method, p.ParentTaskID), err: err}
+	}
+	return nil
+}
+
+// localParent is the local task a new remote task is filed under: the run's
+// own task, or the parent a person's client named (0 = none).
+func localParent(rc *requestContext, p RemoteWriteParams) int64 {
+	if rc.runScoped {
+		return rc.ident.taskID
+	}
+	return p.ParentTaskID
 }
 
 // writeSend continues a task on the peer and watches the new run, keeping

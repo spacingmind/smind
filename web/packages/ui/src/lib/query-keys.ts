@@ -98,6 +98,10 @@ export const queryKeys = {
   pluginBuiltins: () => ["plugin.builtins"] as const,
   /** `fleet.host.list` (ADR-0048): every connected host and its link state; live via the `fleet.hosts.changed` event. */
   fleetHosts: () => ["fleet.host.list"] as const,
+  /** `remote.targets` (issue 1142): the connected hosts a new task may run on, each with why not when it may not. Read when a new-task form opens. */
+  remoteTargets: () => ["remote.targets"] as const,
+  /** `remote.read {op: "workspaces"}` of one connected host: the projects a new task there can run in. */
+  remoteWorkspaces: (host: string) => ["remote.read", host, "workspaces"] as const,
   /** The connected daemon's version (`daemon.info`), read by the footer's Hosts popover. */
   daemonVersion: () => ["daemon.info", "version"] as const,
   /** `run.health` (#1387): running runs plus provider-host connectivity, read by the footer's Hosts popover while it is open. */

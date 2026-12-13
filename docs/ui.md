@@ -132,6 +132,13 @@ plugin themes and the interface/content/code font sizes.
 - **Footer icon line:** Usage, Inbox, Hosts, then Help, Theme, Settings. There is no add-workspace icon.
 - **New task dialog** keeps its width whatever the branch names: the dialog body and form are single `minmax(0,1fr)`
   grid tracks, branch rows truncate with an ellipsis and carry the full name as their `title`.
+- **Runs on (issue 1142):** with fleet on and at least one approved host, the New task dialog shows a "Runs on" radio
+  list (`remote.targets`): this host, then each host, disabled with the daemon's reason when its link is down or its
+  grant lacks create. Only a sub-task can run on another host (the remote task is filed under its parent, so it shows
+  in the tree); a top-level task lists the hosts disabled with that reason. Picking a host swaps the local controls
+  (worktree, base, space) for the host's project (`remote.read workspaces`), agent, model and first prompt, and submit
+  sends `remote.write {op: "create", parentTaskId}`. The pick is remembered per client in `smind:new-task-host` and
+  reused while that host still takes creates.
 - **Hosts popover** (footer icon) is about hosts and the daemon only: the connection state, this daemon (name and
   version), provider connectivity when the daemon knows any host (state and since time from `run.health`), the Daemon
   and Daemon server settings entries (desktop), the other saved connections (click to switch the
