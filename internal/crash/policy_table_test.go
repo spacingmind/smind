@@ -25,6 +25,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"runs.drive":                       {"contain", "drive's own recover records and finishes the run as an error; this wrapper is a net"},
 	"quota.fetch":                      {"contain", "one-shot usage fetch: a panic leaves the cached usage stale, as the recover() the poller already had; logged"},
 	"taskrunner.hookWatch":             {"contain", "advisory stall-note ticker for one claude run: a panic only stops the notes (the run, its events and the stop-and-wait defer are untouched; hooksDone is closed by a defer); logged"},
+	"taskrunner.memscope.cleanup":      {"contain", "best-effort reset of a finished turn's failed memory scope (#1141): a panic only leaves a failed unit listed in systemctl --user; the run already ended; logged"},
 	"quota.spreadSkip":                 {"contain", "ends the post-resume spread wait when a forced refresh joins the flight: it only closes a context; a panic cannot touch usage state, logged"},
 	"quota.providerFetch":              {"contain", "one-shot provider usage fetch: a panic leaves the cached usage stale; logged"},
 	"quota.refreshAll":                 {"contain", "one-shot refresh fan-out: a panic leaves the cached usage stale; logged"},

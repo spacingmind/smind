@@ -120,7 +120,8 @@ type fleetRemote struct {
 	client *client.Client
 }
 
-// SetFleetRemote registers remote.hosts and remote.read. SetFleet must have
+// SetFleetRemote registers remote.hosts, remote.read, remote.write,
+// remote.select and remote.targets. SetFleet must have
 // run; like it, this is called at most once at startup. It panics otherwise,
 // or when Conn or RunOrigin is nil.
 func (a *API) SetFleetRemote(o FleetRemoteOptions) {
@@ -152,6 +153,7 @@ func (a *API) SetFleetRemote(o FleetRemoteOptions) {
 	a.hs["remote.read"] = r.guard("remote.read", r.handleRead)
 	a.hs["remote.write"] = r.guard("remote.write", r.handleWrite)
 	a.hs["remote.select"] = r.guard("remote.select", r.handleSelect)
+	a.hs["remote.targets"] = r.guard("remote.targets", r.handleTargets)
 }
 
 // guard keeps remote.* on the local connection and away from any run a peer

@@ -66,6 +66,32 @@ With the installer: `curl -fsSL https://spacingmind.com/install.sh | sudo sh -s 
 sudo's `PATH`, so agent CLIs in your home do not resolve; install prints a warning, and the fix is the `--path "$PATH"`
 form above run from your own shell).
 
+**Linux: per-run memory caps (off by default, #1141).** On a shared server one runaway agent, test or build can push the
+whole host into the out-of-memory killer and take the daemon and every other run with it. Set a cap per run in
+`config.yaml` and restart the daemon:
+
+```yaml
+runs:
+  memoryMax: 8G   # systemd MemoryMax: bytes with K/M/G/T, a percentage of RAM ("50%"), or infinity
+  swapMax: "0"    # optional MemorySwapMax; "0" keeps runs out of swap
+```
+
+Each run turn's agent process tree, and each terminal's shell, then starts in its own systemd user scope
+(`systemd-run --user --scope`, unit `smind-task-<id>-….scope` / `smind-terminal-<id>-….scope`) with those limits. A run
+that goes over its cap is killed by the kernel inside its own scope; the daemon and the other runs keep going, and the
+run ends with the failure class `memory_limit` ("The run used more memory than its limit allows, so it was stopped.")
+and the next step "Raise runs.memoryMax in config.yaml, or ask for work that needs less memory". Claude-native runs
+start the CLI through `smind` itself as a launcher (the SDK takes a program path, not a command), which execs the CLI
+inside the scope; a plugin provider's agent gets the user-bus variables for `systemd-run` only, never in its own
+environment. Processes a run deliberately leaves running after its turn stay in their scope, under the same cap.
+
+It needs cgroup v2, a reachable systemd user manager (the user unit above, with lingering on a headless box; a
+`--system` unit runs as your user and needs lingering too) and the memory controller delegated to it (the systemd
+default since v244). When any of that is missing, or on macOS and Windows, nothing changes: runs start uncapped and the
+daemon logs one line at start, for example `memory caps (runs.memoryMax/runs.swapMax) are set but not enforced: no cgroup
+v2 (unified hierarchy) at /sys/fs/cgroup; runs start without a cap`. With the caps in force it logs `memory caps on: …`.
+CPU quotas and macOS/Windows limits are not offered.
+
 **macOS.** A LaunchAgent in `~/Library/LaunchAgents/com.spacingmind.smind.plist`. It loads into your `gui/<uid>` domain,
 which exists only while you are logged in to the Mac's graphical session, so it starts at login, not at boot, and cannot
 be loaded over plain ssh on a Mac nobody is logged in to (the plist is still written and loads at the next login).
@@ -194,8 +220,8 @@ user's rights. Choose a long, unique one (the minimum is 12 characters; there is
 ## Path B: relay
 
 > **Hosted relay: pending.** A public relay operated for smind users is planned but does not exist yet (it waits for the mobile
-> app to be published, which has not happened), so for now you run your own relay. `smind relay connect` always takes an
-> address today. For a hostname the phone trusts without managing a certificate or opening ports, see
+> app to be published, which has not happened), so for now you run your own relay. The public host
+> `relay.spacingmind.com` is desktop-only for now; mobile is not supported on it. For a hostname the phone trusts without managing a certificate or opening ports, see
 > [Self-host the relay with Cloudflare Tunnel](../public-docs/mobile-and-relay.md#self-host-the-relay-with-cloudflare-tunnel):
 > a tunnel carries the phone's gRPC-web port, not the daemon's native gRPC, so the daemon dials the relay directly.
 
@@ -208,8 +234,10 @@ address):
 smind relay            # listens on :7400 (native gRPC) and :7401 (grpc-web)
 ```
 
-Open **`7400/tcp` and `7401/tcp`** on that machine's firewall. The two ports must stay **adjacent** (native, then
-native + 1 for grpc-web): `smind relay offer` and the desktop app derive the grpc-web address from the native one.
+Open **`7400/tcp` and `7401/tcp`** on that machine's firewall. Keep the two ports **adjacent** (native, then native + 1
+for grpc-web) if the daemon connects with `method=grpc`: `smind relay offer` then derives the phone's grpc-web address from
+the native one. A daemon that connects with `method=socket` already dials the grpc-web port, and its offer carries that
+port unchanged.
 
 The relay generates a self-signed TLS certificate on first start and prints its fingerprint:
 
@@ -237,21 +265,42 @@ restart. Reach the relay by the name in the certificate (`relay.example.com:7400
 On the relay machine:
 
 ```sh
-smind relay host new homelab
+smind relay host new homelab                  # method=grpc (the default)
+smind relay host new homelab --method socket  # method=socket
 ```
 
-This prints a secret **once** (the relay stores only its hash). Copy it. Relay host changes (`new`, `rm`, `rotate`)
-are picked up when the relay restarts. `smind relay host ls` lists the hosts.
+This prints one `relay://` URL **once** (the relay stores only the secret's hash). It carries the host id, the admission
+secret and, for a self-signed relay, the certificate fingerprint, so treat it like a password. Pick the transport first;
+it is written into the URL as `method` and nobody types the query by hand:
+
+- **gRPC** (default): Desktop. Speaks native gRPC directly to the relay. Less overhead, so it is the faster choice for the
+  desktop app.
+- **WebSocket** (`--method socket`): Mobile and web. Uses a WebSocket so browsers and phones can connect, including
+  through a proxy. It only records `method=socket` and makes the daemon dial the relay's existing grpc-web listener; it
+  does not build a mobile app.
+
+The URL's host and port are the chosen transport's listener as this relay started it (`127.0.0.1` when it listens on
+all interfaces). If the daemon runs on another machine, put the relay's reachable name in place of the host before you
+paste it. The desktop app shows the same choice under Settings → Hosts → **Relay link**. Relay host changes (`new`, `rm`,
+`rotate`) are picked up when the relay restarts. `smind relay host ls` lists the hosts.
 
 ### 3. Connect the daemon to the relay
 
 On the machine that runs `smind serve`:
 
 ```sh
-smind relay connect relay.example.com:7400 homelab <secret>
+smind relay connect 'relay://relay.example.com:7400/homelab?secret=<hex>&fingerprint=<hex>&method=grpc'
 ```
 
-`connect` first checks the relay's certificate the way a browser would. If it verifies (a public CA, the right name, not
+The URL is parsed locally and never fetched. No port means 443. The port is the port of the chosen transport:
+`method=grpc` (or no `method`) dials native gRPC there, `method=socket` dials the grpc-web WebSocket there; no port is
+derived from another. Any other `method` and a URL with no `secret` are refused, and nothing is saved. A `fingerprint`
+in the URL is pinned; with none, the certificate must verify against the system roots, and if it does not, nothing is
+saved and nothing is pinned. In the desktop app, Settings → Hosts → **Connect this daemon** takes the same URL in one
+paste field and previews the address, host id, method and fingerprint, never the secret.
+
+The older form `smind relay connect relay.example.com:7400 homelab <secret>` still works and is interactive: `connect`
+first checks the relay's certificate the way a browser would. If it verifies (a public CA, the right name, not
 expired) it stores that decision and there is nothing to pin. Otherwise, which is the case for the default self-signed
 certificate, it **shows the certificate's fingerprint and asks you to confirm it**:
 
@@ -288,7 +337,7 @@ with a note.
 
 > **Treat the link like a password.** Anyone who has it can reach this daemon through the relay. Traffic is
 > end-to-end encrypted; the relay cannot read your code or messages. To revoke every link at once, run
-> `smind relay host rotate homelab` on the relay, then `smind relay connect` again on the daemon with the new secret.
+> `smind relay host rotate homelab` on the relay, then `smind relay connect` again on the daemon with the new URL.
 
 ### 5. Pair the desktop app
 
@@ -421,8 +470,9 @@ SMIND_PUSH=off    # also 0, false, no, n, f, disabled
   once. A leaked link alone no longer admits new devices once the pairing window has closed, because the daemon
   refuses devices it has not approved — but it still reaches the relay host.
 - Requests in flight at the moment a connection drops hard can be lost; clients time out and open a fresh session.
-- A self-signed relay is trusted by confirming its fingerprint in `relay connect` (step 3): compare it with the one the
-  relay printed, and pass `--fingerprint` to make that check explicit. A CA certificate needs no such step.
+- A self-signed relay is trusted by the fingerprint in its `relay://` URL, or by confirming its fingerprint in the older
+  `relay connect` form (step 3): compare it with the one the relay printed, and pass `--fingerprint` to make that check
+  explicit. A CA certificate needs no such step.
 - Push notifications are Android only; iOS needs the Apple Developer Program (step 9).
 
 ## Docker
@@ -465,7 +515,7 @@ does this: it reads `SMIND_PASSWORD` from `.env` and refuses to start without it
 - **State survives** removing and recreating the container on the same volumes (database, token, accounts, relay config).
   Back up `/data` as described in "Backups and the database file" below: stop the container first, or use `VACUUM INTO`,
   and keep the volume on a local disk (the database uses WAL, which a network-backed volume driver does not support).
-  `docker exec --user smind smind smind relay connect <relay:port> <host-id> <secret>` stores its config in `/data`, and the
+  `docker exec --user smind smind smind relay connect '<relay-url>'` stores its config in `/data`, and the
   restarted container dials the relay again; see Path B.
 - **Updating** means pulling a new tag. `smind update` inside the image refuses ("update by pulling a new image").
 - **Agent CLIs are not in the image.** `claude` and `codex` are third-party programs with their own licences, versions and

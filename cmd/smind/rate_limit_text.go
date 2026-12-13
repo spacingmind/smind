@@ -79,6 +79,8 @@ func failureText(kind, window string, resetAt *time.Time, inferred bool, action 
 		head = "account blocked by the provider"
 	case failure.KindGatewayAutoUnavailable:
 		head = "gateway auto unavailable"
+	case failure.KindMemoryLimit:
+		head = "killed at its memory limit"
 	default:
 		head = kind
 	}

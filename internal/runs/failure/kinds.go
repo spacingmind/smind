@@ -17,12 +17,12 @@ func IsLimitKind(kind string) bool {
 
 // IsHumanFix reports whether kind needs a person to change setup (sign in,
 // pick another model, start a fresh chat, raise the provider's session
-// budget, review the permission policy): never retried, never failed over,
+// budget, review the permission policy, raise the run memory cap): never retried, never failed over,
 // never on cooldown.
 func IsHumanFix(kind string) bool {
 	return kind == KindAuthExpired || kind == KindModelNotInPlan ||
 		kind == KindContextWindowExceeded || kind == KindSessionBudgetExceeded || kind == KindTooManyDenials ||
-		kind == KindAccountBlocked || kind == KindGatewayAutoUnavailable
+		kind == KindAccountBlocked || kind == KindGatewayAutoUnavailable || kind == KindMemoryLimit
 }
 
 // IsNetwork reports whether kind is a network/connectivity failure.
@@ -42,7 +42,7 @@ func AllKinds() []string {
 		KindPlanWindowExhausted, KindTransient429, KindRateLimited,
 		KindAuthExpired, KindModelNotInPlan,
 		KindContextWindowExceeded, KindSessionBudgetExceeded, KindTooManyDenials,
-		KindAccountBlocked, KindGatewayAutoUnavailable,
+		KindAccountBlocked, KindGatewayAutoUnavailable, KindMemoryLimit,
 		KindNetwork,
 		KindCLIExited,
 	}

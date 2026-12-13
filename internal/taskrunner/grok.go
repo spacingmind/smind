@@ -107,7 +107,8 @@ func (r *Runner) runGrokNative(ctx context.Context, provider Provider, chatID, w
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, command[0], args...)
+	argv := memScopeFrom(ctx).Wrap(append([]string{command[0]}, args...))
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), scratchEnvFrom(ctx)...)
 	cmd.Env = append(cmd.Env, taskEnv...)

@@ -23,6 +23,7 @@ var humanOnlyInvocations = [][]string{
 	{"host", "reject", "laptop"},
 	{"relay", "devices", "approve", "abc"},
 	{"relay", "devices", "revoke", "abc"},
+	{"identity", "reset", "--yes"},
 	{"task", "chat", "fork", "3", "--at", "run-1"},
 	{"task", "chat", "fork", "3", "--at", "run-1", "--seeded"},
 	{"profile", "add", "--name", "x"},

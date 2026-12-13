@@ -24,6 +24,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
 	"github.com/spacingmind/smind/internal/history/native"
+	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/permpolicy"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs/failure"
@@ -544,11 +545,13 @@ func chatHasSession(st *store.Store, chatID int64) bool {
 // resumableKind is a failure kind DispositionOf may offer a continue for;
 // only those runs pay the chat lookup. The human-action classes never
 // resume: a plain "continue" on the same session cannot fix an outgrown
-// context window, a spent provider session budget or a denial-stopped run.
+// context window, a spent provider session budget, a denial-stopped run or
+// a run killed at its memory cap (it would do the same work again).
 func resumableKind(kind string) bool {
 	return failure.IsKnown(kind) && kind != failure.KindContextWindowExceeded &&
 		kind != failure.KindSessionBudgetExceeded && kind != failure.KindTooManyDenials &&
-		kind != failure.KindAccountBlocked && kind != failure.KindGatewayAutoUnavailable
+		kind != failure.KindAccountBlocked && kind != failure.KindGatewayAutoUnavailable &&
+		kind != failure.KindMemoryLimit
 }
 
 // restartStopReason is the stop reason for a run the daemon's going down cut
@@ -2675,7 +2678,11 @@ func (reg *Registry) finish(r *run, err error) {
 		// that says it hit a usage limit is still a rate limit, the more
 		// actionable of the two.
 		var cliExit *taskrunner.CLIExitError
-		if pluginStoppedNote != "" {
+		if memscope.IsLimit(err) {
+			// #1141: the run's own scope recorded a kill at its memory cap.
+			// That is the cause, whatever the dying CLI's last text said.
+			fail = failure.Result{Kind: failure.KindMemoryLimit}
+		} else if pluginStoppedNote != "" {
 			fail.Kind = failure.KindCLIExited
 		} else if fail.Kind == "" && errors.As(err, &cliExit) {
 			fail.Kind = failure.KindCLIExited

@@ -92,3 +92,29 @@ func TestOfferRejectsInvalidNativeTransport(t *testing.T) {
 		}
 	}
 }
+
+func TestCreateURL_MobileOfferOnSocketConnectionKeepsPort(t *testing.T) {
+	c := Connection{DaemonID: "daemon", PublicKey: bytes.Repeat([]byte{1}, 32), RelayAddress: "127.0.0.1:7401", RelayMethod: "socket", SecretHex: strings.Repeat("ab", 32), WorkspaceID: "homelab"}
+	for _, base := range []string{"", DefaultWebURL} {
+		raw, err := CreateURL(c, base)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := ParseURL(raw)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got.Relay != "https://127.0.0.1:7401" || got.NativeAddress != "" || got.Method != "" {
+			t.Fatalf("socket offer relay = %q, want the saved WebSocket address unchanged", got.Relay)
+		}
+	}
+}
+
+func TestCreateURL_MobileOfferOnPublicSocketConnectionRefused(t *testing.T) {
+	c := Connection{DaemonID: "daemon", PublicKey: bytes.Repeat([]byte{1}, 32), RelayAddress: "relay.spacingmind.com:443", RelayMethod: "socket", SecretHex: strings.Repeat("ab", 32)}
+	for _, base := range []string{"", DefaultWebURL} {
+		if raw, err := CreateURL(c, base); !errors.Is(err, ErrPublicRelayMobile) || raw != "" {
+			t.Fatal("public mobile/browser offer must refuse on a socket connection too")
+		}
+	}
+}

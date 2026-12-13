@@ -30,6 +30,9 @@ const (
 	// ActionUseDefaultMode is the next step when auto mode's safety check
 	// was unavailable (#1061 AC16): use a mode the gateway can run.
 	ActionUseDefaultMode = "use_default_mode"
+	// ActionRaiseMemoryLimit is the next step after a run was killed at its
+	// memory cap (#1141): raise runs.memoryMax, or make the work lighter.
+	ActionRaiseMemoryLimit = "raise_memory_limit"
 )
 
 // Action is the concrete next step for a failed run (additive, omitempty on
@@ -149,6 +152,8 @@ func nextActionOf(kind string, c ActionContext) *Action {
 		return &Action{Kind: ActionRetryNow, Label: "Waiting for connectivity: " + host + " is unreachable; will retry when it returns"}
 	case KindCLIExited:
 		return &Action{Kind: ActionContinue, Label: "Continue the run"}
+	case KindMemoryLimit:
+		return &Action{Kind: ActionRaiseMemoryLimit, Label: "Raise runs.memoryMax in config.yaml, or ask for work that needs less memory"}
 	}
 	return nil
 }
@@ -209,6 +214,8 @@ func Guidance(kind string) string {
 		return "The provider host could not be reached (network/DNS/TLS/timeout). The run will wait and retry when connectivity returns. Do not fail the work over to other seats; check the host's network connectivity."
 	case KindCLIExited:
 		return "The agent CLI ended without a result; its session is stored. Send a follow-up prompt such as \"continue\"."
+	case KindMemoryLimit:
+		return "The run went over its per-run memory cap (runs.memoryMax) and was killed; the daemon and other runs were not affected. A human raises the cap, or re-send with work that needs less memory (smaller test or build). Do not retry the same work unchanged and do not fall back: another seat hits the same cap."
 	}
 	return ""
 }
@@ -243,6 +250,8 @@ func Describe(kind string) string {
 		return "The provider could not be reached because of a network problem."
 	case KindCLIExited:
 		return "The agent stopped before finishing; its session is saved, so you can continue where it left off."
+	case KindMemoryLimit:
+		return "The run used more memory than its limit allows, so it was stopped."
 	}
 	return ""
 }

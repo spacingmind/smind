@@ -17,6 +17,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/claudecli"
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/permpolicy"
 	"github.com/spacingmind/smind/internal/selfupdate"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -29,6 +30,13 @@ func main() {
 	// a no-op everywhere else and whenever the launch env var is unset.
 	if code, handled := claudecli.MaybeRunLauncher(); handled {
 		os.Exit(code)
+	}
+	// Linux with runs.memoryMax set (#1141): the daemon starts smind as the
+	// Claude CLI's launcher, which execs the CLI inside the run's memory
+	// scope. Only returns when the exec failed.
+	if handled, err := memscope.MaybeExec(); handled {
+		fmt.Fprintf(os.Stderr, "smind (memory scope launcher): %v\n", err)
+		os.Exit(127)
 	}
 	cleanupAfterUpdate()
 	os.Exit(run(os.Args[1:]))
@@ -102,6 +110,8 @@ func run(args []string) int {
 		return cmdRelay(args[1:])
 	case "host":
 		return cmdHost(args[1:])
+	case "identity":
+		return cmdIdentity(args[1:])
 	case "workspace":
 		return cmdWorkspace(args[1:])
 	case "account":
@@ -202,6 +212,8 @@ Usage:
   smind relay [--listen <addr>] [--data-dir <dir>]        start the self-hostable E2EE relay
   smind relay host new|ls|rm|rotate [<id>]                manage relay hosts (prints a relay:// URL once)
   smind host add|ls|rm|invite|approve|reject|enable-reverse|disable-reverse|rename|test|route|audit   pair and manage connected hosts (needs fleet.enabled)
+  smind identity reset [--yes]                            give this copy a new relay and host identity, forget pairings
+                                                           (daemon stopped; backs up to identity-backups/; humans only)
 
   smind workspace create <repoPath> <name> <policy>       register a workspace
   smind workspace ls                                      list workspaces

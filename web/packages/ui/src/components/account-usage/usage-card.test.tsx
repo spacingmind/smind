@@ -331,4 +331,66 @@ describe("UsageCard", () => {
       expect(screen.getByText(/A very long account/)).toHaveClass("truncate");
     });
   });
+
+  describe("pace estimate (#1119)", () => {
+    const MIN = 60_000;
+    const paceOf = (id: string) => within(screen.getByTestId(`usage-window-${id}`)).queryByTestId("usage-window-pace");
+
+    it("shows each window's estimate and sample age from the cached report", () => {
+      // 5-hour: 31% with 2 h 47 min of 5 h elapsed at the sample projects to ~56%. Weekly: 54% with ~95 h of
+      // 168 h elapsed projects to ~96%: tight.
+      card(claudeAccount());
+      expect(paceOf("five_hour")).toHaveTextContent("Estimate: on track · sampled 3m ago");
+      expect(paceOf("five_hour")).toHaveAttribute("data-verdict", "on_track");
+      expect(paceOf("weekly")).toHaveTextContent("Estimate: tight by reset · sampled 3m ago");
+    });
+
+    it("the used/remaining preference shows the same estimate", () => {
+      const { unmount } = card(claudeAccount());
+      const used = [paceOf("five_hour")?.textContent, paceOf("weekly")?.textContent];
+      unmount();
+      render(<UsageCard usage={claudeAccount()} displayAs="remaining" refresh={idle} />);
+      expect(screen.getByTestId("usage-window-five_hour")).toHaveTextContent("69% left");
+      expect([paceOf("five_hour")?.textContent, paceOf("weekly")?.textContent]).toEqual(used);
+    });
+
+    it("a stale report or a real cooldown shows no forecast", () => {
+      const { unmount } = card(claudeAccount({ stale: true }));
+      expect(screen.queryAllByTestId("usage-window-pace")).toHaveLength(0);
+      unmount();
+      card(claudeAccount({ cooldown: { until: new Date(FIXTURE_NOW + 10 * MIN).toISOString(), scope: "account", reason: "rejected" } }));
+      expect(screen.getByTestId("usage-cooldown")).toBeInTheDocument();
+      expect(screen.queryAllByTestId("usage-window-pace")).toHaveLength(0);
+    });
+
+    it("an estimate expires at its window's reset without a fetch", () => {
+      const onRefresh = vi.fn();
+      card(claudeAccount(), { state: "idle", onRefresh });
+      expect(paceOf("five_hour")).not.toBeNull();
+      // The 5-hour window resets in 2 h 10 min.
+      act(() => {
+        vi.advanceTimersByTime(130 * MIN - 1);
+      });
+      expect(paceOf("five_hour")).not.toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(1);
+      });
+      expect(paceOf("five_hour")).toBeNull();
+      expect(paceOf("weekly")).not.toBeNull();
+      expect(onRefresh).not.toHaveBeenCalled();
+    });
+
+    it("a pinnable row describes itself with its estimate", () => {
+      render(
+        <UsageCard
+          usage={claudeAccount()}
+          displayAs="used"
+          refresh={idle}
+          pinning={{ isPinned: () => false, toggle: vi.fn() }}
+        />,
+      );
+      const row = screen.getByRole("checkbox", { name: /Pin Claude 5-hour/ });
+      expect(row).toHaveAccessibleDescription("Estimate: on track · sampled 3m ago");
+    });
+  });
 });

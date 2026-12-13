@@ -198,6 +198,23 @@ reported as stopped by the wall limit. A run that reports no cost counts as
 nothing, never as an estimate. A retry of a create or send that carries the same
 idempotency key returns the same task and run instead of starting another.
 
+### Start a sub-task on another host from the app
+
+When at least one host is paired, the **New sub-task** form shows **Runs on**:
+this host first, then every approved host. A host is offered only while its
+link is up and its own grant lets this computer create tasks there; otherwise it
+is listed greyed out with the reason (not connected, or its grant does not allow
+create). Pick a host and the form asks for what that host needs up front: the
+project there (the ones its grant lets you use), the agent and model, and the
+first prompt, because the host starts the run straight away. The task then shows
+under the task you started it from, as a read-only leaf with the host's alias
+(see [the task tree](orchestration.md#tasks-on-a-connected-host-in-the-tree)).
+
+The form remembers your last pick on this computer and opens on it next time,
+while that host still takes creates; picking **This host** again clears it. A
+top-level **New task** lists the paired hosts too, greyed out: a task on another
+host is filed under a local task, so start it as a sub-task.
+
 ### Routes and cleartext
 
 A direct route must be `wss://`, or `ws://` to this machine or to an address
