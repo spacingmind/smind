@@ -184,6 +184,32 @@ describe("daemon-section (desktop build)", () => {
     expect(takeOverDaemon).toHaveBeenCalled();
   });
 
+  it("daemon-section-restart-and-take-over-apply-the-returned-status (#1057)", async () => {
+    // Restart on a managed daemon: one daemon_restart, and the section shows what it returned.
+    const daemonRestart = vi.fn(() => Promise.resolve(baseStatus({ daemonVersion: "0.7.1" })));
+    const daemonStatus = vi.fn(() => Promise.resolve(baseStatus()));
+    await renderSection({ daemonStatus, daemonRestart });
+    fireEvent.click(screen.getByTestId("daemon-restart"));
+    await flush();
+    expect(daemonRestart).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("daemon-version")).toHaveTextContent("0.7.1");
+    expect(screen.queryByTestId("daemon-error")).not.toBeInTheDocument();
+
+    // Take-over of an unmanaged daemon: after confirming, the adopted daemon reads as managed and offers Restart.
+    cleanup();
+    vi.resetModules();
+    const takeOverDaemon = vi.fn(() => Promise.resolve(baseStatus()));
+    await renderSection({ daemonStatus: () => Promise.resolve(baseStatus({ managedState: "unmanaged" })), takeOverDaemon });
+    fireEvent.click(screen.getByTestId("daemon-take-over"));
+    await flush();
+    fireEvent.click(screen.getByTestId("daemon-take-over-confirm"));
+    await flush();
+    expect(takeOverDaemon).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId("daemon-managed-state")).toHaveTextContent("Managed by this app");
+    expect(screen.queryByTestId("daemon-take-over")).not.toBeInTheDocument();
+    expect(screen.getByTestId("daemon-restart")).toBeInTheDocument();
+  });
+
   it("cancelling take-over confirmation never calls takeOverDaemon", async () => {
     const takeOverDaemon = vi.fn();
     await renderSection({ daemonStatus: () => Promise.resolve(baseStatus({ managedState: "unmanaged" })), takeOverDaemon });

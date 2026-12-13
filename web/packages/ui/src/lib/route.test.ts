@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import clickRoutes from "@/lib/__fixtures__/desktop-click-routes.json";
 import { formatRoute, parseRoute, type Route } from "@/lib/route";
 
 describe("parseRoute", () => {
@@ -130,5 +131,19 @@ describe("formatRoute", () => {
     const route: Route = { workspaceId: 1, taskId: 42, tab: { kind: "file", path: "a/b" } };
     // Two segments, not one percent-encoded slash -- readable in a real URL bar.
     expect(formatRoute(route)).toBe("#/workspace/1/task/42/file/a/b");
+  });
+});
+
+// #1057 `deeplink-open` and the notification click-through: the shell builds
+// these hashes in Rust (desktop/daemon-client/src/route.rs reads the same
+// fixture), then navigates the window there. Each must parse to the task it names.
+describe("desktop click routes (shared with the Rust route builder)", () => {
+  it.each(clickRoutes.deepLinks)("$link opens task $taskId on its files tab", ({ hash, workspaceId, taskId }) => {
+    expect(parseRoute(hash)).toEqual({ workspaceId, taskId, tab: { kind: "files" } });
+  });
+
+  it.each(clickRoutes.notificationClicks)("a click opens $hash", ({ hash, workspaceId, taskId, chatId, requestId }) => {
+    const tab = requestId === null ? { kind: "chat", chatId } : { kind: "chat", chatId, requestId };
+    expect(parseRoute(hash)).toEqual({ workspaceId, taskId, tab });
   });
 });
