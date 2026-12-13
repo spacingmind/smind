@@ -250,3 +250,31 @@ func handleChatForkSeed(db *store.Store) handlerFunc {
 		return map[string]any{"seed": f.Seed}, nil
 	}
 }
+
+// handleRunCarriedSummary implements run.carriedSummary {runId}: the text a
+// run's fresh provider session was given ahead of its prompt in place of the
+// earlier turns (a compaction, seeded fork or handoff seed), so the timeline
+// can show what the agent actually received at a provider boundary (#1147).
+// Human only, like chat.forkSeed; "" for a run that was given none.
+func handleRunCarriedSummary(db *store.Store) handlerFunc {
+	const m = "run.carriedSummary"
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		if err := refuseAgent(m, rc); err != nil {
+			return nil, err
+		}
+		var p struct {
+			RunID string `json:"runId"`
+		}
+		if err := json.Unmarshal(raw, &p); err != nil || p.RunID == "" {
+			return nil, &rpcCodeError{code: codeInvalid, msg: m + ": runId is required"}
+		}
+		seed, err := db.GetRunCarriedSeed(p.RunID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, &rpcCodeError{code: codeNotFound, msg: m + ": unknown run " + p.RunID}
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", m, err)
+		}
+		return map[string]any{"summary": seed}, nil
+	}
+}

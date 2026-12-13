@@ -1,3 +1,4 @@
+import { SummarySentCard, TimelineDivider } from "@/components/summary-sent-card";
 import { RunTimeline } from "@/components/timeline/run-timeline";
 import { Button } from "@/components/ui/button";
 import { InlineSpinner } from "@/components/ui/inline-spinner";
@@ -68,33 +69,9 @@ export function ForkContext({
           </div>
         </section>
       ) : (
-        <section data-testid="fork-seed" aria-label="Summary sent to the agent">
-          <div className="space-y-2 rounded-lg border border-border bg-muted/20 p-3 select-text opacity-60">
-            <h3 className="text-ui-sm font-medium text-foreground">Summary sent to the agent</h3>
-            <p className="text-ui-sm text-foreground-muted">
-              The agent was given this account of the earlier turns instead of its own memory of them; it does not
-              remember tool calls or reasoning.
-            </p>
-            <details>
-              <summary className="cursor-pointer text-ui-sm text-foreground-muted">Show the summary</summary>
-              <div className="mt-2 rounded-lg border border-border bg-background p-3">
-                {seedFailed ? (
-                  <p className="text-ui-sm" data-testid="fork-seed-error">
-                    The summary could not be loaded.
-                  </p>
-                ) : (
-                  <pre className="whitespace-pre-wrap text-ui-sm">{seed}</pre>
-                )}
-              </div>
-            </details>
-          </div>
-        </section>
+        <SummarySentCard testId="fork-seed" errorTestId="fork-seed-error" summary={seed} failed={seedFailed} />
       )}
-      <div data-testid="fork-divider" role="separator" aria-label={label} className="flex items-center gap-3 py-1">
-        <span aria-hidden className="h-px flex-1 bg-border" />
-        <span className="text-ui-sm text-foreground-muted">{label}</span>
-        <span aria-hidden className="h-px flex-1 bg-border" />
-      </div>
+      <TimelineDivider testId="fork-divider" label={label} />
     </div>
   );
 }

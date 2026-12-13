@@ -22,6 +22,8 @@ import { FindBar } from "@/components/find/find-bar";
 import { CompactionBanner, CompactPanel } from "@/components/chat-compaction";
 import { ForkChatDialog } from "@/components/fork-chat-dialog";
 import { ForkContext } from "@/components/fork-context";
+import { ProviderBoundary } from "@/components/timeline/provider-boundary";
+import { providerBoundaryAt } from "@/lib/provider-boundary";
 import { RetryChatDialog } from "@/components/retry-chat-dialog";
 import { UndoFilesDialog } from "@/components/undo-files-dialog";
 import { McpServersIndicator } from "@/components/mcp-servers-indicator";
@@ -288,6 +290,11 @@ export function TaskDetailPane({
   // the transcript, and it's O(runs) rather than O(items) to compute.
   const itemCount = runs?.reduce((total, run) => total + run.items.length, 0) ?? 0;
   const follow = useAutoFollow<HTMLDivElement>(itemCount);
+  // #1147: what a provider boundary's fresh session was given, read when its summary is first opened.
+  const loadCarriedSummary = useCallback(
+    (runId: string) => (client ? client.call<{ summary: string }>("run.carriedSummary", { runId }).then((r) => r.summary) : Promise.reject(new Error("not connected"))),
+    [client],
+  );
   const visibleRuns = useMemo(() => (runs ? (earlierRuns > 0 ? runs.slice(earlierRuns) : runs) : null), [runs, earlierRuns]);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const lastAutoLoadedKeyRef = useRef<string | null>(null);
@@ -539,7 +546,7 @@ export function TaskDetailPane({
   return (
     <div className="@container/chat relative flex h-full flex-col" {...dropZone.handlers}>
       {attachDraft.limits && <AttachmentDropOverlay active={dropZone.dragging} />}
-      <ChatHtmlExportDialog open={exportOpen} onOpenChange={setExportOpen} title={chat.Title || task.Title} runs={(runs ?? []) as RunEntry[]} />
+      <ChatHtmlExportDialog open={exportOpen} onOpenChange={setExportOpen} title={chat.Title || task.Title} runs={(runs ?? []) as RunEntry[]} providerLabels={providerLabels} />
       {/*
        * The task's title, branch and status live in the app header (and its
        * hover card); this row keeps only what is specific to this chat.
@@ -729,28 +736,36 @@ export function TaskDetailPane({
                   </div>
                 )}
                 <ul className="space-y-4">
-                  {(visibleRuns ?? []).map((run) => (
-                    <RunTimeline
-                      key={run.id}
-                      run={run}
-                      detailLevel={renderedLevel}
-                      worktreePath={task.WorktreePath ?? undefined}
-                      onOpenFile={openFile}
-                      onRetry={canRetryWithHigherEffort(run, providers) ? retryWithHigherEffort : undefined}
-                      onRerun={rerun}
-                      onFork={forkRun}
-                      onUndoFiles={offerUndo ? undoFiles : undefined}
-                      onRetryPrompt={retryPrompt}
-                      onEditPrompt={editPrompt}
-                      onContinue={continueRun}
-                      failover={failover}
-                      providerLabels={providerLabels}
-                      modelLabels={modelLabels}
-                      isLatest={run.id === runs[runs.length - 1]?.id}
-                      deliverables={deliverableCtx}
-                      onLoadFullHistory={(r) => void loadFullHistory(r.id)}
-                    />
-                  ))}
+                  {(visibleRuns ?? []).map((run, i) => {
+                    // #1147: compared with the turn before it in the whole chat, a hidden earlier page included.
+                    const boundary = providerBoundaryAt(runs, i + earlierRuns);
+                    return (
+                      <Fragment key={run.id}>
+                        {boundary && (
+                          <ProviderBoundary runId={run.id} boundary={boundary} providerLabel={providerLabels[boundary.provider]} loadSummary={loadCarriedSummary} />
+                        )}
+                        <RunTimeline
+                          run={run}
+                          detailLevel={renderedLevel}
+                          worktreePath={task.WorktreePath ?? undefined}
+                          onOpenFile={openFile}
+                          onRetry={canRetryWithHigherEffort(run, providers) ? retryWithHigherEffort : undefined}
+                          onRerun={rerun}
+                          onFork={forkRun}
+                          onUndoFiles={offerUndo ? undoFiles : undefined}
+                          onRetryPrompt={retryPrompt}
+                          onEditPrompt={editPrompt}
+                          onContinue={continueRun}
+                          failover={failover}
+                          providerLabels={providerLabels}
+                          modelLabels={modelLabels}
+                          isLatest={run.id === runs[runs.length - 1]?.id}
+                          deliverables={deliverableCtx}
+                          onLoadFullHistory={(r) => void loadFullHistory(r.id)}
+                        />
+                      </Fragment>
+                    );
+                  })}
                 </ul>
               </>
             )}

@@ -7,7 +7,7 @@ import { supportsThinking } from "@/lib/thinking-levels";
 import type { WsClientLike } from "@/lib/ws-client";
 import { resendRequests } from "@/lib/attachments/reuse";
 import { runStartParams } from "@/lib/run-start";
-import type { AttachmentMeta, AttachmentRequest, PermissionSettings, PermissionDetail, PermissionRequestEventParams, PermissionResolutionReason, PermissionResolvedEventParams, HeredocRef, McpServerState, QuestionAnswer, QuestionRequest, QuestionRequestEventParams, QuestionResolutionReason, QuestionResolvedEventParams, RunUsage, RunAttachResult, RunHistorySource, RunLogEvent, RunLogsResult, RunSetPermissionModeResult, RunStartResult, RunStatusEventPayload, RunStatusValue, RunSummary, ThinkingLevel, ToolCallStatus, WhenBusy } from "@/lib/types";
+import type { AttachmentMeta, AttachmentRequest, PermissionSettings, PermissionDetail, PermissionRequestEventParams, PermissionResolutionReason, PermissionResolvedEventParams, HeredocRef, McpServerState, QuestionAnswer, QuestionRequest, QuestionRequestEventParams, QuestionResolutionReason, QuestionResolvedEventParams, RunUsage, RunAttachResult, RunHistorySource, RunLogEvent, RunLogsResult, RunSetPermissionModeResult, RunStartResult, RunStatusEventPayload, RunCarry, RunStatusValue, RunSummary, ThinkingLevel, ToolCallStatus, WhenBusy } from "@/lib/types";
 
 /** A still-unanswered permission request on a run, as shown by the detail pane. */
 export interface PendingPermission {
@@ -448,6 +448,8 @@ export interface RunEntry {
   profileId?: number;
   /** ADR-0041 F2: the failed run this one continues after a rate limit. */
   failoverOf?: string;
+  /** #1147: how the run's provider session began (run.list / run.status); undefined until recorded. */
+  carry?: RunCarry;
   /** A rate-limited run whose profile names a fallback (run.logs): where "Retry on <profile>" would go. */
   fallbackProfileId?: number;
   err?: string;
@@ -983,6 +985,7 @@ function toRunEntry(r: RunSummary): RunEntry {
     failureResetZone: r.FailureResetZone || undefined,
     ...(r.ProfileID ? { profileId: r.ProfileID } : {}),
     ...(r.FailoverOf ? { failoverOf: r.FailoverOf } : {}),
+    ...(r.carry ? { carry: r.carry } : {}),
     err: r.Err || undefined,
     permissionMode: r.PermissionMode,
     autoAccept: r.AutoAccept,
@@ -1289,6 +1292,7 @@ export function useRunTimeline(
         // A terminal run.status for a known run carries the rate-limit failure (ADR-0041); only a kind-bearing payload patches it.
         if (p.failureKind) patch(setRuns, runId, failureOf(p));
         if (p.appliedEffort) patch(setRuns, runId, { appliedEffort: p.appliedEffort, effortUnconfirmed: p.effortUnconfirmed });
+        if (p.carry) patch(setRuns, runId, { carry: p.carry });
         return;
       }
       const session = sessionRef.current;

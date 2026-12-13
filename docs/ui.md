@@ -346,6 +346,36 @@ undoes the compaction and is disabled once a run started from the view.
 summary at 1280 and 390 in both themes from an isolated fixture
 (`CHAT_COMPACTION_FRAMES_OUT=<dir> node web/e2e/chat-compaction-frames.mjs`).
 
+## Provider boundaries (issue #1147)
+
+A chat's turns can run on more than one provider (the composer's provider
+switch). Before a turn that ran on a different provider than the turn before it,
+the timeline shows a divider "Continued on <provider> · <how its session
+began>" (`components/timeline/provider-boundary.tsx`; the rule is
+`providerBoundaryAt` in `lib/provider-boundary.ts`). How the session began is
+the run's `carry`, recorded by the daemon when the turn reaches its provider and
+sent on `run.list` and `run.status`:
+
+- `native` — "resumed its own session": the run resumed the chat's stored
+  session for that provider (if the provider could not resume it, the turn shows
+  the usual session note);
+- `summary` — "earlier turns carried as a summary": a fresh session was given a
+  summary ahead of the prompt (a compaction, seeded fork or new-chat handoff).
+  Under the divider, the same read-only card a seeded fork shows ("Summary sent
+  to the agent") holds the exact text behind **Show the summary**, collapsed and
+  fetched with `run.carriedSummary {runId}` (human only) on first open;
+- `none` — "earlier turns not carried": a fresh session with nothing carried.
+  Today this is what a provider switch gives the next turn unless a summary was
+  pending (#1295 adds a seeded continuation on switch).
+
+A turn that has not reached its provider yet shows the provider alone. The
+divider and card are de-emphasised and have no actions; a native resume shows
+no card; a turn on the same provider shows no divider. The chat HTML export
+writes the divider line as plain text and leaves the summary out. Frames:
+`PROVIDER_BOUNDARY_FRAMES_OUT=<dir> node web/e2e/provider-boundary-frames.mjs`
+captures a native and a carried boundary (collapsed and open) at 1280 and 390
+in both themes from an isolated fixture.
+
 ## Recommended plugin card (issue #1473)
 
 Settings → Plugins offers the built-in Engineering pack while it is not

@@ -49,6 +49,9 @@ var HumanOnlyRPCs = []string{
 	"relay.device.revoke",
 	"chat.fork",
 	"chat.forkSeed",
+	// run.carriedSummary (#1147) reveals the summary a run's fresh session
+	// was given, like chat.forkSeed.
+	"run.carriedSummary",
 	"chat.compact",
 	"chat.compactions",
 	"chat.compactRestore",

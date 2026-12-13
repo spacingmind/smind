@@ -228,6 +228,9 @@ type runStatusPayload struct {
 	// ProfileID/FailoverOf: ADR-0041 F2, omitted when none.
 	ProfileID  int64  `json:"profileId,omitempty"`
 	FailoverOf string `json:"failoverOf,omitempty"`
+	// Carry is how the run's provider session began (#1147: native, summary,
+	// none), omitted until recorded.
+	Carry string `json:"carry,omitempty"`
 	// AppliedEffort is the effort the run header shows (#1061 AC11).
 	// EffortUnconfirmed marks it as the requested level (D6) when the CLI
 	// reported none. Both omitted when the run asked for no effort.
