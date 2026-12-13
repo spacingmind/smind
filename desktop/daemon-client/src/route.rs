@@ -144,6 +144,44 @@ mod tests {
         assert!(["files", "diff", "terminal", "pr"].contains(&DEFAULT_KIND));
     }
 
+    /// #1057 `deeplink-open` / `dock-badge-on-permission` click-through: the
+    /// fixture the web's `parseRoute` test reads too, so a link or a click
+    /// lands on a route the UI opens. A bare `smind://task/<id>` carries no
+    /// workspace: the fixture's id is the one the cache or the daemon resolves.
+    #[test]
+    fn click_routes_match_the_ui_fixture() {
+        const FIXTURE: &str =
+            include_str!("../../../web/packages/ui/src/lib/__fixtures__/desktop-click-routes.json");
+        let fixture: serde_json::Value = serde_json::from_str(FIXTURE).unwrap();
+        let int = |v: &serde_json::Value, k: &str| v[k].as_i64().unwrap();
+
+        let links = fixture["deepLinks"].as_array().unwrap();
+        assert!(!links.is_empty());
+        for case in links {
+            let link = case["link"].as_str().unwrap();
+            let (ws, task) = (int(case, "workspaceId"), int(case, "taskId"));
+            match parse_deep_link(link).unwrap_or_else(|| panic!("{link} must parse")) {
+                DeepLink::WorkspaceTask { workspace_id, task_id } => {
+                    assert_eq!((workspace_id, task_id), (ws, task), "{link}")
+                }
+                DeepLink::Task { task_id } => assert_eq!(task_id, task, "{link}"),
+            }
+            assert_eq!(task_route_hash(ws, task, DEFAULT_KIND), case["hash"].as_str().unwrap(), "{link}");
+        }
+
+        let clicks = fixture["notificationClicks"].as_array().unwrap();
+        assert!(!clicks.is_empty());
+        for case in clicks {
+            let hash = card_route_hash(
+                int(case, "workspaceId"),
+                int(case, "taskId"),
+                int(case, "chatId"),
+                case["requestId"].as_str(),
+            );
+            assert_eq!(hash, case["hash"].as_str().unwrap());
+        }
+    }
+
     #[test]
     fn deep_link_task_form() {
         assert_eq!(parse_deep_link("smind://task/42"), Some(DeepLink::Task { task_id: 42 }));

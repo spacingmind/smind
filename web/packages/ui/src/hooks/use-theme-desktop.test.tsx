@@ -109,3 +109,23 @@ describe("ThemeProvider task-window override (#1160)", () => {
     expect(result.current.resolved).toBe("light");
   });
 });
+
+// #1057: the manual pass stored `smind:theme=light` and relaunched on a dark Mac. On the main window the stored
+// choice must win over a dark OS and a dark native window, and the native window must be told to go light.
+describe("ThemeProvider stored preference at launch (#1057)", () => {
+  it("a stored light preference wins over a dark OS on the main window", async () => {
+    stubMatchMedia(true);
+    window.localStorage.setItem("smind:theme", "light");
+    document.documentElement.classList.add("dark"); // the launch surface the last (dark) session left
+    const platform = mockPlatform({ desktop: true, native: "dark", themeOverride: null });
+    const { ThemeProvider, useTheme } = await import("@/hooks/use-theme");
+    const { result } = renderHook(() => useTheme(), { wrapper: ThemeProvider });
+    await waitFor(() => expect(platform.setTheme).toHaveBeenLastCalledWith("light", "light"));
+    expect(result.current.preference).toBe("light");
+    expect(result.current.resolved).toBe("light");
+    expect(isDark()).toBe(false);
+    // Pinned to light: a native theme change does not pull it back to dark.
+    act(() => platform.emit("dark"));
+    expect(isDark()).toBe(false);
+  });
+});

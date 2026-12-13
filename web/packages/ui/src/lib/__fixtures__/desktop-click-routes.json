@@ -1,0 +1,10 @@
+{
+  "deepLinks": [
+    { "link": "smind://workspace/3/task/42", "workspaceId": 3, "taskId": 42, "hash": "#/workspace/3/task/42/files" },
+    { "link": "smind://task/42", "workspaceId": 3, "taskId": 42, "hash": "#/workspace/3/task/42/files" }
+  ],
+  "notificationClicks": [
+    { "workspaceId": 3, "taskId": 42, "chatId": 7, "requestId": "req_9", "hash": "#/workspace/3/task/42/chat/7?card=req_9" },
+    { "workspaceId": 3, "taskId": 42, "chatId": 7, "requestId": null, "hash": "#/workspace/3/task/42/chat/7" }
+  ]
+}
