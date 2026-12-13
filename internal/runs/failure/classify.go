@@ -46,6 +46,11 @@ const (
 	KindNetwork = "network"
 	// KindCLIExited: the CLI ended its stream without a result.
 	KindCLIExited = "cli_exited"
+	// KindMemoryLimit: the run's process tree went over its per-run memory
+	// cap (runs.memoryMax, #1141) and the kernel killed it inside the run's
+	// own systemd scope. Set from the scope's result, never from text. A
+	// human raises the cap or makes the work lighter.
+	KindMemoryLimit = "memory_limit"
 )
 
 // Typed class hints a runner passes in Input.Code when its backend reported a

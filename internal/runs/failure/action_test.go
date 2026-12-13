@@ -49,6 +49,7 @@ func TestNextAction_NewClasses(t *testing.T) {
 		{"context window", KindContextWindowExceeded, ActionNewChat, "chat:new", "Start a fresh chat for this task"},
 		{"session budget", KindSessionBudgetExceeded, ActionRaiseBudget, "", "Raise the session budget in the provider's settings, or start a fresh chat"},
 		{"too many denials", KindTooManyDenials, ActionReviewPolicy, "settings:permission-policy", "Review the permission policy"},
+		{"memory limit", KindMemoryLimit, ActionRaiseMemoryLimit, "", "Raise runs.memoryMax in config.yaml, or ask for work that needs less memory"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

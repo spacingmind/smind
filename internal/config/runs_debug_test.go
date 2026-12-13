@@ -88,3 +88,35 @@ func TestConfig_RetentionDays(t *testing.T) {
 		}
 	}
 }
+
+// TestConfig_RunMemoryCaps: runs.memoryMax and runs.swapMax are off by
+// default (#1141), take systemd's size syntax and reject anything else.
+func TestConfig_RunMemoryCaps(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SMIND_HOME", home)
+	write := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cfg, err := Load()
+	if err != nil || cfg.Runs.MemoryMax != "" || cfg.Runs.SwapMax != "" {
+		t.Fatalf("default = %q/%q, %v; want both caps off", cfg.Runs.MemoryMax, cfg.Runs.SwapMax, err)
+	}
+	write("runs:\n  memoryMax: 4g\n  swapMax: \"0\"\n")
+	if cfg, err = Load(); err != nil || cfg.Runs.MemoryMax != "4G" || cfg.Runs.SwapMax != "0" {
+		t.Fatalf("file values = %q/%q, %v", cfg.Runs.MemoryMax, cfg.Runs.SwapMax, err)
+	}
+	write("runs:\n  memoryMax: 50%\n")
+	if cfg, err = Load(); err != nil || cfg.Runs.MemoryMax != "50%" {
+		t.Fatalf("percentage = %q, %v", cfg.Runs.MemoryMax, err)
+	}
+	for _, bad := range []string{"memoryMax: 4GB", "memoryMax: lots", "swapMax: -1", "memoryMax: 0%"} {
+		write("runs:\n  " + bad + "\n")
+		key := "runs." + strings.SplitN(bad, ":", 2)[0]
+		if _, err := Load(); err == nil || !strings.Contains(err.Error(), key) {
+			t.Fatalf("%s: err = %v, want a rejection naming %s", bad, err, key)
+		}
+	}
+}

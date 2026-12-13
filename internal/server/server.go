@@ -79,6 +79,10 @@ func New(cfg config.Config, reg *accounts.Registry, wm *workspace.Manager, runne
 	api.Runs.SetHistoryBudget(int64(cfg.Runs.HistoryBudgetMB) << 20)
 	api.Runs.SetRebuildCacheBudget(int64(cfg.Runs.RebuildCacheMB) << 20)
 	api.Runs.SetRetentionDays(cfg.Runs.HistoryRetentionDays)
+	// #1141: terminals share the runs' memory caps and their one host check.
+	if runner != nil {
+		api.Terminals.SetMemoryScopes(runner.MemoryScopes())
+	}
 	s := &Server{
 		cfg:       cfg,
 		ws:        api.Handler,

@@ -32,9 +32,11 @@ export const SESSION_BUDGET_EXCEEDED = "session_budget_exceeded";
 export const TOO_MANY_DENIALS = "too_many_denials";
 export const ACCOUNT_BLOCKED = "account_blocked";
 export const GATEWAY_AUTO_UNAVAILABLE = "gateway_auto_unavailable";
+/** The run went over its per-run memory cap (runs.memoryMax, #1141) and was killed. */
+export const MEMORY_LIMIT = "memory_limit";
 
-/** The human-action classes (R3a): a person must start a fresh chat, raise the provider's session budget, review the permission policy or check a blocked account; never retried, never failed over. */
-export const HUMAN_ACTION_KINDS = new Set([CONTEXT_WINDOW_EXCEEDED, SESSION_BUDGET_EXCEEDED, TOO_MANY_DENIALS, ACCOUNT_BLOCKED, GATEWAY_AUTO_UNAVAILABLE]);
+/** The human-action classes (R3a): a person must start a fresh chat, raise the provider's session budget, review the permission policy, check a blocked account or raise the run memory cap; never retried, never failed over. */
+export const HUMAN_ACTION_KINDS = new Set([CONTEXT_WINDOW_EXCEEDED, SESSION_BUDGET_EXCEEDED, TOO_MANY_DENIALS, ACCOUNT_BLOCKED, GATEWAY_AUTO_UNAVAILABLE, MEMORY_LIMIT]);
 
 const ACTIONABLE = new Set([
   AUTH_EXPIRED,
@@ -47,6 +49,7 @@ const ACTIONABLE = new Set([
   TOO_MANY_DENIALS,
   ACCOUNT_BLOCKED,
   GATEWAY_AUTO_UNAVAILABLE,
+  MEMORY_LIMIT,
 ]);
 
 /** True for a class that has a next action to show (cli_exited keeps the footer's Continue). */
@@ -171,6 +174,9 @@ export function describeFailureCard(
     case GATEWAY_AUTO_UNAVAILABLE:
       // No control: the label names the modes a gateway can run (issue 1061 AC16).
       return { tone: "danger", message: failureSentence(GATEWAY_AUTO_UNAVAILABLE, action), hint: action?.label ?? null, countdown: null, control: null, controlLabel: null };
+    case MEMORY_LIMIT:
+      // No control: the cap is a config.yaml setting on the daemon's host, so the label is the hint.
+      return { tone: "danger", message: failureSentence(MEMORY_LIMIT, action), hint: action?.label ?? null, countdown: null, control: null, controlLabel: null };
     case "cli_exited":
       return { tone: "warning", message: failureSentence("cli_exited", action), hint: null, countdown: null, control: null, controlLabel: null };
   }

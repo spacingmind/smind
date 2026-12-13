@@ -66,6 +66,32 @@ With the installer: `curl -fsSL https://spacingmind.com/install.sh | sudo sh -s 
 sudo's `PATH`, so agent CLIs in your home do not resolve; install prints a warning, and the fix is the `--path "$PATH"`
 form above run from your own shell).
 
+**Linux: per-run memory caps (off by default, #1141).** On a shared server one runaway agent, test or build can push the
+whole host into the out-of-memory killer and take the daemon and every other run with it. Set a cap per run in
+`config.yaml` and restart the daemon:
+
+```yaml
+runs:
+  memoryMax: 8G   # systemd MemoryMax: bytes with K/M/G/T, a percentage of RAM ("50%"), or infinity
+  swapMax: "0"    # optional MemorySwapMax; "0" keeps runs out of swap
+```
+
+Each run turn's agent process tree, and each terminal's shell, then starts in its own systemd user scope
+(`systemd-run --user --scope`, unit `smind-task-<id>-….scope` / `smind-terminal-<id>-….scope`) with those limits. A run
+that goes over its cap is killed by the kernel inside its own scope; the daemon and the other runs keep going, and the
+run ends with the failure class `memory_limit` ("The run used more memory than its limit allows, so it was stopped.")
+and the next step "Raise runs.memoryMax in config.yaml, or ask for work that needs less memory". Claude-native runs
+start the CLI through `smind` itself as a launcher (the SDK takes a program path, not a command), which execs the CLI
+inside the scope; a plugin provider's agent gets the user-bus variables for `systemd-run` only, never in its own
+environment. Processes a run deliberately leaves running after its turn stay in their scope, under the same cap.
+
+It needs cgroup v2, a reachable systemd user manager (the user unit above, with lingering on a headless box; a
+`--system` unit runs as your user and needs lingering too) and the memory controller delegated to it (the systemd
+default since v244). When any of that is missing, or on macOS and Windows, nothing changes: runs start uncapped and the
+daemon logs one line at start, for example `memory caps (runs.memoryMax/runs.swapMax) are set but not enforced: no cgroup
+v2 (unified hierarchy) at /sys/fs/cgroup; runs start without a cap`. With the caps in force it logs `memory caps on: …`.
+CPU quotas and macOS/Windows limits are not offered.
+
 **macOS.** A LaunchAgent in `~/Library/LaunchAgents/com.spacingmind.smind.plist`. It loads into your `gui/<uid>` domain,
 which exists only while you are logged in to the Mac's graphical session, so it starts at login, not at boot, and cannot
 be loaded over plain ssh on a Mac nobody is logged in to (the plist is still written and loads at the next login).

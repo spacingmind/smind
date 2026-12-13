@@ -28,6 +28,7 @@ import (
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
+	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/prwatch"
 	"github.com/spacingmind/smind/internal/quota"
@@ -180,6 +181,11 @@ func cmdServe(args []string) int {
 		// (acp.GLMCommand()) applies exactly as before.
 		runnerOpts = append(runnerOpts, taskrunner.WithACPCommand(taskrunner.ProviderGLM, strings.Fields(cmd)))
 	}
+	// #1141: optional per-run memory caps (Linux, off by default). Checked
+	// once here so the log says at start whether they are in force.
+	memScopes := memscope.New(memscope.Limits{MemoryMax: cfg.Runs.MemoryMax, SwapMax: cfg.Runs.SwapMax})
+	memScopes.Check()
+	runnerOpts = append(runnerOpts, taskrunner.WithMemoryScopes(memScopes))
 	runner := taskrunner.New(wm, runnerOpts...)
 
 	// Stored provider secrets outlive the config entries that referenced

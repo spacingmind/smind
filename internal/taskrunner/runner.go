@@ -20,6 +20,7 @@ import (
 	"github.com/spacingmind/smind/internal/codex"
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/scratch"
@@ -347,6 +348,10 @@ type Runner struct {
 	smindBinary string
 	lookPath    func(string) (string, error)
 
+	// memScopes puts each agent run's process tree in its own capped
+	// systemd user scope (#1141); nil means no caps.
+	memScopes *memscope.Manager
+
 	// sessionStore holds the resumable SessionHandle each provider's
 	// RunPrompt call reads before a turn and writes after one, keyed by
 	// chat ID -- see SessionHandle/SessionStore's doc comments. Defaults to
@@ -529,18 +534,24 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 		thinkingLevel = level
 	}
 
-	switch r.runnerOf(provider) {
-	case providers.RunnerACP:
-		return r.runACP(ctx, chatID, task.WorkspaceID, provider, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
-	case providers.RunnerClaude:
-		return r.runClaudeNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, decider, perm, thinkingLevel, model, events)
-	case providers.RunnerGrok:
-		return r.runGrokNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, perm, thinkingLevel, model, events)
-	case providers.RunnerCodex:
-		return r.runCodexNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
-	default:
-		return fmt.Errorf("taskrunner: unknown provider %q", provider)
-	}
+	// #1141: with runs.memoryMax/swapMax set on a host that can enforce
+	// them, this turn's agent process tree gets its own capped scope.
+	scope := r.memScopes.Begin(fmt.Sprintf("task-%d", taskID))
+	ctx = withMemScope(ctx, scope)
+	return endMemScope(scope, func() error {
+		switch r.runnerOf(provider) {
+		case providers.RunnerACP:
+			return r.runACP(ctx, chatID, task.WorkspaceID, provider, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
+		case providers.RunnerClaude:
+			return r.runClaudeNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, decider, perm, thinkingLevel, model, events)
+		case providers.RunnerGrok:
+			return r.runGrokNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, workspace.TaskEnv(task), prompt, perm, thinkingLevel, model, events)
+		case providers.RunnerCodex:
+			return r.runCodexNative(ctx, provider, chatID, task.WorkspaceID, worktreePath, prompt, decider, perm, thinkingLevel, model, events)
+		default:
+			return fmt.Errorf("taskrunner: unknown provider %q", provider)
+		}
+	}())
 }
 
 // runACP drives one turn for any ACP-speaking provider (ProviderGLM,
@@ -595,8 +606,15 @@ func (r *Runner) runACP(ctx context.Context, chatID int64, workspaceID int64, pr
 		if err != nil {
 			return fmt.Errorf("taskrunner: %w", err)
 		}
+		// The plugin's env is built, not inherited: systemd-run gets the
+		// user bus variables, the agent itself does not.
+		pcmd, busEnv := memScopeFrom(ctx).WrapCleanEnv(pcmd)
+		if len(busEnv) > 0 {
+			popts = append(popts, acp.WithEnv(busEnv...))
+		}
 		command, opts = pcmd, append(opts, popts...)
 	} else {
+		command = memScopeFrom(ctx).Wrap(command)
 		env, err := r.launchEnvEntries(provider)
 		if err != nil {
 			return fmt.Errorf("taskrunner: %w", err)
@@ -1119,9 +1137,13 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	if err != nil {
 		return fmt.Errorf("taskrunner: claude code cli: %w", err)
 	}
+	// claudeTarget is the CLI the run starts, for the memory scope's
+	// launcher (#1141); "" leaves it to the SDK's own discovery.
+	claudeTarget := ""
 	if cliPath != "" {
 		opts = append(opts, claudecode.WithCLIPath(cliPath))
 		env = append(env, launchEnv...)
+		claudeTarget = cliPath
 	}
 	spec, haveSpec := r.providerRegistry().Get(string(provider))
 	if spec.IsInstance() && len(spec.Command) > 0 {
@@ -1132,6 +1154,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 			return fmt.Errorf("taskrunner: claude code cli for %s: %w", provider, err)
 		}
 		opts = append(opts, claudecode.WithCLIPath(path))
+		claudeTarget = path
 	}
 	tools := append(append([]string(nil), spec.DisallowedTools...), RunContractFrom(ctx).DisallowedTools...)
 	if len(tools) > 0 {
@@ -1322,6 +1345,16 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 		}
 	}
 	env = append(env, providerEnv...)
+	// #1141: the turn's memory scope starts the CLI through smind's launcher
+	// (the SDK takes a path, not argv); last, so it wins over every path above.
+	scopedPath, scopedEnv, err := claudeScopedLaunch(memScopeFrom(ctx), claudeTarget, r.lookPathFunc())
+	if err != nil {
+		return fmt.Errorf("taskrunner: claude code cli: %w", err)
+	}
+	if scopedPath != "" {
+		opts = append(opts, claudecode.WithCLIPath(scopedPath))
+		env = append(env, scopedEnv...)
+	}
 	if len(env) > 0 {
 		opts = append(opts, claudecode.WithEnv(env...))
 	}
@@ -1773,7 +1806,7 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 		opts = append(opts, codex.WithEnv(env...))
 	}
 
-	client, err := r.newCodexClient(r.codexCommandFor(provider), opts...)
+	client, err := r.newCodexClient(memScopeFrom(ctx).Wrap(r.codexCommandFor(provider)), opts...)
 	if err != nil {
 		return fmt.Errorf("taskrunner: spawn codex agent: %w", err)
 	}

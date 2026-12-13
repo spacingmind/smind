@@ -175,10 +175,11 @@ show the same class and step.
 | `transient_429` | A short throttle from the provider, not a quota. | A run from an agent profile or an orchestrating task is retried twice by itself (after 30 seconds, then 2 minutes; the provider's own wait hint wins, between 5 seconds and 5 minutes). A plain send of yours gets a **Retry** step instead. No retry starts while the provider is on cooldown. |
 | `rate_limited` | A limit smind cannot tell apart (no window, no reset time). | Retry after a short wait. |
 | `cli_exited` | The agent program ended without a result. | Continue the run. |
+| `memory_limit` | The run went over its memory cap (`runs.memoryMax`, Linux only, off unless you set it) and was stopped; the daemon and other runs kept going. | Raise `runs.memoryMax` in `config.yaml`, or ask for work that needs less memory. Never retried or failed over. See [`runs.memoryMax`](configuration.md#runs). |
 
 A failed run also appears in the inbox as a **Run failed** item, with its next
 step as a button, until a later run replaces it; `auth_expired` and
-`model_not_in_plan` are marked high attention because only you can fix them.
+`model_not_in_plan` (and `memory_limit`) are marked high attention because only you can fix them.
 On the command line, `smind task wait` exits 6 for the limit classes and 7 when
 you must fix setup (see [`task wait`](cli-reference.md#task-wait)).
 

@@ -20,6 +20,7 @@ func TestGuidance_PerClass(t *testing.T) {
 		KindContextWindowExceeded: {"fresh chat", "do not retry the same chat", "do not fall back"},
 		KindSessionBudgetExceeded: {"session budget", "A human raises it", "do not retry and do not fall back"},
 		KindTooManyDenials:        {"review the permission policy", "do not retry the same run", "do not widen permissions"},
+		KindMemoryLimit:           {"memory cap", "runs.memoryMax", "Do not retry the same work unchanged", "do not fall back"},
 	} {
 		got := Guidance(kind)
 		for _, w := range want {
@@ -40,7 +41,8 @@ func TestExitCode_PerClass(t *testing.T) {
 		KindPlanWindowExhausted: 6, KindTransient429: 6, KindRateLimited: 6,
 		KindAuthExpired: 7, KindModelNotInPlan: 7,
 		KindContextWindowExceeded: 7, KindSessionBudgetExceeded: 7, KindTooManyDenials: 7,
-		KindCLIExited: 1, "": 1, "martian": 1,
+		KindMemoryLimit: 7,
+		KindCLIExited:   1, "": 1, "martian": 1,
 	} {
 		if got := ExitCode(kind); got != want {
 			t.Errorf("ExitCode(%q) = %d, want %d", kind, got, want)

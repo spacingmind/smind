@@ -17,6 +17,7 @@ export const FAILURE_FALLBACK_SENTENCE: Record<string, string> = {
   rate_limited: 'The provider limited how fast requests can be sent.',
   auth_expired: 'The provider no longer accepts the sign-in.',
   model_not_in_plan: "The account's plan does not include this model.",
+  memory_limit: 'The run used more memory than its limit allows, so it was stopped.',
 };
 
 /**
