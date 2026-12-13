@@ -220,6 +220,20 @@ a `col-resize` cursor and a hover/drag line. Dragging resizes live within the
 width limits, double-click resets the 420 px default, and the arrow keys, Home
 and End work on the focused handle.
 
+## Plan usage pace estimate (issue #1119)
+
+Each window row on a full usage card (the Usage modal, Settings → Usage → Plan usage, a provider's plan usage)
+may carry one muted line under its meter: "Estimate: on track", "Estimate: tight by reset" (projected above 90%) or
+"Estimate: may run out around 2:05 PM", always followed by the sample's age ("· sampled 3m ago"). The sidebar summary
+does not show it. `lib/account-usage/pace.ts` computes it from the cached report alone: the window's used share over
+the time elapsed at `fetchedAt` (start = `resetsAt` − `durationSeconds`), carried to the reset. The clock only
+expires it; it never forms a new rate. There is no line when the duration, reset, percent or sample time is missing or
+unreadable, when under a tenth of the window had passed at the sample, when the report is stale, when the window has
+reset or the forecast time has passed, when the limit is reached (100%, or status `rejected`) or while a cooldown is in
+force. Zero use reads "on track". The used/remaining preference does not change it. One timeout to the earliest
+estimate's end re-renders the card (`use-usage-paces.ts`); it fetches nothing and changes no routing or gate. On a
+pinnable row the line is the checkbox's accessible description.
+
 ## Task budget chip
 
 The task header's budget chip (`TaskBudgetControl`) is an opt-in feature, off by

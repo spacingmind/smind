@@ -4,6 +4,7 @@ import { UsageRefreshButton } from "@/components/account-usage/usage-refresh-but
 import { UsageSourceIcon } from "@/components/account-usage/usage-source-icon";
 import { useActiveCooldown } from "@/components/account-usage/use-active-cooldown";
 import { UsageWindowBar } from "@/components/account-usage/usage-window-bar";
+import { useUsagePaces } from "@/components/account-usage/use-usage-paces";
 import type { UsagePinning } from "@/components/account-usage/use-usage-surface";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { StatusDot } from "@/components/ui/status-dot";
@@ -41,8 +42,8 @@ function list<T>(value: T[] | undefined | null): T[] {
 
 /**
  * One account's plan usage (Paseo's UsageCard): header, why it has no windows if
- * it has none, one bar per window then per balance, detail rows, freshness. Every field may be
- * missing or reshaped (AC39).
+ * it has none, one bar per window (with its pace estimate when one stands, #1119) then per
+ * balance, detail rows, freshness. Every field may be missing or reshaped (AC39).
  */
 export function UsageCard({
   usage,
@@ -67,6 +68,8 @@ export function UsageCard({
   const windows: UsageWindow[] = available ? list(report.windows) : [];
   const balances: UsageBalance[] = available ? list(report.balances) : [];
   const details: UsageDetail[] = available ? list(report.details) : [];
+  // Display-only pace estimates from this cached report; hidden while a real cooldown is in force.
+  const paces = useUsagePaces(usage, windows, cooldown !== null);
   const message = usageCopy.problem(usage);
   // "No plan windows" (an API-key account, an unsupported provider) is information, not a failure:
   // muted text, no status, and nothing to refresh since the daemon never fetches for it.
@@ -152,6 +155,7 @@ export function UsageCard({
               key={window.id ?? i}
               window={window}
               displayAs={displayAs}
+              pace={paces[i]}
               pin={
                 pinning && typeof window.id === "string"
                   ? {
