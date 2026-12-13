@@ -346,6 +346,9 @@ fn app_menu_set_state_is_allowlisted_and_registered() {
             !perms.iter().any(|p| p.contains('*')),
             "wildcard permission"
         );
+        // No `platforms` list: the grant holds on macOS, Windows and Linux alike.
+        let parsed: Value = serde_json::from_str(cap).expect("capability parses");
+        assert!(parsed.get("platforms").is_none(), "{cap}");
     }
     assert!(BUILD_RS.contains("\"app_menu_set_state\""));
     assert!(include_str!("lib.rs").contains("menu::app_menu_set_state"));

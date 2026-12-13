@@ -187,7 +187,13 @@ that snapshot with `app_menu_set_state` only when it changes, and again when
 the window gains focus. The command takes item ids and booleans only. An
 unknown id is ignored, so the page cannot disable Quit or any other item, and
 a call from a window that is not focused is ignored because the menu is
-app-wide. Context menus stay on their own model.
+app-wide. Neither the web hook (`use-app-menu-state.ts`) nor the command is
+platform-gated: Windows and Linux build the same three items and run the same
+apply path as macOS. Tests: `use-app-menu-state.test.tsx` (tabs opening and
+closing change what is sent, and only on change), and in `menu.rs`
+`app_menu_state_flips_items_with_the_web_state` and
+`app_menu_state_stale_and_unknown_ids_change_nothing`. Context menus stay on
+their own model.
 
 ## Mobile
 
