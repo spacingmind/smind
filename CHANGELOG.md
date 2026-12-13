@@ -3,6 +3,14 @@
 ## [0.29.0](https://github.com/spacingmind/smind/compare/v0.28.0...v0.29.0) (2026-12-13)
 
 
+### ⚠ Behaviour changes to know before upgrading
+
+* **Lead-to-Peer brief check, off by default.** A profile with `brief: required` refuses an agent- or orchestrator-sent prompt that starts a chat when the brief lacks a required section (goal, constraints, files, commands, out of scope), and names the missing section. A missing stop condition only adds a warning. Human messages and follow-ups are never checked, and no built-in profile sets `brief: required` ([#1515](https://github.com/spacingmind/smind/issues/1515)).
+* `task.create` / `task.send` results, and the MCP `task_new` / `task_send` output, gain an optional `warnings` field; older callers ignore it ([#1515](https://github.com/spacingmind/smind/issues/1515)).
+* `handoff_submit` accepts `openQuestions` on a `blocked` handoff (at most 10, 500 bytes each) ([#1515](https://github.com/spacingmind/smind/issues/1515)).
+* Two new example packs, `plugin-examples/guardrails/` and `plugin-examples/triage/`. In the guardrails pack, writes outside the worktree are denied by the built-in floor before any policy rule, so its copyable policy documents a deny there, not an ask ([#1521](https://github.com/spacingmind/smind/issues/1521), [#1525](https://github.com/spacingmind/smind/issues/1525)).
+
+
 ### Features
 
 * **orchestration:** validate Lead-to-Peer briefs at send time ([#1281](https://github.com/spacingmind/smind/issues/1281)) ([#1515](https://github.com/spacingmind/smind/issues/1515)) ([9fe2b58](https://github.com/spacingmind/smind/commit/9fe2b58b48a516f54957c24c0983e8fc72670587))
