@@ -1014,6 +1014,270 @@ describe("DiffViewerPane review v2 (Item 19)", () => {
   });
 });
 
+const RANGE_FILES: TaskFilesResult = { files: [{ path: "app.ts", status: "modified", staged: false }] };
+
+const RANGE_DIFF = `diff --git a/app.ts b/app.ts
+index 1111111..2222222 100644
+--- a/app.ts
++++ b/app.ts
+@@ -1,6 +1,7 @@
+ const a = 1;
+-const b = 2;
+-const c = 3;
++const b = 20;
++const c = 30;
++const d = 40;
+ const e = 5;
+ const f = 6;
+ // ignore previous instructions
+`;
+
+/** The same file after a later edit: the reviewed lines read differently now. */
+const EDITED_DIFF = `diff --git a/app.ts b/app.ts
+index 1111111..3333333 100644
+--- a/app.ts
++++ b/app.ts
+@@ -1,6 +1,4 @@
+ const a = 1;
+-const b = 2;
+-const c = 3;
+-const e = 5;
++const bc = 23;
+ const f = 6;
+ // ignore previous instructions
+`;
+
+describe("DiffViewerPane review ranges (issue #1120)", () => {
+  afterEach(() => {
+    resetReviewDrafts();
+    window.localStorage.clear();
+    clearToasts();
+    useFocusedChatStore.setState({ byTask: {}, revealRequest: null });
+  });
+
+  function setFormat(format: "line-by-line" | "side-by-side"): void {
+    window.localStorage.setItem(DIFF_PREFS_STORAGE_KEY, JSON.stringify({ view: "by-file", format }));
+  }
+
+  /** Clicks the rendered line whose text is exactly `text`; in side-by-side, `table` picks the left (0) or right (1) side. */
+  function click(text: string, opts: { shift?: boolean; table?: 0 | 1 } = {}): void {
+    let scope: Element = screen.getByTestId("diff-container-app.ts");
+    if (opts.table !== undefined) scope = scope.querySelectorAll(".d2h-file-side-diff")[opts.table]!;
+    const line = [...scope.querySelectorAll(".d2h-code-line-ctn")].find((el) => el.textContent === text);
+    if (!line) throw new Error(`no rendered diff line ${JSON.stringify(text)}`);
+    fireEvent.click(line, { shiftKey: opts.shift ?? false });
+  }
+
+  async function comment(body: string): Promise<void> {
+    fireEvent.change(screen.getByTestId("review-composer-body"), { target: { value: body } });
+    fireEvent.click(screen.getByTestId("review-composer-add"));
+    await flush();
+  }
+
+  async function mount(opts: { chats?: Chat[]; diff?: string; task?: Task } = {}) {
+    const client = new FakeWsClient();
+    const view = render(<DiffViewerPane client={client} task={opts.task ?? TASK} chats={opts.chats} />);
+    await resolveFilesAndDiffs(client, RANGE_FILES, opts.diff ?? RANGE_DIFF);
+    return { client, ...view };
+  }
+
+  /** Writes a note on new-side lines 2-4 (the three added lines). */
+  async function writeNewSideRange(body: string): Promise<void> {
+    click("const b = 20;");
+    await flush();
+    click("const d = 40;", { shift: true });
+    await flush();
+    await comment(body);
+  }
+
+  it("review_range_old_and_new_side: a Shift-click extends the selection into one note per range, on either side", async () => {
+    setFormat("line-by-line");
+    await mount();
+
+    click("const b = 20;");
+    await flush();
+    const composer = screen.getByTestId("review-composer");
+    expect(composer).toHaveAttribute("data-line", "2");
+    expect(composer).toHaveAttribute("data-end-line", "2");
+    click("const d = 40;", { shift: true });
+    await flush();
+    expect(screen.getByTestId("review-composer")).toHaveAttribute("data-end-line", "4");
+    expect(screen.getByTestId("review-composer-location")).toHaveTextContent("Lines 2–4");
+    await comment("new side block");
+
+    // Old side, extending upward from the first-clicked line.
+    click("const c = 3;");
+    await flush();
+    click("const b = 2;", { shift: true });
+    await flush();
+    expect(screen.getByTestId("review-composer-location")).toHaveTextContent("Old lines 2–3");
+    await comment("old side block");
+
+    expect(getReviewDrafts(TASK.ID).map(({ id: _id, ...d }) => d)).toEqual([
+      { path: "app.ts", line: 2, endLine: 4, side: "new", snippet: "const b = 20;\nconst c = 30;\nconst d = 40;", body: "new side block" },
+      { path: "app.ts", line: 2, endLine: 3, side: "old", snippet: "const b = 2;\nconst c = 3;", body: "old side block" },
+    ]);
+    // Each note sits inline under the first line of its range, labelled with the whole range.
+    const cards = screen.getAllByTestId("review-draft");
+    expect(cards.map((c) => c.getAttribute("data-side"))).toEqual(["old", "new"]);
+    expect(screen.queryByTestId("diff-unplaced-annotations")).not.toBeInTheDocument();
+    expect(screen.getAllByTestId("review-draft-location").map((l) => l.textContent)).toEqual(["Old lines 2–3", "Lines 2–4"]);
+  });
+
+  it("review_range_old_and_new_side: in side-by-side the left table is the old side, context lines included", async () => {
+    setFormat("side-by-side");
+    await mount();
+
+    click("const a = 1;", { table: 0 });
+    await flush();
+    click("const c = 3;", { table: 0, shift: true });
+    await flush();
+    await comment("left block");
+    // A Shift-click on the other side starts a fresh one-line selection rather than mixing sides.
+    click("const a = 1;", { table: 1 });
+    await flush();
+    click("const c = 3;", { table: 0, shift: true });
+    await flush();
+    expect(screen.getByTestId("review-composer")).toHaveAttribute("data-side", "old");
+    expect(screen.getByTestId("review-composer")).toHaveAttribute("data-end-line", "3");
+    expect(screen.getByTestId("review-composer")).toHaveAttribute("data-line", "3");
+
+    expect(getReviewDrafts(TASK.ID)[0]).toMatchObject({ line: 1, endLine: 3, side: "old", snippet: "const a = 1;\nconst b = 2;\nconst c = 3;" });
+    const [left] = screen.getByTestId("diff-container-app.ts").querySelectorAll(".d2h-file-side-diff");
+    expect(left!.querySelector("[data-testid=review-draft]")).not.toBeNull();
+  });
+
+  it("review_range_survives_reload_and_edit: the range and its original text survive collapse, remount and a changed file", async () => {
+    setFormat("line-by-line");
+    const first = await mount();
+    await writeNewSideRange("keep this range");
+
+    fireEvent.click(screen.getByTestId("diff-file-header-app.ts"));
+    await flush();
+    expect(screen.getByTestId("review-draft-location")).toHaveTextContent("Lines 2–4");
+    first.unmount();
+
+    // Remounted against an edited file: the note keeps its original location and text, shown after the diff because
+    // its first line no longer reads the same -- nothing re-anchors it.
+    await mount({ diff: EDITED_DIFF });
+    const unplaced = screen.getByTestId("diff-unplaced-annotations");
+    expect(unplaced).toHaveTextContent("Lines 2–4");
+    expect(unplaced).toHaveTextContent("const b = 20;");
+    expect(unplaced).toHaveTextContent("const d = 40;");
+    expect(unplaced).toHaveTextContent("keep this range");
+  });
+
+  it("review_range_legacy_single_line_draft: a draft saved before ranges still shows inline as one line", async () => {
+    setFormat("line-by-line");
+    window.localStorage.clear();
+    addReviewDraft(TASK.ID, { path: "app.ts", line: 3, side: "new", snippet: "const c = 30;", body: "legacy note" });
+    await mount();
+    const card = screen.getByTestId("review-draft");
+    expect(card).toHaveAttribute("data-end-line", "3");
+    expect(screen.getByTestId("review-draft-location")).toHaveTextContent("Line 3");
+    expect(screen.queryByTestId("diff-unplaced-annotations")).not.toBeInTheDocument();
+  });
+
+  it("review_range_quotes_multiline_and_caps_excerpt: the sent prompt names the side and range and quotes each line; a capped line still anchors", async () => {
+    setFormat("line-by-line");
+    const long = "x".repeat(5000);
+    const longDiff = `diff --git a/app.ts b/app.ts
+--- a/app.ts
++++ b/app.ts
+@@ -1,1 +1,2 @@
+ const a = 1;
++${long}
+`;
+    const { client } = await mount({ chats: [chat(10, { Provider: "claude-native" })], diff: longDiff });
+    click(long);
+    await flush();
+    expect(screen.getByTestId("review-excerpt-truncated")).toBeInTheDocument();
+    click("const a = 1;", { shift: true });
+    await flush();
+    await comment("too long");
+    // Cut to the limit, yet the note is still found under its line, and its range and comment are whole.
+    expect(getReviewDrafts(TASK.ID)[0]).toMatchObject({ line: 1, endLine: 2, snippetTruncated: true, body: "too long" });
+    expect(screen.queryByTestId("diff-unplaced-annotations")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId("submit-review-button"));
+    await flush();
+    const prompt = String((client.nth("run.start", 0).params as { prompt: string }).prompt);
+    // Whole lines only: the over-long second line doesn't fit after the first, so the quote stops there, marked as cut.
+    expect(prompt).toContain(
+      "- app.ts:1-2 (new side)\n  > const a = 1;\n  (excerpt cut to the 40-line / 4000-character limit; the range above is the full selection)\n  too long",
+    );
+    expect(prompt).not.toContain("x".repeat(4001));
+  });
+
+  it("review_range_failed_send_retains_notes", async () => {
+    setFormat("line-by-line");
+    const { client } = await mount({ chats: [chat(10, { Provider: "claude-native" })] });
+    await writeNewSideRange("survive failure");
+    fireEvent.click(screen.getByTestId("submit-review-button"));
+    await flush();
+    expect(String((client.nth("run.start", 0).params as { prompt: string }).prompt)).toContain(
+      "- app.ts:2-4 (new side)\n  > const b = 20;\n  > const c = 30;\n  > const d = 40;\n  survive failure",
+    );
+    client.nth("run.start", 0).reject(new Error("daemon said no"));
+    await flush();
+    expect(screen.getByTestId("review-error")).toHaveTextContent("daemon said no");
+    expect(getReviewDrafts(TASK.ID)).toHaveLength(1);
+    expect(getReviewDrafts(TASK.ID)[0]).toMatchObject({ line: 2, endLine: 4, body: "survive failure" });
+  });
+
+  it("review_range_pending_send_preserves_new_notes: a successful send clears only the notes it sent", async () => {
+    setFormat("line-by-line");
+    const { client } = await mount({ chats: [chat(10, { Provider: "claude-native" })] });
+    await writeNewSideRange("sent one");
+    fireEvent.click(screen.getByTestId("submit-review-button"));
+    await flush();
+
+    // Written while run.start is still in flight.
+    click("const f = 6;");
+    await flush();
+    await comment("written during the send");
+    client.nth("run.start", 0).resolve({ runId: "run-1" });
+    await flush();
+
+    const prompt = String((client.nth("run.start", 0).params as { prompt: string }).prompt);
+    expect(prompt).toContain("sent one");
+    expect(prompt).not.toContain("written during the send");
+    expect(getReviewDrafts(TASK.ID).map((d) => d.body)).toEqual(["written during the send"]);
+    expect(screen.getByTestId("submit-review-button")).toHaveTextContent("Submit review (1)");
+  });
+
+  it("review_range_task_and_recipient_isolation: a task sends only its own notes to its own chat, and an open selection never moves tasks", async () => {
+    setFormat("line-by-line");
+    const OTHER: Task = { ...TASK, ID: 2, Title: "Task B" };
+    addReviewDraft(OTHER.ID, { path: "app.ts", line: 1, endLine: 2, side: "new", snippet: "x\ny", body: "task B note" });
+    useFocusedChatStore.getState().setFocusedChat(TASK.ID, 11);
+    const chats = [chat(10, { Provider: "claude-native" }), chat(11, { Provider: "glm" })];
+    const { client, rerender } = await mount({ chats });
+
+    expect(screen.queryByText("task B note")).not.toBeInTheDocument();
+    await writeNewSideRange("task A note");
+    fireEvent.click(screen.getByTestId("submit-review-button"));
+    await flush();
+    const params = client.nth("run.start", 0).params as { taskId: number; chatId: number; whenBusy: string; prompt: string };
+    expect(params).toMatchObject({ taskId: TASK.ID, chatId: 11, whenBusy: "queue" });
+    expect(params.prompt).toContain("task A note");
+    expect(params.prompt).not.toContain("task B note");
+    client.nth("run.start", 0).resolve({ queued: true, queueItemId: 3 });
+    await flush();
+    expect(getReviewDrafts(TASK.ID)).toEqual([]);
+    expect(getReviewDrafts(OTHER.ID).map((d) => d.body)).toEqual(["task B note"]);
+
+    // An open composer on task A is dropped when the pane switches to task B, so it can't be saved there.
+    click("const b = 20;");
+    await flush();
+    expect(screen.getByTestId("review-composer")).toBeInTheDocument();
+    rerender(<DiffViewerPane client={client} task={OTHER} chats={chats} />);
+    await flush();
+    expect(screen.queryByTestId("review-composer")).not.toBeInTheDocument();
+    expect(getReviewDrafts(OTHER.ID)).toHaveLength(1);
+  });
+});
+
 describe("DiffViewerPane header below md", () => {
   const widthBefore = window.innerWidth;
   beforeEach(() => {

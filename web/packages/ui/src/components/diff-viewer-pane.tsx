@@ -30,11 +30,12 @@ import type { MentionRef } from "@/lib/file-mention";
 import { suggestCommitMessage } from "@/lib/commit-suggestion";
 import { formatDiffStat, splitDiffByFile } from "@/lib/diff-stat";
 import { subscribeDiffReveal, takeDiffReveal } from "@/lib/diff-reveal";
-import { filePathForElement, type DiffLineRef } from "@/lib/diff-lines";
+import { diffSideLines, filePathForElement, type DiffLineRef } from "@/lib/diff-lines";
 import {
   addReviewDraft,
   buildReviewPrompt,
-  clearReviewDrafts,
+  capReviewExcerpt,
+  removeReviewDrafts,
   useReviewDrafts,
   type ReviewDraft,
 } from "@/lib/review-drafts";
@@ -170,6 +171,8 @@ function GitDiffViewerPane({
     setFiles(null);
     setFileStates({});
     setCollapsed({});
+    // An open composer belongs to the task it was opened on: never let it become a note on the next task.
+    setPending(null);
     setError(null);
     setLastCommit(null);
     const cancel = fetchFiles();
@@ -263,13 +266,39 @@ function GitDiffViewerPane({
       });
   };
 
-  function selectLine(path: string, ref: DiffLineRef): void {
-    setPending({ path, line: ref.line, side: ref.side, snippet: ref.text });
+  /**
+   * A click opens the composer on one line. A Shift-click on another numbered line of the same file and side, while the
+   * composer is open, turns the selection into the range between the first-clicked line and this one, quoting those
+   * lines from the file's diff text; a range that is not wholly in the diff (it spans the gap between two hunks) starts
+   * over on the clicked line instead of quoting a partial range.
+   */
+  function selectLine(path: string, ref: DiffLineRef, extend = false): void {
+    const fileDiff = perFileDiffs.get(path);
+    if (extend && fileDiff && pending && pending.path === path && pending.side === ref.side && pending.anchor !== null && ref.line !== null) {
+      const start = Math.min(pending.anchor, ref.line);
+      const end = Math.max(pending.anchor, ref.line);
+      const lines = start === end ? null : diffSideLines(fileDiff, ref.side, start, end);
+      if (lines) {
+        const { snippet, truncated } = capReviewExcerpt(lines.map((l) => l.text));
+        setPending({ path, side: ref.side, line: start, endLine: end, snippet, snippetTruncated: truncated || undefined, anchor: pending.anchor });
+        return;
+      }
+    }
+    const { snippet, truncated } = capReviewExcerpt([ref.text]);
+    setPending({ path, line: ref.line, side: ref.side, snippet, snippetTruncated: truncated || undefined, anchor: ref.line });
   }
 
   function addDraftFromPending(body: string): void {
     if (!pending) return;
-    addReviewDraft(task.ID, { path: pending.path, line: pending.line, side: pending.side, snippet: pending.snippet, body });
+    addReviewDraft(task.ID, {
+      path: pending.path,
+      line: pending.line,
+      ...(pending.endLine !== undefined ? { endLine: pending.endLine } : {}),
+      side: pending.side,
+      snippet: pending.snippet,
+      ...(pending.snippetTruncated ? { snippetTruncated: true } : {}),
+      body,
+    });
     setPending(null);
   }
 
@@ -320,14 +349,17 @@ function GitDiffViewerPane({
 
   const submitReview = async () => {
     if (!client || !recipient || drafts.length === 0) return;
+    // What this send covers, fixed now: the task the drafts belong to and their ids. A note added while the send is
+    // pending is not in this prompt, so it must survive the clear below; a failed send clears nothing.
+    const taskId = task.ID;
+    const submitted = drafts;
     setSubmittingReview(true);
     setReviewError(null);
     try {
-      const started = await sendToRecipient(buildReviewPrompt(drafts));
-      const count = drafts.length;
+      const started = await sendToRecipient(buildReviewPrompt(submitted));
+      const count = submitted.length;
       const chatName = recipient.title || "the chat";
-      clearReviewDrafts(task.ID);
-      setPending(null);
+      removeReviewDrafts(taskId, submitted.map((d) => d.id));
       // The drafts vanish from this tab and the run starts in another one: say so, and take the reviewer to the chat
       // that received it (a no-op when that chat is already in front).
       toast({
@@ -484,9 +516,9 @@ function GitDiffViewerPane({
                   onCancelPending: () => setPending(null),
                   onAddDraft: addDraftFromPending,
                 })}
-                onSelectLine={(ref, element) => {
+                onSelectLine={(ref, element, extend) => {
                   const path = filePathForElement(element);
-                  if (path) selectLine(path, ref);
+                  if (path) selectLine(path, ref, extend);
                 }}
               />
             )}
@@ -521,7 +553,7 @@ function GitDiffViewerPane({
               outputFormat={prefs.format}
               drafts={drafts.filter((d) => d.path === file.path)}
               pending={pending?.path === file.path ? pending : null}
-              onSelectLine={(ref) => selectLine(file.path, ref)}
+              onSelectLine={(ref, extend) => selectLine(file.path, ref, extend)}
               onCancelPending={() => setPending(null)}
               onAddDraft={addDraftFromPending}
               onToggleCollapse={() =>
@@ -666,7 +698,7 @@ function FileRow({
   outputFormat: DiffOutputFormat;
   drafts: ReviewDraft[];
   pending: PendingComment | null;
-  onSelectLine: (line: DiffLineRef) => void;
+  onSelectLine: (line: DiffLineRef, extend: boolean) => void;
   onCancelPending: () => void;
   onAddDraft: (body: string) => void;
   onToggleCollapse: () => void;
@@ -733,7 +765,7 @@ function FileRow({
             <DiffRender
               diff={diff}
               outputFormat={outputFormat}
-              onSelectLine={onSelectLine}
+              onSelectLine={(line, _element, extend) => onSelectLine(line, extend)}
               annotations={reviewAnnotations({ taskId, drafts, pending, withPath: false, onCancelPending, onAddDraft })}
               renderHunkAction={
                 onAddToChat && file.status !== "deleted"
@@ -786,12 +818,15 @@ function reviewAnnotations({
   onCancelPending: () => void;
   onAddDraft: (body: string) => void;
 }): DiffAnnotation[] {
+  // A note (or the open composer) sits under the first line of its range, found by that line's number and text; the
+  // excerpt's first line is that text, or a prefix of it when the excerpt limit cut it.
   const out: DiffAnnotation[] = drafts.map((draft) => ({
     id: draft.id,
     path: withPath ? draft.path : undefined,
     side: draft.side,
     line: draft.line,
-    text: draft.snippet,
+    text: draft.snippet.split("\n")[0] ?? "",
+    textIsPrefix: draft.snippetTruncated,
     node: (
       <ReviewAnnotationFrame>
         <ReviewDraftCard taskId={taskId} draft={draft} />
@@ -800,11 +835,13 @@ function reviewAnnotations({
   }));
   if (pending) {
     out.push({
-      id: "pending-comment",
+      // Keyed by where it sits, so the composer moves when the selection's first line does.
+      id: `pending-comment:${pending.path}:${pending.side}:${pending.line ?? ""}`,
       path: withPath ? pending.path : undefined,
       side: pending.side,
       line: pending.line,
-      text: pending.snippet,
+      text: pending.snippet.split("\n")[0] ?? "",
+      textIsPrefix: pending.snippetTruncated,
       node: (
         <ReviewAnnotationFrame>
           <CommentComposer pending={pending} onCancel={onCancelPending} onAdd={onAddDraft} />

@@ -3,19 +3,43 @@ import { Icons } from "@/lib/icons";
 
 import { Button } from "@/components/ui/button";
 import type { DiffLineRef } from "@/lib/diff-lines";
-import { removeReviewDraft, type ReviewDraft } from "@/lib/review-drafts";
+import { REVIEW_EXCERPT_MAX_CHARS, REVIEW_EXCERPT_MAX_LINES, removeReviewDraft, type ReviewDraft } from "@/lib/review-drafts";
+import { cn } from "@/lib/utils";
 
-/** The line a composer is open against, before it becomes a draft. */
+/** The line or line range a composer is open against, before it becomes a draft. */
 export interface PendingComment {
   path: string;
+  /** The first (or only) selected line. */
   line: number | null;
+  /** The last selected line of a multi-line range on the same side; absent for one line. */
+  endLine?: number;
   side: DiffLineRef["side"];
+  /** The selected lines' text, already capped (lib/review-drafts.ts capReviewExcerpt). */
   snippet: string;
+  snippetTruncated?: boolean;
+  /** The line first clicked: a Shift-click extends the range from here, up or down. */
+  anchor: number | null;
 }
 
-function lineLabel(line: number | null, side: DiffLineRef["side"]): string {
+function lineLabel(line: number | null, side: DiffLineRef["side"], endLine?: number): string {
   if (line === null) return side === "old" ? "Removed line" : "Line";
+  if (endLine !== undefined && endLine > line) return `${side === "old" ? "Old lines" : "Lines"} ${line}–${endLine}`;
   return `${side === "old" ? "Old line" : "Line"} ${line}`;
+}
+
+/** The quoted original text of a note or selection, with a visible mark when the excerpt limit cut it short. */
+function Excerpt({ snippet, truncated, className }: { snippet: string; truncated?: boolean; className: string }) {
+  if (!snippet.trim()) return null;
+  return (
+    <pre data-testid="review-excerpt" className={cn("max-h-48 overflow-auto rounded bg-surface px-2 py-1 font-mono text-ui-sm text-foreground-muted", className)}>
+      {snippet.replace(/\s+$/, "")}
+      {truncated && (
+        <span data-testid="review-excerpt-truncated" className="block italic text-foreground-subtle">
+          {`… excerpt cut to ${REVIEW_EXCERPT_MAX_LINES} lines / ${REVIEW_EXCERPT_MAX_CHARS} characters`}
+        </span>
+      )}
+    </pre>
+  );
 }
 
 /*
@@ -36,10 +60,14 @@ export function ReviewDraftCard({ taskId, draft }: { taskId: number; draft: Revi
       data-testid="review-draft"
       data-path={draft.path}
       data-line={draft.line ?? ""}
+      data-end-line={draft.endLine ?? draft.line ?? ""}
+      data-side={draft.side}
       className="rounded-md bg-card px-3 py-2 text-ui-base"
     >
       <div className="flex items-start justify-between gap-2">
-        <span className="text-ui-sm text-foreground-muted">{lineLabel(draft.line, draft.side)}</span>
+        <span className="text-ui-sm text-foreground-muted" data-testid="review-draft-location">
+          {lineLabel(draft.line, draft.side, draft.endLine)}
+        </span>
         <button
           type="button"
           aria-label={`Remove comment on ${draft.path}`}
@@ -50,11 +78,7 @@ export function ReviewDraftCard({ taskId, draft }: { taskId: number; draft: Revi
           <Icons.close className="size-3" />
         </button>
       </div>
-      {draft.snippet.trim() && (
-        <pre className="mt-1 overflow-x-auto rounded bg-surface px-2 py-1 font-mono text-ui-sm text-foreground-muted">
-          {draft.snippet.trim()}
-        </pre>
-      )}
+      <Excerpt snippet={draft.snippet} truncated={draft.snippetTruncated} className="mt-1" />
       <p className="mt-1 whitespace-pre-wrap">{draft.body}</p>
     </div>
   );
@@ -119,7 +143,7 @@ export function CommentComposer({
     // preventScroll: focusing must not jump the pane; bring the composer into view only if it is off screen.
     node.focus({ preventScroll: true });
     node.scrollIntoView?.({ block: "nearest" });
-  }, [pending.path, pending.line, pending.side]);
+  }, [pending.path, pending.line, pending.endLine, pending.side]);
 
   function submit(): void {
     const trimmed = body.trim();
@@ -129,16 +153,22 @@ export function CommentComposer({
   }
 
   return (
-    <div className="rounded-md border bg-card px-3 py-2" data-testid="review-composer" data-path={pending.path}>
+    <div
+      className="rounded-md border bg-card px-3 py-2"
+      data-testid="review-composer"
+      data-path={pending.path}
+      data-side={pending.side}
+      data-line={pending.line ?? ""}
+      data-end-line={pending.endLine ?? pending.line ?? ""}
+    >
       <div className="mb-1 flex items-center gap-1.5 text-ui-sm text-foreground-muted">
         <Icons.addComment className="size-3" />
-        {lineLabel(pending.line, pending.side)}
+        <span data-testid="review-composer-location">{lineLabel(pending.line, pending.side, pending.endLine)}</span>
+        {pending.line !== null && (
+          <span className="text-foreground-subtle">· Shift-click a line to select a range</span>
+        )}
       </div>
-      {pending.snippet.trim() && (
-        <pre className="mb-2 overflow-x-auto rounded bg-surface px-2 py-1 font-mono text-ui-sm text-foreground-muted">
-          {pending.snippet.trim()}
-        </pre>
-      )}
+      <Excerpt snippet={pending.snippet} truncated={pending.snippetTruncated} className="mb-2" />
       <textarea
         ref={textareaRef}
         className="w-full rounded border bg-background p-2 text-ui-base"

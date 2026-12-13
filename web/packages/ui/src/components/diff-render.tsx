@@ -47,8 +47,9 @@ export function DiffRender({
    * clicked element is passed along too, so a caller rendering *several*
    * files in one go (the whole-diff view) can recover which file the row
    * belongs to -- there's no React parent per file to read it from.
+   * `extend` is true for a Shift-click, which extends a review selection into a line range.
    */
-  onSelectLine?: (line: DiffLineRef, element: Element) => void;
+  onSelectLine?: (line: DiffLineRef, element: Element, extend: boolean) => void;
   /** Content appended to each `@@` hunk header row (the new-side range of that hunk); rendered into the row through a portal. */
   renderHunkAction?: (hunk: HunkRange) => ReactNode;
   /**
@@ -141,12 +142,16 @@ export function DiffRender({
       data-output-format={outputFormat}
       data-file-header={hideFileHeader ? "hidden" : "shown"}
       className={hideFileHeader ? "[&_.d2h-file-header]:hidden!" : undefined}
+      onMouseDown={(e) => {
+        // A Shift-click on a line extends a review selection; without this the browser also selects the text between.
+        if (e.shiftKey && onSelectLineRef.current && resolveDiffLine(e.target as Element)) e.preventDefault();
+      }}
       onClick={(e) => {
         const handler = onSelectLineRef.current;
         if (!handler) return;
         const element = e.target as Element;
         const line = resolveDiffLine(element);
-        if (line) handler(line, element);
+        if (line) handler(line, element, e.shiftKey);
       }}
     >
       {renderHunkAction && hunkHosts.map(({ host, hunk }, i) => createPortal(renderHunkAction(hunk), host, String(i)))}
