@@ -1,0 +1,1 @@
+Explain the pending change to someone who has not seen it: what it does, why, which files and behaviours it touches, what could break, and how it was tested. Cite file paths and line numbers. Read the diff; do not change anything.

@@ -579,18 +579,23 @@ are ever sent; anything else fails `unknown_rpc` without reaching the process.
   under the list and leaves the box alone. The same name and collision rules as
   prompt commands apply. The command palette does not list RPC commands yet.
 
-The repository includes these working plugins under `plugin-examples/`:
-`plugin-examples/hello-process/` (process plugin with RPCs, a hook and panels),
-`plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`),
-`plugin-examples/starter-pack/` (zero-process data-only plugin with two skills,
-a reviewer profile, prompt commands, light+dark theme, palette panel and MCP server),
-the [Engineering pack](#the-engineering-pack), `plugin-examples/engineering/`
-(the process skills, the Managed preset's seats and commands, and the
-playbooks; embedded in the daemon and installable as `builtin:engineering`) and
-`plugin-examples/triage/` (a read-only `triager` profile that returns
-`{route, reason, confidence}` at confidence 0.7 or above and asks a question
-below that threshold, a `fixer` lead profile that needs a failing command
-first and stops after two failed tries, and a `/triage` prompt command).
+The repository includes these working plugins under `plugin-examples/`.
+
+- `plugin-examples/hello-process/` is a process plugin with RPCs, a hook and panels.
+- `plugin-examples/hello-provider/` provides one ACP provider, `hello-provider/echo`.
+- `plugin-examples/starter-pack/` is a data-only plugin with two skills, a reviewer
+  profile, prompt commands, a light and dark theme, a palette panel and an MCP server.
+- `plugin-examples/guardrails/` provides a read-only `readonly-explorer` profile,
+  a capped `runner` profile, a skill that treats inputs as data, `/dry-run` and
+  `/explain-change` commands, and a copyable permission policy in its README.
+- `plugin-examples/engineering/` is the [Engineering pack](#the-engineering-pack).
+  It provides process skills, the Managed preset's seats and commands, and playbooks.
+  The daemon embeds the pack, so you can install it as `builtin:engineering`.
+- `plugin-examples/triage/` provides a read-only `triager` profile that returns
+  `{route, reason, confidence}` at confidence 0.7 or above and asks a question
+  below that threshold. It includes a `fixer` lead profile that needs a failing
+  command first and stops after two failed tries, and a `/triage` prompt command.
+
 [Writing a plugin](plugins-authoring.md) walks through them.
 
 ## Further reading

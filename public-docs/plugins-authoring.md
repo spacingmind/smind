@@ -64,6 +64,7 @@ bug, feature or question with a confidence, a `fixer` lead profile that needs a
 failing command first, and a `/triage` prompt command. Select `triage:triager`
 before sending the inserted prompt. CI installs and exercises
 every example under `plugin-examples/` via `TestExamples_InstallAndExercise`.
+For unattended runs, `plugin-examples/guardrails/` provides capped explorer and runner profiles, a data-not-instructions skill, commands and a copyable permission policy.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
 repository root:
