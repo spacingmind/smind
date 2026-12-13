@@ -67,6 +67,10 @@ func handleHandoffSubmit(wm *workspace.Manager, reg *runs.Registry, gate *builde
 			Evidence       string `json:"evidence"`
 			Consequence    string `json:"consequence"`
 			DecisionNeeded string `json:"decisionNeeded"`
+			// OpenQuestions (#1281): what a blocked peer asks its lead. The
+			// snake_case spelling is the one the peer's fenced json block uses.
+			OpenQuestions      []string `json:"openQuestions"`
+			OpenQuestionsSnake []string `json:"open_questions"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("handoff.submit: invalid params: %w", err)
@@ -109,12 +113,17 @@ func handleHandoffSubmit(wm *workspace.Manager, reg *runs.Registry, gate *builde
 				}
 			}
 		}
+		questions, err := checkOpenQuestions(p.Outcome, append(p.OpenQuestions, p.OpenQuestionsSnake...))
+		if err != nil {
+			return nil, fmt.Errorf("handoff.submit: %w", err)
+		}
 		h := store.RunHandoff{
 			RunID: p.RunID, TaskID: st.TaskID, Outcome: p.Outcome, Summary: p.Summary,
 			Candidate:    store.HandoffCandidate{Commit: p.Candidate.Commit, Base: p.Candidate.Base, ChangedPaths: p.Candidate.ChangedPaths},
 			Verify:       store.HandoffVerification(p.Verification),
 			ResidualRisk: p.ResidualRisk, Ownership: p.Ownership,
 			Evidence: p.Evidence, Consequence: p.Consequence, DecisionNeeded: p.DecisionNeeded,
+			OpenQuestions: questions,
 		}
 
 		if p.Outcome == store.HandoffDelivered && p.Candidate.Commit == "" {
@@ -162,6 +171,38 @@ type handoffSubmitResult struct {
 	Stored  bool   `json:"stored"`
 	// Gate is the builder gate result (#1431); nil when none is configured.
 	Gate *gateSummary `json:"gate,omitempty"`
+}
+
+// Open-question limits (#1281): a question is a line for the lead, not a report.
+const (
+	maxOpenQuestions     = 10
+	openQuestionMaxBytes = 500
+)
+
+// checkOpenQuestions validates a blocked peer's open questions: only the blocked
+// outcome carries them, each is non-empty text within the cap, at most maxOpenQuestions.
+func checkOpenQuestions(outcome string, qs []string) ([]string, error) {
+	if len(qs) == 0 {
+		return nil, nil
+	}
+	if outcome != store.HandoffBlocked {
+		return nil, fmt.Errorf("openQuestions belong to outcome %q, got %q", store.HandoffBlocked, outcome)
+	}
+	if len(qs) > maxOpenQuestions {
+		return nil, fmt.Errorf("openQuestions has %d entries, over the %d cap", len(qs), maxOpenQuestions)
+	}
+	out := make([]string, 0, len(qs))
+	for i, q := range qs {
+		q = strings.TrimSpace(q)
+		if q == "" {
+			return nil, fmt.Errorf("openQuestions[%d] is empty", i)
+		}
+		if len(q) > openQuestionMaxBytes {
+			return nil, fmt.Errorf("openQuestions[%d] is %d bytes, over the %d byte cap", i, len(q), openQuestionMaxBytes)
+		}
+		out = append(out, q)
+	}
+	return out, nil
 }
 
 // handoffText validates one free-text field: required per the caller's ask,

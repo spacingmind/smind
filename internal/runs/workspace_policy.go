@@ -179,3 +179,24 @@ func ProfilePolicyAvailability(pol store.WorkspacePolicy, prof store.AgentProfil
 	}
 	return true, ""
 }
+
+// SendProfile is the profile a send to chatID of taskID will run with when the caller
+// names profileID (nil = none named, 0 = explicitly none): the named one, else the
+// chat's sticky profile, else the workspace's default profile -- the same order
+// StartWhenBusy applies. 0 = no profile. The brief check (#1281) judges that seat.
+func (reg *Registry) SendProfile(taskID, chatID int64, profileID *int64) int64 {
+	if profileID != nil {
+		return *profileID
+	}
+	if chatID > 0 {
+		if id := reg.inheritedProfile(chatID); id > 0 {
+			return id
+		}
+	}
+	task, err := reg.st.GetTask(taskID)
+	if err != nil {
+		return 0
+	}
+	id, _ := reg.applyWorkspaceDefaults(task.WorkspaceID, 0, false, "")
+	return id
+}

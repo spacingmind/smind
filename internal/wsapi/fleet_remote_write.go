@@ -70,6 +70,8 @@ type RemoteWriteResult struct {
 	NextCursor        int64        `json:"nextCursor,omitempty"`
 	Done              bool         `json:"done,omitempty"`
 	StopReason        string       `json:"stopReason,omitempty"`
+	// Warnings are the host's advisory notes about the started run (#1281).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 func (r *fleetRemote) handleWrite(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
@@ -147,6 +149,7 @@ func (r *fleetRemote) writeCreate(ctx context.Context, rc *requestContext, h reg
 		RunID:          res.RunID,
 		Branch:         res.Branch,
 		Replayed:       res.Replayed,
+		Warnings:       res.Warnings,
 		IdempotencyKey: key,
 		WatchID:        watchID,
 		Events:         []wire.Event{},
@@ -193,6 +196,7 @@ func (r *fleetRemote) writeSend(ctx context.Context, rc *requestContext, h regis
 		TaskID:         res.TaskID,
 		RunID:          res.RunID,
 		Replayed:       res.Replayed,
+		Warnings:       res.Warnings,
 		IdempotencyKey: key,
 		WatchID:        watchID,
 		Events:         []wire.Event{},

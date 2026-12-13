@@ -232,3 +232,24 @@ func TestFleetPeerSeatGetsNoFleetTools(t *testing.T) {
 		t.Error("non-seat lost list_hosts")
 	}
 }
+
+// TestMCPHostWrite_CarriesHostWarnings: the host's advisory warnings (a brief without a
+// stop condition, #1281) reach the task_new and task_send output.
+func TestMCPHostWrite_CarriesHostWarnings(t *testing.T) {
+	ctx := context.Background()
+	warn := []any{"brief has no stop condition"}
+	ans := writeAnswer("create")
+	ans["warnings"] = warn
+	useFakeRemote(t, &fakeRemoteCaller{answer: ans})
+	_, nw, err := mcpTaskNew(nil)(ctx, nil, taskNewInput{WorkspaceID: 3, Title: "T", Host: "mac", Provider: "glm", Model: "m", Prompt: "p"})
+	if err != nil || len(nw.Warnings) != 1 || nw.Warnings[0] != "brief has no stop condition" {
+		t.Fatalf("task_new warnings = %v, err = %v", nw.Warnings, err)
+	}
+	ans = writeAnswer("send")
+	ans["warnings"] = warn
+	useFakeRemote(t, &fakeRemoteCaller{answer: ans})
+	_, sd, err := mcpTaskSend(nil)(ctx, nil, taskSendInput{TaskID: 7, Prompt: "x", Host: "mac"})
+	if err != nil || len(sd.Warnings) != 1 || sd.Warnings[0] != "brief has no stop condition" {
+		t.Fatalf("task_send warnings = %v, err = %v", sd.Warnings, err)
+	}
+}

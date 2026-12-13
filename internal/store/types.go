@@ -462,6 +462,9 @@ type AgentProfile struct {
 	// data. The workspace policy floor refuses it outside open-source
 	// workspaces (issue #1137).
 	TrainsOnData bool `json:"trainsOnData"`
+	// Brief "required" (#1281) makes a send from another agent that starts this seat's
+	// first run refuse a prompt lacking the brief template's sections. "" = unchecked.
+	Brief string `json:"brief,omitempty"`
 	// Tools narrows the MCP tools a run of this profile sees (#1283): bare
 	// names match a whole server, `server__tool` globs match single tools.
 	// Empty = unset = no change. It never widens and is not a permission.

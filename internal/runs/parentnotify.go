@@ -114,6 +114,9 @@ func (reg *Registry) childEventFacts(task store.Task, run store.Run) ChildEventF
 	if run.Status == string(StatusDone) && reg.requiresHandoff(run) && !reg.isRunSettled(run, f.LastText) {
 		f.Unsettled = true
 	}
+	if h, err := reg.st.GetRunHandoff(run.ID); err == nil {
+		f.OpenQuestions = h.OpenQuestions
+	}
 	if vs, err := reg.st.ListValidationsByValidatorTask(task.ID); err == nil {
 		for _, v := range vs {
 			if v.VerdictStatus == "" {
