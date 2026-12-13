@@ -1,0 +1,1 @@
+Triage the issue below with the triager profile. Return one json object: {"route": "bug|feature|question", "reason": "<one sentence>", "confidence": <0..1>}. If confidence is below 0.7, do not route: ask me one short question that would settle it. Route bug to the fixer profile only after I agree.

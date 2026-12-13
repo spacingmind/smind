@@ -579,14 +579,18 @@ are ever sent; anything else fails `unknown_rpc` without reaching the process.
   under the list and leaves the box alone. The same name and collision rules as
   prompt commands apply. The command palette does not list RPC commands yet.
 
-Five working example plugins live under `plugin-examples/` in the repository:
+Six working example plugins live under `plugin-examples/` in the repository:
 `plugin-examples/hello-process/` (process plugin with RPCs, a hook and panels),
 `plugin-examples/hello-provider/` (one ACP provider, `hello-provider/echo`),
 `plugin-examples/starter-pack/` (zero-process data-only plugin with a skill,
 profile, prompt command, light+dark theme, palette panel and MCP server) and
 the [Engineering pack](#the-engineering-pack), `plugin-examples/engineering/`
 (the process skills, the Managed preset's seats and commands, and the
-playbooks; embedded in the daemon and installable as `builtin:engineering`).
+playbooks; embedded in the daemon and installable as `builtin:engineering`) and
+`plugin-examples/triage/` (a read-only `triager` profile that returns
+`{route, reason, confidence}` and asks you below the confidence threshold, a
+`fixer` lead profile that needs a failing command first and stops after two
+failed tries, and a `/triage` command).
 [Writing a plugin](plugins-authoring.md) walks through them.
 
 ## Further reading
