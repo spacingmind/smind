@@ -7,12 +7,15 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // TestRunScope_LiveOOMKill runs a memory hog under a real 64M cap. It needs a
 // host with cgroup v2 and a systemd user manager that has the memory
 // controller, so it runs only when SMIND_MEMSCOPE_LIVE=1 is set.
 func TestRunScope_LiveOOMKill(t *testing.T) {
+	testutil.Integration(t)
 	if os.Getenv("SMIND_MEMSCOPE_LIVE") != "1" {
 		t.Skip("set SMIND_MEMSCOPE_LIVE=1 on a systemd host to run")
 	}

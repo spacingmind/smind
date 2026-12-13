@@ -14,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 func TestMain(m *testing.M) {
@@ -414,6 +416,7 @@ func TestLauncher(t *testing.T) {
 // must exec the argv from ExecEnv with its own arguments appended, and the
 // variable must not reach the exec'd command.
 func TestMaybeExec_ExecsScopedArgv(t *testing.T) {
+	testutil.Integration(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("the launcher is Unix-only")
 	}
