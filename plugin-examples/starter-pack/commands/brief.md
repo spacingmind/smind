@@ -1,0 +1,1 @@
+Write a typed handoff brief for the work we just discussed, following the handoff-brief skill. Use exactly these sections: Goal, Constraints, Decisions, Open questions, Files, Commands, Out of scope. Write "none" for an empty section. Do not send it; show it for review.
