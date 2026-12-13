@@ -58,7 +58,11 @@ server declaration. `plugin-examples/engineering/` is the largest data-only
 example: sMind's own process skills (plan, verify, two-axis review, bug
 diagnosis), the Managed preset's seats, skills and commands, and the
 bug/feature/visual/checklist playbooks — it is also embedded in the daemon and
-installs with no repository as `builtin:engineering`. CI installs and exercises
+installs with no repository as `builtin:engineering`. `plugin-examples/triage/`
+is a small data-only pack: a read-only `triager` profile that routes an issue to
+bug, feature or question with a confidence, a `fixer` lead profile that needs a
+failing command first, and a `/triage` prompt command. Select `triage:triager`
+before sending the inserted prompt. CI installs and exercises
 every example under `plugin-examples/` via `TestExamples_InstallAndExercise`.
 For unattended runs, `plugin-examples/guardrails/` provides capped explorer and runner profiles, a data-not-instructions skill, commands and a copyable permission policy.
 

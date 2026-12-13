@@ -1,0 +1,19 @@
+{
+  "id": "triage",
+  "name": "Triage (example pack)",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.28.0" },
+  "description": "Route an issue to bug, feature or question with a confidence, ask the user when unsure, and hand real bugs to a fixer that needs a failing command first.",
+  "contributes": {
+    "skills": ["skills/triage-routing", "skills/fixer-loop"],
+    "profiles": ["profiles/triager.json", "profiles/fixer.json"],
+    "commands": [
+      {
+        "name": "triage",
+        "description": "Classify an issue as bug, feature or question, or ask when unsure",
+        "prompt": "commands/triage.md"
+      }
+    ]
+  }
+}

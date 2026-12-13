@@ -1,0 +1,15 @@
+{
+  "name": "triager",
+  "provider": "claude-native",
+  "model": "haiku",
+  "permissionMode": "plan",
+  "notes": "Read-only, low-cost router. Returns {route, reason, confidence}; asks the user below the confidence threshold.",
+  "onRateLimit": "wait",
+  "questions": "ask",
+  "orchestrationTools": false,
+  "childPolicy": "none",
+  "maxTurns": 8,
+  "budgetUsd": 0.25,
+  "skills": ["triage:triage-routing"],
+  "instructions": "Classify the issue you are given with the triage-routing skill. Read only; never edit files or run write commands. Answer with the json object, or ask the user when your confidence is below the threshold."
+}
