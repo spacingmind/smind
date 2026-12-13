@@ -1161,6 +1161,7 @@ export function AppSidebar({
                   (onTaskCreated ?? onSelectTask)?.(task);
                   refresh();
                 }}
+                onStartedRemote={refresh}
               />
             ) : null;
           })()}

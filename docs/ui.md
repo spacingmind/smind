@@ -132,6 +132,13 @@ plugin themes and the interface/content/code font sizes.
 - **Footer icon line:** Usage, Inbox, Hosts, then Help, Theme, Settings. There is no add-workspace icon.
 - **New task dialog** keeps its width whatever the branch names: the dialog body and form are single `minmax(0,1fr)`
   grid tracks, branch rows truncate with an ellipsis and carry the full name as their `title`.
+- **Runs on (issue 1142):** with fleet on and at least one approved host, the New task dialog shows a "Runs on" radio
+  list (`remote.targets`): this host, then each host, disabled with the daemon's reason when its link is down or its
+  grant lacks create. Only a sub-task can run on another host (the remote task is filed under its parent, so it shows
+  in the tree); a top-level task lists the hosts disabled with that reason. Picking a host swaps the local controls
+  (worktree, base, space) for the host's project (`remote.read workspaces`), agent, model and first prompt, and submit
+  sends `remote.write {op: "create", parentTaskId}`. The pick is remembered per client in `smind:new-task-host` and
+  reused while that host still takes creates.
 - **Hosts popover** (footer icon) is about hosts and the daemon only: the connection state, this daemon (name and
   version), provider connectivity when the daemon knows any host (state and since time from `run.health`), the Daemon
   and Daemon server settings entries (desktop), the other saved connections (click to switch the
@@ -251,6 +258,20 @@ are context, not instructions. A failed send keeps the notes; a successful one
 removes only the notes it sent, so a note added while the send was pending
 stays. Code: `lib/review-drafts.ts`, `lib/diff-lines.ts`,
 `components/review-comments.tsx`, `components/diff-viewer-pane.tsx`.
+
+## Plan usage pace estimate (issue #1119)
+
+Each window row on a full usage card (the Usage modal, Settings → Usage → Plan usage, a provider's plan usage)
+may carry one muted line under its meter: "Estimate: on track", "Estimate: tight by reset" (projected above 90%) or
+"Estimate: may run out around 2:05 PM", always followed by the sample's age ("· sampled 3m ago"). The sidebar summary
+does not show it. `lib/account-usage/pace.ts` computes it from the cached report alone: the window's used share over
+the time elapsed at `fetchedAt` (start = `resetsAt` − `durationSeconds`), carried to the reset. The clock only
+expires it; it never forms a new rate. There is no line when the duration, reset, percent or sample time is missing or
+unreadable, when under a tenth of the window had passed at the sample, when the report is stale, when the window has
+reset or the forecast time has passed, when the limit is reached (100%, or status `rejected`) or while a cooldown is in
+force. Zero use reads "on track". The used/remaining preference does not change it. One timeout to the earliest
+estimate's end re-renders the card (`use-usage-paces.ts`); it fetches nothing and changes no routing or gate. On a
+pinnable row the line is the checkbox's accessible description.
 
 ## Task budget chip
 

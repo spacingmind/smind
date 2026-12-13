@@ -340,3 +340,48 @@ func (s *Store) SetFleetHostLabels(hostID, labelsJSON string) error {
 	}
 	return nil
 }
+
+// FleetPeers is every paired host with its links: what an identity reset
+// (#1140) backs up before it clears them.
+type FleetPeers struct {
+	Hosts []FleetHost
+	Links []FleetLink
+}
+
+// ListFleetPeers returns every host and every link, hosts ordered by alias.
+func (s *Store) ListFleetPeers() (FleetPeers, error) {
+	hosts, err := s.ListFleetHosts()
+	if err != nil {
+		return FleetPeers{}, err
+	}
+	p := FleetPeers{Hosts: hosts}
+	for _, h := range hosts {
+		links, err := s.ListFleetLinks(h.HostID)
+		if err != nil {
+			return FleetPeers{}, err
+		}
+		p.Links = append(p.Links, links...)
+	}
+	return p, nil
+}
+
+// ClearFleetPeers forgets every connected host in one transaction: hosts,
+// links, open watches, idempotency keys and remote-task mirrors. The audit
+// log stays: it is history, not a pairing. An identity reset (#1140) calls
+// it, because a host linked to the old identity cannot reach the new one.
+func (s *Store) ClearFleetPeers() error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return fmt.Errorf("clear fleet peers: begin: %w", err)
+	}
+	defer tx.Rollback()
+	for _, table := range []string{"fleet_links", "fleet_hosts", "fleet_watches", "fleet_idem", "fleet_remote_tasks"} {
+		if _, err := tx.Exec(`DELETE FROM ` + table); err != nil {
+			return fmt.Errorf("clear fleet peers: %s: %w", table, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("clear fleet peers: commit: %w", err)
+	}
+	return nil
+}

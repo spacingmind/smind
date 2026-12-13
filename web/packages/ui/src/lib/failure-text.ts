@@ -19,6 +19,7 @@ export const FAILURE_FALLBACK_SENTENCE: Record<string, string> = {
   account_blocked: "The provider rejected this account's use under its plan terms.",
   gateway_auto_unavailable: "Actions were refused because no safety check was available.",
   cli_exited: "The agent stopped before finishing; its session is saved, so you can continue where it left off.",
+  memory_limit: "The run used more memory than its limit allows, so it was stopped.",
 };
 
 /** The one plain sentence of a failure: the daemon's summary when it sent one, else the class's fallback, else "". */
@@ -34,6 +35,7 @@ export const FAILURE_SHORT_LABEL: Record<string, string> = {
   too_many_denials: "Stopped after too many denials",
   account_blocked: "Account blocked by the provider",
   gateway_auto_unavailable: "Gateway safety check unavailable",
+  memory_limit: "Stopped at its memory limit",
 };
 
 /** The class's short label, or "" for any other kind. */

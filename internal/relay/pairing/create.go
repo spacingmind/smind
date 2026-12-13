@@ -66,10 +66,27 @@ func GRPCWebAddress(native string) (string, error) {
 	return net.JoinHostPort(host, strconv.Itoa(port+1)), nil
 }
 
+// offerWebAddress is the grpc-web address a mobile or browser offer carries.
+// A method=socket connection already dials the WebSocket listener, so its
+// address is used as saved: no port is added to it. Only a native gRPC
+// connection follows the native-port + 1 convention.
+func offerWebAddress(c Connection) (string, error) {
+	if c.RelayMethod != connecturi.MethodSocket {
+		return GRPCWebAddress(c.RelayAddress)
+	}
+	if connecturi.IsOfficial(c.RelayAddress) {
+		return "", ErrPublicRelayMobile
+	}
+	if err := validateNativeAddress(c.RelayAddress); err != nil {
+		return "", errors.New("invalid relay address")
+	}
+	return c.RelayAddress, nil
+}
+
 // CreateURL is shared by the CLI and daemon. Empty base retains mobile links.
 // An optional true desktop flag adds native gRPC transport fields.
 func CreateURL(c Connection, base string, desktop ...bool) (string, error) {
-	addr, err := GRPCWebAddress(c.RelayAddress)
+	addr, err := offerWebAddress(c)
 	isDesktop := len(desktop) > 0 && desktop[0]
 	if isDesktop {
 		if c.RelayMethod != "" && c.RelayMethod != connecturi.MethodGRPC {

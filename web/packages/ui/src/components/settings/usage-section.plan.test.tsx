@@ -142,6 +142,28 @@ describe("Settings -> Usage: Plan usage", () => {
     expect(daemon.modes()).toEqual(["touch"]);
   });
 
+  it("usage_pace_no_extra_fetch_or_routing_change", async () => {
+    // The same report with and without estimates (a stale report shows none) makes the same calls: the
+    // estimate is drawn from the cached report alone, and touches no fetch, routing or gate RPC.
+    const callsFor = async (stale: boolean) => {
+      const daemon = new FakeUsageDaemon([claudeAccount({ stale }, Date.now())]);
+      const view = renderSection(daemon, NARROW_DETAIL);
+      await flush();
+      const paces = screen.queryAllByTestId("usage-window-pace").map((p) => p.textContent);
+      view.unmount();
+      return { paces, modes: daemon.modes(), methods: daemon.calls.map((c) => c.method) };
+    };
+    const withPace = await callsFor(false);
+    const without = await callsFor(true);
+    expect(withPace.paces).toEqual([
+      "Estimate: on track · sampled 3m ago",
+      "Estimate: tight by reset · sampled 3m ago",
+    ]);
+    expect(without.paces).toEqual([]);
+    expect(withPace.modes).toEqual(["touch"]);
+    expect(withPace.methods).toEqual(without.methods);
+  });
+
   it("asks_to_update_a_daemon_without_account_usage_and_never_calls_it_again", async () => {
     const daemon = new FakeUsageDaemon([]);
     daemon.makeOld();

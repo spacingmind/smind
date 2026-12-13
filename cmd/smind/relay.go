@@ -670,7 +670,7 @@ automatically; any other new device waits for "smind relay devices approve".
 		return 1
 	}
 	if !ok {
-		fmt.Fprintln(stderr, "smind relay offer: no relay connection configured; run `smind relay connect <relay-address> <host-id> <secret>` first")
+		fmt.Fprintln(stderr, "smind relay offer: no relay connection configured; run `smind relay connect '<relay-url>'` first")
 		return 1
 	}
 	kp, err := e2ee.LoadOrCreateKeyPair(dir)

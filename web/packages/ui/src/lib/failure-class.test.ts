@@ -98,6 +98,7 @@ describe("describeFailureCard", () => {
     ["too_many_denials", { kind: "review_policy", target: "settings:permission-policy", label: "Review the permission policy" }],
     ["account_blocked", { kind: "switch_profile", target: "profile:1", label: "Switch to the fallback profile" }],
     ["gateway_auto_unavailable", { kind: "use_default_mode", label: "Use default or acceptEdits" }],
+    ["memory_limit", { kind: "raise_memory_limit", label: "Raise runs.memoryMax in config.yaml, or ask for work that needs less memory" }],
   ];
 
   it.each(HUMAN_FIX)("%s: the daemon's summary as the sentence, never a retry", (_kind, action) => {

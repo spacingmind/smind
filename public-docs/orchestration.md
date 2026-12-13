@@ -106,8 +106,9 @@ in the [mobile app](mobile-and-relay.md#the-read-only-task-tree).
 
 ### Tasks on a connected host in the tree
 
-A task you delegated to a [connected host](hosts.md) shows up in the tree under
-the task that delegated it, as a leaf marked with the host's alias (a small chip
+A task you delegated to a [connected host](hosts.md) (by an agent, or from the
+New sub-task form's **Runs on** picker) shows up in the tree under the task that
+delegated it, as a leaf marked with the host's alias (a small chip
 in the web app and the mobile app, `alias:id` on the command line). It is a
 read-only copy: the other host owns the task, so you cannot open, stop or
 archive it from this tree. Stop it with the host tools of your agent or on the
@@ -215,7 +216,8 @@ boundary against its own agents. What it adds is cheap and provider-side:
 - **Claude native:** every run's `--settings` carries `permissions.deny` rules
   for the files of the current `SMIND_HOME`: `Read`, `Edit` and `Write` of the
   token, `config.yaml`, `relay-keypair.json`, `smind.db` (and its `-wal` and
-  `-shm`) and each plugin's `data/` directory, plus `Bash` rules for the common
+  `-shm`), each plugin's `data/` directory and the `identity-backups/`
+  folder, plus `Bash` rules for the common
   readers of those exact files (`cat`, `less`, `more`, `head`, `tail`, `grep`,
   `sed`, `awk`, `cp`, `base64`, `xxd`, `strings`, `sqlite3`). The task
   worktrees under `$SMIND_HOME/worktrees` are not covered. The rules apply in

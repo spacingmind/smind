@@ -17,6 +17,7 @@ const KINDS = [
   'rate_limited',
   'auth_expired',
   'model_not_in_plan',
+  'memory_limit',
 ];
 
 describe('failureSentence', () => {

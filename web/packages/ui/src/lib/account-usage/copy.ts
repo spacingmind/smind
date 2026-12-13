@@ -1,6 +1,7 @@
 import { formatRelativeTime } from "@/lib/relative-time";
 import { formatCooldownUntil } from "./format";
 import type { ActiveCooldown } from "./model";
+import type { UsagePace } from "./pace";
 import type { AccountUsage } from "./types";
 
 /** "45 s", "3 min", "2 h": the wait until `iso`, rounded up; null when it is not in the future. */
@@ -112,6 +113,20 @@ export const usageCopy = {
     if (status === "rejected") return "Limit reached";
     if (status === "allowed_warning") return "Near limit";
     return null;
+  },
+  /**
+   * A window's pace estimate as one line, always labelled an estimate and with the sample's age:
+   * "Estimate: on track · sampled 3m ago", "Estimate: tight by reset · …", "Estimate: may run out
+   * around 2:05 PM · …". The same words under either used/remaining preference.
+   */
+  pace: (pace: UsagePace, now: number = Date.now(), locale?: string): string => {
+    const verdict =
+      pace.verdict === "runs_out" && pace.runsOutAtMs !== null
+        ? `may run out around ${formatCooldownUntil(pace.runsOutAtMs, now, locale)}`
+        : pace.verdict === "tight"
+          ? "tight by reset"
+          : "on track";
+    return `Estimate: ${verdict} · sampled ${formatRelativeTime(pace.sampledAtMs, now)}`;
   },
   observedWindow: "from recent traffic",
   pin: "Pin to sidebar",
