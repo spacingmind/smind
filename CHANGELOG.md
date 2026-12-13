@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.28.0](https://github.com/spacingmind/smind/compare/v0.27.0...v0.28.0) (2026-12-13)
+
+
+### Features
+
+* per-profile MCP tool allowlist and tool-selection errors ([#1283](https://github.com/spacingmind/smind/issues/1283)) ([#1517](https://github.com/spacingmind/smind/issues/1517)) ([95e0378](https://github.com/spacingmind/smind/commit/95e0378e50b874d3eeea370adb28e2241716d40a))
+* **route:** record a structured routing decision for each child launch ([#1280](https://github.com/spacingmind/smind/issues/1280)) ([#1514](https://github.com/spacingmind/smind/issues/1514)) ([fd3bd5f](https://github.com/spacingmind/smind/commit/fd3bd5f85a9a9dd8a71947bba8dab83faef3075c))
+* **runs:** plugin profile caps, repeat-loop breaker, exchange cap ([#1282](https://github.com/spacingmind/smind/issues/1282)) ([#1516](https://github.com/spacingmind/smind/issues/1516)) ([bdb2045](https://github.com/spacingmind/smind/commit/bdb2045eca8cfdff32f943f191cb6255774469e1))
+* **runs:** resume a needs-continue Supervisor after daemon restart, escalate held asks ([#1422](https://github.com/spacingmind/smind/issues/1422)) ([#1509](https://github.com/spacingmind/smind/issues/1509)) ([b068343](https://github.com/spacingmind/smind/commit/b06834311bf32abcb9f96eea9bc210418e3a53b8))
+
+
+### Bug Fixes
+
+* **crash:** policy entry for held-ask escalation ([#1422](https://github.com/spacingmind/smind/issues/1422)) ([#1520](https://github.com/spacingmind/smind/issues/1520)) ([600bfd2](https://github.com/spacingmind/smind/commit/600bfd29f36ff6a7927903ccafc51e0afa35c0df))
+* **permpolicy:** Steward allows Supervisor orchestration commands within its task tree ([#1493](https://github.com/spacingmind/smind/issues/1493)) ([#1511](https://github.com/spacingmind/smind/issues/1511)) ([461ea34](https://github.com/spacingmind/smind/commit/461ea34606e4ca126d2ee2645e8c234c25967161))
+* **plugins:** engines check accepts -dev builds, builtin packs skip it ([#1494](https://github.com/spacingmind/smind/issues/1494)) ([#1513](https://github.com/spacingmind/smind/issues/1513)) ([68934cb](https://github.com/spacingmind/smind/commit/68934cb9d1d0fa95926caf8b0adaf7960d2f53ae))
+
 ## [0.27.0](https://github.com/spacingmind/smind/compare/v0.26.0...v0.27.0) (2026-12-12)
 
 
