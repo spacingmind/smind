@@ -60,6 +60,7 @@ diagnosis), the Managed preset's seats, skills and commands, and the
 bug/feature/visual/checklist playbooks — it is also embedded in the daemon and
 installs with no repository as `builtin:engineering`. CI installs and exercises
 every example under `plugin-examples/` via `TestExamples_InstallAndExercise`.
+For unattended runs, `plugin-examples/guardrails/` provides capped explorer and runner profiles, a data-not-instructions skill, commands and a copyable permission policy.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
 repository root:
