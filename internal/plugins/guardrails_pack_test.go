@@ -67,21 +67,25 @@ func TestGuardrailsPack_PolicySnippet_ParsesWithPolicyTest(t *testing.T) {
 		t.Fatalf("policy snippet does not load: %v", err)
 	}
 	wt := t.TempDir()
+	outside := filepath.Join(filepath.VolumeName(wt)+string(filepath.Separator), "smind-guardrails-test", "a.txt")
 	cases := []struct {
-		name string
-		req  permpolicy.Request
-		want permpolicy.Action
+		name  string
+		req   permpolicy.Request
+		want  permpolicy.Action
+		floor string
 	}{
-		{"force push", permpolicy.Request{Tool: "Bash", Command: "git push --force origin feat"}, "deny"},
-		{"curl", permpolicy.Request{Tool: "Bash", Command: "curl https://example.com"}, "ask"},
-		{"web fetch", permpolicy.Request{Tool: "WebFetch"}, "ask"},
-		{"write in worktree", permpolicy.Request{Tool: "Write", Paths: []string{filepath.Join(wt, "a.txt")}}, "allow"},
-		{"write outside worktree (floor deny)", permpolicy.Request{Tool: "Write", Paths: []string{"/srv/other/a.txt"}}, "deny"},
+		{"force push", permpolicy.Request{Tool: "Bash", Command: "git push --force origin feat"}, "deny", "no-force-push"},
+		{"ordinary push", permpolicy.Request{Tool: "Bash", Command: "git push origin feat"}, "ask", ""},
+		{"curl", permpolicy.Request{Tool: "Bash", Command: "curl https://example.com"}, "ask", ""},
+		{"web fetch", permpolicy.Request{Tool: "WebFetch"}, "ask", ""},
+		{"write in worktree", permpolicy.Request{Tool: "Write", Paths: []string{filepath.Join(wt, "a.txt")}}, "allow", ""},
+		{"write outside worktree in temp zone", permpolicy.Request{Tool: "Write", Paths: []string{filepath.Join(filepath.Dir(wt), "a.txt")}}, "ask", ""},
+		{"write outside worktree and temp zone", permpolicy.Request{Tool: "Write", Paths: []string{outside}}, "deny", "no-destructive-outside"},
 	}
 	for _, c := range cases {
 		c.req.Worktree, c.req.Cwd = wt, wt
-		if d := permpolicy.Decide(c.req, pol); d.Action != c.want {
-			t.Errorf("%s: decision = %q (floor %q: %s), want %q", c.name, d.Action, d.FloorID, d.Why, c.want)
+		if d := permpolicy.Decide(c.req, pol); d.Action != c.want || d.FloorID != c.floor {
+			t.Errorf("%s: decision = %q (floor %q: %s), want %q (floor %q)", c.name, d.Action, d.FloorID, d.Why, c.want, c.floor)
 		}
 	}
 }

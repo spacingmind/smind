@@ -21,25 +21,9 @@ A profile cannot grant itself permissions; the rules live in your own policy fil
 
 ```yaml
 version: 1
+# The built-in floor denies force pushes and enforces its outside-worktree write rule.
+# Requests with no applicable floor or policy decision ask for approval.
 rules:
-  - id: deny-push-to-shared-branch
-    action: deny
-    why: "Never push to a shared branch from an unattended run"
-    match:
-      tool: Bash
-      command:
-        argv0: git
-        subcommand: push
-        args: {allow_only: ["origin", "main", "master", "develop"]}
-  - id: deny-force-push
-    action: deny
-    why: "Force pushes rewrite shared history"
-    match:
-      tool: Bash
-      command:
-        argv0: git
-        subcommand: push
-        args: {allow_only: ["--force", "--force-with-lease", "-f", "origin"]}
   - id: allow-edit-in-worktree
     action: allow
     why: "Edits inside the task worktree are routine"
@@ -73,8 +57,8 @@ rules:
 
 How it behaves:
 
-- Force pushes are denied. The built-in floor already denies them (`no-force-push`); `deny-force-push` repeats it in your file.
-- Writes outside the worktree are never allowed: the rules allow edits only inside `{worktree}` (`paths.within` can only widen a rule, so "ask outside" is expressed by leaving everything else unallowed, which asks). The built-in floor goes further and denies destructive writes outside the worktree (`no-destructive-outside`).
-- Network fetches ask.
+- The built-in `no-force-push` rule denies force pushes. Ordinary pushes ask for approval.
+- The policy allows `Edit` and `Write` only within `{worktree}`. The built-in `no-destructive-outside` rule denies writes it detects outside the worktree, with exceptions such as OS temporary directories and the run's own scratch directory. Writes covered by an exception ask for approval when no policy rule applies.
+- Network fetches ask for approval.
 
 The snippet is checked by the `GuardrailsPack_PolicySnippet_ParsesWithPolicyTest` test.
