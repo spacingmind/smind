@@ -14,6 +14,8 @@ export interface AnnotationTarget {
   line: number | null;
   /** The line's own text, which disambiguates the same number seen in both tables of a side-by-side render. */
   text: string;
+  /** `text` is only the start of the line's text (a review excerpt cut by its size limit). */
+  textIsPrefix?: boolean;
 }
 
 /** A host row mounted into the diff; `remove()` takes it (and its side-by-side spacer) back out. */
@@ -53,7 +55,8 @@ export function findAnnotationRow(root: HTMLElement, format: DiffOutputFormat, t
   for (const table of searchTables(scope, format, target.side)) {
     for (const row of realRows(table)) {
       const ref = resolveDiffLine(row);
-      if (ref && ref.side === target.side && ref.line === target.line && ref.text === target.text) return row;
+      if (!ref || ref.side !== target.side || ref.line !== target.line) continue;
+      if (target.textIsPrefix ? ref.text.startsWith(target.text) : ref.text === target.text) return row;
     }
   }
   return null;

@@ -34,7 +34,7 @@ export function resolveDiffLine(target: Element | null): DiffLineRef | null {
   const content = row.querySelector(".d2h-code-line-ctn");
   if (!content) return null;
 
-  const side: DiffLineRef["side"] = row.querySelector(".d2h-del") || row.classList.contains("d2h-del") ? "old" : "new";
+  const side = sideOfRow(row);
 
   const num1 = row.querySelector(".line-num1")?.textContent?.trim();
   const num2 = row.querySelector(".line-num2")?.textContent?.trim();
@@ -48,6 +48,69 @@ export function resolveDiffLine(target: Element | null): DiffLineRef | null {
     line: raw && /^\d+$/.test(raw) ? Number(raw) : null,
     text: content.textContent ?? "",
   };
+}
+
+/**
+ * Which side a row is on. Side-by-side output has one table per side, so the table decides: a context line in the left
+ * table carries its old-side number and is an old-side line, which a range on the old side has to be able to include.
+ * Unified output has one table, so the row's own del class decides (a context line there carries both numbers and is
+ * read as a new-side line).
+ */
+function sideOfRow(row: Element): DiffLineRef["side"] {
+  const table = row.closest(".d2h-file-side-diff");
+  if (table?.parentElement) {
+    const tables = Array.from(table.parentElement.children).filter((c) => c.classList.contains("d2h-file-side-diff"));
+    if (tables.length === 2) return tables[0] === table ? "old" : "new";
+  }
+  return row.querySelector(".d2h-del") || row.classList.contains("d2h-del") ? "old" : "new";
+}
+
+/** One line of one side of a diff, by its number on that side. */
+export interface DiffSideLine {
+  line: number;
+  text: string;
+}
+
+/**
+ * The lines `start`..`end` (inclusive) of one side of a single file's unified diff text, read from the diff itself
+ * rather than from the rendered DOM: old-side lines are the context and `-` lines, new-side lines the context and `+`
+ * lines. Returns null unless every line of the range is in the diff, so a range never silently skips the lines between
+ * two hunks.
+ */
+export function diffSideLines(diff: string, side: DiffLineRef["side"], start: number, end: number): DiffSideLine[] | null {
+  if (!(start >= 1 && end >= start)) return null;
+  const out: DiffSideLine[] = [];
+  let oldNo = 0;
+  let newNo = 0;
+  let oldLeft = 0;
+  let newLeft = 0;
+  for (const raw of diff.split("\n")) {
+    const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(raw);
+    if (header) {
+      oldNo = Number(header[1]);
+      oldLeft = header[2] === undefined ? 1 : Number(header[2]);
+      newNo = Number(header[3]);
+      newLeft = header[4] === undefined ? 1 : Number(header[4]);
+      continue;
+    }
+    if (oldLeft <= 0 && newLeft <= 0) continue; // file headers, or past the hunk's declared length
+    if (raw.startsWith("\\")) continue; // "\ No newline at end of file"
+    const mark = raw.charAt(0);
+    const text = raw.slice(1);
+    // An empty line inside a hunk is a context line whose leading space was stripped by some tool.
+    const isContext = mark === " " || raw === "";
+    if (isContext || mark === "-") {
+      if (side === "old" && oldNo >= start && oldNo <= end) out.push({ line: oldNo, text });
+      oldNo++;
+      oldLeft--;
+    }
+    if (isContext || mark === "+") {
+      if (side === "new" && newNo >= start && newNo <= end) out.push({ line: newNo, text });
+      newNo++;
+      newLeft--;
+    }
+  }
+  return out.length === end - start + 1 ? out : null;
 }
 
 /**

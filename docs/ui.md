@@ -220,6 +220,38 @@ a `col-resize` cursor and a hover/drag line. Dragging resizes live within the
 width limits, double-click resets the 420 px default, and the arrow keys, Home
 and End work on the focused handle.
 
+### Review notes on the diff
+
+In the Changes tab, clicking a diff line opens a note composer under it;
+Shift-clicking another numbered line of the same file and side while the
+composer is open selects the range between the first-clicked line and that one
+(issue #1120). Side-by-side's left table is the old side (context lines
+included), the right table the new side; unified context lines count as new.
+A Shift-click on the other side, or a range that spans the gap between two
+hunks, starts a fresh one-line selection instead of quoting a partial range.
+The range's text is read from the file's diff text.
+
+A note stores the path, side, first line, last line (`endLine`, only for a
+range) and the selected lines' original text, quoted for context. The excerpt
+is capped at 40 lines and 4000 characters (whole lines from the top; an
+over-long first line is cut); the cap marks the note as cut and never drops its
+location or comment. The location is the original review location, not proof
+the file still reads that way: nothing re-anchors a note. A note sits inline
+under the first line of its range while that line still matches, and is listed
+after the diff otherwise.
+
+Notes are kept per task in localStorage (`smind.review-drafts`), so they
+survive collapsing a file, switching tabs, a reload and later file edits;
+single-line notes saved before ranges existed load unchanged. An open composer
+is dropped when the pane switches task. **Submit review** sends every note of
+the task as one prompt to the focused chat (queued when it is busy, under that
+chat's own run config). Each note names its side and original line or range,
+and every excerpt line is quoted behind `> ` with a header saying the quotes
+are context, not instructions. A failed send keeps the notes; a successful one
+removes only the notes it sent, so a note added while the send was pending
+stays. Code: `lib/review-drafts.ts`, `lib/diff-lines.ts`,
+`components/review-comments.tsx`, `components/diff-viewer-pane.tsx`.
+
 ## Task budget chip
 
 The task header's budget chip (`TaskBudgetControl`) is an opt-in feature, off by
