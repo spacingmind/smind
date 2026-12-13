@@ -22,31 +22,38 @@ import (
 // decision as on unix (checkCred): a process of the run's tree, unchanged root.
 //
 // **DISABLED.** NewSystemHub refuses to build a hub on Windows (windowsHubEnabled is
-// false), so no socket exists and no browser row is delivered on Windows. The
-// parent-chain walk below is spoofable on Windows: a same-user outsider can create
-// a process with PROC_THREAD_ATTRIBUTE_PARENT_PROCESS naming the run's agent as its
-// parent (it needs PROCESS_CREATE_PROCESS on that process), so PPID says
-// "descendant". The check the design wants on Windows is Job Object membership
-// (IsProcessInJob against the run's kill-on-close job), which cannot be spoofed
-// that way and is not yet plumbed to this package. Until it is, the code stays
-// compile-checked and unwired. It has never been run on Windows (no CI job here
-// runs this package; a manual Windows run is the only verification there will be).
-// It deviates from the plan's Job Object membership check: the run's job handle is
-// not plumbed to this package, so the tree is the same parent-chain walk as on unix
-// (ProcTree over a toolhelp snapshot); a process whose parent exited is not found
-// and is refused (fail closed), and a parent that started AFTER its child (a
-// recycled pid) is refused. Stated residual: a same-user process can create
-// another instance of the pipe's name (FILE_FLAG_FIRST_PIPE_INSTANCE protects only
-// the first) and the child does not authenticate the server end: the same-user
-// rebinding of the unix socket path, inherent to the same-uid model.
+// false), so no socket exists and no browser row is delivered on Windows. The code
+// stays compile-checked and unwired; it has never been run on Windows (only the
+// nightly windows-full-suite reaches this package).
+//
+// Why it stays off: no process-identity check tells a same-user outsider from the
+// run's tree on Windows. The parent-chain walk below (ProcTree over a toolhelp
+// snapshot) is spoofable: a same-user process can create a child with
+// PROC_THREAD_ATTRIBUTE_PARENT_PROCESS naming the run's agent as its parent (it
+// needs PROCESS_CREATE_PROCESS on that process, which the user's own default DACL
+// grants), so PPID says "descendant". Job Object membership (IsProcessInJob against
+// the run's kill-on-close job) does NOT close that hole: Microsoft documents that a
+// process created with PROC_THREAD_ATTRIBUTE_PARENT_PROCESS inherits the specified
+// parent's job object, so the spoofed child is in the run's job too. A Job check
+// would only remove the walk's races (pid reuse, a parent that exited); enabling
+// the hub therefore first needs a decision on the Windows threat model (issue
+// #1055), not just the Job check.
+//
+// Walk details: a process whose parent exited is not found and is refused (fail
+// closed), and a parent that started AFTER its child (a recycled pid) is refused.
+// Stated residual: a same-user process can create another instance of the pipe's
+// name (FILE_FLAG_FIRST_PIPE_INSTANCE protects only the first) and the child does
+// not authenticate the server end (GetNamedPipeServerProcessId is not checked):
+// the same-user rebinding of the unix socket path, inherent to the same-uid model.
 
-// windowsHubEnabled is the explicit switch that keeps the Windows hub off until a
-// Job Object membership check exists (see the file comment). Do not flip it
-// without that check, a test, and a manual Windows run.
+// windowsHubEnabled is the explicit switch that keeps the Windows hub off (see the
+// file comment). Do not flip it without a decided Windows threat model, the run
+// membership and server-end checks it calls for, Windows tests, and a manual
+// Windows run.
 const windowsHubEnabled = false
 
 // ErrWindowsUnsupported: the browser's per-run socket is not offered on Windows yet.
-var ErrWindowsUnsupported = errors.New("runsock: the browser is not offered on Windows until the run's job membership can be checked")
+var ErrWindowsUnsupported = errors.New("runsock: the browser is not offered on Windows: its per-run pipe cannot yet tell the run's processes from other processes of the same user")
 
 const maxPipeInstances = 8
 
