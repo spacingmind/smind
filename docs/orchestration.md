@@ -1048,9 +1048,73 @@ connected declines with a note the agent reads; an unattended question with
 
 Codex questions are opt-in per profile (`agentQuestions`, default off, human
 only, plus `questions: ask`): only then does the Codex client advertise
-`capabilities.experimentalApi`. The exact decline encoding and
-`isBlocking: false` semantics are the documented fallback, not verified
-against a real app-server.
+`capabilities.experimentalApi`. The opt-in is set with `smind profile add
+--agent-questions` or the web profile editor (Settings, Profiles; the checkbox
+shows for Codex and ACP providers). The mobile app has no profile editor (it
+never calls `profile.create` or `profile.update`), so the control is web and
+CLI only; mobile shows and answers the questions themselves.
+
+### Codex wire shapes and the decline fallback
+
+The decline encoding is the **documented fallback** of ADR-0055 AC9: it has
+not been confirmed against a real app-server (the one live attempt, 2026-12-03,
+used a model the ChatGPT-login account rejected, so no question was sent). What
+`internal/codex` sends today (`question.go`, `rpc.go`; responses carry no
+`jsonrpc` field, like every app-server message):
+
+| Situation | smind's response to the app-server |
+|---|---|
+| `initialize`, profile opted in | params `{"clientInfo":{"name":"smind","version":"0.1.0"},"capabilities":{"experimentalApi":true}}` |
+| `initialize`, not opted in | params without `capabilities` (no question request is expected) |
+| `item/tool/requestUserInput`, human answered | `{"id":…,"result":{"answers":{"<questionId>":{"answers":["<option label or typed text>"]}}}}` (original, untruncated labels; keyed by question id) |
+| blocking request declined (human decline, timeout, profile `decline`, secret, repeat, unsupported shape, no Human) | `{"id":…,"error":{"code":-32000,"message":"<note>"}}`; an empty note becomes `The user declined to answer.` |
+| `isBlocking: false` | `{"id":…,"result":{"answers":{}}}` at once, whatever was decided; the question is recorded `non_blocking` and never parks |
+| run stopped while a question waits | `{"id":…,"error":{"code":-32603,"message":"item/tool/requestUserInput: context canceled"}}` |
+| client has no question policy (not opted in) | `-32601` `method not found: item/tool/requestUserInput` |
+| params that do not decode | `-32602` |
+| `mcpServer/elicitation/request`, form mode | `{"result":{"action":"accept","content":{…}}}`, or `{"action":"decline"}` (any decline, no note), or `{"action":"cancel"}` (run stopped) |
+| `mcpServer/elicitation/request`, url mode | `-32000` `URL-mode elicitation is not supported.` (the human is never asked) |
+
+Why an error and not an answer: the documented `requestUserInput` response has
+only `answers`, with no field that says "declined", and an empty answer reads
+to the model like a non-answer. The error carries the note so the model can
+read why. What a real app-server might do instead, and what follows:
+
+- **A. Turn continues, model reads the note.** The encoding is verified; nothing
+  changes.
+- **B. Turn fails on the error.** The run ends with a turn error (the failure
+  classifier shows it) instead of the agent carrying on. The fix would be to
+  answer a declined blocking request like a non-blocking one, with each
+  question id mapped to `{"answers":[]}`, and accept that the note does not
+  reach the model (it is still in the run's history and inbox row).
+- **C. Turn continues, note lost** (the app-server swaps the error for an empty
+  answer). The agent behaves as in B's fix; the human-side record is unchanged.
+  The fix is optional: the same empty-answer encoding makes it explicit.
+
+Either way smind never invents an answer, and the human-side record (resolved
+event, inbox row, note) is the same for every outcome. `isBlocking: false`
+semantics (the model does not wait) are taken from the protocol description
+and likewise unconfirmed live.
+
+**One-command live check** (one real Codex turn on the Human's own Codex
+login, never run by CI; run it from the repo root on a machine with `codex`
+logged in):
+
+```sh
+SMIND_LIVE_PROBE=1 go test -tags liveprobe ./internal/codex -run TestLiveProbe_CodexQuestionDecline -count=1 -v
+```
+
+It starts `codex app-server` with the opt-in, a read-only sandbox and every
+approval denied, asks the model to ask one question through its user-input
+tool, declines it with the fallback above and prints the request params, the
+turn status and the model's reply, ending in `OUTCOME A`, `B` or `C`, or
+`INCONCLUSIVE` when no `requestUserInput` arrived (the tool was not offered to
+the model in that mode or version). No model is sent by default, so the
+app-server runs its own default for the logged-in account (the model `codex`
+itself would run), and the log names model/list's default for the record;
+`SMIND_CODEX_PROBE_MODEL=<id>` overrides it and `SMIND_CODEX_PROBE_BIN` points
+at another `codex` binary. The thread is kept in the Human's own Codex home,
+like any `codex` session.
 
 
 ## Workspace policy (issue #1137)
