@@ -6,9 +6,11 @@ import (
 	"os/exec"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/spacingmind/smind/internal/crash"
+	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -84,7 +86,15 @@ type Registry struct {
 	// survive a daemon restart -- see New's doc comment for reconciliation/
 	// rehydration and Create/checkpointLoop/finish for the write path.
 	st *store.Store
+
+	// memScopes caps each shell's memory in its own systemd user scope
+	// (runs.memoryMax, #1141); nil means no cap.
+	memScopes atomic.Pointer[memscope.Manager]
 }
+
+// SetMemoryScopes makes shells created from now on start in their own
+// capped systemd user scope (#1141). Nil turns that off.
+func (reg *Registry) SetMemoryScopes(m *memscope.Manager) { reg.memScopes.Store(m) }
 
 // New returns a Registry backed by st for persistence, after two
 // synchronous startup steps so the returned Registry is immediately
@@ -284,7 +294,10 @@ func (reg *Registry) Create(taskID int64, worktreePath string, extraEnv ...strin
 		return "", fmt.Errorf("terminal: create: task %d has no worktree", taskID)
 	}
 
-	cmd := exec.Command(resolveShell())
+	// A terminal has no run to classify a kill against, so its unit is
+	// collected as soon as the shell ends.
+	argv := reg.memScopes.Load().Begin(fmt.Sprintf("terminal-%d", taskID)).WrapCollected([]string{resolveShell()})
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = worktreePath
 	cmd.Env = append(append(os.Environ(), "TERM=xterm-256color"), extraEnv...)
 

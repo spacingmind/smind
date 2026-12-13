@@ -12,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/providers"
 )
 
@@ -153,6 +154,19 @@ type RunsConfig struct {
 	// session file is unchanged. Default 16; 0 turns the cache off; Load rejects
 	// negative values.
 	RebuildCacheMB int `yaml:"rebuildCacheMB"`
+	// MemoryMax caps the memory of each run's agent process tree (and each
+	// terminal's shell) on a Linux host (#1141): every run gets its own
+	// systemd user scope with MemoryMax set, so a run over its cap is killed
+	// alone (failure class memory_limit) instead of the host's OOM killer
+	// taking the daemon and other runs. systemd's syntax: bytes with an
+	// optional K/M/G/T suffix ("4G"), a percentage of RAM ("50%") or
+	// "infinity". "" (the default) sets no cap. A host that cannot enforce it
+	// (macOS, Windows, no cgroup v2, no systemd user manager) logs one line
+	// and runs uncapped. Read at daemon start.
+	MemoryMax string `yaml:"memoryMax"`
+	// SwapMax is the same scope's MemorySwapMax ("0" keeps a run out of
+	// swap). "" (the default) sets no swap cap.
+	SwapMax string `yaml:"swapMax"`
 }
 
 // DefaultRunHistoryRetentionDays is RunsConfig.HistoryRetentionDays' default.
@@ -1152,6 +1166,19 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Runs.RebuildCacheMB; n < 0 {
 		return cfg, fmt.Errorf("config %s: runs.rebuildCacheMB must be >= 0 (0 turns the cache off), got %d", path, n)
+	}
+	for _, c := range []struct {
+		key string
+		v   *string
+	}{{"runs.memoryMax", &cfg.Runs.MemoryMax}, {"runs.swapMax", &cfg.Runs.SwapMax}} {
+		*c.v = strings.TrimSpace(*c.v)
+		if *c.v == "" {
+			continue
+		}
+		if !memscope.ValidSize(*c.v) {
+			return cfg, fmt.Errorf("config %s: %s must be a size like 4G or 512M, a percentage like 50%%, or infinity; got %q", path, c.key, *c.v)
+		}
+		*c.v = memscope.NormalizeSize(*c.v)
 	}
 	if n := cfg.Tracing.RetentionDays; n < 0 {
 		return cfg, fmt.Errorf("config %s: tracing.retentionDays must be >= 0 (0 keeps traces forever), got %d", path, n)

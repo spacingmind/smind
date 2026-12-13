@@ -182,7 +182,13 @@ without any provider call. A second tick publishes nothing; the startup seed rec
 A failed run is classified by `internal/runs/failure` from a structured backend signal and/or the final error text (ADR-0050):
 
 `plan_window_exhausted`, `transient_429`, `auth_expired`, `model_not_in_plan`, `rate_limited`, `context_window_exceeded`,
-`session_budget_exceeded`, `too_many_denials`, `account_blocked`, `cli_exited`, `gateway_auto_unavailable`.
+`session_budget_exceeded`, `too_many_denials`, `account_blocked`, `cli_exited`, `gateway_auto_unavailable`,
+`memory_limit`.
+
+`memory_limit` (#1141) is set from the run's own systemd scope, never from text: with `runs.memoryMax` on a Linux host
+that can enforce it (`docs/homelab.md`), a turn whose scope systemd reports as `oom-kill` and that ended in an error is
+this class, whatever else the dying agent printed. It is a human-fix class (exit code 7, never retried, failed over or
+continued); its action `raise_memory_limit` says to raise the cap or send lighter work.
 
 Each class maps to a next action shown to the human. A profile's `on_rate_limit` setting then decides what happens
 automatically (`internal/runs/failover.go`):

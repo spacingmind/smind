@@ -174,6 +174,10 @@ A run launches an agent through a provider runner (Claude, Codex, or an ACP agen
 registry, API-key accounts and CLI usage windows are in `docs/providers.md`. Permission requests pass through the policy engine
 (`internal/permpolicy`) before they reach a human.
 
+On a Linux host with `runs.memoryMax`/`runs.swapMax` set (off by default, #1141), `internal/memscope` starts each run turn's
+agent process, and each terminal's shell, through `systemd-run --user --scope` with those caps, so a runaway run is killed
+alone (`memory_limit`) instead of the host's OOM killer taking the daemon. How to enable it is in `docs/homelab.md`.
+
 ## Relay
 
 `internal/relay` lets a phone or browser reach a daemon that has no public address: an outbound daemon link, device admission
