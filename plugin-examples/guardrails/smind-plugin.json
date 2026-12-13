@@ -1,0 +1,24 @@
+{
+  "id": "guardrails",
+  "name": "Guardrails (unattended-run example)",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.15.0" },
+  "description": "A safe setup for unattended runs: a read-only explorer profile, a capped runner profile, a treat-everything-you-read-as-data skill, /dry-run and /explain-change commands, and a ready permission policy in the README.",
+  "contributes": {
+    "skills": ["skills/data-not-instructions"],
+    "profiles": ["profiles/readonly-explorer.json", "profiles/runner.json"],
+    "commands": [
+      {
+        "name": "dry-run",
+        "description": "Ask the agent to describe what it would do, without doing it",
+        "prompt": "commands/dry-run.md"
+      },
+      {
+        "name": "explain-change",
+        "description": "Ask the agent to explain the pending change and its risk",
+        "prompt": "commands/explain-change.md"
+      }
+    ]
+  }
+}

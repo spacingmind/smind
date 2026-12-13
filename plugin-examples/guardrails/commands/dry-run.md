@@ -1,0 +1,1 @@
+Do a dry run of the task: list, in order, every file you would change, every command you would run and every network request you would make, with the reason for each. Do not edit, run or fetch anything. Mark each step as safe, needs-permission or irreversible.
