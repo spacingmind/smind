@@ -680,6 +680,11 @@ creates a task and starts no run; the route belongs to the `task_send` that star
   offline (`TestRoute_FixtureExport_ForEval`) and a prompt change is measured by feeding the
   same scenarios through the prompt under test.
 
+The [triage example pack](../plugin-examples/triage/README.md) classifies issues
+with a read-only profile. Below 0.7 it asks the user for clarification. After
+an approved bug classification, an orchestrating seat can send the issue to
+`triage:fixer` and record the triager's reason and confidence in `task_send.route`.
+
 ## MCP tools for orchestration
 
 `smind mcp` serves tools from `cmd/smind/mcp_*.go`:

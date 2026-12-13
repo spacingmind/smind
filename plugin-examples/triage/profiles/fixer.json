@@ -5,7 +5,7 @@
   "notes": "A bounded fixer lead for issues routed as bug. Needs a failing command before any fix; stops after two failed tries.",
   "onRateLimit": "wait",
   "questions": "ask",
-  "orchestrationTools": false,
+  "orchestrationTools": true,
   "childPolicy": "leaf",
   "maxTurns": 40,
   "budgetUsd": 3,
