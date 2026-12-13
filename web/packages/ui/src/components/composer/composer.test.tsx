@@ -1758,3 +1758,122 @@ describe("Composer prefill (Edit & resend)", () => {
     expect(textarea().value).toBe("edited\n\nfirst");
   });
 });
+
+// Issue 1061: a claude-native instance with a custom ANTHROPIC_BASE_URL (an LLM gateway). provider.list serves
+// its catalog with auto listed but disabled with the daemon's reason (AC16) and only the gateway-safe efforts
+// (AC10); the built-in provider keeps auto and the full effort table.
+describe("Composer on a Claude gateway instance (issue 1061)", () => {
+  const GATEWAY_AUTO_REASON =
+    "auto mode needs Anthropic's own safety check, which an LLM gateway usually cannot answer; use default or acceptEdits, or turn on this instance's allowGatewayAuto opt-in if your gateway forwards the check";
+  const CLAUDE_MODES = SERVED_PROVIDERS.providers[0].modes;
+  const ALL_EFFORTS = [{ id: "low" }, { id: "medium" }, { id: "high" }, { id: "xhigh" }, { id: "max" }];
+  const GATEWAY_PROVIDERS = {
+    providers: [
+      { ...SERVED_PROVIDERS.providers[0], runner: "claude-native", models: [{ id: "opus", label: "Opus", default: true, efforts: ALL_EFFORTS }] },
+      {
+        id: "claude-gw",
+        label: "Claude gateway",
+        runner: "claude-native",
+        extends: "claude-native",
+        custom: true,
+        defaultMode: "acceptEdits",
+        liveModeSwitch: true,
+        modes: CLAUDE_MODES.map((m) => (m.id === "auto" ? { ...m, disabled: true, disabledReason: GATEWAY_AUTO_REASON } : m)),
+        models: [{ id: "opus", label: "Opus", default: true, efforts: ALL_EFFORTS.slice(0, 3) }],
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  async function renderOnGateway() {
+    const client = new FakeWsClient();
+    const view = renderComposer({ client });
+    client.nth("provider.list", 0).resolve(GATEWAY_PROVIDERS);
+    await flush();
+    await pickModel("claude-gw", "opus");
+    return view;
+  }
+
+  async function send(prompt: string): Promise<void> {
+    fireEvent.change(textarea(), { target: { value: prompt } });
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await flush();
+  }
+
+  it("mode picker shows auto disabled with the reason, refuses the pick, and still offers bypass", async () => {
+    const { submissions } = await renderOnGateway();
+    fireEvent.click(screen.getByLabelText("Permission mode"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.getAttribute("aria-label"))).toEqual(["Accept file edits", "Always ask", "Plan mode", "Auto mode", "Bypass"]);
+    const auto = options[3];
+    expect(auto).toHaveAttribute("aria-disabled", "true");
+    expect(auto).toHaveTextContent(GATEWAY_AUTO_REASON);
+    expect(auto).toHaveAttribute("title", GATEWAY_AUTO_REASON);
+    expect(options[4]).not.toHaveAttribute("aria-disabled", "true");
+    fireEvent.click(auto);
+    await flush();
+    expect(screen.getByLabelText("Permission mode")).toHaveTextContent("Accept file edits");
+
+    // Bypass is unchanged on the gateway (AC13): the list is still open after the refused pick.
+    fireEvent.click(screen.getByRole("option", { name: "Bypass" }));
+    await flush();
+    await send("go");
+    expect(submissions).toEqual([{ provider: "claude-gw", prompt: "go", permissionMode: "bypassPermissions", autoAccept: false }]);
+  });
+
+  it("the built-in provider's auto stays enabled next to the gateway instance", async () => {
+    const client = new FakeWsClient();
+    renderComposer({ client });
+    client.nth("provider.list", 0).resolve(GATEWAY_PROVIDERS);
+    await flush();
+    fireEvent.click(screen.getByLabelText("Permission mode"));
+    expect(await screen.findByRole("option", { name: "Auto mode" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it("Shift+Tab never cycles into the disabled auto", async () => {
+    const { submissions } = await renderOnGateway();
+    const trigger = () => screen.getByLabelText("Permission mode");
+    const labels: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      fireEvent.keyDown(textarea(), { key: "Tab", shiftKey: true });
+      labels.push(trigger().textContent ?? "");
+    }
+    expect(labels).toEqual(["Always ask", "Plan mode", "Bypass", "Accept file edits", "Always ask"]);
+    await send("cycled");
+    expect(submissions).toEqual([{ provider: "claude-gw", prompt: "cycled", permissionMode: "default", autoAccept: false }]);
+  });
+
+  it("offers only low, medium and high effort on the gateway and submits the picked effort id", async () => {
+    const { submissions } = await renderOnGateway();
+    fireEvent.click(screen.getByLabelText("Thinking level"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Off", "Standard", "Extended", "Low", "Medium", "High"]);
+    fireEvent.click(options[5]);
+    await flush();
+    await send("think");
+    expect(submissions).toEqual([{ provider: "claude-gw", prompt: "think", permissionMode: "", autoAccept: false, thinkingLevel: "high" }]);
+  });
+
+  it("an effort the gateway does not list is dropped when switching to it from the built-in provider", async () => {
+    const client = new FakeWsClient();
+    const { submissions } = renderComposer({ client });
+    client.nth("provider.list", 0).resolve(GATEWAY_PROVIDERS);
+    await flush();
+    await pickModel("claude-native", "opus");
+    fireEvent.click(screen.getByLabelText("Thinking level"));
+    fireEvent.click(await screen.findByRole("option", { name: "Max" }));
+    await flush();
+    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Max");
+    await send("max on the built-in");
+    await pickModel("claude-gw", "opus");
+    expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Standard");
+    await send("on the gateway");
+    expect(submissions).toEqual([
+      { provider: "claude-native", prompt: "max on the built-in", permissionMode: "", autoAccept: false, thinkingLevel: "max" },
+      { provider: "claude-gw", prompt: "on the gateway", permissionMode: "", autoAccept: false },
+    ]);
+  });
+});
