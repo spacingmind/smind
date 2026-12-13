@@ -40,7 +40,7 @@ use std::sync::Mutex;
 
 use serde::Deserialize;
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem, Submenu, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager, Wry};
+use tauri::{AppHandle, Emitter, Manager, Runtime, Wry};
 
 use smind_daemon_client::zoom;
 
@@ -98,15 +98,28 @@ pub struct MenuStateItem {
     enabled: bool,
 }
 
+/// What the apply path needs from a menu item: tauri's `MenuItem` in the app,
+/// a recording fake in the tests (so the path `app_menu_set_state` runs is
+/// exercised without a window).
+trait MenuToggle {
+    fn set_item_enabled(&self, enabled: bool) -> Result<(), String>;
+}
+
+impl<R: Runtime> MenuToggle for MenuItem<R> {
+    fn set_item_enabled(&self, enabled: bool) -> Result<(), String> {
+        self.set_enabled(enabled).map_err(|e| e.to_string())
+    }
+}
+
 /// The three stateful items, kept so `app_menu_set_state` can call `set_enabled`
 /// on the items the menu already shows. `MenuItem` is a handle: the copy the
 /// submenu holds is the same native item.
-struct AppMenuItems {
-    items: Mutex<Vec<(String, MenuItem<Wry>)>>,
+struct AppMenuItems<T = MenuItem<Wry>> {
+    items: Mutex<Vec<(String, T)>>,
 }
 
-impl AppMenuItems {
-    fn new(items: Vec<(String, MenuItem<Wry>)>) -> Self {
+impl<T: MenuToggle> AppMenuItems<T> {
+    fn new(items: Vec<(String, T)>) -> Self {
         Self {
             items: Mutex::new(items),
         }
@@ -118,7 +131,7 @@ impl AppMenuItems {
             .lock()
             .map_err(|_| "app menu state lock poisoned".to_string())?;
         if let Some((_, item)) = guard.iter().find(|(key, _)| key == id) {
-            item.set_enabled(enabled).map_err(|e| e.to_string())?;
+            item.set_item_enabled(enabled)?;
         }
         Ok(())
     }
@@ -588,15 +601,26 @@ pub fn app_menu_set_state(
     items: Vec<MenuStateItem>,
 ) -> Result<(), String> {
     let focused = window.is_focused().unwrap_or(false);
-    let apply = decide_apply(focused, &items)?;
+    let state = app.try_state::<AppMenuItems>();
+    apply_menu_state(state.as_deref(), focused, &items)
+}
+
+/// The body of `app_menu_set_state`: validate, drop what is not stateful, then
+/// set each remaining item. Not cfg-gated: macOS, Windows and Linux run the
+/// same path. `store` is `None` until `build` has run; a snapshot with nothing
+/// to apply is fine then, anything else is an error.
+fn apply_menu_state<T: MenuToggle>(
+    store: Option<&AppMenuItems<T>>,
+    caller_focused: bool,
+    items: &[MenuStateItem],
+) -> Result<(), String> {
+    let apply = decide_apply(caller_focused, items)?;
     if apply.is_empty() {
         return Ok(());
     }
-    let state = app
-        .try_state::<AppMenuItems>()
-        .ok_or_else(|| "app menu is not built".to_string())?;
+    let store = store.ok_or_else(|| "app menu is not built".to_string())?;
     for (id, enabled) in &apply {
-        state.set(id, *enabled)?;
+        store.set(id, *enabled)?;
     }
     Ok(())
 }
@@ -646,6 +670,8 @@ fn open_log_folder(app: &AppHandle) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
 
     #[test]
     fn tauri_dependency_does_not_enable_devtools() {
@@ -845,6 +871,179 @@ mod tests {
         // A native item id is not applied even on its own.
         let quit = parse_state(r#"[{"id":"file-quit","enabled":false}]"#).unwrap();
         assert!(decide_apply(true, &quit).unwrap().is_empty());
+    }
+
+    /// Stands in for a native `MenuItem`: keeps its enabled flag and logs every
+    /// `set_enabled` call, so a test can see which items the apply path touched.
+    struct FakeItem {
+        id: &'static str,
+        enabled: AtomicBool,
+        log: Log,
+    }
+
+    type Log = Arc<Mutex<Vec<(&'static str, bool)>>>;
+
+    impl MenuToggle for FakeItem {
+        fn set_item_enabled(&self, enabled: bool) -> Result<(), String> {
+            self.enabled.store(enabled, Ordering::SeqCst);
+            self.log.lock().unwrap().push((self.id, enabled));
+            Ok(())
+        }
+    }
+
+    /// The three stateful items plus two native ones (Quit, Command Palette),
+    /// all enabled as `build` creates them. The native ones are in the store on
+    /// purpose: even then, no snapshot may reach them.
+    fn fake_menu(log: &Log) -> AppMenuItems<FakeItem> {
+        let ids: [&'static str; 5] = [ID_NEW_TAB, ID_CLOSE_TAB, ID_FIND, ID_QUIT, ID_PALETTE];
+        AppMenuItems::new(
+            ids.into_iter()
+                .map(|id| {
+                    let item = FakeItem {
+                        id,
+                        enabled: AtomicBool::new(true),
+                        log: Arc::clone(log),
+                    };
+                    (id.to_string(), item)
+                })
+                .collect(),
+        )
+    }
+
+    fn enabled_flags(store: &AppMenuItems<FakeItem>) -> Vec<(&'static str, bool)> {
+        store
+            .items
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(_, item)| (item.id, item.enabled.load(Ordering::SeqCst)))
+            .collect()
+    }
+
+    fn apply_json(
+        store: Option<&AppMenuItems<FakeItem>>,
+        focused: bool,
+        json: &str,
+    ) -> Result<(), String> {
+        apply_menu_state(store, focused, &parse_state(json)?)
+    }
+
+    /// #1059 (a): the snapshots the web sends as a task's tabs open and close
+    /// (`app-menu-state.test.ts` computes the same three) turn the native items
+    /// off and back on through the path `app_menu_set_state` runs.
+    #[test]
+    fn app_menu_state_flips_items_with_the_web_state() {
+        let log = Log::default();
+        let menu = fake_menu(&log);
+        let no_task = r#"[{"id":"file-new-tab","enabled":false},{"id":"file-close-tab","enabled":false},{"id":"view-find","enabled":false}]"#;
+        let chat_open = r#"[{"id":"file-new-tab","enabled":true},{"id":"file-close-tab","enabled":true},{"id":"view-find","enabled":true}]"#;
+        let tab_closed = r#"[{"id":"file-new-tab","enabled":true},{"id":"file-close-tab","enabled":false},{"id":"view-find","enabled":false}]"#;
+
+        apply_json(Some(&menu), true, no_task).unwrap();
+        assert_eq!(
+            enabled_flags(&menu),
+            vec![
+                (ID_NEW_TAB, false),
+                (ID_CLOSE_TAB, false),
+                (ID_FIND, false),
+                (ID_QUIT, true),
+                (ID_PALETTE, true),
+            ]
+        );
+
+        apply_json(Some(&menu), true, chat_open).unwrap();
+        assert_eq!(
+            enabled_flags(&menu),
+            vec![
+                (ID_NEW_TAB, true),
+                (ID_CLOSE_TAB, true),
+                (ID_FIND, true),
+                (ID_QUIT, true),
+                (ID_PALETTE, true),
+            ]
+        );
+
+        apply_json(Some(&menu), true, tab_closed).unwrap();
+        assert_eq!(
+            enabled_flags(&menu),
+            vec![
+                (ID_NEW_TAB, true),
+                (ID_CLOSE_TAB, false),
+                (ID_FIND, false),
+                (ID_QUIT, true),
+                (ID_PALETTE, true),
+            ]
+        );
+
+        // Only the stateful items were ever set.
+        let touched: HashSet<&str> = log.lock().unwrap().iter().map(|(id, _)| *id).collect();
+        assert_eq!(touched, HashSet::from([ID_NEW_TAB, ID_CLOSE_TAB, ID_FIND]));
+        assert_eq!(log.lock().unwrap().len(), 9);
+    }
+
+    /// #1059 (b): a stale id (a native item, an action id, an id from another
+    /// build) or an unknown one leaves every item as it was, through the path
+    /// `app_menu_set_state` runs, and a bad payload applies nothing at all.
+    #[test]
+    fn app_menu_state_stale_and_unknown_ids_change_nothing() {
+        let log = Log::default();
+        let menu = fake_menu(&log);
+        apply_json(
+            Some(&menu),
+            true,
+            r#"[{"id":"file-close-tab","enabled":false}]"#,
+        )
+        .unwrap();
+        let before = enabled_flags(&menu);
+        let calls = log.lock().unwrap().len();
+        assert_eq!(calls, 1);
+
+        let stale = r#"[{"id":"file-quit","enabled":false},{"id":"view-palette","enabled":false},{"id":"tab.close","enabled":true},{"id":"file-close-tab-v0","enabled":true},{"id":"not-a-menu-item","enabled":true}]"#;
+        apply_json(Some(&menu), true, stale).unwrap();
+        assert_eq!(enabled_flags(&menu), before, "stale ids changed an item");
+        assert_eq!(
+            log.lock().unwrap().len(),
+            calls,
+            "stale ids reached an item"
+        );
+
+        // Mixed: the stateful entry applies, the rest is dropped.
+        apply_json(
+            Some(&menu),
+            true,
+            r#"[{"id":"file-quit","enabled":false},{"id":"file-close-tab","enabled":true}]"#,
+        )
+        .unwrap();
+        assert_eq!(
+            log.lock().unwrap().last().copied(),
+            Some((ID_CLOSE_TAB, true))
+        );
+        assert_eq!(log.lock().unwrap().len(), calls + 1);
+        let after = enabled_flags(&menu);
+        assert!(after.contains(&(ID_QUIT, true)));
+        assert!(after.contains(&(ID_PALETTE, true)));
+
+        // A payload that fails validation applies none of its entries, not
+        // even the valid stateful one before the bad id.
+        let calls = log.lock().unwrap().len();
+        let bad = r#"[{"id":"file-new-tab","enabled":false},{"id":"../quit","enabled":true}]"#;
+        assert!(apply_json(Some(&menu), true, bad).is_err());
+        let dup = r#"[{"id":"view-find","enabled":false},{"id":"view-find","enabled":true}]"#;
+        assert!(apply_json(Some(&menu), true, dup).is_err());
+        assert_eq!(log.lock().unwrap().len(), calls);
+
+        // An unfocused window's snapshot is dropped as a whole.
+        assert!(apply_json(
+            Some(&menu),
+            false,
+            r#"[{"id":"file-new-tab","enabled":false}]"#
+        )
+        .is_ok());
+        assert_eq!(log.lock().unwrap().len(), calls);
+
+        // Before `build` has run: nothing to apply is fine, a stateful id is an error.
+        assert!(apply_json(None, true, stale).is_ok());
+        assert!(apply_json(None, true, r#"[{"id":"view-find","enabled":true}]"#).is_err());
     }
 
     #[test]
