@@ -112,6 +112,9 @@ type TaskCreateResult struct {
 	RunID    string `json:"runId"`
 	Branch   string `json:"branch"`
 	Replayed bool   `json:"replayed,omitempty"`
+	// Warnings are the callee's advisory notes about the started run (a brief
+	// without a stop condition, #1281). Omitted when there are none.
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // TaskSendParams are the params of fleet.task.send.
@@ -138,6 +141,8 @@ type TaskSendResult struct {
 	TaskID   int64  `json:"taskId"`
 	RunID    string `json:"runId"`
 	Replayed bool   `json:"replayed,omitempty"`
+	// Warnings are the callee's advisory notes about the started run (#1281).
+	Warnings []string `json:"warnings,omitempty"`
 }
 
 // TaskStopParams are the params of fleet.task.stop. RunID is optional: with

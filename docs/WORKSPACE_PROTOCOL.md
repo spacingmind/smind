@@ -127,6 +127,13 @@ schema:
 | `not_verified` | what it could not check; keep verified, untested, failed and unknown separate |
 | `notes` | residual risk; whether it keeps or gives up write ownership |
 
+A `blocked` Peer may also ask its Lead through the `handoff_submit` tool's
+`openQuestions` (at most 10, each under 500 bytes): they are stored with the
+handoff and reach the Lead in the follow notice. For seats whose profile sets
+`brief: required`, the Lead's first prompt must follow the brief template
+(goal, constraints, files, commands, out of scope, stop condition); see
+[orchestration.md](orchestration.md#lead-to-peer-briefs-1281).
+
 The Lead reads the block first; `status` drives the next step. A missing or
 invalid block is a failed report: the Lead reads the diff itself. The parent
 notifier cuts a child's text at 1 KiB but keeps a well-formed json block whole
