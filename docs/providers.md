@@ -173,6 +173,11 @@ during a normal run (no extra network request, no HTTP probe, no reading `~/.cla
 Windows are merged by type, expired windows are pruned, and the latest snapshot per instance is persisted in `smind.db`
 so it survives a daemon restart until its reset time passes. Before the first event, the instance reports a waiting hint.
 
+The usage UI may show a pace estimate per plan window (#1119; see [ui.md](ui.md#plan-usage-pace-estimate-issue-1119)).
+It is computed in the web UI from the cached report's `usedPct`/`remainingPct`, `durationSeconds`, `resetsAt` and
+`fetchedAt` only, is labelled an estimate with its sample age, and is display-only: it triggers no usage fetch, and
+routing, gates and cooldowns never read it.
+
 Gate freshness (#1070): when a plan window (or any gate) has a known end time, the gate source arms one timer at the earliest
 pending edge and publishes `provider.updated` once when it passes — an open picker's stale gate clears itself without a poll and
 without any provider call. A second tick publishes nothing; the startup seed records the state without publishing.

@@ -1,9 +1,11 @@
+import { useId } from "react";
 
 import { UsageMeter } from "@/components/account-usage/usage-meter";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { usageCopy } from "@/lib/account-usage/copy";
 import { formatDisplayPct, formatResetLabel, type UsageDisplayAs } from "@/lib/account-usage/format";
 import { displayPercent, usageWindowRowLabel } from "@/lib/account-usage/model";
+import type { UsagePace } from "@/lib/account-usage/pace";
 import { windowTone } from "@/lib/account-usage/tone";
 import type { UsageTone, UsageWindow } from "@/lib/account-usage/types";
 import { cn } from "@/lib/utils";
@@ -34,17 +36,22 @@ export interface UsageWindowPin {
  * footer: a pin glyph with a tooltip, the pinned surface behind a pinned row,
  * and the same surface at half strength under a hovered unpinned row so a
  * hover never reads as the selection. Pinnable and plain rows share padding,
- * so toggling the switch does not move anything.
+ * so toggling the switch does not move anything. With `pace` (#1119) a muted line under the meter
+ * gives the window's pace estimate and its sample age; a pinnable row names it as its description.
  */
 export function UsageWindowBar({
   window,
   displayAs,
   pin,
+  pace = null,
 }: {
   window: UsageWindow;
   displayAs: UsageDisplayAs;
   pin?: UsageWindowPin | null;
+  /** The window's pace estimate; null = no line. */
+  pace?: UsagePace | null;
 }) {
+  const paceId = useId();
   const percent = displayPercent(window, displayAs);
   const reset = formatResetLabel(window.resetsAt);
   const label = window.label || window.id;
@@ -84,6 +91,16 @@ export function UsageWindowBar({
           <UsageMeter percent={percent ?? 0} tone={tone} />
         </div>
       )}
+      {pace ? (
+        <p
+          id={paceId}
+          className="break-words text-ui-xs text-muted-foreground"
+          data-testid="usage-window-pace"
+          data-verdict={pace.verdict}
+        >
+          {usageCopy.pace(pace)}
+        </p>
+      ) : null}
     </>
   );
 
@@ -100,6 +117,7 @@ export function UsageWindowBar({
       role="checkbox"
       aria-checked={pin.pinned}
       aria-label={usageWindowRowLabel({ pinLabel: pin.pinLabel, value, trailing: reset })}
+      aria-describedby={pace ? paceId : undefined}
       data-testid={`usage-window-${window.id}`}
       data-pinned={pin.pinned}
       onClick={pin.onToggle}
