@@ -53,6 +53,8 @@ export const STORAGE_KEYS = {
   rightPanel: "smind:right-panel",
   /** Ambient quota notices the person dismissed (ADR-0059 F); see lib/quota-notice-store.ts. */
   dismissedQuotaNotices: "smind:dismissed-quota-notices",
+  /** The host a new sub-task runs on by default: a connected host's id, "" for this host (issue 1142); see hooks/use-host-targets.ts. */
+  newTaskHost: "smind:new-task-host",
 } as const;
 
 /**

@@ -578,7 +578,7 @@ func TestWsapiMethodMapGoldenFleetOff(t *testing.T) {
 			"fleet.host.list", "fleet.host.invite", "fleet.host.add", "fleet.host.approve",
 			"fleet.host.reject", "fleet.host.rename", "fleet.host.labels", "fleet.host.grant", "fleet.host.rm", "fleet.host.revoke",
 			"fleet.host.enable_reverse", "fleet.host.disable_reverse", "fleet.host.test", "fleet.host.route", "fleet.host.audit",
-			"remote.hosts", "remote.read", "remote.select", "remote.write",
+			"remote.hosts", "remote.read", "remote.select", "remote.targets", "remote.write",
 		}
 		want = append(want, wire.ReadMethods...)
 		want = append(want, wire.WriteMethods...)

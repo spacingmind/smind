@@ -2,6 +2,14 @@ import { taskHasGit, workspaceHasGit, isNotTracked } from "@/lib/vcs";
 import { useEffect, useReducer, useState, type Dispatch, type ReactNode } from "react";
 
 import { draftStorageKey } from "@/components/composer/use-composer-draft";
+import {
+  EMPTY_REMOTE_DRAFT,
+  HostTargetPicker,
+  RemoteTaskFields,
+  TOP_LEVEL_REASON,
+  remoteDraftMissing,
+  type RemoteTaskDraft,
+} from "@/components/new-task/host-target";
 import { StackBaseControl, parentBranchOf, useStackDefaultBase, type StackBase } from "@/components/new-task/stack-base";
 import { StartFrom } from "@/components/new-task/start-from";
 import {
@@ -27,6 +35,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ArchiveRisks, DeleteBranchOption } from "@/components/archive-preview";
 import { describeArchiveError } from "@/components/git/pr-error";
 import { useConfirmAction } from "@/hooks/use-confirm-action";
+import { initialNewTaskHost, readNewTaskHost, useHostTargets, writeNewTaskHost } from "@/hooks/use-host-targets";
 import { useArchivePreview, useArchiveTask } from "@/hooks/use-archive";
 import { useLastDefined } from "@/hooks/use-last-defined";
 import { Input } from "@/components/ui/input";
@@ -201,6 +210,7 @@ export function CreateTaskDialog({
   open,
   onOpenChange,
   onCreated,
+  onStartedRemote,
 }: {
   client: WsClient | null;
   workspace: Workspace;
@@ -215,8 +225,16 @@ export function CreateTaskDialog({
   onOpenChange: (open: boolean) => void;
   /** Called with the created task so App can select it (chat tab ready). */
   onCreated: (task: Task) => void;
+  /** A sub-task started on a connected host (issue 1142): it is filed under `parent`, so the tree only needs a refresh. */
+  onStartedRemote?: () => void;
 }) {
   const [title, setTitle] = useState("");
+  // "Runs on" (issue 1142): "" is this host; a connected host is offered for a sub-task when its grant allows create.
+  const targets = useHostTargets(open);
+  const [picked, setPicked] = useState<string | null>(null);
+  const hostId = picked ?? (parent ? initialNewTaskHost(targets, readNewTaskHost()) : "");
+  const remoteHost = parent ? targets.find((t) => t.hostId === hostId && t.create) : undefined;
+  const [remoteDraft, setRemoteDraft] = useState<RemoteTaskDraft>(EMPTY_REMOTE_DRAFT);
   const [spaceId, setSpaceId] = useState<string>(fixedSpaceId !== null ? String(fixedSpaceId) : presetSpaceId !== null ? String(presetSpaceId) : "none");
   const [error, setError] = useState<string | null>(null);
   const [startFrom, dispatchStartFrom] = useReducer(startFromReducer, INITIAL_START_FROM);
@@ -244,7 +262,7 @@ export function CreateTaskDialog({
           title={parent ? "New sub-task" : "New task"}
           // Anchored to the top: the Start-from step changes the body's height, and a centred dialog would jump with it.
           contentClassName="top-[12vh] translate-y-0"
-          description={parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : !workspaceHasGit(workspace) ? `A task in ${workspace.Title || workspace.Path}, run directly in the folder.` : noWorktree ? `A task in ${workspace.Title || workspace.Path}, run in a scratch folder (no git worktree).` : `A task worktree in ${workspace.Title || workspace.Path}.`}
+          description={parent && remoteHost ? `A sub-task of ${parent.Title}, run on ${remoteHost.alias}.` : parent ? `A sub-task of ${parent.Title}, in ${workspace.Title || workspace.Path}.` : !workspaceHasGit(workspace) ? `A task in ${workspace.Title || workspace.Path}, run directly in the folder.` : noWorktree ? `A task in ${workspace.Title || workspace.Path}, run in a scratch folder (no git worktree).` : `A task worktree in ${workspace.Title || workspace.Path}.`}
           submitLabel="Create task"
           onOpenChange={onOpenChange}
           submitTestId="dialog-new-task-submit"
@@ -253,6 +271,31 @@ export function CreateTaskDialog({
             if (!title.trim()) {
               setError("Title is required.");
               return false;
+            }
+            if (parent && remoteHost) {
+              const remoteMissing = remoteDraftMissing(remoteDraft);
+              if (remoteMissing) {
+                setError(remoteMissing);
+                return false;
+              }
+              try {
+                await client!.call("remote.write", {
+                  host: remoteHost.hostId,
+                  op: "create",
+                  workspaceId: Number(remoteDraft.workspaceId),
+                  provider: remoteDraft.provider,
+                  model: remoteDraft.model.trim(),
+                  title: title.trim(),
+                  prompt: remoteDraft.prompt.trim(),
+                  parentTaskId: parent.ID,
+                });
+                onStartedRemote?.();
+                setTitle("");
+                return true;
+              } catch (err) {
+                setError(err instanceof Error ? err.message : String(err));
+                return false;
+              }
             }
             const missing = parent || !workspaceHasGit(workspace) || noWorktree ? null : startFromMissing(startFrom);
             if (missing) {
@@ -289,7 +332,20 @@ export function CreateTaskDialog({
               autoFocus
             />
           </div>
-          {workspaceHasGit(workspace) && (
+          {targets.length > 0 && (
+            <HostTargetPicker
+              targets={targets}
+              value={remoteHost ? remoteHost.hostId : ""}
+              refuseAll={parent ? undefined : TOP_LEVEL_REASON}
+              onChange={(id) => {
+                setPicked(id);
+                setError(null);
+                writeNewTaskHost(id);
+              }}
+            />
+          )}
+          {remoteHost && <RemoteTaskFields host={remoteHost} draft={remoteDraft} onChange={setRemoteDraft} />}
+          {!remoteHost && workspaceHasGit(workspace) && (
             <label className="flex items-center gap-2 text-ui-base">
               <Checkbox
                 data-testid="dialog-new-task-no-worktree"
@@ -299,12 +355,12 @@ export function CreateTaskDialog({
               No worktree (runs in scratch; no git branch or Changes)
             </label>
           )}
-          {workspaceHasGit(workspace) && !noWorktree && (parent ? (
+          {!remoteHost && workspaceHasGit(workspace) && !noWorktree && (parent ? (
             <StackBaseControl workspaceId={workspace.ID} parent={parent} value={stackBase} onChange={setStackBase} />
           ) : (
             <StartFrom workspaceId={workspace.ID} state={startFrom} dispatch={dispatchPick} />
           ))}
-          {fixedSpaceId === null && (
+          {!remoteHost && fixedSpaceId === null && (
             <div className="grid gap-2">
               <label htmlFor="task-space" className="text-ui-base font-medium">
                 Space <span className="font-normal text-muted-foreground">(optional)</span>

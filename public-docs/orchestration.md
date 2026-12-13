@@ -106,8 +106,9 @@ in the [mobile app](mobile-and-relay.md#the-read-only-task-tree).
 
 ### Tasks on a connected host in the tree
 
-A task you delegated to a [connected host](hosts.md) shows up in the tree under
-the task that delegated it, as a leaf marked with the host's alias (a small chip
+A task you delegated to a [connected host](hosts.md) (by an agent, or from the
+New sub-task form's **Runs on** picker) shows up in the tree under the task that
+delegated it, as a leaf marked with the host's alias (a small chip
 in the web app and the mobile app, `alias:id` on the command line). It is a
 read-only copy: the other host owns the task, so you cannot open, stop or
 archive it from this tree. Stop it with the host tools of your agent or on the
