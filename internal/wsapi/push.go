@@ -268,6 +268,19 @@ func normalizePushKinds(in []string) ([]string, error) {
 // never notify.
 func pushInput(e Event) (push.Input, bool) {
 	switch e.Topic {
+	case TopicHeldAskEscalated:
+		p, ok := e.Payload.(heldAskEscalatedPayload)
+		if !ok || (p.Kind != "permission" && p.Kind != "question") {
+			return push.Input{}, false
+		}
+		kind := push.KindPermission
+		if p.Kind == "question" {
+			kind = push.KindQuestion
+		}
+		// Separate from the initial pending push's dedupe key. No request
+		// text is exposed in this escalation; open the existing inbox row.
+		return push.Input{Kind: kind, Key: "held:" + p.RunID + ":" + p.Kind + ":" + p.RequestID,
+			TaskID: p.TaskID, ChatID: p.ChatID, RunID: p.RunID, Summary: "Held ask is waiting for the Human"}, true
 	case TopicPermissionPending:
 		p, ok := e.Payload.(permissionPendingPayload)
 		if !ok {

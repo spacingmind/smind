@@ -224,6 +224,13 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.Runs != nil {
 			a.Runs.SetHoldOnAskTimeout(newVal != config.OnAskTimeoutDeny)
 		}
+	case "permissions.heldAskPolicy", "permissions.heldAskMinutes":
+		if newCfg.Permissions.HeldAskPolicy != "escalate" || newCfg.Permissions.HeldAskMinutes < 1 {
+			return fmt.Errorf("invalid held ask configuration")
+		}
+		if a.Runs != nil {
+			a.Runs.SetHeldAskEscalationAfter(time.Duration(newCfg.Permissions.HeldAskMinutes) * time.Minute)
+		}
 	case "orchestration.autoResumeAfterRestart":
 		b := newVal == "true"
 		if a.Runs != nil {

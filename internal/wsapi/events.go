@@ -119,6 +119,7 @@ func newProviderUpdatedPayload(runner *taskrunner.Runner, provider string) provi
 // knownTopics is the set events.subscribe/events.unsubscribe accept;
 // subscribing to an unknown topic name is an error per the ADR.
 var knownTopics = map[string]bool{
+	TopicHeldAskEscalated:       true,
 	TopicWorkspaceCloneProgress: true,
 	TopicWorkspaceCloneDone:     true,
 	TopicWorkspaceCloneFailed:   true,
