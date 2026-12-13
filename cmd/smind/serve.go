@@ -109,6 +109,8 @@ func cmdServe(args []string) int {
 	}
 	defer db.Close()
 
+	applyInstanceID(cfg, db)
+
 	registry := accounts.New(db)
 	// The poller makes no request until a user surface asks (ADR-0028 §3):
 	// no fetch at startup, on account events, or on a timer.

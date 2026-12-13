@@ -215,7 +215,8 @@ boundary against its own agents. What it adds is cheap and provider-side:
 - **Claude native:** every run's `--settings` carries `permissions.deny` rules
   for the files of the current `SMIND_HOME`: `Read`, `Edit` and `Write` of the
   token, `config.yaml`, `relay-keypair.json`, `smind.db` (and its `-wal` and
-  `-shm`) and each plugin's `data/` directory, plus `Bash` rules for the common
+  `-shm`), each plugin's `data/` directory and the `identity-backups/`
+  folder, plus `Bash` rules for the common
   readers of those exact files (`cat`, `less`, `more`, `head`, `tail`, `grep`,
   `sed`, `awk`, `cp`, `base64`, `xxd`, `strings`, `sqlite3`). The task
   worktrees under `$SMIND_HOME/worktrees` are not covered. The rules apply in

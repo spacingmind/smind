@@ -20,6 +20,9 @@ func TestRules_TokenAndWorktrees(t *testing.T) {
 	if !has("Read(//h/smind/token)") || !has("Bash(cat /h/smind/token*)") {
 		t.Fatalf("token not denied: %v", rules)
 	}
+	if !has("Read(//h/smind/identity-backups/**)") {
+		t.Fatalf("identity backups not denied: %v", rules)
+	}
 	for _, r := range rules {
 		if strings.Contains(r, "worktrees") {
 			t.Fatalf("rule %q touches worktrees", r)

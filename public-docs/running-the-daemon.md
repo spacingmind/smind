@@ -165,6 +165,51 @@ sqlite3 "$SMIND_HOME/smind.db" "VACUUM INTO '/backups/smind.db'"
 The target file must not exist. Or stop the daemon and copy the whole home
 directory. Keep the home directory on a local disk.
 
+## Copy a machine image
+
+The daemon's identity lives in its home directory: the relay key pair, the
+host key, the relay enrolment, paired devices and connected hosts. When you
+copy a virtual machine image with smind on it, every copy shares that identity.
+Revoking a device on one copy leaves it working on the others, and other hosts
+cannot tell the copies apart.
+
+Give each copy its own instance id, for example from the first-boot script or
+the service unit:
+
+```sh
+SMIND_INSTANCE_ID=vm-0042 smind serve
+```
+
+or in `config.yaml`:
+
+```yaml
+instance:
+  id: vm-0042
+```
+
+The daemon records the first id it sees in `instance-id` in the smind home.
+When a later start sees a different id, the daemon on that copy:
+
+- makes a new relay key pair and a new host key (only where they exist),
+- forgets paired devices, their push registrations, the relay enrolment and
+  connected hosts,
+- copies the files it replaces to `identity-backups/<UTC time>/` in the smind
+  home (the newest five folders are kept).
+
+Then pair devices and hosts with that copy again, and run `smind relay host
+new` and `smind relay connect` again if it used a relay. Without an instance id
+nothing changes by itself. If the new identity cannot be written, the daemon
+keeps serving the old one, logs an error and tries again at the next start.
+
+To do the same by hand, stop the daemon and run:
+
+```sh
+smind identity reset
+```
+
+It asks you to type `reset` (or pass `--yes`), refuses while the daemon runs,
+and is refused inside an agent run.
+
 ## Further reading
 
 - [Operator notes: threat model, relay hosting, Docker details](../docs/homelab.md)

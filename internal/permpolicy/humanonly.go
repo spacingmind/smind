@@ -119,6 +119,8 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"browser"}, verbs: []string{"enable", "disable", "allow", "clear"}, bare: true},
 	{path: []string{"host"}, verbs: []string{"approve", "reject"}},
 	{path: []string{"relay", "devices"}, verbs: []string{"approve", "revoke"}},
+	// #1140: replaces the daemon's identity and forgets every pairing.
+	{path: []string{"identity"}, verbs: []string{"reset"}},
 	{path: []string{"task", "chat"}, verbs: []string{"fork"}, bare: true},
 	{path: []string{"task"}, verbs: []string{"keep"}, bare: true},
 	{path: []string{"turn"}, verbs: []string{"undo"}, bare: true},

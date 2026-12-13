@@ -40,7 +40,21 @@ type Config struct {
 	Chat          ChatConfig          `yaml:"chat"`
 	Debug         DebugConfig         `yaml:"debug"`
 	Tracing       TracingConfig       `yaml:"tracing"`
+	Instance      InstanceConfig      `yaml:"instance"`
 }
+
+// InstanceConfig names this copy of a machine image (#1140). The daemon
+// records the first id it sees in $SMIND_HOME/instance-id; when a later start
+// sees a different one it creates a new relay and host identity and forgets
+// paired devices and connected hosts on this copy. Empty (the default) changes
+// nothing. SMIND_INSTANCE_ID overrides the file.
+type InstanceConfig struct {
+	ID string `yaml:"id"`
+}
+
+// EnvInstanceID overrides instance.id (#1140): an image's first-boot script
+// or the service unit sets it per copy.
+const EnvInstanceID = "SMIND_INSTANCE_ID"
 
 // PermissionsConfig tunes how the daemon treats a permission ask nobody
 // answers (#1479).
@@ -1177,6 +1191,9 @@ func LoadFile(path string) (Config, error) {
 // container's kill switch must not vanish because there is no config.yaml.
 func applyEnv(cfg *Config) {
 	applyServerEnv(&cfg.Server)
+	if v := strings.TrimSpace(os.Getenv(EnvInstanceID)); v != "" {
+		cfg.Instance.ID = v
+	}
 	if v := strings.TrimSpace(os.Getenv(EnvPush)); v != "" {
 		switch strings.ToLower(v) {
 		case "0", "false", "off", "no", "n", "f", "disabled":
