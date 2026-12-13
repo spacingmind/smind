@@ -3,6 +3,15 @@
 ## [0.28.0](https://github.com/spacingmind/smind/compare/v0.27.0...v0.28.0) (2026-12-13)
 
 
+### ⚠ Behaviour changes to know before upgrading
+
+* **Steward Mode answers a Supervisor's own orchestration commands** (`smind task …`, `smind validation …` inside its task tree) and treats `gh` `--jq` / `-q` / `--template` arguments as filters, not paths ([#1511](https://github.com/spacingmind/smind/issues/1511)).
+* **A Supervisor stopped by a daemon restart is resumed once.** In Steward Mode, or with the automation engine on, a `needs-continue` orchestration run interrupted by a restart gets one resume notice when the daemon starts ([#1509](https://github.com/spacingmind/smind/issues/1509)).
+* **Held asks escalate.** With `permissions.onAskTimeout: hold`, an ask still held `permissions.heldAskMinutes` (default 10) after it was raised, while no Human is connected, sends one push and refreshes the Inbox ([#1509](https://github.com/spacingmind/smind/issues/1509)).
+* **Plugin engines check:** development builds (`x.y.z-dev+sha`) are checked against their release version, and built-in packs skip the check, so the Engineering pack loads on a build from source ([#1513](https://github.com/spacingmind/smind/issues/1513)).
+* New, off by default: the repeat-loop breaker (`orchestration.loopRepeats`), the parent-child exchange cap (`orchestration.maxParentChildExchanges`), a per-profile MCP `tools` allowlist (unset shows every tool) and `maxTurns` / `budgetUsd` caps in plugin profiles ([#1516](https://github.com/spacingmind/smind/issues/1516), [#1517](https://github.com/spacingmind/smind/issues/1517)).
+
+
 ### Features
 
 * per-profile MCP tool allowlist and tool-selection errors ([#1283](https://github.com/spacingmind/smind/issues/1283)) ([#1517](https://github.com/spacingmind/smind/issues/1517)) ([95e0378](https://github.com/spacingmind/smind/commit/95e0378e50b874d3eeea370adb28e2241716d40a))
