@@ -103,6 +103,13 @@ Individual commits on your feature branch don't need to follow this
 strictly, but the PR title does — it feeds the release PR's version
 bump and the changelog.
 
+Before 1.0 the bump is (`release-please-config.json`):
+
+- `fix:` and `feat:` raise the patch version (0.29.0 → 0.29.1);
+- a breaking change (`!` or `BREAKING CHANGE:`) raises the minor version
+  (0.29.1 → 0.30.0);
+- `chore:`, `docs:`, `ci:` and `test:` alone cut no release.
+
 ## Specs for nontrivial changes
 
 This repo practices spec-driven development (see `AGENTS.md`, rule (c)).
