@@ -15,6 +15,7 @@ import {
   ProviderNotice,
   ProviderRow,
   SectionHeading,
+  ShownFirstHeading,
   UnavailableEmpty,
   UnavailableNotice,
   type ModelRowAction,
@@ -39,6 +40,7 @@ import {
   resolveModelBrowserAllView,
   resolveTriggerLabel,
   resolveTriggerTitle,
+  unlistedModelRow,
   type BrowserProvider,
   type ModelBrowserView,
   type ModelRow,
@@ -47,6 +49,8 @@ import { gateReasonText, isHardGate, liveGate } from "@/lib/provider-gate";
 import type { ProfileSeed } from "@/lib/settings-intent";
 import type { ProviderGate } from "@/lib/types";
 import { StatusDot } from "@/components/ui/status-dot";
+import { shortlistFor, splitByShortlist, withModelShownFirst, withShortlistReset } from "@/lib/model-shortlist";
+import { useModelShortlistStore } from "@/stores/model-shortlist-store";
 
 // Combined provider + model picker ((removed 2026-12-09, see git history)),
 // a port of Paseo's combined-model-selector / model-browser: opens on the
@@ -110,6 +114,13 @@ export interface ProviderModelPickerProps {
   gatesBlock?: boolean;
   /** Fired each time the picker opens (the owner lazily fetches provider health). */
   onOpen?: () => void;
+  /**
+   * The daemon this client's "shown first" model shortlist is kept for (issue 1130, lib/model-shortlist.ts). Set, a
+   * provider's model list puts the marked models under "Shown first" and the rest under "All models", each row gets a
+   * Show-first control, and a selected or profile-pinned model the catalog does not list gets a row of its own.
+   * Absent or null (a Settings form, a test, the connection not known yet) keeps the catalog's list unchanged.
+   */
+  shortlistScope?: string | null;
 }
 
 /** One selectable row of the current view, in display order. */
@@ -123,7 +134,30 @@ type PickerRow =
 type PickerEntry =
   | { kind: "heading"; key: string; label: string }
   | { kind: "profilesHeading"; key: string }
+  | { kind: "shownFirstHeading"; key: string; providerId: string; providerLabel: string }
   | PickerRow;
+
+/** "Not in the catalog" rows: the selected model, then each model a profile of this provider pins, once each. */
+function unlistedRows(
+  provider: BrowserProvider,
+  listed: readonly ModelRow[],
+  selectedProvider: string,
+  selectedModel: string,
+  profiles: readonly PickerProfileRow[],
+): ModelRow[] {
+  const known = new Set(listed.map((r) => r.modelId));
+  const out: ModelRow[] = [];
+  const add = (modelId: string, description: string) => {
+    if (modelId === "" || known.has(modelId)) return;
+    known.add(modelId);
+    out.push(unlistedModelRow(provider, modelId, description));
+  };
+  if (selectedProvider === provider.id) add(selectedModel, "Selected · not in the model list");
+  for (const profile of profiles) {
+    if (profile.provider === provider.id) add(profile.model, `Pinned by ${profile.name} · not in the model list`);
+  }
+  return out;
+}
 
 type BodyState =
   | {
@@ -243,6 +277,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     onClearCooldown,
     gatesBlock = true,
     onOpen,
+    shortlistScope = null,
   } = props;
   const isMobile = useIsMobile();
   const listId = useId();
@@ -253,6 +288,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   const [inputFocused, setInputFocused] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const railRef = useRef<ProviderRailHandle>(null);
+  const shortlists = useModelShortlistStore((s) => s.value);
+  const shortlistOn = shortlistScope !== null && shortlistScope !== "";
 
   const visibleProviders = useMemo(
     () => (boundProvider ? providers.filter((p) => p.id === boundProvider) : providers),
@@ -322,7 +359,9 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       if (railMode && provider?.unavailableReason && provider.id !== selectedProvider) {
         return { kind: "unavailable", providerId: provider.id, label: provider.label };
       }
-      const rows = provider ? getProviderModelRows(provider) : [];
+      const catalog = provider ? getProviderModelRows(provider) : [];
+      // With the shortlist on (issue 1130), a selected or profile-pinned model the catalog does not list keeps a row.
+      const rows = provider && shortlistOn ? [...catalog, ...unlistedRows(provider, catalog, selectedProvider, selectedModel, profileRows)] : catalog;
       if (normalizedQuery) {
         const matches = filterAndRankModelRows(rows, normalizedQuery);
         return matches.length === 0
@@ -330,10 +369,20 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
           : { kind: "entries", band: [], entries: modelEntries(matches, false) };
       }
       const profiles = profileRows.filter((p) => p.provider === view.providerId);
+      const { first, rest } = splitByShortlist(rows, shortlistOn ? shortlistFor(shortlists, shortlistScope!, view.providerId) : []);
       return {
         kind: "entries",
         band: hasProfiles ? bandEntries(profiles, baseAgentId) : [],
-        entries: [{ kind: "heading", key: "h-models", label: "Models" }, ...modelEntries(rows, false)],
+        // Nothing marked: the catalog's own order under "Models", exactly as before.
+        entries:
+          first.length > 0
+            ? [
+                { kind: "shownFirstHeading", key: "h-shown-first", providerId: view.providerId, providerLabel: view.providerLabel },
+                ...modelEntries(first, false),
+                { kind: "heading", key: "h-all-models", label: "All models" },
+                ...modelEntries(rest, false),
+              ]
+            : [{ kind: "heading", key: "h-models", label: "Models" }, ...modelEntries(rows, false)],
       };
     }
 
@@ -371,15 +420,23 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       entries.push({ kind: "provider", key: `provider-${provider.id}`, provider });
     }
     return { kind: "entries", band: hasProfiles ? bandEntries(profileRows, baseAgentId) : [], entries };
-  }, [view, visibleProviders, normalizedQuery, query, searchFocused, profileRows, baseAgentId, hasProfiles, railMode, selectedProvider]);
+  }, [view, visibleProviders, normalizedQuery, query, searchFocused, profileRows, baseAgentId, hasProfiles, railMode, selectedProvider, selectedModel, shortlistOn, shortlistScope, shortlists]);
 
   // Popover height follows the browse layout of the view, not the search results, so typing doesn't resize it.
   const extraRows = useMemo(() => {
     const profiles = view.kind === "provider" ? profileRows.filter((p) => p.provider === view.providerId) : profileRows;
+    // A provider list split by the shortlist has one more heading ("Shown first" and "All models" instead of "Models").
+    // Counted only when a marked id is actually listed: marks the catalog no longer has split nothing.
+    let shortlistHeading = 0;
+    if (view.kind === "provider" && shortlistOn) {
+      const marked = shortlistFor(shortlists, shortlistScope!, view.providerId);
+      const provider = visibleProviders.find((p) => p.id === view.providerId);
+      if (provider && marked.length > 0 && splitByShortlist(getProviderModelRows(provider), marked).first.length > 0) shortlistHeading = 1;
+    }
     // Heading + No agent + (profiles | Create row) + the Models/Providers heading.
-    if (!hasProfiles) return 1 + (boundProvider ? 1 : 0);
-    return 1 + (baseAgentId !== null ? 1 : 0) + Math.max(profiles.length, 1) + 1 + (boundProvider ? 1 : 0);
-  }, [view, profileRows, baseAgentId, boundProvider, hasProfiles]);
+    if (!hasProfiles) return 1 + (boundProvider ? 1 : 0) + shortlistHeading;
+    return 1 + (baseAgentId !== null ? 1 : 0) + Math.max(profiles.length, 1) + 1 + (boundProvider ? 1 : 0) + shortlistHeading;
+  }, [view, profileRows, baseAgentId, boundProvider, hasProfiles, shortlistOn, shortlistScope, shortlists, visibleProviders]);
   // Capped at DESKTOP_PROVIDER_VIEW_MAX_HEIGHT (decision 7): it opens upward over the transcript, so a pending card stays partly visible.
   const popoverHeight = resolveDesktopFixedHeight(view, visibleProviders, extraRows);
 
@@ -389,7 +446,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     () =>
       body.kind === "entries"
         ? [...body.band, ...body.entries].filter(
-            (e): e is PickerRow => e.kind !== "heading" && e.kind !== "profilesHeading" && !isDisabledRow(e, gatesBlock),
+            (e): e is PickerRow =>
+              e.kind !== "heading" && e.kind !== "profilesHeading" && e.kind !== "shownFirstHeading" && !isDisabledRow(e, gatesBlock),
           )
         : [],
     [body],
@@ -633,10 +691,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     };
   };
 
+  // The shortlist is written through the shared store (every open picker agrees) and never selects anything.
+  const toggleShownFirst = (row: ModelRow) => {
+    if (!shortlistOn) return;
+    const { value, set } = useModelShortlistStore.getState();
+    const shown = shortlistFor(value, shortlistScope!, row.provider).includes(row.modelId);
+    set(withModelShownFirst(value, shortlistScope!, row.provider, row.modelId, !shown));
+  };
+  const resetShortlist = (providerId: string) => {
+    if (!shortlistOn) return;
+    const { value, set } = useModelShortlistStore.getState();
+    set(withShortlistReset(value, shortlistScope!, providerId));
+    // Keep the keyboard flow: the Reset button sat in the list, the search input owns focus.
+    if (!isMobile || hasFinePointer()) inputRef.current?.focus();
+  };
+
   const renderEntry = (entry: PickerEntry, index: number) => {
     switch (entry.kind) {
       case "heading":
         return <SectionHeading key={entry.key} label={entry.label} />;
+      case "shownFirstHeading":
+        return <ShownFirstHeading key={entry.key} providerLabel={entry.providerLabel} onReset={() => resetShortlist(entry.providerId)} />;
       case "profilesHeading":
         return <ProfilesHeading key={entry.key} onEdit={manageAgents} />;
       case "noAgent":
@@ -666,6 +741,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
             selected={entry.row.provider === selectedProvider && entry.row.modelId === selectedModel}
             action={action}
             onAction={run}
+            shownFirst={shortlistOn && shortlistFor(shortlists, shortlistScope!, entry.row.provider).includes(entry.row.modelId)}
+            onToggleShownFirst={shortlistOn && entry.row.modelId !== "" ? () => toggleShownFirst(entry.row) : undefined}
           />
         );
       }

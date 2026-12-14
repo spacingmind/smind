@@ -10,7 +10,7 @@ import { requestClearCooldown } from "@/lib/gate-events";
 import { readRunConfigPreference, writeRunConfigPreference } from "@/components/composer/run-config-preference";
 import { setSettingsIntent } from "@/lib/settings-intent";
 import { buildBrowserProviders, type ProviderHealth } from "@/lib/model-browser";
-import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
+import { useDaemonConnection, useDaemonConnectionIdentity } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
 import { useDefaultAgentStore } from "@/stores/default-agent-store";
 import { selectProvider } from "@/stores/providers-view-store";
@@ -477,6 +477,11 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
   // No chat yet (the home landing): nothing to resolve, and no extra run.list.
   const observedModel = useObservedModel(meta.chatId, state.provider, state.model === "" && meta.chatId !== null);
   const baseAgent = state.baseAgentId ? meta.profiles.find((p) => String(p.ID) === state.baseAgentId) : undefined;
+  // The "shown first" model shortlist is kept per daemon (issue 1130): the connection identity the query cache is keyed
+  // on. While the desktop build has not resolved its connection yet the shortlist stays off rather than landing under a
+  // placeholder key.
+  const daemonIdentity = useDaemonConnectionIdentity();
+  const shortlistScope = daemonIdentity === "desktop:pending" ? null : daemonIdentity;
   const openSettings = (sectionId: string) => window.dispatchEvent(new CustomEvent("smind:open-settings", { detail: { sectionId } }));
 
   return (
@@ -521,6 +526,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
         }}
         onClearCooldown={requestClearCooldown}
         onOpen={meta.onPickerOpen}
+        shortlistScope={shortlistScope}
       />
       {state.custom && (
         <Button

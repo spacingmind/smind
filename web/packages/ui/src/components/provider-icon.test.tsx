@@ -1,7 +1,7 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { ProfileIcon, ProviderIcon } from "@/components/provider-icon";
+import { ProfileGlyph, ProfileIcon, ProviderIcon } from "@/components/provider-icon";
 import { Icons } from "@/lib/icons";
 import { useProviderFamilies } from "@/stores/provider-families-store";
 
@@ -155,5 +155,33 @@ describe("provider-icon", () => {
     } finally {
       useProviderFamilies.getState().setFromCatalog([]);
     }
+  });
+});
+
+describe("ProfileGlyph (issue 1130)", () => {
+  it("shows the profile's initials on a shape chosen from its id, hidden from assistive tech", () => {
+    const glyph = render(<ProfileGlyph name="Quick Fixes" id="7" />).getByTestId("profile-glyph");
+    expect(glyph).toHaveTextContent("QF");
+    expect(glyph).toHaveAttribute("aria-hidden");
+    expect(["square", "circle"]).toContain(glyph.getAttribute("data-shape"));
+  });
+
+  it("tells two profiles with different names apart without colour", () => {
+    const a = render(<ProfileGlyph name="Reviewer" id="1" testId="a" />).getByTestId("a");
+    const b = render(<ProfileGlyph name="Coder" id="2" testId="b" />).getByTestId("b");
+    expect(a.textContent).not.toBe(b.textContent);
+    expect(a.getAttribute("style")).not.toContain("color");
+  });
+
+  it("is the same for the same profile wherever it renders", () => {
+    const a = render(<ProfileGlyph name="Reviewer" id="1" testId="a" />).getByTestId("a");
+    const b = render(<ProfileGlyph name="Reviewer" id="1" testId="b" />).getByTestId("b");
+    expect(a.outerHTML.replace('"a"', "")).toBe(b.outerHTML.replace('"b"', ""));
+  });
+
+  it("falls back to the generic profile mark for a name with no letter or digit", () => {
+    const { container } = render(<ProfileGlyph name="🚀" id="1" />);
+    expect(container.querySelector("svg")).not.toBeNull();
+    expect(container.textContent).toBe("");
   });
 });

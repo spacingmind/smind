@@ -124,6 +124,10 @@ Each provider exposes a model catalog through `provider.list` (static list plus 
 A chat or profile can pin a model; a model can be switched live where the provider allows it. A `claude-native` launch is never
 unpinned: the configured `providers.<id>.defaultModel` is applied on every start path (ADR-0025).
 Defaults are managed with `smind config` and the provider default-model RPCs (`internal/wsapi/provider_default_model.go`).
+The composer picker's "shown first" models (#1130) are a client-side display preference per daemon connection and
+provider: they reorder the list on this client only and never change `provider.list`, a profile's model or a provider's
+default model, and they never select a model. A model that is selected or pinned by a profile but missing from the
+catalog stays labelled and selectable in the composer picker. See `docs/ui.md` (Composer).
 
 A chat is bound to the provider of its first run. The composer can stage a different provider for the next turn, together with model, thinking level, permission mode, and provider options. The switch is applied atomically when that prompt is sent: on success the chat is bound to the new provider and its provider-native session handle is cleared; on failure the chat stays unchanged and the staged choice remains in the composer for retry or cancel. Unconfigured providers and unsupported permission modes are refused before a run is created, with a readable reason. Switching is human-only and does not interrupt a running turn or switch a remote host (#1146).
 

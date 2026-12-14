@@ -57,6 +57,8 @@ export const STORAGE_KEYS = {
   clientId: "smind:client-id",
   /** The host a new sub-task runs on by default: a connected host's id, "" for this host (issue 1142); see hooks/use-host-targets.ts. */
   newTaskHost: "smind:new-task-host",
+  /** Per daemon and provider, the model ids the picker shows first (issue 1130); see lib/model-shortlist.ts. Display only. */
+  modelShortlist: "smind:model-shortlist",
 } as const;
 
 /**

@@ -1017,3 +1017,24 @@ describe("profile editor on a Claude gateway instance (issue 1061)", () => {
     expect(screen.getByTestId("profile-form-thinking-level")).toHaveTextContent("Composer default");
   });
 });
+
+describe("profile glyph and preview (issue 1130)", () => {
+  it("composer_picker_profile_glyph_editor_palette_consistency: the row and the editor preview show the same glyph, and the preview follows the name", async () => {
+    await renderWithProfiles([PROFILE]);
+    const rowGlyph = screen.getByTestId("profile-glyph-1");
+    expect(rowGlyph).toHaveAttribute("data-initials", "UW");
+
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-1"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-1"));
+    await flush();
+
+    const previewGlyph = screen.getByTestId("profile-edit-form-1-preview-glyph");
+    expect(previewGlyph).toHaveAttribute("data-initials", "UW");
+    expect(previewGlyph.getAttribute("data-shape")).toBe(rowGlyph.getAttribute("data-shape"));
+    expect(screen.getByTestId("profile-edit-form-1-preview")).toHaveTextContent("UI work");
+
+    fireEvent.change(screen.getByTestId("profile-edit-form-1-name"), { target: { value: "Quick Fixes" } });
+    expect(screen.getByTestId("profile-edit-form-1-preview-glyph")).toHaveAttribute("data-initials", "QF");
+    expect(screen.getByTestId("profile-edit-form-1-preview")).toHaveTextContent("Quick Fixes");
+  });
+});

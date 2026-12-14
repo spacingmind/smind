@@ -3,6 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { CommandPalette } from "@/components/command-palette";
+import { ProfileGlyph } from "@/components/provider-icon";
 import { KeyboardProvider, useActionHandler } from "@/keyboard/keyboard-provider";
 import { PaletteProvider, useCommands, usePalette } from "@/palette/palette-provider";
 import type { Command } from "@/palette/commands";
@@ -411,5 +412,25 @@ describe("CommandPalette", () => {
     open();
     fireEvent.keyDown(document, { key: "?", code: "Slash", shiftKey: true });
     expect(help).not.toHaveBeenCalled();
+  });
+});
+
+describe("CommandPalette profile glyphs (issue 1130)", () => {
+  it("composer_picker_profile_glyph_editor_palette_consistency: a profile command wears that profile's glyph", () => {
+    renderPalette({
+      sourceId: "profiles",
+      groupRank: 1,
+      commands: [
+        { id: "use-agent-7", group: "Profiles", title: "Use profile: Quick Fixes", profile: { id: "7", name: "Quick Fixes" }, run: () => {} },
+      ],
+    });
+    open();
+    const row = screen.getAllByTestId("command-palette-row").find((r) => r.textContent?.includes("Quick Fixes"))!;
+    const glyph = within(row).getByTestId("profile-glyph");
+    expect(glyph).toHaveAttribute("data-initials", "QF");
+    // The same rendering the picker rows and the profile editor preview use.
+    const standalone = render(<ProfileGlyph name="Quick Fixes" id="7" />).getByTestId("profile-glyph");
+    expect(glyph.getAttribute("data-shape")).toBe(standalone.getAttribute("data-shape"));
+    expect(glyph.textContent).toBe(standalone.textContent);
   });
 });

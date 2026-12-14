@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 
 import { ProviderModelPicker, type ProviderModelPickerProps, type PickerProfileRow } from "@/components/pickers/provider-model-picker";
@@ -767,5 +767,73 @@ describe("ProviderModelPicker observed model", () => {
     fireEvent.click(screen.getByTestId("model-edit-profiles-claude-native-opus-5-5"));
     expect(onManageAgents).toHaveBeenCalledOnce();
     expect(onEditProfile).not.toHaveBeenCalled();
+  });
+});
+
+describe("ProviderModelPicker shown-first shortlist (issue 1130)", () => {
+  const SCOPE = "ws://127.0.0.1:7420";
+  const modelRowIds = () =>
+    screen
+      .getAllByRole("option")
+      .map((el) => el.getAttribute("data-testid") ?? "")
+      .filter((id) => id.startsWith("model-row-"));
+
+  it("without a scope the list is the catalog's, with no Show-first control", () => {
+    renderPicker();
+    open();
+    expect(screen.queryByTestId("model-shown-first-claude-native:opus-5-5")).toBeNull();
+    expect(screen.queryByTestId("model-shown-first-heading")).toBeNull();
+  });
+
+  it("composer_picker_local_shown_first_selected_model_retained: marking puts the model under Shown first, Reset restores the catalog order", () => {
+    renderPicker({ shortlistScope: SCOPE });
+    open();
+    expect(modelRowIds()).toEqual(["model-row-claude-native:", "model-row-claude-native:opus-5-5", "model-row-claude-native:sonnet-5-5"]);
+
+    const pin = screen.getByTestId("model-shown-first-claude-native:sonnet-5-5");
+    expect(pin).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(pin);
+    expect(screen.getByTestId("model-shown-first-heading")).toBeInTheDocument();
+    expect(screen.getByText("All models")).toBeInTheDocument();
+    expect(modelRowIds()).toEqual(["model-row-claude-native:sonnet-5-5", "model-row-claude-native:", "model-row-claude-native:opus-5-5"]);
+    expect(screen.getByTestId("model-shown-first-claude-native:sonnet-5-5")).toHaveAttribute("aria-pressed", "true");
+    // The selected model is not marked but stays listed and checked.
+    expect(screen.getByTestId("model-row-claude-native:opus-5-5")).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByTestId("model-shown-first-reset"));
+    expect(screen.queryByTestId("model-shown-first-heading")).toBeNull();
+    expect(modelRowIds()).toEqual(["model-row-claude-native:", "model-row-claude-native:opus-5-5", "model-row-claude-native:sonnet-5-5"]);
+  });
+
+  it("marking selects nothing", () => {
+    const { onSelect } = renderPicker({ shortlistScope: SCOPE });
+    open();
+    fireEvent.click(screen.getByTestId("model-shown-first-claude-native:sonnet-5-5"));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("the shortlist is kept per daemon: another scope shows the catalog order", () => {
+    renderPicker({ shortlistScope: SCOPE });
+    open();
+    fireEvent.click(screen.getByTestId("model-shown-first-claude-native:sonnet-5-5"));
+    cleanup();
+    renderPicker({ shortlistScope: "ws://other-host:7420" });
+    open();
+    expect(screen.queryByTestId("model-shown-first-heading")).toBeNull();
+  });
+
+  it("composer_picker_catalog_refresh_and_missing_pinned_model: a selected or profile-pinned model the catalog does not list keeps a labelled row", () => {
+    renderPicker({
+      shortlistScope: SCOPE,
+      selectedModel: "opus-4",
+      profileRows: [{ id: "9", name: "Legacy", summary: "", provider: "claude-native", model: "haiku-3" }],
+    });
+    open();
+    const selected = screen.getByTestId("model-row-claude-native:opus-4");
+    expect(selected).toHaveAttribute("aria-selected", "true");
+    expect(within(selected).getByText("opus-4")).toBeInTheDocument();
+    expect(selected).toHaveTextContent("not in the model list");
+    const pinned = screen.getByTestId("model-row-claude-native:haiku-3");
+    expect(pinned).toHaveTextContent("Pinned by Legacy");
   });
 });

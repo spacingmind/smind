@@ -1,6 +1,7 @@
 import { providerIdentity, providerShortName, type ProviderIdentity } from "@/lib/provider-catalog";
 import { useProviderFamilies } from "@/stores/provider-families-store";
 import { Icons } from "@/lib/icons";
+import { profileGlyphShape, profileInitials } from "@/lib/profile-glyph";
 import { cn } from "@/lib/utils";
 
 interface GlyphProps {
@@ -141,7 +142,42 @@ export function ProviderIcon({ provider, size = 16, className, testId = "provide
   return fallbackIcon;
 }
 
-/** Profile icon: Paseo's default profile mark (a star). Per-profile icon/colour is deferred (no store field). */
-export function ProfileIcon({ size = 16, className }: GlyphProps) {
-  return <Icons.defaultAgent aria-hidden size={size} className={className} data-testid="profile-glyph" />;
+/** Profile icon: Paseo's default profile mark (a star) -- the generic mark ("Edit profiles") and ProfileGlyph's fallback. */
+export function ProfileIcon({ size = 16, className, testId = "profile-glyph" }: GlyphProps & TestIdProps) {
+  return <Icons.defaultAgent aria-hidden size={size} className={className} data-testid={testId ?? undefined} />;
+}
+
+/**
+ * One profile's own glyph (issue 1130), the same in the model picker's rows, the profile editor's preview and the
+ * command palette: its initials on a square or a round chip chosen from its id (lib/profile-glyph.ts). Colour-free on
+ * purpose -- it reads the same in light, dark and high contrast -- and decorative (aria-hidden): the profile's name is
+ * always written beside it. A name with no letter or digit falls back to the generic star. The chip is at least `size`
+ * square and widens for two wide letters rather than clipping them.
+ */
+export function ProfileGlyph({
+  name,
+  id,
+  size = 16,
+  className,
+  testId = "profile-glyph",
+}: GlyphProps & TestIdProps & { name: string; id?: string }) {
+  const initials = profileInitials(name);
+  if (!initials) return <ProfileIcon size={size} className={className} testId={testId} />;
+  const shape = profileGlyphShape(id ?? name);
+  return (
+    <span
+      aria-hidden
+      data-testid={testId ?? undefined}
+      data-initials={initials}
+      data-shape={shape}
+      className={cn(
+        "inline-grid shrink-0 place-items-center bg-muted px-px font-medium leading-none tracking-tighter text-ui-xs text-foreground",
+        shape === "circle" ? "rounded-full" : "rounded-md",
+        className,
+      )}
+      style={{ minWidth: size, height: size }}
+    >
+      {initials}
+    </span>
+  );
 }

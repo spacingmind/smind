@@ -35,6 +35,11 @@ export interface Command {
   action?: ActionId;
   /** Registry icon for the row; defaults to the group's icon. */
   icon?: IconName;
+  /**
+   * A profile command (issue 1130): the row wears that profile's own glyph (`ProfileGlyph`, the same one the model
+   * picker and the profile editor show) instead of a registry icon. Plain data: the palette renders it.
+   */
+  profile?: { id: string; name: string };
   run: () => void;
 }
 
