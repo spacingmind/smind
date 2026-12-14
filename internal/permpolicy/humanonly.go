@@ -75,6 +75,10 @@ var HumanOnlyRPCs = []string{
 	// workspace.permissions.apply (#1335) writes the scope answers that generate
 	// a workspace's policy rules: an agent cannot widen its own permissions.
 	"workspace.permissions.apply",
+	// workspace.agentContext.set (#1170) writes the Human's agent notes and
+	// the snapshot switches every new chat's first prompt carries: an agent
+	// cannot write what agents are told.
+	"workspace.agentContext.set",
 	// line.stop.release (#1432) releases a workspace line stop: only the Human
 	// may restart the line; any agent may pull it (line.stop.pull).
 	"line.stop.release",

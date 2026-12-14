@@ -206,3 +206,26 @@ Configuration is human-only: `workspace.policy.get` (any client) and
 `smind workspace policy show|set|clear`. MCP `profile_list` reports per-workspace
 `available` and `reason` for the caller's workspace so agents can pick an
 allowed profile.
+
+## Agent context: first-prompt snapshot and agent notes (issue #1170)
+
+A new chat's first prompt can start with two blocks about its workspace, for
+every provider. Later turns, retries, forks and handoffs never get them again.
+
+- **Workspace snapshot** (off by default, switched on per workspace): git
+  branch, ahead/behind and changed-file counts (left out for no-git
+  workspaces), a two-level folder tree (hidden entries left out; dependency and
+  build folders such as `node_modules`, `vendor`, `dist` not expanded), and the
+  build/test/lint commands read from `Taskfile.yml`, `package.json` scripts and
+  `Makefile` targets. Each section has its own switch. The snapshot is capped
+  (default 1536 bytes, range 256–8192; the tree is cut first) and gets 1.5 s; a
+  home or root folder is never scanned. It is taken from the task's worktree
+  when the task has one.
+- **Agent notes**: the Human's own text (conventions, commands to use, folders
+  not to touch), up to 4096 bytes, added whenever it is not empty, even with the
+  snapshot off.
+
+Settings → Agents → Agent context edits both and shows the daemon's exact
+preview. RPCs: `workspace.agentContext.get` (`workspaceId`, optional `draft` to
+preview without storing) and `workspace.agentContext.set` (human-only, on the
+human-only list). Agents cannot read or change the notes through these calls.
