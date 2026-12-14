@@ -70,7 +70,7 @@ import { describeContinues, describeRunFooter } from '../runFooter';
 import { lineFromAttachEvent, TimelineLine, timelineFromLogs } from '../runTimeline';
 import { requestStop, stopControlView } from '../stopControl';
 import { AppTheme } from '../theme';
-import { useAppTheme } from '../theme/ThemeProvider';
+import { useAppTheme, useReducedMotionPreference } from '../theme/ThemeProvider';
 import { useChatQueue } from '../useChatQueue';
 import { ReconnectingBanner } from '../ui/Banner';
 import { buildTranscript, TranscriptItem } from '../transcript/coalesceMessages';
@@ -118,6 +118,7 @@ interface Props {
 
 export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props) {
   const theme = useAppTheme();
+  const reduceMotion = useReducedMotionPreference();
   const router = useRouter();
   const openTask = useCallback((id: number, title: string) => router.push(taskHref({ ID: id, Title: title })), [router]);
   const insets = useScreenInsets();
@@ -790,8 +791,9 @@ export function TaskDetailScreen({ conn, taskId, chat: chatParam, title }: Props
   const handleJump = useCallback(() => {
     following.current = true;
     setShowJump(false);
-    listRef.current?.scrollToEnd({ animated: true });
-  }, []);
+    // Reduced motion (Appearance or the OS): jump without the scroll animation.
+    listRef.current?.scrollToEnd({ animated: !reduceMotion });
+  }, [reduceMotion]);
 
   // vercel-react-native-skills: stable keys (the first line's key), memoised item components that take ids/primitives
   // and stable callbacks. (RN's FlatList has no getItemType -- that is FlashList's, which this app does not depend on.)

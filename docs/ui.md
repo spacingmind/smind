@@ -301,6 +301,41 @@ function in `mobile/src/navigation/` (pairing, connection status, app).
 Native controls come from `@expo/ui`. Mobile talks to the daemon through the
 relay with end-to-end encryption ([remote-access.md](remote-access.md)).
 
+### Mobile appearance
+
+The mobile **Appearance** screen (`mobile/app/appearance.tsx`,
+`mobile/src/screens/AppearanceScreen.tsx`, issue #1163) is web's Appearance
+section adapted to touch, opened from the Connection sheet's **Appearance**
+row. It carries the first slice only: the theme, the font sizes, and the
+Accessibility group. Accent, density and terminal settings are not on mobile yet.
+
+- **Theme.** A Light / Dark / System segmented choice (default System, which
+  follows the phone), then the plugin theme list (`ThemePicker`, the same one
+  as the Plugins screen and the same `smind.pluginTheme` preference). A pinned
+  scheme also sets React Native's `Appearance` override, so alerts and the
+  keyboard match, and the status bar follows the app's scheme, not the phone's.
+- **Text size.** Interface, Content and Code, each Small / Medium / Large with
+  web's multipliers (0.9, 1, 1.15). Content scales the `reading` type role,
+  Code scales `mono`, Interface scales every other role; font size and line
+  height scale together, on top of the phone's own text size.
+- **Accessibility.** Motion is System / Reduce / Allow as on web: System
+  follows the OS Reduce Motion setting, the others override it. Components
+  read the effective value with `useReducedMotionPreference()`, never the OS
+  alone: banner and queued-prompt fades are skipped, stack screens cross-fade
+  instead of sliding, and the transcript's jump to the bottom does not animate.
+  **High contrast** is a modifier on the light and dark colours (and on a
+  plugin theme), built from the existing tokens with web's alphas: subtle and
+  subtlest text move towards the foreground and borders become clearly
+  visible; surfaces, status colours and the primary are unchanged.
+
+The theme in effect is built in this order: the app's colours for the scheme
+in effect, the plugin theme over them, then font sizes and high contrast
+(`mobile/src/theme/appearance.ts`, applied by `ThemeProvider.tsx`). The
+preferences are one JSON value under `smind.appearance` in
+`expo-secure-store`, per device, never sent to the daemon, restored at launch
+(a change made before the restore finishes wins); Expo web keeps them in
+memory for the page.
+
 ## Files and Changes panel
 
 Files and Changes live in one docked panel on the right of the chat, not in the

@@ -505,12 +505,28 @@ first keeps the bare name. A command that asks its plugin for the text shows
 **Running…** while the computer's plugin answers, then puts the text in the
 field the same way; if the plugin fails, the reason shows under the list.
 
-If a plugin provides themes, the **Themes** section of the Plugins screen lists
-them next to **Default**. A theme can be light, dark or both, and it applies
+If a plugin provides themes, the **Themes** section of the Plugins screen (and the
+[Appearance](#appearance) screen) lists them next to **Default**. A theme can be light, dark or both, and it applies
 when the phone is in that mode. Choosing one only changes colours on this
 phone. It goes back to the default when the plugin is disabled, removed or
 plugins are switched off. A theme the app cannot use says **Not supported on
 mobile**. Plugin text is shown as plain text, and the phone runs no plugin code.
+
+## Appearance
+
+In the app open **Connection**, then **Appearance**, then **Open**. Every choice applies at once and is kept on this
+phone only.
+
+- **Theme.** **Light**, **Dark** or **System** (the default, which follows the phone's own setting). Below it, the
+  themes your plugins provide, next to **Default**; a plugin theme applies in the modes it supports (see
+  [Plugins on the phone](#plugins-on-the-phone)).
+- **Text size.** **Interface** (lists, headers, buttons and labels), **Content** (chat messages) and **Code** (code
+  blocks, tool calls and ids), each **Small**, **Medium** or **Large**. They add to the text size set for the phone.
+- **Accessibility.** **Motion**: **System** follows the phone's Reduce Motion setting, **Reduce** turns non-essential
+  animations off (screens cross-fade instead of sliding), **Allow** keeps them. **High contrast** makes secondary text
+  and borders stronger in light and dark, and with a plugin theme.
+
+Accent colour, density and terminal settings are on the computer only for now.
 
 ## Further reading
 

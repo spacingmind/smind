@@ -2,25 +2,29 @@
 // a nameable role, an API smaller than its implementation): ReconnectingBanner
 // moved here from ConnectionStatusCard.tsx. Mount/unmount animate via
 // Reanimated entering/exiting (only honoured on an Animated.View) -- FadeIn/FadeOut at duration.hover, skipped
-// entirely when the user prefers reduced motion (expo-animation: respect
-// useReducedMotion). Tokens only, never a hex literal.
+// entirely when motion is reduced (expo-animation: respect reduced motion). The app's own preference decides
+// (useReducedMotionPreference: Appearance's override, else the OS), so the animations opt out of Reanimated's own
+// OS check with ReduceMotion.Never. Tokens only, never a hex literal.
 
 import { ReactNode, useMemo } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { AppTheme } from '../theme';
-import { useAppTheme } from '../theme/ThemeProvider';
+import { useAppTheme, useReducedMotionPreference } from '../theme/ThemeProvider';
 
 export type BannerTone = 'neutral' | 'warning';
 
 export function Banner({ children, tone = 'neutral' }: { children: ReactNode; tone?: BannerTone }) {
   const theme = useAppTheme();
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReducedMotionPreference();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const dot = tone === 'warning' ? theme.statusDot.warning : theme.foregroundSubtlest;
   const motion = reduceMotion
     ? {}
-    : { entering: FadeIn.duration(theme.duration.hover), exiting: FadeOut.duration(theme.duration.hover) };
+    : {
+        entering: FadeIn.duration(theme.duration.hover).reduceMotion(ReduceMotion.Never),
+        exiting: FadeOut.duration(theme.duration.hover).reduceMotion(ReduceMotion.Never),
+      };
   return (
     <Animated.View style={styles.container} accessibilityRole="alert" accessibilityLiveRegion="polite" {...motion}>
       <View style={[styles.dot, { backgroundColor: dot }]} />
