@@ -37,6 +37,68 @@ Environment:
 - `.github/workflows/e2e-weekly-report.yml` (Mondays 04:23 UTC) downloads the timing artifacts of the last 20 runs and runs `flake-report.mjs --weekly`: flake rate and p50/p95 per spec, plus `Quarantine candidates` (more than 2 flaky runs in 20). With at least one candidate it opens or updates one `e2e-flaky` issue.
 - The report script has its own tests: `bun run test:scripts` (or `node --test web/e2e/scripts/*.test.mjs`).
 
+### PR subset measurement (AC5 remeasure, 2026-12-14)
+
+**The required-check promotion bar is still not met: the PR job got slower.** Collected 2026-12-14 from the
+`e2e.yml` runs API: every run created after the 2026-12-03 snapshot below, **500 runs created 2026-12-03 14:47:08 UTC
+through 2026-12-13 18:21:53 UTC** (490 `pull_request`, 10 `schedule`; `e2e.yml` has no `merge_group` trigger), with
+the `e2e` job of every attempt (510 attempts). The [510-row ledger](../../docs/validation/1076-e2e-runner-history-2026-12-14.csv)
+keeps run ID, attempt, event, conclusion, job and Playwright-step seconds, failed step and head SHA, one row per attempt.
+
+| Population / metric | 2026-12-14 (this window) | 2026-12-03 snapshot |
+|---|---|---|
+| PR job attempts | 500: 375 success, 28 failure, 96 cancelled, 1 cancelled before the job started | 97 |
+| Completed PR job runtime (403 success/failure attempts) | p50 **8m06s (486 s)**; p95 **9m43s (583 s)**; max 11m43s | p50 7m14s; p95 8m41s |
+| Successful PR job runtime (375) | p50 8m07s (487 s); p95 9m41s (581 s) | p95 8m21s |
+| Playwright step (399 attempts that reached it) | p50 **6m13s (373 s)**; p95 **7m21s (441 s)** | p50 5m35s; p95 6m41s |
+| Completed PR jobs over 6 min / over 8 min | 399 / 403; 211 / 403 | |
+| PR runs with a completed attempt | 399: 371 green on the first attempt, 4 red then green on a re-run of the same SHA, 24 red | |
+| Re-run-to-pass (job-level retried pass) | **4 / 399 = 1.0%** (3 in the Playwright step, 1 Build step that hit a Go module proxy stream error) | |
+| First-attempt red | 28 / 399 = 7.0% (24 Playwright step, 4 Build step) | 5 / 89 |
+| Test-level retry-pass (`status: "flaky"`) | **unknown**: see below | 6 / 87 suites (6.90%); 6 / 28,076 tests |
+| Consecutive green PR runs at 2026-12-13 18:21 UTC | **28** first-attempt greens (longest in window 59); 66 if a re-run-to-pass counts as green | 34; 3 without retries |
+| Nightly full matrix (`schedule`) | 10/10 success; p50 13m32s, max 16m07s (35-minute cap) | |
+
+Where the time goes (375 successful PR jobs, p50/p95): Playwright 6m11s/7m18s, Build 64 s/95 s, Install Chromium
+17 s/35 s, everything else under 15 s; queue time p50 2 s. Playwright is about three quarters of the job, so trimming
+setup alone cannot reach a 6-minute p95. No PR job reached the 12-minute cap.
+
+Retries inside a green job are not visible in the job conclusion: Playwright retries once in CI and a retry-pass still
+exits 0. The test-level count needs the `e2e-timing-<run>` artifacts (409 unexpired in this window). Their download
+redirects to the Actions artifact storage host, which the collecting session's network could not reach, so this window
+has **no test-level flake number**. That is unknown coverage, not zero flakes. One indirect signal: the 2026-12-07
+`e2e-weekly-report` run passed its quarantine-candidate check (at least one spec with more than 2 flaky runs in its
+20-run window) and then failed in the step that opens the `e2e-flaky` issue, so no such issue exists. Failed PR jobs
+were not re-run in most cases and many repeat on one branch (7 on one PR branch, 5 on another), which reads as
+in-progress PRs that were red for a real reason; without logs or failure artifacts each one stays unclassified, so the
+re-run-to-pass rate is a lower bound on flakiness. Three Build-step failures were build errors in the code (a Go
+`undefined:` symbol, twice `build:web` exiting 2, per the check-run annotations); one was the Go proxy error above.
+
+Method (read-only REST API; job timings and annotations need no artifact download):
+
+```sh
+gh api "repos/spacingmind/smind/actions/workflows/e2e.yml/runs?per_page=100&page=$k"   # k=1..10; keep created_at > 2026-12-03T12:54:17Z
+gh api "repos/spacingmind/smind/actions/runs/$run_id/attempts/$attempt/jobs?per_page=100" # every attempt 1..run_attempt
+gh api "repos/spacingmind/smind/check-runs/$job_id/annotations"                           # failed jobs only
+```
+
+Take the job named exactly `e2e`. Job runtime is `completed_at - started_at` (excludes queue time); the Playwright
+figure uses the `Playwright` step's timestamps. Percentiles are nearest rank (`ceil(p * N)`, one-based) over completed
+(`success`/`failure`) `pull_request` attempts; cancelled attempts (concurrency cancels on a new push) and the scheduled
+full matrix are excluded. A run counts as a re-run-to-pass when its first completed attempt failed and a later attempt
+of the same run, hence the same head SHA, succeeded. Streaks walk PR runs newest first by `created_at`, skip runs with
+no completed attempt, and stop at the first run whose first completed attempt failed (the 66 variant uses the run's
+final conclusion). The ledger reproduces the runtime numbers without the API:
+`python3 -c 'import csv,math; r=[x for x in csv.DictReader(open("docs/validation/1076-e2e-runner-history-2026-12-14.csv")) if x["event"]=="pull_request" and x["conclusion"] in ("success","failure")]; v=sorted(int(x["job_seconds"]) for x in r); print(len(v), v[math.ceil(.5*len(v))-1], v[math.ceil(.95*len(v))-1])'`
+prints `403 486 583`.
+
+Promotion assessment (no setting or policy changed): 20 consecutive green runs **passes** (28 strict). Flake under 2%
+**passes at job level** (1.0% re-run-to-pass) but **is unproven at test level**: the last measured window had 6.90% of
+PR suites with a retry-pass, and this window could not be measured. p95 under 6 min **fails** (9m43s; the Playwright
+step alone is 7m21s), and the issue's recommended 8-minute target **also fails** (p50 is already 8m06s). The runtime
+grew about 12% in ten days as specs were added. Choosing the target, the flake denominator and whether to trim the PR
+subset stays with the Human, as does flipping the required check.
+
 ### PR subset measurement (AC5, 2026-12-03)
 
 **The required-check promotion bar is not met.** The last 100 completed workflow runs returned at collection time
