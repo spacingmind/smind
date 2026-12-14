@@ -276,7 +276,13 @@ function TabsContent({
       data-orientation={ctx.orientation}
       hidden={!isActive}
       tabIndex={isActive ? 0 : undefined}
-      className={cn("flex-1 text-ui-base outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
+      // B-11 (#1077): the active panel is a Tab stop, so it needs a ring a person can see. A box-shadow ring sits
+      // outside the box and is clipped wherever the panel fills an overflow-hidden pane (the chat tab does), so the
+      // ring is an outline drawn just inside the edge, which paints above the panel's own content.
+      className={cn(
+        "flex-1 text-ui-base outline-none focus-visible:outline-solid focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        className
+      )}
       {...props}
     />
   )

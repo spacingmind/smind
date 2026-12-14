@@ -19,7 +19,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
-import { daemonSentence } from "@/lib/daemon-sentence";
+import { daemonSentence, hostLabelInSentence } from "@/lib/daemon-sentence";
 import { Icons } from "@/lib/icons";
 import { expandHome, normalizeProjectPath, samePath } from "@/lib/project-path";
 import { mergeWorkspaces, recordRecent } from "@/lib/project-recents";
@@ -29,6 +29,20 @@ import { hasTrafficLights } from "@/lib/window-chrome";
 import { recentWorkspaceParentDirs } from "@/lib/workspace-tree";
 import type { FsListDirResult, SessionProject, Workspace } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
+
+/** Go's own wording for a path that is not there (the daemon passes `stat <path>: no such file or directory` through). */
+const MISSING_PATH = /no such file or directory|does not exist|cannot find the (?:file|path)/i;
+
+/**
+ * A-15 (#1077): `workspace.create` on a path that is not there answers with Go's raw stat error
+ * (`workspace path "/x": stat /x: no such file or directory`). The person reads the same plain sentence the folder
+ * check says before submit; every other refusal is the daemon's sentence as before.
+ */
+export function openFolderErrorSentence(message: string, hostName: string): string {
+  if (MISSING_PATH.test(message)) return `This folder does not exist on ${hostLabelInSentence(hostName)}.`;
+  if (/is not a directory/i.test(message)) return "This path is a file, not a folder.";
+  return daemonSentence(message);
+}
 
 /** The settings dialog's small-size breakpoints (UI cleanup B3 D2): at or below either one this dialog is the full-bleed sheet. */
 const SHEET_MAX_WIDTH = 860;
@@ -313,7 +327,7 @@ function AddProjectBody({
     } catch (err) {
       // The form stays open with the path and the name kept: the person
       // fixes what the daemon refused and tries again (D6).
-      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+      setError(openFolderErrorSentence(err instanceof Error ? err.message : String(err), hostName));
     } finally {
       setPending(false);
     }
@@ -466,7 +480,7 @@ function AddProjectBody({
       setDone({ workspace: ws, how: "created" });
     } catch (err) {
       if (!mountedRef.current) return;
-      setError(daemonSentence(err instanceof Error ? err.message : String(err)));
+      setError(openFolderErrorSentence(err instanceof Error ? err.message : String(err), hostName));
     } finally {
       if (mountedRef.current) setSessionPendingPath(null);
     }

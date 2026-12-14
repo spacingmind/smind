@@ -267,6 +267,31 @@ describe("Add project dialog", () => {
     expect(onProjectReady).not.toHaveBeenCalled();
   });
 
+  it("add_project_bad_path_error_is_plain_wording_not_the_raw_stat_text", async () => {
+    // A-15 (#1077): a path submitted before the folder check judged it (Enter, no blur) reaches the daemon, which
+    // answers with Go's raw stat error. The person reads the folder check's plain sentence instead.
+    platformState.desktop = true;
+    platformState.current = ownHost("bad-path");
+    const { client } = renderDialog();
+    await flush();
+
+    fireEvent.change(screen.getByTestId("add-project-path-input"), { target: { value: "/w/nope" } });
+    await flush();
+    fireEvent.click(screen.getByTestId("add-project-submit"));
+
+    const create = await waitFor(() => client.nth("workspace.create"));
+    await act(async () => {
+      create.reject(new Error('workspace.create: workspace path "/w/nope": stat /w/nope: no such file or directory'));
+    });
+    await flush();
+
+    const error = screen.getByTestId("add-project-error");
+    expect(error).toHaveTextContent("This folder does not exist on this Mac.");
+    expect(error).not.toHaveTextContent("stat");
+    expect(error).not.toHaveTextContent("no such file");
+    expect(screen.getByTestId("add-project-path-input")).toHaveValue("/w/nope");
+  });
+
   it("add_project_browse_home_place_lists_the_daemon_home", async () => {
     const { client } = renderDialog();
     await flush();

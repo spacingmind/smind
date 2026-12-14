@@ -102,7 +102,11 @@ describe("Tabs", () => {
       </Tabs>,
     )
     const panel = screen.getByRole("tabpanel")
-    expect(panel.className).toContain("focus-visible:ring-2")
-    expect(panel.className).toContain("focus-visible:ring-ring")
+    expect(panel).toHaveAttribute("tabindex", "0")
+    // B-11: an outline drawn inside the edge, so an overflow-hidden pane cannot clip it (a box-shadow ring was clipped).
+    expect(panel.className).toContain("focus-visible:outline-solid")
+    expect(panel.className).toContain("focus-visible:outline-2")
+    expect(panel.className).toContain("focus-visible:-outline-offset-2")
+    expect(panel.className).toContain("focus-visible:outline-ring")
   })
 })
