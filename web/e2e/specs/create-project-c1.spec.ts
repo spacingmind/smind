@@ -226,7 +226,9 @@ test('UC-C1-07 a daemon error is a sentence and the dialog stays', async ({ app 
 
   const error = page.getByTestId('add-project-error')
   await expect(error).toBeVisible()
-  await expect(error).toContainText('no such file or directory')
+  // A-15 (#1077): the daemon's raw stat error for a missing path reads as the folder check's plain sentence.
+  await expect(error).toContainText(/This folder does not exist on /)
+  await expect(error).not.toContainText('no such file')
   await expect(error).not.toContainText('workspace.create')
   await shot(page, testInfo, 'UC-C1-07-error')
   // The dialog stays open with the typed path kept, ready to fix and retry.
