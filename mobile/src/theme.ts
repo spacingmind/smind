@@ -10,6 +10,12 @@
 // doesn't apply). expo-native-ui: `boxShadow` carries CSS-style shadow
 // strings, never RN shadow/elevation objects.
 //
+// Every colour maps to a row of web's token table
+// (web/packages/ui/src/lib/zcode-tokens.json, the reference-parity Stage 1
+// table) or is listed as mobile-only; __tests__/themeTokenDrift.test.ts
+// fails when a value drifts from the table. The status text tier uses the
+// web's AA text values (--success, --destructive, --warning-text).
+//
 // AppThemeProvider/useAppTheme (theme/ThemeProvider.tsx) resolve `system`
 // via useColorScheme() by default. They're kept in a separate file, not
 // colocated here: this codebase's vitest setup has no react-native
@@ -109,7 +115,7 @@ export const lightTheme: AppTheme = {
   primary: '#000000',
   primaryForeground: '#ffffff',
   secondary: '#e6e6e6',
-  status: { success: '#166b32', danger: '#c42b2b', warning: '#a85f00', running: '#a85f00' },
+  status: { success: '#167333', danger: '#ba2424', warning: '#a84a00', running: '#a84a00' },
   statusDot: { success: '#1e8a3e', danger: '#e03131', warning: '#e07b00', running: '#e07b00' },
   waiting: { surface: '#eaf7ee', foreground: '#166b32' },
   unread: '#0ea5e9',

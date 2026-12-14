@@ -68,7 +68,7 @@ describe('Zai token values', () => {
     expect(lightTheme.card).toBe('#ffffff');
     expect(lightTheme.primary).toBe('#000000');
     expect(lightTheme.primaryForeground).toBe('#ffffff');
-    expect(lightTheme.status.danger).toBe('#c42b2b');
+    expect(lightTheme.status.danger).toBe('#ba2424');
     expect(lightTheme.statusDot.danger).toBe('#e03131');
     expect(lightTheme.secondary).toBe('#e6e6e6');
     expect(lightTheme.waiting.surface).toBe('#eaf7ee');
