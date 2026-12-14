@@ -429,7 +429,9 @@ describe("CommandPalette profile glyphs (issue 1130)", () => {
     const glyph = within(row).getByTestId("profile-glyph");
     expect(glyph).toHaveAttribute("data-initials", "QF");
     // The same rendering the picker rows and the profile editor preview use.
-    const standalone = render(<ProfileGlyph name="Quick Fixes" id="7" />).getByTestId("profile-glyph");
+    // Query inside its own container: the palette row's glyph is also in the document.
+    const { container } = render(<ProfileGlyph name="Quick Fixes" id="7" />);
+    const standalone = within(container).getByTestId("profile-glyph");
     expect(glyph.getAttribute("data-shape")).toBe(standalone.getAttribute("data-shape"));
     expect(glyph.textContent).toBe(standalone.textContent);
   });
