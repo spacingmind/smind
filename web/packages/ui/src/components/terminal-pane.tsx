@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Terminal, type ITheme } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import { SearchAddon } from "@xterm/addon-search";
@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { TerminalKeyBar, type TerminalModifier } from "@/components/terminal-key-bar";
 import { useKeyboardInset } from "@/hooks/use-keyboard-inset";
 import { useSendTextToChat } from "@/hooks/use-send-text-to-chat";
+import { useEffectiveTerminalAppearance } from "@/hooks/use-terminal-appearance";
 import { useTheme } from "@/hooks/use-theme";
 import { useActionHandler } from "@/keyboard/keyboard-provider";
 import { formatBytes } from "@/lib/attachments/format";
@@ -21,6 +22,7 @@ import { buildTerminalBlock } from "@/lib/send-set";
 import { activateTerminalLink, findTerminalLinks, type TerminalLinkMatch } from "@/lib/terminal-links";
 import { resolveTerminalPath } from "@/lib/terminal-path";
 import { encodeTerminalKey, hasPendingModifiers, resolvePendingModifierData, terminalKeyInput } from "@/lib/terminal-keys";
+import { BASE_CODE_FONT_PX, CODE_FONT_FAMILY, terminalPalette } from "@/lib/terminal-appearance";
 import { loadTerminalScrollback } from "@/lib/terminal-prefs";
 import {
   bindTerminal,
@@ -71,6 +73,8 @@ export interface TerminalHandle {
   reset?(): void;
   /** Re-applies the terminal's chrome colors (background/foreground/cursor/selection) -- optional so FakeTerminalHandle (this file's own test suite) doesn't need to implement it; xterm.js's own `options.theme` setter triggers a redraw. */
   setTheme?(theme: ITheme): void;
+  /** Changes the font family and pixel size (Appearance's terminal font, #1159); the pane re-fits afterwards since the cell size changes. Optional for the same reason setTheme is. */
+  setFont?(font: TerminalFont): void;
   /** The currently selected text, for the Copy affordance (Item 20). Optional for the same reason setTheme is. */
   getSelection?(): string;
   /** Fires whenever the selection changes, so Copy can be disabled when there's nothing to copy. A handle that can't report this leaves Copy enabled -- a silent no-op beats a permanently-dead button. */
@@ -106,21 +110,28 @@ export interface TerminalFindHandle {
   onDidChangeResults(callback: (result: TerminalFindResult) => void): { dispose(): void };
 }
 
+export interface TerminalFont {
+  fontFamily: string;
+  fontSize: number;
+}
+
+/** What a terminal handle is created with. The font comes from Appearance (#1159); absent, it is the code font at 13px. */
+export interface TerminalCreateOptions extends Partial<TerminalFont> {
+  scrollback: number;
+}
+
 /**
  * xterm's own default is `courier-new, courier, monospace` at 15px, which renders as a bold serif
- * Courier in a UI that is otherwise Geist. The platform's UI monospace stack at 13px (Tailwind's
- * `font-mono` stack, i.e. SF Mono / Menlo on macOS) reads like every other terminal.
+ * Courier in a UI that is otherwise Geist. The code font (the platform's UI monospace stack, see
+ * lib/terminal-appearance.ts) at 13px reads like every other terminal; Appearance can change both.
  */
-const TERMINAL_FONT_FAMILY = 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace';
-const TERMINAL_FONT_SIZE = 13;
-
-function createRealTerminal({ scrollback }: { scrollback: number }): TerminalHandle {
+function createRealTerminal({ scrollback, fontFamily, fontSize }: TerminalCreateOptions): TerminalHandle {
   const term = new Terminal({
     convertEol: true,
     cursorBlink: true,
     scrollback,
-    fontFamily: TERMINAL_FONT_FAMILY,
-    fontSize: TERMINAL_FONT_SIZE,
+    fontFamily: fontFamily ?? CODE_FONT_FAMILY,
+    fontSize: fontSize ?? BASE_CODE_FONT_PX,
   });
   const fit = new FitAddon();
   term.loadAddon(fit);
@@ -138,6 +149,10 @@ function createRealTerminal({ scrollback }: { scrollback: number }): TerminalHan
     size: () => ({ cols: term.cols, rows: term.rows }),
     setTheme: (theme) => {
       term.options.theme = theme;
+    },
+    setFont: (font) => {
+      term.options.fontFamily = font.fontFamily;
+      term.options.fontSize = font.fontSize;
     },
     getSelection: () => term.getSelection(),
     getLastLines: (count) => {
@@ -270,12 +285,15 @@ export function TerminalPane({
   /** Real-time connection status from App.tsx -- see TaskDetailPane's identical prop for why. Defaults to "connected" so every existing caller/test keeps behaving exactly as before. */
   connectionStatus?: ConnectionStatus;
   /** Overridable for tests -- see TerminalHandle's doc comment. Defaults to a real xterm.js + FitAddon instance. */
-  createTerminal?: (options: { scrollback: number }) => TerminalHandle;
+  createTerminal?: (options: TerminalCreateOptions) => TerminalHandle;
   /** Opens a matched terminal path after the client filter and a successful file.stat (DT3-A). Optional: a pane without it shows URL links only. */
   onOpenFile?: (path: string, line?: number, col?: number) => void;
 }) {
   const key = tabKey ?? `${task.ID}:terminal`;
   const { resolved } = useTheme();
+  // Appearance's terminal font and colour theme (#1159), separate from the code font and syntax colours.
+  const appearance = useEffectiveTerminalAppearance();
+  const palette = useMemo(() => terminalPalette(appearance.theme, resolved), [appearance.theme, resolved]);
   const keyboardInset = useKeyboardInset();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<TerminalHandle | null>(null);
@@ -359,7 +377,11 @@ export function TerminalPane({
     const container = containerRef.current;
     if (!container) return;
 
-    const term = createTerminal({ scrollback: loadTerminalScrollback() });
+    const term = createTerminal({
+      scrollback: loadTerminalScrollback(),
+      fontFamily: appearance.fontFamily,
+      fontSize: appearance.fontSize,
+    });
     term.open(container);
     try {
       term.fit();
@@ -368,7 +390,7 @@ export function TerminalPane({
       // been laid out) -- best-effort only, the terminal keeps its
       // default size.
     }
-    term.setTheme?.(resolveTerminalTheme());
+    term.setTheme?.(resolveTerminalTheme(palette));
     termRef.current = term;
 
     return () => {
@@ -385,13 +407,29 @@ export function TerminalPane({
   }, [active]);
 
   // Re-applies the terminal's chrome whenever the app's resolved theme
-  // changes (a live toggle, or the OS query flipping while on "system") --
-  // unlike CodeMirror's var()-based styling, xterm's theme option needs
-  // literal colors re-applied on every change (see lib/terminal-theme.ts's
-  // doc comment).
+  // changes (a live toggle, or the OS query flipping while on "system") or
+  // Appearance picks another terminal colour theme -- unlike CodeMirror's
+  // var()-based styling, xterm's theme option needs literal colors
+  // re-applied on every change (see lib/terminal-theme.ts's doc comment).
+  // `resolved` stays a dependency: the "Same as app" palette is the same
+  // var() references in both schemes, but they resolve differently.
   useEffect(() => {
-    termRef.current?.setTheme?.(resolveTerminalTheme());
-  }, [resolved]);
+    termRef.current?.setTheme?.(resolveTerminalTheme(palette));
+  }, [palette, resolved]);
+
+  // A changed terminal font (Appearance, or the Code size step it follows)
+  // reaches an open terminal without a remount; the cell size changes, so
+  // the terminal re-fits to its container.
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term?.setFont) return;
+    term.setFont({ fontFamily: appearance.fontFamily, fontSize: appearance.fontSize });
+    try {
+      term.fit();
+    } catch {
+      // No usable layout yet -- best-effort, as at mount.
+    }
+  }, [appearance.fontFamily, appearance.fontSize]);
 
   // Resize the terminal to fit its container whenever the container's own
   // size changes (pane resize, browser window resize). fit()'s resulting
@@ -940,7 +978,12 @@ export function TerminalPane({
           <SendToAgentMenu testId="terminal-send-menu" getEntries={getSendEntries} />
         </div>
       )}
-      <div data-testid="terminal-inset" className="relative min-h-0 flex-1 bg-panel p-2">
+      <div
+        data-testid="terminal-inset"
+        className="relative min-h-0 flex-1 bg-panel p-2"
+        // A chosen terminal theme paints its own background; the inset around xterm takes it too, so no panel-coloured frame shows.
+        style={appearance.theme ? { backgroundColor: palette.background } : undefined}
+      >
         {/* Inset lives on this wrapper, never on the fit host: FitAddon ignores the host's own padding. */}
         <div ref={containerRef} data-testid="terminal-container" className="terminal-xterm-shell h-full" />
         {findOpen && (

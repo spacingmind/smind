@@ -752,7 +752,7 @@ describe("TerminalPane scrollback (Item 20)", () => {
     );
     await flush();
 
-    expect(capturedOptions).toEqual({ scrollback: DEFAULT_TERMINAL_SCROLLBACK });
+    expect(capturedOptions).toMatchObject({ scrollback: DEFAULT_TERMINAL_SCROLLBACK });
   });
 
   it("honors a scrollback size persisted by the settings screen (Item 13's eventual home for this)", async () => {
@@ -773,7 +773,7 @@ describe("TerminalPane scrollback (Item 20)", () => {
     );
     await flush();
 
-    expect(capturedOptions).toEqual({ scrollback: 5000 });
+    expect(capturedOptions).toMatchObject({ scrollback: 5000 });
   });
 });
 

@@ -2,8 +2,10 @@ import type { ITheme } from "@xterm/xterm";
 import type { ISearchDecorationOptions } from "@xterm/addon-search";
 
 /**
- * Resolves a CSS custom property (as currently applied to `<html>`, i.e.
- * after `.dark` is toggled) to a literal color string xterm.js can use --
+ * Resolves a CSS colour expression -- a `var(--token)` reference to a
+ * custom property as currently applied to `<html>` (i.e. after `.dark` is
+ * toggled), or a literal colour from a chosen terminal theme (#1159) --
+ * to a literal color string xterm.js can use --
  * xterm's `ITheme` fields are plain CSS color strings, not live `var()`
  * references, so they need to be captured once per theme change and
  * re-applied (see terminal-pane.tsx's effect), unlike CodeMirror's own
@@ -16,9 +18,9 @@ import type { ISearchDecorationOptions } from "@xterm/addon-search";
  * function it was specified with (OKLCH, a named color, whatever), which
  * sidesteps needing an OKLCH-aware parser here or in xterm.
  */
-function resolveCssColor(varName: string): string {
+function resolveCssColor(value: string): string {
   const probe = document.createElement("span");
-  probe.style.color = `var(${varName})`;
+  probe.style.color = value;
   probe.style.display = "none";
   document.body.appendChild(probe);
   const resolved = getComputedStyle(probe).color;
@@ -62,19 +64,32 @@ const TERMINAL_THEME_TOKENS = {
   brightWhite: "--color-terminal-bright-white",
 } satisfies Partial<Record<keyof ITheme, string>>;
 
+/** The xterm colour fields a terminal palette sets. */
+export type TerminalColourField = keyof typeof TERMINAL_THEME_TOKENS;
+
+/** A terminal palette: one CSS colour expression (a `var()` reference or a literal colour) per xterm colour field. */
+export type TerminalPalette = Record<TerminalColourField, string>;
+
+export const TERMINAL_COLOUR_FIELDS = Object.keys(TERMINAL_THEME_TOKENS) as TerminalColourField[];
+
 /**
- * The terminal's full chrome + 16-color ANSI palette, pulled from the
- * app's own `--color-terminal-*` tokens so xterm no longer defaults to
- * a fixed palette regardless of the app's theme.
+ * The "Same as app" palette: every field reads the app's own `--color-terminal-*` tokens (or the pane surface), so
+ * the terminal follows the app theme, including a plugin or imported app theme's terminal tokens.
  */
-export function resolveTerminalTheme(): ITheme {
+export function appTerminalPalette(): TerminalPalette {
+  const palette = {} as TerminalPalette;
+  for (const field of TERMINAL_COLOUR_FIELDS) palette[field] = `var(${TERMINAL_THEME_TOKENS[field]})`;
+  return palette;
+}
+
+/**
+ * The terminal's full chrome + 16-color ANSI palette as literal colours xterm can use. Without an argument it is the
+ * app's own `--color-terminal-*` tokens, so xterm no longer defaults to a fixed palette regardless of the app's
+ * theme; with a palette (a terminal colour theme chosen in Appearance, #1159) it resolves that palette instead.
+ */
+export function resolveTerminalTheme(palette: TerminalPalette = appTerminalPalette()): ITheme {
   const theme: ITheme = {};
-  for (const [field, varName] of Object.entries(TERMINAL_THEME_TOKENS) as [
-    keyof typeof TERMINAL_THEME_TOKENS,
-    string,
-  ][]) {
-    theme[field] = resolveCssColor(varName);
-  }
+  for (const field of TERMINAL_COLOUR_FIELDS) theme[field] = resolveCssColor(palette[field]);
   return theme;
 }
 
@@ -87,8 +102,8 @@ export function resolveTerminalTheme(): ITheme {
  * extra wiring.
  */
 export function resolveSearchDecorations(): ISearchDecorationOptions {
-  const match = resolveCssColor("--find-highlight");
-  const active = resolveCssColor("--find-highlight-active");
+  const match = resolveCssColor("var(--find-highlight)");
+  const active = resolveCssColor("var(--find-highlight-active)");
   return {
     matchBackground: match,
     matchBorder: match,
