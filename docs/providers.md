@@ -179,6 +179,13 @@ It is computed in the web UI from the cached report's `usedPct`/`remainingPct`, 
 `fetchedAt` only, is labelled an estimate with its sample age, and is display-only: it triggers no usage fetch, and
 routing, gates and cooldowns never read it.
 
+Usage history (#1131; see [ui.md](ui.md#usage-history-issue-1131)) is recorded smind activity, kept apart from plan
+usage limits: daily tokens come from `usage.summary` (`scope: runs`) per local day and recent sessions from the runs
+the daemon still holds in memory, so the session list is a labelled sample, not complete history. Opening it reads the
+plan usage cache only and starts no provider call. The Usage overview's cost estimates stay in Settings → Usage →
+Token usage, with the list-price/subscription caveat, and a missing price stays unknown; the History tab, sidebar
+summaries, run chips and composer controls show no cost estimate.
+
 Gate freshness (#1070): when a plan window (or any gate) has a known end time, the gate source arms one timer at the earliest
 pending edge and publishes `provider.updated` once when it passes — an open picker's stale gate clears itself without a poll and
 without any provider call. A second tick publishes nothing; the startup seed records the state without publishing.
