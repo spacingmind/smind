@@ -13,6 +13,8 @@ import { desktop, isDesktop, type DesktopAppearance, type TaskWindowTheme, type 
 import { useEffect, useState } from "react";
 import { ACCENT_SWATCHES } from "@/lib/accent";
 import { usePluginThemeStore } from "@/stores/plugin-theme-store";
+import { ImportedThemesGroup } from "@/components/settings/imported-themes-group";
+import { useEnabledImportedThemes } from "@/stores/imported-themes-store";
 import type { FontSizes, FontSizeStep, MotionPreference } from "@/lib/settings-preferences";
 import type { ThemePreference } from "@/lib/theme";
 import { Icons } from "@/lib/icons";
@@ -147,7 +149,8 @@ export function AppearanceSection() {
   const { preference, resolved, setPreference } = useTheme();
   const accent = useAccentStore((s) => s.value);
   const setAccent = useAccentStore((s) => s.set);
-  const pluginThemes = usePluginThemes();
+  // Plugin themes plus enabled themes imported from files (#1157): one picker for both.
+  const pluginThemes = [...usePluginThemes(), ...useEnabledImportedThemes()];
   const selectedTheme = usePluginThemeStore((state) => state.value);
   const setSelectedTheme = usePluginThemeStore((state) => state.set);
   const themeOptions = [
@@ -257,7 +260,7 @@ export function AppearanceSection() {
 
       {pluginThemes.length > 0 && (
         <SettingsGroup testId="settings-plugin-themes">
-          <SettingsRow label="Plugin theme">
+          <SettingsRow label="Plugin or custom theme">
             <div className="flex flex-col gap-2">
               <StepGroup
                 wrap
@@ -278,6 +281,8 @@ export function AppearanceSection() {
           </SettingsRow>
         </SettingsGroup>
       )}
+
+      <ImportedThemesGroup />
 
       <SettingsGroup title="Font size">
         {FONT_SIZE_AXES.map(({ axis, label, description }) => (

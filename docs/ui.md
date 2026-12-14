@@ -135,7 +135,7 @@ devices.
 
 The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or
 follow the system), the accent colour, the "Celebrate finished work" toggle, motion/high-contrast accessibility settings,
-plugin themes and the interface/content/code font sizes.
+plugin themes, custom themes imported from files and the interface/content/code font sizes.
 
 - **Accent colour.** Six hue swatches (Neutral, Blue, Green, Violet, Orange, Rose). Neutral is the default and keeps the
   shipped neutral accent; other swatches override `--primary`, `--primary-foreground`, `--ring` and the matching
@@ -149,6 +149,23 @@ plugin themes and the interface/content/code font sizes.
   existing light and dark themes, not a separate theme, so accent and density still apply. The effective preference is
   written to `html[data-reduced-motion]`; high contrast sets `html[data-high-contrast="true"]`. Non-essential animations,
   transitions, and the opt-in "done" check mark respect the effective preference.
+
+- **Custom themes (#1157).** A "Custom themes" group (`components/settings/imported-themes-group.tsx`) imports smind
+  theme files from one or more picked files or a folder (only its `.json` files are read, at most 50 per import, 256 KB
+  each). The format is smind's own JSON (`lib/imported-themes.ts`): the `light` and/or `dark` token sets of a plugin
+  theme file (every colour token, values in the plugin-theme grammar) plus optional `smindTheme: 1`, `id` and `label`,
+  so a plugin's theme file imports as is. A file is parsed with `JSON.parse` and checked token by token, never executed
+  or injected as stylesheet text; each file shows a result (Supported, or Unsupported with the reasons: invalid JSON,
+  another format, unknown or missing tokens, unsafe values, newer format version) and a declared-but-incomplete scheme
+  refuses the file. A theme without a light or dark variant is accepted with a note and leaves that scheme on the stock
+  theme, as plugin themes do. Imported themes are kept per device in `localStorage` (`smind:imported-themes`,
+  `stores/imported-themes-store.ts`), each with a light/dark preview tile, an enable switch, Use and Remove. Enabled
+  ones also appear in the theme picker next to plugin themes (`<label> · imported`); their qualified id starts with
+  `@imported:`, which no plugin name can, and `PluginThemeApplier` resolves them from the local list rather than the
+  daemon, dropping the selection when the theme is disabled or removed. **Export** saves the theme in use (plugin or
+  imported) as `<id>.smind-theme.json` in the same format; the built-in theme is not exportable (its tokens use
+  `var()`/`color-mix()`, which the format does not allow). Only the smind format is read today; other formats (Warp
+  YAML, VS Code JSON) are refused with a note.
 
 - **Desktop window (desktop build only, #1160).** A "Desktop window" group sets sidebar **vibrancy** and its material
   (Sidebar, Window, HUD, Menu), **window opacity** (60 to 100%) and a **task window theme** (Same as app, Light, Dark,
