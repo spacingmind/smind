@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 func writeFile(t *testing.T, path, body string) {
@@ -46,6 +47,7 @@ func allSections() store.WorkspaceAgentContext {
 }
 
 func TestWorkspaceSnapshot_NonGitFolder(t *testing.T) {
+	testutil.Integration(t) // runs git
 	t.Parallel()
 	dir := snapshotRepo(t)
 	got := AgentSnapshot(context.Background(), dir, false, allSections())
@@ -78,6 +80,7 @@ func TestWorkspaceSnapshot_NonGitFolder(t *testing.T) {
 }
 
 func TestWorkspaceSnapshot_GitState(t *testing.T) {
+	testutil.Integration(t) // runs git
 	t.Parallel()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("git not installed")
@@ -112,6 +115,7 @@ func TestFormatGitStatus(t *testing.T) {
 }
 
 func TestWorkspaceSnapshot_CapAndTimeBudget(t *testing.T) {
+	testutil.Integration(t) // runs git
 	t.Parallel()
 	dir := snapshotRepo(t)
 	for i := 0; i < 30; i++ {
