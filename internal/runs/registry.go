@@ -958,6 +958,10 @@ type run struct {
 	permCause string
 	permWait  time.Duration
 
+	// bg is the background-job state that says a turn ended waiting on a
+	// job that died with it (#1524, background_wait.go). In memory only.
+	bg bgState
+
 	// pendingQuestions and questionAsks are ADR-0055's question state:
 	// the parked requests of this run by request id, and the recent asks the
 	// repeat guard counts. Both lazily initialised under mu (question.go).
@@ -2505,6 +2509,7 @@ func (reg *Registry) record(r *run, e Event) {
 	he := e
 	he.Raw = nil
 	r.notePermissionEventLocked(e)
+	r.noteBackgroundEventLocked(e)
 	r.history = append(r.history, he)
 	r.histBytes += eventBytes(he)
 	if e.Type == taskrunner.EventTypeDone && !r.budgetExceeded && !r.loopDetected && r.stopReason == "" {
@@ -2619,6 +2624,7 @@ func (reg *Registry) finish(r *run, err error) {
 	cause := agentErrorCause(r.history)
 	rateSignal := r.rateSignal
 	permCause := r.permCause
+	bgCause := r.backgroundWaitCauseLocked(stopReason)
 	r.mu.Unlock()
 
 	if pluginStoppedNote != "" {
@@ -2667,6 +2673,11 @@ func (reg *Registry) finish(r *run, err error) {
 		status = StatusDone
 		// A turn a permission cut short says why (#1479).
 		errMsg = EndCause(stopReason, permCause)
+		if errMsg == "" {
+			// A turn that ended waiting on a background job that died with
+			// it says so, so the parent acts on it (#1524).
+			errMsg = bgCause
+		}
 		// Claude Code answers an exhausted account with a normal, EMPTY result
 		// whose only text is its refusal ("You've hit your session limit ·
 		// resets 1pm"): the run "succeeds" with zero work and the tree stalls

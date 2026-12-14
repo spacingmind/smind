@@ -499,8 +499,8 @@ func (c *FollowConsumer) noticeStall(e events.Event) error {
 	if err != nil {
 		since = e.CreatedAt.UTC().Truncate(time.Second)
 	}
-	block := fmt.Sprintf("[child event]\n- task #%d %q is stalled: no meaningful progress for %dm (since %s). Check it, unblock it or stop it.",
-		e.TaskID, p.Title, p.Minutes, since.UTC().Format(time.RFC3339))
+	block := fmt.Sprintf("[child event]\n- task #%d %q is stalled: no meaningful progress for %dm (since %s). %sCheck it, unblock it or stop it.",
+		e.TaskID, p.Title, p.Minutes, since.UTC().Format(time.RFC3339), c.reg.stallRunFacts(e.TaskID))
 	return c.noticeFollowers(e.TaskID, block, store.StallNoticeID(e.TaskID, since), "stall notice")
 }
 

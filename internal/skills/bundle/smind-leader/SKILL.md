@@ -71,6 +71,6 @@ Final message: the plan path, what shipped (PR links), what each verified, what 
 
 ## Guard rails
 
-- Never end a turn waiting on a background command or monitor you started, and never on a question the brief answers: end each turn on a tool call or the final report.
+- Never end a turn waiting on a background command or monitor you started, and never on a question the brief answers: end each turn on a tool call or the final report. Run long checks such as `scripts/verify.sh` in the foreground with a timeout: a background job stops with your run, so its notification never comes.
 - Record the process ids of anything you start (a sandbox daemon, a dev server) and kill only those. Never kill by name pattern. Use an isolated `SMIND_HOME` and port for any sandbox daemon.
 - A failed child with `failureKind` `rate_limited` hit a provider quota; `resetAt` says when it resets. The seats are seeded to wait and re-run at the reset; otherwise start a NEW chat (`chat_new`) with a self-contained brief: the task's worktree and commits carry over, the old chat's context does not.

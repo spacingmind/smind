@@ -93,7 +93,7 @@ func (reg *Registry) childEventFacts(task store.Task, run store.Run) ChildEventF
 		}),
 		FailureKind: run.FailureKind, FailureWindow: run.FailureWindow, FailureResetAt: run.FailureResetAt, FailureResetInferred: run.FailureResetInferred,
 	}
-	if strings.HasPrefix(run.ErrMsg, StopReasonCancelled+": permission ") {
+	if strings.HasPrefix(run.ErrMsg, StopReasonCancelled+": permission ") || strings.HasPrefix(run.ErrMsg, BackgroundWaitPrefix) {
 		f.EndCause = run.ErrMsg
 	}
 	if a := failureActionOf(run.FailureKind, run.Provider, run.Model, run.FailureWindow, run.FailureResetAt, nil, 0); a != nil {
