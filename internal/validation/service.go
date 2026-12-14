@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -261,6 +262,7 @@ func (s *Service) SubmitVerdict(id int64, token, runID string, raw []byte) (View
 	if err := s.copyEvidence(val, &v); err != nil {
 		return View{}, err
 	}
+	s.reportDenial(val, &v)
 	stored, err := json.Marshal(v)
 	if err != nil {
 		return View{}, err
@@ -270,6 +272,48 @@ func (s *Service) SubmitVerdict(id int64, token, runID string, raw []byte) (View
 	}
 	s.publish(val.TaskID, id, v.Status)
 	return s.View(id)
+}
+
+// deniedDecisions are the permission audit outcomes that refused a tool call.
+var deniedDecisions = map[string]bool{"deny": true, "ask_human_deny": true, "ask_timeout_deny": true, "steward_deny": true}
+
+// reportDenial (#1211): a blocked contract_unrunnable verdict from a validator
+// whose own task had a tool call denied is a denial, not an unrunnable
+// contract. The daemon rewrites the reason to permission_denied and puts the
+// first denied call ahead of the summary, so the lead sees the real cause.
+func (s *Service) reportDenial(val store.Validation, v *Verdict) {
+	if v.Status != StatusBlocked || v.BlockedReason != ReasonContractUnrunnable || val.ValidatorTaskID == nil {
+		return
+	}
+	rows, err := s.DB.ListPolicyAudit(store.PolicyAuditFilter{TaskID: *val.ValidatorTaskID, Limit: 500})
+	if err != nil {
+		return
+	}
+	var first *store.PolicyAuditRow
+	for i := range rows { // newest first: the last match is the first denial
+		r := rows[i]
+		if deniedDecisions[r.Decision] && !r.CreatedAt.Before(val.CreatedAt) {
+			first = &rows[i]
+		}
+	}
+	if first == nil {
+		return
+	}
+	what := strings.TrimSpace(first.Tool + " " + first.Target)
+	prefix := fmt.Sprintf("Denied (%s): %s. ", first.Decision, what)
+	v.BlockedReason = ReasonPermissionDenied
+	v.Summary = truncateRunes(prefix+v.Summary, 800)
+}
+
+// truncateRunes cuts s to at most n bytes without splitting a rune.
+func truncateRunes(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // isValidatorRun reports whether runID is the validator's: the bound run, or

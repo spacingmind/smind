@@ -28,15 +28,21 @@ const (
 	ReasonNoToolchain        = "no_toolchain"
 	ReasonFlakyUnresolved    = "flaky_unresolved"
 	ReasonContractUnrunnable = "contract_unrunnable"
-	ReasonTimeout            = "timeout"
-	ReasonBudget             = "budget"
-	ReasonCrashed            = "crashed"
-	ReasonInterrupted        = "interrupted" // a daemon restart left the validation open
-	ReasonScopeViolation     = "scope_violation"
+	// ReasonPermissionDenied (#1211): a command the contract needs was denied
+	// (by the permission policy, the Human, a timeout or the Steward). The
+	// summary names the denied command. The daemon also writes it in place of
+	// contract_unrunnable when the validator's own task recorded a denial.
+	ReasonPermissionDenied = "permission_denied"
+	ReasonTimeout          = "timeout"
+	ReasonBudget           = "budget"
+	ReasonCrashed          = "crashed"
+	ReasonInterrupted      = "interrupted" // a daemon restart left the validation open
+	ReasonScopeViolation   = "scope_violation"
 )
 
 var validatorBlockedReasons = map[string]bool{
 	ReasonNoBrowser: true, ReasonNoToolchain: true, ReasonFlakyUnresolved: true, ReasonContractUnrunnable: true,
+	ReasonPermissionDenied: true,
 }
 
 var daemonBlockedReasons = map[string]bool{
