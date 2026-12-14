@@ -71,29 +71,44 @@ test('J49 keyboard only: every Tab stop shows a focus ring, Permission mode and 
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
   const stops: string[] = []
   const missing: string[] = []
-  const known: string[] = []
+  const regions: string[] = []
   for (let i = 0; i < 30; i++) {
     await page.keyboard.press('Tab')
     const info = await page.evaluate(() => {
       const e = document.activeElement as HTMLElement | null
       if (!e || e === document.body) return null
       const c = getComputedStyle(e)
-      // B-11 (P3): keyboard-focusable scroll regions have no visible ring; tracked in (removed 2026-12-09, see git history), not fixed here
+      // B-11 (#1077, fixed): keyboard-focusable regions -- a scroller the browser makes a Tab stop, and the chat
+      // tabpanel (tabindex=0) wrapping the scrolling log -- show a ring like every other stop. Kept as its own hard check.
       const scrolls = /auto|scroll/.test(c.overflowY) ? e.scrollHeight > e.clientHeight : /auto|scroll/.test(c.overflowX) && e.scrollWidth > e.clientWidth
-      // the stop seen in practice is the Radix chat tabpanel: tabindex=0, overflow visible, outline-none, wrapping the scrolling log (same B-11)
-      const scroller = (!e.hasAttribute('tabindex') && scrolls) || e.matches('[role=tabpanel][data-slot=tabs-content]')
+      const region = (!e.hasAttribute('tabindex') && scrolls) || e.matches('[role=tabpanel][data-slot=tabs-content]')
       const ring = (c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0) || (!!c.boxShadow && c.boxShadow !== 'none')
-      return { scroller, id: `${e.tagName.toLowerCase()}:${e.dataset.testid || e.getAttribute('aria-label') || (e.innerText || '').trim().slice(0, 24)}`, ring }
+      return { region, id: `${e.tagName.toLowerCase()}:${e.dataset.testid || e.getAttribute('aria-label') || (e.innerText || '').trim().slice(0, 24)}`, ring }
     })
     if (!info) continue
     stops.push(info.id)
-    if (!info.ring && info.scroller) known.push(info.id)
+    if (!info.ring && info.region) regions.push(info.id)
     else if (!info.ring) missing.push(info.id)
   }
   expect(stops.length, 'the tab walk reached real controls').toBeGreaterThan(10)
-  expect(known, 'known-b11 tab stops without a focus ring').toEqual([])
+  expect(regions, 'B-11: tabpanel and scroll-region tab stops without a focus ring').toEqual([])
   // soft: the rest of the keyboard journey still runs when a stop has no ring
   expect.soft(missing, 'tab stops without an outline or box-shadow').toEqual([])
+
+  // 1b) B-11: the chat tabpanel itself, reached by keyboard, draws its ring inside its own edge. A box-shadow ring (the
+  // old one) sits outside the box and the pane's overflow-hidden clips it, so the ring must be an inset outline.
+  const panel = page.locator('[role=tabpanel][data-slot=tabs-content]:not([hidden])').first()
+  await expect(panel).toBeVisible()
+  await tabOnto(page, panel)
+  const panelRing = await panel.evaluate((e) => {
+    const c = getComputedStyle(e)
+    return {
+      focusVisible: e.matches(':focus-visible'),
+      outline: c.outlineStyle !== 'none' && parseFloat(c.outlineWidth) > 0,
+      inside: parseFloat(c.outlineOffset) < 0,
+    }
+  })
+  expect(panelRing, 'chat tabpanel focus ring (B-11)').toEqual({ focusVisible: true, outline: true, inside: true })
 
   // 2) Permission mode and a sidebar collapse toggle show a ring when reached by keyboard
   const perm = page.getByRole('button', { name: /permission mode/i }).or(page.locator('[aria-label="Permission mode"]')).first()

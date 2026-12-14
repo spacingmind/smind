@@ -61,6 +61,9 @@ The web workspace root is `web/` (bun workspaces). Source layout under
   (`web/packages/ui/src/test/text-ui-scale.test.ts`), stacked or hand-rolled
   shadows, ad-hoc pane headers (use `PaneHeader`), a second font family.
 - When two surfaces do the same thing differently, the shared primitive wins.
+- Every keyboard Tab stop shows a focus ring. A focusable region that fills an `overflow-hidden` parent (the active
+  tab panel, `components/ui/tabs.tsx`) draws it as a 2px outline inset inside its edge, because a box-shadow ring
+  outside the box is clipped there (B-11, issue #1077; locked by `web/e2e/specs/a11y.spec.ts` J49).
 
 ## Icon registry
 
@@ -163,7 +166,13 @@ plugin themes and the interface/content/code font sizes.
   a task is always created from inside a workspace.
 - **New task from a row:** hovering or keyboard-focusing a workspace row shows a `+` ("New task in <workspace>") beside
   the ⋯ menu; a space row has the same `+` and opens the dialog with its Space field already set to that space (still
-  editable). The command palette keeps its "New task in <workspace>" entries.
+  editable). The command palette keeps its "New task in <workspace>" entries: one per workspace, so with nothing
+  selected there is never a workspace-less "New task" that would have to guess (A-14, issue #1077; a lone workspace's
+  entry reads just "New task").
+- **Add project, a path that is not there (A-15, issue #1077):** the folder check says "This folder does not exist on
+  <host>." under the field before submit. A submit that reaches `workspace.create` first (Enter straight from the
+  field) gets the daemon's raw stat error back; the dialog shows that same plain sentence (and "This path is a file,
+  not a folder." for a file), never Go's `stat … no such file or directory`. Other refusals stay the daemon's sentence.
 - **Footer icon line:** Usage, Inbox, Hosts, then Help, Theme, Settings. There is no add-workspace icon.
 - **New task dialog** keeps its width whatever the branch names: the dialog body and form are single `minmax(0,1fr)`
   grid tracks, branch rows truncate with an ellipsis and carry the full name as their `title`.
@@ -578,7 +587,9 @@ Verified by `web/e2e/specs/blocked-journeys.spec.ts` (all four Playwright projec
 
 Build fix: the Astryx/stylex build post-process (`linkStylesheetsForEveryPage`) injects a shared stylesheet link into every HTML file in `outDir`, which broke the sandboxed opaque-origin `public/pdf-viewer.html` with CORS errors. The separate PDF build (via `vite.pdf-viewer.config.ts` writeBundle hook) restores the standalone `public/pdf-viewer.html` after build output is written for the regular and desktop targets, keeping the viewer self-contained with its own inline styles and classic script, without weakening sandbox/CSP. Hosted builds do not ship `pdf-viewer.html` (hosted security removes it).
 
-Scope exclusions: J56 (desktop shell, needs a dev build), S-01/S-02 real-app verification, and other #1077 leftovers (A-14, A-15, B-11, decision-gated items) are not covered by this change.
+Scope exclusions: J56 (desktop shell, needs a dev build), S-01/S-02 real-app verification and the decision-gated
+#1077 items (A-04, A-06, A-07, B-09) are not covered here. A-14, A-15 and B-11 are described under "Sidebar, New task
+and hosts" and "Design tokens and rules".
 
 ## Run traces (issue #1152)
 

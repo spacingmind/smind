@@ -140,7 +140,7 @@ pass left no diff outside `web/e2e/` (plus the `permissions.spec.ts` wait-for-al
 | `toolcall.spec.ts` | A-10 | an edit tool call falls back to `inlineDiff(input)` only | `A-10` fails both (ACP diff content shows as raw JSON) | 2026-12-03 |
 | `toolcall.spec.ts` | A-12 | the session note replayed as a plain chunk (no blockquote) | `A-12` fails both (no blockquote on the replay path) | 2026-12-03 |
 
-Token redaction (`redactToken`) is covered by the vitest `never puts the access token in the error message` test, not by an e2e mutation, because the e2e routing spec never renders the raw URL. B-04, B-06, B-11, A-14 and A-15 have no e2e spec lock (B-11 is tolerated and not fixed; A-14/A-15 are open design questions), so no mutation is recorded for them.
+Token redaction (`redactToken`) is covered by the vitest `never puts the access token in the error message` test, not by an e2e mutation, because the e2e routing spec never renders the raw URL. B-04 and B-06 have no e2e spec lock, so no mutation is recorded for them. A-14, A-15 and B-11 (issue #1077) are locked by `a14-new-task-no-selection.spec.ts`, `a15-bad-path-plain-wording.spec.ts` and `a11y.spec.ts` J49 (the chat tabpanel's inset outline); their mutations are not recorded yet: a box-shadow ring back on `TabsContent` should turn J49 red, and `daemonSentence` back in the Add project open-folder catch should turn A-15 red.
 
 No spec needed strengthening in the 2026-12-03 pass beyond the `permissions.spec.ts` wait-for-all-arrived tweak: every reverted fix turned its own spec red on the first run.
 
