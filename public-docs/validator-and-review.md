@@ -74,8 +74,12 @@ A verdict is one of:
   has an item with evidence. The daemon rejects a `pass` with a missing item.
 - **fail**: at least one item failed, with a finding or excerpt saying why.
 - **blocked**: the validator could not finish. It reports one of `no_browser`,
-  `no_toolchain`, `flaky_unresolved` or `contract_unrunnable`, and says in the
-  summary what it lacks. Only the daemon writes the other reasons: `timeout`,
+  `no_toolchain`, `flaky_unresolved`, `contract_unrunnable` or
+  `permission_denied`, and says in the summary what it lacks (for
+  `permission_denied`, the denied command). When the validator says
+  `contract_unrunnable` but one of its own tool calls was denied, the daemon
+  stores `permission_denied` instead, with the first denied call at the start
+  of the summary. Only the daemon writes the other reasons: `timeout`,
   `budget` or `crashed` when the run ends without a verdict, and
   `scope_violation` when the validator changed the Lead's worktree.
 

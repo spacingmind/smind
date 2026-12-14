@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -710,5 +711,85 @@ func TestValidationRecord_StoresValidatorProfile(t *testing.T) {
 	list, err := f.svc.List(f.taskID)
 	if err != nil || len(list) != 1 || list[0].ValidatorProfile != "validator-codex" {
 		t.Fatalf("list=%+v err=%v", list, err)
+	}
+}
+
+// ValidatorDenial_ReportedAsDenial (#1211): a validator that says the contract
+// is unrunnable after one of its own tool calls was denied gets a
+// permission_denied verdict naming the denied command.
+func TestValidatorDenial_ReportedAsDenial(t *testing.T) {
+	f := newFixture(t)
+	val, token := f.started(t)
+	audit := func(taskID int64, at time.Time, decision, target string) {
+		t.Helper()
+		if _, err := f.db.AppendPolicyAudit(store.PolicyAuditRow{CreatedAt: at, TaskID: taskID, RunID: "run-v", Tool: "Bash", Target: target, Decision: decision}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	audit(99, val.CreatedAt.Add(-time.Hour), "deny", "rm -rf old")      // before this validation
+	audit(7, val.CreatedAt.Add(time.Second), "deny", "go test ./other") // another task
+	audit(99, val.CreatedAt.Add(2*time.Second), "allow", "git status")  // not a denial
+	audit(99, val.CreatedAt.Add(3*time.Second), "ask_human_deny", "go test ./internal/x -run TestLive")
+	audit(99, val.CreatedAt.Add(4*time.Second), "ask_timeout_deny", "go test ./internal/x")
+
+	raw := f.verdictJSON(t, val, func(v *Verdict) {
+		v.Status, v.BlockedReason, v.Summary, v.Items = StatusBlocked, ReasonContractUnrunnable, "the mutation check could not run", []Item{}
+	})
+	if _, err := f.svc.SubmitVerdict(val.ID, token, "run-v", raw); err != nil {
+		t.Fatal(err)
+	}
+	got, err := f.db.GetValidation(val.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v Verdict
+	if err := json.Unmarshal([]byte(got.VerdictJSON), &v); err != nil {
+		t.Fatal(err)
+	}
+	if v.BlockedReason != ReasonPermissionDenied {
+		t.Fatalf("blockedReason = %q, want %q", v.BlockedReason, ReasonPermissionDenied)
+	}
+	want := "Denied (ask_human_deny): Bash go test ./internal/x -run TestLive. the mutation check could not run"
+	if v.Summary != want {
+		t.Fatalf("summary = %q, want %q", v.Summary, want)
+	}
+}
+
+// A contract_unrunnable verdict with no denial on the validator's task keeps
+// its reason; a validator may also say permission_denied itself.
+func TestValidatorDenial_NoDenialKeepsReason(t *testing.T) {
+	f := newFixture(t)
+	val, token := f.started(t)
+	raw := f.verdictJSON(t, val, func(v *Verdict) {
+		v.Status, v.BlockedReason, v.Summary, v.Items = StatusBlocked, ReasonContractUnrunnable, "the contract names a missing script", []Item{}
+	})
+	if _, err := f.svc.SubmitVerdict(val.ID, token, "run-v", raw); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := f.db.GetValidation(val.ID)
+	if !strings.Contains(got.VerdictJSON, `"blockedReason":"contract_unrunnable"`) {
+		t.Fatalf("verdict = %s, want contract_unrunnable kept", got.VerdictJSON)
+	}
+
+	c := parseGood(t).Contract
+	if err := CheckVerdict(c, Verdict{V: 1, CommitSHA: sha1x, Status: StatusBlocked, BlockedReason: ReasonPermissionDenied, Summary: "Bash go test was denied", Items: []Item{}}); err != nil {
+		t.Fatalf("a validator may report permission_denied: %v", err)
+	}
+}
+
+// VerdictEvidence_PathsExist (#1211): a verdict whose file evidence is not on
+// disk is refused, so a stored verdict never names a missing path.
+func TestVerdictEvidence_PathsExist(t *testing.T) {
+	f := newFixture(t)
+	val, token := f.started(t)
+	raw := f.verdictJSON(t, val, func(v *Verdict) {
+		v.Items[0].Evidence = []Evidence{{Type: "file", Path: "evidence/missing.txt"}}
+	})
+	if _, err := f.svc.SubmitVerdict(val.ID, token, "run-v", raw); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+		t.Fatalf("missing evidence file: err = %v, want refused", err)
+	}
+	got, _ := f.db.GetValidation(val.ID)
+	if got.VerdictJSON != "" {
+		t.Fatalf("a verdict was stored: %s", got.VerdictJSON)
 	}
 }
