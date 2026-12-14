@@ -81,6 +81,7 @@ export function RunFooter<T extends RunFooterRun>({
             "opacity-70 group-has-[:focus-visible]/answer:opacity-100 group-hover/answer:opacity-100 [@media(hover:none)]:opacity-100",
         )}
         data-testid="run-meta"
+        data-transcript-meta={view.kind === "done" ? "routine" : undefined}
         data-status={run.status}
         data-disposition={run.disposition}
         data-failure-kind={run.failureKind}

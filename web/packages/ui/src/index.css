@@ -957,7 +957,55 @@
 }
 
 html {
-  font-size: calc(16px * var(--font-scale-interface));
+  font-size: calc(16px * var(--font-scale-interface) * var(--ui-zoom, 1));
+}
+
+/*
+ * Density, UI zoom and transcript density (#1158, Settings > Appearance >
+ * Layout; lib/layout-density.ts writes the attributes and `--ui-zoom`).
+ *
+ * - Density rescales Tailwind's one spacing token, so every padding, margin,
+ *   gap and size utility (all `calc(var(--spacing) * n)`) moves together and
+ *   layout stays proportional. Comfortable is Tailwind's own 0.25rem.
+ * - Zoom multiplies the root font size (the rule above) and the two px-based
+ *   type scales, interface (`--ui-font-size`) and prose (`--content-size`).
+ *   Breakpoints are viewport media queries, which a root font-size change
+ *   does not move, so the phone layout starts at the same width at any zoom.
+ * - Transcript density sets the transcript's own spacing and prompt-bubble
+ *   width; compact also hides a finished run's routine metadata line
+ *   (`data-transcript-meta="routine"`, components/timeline/run-footer.tsx).
+ *   The defaults are the values the transcript used before.
+ */
+html[data-density="compact"] {
+  --spacing: 0.21875rem;
+}
+html[data-density="spacious"] {
+  --spacing: 0.28125rem;
+}
+html[data-ui-zoom] {
+  --ui-font-size: calc(14px * var(--ui-zoom, 1));
+  --content-size: calc(15px * var(--font-scale-content, 1) * var(--ui-zoom, 1));
+}
+:root {
+  --transcript-turn-gap: calc(var(--spacing) * 4);
+  --transcript-item-gap: calc(var(--spacing) * 2);
+  --transcript-row-gap: calc(var(--spacing) * 1.5);
+  --transcript-bubble-max: 85%;
+}
+html[data-transcript-density="compact"] {
+  --transcript-turn-gap: calc(var(--spacing) * 2);
+  --transcript-item-gap: calc(var(--spacing) * 1);
+  --transcript-row-gap: calc(var(--spacing) * 0.5);
+  --transcript-bubble-max: 95%;
+}
+html[data-transcript-density="spacious"] {
+  --transcript-turn-gap: calc(var(--spacing) * 7);
+  --transcript-item-gap: calc(var(--spacing) * 3);
+  --transcript-row-gap: calc(var(--spacing) * 3);
+  --transcript-bubble-max: 75%;
+}
+html[data-transcript-density="compact"] [data-transcript-meta="routine"] {
+  display: none;
 }
 
 /*

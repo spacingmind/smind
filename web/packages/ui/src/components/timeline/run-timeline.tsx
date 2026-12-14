@@ -92,13 +92,13 @@ export const RunTimeline = memo(function RunTimeline({
   const groups = groupTimeline(items, detailLevel, { finished: run.status !== "running" });
 
   return (
-    <li data-testid="run-entry" data-run-id={run.id} className="flex flex-col gap-2">
+    <li data-testid="run-entry" data-run-id={run.id} className="flex flex-col gap-(--transcript-item-gap)">
       {run.origin === "child_event" ? (
         <ChildUpdateRow prompt={run.prompt} />
       ) : (
         <div className="group/prompt flex flex-col items-end gap-0.5">
           <p
-            className="max-w-[85%] rounded-2xl rounded-tr-sm bg-surface px-4 py-3 text-ui-base break-words whitespace-pre-wrap"
+            className="max-w-(--transcript-bubble-max) rounded-2xl rounded-tr-sm bg-surface px-4 py-3 text-ui-base break-words whitespace-pre-wrap"
             data-testid="run-prompt"
           >
             {run.prompt}
@@ -127,7 +127,7 @@ export const RunTimeline = memo(function RunTimeline({
       )}
 
       {/* The answer side (items, error, footer) is its own hover group, so hovering the prompt reveals only the prompt bar. */}
-      <div className="group/answer flex flex-col gap-2">
+      <div className="group/answer flex flex-col gap-(--transcript-item-gap)">
         <HistorySourceNote run={run} onLoad={onLoadFullHistory} />
         {run.truncated && (
           <p className="rounded-lg bg-warning/10 px-3 py-2 text-ui-sm text-warning" data-testid="history-truncated-note">
@@ -135,7 +135,7 @@ export const RunTimeline = memo(function RunTimeline({
           </p>
         )}
         {items.length > 0 && (
-          <ol className="space-y-1.5" data-testid="run-timeline">
+          <ol className="space-y-(--transcript-row-gap)" data-testid="run-timeline">
             {groups.map((group) =>
               group.kind === "tool-group" ? (
                 <ToolGroupRow key={group.id} items={group.items} worktreePath={worktreePath} onOpenFile={onOpenFile} />
