@@ -169,6 +169,21 @@ gets a "Tree stalled" notification (see
 The alert only reports. It does not wake, archive or restart anything. Look at
 the Lead, answer what it waits on, or archive a tree that is finished.
 
+The notice a parent seat gets also says whether the stalled task has a run in
+progress or messages queued. When it has neither, the notice names its last run
+and how that run ended, and says that nothing will resume it by itself.
+
+### A turn that ended waiting on a background job
+
+A command an agent starts in the background (Claude's `run_in_background` or its
+Monitor tool) belongs to the agent's process. If the agent ends its turn to wait
+for that command's notification, the command stops with the run and no
+notification comes. When a run ends this way, its error text says
+`ended waiting on background work: "<command>" ran in the background and stopped
+with the run`. The text shows in `smind task runs`, on the run row and in the
+parent's child event, so the parent can re-run the command in the foreground or
+resend the task.
+
 Set the idle time with `orchestration.stallAlertMinutes` in `config.yaml`
 (default 15 minutes; `0` turns it off):
 
