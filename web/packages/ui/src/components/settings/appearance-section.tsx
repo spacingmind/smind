@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { ACCENT_SWATCHES } from "@/lib/accent";
 import { usePluginThemeStore } from "@/stores/plugin-theme-store";
 import { ImportedThemesGroup } from "@/components/settings/imported-themes-group";
+import { LayoutDensityGroup } from "@/components/settings/layout-density-group";
 import { useEnabledImportedThemes } from "@/stores/imported-themes-store";
 import type { FontSizes, FontSizeStep, MotionPreference } from "@/lib/settings-preferences";
 import type { ThemePreference } from "@/lib/theme";
@@ -301,6 +302,8 @@ export function AppearanceSection() {
           />
         ))}
       </SettingsGroup>
+
+      <LayoutDensityGroup />
     </div>
   );
 }
@@ -308,7 +311,7 @@ export function AppearanceSection() {
 registerSettingsSection({
   id: "appearance",
   label: "Appearance",
-  description: "Theme and font sizes.",
+  description: "Theme, font sizes and layout density.",
   order: 100,
   icon: <Icons.appearance aria-hidden className="size-3.5" />,
   render: () => <AppearanceSection />,

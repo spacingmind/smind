@@ -10,6 +10,7 @@ import { AppearanceAccessibilityProvider } from "@/hooks/use-appearance-accessib
 import { desktopOS, isDesktop } from "@/lib/platform";
 import { applyStoredAccent } from "@/lib/accent";
 import { applyStoredPluginTheme, currentScheme } from "@/lib/plugin-theme";
+import { applyStoredLayoutPreferences } from "@/stores/layout-preferences-store";
 import { installDesktopContextMenu } from "@/lib/desktop-context-menu";
 import { installDesktopWebviewDefaults } from "@/lib/desktop-webview";
 import { isTaskWindow } from "@/lib/task-window";
@@ -37,6 +38,8 @@ installDesktopWebviewDefaults();
 // A remembered plugin theme and accent paint with the first frame (the daemon has not answered yet).
 applyStoredPluginTheme();
 applyStoredAccent(currentScheme());
+// Density, zoom and transcript density (#1158) paint with the first frame too.
+applyStoredLayoutPreferences();
 installDesktopContextMenu();
 
 createRoot(document.getElementById("root")!).render(

@@ -735,7 +735,7 @@ export function TaskDetailPane({
                     </Button>
                   </div>
                 )}
-                <ul className="space-y-4">
+                <ul className="space-y-(--transcript-turn-gap)">
                   {(visibleRuns ?? []).map((run, i) => {
                     // #1147: compared with the turn before it in the whole chat, a hidden earlier page included.
                     const boundary = providerBoundaryAt(runs, i + earlierRuns);

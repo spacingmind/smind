@@ -135,7 +135,8 @@ devices.
 
 The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or
 follow the system), the accent colour, the "Celebrate finished work" toggle, motion/high-contrast accessibility settings,
-plugin themes, custom themes imported from files and the interface/content/code font sizes.
+plugin themes, custom themes imported from files, the interface/content/code font sizes and the Layout group (density,
+zoom, transcript density).
 
 - **Accent colour.** Six hue swatches (Neutral, Blue, Green, Violet, Orange, Rose). Neutral is the default and keeps the
   shipped neutral accent; other swatches override `--primary`, `--primary-foreground`, `--ring` and the matching
@@ -176,6 +177,26 @@ plugin themes, custom themes imported from files and the interface/content/code 
   `task-1..8` are reused by unrelated tasks); a pinned task window never writes the stored preference nor main's remembered
   launch surface. The launch sequence is unchanged: windows are created hidden with an opaque surface background, which
   is the pinned theme's surface for a task window.
+
+- **Layout (#1158).** A "Layout" group (`components/settings/layout-density-group.tsx`) under Font size sets three
+  things, kept per device in `localStorage` (`smind:settings:layout`, `lib/layout-density.ts`,
+  `stores/layout-preferences-store.ts`) and put on `<html>` by `main.tsx` before the first frame, so a reload or a new
+  launch keeps them. Each value falls back to its default on its own when the stored one is missing or invalid.
+  - **Density** (Compact, Comfortable, Spacious; default Comfortable) sets `html[data-density]`, which rescales
+    Tailwind's one spacing token `--spacing` (0.21875rem, 0.25rem, 0.28125rem). Every padding, margin, gap and size
+    utility is a multiple of that token, so spacing changes across the app together and layout stays proportional.
+  - **Zoom** (80, 90, 100, 110, 125%; default 100%) multiplies the root font size and the two px-based type scales
+    (`--ui-font-size` for `text-ui-*`, `--content-size` for prose) by `--ui-zoom`, with `html[data-ui-zoom]` set when it
+    is not 100%. The viewport breakpoints are media queries, which a root font-size change does not move, so the phone
+    layout starts at the same window width at every zoom (container queries in rem do follow the zoom). Zoom is global
+    on web. The desktop app already has a per-machine webview zoom (View, Zoom In/Out/Reset), so there the row only
+    points to it and the web zoom is not applied, so the two never compound; a per-window desktop zoom is not built.
+  - **Transcript** (Compact, Comfortable, Spacious; default Comfortable, the transcript's previous spacing) sets
+    `html[data-transcript-density]`, which sets the transcript's own variables: the gap between turns
+    (`--transcript-turn-gap`), between a turn's parts (`--transcript-item-gap`) and between timeline rows
+    (`--transcript-row-gap`), and the prompt bubble's maximum width (`--transcript-bubble-max`: 95%, 85%, 75%). Compact
+    also hides a finished run's routine metadata line (model, effort, duration, age and the like: the footer marked
+    `data-transcript-meta="routine"`); an abnormal ending's sentence and its actions always stay.
 
 ## Sidebar, New task and hosts
 
