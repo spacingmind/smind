@@ -119,6 +119,34 @@ plan's P1 Step 4). `--diff-addition`/`--diff-deletion` still alias onto
 override block is the only remaining consumer, and repointing it fully
 is `reference-visual-parity`'s P4 scope.
 
+**Mobile tokens.** The Expo app keeps its own single token file,
+`mobile/src/theme.ts` (React Native has no CSS variables), but its colours
+come from the same table: `mobile/src/__tests__/themeTokenDrift.test.ts`
+reads `web/packages/ui/src/lib/zcode-tokens.json`, maps each mobile colour
+to one row (`card`→`--card`, `overlay`→`--popover`,
+`status.danger`→`--destructive`, `statusDot.*`/`diff.*`→the `-tint` rows,
+`waiting`→`--interaction-confirmation-*`, ...), resolves `var()` and
+`color-mix(..., transparent)` chains, and fails when a value drifts or a new
+colour is neither mapped nor listed as mobile-only. Remeasured 2026-12-14
+(issue #1075, the plan's Stage 4): 28 of 29 mapped colours equal the table
+in both themes once the light status text tier moved to the web's AA values
+(`#167333`, `#ba2424`, `#a84a00`; mobile had its own `#166b32`, `#c42b2b`,
+`#a85f00`). The one deliberate override is `foregroundSubtle` (light
+`rgba(38, 38, 38, 0.65)`, dark `rgba(212, 212, 212, 0.64)`): mobile uses
+it for secondary text, and the table's 60% mix is 4.04:1 on the light
+background and 4.44:1 on the dark card, below AA. Mobile-only, no table
+row: `unread` (Tailwind sky) and `boxShadow.overlay`. Radius, spacing and
+durations already use the Tailwind defaults the web uses (the reference has no
+tokens for them).
+
+The other two items the plan left open have no remaining drift:
+markdown spacing (audit 15) is described in §12 and pinned by a test. The
+task header (audit 18) was never captured on the reference side, because the
+reference shows no task page without a model, so it has no parity target.
+The current header (`components/app-header-task.tsx`: title button with a
+hover card for branch, status, activity, setup and port; PR and automation
+chips; the task menu) is smind's own design.
+
 ## 2. Theming
 
 `hooks/use-theme.tsx`'s `ThemeProvider` (mounted once, `main.tsx`) owns a
@@ -515,14 +543,15 @@ for body text, row titles, button labels, and badge text. The sidebar
 wordmark (`app-sidebar.tsx`) is still the one deliberate `font-semibold`
 in the app — the plan's Brand colour decision, not a typography rule.
 
-Markdown's own heading hierarchy (`components/timeline/
-timeline-markdown.tsx`) kept its own internal step spacing through the
-role-mapping fix above (h1 one tier above h2, h2 one tier above h3) —
-`text-ui-base`→`text-ui-lg` (h1), `text-ui-sm`→`text-ui-base` (h2) — without
-yet adopting the reference's actual h1/h2 sizing (`text-ui-xl`/`text-ui-lg`) or its
-h3–h6→`text-ui-base` flattening; full markdown-scale adoption is
-`reference-visual-parity`'s P3 scope, "Timeline rows match
-`v4/ConversationTimeline.tsx`".
+Markdown (`components/timeline/timeline-markdown.tsx`) uses the reference's
+markdown scale: h1 `text-ui-xl`, h2 `text-ui-lg`, h3–h6 `text-ui-base`
+told apart by weight only. Spacing (audit item 15 of the reference-parity
+plan, shipped in its timeline stage): h1/h2 `mt-4 mb-1.5`, h3–h6
+`mt-2 mb-1`, paragraphs and lists `my-1.5`, list items `my-0.5`, inline
+code a `rounded-md bg-surface px-1.5 py-0.5` chip, fenced code a bordered
+`rounded-lg p-3` well (`my-2`) whose `code` drops the chip, table header
+`bg-surface`, and no outer margin on the first and last block.
+`timeline-markdown.test.tsx` pins the scale and this spacing.
 
 ## 13. Radius, elevation, shadow, and motion
 
