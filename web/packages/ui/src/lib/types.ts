@@ -79,6 +79,33 @@ export interface WorkspacePolicy {
   defaultModel: string;
 }
 
+/** A workspace's agent context (#1170): what a new chat's first prompt carries, for every provider. */
+export interface WorkspaceAgentContext {
+  /** The workspace snapshot is added (off until the Human turns it on). */
+  snapshot: boolean;
+  git: boolean;
+  tree: boolean;
+  commands: boolean;
+  /** The snapshot's hard size cap, in bytes. */
+  byteCap: number;
+  /** The Human's agent notes; added whenever non-empty. Only the Human can edit them. */
+  notes: string;
+}
+
+/** `workspace.agentContext.get` / `.set`. */
+export interface WorkspaceAgentContextView {
+  workspaceId: number;
+  context: WorkspaceAgentContext;
+  /** The exact text the next new chat's first prompt carries; "" = nothing. */
+  preview: string;
+  /** The snapshot block alone, built even while the snapshot is off. */
+  snapshot: string;
+  maxNotesBytes: number;
+  minByteCap: number;
+  maxByteCap: number;
+  previewDir: string;
+}
+
 export interface Workspace {
   vcs: "git" | "none";
   ID: number;

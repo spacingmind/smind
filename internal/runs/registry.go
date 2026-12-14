@@ -1850,6 +1850,14 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					r.mu.Unlock()
 				}
 			}
+			// A new chat's first run reads its workspace context first
+			// (#1170). It is not carried history, so it stays out of carried.
+			if seed := reg.workspaceContextSeed(ctx, r); seed != "" {
+				prompt = seed + prompt
+				r.mu.Lock()
+				r.deliveredPrompt = prompt
+				r.mu.Unlock()
+			}
 			if r.chatID != 0 && r.purpose == "" {
 				reg.recordCarry(r, carried)
 			}

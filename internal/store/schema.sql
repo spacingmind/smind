@@ -54,7 +54,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
     allow_models TEXT NOT NULL DEFAULT '',
     deny_models TEXT NOT NULL DEFAULT '',
     default_profile_id INTEGER,
-    default_model TEXT NOT NULL DEFAULT ''
+    default_model TEXT NOT NULL DEFAULT '',
+    agent_context TEXT -- #1170: JSON WorkspaceAgentContext; NULL = defaults
 );
 
 CREATE TABLE IF NOT EXISTS workspace_accounts (

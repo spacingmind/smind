@@ -1101,6 +1101,15 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "runs", "carried_seed", "TEXT NOT NULL DEFAULT ''")
 		},
 	},
+	{
+		// #1170: a workspace's agent context settings (first-prompt snapshot
+		// switches, byte cap and the Human's agent notes) as JSON. NULL (the
+		// defaults) for every pre-existing row.
+		name: "workspaces.agent_context",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "workspaces", "agent_context", "TEXT")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

@@ -667,6 +667,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range workspaceModeHandlers(db) {
 		hs[method] = h
 	}
+	for method, h := range agentContextHandlers(db) {
+		hs[method] = h
+	}
 	// ADR-0053: rebuild a finished run's history from the provider's own session
 	// (the read contract that exposes it comes later). The reader may only open
 	// files under the config roots the daemon launches providers with, and scrubs
