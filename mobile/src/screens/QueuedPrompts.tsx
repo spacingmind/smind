@@ -4,23 +4,24 @@
 // (queueRows.ts), the prompt itself, and per-row Cancel -- or the auto-cancel
 // reason when the daemon gave up on the prompt. Chips fade in/out with
 // Reanimated (expo-animation: entering/exiting on Animated.View, <= 8px
-// travel, none under reduced motion). Colors come from the token system only.
+// travel, none under reduced motion: the app's preference, Appearance's override else the OS, decides, so the
+// animations opt out of Reanimated's own OS check). Colors come from the token system only.
 
 import { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeOut, useReducedMotion } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeOut, ReduceMotion } from 'react-native-reanimated';
 import { ChatQueueItem } from '../api';
 import { cancelAccessibilityLabel, queueRowLabel } from '../queueRows';
 import { AppTheme } from '../theme';
-import { useAppTheme } from '../theme/ThemeProvider';
+import { useAppTheme, useReducedMotionPreference } from '../theme/ThemeProvider';
 
 export function QueuedPrompts({ items, onCancel }: { items: ChatQueueItem[]; onCancel: (itemId: number) => void }) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
-  const reduceMotion = useReducedMotion();
+  const reduceMotion = useReducedMotionPreference();
   if (items.length === 0) return null;
-  const entering = reduceMotion ? undefined : FadeIn.duration(theme.duration.hover);
-  const exiting = reduceMotion ? undefined : FadeOut.duration(theme.duration.hover);
+  const entering = reduceMotion ? undefined : FadeIn.duration(theme.duration.hover).reduceMotion(ReduceMotion.Never);
+  const exiting = reduceMotion ? undefined : FadeOut.duration(theme.duration.hover).reduceMotion(ReduceMotion.Never);
   return (
     <View accessibilityLabel="Queued prompts" style={styles.strip}>
       {items.map((item) => {

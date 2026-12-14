@@ -31,6 +31,8 @@ interface Props {
   onOpenHosts: () => void;
   /** Opens the read-only Automations list (ADR-0044 section 10). */
   onOpenAutomations: () => void;
+  /** Opens the Appearance settings (issue #1163). */
+  onOpenAppearance: () => void;
   state: ConnectionState;
 }
 
@@ -42,7 +44,7 @@ function statusText(state: ConnectionState): string {
   return 'Reconnecting…';
 }
 
-export function ConnectionSheet({ open, onClose, onDisconnect, onOpenPlugins, onOpenHosts, onOpenAutomations, state }: Props) {
+export function ConnectionSheet({ open, onClose, onDisconnect, onOpenPlugins, onOpenHosts, onOpenAutomations, onOpenAppearance, state }: Props) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   // defaultDeviceLabel is sync today but may go async (it reads the
@@ -100,7 +102,7 @@ export function ConnectionSheet({ open, onClose, onDisconnect, onOpenPlugins, on
                 }}
               />
             </View>
-            <View style={styles.row}>
+            <View style={[styles.row, styles.rowDivider]}>
               <Text style={styles.rowLabel}>Automations</Text>
               <TextButton
                 label="Open"
@@ -109,6 +111,18 @@ export function ConnectionSheet({ open, onClose, onDisconnect, onOpenPlugins, on
                   // iOS cannot push a screen while the sheet is still dismissing.
                   if (Platform.OS === 'ios') setTimeout(onOpenAutomations, 400);
                   else onOpenAutomations();
+                }}
+              />
+            </View>
+            <View style={styles.row}>
+              <Text style={styles.rowLabel}>Appearance</Text>
+              <TextButton
+                label="Open"
+                onPress={() => {
+                  onClose();
+                  // iOS cannot push a screen while the sheet is still dismissing.
+                  if (Platform.OS === 'ios') setTimeout(onOpenAppearance, 400);
+                  else onOpenAppearance();
                 }}
               />
             </View>

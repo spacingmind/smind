@@ -112,3 +112,6 @@ export function parseReviewParams(params: { id?: Param; task?: Param }): { ok: t
 
 // The read-only Hosts screen (ADR-0048 F1c); `focus` (a hostId) opens that pending host's approval panel.
 export const HOSTS_HREF = '/hosts' as const;
+
+// The Appearance settings screen (issue #1163): one static page, no params, opened from the Connection sheet.
+export const APPEARANCE_HREF = '/appearance' as const;

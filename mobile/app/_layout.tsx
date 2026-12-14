@@ -10,15 +10,17 @@ import { routeGate } from '../src/navigation/gate';
 import { PluginThemeController } from '../src/plugins/PluginThemeController';
 import { PushController } from '../src/push/native/PushController';
 import { taskHeaderTitle } from '../src/navigation/routes';
-import { AppThemeProvider, useAppTheme } from '../src/theme/ThemeProvider';
+import { AppThemeProvider, useAppTheme, useReducedMotionPreference } from '../src/theme/ThemeProvider';
 
 function RootStack() {
   const theme = useAppTheme();
+  const reduceMotion = useReducedMotionPreference();
   const { conn, state } = useConnection();
   const gate = routeGate(!!conn, state);
   return (
     <>
-      <StatusBar style="auto" />
+      {/* The app's scheme, not the system's: Appearance can pin light or dark (issue #1163). */}
+      <StatusBar style={theme.mode === 'dark' ? 'light' : 'dark'} />
       <Stack
         screenOptions={{
           // expo-native-ui / expo-router: native stack header, tokens only.
@@ -28,6 +30,8 @@ function RootStack() {
           headerShadowVisible: false,
           headerBackButtonDisplayMode: 'minimal',
           contentStyle: { backgroundColor: theme.background },
+          // Reduced motion (Appearance or the OS): screens cross-fade instead of sliding.
+          animation: reduceMotion ? 'fade' : 'default',
         }}
       >
         <Stack.Protected guard={gate === 'pairing'}>
@@ -49,6 +53,7 @@ function RootStack() {
           <Stack.Screen name="grants" options={{ title: 'Saved grants' }} />
           <Stack.Screen name="automations" options={{ title: 'Automations' }} />
           <Stack.Screen name="automation/[id]" options={{ title: 'Automation' }} />
+          <Stack.Screen name="appearance" options={{ title: 'Appearance' }} />
           <Stack.Screen name="task/[id]" options={({ route }) => ({ title: taskHeaderTitle(route.params as { id?: string; title?: string } | undefined) })} />
         </Stack.Protected>
       </Stack>
