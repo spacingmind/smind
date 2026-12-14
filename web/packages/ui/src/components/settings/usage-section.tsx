@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProviderPlanUsage } from "@/components/account-usage/provider-plan-usage";
 import { UsageBody } from "@/components/account-usage/usage-body";
 import { UsageControls } from "@/components/account-usage/usage-controls";
+import { UsageHistoryBlock } from "@/components/account-usage/usage-history";
 import { useUsageSurface } from "@/components/account-usage/use-usage-surface";
 import { registerSettingsSection, type SettingsSectionContext } from "@/components/settings/settings-registry";
 import { SettingsEmptyCard, SettingsGroup, SettingsStatStrip } from "@/components/settings/settings-layout";
@@ -157,12 +158,14 @@ function PlanUsageBlock() {
   );
 }
 
-type UsageTab = "plan" | "tokens";
+type UsageTab = "plan" | "tokens" | "history";
 
 /**
- * Settings -> Usage: split into two tabs -- Plan usage (per-account plan
- * windows and reset times) and Token usage (the `usage.summary` table over
- * runs, grouped and ranged client-side). Remembers the chosen tab while the
+ * Settings -> Usage: split into three tabs -- Plan usage (per-account plan
+ * windows and reset times), Token usage (the `usage.summary` table over
+ * runs, grouped and ranged client-side, the only place cost estimates show)
+ * and History (All providers or one provider's pane: its plan cards, daily
+ * tokens and recent sessions; issue #1131). Remembers the chosen tab while the
  * Settings screen stays open; a fresh open or deep link starts on Plan usage.
  */
 function UsageSection({ client }: SettingsSectionContext) {
@@ -177,12 +180,18 @@ function UsageSection({ client }: SettingsSectionContext) {
           <TabsTrigger value="tokens" data-testid="usage-tab-tokens">
             Token usage
           </TabsTrigger>
+          <TabsTrigger value="history" data-testid="usage-tab-history">
+            History
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="plan" className="mt-0">
           <PlanUsageBlock />
         </TabsContent>
         <TabsContent value="tokens" className="mt-0">
           <TokenUsageBlock client={client} />
+        </TabsContent>
+        <TabsContent value="history" className="mt-0">
+          <UsageHistoryBlock client={client} />
         </TabsContent>
       </Tabs>
     </div>

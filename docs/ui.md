@@ -135,8 +135,8 @@ devices.
 
 The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or
 follow the system), the accent colour, the "Celebrate finished work" toggle, motion/high-contrast accessibility settings,
-plugin themes, custom themes imported from files, the interface/content/code font sizes and the terminal's own font and
-colour theme.
+plugin themes, custom themes imported from files, the interface/content/code font sizes, the Layout group (density,
+zoom, transcript density) and the terminal's own font and colour theme.
 
 - **Accent colour.** Six hue swatches (Neutral, Blue, Green, Violet, Orange, Rose). Neutral is the default and keeps the
   shipped neutral accent; other swatches override `--primary`, `--primary-foreground`, `--ring` and the matching
@@ -192,6 +192,26 @@ colour theme.
   `task-1..8` are reused by unrelated tasks); a pinned task window never writes the stored preference nor main's remembered
   launch surface. The launch sequence is unchanged: windows are created hidden with an opaque surface background, which
   is the pinned theme's surface for a task window.
+
+- **Layout (#1158).** A "Layout" group (`components/settings/layout-density-group.tsx`) under Font size sets three
+  things, kept per device in `localStorage` (`smind:settings:layout`, `lib/layout-density.ts`,
+  `stores/layout-preferences-store.ts`) and put on `<html>` by `main.tsx` before the first frame, so a reload or a new
+  launch keeps them. Each value falls back to its default on its own when the stored one is missing or invalid.
+  - **Density** (Compact, Comfortable, Spacious; default Comfortable) sets `html[data-density]`, which rescales
+    Tailwind's one spacing token `--spacing` (0.21875rem, 0.25rem, 0.28125rem). Every padding, margin, gap and size
+    utility is a multiple of that token, so spacing changes across the app together and layout stays proportional.
+  - **Zoom** (80, 90, 100, 110, 125%; default 100%) multiplies the root font size and the two px-based type scales
+    (`--ui-font-size` for `text-ui-*`, `--content-size` for prose) by `--ui-zoom`, with `html[data-ui-zoom]` set when it
+    is not 100%. The viewport breakpoints are media queries, which a root font-size change does not move, so the phone
+    layout starts at the same window width at every zoom (container queries in rem do follow the zoom). Zoom is global
+    on web. The desktop app already has a per-machine webview zoom (View, Zoom In/Out/Reset), so there the row only
+    points to it and the web zoom is not applied, so the two never compound; a per-window desktop zoom is not built.
+  - **Transcript** (Compact, Comfortable, Spacious; default Comfortable, the transcript's previous spacing) sets
+    `html[data-transcript-density]`, which sets the transcript's own variables: the gap between turns
+    (`--transcript-turn-gap`), between a turn's parts (`--transcript-item-gap`) and between timeline rows
+    (`--transcript-row-gap`), and the prompt bubble's maximum width (`--transcript-bubble-max`: 95%, 85%, 75%). Compact
+    also hides a finished run's routine metadata line (model, effort, duration, age and the like: the footer marked
+    `data-transcript-meta="routine"`); an abnormal ending's sentence and its actions always stay.
 
 ## Sidebar, New task and hosts
 
@@ -418,6 +438,38 @@ reset or the forecast time has passed, when the limit is reached (100%, or statu
 force. Zero use reads "on track". The used/remaining preference does not change it. One timeout to the earliest
 estimate's end re-renders the card (`use-usage-paces.ts`); it fetches nothing and changes no routing or gate. On a
 pinnable row the line is the checkbox's accessible description.
+
+## Usage history (issue #1131)
+
+Settings → Usage has a third tab, **History**, beside Plan usage and Token usage. A provider row on top picks
+**All providers** or one provider; every section below shows the same window and source: the last 7 days in the
+viewer's own timezone (named on screen), each day a half-open local midnight-to-midnight range, and only runs smind
+recorded (bucketed by run start; work outside smind is not scanned). A provider pane also shows that provider's existing
+plan cards (account cards and provider-instance cards, with their freshness, error remedies and Refresh), read from the
+usage cache only: the tab is not a touching surface and adds no `account.usage`/`provider.usage` `touch` or `refresh`
+call (only a card's own Refresh does, under the existing budget), and the pace line on a card stays #1119's. While the
+shared cached read is pending or after it failed, the pane says so, with Try again re-reading the cache.
+
+- **Daily tokens:** one `usage.summary` read per day (`scope: runs`, `groupBy: provider`, `since`/`until` the day's
+  bounds), so 7 reads per load or Refresh; switching provider re-slices those answers and reads nothing. Input, cache
+  reads and output are side-by-side bars, never stacked or added together, because some providers count cache reads
+  inside input or reasoning inside output; reasoning is not charted. A day read with no runs is a known zero ("No
+  recorded usage"); a day whose read failed is "Unavailable" (dashed, never 0); a count a provider did not report is
+  unavailable, and a sum that only some providers reported is marked partial (faded bar, "(partial)"). Today is
+  labelled "so far". The chart has a text summary and a "Daily values as a table" disclosure with every number.
+- **Recent sessions:** chats from the shared `run.list` entry (the runs the daemon keeps in memory, up to 200 finished
+  runs), started in the window, grouped once by chat id; a run listed twice counts once. Each row shows the task and
+  workspace, last activity, the model ("Mixed models (n)" or "Unknown model"), input, output, cache reads and cache share
+  (cache reads ÷ (input + cache reads + cache writes), "Unavailable" when input or cache reads are unknown or the
+  denominator is 0). A running chat's totals are partial. At most 10 chats are listed, and the note says the list is a
+  capped in-memory sample, not complete history. No prompt text, run log or history is read for it.
+- **States:** the first load reserves each section; a Refresh keeps the last good chart and table with a
+  "Refreshing…" line and the load time, and a failed Refresh keeps them under a warning with Try again. An empty
+  window, a host without `usage.summary` ("cannot report usage history"), a disconnected host, failed days and partial
+  data each have their own message. A late answer from an earlier load is dropped.
+- **Cost:** none. Cost estimates stay in Token usage, with the API-list-price caveat.
+
+Code: `components/account-usage/usage-history.tsx`, `lib/account-usage/history.ts`.
 
 ## Task budget chip
 
