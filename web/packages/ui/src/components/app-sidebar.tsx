@@ -700,6 +700,7 @@ export function AppSidebar({
         group: "Profiles",
         title: `Use profile: ${p.Name}`,
         keywords: ["agent", "profile", p.Provider],
+        profile: { id: String(p.ID), name: p.Name },
         run: () => window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: p })),
       });
     }

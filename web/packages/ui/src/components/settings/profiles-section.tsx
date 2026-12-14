@@ -33,6 +33,7 @@ import { describeProfile } from "@/lib/describe-profile";
 import type { AgentProfile, ModeInfo, ProviderInfo } from "@/lib/types";
 import { Icons } from "@/lib/icons";
 import { OwnerBadge } from "@/components/plugins/owner-badge";
+import { ProfileGlyph } from "@/components/provider-icon";
 import { requestClearCooldown } from "@/lib/gate-events";
 import { ProfileContractFields } from "@/components/settings/profile-contract-fields";
 import { contractFromProfile, contractParams, EMPTY_CONTRACT, instructionsBytes, INSTRUCTIONS_MAX_BYTES, type ProfileContractState } from "@/components/settings/profile-contract";
@@ -288,6 +289,7 @@ function ProfilesSection(_props: SettingsSectionContext) {
                         >
                           <Icons.defaultAgent aria-hidden fill={isDefault ? "currentColor" : "none"} />
                         </Button>
+                        <ProfileGlyph name={p.Name} id={String(p.ID)} testId={`profile-glyph-${p.ID}`} className="shrink-0 text-foreground-muted" />
                         <div className="flex min-w-0 flex-1 flex-col">
                           <span className="flex items-center gap-2">
                             <span className="truncate text-ui-base font-medium text-foreground">{p.Name}</span>
@@ -321,6 +323,7 @@ function ProfilesSection(_props: SettingsSectionContext) {
                           submitLabel={pending ? "Saving…" : "Save"}
                           providersLoading={!providersSettled}
                           otherProfiles={profiles.filter((o) => o.ID !== p.ID)}
+                          profileId={String(p.ID)}
                         />
                       )}
                     </SettingsListRow>
@@ -384,6 +387,7 @@ function ProfileForm({
   submitLabel,
   providersLoading,
   otherProfiles,
+  profileId,
 }: {
   idPrefix: string;
   form: ProfileFormState;
@@ -398,6 +402,8 @@ function ProfileForm({
   providersLoading: boolean;
   /** The saved profiles a fallback or child may point at (never the one being edited). */
   otherProfiles: AgentProfile[];
+  /** The profile being edited; absent for a new one. Keys the preview glyph's shape, as in the picker and palette. */
+  profileId?: string;
 }) {
   const browserProviders = useMemo(() => buildBrowserProviders(providers, {}, { loading: providersLoading }), [providers, providersLoading]);
   const levels = reasoningLevels(form.provider, form.model, providers);
@@ -410,6 +416,25 @@ function ProfileForm({
         value={form.name}
         onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
       />
+      {/* Issue 1130: what picking this profile in the composer will show -- the same glyph and the same provider · model ·
+          mode · thinking summary as the picker's profile row (describeProfile), live as the fields change. */}
+      <div data-testid={`${idPrefix}-preview`} className="flex min-w-0 items-center gap-2 text-ui-sm text-foreground-muted">
+        <ProfileGlyph name={form.name} id={profileId} testId={`${idPrefix}-preview-glyph`} className="shrink-0" />
+        <span className="min-w-0 truncate">
+          <span className="text-foreground">{form.name.trim() || "New profile"}</span>
+          {" · "}
+          {describeProfile(
+            {
+              Provider: form.provider,
+              Model: form.model,
+              PermissionMode: form.permissionMode,
+              AutoAccept: form.autoAccept,
+              ThinkingLevel: form.thinkingLevel,
+            },
+            providers,
+          )}
+        </span>
+      </div>
       <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
         <div className="col-span-2 flex min-w-0 items-center gap-1.5">
           {/* The composer's own provider+model picker (field variant). Provider health here is advisory (the dot): a profile may be

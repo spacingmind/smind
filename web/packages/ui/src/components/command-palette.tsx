@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Kbd } from "@/components/ui/kbd";
+import { ProfileGlyph } from "@/components/provider-icon";
 import { useKeyboard, useModalKeyboardLock } from "@/keyboard/keyboard-provider";
 import { formatCombo, matchCombo } from "@/keyboard/shortcut-string";
 import { Icons } from "@/lib/icons";
@@ -272,7 +273,15 @@ export function CommandPalette() {
                       index === highlight ? "bg-selected text-foreground" : "text-foreground"
                     }`}
                   >
-                    <Icon aria-hidden className="size-4 shrink-0 text-foreground-muted" />
+                    {row.command.profile ? (
+                      <ProfileGlyph
+                        name={row.command.profile.name}
+                        id={row.command.profile.id}
+                        className="shrink-0 text-foreground-muted"
+                      />
+                    ) : (
+                      <Icon aria-hidden className="size-4 shrink-0 text-foreground-muted" />
+                    )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate">{row.command.title}</span>
                       {row.command.subtitle && (

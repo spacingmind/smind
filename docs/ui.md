@@ -231,6 +231,25 @@ zoom, transcript density).
 
 The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker lists every available provider and its models, current provider first. A pick under the bound provider changes the model as usual; a pick under another provider stages a switch (provider, model, mode) for the next turn, shown in the composer and on the picker trigger, with a toast "Next turn uses <provider> · <model>. The conversation carries over." and an Undo that clears it. The staged choice is applied atomically when the next prompt is sent. If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, nothing stays staged, and an error toast shows the reason. The staged state lives in the composer only, is human-only, and is cleared once applied.
 
+Shown-first models (#1130): in a provider's model list each model row has a pin control ("Show <model> first").
+Marked models move under a **Shown first** heading, in catalog order, and every other model stays under **All models**
+and in search; with nothing marked the list is the catalog's own order under **Models**. **Reset** on the Shown first
+heading puts that provider back to catalog order. Marking selects nothing. The marks are a display preference of this
+client only (`lib/model-shortlist.ts`, `stores/model-shortlist-store.ts`, localStorage key `smind:model-shortlist`),
+kept per daemon connection (the query cache's connection identity) and per provider; they never change the daemon's
+catalog, a profile or a provider default. A mark the catalog no longer lists is kept but not shown. With the composer's
+picker, a selected model or a model a profile pins that the catalog does not list keeps a row of its own, labelled with
+its id and "Selected / Pinned by <profile> · not in the model list". Settings' field pickers keep the plain catalog list.
+
+Profile glyphs (#1130): a profile wears one glyph everywhere it appears — the picker's profile rows and its "Edit
+profile" control, the Settings → Profiles rows and the profile editor's live preview, and the palette's "Use profile"
+commands (`ProfileGlyph` in `components/provider-icon.tsx`, `lib/profile-glyph.ts`). It is derived only from existing
+fields: up to two initials from the name, on a square or a round chip picked from the id (a new profile's preview uses
+its name until it is saved). It carries no colour, so it reads the same in light, dark and high contrast, and it is
+decorative: the name is always written beside it. A name with no letter or digit falls back to the generic profile
+star. The editor's preview line shows the glyph with the same provider · model · mode · thinking summary the picker
+row shows (`describeProfile`). No stored per-profile icon or colour field exists; that needs its own Proposal.
+
 ## Settings → Providers
 
 A drill-down at every width (`components/providers/providers-screen.tsx`). The list page shows full-width rows, never an

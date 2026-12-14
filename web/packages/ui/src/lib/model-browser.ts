@@ -143,6 +143,25 @@ export function getProviderModelRows(p: BrowserProvider): ModelRow[] {
   return p.modelSelection.kind === "models" ? p.modelSelection.rows : [];
 }
 
+/**
+ * A row for a model id the provider's catalog does not list (issue 1130): the selected model, or one a profile pins,
+ * stays labelled and reachable in the picker instead of vanishing. Its label is the id itself; it carries the
+ * provider's gate like the catalog's own rows.
+ */
+export function unlistedModelRow(provider: BrowserProvider, modelId: string, description: string): ModelRow {
+  const row: ModelRow = {
+    key: buildModelRowKey(provider.id, modelId),
+    provider: provider.id,
+    providerLabel: provider.label,
+    modelId,
+    modelLabel: modelId,
+    description,
+  };
+  if (provider.plugin) row.plugin = provider.plugin;
+  if (provider.gate) row.gate = provider.gate;
+  return row;
+}
+
 export function getAllModelRows(providers: BrowserProvider[]): ModelRow[] {
   return providers
     .filter((p) => !p.unavailableReason)

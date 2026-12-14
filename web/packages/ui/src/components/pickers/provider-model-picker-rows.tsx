@@ -3,7 +3,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { Icons } from "@/lib/icons";
 import { OwnerBadge } from "@/components/plugins/owner-badge";
 
-import { ProfileIcon, ProviderIcon } from "@/components/provider-icon";
+import { ProfileGlyph, ProfileIcon, ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { gateActionLabel, gateBadge, gateDetail, gateReasonText, isHardGate } from "@/lib/provider-gate";
@@ -161,6 +161,32 @@ export function SectionHeading({ label }: { label: string }) {
   );
 }
 
+/**
+ * The "Shown first" heading of a provider's model list (issue 1130), with the one control that puts the provider back
+ * to the catalog's own order. The shortlist is this client's display preference (lib/model-shortlist.ts): Reset
+ * selects nothing and changes nothing on the daemon.
+ */
+export function ShownFirstHeading({ providerLabel, onReset }: { providerLabel: string; onReset: () => void }) {
+  return (
+    <div role="presentation" className="flex items-center justify-between pr-1" data-testid="model-shown-first-heading">
+      <span className="px-2 pt-2 pb-1 text-ui-xs font-medium uppercase tracking-wide text-foreground-muted">Shown first</span>
+      <Button
+        type="button"
+        variant="quiet"
+        size="xs"
+        aria-label={`Reset ${providerLabel} models to the catalog order`}
+        title="Show every model in the catalog's order"
+        data-testid="model-shown-first-reset"
+        onMouseDown={keepInputFocus}
+        onPointerDown={keepInputFocus}
+        onClick={onReset}
+      >
+        Reset
+      </Button>
+    </div>
+  );
+}
+
 export function ProfilesHeading({ onEdit }: { onEdit: () => void }) {
   return (
     <div role="presentation" className="flex items-center justify-between pr-1 pl-2">
@@ -208,7 +234,7 @@ export function ProfileRow({
   const reason = profile.unavailableReason;
   return (
     <RowShell {...shell} disabled={shell.disabled || !!reason} testId={`model-profile-row-${profile.id}`} selected={checked}>
-      <ProfileIcon className={cn("shrink-0 text-foreground-muted", reason && "opacity-60")} />
+      <ProfileGlyph name={profile.name} id={profile.id} className={cn("shrink-0 text-foreground-muted", reason && "opacity-60")} />
       <span className={cn("max-w-[50%] shrink-0 truncate text-ui-base text-foreground", reason && "opacity-60")}>{profile.name}</span>
       <OwnerBadge owner={profile.owner} link={false} testId={`model-profile-owner-${profile.id}`} />
       {checked && custom && (
@@ -298,7 +324,7 @@ function ModelRowProfileButton({ row, action, onAct }: { row: ModelRow; action: 
     case "edit":
       testId = `model-edit-profile-${suffix}`;
       label = `Edit profile ${action.profile.name}`;
-      icon = <ProfileIcon />;
+      icon = <ProfileGlyph name={action.profile.name} id={action.profile.id} />;
       break;
     case "list":
       testId = `model-edit-profiles-${suffix}`;
@@ -330,12 +356,46 @@ function ModelRowProfileButton({ row, action, onAct }: { row: ModelRow; action: 
   );
 }
 
+/**
+ * Marks or unmarks a model as shown first (issue 1130). A tab stop only while its row is the active one (like the gate
+ * control); on a fine pointer it shows on hover/activity, except when the model is marked, where the filled pin stays
+ * visible as the state.
+ */
+function ShownFirstButton({ row, shown, active, onToggle }: { row: ModelRow; shown: boolean; active: boolean; onToggle: () => void }) {
+  const label = shown ? `Stop showing ${row.modelLabel} first` : `Show ${row.modelLabel} first`;
+  return (
+    <button
+      type="button"
+      tabIndex={active ? 0 : -1}
+      aria-label={label}
+      aria-pressed={shown}
+      title={label}
+      data-testid={`model-shown-first-${row.key}`}
+      onMouseDown={keepInputFocus}
+      onPointerDown={keepInputFocus}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      className={cn(
+        "flex size-6 shrink-0 items-center justify-center rounded text-foreground-muted outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50",
+        !shown &&
+          "md:pointer-fine:opacity-0 md:pointer-fine:group-hover/row:opacity-100 md:pointer-fine:group-data-[active=true]/row:opacity-100 md:pointer-fine:group-focus-within/row:opacity-100",
+      )}
+    >
+      <Icons.pin aria-hidden className="size-3.5" fill={shown ? "currentColor" : "none"} />
+    </button>
+  );
+}
+
 export function ModelRowItem({
   row,
   qualified,
   selected,
   action,
   onAction,
+  shownFirst,
+  onToggleShownFirst,
   ...shell
 }: RowShellProps & {
   row: ModelRow;
@@ -344,6 +404,10 @@ export function ModelRowItem({
   /** Undefined for the synthetic default row and when no handler is wired. */
   action?: ModelRowAction;
   onAction: () => void;
+  /** Whether the model is on this client's shown-first shortlist (issue 1130). */
+  shownFirst?: boolean;
+  /** Toggles the shortlist mark; undefined (the shortlist is off, or the synthetic default row) hides the control. */
+  onToggleShownFirst?: () => void;
 }) {
   // ADR-0025: the "Default model" row (id "") sends no model; it has no description of its own.
   const reason = row.unavailableReason;
@@ -365,6 +429,9 @@ export function ModelRowItem({
         <span data-testid={`model-row-reason-${row.key}`} title={reason} className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{reason}</span>
       ) : (
         <span className="min-w-0 flex-1 truncate text-ui-sm text-foreground-muted">{description}</span>
+      )}
+      {onToggleShownFirst && row.modelId !== "" && (
+        <ShownFirstButton row={row} shown={shownFirst === true} active={shell.active} onToggle={onToggleShownFirst} />
       )}
       {action && !isHardGate(shell.gate) && !reason && <ModelRowProfileButton row={row} action={action} onAct={onAction} />}
       <CheckSlot show={selected} />
