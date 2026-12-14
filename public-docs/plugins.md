@@ -351,11 +351,21 @@ plain length such as `12px`, or `transparent`. Anything else (`url()`,
 `var()`, `calc()`, names, quotes, semicolons, braces) rejects the plugin.
 
 An enabled plugin's themes appear in Settings, Appearance, under "Plugin
-theme", next to the plugin's name, on the web interface. A theme applies in the
+or custom theme", next to the plugin's name, on the web interface. A theme applies in the
 schemes it declares and leaves the other alone: pick a dark-only theme and the
 light theme stays the stock one. Choosing "Default" goes back, and so does
 disabling or removing the plugin or turning the global setting off: the choice
 is dropped and the stock theme returns.
+
+You can also use a theme file without a plugin. Settings, Appearance, "Custom
+themes" imports theme files from a file or a folder, in the same format as
+above, optionally with `"smindTheme": 1`, an `"id"` (lowercase letters, digits
+and dashes) and a `"label"`. Each file is checked the same way and shows as
+Supported or Unsupported with the reason; a file is read as data only and
+nothing in it runs. Imported themes are kept on that device, can be turned off,
+used or removed, and enabled ones appear in the theme picker next to plugin
+themes. **Export** saves the theme in use, from a plugin or a file, in this
+format, so it can be shared or shipped in a plugin.
 
 ### Settings and secrets
 
