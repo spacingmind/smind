@@ -59,7 +59,7 @@ export function writeStoredFontSizes(sizes: FontSizes): void {
 }
 
 /** The multiplier each step applies to its axis's CSS custom property -- deliberately narrow (0.9x/1x/1.15x) so "large" reads as a deliberate bump, not a different app. */
-const FONT_SCALE: Record<FontSizeStep, number> = { small: 0.9, medium: 1, large: 1.15 };
+export const FONT_SCALE: Record<FontSizeStep, number> = { small: 0.9, medium: 1, large: 1.15 };
 
 /** Applies font sizes to the document as the `--font-scale-*` CSS custom properties index.css's font-size scale reads (see that file's comment) -- the single place besides this module's own default that names the three axes. */
 export function applyFontSizes(sizes: FontSizes): void {

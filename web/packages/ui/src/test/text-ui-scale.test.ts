@@ -36,8 +36,20 @@ const INLINE_FONT_SIZE = /font-size\s*:|fontSize\s*[:=]/;
  *
  * `terminal-pane.tsx` passes xterm's `fontSize` option (the terminal
  * content's own size, named above); its chrome still uses `text-ui-*`.
+ *
+ * The terminal's own font setting (#1159) is that same terminal-content size:
+ * `lib/terminal-appearance.ts` and `hooks/use-terminal-appearance.ts` compute
+ * the `fontSize` handed to xterm, and `terminal-appearance-group.tsx` renders
+ * the live preview of terminal output at that size. Its labels and controls
+ * still use `text-ui-*`.
  */
-const EXEMPT_FILES = new Set(["components/code-mirror-editor.tsx", "components/terminal-pane.tsx"]);
+const EXEMPT_FILES = new Set([
+  "components/code-mirror-editor.tsx",
+  "components/terminal-pane.tsx",
+  "components/settings/terminal-appearance-group.tsx",
+  "hooks/use-terminal-appearance.ts",
+  "lib/terminal-appearance.ts",
+]);
 
 function listFiles(dir: string): string[] {
   const out: string[] = [];

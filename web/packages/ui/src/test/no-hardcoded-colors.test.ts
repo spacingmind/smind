@@ -71,11 +71,14 @@ function listFiles(dir: string): string[] {
 describe("no component hardcodes a color outside index.css", () => {
   // ADR-0064: the Astryx theme source holds colour literals by design; it is
   // the one place (besides index.css) they may live. The accent swatch map
-  // is the same kind of canonical token definition (issue #1156).
+  // is the same kind of canonical token definition (issue #1156), and so are
+  // the built-in terminal palettes (issue #1159).
   const THEME_SOURCES = [
     join(SRC_DIR, "theme", "smind-theme.ts"),
     join(SRC_DIR, "theme", "smind-theme.css"),
     join(SRC_DIR, "lib", "accent.ts"),
+    // The built-in terminal palettes (#1159), kept in step with index.css by lib/terminal-appearance.test.ts.
+    join(SRC_DIR, "lib", "terminal-palettes.ts"),
   ];
   const files = listFiles(SRC_DIR).filter((f) => !THEME_SOURCES.includes(f) && !f.endsWith("index.css") && !f.endsWith(".test.ts") && !f.endsWith(".test.tsx"));
 

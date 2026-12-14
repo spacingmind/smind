@@ -135,8 +135,8 @@ devices.
 
 The Appearance settings section (`components/settings/appearance-section.tsx`) controls the app theme (light, dark, or
 follow the system), the accent colour, the "Celebrate finished work" toggle, motion/high-contrast accessibility settings,
-plugin themes, custom themes imported from files, the interface/content/code font sizes and the Layout group (density,
-zoom, transcript density).
+plugin themes, custom themes imported from files, the interface/content/code font sizes, the Layout group (density,
+zoom, transcript density) and the terminal's own font and colour theme.
 
 - **Accent colour.** Six hue swatches (Neutral, Blue, Green, Violet, Orange, Rose). Neutral is the default and keeps the
   shipped neutral accent; other swatches override `--primary`, `--primary-foreground`, `--ring` and the matching
@@ -167,6 +167,21 @@ zoom, transcript density).
   imported) as `<id>.smind-theme.json` in the same format; the built-in theme is not exportable (its tokens use
   `var()`/`color-mix()`, which the format does not allow). Only the smind format is read today; other formats (Warp
   YAML, VS Code JSON) are refused with a note.
+
+- **Terminal (#1159).** A "Terminal" group (`components/settings/terminal-appearance-group.tsx`) sets the terminal's
+  font and colours apart from the code font and syntax colours that diffs and file views use. **Follow code font** (on by
+  default) gives the terminal the code font (the platform monospace stack) at 13px times the Code size step (12/13/15px
+  for Small/Medium/Large); off, it has its own **font family** (a CSS font list; letters, digits, spaces, commas, quotes,
+  dots, dashes and underscores only, with the code font as fallback) and **font size** (8 to 32px). **Colour theme** is
+  "Same as app" (default: the app theme's `--terminal-*` tokens, so a plugin or imported app theme still themes the
+  terminal), the built-in **Light** or **Dark** palette, or any plugin theme or enabled imported theme: its `--terminal-*`
+  tokens are the palette, so the Custom themes import pipeline is also the terminal theme import. A theme with one
+  scheme keeps it in both light and dark. A live preview shows sample output and the 16 ANSI colours in the chosen font
+  and palette. The choice is one value in `localStorage` (`smind:settings:terminalAppearance`, `lib/terminal-appearance.ts`,
+  `stores/terminal-appearance-store.ts`) that stores the chosen palette itself, so the terminal keeps it if the source
+  theme is later disabled or removed (pick it again to take a re-imported version). Open terminals pick up changes live
+  (`TerminalPane` re-applies xterm's `theme`, `fontFamily` and `fontSize` and re-fits); a chosen palette only reaches xterm
+  and its inset, never the document, so the app theme and the syntax highlighting (`--syntax-*`) stay as they are.
 
 - **Desktop window (desktop build only, #1160).** A "Desktop window" group sets sidebar **vibrancy** and its material
   (Sidebar, Window, HUD, Menu), **window opacity** (60 to 100%) and a **task window theme** (Same as app, Light, Dark,
