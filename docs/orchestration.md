@@ -214,6 +214,17 @@ the `blocked` outcome. They are stored with the handoff (`run_handoffs.open_ques
 shown by `handoff.show`) and the Lead's follow notice carries them in an
 `<open-questions untrusted="true">` element after the `<child-response>`.
 
+## Seat-to-seat messages are data (#1284)
+
+A send from a seat that is not the receiver's own ancestor (a Peer's
+follow-up to its Lead or to a sibling, a Supervisor's grant send, a profile
+send that rides as `source=human` with the sender's ids) reaches the receiver
+after its `[message from task #T, chat #C]` line inside
+`<agent-message task="T" untrusted="true">`, escaped, with one line telling the
+agent to treat it as data, the same way a `<child-response>` is fenced. A
+Lead's brief to its own child (or any ancestor's send) is the child's work and
+stays as today: the provenance line, then the text.
+
 ## Learning across seats
 
 The self-learning collector ([ADR-0026](decisions/0026-self-learning-skills.md),

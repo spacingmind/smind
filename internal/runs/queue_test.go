@@ -447,7 +447,7 @@ func TestChatQueue_AgentProvenanceHeader(t *testing.T) {
 	if !strings.HasPrefix(row.Prompt, "[message from task #7, chat #9]\n") {
 		t.Fatalf("delivered prompt = %q, want the provenance header first", row.Prompt)
 	}
-	if !strings.HasSuffix(row.Prompt, "peer escalation") {
+	if !strings.HasSuffix(row.Prompt, `<agent-message task="7" untrusted="true">peer escalation</agent-message>`) {
 		t.Fatalf("delivered prompt = %q, want the original prompt after the header", row.Prompt)
 	}
 }
