@@ -17,7 +17,7 @@ var graph = []Pkg{
 
 func TestSelect_GoChange_IncludesReverseDeps(t *testing.T) {
 	s := Select([]string{"internal/store/db.go"}, graph, true)
-	want := []string{"./cmd/smind", "./internal/fsutil", "./internal/gitsafe", "./internal/hygiene", "./internal/runs", "./internal/store", "./internal/testsonly", "./internal/testutil", "./internal/wsapi"}
+	want := []string{"./cmd/smind", "./internal/crash", "./internal/fsutil", "./internal/gate", "./internal/gitsafe", "./internal/hygiene", "./internal/learning/probe/sandbox", "./internal/runs", "./internal/store", "./internal/testsonly", "./internal/testutil", "./internal/wsapi", "./scripts/ciselect"}
 	if s.GoMode != "packages" || !reflect.DeepEqual(s.GoPackages, want) {
 		t.Fatalf("got %s %v, want packages %v", s.GoMode, s.GoPackages, want)
 	}

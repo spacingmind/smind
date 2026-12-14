@@ -190,7 +190,11 @@ validate a queued PR; under `merge_group` mobile-check diffs
 imports them (transitively; test importers one hop), and decides whether `web` (`vitest
 --changed`), `go` and `misc` run. Docs-only changes run nothing. Shared inputs (`go.mod`,
 `go.sum`, `Taskfile.yml`, workflows, `internal/testutil/`, web package manifests and test
-setup, an unclassified path, no base, every push to a trunk branch) run the full set. The
+setup, an unclassified path, no base, every push to a trunk branch) run the full set. Any
+Go change also runs the packages whose tests read the whole tree (`repoWideGuardPackages`
+in `scripts/ciselect/select.go`, such as the `crash.Go` policy table and the tier drift
+check); `TestSelect_EveryRepoScanningTestIsAGuard` fails when a test that walks the tree
+from the module root lives in a package missing from that list (#1519). The
 job summary lists what ran. `scripts/verify.sh` uses the same selection (`VERIFY_BASE`,
 `VERIFY_FULL=1`).
 

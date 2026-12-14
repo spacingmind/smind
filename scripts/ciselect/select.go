@@ -32,15 +32,21 @@ type Selection struct {
 }
 
 // repoWideGuardPackages are Go packages whose tests scan the whole source
-// tree (git-call audits, tier drift, sleeps hygiene, docs drift, ...). They
-// must ALWAYS run whenever any Go package is selected, because a change
-// anywhere can trip a guard that lives in one of these packages. Affected-only
-// selection would otherwise skip them and let develop go red.
+// tree (git-call audits, tier drift, sleeps hygiene, docs drift, the crash.Go
+// policy table, ...). They must ALWAYS run whenever any Go package is
+// selected, because a change anywhere can trip a guard that lives in one of
+// these packages. Affected-only selection would otherwise skip them and let
+// develop go red (#1519). TestSelect_EveryRepoScanningTestIsAGuard keeps the
+// list complete.
 var repoWideGuardPackages = []string{
 	"./internal/gitsafe",
 	"./internal/testutil",
 	"./internal/hygiene",
 	"./internal/fsutil",
+	"./internal/crash",
+	"./internal/gate",
+	"./internal/learning/probe/sandbox",
+	"./scripts/ciselect",
 	"./cmd/smind",
 }
 
