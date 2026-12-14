@@ -785,7 +785,7 @@ func TestVerdictEvidence_PathsExist(t *testing.T) {
 	raw := f.verdictJSON(t, val, func(v *Verdict) {
 		v.Items[0].Evidence = []Evidence{{Type: "file", Path: "evidence/missing.txt"}}
 	})
-	if _, err := f.svc.SubmitVerdict(val.ID, token, "run-v", raw); err == nil || !strings.Contains(err.Error(), "not a regular file") {
+	if _, err := f.svc.SubmitVerdict(val.ID, token, "run-v", raw); err == nil || !strings.Contains(err.Error(), "does not exist") {
 		t.Fatalf("missing evidence file: err = %v, want refused", err)
 	}
 	got, _ := f.db.GetValidation(val.ID)
