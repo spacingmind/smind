@@ -325,7 +325,7 @@ func TestPipeline_StartedByEventAutomation(t *testing.T) {
 		if err := e.starter.Stop(res.TaskID, "budget"); err != nil {
 			t.Fatal(err)
 		}
-		if st, _ := e.starter.Status(res.TaskID, ""); st.State != "stopped" {
+		if st, _ := e.starter.Status(res.TaskID, ""); st.State != string(runs.StatusStopped) {
 			t.Fatalf("status after stop = %+v", st)
 		}
 	}

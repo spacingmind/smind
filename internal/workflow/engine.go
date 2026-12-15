@@ -349,6 +349,9 @@ func (e *Engine) settle(step Step, st store.WorkflowStep) bool {
 
 // outcome reads what settles a step (#1207): a handoff_submit row or a
 // fenced json handoff, or for expect: verdict a validation verdict.
+// jsonHandoffDone is the status of a fenced json handoff that delivered.
+const jsonHandoffDone = "done"
+
 func (e *Engine) outcome(step Step, run store.Run) (status, summary, note string) {
 	if step.Expect == ExpectVerdict {
 		v, ok, err := e.st.RunVerdictStatus(run.ID)
@@ -370,7 +373,7 @@ func (e *Engine) outcome(step Step, run store.Run) (status, summary, note string
 		return store.WorkflowStepFailed, h.Summary, fmt.Sprintf("handoff %s: %s", h.Outcome, oneLine(h.Summary))
 	}
 	if st, sum, ok := runs.ParseJSONHandoff(e.host.FinalText(run.ID)); ok {
-		if st == "done" {
+		if st == jsonHandoffDone {
 			return store.WorkflowStepDone, sum, ""
 		}
 		return store.WorkflowStepFailed, sum, fmt.Sprintf("handoff %s: %s", st, oneLine(sum))
