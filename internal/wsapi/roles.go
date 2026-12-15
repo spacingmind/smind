@@ -398,6 +398,7 @@ var methodAccessTable = map[string]methodAccess{
 	"workspace.mode.get":          accessReadOnly,
 	"workspace.permissions.get":   accessReadOnly,
 	"workspace.policy.get":        accessReadOnly,
+	"workspace.sshTarget.get":     accessReadOnly,
 	"workspace.create":            accessOperator,
 	"workspace.clone":             accessOperator,
 	"workspace.clone.cancel":      accessOperator,
@@ -410,6 +411,8 @@ var methodAccessTable = map[string]methodAccess{
 	"workspace.mode.set":          accessAdmin,
 	"workspace.permissions.apply": accessAdmin,
 	"workspace.policy.set":        accessAdmin,
+	"workspace.sshTarget.set":     accessAdmin,
+	"workspace.sshTarget.clear":   accessAdmin,
 
 	// Conditional feature RPCs (relay, push, fleet)
 	"relay.device.list":          accessReadOnly,

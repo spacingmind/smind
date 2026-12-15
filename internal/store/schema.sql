@@ -1086,6 +1086,36 @@ CREATE TABLE IF NOT EXISTS workspace_modes (
     updated_by   TEXT NOT NULL DEFAULT ''
 );
 
+-- workspace_ssh_targets: a workspace's SSH target (#1297, Discussion #1139): its
+-- tasks get their worktree and run their agent CLI on that Linux host over ssh,
+-- with no smind daemon there. One row per workspace; no row means local. Only a
+-- host, user, port and paths are stored: credentials come from the user's SSH
+-- agent and ssh config, never from this table.
+CREATE TABLE IF NOT EXISTS workspace_ssh_targets (
+    workspace_id INTEGER PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+    host         TEXT NOT NULL,
+    user         TEXT NOT NULL DEFAULT '',
+    port         INTEGER NOT NULL DEFAULT 0,
+    repo_path    TEXT NOT NULL,
+    claude       TEXT NOT NULL DEFAULT '',
+    updated_at   TIMESTAMP NOT NULL
+);
+
+-- task_ssh_targets: the SSH target bound to one task at creation time (#1297),
+-- either inherited from workspace_ssh_targets or named explicitly on the task.
+-- Keeping the binding per task ensures existing local tasks stay local when a
+-- workspace later sets a target, and existing SSH tasks still diff/run/archive
+-- cleanly if the workspace target changes or is cleared.
+CREATE TABLE IF NOT EXISTS task_ssh_targets (
+    task_id    INTEGER PRIMARY KEY REFERENCES tasks(id) ON DELETE CASCADE,
+    host       TEXT NOT NULL,
+    user       TEXT NOT NULL DEFAULT '',
+    port       INTEGER NOT NULL DEFAULT 0,
+    repo_path  TEXT NOT NULL,
+    claude     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL
+);
+
 -- chat_send_grants: a human-issued, revocable right for a supervisor task/profile
 -- to submit follow-ups to one named existing chat in the same workspace
 -- (Discussion #1202, Issue #1203). It authorizes only run.start (queue/start)

@@ -334,7 +334,7 @@ func cmdTask(args []string) int {
 }
 
 // cmdTaskNewUsage is printed on any argument error in cmdTaskNew.
-const cmdTaskNewUsage = "usage: smind task new <workspaceId> <title> [--space <spaceId>] [--parent <parentTaskId>] [--base <ref> | --branch <existingBranch> | --pr <number>] [--budget <usd>] [--profile <id>] [--no-worktree]"
+const cmdTaskNewUsage = "usage: smind task new <workspaceId> <title> [--space <spaceId>] [--parent <parentTaskId>] [--base <ref> | --branch <existingBranch> | --pr <number>] [--budget <usd>] [--profile <id>] [--no-worktree] [--ssh-target <target>] [--ssh-claude <cmd>]"
 
 // cmdTaskNew accepts optional trailing flag pairs after the title:
 // "--space <spaceId>", "--parent <parentTaskId>", and the start-point
@@ -370,17 +370,19 @@ func cmdTaskNew(args []string) int {
 		flagValueUSD
 	)
 	flagKinds := map[string]int{
-		"--space":   flagValueID,
-		"--parent":  flagValueID,
-		"--profile": flagValueID,
-		"--base":    flagValueRef,
-		"--branch":  flagValueRef,
-		"--pr":      flagValuePR,
-		"--budget":  flagValueUSD,
+		"--space":      flagValueID,
+		"--parent":     flagValueID,
+		"--profile":    flagValueID,
+		"--base":       flagValueRef,
+		"--branch":     flagValueRef,
+		"--ssh-target": flagValueRef,
+		"--ssh-claude": flagValueRef,
+		"--pr":         flagValuePR,
+		"--budget":     flagValueUSD,
 	}
 	rest := args[1:]
 	var spaceID, parentID, prNum, profileID *int64
-	var baseRef, branch string
+	var baseRef, branch, sshTarget, sshClaude string
 	var budget *float64
 	noWorktree := false
 	for len(rest) >= 1 {
@@ -412,10 +414,15 @@ func cmdTaskNew(args []string) int {
 				parentID = &id
 			}
 		case flagValueRef:
-			if flag == "--base" {
+			switch flag {
+			case "--base":
 				baseRef = value
-			} else {
+			case "--branch":
 				branch = value
+			case "--ssh-target":
+				sshTarget = value
+			case "--ssh-claude":
+				sshClaude = value
 			}
 		case flagValuePR:
 			n, err := parseInt64(value)
@@ -494,6 +501,12 @@ func cmdTaskNew(args []string) int {
 	}
 	if noWorktree {
 		params["worktree"] = "none"
+	}
+	if sshTarget != "" {
+		params["sshTarget"] = sshTarget
+	}
+	if sshClaude != "" {
+		params["sshClaude"] = sshClaude
 	}
 
 	var task struct {

@@ -428,8 +428,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	// immediate-start run this path builds itself (the queued path's
 	// delivery goes through Start, which sets its own).
 	worktree := ""
-	if t, terr := wm.GetTask(taskID); terr == nil && t.WorktreePath != nil {
-		worktree = *t.WorktreePath
+	if !wm.IsSSHTask(taskID) {
+		if t, terr := wm.GetTask(taskID); terr == nil && t.WorktreePath != nil {
+			worktree = *t.WorktreePath
+		}
 	}
 
 	runCtx, cancel := context.WithCancel(ctx)

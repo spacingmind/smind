@@ -24,6 +24,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/scratch"
+	"github.com/spacingmind/smind/internal/sshtarget"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/version"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -377,6 +378,10 @@ type Runner struct {
 	// point newClaudeClient at a fake CLI).
 	claudeLaunch func() (cliPath string, env []string, err error)
 
+	// sshLaunch builds the launcher that runs the Claude CLI on an SSH target
+	// (#1297); nil means sshtarget.Launcher. Tests swap in a fake CLI.
+	sshLaunch func(t sshtarget.Target, remoteDir string, env []string) (cliPath string, launchEnv []string, err error)
+
 	// claudeReportsPID says whether the Claude client can report its CLI's
 	// process id (the SDK's Client.PID, v0.4.3+). Only then does a claude run get a
 	// browser row: its socket is bound to that process. Defaults to a check of
@@ -500,6 +505,20 @@ func (r *Runner) RunPrompt(ctx context.Context, taskID, chatID int64, provider P
 		gitless = err != nil || ws.Vcs == store.VcsNone
 	}
 	ctx = context.WithValue(ctx, noVCSKey{}, gitless)
+
+	// #1297: a task bound to an SSH target runs its agent on the remote host.
+	// The first scope is the Claude provider only; approvals stay on this daemon
+	// because the CLI's permission requests ride the ssh pipe back to it.
+	sshT, onSSH, err := r.wm.TaskSSHTarget(task.ID)
+	if err != nil {
+		return fmt.Errorf("taskrunner: %w", err)
+	}
+	if onSSH {
+		if r.runnerOf(provider) != providers.RunnerClaude {
+			return fmt.Errorf("taskrunner: SSH targets support only the claude-native provider, not %q", provider)
+		}
+		ctx = sshtarget.WithTarget(ctx, sshT)
+	}
 
 	// Computed before any provider branch so every harness launch reads
 	// the same per-task entries from ctx (scratch TMPDIR, shared caches).
@@ -1132,29 +1151,32 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	// ADR-0024: the task's SMIND_PORT (when a port range is configured).
 	// The scratch entries come first so the task's and provider's own env
 	// wins (one WithEnv at the end; last entry wins).
+	sshT, onSSH := sshtarget.FromContext(ctx)
 	env := append(append([]string(nil), scratchEnvFrom(ctx)...), taskEnv...)
-	cliPath, launchEnv, err := r.claudeLaunchSpec()
-	if err != nil {
-		return fmt.Errorf("taskrunner: claude code cli: %w", err)
-	}
 	// claudeTarget is the CLI the run starts, for the memory scope's
 	// launcher (#1141); "" leaves it to the SDK's own discovery.
 	claudeTarget := ""
-	if cliPath != "" {
-		opts = append(opts, claudecode.WithCLIPath(cliPath))
-		env = append(env, launchEnv...)
-		claudeTarget = cliPath
-	}
 	spec, haveSpec := r.providerRegistry().Get(string(provider))
-	if spec.IsInstance() && len(spec.Command) > 0 {
-		// An instance's command override: a different claude executable
-		// (a wrapper, a pinned install). It wins over the daemon's own.
-		path, err := r.lookPathFunc()(spec.Command[0])
+	if !onSSH {
+		cliPath, launchEnv, err := r.claudeLaunchSpec()
 		if err != nil {
-			return fmt.Errorf("taskrunner: claude code cli for %s: %w", provider, err)
+			return fmt.Errorf("taskrunner: claude code cli: %w", err)
 		}
-		opts = append(opts, claudecode.WithCLIPath(path))
-		claudeTarget = path
+		if cliPath != "" {
+			opts = append(opts, claudecode.WithCLIPath(cliPath))
+			env = append(env, launchEnv...)
+			claudeTarget = cliPath
+		}
+		if spec.IsInstance() && len(spec.Command) > 0 {
+			// An instance's command override: a different claude executable
+			// (a wrapper, a pinned install). It wins over the daemon's own.
+			path, err := r.lookPathFunc()(spec.Command[0])
+			if err != nil {
+				return fmt.Errorf("taskrunner: claude code cli for %s: %w", provider, err)
+			}
+			opts = append(opts, claudecode.WithCLIPath(path))
+			claudeTarget = path
+		}
 	}
 	tools := append(append([]string(nil), spec.DisallowedTools...), RunContractFrom(ctx).DisallowedTools...)
 	if len(tools) > 0 {
@@ -1166,9 +1188,15 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	// that cannot report the pid builds no browser row (never a weaker check).
 	var bindBrowser func(rootPID int) error
 	var rows []store.McpServer
-	if r.claudeReportsPID && browserRowDelivered(spec, haveSpec) {
+	var err error
+	switch {
+	case onSSH:
+		// The daemon's MCP servers (and the browser) are local processes and
+		// files; the remote CLI cannot reach them, so an SSH run gets none.
+		r.sendSessionNote(ctx, events, "MCP servers are not delivered to runs on an SSH target")
+	case r.claudeReportsPID && browserRowDelivered(spec, haveSpec):
 		rows, bindBrowser, err = r.mcpRowsPending(ctx, workspaceID)
-	} else {
+	default:
 		rows, err = r.mcpRowsFor(ctx, workspaceID)
 	}
 	if err != nil {
@@ -1325,35 +1353,60 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 			claudecode.WithPermissionPolicy(r.claudePermissionPolicy),
 			claudecode.WithPermissionPromptTool(claudePermissionPromptTool))
 	}
-	// The private CLAUDE_CONFIG_DIR of a compatible-endpoint instance goes
-	// before the launch env so a pinned value there still wins.
-	configDirEnv, err := r.claudeConfigDirEntries(spec, provider)
-	if err != nil {
-		return fmt.Errorf("taskrunner: %w", err)
-	}
-	env = append(env, configDirEnv...)
-	// The configured launch env goes last so it wins over the daemon's own
-	// environment and everything above.
-	providerEnv, err := r.launchEnvEntries(provider)
-	if err != nil {
-		return fmt.Errorf("taskrunner: %w", err)
-	}
-	if add, note := hookEnvEntries(ctx, append(append([]string(nil), env...), providerEnv...)); len(add) > 0 || note != "" {
-		env = append(env, add...)
-		if note != "" {
-			r.sendSessionNote(ctx, events, note)
+	// #1297: on an SSH target the CLI starts through smind's ssh launcher in a
+	// stub local directory (cmd.Dir must exist here); the remote worktree is
+	// the CLI's real directory. Local provider credentials, config dirs, hooks
+	// and memory scopes stay local — the remote CLI uses its own remote login
+	// (Discussion #1139).
+	startDir := worktreePath
+	if onSSH {
+		launch := r.sshLaunch
+		if launch == nil {
+			launch = sshtarget.Launcher
 		}
-	}
-	env = append(env, providerEnv...)
-	// #1141: the turn's memory scope starts the CLI through smind's launcher
-	// (the SDK takes a path, not argv); last, so it wins over every path above.
-	scopedPath, scopedEnv, err := claudeScopedLaunch(memScopeFrom(ctx), claudeTarget, r.lookPathFunc())
-	if err != nil {
-		return fmt.Errorf("taskrunner: claude code cli: %w", err)
-	}
-	if scopedPath != "" {
-		opts = append(opts, claudecode.WithCLIPath(scopedPath))
-		env = append(env, scopedEnv...)
+		sshPath, sshEnv, err := launch(sshT, worktreePath, env)
+		if err != nil {
+			return fmt.Errorf("taskrunner: ssh target: %w", err)
+		}
+		stub, err := os.MkdirTemp("", "smind-ssh-run-")
+		if err != nil {
+			return fmt.Errorf("taskrunner: ssh target: %w", err)
+		}
+		defer os.RemoveAll(stub)
+		startDir = stub
+		opts = append(opts, claudecode.WithCLIPath(sshPath))
+		env = sshEnv
+	} else {
+		// The private CLAUDE_CONFIG_DIR of a compatible-endpoint instance goes
+		// before the launch env so a pinned value there still wins.
+		configDirEnv, err := r.claudeConfigDirEntries(spec, provider)
+		if err != nil {
+			return fmt.Errorf("taskrunner: %w", err)
+		}
+		env = append(env, configDirEnv...)
+		// The configured launch env goes last so it wins over the daemon's own
+		// environment and everything above.
+		providerEnv, err := r.launchEnvEntries(provider)
+		if err != nil {
+			return fmt.Errorf("taskrunner: %w", err)
+		}
+		if add, note := hookEnvEntries(ctx, append(append([]string(nil), env...), providerEnv...)); len(add) > 0 || note != "" {
+			env = append(env, add...)
+			if note != "" {
+				r.sendSessionNote(ctx, events, note)
+			}
+		}
+		env = append(env, providerEnv...)
+		// #1141: the turn's memory scope starts the CLI through smind's launcher
+		// (the SDK takes a path, not argv); last, so it wins over every path above.
+		scopedPath, scopedEnv, err := claudeScopedLaunch(memScopeFrom(ctx), claudeTarget, r.lookPathFunc())
+		if err != nil {
+			return fmt.Errorf("taskrunner: claude code cli: %w", err)
+		}
+		if scopedPath != "" {
+			opts = append(opts, claudecode.WithCLIPath(scopedPath))
+			env = append(env, scopedEnv...)
+		}
 	}
 	if len(env) > 0 {
 		opts = append(opts, claudecode.WithEnv(env...))
@@ -1364,7 +1417,7 @@ func (r *Runner) runClaudeNative(ctx context.Context, provider Provider, chatID,
 	opts = append(opts, claudecode.WithLogWriter(stderrTail))
 	probe := newClaudeStreamProbe()
 
-	client, resumed, err := r.newClaudeClientWithResume(ctx, provider, chatID, worktreePath, opts, events)
+	client, resumed, err := r.newClaudeClientWithResume(ctx, provider, chatID, startDir, opts, events)
 	if err != nil {
 		revokeBrowserAll(ctx) // the socket opened for the row of an agent that never started
 		scrubbed := scrubError(err, r.providerSecretValues(provider))

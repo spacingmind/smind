@@ -50,6 +50,7 @@ Usage:
   smind workspace setup show|set|clear <workspaceId>      worktree setup/teardown scripts
   smind workspace readiness [workspaceId] [--json]        check whether a repo is ready for agents
                                                            [--setup-file F|-] [--teardown-file F|-]
+  smind workspace ssh <workspaceId> [set <target>|clear]  run a workspace's tasks on a Linux SSH target without a remote daemon
 
   smind account add [--base-url <url>] <provider> <label> < credential
                                                            register an API-key account (key from stdin)
@@ -63,6 +64,7 @@ Usage:
 
   smind task new <workspaceId> <title> [--space <id>]     create a task, optionally scoped to a space
       [--no-worktree] [--profile <id>]                       use scratch cwd, or select a profile’s default worktree mode
+      [--ssh-target <target>] [--ssh-claude <cmd>]           run this task on a Linux SSH target
       [--budget <usd>]                                     cap the reported cost of its task tree (root tasks only)
   smind task budget <taskId> [<usd> | --clear]            show, set or clear a root task's tree budget (humans only)
   smind task keep <taskId> [--off]                        never garbage-collect this task's worktree (humans only)

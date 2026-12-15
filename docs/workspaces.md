@@ -278,3 +278,7 @@ Retrieval and fencing:
   for files, `recordId@byteStart-byteEnd` for handoffs/memory) fenced under
   `untrusted` alongside `untrustedNotice`.
 - CLI: `smind knowledge search|rebuild|status`.
+
+## SSH targets (issue #1297, Discussion #1139)
+
+A workspace (or an individual task) can name a Linux SSH target (`workspace.sshTarget.get|set|clear`, `task.create` `sshTarget`, or `smind workspace ssh` / `smind task new --ssh-target`). Worktree creation, agent execution (`claude-native`), diff read-back, and checkpoint/removal run over SSH while the local daemon keeps ownership of approvals, policy, and history; see `docs/remote-access.md` for transport, host-key, and credential rules.

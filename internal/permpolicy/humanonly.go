@@ -76,6 +76,10 @@ var HumanOnlyRPCs = []string{
 	"workspace.mode.set",
 	"workspace.mode.applyPreset",
 	"workspace.mode.override",
+	// workspace.sshTarget.* (#1297) choose which machine runs a workspace's
+	// agents: an agent cannot move itself to another host.
+	"workspace.sshTarget.set",
+	"workspace.sshTarget.clear",
 	// workspace.permissions.apply (#1335) writes the scope answers that generate
 	// a workspace's policy rules: an agent cannot widen its own permissions.
 	"workspace.permissions.apply",

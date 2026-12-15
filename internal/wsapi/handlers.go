@@ -25,6 +25,7 @@ import (
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
+	"github.com/spacingmind/smind/internal/sshtarget"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
 	"github.com/spacingmind/smind/internal/terminal"
@@ -530,6 +531,12 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			// points (0-10, the protocol's five axes). Advisory only:
 			// nothing ever gates a run on it. nil/absent = unscored.
 			Size *int64 `json:"size"`
+			// SSHTarget (#1297) binds this task to an explicit SSH target
+			// ("[user@]host:/path" or "ssh://[user@]host[:port]/path"). Human-
+			// only and direct-local-only: agents cannot direct tasks to
+			// arbitrary remote hosts.
+			SSHTarget string `json:"sshTarget"`
+			SSHClaude string `json:"sshClaude"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("task.create: invalid params: %w", err)
@@ -545,6 +552,11 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 			var err error
 			if budget, err = parseBudget(p.BudgetUSD); err != nil {
 				return nil, budgetInvalid("task.create", err)
+			}
+		}
+		if p.SSHTarget != "" {
+			if err := workspaceModeHumanLocal("task.create sshTarget", rc); err != nil {
+				return nil, err
 			}
 		}
 		if rc != nil && rc.runScoped {
@@ -585,16 +597,35 @@ func handleTaskCreate(wm *workspace.Manager, db *store.Store, reg *runs.Registry
 		if p.Worktree == "" && disp.DefaultWorktree != "" {
 			p.Worktree = disp.DefaultWorktree
 		}
+		var sshTarget *sshtarget.Target
+		if p.SSHTarget != "" {
+			parsed, err := sshtarget.Parse(p.SSHTarget)
+			if err != nil {
+				return nil, fmt.Errorf("task.create: %w", err)
+			}
+			parsed.Claude = p.SSHClaude
+			if err := parsed.Validate(); err != nil {
+				return nil, fmt.Errorf("task.create: %w", err)
+			}
+			sshTarget = &parsed
+		}
 		var opts []workspace.CreateTaskOption
+		if sshTarget != nil {
+			opts = append(opts, workspace.WithSSHTarget(*sshTarget))
+		}
 		if p.Worktree != "" {
 			opts = append(opts, workspace.WithWorktreeMode(p.Worktree))
 		}
 		if p.ParentTaskID != nil {
 			opts = append(opts, workspace.WithParentTask(*p.ParentTaskID))
 		}
+		wsHasSSH := sshTarget != nil
+		if !wsHasSSH {
+			_, wsHasSSH, _ = wm.SSHTarget(p.WorkspaceID)
+		}
 		if p.BaseRef != "" {
 			opts = append(opts, workspace.WithBaseRef(p.BaseRef))
-		} else if p.Worktree != "none" && refModes == 0 && p.ParentTaskID != nil && (rc == nil || !rc.runScoped) {
+		} else if !wsHasSSH && p.Worktree != "none" && refModes == 0 && p.ParentTaskID != nil && (rc == nil || !rc.runScoped) {
 			// A human-created sub-task stacks on its parent's branch (G18);
 			// agents keep the workspace default base.
 			if b, ok := wm.ParentStackBase(*p.ParentTaskID); ok {

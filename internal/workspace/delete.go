@@ -40,6 +40,9 @@ func (m *Manager) checkpointAndRemoveWorktree(t store.Task) error {
 	if t.InPlace || t.IsWorktreeNone() {
 		return nil
 	}
+	if handled, err := m.removeSSHWorktree(t); handled {
+		return err
+	}
 	if t.WorktreePath == nil || !dirExists(*t.WorktreePath) {
 		return nil
 	}
