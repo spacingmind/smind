@@ -24,6 +24,7 @@ func addMemory(t *testing.T, e *compactEnv, taskID int64, kind, body string, pen
 func TestMemory_ScopedRead_WithinBudget(t *testing.T) {
 	t.Parallel()
 	e := newCompactEnv(t, 0)
+	setAgentContext(t, e, func(c *store.WorkspaceAgentContext) { c.Snapshot = false }) // the memory block alone
 	other, err := e.st.CreateTask(store.Task{WorkspaceID: e.task.WorkspaceID, Title: "other", Status: "idle"})
 	if err != nil {
 		t.Fatal(err)
@@ -74,6 +75,7 @@ func TestMemory_ScopedRead_WithinBudget(t *testing.T) {
 func TestMemory_DeleteByHuman_NotInjected(t *testing.T) {
 	t.Parallel()
 	e := newCompactEnv(t, 0)
+	setAgentContext(t, e, func(c *store.WorkspaceAgentContext) { c.Snapshot = false }) // the memory block alone
 	m := addMemory(t, e, 0, store.MemoryKindFact, "Deploys go through staging.", false)
 	if s := e.reg.workspaceContextSeed(context.Background(), handoffRun(e, newHandoffChat(t, e))); !strings.Contains(s, "Deploys go through staging.") {
 		t.Fatalf("seed before delete = %q", s)

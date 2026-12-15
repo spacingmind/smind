@@ -84,6 +84,7 @@ func TestFinishCapturesNativeRef(t *testing.T) {
 	t.Parallel()
 	wm, st := newTestWorkspaceManager(t)
 	task := newTestTask(t, wm, "")
+	snapshotOff(t, st, task.WorkspaceID) // the prompt hash is of "my prompt" alone
 	sessions := taskrunner.NewMemorySessionStore()
 	runner := taskrunner.New(wm, taskrunner.WithACPCommand(taskrunner.ProviderGLM, []string{fakeACPAgentPath}), taskrunner.WithSessionStore(sessions))
 	reg := newTestRegistry(t, st)

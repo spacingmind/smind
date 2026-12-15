@@ -194,8 +194,12 @@ func TestAgentContextSeed_SnapshotSwitchAndNotes(t *testing.T) {
 	t.Parallel()
 	dir := snapshotRepo(t)
 	c := store.DefaultWorkspaceAgentContext()
+	if !c.Snapshot {
+		t.Fatal("the snapshot is off by default; it is on by default (Human decision 2026-12-15)")
+	}
+	c.Snapshot = false
 	if got := AgentContextSeed(context.Background(), dir, true, c); got != "" {
-		t.Errorf("default context (snapshot off, no notes) = %q, want nothing", got)
+		t.Errorf("snapshot off, no notes = %q, want nothing", got)
 	}
 	c.Notes = "Use task test.\nNever touch vendor/."
 	got := AgentContextSeed(context.Background(), dir, true, c)

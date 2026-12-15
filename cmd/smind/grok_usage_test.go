@@ -104,7 +104,8 @@ func runFakeGrokCLI() {
 		}
 	}
 	prompt, _ := io.ReadAll(os.Stdin)
-	if string(prompt) != "fake prompt" {
+	// The first prompt of a chat may start with the workspace snapshot (#1170).
+	if !strings.HasSuffix(string(prompt), "fake prompt") {
 		os.Exit(96)
 	}
 	fmt.Println(`{"type":"system","subtype":"init","session_id":"fake-grok-session","model":"grok-4.7"}`)

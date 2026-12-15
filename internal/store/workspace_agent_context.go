@@ -27,8 +27,8 @@ const (
 // Human's own agent notes. Only the Human edits it (workspace.agentContext.set
 // is human-only); agents never see the settings, only the text they produce.
 type WorkspaceAgentContext struct {
-	// Snapshot switches the snapshot on. Off by default: turning it on is the
-	// Human's choice per workspace.
+	// Snapshot switches the snapshot on. On by default (Human decision
+	// 2026-12-15); the Human turns it off per workspace.
 	Snapshot bool `json:"snapshot"`
 	// Git, Tree and Commands pick what the snapshot holds.
 	Git      bool `json:"git"`
@@ -43,9 +43,9 @@ type WorkspaceAgentContext struct {
 }
 
 // DefaultWorkspaceAgentContext is a workspace's agent context before the
-// Human changes it: snapshot off, every section picked, default cap, no notes.
+// Human changes it: snapshot on, every section picked, default cap, no notes.
 func DefaultWorkspaceAgentContext() WorkspaceAgentContext {
-	return WorkspaceAgentContext{Git: true, Tree: true, Commands: true, ByteCap: AgentContextDefaultByteCap}
+	return WorkspaceAgentContext{Snapshot: true, Git: true, Tree: true, Commands: true, ByteCap: AgentContextDefaultByteCap}
 }
 
 // Normalize fills a zero cap with the default and trims the notes.

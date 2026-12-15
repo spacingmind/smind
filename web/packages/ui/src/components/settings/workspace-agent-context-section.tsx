@@ -31,7 +31,7 @@ function sameContext(a: WorkspaceAgentContext, b: WorkspaceAgentContext): boolea
 
 /**
  * Settings -> Agent context (#1170): what a new chat's first prompt carries about its workspace, for every
- * provider. A snapshot (git state, a two-level tree, the build/test/lint commands) the Human switches on per
+ * provider. A snapshot (git state, a two-level tree, the build/test/lint commands), on by default and switched off per
  * workspace, and the Human's own agent notes. Only the Human edits it; the preview is the daemon's own text.
  */
 function WorkspaceAgentContextSection(_ctx: SettingsSectionContext) {
@@ -124,7 +124,7 @@ function WorkspaceAgentContextSection(_ctx: SettingsSectionContext) {
           <SettingsGroup title="Workspace snapshot" description="Added to the first prompt of every new chat, for every provider, so agents spend fewer turns exploring." testId="agent-context-snapshot">
             <SettingsRow
               label="Add a snapshot"
-              description="Off by default. Later turns of a chat never get it again."
+              description="On by default. Later turns of a chat never get it again."
               control={<Switch aria-label="Add a snapshot" data-testid="agent-context-snapshot-switch" checked={draft.snapshot} onCheckedChange={(on) => setDraft({ ...draft, snapshot: on })} />}
             />
             <SettingsRow

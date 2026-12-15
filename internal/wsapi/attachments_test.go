@@ -215,7 +215,8 @@ func TestRunStart_NoAttachmentsUnchanged(t *testing.T) {
 	e := newAttachEnv(t, "", true)
 	runID := e.startOK(t, nil)
 	e.waitDone(t, runID)
-	if !strings.Contains(e.promptBlocks(t), `"text":"describe it"}]`) || strings.Contains(e.promptBlocks(t), "attached") {
+	// One text block that ends with the prompt (the workspace snapshot, #1170, may lead it).
+	if !strings.Contains(e.promptBlocks(t), `describe it"}]`) || strings.Count(e.promptBlocks(t), `"type":`) != 1 || strings.Contains(e.promptBlocks(t), "attached") {
 		t.Fatalf("agent prompt = %s", e.promptBlocks(t))
 	}
 	_, raw := e.listRuns(t)
