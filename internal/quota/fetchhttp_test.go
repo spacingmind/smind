@@ -108,7 +108,7 @@ func TestGetBodyStatusMapping(t *testing.T) {
 			}))
 			defer ts.Close()
 
-			client := newUsageClient(&http.Client{})
+			client := newUsageClient(ts.Client())
 			body, rejected, err := getBody(context.Background(), client, ts.URL+"/usage", testAuthHeader(), time.Now)
 			assertNoLeak(t, ts, err)
 
@@ -158,7 +158,7 @@ func TestGetBodyRedirectNotFollowed(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	client := newUsageClient(&http.Client{})
+	client := newUsageClient(ts.Client())
 	_, _, err := getBody(context.Background(), client, ts.URL+"/usage", testAuthHeader(), time.Now)
 	assertNoLeak(t, ts, err)
 	var fe *FetchError
@@ -177,12 +177,15 @@ func TestGetBodyTimeout(t *testing.T) {
 	t.Parallel()
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(500 * time.Millisecond)
-		_, _ = w.Write([]byte("{}"))
+		select {
+		case <-time.After(500 * time.Millisecond):
+			_, _ = w.Write([]byte("{}"))
+		case <-r.Context().Done():
+		}
 	}))
 	defer ts.Close()
 
-	client := newUsageClient(&http.Client{})
+	client := newUsageClient(ts.Client())
 	client.Timeout = 50 * time.Millisecond
 	_, _, err := getBody(context.Background(), client, ts.URL+"/usage", testAuthHeader(), time.Now)
 	assertNoLeak(t, ts, err)
@@ -210,7 +213,7 @@ func TestGetBodyClosedConnection(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	client := newUsageClient(&http.Client{})
+	client := newUsageClient(ts.Client())
 	_, _, err := getBody(context.Background(), client, ts.URL+"/usage", testAuthHeader(), time.Now)
 	assertNoLeak(t, ts, err)
 	var fe *FetchError
@@ -227,7 +230,7 @@ func TestGetBodyCancelledContext(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	client := newUsageClient(&http.Client{})
+	client := newUsageClient(ts.Client())
 	ctx, cancel := context.WithCancel(context.Background())
 	go func() {
 		time.Sleep(50 * time.Millisecond)
