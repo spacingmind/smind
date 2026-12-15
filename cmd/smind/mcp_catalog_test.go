@@ -295,3 +295,33 @@ func TestWatchAuthority_MCPCatalogue(t *testing.T) {
 		}
 	}
 }
+
+// TestMCPCatalog_MemoryTools (#1293): the catalog has memory_write and a
+// read-only memory_search, and no tool that deletes or approves entries
+// (both are the Human's).
+func TestMCPCatalog_MemoryTools(t *testing.T) {
+	env := newMCPSession(t)
+	res, err := env.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, tool := range res.Tools {
+		if !strings.HasPrefix(tool.Name, "memory_") {
+			continue
+		}
+		found[tool.Name] = true
+		switch tool.Name {
+		case "memory_search":
+			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+				t.Fatal("memory_search is not marked read-only")
+			}
+		case "memory_write":
+		default:
+			t.Fatalf("unexpected memory tool %q: deleting and approving entries are the Human's", tool.Name)
+		}
+	}
+	if !found["memory_write"] || !found["memory_search"] {
+		t.Fatalf("memory tools = %v, want memory_write and memory_search", found)
+	}
+}
