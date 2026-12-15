@@ -1204,7 +1204,10 @@ that is refused with an error that says so, never dropped silently.
 - **Events.** Each change journals `memory.changed` with the entry's id, op,
   version, status, kind and scope, never its text.
 
-MCP tools for agents (`memory_write`, `memory_search`) are a follow-up.
+- **MCP tools.** `memory_write` (create, or update with `id` and the `version`
+  read) and `memory_search` (read-only) call `memory.write` and
+  `memory.search` for the calling run's own task. No tool deletes or approves
+  an entry.
 
 ## Chat compaction (issue #1151)
 
