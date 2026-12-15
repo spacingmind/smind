@@ -21,11 +21,13 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { Tooltip, TooltipContent, TooltipTrigger, useMenuTooltip } from "@/components/ui/tooltip";
 import { ChildUpdateRow } from "@/components/timeline/child-update-row";
 import { HistorySourceNote } from "@/components/timeline/history-source-note";
+import { RunEfficiencyPopover } from "@/components/timeline/run-efficiency-popover";
 import { RunErrorBox } from "@/components/timeline/run-error-box";
 import { RunFooter } from "@/components/timeline/run-footer";
 import type { RunFailover } from "@/components/timeline/run-failover-actions";
 import type { RunModelLabels } from "@/components/timeline/run-footer-model";
 import type { RunEntry } from "@/hooks/use-run-timeline";
+import type { RunEfficiency } from "@/lib/types";
 
 /**
  * One run rendered as a turn: the prompt that started it, the typed
@@ -59,10 +61,12 @@ export const RunTimeline = memo(function RunTimeline({
   isLatest = false,
   deliverables,
   onLoadFullHistory,
+  onLoadEfficiency,
 }: {
   run: RunEntry;
   detailLevel?: DetailLevel;
   onRetry?: (run: RunEntry) => void;
+  onLoadEfficiency?: (runId: string) => Promise<RunEfficiency>;
   /** Re-submits this run's prompt with its own provider/model/permission; omitted hides the action. */
   onRerun?: (run: RunEntry) => void;
   /** chat.fork this turn into a new chat; offered on a finished turn only, omitted hides the action. */
@@ -152,6 +156,9 @@ export const RunTimeline = memo(function RunTimeline({
 
         <RunFooter run={run} providerLabels={providerLabels} modelLabels={modelLabels} isLatest={isLatest} onContinue={onContinue} onRerun={onRerun} failover={failover}>
           <MessageActions group="run" className="ml-auto" data-testid="run-actions">
+            {onLoadEfficiency && run.status !== "running" && (
+              <RunEfficiencyPopover runId={run.id} onLoadEfficiency={onLoadEfficiency} />
+            )}
             <RunCopyMenu run={run} />
             {/* Re-running the same prompt cannot fix a human-action failure (a person must act first), so the icon hides for those. */}
             {onRerun && !(run.status === "error" && HUMAN_ACTION_KINDS.has(run.failureKind ?? "")) && run.status !== "running" && (

@@ -490,6 +490,30 @@ shared cached read is pending or after it failed, the pane says so, with Try aga
 
 Code: `components/account-usage/usage-history.tsx`, `lib/account-usage/history.ts`.
 
+## Run efficiency (issue #1171)
+
+Settings → Usage has a fourth tab, **Efficiency**, beside Plan usage, Token usage and History. It queries
+`runs.efficiency` over completed user runs in the chosen range (Today, 7 days, 30 days) and groups aggregates by
+**Profile** or **Provider**:
+
+- **Metrics:** completed runs, average turns, median/p90 time to first token (from `request_log.ttfb_ms` when present,
+  otherwise estimated from prompt-sent to first agent event and labelled `(est.)`), tool calls per turn, same-file edit
+  splits, read-only shell searches, read bytes (preserving original sizes from `skel.out.n` on skeletonized runs),
+  cache hit ratio (`cache reads ÷ (input + cache reads + cache writes)`), long inter-turn gaps (>60 s) and gap-induced
+  cache misses (computed only when per-turn usage reports are present).
+- **Unknowns:** any metric whose source data is missing (no reported usage, pruned history, or no per-turn usage)
+  renders as `Unknown` and is never guessed as 0 or 0%.
+- **Export and CLI:** **Export JSON** downloads the report for A/B comparisons; the same metrics are available from
+  `smind runs efficiency <run-id|--profile <id|name>> [--json]`.
+- **Per-run popover:** completed runs in the chat timeline offer a lazy-loaded **Run efficiency** popover on the footer
+  action bar with a JSON copy button.
+- **Responsive layout:** desktop viewports render a full comparison table; narrow viewports (390 px) render stacked
+  cards without horizontal overflow, using semantic theme tokens for both light and dark modes.
+
+Code: `internal/runs/efficiency.go`, `internal/wsapi/run_efficiency.go`, `cmd/smind/runs_efficiency.go`,
+`components/account-usage/usage-efficiency-panel.tsx`, `components/timeline/run-efficiency-popover.tsx`,
+`lib/account-usage/efficiency.ts`.
+
 ## Task budget chip
 
 The task header's budget chip (`TaskBudgetControl`) is an opt-in feature, off by

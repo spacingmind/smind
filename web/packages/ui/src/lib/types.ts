@@ -1765,6 +1765,69 @@ export type UsageScope = "runs" | "proxy" | "all";
 export type UsageGroupBy = "task" | "provider" | "model" | "workspace";
 export type UsageRange = "today" | "7d" | "30d";
 
+// Issue #1171: per-run efficiency summary and per-profile/provider aggregates
+// returned by `runs.efficiency`. Null fields mean unknown (never guessed).
+export type EfficiencyGroupBy = "profile" | "provider";
+
+export interface RunEfficiency {
+  runId: string;
+  taskId: number;
+  chatId?: number;
+  provider: string;
+  model?: string;
+  profileId?: number | null;
+  profileName?: string;
+  status: string;
+  startedAt: string;
+  finishedAt?: string | null;
+  durationMs?: number | null;
+  historyPruned?: boolean;
+  usageReported: boolean;
+  perTurnUsageReported: boolean;
+  turns: number | null;
+  ttftMedianMs: number | null;
+  ttftP90Ms: number | null;
+  ttftEstimated: boolean;
+  toolCalls: number | null;
+  toolCallsPerTurn: number | null;
+  sameFileEditSplits: number | null;
+  readOnlyShellSearches: number | null;
+  readBytes: number | null;
+  cacheHitRatio: number | null;
+  longGaps: number | null;
+  maxGapMs: number | null;
+  gapCacheMisses: number | null;
+}
+
+export interface EfficiencyAggregate {
+  groupBy: EfficiencyGroupBy;
+  key: string;
+  label: string;
+  provider?: string;
+  runs: number;
+  runsWithUsage: number;
+  runsWithEvents: number;
+  avgTurns: number | null;
+  ttftMedianMs: number | null;
+  ttftP90Ms: number | null;
+  ttftEstimated: boolean;
+  avgToolCallsPerTurn: number | null;
+  totalToolCalls: number | null;
+  sameFileEditSplits: number | null;
+  readOnlyShellSearches: number | null;
+  readBytes: number | null;
+  cacheHitRatio: number | null;
+  longGaps: number | null;
+  gapCacheMisses: number | null;
+}
+
+export interface RunsEfficiencyReport {
+  groupBy: EfficiencyGroupBy;
+  aggregates: EfficiencyAggregate[];
+  runs: RunEfficiency[];
+  truncated?: boolean;
+}
+
 // ADR-0038 prompt attachments (frozen wire contract). Requests carry bytes as standard base64; stored metadata never does.
 export type AttachmentRequest =
   | { kind: "image" | "file"; name: string; mimeType: string; data: string }
