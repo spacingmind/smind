@@ -3,8 +3,9 @@ import { render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "@/App";
-import { baseTabForKind, chatTab } from "@/components/tab-registry";
+import { agentsTab, baseTabForKind, chatTab } from "@/components/tab-registry";
 import { CLIENT_VIEW_SAVE_DELAY_MS } from "@/hooks/use-client-view-sync";
+import { writePendingClientView } from "@/lib/client-view";
 import { rightPanel } from "@/lib/right-panel";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { resetTerminalSessions } from "@/lib/terminal-sessions";
@@ -124,6 +125,7 @@ afterEach(() => {
   vi.useRealTimers();
   window.location.hash = "";
   window.localStorage.clear();
+  window.sessionStorage.clear();
   resetTerminalSessions();
   rightPanel.resetForTests();
 });
@@ -184,5 +186,67 @@ describe("reconnect restores tabs with no duplicates (#1143)", () => {
       await vi.advanceTimersByTimeAsync(CLIENT_VIEW_SAVE_DELAY_MS + 50);
     });
     expect(socket.sent.some((e) => e.method === "client.view.set")).toBe(false);
+  });
+
+  it("keeps an unsaved local tab reorder across a reload before client.view.set settles (#1565)", async () => {
+    const agents = agentsTab(TASK.ID);
+    const staleDaemonView = {
+      v: 1,
+      workspaceId: WORKSPACE.ID,
+      taskId: TASK.ID,
+      tasks: {
+        [String(TASK.ID)]: {
+          root: { kind: "pane", pane: { id: "primary", tabs: [chat, agents, terminal], activeKey: terminal.key } },
+          focusedPaneId: "primary",
+        },
+      },
+    };
+    const reorderedLayout = {
+      root: { kind: "pane", pane: { id: "primary", tabs: [chat, terminal, agents], activeKey: terminal.key } },
+      focusedPaneId: "primary",
+    };
+    window.localStorage.setItem(STORAGE_KEYS.taskTabs, JSON.stringify({ [String(TASK.ID)]: reorderedLayout }));
+    writePendingClientView(
+      JSON.stringify({
+        v: 1,
+        workspaceId: WORKSPACE.ID,
+        taskId: TASK.ID,
+        tasks: { [String(TASK.ID)]: reorderedLayout },
+      }),
+    );
+
+    const socket = new FakeSocket();
+    render(<App connect={vi.fn().mockResolvedValue(new WsClient(socket))} />);
+    await flush();
+    respondAll(socket, "workspace.list", [WORKSPACE]);
+    await flush();
+    respondAll(socket, "space.list", []);
+    respondAll(socket, "task.list", [TASK]);
+    respondAll(socket, "run.list", []);
+    await flush();
+    respondAll(socket, "client.view.get", { view: staleDaemonView, updatedAt: "2026-12-01T00:00:00Z" });
+    await flush();
+    respondAll(socket, "chat.list", [CHAT]);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+
+    // The stale daemon order must not clobber the locally reordered tabs.
+    const tabKinds = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="tab-scroller"] [role="tab"]')).map((el) =>
+      (el.getAttribute("data-testid") ?? "").replace("workspace-tab-", ""),
+    );
+    expect(tabKinds).toEqual(["chat", "terminal", "agents"]);
+
+    // Once the debounce settles, the newer local order is flushed to the daemon and sessionStorage is cleared.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(CLIENT_VIEW_SAVE_DELAY_MS + 50);
+    });
+    const set = socket.lastSent("client.view.set");
+    expect(set).toBeDefined();
+    const sent = (set!.params as { view: typeof staleDaemonView }).view;
+    expect(sent.tasks[String(TASK.ID)].root.pane.tabs.map((t: { kind: string }) => t.kind)).toEqual(["chat", "terminal", "agents"]);
+    socket.emit({ id: set!.id, result: { updatedAt: "2026-12-01T00:00:02Z" } });
+    await flush();
+    expect(window.sessionStorage.length).toBe(0);
   });
 });

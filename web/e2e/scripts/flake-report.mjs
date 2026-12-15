@@ -10,6 +10,8 @@ import { fileURLToPath } from 'node:url'
 
 const WINDOW = 20
 const QUARANTINE_OVER = 2
+// GitHub rejects issue bodies and comments over 65,536 characters.
+export const MAX_ISSUE_CHARS = 60_000
 
 export function percentile(values, p) {
   if (values.length === 0) return 0
@@ -106,7 +108,7 @@ export function summary(dir) {
   return lines.join('\n')
 }
 
-export function weekly(dir) {
+export function weekly(dir, { maxChars = Infinity } = {}) {
   let names = []
   try {
     names = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name)
@@ -141,34 +143,110 @@ export function weekly(dir) {
   const walls = runs.map((r) => r.report.stats?.duration ?? 0)
   const rate = (f, n) => (n === 0 ? '0.0%' : `${((f / n) * 100).toFixed(1)}%`)
 
-  const lines = ['## e2e weekly report', '']
-  lines.push(`Runs analysed: ${runs.length} (last ${WINDOW} completed)`, '')
-  lines.push(`- Overall flake rate: ${rate(flakyTotal, total)} (${flakyTotal} of ${total} spec runs)`)
-  lines.push(`- p95 run wall time: ${Math.round(percentile(walls, 95) / 1000)} s (p50 ${Math.round(percentile(walls, 50) / 1000)} s)`, '')
-  lines.push('### Per spec', '', '| spec | project | runs | flaky | flake rate | p50 | p95 |', '|---|---|---|---|---|---|---|')
-  for (const s of rows) {
-    lines.push(`| ${cell(s.title)} | ${s.project} | ${s.runs} | ${s.flaky} | ${rate(s.flaky, s.runs)} | ${secs(percentile(s.durations, 50))} | ${secs(percentile(s.durations, 95))} |`)
-  }
-  lines.push('')
-  lines.push('### Quarantine candidates', '', `Specs with more than ${QUARANTINE_OVER} flaky runs among the last ${WINDOW}.`, '')
+  const headerLines = [
+    '## e2e weekly report',
+    '',
+    `Runs analysed: ${runs.length} (last ${WINDOW} completed)`,
+    '',
+    `- Overall flake rate: ${rate(flakyTotal, total)} (${flakyTotal} of ${total} spec runs)`,
+    `- p95 run wall time: ${Math.round(percentile(walls, 95) / 1000)} s (p50 ${Math.round(percentile(walls, 50) / 1000)} s)`,
+    '',
+  ]
+  const perSpecHeader = ['### Per spec', '', '| spec | project | runs | flaky | flake rate | p50 | p95 |', '|---|---|---|---|---|---|---|']
+  const perSpecRows = rows.map(
+    (s) =>
+      `| ${cell(s.title)} | ${s.project} | ${s.runs} | ${s.flaky} | ${rate(s.flaky, s.runs)} | ${secs(percentile(s.durations, 50))} | ${secs(percentile(s.durations, 95))} |`,
+  )
   const candidates = rows.filter((s) => s.flaky > QUARANTINE_OVER)
-  if (candidates.length === 0) {
-    lines.push('None.', '')
-  } else {
-    lines.push('| spec | project | flaky runs | flake rate |', '|---|---|---|---|')
-    for (const s of candidates) lines.push(`| ${cell(s.title)} | ${s.project} | ${s.flaky} | ${rate(s.flaky, s.runs)} |`)
-    lines.push('')
+  const quarantineHeader = ['### Quarantine candidates', '', `Specs with more than ${QUARANTINE_OVER} flaky runs among the last ${WINDOW}.`, '']
+  const quarantineTableHeader = ['| spec | project | flaky runs | flake rate |', '|---|---|---|---|']
+  const quarantineRows = candidates.map((s) => `| ${cell(s.title)} | ${s.project} | ${s.flaky} | ${rate(s.flaky, s.runs)} |`)
+  const quarantineLines =
+    candidates.length === 0
+      ? [...quarantineHeader, 'None.', '']
+      : [...quarantineHeader, ...quarantineTableHeader, ...quarantineRows, '']
+
+  const full = [...headerLines, ...perSpecHeader, ...perSpecRows, '', ...quarantineLines].join('\n')
+  if (!Number.isFinite(maxChars) || full.length <= maxChars) return full
+
+  // Issue body mode: always preserve the summary header and Quarantine candidates section,
+  // then include as many Per spec rows as fit (flaky specs come first due to sort order).
+  const omissionNote = (omitted, zeroFlake) =>
+    `_Omitted ${omitted} additional spec row(s) (${zeroFlake} with 0 flaky runs) to stay under GitHub's issue body limit; see the workflow run summary for the full table._`
+
+  // Reserve space for quarantine section; if even that is oversized, trim quarantine rows to fit.
+  let keptQuarantine = quarantineLines
+  const baseWithQuarantine = [...headerLines, ...quarantineLines].join('\n')
+  if (baseWithQuarantine.length > maxChars && candidates.length > 0) {
+    const qNote = (n) => `_Omitted ${n} additional quarantine candidate(s); see the workflow run summary for the full list._`
+    const keptQRows = []
+    for (let i = 0; i < quarantineRows.length; i++) {
+      const rem = quarantineRows.length - (i + 1)
+      const trial = [
+        ...headerLines,
+        ...quarantineHeader,
+        ...quarantineTableHeader,
+        ...keptQRows,
+        quarantineRows[i],
+        '',
+        ...(rem > 0 ? [qNote(rem), ''] : []),
+      ].join('\n')
+      if (trial.length > maxChars) break
+      keptQRows.push(quarantineRows[i])
+    }
+    const qOmitted = quarantineRows.length - keptQRows.length
+    keptQuarantine = [
+      ...quarantineHeader,
+      ...quarantineTableHeader,
+      ...keptQRows,
+      '',
+      ...(qOmitted > 0 ? [qNote(qOmitted), ''] : []),
+    ]
+    return [...headerLines, ...keptQuarantine].join('\n').slice(0, maxChars)
   }
-  return lines.join('\n')
+
+  const keptPerSpec = []
+  for (let i = 0; i < perSpecRows.length; i++) {
+    const omitted = perSpecRows.length - (i + 1)
+    const zeroFlakeOmitted = rows.slice(i + 1).filter((r) => r.flaky === 0).length
+    const noteLines = omitted > 0 ? ['', omissionNote(omitted, zeroFlakeOmitted), ''] : ['']
+    const trial = [...headerLines, ...perSpecHeader, ...keptPerSpec, perSpecRows[i], ...noteLines, ...keptQuarantine].join('\n')
+    if (trial.length > maxChars) break
+    keptPerSpec.push(perSpecRows[i])
+  }
+  const omitted = perSpecRows.length - keptPerSpec.length
+  const zeroFlakeOmitted = rows.slice(keptPerSpec.length).filter((r) => r.flaky === 0).length
+  if (keptPerSpec.length === 0) {
+    const withoutTable = [...headerLines, omissionNote(omitted, zeroFlakeOmitted), '', ...keptQuarantine].join('\n')
+    return withoutTable.length <= maxChars ? withoutTable : [...headerLines, ...keptQuarantine].join('\n').slice(0, maxChars)
+  }
+  const noteLines = omitted > 0 ? ['', omissionNote(omitted, zeroFlakeOmitted), ''] : ['']
+  return [...headerLines, ...perSpecHeader, ...keptPerSpec, ...noteLines, ...keptQuarantine].join('\n')
 }
 
 function main(argv) {
-  const [mode, dir] = argv
+  const [mode, dir, ...rest] = argv
   if ((mode !== '--summary' && mode !== '--weekly') || !dir) {
-    process.stderr.write('usage: flake-report.mjs --summary <results-dir> | --weekly <dir-of-run-dirs>\n')
+    process.stderr.write('usage: flake-report.mjs --summary <results-dir> | --weekly <dir-of-run-dirs> [--issue] [--max-chars <n>]\n')
     return 2
   }
-  process.stdout.write((mode === '--summary' ? summary(dir) : weekly(dir)) + '\n')
+  let maxChars = Infinity
+  for (let i = 0; i < rest.length; i++) {
+    if (rest[i] === '--issue') {
+      maxChars = MAX_ISSUE_CHARS
+    } else if (rest[i] === '--max-chars' && rest[i + 1]) {
+      const n = Number(rest[++i])
+      if (!Number.isFinite(n) || n < 1) {
+        process.stderr.write('invalid --max-chars value\n')
+        return 2
+      }
+      maxChars = n
+    } else {
+      process.stderr.write(`unknown argument: ${rest[i]}\n`)
+      return 2
+    }
+  }
+  process.stdout.write((mode === '--summary' ? summary(dir) : weekly(dir, { maxChars })) + '\n')
   return 0
 }
 
