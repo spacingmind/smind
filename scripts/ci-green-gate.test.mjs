@@ -295,6 +295,81 @@ test("gate-job-missing-refuses", () => {
   });
 });
 
+test("gate-job-not-yet-listed-in-progress-waits-then-passes", () => {
+  withGh(
+    {
+      [RUNS]: [
+        runsList(run({ status: "in_progress", conclusion: null })),
+        runsList(run({ status: "completed", conclusion: "success" })),
+      ],
+      [jobsOf(111)]: [
+        jobsList(job({ name: "select", status: "in_progress", conclusion: null })),
+        jobsList(job({ name: "select" }), job({ name: "ci", status: "completed", conclusion: "success" })),
+      ],
+    },
+    (gh) => {
+      const res = runGate(gh);
+      assert.equal(res.status, 0);
+      assert.match(res.stdout, /^waiting: no job named ci yet in in_progress run 111/m);
+      assert.match(res.stdout, /^PASS: ci job succeeded in run 111$/m);
+    }
+  );
+});
+
+test("gate-job-not-yet-listed-in-progress-then-ci-fails", () => {
+  withGh(
+    {
+      [RUNS]: [
+        runsList(run({ status: "queued", conclusion: null })),
+        runsList(run({ status: "completed", conclusion: "failure" })),
+      ],
+      [jobsOf(111)]: [
+        jobsList(),
+        jobsList(job({ name: "ci", status: "completed", conclusion: "failure" })),
+      ],
+    },
+    (gh) => {
+      const res = runGate(gh);
+      assert.equal(res.status, 1);
+      assert.match(res.stdout, /^REFUSE: ci job concluded failure in run 111$/m);
+    }
+  );
+});
+
+test("gate-job-not-yet-listed-in-progress-then-completes-without-ci-refuses", () => {
+  withGh(
+    {
+      [RUNS]: [
+        runsList(run({ status: "in_progress", conclusion: null })),
+        runsList(run({ status: "completed", conclusion: "success" })),
+      ],
+      [jobsOf(111)]: [
+        jobsList(job({ name: "select", status: "in_progress", conclusion: null })),
+        jobsList(job({ name: "select", status: "completed", conclusion: "success" })),
+      ],
+    },
+    (gh) => {
+      const res = runGate(gh);
+      assert.equal(res.status, 1);
+      assert.match(res.stdout, /^REFUSE: no job named ci in run 111$/m);
+    }
+  );
+});
+
+test("gate-job-not-yet-listed-times-out", () => {
+  withGh(
+    {
+      [RUNS]: [runsList(run({ status: "in_progress", conclusion: null }))],
+      [jobsOf(111)]: [jobsList(job({ name: "select", status: "in_progress", conclusion: null }))],
+    },
+    (gh) => {
+      const res = runGate(gh, ["--timeout", "1", "--interval", "0"]);
+      assert.equal(res.status, 1);
+      assert.match(res.stdout, /^REFUSE: still running after 1s: no job named ci yet in in_progress run 111$/m);
+    }
+  );
+});
+
 test("gate-api-error-retries-then-passes", () => {
   withGh(
     {
