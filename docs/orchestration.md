@@ -1206,6 +1206,55 @@ that is refused with an error that says so, never dropped silently.
 
 MCP tools for agents (`memory_write`, `memory_search`) are a follow-up.
 
+## Resumable workflows (issue #1294)
+
+A workflow is a Human-written multi-step pipeline (Discussion #1150): YAML,
+saved per workspace by name. The store keeps it as JSON of a graph model
+(steps and edges) so branches, parallel groups and loops can come later, but
+only a linear chain runs today; a definition with a `group`, a `when`
+condition or a back edge is refused at save with "not supported yet".
+
+```yaml
+name: review
+description: build then review
+worktree: git          # git (default) or none
+steps:
+  - id: write
+    profile: builder   # an agent profile, by name
+    brief: "Build: {{.Input}}"
+  - id: check
+    profile: reviewer
+    expect: verdict    # handoff (default) or verdict
+    onFailure: stop    # stop (default) or continue
+    brief: "Review what {{.Prev.ID}} did: {{.Prev.Summary}}"
+```
+
+A brief is a Go template over `.Workflow`, `.Input`, `.Step`, `.Index`,
+`.Count` and `.Prev` (`.ID`, `.Summary` of the step before); an unknown field
+fails at save. Limits: 20 steps, 8000-byte brief, 64-character name.
+
+A run snapshots the definition, creates one task (`workflow <name> #<id>`)
+and runs each step as a new chat on that task, so the steps share its worktree
+and a step's chat gets the handoff seed of the one before. A step is done when
+its run submits a `delivered` handoff (or ends with a fenced json handoff whose
+status is `done`), or, with `expect: verdict`, when its validation verdict is
+`pass`; any other end fails the step. A failed step stops the run unless the
+step says `onFailure: continue`. Steps run with their profile's permission
+mode, never auto-accept unless automations allow unattended modes, and the
+seat policy, depth guard and tree budget apply as for any task.
+
+State is in `workflow_runs` and `workflow_steps` (one row per attempt), and
+the daemon looks at running runs every 10 seconds, so a restart resumes a run
+where it stopped: a step whose run was interrupted waits two minutes for the
+resumed run in the same chat, and a half-started attempt starts once. `retry`
+runs a failed or stopped run again from the step that failed, as a new
+attempt of that step only.
+
+Every write (save, delete, start, retry, stop) is Human-only; agents can
+neither read nor change workflows. RPCs: `workflow.list|get|save|delete|start|
+runs|run|retry|stop`. CLI: `smind workflow save|list|show|delete|start|runs|
+run|retry|stop`. Not yet: an MCP tool to start a workflow and a web UI.
+
 ## Chat compaction (issue #1151)
 
 A long chat can be compacted so its next run fits the model's context window
@@ -1370,6 +1419,14 @@ commits beyond its base or a dirty worktree is kept and an audit row records
 a human archive (worktree removed, branch kept) and an audit row records
 `archived`. The check runs on run end in the tree and once at daemon start for
 tasks left over.
+
+A template with `workflowId` starts that workflow (see "Resumable workflows"
+below) instead of one task: the fire's rendered prompt is the workflow run's
+input, the template's budget is set on the run's task, the firing stays open
+while the workflow run is running, and a rail stop (budget, timeout) stops the
+workflow run. Such a template needs no `profileId` or `model` (each step names
+its profile) and cannot be combined with a target chat or a `github.pr`
+follow-up. CLI: `smind automation create ... --start-workflow <id>`.
 
 ### Worktree GC (#1425)
 

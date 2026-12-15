@@ -1152,6 +1152,63 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1294: resumable workflows. A workflow is the Human's definition
+		// (JSON of the graph model); a run snapshots it and walks its steps;
+		// a step row is one attempt (a chat on the run's task).
+		name: "workflows",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS workflows (
+					id           INTEGER PRIMARY KEY AUTOINCREMENT,
+					workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+					name         TEXT NOT NULL,
+					definition   TEXT NOT NULL,
+					created_at   TIMESTAMP NOT NULL,
+					updated_at   TIMESTAMP NOT NULL,
+					UNIQUE (workspace_id, name)
+				)`,
+				`CREATE TABLE IF NOT EXISTS workflow_runs (
+					id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+					workflow_id         INTEGER REFERENCES workflows(id) ON DELETE SET NULL,
+					workspace_id        INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+					name                TEXT NOT NULL,
+					definition          TEXT NOT NULL,
+					input               TEXT NOT NULL DEFAULT '',
+					status              TEXT NOT NULL,
+					current_step        INTEGER NOT NULL DEFAULT 0,
+					task_id             INTEGER REFERENCES tasks(id) ON DELETE SET NULL,
+					origin              TEXT NOT NULL DEFAULT '',
+					automation_audit_id INTEGER,
+					error               TEXT NOT NULL DEFAULT '',
+					started_at          TIMESTAMP NOT NULL,
+					ended_at            TIMESTAMP
+				)`,
+				`CREATE INDEX IF NOT EXISTS workflow_runs_status ON workflow_runs (status)`,
+				`CREATE INDEX IF NOT EXISTS workflow_runs_task ON workflow_runs (task_id)`,
+				`CREATE TABLE IF NOT EXISTS workflow_steps (
+					id           INTEGER PRIMARY KEY AUTOINCREMENT,
+					run_id       INTEGER NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+					step_index   INTEGER NOT NULL,
+					step_id      TEXT NOT NULL,
+					attempt      INTEGER NOT NULL,
+					status       TEXT NOT NULL,
+					chat_id      INTEGER NOT NULL DEFAULT 0,
+					agent_run_id TEXT NOT NULL DEFAULT '',
+					summary      TEXT NOT NULL DEFAULT '',
+					note         TEXT NOT NULL DEFAULT '',
+					started_at   TIMESTAMP NOT NULL,
+					ended_at     TIMESTAMP,
+					UNIQUE (run_id, step_index, attempt)
+				)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

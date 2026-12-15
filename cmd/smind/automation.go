@@ -21,6 +21,7 @@ const cmdAutomationUsage = `usage: smind automation <command>
       --title T --prompt P [--budget 3] [--max-runs-per-hour 2] [--memory]
       [--worktree git|none] [--archive-when-done=true|false]
       Or target an existing chat: add --task <id> --chat <id> (no profile/model/mode/budget/worktree needed)
+      Or start a workflow: --start-workflow <id> (the prompt is its input; the steps carry their profiles)
   smind automation enable <id>                    arm it (nothing fires until automations.enabled is true in config.yaml)
   smind automation disable <id>                   turn it off
   smind automation resume <id>                    clear an auto-pause (failure counter and budget block too)
@@ -244,7 +245,7 @@ func autoShow(args []string, env pluginIO) int {
 func autoCreate(args []string, env pluginIO) int {
 	var file, name, cron, workflow, branch, eventKinds, model, mode, title, prompt, worktree string
 	var workspace, profile int64
-	var targetTask, targetChat int64
+	var targetTask, targetChat, startWorkflow int64
 	var budget float64
 	var maxRuns int
 	var memory bool
@@ -265,6 +266,7 @@ func autoCreate(args []string, env pluginIO) int {
 		fs.Int64Var(&profile, "profile", 0, "")
 		fs.Int64Var(&targetTask, "task", 0, "")
 		fs.Int64Var(&targetChat, "chat", 0, "")
+		fs.Int64Var(&startWorkflow, "start-workflow", 0, "")
 		fs.Float64Var(&budget, "budget", 0, "")
 		fs.IntVar(&maxRuns, "max-runs-per-hour", 0, "")
 		fs.BoolVar(&memory, "memory", false, "")
@@ -326,6 +328,9 @@ func autoCreate(args []string, env pluginIO) int {
 			}
 			if worktree != "" {
 				tpl["worktree"] = worktree
+			}
+			if startWorkflow > 0 {
+				tpl["workflowId"] = startWorkflow
 			}
 		}
 		rails := map[string]any{"memoryEnabled": memory, "archiveWhenDone": archiveWhenDone}
