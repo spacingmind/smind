@@ -23,6 +23,8 @@ import {
   updateAppearance,
 } from '../theme/appearance';
 import { secureAppearanceStorage } from '../theme/native/secureAppearanceStorage';
+import { secureAppearanceSyncStorage } from '../theme/native/secureAppearanceSyncStorage';
+import { appearanceSyncFlagsStore, MOBILE_SYNC_GROUP_META, MobileAppearanceSyncGroup, setSyncFlag } from '../theme/appearanceSync';
 import { useAppearancePrefs, useAppTheme } from '../theme/ThemeProvider';
 import { SegmentedChoice } from './appearance/SegmentedChoice';
 import { ThemePicker } from './plugins/ThemePicker';
@@ -32,10 +34,14 @@ export function AppearanceScreen() {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
   const prefs = useAppearancePrefs();
+  const syncFlags = useSyncExternalStore(appearanceSyncFlagsStore.subscribe, appearanceSyncFlagsStore.get);
   const plugin = useSyncExternalStore(pluginThemeStore.subscribe, pluginThemeStore.get);
 
   const update = useCallback((patch: AppearancePatch) => {
     void updateAppearance(patch, secureAppearanceStorage);
+  }, []);
+  const toggleSync = useCallback((group: MobileAppearanceSyncGroup, on: boolean) => {
+    void setSyncFlag(group, on, secureAppearanceSyncStorage);
   }, []);
   const choosePluginTheme = useCallback((id: string | null) => {
     pluginThemeStore.select(id);
@@ -99,7 +105,27 @@ export function AppearanceScreen() {
           />
         </View>
       </View>
-      <Text style={styles.hint}>Saved on this phone only.</Text>
+
+      <SectionHeader title="Sync across devices" />
+      <View style={styles.card}>
+        {MOBILE_SYNC_GROUP_META.map((item, i) => (
+          <View key={item.group} style={[styles.switchRow, i > 0 && styles.divider]}>
+            <View style={styles.texts}>
+              <Text style={styles.label}>{item.label}</Text>
+              <Text style={styles.description}>{item.description}</Text>
+            </View>
+            <Switch
+              accessibilityLabel={`Sync ${item.label} across devices`}
+              value={syncFlags[item.group]}
+              onValueChange={(on) => toggleSync(item.group, on)}
+              trackColor={{ false: theme.secondary, true: theme.primary }}
+              thumbColor={theme.card}
+              ios_backgroundColor={theme.secondary}
+            />
+          </View>
+        ))}
+      </View>
+      <Text style={styles.hint}>Per-device by default. Turning a group on syncs it through the connected daemon.</Text>
     </ScrollView>
   );
 }

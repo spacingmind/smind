@@ -368,7 +368,10 @@ stored only once some client syncs it). `lib/appearance-sync.ts` does a lazy syn
 (`hooks/use-appearance-sync.ts`): when the daemon has the group, it is applied and wins; otherwise this device
 publishes its value. Later local changes to a synced group are pushed. The existing local stores are the cache: while
 the daemon is unreachable, or too old to have `appearance.get`, the group keeps its last local value until the next
-sync. The mobile app does not sync appearance yet (follow-up).
+sync. The mobile app supports the same per-group sync for its available groups (`theme`, `fonts`, `accessibility`) via
+`mobile/src/theme/appearanceSync.ts`, `AppearanceSyncController`, and the **Sync across devices** section in
+`AppearanceScreen.tsx`, using the identical `appearance.get` / `appearance.set` wire payloads and local SecureStore
+cache.
 
 ### Mobile appearance
 
