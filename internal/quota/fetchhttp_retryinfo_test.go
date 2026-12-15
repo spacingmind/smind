@@ -25,7 +25,7 @@ func get429(t *testing.T, header, body string) (time.Duration, int32) {
 		_, _ = w.Write([]byte(body))
 	}))
 	defer ts.Close()
-	client := newUsageClient(&http.Client{})
+	client := newUsageClient(ts.Client())
 	_, _, err := getBody(context.Background(), client, ts.URL+"/usage", testAuthHeader(), time.Now)
 	var fe *FetchError
 	if !errors.As(err, &fe) {
