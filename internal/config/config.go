@@ -887,6 +887,25 @@ type OrchestrationConfig struct {
 	Headroom HeadroomConfig `yaml:"headroom"`
 	// HostWatch tunes host telemetry sampling and pressure thresholds (#1458).
 	HostWatch HostWatchConfig `yaml:"hostWatch"`
+	// Memory tunes the scoped agent memory (#1293). Read at daemon start.
+	Memory MemoryConfig `yaml:"memory"`
+}
+
+// MemoryConfig is orchestration.memory (#1293).
+type MemoryConfig struct {
+	// ReadBudgetTokens caps the memory a new chat's first prompt carries,
+	// in estimated tokens (4 bytes each). Default 1000; 0 turns the read
+	// off; Load rejects negatives.
+	ReadBudgetTokens int `yaml:"readBudgetTokens"`
+	// Approve lists the entry kinds an agent's write must wait on the
+	// Human's approval for (fact, preference, decision, open_question).
+	// Default [decision]; [] lets every agent write in at once.
+	Approve []string `yaml:"approve"`
+}
+
+// DefaultMemory returns the built-in memory settings (#1293).
+func DefaultMemory() MemoryConfig {
+	return MemoryConfig{ReadBudgetTokens: 1000, Approve: []string{"decision"}}
 }
 
 // HostWatchConfig is orchestration.hostWatch (#1458, #1451).
@@ -979,7 +998,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch()},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -1073,6 +1092,16 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.NoProgressMinutes; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.noProgressMinutes must be >= 0, got %d", path, n)
+	}
+	if n := cfg.Orchestration.Memory.ReadBudgetTokens; n < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.memory.readBudgetTokens must be >= 0, got %d", path, n)
+	}
+	for _, k := range cfg.Orchestration.Memory.Approve {
+		switch k {
+		case "fact", "preference", "decision", "open_question":
+		default:
+			return cfg, fmt.Errorf("config %s: orchestration.memory.approve: unknown kind %q (fact, preference, decision, open_question)", path, k)
+		}
 	}
 	if n := cfg.Orchestration.ProgressDigestSeconds; n < 1 {
 		return cfg, fmt.Errorf("config %s: orchestration.progressDigestSeconds must be >= 1, got %d", path, n)

@@ -243,6 +243,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNotifyDebounce(time.Duration(cfg.Orchestration.NotifyDebounceSeconds) * time.Second)
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
 	srv.API().Runs.SetLoopDetector(cfg.Orchestration.LoopRepeats, cfg.Orchestration.LoopWindow)
+	srv.API().Runs.SetMemorySettings(runs.MemorySettings{ReadBudgetTokens: cfg.Orchestration.Memory.ReadBudgetTokens, Approve: cfg.Orchestration.Memory.Approve})
 	srv.API().Runs.SetMaxParentChildExchanges(cfg.Orchestration.MaxParentChildExchanges)
 	srv.API().Runs.SetRouteConfidenceFloor(cfg.Orchestration.RouteConfidenceFloor)
 	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)

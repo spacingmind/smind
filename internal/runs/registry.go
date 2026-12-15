@@ -157,6 +157,8 @@ type Registry struct {
 	routeFloorBits atomic.Uint64
 	// loopCfg is the repeat-loop detector setting (#1282); nil or repeats 0 = off.
 	loopCfg atomic.Pointer[loopConfig]
+	// memoryCfg is orchestration.memory (#1293); nil = the defaults.
+	memoryCfg atomic.Pointer[MemorySettings]
 	// maxExchanges caps agent sends between one parent and child task (#1282); 0 = off.
 	maxExchanges atomic.Int64
 	exchanges    exchangeCounter

@@ -34,6 +34,7 @@ var RunScopedMethods = []string{
 	"chat.create", "chat.list", "chat.queueCancel", "chat.queueList",
 	"handoff.submit", "handoff.review",
 	"inbox.count", "inbox.list", // read-only; handler gates on orchestrationTools (#1478)
+	"memory.search", "memory.write", // scoped agent memory (#1293): own task's workspace and scope only
 	"pr.watch", // an agent's own task's PR only (#1385); notification-only
 	"profile.check", "profile.get", "profile.list",
 	"provider.list",

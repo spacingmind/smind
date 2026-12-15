@@ -1172,6 +1172,40 @@ A task without earlier chat runs gets no seed. Forks and compacted chats keep
 their existing context mechanisms; existing chats and system runs do not acquire
 new-chat seeds. Only chats created after this feature have seed eligibility.
 
+## Scoped agent memory (issue #1293)
+
+Agents keep lasting facts in a per-workspace memory store instead of the
+worktree (Discussion #1148). An entry has a kind (`fact`, `preference`,
+`decision`, `open_question`), a body of at most 2000 bytes, a scope (the
+workspace, or one task), an author (`human` or `agent:task:<id>`), the task and
+run that wrote it, and a version. Every write keeps a revision, so `smind memory
+show <id>` prints the history. A scope holds at most 200 entries; a write past
+that is refused with an error that says so, never dropped silently.
+
+- **Writes.** `memory.write` is for identified agent runs only: the entry lands
+  in the run's own task's workspace (scope `workspace`, the default) or its own
+  task (scope `task`). An update names `id` and the `version` it read; a stale
+  version is refused (compare-and-set). An agent cannot edit the Human's
+  entries or another task's. The Human writes with `memory.set` (`smind memory
+  add|edit`).
+- **Approval.** Agent writes of the kinds in `orchestration.memory.approve`
+  (default `[decision]`) are stored `pending`: they are not read into prompts
+  or returned to agents until the Human runs `smind memory approve`
+  (`memory.activate`). `smind memory list --workspace <id> --status pending` shows them.
+- **Reads.** A new chat's first user run gets the task's active entries, then
+  the workspace's, most recent first, after the workspace agent context, as
+  many as fit `orchestration.memory.readBudgetTokens` (default 1000, four bytes
+  per token, 0 turns the read off). Entries left out are counted on a closing
+  line. The block is fenced as untrusted data, with bodies escaped. Agents
+  search with `memory.search` (active entries of their workspace and own task).
+- **Delete.** `memory.delete` (`smind memory delete`) removes an entry and its
+  history for good; the next new chat no longer reads it. `memory.set`,
+  `memory.activate` and `memory.delete` are human-only.
+- **Events.** Each change journals `memory.changed` with the entry's id, op,
+  version, status, kind and scope, never its text.
+
+MCP tools for agents (`memory_write`, `memory_search`) are a follow-up.
+
 ## Chat compaction (issue #1151)
 
 A long chat can be compacted so its next run fits the model's context window
