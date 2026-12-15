@@ -59,11 +59,11 @@ static RE_URL_USERINFO: LazyLock<Regex> =
 static RE_HEX_RUN: LazyLock<Regex> = LazyLock::new(|| re(r"(?-u:\b)[0-9a-fA-F]{32,}(?-u:\b)"));
 static RE_HIGH_ENTROPY: LazyLock<Regex> = LazyLock::new(|| re(r"[A-Za-z0-9_-]{32,}"));
 static RE_PEM: LazyLock<Regex> = LazyLock::new(|| {
-    re(r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)")
+    re(r"(?s)-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)")
 });
 static RE_VENDOR_TOKENS: LazyLock<Regex> = LazyLock::new(|| {
     re(
-        r"(?-u:\b)xox[abprs]-[A-Za-z0-9-]{8,}|(?-u:\b)AIza[0-9A-Za-z_-]{30,}|(?-u:\b)glpat-[A-Za-z0-9_-]{16,}|(?-u:\b)npm_[A-Za-z0-9]{30,}|(?-u:\b)ya29\.[A-Za-z0-9._-]{20,}|(?-u:\b)[sr]k_(?:live|test)_[A-Za-z0-9]{12,}",
+        r"(?-u:\b)xox[abprs]-[A-Za-z0-9-]{8,}|(?-u:\b)xapp-[A-Za-z0-9-]{8,}|(?-u:\b)AIza[0-9A-Za-z_-]{30,}|(?-u:\b)glpat-[A-Za-z0-9_-]{16,}|(?-u:\b)npm_[A-Za-z0-9]{12,}|(?-u:\b)hf_[A-Za-z0-9_-]{12,}|(?-u:\b)ya29\.[A-Za-z0-9._-]{20,}|(?-u:\b)[srp]k_(?:live|test)_[A-Za-z0-9]{12,}",
     )
 });
 
