@@ -1,4 +1,4 @@
-import { act, type ReactNode } from "react";
+import { act, useRef, type ReactNode } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -485,5 +485,180 @@ describe("RunConfigToolbar reasoning level for codex-native", () => {
     expect(screen.getByLabelText("Reasoning level")).toHaveTextContent("Default (Medium)");
     await pickModel("claude-native", "claude-opus-5-5");
     expect(screen.getByLabelText("Thinking level")).toHaveTextContent("Standard");
+  });
+});
+
+describe("RunConfigToolbar palette smind:use-agent scoping (#1567)", () => {
+  const GLM_PROFILE: AgentProfile = {
+    ID: 42,
+    Name: "GLM Fast",
+    Provider: "glm",
+    Model: "glm-5.3",
+    PermissionMode: "accept_edits",
+    AutoAccept: false,
+    ThinkingLevel: "",
+    Notes: "",
+    CreatedAt: "2026-01-01T00:00:00Z",
+    UpdatedAt: "2026-01-01T00:00:00Z",
+  };
+
+  function ComposerFixture({
+    id,
+    taskId,
+    chatId,
+    paneId,
+    paneFocused,
+    onState,
+  }: {
+    id: string;
+    taskId: number;
+    chatId: number;
+    paneId?: string;
+    paneFocused?: boolean;
+    onState: (state: RunConfigState) => void;
+  }) {
+    const formRef = useRef<HTMLFormElement>(null);
+    const body = (
+      <form ref={formRef} data-testid={`form-${id}`}>
+        <textarea aria-label={`Prompt ${id}`} />
+        <RunConfigToolbar
+          {...toolbarProps({
+            taskId,
+            chatId,
+            profiles: [PROFILE, GLM_PROFILE],
+            focusScopeRef: formRef,
+            onChange: (value) => onState(value.state),
+          })}
+        >
+          <Parts />
+        </RunConfigToolbar>
+      </form>
+    );
+    if (!paneId) return body;
+    return (
+      <div data-testid={paneFocused ? "pane-focused" : undefined}>
+        <div data-pane-id={paneId}>
+          <button type="button" data-testid={`pane-tab-${id}`}>
+            Tab {id}
+          </button>
+          {body}
+        </div>
+      </div>
+    );
+  }
+
+  function renderWithQuery(ui: ReactNode) {
+    const queryClient = createQueryClient();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <DaemonQueryProvider queryClient={queryClient} client={null} events={null}>
+        {children}
+      </DaemonQueryProvider>
+    );
+    return render(ui, { wrapper });
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear();
+  });
+
+  it("applies a palette profile pick to a lone mounted toolbar without prior focus", async () => {
+    let latest: RunConfigState | null = null;
+    renderToolbar({
+      profiles: [PROFILE, GLM_PROFILE],
+      onChange: (v) => {
+        latest = v.state;
+      },
+    });
+    await flush();
+
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: GLM_PROFILE }));
+    });
+    await flush();
+
+    expect(latest).toMatchObject({ provider: "glm", model: "glm-5.3", baseAgentId: "42" });
+  });
+
+  it("applies a palette profile pick only to the most recently focused composer", async () => {
+    let stateA: RunConfigState | null = null;
+    let stateB: RunConfigState | null = null;
+    renderWithQuery(
+      <div>
+        <ComposerFixture id="a" taskId={1} chatId={101} onState={(s) => { stateA = s; }} />
+        <ComposerFixture id="b" taskId={1} chatId={102} onState={(s) => { stateB = s; }} />
+        <input aria-label="Command palette" />
+      </div>,
+    );
+    await flush();
+
+    // Focus composer A, then move focus into the command palette input before dispatching.
+    fireEvent.focusIn(screen.getByLabelText("Prompt a"));
+    fireEvent.focusIn(screen.getByLabelText("Command palette"));
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: GLM_PROFILE }));
+    });
+    await flush();
+
+    expect(stateA).toMatchObject({ provider: "glm", model: "glm-5.3", baseAgentId: "42" });
+    expect(stateB).toMatchObject({ provider: "claude-native", baseAgentId: null });
+
+    // Now focus composer B, move focus to palette, and dispatch the other profile.
+    fireEvent.focusIn(screen.getByLabelText("Prompt b"));
+    fireEvent.focusIn(screen.getByLabelText("Command palette"));
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: GLM_PROFILE }));
+    });
+    await flush();
+
+    expect(stateB).toMatchObject({ provider: "glm", model: "glm-5.3", baseAgentId: "42" });
+    // Dispatching PROFILE now updates only composer B; composer A stays on GLM_PROFILE.
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: PROFILE }));
+    });
+    await flush();
+
+    expect(stateA).toMatchObject({ provider: "glm", baseAgentId: "42" });
+    expect(stateB).toMatchObject({ provider: "claude-native", baseAgentId: "7" });
+  });
+
+  it("routes palette profile picks to the clicked split pane and falls back on unmount", async () => {
+    let stateA: RunConfigState | null = null;
+    let stateB: RunConfigState | null = null;
+    const { rerender } = renderWithQuery(
+      <div>
+        <ComposerFixture id="a" taskId={1} chatId={201} paneId="pane-a" paneFocused onState={(s) => { stateA = s; }} />
+        <ComposerFixture id="b" taskId={1} chatId={202} paneId="pane-b" onState={(s) => { stateB = s; }} />
+      </div>,
+    );
+    await flush();
+
+    // Pane A started focused: palette pick lands on A only.
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: GLM_PROFILE }));
+    });
+    await flush();
+    expect(stateA).toMatchObject({ provider: "glm", baseAgentId: "42" });
+    expect(stateB).toMatchObject({ provider: "claude-native", baseAgentId: null });
+
+    // Clicking Pane B's tab header switches the active target to B.
+    fireEvent.pointerDown(screen.getByTestId("pane-tab-b"));
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: GLM_PROFILE }));
+    });
+    await flush();
+    expect(stateB).toMatchObject({ provider: "glm", baseAgentId: "42" });
+
+    // Unmounting Pane B falls back to Pane A (the previously focused composer).
+    rerender(
+      <div>
+        <ComposerFixture id="a" taskId={1} chatId={201} paneId="pane-a" paneFocused onState={(s) => { stateA = s; }} />
+      </div>,
+    );
+    await flush();
+    act(() => {
+      window.dispatchEvent(new CustomEvent("smind:use-agent", { detail: PROFILE }));
+    });
+    await flush();
+    expect(stateA).toMatchObject({ provider: "claude-native", baseAgentId: "7" });
   });
 });
