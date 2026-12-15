@@ -89,11 +89,11 @@ export function RunEfficiencyPopover({
         {loading ? (
           <InlineSpinner label="Loading…" />
         ) : error ? (
-          <p className="text-xs text-destructive" data-testid="run-efficiency-error">
+          <p className="text-ui-xs text-destructive" data-testid="run-efficiency-error">
             {error}
           </p>
         ) : data ? (
-          <dl className="flex flex-col gap-1 text-xs">
+          <dl className="flex flex-col gap-1 text-ui-xs">
             <Row label="Turns" value={formatEfficiencyInt(data.turns)} />
             <Row
               label="TTFT (p50 / p90)"

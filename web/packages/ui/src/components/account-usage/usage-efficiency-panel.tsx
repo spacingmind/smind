@@ -210,7 +210,7 @@ export function UsageEfficiencyPanel({
                       <td className="px-3 py-2 text-foreground">
                         <div className="font-medium">{groupLabel(row)}</div>
                         {row.runsWithUsage < row.runs && (
-                          <div className="text-xs text-muted-foreground">
+                          <div className="text-ui-xs text-muted-foreground">
                             {row.runsWithUsage}/{row.runs} with usage
                           </div>
                         )}
@@ -267,11 +267,11 @@ export function UsageEfficiencyPanel({
                 >
                   <div className="flex items-baseline justify-between gap-2">
                     <span className="font-medium text-foreground truncate">{groupLabel(row)}</span>
-                    <span className="shrink-0 tabular-nums text-xs text-muted-foreground">
+                    <span className="shrink-0 tabular-nums text-ui-xs text-muted-foreground">
                       {row.runs.toLocaleString("en-US")} {row.runs === 1 ? "run" : "runs"}
                     </span>
                   </div>
-                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
+                  <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-ui-xs">
                     <MetricPair label="Avg turns" value={formatEfficiencyFloat(row.avgTurns, 1)} />
                     <MetricPair label="Tools / turn" value={formatEfficiencyFloat(row.avgToolCallsPerTurn, 2)} />
                     <MetricPair
@@ -289,7 +289,7 @@ export function UsageEfficiencyPanel({
             </div>
 
             {report?.truncated && (
-              <p className="border-t border-border px-4 py-2 text-xs text-muted-foreground" data-testid="efficiency-truncated">
+              <p className="border-t border-border px-4 py-2 text-ui-xs text-muted-foreground" data-testid="efficiency-truncated">
                 Showing the {report.runs.length.toLocaleString("en-US")} most recent completed runs in this range.
               </p>
             )}
