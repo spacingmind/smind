@@ -5,6 +5,7 @@ import {
   applyResolvedTheme,
   readStoredThemePreference,
   resolveTheme,
+  THEME_PREFERENCE_EVENT,
   writeStoredThemePreference,
   type ResolvedTheme,
   type ThemePreference,
@@ -148,6 +149,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     mql.addEventListener("change", onChange);
     return () => mql.removeEventListener("change", onChange);
   }, [effective]);
+
+  // #1300: a synced theme arrives by writing the stored preference; follow it.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onChange = () => setPreferenceState(readStoredThemePreference());
+    window.addEventListener(THEME_PREFERENCE_EVENT, onChange);
+    return () => window.removeEventListener(THEME_PREFERENCE_EVENT, onChange);
+  }, []);
 
   const setPreference = useCallback((pref: ThemePreference) => {
     setPreferenceState(pref);

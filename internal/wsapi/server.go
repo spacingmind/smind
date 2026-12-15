@@ -745,6 +745,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range clientViewHandlers(clientViews) {
 		hs[method] = h
 	}
+	for method, h := range appearanceHandlers(db) {
+		hs[method] = h
+	}
 	pluginHS := make(map[string]handlerFunc, len(hs))
 	for k, v := range hs {
 		pluginHS[k] = v

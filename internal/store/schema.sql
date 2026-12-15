@@ -1316,3 +1316,12 @@ CREATE TABLE IF NOT EXISTS client_view_state (
     state      TEXT NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- #1300: appearance setting groups the person chose to sync across devices
+-- (theme, accent, fonts, density, accessibility). One row per group; value is
+-- a small JSON object the client owns, bounded and group-checked by wsapi.
+CREATE TABLE IF NOT EXISTS appearance_settings (
+    group_name TEXT PRIMARY KEY,
+    value      TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);

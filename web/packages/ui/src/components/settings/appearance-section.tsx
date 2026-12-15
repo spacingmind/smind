@@ -14,6 +14,7 @@ import { useEffect, useState } from "react";
 import { ACCENT_SWATCHES } from "@/lib/accent";
 import { usePluginThemeStore } from "@/stores/plugin-theme-store";
 import { ImportedThemesGroup } from "@/components/settings/imported-themes-group";
+import { AppearanceSyncGroup } from "@/components/settings/appearance-sync-group";
 import { LayoutDensityGroup } from "@/components/settings/layout-density-group";
 import { TerminalAppearanceGroup } from "@/components/settings/terminal-appearance-group";
 import { useEnabledImportedThemes } from "@/stores/imported-themes-store";
@@ -305,6 +306,7 @@ export function AppearanceSection() {
       </SettingsGroup>
 
       <LayoutDensityGroup />
+      <AppearanceSyncGroup />
 
       <TerminalAppearanceGroup appThemes={pluginThemes} />
     </div>

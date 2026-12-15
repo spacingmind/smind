@@ -41,7 +41,11 @@ export function writeStoredThemePreference(pref: ThemePreference): void {
   } catch {
     // Best-effort only.
   }
+  window.dispatchEvent(new Event(THEME_PREFERENCE_EVENT));
 }
+
+/** Fired in this window after the stored preference is written, so the provider and appearance sync (#1300) follow it. */
+export const THEME_PREFERENCE_EVENT = "smind:theme-preference";
 
 /** Applies a resolved theme to the document by toggling the `dark` class on `<html>` -- the single place any code in this app should touch that class, so it can never disagree with what's persisted. */
 export function applyResolvedTheme(resolved: ResolvedTheme): void {
