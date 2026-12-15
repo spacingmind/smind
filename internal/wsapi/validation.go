@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/permpolicy"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/validation"
 	"github.com/spacingmind/smind/internal/workspace"
@@ -74,6 +75,38 @@ func newValidationService(db *store.Store, bus *eventBus) *validation.Service {
 				bus.Publish(Event{Topic: TopicValidationUpdated, Payload: validationUpdatedPayload{TaskID: taskID, ValidationID: id, Status: status}})
 			}
 		},
+	}
+}
+
+// contractCommandPolicy (#1211) judges a contract's test or command line as
+// the validator seat would run it in its scratch worktree, a checkout of the
+// lead's: the contract floor (nothing outside the task, nothing unreadable, no
+// git workflow) and, with the engine on, no deny from a rule. The reason it
+// returns refuses the contract at submit. A task without a worktree is left to
+// the run-time check.
+func contractCommandPolicy(db *store.Store, engine *permpolicy.Engine) func(int64, string) string {
+	return func(taskID int64, command string) string {
+		t, err := db.GetTask(taskID)
+		if err != nil || t.WorktreePath == nil || *t.WorktreePath == "" {
+			return ""
+		}
+		req := engine.Fill(permpolicy.Request{
+			Tool: "Bash", Command: command, Worktree: *t.WorktreePath, Cwd: *t.WorktreePath,
+			Seat: validatorProfileName, TaskID: taskID, WorkspaceID: t.WorkspaceID,
+		})
+		if hit, blocked := permpolicy.ContractCommandFloor(req); blocked {
+			return "floor " + hit.ID + ": " + hit.Reason
+		}
+		if engine != nil && engine.Status().Enabled {
+			if d := engine.Explain(req).Decision; d.Action == permpolicy.ActionDeny {
+				id := d.RuleID
+				if id == "" {
+					id = d.FloorID
+				}
+				return "policy rule " + id + ": " + d.Why
+			}
+		}
+		return ""
 	}
 }
 

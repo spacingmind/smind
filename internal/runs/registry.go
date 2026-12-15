@@ -2142,6 +2142,12 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		}
 		return optionID, denyReason, nil
 	}
+	// A validator runs the commands its contract names without asking (#1211).
+	if !d.browser {
+		if id, ok := d.applyValidatorContract(requestID, summary, detail, options); ok {
+			return id, "", nil
+		}
+	}
 	if floorHit != nil && (detail == nil || detail.Policy == nil) {
 		detail = withPolicy(detail, floorInfo(*floorHit))
 	}

@@ -787,6 +787,30 @@ traced to specific tests, mutations, frames, and diff scope.
 5. `mergeReady` is a label for the Human; smind never merges. A PR body cites
    the `validationId` or says `no validation: size S`.
 
+### Contract commands run without asking (#1211)
+
+The validator runs, in its own scratch worktree and without a permission card,
+exactly the lines its open validation's contract names: each `tests[].run`, each
+`commands[].run`, and `smind validation mutate --task <lead task> <mutationId>`
+for each mutation. The match is on the whole trimmed line, so a changed line
+(a `cd`, a pipe, an extra flag) goes through the usual path and may ask. Each
+admitted line is audited as `allow` by rule `validator-contract-command`.
+
+The policy engine runs first, so a floor or rule `deny` and an explicit `ask`
+rule still win. Before admitting a line, smind also checks it against the
+contract floor (`permpolicy.ContractCommandFloor`): nothing that reaches outside
+the task (other worktrees, the install state, secrets, the daemon), nothing it
+cannot read (truncated, unparsed, `eval`), and no git workflow (stash, merge or
+tag, force push, `add -A`). Once the verdict is written, the contract admits
+nothing.
+
+`validation.contract.submit` applies the same check up front, judged against
+the Lead's worktree for the validator seat, plus any `deny` rule when the
+engine is on. A contract with a test or command the validator could not run is
+refused with `invalid_params` naming the item and the rule, so the Lead fixes
+the contract instead of the validator being blocked later. A denied command
+during the run is still reported as `blocked` with `permission_denied`.
+
 ### Mutation runner
 
 `smind validation mutate --task <taskId> [<mutationId>…]` (`internal/validation/mutate.go`,

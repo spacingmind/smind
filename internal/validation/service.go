@@ -47,7 +47,12 @@ type Service struct {
 	TaskDir func(taskID int64) (string, error)
 	// Publish announces a changed contract or verdict (validation.updated).
 	Publish func(taskID, validationID int64, status string)
-	Now     func() time.Time
+	// CommandPolicy (#1211) judges a test or command line the contract names
+	// as the validator seat would run it; a non-empty reason refuses the
+	// contract at submit, because the validator could not run it without
+	// asking. nil skips the check.
+	CommandPolicy func(taskID int64, command string) (reason string)
+	Now           func() time.Time
 }
 
 func (s *Service) now() time.Time {
@@ -582,6 +587,11 @@ func (s *Service) lintContract(taskID int64, c Contract) ([]string, error) {
 		if requireParse {
 			if _, _, err := ParseTestCommand(run); err != nil {
 				return fe(kind+" "+id, "%v", err)
+			}
+		}
+		if s.CommandPolicy != nil {
+			if reason := s.CommandPolicy(taskID, strings.TrimSpace(run)); reason != "" {
+				return fe(kind+" "+id, "the validator seat may not run this command (%s); name a command that stays inside the worktree, or leave it out of the contract", reason)
 			}
 		}
 		return s.lintResolvable(taskID, kind, id, run)

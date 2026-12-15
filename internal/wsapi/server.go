@@ -649,6 +649,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	})
 	pf.policyEngine = policyEngine
 	reg.SetPolicyEngine(policyEngine)
+	valSvc.CommandPolicy = contractCommandPolicy(db, policyEngine)
 	// Steward Mode (#1334, #1338): the approver reads each workspace's mode on
 	// every ask, so a switch is live; Supervised workspaces never reach its
 	// judge. In Steward Mode the model-backed Judge reads the task brief and

@@ -239,6 +239,17 @@ before the policy engine and before auto-accept
 and writes no policy audit rows; an allow the provider offered no
 allow-once option for becomes a deny.
 
+### Validator contract commands
+
+(#1211.) A validator task with an open validation runs the exact test,
+command and mutation lines of its contract without asking, after the policy
+engine (a `deny` or an explicit `ask` rule still wins) and only when
+`permpolicy.ContractCommandFloor` finds nothing outside the task, nothing
+unreadable and no git workflow. Each such allow is audited with rule
+`validator-contract-command`. `validation.contract.submit` refuses a contract
+whose lines would fail that check. See
+[orchestration](orchestration.md#contract-commands-run-without-asking-1211).
+
 ## Auto-accept never leaves the worktree
 
 (#1259.) Auto-accept (the ACP `autoAccept` toggle, a provider's synthetic
