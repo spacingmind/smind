@@ -166,7 +166,23 @@ export function gate(opts, deps) {
       const job = (api(`repos/${o.repo}/actions/runs/${newest.id}/jobs?per_page=100`).jobs ?? []).find(
         (j) => j.name === o.job
       );
-      if (!job) return finish(false, `no job named ${o.job} in run ${newest.id}`);
+      if (!job) {
+        if (newest.status !== "completed") {
+          const runStatus = newest.status ?? "in_progress";
+          if (o.dryRun) {
+            return finish(false, `still running: no job named ${o.job} yet in ${runStatus} run ${newest.id}`);
+          }
+          if (outOfTime(o.timeout)) {
+            return finish(false, `still running after ${o.timeout}s: no job named ${o.job} yet in ${runStatus} run ${newest.id}`);
+          }
+          polls += 1;
+          waited += o.interval;
+          say(`waiting: no job named ${o.job} yet in ${runStatus} run ${newest.id} (${Math.round(elapsed())}s/${o.timeout}s)`);
+          deps.sleep(o.interval * 1000);
+          continue;
+        }
+        return finish(false, `no job named ${o.job} in run ${newest.id}`);
+      }
       if (job.status !== "completed") {
         if (o.dryRun) return finish(false, `still running: ${o.job} job ${job.status} in run ${newest.id}`);
         if (outOfTime(o.timeout)) {
