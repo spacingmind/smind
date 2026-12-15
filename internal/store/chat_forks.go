@@ -136,9 +136,9 @@ func (s *Store) ChatClaudeTotalsAt(chatID int64, at time.Time) (string, error) {
 	return js, nil
 }
 
-// ListUserRunsByChat returns chatID's user runs, oldest first.
+// ListUserRunsByChat returns chatID's active (non-retired) user runs, oldest first.
 func (s *Store) ListUserRunsByChat(chatID int64) ([]Run, error) {
-	rows, err := s.db.Query(`SELECT `+runColumns+` FROM runs WHERE purpose = 'user' AND chat_id = ? ORDER BY started_at ASC, rowid ASC`, chatID)
+	rows, err := s.db.Query(`SELECT `+runColumns+` FROM runs WHERE purpose = 'user' AND chat_id = ? AND retired_at IS NULL ORDER BY started_at ASC, rowid ASC`, chatID)
 	if err != nil {
 		return nil, fmt.Errorf("list runs of chat %d: %w", chatID, err)
 	}

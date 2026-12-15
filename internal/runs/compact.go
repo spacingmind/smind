@@ -337,7 +337,8 @@ func (reg *Registry) compactChat(ctx context.Context, chatID int64, actor string
 	})
 }
 
-// CompactSettings are the live chat.* config values compaction reads.
+// CompactSettings are the live chat.* config values compaction and
+// cross-provider timeline switching read.
 type CompactSettings struct {
 	// Auto is chat.autoCompact: compact a chat past Budget before a run starts.
 	// Default false.
@@ -345,11 +346,17 @@ type CompactSettings struct {
 	// KeepTurns is chat.compactKeepTurns, Budget chat.compactBudget (tokens).
 	KeepTurns int
 	Budget    int
+	// SwitchBudget is chat.switchBudget (tokens) for seeded continuation on
+	// provider switch (#1295); 0 falls back to Budget (or 6000).
+	SwitchBudget int
+	// FallbackInPlace is chat.fallbackInPlace (#1295): switch providers in
+	// place on the same chat instead of forking a sibling chat on fallback.
+	FallbackInPlace bool
 }
 
 // DefaultCompactSettings are the config defaults: manual compaction only.
 func DefaultCompactSettings() CompactSettings {
-	return CompactSettings{Auto: false, KeepTurns: 6, Budget: 6000}
+	return CompactSettings{Auto: false, KeepTurns: 6, Budget: 6000, SwitchBudget: 6000}
 }
 
 type compactState struct {
@@ -382,6 +389,36 @@ func (reg *Registry) CompactSettings() CompactSettings {
 		return DefaultCompactSettings()
 	}
 	return reg.compact.set
+}
+
+// SwitchBudgetTokens returns the active token budget for seeded continuation
+// on a provider switch (#1295).
+func (reg *Registry) SwitchBudgetTokens() int {
+	s := reg.CompactSettings()
+	if s.SwitchBudget > 0 {
+		return s.SwitchBudget
+	}
+	if s.Budget > 0 {
+		return s.Budget
+	}
+	return DefaultCompactSettings().SwitchBudget
+}
+
+// FallbackInPlace reports whether quota/failure fallback switches providers in
+// place on the same chat instead of forking a sibling chat (#1295).
+func (reg *Registry) FallbackInPlace() bool {
+	return reg.CompactSettings().FallbackInPlace
+}
+
+// SetFallbackInPlace updates chat.fallbackInPlace on the live settings.
+func (reg *Registry) SetFallbackInPlace(on bool) {
+	reg.compact.mu.Lock()
+	if !reg.compact.have {
+		reg.compact.set = DefaultCompactSettings()
+		reg.compact.have = true
+	}
+	reg.compact.set.FallbackInPlace = on
+	reg.compact.mu.Unlock()
 }
 
 // CompactOptions are the options a manual compaction uses: the live settings

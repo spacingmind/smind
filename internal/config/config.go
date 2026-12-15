@@ -130,12 +130,21 @@ type ChatConfig struct {
 	// CompactBudget bounds the compacted view (summary plus the kept
 	// turns), in estimated tokens (4 bytes each). Default 6000; Load rejects < 500.
 	CompactBudget int `yaml:"compactBudget"`
+	// SwitchBudget bounds the seeded continuation carried to a new provider on
+	// an in-chat provider switch (#1295), in estimated tokens (4 bytes each).
+	// Default 6000; Load rejects < 500. Live-reloadable.
+	SwitchBudget int `yaml:"switchBudget"`
+	// FallbackInPlace switches providers in place on the same chat instead of
+	// forking a sibling chat when a profile's onRateLimit fallback triggers
+	// (#1295). Default false. Live-reloadable.
+	FallbackInPlace bool `yaml:"fallbackInPlace"`
 }
 
-// Chat compaction defaults.
+// Chat compaction and cross-provider timeline defaults.
 const (
 	DefaultChatCompactKeepTurns = 6
 	DefaultChatCompactBudget    = 6000
+	DefaultChatSwitchBudget     = 6000
 )
 
 // BrowserConfig is the daemon-wide side of the agent browser (ADR-0061).
@@ -1058,7 +1067,7 @@ func Default() Config {
 		Logging:     LoggingConfig{Requests: true},
 		Events:      EventsConfig{RetentionDays: DefaultEventsRetentionDays, MaxRows: DefaultEventsMaxRows},
 		Permissions: PermissionsConfig{OnAskTimeout: OnAskTimeoutHold, HeldAskPolicy: "escalate", HeldAskMinutes: 10},
-		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
+		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget, SwitchBudget: DefaultChatSwitchBudget},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
 		Tracing:     TracingConfig{RetentionDays: DefaultTracingRetentionDays, MaxFiles: DefaultTracingMaxFiles},
 		Knowledge:   DefaultKnowledge(),
@@ -1233,6 +1242,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Chat.CompactBudget; n < 500 {
 		return cfg, fmt.Errorf("config %s: chat.compactBudget must be >= 500, got %d", path, n)
+	}
+	if n := cfg.Chat.SwitchBudget; n < 500 {
+		return cfg, fmt.Errorf("config %s: chat.switchBudget must be >= 500, got %d", path, n)
 	}
 	if n := cfg.Runs.HistoryBudgetMB; n < 1 {
 		return cfg, fmt.Errorf("config %s: runs.historyBudgetMB must be >= 1, got %d", path, n)

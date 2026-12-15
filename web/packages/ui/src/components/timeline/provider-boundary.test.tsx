@@ -1,5 +1,5 @@
 import { act } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { ProviderBoundary } from "@/components/timeline/provider-boundary";
@@ -87,5 +87,30 @@ describe("ProviderBoundary (#1147)", () => {
     renderBoundary("none");
     expect(screen.getByTestId("provider-boundary-divider")).toHaveAccessibleName("Continued on GLM · earlier turns not carried");
     expect(screen.queryByTestId("provider-boundary-summary")).toBeNull();
+  });
+
+  it("shows fallback wording and calls onRewind with boundary id (#1295)", async () => {
+    const onRewind = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ul>
+        <ProviderBoundary
+          runId="run-3"
+          boundary={{ id: 7, provider: "glm", carry: "summary", reason: "fallback" }}
+          providerLabel="GLM"
+          loadSummary={vi.fn()}
+          onRewind={onRewind}
+        />
+      </ul>,
+    );
+    expect(screen.getByTestId("provider-boundary-divider")).toHaveAccessibleName(
+      "Continued on GLM (fallback) · earlier turns carried as a summary",
+    );
+    const btn = screen.getByTestId("provider-boundary-rewind");
+    expect(btn).toHaveTextContent("Rewind to here");
+    await act(async () => {
+      fireEvent.click(btn);
+      await Promise.resolve();
+    });
+    expect(onRewind).toHaveBeenCalledWith(7);
   });
 });

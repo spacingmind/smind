@@ -186,7 +186,7 @@ func (s *Store) LatestFinishedRun(taskID int64) (Run, bool, error) {
 // ok is false when the chat has none.
 func (s *Store) LatestRunForChat(chatID int64) (Run, bool, error) {
 	r, err := scanRun(s.db.QueryRow(
-		`SELECT `+runColumns+` FROM runs WHERE chat_id = ?
+		`SELECT `+runColumns+` FROM runs WHERE chat_id = ? AND retired_at IS NULL
 		 ORDER BY started_at DESC, id DESC LIMIT 1`, chatID))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Run{}, false, nil

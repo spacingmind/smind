@@ -33,6 +33,8 @@ type RunFilter struct {
 	// IncludeSystem also returns system runs (purpose != user, ADR-0026),
 	// which List/ListFiltered hide.
 	IncludeSystem bool
+	// IncludeRetired also returns turns retired by a timeline rewind (#1295).
+	IncludeRetired bool
 }
 
 // ListWith is ListFiltered with the full RunFilter.
@@ -57,8 +59,12 @@ func (reg *Registry) ListWith(f RunFilter) []RunSummary {
 	out := make([]RunSummary, 0, len(rs))
 	for _, r := range rs {
 		r.mu.Lock()
+		retired := r.retiredAt != nil
 		s := r.statusLocked()
 		r.mu.Unlock()
+		if retired && !f.IncludeRetired {
+			continue
+		}
 		if status != "" && s.Status != status {
 			continue
 		}

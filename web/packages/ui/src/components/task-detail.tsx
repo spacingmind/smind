@@ -23,7 +23,7 @@ import { CompactionBanner, CompactPanel } from "@/components/chat-compaction";
 import { ForkChatDialog } from "@/components/fork-chat-dialog";
 import { ForkContext } from "@/components/fork-context";
 import { ProviderBoundary } from "@/components/timeline/provider-boundary";
-import { providerBoundaryAt } from "@/lib/provider-boundary";
+import { enrichProviderBoundary, providerBoundaryAt } from "@/lib/provider-boundary";
 import { RetryChatDialog } from "@/components/retry-chat-dialog";
 import { UndoFilesDialog } from "@/components/undo-files-dialog";
 import { McpServersIndicator } from "@/components/mcp-servers-indicator";
@@ -78,7 +78,7 @@ import { useTaskGit } from "@/hooks/use-task-git";
 import { useTaskGitFocus } from "@/lib/task-git-focus";
 import { effectiveMode, providerModes, supportsAutoAccept, supportsLiveModeSwitch } from "@/lib/permission-modes";
 import type { ConnectionStatus } from "@/lib/reconnect";
-import type { AgentProfile, Chat, Task, ThinkingLevel } from "@/lib/types";
+import type { AgentProfile, Chat, ChatRewindResult, Task, ThinkingLevel, TimelineBoundary } from "@/lib/types";
 import type { WsClient, WsClientLike } from "@/lib/ws-client";
 
 /**
@@ -167,7 +167,7 @@ export function TaskDetailPane({
   });
   const lineage = useTaskLineage(client, task, events, sharedTree ?? null);
   const taskRelations = useTaskRelations(client, task.ID, events);
-  const { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory, earlierRuns, loadEarlier } = useRunTimeline(
+  const { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory, earlierRuns, loadEarlier, retireRuns } = useRunTimeline(
     client,
     task.ID,
     chat.ID,
@@ -299,6 +299,49 @@ export function TaskDetailPane({
   const loadRunEfficiency = useCallback(
     (runId: string) => (client ? client.call<{ run: import("@/lib/types").RunEfficiency }>("runs.efficiency", { runId }).then((r) => r.run) : Promise.reject(new Error("not connected"))),
     [client],
+  );
+  // #1295: daemon-recorded timeline boundaries for rewind and fallback labels.
+  // Fails silently against older daemons that do not expose chat.boundaries.
+  const [timelineBoundaries, setTimelineBoundaries] = useState<TimelineBoundary[]>([]);
+  const runCount = runs?.length ?? 0;
+  useEffect(() => {
+    if (!client) {
+      setTimelineBoundaries([]);
+      return;
+    }
+    let cancelled = false;
+    client
+      .call<{ items: TimelineBoundary[] }>("chat.boundaries", { chatId: chat.ID })
+      .then((res) => {
+        if (!cancelled) setTimelineBoundaries(res.items ?? []);
+      })
+      .catch(() => {
+        // Older daemon or disconnected: keep derived provider boundaries.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [client, chat.ID, chat.Provider, runCount]);
+  const boundaryByAfterRun = useMemo(() => {
+    const map = new Map<string, TimelineBoundary>();
+    for (const b of timelineBoundaries) {
+      if (b.afterRunId) map.set(b.afterRunId, b);
+    }
+    return map;
+  }, [timelineBoundaries]);
+  const rewindToBoundary = useCallback(
+    async (boundaryId: number) => {
+      if (!client) return;
+      setActionError(null);
+      try {
+        const res = await client.call<ChatRewindResult>("chat.rewind", { chatId: chat.ID, boundaryId });
+        retireRuns(res.retiredRunIds ?? []);
+        setTimelineBoundaries((prev) => prev.filter((b) => b.id < boundaryId));
+      } catch (err) {
+        setActionError(err instanceof Error ? err.message : "Could not rewind timeline");
+      }
+    },
+    [client, chat.ID, retireRuns],
   );
   const visibleRuns = useMemo(() => (runs ? (earlierRuns > 0 ? runs.slice(earlierRuns) : runs) : null), [runs, earlierRuns]);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
@@ -742,12 +785,19 @@ export function TaskDetailPane({
                 )}
                 <ul className="space-y-(--transcript-turn-gap)">
                   {(visibleRuns ?? []).map((run, i) => {
-                    // #1147: compared with the turn before it in the whole chat, a hidden earlier page included.
-                    const boundary = providerBoundaryAt(runs, i + earlierRuns);
+                    // #1147 / #1295: compared with the turn before it in the whole chat, enriched with daemon boundary metadata.
+                    const boundary = enrichProviderBoundary(providerBoundaryAt(runs, i + earlierRuns), boundaryByAfterRun.get(run.id));
                     return (
                       <Fragment key={run.id}>
                         {boundary && (
-                          <ProviderBoundary runId={run.id} boundary={boundary} providerLabel={providerLabels[boundary.provider]} loadSummary={loadCarriedSummary} />
+                          <ProviderBoundary
+                            runId={run.id}
+                            boundary={boundary}
+                            providerLabel={providerLabels[boundary.provider]}
+                            loadSummary={loadCarriedSummary}
+                            onRewind={boundary.id !== undefined ? rewindToBoundary : undefined}
+                            rewindDisabled={runningRun !== null}
+                          />
                         )}
                         <RunTimeline
                           run={run}

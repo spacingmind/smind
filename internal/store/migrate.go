@@ -1261,6 +1261,44 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1295: daemon-owned cross-provider chat timeline — per-provider
+		// session handles, provider-switch boundaries, and soft retirement of
+		// rewound runs.
+		name: "chat_timeline_1295",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS chat_provider_sessions (
+					chat_id      INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+					provider     TEXT NOT NULL,
+					session_json TEXT NOT NULL,
+					updated_at   TIMESTAMP NOT NULL,
+					PRIMARY KEY (chat_id, provider)
+				)`,
+				`CREATE TABLE IF NOT EXISTS chat_timeline_boundaries (
+					id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+					chat_id             INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+					from_provider       TEXT NOT NULL,
+					to_provider         TEXT NOT NULL,
+					from_model          TEXT NOT NULL DEFAULT '',
+					to_model            TEXT NOT NULL DEFAULT '',
+					before_run_id       TEXT NOT NULL DEFAULT '',
+					after_run_id        TEXT NOT NULL DEFAULT '',
+					reason              TEXT NOT NULL DEFAULT 'switch',
+					carry_mode          TEXT NOT NULL DEFAULT '',
+					created_at          TIMESTAMP NOT NULL,
+					rewound_at          TIMESTAMP,
+					rewind_seed_pending INTEGER NOT NULL DEFAULT 0
+				)`,
+				`CREATE INDEX IF NOT EXISTS idx_chat_timeline_boundaries_chat ON chat_timeline_boundaries(chat_id, id)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return addColumnIfMissing(db, "runs", "retired_at", "TIMESTAMP")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

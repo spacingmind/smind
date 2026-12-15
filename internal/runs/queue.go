@@ -151,6 +151,10 @@ type chatQueueRunConfig struct {
 	SendGrantID int64 `json:"sendGrantId,omitempty"`
 	// AutomationAuditID links a delivery to an automation fire audit row (#1225).
 	AutomationAuditID int64 `json:"automationAuditId,omitempty"`
+	// SwitchProvider / SwitchReason (#1295): apply an in-chat provider switch
+	// atomically when this queued item is delivered.
+	SwitchProvider bool   `json:"switchProvider,omitempty"`
+	SwitchReason   string `json:"switchReason,omitempty"`
 }
 
 // SetStarter wires the dependencies delivery needs to start runs itself
@@ -254,6 +258,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	}
 	taskID, chatID, provider, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.provider, p.prompt, p.perm, p.thinkingLevel
 	if err := reg.requireActiveSendGrant(sendGrantID, taskID, chatID); err != nil {
+		restoreSwitched()
 		return StartOutcome{}, err
 	}
 
@@ -342,6 +347,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 	}
 	if err := reg.enforceWorkspacePolicy(p.task, provider, model, profileID); err != nil {
+		restoreSwitched()
 		return StartOutcome{}, err
 	}
 
@@ -352,6 +358,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, NoNotify: !notify, ProfileID: profileID,
 			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, Route: o.route, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+			SwitchProvider: o.switchProvider, SwitchReason: o.switchReason,
 		})
 		if err != nil {
 			restoreSwitched()
@@ -362,6 +369,8 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 			restoreSwitched()
 			return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 		}
+		// Keep the chat on its prior provider until the held item is delivered.
+		restoreSwitched()
 		reg.notifyQueueUpdated(chatID)
 		reg.armQueueWake()
 		return StartOutcome{Queued: true, QueueItemID: item.ID, Model: model}, nil
@@ -461,6 +470,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		writeScope:         resolveStartOptions(opts).writeScope,
 		stuckAfter:         stuckAfter,
 	}
+	applySwitchMetadata(r, p, resolveStartOptions(opts).switchReason)
 
 	// The busy/idle decision and (when idle) this run's registration share
 	// one reg.mu critical section, so a concurrent finish can't slip a
@@ -584,6 +594,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		cfg, err := json.Marshal(chatQueueRunConfig{
 			Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, ProfileID: profileID,
 			CallerTaskID: o.callerTaskID, CallerMaxRuns: o.callerMaxRuns, WriteScope: o.writeScope, Route: o.route, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+			SwitchProvider: o.switchProvider, SwitchReason: o.switchReason,
 		})
 		if err != nil {
 			restoreSwitched()
@@ -594,6 +605,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 			restoreSwitched()
 			return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 		}
+		restoreSwitched()
 		reg.notifyQueueUpdated(chatID)
 		return StartOutcome{Queued: true, QueueItemID: item.ID, Model: model}, nil
 	}
@@ -654,6 +666,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	cfg, err := json.Marshal(chatQueueRunConfig{
 		Provider: string(provider), PermissionMode: requestedPerm.Mode, AutoAccept: requestedPerm.AutoAccept, ThinkingLevel: string(thinkingLevel), Model: model, ReplyChatID: replyChatID, NoNotify: !notify, ProfileID: profileID,
 		CallerTaskID: resolveStartOptions(opts).callerTaskID, CallerMaxRuns: resolveStartOptions(opts).callerMaxRuns, WriteScope: resolveStartOptions(opts).writeScope, Route: o.route, SendGrantID: sendGrantID, AutomationAuditID: o.automationAuditID,
+		SwitchProvider: o.switchProvider, SwitchReason: o.switchReason,
 	})
 	if err != nil {
 		restoreSwitched()
@@ -668,6 +681,8 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		restoreSwitched()
 		return StartOutcome{}, fmt.Errorf("runs: start: %w", err)
 	}
+	// Restore the running chat's provider until the queued switch is delivered.
+	restoreSwitched()
 	reg.notifyQueueUpdated(chatID)
 
 	if whenBusy == WhenBusyInterrupt && busyRunID != "" {
@@ -882,6 +897,12 @@ func (reg *Registry) deliverOne(chatID int64) {
 		}
 		if cfg.FailoverOf != "" {
 			startOpts = append(startOpts, WithFailoverOf(cfg.FailoverOf))
+		}
+		if cfg.SwitchProvider {
+			startOpts = append(startOpts, WithSwitchProvider())
+			if cfg.SwitchReason != "" {
+				startOpts = append(startOpts, WithSwitchReason(cfg.SwitchReason))
+			}
 		}
 		startOpts = append(startOpts, reg.attachmentStartOption(item.Attachments)...)
 		startOpts = append(startOpts, withQueueItem(item.ID))
@@ -1277,6 +1298,8 @@ type startOptions struct {
 	// different provider for the next turn. The actual rebind happens in
 	// prepareStart and is rolled back if the send fails.
 	switchProvider bool
+	// switchReason (#1295): boundary reason recorded on switch ("switch" | "fallback").
+	switchReason string
 
 	// sendGrantID is a human-issued chat send grant authorizing this follow-up
 	// (Issue #1203). 0 = no grant.
@@ -1485,6 +1508,13 @@ func withRouteText(route string) StartOption {
 // prepareStart applies the switch; the caller rolls it back on failure.
 func WithSwitchProvider() StartOption {
 	return func(o *startOptions) { o.switchProvider = true }
+}
+
+// WithSwitchReason sets the boundary reason recorded when WithSwitchProvider
+// switches the chat's provider (store.BoundaryReasonSwitch or
+// store.BoundaryReasonFallback).
+func WithSwitchReason(reason string) StartOption {
+	return func(o *startOptions) { o.switchReason = reason }
 }
 
 // validateProbe is Start's pre-registration check of WithProbe.

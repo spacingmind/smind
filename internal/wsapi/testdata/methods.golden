@@ -23,6 +23,7 @@ browser.session.stop
 browser.settings.get
 browser.settings.set
 chat.archive
+chat.boundaries
 chat.compact
 chat.compactRestore
 chat.compactions
@@ -35,6 +36,7 @@ chat.queueCancel
 chat.queueGet
 chat.queueList
 chat.rename
+chat.rewind
 chat.sendGrant.create
 chat.sendGrant.list
 chat.sendGrant.revoke

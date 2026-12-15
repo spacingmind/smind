@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"time"
 
@@ -141,8 +142,10 @@ func (s *Store) BindChatProvider(id int64, provider string) (Chat, error) {
 	return s.GetChat(id)
 }
 
-// SwitchChatProvider rebinds a chat to provider for its next turn. It clears
-// agent_session because a session handle belongs to the old provider. The
+// SwitchChatProvider rebinds a chat to provider for its next turn (#1295).
+// The outgoing provider's session handle is preserved in chat_provider_sessions
+// so switching back can resume it; if the target provider already has a saved
+// handle for this chat, chats.agent_session is set to it, otherwise NULL. The
 // update is conditional on the chat currently being bound to from, so a stale
 // or racing switch cannot clobber a different state. It returns the chat as it
 // was before the switch so a caller can roll it back if the send fails after
@@ -158,16 +161,37 @@ func (s *Store) SwitchChatProvider(id int64, from, to string) (Chat, error) {
 	if from == to {
 		return before, nil
 	}
-	res, err := s.db.Exec(`UPDATE chats SET provider = ?, agent_session = NULL WHERE id = ? AND provider = ?`, to, id, from)
+	now := time.Now().UTC()
+	err = s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if before.AgentSession != nil && *before.AgentSession != "" {
+			if _, err := tx.Exec(
+				`INSERT INTO chat_provider_sessions (chat_id, provider, session_json, updated_at) VALUES (?, ?, ?, ?)
+				 ON CONFLICT(chat_id, provider) DO UPDATE SET session_json = excluded.session_json, updated_at = excluded.updated_at`,
+				id, from, *before.AgentSession, now,
+			); err != nil {
+				return nil, fmt.Errorf("save chat %d session for %q: %w", id, from, err)
+			}
+		}
+		var nextSession sql.NullString
+		err := tx.QueryRow(`SELECT session_json FROM chat_provider_sessions WHERE chat_id = ? AND provider = ?`, id, to).Scan(&nextSession)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("load chat %d session for %q: %w", id, to, err)
+		}
+		res, err := tx.Exec(`UPDATE chats SET provider = ?, agent_session = ? WHERE id = ? AND provider = ?`, to, nextSession, id, from)
+		if err != nil {
+			return nil, fmt.Errorf("switch chat %d provider: %w", id, err)
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return nil, fmt.Errorf("switch chat %d provider rows: %w", id, err)
+		}
+		if n == 0 {
+			return nil, fmt.Errorf("switch chat %d provider: chat changed concurrently", id)
+		}
+		return chatEventTx(tx, events.KindChatUpdated, id, map[string]any{"provider": to}), nil
+	})
 	if err != nil {
-		return Chat{}, fmt.Errorf("switch chat %d provider: %w", id, err)
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return Chat{}, fmt.Errorf("switch chat %d provider rows: %w", id, err)
-	}
-	if n == 0 {
-		return Chat{}, fmt.Errorf("switch chat %d provider: chat changed concurrently", id)
+		return Chat{}, err
 	}
 	return before, nil
 }
@@ -193,11 +217,29 @@ func (s *Store) RestoreChatProvider(id int64, switchedTo string, prev Chat) erro
 
 // SetChatAgentSession stores sessionJSON (an opaque, provider-native session
 // handle -- see Chat.AgentSession's doc comment) on chatID, overwriting any
-// previous value. Nothing in P1 calls this; it exists so P2's runners have
-// somewhere to persist a session handle once resume support lands.
+// previous value and mirroring it into chat_provider_sessions for the chat's
+// current provider (#1295).
 func (s *Store) SetChatAgentSession(chatID int64, sessionJSON string) (Chat, error) {
-	if _, err := s.db.Exec(`UPDATE chats SET agent_session = ? WHERE id = ?`, sessionJSON, chatID); err != nil {
+	tx, err := s.db.Begin()
+	if err != nil {
 		return Chat{}, fmt.Errorf("set chat %d agent session: %w", chatID, err)
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(`UPDATE chats SET agent_session = ? WHERE id = ?`, sessionJSON, chatID); err != nil {
+		return Chat{}, fmt.Errorf("set chat %d agent session: %w", chatID, err)
+	}
+	var provider sql.NullString
+	if err := tx.QueryRow(`SELECT provider FROM chats WHERE id = ?`, chatID).Scan(&provider); err == nil && provider.Valid && provider.String != "" {
+		if _, err := tx.Exec(
+			`INSERT INTO chat_provider_sessions (chat_id, provider, session_json, updated_at) VALUES (?, ?, ?, ?)
+			 ON CONFLICT(chat_id, provider) DO UPDATE SET session_json = excluded.session_json, updated_at = excluded.updated_at`,
+			chatID, provider.String, sessionJSON, time.Now().UTC(),
+		); err != nil {
+			return Chat{}, fmt.Errorf("set chat %d provider session: %w", chatID, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return Chat{}, fmt.Errorf("set chat %d agent session commit: %w", chatID, err)
 	}
 	return s.GetChat(chatID)
 }

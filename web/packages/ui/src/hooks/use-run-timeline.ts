@@ -647,6 +647,8 @@ interface TimelineState {
   earlierRuns: number;
   /** Loads the next page of older runs' transcripts; a no-op once none remain. */
   loadEarlier: () => void;
+  /** Removes runs retired by a timeline rewind (#1295) from the visible list. */
+  retireRuns: (retiredRunIds: readonly string[]) => void;
 }
 
 /**
@@ -1450,5 +1452,11 @@ export function useRunTimeline(
 
   const loadEarlier = useCallback(() => loadEarlierRef.current(), []);
 
-  return { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory, earlierRuns, loadEarlier };
+  const retireRuns = useCallback((retiredRunIds: readonly string[]) => {
+    if (retiredRunIds.length === 0) return;
+    const retired = new Set(retiredRunIds);
+    setRuns((prev) => (prev ? prev.filter((r) => !retired.has(r.id)) : prev));
+  }, []);
+
+  return { runs, error, submitPrompt, stopRun, respondPermission, answerPermissionAlways, answerQuestion, setPermissionMode, retryWithHigherEffort, loadFullHistory, earlierRuns, loadEarlier, retireRuns };
 }

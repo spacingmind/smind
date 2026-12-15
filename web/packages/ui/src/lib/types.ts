@@ -1622,6 +1622,34 @@ export interface RunStatusEventPayload {
  */
 export type RunCarry = "native" | "summary" | "none";
 
+/**
+ * One provider-switch boundary recorded on a chat's daemon-owned timeline
+ * (#1295), returned by `chat.boundaries` and `chat.rewind`.
+ */
+export interface TimelineBoundary {
+  id: number;
+  chatId: number;
+  fromProvider: string;
+  toProvider: string;
+  fromModel?: string;
+  toModel?: string;
+  beforeRunId?: string;
+  afterRunId?: string;
+  reason: "switch" | "fallback" | string;
+  carryMode?: RunCarry;
+  createdAt: string;
+  rewoundAt?: string;
+}
+
+/** Result of `chat.rewind` (#1295). */
+export interface ChatRewindResult {
+  boundary: TimelineBoundary;
+  retiredRunIds: string[];
+  restoredProvider: string;
+  resumedHandle: boolean;
+  chat: Chat;
+}
+
 // Payload of permission.pending: {runId, taskId, chatId, requestId,
 // summary, options} -- same option shape as PermissionOption. chatId is
 // ADR-0016 P1.4.

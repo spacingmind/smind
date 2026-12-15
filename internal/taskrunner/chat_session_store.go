@@ -43,12 +43,16 @@ func (s *ChatSessionStore) Get(key int64) (SessionHandle, bool) {
 	if err != nil {
 		return SessionHandle{}, false
 	}
-	if chat.AgentSession == nil || chat.Provider == nil {
+	if chat.Provider == nil {
+		return SessionHandle{}, false
+	}
+	raw, ok, err := s.st.GetChatProviderSession(key, *chat.Provider)
+	if err != nil || !ok {
 		return SessionHandle{}, false
 	}
 
 	var handle SessionHandle
-	if err := json.Unmarshal([]byte(*chat.AgentSession), &handle); err != nil {
+	if err := json.Unmarshal([]byte(raw), &handle); err != nil {
 		log.Printf("taskrunner: chat %d: stored agent_session is not valid JSON, ignoring: %v", key, err)
 		return SessionHandle{}, false
 	}
@@ -75,11 +79,18 @@ func (s *ChatSessionStore) LogClaudeTotals(key int64, totals *ClaudeUsageTotals)
 	}
 }
 
-// Set implements SessionStore. key is a chat id.
+// Set implements SessionStore. key is a chat id. Persists per-provider in
+// chat_provider_sessions and mirrors into chats.agent_session when active (#1295).
 func (s *ChatSessionStore) Set(key int64, handle SessionHandle) {
 	data, err := json.Marshal(handle)
 	if err != nil {
 		log.Printf("taskrunner: chat %d: marshal session handle: %v", key, err)
+		return
+	}
+	if handle.Provider != "" {
+		if err := s.st.SetChatProviderSession(key, string(handle.Provider), string(data)); err != nil {
+			log.Printf("taskrunner: chat %d: persist session handle: %v", key, err)
+		}
 		return
 	}
 	if _, err := s.st.SetChatAgentSession(key, string(data)); err != nil {

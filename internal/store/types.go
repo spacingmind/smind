@@ -347,6 +347,9 @@ type Run struct {
 	// or "" when not recorded (a pre-#1147 row, a system run). The carried
 	// text itself is read with GetRunCarriedSeed.
 	CarryMode string
+	// RetiredAt is set when a timeline rewind (#1295) retired this turn: it
+	// leaves the active conversation while remaining stored in the database.
+	RetiredAt *time.Time
 }
 
 // Values of Run.CarryMode (#1147).

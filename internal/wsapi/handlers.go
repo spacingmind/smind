@@ -94,6 +94,8 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"chat.compact":             handleChatCompact(reg),
 		"chat.compactions":         handleChatCompactions(db),
 		"chat.compactRestore":      handleChatCompactRestore(reg, db),
+		"chat.boundaries":          handleChatBoundaries(db),
+		"chat.rewind":              handleChatRewind(reg, db),
 		"turn.undo":                handleTurnUndo(reg),
 		"chat.rename":              handleChatRename(wm),
 		"chat.archive":             handleChatArchive(wm, reg),

@@ -230,7 +230,13 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetMaxConcurrentRunsPerTree(cfg.Orchestration.MaxConcurrentRunsPerTree)
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
-	srv.API().Runs.SetCompactSettings(runs.CompactSettings{Auto: cfg.Chat.AutoCompact, KeepTurns: cfg.Chat.CompactKeepTurns, Budget: cfg.Chat.CompactBudget})
+	srv.API().Runs.SetCompactSettings(runs.CompactSettings{
+		Auto:            cfg.Chat.AutoCompact,
+		KeepTurns:       cfg.Chat.CompactKeepTurns,
+		Budget:          cfg.Chat.CompactBudget,
+		SwitchBudget:    cfg.Chat.SwitchBudget,
+		FallbackInPlace: cfg.Chat.FallbackInPlace,
+	})
 	srv.API().Runs.SetTracingConfig(cfg.Tracing)
 	srv.API().Runs.SetHoldOnAskTimeout(cfg.Permissions.OnAskTimeout != config.OnAskTimeoutDeny)
 	srv.API().Runs.SetHeldAskEscalationAfter(time.Duration(cfg.Permissions.HeldAskMinutes) * time.Minute)

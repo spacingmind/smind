@@ -1325,3 +1325,35 @@ CREATE TABLE IF NOT EXISTS appearance_settings (
     value      TEXT NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- #1295: per-provider session handles for a chat on a daemon-owned timeline.
+-- chats.agent_session stays in sync with the active provider's handle; this
+-- table preserves handles across provider switches so switching back can
+-- resume a provider's prior session.
+CREATE TABLE IF NOT EXISTS chat_provider_sessions (
+    chat_id      INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    provider     TEXT NOT NULL,
+    session_json TEXT NOT NULL,
+    updated_at   TIMESTAMP NOT NULL,
+    PRIMARY KEY (chat_id, provider)
+);
+
+-- #1295: provider-switch boundaries recorded on a chat's daemon-owned
+-- timeline. Rewinding to a boundary retires turns from after_run_id onward
+-- (runs.retired_at is stamped, never deleted) and stamps rewound_at here.
+CREATE TABLE IF NOT EXISTS chat_timeline_boundaries (
+    id                  INTEGER PRIMARY KEY AUTOINCREMENT,
+    chat_id             INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+    from_provider       TEXT NOT NULL,
+    to_provider         TEXT NOT NULL,
+    from_model          TEXT NOT NULL DEFAULT '',
+    to_model            TEXT NOT NULL DEFAULT '',
+    before_run_id       TEXT NOT NULL DEFAULT '',
+    after_run_id        TEXT NOT NULL DEFAULT '',
+    reason              TEXT NOT NULL DEFAULT 'switch',
+    carry_mode          TEXT NOT NULL DEFAULT '',
+    created_at          TIMESTAMP NOT NULL,
+    rewound_at          TIMESTAMP,
+    rewind_seed_pending INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_chat_timeline_boundaries_chat ON chat_timeline_boundaries(chat_id, id);

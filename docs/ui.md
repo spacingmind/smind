@@ -244,7 +244,7 @@ zoom, transcript density) and the terminal's own font and colour theme.
 
 ## Composer
 
-The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker lists every available provider and its models, current provider first. A pick under the bound provider changes the model as usual; a pick under another provider stages a switch (provider, model, mode) for the next turn, shown in the composer and on the picker trigger, with a toast "Switched to <provider> · <model> for the next turn" and an Undo that clears it. The staged choice is applied atomically when the next prompt is sent, clearing the chat's stored provider session handle — earlier turns are not carried over into the new provider's session (until seeded continuation in #1295 lands), and the timeline marks the boundary as "earlier turns not carried" (#1147). If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, nothing stays staged, and an error toast shows the reason. The staged state lives in the composer only, is human-only, and is cleared once applied.
+The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker lists every available provider and its models, current provider first. A pick under the bound provider changes the model as usual; a pick under another provider stages a switch (provider, model, mode) for the next turn, shown in the composer and on the picker trigger, with a toast "Switched to <provider> · <model> for the next turn" and an Undo that clears it. The staged choice is applied atomically when the next prompt is sent, preserving per-provider session handles on the daemon-owned timeline (#1295): switching back to a provider with a saved handle resumes it natively, while switching to a provider with no saved handle starts a fresh session seeded with bounded history (`chat.switchBudget`) and the task brief, and the timeline marks the boundary with its carry mode (#1147, #1295). If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, nothing stays staged, and an error toast shows the reason. The staged state lives in the composer only, is human-only, and is cleared once applied.
 
 Shown-first models (#1130): in a provider's model list each model row has a pin control ("Show <model> first").
 Marked models move under a **Shown first** heading, in catalog order, and every other model stays under **All models**
@@ -657,33 +657,39 @@ undoes the compaction and is disabled once a run started from the view.
 summary at 1280 and 390 in both themes from an isolated fixture
 (`CHAT_COMPACTION_FRAMES_OUT=<dir> node web/e2e/chat-compaction-frames.mjs`).
 
-## Provider boundaries (issue #1147)
+## Provider boundaries (issues #1147, #1295)
 
-A chat's turns can run on more than one provider (the composer's provider
-switch). Before a turn that ran on a different provider than the turn before it,
-the timeline shows a divider "Continued on <provider> · <how its session
-began>" (`components/timeline/provider-boundary.tsx`; the rule is
-`providerBoundaryAt` in `lib/provider-boundary.ts`). How the session began is
-the run's `carry`, recorded by the daemon when the turn reaches its provider and
-sent on `run.list` and `run.status`:
+A chat's turns can run on more than one provider on one daemon-owned timeline
+(through the composer's provider switch or in-place quota fallback with
+`chat.fallbackInPlace`). Before a turn that ran on a different provider than the
+turn before it, the timeline shows a divider "Continued on <provider> · <how its
+session began>" (with `(fallback)` when triggered by quota/failure fallback;
+`components/timeline/provider-boundary.tsx`; `providerBoundaryAt` and
+`enrichProviderBoundary` in `lib/provider-boundary.ts`). How the session began
+is the run's `carry`, recorded by the daemon when the turn reaches its provider
+and sent on `run.list`, `run.status` and `chat.boundaries`:
 
-- `native` — "resumed its own session": the run resumed the chat's stored
-  session for that provider (if the provider could not resume it, the turn shows
-  the usual session note);
+- `native` — "resumed its own session": the run resumed the chat's saved
+  per-provider session handle (including after switching back to a provider that
+  ran earlier in the chat);
 - `summary` — "earlier turns carried as a summary": a fresh session was given a
-  summary ahead of the prompt (a compaction, seeded fork or new-chat handoff).
-  Under the divider, the same read-only card a seeded fork shows ("Summary sent
-  to the agent") holds the exact text behind **Show the summary**, collapsed and
-  fetched with `run.carriedSummary {runId}` (human only) on first open;
-- `none` — "earlier turns not carried": a fresh session with nothing carried.
-  Today this is what a provider switch gives the next turn unless a summary was
-  pending (#1295 adds a seeded continuation on switch).
+  bounded seeded continuation ahead of the prompt (an in-chat provider switch
+  bounded by `chat.switchBudget` with the task brief, recent turns and an older
+  summary, or a compaction, seeded fork or new-chat handoff). Under the divider,
+  the read-only card ("Summary sent to the agent") holds the exact text behind
+  **Show the summary**, collapsed and fetched with `run.carriedSummary {runId}`
+  (human only) on first open;
+- `none` — "earlier turns not carried": a fresh session with nothing carried
+  (for example, a switch before any earlier turn finished).
 
-A turn that has not reached its provider yet shows the provider alone. The
-divider and card are de-emphasised and have no actions; a native resume shows
-no card; a turn on the same provider shows no divider. The chat HTML export
-writes the divider line as plain text and leaves the summary out. Frames:
-`PROVIDER_BOUNDARY_FRAMES_OUT=<dir> node web/e2e/provider-boundary-frames.mjs`
+When the daemon exposes `chat.boundaries` (older daemons fail silently and stay
+read-only), each recorded boundary offers **Rewind to here** (`chat.rewind
+{chatId, boundaryId}`, disabled while a run is active) to retire turns from that
+boundary onward without deleting history and restore the prior provider. A turn
+that has not reached its provider yet shows the provider alone; a native resume
+shows no summary card; a turn on the same provider shows no divider. The chat
+HTML export writes the divider line as plain text and leaves the summary out.
+Frames: `PROVIDER_BOUNDARY_FRAMES_OUT=<dir> node web/e2e/provider-boundary-frames.mjs`
 captures a native and a carried boundary (collapsed and open) at 1280 and 390
 in both themes from an isolated fixture.
 

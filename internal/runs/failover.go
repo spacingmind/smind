@@ -283,9 +283,14 @@ func stripProvenanceHeader(prompt string) string {
 	return prompt
 }
 
-// failoverPreface leads a fallback successor's prompt.
+// failoverPreface leads a forked fallback successor's prompt.
 func failoverPreface(oldProvider string) string {
 	return "(The previous attempt on " + oldProvider + " stopped at a rate limit. The task's worktree holds its changes: inspect `git status` and `git log`, then continue the work below. Your earlier conversation is not available to you.)\n\n"
+}
+
+// failoverInPlacePreface leads an in-place fallback successor's prompt (#1295).
+func failoverInPlacePreface(oldProvider string) string {
+	return "(The previous attempt on " + oldProvider + " stopped at a rate limit; this chat switched providers in place to continue. Check `git status` and `git log` for any partial changes, then continue the work below.)\n\n"
 }
 
 // tailBytes returns the last max bytes of s, cut on a rune boundary.
@@ -348,14 +353,47 @@ func (reg *Registry) startFallbackSuccessor(r *run, prof store.AgentProfile) {
 		log.Printf("runs: fallback for run %s: no starter wired; giving up", r.id)
 		return
 	}
+	tail, _ := reg.LastAgentText(r.id)
+	cleanPrompt := stripTrailingWakeMeter(stripTrailingWakeHeadroom(stripProvenanceHeader(r.prompt)))
+	if reg.FallbackInPlace() && r.chatID != 0 {
+		// #1295: switch providers in place on the same chat instead of forking
+		// a sibling chat. The owning chat, profile and permission policy stay
+		// intact; only the provider/model changes, with a recorded fallback
+		// boundary and bounded seeded continuation of earlier turns.
+		prompt := failoverInPlacePreface(string(r.provider)) + cleanPrompt
+		if tail != "" {
+			prompt += "\n\n--- tail of the previous attempt's output (read-only context, may be incomplete) ---\n" + tailBytes(tail, fallbackTailMax)
+		}
+		perm := r.getPerm()
+		if perm.Mode == "" {
+			perm.Mode = fb.PermissionMode
+			perm.AutoAccept = fb.AutoAccept
+		}
+		cfg, err := json.Marshal(chatQueueRunConfig{
+			Provider: fb.Provider, PermissionMode: perm.Mode, AutoAccept: perm.AutoAccept,
+			ThinkingLevel: fb.ThinkingLevel, Model: fb.Model, ReplyChatID: r.replyChatID,
+			ProfileID: r.profileID, FailoverOf: r.id,
+			SwitchProvider: true, SwitchReason: store.BoundaryReasonFallback,
+		})
+		if err != nil {
+			return
+		}
+		if _, err := reg.st.EnqueueChatPromptAt(r.chatID, prompt, string(cfg), store.ChatQueueSourceOrchestrator, 0, 0, 0, "", nil); err != nil {
+			log.Printf("runs: fallback for run %s: enqueue in-place on chat %d: %v; giving up", r.id, r.chatID, err)
+			return
+		}
+		reg.notifyQueueUpdated(r.chatID)
+		reg.deliverOne(r.chatID)
+		return
+	}
+
 	chat, err := wm.CreateChat(r.taskID, "Continued on "+fb.Name)
 	if err != nil {
 		log.Printf("runs: fallback for run %s: create chat: %v; giving up", r.id, err)
 		return
 	}
 
-	tail, _ := reg.LastAgentText(r.id)
-	prompt := failoverPreface(string(r.provider)) + stripTrailingWakeMeter(stripTrailingWakeHeadroom(stripProvenanceHeader(r.prompt)))
+	prompt := failoverPreface(string(r.provider)) + cleanPrompt
 	if tail != "" {
 		prompt += "\n\n--- tail of the previous attempt's output (read-only context, may be incomplete) ---\n" + tailBytes(tail, fallbackTailMax)
 	}
