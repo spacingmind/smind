@@ -71,24 +71,24 @@ jobs:
       # helper that only one platform uses must be cfg-gated, not allowed.
       - name: cargo clippy (desktop shell)
         working-directory: desktop/src-tauri
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: cargo clippy (crash report)
         working-directory: desktop/crash-report
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: cargo clippy (daemon client)
         working-directory: desktop/daemon-client
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: cargo test (desktop shell)
         working-directory: desktop/src-tauri
-        run: cargo test
+        run: cargo test --locked
 
       - name: cargo test (crash report)
         working-directory: desktop/crash-report
-        run: cargo test
+        run: cargo test --locked
 
       - name: cargo test (daemon client)
         working-directory: desktop/daemon-client
-        run: cargo test
+        run: cargo test --locked
