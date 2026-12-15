@@ -212,7 +212,7 @@ allowed profile.
 A new chat's first prompt can start with two blocks about its workspace, for
 every provider. Later turns, retries, forks and handoffs never get them again.
 
-- **Workspace snapshot** (off by default, switched on per workspace): git
+- **Workspace snapshot** (on by default, switched off per workspace): git
   branch, ahead/behind and changed-file counts (left out for no-git
   workspaces), a two-level folder tree (hidden entries left out; dependency and
   build folders such as `node_modules`, `vendor`, `dist` not expanded), and the

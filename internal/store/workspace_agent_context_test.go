@@ -16,8 +16,8 @@ func TestWorkspaceAgentContext_DefaultsAndRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got != DefaultWorkspaceAgentContext() || got.Snapshot {
-		t.Fatalf("never-saved context = %+v, want the defaults with the snapshot off", got)
+	if got != DefaultWorkspaceAgentContext() || !got.Snapshot {
+		t.Fatalf("never-saved context = %+v, want the defaults with the snapshot on", got)
 	}
 	want := WorkspaceAgentContext{Snapshot: true, Git: false, Tree: true, Commands: false, ByteCap: 900, Notes: "  use task test\r\n  "}
 	saved, err := s.SetWorkspaceAgentContext(ws.ID, want)

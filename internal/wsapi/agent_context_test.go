@@ -66,6 +66,7 @@ func TestWorkspaceAgentNotes_HumanOnly_Capped(t *testing.T) {
 	}
 
 	c := store.DefaultWorkspaceAgentContext()
+	c.Snapshot = false
 	c.Notes = "Never edit generated files."
 	v, err := callAgentContext(t, hs, "workspace.agentContext.set", human, map[string]any{"workspaceId": ws.ID, "context": c})
 	if err != nil {

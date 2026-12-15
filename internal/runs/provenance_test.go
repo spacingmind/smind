@@ -33,6 +33,20 @@ func newProvEnv(t *testing.T, scenario string) (*workspace.Manager, *store.Store
 	return wm, st, task, reg, runner
 }
 
+// snapshotOff switches the workspace snapshot (#1170, on by default) off for a
+// test that pins the first prompt or the git calls a run makes.
+func snapshotOff(t *testing.T, st *store.Store, workspaceID int64) {
+	t.Helper()
+	c, err := st.GetWorkspaceAgentContext(workspaceID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Snapshot = false
+	if _, err := st.SetWorkspaceAgentContext(workspaceID, c); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func provStart(t *testing.T, reg *Registry, wm *workspace.Manager, runner *taskrunner.Runner, task store.Task) string {
 	t.Helper()
 	runID, err := reg.Start(context.Background(), wm, runner, task.ID, 0, taskrunner.ProviderGLM, "hi", taskrunner.PermissionSettings{}, "")
@@ -360,6 +374,7 @@ func TestRun_ProvenanceCapture_HungGit(t *testing.T) {
 	}
 	// Not parallel: PATH and the package-level timeout.
 	wm, st, task, reg, runner := newProvEnv(t, "")
+	snapshotOff(t, st, task.WorkspaceID) // its git calls are the snapshot's own budget, not the capture's
 	old := provenanceTimeout
 	provenanceTimeout = 300 * time.Millisecond
 	reg.turnCaptureTimeout = 300 * time.Millisecond // the #1053 turn-tree capture also calls the hung git
@@ -418,7 +433,8 @@ func TestRun_ProvenanceCapture_HungGitDoesNotBlockStart(t *testing.T) {
 		t.Skip("shell shim")
 	}
 	// Not parallel: PATH and the package-level timeout.
-	wm, _, task, reg, runner := newProvEnv(t, "")
+	wm, st, task, reg, runner := newProvEnv(t, "")
+	snapshotOff(t, st, task.WorkspaceID) // its git calls are the snapshot's own budget, not the capture's
 	old := provenanceTimeout
 	provenanceTimeout = 2 * time.Second
 	reg.turnCaptureTimeout = 2 * time.Second // the #1053 turn-tree capture also calls the hung git
