@@ -221,6 +221,7 @@ export function Composer({
   // The run config itself lives in RunConfigToolbar's shared context
   // (run-config IA); this mirror is what the composer's own submit and
   // Shift+Tab cycle read, updated by the toolbar's onChange.
+  const formRef = useRef<HTMLFormElement>(null);
   const [runConfig, setRunConfig] = useState<RunConfigContextValue | null>(null);
   const { provider, permissionMode, autoAccept, thinkingLevel, model } = runConfig?.state ?? {
     provider: "claude-native",
@@ -654,7 +655,7 @@ export function Composer({
   const showImageHint = attachLimits !== null && noImageProvider?.images === "no" && attachItems.some((i) => i.kind === "image");
 
   return (
-    <form onSubmit={handleFormSubmit} data-testid="composer" className="mx-auto flex w-full max-w-3xl @[1100px]/chat:max-w-4xl shrink-0 flex-col gap-2 px-4 pb-3 pt-2">
+    <form ref={formRef} onSubmit={handleFormSubmit} data-testid="composer" className="mx-auto flex w-full max-w-3xl @[1100px]/chat:max-w-4xl shrink-0 flex-col gap-2 px-4 pb-3 pt-2">
       <QueuedPrompts items={queuedItems} onCancel={onCancelQueued} />
       <AmbientQuotaNotice provider={provider} />
 
@@ -759,6 +760,7 @@ export function Composer({
           providerHealth={providerHealth.health}
           onPickerOpen={providerHealth.ensure}
           workspaceId={workspaceId}
+          focusScopeRef={formRef}
           onChange={(value) => {
             setRunConfig(value);
             onRunConfigChange?.(value.state);

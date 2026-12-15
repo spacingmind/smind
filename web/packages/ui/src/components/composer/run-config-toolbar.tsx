@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 
 import { Icons } from "@/lib/icons";
@@ -70,6 +70,8 @@ export interface RunConfigContextValue {
     resetToAgent: () => void;
     /** Replaces the whole state (the home landing's hand-off); blocks the default-agent seed from overwriting it. */
     applyState: (next: RunConfigState) => void;
+    /** Marks this toolbar's composer as the most recently focused target for palette profile picks. */
+    markFocused: () => void;
   };
   meta: {
     profiles: AgentProfile[];
@@ -121,6 +123,36 @@ export interface LiveRunControls {
 }
 
 const RunConfigContext = createContext<RunConfigContextValue | null>(null);
+
+// Tracks mounted RunConfigToolbar instances and which composer last held focus
+// so window-wide palette "Use profile" events apply only to the active composer
+// instead of every mounted composer in split-pane layouts (#1567).
+let nextToolbarInstanceId = 0;
+const mountedToolbars: number[] = [];
+const focusedToolbarOrder: number[] = [];
+
+function registerRunConfigToolbar(id: number): () => void {
+  if (!mountedToolbars.includes(id)) mountedToolbars.push(id);
+  return () => {
+    const mIdx = mountedToolbars.indexOf(id);
+    if (mIdx !== -1) mountedToolbars.splice(mIdx, 1);
+    const fIdx = focusedToolbarOrder.indexOf(id);
+    if (fIdx !== -1) focusedToolbarOrder.splice(fIdx, 1);
+  };
+}
+
+function markRunConfigToolbarFocused(id: number): void {
+  if (!mountedToolbars.includes(id)) return;
+  const fIdx = focusedToolbarOrder.indexOf(id);
+  if (fIdx !== -1) focusedToolbarOrder.splice(fIdx, 1);
+  focusedToolbarOrder.push(id);
+}
+
+function activeRunConfigToolbarId(): number | null {
+  if (focusedToolbarOrder.length > 0) return focusedToolbarOrder[focusedToolbarOrder.length - 1] ?? null;
+  if (mountedToolbars.length > 0) return mountedToolbars[mountedToolbars.length - 1] ?? null;
+  return null;
+}
 
 /** Reads the composer toolbar's shared run config. Only valid inside RunConfigToolbar. */
 export function useRunConfig(): RunConfigContextValue {
@@ -187,6 +219,7 @@ export function RunConfigToolbar({
   workspaceId = null,
   stagedSwitch = null,
   onSwitchProvider,
+  focusScopeRef,
   children,
 }: {
   /** Keys the per-task legacy-migration lookup only now (ADR-0016 P3 moved the actual persisted state to the chat) -- still needed alongside chatId to form the storage key. null renders with EMPTY_STATE and persists nothing. */
@@ -223,9 +256,43 @@ export function RunConfigToolbar({
   stagedSwitch?: { provider: string; model: string } | null;
   /** Called for a pick under a provider other than the chat's bound one. */
   onSwitchProvider?: (provider: string, model: string) => void;
+  /** Enclosing composer container (e.g. its <form>) whose focus/pointer events mark this toolbar as the palette target. */
+  focusScopeRef?: RefObject<HTMLElement | null>;
   /** The row's parts in layout order, plus any live ACP option controls. */
   children?: ReactNode;
 }) {
+  const instanceIdRef = useRef<number | null>(null);
+  if (instanceIdRef.current === null) instanceIdRef.current = ++nextToolbarInstanceId;
+  const instanceId = instanceIdRef.current;
+
+  const markFocused = useCallback(() => {
+    markRunConfigToolbarFocused(instanceId);
+  }, [instanceId]);
+
+  useEffect(() => {
+    const unregister = registerRunConfigToolbar(instanceId);
+    const scope = focusScopeRef?.current ?? null;
+    const pane = scope?.closest<HTMLElement>("[data-pane-id]") ?? null;
+    const target = pane ?? scope;
+    if (target) {
+      if (
+        (document.activeElement && target.contains(document.activeElement)) ||
+        pane?.parentElement?.dataset.testid === "pane-focused"
+      ) {
+        markRunConfigToolbarFocused(instanceId);
+      }
+      const onActivate = () => markRunConfigToolbarFocused(instanceId);
+      target.addEventListener("focusin", onActivate, true);
+      target.addEventListener("pointerdown", onActivate, true);
+      return () => {
+        target.removeEventListener("focusin", onActivate, true);
+        target.removeEventListener("pointerdown", onActivate, true);
+        unregister();
+      };
+    }
+    return unregister;
+  }, [instanceId, focusScopeRef]);
+
   const [state, setState] = useState<RunConfigState>(() => initialStateFor(taskId, chatId, isDefaultChat, initialState));
 
   // Render-phase "adjust state when a prop changes" (same pattern as
@@ -376,6 +443,7 @@ export function RunConfigToolbar({
   // dispatched copy so a just-created profile still applies.
   useEffect(() => {
     const onUseAgent = (e: Event) => {
+      if (activeRunConfigToolbarId() !== instanceId) return;
       const dispatched = (e as CustomEvent<AgentProfile>).detail;
       if (!dispatched) return;
       const p = profiles.find((candidate) => candidate.ID === dispatched.ID) ?? dispatched;
@@ -384,12 +452,12 @@ export function RunConfigToolbar({
     };
     window.addEventListener("smind:use-agent", onUseAgent);
     return () => window.removeEventListener("smind:use-agent", onUseAgent);
-  }, [profiles]);
+  }, [instanceId, profiles]);
 
   const value = useMemo<RunConfigContextValue>(() => {
     return {
       state,
-      actions: { setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState },
+      actions: { setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, markFocused },
       meta: {
         profiles,
         providers,
@@ -408,7 +476,7 @@ export function RunConfigToolbar({
         workspacePolicy: (workspacePolicy.data as any) ?? null,
       },
     };
-  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, profiles, providers, providersLoading, disabled, boundProvider, stagedSwitch, onSwitchProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
+  }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, markFocused, profiles, providers, providersLoading, disabled, boundProvider, stagedSwitch, onSwitchProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
 
   useEffect(() => {
     onChange?.(value);
@@ -485,7 +553,11 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
   const openSettings = (sectionId: string) => window.dispatchEvent(new CustomEvent("smind:open-settings", { detail: { sectionId } }));
 
   return (
-    <div className="flex shrink-0 items-center">
+    <div
+      className="flex shrink-0 items-center"
+      onFocusCapture={actions.markFocused}
+      onPointerDownCapture={actions.markFocused}
+    >
       <ProviderModelPicker
         providers={browserProviders}
         selectedProvider={meta.stagedSwitch?.provider ?? state.provider}

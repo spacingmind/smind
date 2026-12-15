@@ -89,6 +89,7 @@ export function HomeLanding({
   const [error, setError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const formRef = useRef<HTMLFormElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const fileInput = useRef<HTMLInputElement | null>(null);
   const attach = useHomeAttachmentDraft();
@@ -278,7 +279,7 @@ export function HomeLanding({
             </PopoverContent>
           </Popover>
         </div>
-        <form data-testid="home-composer" onSubmit={onSubmit} className="relative">
+        <form ref={formRef} data-testid="home-composer" onSubmit={onSubmit} className="relative">
           <div data-testid="home-composer-card" className={cn(COMPOSER_CARD_CLASS)}>
             {attach.limits && <AttachmentTray items={attach.items} onRemove={attach.remove} />}
             <PromptTextarea
@@ -323,6 +324,7 @@ export function HomeLanding({
                 providerHealth={providerHealth.health}
                 onPickerOpen={providerHealth.ensure}
                 initialState={lastRunConfig}
+                focusScopeRef={formRef}
                 onChange={(v) => {
                   configRef.current = v.state;
                 }}
