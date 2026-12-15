@@ -19,6 +19,8 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
 
       - name: Node version
         run: node --version
@@ -31,18 +33,20 @@ jobs:
           done
 
       - name: Report
-        run: node web/e2e/scripts/flake-report.mjs --weekly reports | tee weekly.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          node web/e2e/scripts/flake-report.mjs --weekly reports >> "$GITHUB_STEP_SUMMARY"
+          node web/e2e/scripts/flake-report.mjs --weekly reports --issue > weekly-issue.md
 
       - name: Open or update the flaky issue
         run: |
-          if ! awk '/^### Quarantine candidates/{f=1;next} f&&/^\| /{n++} END{exit !(n>1)}' weekly.md; then
+          if ! awk '/^### Quarantine candidates/{f=1;next} f&&/^\| /{n++} END{exit !(n>1)}' weekly-issue.md; then
             echo "no quarantine candidates"
             exit 0
           fi
           gh label create e2e-flaky --color FBCA04 --description "e2e specs that need quarantine" || true
           number=$(gh issue list --label e2e-flaky --state open --json number --jq '.[0].number // empty')
           if [ -n "$number" ]; then
-            gh issue comment "$number" --body-file weekly.md
+            gh issue comment "$number" --body-file weekly-issue.md
           else
-            gh issue create --label e2e-flaky --title "e2e quarantine candidates" --body-file weekly.md
+            gh issue create --label e2e-flaky --title "e2e quarantine candidates" --body-file weekly-issue.md
           fi

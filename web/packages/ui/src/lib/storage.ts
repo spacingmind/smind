@@ -55,6 +55,8 @@ export const STORAGE_KEYS = {
   dismissedQuotaNotices: "smind:dismissed-quota-notices",
   /** This browser's random id, naming its stored view on a direct connection (#1143); see lib/client-view.ts. */
   clientId: "smind:client-id",
+  /** Unsaved client view kept in sessionStorage across a quick reload so stale daemon state cannot clobber it (#1565); see lib/client-view.ts. */
+  pendingClientView: "smind:pending-client-view",
   /** The host a new sub-task runs on by default: a connected host's id, "" for this host (issue 1142); see hooks/use-host-targets.ts. */
   newTaskHost: "smind:new-task-host",
   /** Per daemon and provider, the model ids the picker shows first (issue 1130); see lib/model-shortlist.ts. Display only. */

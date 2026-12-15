@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { type Page, type TestInfo } from '@playwright/test'
+import type { Daemon } from '../fixtures/daemon'
 import { expect, test } from '../fixtures/test'
 
 // B5 ((removed 2026-12-09, see git history)): the global config keys have a switch in Settings. UC5-01..05 run
@@ -9,13 +10,10 @@ import { expect, test } from '../fixtures/test'
 // refusal states. Each test starts from the config.yaml the harness wrote (the daemon re-reads it on every get and
 // set), so tests never depend on each other or on their order. Frames only when B5_FRAMES_DIR is set.
 
-const baseline = new Map<string, string>()
-
 /** Puts the harness config back (plus the comment the edit must keep) before the page loads. */
-function resetConfig(home: string, comment = false) {
-  const file = path.join(home, 'config.yaml')
-  if (!baseline.has(home)) baseline.set(home, fs.readFileSync(file, 'utf8'))
-  fs.writeFileSync(file, baseline.get(home)! + (comment ? '# keep me\n' : ''))
+function resetConfig(daemon: Daemon, comment = false) {
+  const file = path.join(daemon.home, 'config.yaml')
+  fs.writeFileSync(file, daemon.initialConfig + (comment ? '# keep me\n' : ''))
   return file
 }
 
@@ -123,7 +121,7 @@ async function stubConfig(page: Page, opts: { rows?: Row[]; setError?: string })
 
 test('UC5-01 automations switch end to end on the real daemon', async ({ app }, testInfo) => {
   const { page, daemon } = app
-  const file = resetConfig(daemon.home, true)
+  const file = resetConfig(daemon, true)
   await app.openApp()
   await openSettings(page, 'automations')
   const id = 'config-automations-enabled'
@@ -149,7 +147,7 @@ test('UC5-01 automations switch end to end on the real daemon', async ({ app }, 
 
 test('UC5-02 plugins on the real daemon', async ({ app }, testInfo) => {
   const { page, daemon } = app
-  const file = resetConfig(daemon.home)
+  const file = resetConfig(daemon)
   await app.openApp()
   await openSettings(page, 'plugins')
   const id = 'config-plugins-enabled'
@@ -164,7 +162,7 @@ test('UC5-02 plugins on the real daemon', async ({ app }, testInfo) => {
 
 test('UC5-03 fleet on the real daemon shows the restart notice', async ({ app }, testInfo) => {
   const { page, daemon } = app
-  const file = resetConfig(daemon.home)
+  const file = resetConfig(daemon)
   await app.openApp()
   await openSettings(page, 'hosts')
   const id = 'config-fleet-enabled'
@@ -184,7 +182,7 @@ test('UC5-03 fleet on the real daemon shows the restart notice', async ({ app },
 
 test('UC5-04 learning kill switch on the real daemon', async ({ app }, testInfo) => {
   const { page, daemon } = app
-  const file = resetConfig(daemon.home)
+  const file = resetConfig(daemon)
   await app.openApp()
   await openSettings(page, 'learned-skills')
   const id = 'config-learning-enabled'
@@ -207,7 +205,7 @@ test('UC5-04 learning kill switch on the real daemon', async ({ app }, testInfo)
 
 test('UC5-05 pause and resume on the real daemon', async ({ app }, testInfo) => {
   const { page, daemon } = app
-  const file = resetConfig(daemon.home)
+  const file = resetConfig(daemon)
   await app.openApp()
   await openSettings(page, 'automations')
   const on = 'config-automations-enabled'

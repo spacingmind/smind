@@ -33,6 +33,8 @@ test('J44_automations list, new-automation form and seeded-rule history render w
   const suffix = `${testInfo.project.name}-${testInfo.repeatEachIndex}-${Date.now()}`
   const ruleName = `J44 seeded rule ${suffix}`
   const profileName = `j44-uat-${suffix}`
+  const configFile = path.join(daemon.home, 'config.yaml')
+  const prevConfigFile = fs.readFileSync(configFile, 'utf8')
   const rpc = await openRpc(daemon.url)
   const prev = await rpc.call('config.get', { keys: ['automations.enabled', 'automations.paused'] })
   const prevMap = Object.fromEntries((prev.keys as { key: string; value: string }[]).map((k) => [k.key, k.value === 'true']))
@@ -110,6 +112,9 @@ test('J44_automations list, new-automation form and seeded-rule history render w
       await rpc.call('config.set', { key: 'automations.enabled', value: prevMap['automations.enabled'] ?? false })
       await rpc.call('config.set', { key: 'automations.paused', value: prevMap['automations.paused'] ?? false })
     } finally {
+      // Restore the exact pre-test config.yaml so specs running later on the same worker (e.g. UC5-01)
+      // do not inherit a serialized `automations:` block written by config.set.
+      fs.writeFileSync(configFile, prevConfigFile)
       rpc.close()
     }
   }

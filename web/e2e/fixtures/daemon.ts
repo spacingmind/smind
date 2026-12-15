@@ -13,6 +13,8 @@ export type Daemon = {
   url: string
   port: number
   home: string
+  /** The clean config.yaml the harness wrote before starting the daemon. */
+  initialConfig: string
   /** Pid of the current child (undefined once stopped). */
   pid(): number | undefined
   repos: Repos
@@ -52,10 +54,8 @@ export async function startDaemon(): Promise<Daemon> {
   assertSafeHome(home)
   const port = await getFreePort()
   assertSafePort(port)
-  fs.writeFileSync(
-    path.join(home, 'config.yaml'),
-    `server:\n  port: ${port}\nproviders:\n  custom:\n    - id: uat\n      label: UAT Agent\n      command: ${JSON.stringify(process.execPath)}\n      args: [${JSON.stringify(AGENT)}]\n`,
-  )
+  const initialConfig = `server:\n  port: ${port}\nproviders:\n  custom:\n    - id: uat\n      label: UAT Agent\n      command: ${JSON.stringify(process.execPath)}\n      args: [${JSON.stringify(AGENT)}]\n`
+  fs.writeFileSync(path.join(home, 'config.yaml'), initialConfig)
   const repos = makeRepos(path.join(home, 'repos'))
   const url = `http://127.0.0.1:${port}`
   const logPath = path.join(home, 'daemon.log')
@@ -121,6 +121,7 @@ export async function startDaemon(): Promise<Daemon> {
     url,
     port,
     home,
+    initialConfig,
     pid: () => child?.pid,
     repos,
     ids: {},

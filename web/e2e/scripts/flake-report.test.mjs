@@ -5,7 +5,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { percentile } from './flake-report.mjs'
+import { MAX_ISSUE_CHARS, percentile } from './flake-report.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const script = path.join(here, 'flake-report.mjs')
@@ -105,6 +105,48 @@ test('flake_report_empty_dir_is_not_an_error', () => {
     assert.match(run('--summary', root), /No results/i)
     assert.match(run('--weekly', root), /No runs/i)
     assert.match(run('--summary', path.join(root, 'missing')), /No results/i)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+test('flake_report_weekly_issue_caps_body_under_github_limit_and_keeps_quarantine_candidates', () => {
+  const root = tmpDir()
+  try {
+    // 800 specs across 4 runs: full table exceeds GitHub's 65,536-character issue body limit.
+    for (let id = 1; id <= 4; id++) {
+      const dir = path.join(root, String(id))
+      fs.mkdirSync(dir, { recursive: true })
+      const specs = []
+      for (let i = 0; i < 800; i++) {
+        const isFlaky = i === 0
+        const results = isFlaky
+          ? [
+              { status: 'failed', duration: 1000, retry: 0, attachments: [] },
+              { status: 'passed', duration: 1000, retry: 1, attachments: [] },
+            ]
+          : [{ status: 'passed', duration: 500, retry: 0, attachments: [] }]
+        specs.push({
+          title: `SPEC-${String(i).padStart(4, '0')} long descriptive title that pads the markdown table row past github limits`,
+          tests: [{ projectName: 'light-1280', status: isFlaky ? 'flaky' : 'expected', results }],
+        })
+      }
+      fs.writeFileSync(
+        path.join(dir, 'results.json'),
+        JSON.stringify({ suites: [{ title: 'many.spec.ts', specs }], stats: { duration: 60_000 } }),
+      )
+      fs.writeFileSync(path.join(dir, 'flaky.json'), '[]')
+    }
+
+    const full = run('--weekly', root)
+    assert.ok(full.length > 65_536, `expected full report > 65536 chars, got ${full.length}`)
+
+    const issue = run('--weekly', root, '--issue')
+    assert.ok(issue.length <= MAX_ISSUE_CHARS + 1, `expected issue report <= ${MAX_ISSUE_CHARS}, got ${issue.length}`)
+    assert.match(issue, /Omitted \d+ additional spec row\(s\)/)
+    const candidates = issue.split('### Quarantine candidates')[1] ?? ''
+    assert.match(candidates, /\| SPEC-0000 /)
+    assert.match(issue, /\| SPEC-0000 .*\| 4 \| 4 \| 100\.0% \|/)
   } finally {
     fs.rmSync(root, { recursive: true, force: true })
   }

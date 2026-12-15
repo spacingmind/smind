@@ -5,6 +5,8 @@ import {
   clientViewParams,
   layoutsFromClientView,
   openTaskOfClientView,
+  readPendingClientView,
+  writePendingClientView,
   type ClientView,
   type ClientViewGetResult,
 } from "@/lib/client-view";
@@ -62,15 +64,35 @@ export function useClientViewSync({ client, tabsByTask, selected, liveTaskIds, r
     };
   }, [client]);
 
-  const current = liveTaskIds ? JSON.stringify(buildClientView(tabsByTask, selected, liveTaskIds)) : null;
+  const currentView = liveTaskIds ? buildClientView(tabsByTask, selected, liveTaskIds) : null;
+  const current = currentView ? JSON.stringify(currentView) : null;
 
   // Restore once per connection, after the tree has loaded.
   useEffect(() => {
     if (!fetched || fetched.client !== client || !liveTaskIds || restoredFor.current === client) return;
     restoredFor.current = client;
     if (!fetched.supported) return;
-    const dirty = stored.current !== null && current !== stored.current;
-    if (!fetched.view || dirty) return;
+    const fetchedJson = fetched.view ? JSON.stringify(fetched.view) : null;
+    const pendingLocal = readPendingClientView();
+    const hasUnsavedReload =
+      pendingLocal !== null &&
+      currentView !== null &&
+      JSON.stringify(pendingLocal.tasks) === JSON.stringify(currentView.tasks);
+    if (hasUnsavedReload && fetchedJson === current) {
+      writePendingClientView(null);
+    }
+    const dirty = (stored.current !== null && current !== stored.current) || hasUnsavedReload;
+    if (!fetched.view || dirty) {
+      if (hasUnsavedReload) {
+        stored.current = fetchedJson;
+        if (!openTaskRestored.current) {
+          openTaskRestored.current = true;
+          const taskId = openTaskOfClientView(pendingLocal, liveTaskIds) ?? openTaskOfClientView(fetched.view, liveTaskIds);
+          if (taskId !== null && !selected) onRestoreRef.current?.(taskId);
+        }
+      }
+      return;
+    }
     replaceRef.current(layoutsFromClientView(fetched.view, liveTaskIds));
     if (!openTaskRestored.current) {
       openTaskRestored.current = true;
@@ -78,24 +100,36 @@ export function useClientViewSync({ client, tabsByTask, selected, liveTaskIds, r
       if (taskId !== null && !selected) onRestoreRef.current?.(taskId);
     }
     // The restored layouts (and anything the daemon pruned) are sent back by the save effect below.
-    stored.current = JSON.stringify(fetched.view);
-  }, [fetched, client, liveTaskIds, current, selected]);
+    stored.current = fetchedJson;
+  }, [fetched, client, liveTaskIds, current, currentView, selected]);
 
   // Save, debounced, whenever the view differs from what the daemon holds.
   useEffect(() => {
     if (!client || !fetched || fetched.client !== client || !fetched.supported || restoredFor.current !== client) return;
     if (current === null || current === stored.current) return;
-    const timer = window.setTimeout(() => {
+    writePendingClientView(current);
+    const send = () => {
       const view = JSON.parse(current) as ClientView;
       client
         .call("client.view.set", { ...clientViewParams(), view })
         .then(() => {
           stored.current = current;
+          const pending = readPendingClientView();
+          if (pending && JSON.stringify(pending) === current) writePendingClientView(null);
         })
         .catch(() => {
           // Offline or refused: the next change, or the next reconnect, sends it again.
         });
-    }, CLIENT_VIEW_SAVE_DELAY_MS);
-    return () => window.clearTimeout(timer);
+    };
+    const timer = window.setTimeout(send, CLIENT_VIEW_SAVE_DELAY_MS);
+    const onPageHide = () => {
+      window.clearTimeout(timer);
+      send();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pagehide", onPageHide);
+    };
   }, [client, fetched, current]);
 }

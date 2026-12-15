@@ -57,6 +57,40 @@ export function clientViewParams(): { clientId: string; window: string } {
   return { clientId: clientId(), window: CLIENT_ID_RE.test(label) ? label : "main" };
 }
 
+function pendingClientViewKey(): string {
+  return `${STORAGE_KEYS.pendingClientView}:${clientViewParams().window}`;
+}
+
+/**
+ * Reads an unsaved ClientView written to sessionStorage before the last reload (#1565). Scoped to this browser
+ * tab/window so a fresh tab or another device still restores from the daemon as usual.
+ */
+export function readPendingClientView(): ClientView | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(pendingClientViewKey());
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ClientView> | null;
+    if (!parsed || parsed.v !== 1 || typeof parsed.tasks !== "object" || parsed.tasks === null || Array.isArray(parsed.tasks)) {
+      return null;
+    }
+    return parsed as ClientView;
+  } catch {
+    return null;
+  }
+}
+
+/** Persists or clears the unsaved ClientView JSON in sessionStorage. */
+export function writePendingClientView(json: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (json === null) window.sessionStorage.removeItem(pendingClientViewKey());
+    else window.sessionStorage.setItem(pendingClientViewKey(), json);
+  } catch {
+    // Best-effort: storage may be disabled.
+  }
+}
+
 /**
  * The view to store: the open task and its workspace, and the layouts of at most MAX_CLIENT_VIEW_TASKS live tasks (the
  * most recently added to the map, which is the order useTaskTabs keeps, plus the open task). `liveTaskIds` is the
