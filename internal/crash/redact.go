@@ -38,9 +38,9 @@ var (
 	reURLUserinfo = regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.-]*://)[^/\s:@]+:[^/\s@]+@`)
 	reHexRun      = regexp.MustCompile(`\b[0-9a-fA-F]{32,}\b`)
 	reHighEntropy = regexp.MustCompile(`[A-Za-z0-9_-]{32,}`)
-	rePEM         = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`)
-	// Vendor token shapes: Slack, Google, GitLab, npm, Google OAuth, Stripe.
-	reVendorTokens = regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{8,}|\bAIza[0-9A-Za-z_-]{30,}|\bglpat-[A-Za-z0-9_-]{16,}|\bnpm_[A-Za-z0-9]{30,}|\bya29\.[A-Za-z0-9._-]{20,}|\b[sr]k_(?:live|test)_[A-Za-z0-9]{12,}`)
+	rePEM         = regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----.*?(?:-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|$)`)
+	// Vendor token shapes: Slack (bot/user/app), Google, GitLab, npm, HuggingFace, Google OAuth, Stripe.
+	reVendorTokens = regexp.MustCompile(`\bxox[abprs]-[A-Za-z0-9-]{8,}|\bxapp-[A-Za-z0-9-]{8,}|\bAIza[0-9A-Za-z_-]{30,}|\bglpat-[A-Za-z0-9_-]{16,}|\bnpm_[A-Za-z0-9]{12,}|\bhf_[A-Za-z0-9_-]{12,}|\bya29\.[A-Za-z0-9._-]{20,}|\b[srp]k_(?:live|test)_[A-Za-z0-9]{12,}`)
 	rePlainSecrets = []*regexp.Regexp{rePEM, reBearer, reSK, reGitHubToken, reGitHubPat, reAWSKey, reVendorTokens, reJWT, reHexRun}
 )
 
