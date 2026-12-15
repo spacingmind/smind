@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -313,5 +314,22 @@ func TestStewardSkipsCdOutsideWorktree(t *testing.T) {
 		if ok, _ := stewardJudges(req, cmd); ok {
 			t.Errorf("%q must stay refused", cmd)
 		}
+	}
+}
+
+func TestStewardPRCreate_OutOfWorktreeBodyFileExplainsPath(t *testing.T) {
+	t.Parallel()
+	req := pubRequest(t)
+	outsidePath := "/opt/non-temp-outside/body.md"
+	cmd := `gh pr create --base develop --head ` + pubBranch + ` --title "x" --body-file ` + outsidePath
+	ok, why := stewardJudges(req, cmd)
+	if ok {
+		t.Fatalf("%q must not be Steward-eligible", cmd)
+	}
+	if !strings.Contains(why, outsidePath) || !strings.Contains(why, "outside the task worktree") {
+		t.Fatalf("why = %q, want reason naming %q and outside the task worktree", why, outsidePath)
+	}
+	if strings.Contains(why, "network, host or infra") {
+		t.Fatalf("why = %q must not fall back to generic gh reason", why)
 	}
 }
