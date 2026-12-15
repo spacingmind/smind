@@ -269,7 +269,7 @@ func TestJournal_TransitionCostsAtMostTwoWrites(t *testing.T) {
 	if _, err := db.Exec(`CREATE TABLE _wc (tbl TEXT)`); err != nil {
 		t.Fatal(err)
 	}
-	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '_wc'`)
+	rows, err := db.Query(`SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != '_wc' AND (sql IS NULL OR sql NOT LIKE 'CREATE VIRTUAL TABLE%')`)
 	if err != nil {
 		t.Fatal(err)
 	}

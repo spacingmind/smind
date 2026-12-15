@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/spacingmind/smind/internal/fsutil"
+	"github.com/spacingmind/smind/internal/gitsafe"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -243,8 +244,13 @@ func listWorkspaceCandidatePaths(ctx context.Context, root string) ([]string, er
 }
 
 func gitListFiles(ctx context.Context, root string) ([]string, error) {
-	cmd := exec.CommandContext(ctx, "git", "ls-files", "-co", "--exclude-standard", "-z")
+	args, err := gitsafe.StrippedArgs(ctx, root, "ls-files", "-co", "--exclude-standard", "-z")
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.CommandContext(ctx, "git", args...)
 	cmd.Dir = root
+	cmd.Env = gitsafe.StrippedEnv(os.Environ())
 	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
