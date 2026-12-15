@@ -176,6 +176,7 @@ run.setConfigOption
 run.setPermissionMode
 run.start
 run.stop
+runs.efficiency
 runs.prune
 session.identify
 session.projects

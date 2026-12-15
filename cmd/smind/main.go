@@ -322,6 +322,8 @@ Usage:
 
   smind run health [--stale <minutes>] [--overdue <duration>] [--json]
                                                            running runs that are stale, overdue or rate-limited (read-only)
+  smind runs efficiency <run-id|--profile <id|name>> [--json]
+                                                           per-run or per-profile/provider efficiency summary (turns, TTFT, tool splits, cache)
   smind runs prune [--dry-run]                            delete detailed history of finished runs older than runs.historyRetentionDays (humans only)
   smind db compact                                        shrink smind.db after pruning (holds the write lock; humans only)
   smind doctor [--json]                                   check provider session retention (read-only; never edits a CLI setting)

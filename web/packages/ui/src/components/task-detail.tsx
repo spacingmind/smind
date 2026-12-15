@@ -295,6 +295,11 @@ export function TaskDetailPane({
     (runId: string) => (client ? client.call<{ summary: string }>("run.carriedSummary", { runId }).then((r) => r.summary) : Promise.reject(new Error("not connected"))),
     [client],
   );
+  // #1171: per-run efficiency summary, read lazily when the user opens a completed run's popover.
+  const loadRunEfficiency = useCallback(
+    (runId: string) => (client ? client.call<{ run: import("@/lib/types").RunEfficiency }>("runs.efficiency", { runId }).then((r) => r.run) : Promise.reject(new Error("not connected"))),
+    [client],
+  );
   const visibleRuns = useMemo(() => (runs ? (earlierRuns > 0 ? runs.slice(earlierRuns) : runs) : null), [runs, earlierRuns]);
   const prependAnchorRef = useRef<{ scrollHeight: number; scrollTop: number } | null>(null);
   const lastAutoLoadedKeyRef = useRef<string | null>(null);
@@ -762,6 +767,7 @@ export function TaskDetailPane({
                           isLatest={run.id === runs[runs.length - 1]?.id}
                           deliverables={deliverableCtx}
                           onLoadFullHistory={(r) => void loadFullHistory(r.id)}
+                          onLoadEfficiency={client ? loadRunEfficiency : undefined}
                         />
                       </Fragment>
                     );

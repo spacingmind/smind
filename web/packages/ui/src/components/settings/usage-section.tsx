@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ProviderPlanUsage } from "@/components/account-usage/provider-plan-usage";
 import { UsageBody } from "@/components/account-usage/usage-body";
 import { UsageControls } from "@/components/account-usage/usage-controls";
+import { UsageEfficiencyPanel } from "@/components/account-usage/usage-efficiency-panel";
 import { UsageHistoryBlock } from "@/components/account-usage/usage-history";
 import { useUsageSurface } from "@/components/account-usage/use-usage-surface";
 import { registerSettingsSection, type SettingsSectionContext } from "@/components/settings/settings-registry";
@@ -158,15 +159,17 @@ function PlanUsageBlock() {
   );
 }
 
-type UsageTab = "plan" | "tokens" | "history";
+type UsageTab = "plan" | "tokens" | "history" | "efficiency";
 
 /**
- * Settings -> Usage: split into three tabs -- Plan usage (per-account plan
+ * Settings -> Usage: split into four tabs -- Plan usage (per-account plan
  * windows and reset times), Token usage (the `usage.summary` table over
- * runs, grouped and ranged client-side, the only place cost estimates show)
- * and History (All providers or one provider's pane: its plan cards, daily
- * tokens and recent sessions; issue #1131). Remembers the chosen tab while the
- * Settings screen stays open; a fresh open or deep link starts on Plan usage.
+ * runs, grouped and ranged client-side, the only place cost estimates show),
+ * History (All providers or one provider's pane: its plan cards, daily
+ * tokens and recent sessions; issue #1131) and Efficiency (per-profile and
+ * per-provider run efficiency metrics; issue #1171). Remembers the chosen tab
+ * while the Settings screen stays open; a fresh open or deep link starts on
+ * Plan usage.
  */
 function UsageSection({ client }: SettingsSectionContext) {
   const [tab, setTab] = useSettingsSectionTab<UsageTab>("usage", "plan");
@@ -183,6 +186,9 @@ function UsageSection({ client }: SettingsSectionContext) {
           <TabsTrigger value="history" data-testid="usage-tab-history">
             History
           </TabsTrigger>
+          <TabsTrigger value="efficiency" data-testid="usage-tab-efficiency">
+            Efficiency
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="plan" className="mt-0">
           <PlanUsageBlock />
@@ -192,6 +198,9 @@ function UsageSection({ client }: SettingsSectionContext) {
         </TabsContent>
         <TabsContent value="history" className="mt-0">
           <UsageHistoryBlock client={client} />
+        </TabsContent>
+        <TabsContent value="efficiency" className="mt-0">
+          <UsageEfficiencyPanel client={client} />
         </TabsContent>
       </Tabs>
     </div>

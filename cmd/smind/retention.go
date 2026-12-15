@@ -9,6 +9,10 @@ import (
 )
 
 const runsUsage = `Usage:
+  smind runs efficiency <run-id> [--json]
+                                  efficiency summary for one completed run (turns, TTFT, tool splits, cache)
+  smind runs efficiency [--profile <id|name>] [--provider <id>] [--by profile|provider] [--since <RFC3339>] [--until <RFC3339>] [--limit <n>] [--json]
+                                  aggregate efficiency across completed runs by profile or provider
   smind runs prune [--dry-run]    delete the detailed history of finished runs older than runs.historyRetentionDays
                                   (archived or system tasks only; the run, its cost and final text stay)
 `
@@ -55,6 +59,9 @@ type prunePrintReport struct {
 // runRuns is cmdRuns with its environment injected. Exit codes: 0 ok, 1 a
 // daemon or call error, 2 usage.
 func runRuns(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) >= 1 && args[0] == "efficiency" {
+		return runRunsEfficiency(ctx, args[1:], stdout, stderr)
+	}
 	dry := false
 	switch {
 	case len(args) == 1 && args[0] == "prune":
