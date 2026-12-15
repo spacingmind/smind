@@ -859,6 +859,9 @@ func TestGitNetwork_CredentialHelperOnlyForHttpsAndAuth(t *testing.T) {
 	}
 	t.Setenv("GIT_CONFIG_GLOBAL", empty)
 	t.Setenv("GIT_CONFIG_SYSTEM", os.DevNull)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
 	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
 	g := &ghFake{authed: true}
 	api := newAuthAPI(t, g)
