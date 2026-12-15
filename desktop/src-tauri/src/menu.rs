@@ -65,6 +65,9 @@ const ID_GITHUB: &str = "help-github";
 // same registry a keystroke uses.
 const ID_NEW_TAB: &str = "file-new-tab";
 const ID_CLOSE_TAB: &str = "file-close-tab";
+// #1551: macOS Close Window item that takes Cmd+W whenever Close Tab is
+// disabled (no tab open), hiding the main window or closing a task window.
+const ID_CLOSE_WINDOW: &str = "file-close-window";
 const ID_PALETTE: &str = "view-palette";
 const ID_FIND: &str = "view-find";
 const ID_SETTINGS: &str = "file-settings";
@@ -103,26 +106,41 @@ pub struct MenuStateItem {
 /// exercised without a window).
 trait MenuToggle {
     fn set_item_enabled(&self, enabled: bool) -> Result<(), String>;
+    fn set_item_accelerator(&self, _accel: Option<&str>) -> Result<(), String> {
+        Ok(())
+    }
 }
 
 impl<R: Runtime> MenuToggle for MenuItem<R> {
     fn set_item_enabled(&self, enabled: bool) -> Result<(), String> {
         self.set_enabled(enabled).map_err(|e| e.to_string())
     }
+
+    fn set_item_accelerator(&self, accel: Option<&str>) -> Result<(), String> {
+        self.set_accelerator(accel).map_err(|e| e.to_string())
+    }
 }
 
 /// The three stateful items, kept so `app_menu_set_state` can call `set_enabled`
 /// on the items the menu already shows. `MenuItem` is a handle: the copy the
-/// submenu holds is the same native item.
+/// submenu holds is the same native item. On macOS, `close_window` receives
+/// `CmdOrCtrl+W` whenever `file-close-tab` is disabled (#1551).
 struct AppMenuItems<T = MenuItem<Wry>> {
     items: Mutex<Vec<(String, T)>>,
+    close_window: Option<T>,
 }
 
 impl<T: MenuToggle> AppMenuItems<T> {
     fn new(items: Vec<(String, T)>) -> Self {
         Self {
             items: Mutex::new(items),
+            close_window: None,
         }
+    }
+
+    fn with_close_window(mut self, item: T) -> Self {
+        self.close_window = Some(item);
+        self
     }
 
     fn set(&self, id: &str, enabled: bool) -> Result<(), String> {
@@ -132,6 +150,17 @@ impl<T: MenuToggle> AppMenuItems<T> {
             .map_err(|_| "app menu state lock poisoned".to_string())?;
         if let Some((_, item)) = guard.iter().find(|(key, _)| key == id) {
             item.set_item_enabled(enabled)?;
+            if id == ID_CLOSE_TAB {
+                if let Some(close_window) = &self.close_window {
+                    if enabled {
+                        close_window.set_item_accelerator(Some("CmdOrCtrl+Shift+W"))?;
+                        item.set_item_accelerator(Some("CmdOrCtrl+W"))?;
+                    } else {
+                        item.set_item_accelerator(None)?;
+                        close_window.set_item_accelerator(Some("CmdOrCtrl+W"))?;
+                    }
+                }
+            }
         }
         Ok(())
     }
@@ -160,6 +189,7 @@ const ACCELERATORS: &[(&str, &str, bool)] = &[
     (ID_APP_QUIT, "CmdOrCtrl+Q", false),
     (ID_NEW_TAB, "CmdOrCtrl+T", false),
     (ID_CLOSE_TAB, "CmdOrCtrl+W", false),
+    (ID_CLOSE_WINDOW, "CmdOrCtrl+Shift+W", false),
     (ID_SETTINGS, "CmdOrCtrl+,", false),
     (ID_RELOAD, "CmdOrCtrl+R", true),
     (ID_QUIT, "CmdOrCtrl+Q", true),
@@ -241,7 +271,18 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let mut file_builder = SubmenuBuilder::new(app, "File")
         .item(&new_tab)
         .item(&close_tab);
-    if !cfg!(target_os = "macos") {
+    let mut close_window: Option<MenuItem<Wry>> = None;
+    if cfg!(target_os = "macos") {
+        let item = MenuItem::with_id(
+            app,
+            ID_CLOSE_WINDOW,
+            "Close Window",
+            true,
+            accel(ID_CLOSE_WINDOW),
+        )?;
+        file_builder = file_builder.item(&item);
+        close_window = Some(item);
+    } else {
         // Settings… lives in the app menu on macOS; the File menu hosts it
         // where there isn't one.
         file_builder = file_builder.separator().item(&MenuItem::with_id(
@@ -408,11 +449,15 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     for submenu in [&file, &edit, &view, &window, &help] {
         menu.append(submenu)?;
     }
-    app.manage(AppMenuItems::new(vec![
+    let mut managed = AppMenuItems::new(vec![
         (ID_NEW_TAB.to_string(), new_tab),
         (ID_CLOSE_TAB.to_string(), close_tab),
         (ID_FIND.to_string(), find),
-    ]));
+    ]);
+    if let Some(cw) = close_window {
+        managed = managed.with_close_window(cw);
+    }
+    app.manage(managed);
     Ok(menu)
 }
 
@@ -490,6 +535,13 @@ fn handle_native(app: &AppHandle, id: &str) {
         }
         ID_HIDE => {
             let _ = main.hide();
+        }
+        ID_CLOSE_WINDOW => {
+            if win.label() == MAIN_WINDOW {
+                let _ = main.hide();
+            } else {
+                let _ = win.close();
+            }
         }
         ID_APP_ABOUT => show_about(app),
         ID_APP_QUIT => app.exit(0),
@@ -878,6 +930,7 @@ mod tests {
     struct FakeItem {
         id: &'static str,
         enabled: AtomicBool,
+        accel: Mutex<Option<String>>,
         log: Log,
     }
 
@@ -887,6 +940,11 @@ mod tests {
         fn set_item_enabled(&self, enabled: bool) -> Result<(), String> {
             self.enabled.store(enabled, Ordering::SeqCst);
             self.log.lock().unwrap().push((self.id, enabled));
+            Ok(())
+        }
+
+        fn set_item_accelerator(&self, accel: Option<&str>) -> Result<(), String> {
+            *self.accel.lock().unwrap() = accel.map(str::to_string);
             Ok(())
         }
     }
@@ -902,6 +960,7 @@ mod tests {
                     let item = FakeItem {
                         id,
                         enabled: AtomicBool::new(true),
+                        accel: Mutex::new(accelerator(id, "macos").map(str::to_string)),
                         log: Arc::clone(log),
                     };
                     (id.to_string(), item)
@@ -1064,5 +1123,62 @@ mod tests {
         // Unfocused does not skip validation.
         let bad = parse_state(r#"[{"id":"file-close-tab","enabled":false,"action":"quit"}]"#);
         assert!(bad.is_err());
+    }
+
+    /// #1551: on macOS, when no tab is open (`file-close-tab: false`), Close Tab
+    /// stays disabled and hands Cmd+W to Close Window so Cmd+W hides the main
+    /// window (or closes a secondary task window). Opening a tab returns Cmd+W
+    /// to Close Tab.
+    #[test]
+    fn macos_cmd_w_hands_off_to_close_window_when_no_tab_is_open() {
+        assert_eq!(menu_action_for(ID_CLOSE_WINDOW), None);
+        assert!(!is_stateful(ID_CLOSE_WINDOW));
+        assert_eq!(
+            accelerator(ID_CLOSE_WINDOW, "macos"),
+            Some("CmdOrCtrl+Shift+W")
+        );
+        assert_eq!(accelerator(ID_CLOSE_WINDOW, "windows"), None);
+
+        let log = Log::default();
+        let cw = FakeItem {
+            id: ID_CLOSE_WINDOW,
+            enabled: AtomicBool::new(true),
+            accel: Mutex::new(Some("CmdOrCtrl+Shift+W".to_string())),
+            log: Arc::clone(&log),
+        };
+        let menu = fake_menu(&log).with_close_window(cw);
+
+        let close_tab_accel = |m: &AppMenuItems<FakeItem>| -> Option<String> {
+            m.items
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(k, _)| k == ID_CLOSE_TAB)
+                .unwrap()
+                .1
+                .accel
+                .lock()
+                .unwrap()
+                .clone()
+        };
+        let close_win_accel = |m: &AppMenuItems<FakeItem>| -> Option<String> {
+            m.close_window
+                .as_ref()
+                .unwrap()
+                .accel
+                .lock()
+                .unwrap()
+                .clone()
+        };
+
+        // No tab open: Close Tab disabled without Cmd+W, Close Window takes Cmd+W.
+        apply_json(Some(&menu), true, r#"[{"id":"file-close-tab","enabled":false}]"#).unwrap();
+        assert_eq!(close_tab_accel(&menu), None);
+        assert_eq!(close_win_accel(&menu).as_deref(), Some("CmdOrCtrl+W"));
+
+        // Tab opens again: Close Tab re-enables and reclaims Cmd+W.
+        apply_json(Some(&menu), true, r#"[{"id":"file-close-tab","enabled":true}]"#).unwrap();
+        assert_eq!(close_tab_accel(&menu).as_deref(), Some("CmdOrCtrl+W"));
+        assert_eq!(close_win_accel(&menu).as_deref(), Some("CmdOrCtrl+Shift+W"));
     }
 }
