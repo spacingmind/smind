@@ -250,19 +250,35 @@ func evaluateRules(d Decision, req Request, pol *Policy, segs []Segment, units [
 	}
 	d.Segments = sds
 	covered := make([]*Rule, len(units))
+	outOfScope := make([]string, len(units))
 	n := 0
 	for i, u := range units {
 		for j := range pol.Rules {
 			r := &pol.Rules[j]
-			if r.Action == ActionAllow && matchRule(*r, req, u.seg, u.paths, u.cwd) {
+			if r.Action != ActionAllow {
+				continue
+			}
+			if matchRule(*r, req, u.seg, u.paths, u.cwd) {
 				covered[i] = r
 				n++
 				break
 			}
+			if outOfScope[i] == "" && r.Match.Paths != nil && len(r.Match.Paths.Within) > 0 && matchRuleWithoutPaths(*r, req, u.seg) {
+				if ok, badPath := withinScopeDetail(r.Match.Paths.Within, req, u.seg, u.paths, u.cwd); !ok && badPath != "" {
+					outOfScope[i] = fmt.Sprintf("path %s is outside the task worktree (rule %s); put it under the task worktree", badPath, r.ID)
+				}
+			}
 		}
 	}
 	if n == 0 {
-		d.Reasons = []string{"no rule matched"}
+		reason := "no rule matched"
+		for _, hint := range outOfScope {
+			if hint != "" {
+				reason = hint
+				break
+			}
+		}
+		d.Reasons = []string{reason}
 		d.GrantClass = bashUnitsGrantClass(req, units)
 		d.Grantable = d.GrantClass != ""
 		return d
@@ -273,7 +289,11 @@ func evaluateRules(d Decision, req Request, pol *Policy, segs []Segment, units [
 			if u.seg != nil {
 				text = fmt.Sprintf("segment %d (%s)", i, u.seg.Raw)
 			}
-			d.Reasons = []string{text + " is not covered by an allow rule"}
+			reason := text + " is not covered by an allow rule"
+			if outOfScope[i] != "" {
+				reason = text + ": " + outOfScope[i]
+			}
+			d.Reasons = []string{reason}
 			d.GrantClass = bashUnitsGrantClass(req, units)
 			d.Grantable = d.GrantClass != ""
 			return d
@@ -348,9 +368,8 @@ func bashUnitsGrantClass(req Request, units []unit) string {
 	return grantClass(req, segs, cwd)
 }
 
-// matchRule reports whether one rule fits one unit. A field a rule leaves
-// empty matches anything; everything it names must hold.
-func matchRule(r Rule, req Request, seg *Segment, segPaths []string, cwd string) bool {
+// matchRuleWithoutPaths checks every predicate of r except paths.within.
+func matchRuleWithoutPaths(r Rule, req Request, seg *Segment) bool {
 	m := r.Match
 	if len(m.Seats) > 0 && !seatMatches(m.Seats, req.Seat) {
 		return false
@@ -364,6 +383,16 @@ func matchRule(r Rule, req Request, seg *Segment, segPaths []string, cwd string)
 	if m.Command != nil && (seg == nil || !matchCommand(m.Command, req, seg)) {
 		return false
 	}
+	return true
+}
+
+// matchRule reports whether one rule fits one unit. A field a rule leaves
+// empty matches anything; everything it names must hold.
+func matchRule(r Rule, req Request, seg *Segment, segPaths []string, cwd string) bool {
+	if !matchRuleWithoutPaths(r, req, seg) {
+		return false
+	}
+	m := r.Match
 	if m.Paths != nil && len(m.Paths.Within) > 0 {
 		return withinScope(m.Paths.Within, req, seg, segPaths, cwd)
 	}
@@ -444,12 +473,17 @@ func expandPlaceholders(s string, req Request) (string, bool) {
 // without a known worktree matches nothing, and a file tool that names no
 // path cannot be shown to stay inside.
 func withinScope(within []string, req Request, seg *Segment, segPaths []string, cwd string) bool {
+	ok, _ := withinScopeDetail(within, req, seg, segPaths, cwd)
+	return ok
+}
+
+func withinScopeDetail(within []string, req Request, seg *Segment, segPaths []string, cwd string) (bool, string) {
 	pl := req.pl()
 	roots := make([]string, 0, len(within))
 	for _, w := range within {
 		if w == "{worktree}" {
 			if req.Worktree == "" {
-				return false
+				return false, ""
 			}
 			w = req.Worktree
 		}
@@ -463,15 +497,15 @@ func withinScope(within []string, req Request, seg *Segment, segPaths []string, 
 		roots = append(roots, pl.clean(w))
 	}
 	if seg == nil && len(segPaths) == 0 {
-		return false
+		return false, ""
 	}
 	if seg != nil && (cwd == "" || !pl.within(cwd, roots)) {
-		return false
+		return false, cwd
 	}
 	for _, p := range segPaths {
 		if !pl.within(p, roots) {
-			return false
+			return false, p
 		}
 	}
-	return true
+	return true, ""
 }

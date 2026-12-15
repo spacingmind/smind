@@ -74,8 +74,14 @@ func StewardScope(req Request) (ok bool, why string) {
 					if smindOK, smindPaths := stewardSmindOK(req, cs, fs, len(p.Segments), inside); smindOK {
 						paths = smindPaths
 					} else if !stewardGhReadOK(req, fs, inside) {
-						if !stewardPushOK(req, fs, inside) && !stewardPRCreateOK(req, fs, inside) {
-							return false, segmentRef(i, cs) + ": " + why
+						if !stewardPushOK(req, fs, inside) {
+							prOK, prWhy := stewardPRCreateCheck(req, fs, inside)
+							if !prOK {
+								if prWhy != "" {
+									return false, segmentRef(i, cs) + ": " + prWhy
+								}
+								return false, segmentRef(i, cs) + ": " + why
+							}
 						}
 						if headMayMove {
 							return false, segmentRef(i, cs) + ": an earlier git segment may change HEAD or its branch: the Human decides"

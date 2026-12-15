@@ -54,17 +54,19 @@ func onTaskBranch(req Request, dir string, inside func(string) bool) bool {
 
 var ghRepoSlug = regexp.MustCompile(`^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$`)
 
-// stewardPRCreateOK reports whether fs is `gh pr create` for the task branch
+// stewardPRCreateCheck reports whether fs is `gh pr create` for the task branch
 // against the workspace's base branch: an explicit --base equal to
 // req.BaseBranch, --head (when given) equal to the task branch, --repo (when
 // given) equal to origin's own slug, and otherwise only title, body, a body
 // file under the task worktree or a temp dir, --draft and --fill. It runs in the
 // task worktree on the task branch. Anything else (--web, reviewers,
-// templates, another base) stays the Human's.
-func stewardPRCreateOK(req Request, fs *floorSeg, inside func(string) bool) bool {
+// templates, another base) stays the Human's. When ok is false and why is
+// non-empty, why names the concrete out-of-scope reason (e.g. an out-of-worktree
+// --body-file, #1526) instead of falling back to the generic gh message.
+func stewardPRCreateCheck(req Request, fs *floorSeg, inside func(string) bool) (ok bool, why string) {
 	argv := fs.argv
 	if req.TaskBranch == "" || req.BaseBranch == "" || len(argv) < 3 || fs.name() != "gh" || argv[1] != "pr" || argv[2] != "create" || len(fs.wrappers) > 0 {
-		return false
+		return false, ""
 	}
 	var base, repo string
 	args := argv[3:]
@@ -77,16 +79,16 @@ func stewardPRCreateOK(req Request, fs *floorSeg, inside func(string) bool) bool
 		switch name {
 		case "--draft", "-d", "--fill", "-f":
 			if hasVal {
-				return false
+				return false, ""
 			}
 			continue
 		case "--base", "-B", "--head", "-H", "--repo", "-R", "--title", "-t", "--body", "-b", "--body-file", "-F":
 		default:
-			return false
+			return false, ""
 		}
 		if !hasVal {
 			if i+1 >= len(args) {
-				return false
+				return false, ""
 			}
 			i++
 			val = args[i]
@@ -96,23 +98,26 @@ func stewardPRCreateOK(req Request, fs *floorSeg, inside func(string) bool) bool
 			base = val
 		case "--head", "-H":
 			if val != req.TaskBranch {
-				return false
+				return false, ""
 			}
 		case "--repo", "-R":
 			repo = val
 		case "--body-file", "-F":
 			if !stewardBodyFileOK(req, val, fs.cwd, inside) {
-				return false
+				if val == "-" {
+					return false, "gh pr create --body-file - reads stdin: the Human decides"
+				}
+				return false, "path " + val + " (--body-file) is outside the task worktree; put it under the task worktree, scratch dir, or system temp dir"
 			}
 		}
 	}
 	if base != req.BaseBranch {
-		return false
+		return false, ""
 	}
 	if repo != "" && !originIsRepo(req, fs.cwd, repo, inside) {
-		return false
+		return false, ""
 	}
-	return onTaskBranch(req, fs.cwd, inside)
+	return onTaskBranch(req, fs.cwd, inside), ""
 }
 
 // stewardBodyFileOK: a PR body file the agent wrote lives in the task

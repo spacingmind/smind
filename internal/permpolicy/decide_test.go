@@ -372,3 +372,14 @@ func TestDecide_EnvAssignmentSegmentIsNotAllowed(t *testing.T) {
 		}
 	}
 }
+
+func TestDecide_OutOfWorktreePathExplainsReason(t *testing.T) {
+	t.Parallel()
+	pol := mustLoad(t, bashRule("allow-gh-pr", ActionAllow, "gh", "pr create"))
+	outside := "/opt/non-temp-outside/pr-body.md"
+	d := Decide(dReq(t, `gh pr create --base develop --title "x" --body-file `+outside), pol)
+	wantAction(t, d, ActionAsk)
+	if len(d.Reasons) != 1 || !strings.Contains(d.Reasons[0], outside) || !strings.Contains(d.Reasons[0], "outside the task worktree") {
+		t.Fatalf("Reasons = %q, want reason naming %q and outside the task worktree", d.Reasons, outside)
+	}
+}
