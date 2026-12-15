@@ -441,6 +441,45 @@ allow lists cannot override it). `workspace.policy.set` and the CLI
 callers are refused. MCP `profile_list` reports availability and reason so
 agents can pick an allowed profile instead of retrying a refusal.
 
+## Optional users and roles (issue #1299)
+
+Multi-user access control is **opt-in and off by default** (`auth.enabled: false`
+in `config.yaml`). When off, single-user behaviour is completely unchanged: no
+role checks run, `daemon.info` omits user/role fields, and permission approvals
+record no user actor.
+
+When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
+`internal/config/auth.go`), each entry under `auth.users` has a `name`, a
+`role`, and a bcrypt `passwordHash` and/or SHA-256 `tokenHash`:
+
+| Role | Allowed surface | Refused |
+|---|---|---|
+| `read-only` | Read/observation RPCs (`*.list`, `*.get`, `run.logs`, `daemon.info`, `events.subscribe`, `policy.audit`, etc.) | Sending prompts (`run.start`, `task.prompt`), approving/denying permissions, mutating tasks/workspaces/terminals, admin |
+| `service-account` | Read-only + automation ops (`task.create`, `task.prompt`, `run.start`, `run.stop`, `workflow.run/start/stop`, `automation.fire`, `tree.post`) | Password login (token-only), permission approvals (`run.respondPermission`, `run.answerPermission`, `run.answerQuestion`), grants, terminals, admin |
+| `operator` | Read-only + automation ops + day-to-day task/run/chat/terminal/inbox ops and permission approvals | Daemon/config/provider/account/plugin/profile/policy administration (`config.set`, `daemon.setPassword`, `account.add`, `provider.setSecret`, `workspace.policy.set`, `workspace.delete`, `POST /api/shutdown`, `POST /api/drain`) |
+| `admin` | Full access, composed with existing `local`/`strictLocal`, human-only, and permission policy floors | Never weakens existing floors |
+
+- **Enforcement (`internal/wsapi/roles.go`)**: Every registered wsapi handler is
+  classified in `methodAccessTable` (pinned by `TestRoleTable_CoversAllHandlers`);
+  unlisted methods fail closed to `admin`. Roles compose with—and never
+  replace—the human-only RPC table and policy floor.
+- **Authentication (`internal/server/direct.go`)**: Human users may log in via
+  `POST /api/login` with `{"username", "password"}` for an expiring session
+  token, or present a bearer token (`Authorization: Bearer <token>` or
+  `smind.bearer.<token>`). Service accounts authenticate with bearer tokens
+  only. `GET /api/token` is refused while `auth.enabled` is true.
+- **CLI (`cmd/smind/user.go`, `cmd/smind/client.go`)**: Manage users with
+  `smind user list|add|remove|set-role|token` (human-only; refused inside agent
+  runs by `permpolicy.HumanOnlyCLI`). Setting `SMIND_TOKEN` authenticates CLI
+  commands as that user and enforces role checks on both local-only and
+  daemon-backed commands.
+- **Approval attribution**: Permission approvals (`run.respondPermission`,
+  `run.answerPermission`, saved grants, inbox actions) attribute the decision to
+  `user:<name>` on `permission_resolved` events (`run.logs` and live stream),
+  `permission_policy_audit.actor`, and grant audit rows.
+- **Scope**: No per-user data isolation in this issue; all authenticated users
+  share the daemon's workspaces and tasks within their role's capabilities.
+
 ## Network and process guards
 
 - WebSocket origin: the upgrader keeps the default same-origin check (a

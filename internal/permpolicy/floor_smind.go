@@ -32,7 +32,7 @@ var daemonVerbs = map[string]string{
 // configAreas are the `smind` subcommand areas that change configuration,
 // profiles, grants or policy; only the read-only verbs below pass.
 var configAreas = map[string]bool{
-	"config": true, "profile": true, "permission": true, "policy": true, "set-password": true,
+	"config": true, "profile": true, "permission": true, "policy": true, "set-password": true, "user": true,
 }
 
 var readOnlyVerbs = map[string]bool{

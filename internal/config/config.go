@@ -19,6 +19,7 @@ import (
 // Config is the root daemon configuration.
 type Config struct {
 	Server        ServerConfig        `yaml:"server"`
+	Auth          AuthConfig          `yaml:"auth"`
 	Orchestration OrchestrationConfig `yaml:"orchestration"`
 	Worktrees     WorktreesConfig     `yaml:"worktrees"`
 	Agents        AgentsConfig        `yaml:"agents"`
@@ -1109,6 +1110,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	applyEnv(&cfg)
 	if err := validateServer(cfg.Server); err != nil {
+		return cfg, fmt.Errorf("config %s: %w", path, err)
+	}
+	if err := cfg.Auth.Validate(); err != nil {
 		return cfg, fmt.Errorf("config %s: %w", path, err)
 	}
 	if os.IsNotExist(err) {

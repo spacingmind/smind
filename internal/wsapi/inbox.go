@@ -377,6 +377,9 @@ func (h *inboxHost) check() {
 }
 
 func inboxActor(rc *requestContext) string {
+	if rc != nil && rc.principal.Name != "" && rc.principal.Name != "local" {
+		return rc.principal.ActorString()
+	}
 	if rc != nil && rc.deviceID != "" {
 		return "device:" + rc.deviceID
 	}

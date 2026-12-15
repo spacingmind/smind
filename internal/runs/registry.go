@@ -2350,6 +2350,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 				PermissionRequestID:  requestID,
 				PermissionOptionID:   optionID,
 				PermissionResolution: taskrunner.PermissionResolvedByHuman,
+				PermissionActor:      answer.actor,
 			}
 			if answer.saveGrant && grant != nil {
 				if id := d.saveGrant(requestID, grant, answer.actor, answer.runnerOptIn); id != 0 {
@@ -2363,7 +2364,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 				if o, ok := optionByID(options, optionID); ok && strings.HasPrefix(o.Kind, "allow") {
 					outcome = permpolicy.OutcomeHumanAllow
 				}
-				d.recordPolicyOutcome(d.policyRequest(requestID, summary, detail), outcome)
+				d.recordPolicyOutcomeBy(d.policyRequest(requestID, summary, detail), outcome, answer.actor)
 			}
 			if permSpan != nil {
 				permSpan.End(trace.StatusOK, nil, trace.StringAttr("permission.resolution", "human"))
@@ -2562,6 +2563,13 @@ func SanitizeDenyReason(reason string) (string, error) {
 // timeout firing at the same instant can still win, as for the option itself); otherwise the Deny is sent as usual and delivered
 // is false. An empty reason behaves exactly like RespondPermission.
 func (reg *Registry) RespondPermissionWithReason(runID, requestID, optionID, reason string) (delivered bool, err error) {
+	return reg.RespondPermissionAs(runID, requestID, optionID, reason, "")
+}
+
+// RespondPermissionAs is RespondPermissionWithReason attributed to actor
+// (e.g. "user:alice" when optional users and roles are enabled; Issue #1299).
+// An empty actor behaves identically to RespondPermissionWithReason.
+func (reg *Registry) RespondPermissionAs(runID, requestID, optionID, reason, actor string) (delivered bool, err error) {
 	if reason != "" {
 		if reason, err = SanitizeDenyReason(reason); err != nil {
 			return false, err
@@ -2584,7 +2592,7 @@ func (reg *Registry) RespondPermissionWithReason(runID, requestID, optionID, rea
 			return false, fmt.Errorf("%w: only a deny option can carry a reason", ErrDenyReason)
 		}
 	}
-	answer := permissionAnswer{optionID: optionID}
+	answer := permissionAnswer{optionID: optionID, actor: actor}
 	if pp.carriesReason {
 		answer.reason = reason
 	}

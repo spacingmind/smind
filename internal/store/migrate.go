@@ -1299,6 +1299,14 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "runs", "retired_at", "TIMESTAMP")
 		},
 	},
+	{
+		// Issue #1299: optional users & roles — attribute human permission
+		// outcomes in permission_policy_audit to the authenticated actor.
+		name: "permission_policy_audit.actor",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "permission_policy_audit", "actor", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

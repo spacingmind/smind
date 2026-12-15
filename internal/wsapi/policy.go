@@ -274,11 +274,15 @@ func policyHandlers(engine *permpolicy.Engine, db *store.Store, defaultBase ...f
 		}
 		out := make([]map[string]any, 0, len(rows))
 		for _, r := range rows {
-			out = append(out, map[string]any{
+			row := map[string]any{
 				"id": r.ID, "createdAt": r.CreatedAt, "runId": r.RunID, "taskId": r.TaskID, "requestId": r.RequestID,
 				"seat": r.Seat, "workspaceId": r.WorkspaceID, "tool": r.Tool, "target": r.Target, "paths": nonNil(r.Paths),
 				"decision": r.Decision, "ruleId": r.RuleID, "policySha": r.PolicySha, "reasons": r.Reasons, "latencyMs": r.LatencyMs,
-			})
+			}
+			if r.Actor != "" {
+				row["actor"] = r.Actor
+			}
+			out = append(out, row)
 		}
 		var next int64
 		if len(rows) == limit {

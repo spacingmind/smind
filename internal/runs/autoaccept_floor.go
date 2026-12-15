@@ -43,7 +43,11 @@ func floorInfo(hit permpolicy.FloorHit) taskrunner.PolicyInfo {
 // escalated ask: through the engine when there is one, else straight to the
 // audit, so a floor-asked request (engine off) still gets its outcome row.
 func (d runPermissionDecider) recordPolicyOutcome(req permpolicy.Request, outcome string) {
+	d.recordPolicyOutcomeBy(req, outcome, "")
+}
+
+func (d runPermissionDecider) recordPolicyOutcomeBy(req permpolicy.Request, outcome, actor string) {
 	if e := d.reg.getPolicyEngine(); e != nil {
-		e.RecordOutcome(req, outcome)
+		e.RecordOutcomeBy(req, outcome, actor)
 	}
 }

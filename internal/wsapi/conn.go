@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/runs"
 )
@@ -66,6 +67,9 @@ type requestContext struct {
 	// sendGrantID is set by admission when a run-scoped run.start is
 	// authorized by a human-issued chat send grant (Issue #1203).
 	sendGrantID int64
+	// principal is the authenticated user or service account when optional
+	// users and roles are enabled (Issue #1299); zero when roles are off.
+	principal auth.Principal
 }
 
 // atMachine reports a direct local connection by the person at the daemon's
@@ -190,6 +194,11 @@ type conn struct {
 
 	// reqLog records one line per dispatched call; nil disables logging.
 	reqLog *RequestLog
+
+	// rolesEnabled and principal enforce optional users & roles (Issue #1299).
+	// When rolesEnabled is false (default), single-user behaviour is unchanged.
+	rolesEnabled bool
+	principal    auth.Principal
 }
 
 func newConn(tr Transport, handlers map[string]handlerFunc) *conn {
@@ -330,6 +339,11 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 		c.writeEnvelope(envelope{ID: env.ID, Error: codedError(err)})
 		return
 	}
+	if err := c.checkRole(env.Method); err != nil {
+		logOutcome("forbidden")
+		c.writeEnvelope(envelope{ID: env.ID, Error: codedError(err)})
+		return
+	}
 	h, ok := c.handlers[env.Method]
 	if !ok {
 		// Answered directly, not through sendError: that only writes for a
@@ -351,7 +365,7 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 	c.mu.Unlock()
 
 	ident, scoped := c.identity()
-	rc := &requestContext{connectionContext: connCtx, conn: c, id: env.ID, runScoped: scoped, ident: ident, local: c.local, deviceID: c.deviceID, channel: c.channel, strictLocal: c.strictLocal}
+	rc := &requestContext{connectionContext: connCtx, conn: c, id: env.ID, runScoped: scoped, ident: ident, local: c.local, deviceID: c.deviceID, channel: c.channel, strictLocal: c.strictLocal, principal: c.principal}
 	if scoped {
 		if err := c.admit.admit(rc, env.Method, env.Params); err != nil {
 			logOutcome("error")

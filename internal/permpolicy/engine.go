@@ -244,6 +244,12 @@ func (e *Engine) downgrade(d Decision, err error) Decision {
 // escalated ask as a second row linked by RequestID. An unknown outcome is
 // ignored.
 func (e *Engine) RecordOutcome(req Request, outcome string) {
+	e.RecordOutcomeBy(req, outcome, "")
+}
+
+// RecordOutcomeBy records the human or timeout outcome of an escalated ask,
+// attributing it to actor when non-empty (Issue #1299).
+func (e *Engine) RecordOutcomeBy(req Request, outcome, actor string) {
 	switch outcome {
 	case OutcomeHumanAllow, OutcomeHumanDeny, OutcomeTimeoutDeny:
 	default:
@@ -255,7 +261,7 @@ func (e *Engine) RecordOutcome(req Request, outcome string) {
 	row := store.PolicyAuditRow{
 		CreatedAt: e.o.Now().UTC(), RunID: req.RunID, TaskID: req.TaskID, RequestID: req.RequestID,
 		Seat: req.Seat, WorkspaceID: req.WorkspaceID, Tool: req.Tool, Decision: outcome,
-		PolicySha: e.polSha(req),
+		PolicySha: e.polSha(req), Actor: actor,
 	}
 	if _, err := e.o.Audit.AppendPolicyAudit(row); err != nil {
 		log.Printf("permpolicy: audit append failed: %v", err)
