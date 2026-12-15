@@ -9,7 +9,9 @@ name: mobile-check
 # sealed push format the client opens): a PR touching only those would
 # otherwise skip the live interop run and break the client after merge.
 # The shared relay client (web/packages/relay-client) and the browser adapter
-# on top of it (web/packages/relay-web) are tested here too.
+# on top of it (web/packages/relay-web) are tested here too, and changes to the
+# web theme token table (web/packages/ui/src/lib/zcode-tokens.json) run the
+# mobile themeTokenDrift test.
 # scripts/mobile-check-filter_test.sh pins the filter below.
 #
 # The check is required on develop, so it runs on every PR and reports
@@ -67,11 +69,11 @@ jobs:
             exit 0
           fi
           if printf '%s\n' "$changed" |
-            grep -qE '^(mobile/|web/packages/relay-client/|web/packages/relay-web/|internal/relay/|internal/wsapi/|internal/push/|\.github/workflows/mobile-check\.yml$)'; then
+            grep -qE '^(mobile/|web/packages/relay-client/|web/packages/relay-web/|web/packages/ui/src/lib/zcode-tokens\.json$|internal/relay/|internal/wsapi/|internal/push/|\.github/workflows/mobile-check\.yml$)'; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"
-            echo "No mobile/, relay, wsapi or push changes; nothing to check."
+            echo "No mobile/, relay, wsapi, push or token-table changes; nothing to check."
           fi
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
