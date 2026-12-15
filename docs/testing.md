@@ -220,3 +220,30 @@ import edges between load-bearing packages and the transport layer
 (`internal/wsapi`, `internal/server`). The table of edges and reasons lives in the
 test file; `testdata/import-boundaries-baseline.txt` is a shrinking baseline of
 pre-existing violations.
+
+## Desktop Rust tests on Linux
+
+The pure-logic desktop crates (`desktop/daemon-client` and `desktop/crash-report`)
+have no GUI system dependencies and run with plain `cargo test` on any Linux host.
+
+Building or testing the Tauri shell (`desktop/src-tauri`) on Linux links against
+GTK 3 and WebKitGTK 4.1 via `pkg-config` (`gdk-sys` / `webkit2gtk-sys`). Install
+the Tauri v2 Linux system libraries first (Debian/Ubuntu):
+
+```bash
+sudo apt-get update && sudo apt-get install -y \
+  pkg-config \
+  libgtk-3-dev \
+  libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev \
+  librsvg2-dev \
+  libssl-dev
+```
+
+Then run:
+
+```bash
+(cd desktop/src-tauri && cargo test)
+(cd desktop/crash-report && cargo test)
+(cd desktop/daemon-client && cargo test)
+```
