@@ -291,3 +291,12 @@ scripted output and no model or network. Regression coverage lives in
 `plugin_provider_pd2b_test.go`, `failover_plugin_test.go`, web
 `plugin-providers.test.tsx` / `picker-plugin-gates.test.tsx`, mobile
 `pluginProviders.test.ts`, and the docs drift/example tests.
+
+## Optional embedding providers for knowledge search
+
+Workspace knowledge search (`docs/workspaces.md`) is keyword-first (SQLite FTS5)
+and does not require any cloud provider. Optional dense embeddings are configured
+under `knowledge.embedding` in `config.yaml` (`provider`: `off` by default, or
+`ollama`, `openai`, `openai-compatible`; `model`, `baseUrl`, `apiKeyEnv`,
+`timeoutSeconds`). When disabled or unreachable, retrieval falls back cleanly to
+keyword search.

@@ -68,6 +68,9 @@ inbox.list
 inbox.resolve
 inbox.seen
 inbox.snooze
+knowledge.rebuild
+knowledge.search
+knowledge.status
 learning.curate
 learning.forget
 learning.jobs.list

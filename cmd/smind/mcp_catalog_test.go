@@ -325,3 +325,31 @@ func TestMCPCatalog_MemoryTools(t *testing.T) {
 		t.Fatalf("memory tools = %v, want memory_write and memory_search", found)
 	}
 }
+
+// TestMCPCatalog_KnowledgeTool (#1298): the catalog exposes read-only
+// knowledge_search and no rebuild/write tool (rebuild is Human-only).
+func TestMCPCatalog_KnowledgeTool(t *testing.T) {
+	env := newMCPSession(t)
+	res, err := env.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := map[string]bool{}
+	for _, tool := range res.Tools {
+		if !strings.HasPrefix(tool.Name, "knowledge_") {
+			continue
+		}
+		found[tool.Name] = true
+		switch tool.Name {
+		case "knowledge_search":
+			if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+				t.Fatal("knowledge_search is not marked read-only")
+			}
+		default:
+			t.Fatalf("unexpected knowledge tool %q: rebuilding the index is Human-only", tool.Name)
+		}
+	}
+	if !found["knowledge_search"] {
+		t.Fatalf("knowledge tools = %v, want knowledge_search", found)
+	}
+}

@@ -1209,6 +1209,58 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1298: per-workspace knowledge index (SQLite FTS5) over chunked
+		// workspace artifacts (docs, handoffs, plans, memory entries) with
+		// optional embeddings and per-workspace freshness state.
+		name: "knowledge_index",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS knowledge_index_state (
+					workspace_id       INTEGER PRIMARY KEY REFERENCES workspaces(id) ON DELETE CASCADE,
+					last_indexed_at    TIMESTAMP,
+					last_journal_seq   INTEGER NOT NULL DEFAULT 0,
+					doc_count          INTEGER NOT NULL DEFAULT 0,
+					chunk_count        INTEGER NOT NULL DEFAULT 0,
+					embedding_provider TEXT NOT NULL DEFAULT '',
+					embedding_model    TEXT NOT NULL DEFAULT '',
+					last_error         TEXT NOT NULL DEFAULT '',
+					updated_at         TIMESTAMP NOT NULL
+				)`,
+				`CREATE TABLE IF NOT EXISTS knowledge_chunks (
+					id           INTEGER PRIMARY KEY AUTOINCREMENT,
+					workspace_id INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+					source       TEXT NOT NULL,
+					source_id    TEXT NOT NULL,
+					path         TEXT NOT NULL DEFAULT '',
+					title        TEXT NOT NULL DEFAULT '',
+					chunk_index  INTEGER NOT NULL DEFAULT 0,
+					start_line   INTEGER NOT NULL DEFAULT 0,
+					end_line     INTEGER NOT NULL DEFAULT 0,
+					byte_start   INTEGER NOT NULL DEFAULT 0,
+					byte_end     INTEGER NOT NULL DEFAULT 0,
+					content      TEXT NOT NULL,
+					content_hash TEXT NOT NULL DEFAULT '',
+					embedding    BLOB,
+					updated_at   TIMESTAMP NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS knowledge_chunks_ws_source ON knowledge_chunks (workspace_id, source, source_id)`,
+				`CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_chunks_fts USING fts5(
+					title,
+					path,
+					content,
+					workspace_id UNINDEXED,
+					source UNINDEXED,
+					tokenize='porter unicode61'
+				)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

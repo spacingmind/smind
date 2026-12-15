@@ -186,6 +186,9 @@ func (s *Store) DeleteWorkspace(id int64) error {
 	if _, err := s.db.Exec(`DELETE FROM workspace_mcp_servers WHERE workspace_id = ?`, id); err != nil {
 		return fmt.Errorf("delete workspace %d: delete workspace mcp server restrictions: %w", id, err)
 	}
+	if _, err := s.db.Exec(`DELETE FROM knowledge_chunks_fts WHERE workspace_id = ?`, id); err != nil {
+		return fmt.Errorf("delete workspace %d: delete knowledge fts: %w", id, err)
+	}
 	spaces, err := s.ListSpacesByWorkspace(id)
 	if err != nil {
 		return fmt.Errorf("delete workspace %d: %w", id, err)

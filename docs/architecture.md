@@ -51,7 +51,9 @@ Workspace → Space → Task → Chat → Run. Tables live in `internal/store/sc
 `journal_mode=WAL` and `synchronous=NORMAL`, `busy_timeout(5000)`, `foreign_keys(1)` and `_txlock=immediate` (ADR-0034).
 A clean shutdown checkpoints the WAL. A database on a network filesystem keeps the rollback journal and logs a warning;
 `SMIND_SQLITE_JOURNAL=delete|wal` forces either mode. Schema changes are additive and applied at open
-(`internal/store/migrate.go`). Never copy `smind.db` alone while the daemon runs: back it up with `VACUUM INTO` or the
+(`internal/store/migrate.go`), including the per-workspace SQLite FTS5
+knowledge index (`knowledge_chunks`, `knowledge_chunks_fts`,
+`knowledge_index_state`; see `docs/workspaces.md`). Never copy `smind.db` alone while the daemon runs: back it up with `VACUUM INTO` or the
 sqlite3 `.backup` command (see `docs/homelab.md`).
 
 ## WebSocket API
