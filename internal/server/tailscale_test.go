@@ -119,14 +119,28 @@ func TestTailscaleWaitingWhenAddressDisappears(t *testing.T) {
 	}
 }
 func TestTailscaleRebindsOnAddressChange(t *testing.T) {
+	var nextNet tailnet.Net
+	var wantIP string
+	if ln, err := net.Listen("tcp", "[::1]:0"); err == nil {
+		_ = ln.Close()
+		nextNet = tailnet.Net{IPv6: []net.IP{net.ParseIP("::1")}, Installed: true}
+		wantIP = "::1"
+	} else if ln, err := net.Listen("tcp", "127.0.0.2:0"); err == nil {
+		_ = ln.Close()
+		nextNet = tailnet.Net{IPv4: []net.IP{net.ParseIP("127.0.0.2")}, Installed: true}
+		wantIP = "127.0.0.2"
+	} else {
+		t.Skip("host supports neither IPv6 loopback (::1) nor secondary IPv4 loopback (127.0.0.2)")
+	}
+
 	m, _ := newTailnetTestManager(t)
 	old := enableTailnet(t, m)
 	m.mu.Lock()
-	m.opts.Detect = func() tailnet.Net { return tailnet.Net{IPv6: []net.IP{net.ParseIP("::1")}, Installed: true} }
+	m.opts.Detect = func() tailnet.Net { return nextNet }
 	m.reconcileLocked()
 	m.mu.Unlock()
 	s := m.Status()
-	if s.State != "on" || s.IP == nil || *s.IP != "::1" || m.OpenAddress() == old {
+	if s.State != "on" || s.IP == nil || *s.IP != wantIP || m.OpenAddress() == old {
 		t.Fatalf("%+v", s)
 	}
 	if c, err := net.DialTimeout("tcp", old, time.Second); err == nil {
