@@ -261,6 +261,8 @@ Usage:
       [--kinds run|failure|handoff] [--until <RFC3339>] [--chat <chatId>]
   smind task unfollow <followId> | <followerTaskId> <targetTaskId>  cancel an explicit follow
   smind line status|stop|release --workspace <id>          workspace line stop (pull/refuse new runs; release is human-only)
+  smind line report [--since 7d] [--workspace <id>] [--json]
+                                                           per-station first-pass rate, rework, wait/work latency and Human touches (read-only)
                                                            stop: --reason <reason> [--halt-runs]
   smind memory list|show|add|edit|approve|delete           review the scoped agent memory (edit/approve/delete are human-only)
 

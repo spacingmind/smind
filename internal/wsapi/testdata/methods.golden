@@ -95,6 +95,7 @@ learning.skills.restore
 learning.skills.undo
 learning.skills.unpin
 learning.status
+line.report
 line.stop.pull
 line.stop.release
 line.stop.status
