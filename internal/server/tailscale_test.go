@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/tailnet"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // Fake detection uses distinct loopback addresses: no real tailnet or fixed
@@ -119,6 +120,7 @@ func TestTailscaleWaitingWhenAddressDisappears(t *testing.T) {
 	}
 }
 func TestTailscaleRebindsOnAddressChange(t *testing.T) {
+	testutil.Integration(t)
 	var nextNet tailnet.Net
 	var wantIP string
 	if ln, err := net.Listen("tcp", "[::1]:0"); err == nil {
