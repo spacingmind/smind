@@ -85,6 +85,7 @@ func BuildPrompt(rec ContractRecord, validationID int64, commitSHA, ciState stri
 	w("")
 	w("## Rules")
 	w("- Write only inside your own worktree. You may write: %s. Anything else, ask.", writeScopeText(c.WriteScope))
+	w("- Run each test, command and mutation line exactly as written above, from your worktree root: those exact lines run without asking. A changed line (a cd, a pipe, an extra flag) may wait for a human.")
 	w("- Never touch the lead's worktree, push, open a PR or merge.")
 	w("- CI-first: when CI on that exact commit is green, broad-suite commands may be evidenced by the CI check result instead of being re-run. Named tests, mutations and frames are always run by you.")
 	w("- Environmental failures (the test also fails on the base ref, or depends on a real login or other agents' worktrees) are findings, not fails: report them, do not fail the verdict for them.")
