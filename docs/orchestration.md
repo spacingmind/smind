@@ -514,6 +514,30 @@ and survives a daemon restart.
 - **Visibility:** `smind line status --workspace <id>` and `task.tree` show the
   stop (who pulled it, when, why). Refused starts name the stop.
 
+## Line report
+
+`smind line report [--since 7d] [--workspace <id>] [--json]` (backed by the
+read-only `line.report` RPC and `internal/linereport`) measures the development
+line purely from stored SQLite rows — it makes zero provider or forge calls
+beyond the already-cached PR state (`task_pr_state` and `pr_watch_events`).
+
+- **Stations:** `spec` (`validation_contracts`), `build` (`runs` and
+  `run_handoffs`), `gate` (`handoff_gates`), `validator` (`validations`), `ci`
+  (cached PR checks / watch events / validation `ci_state`), and `merge_queue`
+  (cached PR merge/close/conflict events). Each reports throughput, first-pass
+  rate, rework loops per item, median and p90 wait/work latency, Human touches
+  per item, unknown counts, and top failure kinds.
+- **Seats:** per-profile and validator-seat rollups with the same metrics.
+- **Human touches:** counts permission answers (`permission_policy_audit`
+  `ask_human_allow`/`ask_human_deny`), manual sends to a lead (`runs` with
+  `origin = 'human'`), manual enqueues (`events`), and hand commits on a task
+  branch (consecutive runs where `base_sha != prior head_sha`).
+- **Unknowns:** missing, pending, unreviewed, or `INCONCLUSIVE` outcomes count
+  as `unknown` (`null` in JSON) and never as a pass or zero.
+- **Automation & kaizen:** `--json` emits a versioned schema (`schemaVersion: 1`,
+  `kaizenLabel: "kaizen"`) for weekly tracking-issue automations; line
+  improvements discovered from the report are filed with the `kaizen` label.
+
 ## Budgets and guards
 
 | Guard | Default | Where |

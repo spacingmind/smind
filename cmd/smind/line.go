@@ -24,7 +24,7 @@ type lineStopPullCLIResult struct {
 
 func cmdLine(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind line <status|stop|release> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind line <status|stop|release|report> ...")
 		return 2
 	}
 	switch args[0] {
@@ -34,6 +34,8 @@ func cmdLine(args []string) int {
 		return cmdLinePull(args[1:])
 	case "release":
 		return cmdLineRelease(args[1:])
+	case "report":
+		return cmdLineReport(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "smind line: unknown subcommand %q\n", args[0])
 		return 2

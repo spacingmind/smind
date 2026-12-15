@@ -40,6 +40,7 @@ func lineStopResult(wsID int64, ls store.LineStop, ok bool) LineStopResult {
 
 func lineStopHandlers(db *store.Store, reg *runs.Registry, bus *eventBus) map[string]handlerFunc {
 	return map[string]handlerFunc{
+		"line.report": handleLineReport(db),
 		"line.stop.status": func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 			var p struct {
 				WorkspaceID int64 `json:"workspaceId"`
