@@ -356,6 +356,20 @@ function in `mobile/src/navigation/` (pairing, connection status, app).
 Native controls come from `@expo/ui`. Mobile talks to the daemon through the
 relay with end-to-end encryption ([remote-access.md](remote-access.md)).
 
+### Sync across devices (#1300)
+
+Appearance is per device by default. A **Sync across devices** group in Settings → Appearance
+(`components/settings/appearance-sync-group.tsx`) has one switch per setting group: `theme`, `accent`, `fonts`,
+`density`, `accessibility`. The switches are kept on the device (`smind:appearance-sync`).
+
+A synced group's value is stored by the daemon (`appearance_settings` table, one JSON object per group) and read and
+written with `appearance.get {}` and `appearance.set {group, value}` (`internal/wsapi/appearance.go`; a group is
+stored only once some client syncs it). `lib/appearance-sync.ts` does a lazy sync on each connection
+(`hooks/use-appearance-sync.ts`): when the daemon has the group, it is applied and wins; otherwise this device
+publishes its value. Later local changes to a synced group are pushed. The existing local stores are the cache: while
+the daemon is unreachable, or too old to have `appearance.get`, the group keeps its last local value until the next
+sync. The mobile app does not sync appearance yet (follow-up).
+
 ### Mobile appearance
 
 The mobile **Appearance** screen (`mobile/app/appearance.tsx`,

@@ -4,6 +4,8 @@ account.remove
 account.rename
 account.updateCredential
 account.updateModels
+appearance.get
+appearance.set
 automation.audit
 automation.create
 automation.delete

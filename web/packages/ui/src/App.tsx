@@ -111,6 +111,7 @@ import { focusSettingsTarget } from "@/lib/failure-class";
 import { useTaskChats } from "@/hooks/use-task-chats";
 import { useUnreadTasks } from "@/hooks/use-unread-tasks";
 import { isMovableKind, useTaskTabs, type PaneId, type SplitDirection, type TabPlacement } from "@/hooks/use-task-tabs";
+import { useAppearanceSync } from "@/hooks/use-appearance-sync";
 import { useClientViewSync } from "@/hooks/use-client-view-sync";
 import { useSettledSidebarOpen } from "@/hooks/use-settled-sidebar-open";
 import { useSidebarResize } from "@/hooks/use-sidebar-resize";
@@ -482,6 +483,7 @@ function AppShell({
     () => (selectedTask ? { workspaceId: selectedTask.WorkspaceID, taskId: selectedTask.ID } : null),
     [selectedTask],
   );
+  useAppearanceSync(client);
   useClientViewSync({
     client,
     tabsByTask,
