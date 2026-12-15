@@ -18,6 +18,11 @@ const SessionTTL = 24 * time.Hour
 // password could.
 const maxSessions = 1024
 
+type sessionEntry struct {
+	expires   time.Time
+	principal Principal
+}
+
 // SessionStore holds the expiring session tokens issued by POST /api/login.
 // Tokens are 256-bit random values; only their SHA-256 is kept, so a memory
 // dump of the daemon does not hand out live tokens, and a lookup is a map hit
@@ -26,7 +31,7 @@ type SessionStore struct {
 	mu       sync.Mutex
 	now      func() time.Time
 	ttl      time.Duration
-	sessions map[[32]byte]time.Time
+	sessions map[[32]byte]sessionEntry
 }
 
 // NewSessionStore returns a store. now == nil means time.Now.
@@ -34,11 +39,16 @@ func NewSessionStore(ttl time.Duration, now func() time.Time) *SessionStore {
 	if now == nil {
 		now = time.Now
 	}
-	return &SessionStore{now: now, ttl: ttl, sessions: map[[32]byte]time.Time{}}
+	return &SessionStore{now: now, ttl: ttl, sessions: map[[32]byte]sessionEntry{}}
 }
 
-// Issue mints a session token and its expiry.
+// Issue mints a session token and its expiry for the implicit single-user owner.
 func (s *SessionStore) Issue() (token string, expires time.Time) {
+	return s.IssueFor(Principal{})
+}
+
+// IssueFor mints a session token and its expiry bound to principal.
+func (s *SessionStore) IssueFor(p Principal) (token string, expires time.Time) {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		panic("auth: no randomness: " + err.Error()) // not recoverable; never hand out a weak token
@@ -49,8 +59,8 @@ func (s *SessionStore) Issue() (token string, expires time.Time) {
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for h, exp := range s.sessions {
-		if !now.Before(exp) {
+	for h, ent := range s.sessions {
+		if !now.Before(ent.expires) {
 			delete(s.sessions, h)
 		}
 	}
@@ -58,34 +68,40 @@ func (s *SessionStore) Issue() (token string, expires time.Time) {
 		var oldest [32]byte
 		var oldestExp time.Time
 		first := true
-		for h, exp := range s.sessions {
-			if first || exp.Before(oldestExp) {
-				oldest, oldestExp, first = h, exp, false
+		for h, ent := range s.sessions {
+			if first || ent.expires.Before(oldestExp) {
+				oldest, oldestExp, first = h, ent.expires, false
 			}
 		}
 		delete(s.sessions, oldest)
 	}
-	s.sessions[sha256.Sum256([]byte(token))] = expires
+	s.sessions[sha256.Sum256([]byte(token))] = sessionEntry{expires: expires, principal: p}
 	return token, expires
 }
 
 // Valid reports whether token is a live session.
 func (s *SessionStore) Valid(token string) bool {
+	_, ok := s.Lookup(token)
+	return ok
+}
+
+// Lookup reports whether token is a live session and returns its bound Principal.
+func (s *SessionStore) Lookup(token string) (Principal, bool) {
 	if token == "" || len(token) > 128 {
-		return false
+		return Principal{}, false
 	}
 	h := sha256.Sum256([]byte(token))
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	exp, ok := s.sessions[h]
+	ent, ok := s.sessions[h]
 	if !ok {
-		return false
+		return Principal{}, false
 	}
-	if !s.now().Before(exp) {
+	if !s.now().Before(ent.expires) {
 		delete(s.sessions, h)
-		return false
+		return Principal{}, false
 	}
-	return true
+	return ent.principal, true
 }
 
 // RevokeAll drops every session.

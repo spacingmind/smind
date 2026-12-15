@@ -1594,6 +1594,7 @@ type permissionResolvedParams struct {
 	OptionID  string `json:"optionId"`
 	Reason    string `json:"reason"`
 	RuleID    string `json:"ruleId,omitempty"`
+	Actor     string `json:"actor,omitempty"`
 }
 
 // handleTaskPrompt starts a Run and then behaves like an implicit
@@ -2260,6 +2261,7 @@ func attachAndStream(ctx context.Context, rc *requestContext, reg *runs.Registry
 					OptionID:  e.PermissionOptionID,
 					Reason:    string(e.PermissionResolution),
 					RuleID:    e.PermissionRuleID,
+					Actor:     e.PermissionActor,
 				})
 			}
 		case <-cancelCh:
@@ -2356,6 +2358,9 @@ type runLogEvent struct {
 	// policy_deny reason (ADR-0047 §2), populated for a
 	// "permission_resolved" entry -- see permissionResolvedParams.
 	RuleID string `json:"ruleId,omitempty"`
+	// Actor identifies the authenticated user who answered a permission request
+	// when optional users and roles are enabled (Issue #1299).
+	Actor string `json:"actor,omitempty"`
 	// ToolCallID, ToolName, Title, Status, Input, and Result are populated
 	// for a "tool_call" entry -- see runToolCallParams for the shared
 	// shape this mirrors.
@@ -2447,6 +2452,7 @@ func toRunLogEvent(el *taskrunner.ToolCallElider, e taskrunner.Event) runLogEven
 			OptionID:  e.PermissionOptionID,
 			Reason:    string(e.PermissionResolution),
 			RuleID:    e.PermissionRuleID,
+			Actor:     e.PermissionActor,
 		}
 	case taskrunner.EventTypeUserSteer:
 		ev := runLogEvent{Type: "user_steer", Text: e.Text}
@@ -2671,7 +2677,7 @@ func handleRunStop(reg *runs.Registry) handlerFunc {
 // callback (see internal/runs.Registry's runPermissionDecider) unblocks
 // with this answer and the turn continues.
 func handleRunRespondPermission(reg *runs.Registry) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			RunID     string `json:"runId"`
 			RequestID string `json:"requestId"`
@@ -2684,14 +2690,15 @@ func handleRunRespondPermission(reg *runs.Registry) handlerFunc {
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("run.respondPermission: invalid params: %w", err)
 		}
+		actor := approvalActor(rc)
 		// A blank reason is no reason: the old path and the old {} result.
 		if strings.TrimSpace(p.Reason) == "" {
-			if err := reg.RespondPermission(p.RunID, p.RequestID, p.OptionID); err != nil {
+			if _, err := reg.RespondPermissionAs(p.RunID, p.RequestID, p.OptionID, "", actor); err != nil {
 				return nil, fmt.Errorf("run.respondPermission: %w", err)
 			}
 			return struct{}{}, nil
 		}
-		delivered, err := reg.RespondPermissionWithReason(p.RunID, p.RequestID, p.OptionID, p.Reason)
+		delivered, err := reg.RespondPermissionAs(p.RunID, p.RequestID, p.OptionID, p.Reason, actor)
 		if err != nil {
 			return nil, fmt.Errorf("run.respondPermission: %w", err)
 		}

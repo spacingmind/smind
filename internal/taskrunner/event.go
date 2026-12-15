@@ -315,6 +315,11 @@ type Event struct {
 	// answer that saved one); empty for every other resolution.
 	PermissionRuleID string
 
+	// PermissionActor identifies who answered a permission request when
+	// optional users and roles are enabled (e.g. "user:alice"; Issue #1299).
+	// Empty when roles are off or for non-user resolutions.
+	PermissionActor string
+
 	// Question is populated for EventTypeQuestionRequest and
 	// EventTypeQuestionResolved (ADR-0055).
 	Question *QuestionEvent

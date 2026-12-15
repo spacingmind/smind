@@ -85,7 +85,7 @@ func (reg *Registry) histBudgetLocked() int64 {
 func eventBytes(e Event) int64 {
 	n := int64(unsafe.Sizeof(e))
 	n += int64(len(e.Text) + len(e.StopReason) + len(e.PermissionRequestID) + len(e.PermissionSummary) +
-		len(e.PermissionOptionID) + len(e.PermissionRuleID) + len(e.ToolCallID) + len(e.ToolName) +
+		len(e.PermissionOptionID) + len(e.PermissionRuleID) + len(e.PermissionActor) + len(e.ToolCallID) + len(e.ToolName) +
 		len(e.ToolTitle) + len(e.ToolStatus) + len(e.ToolInput) + len(e.ToolResult) + len(e.RawKind) + len(e.RawPayload))
 	for _, o := range e.PermissionOptions {
 		n += 64 + int64(len(o.ID)+len(o.Label))

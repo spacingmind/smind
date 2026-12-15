@@ -26,6 +26,7 @@ type persistedEvent struct {
 	PermissionOptionID   string                          `json:"permissionOptionId,omitempty"`
 	PermissionResolution taskrunner.PermissionResolution `json:"permissionResolution,omitempty"`
 	PermissionRuleID     string                          `json:"permissionRuleId,omitempty"`
+	PermissionActor      string                          `json:"permissionActor,omitempty"`
 	PermissionDetail     *taskrunner.PermissionDetail    `json:"permissionDetail,omitempty"`
 	ToolCallID           string                          `json:"toolCallId,omitempty"`
 	ToolName             string                          `json:"toolName,omitempty"`
@@ -57,6 +58,7 @@ func encodeEvent(e Event) (string, error) {
 		PermissionOptionID:   e.PermissionOptionID,
 		PermissionResolution: e.PermissionResolution,
 		PermissionRuleID:     e.PermissionRuleID,
+		PermissionActor:      e.PermissionActor,
 		PermissionDetail:     e.PermissionDetail,
 		ToolCallID:           e.ToolCallID,
 		ToolName:             e.ToolName,
@@ -99,6 +101,7 @@ func decodeEvent(data string) (Event, error) {
 		PermissionOptionID:   p.PermissionOptionID,
 		PermissionResolution: p.PermissionResolution,
 		PermissionRuleID:     p.PermissionRuleID,
+		PermissionActor:      p.PermissionActor,
 		PermissionDetail:     p.PermissionDetail,
 		ToolCallID:           p.ToolCallID,
 		ToolName:             p.ToolName,

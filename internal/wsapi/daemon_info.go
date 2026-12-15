@@ -38,6 +38,10 @@ type DaemonInfo struct {
 	// Files are the binary file-read limits of this connection (ADR-0049 §2.4);
 	// absent on a daemon that predates file.stat / file.readRange.
 	Files *FilesInfo `json:"files,omitempty"`
+	// User and Role identify the authenticated caller when optional users and
+	// roles are enabled (Issue #1299); omitted when roles are off.
+	User string `json:"user,omitempty"`
+	Role string `json:"role,omitempty"`
 }
 
 // ForgeInfo is daemon.info's `forge` field.
@@ -78,6 +82,10 @@ func handleDaemonInfo(info *DaemonInfo, reg *runs.Registry) handlerFunc {
 		out.Files = filesInfo(connMaxMessage(rc))
 		if reg != nil && reg.AttachmentStore() != nil {
 			out.Attachments = attachmentsInfo(connMaxMessage(rc))
+		}
+		if rc != nil && !rc.principal.Zero() {
+			out.User = rc.principal.Name
+			out.Role = string(rc.principal.Role)
 		}
 		return out, nil
 	}

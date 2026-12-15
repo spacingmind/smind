@@ -63,6 +63,7 @@ type PolicyAuditRow struct {
 	PolicySha   string
 	Reasons     string
 	LatencyMs   int64
+	Actor       string
 }
 
 // AppendPolicyAudit appends one evaluation row and returns its id. It is the
@@ -93,10 +94,10 @@ func (s *Store) AppendPolicyAudit(r PolicyAuditRow) (int64, error) {
 		r.CreatedAt = time.Now().UTC()
 	}
 	res, err := s.db.Exec(`INSERT INTO permission_policy_audit
-		(created_at, run_id, task_id, request_id, seat, workspace_id, tool, target, paths, decision, rule_id, policy_sha, reasons, latency_ms)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		(created_at, run_id, task_id, request_id, seat, workspace_id, tool, target, paths, decision, rule_id, policy_sha, reasons, latency_ms, actor)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.CreatedAt.UTC(), r.RunID, r.TaskID, r.RequestID, r.Seat, r.WorkspaceID, r.Tool, r.Target, paths,
-		r.Decision, r.RuleID, r.PolicySha, r.Reasons, r.LatencyMs)
+		r.Decision, r.RuleID, r.PolicySha, r.Reasons, r.LatencyMs, r.Actor)
 	if err != nil {
 		return 0, fmt.Errorf("append policy audit: %w", err)
 	}
@@ -133,13 +134,13 @@ type PolicyAuditFilter struct {
 	BeforeID    int64
 }
 
-const policyAuditColumns = `id, created_at, run_id, task_id, request_id, seat, workspace_id, tool, target, paths, decision, rule_id, policy_sha, reasons, latency_ms`
+const policyAuditColumns = `id, created_at, run_id, task_id, request_id, seat, workspace_id, tool, target, paths, decision, rule_id, policy_sha, reasons, latency_ms, actor`
 
 func scanPolicyAudit(sc rowScanner) (PolicyAuditRow, error) {
 	var r PolicyAuditRow
 	var paths string
 	if err := sc.Scan(&r.ID, &r.CreatedAt, &r.RunID, &r.TaskID, &r.RequestID, &r.Seat, &r.WorkspaceID, &r.Tool, &r.Target,
-		&paths, &r.Decision, &r.RuleID, &r.PolicySha, &r.Reasons, &r.LatencyMs); err != nil {
+		&paths, &r.Decision, &r.RuleID, &r.PolicySha, &r.Reasons, &r.LatencyMs, &r.Actor); err != nil {
 		return PolicyAuditRow{}, err
 	}
 	if paths != "" && paths != "[]" {

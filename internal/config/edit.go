@@ -48,6 +48,7 @@ var knownKeys = map[string]keyInfo{
 	"plugins.enabled":     {kindBool, "turn the plugin system on (each plugin still needs its consent); default false"},
 	"fleet.enabled":       {kindBool, "turn the fleet layer on (peer hosts; restart to apply); default false"},
 	"learning.enabled":    {kindBool, "the learning subsystem's global kill switch; default true, SMIND_LEARNING=0 wins"},
+	"auth.enabled":        {kindBool, "turn on optional multi-user roles (read-only, operator, admin, service-account; restart to apply); default false"},
 }
 
 func init() {
@@ -263,6 +264,9 @@ func mutate(fn func(root *yaml.Node) error) error {
 		return fmt.Errorf("the edited config would not parse: %w", err)
 	}
 	if err := validateServer(cfg.Server); err != nil {
+		return err
+	}
+	if err := cfg.Auth.Validate(); err != nil {
 		return err
 	}
 	return writeAtomic(Path(), buf.Bytes())

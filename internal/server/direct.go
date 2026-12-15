@@ -31,6 +31,7 @@ type directAuth struct {
 	mu        sync.RWMutex
 	tailscale *TailscaleManager
 	hash      string // bcrypt; "" means password login is not enabled
+	users     *auth.UserDirectory
 	sessions  *auth.SessionStore
 	limiter   *auth.LoginLimiter
 	hosts     *auth.HostPolicy
@@ -53,11 +54,19 @@ func errNonLoopbackNoPassword(listen string) error {
 // It fails (the daemon does not start) when the configuration would expose
 // the daemon without a password, or the password material is unusable.
 func newDirectAuth(sc config.ServerConfig, daemonToken string) (*directAuth, error) {
+	return newDirectAuthWithUsers(sc, config.AuthConfig{}, daemonToken)
+}
+
+func newDirectAuthWithUsers(sc config.ServerConfig, ac config.AuthConfig, daemonToken string) (*directAuth, error) {
 	host, port, err := sc.ListenHostPort()
 	if err != nil {
 		return nil, err
 	}
+	if err := ac.Validate(); err != nil {
+		return nil, err
+	}
 	d := &directAuth{
+		users:       ac.Directory(),
 		hosts:       auth.NewHostPolicy(sc.Hostnames),
 		token:       daemonToken,
 		bcryptSlots: make(chan struct{}, 4),
@@ -77,10 +86,10 @@ func newDirectAuth(sc config.ServerConfig, daemonToken string) (*directAuth, err
 		}
 		d.hash = sc.PasswordHash
 	}
-	if !config.IsLoopbackHost(host) && d.hash == "" {
+	if !config.IsLoopbackHost(host) && d.hash == "" && !d.users.HasActiveUser() {
 		return nil, errNonLoopbackNoPassword(net.JoinHostPort(host, fmt.Sprint(port)))
 	}
-	if d.hash != "" {
+	if d.hash != "" || d.users.Enabled() {
 		d.sessions = auth.NewSessionStore(auth.SessionTTL, nil)
 		d.limiter = auth.NewLoginLimiter(nil)
 	}
@@ -142,7 +151,7 @@ func sameOrigin(r *http.Request) bool {
 // served to a true loopback caller: TCP peer loopback, a Host naming this
 // machine, no proxy headers, no foreign Origin.
 func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
-	if s.direct.HasPassword() {
+	if s.direct.HasPassword() || s.direct.UsersEnabled() {
 		writeJSON(w, http.StatusForbidden, map[string]string{
 			"error": "a password is configured: the daemon token is not served; sign in with POST /api/login",
 		})
@@ -162,17 +171,20 @@ func (s *Server) handleToken(w http.ResponseWriter, r *http.Request) {
 const maxLoginBody = 4096
 
 type loginRequest struct {
+	Username string `json:"username,omitempty"`
 	Password string `json:"password"`
 }
 
 // handleLogin implements POST /api/login: the password is checked against the
-// bcrypt hash and, on success, an expiring session token is returned. That
-// token (never the daemon token) is what /ws then accepts.
+// bcrypt hash (or the opt-in user directory when auth.enabled is true) and, on
+// success, an expiring session token is returned. That token (never the daemon
+// token) is what /ws then accepts.
 func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 	d := s.direct
 	hash, sessions, limiter := d.passwordState()
+	usersOn := d.UsersEnabled()
 	w.Header().Set("Cache-Control", "no-store")
-	if hash == "" {
+	if hash == "" && !usersOn {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "password login is not enabled on this daemon"})
 		return
 	}
@@ -208,14 +220,38 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		tooMany(w, time.Second)
 		return
 	}
-	if !auth.CheckPassword(hash, req.Password) {
+	var principal auth.Principal
+	switch {
+	case usersOn && req.Username != "":
+		p, ok := d.users.AuthenticatePassword(req.Username, req.Password)
+		if !ok {
+			limiter.Fail(ip)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
+			return
+		}
+		principal = p
+	case req.Username == "" && hash != "":
+		if !auth.CheckPassword(hash, req.Password) {
+			limiter.Fail(ip)
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid password"})
+			return
+		}
+		if usersOn {
+			principal = auth.Principal{Name: "local", Role: auth.RoleAdmin}
+		}
+	default:
 		limiter.Fail(ip)
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid password"})
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid credentials"})
 		return
 	}
 	limiter.Success(ip)
-	token, expires := sessions.Issue()
-	writeJSON(w, http.StatusOK, map[string]any{"token": token, "expiresAt": expires.UTC().Format(time.RFC3339)})
+	token, expires := sessions.IssueFor(principal)
+	resp := map[string]any{"token": token, "expiresAt": expires.UTC().Format(time.RFC3339)}
+	if !principal.Zero() {
+		resp["user"] = principal.Name
+		resp["role"] = string(principal.Role)
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func tooMany(w http.ResponseWriter, wait time.Duration) {
@@ -237,26 +273,87 @@ func tooMany(w http.ResponseWriter, wait time.Duration) {
 //     on loopback, so the credential a local client holds never rides in a URL
 //     that a proxy or log could capture.
 func (s *Server) authorizeWS(r *http.Request) bool {
+	_, ok := s.authorizeWSPrincipal(r)
+	return ok
+}
+
+// authorizeWSPrincipal is the /ws admission rule that also resolves the caller's
+// Principal when optional users and roles are enabled (Issue #1299).
+func (s *Server) authorizeWSPrincipal(r *http.Request) (auth.Principal, bool) {
 	d := s.direct
 	hash, sessions, _ := d.passwordState()
-	if sessions != nil {
-		for _, tok := range bearerTokens(r) {
-			if sessions.Valid(tok) {
-				return true
+	usersOn := d.UsersEnabled()
+	for _, tok := range bearerTokens(r) {
+		if sessions != nil {
+			if p, ok := sessions.Lookup(tok); ok {
+				return p, true
+			}
+		}
+		if usersOn {
+			if p, ok := d.users.AuthenticateToken(tok); ok {
+				return p, true
 			}
 		}
 	}
-	if !auth.IsTrueLoopback(r) && !(hash == "" && d.tailnetRequest(r)) {
-		return false
+	if !auth.IsTrueLoopback(r) && !(hash == "" && !usersOn && d.tailnetRequest(r)) {
+		return auth.Principal{}, false
 	}
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") &&
 		subtle.ConstantTimeCompare([]byte(strings.TrimPrefix(h, "Bearer ")), []byte(d.token)) == 1 {
-		return true
+		if usersOn {
+			return auth.Principal{Name: "local", Role: auth.RoleAdmin}, true
+		}
+		return auth.Principal{}, true
 	}
-	if hash != "" {
-		return false
+	if hash != "" || usersOn {
+		return auth.Principal{}, false
 	}
-	return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(d.token)) == 1
+	if subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(d.token)) == 1 {
+		return auth.Principal{}, true
+	}
+	return auth.Principal{}, false
+}
+
+// requireAdminToken gates HTTP admin endpoints (POST /api/shutdown, POST /api/drain).
+// When optional roles are off, it behaves identically to auth.RequireToken.
+// When roles are enabled, it accepts the daemon token or an admin user's
+// bearer/session token, returning 403 Forbidden for non-admin roles.
+func (s *Server) requireAdminToken(next http.Handler) http.Handler {
+	if !s.direct.UsersEnabled() {
+		return auth.RequireToken(s.token, next)
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := r.Header.Get("Authorization")
+		if !strings.HasPrefix(h, "Bearer ") {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+			return
+		}
+		tok := strings.TrimPrefix(h, "Bearer ")
+		if subtle.ConstantTimeCompare([]byte(tok), []byte(s.token)) == 1 {
+			next.ServeHTTP(w, r)
+			return
+		}
+		_, sessions, _ := s.direct.passwordState()
+		if sessions != nil {
+			if p, ok := sessions.Lookup(tok); ok {
+				if p.Role == auth.RoleAdmin {
+					next.ServeHTTP(w, r)
+					return
+				}
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": fmt.Sprintf("forbidden: role %q is not permitted (requires admin)", p.Role)})
+				return
+			}
+		}
+		if p, ok := s.direct.users.AuthenticateToken(tok); ok {
+			if p.Role == auth.RoleAdmin {
+				next.ServeHTTP(w, r)
+				return
+			}
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": fmt.Sprintf("forbidden: role %q is not permitted (requires admin)", p.Role)})
+			return
+		}
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "unauthorized"})
+	})
 }
 
 // RelayPasswordGate adapts the daemon password to the relay hub: relay devices
@@ -320,6 +417,10 @@ func (d *directAuth) passwordState() (string, *auth.SessionStore, *auth.LoginLim
 func (d *directAuth) HasPassword() bool {
 	hash, _, _ := d.passwordState()
 	return hash != ""
+}
+
+func (d *directAuth) UsersEnabled() bool {
+	return d.users != nil && d.users.Enabled()
 }
 
 func (d *directAuth) tailnetRequest(r *http.Request) bool {

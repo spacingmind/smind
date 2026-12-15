@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/accounts"
-	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/store"
@@ -67,7 +66,7 @@ func New(cfg config.Config, reg *accounts.Registry, wm *workspace.Manager, runne
 	for _, opt := range opts {
 		opt(&o)
 	}
-	direct, err := newDirectAuth(cfg.Server, token)
+	direct, err := newDirectAuthWithUsers(cfg.Server, cfg.Auth, token)
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +95,8 @@ func New(cfg config.Config, reg *accounts.Registry, wm *workspace.Manager, runne
 		shutdownCh: make(chan struct{}),
 		drainCh:    make(chan time.Duration, 1),
 	}
-	api.SetAuthorizer(s.authorizeWS)
+	api.SetRolesEnabled(cfg.Auth.Enabled)
+	api.SetAuthorizerWithPrincipal(s.authorizeWSPrincipal)
 	return s, nil
 }
 
@@ -162,8 +162,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealth)
 	mux.HandleFunc("GET /api/token", s.handleToken)
 	mux.HandleFunc("POST /api/login", s.handleLogin)
-	mux.Handle("POST /api/shutdown", auth.RequireToken(s.token, http.HandlerFunc(s.handleShutdown)))
-	mux.Handle("POST /api/drain", auth.RequireToken(s.token, http.HandlerFunc(s.handleDrain)))
+	mux.Handle("POST /api/shutdown", s.requireAdminToken(http.HandlerFunc(s.handleShutdown)))
+	mux.Handle("POST /api/drain", s.requireAdminToken(http.HandlerFunc(s.handleDrain)))
 	mux.Handle("GET /ws", s.ws)
 	// Model proxy routes (/v1/messages, /v1/chat/completions) were removed (#1442);
 	// return 404 rather than falling through to the web UI's SPA catch-all.
@@ -200,9 +200,12 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 		"status":  "ok",
 		"service": "smind",
 		"version": version.Version,
-		// Whether remote clients must log in (a password is configured).
-		// Loopback clients never need to.
-		"authRequired": s.direct.HasPassword(),
+		// Whether remote clients must log in (a password or users are configured).
+		// Loopback clients never need to when auth is off.
+		"authRequired": s.direct.HasPassword() || s.direct.UsersEnabled(),
+	}
+	if s.direct.UsersEnabled() {
+		body["usersEnabled"] = true
 	}
 	if s.managedBy != "" {
 		body["managedBy"] = s.managedBy

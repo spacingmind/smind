@@ -861,7 +861,8 @@ CREATE TABLE IF NOT EXISTS permission_policy_audit (
     rule_id TEXT NOT NULL DEFAULT '',
     policy_sha TEXT NOT NULL DEFAULT '',
     reasons TEXT NOT NULL DEFAULT '',
-    latency_ms INTEGER NOT NULL DEFAULT 0
+    latency_ms INTEGER NOT NULL DEFAULT 0,
+    actor TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_permission_policy_audit_task ON permission_policy_audit(task_id, id);
 CREATE INDEX IF NOT EXISTS idx_permission_policy_audit_created_at ON permission_policy_audit(created_at);

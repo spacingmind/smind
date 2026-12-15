@@ -64,6 +64,7 @@ var configKeys = []ConfigKey{
 		Confirm: "Turning learning on lets sMind collect run evidence and distill skills in workspaces that opted in."},
 
 	// Read-only: config.get only; a human edits the file or uses the CLI.
+	{Key: "auth.enabled", Kind: kindBool, Default: "false", Restart: true, Reload: "restart"},
 	{Key: "server.tailscale.enabled", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "browser.disabled", Kind: kindBool, Default: "false", Env: EnvBrowserDisabled, Reload: "live"},
 	{Key: "automations.allowUnattendedModes", Kind: kindBool, Default: "false", Reload: "live"},

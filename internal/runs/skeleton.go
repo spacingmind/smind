@@ -153,7 +153,7 @@ func skeletonRows(rows []store.RunEvent) ([]store.SkeletonRow, error) {
 func textOnly(p persistedEvent) bool {
 	return chunkOnly(Event{Type: p.Type, Text: p.Text, StopReason: p.StopReason, PermissionRequestID: p.PermissionRequestID,
 		PermissionSummary: p.PermissionSummary, PermissionOptions: p.PermissionOptions, PermissionOptionID: p.PermissionOptionID,
-		PermissionResolution: p.PermissionResolution, PermissionRuleID: p.PermissionRuleID, PermissionDetail: p.PermissionDetail,
+		PermissionResolution: p.PermissionResolution, PermissionRuleID: p.PermissionRuleID, PermissionActor: p.PermissionActor, PermissionDetail: p.PermissionDetail,
 		ToolCallID: p.ToolCallID, ToolName: p.ToolName, ToolTitle: p.ToolTitle, ToolStatus: p.ToolStatus, ToolInput: p.ToolInput,
 		ToolResult: p.ToolResult, RawKind: p.RawKind, RawPayload: p.RawPayload, Usage: p.Usage, McpServers: p.McpServers, Question: p.Question})
 }

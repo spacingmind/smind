@@ -159,6 +159,8 @@ var humanOnlyCLI = []humanOnlyCommand{
 	// `git config set` are other tools' verbs; a renamed copy of the binary is
 	// still caught by the CLI's own agent-run refusal.
 	{path: []string{"config"}, verbs: []string{"set", "unset"}, keyFilter: true},
+	// #1299: user/role management is strictly human/admin-only.
+	{path: []string{"user"}},
 }
 
 // HumanOnlyCLI reports whether args (what follows the smind binary: flags are

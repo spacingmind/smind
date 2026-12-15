@@ -11,7 +11,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/spacingmind/smind/internal/auth"
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/server"
 )
@@ -45,7 +44,7 @@ func cmdStop(args []string) int {
 		fmt.Fprintf(os.Stderr, "smind stop: config: %v\n", err)
 		return 1
 	}
-	token, err := auth.LoadOrCreateToken(config.Dir())
+	token, err := clientToken()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "smind stop: auth: %v\n", err)
 		return 1
@@ -109,6 +108,9 @@ func requestShutdown(base, token string) int {
 	case http.StatusUnauthorized:
 		fmt.Fprintf(os.Stderr, "smind stop: token rejected by daemon at %s (token mismatch: is SMIND_HOME pointing at the daemon's home?)\n", base)
 		return 1
+	case http.StatusForbidden:
+		fmt.Fprintf(os.Stderr, "smind stop: forbidden (admin role required)\n")
+		return 1
 	default:
 		fmt.Fprintf(os.Stderr, "smind stop: daemon at %s answered %s\n", base, resp.Status)
 		return 1
@@ -164,7 +166,7 @@ func cmdDrain(timeout time.Duration) int {
 		fmt.Fprintf(os.Stderr, "smind serve --drain: config: %v\n", err)
 		return 1
 	}
-	token, err := auth.LoadOrCreateToken(config.Dir())
+	token, err := clientToken()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "smind serve --drain: auth: %v\n", err)
 		return 1
@@ -223,6 +225,9 @@ func requestDrain(base, token string, timeout time.Duration) int {
 		return 0
 	case http.StatusUnauthorized:
 		fmt.Fprintf(os.Stderr, "smind serve --drain: token rejected by daemon at %s (token mismatch: is SMIND_HOME pointing at the daemon's home?)\n", base)
+		return 1
+	case http.StatusForbidden:
+		fmt.Fprintf(os.Stderr, "smind stop: forbidden (admin role required)\n")
 		return 1
 	default:
 		fmt.Fprintf(os.Stderr, "smind serve --drain: daemon at %s answered %s\n", base, resp.Status)

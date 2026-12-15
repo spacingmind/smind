@@ -212,8 +212,11 @@ type API struct {
 
 	// authorize decides whether a /ws upgrade may proceed. New installs the
 	// legacy rule (the daemon token in the "token" query parameter);
-	// SetAuthorizer replaces it. Set before the first request is served.
-	authorize func(*http.Request) bool
+	// SetAuthorizer or SetAuthorizerWithPrincipal replaces it. Set before the
+	// first request is served.
+	authorize          func(*http.Request) bool
+	authorizePrincipal func(*http.Request) (auth.Principal, bool)
+	rolesEnabled       bool
 
 	// connsMu guards conns and closing: the live /ws connections, and whether
 	// CloseConnections has run (later upgrades are closed immediately).
@@ -265,7 +268,22 @@ func (a *API) Close() {
 // accept session tokens (direct connections with a password, ADR-0031 D8) and
 // to keep the daemon-token query rule for true loopback callers only. It is not
 // safe to call while requests are being served.
-func (a *API) SetAuthorizer(fn func(*http.Request) bool) { a.authorize = fn }
+func (a *API) SetAuthorizer(fn func(*http.Request) bool) {
+	a.authorize = fn
+	a.authorizePrincipal = nil
+}
+
+// SetAuthorizerWithPrincipal replaces the /ws admission rule with one that also
+// returns the authenticated caller Principal (Issue #1299). Set before the first
+// request is served.
+func (a *API) SetAuthorizerWithPrincipal(fn func(*http.Request) (auth.Principal, bool)) {
+	a.authorizePrincipal = fn
+}
+
+// SetRolesEnabled turns optional user/role enforcement on or off for all
+// connections served by this API (Issue #1299). Default false. Set before the
+// first request is served.
+func (a *API) SetRolesEnabled(on bool) { a.rolesEnabled = on }
 
 // SetRequestLog installs the wsapi request logger (issue #1415). nil disables it.
 func (a *API) SetRequestLog(l *RequestLog) { a.requestLog = l }
@@ -287,12 +305,18 @@ func (a *API) CloseRequestLog() {
 // *client.DataConn, so a mobile-originated request gets the same answer a
 // browser tab's would.
 func (a *API) ServeTransport(ctx context.Context, tr Transport) {
-	a.serve(ctx, tr, false, RelayMaxMessage, "", ChannelE2EE, false)
+	a.serve(ctx, tr, false, RelayMaxMessage, "", ChannelE2EE, false, auth.Principal{})
 }
 
 // ServeDevice is ServeTransport for a relay session whose device proved its identity (device_hello): handlers see its device id in requestContext.deviceID.
 func (a *API) ServeDevice(ctx context.Context, tr Transport, deviceID string) {
-	a.serve(ctx, tr, false, RelayMaxMessage, deviceID, ChannelE2EE, false)
+	a.serve(ctx, tr, false, RelayMaxMessage, deviceID, ChannelE2EE, false, auth.Principal{})
+}
+
+// ServeWithPrincipal serves one local connection bound to an explicit Principal
+// (used by tests and direct-auth callers when optional roles are enabled).
+func (a *API) ServeWithPrincipal(ctx context.Context, tr Transport, ch Channel, strict bool, p auth.Principal) {
+	a.serve(ctx, tr, true, DirectMaxMessage, "", ch, strict, p)
 }
 
 // serveLocal is ServeTransport for the token-authenticated /ws connection:
@@ -303,15 +327,17 @@ func (a *API) serveLocal(ctx context.Context, tr Transport, ch Channel) {
 
 // serveLocal never claims the proxy-aware fact (strictLocal false: the safe default); serveLocalStrict is serveLocal with the proxy-aware fact of requestContext.strictLocal.
 func (a *API) serveLocalStrict(ctx context.Context, tr Transport, ch Channel, strict bool) {
-	a.serve(ctx, tr, true, DirectMaxMessage, "", ch, strict)
+	a.serve(ctx, tr, true, DirectMaxMessage, "", ch, strict, auth.Principal{})
 }
 
-func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage int, deviceID string, ch Channel, strict bool) {
+func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage int, deviceID string, ch Channel, strict bool, principal auth.Principal) {
 	c := newConn(tr, a.hs)
 	c.local = local
 	c.deviceID = deviceID
 	c.channel = ch
 	c.strictLocal = strict
+	c.rolesEnabled = a.rolesEnabled
+	c.principal = principal
 	c.maxMessage = maxMessage
 	c.heavyLimit = a.heavyReadLimit
 	c.admit = a.admit
@@ -785,7 +811,14 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		return subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("token")), []byte(token)) == 1
 	}
 	api.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !api.authorize(r) {
+		var principal auth.Principal
+		var ok bool
+		if api.authorizePrincipal != nil {
+			principal, ok = api.authorizePrincipal(r)
+		} else {
+			ok = api.authorize(r)
+		}
+		if !ok {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -812,7 +845,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		ws.SetReadLimit(DirectMaxMessage)
 
 		ch := ChannelOf(r)
-		api.serveLocalStrict(r.Context(), wsTransport{ws: ws, writeTimeout: api.writeTimeout}, ch, ch == ChannelLoopback && auth.IsTrueLoopback(r))
+		api.serve(r.Context(), wsTransport{ws: ws, writeTimeout: api.writeTimeout}, true, DirectMaxMessage, "", ch, ch == ChannelLoopback && auth.IsTrueLoopback(r), principal)
 	})
 	return api, nil
 }
