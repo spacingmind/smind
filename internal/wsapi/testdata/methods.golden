@@ -104,6 +104,13 @@ mcp.get
 mcp.list
 mcp.setEnabled
 mcp.update
+memory.activate
+memory.delete
+memory.get
+memory.list
+memory.search
+memory.set
+memory.write
 permission.grants.list
 permission.grants.revoke
 permission.revealHeredoc

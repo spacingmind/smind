@@ -1110,6 +1110,48 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "workspaces", "agent_context", "TEXT")
 		},
 	},
+	{
+		// #1293: scoped agent memory. One row per entry at its current
+		// version (task_id NULL = workspace scope) and one row per version.
+		name: "memory_entries",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`CREATE TABLE IF NOT EXISTS memory_entries (
+					id             INTEGER PRIMARY KEY AUTOINCREMENT,
+					workspace_id   INTEGER NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+					task_id        INTEGER REFERENCES tasks(id) ON DELETE CASCADE,
+					kind           TEXT NOT NULL,
+					body           TEXT NOT NULL,
+					status         TEXT NOT NULL,
+					version        INTEGER NOT NULL,
+					author         TEXT NOT NULL,
+					source_task_id INTEGER,
+					source_run_id  TEXT NOT NULL DEFAULT '',
+					created_at     TIMESTAMP NOT NULL,
+					updated_at     TIMESTAMP NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS memory_entries_scope ON memory_entries (workspace_id, task_id, status)`,
+				`CREATE TABLE IF NOT EXISTS memory_revisions (
+					id             INTEGER PRIMARY KEY AUTOINCREMENT,
+					entry_id       INTEGER NOT NULL REFERENCES memory_entries(id) ON DELETE CASCADE,
+					version        INTEGER NOT NULL,
+					kind           TEXT NOT NULL,
+					body           TEXT NOT NULL,
+					status         TEXT NOT NULL,
+					author         TEXT NOT NULL,
+					source_task_id INTEGER,
+					source_run_id  TEXT NOT NULL DEFAULT '',
+					at             TIMESTAMP NOT NULL
+				)`,
+				`CREATE INDEX IF NOT EXISTS memory_revisions_entry ON memory_revisions (entry_id)`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

@@ -178,6 +178,9 @@ func (j *journalBus) build(e events.Event) (string, any, bool) {
 			}
 		}
 		return k.Topic, p, true
+	case events.KindMemoryChanged:
+		return k.Topic, memoryChangedPayload{ID: rowInt(row, "id"), WorkspaceID: e.WorkspaceID, TaskID: e.TaskID, Op: rowString(row, "op"),
+			Version: int(rowInt(row, "version")), Status: rowString(row, "status"), Kind: rowString(row, "kind"), Scope: rowString(row, "scope")}, true
 	case events.KindTaskDeleted:
 		var space *int64
 		if _, ok := row["spaceId"]; ok {

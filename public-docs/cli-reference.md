@@ -87,6 +87,7 @@ Usage:
   smind task unfollow <followId> | <followerTaskId> <targetTaskId>  cancel an explicit follow
   smind line status|stop|release --workspace <id>          workspace line stop (pull/refuse new runs; release is human-only)
                                                            stop: --reason <reason> [--halt-runs]
+  smind memory list|show|add|edit|approve|delete           review the scoped agent memory (edit/approve/delete are human-only)
 
   smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept]
       [--thinking-level=<level>] [--model=<model>]

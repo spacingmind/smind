@@ -53,6 +53,10 @@ const (
 	// (#1385): ids and enums only. WakeNow: the follow consumer tells the
 	// task's followers in one coalesced notice and the bus publishes it.
 	KindWatchPR = "watch.pr"
+	// KindMemoryChanged is one write to the scoped agent memory (#1293):
+	// created, updated, approved or deleted, with ids and enums only (never
+	// the entry's text). WakeSilent: clients refetch, nobody is woken.
+	KindMemoryChanged = "memory.changed"
 )
 
 var kinds = map[string]Kind{
@@ -77,6 +81,7 @@ var kinds = map[string]Kind{
 	KindTreePost:         {KindTreePost, WakeDigest, "tree.post"},
 	KindTreeMention:      {KindTreeMention, WakeNow, "tree.mention"},
 	KindWatchPR:          {KindWatchPR, WakeNow, "watch.pr"},
+	KindMemoryChanged:    {KindMemoryChanged, WakeSilent, "memory.changed"},
 }
 
 // KindInfo returns the registry entry for name.

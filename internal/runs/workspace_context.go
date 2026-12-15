@@ -12,7 +12,8 @@ import (
 
 // workspaceContextSeed is the workspace agent context (#1170) put ahead of a
 // chat's first user run: the workspace snapshot when the workspace switched
-// it on, and the Human's agent notes when there are any. "" for a system
+// it on, the Human's agent notes when there are any, then the scoped memory
+// of the task and its workspace (#1293). "" for a system
 // run, a later run of the chat, a seeded fork or compacted chat (they carry
 // their own context), and a workspace with nothing to add. It is never an
 // error: a snapshot that cannot be taken is left out and the run goes on.
@@ -36,6 +37,12 @@ func (reg *Registry) workspaceContextSeed(ctx context.Context, r *run) string {
 		log.Printf("runs: run %s: workspace context: %v", r.id, err)
 		return ""
 	}
+	// The scoped memory (#1293) follows the workspace context.
+	return reg.workspaceAgentContext(ctx, r, task) + reg.memorySeed(r, task)
+}
+
+// workspaceAgentContext is the snapshot and notes part of the seed.
+func (reg *Registry) workspaceAgentContext(ctx context.Context, r *run, task store.Task) string {
 	c, err := reg.st.GetWorkspaceAgentContext(task.WorkspaceID)
 	if err != nil {
 		log.Printf("runs: run %s: workspace context: %v", r.id, err)

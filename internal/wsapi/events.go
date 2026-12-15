@@ -66,6 +66,10 @@ const (
 	// {watchId, taskId, prNumber, events:[{id, event, headSha}]}. Ids and enums
 	// only; a client refetches the inbox and the watch from it.
 	TopicWatchPR = "watch.pr"
+	// TopicMemoryChanged carries one write to the scoped agent memory
+	// (#1293): {id, workspaceId, taskId?, op, version, status, kind, scope}.
+	// Ids and enums only; a client refetches the entry.
+	TopicMemoryChanged = "memory.changed"
 	// TopicForgeStatus carries {status} when the daemon host's forge sign-in
 	// state changed (ADR-0039 section 8): after forge.setToken/forge.logout
 	// and when a status read sees a change. The status has no canSetToken
@@ -888,6 +892,19 @@ type watchPREvent struct {
 	HeadSha string `json:"headSha,omitempty"`
 	// High marks an attention=high change (the only kind that pushes).
 	High bool `json:"high,omitempty"`
+}
+
+// memoryChangedPayload is the payload of memory.changed events. Op is
+// created, updated, approved or deleted.
+type memoryChangedPayload struct {
+	ID          int64  `json:"id"`
+	WorkspaceID int64  `json:"workspaceId"`
+	TaskID      int64  `json:"taskId,omitempty"`
+	Op          string `json:"op"`
+	Version     int    `json:"version"`
+	Status      string `json:"status"`
+	Kind        string `json:"kind"`
+	Scope       string `json:"scope"`
 }
 
 // stalledPayload is the payload of task.stalled events.
