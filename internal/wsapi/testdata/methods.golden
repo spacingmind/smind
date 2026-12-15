@@ -245,6 +245,15 @@ validation.get
 validation.list
 validation.request
 validation.verdict.submit
+workflow.delete
+workflow.get
+workflow.list
+workflow.retry
+workflow.run
+workflow.runs
+workflow.save
+workflow.start
+workflow.stop
 workspace.agentContext.get
 workspace.agentContext.set
 workspace.branches

@@ -52,6 +52,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"runs.pruneLoop":                   {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"server.tailscaleReconcile":        {"contain", "re-detects the optional tailnet address; a panic ends only that extra listener (its defer closes it) and loopback stays fully served"},
 	"server.tailscaleServe":            {"contain", "serves the optional tailnet listener only; a panic ends that listener and loopback stays fully served"},
+	"smind.workflowRun":                {"die", "background loop: contained, workflow runs would stop advancing silently; dying lets the supervisor restart it and the run resumes from its stored state"},
 	"smind.automationRun":              {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"smind.finalizePending":            {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},
 	"smind.probeJanitor":               {"die", "background loop or sweeper: contained, its subsystem would stop silently; dying lets the supervisor restart it"},

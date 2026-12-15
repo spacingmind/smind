@@ -162,6 +162,27 @@ func TestValidate_Template(t *testing.T) {
 	}
 }
 
+// A template that starts a workflow (#1294) needs no profile or model: each
+// step names its own profile. It cannot be a target-chat fire.
+func TestValidate_WorkflowTemplate(t *testing.T) {
+	lim := Limits{MaxBudgetUSD: 10}
+	d := goodDef()
+	d.Template.ProfileID, d.Template.Model, d.Template.WorkflowID = 0, "", 7
+	if err := d.WithDefaults().Validate(lim); err != nil {
+		t.Fatalf("workflow template: %v", err)
+	}
+	neg := goodDef()
+	neg.Template.WorkflowID = -1
+	if err := neg.WithDefaults().Validate(lim); err == nil {
+		t.Fatal("negative workflowId accepted")
+	}
+	tgt := d
+	tgt.Target = &Target{}
+	if err := tgt.WithDefaults().Validate(lim); err == nil || !strings.Contains(err.Error(), "workflowId") {
+		t.Fatalf("workflowId with a target: err=%v", err)
+	}
+}
+
 func TestValidate_RefusesUnattendedModes(t *testing.T) {
 	for _, mode := range []string{"full-access", "bypassPermissions"} {
 		d := goodDef()

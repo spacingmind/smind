@@ -11,12 +11,19 @@ import (
 // JSON object carries a handoff status of "done", "blocked", or "failed"
 // (#1207, WORKSPACE_PROTOCOL.md).
 func hasJSONHandoff(text string) bool {
+	_, _, ok := ParseJSONHandoff(text)
+	return ok
+}
+
+// ParseJSONHandoff returns the status (done, blocked or failed, lower case)
+// and summary of the first fenced ```json block in text that carries one.
+func ParseJSONHandoff(text string) (status, summary string, ok bool) {
 	const openFence, closeFence = "```json", "```"
 	from := 0
 	for {
 		i := strings.Index(text[from:], openFence)
 		if i < 0 {
-			return false
+			return "", "", false
 		}
 		i += from
 		bodyStart := i + len(openFence)
@@ -28,16 +35,17 @@ func hasJSONHandoff(text string) bool {
 		bodyStart += nl + 1
 		j := strings.Index(text[bodyStart:], closeFence)
 		if j < 0 {
-			return false
+			return "", "", false
 		}
 		body := text[bodyStart : bodyStart+j]
 		var payload struct {
-			Status string `json:"status"`
+			Status  string `json:"status"`
+			Summary string `json:"summary"`
 		}
 		if json.Unmarshal([]byte(body), &payload) == nil {
-			switch strings.ToLower(strings.TrimSpace(payload.Status)) {
+			switch st := strings.ToLower(strings.TrimSpace(payload.Status)); st {
 			case "done", "blocked", "failed":
-				return true
+				return st, payload.Summary, true
 			}
 		}
 		from = bodyStart + j + len(closeFence)

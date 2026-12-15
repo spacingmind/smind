@@ -138,6 +138,8 @@ func run(args []string) int {
 		return cmdPlugin(args[1:])
 	case "automation":
 		return cmdAutomation(args[1:])
+	case "workflow":
+		return cmdWorkflow(args[1:])
 	case "validation":
 		return cmdValidation(args[1:])
 	case "eval":
@@ -285,6 +287,8 @@ Usage:
 
   smind automation list|show|create|enable|disable|resume|fire|audit|memory|delete
                                                            signal -> task rules (humans only, local only; run "smind automation" for flags)
+  smind workflow save|list|show|delete|start|runs|run|retry|stop
+                                                           resumable multi-step pipelines (writes are human-only; run "smind workflow" for flags)
   smind validation contract submit|show, list|show        write a validation contract before code; read validator verdicts
                                                            (run "smind validation" for flags; smind never merges)
   smind eval run|ls|show|compare                           on-demand agent eval sets across providers; run is a live action (humans only; run "smind eval" for flags)

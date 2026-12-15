@@ -15,6 +15,7 @@ import (
 	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
+	"github.com/spacingmind/smind/internal/workflow"
 	"github.com/spacingmind/smind/internal/workspace"
 	"github.com/spacingmind/smind/internal/wsapi"
 )
@@ -272,6 +273,60 @@ func TestAutomationTemplate_WorktreeNone_ProfileDefaultAndGitOverride(t *testing
 		task, err := e.st.GetTask(result.TaskID)
 		if err != nil || task.WorktreeMode != tc.want {
 			t.Fatalf("mode=%q task=%+v err=%v", tc.mode, task, err)
+		}
+	}
+}
+
+// TestPipeline_StartedByEventAutomation: an automation whose template names a
+// workflow starts a workflow run (origin automation, the firing's audit id)
+// on one task with the template's budget, its first step runs with the
+// workflow's profile, Status follows the workflow run, and Stop ends it.
+func TestPipeline_StartedByEventAutomation(t *testing.T) {
+	e := newStarterEnv(t)
+	prof := e.profile(t, store.AgentProfile{PermissionMode: "default"})
+	def, err := workflow.Parse("name: triage\nsteps:\n  - id: look\n    profile: lead\n    brief: \"Look at: {{.Input}}\"\n  - id: fix\n    profile: lead\n    brief: \"Fix what {{.Prev.ID}} found\"\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wf, _, err := e.st.SaveWorkflow(e.ws.ID, def.Name, def.JSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.starter.workflows = workflow.New(e.st, workflowHost{wm: e.starter.wm, reg: e.reg, runner: e.starter.runner, db: e.st, limits: e.starter.limits})
+
+	req := e.req(prof, automation.Template{WorkflowID: wf.ID, BudgetUSD: 1.5})
+	req.Def.Template.ProfileID = 0
+	req.AuditID = 42
+	res, err := e.starter.Start(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.TaskID == 0 || res.RunID != "" {
+		t.Fatalf("result = %+v, want the workflow's task and no single run", res)
+	}
+	wr, err := e.st.WorkflowRunByTask(res.TaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if wr.Origin != workflow.OriginAutomation || wr.AutomationAuditID == nil || *wr.AutomationAuditID != 42 || wr.Input != "hello from an automation" {
+		t.Fatalf("workflow run = %+v", wr)
+	}
+	task, err := e.st.GetTask(res.TaskID)
+	if err != nil || task.BudgetUSD == nil || *task.BudgetUSD != 1.5 {
+		t.Fatalf("task budget = %+v, %v", task.BudgetUSD, err)
+	}
+	if got := e.summary(t, res.TaskID); !strings.Contains(got.Prompt, "Look at: hello from an automation") {
+		t.Fatalf("first step prompt = %q", got.Prompt)
+	}
+	if st, err := e.starter.Status(res.TaskID, ""); err != nil || st.State == "" {
+		t.Fatalf("status = %+v, %v", st, err)
+	}
+	if wr, _ = e.st.GetWorkflowRun(wr.ID); wr.Status == store.WorkflowRunRunning {
+		if err := e.starter.Stop(res.TaskID, "budget"); err != nil {
+			t.Fatal(err)
+		}
+		if st, _ := e.starter.Status(res.TaskID, ""); st.State != string(runs.StatusStopped) {
+			t.Fatalf("status after stop = %+v", st)
 		}
 	}
 }

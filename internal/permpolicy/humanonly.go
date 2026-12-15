@@ -93,6 +93,13 @@ var HumanOnlyRPCs = []string{
 	"chat.sendGrant.create",
 	"chat.sendGrant.revoke",
 	"chat.sendGrant.list",
+	// workflow.* writes (#1294): workflows are human-authored (Discussion
+	// #1150 decision 2); an agent cannot define, start or steer one.
+	"workflow.save",
+	"workflow.delete",
+	"workflow.start",
+	"workflow.retry",
+	"workflow.stop",
 }
 
 // PendingHumanOnlyRPCs are the entries of HumanOnlyRPCs whose handlers are not

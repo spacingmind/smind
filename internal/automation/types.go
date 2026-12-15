@@ -69,6 +69,10 @@ type Template struct {
 	MaxRunMinutes  int     `json:"maxRunMinutes"`
 	BaseRef        string  `json:"baseRef,omitempty"`
 	Worktree       string  `json:"worktree,omitempty"`
+	// WorkflowID starts that workflow (#1294) instead of one task: the
+	// rendered prompt is the run's input, and the steps carry their own
+	// profiles, so profileId and model are not used.
+	WorkflowID int64 `json:"workflowId,omitempty"`
 }
 
 // Rails are the per-automation limits (ADR-0044 section 6).
@@ -262,7 +266,13 @@ func (d Def) Validate(lim Limits) error {
 		return fmt.Errorf("signal.kind %q is not supported (cron, github.workflow_run, smind.event, github.pr)", d.Signal.Kind)
 	}
 	t := d.Template
-	if d.Signal.Kind != KindPR {
+	if t.WorkflowID < 0 {
+		return fmt.Errorf("template.workflowId must be a workflow's id")
+	}
+	if t.WorkflowID > 0 && (d.Target != nil || d.Signal.Kind == KindPR) {
+		return fmt.Errorf("template.workflowId cannot be used with a target chat or a github.pr follow-up")
+	}
+	if d.Signal.Kind != KindPR && t.WorkflowID == 0 {
 		// A github.pr follow-up queues on the owning task's chat: the seat
 		// (profile, model) is that chat's, not a template's.
 		if t.ProfileID <= 0 {

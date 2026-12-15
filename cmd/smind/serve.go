@@ -370,7 +370,9 @@ func cmdServe(args []string) int {
 
 	// ADR-0044: the automation engine ticks only while automations.enabled is
 	// true in config.yaml (read on every tick); it is off by default.
-	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner,
+	// #1294: workflows continue from their stored state after a restart.
+	workflows, stopWorkflows := wireWorkflows(ctx, db, srv.API(), wm, runner)
+	stopAutomations := wireAutomations(ctx, db, srv.API(), wm, runner, workflows,
 		automation.NewGitHubSource(db, srv.API().ForgeProvider), automation.NewEventSource(db), automation.NewPRSource(db))
 	srv.API().Runs.ResumeSupervisorsAfterRestart(func(ws store.Workspace) bool {
 		return supervisorRestartEnabled(db, cfg, ws.ID)
@@ -479,6 +481,7 @@ func cmdServe(args []string) int {
 	stopGitState()
 	stopPluginWatch()
 	stopAutomations()
+	stopWorkflows()
 	// SIGTERM, grace, then kill the process group of every plugin: none may outlive the daemon.
 	srv.API().StopPlugins()
 	stopStall()    // no tick may publish after the push runtime closes
