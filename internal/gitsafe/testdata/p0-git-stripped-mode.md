@@ -96,6 +96,7 @@ Class: **daemon** (stripped), **human** (baseline, the repository's hooks and dr
 | `learning/probe/arm/diff.go` | `diff --no-index` | out | no repository config (`--no-index`), already flagged (D6) |
 | `learning/probe/arm/materialise.go` | `cat-file`, `init`, `archive`, `rev-parse` | out | a fresh directory the daemon made; `archive` runs no driver (D6) |
 | `permpolicy/push.go`: `gitRead` | `symbolic-ref`, `rev-parse`, `config --list` | daemon | read-only refs and config reads that resolve a bare or `HEAD` push (#1344); built with `gitsafe.StrippedArgs` and `gitsafe.StrippedEnv`, no request text reaches git |
+| `knowledge/scanner.go`: `gitListFiles` | `ls-files -co --exclude-standard -z` | daemon | read-only workspace artifact scan for the knowledge FTS index (#1298); built with `gitsafe.StrippedArgs` and `gitsafe.StrippedEnv` |
 | `plugins/source.go` | `fetch`, `checkout --detach`, `rev-parse` | out | a fresh plugin directory, no agent-edited config (D6) |
 | `cmd/smind/run_columns.go` | `rev-list --count` | out | a CLI command the person runs; refs only (D6) |
 | `qaframes/cmd/qaframes/main.go`, `relay/bridge/devharness/main.go` | developer tools | out | not the daemon |

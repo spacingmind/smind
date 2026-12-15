@@ -42,6 +42,44 @@ type Config struct {
 	Debug         DebugConfig         `yaml:"debug"`
 	Tracing       TracingConfig       `yaml:"tracing"`
 	Instance      InstanceConfig      `yaml:"instance"`
+	Knowledge     KnowledgeConfig     `yaml:"knowledge"`
+}
+
+// KnowledgeConfig configures per-workspace knowledge indexing and optional
+// embeddings (#1298, Discussion #1149). Embeddings are off by default so
+// retrieval is local-first keyword search via SQLite FTS5.
+type KnowledgeConfig struct {
+	Embedding    KnowledgeEmbeddingConfig `yaml:"embedding"`
+	MaxFileBytes int                      `yaml:"maxFileBytes"`
+	ChunkLines   int                      `yaml:"chunkLines"`
+}
+
+// KnowledgeEmbeddingConfig configures the optional embedding provider.
+type KnowledgeEmbeddingConfig struct {
+	// Provider selects the optional embedding backend: "off" (default), "none",
+	// "openai", "ollama", or "openai-compatible".
+	Provider string `yaml:"provider"`
+	// Model overrides the provider's default embedding model.
+	Model string `yaml:"model"`
+	// BaseURL overrides the HTTP base URL (e.g. http://127.0.0.1:11434/v1).
+	BaseURL string `yaml:"baseUrl"`
+	// APIKeyEnv names an environment variable holding the bearer token (never
+	// put raw secrets in config.yaml).
+	APIKeyEnv string `yaml:"apiKeyEnv"`
+	// TimeoutSeconds caps each embedding HTTP request (default 10).
+	TimeoutSeconds int `yaml:"timeoutSeconds"`
+}
+
+// DefaultKnowledge returns the built-in knowledge search defaults (#1298).
+func DefaultKnowledge() KnowledgeConfig {
+	return KnowledgeConfig{
+		Embedding: KnowledgeEmbeddingConfig{
+			Provider:       "off",
+			TimeoutSeconds: 10,
+		},
+		MaxFileBytes: 512 * 1024,
+		ChunkLines:   40,
+	}
 }
 
 // InstanceConfig names this copy of a machine image (#1140). The daemon
@@ -1023,6 +1061,7 @@ func Default() Config {
 		Chat:        ChatConfig{CompactKeepTurns: DefaultChatCompactKeepTurns, CompactBudget: DefaultChatCompactBudget},
 		Runs:        RunsConfig{HistoryBudgetMB: DefaultRunHistoryBudgetMB, HistoryRetentionDays: DefaultRunHistoryRetentionDays, RebuildCacheMB: DefaultRunRebuildCacheMB},
 		Tracing:     TracingConfig{RetentionDays: DefaultTracingRetentionDays, MaxFiles: DefaultTracingMaxFiles},
+		Knowledge:   DefaultKnowledge(),
 	}
 }
 
@@ -1095,6 +1134,14 @@ func LoadFile(path string) (Config, error) {
 	}
 	if n := cfg.Orchestration.Memory.ReadBudgetTokens; n < 0 {
 		return cfg, fmt.Errorf("config %s: orchestration.memory.readBudgetTokens must be >= 0, got %d", path, n)
+	}
+	if cfg.Knowledge.MaxFileBytes < 0 || cfg.Knowledge.ChunkLines < 0 || cfg.Knowledge.Embedding.TimeoutSeconds < 0 {
+		return cfg, fmt.Errorf("config %s: knowledge.maxFileBytes, chunkLines and embedding.timeoutSeconds must be >= 0", path)
+	}
+	switch strings.ToLower(strings.TrimSpace(cfg.Knowledge.Embedding.Provider)) {
+	case "", "off", "none", "openai", "ollama", "openai-compatible":
+	default:
+		return cfg, fmt.Errorf("config %s: knowledge.embedding.provider: unknown provider %q (off, none, openai, ollama, openai-compatible)", path, cfg.Knowledge.Embedding.Provider)
 	}
 	for _, k := range cfg.Orchestration.Memory.Approve {
 		switch k {

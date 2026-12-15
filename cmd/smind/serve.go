@@ -25,6 +25,7 @@ import (
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/events"
 	"github.com/spacingmind/smind/internal/hostwatch"
+	"github.com/spacingmind/smind/internal/knowledge"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/logging"
 	"github.com/spacingmind/smind/internal/mcpservers"
@@ -244,6 +245,20 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetNoProgressThreshold(time.Duration(cfg.Orchestration.NoProgressMinutes) * time.Minute)
 	srv.API().Runs.SetLoopDetector(cfg.Orchestration.LoopRepeats, cfg.Orchestration.LoopWindow)
 	srv.API().Runs.SetMemorySettings(runs.MemorySettings{ReadBudgetTokens: cfg.Orchestration.Memory.ReadBudgetTokens, Approve: cfg.Orchestration.Memory.Approve})
+	if ksvc := srv.API().Knowledge(); ksvc != nil {
+		emb, err := knowledge.NewEmbedder(knowledge.EmbeddingConfig{
+			Provider:  cfg.Knowledge.Embedding.Provider,
+			Model:     cfg.Knowledge.Embedding.Model,
+			BaseURL:   cfg.Knowledge.Embedding.BaseURL,
+			APIKeyEnv: cfg.Knowledge.Embedding.APIKeyEnv,
+			Timeout:   time.Duration(cfg.Knowledge.Embedding.TimeoutSeconds) * time.Second,
+		})
+		if err != nil {
+			log.Printf("knowledge: embedding config ignored (keyword fallback): %v", err)
+		} else if emb != nil {
+			ksvc.SetEmbedder(emb)
+		}
+	}
 	srv.API().Runs.SetMaxParentChildExchanges(cfg.Orchestration.MaxParentChildExchanges)
 	srv.API().Runs.SetRouteConfidenceFloor(cfg.Orchestration.RouteConfidenceFloor)
 	srv.API().Runs.SetAutoResumeAfterRestart(cfg.Orchestration.AutoResumeAfterRestart)
@@ -345,6 +360,12 @@ func cmdServe(args []string) int {
 	if tn := srv.API().TreeNarrator(); tn != nil {
 		if err := evDisp.Register(ctx, tn, events.FromLatest); err != nil {
 			log.Printf("events: register tree narrator: %v", err)
+		}
+	}
+	// Workspace knowledge index (#1298): incrementally indexes memory and handoffs from the journal.
+	if kc := srv.API().KnowledgeConsumer(); kc != nil {
+		if err := evDisp.Register(ctx, kc, events.FromLatest); err != nil {
+			log.Printf("events: register knowledge consumer: %v", err)
 		}
 	}
 	db.SetEventWake(evDisp.Notify)

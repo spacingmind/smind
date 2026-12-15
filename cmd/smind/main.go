@@ -124,6 +124,8 @@ func run(args []string) int {
 		return cmdLine(args[1:])
 	case "memory":
 		return cmdMemory(args[1:])
+	case "knowledge":
+		return cmdKnowledge(args[1:])
 	case "turn":
 		return cmdTurn(args[1:])
 	case "profile":
@@ -265,6 +267,7 @@ Usage:
                                                            per-station first-pass rate, rework, wait/work latency and Human touches (read-only)
                                                            stop: --reason <reason> [--halt-runs]
   smind memory list|show|add|edit|approve|delete           review the scoped agent memory (edit/approve/delete are human-only)
+  smind knowledge search|rebuild|status                    query, rebuild, or inspect a workspace's knowledge search index
 
   smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept]
       [--thinking-level=<level>] [--model=<model>]

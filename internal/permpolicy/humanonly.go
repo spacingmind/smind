@@ -85,6 +85,9 @@ var HumanOnlyRPCs = []string{
 	"memory.set",
 	"memory.activate",
 	"memory.delete",
+	// knowledge.rebuild (#1298) scans workspace files and rebuilds the FTS
+	// index; agents only read via knowledge.search.
+	"knowledge.rebuild",
 	// line.stop.release (#1432) releases a workspace line stop: only the Human
 	// may restart the line; any agent may pull it (line.stop.pull).
 	"line.stop.release",

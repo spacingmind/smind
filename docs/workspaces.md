@@ -229,3 +229,52 @@ Settings → Agents → Agent context edits both and shows the daemon's exact
 preview. RPCs: `workspace.agentContext.get` (`workspaceId`, optional `draft` to
 preview without storing) and `workspace.agentContext.set` (human-only, on the
 human-only list). Agents cannot read or change the notes through these calls.
+
+## Workspace knowledge search (issue #1298, Discussion #1149)
+
+Each workspace has a local SQLite FTS5 knowledge index (`internal/knowledge`,
+stored in `knowledge_chunks`, `knowledge_chunks_fts`, and `knowledge_index_state`
+scoped by `workspace_id`) over chunked workspace artifacts:
+
+- **Docs** (`doc`): `README*`, `AGENTS.md`, `CLAUDE.md`, `docs/`, `public-docs/`,
+  and top-level markdown/text docs.
+- **Plans** (`plan`): `plans/`, `docs/plans/`, `.plans/`, and `*.plan.md`.
+- **Handoffs** (`handoff`): `run_handoffs` rows for trusted tasks in the workspace.
+- **Memory** (`memory`): active `memory_entries` for the workspace (pending
+  entries are never indexed).
+
+Trust, privacy, and ignore rules:
+
+- Scanning respects git ignore rules (`git ls-files -co --exclude-standard`) in
+  git workspaces and skips standard build/dependency directories otherwise.
+- Symlinks and paths escaping the workspace root are never followed or read.
+- Secret files (`.env*`, `*.pem`, `*.key`, `*secret*`, `*credential*`, `smind.db*`,
+  etc.) and binary or oversized files are skipped; inline secret values are
+  redacted through `internal/learning/redact` before indexing.
+- Handoffs and task memory from untrusted tasks (`untrusted_source = 1`) are
+  excluded. The index stays strictly local.
+
+Lifecycle and freshness:
+
+- Indexing never blocks run start. `knowledge.rebuild` (Human-only RPC and
+  `smind knowledge rebuild --workspace <id>`) rebuilds a workspace's index
+  atomically.
+- The `knowledge` journal consumer (`internal/knowledge/consumer.go`)
+  incrementally updates the index on `memory.changed`, `run.settled` (for
+  handoffs), and `workspace.deleted` events.
+- Every `knowledge.status` and `knowledge.search` response carries a visible
+  `freshness` marker (`fresh`, `stale`, or `empty`, with `lastIndexedAt`,
+  `lastJournalSeq`, `headJournalSeq`, `docCount`, and `chunkCount`).
+
+Retrieval and fencing:
+
+- Keyword search via SQLite FTS5 BM25 is the default (`knowledge.embedding.provider: off`).
+- Optional embeddings (`openai`, `ollama`, or `openai-compatible` under
+  `knowledge.embedding` in `config.yaml`) enable Reciprocal Rank Fusion hybrid
+  retrieval and automatically fall back to keyword search when disabled or
+  unreachable.
+- The read-only MCP tool `knowledge_search` (and `knowledge.search` RPC, scoped
+  to the calling run's own workspace) returns bounded, cited results (`path:start-end`
+  for files, `recordId@byteStart-byteEnd` for handoffs/memory) fenced under
+  `untrusted` alongside `untrustedNotice`.
+- CLI: `smind knowledge search|rebuild|status`.

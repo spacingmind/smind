@@ -87,7 +87,9 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// 58500 -> 60500 (#1293): Human decision 2026-12-15, for memory_write and
 	// memory_search and their instructions line (58498 bytes without them,
 	// 60415 with them; about 85 bytes of margin).
-	if total > 60500 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 60500", total)
+	// 60500 -> 61300 (#1298): for read-only knowledge_search and its
+	// instructions line (60415 bytes without it, 61190 with it; ~110 bytes margin).
+	if total > 61300 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 61300", total)
 	}
 }
