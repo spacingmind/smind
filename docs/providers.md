@@ -129,7 +129,7 @@ provider: they reorder the list on this client only and never change `provider.l
 default model, and they never select a model. A model that is selected or pinned by a profile but missing from the
 catalog stays labelled and selectable in the composer picker. See `docs/ui.md` (Composer).
 
-A chat is bound to the provider of its first run. The composer can stage a different provider for the next turn, together with model, thinking level, permission mode, and provider options. The switch is applied atomically when that prompt is sent: on success the chat is bound to the new provider and its provider-native session handle is cleared; on failure the chat stays unchanged and the staged choice remains in the composer for retry or cancel. Unconfigured providers and unsupported permission modes are refused before a run is created, with a readable reason. Switching is human-only and does not interrupt a running turn or switch a remote host (#1146).
+A chat is bound to the provider of its first run on a single daemon-owned timeline (#1146, #1295). The composer can stage a different provider for the next turn, together with model, thinking level, permission mode, and provider options. The switch is applied atomically when that prompt is sent (or when a queued switch is delivered, never interrupting a running turn): on success the chat rebinds to the new provider, records a boundary in `chat_timeline_boundaries`, and preserves the outgoing provider's session handle in `chat_provider_sessions` so switching back can resume it natively. When the target provider has no saved handle for the chat, the daemon seeds its fresh session with bounded history (recent turns verbatim plus an extractive summary of older turns with an omission marker, capped to `chat.switchBudget`, default 6000 estimated tokens) and the task's brief, keeping the owning task, chat, profile and permission policy unchanged. On failure the chat stays unchanged and the staged choice remains in the composer for retry or cancel. Unconfigured providers and unsupported permission modes are refused before a run is created, with a readable reason. Switching and rewinding (`chat.boundaries`, `chat.rewind`) are human-only and stay on the owning host. Rewinding to a boundary retires turns from that boundary onward (`runs.retired_at`, never deleting history), restores the prior provider (and its saved handle if still valid; otherwise the next turn carries a fresh seeded summary), and clears handles invalidated by retired turns.
 
 Claude reasoning effort (#1061): a claude-native `thinkingLevel` may be one of the model's advertised effort ids
 (`low|medium|high|xhigh|max`), sent to the CLI as `--effort` — distinct from the thinking-budget levels
@@ -214,7 +214,7 @@ automatically (`internal/runs/failover.go`):
 |---|---|
 | `none` (default) | nothing automatic; the run ends with its action |
 | `wait` | queue a retry after the limit's reset plus a 30 s grace |
-| `fallback` | start a successor on `fallback_profile_id`, unless the run already streamed output |
+| `fallback` | start a successor on `fallback_profile_id`, unless the run already streamed output; with `chat.fallbackInPlace` on (#1295), switches providers in place on the same chat with a `fallback` timeline boundary and seeded history instead of forking a sibling chat |
 
 Transient retries use fixed backoff and apply only to profile or agent-sourced runs, never to a plain human send.
 A provider that hit a limit is listed by `smind cooldown ls`; `smind cooldown clear <provider>` (human only) resets it and

@@ -558,9 +558,15 @@ func (reg *Registry) recordCarry(r *run, carried string) {
 	}
 	r.mu.Lock()
 	r.carryMode = mode
+	boundaryID := r.boundaryID
 	r.mu.Unlock()
 	if err := reg.st.SetRunCarry(r.id, mode, carried); err != nil {
 		log.Printf("runs: run %s: record carry: %v", r.id, err)
+	}
+	if boundaryID != 0 {
+		if err := reg.st.UpdateTimelineBoundaryCarry(boundaryID, mode); err != nil {
+			log.Printf("runs: run %s: record boundary %d carry: %v", r.id, boundaryID, err)
+		}
 	}
 }
 
@@ -633,6 +639,7 @@ func rehydrateMeta(st *store.Store, row store.Run) *run {
 		profileID:            row.ProfileID,
 		failoverOf:           row.FailoverOf,
 		carryMode:            row.CarryMode,
+		retiredAt:            cloneTimePtr(row.RetiredAt),
 		interrupt:            row.Interrupt,
 		route:                row.Route,
 		attachments:          decodeStoredAttachments(row.Attachments),
@@ -786,6 +793,16 @@ type run struct {
 	// carryMode is how the run's provider session began (#1147, store.RunCarry*);
 	// "" until drive records it, and for system runs. Guarded by mu.
 	carryMode string
+	// retiredAt is set when a timeline rewind (#1295) retired this turn. Guarded by mu.
+	retiredAt *time.Time
+	// Cross-provider timeline switch context (#1295): set at start when this
+	// run applied a provider switch on chatID.
+	switchedFrom       string
+	switchReason       string
+	switchFromModel    string
+	switchBeforeRunID  string
+	hadProviderSession bool
+	boundaryID         int64
 	// queueItemID is the chat_queue item this run delivered (#1218); 0 = none.
 	queueItemID int64
 
@@ -1215,7 +1232,13 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	}
 	taskID, chatID, prompt, perm, thinkingLevel = p.taskID, p.chatID, p.prompt, p.perm, p.thinkingLevel
 	o := resolveStartOptions(opts)
-	profileID, model := reg.applyWorkspaceDefaults(p.task.WorkspaceID, o.profileID, o.profileSet, startModel(opts))
+	reqProfileID, reqProfileSet := o.profileID, o.profileSet
+	// #1295: an in-chat provider switch keeps the chat's owning profile unless
+	// the caller explicitly pinned one.
+	if !reqProfileSet && startPurpose(opts) == "" && p.switchedChat != nil && p.prevRun != nil && p.prevRun.ProfileID != 0 {
+		reqProfileID = p.prevRun.ProfileID
+	}
+	profileID, model := reg.applyWorkspaceDefaults(p.task.WorkspaceID, reqProfileID, reqProfileSet, startModel(opts))
 	// Only after the request itself validated: the model the CLI launches with.
 	model, err = reg.resolveModel(runner, provider, model, profileID)
 	if err != nil {
@@ -1227,6 +1250,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		return "", fmt.Errorf("runs: start: %w", err)
 	}
 	if err := reg.enforceWorkspacePolicy(p.task, provider, model, profileID); err != nil {
+		restoreSwitched()
 		return "", err
 	}
 
@@ -1321,6 +1345,7 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		writeScope:         resolveStartOptions(opts).writeScope,
 		stuckAfter:         stuckAfter,
 	}
+	applySwitchMetadata(r, p, o.switchReason)
 	reg.startRunTrace(r)
 
 	// The "at most one running run per chat" guard and this run's
@@ -1464,6 +1489,30 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 		}
 	}
 
+	if r.switchedFrom != "" && r.chatID != 0 && r.purpose == "" {
+		reason := r.switchReason
+		if reason == "" {
+			reason = store.BoundaryReasonSwitch
+		}
+		b, berr := reg.st.CreateTimelineBoundary(store.TimelineBoundary{
+			ChatID:       r.chatID,
+			FromProvider: r.switchedFrom,
+			ToProvider:   string(r.provider),
+			FromModel:    r.switchFromModel,
+			ToModel:      r.model,
+			BeforeRunID:  r.switchBeforeRunID,
+			AfterRunID:   r.id,
+			Reason:       reason,
+		})
+		if berr != nil {
+			log.Printf("runs: run %s: record timeline boundary: %v", r.id, berr)
+		} else {
+			r.mu.Lock()
+			r.boundaryID = b.ID
+			r.mu.Unlock()
+		}
+	}
+
 	reg.notifyRunStatus(r)
 	if r.failoverOf != "" {
 		if n := reg.getNotifier(); n != nil {
@@ -1501,6 +1550,27 @@ type startParams struct {
 	// switchedChat is the chat state before a provider switch applied by
 	// prepareStart. On any start failure after the switch, the caller restores it.
 	switchedChat *store.Chat
+	// hadProviderSession (#1295) is true when the target provider of a switch
+	// already had a saved session handle restored onto the chat.
+	hadProviderSession bool
+	// prevRun (#1295) is the chat's latest active run before a switch (nil if none).
+	prevRun *store.Run
+}
+
+func applySwitchMetadata(r *run, p startParams, reason string) {
+	if p.switchedChat == nil || p.switchedChat.Provider == nil {
+		return
+	}
+	r.switchedFrom = *p.switchedChat.Provider
+	r.switchReason = reason
+	if r.switchReason == "" {
+		r.switchReason = store.BoundaryReasonSwitch
+	}
+	r.hadProviderSession = p.hadProviderSession
+	if p.prevRun != nil {
+		r.switchBeforeRunID = p.prevRun.ID
+		r.switchFromModel = p.prevRun.Model
+	}
 }
 
 // resolveModel is the model a run launches with: requested, else the model of
@@ -1626,6 +1696,8 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 	// Provider == nil, but only one of them actually wins the bind -- the
 	// other's write silently no-ops and must still be rejected here rather
 	// than proceeding as if it had bound its own value.
+	var prevRun *store.Run
+	hadProviderSession := false
 	if *chat.Provider != string(provider) {
 		if !switchProvider {
 			return fail(fmt.Errorf("runs: start: chat %d is bound to provider %q, got %q: start a new chat for this provider (CLI: smind task chat new %d, then --chat <id>)", chat.ID, *chat.Provider, provider, taskID))
@@ -1636,6 +1708,9 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 				return fail(&GatedError{Provider: string(provider), Gate: *g})
 			}
 		}
+		if lr, ok, lerr := reg.st.LatestRunForChat(chat.ID); lerr == nil && ok {
+			prevRun = &lr
+		}
 		prev, err := reg.st.SwitchChatProvider(chat.ID, *chat.Provider, string(provider))
 		if err != nil {
 			return fail(fmt.Errorf("runs: start: switch chat %d provider: %w", chat.ID, err))
@@ -1643,12 +1718,32 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 		switched = &prev
 		p := string(provider)
 		chat.Provider = &p
-		chat.AgentSession = nil
+		if updated, uerr := reg.st.GetChat(chat.ID); uerr == nil {
+			chat.AgentSession = updated.AgentSession
+			hadProviderSession = updated.AgentSession != nil && *updated.AgentSession != ""
+		} else {
+			chat.AgentSession = nil
+		}
 	}
 
 	catalog, ok := runner.ProviderCatalogFor(provider)
 	if !ok {
 		return fail(fmt.Errorf("runs: start: unknown provider %q", provider))
+	}
+	// #1295: when switching providers without an explicit permission mode,
+	// carry forward the chat's prior permission policy (and drop AutoAccept if
+	// the new provider does not support it). ResolveMode safely falls back to
+	// the new provider's default mode if the inherited mode does not exist.
+	if switched != nil && !explicitMode {
+		if perm.Mode == "" && prevRun != nil && prevRun.PermissionMode != "" {
+			perm.Mode = prevRun.PermissionMode
+		}
+		if !perm.AutoAccept && prevRun != nil && prevRun.AutoAccept && catalog.SupportsAutoAccept {
+			perm.AutoAccept = true
+		}
+		if perm.AutoAccept && !catalog.SupportsAutoAccept {
+			perm.AutoAccept = false
+		}
 	}
 	// Drop an inherited disabled mode before validation so it starts on the
 	// provider default instead of failing the run (AC15). An explicit one
@@ -1685,7 +1780,7 @@ func (reg *Registry) prepareStart(wm *workspace.Manager, runner *taskrunner.Runn
 		}
 	}
 
-	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, modeNote: modeNote, catalog: catalog, switchedChat: switched}, nil
+	return startParams{task: task, folderKey: folderKey(task), taskID: taskID, chatID: chat.ID, provider: provider, prompt: prompt, perm: perm, thinkingLevel: thinkingLevel, model: model, modeNote: modeNote, catalog: catalog, switchedChat: switched, hadProviderSession: hadProviderSession, prevRun: prevRun}, nil
 }
 
 // runningRunForChat reports whether chatID has a StatusRunning run, and
@@ -1856,6 +1951,33 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 					r.mu.Unlock()
 				}
 			}
+			// #1295: on an in-chat provider switch without a saved handle for
+			// the target provider (or after a rewind that invalidated the
+			// restored provider's handle), seed the fresh provider session
+			// with bounded history and the task's brief.
+			rewindSeeded := false
+			if r.chatID != 0 && r.purpose == "" && carried == "" {
+				needSeed := r.switchedFrom != "" && !r.hadProviderSession
+				if !needSeed {
+					if pending, perr := reg.st.ClaimRewindSeedPending(r.chatID); perr != nil {
+						log.Printf("runs: run %s: claim rewind seed: %v", r.id, perr)
+					} else if pending {
+						needSeed = true
+						rewindSeeded = true
+					}
+				}
+				if needSeed {
+					if seed, serr := reg.buildSwitchSeed(ctx, r); serr != nil {
+						log.Printf("runs: run %s: build switch seed: %v", r.id, serr)
+					} else if seed != "" {
+						prompt = seed + prompt
+						carried = seed + carried
+						r.mu.Lock()
+						r.deliveredPrompt = prompt
+						r.mu.Unlock()
+					}
+				}
+			}
 			// A new chat's first run reads its workspace context first
 			// (#1170). It is not carried history, so it stays out of carried.
 			if seed := reg.workspaceContextSeed(ctx, r); seed != "" {
@@ -1914,6 +2036,11 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 				// (if the provider did see it, the retry repeats it: redundant, not lost).
 				if uerr := reg.st.UnclaimChatForkSeed(r.chatID); uerr != nil {
 					log.Printf("runs: run %s: unclaim fork seed: %v", r.id, uerr)
+				}
+			}
+			if err != nil && rewindSeeded {
+				if uerr := reg.st.UnclaimRewindSeedPending(r.chatID); uerr != nil {
+					log.Printf("runs: run %s: unclaim rewind seed: %v", r.id, uerr)
 				}
 			}
 		}

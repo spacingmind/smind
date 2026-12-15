@@ -1,5 +1,5 @@
 import { act } from "react";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
 import { TaskDetailPane } from "@/components/task-detail";
@@ -63,5 +63,68 @@ describe("TaskDetailPane provider boundaries (#1147)", () => {
     expect(order).toEqual(["run-entry:run-1", "run-entry:run-2", "provider-boundary:run-3", "run-entry:run-3", "run-entry:run-4"]);
     // Nothing is fetched until the summary is opened.
     expect(client.calls.filter((c) => c.method === "run.carriedSummary")).toEqual([]);
+  });
+
+  it("loads daemon boundaries and rewinds to a boundary in place (#1295)", async () => {
+    const client = new FakeWsClient();
+    render(<TaskDetailPane client={client} task={TASK} chat={CHAT} isDefaultChat />);
+    client.nth("run.list", 0).resolve([
+      summary("run-1", "claude-native", "none", 1),
+      summary("run-2", "glm", "summary", 2),
+      summary("run-3", "glm", "native", 3),
+    ]);
+    await flush();
+    for (let i = 0; i < 3; i++) {
+      const call = client.nth("run.logs", i);
+      call.resolve({ runId: (call.params as { runId: string }).runId, status: "done", stopReason: "end_turn", err: "", events: [] });
+    }
+    const boundaryCalls = client.calls.filter((c) => c.method === "chat.boundaries");
+    boundaryCalls[boundaryCalls.length - 1].resolve({
+      items: [
+        {
+          id: 9,
+          chatId: CHAT.ID,
+          fromProvider: "claude-native",
+          toProvider: "glm",
+          beforeRunId: "run-1",
+          afterRunId: "run-2",
+          reason: "fallback",
+          carryMode: "summary",
+          createdAt: "2024-01-01T00:02:00Z",
+        },
+      ],
+    });
+    await flush();
+
+    expect(screen.getByTestId("provider-boundary-divider")).toHaveAccessibleName(/^Continued on .+ \(fallback\) · earlier turns carried as a summary$/);
+    const rewindBtn = screen.getByTestId("provider-boundary-rewind");
+    fireEvent.click(rewindBtn);
+    await flush();
+
+    const rewindCall = client.nth("chat.rewind", 0);
+    expect(rewindCall.params).toEqual({ chatId: CHAT.ID, boundaryId: 9 });
+    rewindCall.resolve({
+      boundary: {
+        id: 9,
+        chatId: CHAT.ID,
+        fromProvider: "claude-native",
+        toProvider: "glm",
+        beforeRunId: "run-1",
+        afterRunId: "run-2",
+        reason: "fallback",
+        carryMode: "summary",
+        createdAt: "2024-01-01T00:02:00Z",
+        rewoundAt: "2024-01-01T00:05:00Z",
+      },
+      retiredRunIds: ["run-2", "run-3"],
+      restoredProvider: "claude-native",
+      resumedHandle: true,
+      chat: { ...CHAT, Provider: "claude-native" },
+    });
+    await flush();
+
+    const remaining = Array.from(document.querySelectorAll("[data-testid='run-entry']")).map((el) => el.getAttribute("data-run-id"));
+    expect(remaining).toEqual(["run-1"]);
+    expect(screen.queryByTestId("provider-boundary")).toBeNull();
   });
 });

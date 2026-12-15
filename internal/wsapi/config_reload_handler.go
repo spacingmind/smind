@@ -236,9 +236,15 @@ func applyConfigKey(a *API, key, oldVal, newVal string, newCfg config.Config, ru
 		if a.Runs != nil {
 			a.Runs.SetAutoResumeAfterRestart(b)
 		}
-	case "chat.autoCompact", "chat.compactKeepTurns", "chat.compactBudget":
+	case "chat.autoCompact", "chat.compactKeepTurns", "chat.compactBudget", "chat.switchBudget", "chat.fallbackInPlace":
 		if a.Runs != nil {
-			a.Runs.SetCompactSettings(runs.CompactSettings{Auto: newCfg.Chat.AutoCompact, KeepTurns: newCfg.Chat.CompactKeepTurns, Budget: newCfg.Chat.CompactBudget})
+			a.Runs.SetCompactSettings(runs.CompactSettings{
+				Auto:            newCfg.Chat.AutoCompact,
+				KeepTurns:       newCfg.Chat.CompactKeepTurns,
+				Budget:          newCfg.Chat.CompactBudget,
+				SwitchBudget:    newCfg.Chat.SwitchBudget,
+				FallbackInPlace: newCfg.Chat.FallbackInPlace,
+			})
 		}
 	case "events.busFromJournal":
 		if err := a.SetBusFromJournal(context.Background(), newCfg.Events.BusFromJournal); err != nil {

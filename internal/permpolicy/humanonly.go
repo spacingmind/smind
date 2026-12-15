@@ -55,6 +55,10 @@ var HumanOnlyRPCs = []string{
 	"chat.compact",
 	"chat.compactions",
 	"chat.compactRestore",
+	// chat.boundaries and chat.rewind (#1295) inspect and rewind a chat's
+	// daemon-owned cross-provider timeline: human only, like chat.fork.
+	"chat.boundaries",
+	"chat.rewind",
 	"turn.undo",
 	"profile.create",
 	"profile.update",

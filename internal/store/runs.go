@@ -284,7 +284,7 @@ func (s *Store) GetRun(id string) (Run, error) {
 // in-memory map at startup. System runs are excluded so they never occupy
 // the retention cap; see ListRunsByPurpose.
 func (s *Store) ListRecentRuns(limit int) ([]Run, error) {
-	return s.listRuns(`WHERE purpose = 'user'`, limit)
+	return s.listRuns(`WHERE purpose = 'user' AND retired_at IS NULL`, limit)
 }
 
 // ListRunsByPurpose returns up to limit runs with the given purpose, most
@@ -377,7 +377,7 @@ func (s *Store) ListRunEvents(runID string) ([]RunEvent, error) {
 
 // runColumns is the run SELECT column list; scanRun's Scan argument order
 // must stay in lockstep with it.
-const runColumns = "id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, model, base_sha, head_sha, dirty, purpose, origin, interrupt, attachments, failure_kind, failure_window, failure_reset_at, failure_reset_inferred, failure_reset_zone, reply_chat_id, parent_notified_at, profile_id, failover_of, history_pruned_at, side_effects, route, carry_mode"
+const runColumns = "id, task_id, chat_id, provider, prompt, status, started_at, finished_at, stop_reason, err_msg, permission_mode, auto_accept, model, base_sha, head_sha, dirty, purpose, origin, interrupt, attachments, failure_kind, failure_window, failure_reset_at, failure_reset_inferred, failure_reset_zone, reply_chat_id, parent_notified_at, profile_id, failover_of, history_pruned_at, side_effects, route, carry_mode, retired_at"
 
 // runColumnsAs is runColumns with every column qualified by alias.
 func runColumnsAs(alias string) string {
@@ -401,10 +401,11 @@ func scanRun(row rowScanner) (Run, error) {
 	var parentNotifiedAt sql.NullTime
 	var profileID sql.NullInt64
 	var prunedAt sql.NullTime
+	var retiredAt sql.NullTime
 	if err := row.Scan(&r.ID, &r.TaskID, &chatID, &r.Provider, &r.Prompt, &r.Status,
 		&r.StartedAt, &finishedAt, &r.StopReason, &r.ErrMsg, &r.PermissionMode, &r.AutoAccept, &model,
 		&baseSHA, &headSHA, &dirty, &r.Purpose, &r.Origin, &r.Interrupt, &r.Attachments,
-		&r.FailureKind, &r.FailureWindow, &failureResetAt, &r.FailureResetInferred, &r.FailureResetZone, &replyChatID, &parentNotifiedAt, &profileID, &r.FailoverOf, &prunedAt, &r.SideEffects, &r.Route, &r.CarryMode); err != nil {
+		&r.FailureKind, &r.FailureWindow, &failureResetAt, &r.FailureResetInferred, &r.FailureResetZone, &replyChatID, &parentNotifiedAt, &profileID, &r.FailoverOf, &prunedAt, &r.SideEffects, &r.Route, &r.CarryMode, &retiredAt); err != nil {
 		return Run{}, err
 	}
 	// NULL decodes as ChatID 0 ("unknown"/pre-chats) -- see CreateRun's
@@ -423,6 +424,7 @@ func scanRun(row rowScanner) (Run, error) {
 	r.ParentNotifiedAt = nullToTimePtr(parentNotifiedAt)
 	r.ProfileID = profileID.Int64
 	r.HistoryPrunedAt = nullToTimePtr(prunedAt)
+	r.RetiredAt = nullToTimePtr(retiredAt)
 	return r, nil
 }
 
@@ -438,7 +440,7 @@ func nullBoolPtr(n sql.NullBool) *bool {
 // chats, most recently started first -- the persisted history behind
 // run.list for a task whose runs the Registry no longer holds in memory.
 func (s *Store) ListRunsByTask(taskID int64, limit int) ([]Run, error) {
-	return s.listRuns(`WHERE purpose = 'user' AND task_id = ?`, limit, taskID)
+	return s.listRuns(`WHERE purpose = 'user' AND task_id = ? AND retired_at IS NULL`, limit, taskID)
 }
 
 // LatestRunProfileByTask maps each task of workspaceID that has a user run to

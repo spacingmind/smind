@@ -41,9 +41,10 @@ func (e *queuedTestEnv) carryOf(t *testing.T, chatID int64, provider taskrunner.
 	return runID, row.CarryMode
 }
 
-// #1147: the turn after a provider switch starts the new provider's own
-// session, and the run records that nothing was carried; a turn on the same
-// provider records a native resume.
+// #1147 / #1295: the turn after a provider switch carries a bounded seeded
+// summary when prior turns exist and the target provider has no saved session,
+// resumes natively when switching back to a provider with a saved session, and
+// records native resume on subsequent same-provider turns.
 func TestRunCarry_ProviderSwitchStartsFresh(t *testing.T) {
 	t.Parallel()
 	e := newCarryTestEnv(t)
@@ -58,14 +59,18 @@ func TestRunCarry_ProviderSwitchStartsFresh(t *testing.T) {
 		t.Fatalf("same-provider turn carry = %q, want %q", mode, store.RunCarryNative)
 	}
 	runID, mode := e.carryOf(t, chat.ID, taskrunner.ProviderKimi, "third", WithSwitchProvider())
-	if mode != store.RunCarryNone {
-		t.Fatalf("turn after the switch carry = %q, want %q", mode, store.RunCarryNone)
+	if mode != store.RunCarrySummary {
+		t.Fatalf("turn after the switch carry = %q, want %q", mode, store.RunCarrySummary)
 	}
-	if seed, err := e.st.GetRunCarriedSeed(runID); err != nil || seed != "" {
-		t.Fatalf("carried seed after the switch = %q, %v; want none", seed, err)
+	if seed, err := e.st.GetRunCarriedSeed(runID); err != nil || seed == "" {
+		t.Fatalf("carried seed after the switch = %q, %v; want non-empty seed", seed, err)
 	}
 	if _, mode := e.carryOf(t, chat.ID, taskrunner.ProviderKimi, "fourth"); mode != store.RunCarryNative {
 		t.Fatalf("turn after that carry = %q, want %q", mode, store.RunCarryNative)
+	}
+	// Switching back to GLM resumes GLM's saved session handle natively.
+	if _, mode := e.carryOf(t, chat.ID, taskrunner.ProviderGLM, "fifth", WithSwitchProvider()); mode != store.RunCarryNative {
+		t.Fatalf("switch back to glm carry = %q, want %q", mode, store.RunCarryNative)
 	}
 }
 

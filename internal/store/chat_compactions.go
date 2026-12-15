@@ -112,6 +112,9 @@ func (s *Store) CreateChatCompaction(c ChatCompaction) (ChatCompaction, error) {
 		if _, err := tx.Exec(`UPDATE chats SET agent_session = NULL WHERE id = ?`, c.ChatID); err != nil {
 			return nil, fmt.Errorf("clear chat session: %w", err)
 		}
+		if _, err := tx.Exec(`DELETE FROM chat_provider_sessions WHERE chat_id = ? AND provider = (SELECT provider FROM chats WHERE id = ?)`, c.ChatID, c.ChatID); err != nil {
+			return nil, fmt.Errorf("clear chat provider session: %w", err)
+		}
 		return chatEventTx(tx, events.KindChatUpdated, c.ChatID, map[string]any{"compaction": c.ID}), nil
 	})
 	if err != nil {
@@ -167,6 +170,18 @@ func (s *Store) RestoreChatCompaction(chatID int64) (ChatCompaction, error) {
 		}
 		if _, err := tx.Exec(`UPDATE chats SET agent_session = ? WHERE id = ?`, c.PrevAgentSession, chatID); err != nil {
 			return nil, fmt.Errorf("restore chat session: %w", err)
+		}
+		if c.PrevAgentSession != nil && *c.PrevAgentSession != "" {
+			var prov sql.NullString
+			if err := tx.QueryRow(`SELECT provider FROM chats WHERE id = ?`, chatID).Scan(&prov); err == nil && prov.Valid && prov.String != "" {
+				if _, err := tx.Exec(
+					`INSERT INTO chat_provider_sessions (chat_id, provider, session_json, updated_at) VALUES (?, ?, ?, ?)
+					 ON CONFLICT(chat_id, provider) DO UPDATE SET session_json = excluded.session_json, updated_at = excluded.updated_at`,
+					chatID, prov.String, *c.PrevAgentSession, now,
+				); err != nil {
+					return nil, fmt.Errorf("restore chat provider session: %w", err)
+				}
+			}
 		}
 		c.RestoredAt = &now
 		out = c
