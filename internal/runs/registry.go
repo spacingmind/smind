@@ -1293,8 +1293,10 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	// O1 provenance: the worktree dir the run's captures read, resolved
 	// before driving ("" when the task has none; capture then no-ops).
 	worktree := ""
-	if t, terr := wm.GetTask(taskID); terr == nil && t.WorktreePath != nil {
-		worktree = *t.WorktreePath
+	if !wm.IsSSHTask(taskID) {
+		if t, terr := wm.GetTask(taskID); terr == nil && t.WorktreePath != nil {
+			worktree = *t.WorktreePath
+		}
 	}
 
 	id, err := newRunID()

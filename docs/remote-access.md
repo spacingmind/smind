@@ -171,3 +171,18 @@ The daemon sends mobile notifications through `internal/push` (ADR-0040).
   notifiers and restarts), and pending rows are drained on daemon startup so a notification survives a restart and is
   delivered once.
 - Needs a development build of the mobile app, not Expo Go.
+
+## SSH targets (no remote daemon, #1297, Discussion #1139)
+
+A workspace or an individual task can execute on a remote Linux machine over plain SSH without installing a second `smind` daemon or pairing through fleet (`internal/sshtarget`).
+
+- **Single local owner:** The local daemon remains the sole owner of tasks, approvals, permission policy, and run history. The remote host only holds the git worktree and runs the agent CLI.
+- **Scope:** Linux hosts (verified via `uname -s` on worktree creation), the `claude-native` provider, and diff read-back over SSH for review.
+- **Target format & storage:** Targets use `[user@]host:/abs/remote/repo` or `ssh://[user@]host[:port]/abs/remote/repo` (plus an optional remote `claude` executable path). Workspace defaults live in `workspace_ssh_targets`; each SSH task snapshots its target in `task_ssh_targets` at creation time so existing local tasks stay local and existing SSH tasks keep working even if the workspace default changes or is cleared.
+- **Worktrees & diffs:** `workspace.Manager` creates the remote worktree at `<dir(repoPath)>/.smind-worktrees/<base(repoPath)>/<slug>` over SSH, records `base_sha`, reads unified diffs back over SSH (`git add -N .` + `git diff --no-ext-diff --no-textconv --no-color <base_sha>`), and checkpoints and removes the remote worktree on archive/delete (preserving the branch).
+- **Streaming & local approvals:** `taskrunner.Runner` launches the remote Claude CLI through `smind`'s self-exec SSH launcher (`sshtarget.MaybeExec`, `SMIND_SSH_EXEC`), piping the CLI's NDJSON stream directly over `ssh -T`. Permission requests (`can_use_tool`) travel over that stdio pipe to the local daemon's decider and `permpolicy`, and the allow/deny answer travels back over the same pipe. Local MCP servers, hooks, and local provider credentials are never forwarded; the remote CLI uses its own remote login.
+- **Credentials & host keys:** Every `ssh` invocation runs with `BatchMode=yes`, `StrictHostKeyChecking=yes`, `ForwardAgent=no`, `ForwardX11=no`, and `ClearAllForwardings=yes`. Credentials come solely from the user's SSH agent and `~/.ssh/config`; `smind` never stores SSH keys, passphrases, or passwords (and rejects `ssh://user:pass@...` URLs).
+- **RPCs & CLI:**
+  - `workspace.sshTarget.get` (any non-agent), `workspace.sshTarget.set` and `workspace.sshTarget.clear` (Human-only, direct-local-only, listed in `permpolicy.HumanOnlyRPCs`).
+  - `task.create` accepts optional `sshTarget` and `sshClaude` fields (Human-only, direct-local-only) to bind a single task to an SSH target.
+  - CLI: `smind workspace ssh <workspaceId> [set <target> [--claude <cmd>] | clear]` and `smind task new <workspaceId> <title> --ssh-target <target> [--ssh-claude <cmd>]`.

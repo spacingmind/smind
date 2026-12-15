@@ -708,6 +708,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range workspaceModeHandlers(db) {
 		hs[method] = h
 	}
+	for method, h := range workspaceSSHHandlers(db) {
+		hs[method] = h
+	}
 	for method, h := range agentContextHandlers(db) {
 		hs[method] = h
 	}

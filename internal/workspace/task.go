@@ -13,6 +13,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/gitstate"
+	"github.com/spacingmind/smind/internal/sshtarget"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -50,6 +51,14 @@ type createTaskParams struct {
 	// CreateTask itself (never by an option) once it validated it.
 	prBaseRef    string
 	worktreeMode string // "git" (default) or "none"
+	sshTarget    *sshtarget.Target
+}
+
+// WithSSHTarget binds the new task to an explicit SSH target instead of the
+// workspace's default (#1297).
+func WithSSHTarget(t sshtarget.Target) CreateTaskOption {
+	cp := t
+	return func(p *createTaskParams) { p.sshTarget = &cp }
 }
 
 // WithParentTask makes the new task a child of parentID, which CreateTask
@@ -123,7 +132,21 @@ func (m *Manager) CreateTask(workspaceID int64, spaceID *int64, title string, op
 	}
 
 	if p.worktreeMode == "none" {
+		if p.sshTarget != nil {
+			return store.Task{}, fmt.Errorf("create task: sshTarget requires a git worktree task")
+		}
 		return m.createNoWorktreeTask(ws, spaceID, title, p)
+	}
+	if p.sshTarget != nil {
+		if err := p.sshTarget.Validate(); err != nil {
+			return store.Task{}, fmt.Errorf("create task: %w", err)
+		}
+		return m.createSSHTask(ws, spaceID, title, p, *p.sshTarget)
+	}
+	if target, ok, err := m.SSHTarget(workspaceID); err != nil {
+		return store.Task{}, fmt.Errorf("create task: %w", err)
+	} else if ok {
+		return m.createSSHTask(ws, spaceID, title, p, target)
 	}
 	if ws.Vcs == store.VcsNone {
 		return m.createInPlaceTask(ws, spaceID, title, p)
@@ -624,6 +647,11 @@ func (m *Manager) DiffCtx(ctx context.Context, id int64) (string, error) {
 	}
 	if t.WorktreePath == nil || t.Branch == nil {
 		return "", fmt.Errorf("task diff %d: task has no worktree", id)
+	}
+	if target, ok, err := m.TaskSSHTarget(t.ID); err != nil {
+		return "", fmt.Errorf("task diff %d: %w", id, err)
+	} else if ok {
+		return m.sshDiff(ctx, t, target)
 	}
 	base, err := taskBaseSha(t)
 	if err != nil {

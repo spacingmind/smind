@@ -284,3 +284,6 @@ workspace.policy.set
 workspace.readiness
 workspace.setDefaultBase
 workspace.setScripts
+workspace.sshTarget.clear
+workspace.sshTarget.get
+workspace.sshTarget.set

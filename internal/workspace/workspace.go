@@ -6,6 +6,7 @@ package workspace
 import (
 	"fmt"
 	"github.com/spacingmind/smind/internal/realpath"
+	"github.com/spacingmind/smind/internal/sshtarget"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,9 +55,13 @@ type Manager struct {
 
 	// wt holds the worktrees: config (ADR-0024); portMu serialises port
 	// allocation.
-	wtMu   sync.Mutex
-	wt     WorktreesSettings
-	portMu sync.Mutex
+	wtMu sync.Mutex
+	// sshRunner runs git on SSH targets (#1297); nil means the system ssh
+	// client. Guarded by sshMu.
+	sshMu     sync.Mutex
+	sshRunner sshtarget.Runner
+	wt        WorktreesSettings
+	portMu    sync.Mutex
 	// portProbe reports whether a port can be bound; nil means probePort.
 	// Tests inject a deterministic one so allocation never depends on which
 	// real ports other processes hold (ports in the OS ephemeral range).
