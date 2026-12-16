@@ -296,6 +296,8 @@ func cmdServe(args []string) int {
 	// the push notifier above taps the resulting down notices.
 	srv.API().StartConnectivityProbes(connectivity.ProbeDNS)
 	startHostWatch(srv.API(), db, cfg)
+	// #1576: measure goals with script criteria on the daemon's schedule.
+	srv.API().StartGoalCriteria(wsapi.CriteriaInterval)
 	httpSrv := &http.Server{
 		Addr:              srv.Addr(),
 		Handler:           srv.Handler(),

@@ -98,6 +98,9 @@ var HumanOnlyRPCs = []string{
 	// runs count toward a goal's budget and how a run with no reported cost
 	// is priced: an agent cannot move its own spend off a budget.
 	"goal.linkTask", "goal.unlinkTask", "goal.setPrices",
+	// goal.runCriteria (#1576): a measure can mark a goal met, so only the
+	// Human (or the daemon's own schedule) starts one.
+	"goal.runCriteria",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.

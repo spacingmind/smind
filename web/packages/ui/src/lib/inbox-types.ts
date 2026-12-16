@@ -17,7 +17,7 @@ export type InboxKind =
   | "host_refused"
   | "pr";
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
-export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval";
+export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed";
 
 export interface InboxItem {
   validatorProfile?: string;
@@ -95,6 +95,7 @@ export function goalDecisionLabel(kind: GoalDecisionKind | undefined): string {
   if (kind === "budget") return "Budget";
   if (kind === "stalled") return "Goal stalled";
   if (kind === "draft_approval") return "Draft";
+  if (kind === "regressed") return "Goal regressed";
   return "Goal decision";
 }
 

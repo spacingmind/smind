@@ -157,6 +157,9 @@ func (f Fields) Validate() error {
 	if strings.ContainsAny(f.Title, "\n\r") {
 		return invalid("title must be one line")
 	}
+	if _, err := ParseCriteria(f.Criteria); err != nil {
+		return err
+	}
 	if f.BudgetUSD != nil && (*f.BudgetUSD < 0 || math.IsNaN(*f.BudgetUSD) || math.IsInf(*f.BudgetUSD, 0)) {
 		return invalid("budgetUsd must be zero or more")
 	}
