@@ -155,6 +155,10 @@ export const queryKeys = {
   /** `workspace.mode.get`: a workspace's mode, presets and recent Steward decisions (#1334). */
   workspaceMode: (workspaceId: number) => ["workspace.mode", workspaceId] as const,
   /** `workspace.agentContext.get`: a workspace's first-prompt snapshot settings and agent notes (#1170). */
+  /** `memory.list` (#1293): every cached read of the scoped agent memory (a prefix, for the `memory.changed` bridge case). */
+  agentMemoryAll: () => ["memory.list"] as const,
+  /** One workspace's memory entries in one status, filtered by words. */
+  agentMemoryList: (workspaceId: number, status: string, query: string) => ["memory.list", workspaceId, status, query] as const,
   workspaceAgentContext: (workspaceId: number) => ["workspace.agentContext", workspaceId] as const,
   /** `workspace.agentContext.get` with a draft: the exact text a new chat's first prompt would carry. */
   workspaceAgentContextPreview: (workspaceId: number, draft: unknown) => ["workspace.agentContext", workspaceId, "preview", draft] as const,

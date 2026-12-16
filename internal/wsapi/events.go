@@ -179,6 +179,7 @@ var knownTopics = map[string]bool{
 	TopicLearnedSkillProbeArm:      true,
 	TopicLearnedSkillProbeFinished: true,
 	TopicLearnedSkillProbeFailed:   true,
+	TopicMemoryChanged:             true,
 }
 
 // subscriberQueueCap is the per-connection event queue bound (ADR 0005):

@@ -76,6 +76,9 @@ const CONFIG_TOPICS = ["config.updated"];
 /** `watch.pr` {watchId, taskId, prNumber, events:[{id, event, headSha}]} (#1385): a watched PR changed; the bridge re-reads the watch state and the inbox. */
 const PR_WATCH_TOPICS = ["watch.pr"];
 
+/** `memory.changed` {id, workspaceId, taskId?, op, version, status, kind, scope} (#1293): a memory entry was written, approved or deleted; the bridge re-reads Settings -> Memory. */
+const MEMORY_TOPICS = ["memory.changed"];
+
 const TOPICS = [
   "task.status",
   "run.status",
@@ -96,6 +99,7 @@ const TOPICS = [
   ...FLEET_TOPICS,
   ...CONFIG_TOPICS,
   ...PR_WATCH_TOPICS,
+  ...MEMORY_TOPICS,
 ];
 
 /**
