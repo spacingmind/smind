@@ -90,6 +90,7 @@ describe("SettingsScreen shell", () => {
       "settings-nav-plugins",
       "settings-nav-automations",
       "settings-nav-workspace-agent-context",
+      "settings-nav-memory",
       "settings-nav-permission-policy",
       "settings-nav-saved-grants",
       "settings-nav-browser",
@@ -661,7 +662,7 @@ describe("SettingsScreen layout", () => {
       expect(section?.order).toBe(order);
     };
 
-    // Agents: Profiles, Providers, MCP servers, Skills (learned), Plugins, Automations, Agent context.
+    // Agents: Profiles, Providers, MCP servers, Skills (learned), Plugins, Automations, Agent context, Memory.
     expectIn("agents", "Agents", 175);
     expectIn("providers", "Agents", 176);
     expectIn("mcp-servers", "Agents", 177);
@@ -669,6 +670,7 @@ describe("SettingsScreen layout", () => {
     expectIn("plugins", "Agents", 179);
     expectIn("automations", "Agents", 180);
     expectIn("workspace-agent-context", "Agents", 181);
+    expectIn("memory", "Agents", 182);
     // Safety & usage: Permission policy, Saved grants, Browser, Usage.
     expectIn("permission-policy", "Safety & usage", 190);
     expectIn("saved-grants", "Safety & usage", 191);

@@ -21,6 +21,7 @@ import "@/components/settings/usage-section";
 import "@/components/settings/workspace-policy-section";
 import "@/components/settings/workspace-mode-section";
 import "@/components/settings/workspace-agent-context-section";
+import "@/components/settings/memory-section";
 import "@/components/settings/permission-setup-section";
 
 import { DesktopWindowControls } from "@/components/desktop-window-controls";

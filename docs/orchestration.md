@@ -1250,7 +1250,14 @@ that is refused with an error that says so, never dropped silently.
   history for good; the next new chat no longer reads it. `memory.set`,
   `memory.activate` and `memory.delete` are human-only.
 - **Events.** Each change journals `memory.changed` with the entry's id, op,
-  version, status, kind and scope, never its text.
+  version, status, kind and scope, never its text. Clients subscribe to it
+  with `events.subscribe`.
+- **Web UI.** Settings -> Memory (group Agents) shows one workspace at a time:
+  the active entries, the pending ones (with a count) and a search. The Human
+  adds an entry (kind and text, workspace scope), edits one at the version
+  shown (a stale edit shows the daemon's refusal), approves a pending one and
+  deletes one after a confirm. Entry text renders as plain text. The list
+  re-reads on `memory.changed`.
 
 - **MCP tools.** `memory_write` (create, or update with `id` and the `version`
   read) and `memory_search` (read-only) call `memory.write` and
