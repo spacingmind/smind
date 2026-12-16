@@ -39,7 +39,7 @@ func TestSeedRoles_StewardFourthAndIdempotent(t *testing.T) {
 	t.Parallel()
 	r := newTestRegistry(t)
 	res := seed(t, r)
-	want := []string{"peer-sonnet", "lead", "validator", "steward", "steward-standards"}
+	want := []string{"peer-sonnet", "lead", "validator", "steward", "steward-standards", "chief-of-staff"}
 	if len(res) != len(want) {
 		t.Fatalf("results = %+v, want %d", res, len(want))
 	}
@@ -97,8 +97,8 @@ func TestSeedRoles_IdempotentAndKeepsExisting(t *testing.T) {
 		}
 	}
 	all, _ := r.List()
-	if len(all) != 5 {
-		t.Errorf("profiles = %d, want 5", len(all))
+	if len(all) != 6 {
+		t.Errorf("profiles = %d, want 6", len(all))
 	}
 }
 
@@ -187,13 +187,13 @@ func TestSeedRoles_SeatsExactly(t *testing.T) {
 			t.Errorf("pack seeds %q (provider %q, childPolicy %q)", p.Name, p.Provider, p.ChildPolicy)
 		}
 	}
-	for _, n := range []string{"lead", "peer-sonnet", "validator", "steward", "steward-standards"} {
+	for _, n := range []string{"lead", "peer-sonnet", "validator", "steward", "steward-standards", "chief-of-staff"} {
 		if !got[n] {
 			t.Errorf("pack lacks %s", n)
 		}
 	}
-	if len(all) != 5 {
-		t.Errorf("profiles = %d, want exactly lead, peer-sonnet, validator, steward, steward-standards", len(all))
+	if len(all) != 6 {
+		t.Errorf("profiles = %d, want exactly lead, peer-sonnet, validator, steward, steward-standards, chief-of-staff", len(all))
 	}
 }
 

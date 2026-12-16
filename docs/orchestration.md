@@ -129,6 +129,7 @@ tab.
 | Peer | child task | owns one bounded outcome from a Lead brief; has no orchestration tools |
 | Validator | child task | judges an exact commit against a stored contract, in a fresh context |
 | Steward seat | read-only review seat | second judgement of a finished item (below) |
+| Chief of Staff | goal seat (#1589) | weighs the goals and the shared quota; proposes priority and quota as Inbox decisions, never writes a goal |
 
 Sizing (a 0–10 complexity score) decides the route: S/M items go to one Lead
 alone, L items may use up to two Peers, XL items are split first. A Peer
@@ -153,7 +154,8 @@ prompt and, for seats, who it may launch (ADR-0014, ADR-0027):
 | `tools` | optional MCP tool allowlist (#1283), see [Per-profile tool allowlist](#per-profile-tool-allowlist-1283); unset shows every tool as before |
 
 `smind profile seed roles` seeds the role pack (`internal/profiles/rolepack.go`):
-`lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`.
+`lead`, `peer-sonnet`, `validator`, `steward`, `steward-standards`,
+`chief-of-staff`.
 Seeding is idempotent by name. `smind profile seed roles --check` / `--apply`
 reports and applies later changes to the pack text (`rolesync.go`; a backup
 first, customised fields only with `--take`). A follow-up to a seat's chat
@@ -1407,6 +1409,20 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   and the keys of its open decisions. A new budget or stalled decision also
   sends a push right away, at most once per goal, kind and day
   (`goal_alerts`). Spotting a stall is the stall detector's job (#1580).
+- **Chief of Staff seat (issue #1589).** A run of the `chief-of-staff`
+  profile (in the role pack) gets a fixed catalogue of three tools, whatever
+  its profile's orchestration and tool settings say: `goal_read` (a goal with
+  its children, spend ledger and decisions, or the root goals),
+  `goal_digest_read` (`goal.digests {days?}`, the daily digests of up to 7
+  days) and `goal_propose` (`goal.propose {goalId, kind, question,
+  budgetUsd?}`). A proposal is a goal decision that waits in the Inbox: kind
+  `priority` (put this goal first, or keep the order; recorded only, since
+  goals have no stored order yet) or kind `quota` with a proposed budget (set
+  this budget, or keep it; accepting sets the goal's budget). The daemon reads
+  the caller's profile from its run, so only that seat's run may propose. The
+  seat cannot create, activate or edit a goal, change a budget or grant
+  anything: those RPCs stay Human-only. The daily digest itself is written by
+  the daemon (#1582); the seat reads it.
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
   clone (never a task worktree), so an agent's edit to a script counts only

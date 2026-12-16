@@ -22,7 +22,7 @@ import (
 
 // PackVersion labels the pack (bumped with any seat text, together with rolepack_history.go):
 // a name for humans and for backups; the hashes decide what is stale.
-const PackVersion = 9
+const PackVersion = 10
 
 // Field kinds: prompt fields are what the daemon may update for an untouched profile;
 // capability fields change what a seat may do and are never changed without an explicit take.

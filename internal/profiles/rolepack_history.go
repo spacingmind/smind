@@ -150,4 +150,30 @@ var roleHistory = map[string]map[string][]string{
 			"716ecabb45ac6a88a049398fde2d3d5225c6dd3121ae9bbc5af457eb4baf056a",
 		},
 	},
+	"chief-of-staff": {
+		"instructions": {
+			"589d0f1f82b7c9690c9a9e53ba62c9075ee62cb8a58a11c08df21376b6b8c743",
+		},
+		"notes": {
+			"8ad4f30f2b651c180b138487c4ebcbde23a857c9eccfadf81f3be6455ec76a72",
+		},
+		"skills": {
+			"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+		},
+		"model": {
+			"c13e66682022f86247ee30b2336ba8d28a498e2b2f683b85dd5290315ceb7949",
+		},
+		"permissionMode": {
+			"37a8eec1ce19687d132fe29051dca629d164e2c4958ba141d5f4133a33f0688f",
+		},
+		"orchestrationTools": {
+			"fcbcf165908dd18a9e49f7ff27810176db8e9f63b4352213741664245224f8aa",
+		},
+		"childPolicy": {
+			"140bedbf9c3f6d56a9846d2ba7088798683f4da0c248231336e6a05679e4fdfe",
+		},
+		"onRateLimit": {
+			"716ecabb45ac6a88a049398fde2d3d5225c6dd3121ae9bbc5af457eb4baf056a",
+		},
+	},
 }

@@ -31,6 +31,8 @@ func TestDecisionOptions_FixedPerKind(t *testing.T) {
 		{DecisionBudget, "pause", EffectPause},
 		{DecisionStalled, "stop", EffectStop},
 		{DecisionPlanApproval, "approve", EffectNone},
+		{DecisionQuota, "accept", EffectSetBudget},
+		{DecisionPriority, "accept", EffectNone},
 	} {
 		if got, err := EffectOf(c.k, c.opt); err != nil || got != c.want {
 			t.Fatalf("EffectOf(%s, %s) = %q, %v; want %q", c.k, c.opt, got, err, c.want)
@@ -59,6 +61,9 @@ func TestNewDecision_Validate(t *testing.T) {
 		{"budget without amount", NewDecision{Kind: DecisionBudget, Question: "Raise?"}, false},
 		{"negative budget", NewDecision{Kind: DecisionBudget, Question: "Raise?", BudgetUSD: &neg}, false},
 		{"budget on a plan", NewDecision{Kind: DecisionPlanApproval, Question: "Approve?", BudgetUSD: &five}, false},
+		{"quota", NewDecision{Kind: DecisionQuota, Question: "Give it $5?", BudgetUSD: &five}, true},
+		{"quota without amount", NewDecision{Kind: DecisionQuota, Question: "Give it more?"}, false},
+		{"budget on a priority", NewDecision{Kind: DecisionPriority, Question: "First?", BudgetUSD: &five}, false},
 	} {
 		err := c.d.Validate()
 		if (err == nil) != c.ok {

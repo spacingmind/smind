@@ -18,7 +18,7 @@ export type InboxKind =
   | "host_refused"
   | "pr";
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
-export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed";
+export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed" | "priority" | "quota";
 
 export interface InboxItem {
   validatorProfile?: string;
@@ -35,7 +35,7 @@ export interface InboxItem {
   action?: FailureAction;
   /** A review item's passes (two-axis reviews only): the pass's seat verdict when done, and its status. */
   axes?: { axis: string; verdict?: string; status?: string; reason?: string }[];
-  /** A goal_decision item's sub-kind (plan_approval, budget, stalled, draft_approval), question, fixed options and proposed budget. */
+  /** A goal_decision item's sub-kind (plan_approval, budget, stalled, draft_approval, regressed, priority, quota), question, fixed options and proposed budget. */
   subKind?: GoalDecisionKind;
   question?: string;
   options?: { id: string; label: string }[];
@@ -93,6 +93,11 @@ export function canSnoozeOrResolve(item: Pick<InboxItem, "kind">): boolean {
   return item.kind !== "permission" && item.kind !== "question" && item.kind !== "goal_decision";
 }
 
+/** Whether a goal decision carries a proposed budget (budget and quota, #1589). */
+export function goalDecisionProposesBudget(kind: GoalDecisionKind | undefined): boolean {
+  return kind === "budget" || kind === "quota";
+}
+
 /** The pill of a goal decision: what it is about. */
 export function goalDecisionLabel(kind: GoalDecisionKind | undefined): string {
   if (kind === "plan_approval") return "Plan";
@@ -100,6 +105,8 @@ export function goalDecisionLabel(kind: GoalDecisionKind | undefined): string {
   if (kind === "stalled") return "Goal stalled";
   if (kind === "draft_approval") return "Draft";
   if (kind === "regressed") return "Goal regressed";
+  if (kind === "priority") return "Priority";
+  if (kind === "quota") return "Quota";
   return "Goal decision";
 }
 
