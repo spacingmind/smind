@@ -682,6 +682,16 @@ no behaviour change), `runs.CapacityNudger` checks on a periodic tick (default
   Eligible issues are open, labelled priority P1 or P2, not labelled `blocked`,
   and not already referenced by any live (non-archived) task title or branch in
   the workspace; they are ordered P1 before P2, then by issue number.
+- **Goal work first (#1581):** when the workspace has active goals, the nudge
+  lists their open work before plain P1/P2 issues. A goal's work is its open,
+  non-blocked issues labelled `goal:<id>` (the label a plan's issues get when
+  the plan is applied). Only active goals with a task linked in the workspace
+  count; paused, met and other finished goals, and goals whose budget (or a
+  budget above them) is reached, are skipped. Goals are ranked by deadline,
+  earliest first and goals without one last, then by age; inside a goal, P1
+  comes before P2 before unprioritized issues. One search, cached like the
+  P1/P2 pages, covers up to 10 goals, and P1/P2 issues fill the rest of the
+  list. With no such goals there is no goal search and the nudge is unchanged.
 - **Notice delivery & dedupe:** the daemon enqueues one `[capacity nudge]`
   block through the existing `child_event` notice queue (reusing the same
   sticky wake settings, debounce, headroom block, and wake meter), naming the
