@@ -321,6 +321,11 @@ type Registry struct {
 	// maxConcurrentRunsPerTree overrides defaultMaxConcurrentRunsPerTree
 	// when > 0 (see SetMaxConcurrentRunsPerTree). Guarded by mu.
 	maxConcurrentRunsPerTree int
+	// goalShareRunSlots and goalShareDailyUSD (#1590) are the run slots
+	// and daily spend active goals share; 0 turns that share off. Guarded
+	// by mu.
+	goalShareRunSlots int
+	goalShareDailyUSD float64
 
 	// smindHome is the daemon home passed to seats' built-in MCP server
 	// (SetSmindHome). Guarded by mu.
@@ -1281,6 +1286,14 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 	if err := reg.checkGoalBudget(resolveStartOptions(opts).origin, startPurpose(opts), taskID); err != nil {
 		restoreSwitched()
 		return "", err
+	}
+	// #1590: a goal at its share of runs or of today's spend waits.
+	if busy, err := reg.checkGoalShare(resolveStartOptions(opts).origin, startPurpose(opts), taskID); err != nil || busy != nil {
+		restoreSwitched()
+		if err != nil {
+			return "", err
+		}
+		return "", busy
 	}
 
 	// The profile's per-run limits (#1068, ADR-0027 R5) and the contract

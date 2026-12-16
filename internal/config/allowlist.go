@@ -104,6 +104,8 @@ var configKeys = []ConfigKey{
 	{Key: "orchestration.autoResumeAfterRestart", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "orchestration.progressDigestSeconds", Kind: kindInt, Default: "30", Reload: "live"},
 	{Key: "orchestration.goalDigestTime", Kind: kindString, Default: DefaultGoalDigestTime, Reload: "restart"},
+	{Key: "orchestration.goalShareRunSlots", Kind: kindInt, Default: strconv.Itoa(DefaultGoalShareRunSlots), Reload: "restart"},
+	{Key: "orchestration.goalShareDailyUsd", Kind: kindFloat, Default: "0", Reload: "restart"},
 	{Key: "events.busFromJournal", Kind: kindBool, Default: "false", Reload: "live"},
 	{Key: "permissions.onAskTimeout", Kind: kindString, Default: OnAskTimeoutHold, Reload: "live"},
 	{Key: "permissions.heldAskPolicy", Kind: kindString, Default: "escalate", Reload: "live"},

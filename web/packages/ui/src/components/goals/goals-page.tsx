@@ -71,6 +71,11 @@ export function deadlineText(deadline?: string): string {
   return `Due ${d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`;
 }
 
+/** A goal's share weight among active goals (#1590); unset counts as 1. */
+export function weightText(weight?: number): string {
+  return weight == null ? "1 (default)" : String(weight);
+}
+
 /** A budget in US dollars, or "No budget". */
 export function budgetText(budget?: number): string {
   if (budget == null) return "No budget";
@@ -95,6 +100,7 @@ function GoalForm({ parentId, onDone }: { parentId?: number; onDone: (g: Goal | 
   const [criteria, setCriteria] = useState("");
   const [deadline, setDeadline] = useState("");
   const [budget, setBudget] = useState("");
+  const [weight, setWeight] = useState("");
   const [autonomy, setAutonomy] = useState<GoalAutonomy>("L0");
   const [error, setError] = useState<string | null>(null);
 
@@ -121,6 +127,14 @@ function GoalForm({ parentId, onDone }: { parentId?: number; onDone: (g: Goal | 
         return;
       }
       input.budgetUsd = n;
+    }
+    if (weight.trim() !== "") {
+      const n = Number(weight);
+      if (!Number.isInteger(n) || n < 1 || n > 10) {
+        setError("The weight is a whole number from 1 to 10.");
+        return;
+      }
+      input.weight = n;
     }
     setError(null);
     try {
@@ -149,7 +163,7 @@ function GoalForm({ parentId, onDone }: { parentId?: number; onDone: (g: Goal | 
           placeholder="How we know it is met, for example a script or a metric."
         />
       </label>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
           <span aria-hidden>Deadline</span>
           <Input aria-label="Deadline" type="date" data-testid="goal-form-deadline" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
@@ -157,6 +171,10 @@ function GoalForm({ parentId, onDone }: { parentId?: number; onDone: (g: Goal | 
         <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
           <span aria-hidden>Budget (USD)</span>
           <Input aria-label="Budget (USD)" inputMode="decimal" data-testid="goal-form-budget" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Optional" />
+        </div>
+        <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+          <span aria-hidden>Weight (1 to 10)</span>
+          <Input aria-label="Weight (1 to 10)" inputMode="numeric" data-testid="goal-form-weight" value={weight} onChange={(e) => setWeight(e.target.value)} placeholder="1" />
         </div>
         <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
           Autonomy
@@ -389,6 +407,7 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
       <dl className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2" data-testid="goal-facts">
         <Fact label="Deadline">{deadlineText(goal.deadline)}</Fact>
         <Fact label="Budget">{budgetText(goal.budgetUsd)}</Fact>
+        <Fact label="Weight">{weightText(goal.weight)}</Fact>
         <Fact label="Autonomy">{goal.autonomy ?? "L0"}</Fact>
         <Fact label="Owner">{goal.pack || "Not set"}</Fact>
         <Fact label="Criteria">{goal.criteria || "Not set"}</Fact>

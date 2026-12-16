@@ -325,6 +325,14 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		restoreSwitched()
 		return StartOutcome{}, err
 	}
+	// #1590: read the goal share now (store reads, before reg.mu); it
+	// refuses only an immediate start, as the tree guard does, so a send
+	// to a busy chat still queues.
+	shareBusy, err := reg.checkGoalShare(source, startPurpose(opts), taskID)
+	if err != nil {
+		restoreSwitched()
+		return StartOutcome{}, err
+	}
 
 	notify := true
 	if o := resolveStartOptions(opts); o.notifySet {
@@ -516,6 +524,7 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 	var busyRunID string
 	var archiving, syncingTask, draining bool
 	var treeFull *TreeBusyError
+	var goalShareFull *GoalShareBusyError
 	var folderBusy *FolderBusyError
 	func() {
 		if reg.draining.Load() {
@@ -572,6 +581,10 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 				return
 			}
 		}
+		if shareBusy != nil {
+			goalShareFull = shareBusy
+			return
+		}
 		reg.runs[id] = r
 		reg.cancelACPLoads(r.chatID)
 	}()
@@ -589,6 +602,11 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 		cancel()
 		restoreSwitched()
 		return StartOutcome{}, treeFull
+	}
+	if goalShareFull != nil {
+		cancel()
+		restoreSwitched()
+		return StartOutcome{}, goalShareFull
 	}
 
 	if draining {
@@ -976,6 +994,12 @@ func (reg *Registry) deliverOne(chatID int64) {
 				// The task tree is at its concurrency limit; the slot frees
 				// when ANY run in the tree ends, which finish covers via
 				// its DeliverQueued retry. Leave it queued.
+				return
+			}
+			var shareErr *GoalShareBusyError
+			if errors.As(err, &shareErr) {
+				// #1590: the item's goal is at its share; any run's finish
+				// (or a new day) delivers it again. Leave it queued.
 				return
 			}
 			if errors.Is(err, ErrTaskSyncing) {

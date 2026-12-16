@@ -213,12 +213,18 @@ func levelName(l goal.BudgetLevel) string {
 
 // goalOwnSpend adds up the runs recorded for goalID.
 func (s *Store) goalOwnSpend(goalID int64, prices []goal.Price) (goal.Spend, error) {
+	return s.goalOwnSpendSince(goalID, prices, time.Time{})
+}
+
+// goalOwnSpendSince adds up the runs recorded for goalID at or after since;
+// the zero time counts every run.
+func (s *Store) goalOwnSpendSince(goalID int64, prices []goal.Price, since time.Time) (goal.Spend, error) {
 	rows, err := s.db.Query(`SELECT r.status = 'running', u.run_id IS NOT NULL, u.cost_usd, COALESCE(u.model, r.model, ''),
 			u.input_tokens, u.cached_input_tokens, u.cache_write_tokens, u.output_tokens
 		FROM goal_runs g
 		JOIN runs r ON r.id = g.run_id
 		LEFT JOIN run_usage u ON u.run_id = r.id
-		WHERE g.goal_id = ?`, goalID)
+		WHERE g.goal_id = ? AND g.recorded_at >= ?`, goalID, since.UTC())
 	if err != nil {
 		return goal.Spend{}, fmt.Errorf("goal spend %d: %w", goalID, err)
 	}

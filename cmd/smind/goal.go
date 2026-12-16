@@ -21,8 +21,8 @@ import (
 const goalUsage = `usage:
   smind goal ls [--state <state>] [--parent <id>] [--roots] [--json]
   smind goal show <id> [--json]
-  smind goal create --title <text> [--parent <id>] [--pack <name>] [--criteria <text>] [--deadline <YYYY-MM-DD>] [--budget <usd>] [--autonomy L0|L1|L2|L3] [--connections a,b] [--json]
-  smind goal edit <id> [--title ...] [--pack ...] [--criteria ...] [--deadline ...|--clear-deadline] [--budget ...|--clear-budget] [--autonomy ...] [--connections a,b] [--json]
+  smind goal create --title <text> [--parent <id>] [--pack <name>] [--criteria <text>] [--deadline <YYYY-MM-DD>] [--budget <usd>] [--weight 1-10] [--autonomy L0|L1|L2|L3] [--connections a,b] [--json]
+  smind goal edit <id> [--title ...] [--pack ...] [--criteria ...] [--deadline ...|--clear-deadline] [--budget ...|--clear-budget] [--weight ...|--clear-weight] [--autonomy ...] [--connections a,b] [--json]
   smind goal activate|pause|resume|stop|met|missed <id> [--json]
   smind goal export [<id>] [-o <file>]
   smind goal import <file|-> [--parent <id>] [--json]
@@ -39,6 +39,7 @@ type goalCLI struct {
 	BudgetUSD   *float64   `json:"budgetUsd,omitempty"`
 	Autonomy    string     `json:"autonomy,omitempty"`
 	Connections []string   `json:"connections,omitempty"`
+	Weight      *int       `json:"weight,omitempty"`
 	State       string     `json:"state"`
 	CreatedAt   time.Time  `json:"createdAt"`
 	UpdatedAt   time.Time  `json:"updatedAt"`
@@ -204,6 +205,9 @@ func printGoal(g goalCLI) {
 	if g.BudgetUSD != nil {
 		fmt.Printf("  budget:      $%.2f\n", *g.BudgetUSD)
 	}
+	if g.Weight != nil {
+		fmt.Printf("  weight:      %d\n", *g.Weight)
+	}
 	if len(g.Connections) > 0 {
 		fmt.Printf("  connections: %s\n", strings.Join(g.Connections, ", "))
 	}
@@ -218,7 +222,9 @@ type goalFieldFlags struct {
 	title, pack, criteria      *string
 	deadline, autonomy, conns  *string
 	budget                     *float64
+	weight                     *int
 	clearDeadline, clearBudget *bool
+	clearWeight                *bool
 	asJSON                     *bool
 }
 
@@ -230,12 +236,14 @@ func newGoalFieldFlags(name string, edit bool) *goalFieldFlags {
 	f.criteria = fs.String("criteria", "", "success criteria: a criteria script or metric reference (- reads stdin)")
 	f.deadline = fs.String("deadline", "", "deadline day (YYYY-MM-DD) or RFC 3339 time")
 	f.budget = fs.Float64("budget", 0, "budget in USD")
+	f.weight = fs.Int("weight", 0, "share weight among active goals, 1 to 10 (unset counts as 1)")
 	f.autonomy = fs.String("autonomy", "", "L0 (default), L1, L2 or L3")
 	f.conns = fs.String("connections", "", "granted connections, comma-separated")
 	f.asJSON = fs.Bool("json", false, "output JSON")
 	if edit {
 		f.clearDeadline = fs.Bool("clear-deadline", false, "remove the deadline")
 		f.clearBudget = fs.Bool("clear-budget", false, "remove the budget")
+		f.clearWeight = fs.Bool("clear-weight", false, "remove the weight")
 	}
 	return f
 }
@@ -306,6 +314,9 @@ func cmdGoalCreate(args []string) int {
 	if set["budget"] {
 		g["budgetUsd"] = *f.budget
 	}
+	if set["weight"] {
+		g["weight"] = *f.weight
+	}
 	if set["connections"] {
 		g["connections"] = splitConnections(*f.conns)
 	}
@@ -363,6 +374,12 @@ func cmdGoalEdit(args []string) int {
 	}
 	if set["clear-budget"] && *f.clearBudget {
 		e["clearBudget"] = true
+	}
+	if set["weight"] {
+		e["weight"] = *f.weight
+	}
+	if set["clear-weight"] && *f.clearWeight {
+		e["clearWeight"] = true
 	}
 	if set["connections"] {
 		e["connections"] = splitConnections(*f.conns)

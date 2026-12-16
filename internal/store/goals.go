@@ -20,7 +20,7 @@ import (
 // ErrGoalNotFound is returned for a goal id that does not exist.
 var ErrGoalNotFound = errors.New("goal not found")
 
-const goalColumns = `id, parent_id, title, pack, criteria, deadline, budget_usd, autonomy, state, connections, created_at, updated_at`
+const goalColumns = `id, parent_id, title, pack, criteria, deadline, budget_usd, autonomy, state, connections, weight, created_at, updated_at`
 
 func scanGoal(r rowScanner) (goal.Goal, error) {
 	var (
@@ -31,8 +31,9 @@ func scanGoal(r rowScanner) (goal.Goal, error) {
 		autonomy string
 		state    string
 		conns    string
+		weight   sql.NullInt64
 	)
-	if err := r.Scan(&g.ID, &parent, &g.Title, &g.Pack, &g.Criteria, &deadline, &budget, &autonomy, &state, &conns, &g.CreatedAt, &g.UpdatedAt); err != nil {
+	if err := r.Scan(&g.ID, &parent, &g.Title, &g.Pack, &g.Criteria, &deadline, &budget, &autonomy, &state, &conns, &weight, &g.CreatedAt, &g.UpdatedAt); err != nil {
 		return goal.Goal{}, err
 	}
 	if parent.Valid {
@@ -46,6 +47,10 @@ func scanGoal(r rowScanner) (goal.Goal, error) {
 	if budget.Valid {
 		b := budget.Float64
 		g.BudgetUSD = &b
+	}
+	if weight.Valid {
+		w := int(weight.Int64)
+		g.Weight = &w
 	}
 	g.Autonomy = goal.Autonomy(autonomy)
 	g.State = goal.State(state)
@@ -204,9 +209,9 @@ func insertGoal(x goalExecer, parentID *int64, f goal.Fields, now time.Time) (in
 	if err != nil {
 		return 0, err
 	}
-	res, err := x.Exec(`INSERT INTO goals (parent_id, title, pack, criteria, deadline, budget_usd, autonomy, state, connections, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		goalNullInt(parentID), f.Title, f.Pack, f.Criteria, goalNullTime(f.Deadline), goalNullFloat(f.BudgetUSD), string(f.Autonomy), string(goal.StateDraft), string(conns), now, now)
+	res, err := x.Exec(`INSERT INTO goals (parent_id, title, pack, criteria, deadline, budget_usd, autonomy, state, connections, weight, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		goalNullInt(parentID), f.Title, f.Pack, f.Criteria, goalNullTime(f.Deadline), goalNullFloat(f.BudgetUSD), string(f.Autonomy), string(goal.StateDraft), string(conns), goalNullWeight(f.Weight), now, now)
 	if err != nil {
 		return 0, fmt.Errorf("create goal: %w", err)
 	}
@@ -232,6 +237,13 @@ func goalNullTime(p *time.Time) any {
 		return nil
 	}
 	return p.UTC()
+}
+
+func goalNullWeight(p *int) any {
+	if p == nil {
+		return nil
+	}
+	return *p
 }
 
 func goalNullFloat(p *float64) any {
@@ -327,8 +339,8 @@ func editGoalTx(tx *sql.Tx, id int64, e goal.Edit, actor string) (goal.Goal, err
 	if err != nil {
 		return goal.Goal{}, err
 	}
-	if _, err := tx.Exec(`UPDATE goals SET title = ?, pack = ?, criteria = ?, deadline = ?, budget_usd = ?, autonomy = ?, connections = ?, updated_at = ? WHERE id = ?`,
-		f.Title, f.Pack, f.Criteria, goalNullTime(f.Deadline), goalNullFloat(f.BudgetUSD), string(f.Autonomy), string(conns), time.Now().UTC(), id); err != nil {
+	if _, err := tx.Exec(`UPDATE goals SET title = ?, pack = ?, criteria = ?, deadline = ?, budget_usd = ?, autonomy = ?, connections = ?, weight = ?, updated_at = ? WHERE id = ?`,
+		f.Title, f.Pack, f.Criteria, goalNullTime(f.Deadline), goalNullFloat(f.BudgetUSD), string(f.Autonomy), string(conns), goalNullWeight(f.Weight), time.Now().UTC(), id); err != nil {
 		return goal.Goal{}, fmt.Errorf("edit goal: %w", err)
 	}
 	if f.Autonomy != g.Autonomy {
