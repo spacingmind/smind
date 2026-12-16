@@ -103,7 +103,11 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if decs == nil {
 				decs = []store.GoalDecision{}
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs}, nil
+			changes, err := db.ListGoalAutonomyChanges(g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"
@@ -138,7 +142,7 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err := goalNeedID(m, p.ID); err != nil {
 				return nil, err
 			}
-			g, err := db.EditGoal(p.ID, p.Edit)
+			g, err := db.EditGoalAs(p.ID, p.Edit, inboxActor(rc))
 			if err != nil {
 				return nil, goalErr(m, err)
 			}

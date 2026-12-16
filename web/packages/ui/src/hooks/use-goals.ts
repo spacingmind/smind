@@ -44,13 +44,13 @@ export function useGoalDetail(id: number | null) {
     queryFn: async (): Promise<GoalDetail> => {
       if (!client) throw new Error("no daemon connection");
       const answer = await client.call<GoalDetail>("goal.get", { id });
-      return { goal: answer.goal, children: answer.children ?? [] };
+      return { goal: answer.goal, children: answer.children ?? [], autonomyChanges: answer.autonomyChanges ?? [] };
     },
   });
 }
 
 /**
- * Goal writes (`goal.create`, `goal.setState`). Every goal write is human-only on the daemon; an agent or relay
+ * Goal writes (`goal.create`, `goal.setState`, `goal.edit`). Every goal write is human-only on the daemon; an agent or relay
  * session gets `forbidden`. Each success invalidates every cached goal read.
  */
 export function useGoalActions() {
@@ -76,5 +76,15 @@ export function useGoalActions() {
     onSuccess: invalidate,
   });
 
-  return { create, setState };
+  /** Changes the autonomy level (`goal.edit {autonomy}`, #1587); the daemon records each change. */
+  const setAutonomy = useMutation({
+    mutationFn: async ({ id, autonomy }: { id: number; autonomy: GoalAutonomy }): Promise<Goal> => {
+      if (!client) throw new Error("no daemon connection");
+      const answer = await client.call<{ goal: Goal }>("goal.edit", { id, edit: { autonomy } });
+      return answer.goal;
+    },
+    onSuccess: invalidate,
+  });
+
+  return { create, setState, setAutonomy };
 }

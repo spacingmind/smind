@@ -1438,3 +1438,14 @@ CREATE TABLE IF NOT EXISTS goal_decisions (
     created_at   TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_goal_decisions_open ON goal_decisions(state, goal_id);
+
+-- Every change of a goal's autonomy level (#1587): who moved it, from and to.
+CREATE TABLE IF NOT EXISTS goal_autonomy_changes (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id    INTEGER NOT NULL REFERENCES goals(id),
+    from_level TEXT NOT NULL,
+    to_level   TEXT NOT NULL,
+    actor      TEXT NOT NULL DEFAULT '',
+    changed_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_autonomy_changes_goal ON goal_autonomy_changes(goal_id, id);

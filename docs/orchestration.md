@@ -1303,6 +1303,27 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   decisions and its open ones leave the Inbox. `goal.get` returns a goal's
   decisions, so agents can read them; the item cannot be snoozed or resolved
   without an answer in the app.
+- **Autonomy levels (issue #1587).** A goal's level gates each step toward
+  it; `internal/goal/autonomy.go` holds the one table, and producers ask it
+  before a step. *allow* runs the step on its own, *ask* waits for the Human's
+  answer in the Inbox, *refuse* means agents do not take the step.
+
+  | Step | L0 | L1 | L2 | L3 |
+  |---|---|---|---|---|
+  | An agent drafts a plan | refuse | allow | allow | allow |
+  | A plan's work starts | refuse | ask | ask | allow |
+  | The daemon acts under a Human rule (enqueue a validated merge, send under a standing rule) | ask | ask | allow | allow |
+  | An agent changes a running plan | refuse | ask | ask | allow |
+
+  An unknown level reads as L0 and an unknown step is refused, so a gap never
+  widens authority. Only the Human changes the level (`goal.edit`, Human-only);
+  each change is stored in `goal_autonomy_changes` with who made it and when,
+  and `goal.get` returns them as `autonomyChanges`. The goal page shows the
+  level, what it allows, the record of changes, and the evidence for the level
+  (first-pass rate, reverts, edits to drafts), which says "not measured yet"
+  until runs and drafts are linked to goals. No producer consults the table
+  yet: the planner (#1577), the goal runner (#1580) and rule actions (#1420)
+  do when they land.
 - **YAML.** `smind goal export [<id>]` (`goal.export`) writes a goal and its
   descendants, or every goal, as a nested YAML tree (`goals:` with `children:`;
   deadlines as `YYYY-MM-DD`). `smind goal import <file>` (`goal.import`) reads the

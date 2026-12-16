@@ -301,3 +301,40 @@ func TestGoalExportImport_YAMLRoundTrip(t *testing.T) {
 		t.Fatalf("goals after a refused import = %d, want 4 (nothing half-imported)", len(n))
 	}
 }
+
+// TestAutonomy_ChangeHumanOnly (#1587): only the Human changes a goal's
+// level, and every change is recorded with who made it; agents read the
+// record through goal.get.
+func TestAutonomy_ChangeHumanOnly(t *testing.T) {
+	e := newGoalEnv(t)
+	g := e.create(t, nil, "Grow the newsletter")
+	if err := e.call(t, e.agent, "goal.edit", map[string]any{"id": g.ID, "edit": map[string]any{"autonomy": "L3"}}, nil); goalErrCode(err) != codeForbidden {
+		t.Fatalf("agent autonomy change err = %v, want forbidden", err)
+	}
+	for _, level := range []string{"L1", "L2"} {
+		if err := e.call(t, e.human, "goal.edit", map[string]any{"id": g.ID, "edit": map[string]any{"autonomy": level}}, nil); err != nil {
+			t.Fatalf("human sets %s: %v", level, err)
+		}
+	}
+	// An edit that leaves the level as it is records nothing.
+	if err := e.call(t, e.human, "goal.edit", map[string]any{"id": g.ID, "edit": map[string]any{"title": "Grow the list", "autonomy": "L2"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Goal            goal.Goal
+		AutonomyChanges []store.GoalAutonomyChange
+	}
+	if err := e.call(t, e.agent, "goal.get", map[string]any{"id": g.ID}, &out); err != nil {
+		t.Fatalf("agent goal.get: %v", err)
+	}
+	if out.Goal.Autonomy != goal.AutonomyL2 {
+		t.Fatalf("autonomy = %s, want L2", out.Goal.Autonomy)
+	}
+	c := out.AutonomyChanges
+	if len(c) != 2 || c[0].From != goal.AutonomyL1 || c[0].To != goal.AutonomyL2 || c[1].From != goal.AutonomyL0 || c[1].To != goal.AutonomyL1 {
+		t.Fatalf("autonomy changes = %+v, want L1->L2 then L0->L1 (newest first)", c)
+	}
+	if c[0].Actor == "" || c[0].ChangedAt.IsZero() {
+		t.Fatalf("change %+v lacks who or when", c[0])
+	}
+}

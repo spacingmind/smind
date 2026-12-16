@@ -290,21 +290,25 @@ func (s *Store) ImportGoals(parentID *int64, parsed []goal.Parsed) ([]goal.Goal,
 
 // EditGoal changes a goal's fields. A finished goal (met, missed, stopped)
 // is kept as it ended and refuses edits.
-func (s *Store) EditGoal(id int64, e goal.Edit) (goal.Goal, error) {
+func (s *Store) EditGoal(id int64, e goal.Edit) (goal.Goal, error) { return s.EditGoalAs(id, e, "") }
+
+// EditGoalAs is EditGoal with the actor recorded on an autonomy change.
+func (s *Store) EditGoalAs(id int64, e goal.Edit, actor string) (goal.Goal, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return goal.Goal{}, err
 	}
 	defer tx.Rollback()
-	g, err := editGoalTx(tx, id, e)
+	g, err := editGoalTx(tx, id, e, actor)
 	if err != nil {
 		return goal.Goal{}, err
 	}
 	return g, tx.Commit()
 }
 
-// editGoalTx is EditGoal inside the caller's transaction.
-func editGoalTx(tx *sql.Tx, id int64, e goal.Edit) (goal.Goal, error) {
+// editGoalTx is EditGoal inside the caller's transaction. A change of the
+// autonomy level is recorded with actor in the same transaction (#1587).
+func editGoalTx(tx *sql.Tx, id int64, e goal.Edit, actor string) (goal.Goal, error) {
 	if e.Empty() {
 		return goal.Goal{}, fmt.Errorf("%w: name at least one field to change", goal.ErrInvalid)
 	}
@@ -326,6 +330,12 @@ func editGoalTx(tx *sql.Tx, id int64, e goal.Edit) (goal.Goal, error) {
 	if _, err := tx.Exec(`UPDATE goals SET title = ?, pack = ?, criteria = ?, deadline = ?, budget_usd = ?, autonomy = ?, connections = ?, updated_at = ? WHERE id = ?`,
 		f.Title, f.Pack, f.Criteria, goalNullTime(f.Deadline), goalNullFloat(f.BudgetUSD), string(f.Autonomy), string(conns), time.Now().UTC(), id); err != nil {
 		return goal.Goal{}, fmt.Errorf("edit goal: %w", err)
+	}
+	if f.Autonomy != g.Autonomy {
+		if _, err := tx.Exec(`INSERT INTO goal_autonomy_changes (goal_id, from_level, to_level, actor, changed_at) VALUES (?, ?, ?, ?, ?)`,
+			id, string(g.Autonomy), string(f.Autonomy), actor, time.Now().UTC()); err != nil {
+			return goal.Goal{}, fmt.Errorf("record autonomy change: %w", err)
+		}
 	}
 	return getGoal(tx, id)
 }
@@ -391,4 +401,37 @@ func setGoalStateTx(tx *sql.Tx, id int64, to goal.State) (goal.Goal, []goal.Goal
 		return goal.Goal{}, nil, err
 	}
 	return g, stopped, nil
+}
+
+// GoalAutonomyChange is one recorded change of a goal's autonomy level.
+type GoalAutonomyChange struct {
+	ID        int64         `json:"id"`
+	GoalID    int64         `json:"goalId"`
+	From      goal.Autonomy `json:"from"`
+	To        goal.Autonomy `json:"to"`
+	Actor     string        `json:"actor,omitempty"`
+	ChangedAt time.Time     `json:"changedAt"`
+}
+
+// ListGoalAutonomyChanges lists the autonomy changes of one goal, newest
+// first.
+func (s *Store) ListGoalAutonomyChanges(goalID int64) ([]GoalAutonomyChange, error) {
+	rows, err := s.db.Query(`SELECT id, goal_id, from_level, to_level, actor, changed_at FROM goal_autonomy_changes WHERE goal_id = ? ORDER BY id DESC`, goalID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []GoalAutonomyChange{}
+	for rows.Next() {
+		var (
+			c        GoalAutonomyChange
+			from, to string
+		)
+		if err := rows.Scan(&c.ID, &c.GoalID, &from, &to, &c.Actor, &c.ChangedAt); err != nil {
+			return nil, err
+		}
+		c.From, c.To, c.ChangedAt = goal.Autonomy(from), goal.Autonomy(to), c.ChangedAt.UTC()
+		out = append(out, c)
+	}
+	return out, rows.Err()
 }
