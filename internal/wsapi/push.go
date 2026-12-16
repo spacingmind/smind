@@ -330,6 +330,14 @@ func pushInput(e Event) (push.Input, bool) {
 			return push.Input{}, false
 		}
 		return push.Input{Kind: push.KindPR, Key: "pr:" + strconv.FormatInt(p.WatchID, 10) + ":" + strconv.FormatInt(last, 10), TaskID: p.TaskID}, true
+	case TopicGoalAlert:
+		// #1582: a new budget or stalled goal decision, at most once per
+		// goal, kind and day; the decision itself is in the Inbox.
+		p, ok := e.Payload.(goalAlertPayload)
+		if !ok || p.GoalID <= 0 {
+			return push.Input{}, false
+		}
+		return goalAlertPush(p), true
 	case TopicLineStopPulled:
 		p, ok := e.Payload.(lineStopPulledPayload)
 		if !ok || p.WorkspaceID <= 0 {

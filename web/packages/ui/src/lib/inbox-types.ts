@@ -6,6 +6,7 @@ export type InboxKind =
   | "permission"
   | "question"
   | "goal_decision"
+  | "goal_digest"
   | "run_failed"
   | "handoff_blocked"
   | "steward_decision"
@@ -39,6 +40,8 @@ export interface InboxItem {
   question?: string;
   options?: { id: string; label: string }[];
   budgetUsd?: number;
+  /** A goal_digest item's lines, one per goal: what moved, what it spent, and the inbox keys of its open decisions. */
+  digest?: { goalId: number; title: string; moved?: string[]; spentUsd: number; waiting: number; drafts: number; decisionKeys?: string[] }[];
   links: {
     taskId?: number;
     runId?: string;
@@ -65,6 +68,7 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "permission", label: "Needs you now" },
   { kind: "question", label: "Questions" },
   { kind: "goal_decision", label: "Goal decisions" },
+  { kind: "goal_digest", label: "Daily digest" },
   { kind: "run_failed", label: "Runs that need you" },
   { kind: "handoff_blocked", label: "Blocked tasks" },
   { kind: "steward_decision", label: "Steward decisions" },

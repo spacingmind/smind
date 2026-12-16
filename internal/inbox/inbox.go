@@ -61,6 +61,11 @@ const (
 	// (#1579): plan approval, budget, stalled goal or draft approval. Its
 	// options are fixed per sub-kind (internal/goal).
 	KindGoalDecision = "goal_decision"
+
+	// KindGoalDigest is one workspace's daily goal digest (#1582): per goal,
+	// what moved, what it spent, what waits on the Human and which drafts
+	// wait for approval, with links to each goal and its open decisions.
+	KindGoalDigest = "goal_digest"
 )
 
 // Item states.
@@ -119,6 +124,22 @@ type Item struct {
 	Options []goal.Option `json:"options,omitempty"`
 	// BudgetUSD is a budget decision's proposed budget.
 	BudgetUSD *float64 `json:"budgetUsd,omitempty"`
+	// Digest is a goal_digest's lines, one per goal; omitted for every
+	// other item.
+	Digest []DigestLine `json:"digest,omitempty"`
+}
+
+// DigestLine is one goal's line of a goal_digest item. GoalID opens the goal
+// page; DecisionKeys are the inbox keys of its open decisions, drafts
+// included.
+type DigestLine struct {
+	GoalID       int64    `json:"goalId"`
+	Title        string   `json:"title"`
+	Moved        []string `json:"moved,omitempty"`
+	SpentUSD     float64  `json:"spentUsd"`
+	Waiting      int      `json:"waiting"`
+	Drafts       int      `json:"drafts"`
+	DecisionKeys []string `json:"decisionKeys,omitempty"`
 }
 
 // ItemAxis is one pass of a two-axis review on a review item.
@@ -234,6 +255,19 @@ type GoalDecision struct {
 	BudgetUSD *float64
 	At        time.Time
 }
+
+// GoalDigest is a stored daily goal digest as the inbox sees it (#1582).
+type GoalDigest struct {
+	ID             int64
+	WorkspaceID    int64
+	WorkspaceTitle string
+	Day            string
+	Body           goal.Digest
+	At             time.Time
+}
+
+// GoalDigestKey is the key of a goal_digest item.
+func GoalDigestKey(id int64) string { return fmt.Sprintf("goal_digest:%d", id) }
 
 // GoalDecisionKey is the key of a goal_decision item.
 func GoalDecisionKey(id int64) string { return fmt.Sprintf("goal_decision:%d", id) }
@@ -362,6 +396,9 @@ type Service struct {
 	// GoalDecisions lists the open decisions of unfinished goals (#1579).
 	// Nil: nothing derived.
 	GoalDecisions func() []GoalDecision
+	// GoalDigests lists the recent daily goal digests (#1582). Nil: nothing
+	// derived.
+	GoalDigests func() []GoalDigest
 	// HostAdvisories lists the host-pressure advisories raised for live chats
 	// (#1460). Nil: nothing derived.
 	HostAdvisories func() []HostAdvisory
@@ -725,6 +762,11 @@ func (s *Service) derive() ([]Item, error) {
 			items = append(items, goalDecisionItem(d))
 		}
 	}
+	if s.GoalDigests != nil {
+		for _, d := range s.GoalDigests() {
+			items = append(items, goalDigestItem(d))
+		}
+	}
 	if s.HostAdvisories != nil {
 		for _, h := range s.HostAdvisories() {
 			attention := "normal"
@@ -764,6 +806,27 @@ func goalDecisionItem(d GoalDecision) Item {
 		Summary: clip(d.Question, MaxSummary), CreatedAt: d.At, Attention: attention,
 		SubKind: string(d.Kind), Question: d.Question, Options: d.Kind.Options(), BudgetUSD: d.BudgetUSD,
 		Links: Links{GoalID: d.GoalID, GoalDecisionID: d.ID},
+	}
+}
+
+// goalDigestItem is a daily digest's row: one line per goal, each linking
+// to the goal and its open decisions.
+func goalDigestItem(d GoalDigest) Item {
+	where := d.WorkspaceTitle
+	if where == "" {
+		where = "goals without a workspace"
+	}
+	lines := make([]DigestLine, 0, len(d.Body.Goals))
+	for _, g := range d.Body.Goals {
+		l := DigestLine{GoalID: g.GoalID, Title: clip(g.Title, MaxSummary), Moved: g.Moved, SpentUSD: g.SpentUSD, Waiting: len(g.Waiting), Drafts: len(g.Drafts)}
+		for _, dec := range append(append([]goal.DigestDecision(nil), g.Waiting...), g.Drafts...) {
+			l.DecisionKeys = append(l.DecisionKeys, GoalDecisionKey(dec.ID))
+		}
+		lines = append(lines, l)
+	}
+	return Item{
+		Key: GoalDigestKey(d.ID), Kind: KindGoalDigest, Title: clip("Daily digest "+d.Day+": "+where, MaxSummary),
+		Summary: clip(d.Body.Summary(), MaxSummary), CreatedAt: d.At, Attention: "normal", Digest: lines,
 	}
 }
 

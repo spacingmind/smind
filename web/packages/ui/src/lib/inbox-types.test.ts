@@ -16,4 +16,16 @@ describe("groupInbox", () => {
     } as InboxItem;
     expect(groupInbox([item])).toEqual([]);
   });
+
+  it("a daily goal digest has its own group after goal decisions", () => {
+    const base = { title: "", summary: "", createdAt: "2026-12-16T09:00:00Z", state: "new", attention: "normal", links: {} } as const;
+    const groups = groupInbox([
+      { ...base, key: "goal_digest:1", kind: "goal_digest" } as InboxItem,
+      { ...base, key: "goal_decision:2", kind: "goal_decision" } as InboxItem,
+    ]);
+    expect(groups.map((g) => [g.kind, g.label])).toEqual([
+      ["goal_decision", "Goal decisions"],
+      ["goal_digest", "Daily digest"],
+    ]);
+  });
 });

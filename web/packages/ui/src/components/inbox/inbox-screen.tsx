@@ -30,7 +30,7 @@ const BASE_PADDING_PX = 8;
 /** The tone of an item's pill: a failed or blocked verdict and a permission ask for attention, a ready pass and a stall are calmer. */
 function tone(item: InboxItem): StatusBadgeStatus {
   if (item.kind === "permission" || item.kind === "question" || item.kind === "host_pair" || item.kind === "goal_decision") return "warning";
-  if (item.kind === "stall" || item.kind === "host_down") return "neutral";
+  if (item.kind === "stall" || item.kind === "host_down" || item.kind === "goal_digest") return "neutral";
   if (item.kind === "host_refused") return "danger";
   if (item.kind === "run_failed") return item.attention === "high" ? "danger" : "warning";
   // A watched PR: the daemon marks a failing check, a conflict, changes requested and a merge as high. Merged is not an error, so the
@@ -43,6 +43,7 @@ function kindLabel(item: InboxItem): string {
   if (item.kind === "permission") return "Permission";
   if (item.kind === "question") return "Question";
   if (item.kind === "goal_decision") return goalDecisionLabel(item.subKind);
+  if (item.kind === "goal_digest") return "Daily digest";
   if (item.kind === "review") return "Steward review";
   if (item.kind === "stall") return "Stalled";
   if (item.kind === "host_pair") return "Pairing";
@@ -363,7 +364,10 @@ function InboxRow({
               </span>
             )}
           </span>
-          <span className="break-words text-ui-sm text-muted-foreground" data-testid={`inbox-summary-${item.key}`}>
+          <span
+            className={`break-words text-ui-sm text-muted-foreground${item.kind === "goal_digest" ? " whitespace-pre-line" : ""}`}
+            data-testid={`inbox-summary-${item.key}`}
+          >
             {item.kind === "goal_decision" && item.question ? item.question : item.summary}
           </span>
           {item.kind === "verdict" && item.validatorProfile && <span className="break-all text-ui-sm text-muted-foreground">Validator: {item.validatorProfile}</span>}
