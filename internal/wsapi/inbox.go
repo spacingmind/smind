@@ -247,8 +247,9 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return out
 		},
-		Stalls:    stalled.current,
-		HostPairs: hostPairs,
+		GoalDigests: func() []inbox.GoalDigest { return goalDigestItems(db) },
+		Stalls:      stalled.current,
+		HostPairs:   hostPairs,
 		HostLinkIssues: func() []inbox.HostLinkIssue {
 			if f := h.linkIssues.Load(); f != nil {
 				return (*f)()

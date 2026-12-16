@@ -1396,6 +1396,17 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   item became is stored in `goal_plan_items`, one row per item, so a pass
   after a restart or a failed call does only what is left, and `goal.get`
   returns it as `planItems`. Waiting and rejected plans make nothing.
+- **Daily digest and alerts (issue #1582).** Once a day, at
+  `orchestration.goalDigestTime` (local `HH:MM`, default `09:00`; `off` turns
+  it off; a change needs a restart), the daemon writes one digest per
+  workspace for the goals that moved since the last one: state changes, linked
+  tasks, plan items, decisions asked and answered, and spend. A day with
+  nothing moved writes nothing. Goals with no linked task share one digest.
+  Digests are stored in `goal_digests` (one per workspace and day) and show in
+  the Inbox as "Daily digest" items for 7 days; each line carries its goal id
+  and the keys of its open decisions. A new budget or stalled decision also
+  sends a push right away, at most once per goal, kind and day
+  (`goal_alerts`). Spotting a stall is the stall detector's job (#1580).
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
   clone (never a task worktree), so an agent's edit to a script counts only

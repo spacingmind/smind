@@ -922,6 +922,10 @@ type OrchestrationConfig struct {
 	// needs-continue runs with no side effects once after a daemon restart
 	// (#1207). Default false (opt-in); live-reloadable via config.reload.
 	AutoResumeAfterRestart bool `yaml:"autoResumeAfterRestart"`
+	// GoalDigestTime (#1582) is when the daily goal digest is written, as
+	// HH:MM in the daemon's local time, or "off". Default "09:00"; set only
+	// here, by the Human. Read at daemon start.
+	GoalDigestTime string `yaml:"goalDigestTime"`
 	// ProgressDigestSeconds is the least time between two run.progress
 	// summaries of one run in the event journal (E6, #1275): a busy loop emits
 	// one summary per interval, never one per tool call. Default 30; Load
@@ -1046,7 +1050,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -1162,6 +1166,9 @@ func LoadFile(path string) (Config, error) {
 		default:
 			return cfg, fmt.Errorf("config %s: orchestration.memory.approve: unknown kind %q (fact, preference, decision, open_question)", path, k)
 		}
+	}
+	if _, err := ParseDigestTime(cfg.Orchestration.GoalDigestTime); err != nil {
+		return cfg, fmt.Errorf("config %s: orchestration.goalDigestTime: %w", path, err)
 	}
 	if n := cfg.Orchestration.ProgressDigestSeconds; n < 1 {
 		return cfg, fmt.Errorf("config %s: orchestration.progressDigestSeconds must be >= 1, got %d", path, n)

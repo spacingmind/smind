@@ -1538,3 +1538,22 @@ CREATE TABLE IF NOT EXISTS goal_plan_items (
     PRIMARY KEY (plan_id, item_index)
 );
 CREATE INDEX IF NOT EXISTS idx_goal_plan_items_goal ON goal_plan_items(goal_id);
+-- Daily goal digests (#1582): one row per workspace and local day. body is
+-- the goal.Digest as JSON. workspace_id 0 holds the goals that have no task
+-- linked in any workspace.
+CREATE TABLE IF NOT EXISTS goal_digests (
+    id           INTEGER PRIMARY KEY,
+    workspace_id INTEGER NOT NULL,
+    day          TEXT NOT NULL,
+    body         TEXT NOT NULL,
+    created_at   TIMESTAMP NOT NULL,
+    UNIQUE (workspace_id, day)
+);
+-- Immediate goal alerts (#1582): one row per goal, alert kind and local day,
+-- so a goal alerts at most once a day for each kind.
+CREATE TABLE IF NOT EXISTS goal_alerts (
+    goal_id INTEGER NOT NULL REFERENCES goals(id),
+    kind    TEXT NOT NULL,
+    day     TEXT NOT NULL,
+    PRIMARY KEY (goal_id, kind, day)
+);

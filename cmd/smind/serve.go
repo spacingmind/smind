@@ -300,6 +300,9 @@ func cmdServe(args []string) int {
 	srv.API().StartGoalCriteria(wsapi.CriteriaInterval)
 	// #1578: turn approved goal plans into issues and tasks.
 	srv.API().StartGoalPlans(wsapi.PlanApplyInterval)
+	if at, err := config.ParseDigestTime(cfg.Orchestration.GoalDigestTime); err == nil {
+		srv.API().StartGoalDigest(at, wsapi.GoalDigestInterval)
+	}
 	httpSrv := &http.Server{
 		Addr:              srv.Addr(),
 		Handler:           srv.Handler(),
