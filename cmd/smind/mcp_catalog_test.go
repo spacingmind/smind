@@ -353,3 +353,26 @@ func TestMCPCatalog_KnowledgeTool(t *testing.T) {
 		t.Fatalf("knowledge tools = %v, want knowledge_search", found)
 	}
 }
+
+// TestMCPCatalog_GoalTools (#1572): agents read goals with one read-only
+// goal_read tool; no tool creates, edits, moves or imports a goal.
+func TestMCPCatalog_GoalTools(t *testing.T) {
+	env := newMCPSession(t)
+	res, err := env.cs.ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var goalTools []string
+	for _, tool := range res.Tools {
+		if !strings.HasPrefix(tool.Name, "goal_") {
+			continue
+		}
+		goalTools = append(goalTools, tool.Name)
+		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+			t.Errorf("%s is not marked read-only", tool.Name)
+		}
+	}
+	if !slices.Equal(goalTools, []string{"goal_read"}) {
+		t.Fatalf("goal tools = %v, want only goal_read: every goal write is Human-only", goalTools)
+	}
+}

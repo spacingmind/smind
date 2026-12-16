@@ -1264,6 +1264,39 @@ that is refused with an error that says so, never dropped silently.
   `memory.search` for the calling run's own task. No tool deletes or approves
   an entry.
 
+## Goals (issue #1572)
+
+A goal is the unit of work an autopilot pursues for the Human (Proposal #1571).
+It names what success looks like, by when, for how much, and how far agents may
+go on their own. Goals are stored in the daemon's database (`internal/store`,
+table `goals`); the rules (fields, limits, states) live in `internal/goal`.
+
+- **Fields.** A one-line title (at most 200 bytes), an optional parent goal, the
+  owning function (`pack`), success criteria (a criteria script or metric
+  reference, at most 2000 bytes), a deadline, a budget in USD, an autonomy
+  level (`L0` to `L3`, default `L0`: every step waits for the Human) and the
+  granted connections (at most 20 names). Goals nest at most 8 levels deep.
+- **States.** A goal starts as `draft`. `draft -> active | stopped`,
+  `active -> paused | met | missed | stopped`, `paused -> active | stopped`.
+  `met`, `missed` and `stopped` are final: no move leaves them and the goal
+  refuses edits.
+- **Parents and children.** A finished goal takes no new children. Stopping a
+  goal stops every descendant that is not already finished, in the same
+  transaction; a child under a stopped parent cannot be activated or resumed.
+- **Who writes.** Only the Human: `goal.create`, `goal.edit`, `goal.setState`
+  and `goal.import` refuse an agent caller and are on the human-only list, and
+  `smind goal create|edit|activate|pause|resume|stop|met|missed|import` is
+  refused in an agent run. Agents read with `goal.get` (a goal and its direct
+  children) and `goal.list` (filters: `parentId`, `roots`, `state`), both
+  run-scoped, through the read-only MCP tool `goal_read`.
+- **YAML.** `smind goal export [<id>]` (`goal.export`) writes a goal and its
+  descendants, or every goal, as a nested YAML tree (`goals:` with `children:`;
+  deadlines as `YYYY-MM-DD`). `smind goal import <file>` (`goal.import`) reads the
+  same shape, refuses unknown keys, and creates every goal as a new `draft` in
+  one transaction, optionally under `--parent <id>`: the `id` and `state` that
+  export writes are for reading only, so a file never activates a goal. One
+  import holds at most 500 goals and 256 KiB.
+
 ## Resumable workflows (issue #1294)
 
 A workflow is a Human-written multi-step pipeline (Discussion #1150): YAML,

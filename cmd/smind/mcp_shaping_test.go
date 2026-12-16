@@ -89,7 +89,9 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// 60415 with them; about 85 bytes of margin).
 	// 60500 -> 61300 (#1298): for read-only knowledge_search and its
 	// instructions line (60415 bytes without it, 61190 with it; ~110 bytes margin).
-	if total > 61300 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 61300", total)
+	// 61300 -> 61900 (#1572): for read-only goal_read (one optional id) and
+	// its instructions line, about 470 bytes; the rest is margin.
+	if total > 61900 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 61900", total)
 	}
 }

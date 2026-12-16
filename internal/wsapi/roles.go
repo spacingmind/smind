@@ -217,6 +217,14 @@ var methodAccessTable = map[string]methodAccess{
 	// Company profile (#1573)
 	"company.profile.get": accessReadOnly,
 	"company.profile.set": accessOperator,
+	// Goals (#1572): reads for any viewer and the agents; writes are the Human's.
+	"goal.create":   accessOperator,
+	"goal.edit":     accessOperator,
+	"goal.export":   accessReadOnly,
+	"goal.get":      accessReadOnly,
+	"goal.import":   accessOperator,
+	"goal.list":     accessReadOnly,
+	"goal.setState": accessOperator,
 
 	// Permissions & policy
 	"permission.grants.list":   accessReadOnly,

@@ -1398,3 +1398,24 @@ CREATE TABLE IF NOT EXISTS company_profile (
     profile    TEXT NOT NULL,
     updated_at TIMESTAMP NOT NULL
 );
+
+-- #1572: goals, the unit of work an autopilot pursues for the Human. Only the
+-- Human creates, edits and moves them between states (the goal.* writes are
+-- human-only); agents read them. A child's parent_id points at another goal;
+-- stopping a parent stops every unfinished descendant in the same
+-- transaction. connections is a JSON array of granted connection names.
+CREATE TABLE IF NOT EXISTS goals (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    parent_id   INTEGER REFERENCES goals(id),
+    title       TEXT NOT NULL,
+    pack        TEXT NOT NULL DEFAULT '',
+    criteria    TEXT NOT NULL DEFAULT '',
+    deadline    TIMESTAMP,
+    budget_usd  REAL,
+    autonomy    TEXT NOT NULL DEFAULT 'L0',
+    state       TEXT NOT NULL DEFAULT 'draft',
+    connections TEXT NOT NULL DEFAULT '[]',
+    created_at  TIMESTAMP NOT NULL,
+    updated_at  TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goals_parent ON goals(parent_id);
