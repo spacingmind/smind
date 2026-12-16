@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -32,7 +33,10 @@ func TestFirstPrompt_IncludesCompanyProfile(t *testing.T) {
 		t.Fatalf("the workspace notes no longer follow the profile: %q", seed)
 	}
 
-	later := &run{id: "later", taskID: e.task.ID, chatID: e.chat.ID}
+	if _, err := e.st.CreateRun(store.Run{ID: "earlier", TaskID: e.task.ID, ChatID: first.chatID, Provider: "glm", Prompt: "hi", Status: "done", StartedAt: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	later := &run{id: "later", taskID: e.task.ID, chatID: first.chatID}
 	if s := e.reg.workspaceContextSeed(context.Background(), later); s != "" {
 		t.Fatalf("later run of a chat seeded %q", s)
 	}
