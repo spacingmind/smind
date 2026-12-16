@@ -1423,6 +1423,22 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   seat cannot create, activate or edit a goal, change a budget or grant
   anything: those RPCs stay Human-only. The daily digest itself is written by
   the daemon (#1582); the seat reads it.
+- **Shares between goals (issue #1590).** Active goals share the goal run
+  slots (`orchestration.goalShareRunSlots`, default 8, `0` turns it off) and,
+  if set, a daily goal spend (`orchestration.goalShareDailyUsd`, default `0`,
+  off) by their Human-set `weight` (1 to 10, unset counts as 1; `smind goal
+  create|edit --weight`, `--clear-weight`, or the Goals page). A goal's part
+  is its weight over the sum of the active goals' weights: run slots round
+  down to at least one, the spend part is in USD and counts reported plus
+  estimated cost of the runs recorded for that goal since local midnight. A
+  run for an active goal that an agent, an automation, the orchestrator or a
+  plugin starts waits with `goal_share_busy` while the goal has its part of
+  runs running or has spent its part today; a queued item for it stays queued
+  and is delivered when a run finishes. A send to a busy chat still queues, as
+  for the tree guard. The Human's own runs never wait. Draft, paused and
+  finished goals hold no share, so pausing a goal gives its part to the
+  others, and their runs are not share-checked. Both keys are read at daemon
+  start.
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
   clone (never a task worktree), so an agent's edit to a script counts only

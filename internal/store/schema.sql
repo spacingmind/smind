@@ -1415,6 +1415,7 @@ CREATE TABLE IF NOT EXISTS goals (
     autonomy    TEXT NOT NULL DEFAULT 'L0',
     state       TEXT NOT NULL DEFAULT 'draft',
     connections TEXT NOT NULL DEFAULT '[]',
+    weight      INTEGER, -- share weight (#1590), 1..10; NULL counts as 1
     created_at  TIMESTAMP NOT NULL,
     updated_at  TIMESTAMP NOT NULL
 );

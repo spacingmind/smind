@@ -3,6 +3,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"net"
 	"net/url"
 	"os"
@@ -926,6 +927,15 @@ type OrchestrationConfig struct {
 	// HH:MM in the daemon's local time, or "off". Default "09:00"; set only
 	// here, by the Human. Read at daemon start.
 	GoalDigestTime string `yaml:"goalDigestTime"`
+	// GoalShareRunSlots (#1590) is how many goal runs from agents,
+	// automations, the orchestrator and plugins may run at once across all
+	// active goals; each goal gets a part by its weight, at least one.
+	// Default 8, 0 turns it off. Read at daemon start.
+	GoalShareRunSlots int `yaml:"goalShareRunSlots"`
+	// GoalShareDailyUSD (#1590) is the goal spend per day active goals share
+	// by weight; a goal at its part waits until the next day. Default 0
+	// (off). Read at daemon start.
+	GoalShareDailyUSD float64 `yaml:"goalShareDailyUsd"`
 	// ProgressDigestSeconds is the least time between two run.progress
 	// summaries of one run in the event journal (E6, #1275): a busy loop emits
 	// one summary per interval, never one per tool call. Default 30; Load
@@ -1050,7 +1060,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -1166,6 +1176,12 @@ func LoadFile(path string) (Config, error) {
 		default:
 			return cfg, fmt.Errorf("config %s: orchestration.memory.approve: unknown kind %q (fact, preference, decision, open_question)", path, k)
 		}
+	}
+	if n := cfg.Orchestration.GoalShareRunSlots; n < 0 {
+		return cfg, fmt.Errorf("config %s: orchestration.goalShareRunSlots must be >= 0, got %d", path, n)
+	}
+	if v := cfg.Orchestration.GoalShareDailyUSD; v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+		return cfg, fmt.Errorf("config %s: orchestration.goalShareDailyUsd must be >= 0, got %v", path, v)
 	}
 	if _, err := ParseDigestTime(cfg.Orchestration.GoalDigestTime); err != nil {
 		return cfg, fmt.Errorf("config %s: orchestration.goalDigestTime: %w", path, err)

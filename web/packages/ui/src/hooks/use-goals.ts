@@ -12,6 +12,8 @@ export interface GoalInput {
   /** RFC 3339. */
   deadline?: string;
   budgetUsd?: number;
+  /** Share weight among active goals, 1 to 10 (#1590). */
+  weight?: number;
   autonomy?: GoalAutonomy;
 }
 

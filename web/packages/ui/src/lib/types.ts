@@ -142,6 +142,8 @@ export interface Goal {
   /** RFC 3339. */
   deadline?: string;
   budgetUsd?: number;
+  /** Share weight among active goals, 1 to 10; unset counts as 1 (#1590). */
+  weight?: number;
   autonomy?: GoalAutonomy;
   connections?: string[];
   state: GoalState;

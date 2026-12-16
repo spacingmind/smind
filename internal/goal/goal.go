@@ -100,6 +100,8 @@ const (
 	ConnectionMaxBytes = 100
 	MaxConnections     = 20
 	MaxDepth           = 8 // a goal may sit at most this many levels below a root
+	MinWeight          = 1 // a goal's share weight (#1590); unset means MinWeight
+	MaxWeight          = 10
 )
 
 // Fields are the parts of a goal the Human writes.
@@ -111,6 +113,9 @@ type Fields struct {
 	BudgetUSD   *float64   `json:"budgetUsd,omitempty" yaml:"budgetUsd,omitempty"`
 	Autonomy    Autonomy   `json:"autonomy,omitempty" yaml:"autonomy,omitempty"`
 	Connections []string   `json:"connections,omitempty" yaml:"connections,omitempty"` // granted connections
+	// Weight (#1590) is the Human's priority for this goal when active goals
+	// share run slots and daily spend: 1 to 10, unset counts as 1.
+	Weight *int `json:"weight,omitempty" yaml:"weight,omitempty"`
 }
 
 // Normalize trims text, fills the default autonomy and drops empty or
@@ -166,6 +171,9 @@ func (f Fields) Validate() error {
 	if !slices.Contains(autonomies, f.Autonomy) {
 		return invalid("autonomy %q is not one of L0, L1, L2, L3", f.Autonomy)
 	}
+	if f.Weight != nil && (*f.Weight < MinWeight || *f.Weight > MaxWeight) {
+		return invalid("weight must be %d to %d", MinWeight, MaxWeight)
+	}
 	if len(f.Connections) > MaxConnections {
 		return invalid("%d connections, over the limit of %d", len(f.Connections), MaxConnections)
 	}
@@ -188,7 +196,7 @@ type Goal struct {
 }
 
 // Edit is a partial change to a goal's fields: nil leaves a field as it is.
-// ClearDeadline and ClearBudget remove those fields.
+// ClearDeadline, ClearBudget and ClearWeight remove those fields.
 type Edit struct {
 	Title         *string    `json:"title,omitempty"`
 	Pack          *string    `json:"pack,omitempty"`
@@ -199,12 +207,15 @@ type Edit struct {
 	ClearBudget   bool       `json:"clearBudget,omitempty"`
 	Autonomy      *Autonomy  `json:"autonomy,omitempty"`
 	Connections   *[]string  `json:"connections,omitempty"`
+	Weight        *int       `json:"weight,omitempty"`
+	ClearWeight   bool       `json:"clearWeight,omitempty"`
 }
 
 // Empty reports whether the edit changes nothing.
 func (e Edit) Empty() bool {
 	return e.Title == nil && e.Pack == nil && e.Criteria == nil && e.Deadline == nil && !e.ClearDeadline &&
-		e.BudgetUSD == nil && !e.ClearBudget && e.Autonomy == nil && e.Connections == nil
+		e.BudgetUSD == nil && !e.ClearBudget && e.Autonomy == nil && e.Connections == nil &&
+		e.Weight == nil && !e.ClearWeight
 }
 
 // Apply returns f with the edit applied, normalized and validated.
@@ -214,6 +225,9 @@ func (e Edit) Apply(f Fields) (Fields, error) {
 	}
 	if e.BudgetUSD != nil && e.ClearBudget {
 		return Fields{}, invalid("set the budget or clear it, not both")
+	}
+	if e.Weight != nil && e.ClearWeight {
+		return Fields{}, invalid("set the weight or clear it, not both")
 	}
 	if e.Title != nil {
 		f.Title = *e.Title
@@ -243,6 +257,13 @@ func (e Edit) Apply(f Fields) (Fields, error) {
 	}
 	if e.Connections != nil {
 		f.Connections = slices.Clone(*e.Connections)
+	}
+	if e.Weight != nil {
+		w := *e.Weight
+		f.Weight = &w
+	}
+	if e.ClearWeight {
+		f.Weight = nil
 	}
 	f = f.Normalize()
 	return f, f.Validate()

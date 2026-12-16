@@ -88,14 +88,26 @@ describe("GoalsPage", () => {
     fireEvent.click(screen.getByTestId("goal-new"));
     fireEvent.change(screen.getByTestId("goal-form-title"), { target: { value: "100 paying customers" } });
     fireEvent.change(screen.getByTestId("goal-form-budget"), { target: { value: "250" } });
+    fireEvent.change(screen.getByTestId("goal-form-weight"), { target: { value: "3" } });
     fireEvent.click(screen.getByTestId("goal-form-autonomy-L1"));
     fireEvent.click(screen.getByTestId("goal-form-save"));
 
     await waitFor(() => expect(screen.getByTestId("goal-title")).toHaveTextContent("100 paying customers"));
     const create = fake.goalCalls.find((c) => c.method === "goal.create");
-    expect(create?.params).toEqual({ goal: { title: "100 paying customers", autonomy: "L1", budgetUsd: 250 } });
+    expect(create?.params).toEqual({ goal: { title: "100 paying customers", autonomy: "L1", budgetUsd: 250, weight: 3 } });
     expect(screen.getByTestId("goal-facts")).toHaveTextContent("Budget $250");
+    expect(screen.getByTestId("goal-facts")).toHaveTextContent("Weight3");
     expect(screen.getByTestId("goal-facts")).toHaveTextContent("Not measured yet");
+  });
+
+  it("refuses a weight outside 1 to 10, without calling the daemon", async () => {
+    const fake = await renderPage();
+    fireEvent.click(await screen.findByTestId("goal-new"));
+    fireEvent.change(screen.getByTestId("goal-form-title"), { target: { value: "Ship" } });
+    fireEvent.change(screen.getByTestId("goal-form-weight"), { target: { value: "11" } });
+    fireEvent.click(screen.getByTestId("goal-form-save"));
+    await waitFor(() => expect(screen.getByTestId("goal-form-error")).toHaveTextContent("from 1 to 10"));
+    expect(fake.goalCalls.some((c) => c.method === "goal.create")).toBe(false);
   });
 
   it("refuses a create without a title, without calling the daemon", async () => {

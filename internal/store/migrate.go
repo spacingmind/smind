@@ -1307,6 +1307,13 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "permission_policy_audit", "actor", "TEXT NOT NULL DEFAULT ''")
 		},
 	},
+	{
+		// Issue #1590: a goal's share weight for run slots and daily spend.
+		name: "goals.weight",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "goals", "weight", "INTEGER")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

@@ -228,6 +228,7 @@ func cmdServe(args []string) int {
 	srv.API().Runs.SetHeadroomPreferenceOrder(cfg.Orchestration.Headroom.PreferenceOrder)
 	srv.API().Runs.SetHeadroomExhaustThreshold(float64(uc.ExhaustThresholdPct))
 	srv.API().Runs.SetMaxConcurrentRunsPerTree(cfg.Orchestration.MaxConcurrentRunsPerTree)
+	srv.API().Runs.SetGoalShare(cfg.Orchestration.GoalShareRunSlots, cfg.Orchestration.GoalShareDailyUSD)
 	srv.API().Runs.SetSmindHome(config.Dir())
 	srv.API().Runs.SetNotifyParent(cfg.Orchestration.NotifyParent)
 	srv.API().Runs.SetCompactSettings(runs.CompactSettings{

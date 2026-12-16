@@ -196,7 +196,8 @@ func (s *pluginSender) send(plugin string, caps map[string]bool, params json.Raw
 		var tb *runs.TreeBusyError
 		var be *runs.BudgetExceededError
 		var gbe *runs.GoalBudgetExceededError
-		if errors.As(err, &tb) || errors.As(err, &be) || errors.As(err, &gbe) {
+		var gse *runs.GoalShareBusyError
+		if errors.As(err, &tb) || errors.As(err, &be) || errors.As(err, &gbe) || errors.As(err, &gse) {
 			return nil, s.refuse(plugin, err.Error())
 		}
 		return nil, rpcInvalid("%v", err)
