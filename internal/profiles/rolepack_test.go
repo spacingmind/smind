@@ -315,10 +315,14 @@ func TestSeedRoles_ValidatorNeverOverwritten(t *testing.T) {
 func TestRolePack_SeedsStewardStandardsIdempotently(t *testing.T) {
 	t.Parallel()
 	r := newTestRegistry(t)
-	res := seed(t, r)
-	last := res[len(res)-1]
-	if last.Name != "steward-standards" || last.Action != SeedCreated || last.ID == 0 {
-		t.Fatalf("last result = %+v, want created steward-standards", last)
+	var got SeedResult
+	for _, x := range seed(t, r) {
+		if x.Name == "steward-standards" {
+			got = x
+		}
+	}
+	if got.Action != SeedCreated || got.ID == 0 {
+		t.Fatalf("steward-standards result = %+v, want created", got)
 	}
 	s := byName(t, r, "steward-standards")
 	if s.Provider != "claude-native" || s.Model != "claude-haiku-5-5" || s.PermissionMode != "default" ||

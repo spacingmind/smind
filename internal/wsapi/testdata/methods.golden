@@ -67,6 +67,7 @@ forge.status
 fs.listDir
 goal.create
 goal.criteriaResults
+goal.digests
 goal.edit
 goal.export
 goal.get
@@ -74,6 +75,7 @@ goal.import
 goal.linkTask
 goal.list
 goal.prices
+goal.propose
 goal.runCriteria
 goal.setPrices
 goal.setState
