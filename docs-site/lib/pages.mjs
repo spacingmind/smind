@@ -13,7 +13,7 @@ export const REPO_URL = 'https://github.com/spacingmind/smind'
 export const OG_IMAGE_URL = SITE_URL + '/og-card.png'
 export const OG_IMAGE_WIDTH = 1200
 export const OG_IMAGE_HEIGHT = 630
-export const OG_IMAGE_ALT = 'sMind: space for your agents, free for you'
+export const OG_IMAGE_ALT = 'sMind: space for your agents, freedom for you'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 export const REPO_ROOT = path.resolve(here, '..', '..')
