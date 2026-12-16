@@ -1324,6 +1324,30 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   until runs and drafts are linked to goals. No producer consults the table
   yet: the planner (#1577), the goal runner (#1580) and rule actions (#1420)
   do when they land.
+- **Spend (issue #1574).** The Human links a task to a goal
+  (`goal.linkTask {goalId, taskId}`, Human-only; `goal.unlinkTask {taskId}`).
+  Every user run on that task, or on any task under it, is recorded for the
+  goal in `goal_runs` when it starts (the nearest linked task wins), so chats
+  and automation runs count too, and a later relink never moves past spend.
+  `goal.get` returns the ledger as `spend`: the goal's own runs, the total with
+  every goal below it, and each child's total, with three figures kept apart:
+  - `reportedUsd`: the cost the providers reported.
+  - `estimatedUsd`: runs that reported no cost, priced from their tokens with
+    the Human's price table (`goal.setPrices`, Human-only; USD per million
+    input, cached input, cache write and output tokens, keyed by a model id
+    prefix, longest match wins). Runs with no tokens or no price count as
+    `unpricedRuns`.
+  - `planWindowPct`: the share of the plan window, `null` until runs record
+    their plan window.
+
+  The budget counts reported plus estimated cost (the Human's decision on
+  #1574, so a missing cost report never lets a goal overspend). A child's
+  spend counts toward every budget above it. At 80% and at 100% of a budget
+  the daemon raises one budget decision in the Inbox per crossing (a new
+  budget arms it again); at 100% every new run for the goal that an agent, an
+  automation, the orchestrator or a plugin starts is refused with
+  `budget_exceeded`, and a queued item for it is cancelled, as for the tree
+  budget. The Human's own runs still start.
 - **YAML.** `smind goal export [<id>]` (`goal.export`) writes a goal and its
   descendants, or every goal, as a nested YAML tree (`goals:` with `children:`;
   deadlines as `YYYY-MM-DD`). `smind goal import <file>` (`goal.import`) reads the

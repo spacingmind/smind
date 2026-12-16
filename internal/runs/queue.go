@@ -319,6 +319,12 @@ func (reg *Registry) StartWhenBusy(ctx context.Context, wm *workspace.Manager, r
 			return StartOutcome{}, err
 		}
 	}
+	// #1574: the goal budget refuses a run for a goal at its budget that
+	// the Human did not send, before anything is created or queued.
+	if err := reg.checkGoalBudget(source, startPurpose(opts), taskID); err != nil {
+		restoreSwitched()
+		return StartOutcome{}, err
+	}
 
 	notify := true
 	if o := resolveStartOptions(opts); o.notifySet {
@@ -927,6 +933,7 @@ func (reg *Registry) deliverOne(chatID int64) {
 			var folderErr *FolderBusyError
 			var treeErr *TreeBusyError
 			var budgetErr *BudgetExceededError
+			var goalBudgetErr *GoalBudgetExceededError
 			var lineStopErr *LineStoppedError
 			if errors.As(err, &lineStopErr) {
 				// Line stop is active: leave the item queued in original order.
@@ -941,6 +948,15 @@ func (reg *Registry) deliverOne(chatID int64) {
 				// queued. Cancel it (a human can resend after raising the
 				// cap) rather than leave it at the head to wedge the queue.
 				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, budgetErr.Error())
+				continue
+			}
+			if errors.As(err, &goalBudgetErr) {
+				if item.Source == store.ChatQueueSourceChildEvent {
+					return
+				}
+				// #1574: the item's goal reached its budget since it was
+				// queued; cancel it as for the tree budget.
+				reg.cancelQueuedItem(item.ID, store.ChatQueueCancelAuto, goalBudgetErr.Error())
 				continue
 			}
 			if errors.As(err, &folderErr) {

@@ -338,3 +338,52 @@ func TestAutonomy_ChangeHumanOnly(t *testing.T) {
 		t.Fatalf("change %+v lacks who or when", c[0])
 	}
 }
+
+// Linking tasks and setting the price table are the Human's; the table is
+// validated and read back as stored (#1574).
+func TestGoalSpend_LinkAndPricesHumanOnly(t *testing.T) {
+	t.Parallel()
+	e := newGoalEnv(t)
+	g := e.create(t, nil, "Ship v2")
+	writes := map[string]any{
+		"goal.linkTask":   map[string]any{"goalId": g.ID, "taskId": 1},
+		"goal.unlinkTask": map[string]any{"taskId": 1},
+		"goal.setPrices":  map[string]any{"prices": []map[string]any{{"model": "m", "outputPerMTok": 1}}},
+	}
+	for m, params := range writes {
+		if err := e.call(t, e.agent, m, params, nil); goalErrCode(err) != codeForbidden {
+			t.Errorf("%s by an agent: %v, want forbidden", m, err)
+		}
+	}
+	if err := e.call(t, e.human, "goal.linkTask", map[string]any{"goalId": g.ID, "taskId": 999}, nil); goalErrCode(err) != codeNotFound {
+		t.Errorf("link to a missing task: %v, want not found", err)
+	}
+	if err := e.call(t, e.human, "goal.linkTask", map[string]any{"goalId": g.ID}, nil); goalErrCode(err) != codeInvalid {
+		t.Errorf("link with no task: %v, want invalid", err)
+	}
+
+	var empty struct{ Prices []goal.Price }
+	if err := e.call(t, e.human, "goal.prices", nil, &empty); err != nil || empty.Prices == nil || len(empty.Prices) != 0 {
+		t.Fatalf("goal.prices before any are set = %+v (%v), want []", empty.Prices, err)
+	}
+	bad := map[string]any{"prices": []map[string]any{{"model": "m", "outputPerMTok": -1}}}
+	if err := e.call(t, e.human, "goal.setPrices", bad, nil); goalErrCode(err) != codeInvalid {
+		t.Errorf("negative price: %v, want invalid", err)
+	}
+	var set struct{ Prices []goal.Price }
+	if err := e.call(t, e.human, "goal.setPrices", writes["goal.setPrices"], &set); err != nil || len(set.Prices) != 1 {
+		t.Fatalf("goal.setPrices = %+v (%v)", set.Prices, err)
+	}
+	var read struct{ Prices []goal.Price }
+	if err := e.call(t, e.human, "goal.prices", nil, &read); err != nil || len(read.Prices) != 1 || read.Prices[0].OutputPerMTok != 1 {
+		t.Fatalf("goal.prices after set = %+v (%v)", read.Prices, err)
+	}
+
+	var got struct {
+		Spend store.GoalLedger
+		Links []store.GoalTaskLink
+	}
+	if err := e.call(t, e.human, "goal.get", map[string]any{"id": g.ID}, &got); err != nil || got.Spend.GoalID != g.ID || got.Spend.Level != "under" {
+		t.Fatalf("goal.get spend = %+v (%v)", got.Spend, err)
+	}
+}

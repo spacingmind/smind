@@ -1449,3 +1449,42 @@ CREATE TABLE IF NOT EXISTS goal_autonomy_changes (
     changed_at TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_goal_autonomy_changes_goal ON goal_autonomy_changes(goal_id, id);
+
+-- Goal spend (#1574). goal_task_links ties a task (and every task under it)
+-- to a goal; only the Human links. goal_runs records, when a run starts, the
+-- goal its task belongs to, so a later relink never moves past spend. The
+-- ledger reads cost and tokens from run_usage. task_id and run_id carry no
+-- foreign key: deleting a task deletes its runs, and the ledger joins runs.
+CREATE TABLE IF NOT EXISTS goal_task_links (
+    task_id   INTEGER PRIMARY KEY,
+    goal_id   INTEGER NOT NULL REFERENCES goals(id),
+    actor     TEXT NOT NULL DEFAULT '',
+    linked_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_task_links_goal ON goal_task_links(goal_id);
+CREATE TABLE IF NOT EXISTS goal_runs (
+    run_id      TEXT PRIMARY KEY,
+    goal_id     INTEGER NOT NULL REFERENCES goals(id),
+    task_id     INTEGER NOT NULL,
+    recorded_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_runs_goal ON goal_runs(goal_id);
+-- The Human's price table for estimating runs that report no cost, in USD
+-- per million tokens; model is a lower-case prefix of the run's model id.
+CREATE TABLE IF NOT EXISTS goal_prices (
+    model                 TEXT PRIMARY KEY,
+    input_per_mtok        REAL NOT NULL DEFAULT 0,
+    cached_input_per_mtok REAL NOT NULL DEFAULT 0,
+    cache_write_per_mtok  REAL NOT NULL DEFAULT 0,
+    output_per_mtok       REAL NOT NULL DEFAULT 0,
+    updated_at            TIMESTAMP NOT NULL
+);
+-- One row per budget threshold a goal crossed at a given budget, so the
+-- Inbox gets one budget decision per crossing; raising the budget re-arms it.
+CREATE TABLE IF NOT EXISTS goal_budget_alerts (
+    goal_id    INTEGER NOT NULL REFERENCES goals(id),
+    level      INTEGER NOT NULL,
+    budget_usd REAL NOT NULL,
+    raised_at  TIMESTAMP NOT NULL,
+    PRIMARY KEY (goal_id, level, budget_usd)
+);

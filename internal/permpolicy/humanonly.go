@@ -94,6 +94,10 @@ var HumanOnlyRPCs = []string{
 	// the Human's. An agent reads them (goal.get, goal.list) but cannot write,
 	// activate, raise the autonomy or budget of, or stop one.
 	"goal.create", "goal.edit", "goal.setState", "goal.import",
+	// goal.linkTask, goal.unlinkTask and goal.setPrices (#1574) decide which
+	// runs count toward a goal's budget and how a run with no reported cost
+	// is priced: an agent cannot move its own spend off a budget.
+	"goal.linkTask", "goal.unlinkTask", "goal.setPrices",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.

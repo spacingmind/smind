@@ -1277,6 +1277,11 @@ func (reg *Registry) Start(ctx context.Context, wm *workspace.Manager, runner *t
 		restoreSwitched()
 		return "", err
 	}
+	// #1574: the goal budget, also before reg.mu (store reads).
+	if err := reg.checkGoalBudget(resolveStartOptions(opts).origin, startPurpose(opts), taskID); err != nil {
+		restoreSwitched()
+		return "", err
+	}
 
 	// The profile's per-run limits (#1068, ADR-0027 R5) and the contract
 	// flag the disposition reads: resolved once here (immutable for the
@@ -1489,6 +1494,19 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 			reg.mu.Unlock()
 			return fmt.Errorf("runs: start: persist run origin: %w", err)
 		}
+	}
+
+	// #1574: a run for a goal records the goal before it drives, rolled
+	// back like the origin above so no run's spend escapes its goal.
+	if err := reg.recordGoalRun(r); err != nil {
+		now := time.Now()
+		if _, uerr := reg.st.UpdateRunStatus(r.id, string(StatusError), &now, "", "record goal run: "+err.Error()); uerr != nil {
+			log.Printf("runs: mark run %s errored after goal record failure: %v", r.id, uerr)
+		}
+		reg.mu.Lock()
+		delete(reg.runs, r.id)
+		reg.mu.Unlock()
+		return fmt.Errorf("runs: start: record goal run: %w", err)
 	}
 
 	if r.switchedFrom != "" && r.chatID != 0 && r.purpose == "" {
@@ -2782,6 +2800,8 @@ func (reg *Registry) finish(r *run, err error) {
 	if usage != nil {
 		reg.upsertUsage(r, usage)
 	}
+	// #1574: a goal run's final spend may cross a budget threshold.
+	reg.goalSpendAfterRun(r)
 
 	var status Status
 	var errMsg string
