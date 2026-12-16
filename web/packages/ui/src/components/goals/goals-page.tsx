@@ -1,0 +1,426 @@
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+
+import { DesktopWindowControls } from "@/components/desktop-window-controls";
+import { SettingsEmptyCard } from "@/components/settings/settings-layout";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FormError } from "@/components/ui/form-error";
+import { Input } from "@/components/ui/input";
+import { LoadingRows } from "@/components/ui/loading-rows";
+import { StatusBadge, type StatusBadgeStatus } from "@/components/ui/status-badge";
+import { useGoalActions, useGoalDetail, useRootGoals, type GoalInput } from "@/hooks/use-goals";
+import { usePageLeftInset } from "@/hooks/use-page-chrome";
+import { Icons } from "@/lib/icons";
+import { isDesktop } from "@/lib/platform";
+import type { Goal, GoalAutonomy, GoalState } from "@/lib/types";
+
+/** Tailwind `p-2`, which an inline `paddingLeft` replaces (see InboxScreen). */
+const BASE_PADDING_PX = 8;
+
+const FIELD_CLASS =
+  "min-h-16 w-full resize-y rounded-lg border border-input-border bg-input px-2.5 py-1.5 text-ui-base outline-none placeholder:text-foreground-subtlest hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused";
+
+const STATE_LABEL: Record<GoalState, string> = {
+  draft: "Draft",
+  active: "Active",
+  paused: "Paused",
+  met: "Met",
+  missed: "Missed",
+  stopped: "Stopped",
+};
+
+const STATE_STATUS: Record<GoalState, StatusBadgeStatus> = {
+  draft: "neutral",
+  active: "running",
+  paused: "warning",
+  met: "success",
+  missed: "danger",
+  stopped: "neutral",
+};
+
+const AUTONOMY: GoalAutonomy[] = ["L0", "L1", "L2", "L3"];
+
+/** The state buttons a goal in each state offers. Met and missed stay on the CLI until criteria runs land (#1576). */
+const ACTIONS: Record<GoalState, { state: GoalState; label: string }[]> = {
+  draft: [{ state: "active", label: "Activate" }, { state: "stopped", label: "Stop" }],
+  active: [{ state: "paused", label: "Pause" }, { state: "stopped", label: "Stop" }],
+  paused: [{ state: "active", label: "Resume" }, { state: "stopped", label: "Stop" }],
+  met: [],
+  missed: [],
+  stopped: [],
+};
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+/** A deadline as the Human's local date, or "No deadline". */
+export function deadlineText(deadline?: string): string {
+  if (!deadline) return "No deadline";
+  const d = new Date(deadline);
+  if (Number.isNaN(d.getTime())) return deadline;
+  return `Due ${d.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" })}`;
+}
+
+/** A budget in US dollars, or "No budget". */
+export function budgetText(budget?: number): string {
+  if (budget == null) return "No budget";
+  return `Budget $${budget.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+function GoalStateBadge({ state }: { state: GoalState }) {
+  return (
+    <StatusBadge status={STATE_STATUS[state]} dot={state === "active"}>
+      {STATE_LABEL[state]}
+    </StatusBadge>
+  );
+}
+
+/**
+ * The create form, for a root goal or a child of `parentId`. Only the title is required; the deadline is a local
+ * date, sent as the end of that day as an RFC 3339 instant.
+ */
+function GoalForm({ parentId, onDone }: { parentId?: number; onDone: (g: Goal | null) => void }) {
+  const { create } = useGoalActions();
+  const [title, setTitle] = useState("");
+  const [criteria, setCriteria] = useState("");
+  const [deadline, setDeadline] = useState("");
+  const [budget, setBudget] = useState("");
+  const [autonomy, setAutonomy] = useState<GoalAutonomy>("L0");
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (title.trim() === "") {
+      setError("A goal needs a title.");
+      return;
+    }
+    const input: GoalInput = { title: title.trim(), autonomy };
+    if (criteria.trim() !== "") input.criteria = criteria.trim();
+    if (deadline !== "") {
+      const d = new Date(`${deadline}T23:59:59`);
+      if (Number.isNaN(d.getTime())) {
+        setError("The deadline is not a date.");
+        return;
+      }
+      input.deadline = d.toISOString();
+    }
+    if (budget.trim() !== "") {
+      const n = Number(budget);
+      if (!Number.isFinite(n) || n < 0) {
+        setError("The budget is a number of US dollars, 0 or more.");
+        return;
+      }
+      input.budgetUsd = n;
+    }
+    setError(null);
+    try {
+      const g = await create.mutateAsync({ parentId, goal: input });
+      onDone(g);
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  return (
+    <form className="flex flex-col gap-3 rounded-xl border bg-card p-3" data-testid="goal-form" onSubmit={(e) => void submit(e)}>
+      <h2 className="text-ui-base font-medium">{parentId === undefined ? "New goal" : "New child goal"}</h2>
+      <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+        <span aria-hidden>Title</span>
+        <Input aria-label="Title" data-testid="goal-form-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: 100 paying customers" />
+      </div>
+      <label className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+        Criteria
+        <textarea
+          aria-label="Criteria"
+          data-testid="goal-form-criteria"
+          className={FIELD_CLASS}
+          value={criteria}
+          onChange={(e) => setCriteria(e.target.value)}
+          placeholder="How we know it is met, for example a script or a metric."
+        />
+      </label>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+          <span aria-hidden>Deadline</span>
+          <Input aria-label="Deadline" type="date" data-testid="goal-form-deadline" value={deadline} onChange={(e) => setDeadline(e.target.value)} />
+        </div>
+        <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+          <span aria-hidden>Budget (USD)</span>
+          <Input aria-label="Budget (USD)" inputMode="decimal" data-testid="goal-form-budget" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="Optional" />
+        </div>
+        <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+          Autonomy
+          <div className="flex gap-1" role="group" aria-label="Autonomy">
+            {AUTONOMY.map((a) => (
+              <Button
+                key={a}
+                type="button"
+                size="sm"
+                variant={a === autonomy ? "secondary" : "ghost"}
+                aria-pressed={a === autonomy}
+                data-testid={`goal-form-autonomy-${a}`}
+                onClick={() => setAutonomy(a)}
+              >
+                {a}
+              </Button>
+            ))}
+          </div>
+        </div>
+      </div>
+      {error && <FormError message={error} testId="goal-form-error" />}
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={() => onDone(null)}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" data-testid="goal-form-save" disabled={create.isPending}>
+          {create.isPending ? "Saving…" : "Create draft"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function GoalRow({ goal, onOpen }: { goal: Goal; onOpen: (id: number) => void }) {
+  return (
+    <li>
+      <button
+        type="button"
+        data-testid={`goal-row-${goal.id}`}
+        onClick={() => onOpen(goal.id)}
+        className="flex w-full flex-col gap-1 rounded-xl border bg-card p-3 text-left hover:bg-hover focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-ui-base font-medium">{goal.title}</span>
+          <GoalStateBadge state={goal.state} />
+        </span>
+        <span className="flex flex-wrap gap-x-3 text-ui-sm text-foreground-muted">
+          <span>{deadlineText(goal.deadline)}</span>
+          <span>{budgetText(goal.budgetUsd)}</span>
+          <span>Progress not measured yet</span>
+          <span>Spend not tracked yet</span>
+        </span>
+      </button>
+    </li>
+  );
+}
+
+function GoalList({ onOpen }: { onOpen: (id: number) => void }) {
+  const roots = useRootGoals();
+  const [creating, setCreating] = useState(false);
+  const goals = roots.data ?? null;
+
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <p className="flex-1 text-ui-sm text-foreground-muted">
+          The goals you set for the company. Agents read them; only you write them.
+        </p>
+        {!creating && (
+          <Button type="button" size="sm" data-testid="goal-new" onClick={() => setCreating(true)}>
+            <Icons.add aria-hidden className="size-3.5" /> New goal
+          </Button>
+        )}
+      </div>
+      {creating && <GoalForm onDone={(g) => {
+        setCreating(false);
+        if (g) onOpen(g.id);
+      }} />}
+      {roots.isError ? (
+        <FormError message={`Could not load goals: ${messageOf(roots.error)}`} testId="goals-error" />
+      ) : goals === null ? (
+        <LoadingRows />
+      ) : goals.length === 0 ? (
+        !creating && (
+          <SettingsEmptyCard
+            testId="goals-empty"
+            title="No goals yet"
+            description="A goal is an outcome with criteria, a deadline and a budget. It starts as a draft; nothing runs until you activate it."
+          />
+        )
+      ) : (
+        <ul className="flex flex-col gap-2" data-testid="goals-list">
+          {goals.map((g) => (
+            <GoalRow key={g.id} goal={g} onOpen={onOpen} />
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-ui-sm text-foreground-muted">{label}</dt>
+      <dd className="text-ui-base break-words whitespace-pre-wrap">{children}</dd>
+    </div>
+  );
+}
+
+function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => void }) {
+  const detail = useGoalDetail(id);
+  const { setState } = useGoalActions();
+  const [addingChild, setAddingChild] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function move(state: GoalState) {
+    setError(null);
+    setNotice(null);
+    try {
+      const res = await setState.mutateAsync({ id, state });
+      setConfirmStop(false);
+      if (res.stopped.length > 0) {
+        setNotice(`Also stopped ${res.stopped.length} child ${res.stopped.length === 1 ? "goal" : "goals"}.`);
+      }
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  if (detail.isError) return <FormError message={`Could not load the goal: ${messageOf(detail.error)}`} testId="goal-error" />;
+  if (!detail.data) return <LoadingRows />;
+  const { goal, children } = detail.data;
+
+  return (
+    <div className="flex flex-col gap-5" data-testid="goal-page">
+      <div className="flex flex-col gap-2">
+        <Button type="button" variant="link" size="sm" className="self-start px-0" onClick={() => onOpen(goal.parentId ?? null)} data-testid="goal-up">
+          {goal.parentId === undefined ? "All goals" : "Parent goal"}
+        </Button>
+        <div className="flex items-center gap-2">
+          <h2 className="min-w-0 flex-1 text-ui-lg font-medium break-words" data-testid="goal-title">
+            {goal.title}
+          </h2>
+          <GoalStateBadge state={goal.state} />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {ACTIONS[goal.state].map((a) => (
+            <Button
+              key={a.state}
+              type="button"
+              size="sm"
+              variant={a.state === "stopped" ? "destructive" : "outline"}
+              data-testid={`goal-action-${a.state}`}
+              disabled={setState.isPending}
+              onClick={() => (a.state === "stopped" ? setConfirmStop(true) : void move(a.state))}
+            >
+              {a.label}
+            </Button>
+          ))}
+        </div>
+        {error && !confirmStop && <FormError message={error} testId="goal-action-error" />}
+        {notice && (
+          <p className="text-ui-sm text-foreground-muted" data-testid="goal-notice">
+            {notice}
+          </p>
+        )}
+      </div>
+
+      <dl className="grid grid-cols-1 gap-3 rounded-xl border bg-card p-3 sm:grid-cols-2" data-testid="goal-facts">
+        <Fact label="Deadline">{deadlineText(goal.deadline)}</Fact>
+        <Fact label="Budget">{budgetText(goal.budgetUsd)}</Fact>
+        <Fact label="Autonomy">{goal.autonomy ?? "L0"}</Fact>
+        <Fact label="Owner">{goal.pack || "Not set"}</Fact>
+        <Fact label="Criteria">{goal.criteria || "Not set"}</Fact>
+        <Fact label="Connections">{goal.connections?.length ? goal.connections.join(", ") : "None granted"}</Fact>
+        <Fact label="Latest measurement">Not measured yet</Fact>
+        <Fact label="Spend">Not tracked yet</Fact>
+      </dl>
+
+      <section className="flex flex-col gap-2" data-testid="goal-children">
+        <div className="flex items-center gap-2">
+          <h3 className="flex-1 text-ui-base font-medium">Child goals</h3>
+          {!addingChild && ACTIONS[goal.state].length > 0 && (
+            <Button type="button" size="sm" variant="outline" data-testid="goal-add-child" onClick={() => setAddingChild(true)}>
+              <Icons.add aria-hidden className="size-3.5" /> Add child goal
+            </Button>
+          )}
+        </div>
+        {addingChild && <GoalForm parentId={goal.id} onDone={() => setAddingChild(false)} />}
+        {children.length === 0 ? (
+          <p className="text-ui-sm text-foreground-muted">No child goals.</p>
+        ) : (
+          <ul className="flex flex-col gap-2">
+            {children.map((c) => (
+              <GoalRow key={c.id} goal={c} onOpen={(cid) => onOpen(cid)} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="flex flex-col gap-1" data-testid="goal-work">
+        <h3 className="text-ui-base font-medium">Work and decisions</h3>
+        <p className="text-ui-sm text-foreground-muted">
+          Nothing is linked to this goal yet. Tasks, pull requests, drafts and the decisions waiting on you show here once agents plan work for goals.
+        </p>
+      </section>
+
+      <ConfirmDialog
+        open={confirmStop}
+        onOpenChange={(open) => {
+          setConfirmStop(open);
+          if (!open) setError(null);
+        }}
+        title="Stop this goal?"
+        description="A stopped goal is final, and every unfinished child goal stops with it."
+        confirmLabel="Stop goal"
+        pendingLabel="Stopping…"
+        pending={setState.isPending}
+        error={confirmStop ? error : null}
+        onConfirm={() => void move("stopped")}
+        testId="goal-stop-dialog"
+        confirmTestId="goal-stop-confirm"
+      />
+    </div>
+  );
+}
+
+/**
+ * The Goals page (#1575, first part): the Human's goals list (state, deadline, budget) and a page per goal with its
+ * facts, child goals and state actions. A full-screen view like Automations. Every write is human-only on the daemon
+ * (#1572). Progress and spend arrive with the criteria runner (#1576) and the spend ledger (#1574); linked work and
+ * decisions arrive with the planner (#1577), so the page says so instead of showing empty numbers.
+ */
+export function GoalsPage({ onNavigateBack }: { onNavigateBack: () => void }) {
+  const [openId, setOpenId] = useState<number | null>(null);
+
+  // Escape closes the screen, unless something on top (a menu, a dialog) already consumed it.
+  useEffect(() => {
+    function onKeyDown(e: globalThis.KeyboardEvent) {
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      const open = document.querySelectorAll('[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]');
+      if (Array.from(open).some((el) => !el.closest("[inert]"))) return;
+      onNavigateBack();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onNavigateBack]);
+
+  const leftInset = usePageLeftInset();
+  const headerStyle = leftInset > 0 ? { paddingLeft: BASE_PADDING_PX + leftInset } : undefined;
+
+  return (
+    <div className="flex h-full min-h-0 w-full flex-col bg-background" data-testid="goals-screen">
+      <header
+        className="flex h-12 shrink-0 items-center gap-2 border-b p-2"
+        data-testid="goals-header"
+        data-tauri-drag-region={isDesktop ? "deep" : undefined}
+        style={headerStyle}
+      >
+        <Button variant="ghost" size="icon" aria-label="Back to app" data-testid="goals-back-button" onClick={onNavigateBack}>
+          <Icons.back className="size-4" />
+        </Button>
+        <h1 className="truncate text-ui-base font-medium">Goals</h1>
+        <DesktopWindowControls />
+      </header>
+      <main className="min-h-0 flex-1 overflow-y-auto" data-testid="goals-content">
+        <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
+          {openId === null ? <GoalList onOpen={setOpenId} /> : <GoalPage key={openId} id={openId} onOpen={setOpenId} />}
+        </div>
+      </main>
+    </div>
+  );
+}

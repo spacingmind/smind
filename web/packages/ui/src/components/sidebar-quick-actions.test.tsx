@@ -26,6 +26,16 @@ describe("SidebarQuickActions", () => {
     }
   });
 
+  it("shows Goals only when it has a handler (#1575)", () => {
+    const { unmount } = renderQuickActions();
+    expect(screen.queryByRole("button", { name: "Goals" })).toBeNull();
+    unmount();
+    const onGoals = vi.fn();
+    render(<SidebarQuickActions onNewWorkspace={() => {}} onSearch={() => {}} onAutomations={() => {}} onGoals={onGoals} />);
+    fireEvent.click(screen.getByRole("button", { name: "Goals" }));
+    expect(onGoals).toHaveBeenCalledTimes(1);
+  });
+
   it("Search shows the palette shortcut", () => {
     renderQuickActions({ searchShortcut: "⌘K" });
     expect(screen.getByText("⌘K")).toBeInTheDocument();

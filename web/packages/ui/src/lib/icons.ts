@@ -276,6 +276,7 @@ export const Icons = {
   plugin: Puzzle,
   /** Automations (Settings -> Automations): rules that start a task from a signal. */
   automation: CalendarClock,
+  goal: Flag,
   /** The Human inbox (ADR-0045): what needs a person, and its three kinds of row. */
   inbox: Inbox,
   verdict: ClipboardCheck,

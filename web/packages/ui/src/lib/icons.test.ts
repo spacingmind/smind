@@ -56,6 +56,7 @@ describe("icon registry", () => {
         "folderOpen": "FolderOpen",
         "forge": "GitFork",
         "fork": "GitBranchPlus",
+        "goal": "Flag",
         "groupByStage": "Kanban",
         "groupByStatus": "ListChecks",
         "groupByWorkspace": "FolderGit2",

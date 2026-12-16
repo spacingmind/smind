@@ -1,0 +1,80 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
+import { queryKeys } from "@/lib/query-keys";
+import type { Goal, GoalAutonomy, GoalDetail, GoalState } from "@/lib/types";
+
+/** What the create form sends as `goal.create {goal}`. Empty optional fields are left out. */
+export interface GoalInput {
+  title: string;
+  pack?: string;
+  criteria?: string;
+  /** RFC 3339. */
+  deadline?: string;
+  budgetUsd?: number;
+  autonomy?: GoalAutonomy;
+}
+
+/** The Human's root goals (`goal.list {roots: true}`, #1572). Goals emit no events yet, so writes invalidate. */
+export function useRootGoals() {
+  const { client } = useDaemonConnection();
+  return useQuery({
+    queryKey: queryKeys.goalRoots(),
+    enabled: client !== null,
+    staleTime: Infinity,
+    retry: false,
+    retryOnMount: false,
+    queryFn: async (): Promise<Goal[]> => {
+      if (!client) throw new Error("no daemon connection");
+      const answer = await client.call<{ goals: Goal[] }>("goal.list", { roots: true });
+      return answer?.goals ?? [];
+    },
+  });
+}
+
+/** One goal and its direct children (`goal.get`). */
+export function useGoalDetail(id: number | null) {
+  const { client } = useDaemonConnection();
+  return useQuery({
+    queryKey: queryKeys.goalDetail(id ?? 0),
+    enabled: client !== null && id !== null,
+    staleTime: Infinity,
+    retry: false,
+    retryOnMount: false,
+    queryFn: async (): Promise<GoalDetail> => {
+      if (!client) throw new Error("no daemon connection");
+      const answer = await client.call<GoalDetail>("goal.get", { id });
+      return { goal: answer.goal, children: answer.children ?? [] };
+    },
+  });
+}
+
+/**
+ * Goal writes (`goal.create`, `goal.setState`). Every goal write is human-only on the daemon; an agent or relay
+ * session gets `forbidden`. Each success invalidates every cached goal read.
+ */
+export function useGoalActions() {
+  const { client } = useDaemonConnection();
+  const queryClient = useQueryClient();
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: queryKeys.goalsAll() });
+
+  const create = useMutation({
+    mutationFn: async ({ parentId, goal }: { parentId?: number; goal: GoalInput }): Promise<Goal> => {
+      if (!client) throw new Error("no daemon connection");
+      const answer = await client.call<{ goal: Goal }>("goal.create", parentId === undefined ? { goal } : { parentId, goal });
+      return answer.goal;
+    },
+    onSuccess: invalidate,
+  });
+
+  const setState = useMutation({
+    mutationFn: async ({ id, state }: { id: number; state: GoalState }): Promise<{ goal: Goal; stopped: Goal[] }> => {
+      if (!client) throw new Error("no daemon connection");
+      const answer = await client.call<{ goal: Goal; stopped?: Goal[] }>("goal.setState", { id, state });
+      return { goal: answer.goal, stopped: answer.stopped ?? [] };
+    },
+    onSuccess: invalidate,
+  });
+
+  return { create, setState };
+}

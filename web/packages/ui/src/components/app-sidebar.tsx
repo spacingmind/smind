@@ -338,6 +338,7 @@ export function AppSidebar({
   onOpenSettings,
   onOpenInbox,
   onOpenAutomations,
+  onOpenGoals,
   onOpenPluginPanel,
   connectionStatus = "connected",
   connectionStatusText,
@@ -392,6 +393,8 @@ export function AppSidebar({
   onOpenInbox?: () => void;
   /** Opens the Automations page (ADR-0044) -- what the quick action and the palette entry do. */
   onOpenAutomations?: () => void;
+  /** Opens the Goals page (#1575) -- what the Goals quick action and the palette entry do. */
+  onOpenGoals?: () => void;
   /** Opens one of the active plugins' panels as a full page (ADR-0042) -- what a "Plugins" sidebar row opens. */
   onOpenPluginPanel?: (pluginId: string, panelId: string) => void;
   /** The daemon connection state and its human text (App.tsx's STATUS_LABEL / connect error) -- the footer's Host popover shows it. */
@@ -671,6 +674,14 @@ export function AppSidebar({
         run: () => onOpenAutomations?.(),
       },
       {
+        id: "open-goals",
+        group: "Actions",
+        title: "Open Goals",
+        keywords: ["goal", "goals", "objective", "autopilot", "budget", "deadline"],
+        icon: "goal",
+        run: () => onOpenGoals?.(),
+      },
+      {
         id: "new-agent",
         group: "Settings",
         title: "New profile…",
@@ -721,7 +732,7 @@ export function AppSidebar({
       });
     }
     return commands;
-  }, [workspaces, profiles, onOpenSettings, onOpenAutomations]);
+  }, [workspaces, profiles, onOpenSettings, onOpenAutomations, onOpenGoals]);
   useCommands("sidebar:actions", 5, paletteCommands);
   // Collapsed search (audit-agent-harness.md §3): a header action that
   // expands into a field. An outside click collapses it only while the
@@ -830,6 +841,7 @@ export function AppSidebar({
           onNewWorkspace={() => setCrud({ kind: "workspace" })}
           onSearch={() => setPaletteOpen(true)}
           onAutomations={() => onOpenAutomations?.()}
+          onGoals={onOpenGoals ? () => onOpenGoals() : undefined}
           searchShortcut={searchShortcut}
         />
       )}

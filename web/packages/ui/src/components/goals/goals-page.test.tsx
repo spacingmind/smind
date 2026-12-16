@@ -1,0 +1,155 @@
+import { act } from "react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+
+import { GoalsPage } from "@/components/goals/goals-page";
+import { RpcError } from "@/lib/ws-client";
+import type { Goal, GoalState } from "@/lib/types";
+import { renderWithDaemon } from "@/test/render-with-daemon";
+import { FakeUsageDaemon } from "@/test/usage-test-client";
+
+const AT = "2026-12-16T00:00:00Z";
+
+function goalOf(id: number, title: string, over: Partial<Goal> = {}): Goal {
+  return { id, title, state: "draft", autonomy: "L0", createdAt: AT, updatedAt: AT, ...over };
+}
+
+/** A daemon with an in-memory goal store that answers the goal RPCs the page uses and records them. */
+function goalDaemon(seed: Goal[] = []) {
+  const d = new FakeUsageDaemon([]);
+  const goals = new Map(seed.map((g) => [g.id, { ...g }]));
+  let next = Math.max(0, ...seed.map((g) => g.id)) + 1;
+  const goalCalls: { method: string; params: any }[] = [];
+  let refuse: string | null = null;
+  const base = d.client.call.bind(d.client);
+  (d.client as { call: unknown }).call = async (method: string, params?: any): Promise<unknown> => {
+    if (!method.startsWith("goal.")) return base(method, params);
+    goalCalls.push({ method, params });
+    if (refuse) throw new RpcError(refuse, "forbidden");
+    const all = [...goals.values()];
+    switch (method) {
+      case "goal.list":
+        return { goals: all.filter((g) => g.parentId === undefined) };
+      case "goal.get": {
+        const g = goals.get(params.id);
+        if (!g) throw new RpcError(`goal.get: goal ${params.id} not found`, "not_found");
+        return { goal: g, children: all.filter((c) => c.parentId === g.id) };
+      }
+      case "goal.create": {
+        const g = goalOf(next++, params.goal.title, { ...params.goal, parentId: params.parentId });
+        goals.set(g.id, g);
+        return { goal: g };
+      }
+      case "goal.setState": {
+        const g = goals.get(params.id)!;
+        g.state = params.state as GoalState;
+        const stopped: Goal[] = [];
+        if (params.state === "stopped") {
+          for (const c of all.filter((x) => x.parentId === g.id && x.state !== "stopped")) {
+            c.state = "stopped";
+            stopped.push(c);
+          }
+        }
+        return { goal: g, stopped };
+      }
+    }
+    throw new Error(`unexpected ${method}`);
+  };
+  return { daemon: d, goals, goalCalls, refuseWith: (m: string | null) => (refuse = m) };
+}
+
+async function flush(): Promise<void> {
+  await act(async () => {
+    for (let i = 0; i < 8; i++) await Promise.resolve();
+  });
+}
+
+async function renderPage(seed: Goal[] = [], onNavigateBack = () => {}) {
+  const fake = goalDaemon(seed);
+  renderWithDaemon(<GoalsPage onNavigateBack={onNavigateBack} />, fake.daemon);
+  await flush();
+  return fake;
+}
+
+describe("GoalsPage", () => {
+  it("shows the empty state, then creates a draft and opens its page", async () => {
+    const fake = await renderPage();
+    await waitFor(() => expect(screen.getByTestId("goals-empty")).toBeInTheDocument());
+
+    fireEvent.click(screen.getByTestId("goal-new"));
+    fireEvent.change(screen.getByTestId("goal-form-title"), { target: { value: "100 paying customers" } });
+    fireEvent.change(screen.getByTestId("goal-form-budget"), { target: { value: "250" } });
+    fireEvent.click(screen.getByTestId("goal-form-autonomy-L1"));
+    fireEvent.click(screen.getByTestId("goal-form-save"));
+
+    await waitFor(() => expect(screen.getByTestId("goal-title")).toHaveTextContent("100 paying customers"));
+    const create = fake.goalCalls.find((c) => c.method === "goal.create");
+    expect(create?.params).toEqual({ goal: { title: "100 paying customers", autonomy: "L1", budgetUsd: 250 } });
+    expect(screen.getByTestId("goal-facts")).toHaveTextContent("Budget $250");
+    expect(screen.getByTestId("goal-facts")).toHaveTextContent("Not measured yet");
+  });
+
+  it("refuses a create without a title, without calling the daemon", async () => {
+    const fake = await renderPage();
+    fireEvent.click(await screen.findByTestId("goal-new"));
+    fireEvent.click(screen.getByTestId("goal-form-save"));
+    await waitFor(() => expect(screen.getByTestId("goal-form-error")).toHaveTextContent("needs a title"));
+    expect(fake.goalCalls.some((c) => c.method === "goal.create")).toBe(false);
+  });
+
+  it("lists root goals with state, deadline and budget", async () => {
+    await renderPage([
+      goalOf(1, "Launch the shop", { state: "active", deadline: "2027-01-31T12:00:00Z", budgetUsd: 500 }),
+      goalOf(2, "Hire a designer"),
+    ]);
+    const row = await screen.findByTestId("goal-row-1");
+    expect(row).toHaveTextContent("Launch the shop");
+    expect(row).toHaveTextContent("Active");
+    expect(row).toHaveTextContent("Due");
+    expect(row).toHaveTextContent("Budget $500");
+    expect(row).toHaveTextContent("Spend not tracked yet");
+    expect(screen.getByTestId("goal-row-2")).toHaveTextContent("No deadline");
+    expect(screen.getByTestId("goal-row-2")).toHaveTextContent("Draft");
+  });
+
+  it("activates, pauses and resumes a goal from its page", async () => {
+    const fake = await renderPage([goalOf(1, "Launch the shop")]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    fireEvent.click(await screen.findByTestId("goal-action-active"));
+    await waitFor(() => expect(screen.getByTestId("goal-action-paused")).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId("goal-action-paused"));
+    await waitFor(() => expect(screen.getByTestId("goal-action-active")).toHaveTextContent("Resume"));
+    expect(fake.goalCalls.filter((c) => c.method === "goal.setState").map((c) => c.params.state)).toEqual(["active", "paused"]);
+  });
+
+  it("asks before stopping and says which child goals stopped with it", async () => {
+    const fake = await renderPage([goalOf(1, "Launch the shop", { state: "active" }), goalOf(2, "Write the copy", { parentId: 1 })]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const children = await screen.findByTestId("goal-children");
+    expect(within(children).getByTestId("goal-row-2")).toHaveTextContent("Write the copy");
+
+    fireEvent.click(screen.getByTestId("goal-action-stopped"));
+    expect(fake.goalCalls.some((c) => c.method === "goal.setState")).toBe(false);
+    fireEvent.click(await screen.findByTestId("goal-stop-confirm"));
+
+    await waitFor(() => expect(screen.getByTestId("goal-notice")).toHaveTextContent("Also stopped 1 child goal."));
+    expect(screen.queryByTestId("goal-action-active")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("goal-add-child")).not.toBeInTheDocument();
+  });
+
+  it("shows the daemon's refusal of a write", async () => {
+    const fake = await renderPage([goalOf(1, "Launch the shop")]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    await screen.findByTestId("goal-action-active");
+    fake.refuseWith("goal.setState is for the Human, not agents");
+    fireEvent.click(screen.getByTestId("goal-action-active"));
+    await waitFor(() => expect(screen.getByTestId("goal-action-error")).toHaveTextContent("for the Human"));
+  });
+
+  it("goes back with the header's back button", async () => {
+    const back = vi.fn();
+    await renderPage([], back);
+    fireEvent.click(screen.getByTestId("goals-back-button"));
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+});
