@@ -5,6 +5,7 @@ import type { FailureAction } from "@/lib/failure-class";
 export type InboxKind =
   | "permission"
   | "question"
+  | "goal_decision"
   | "run_failed"
   | "handoff_blocked"
   | "steward_decision"
@@ -16,6 +17,7 @@ export type InboxKind =
   | "host_refused"
   | "pr";
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
+export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval";
 
 export interface InboxItem {
   validatorProfile?: string;
@@ -32,7 +34,24 @@ export interface InboxItem {
   action?: FailureAction;
   /** A review item's passes (two-axis reviews only): the pass's seat verdict when done, and its status. */
   axes?: { axis: string; verdict?: string; status?: string; reason?: string }[];
-  links: { taskId?: number; runId?: string; permissionRequestId?: string; questionRequestId?: string; validationId?: number; reviewId?: number; hostId?: string; watchId?: number; prNumber?: number };
+  /** A goal_decision item's sub-kind (plan_approval, budget, stalled, draft_approval), question, fixed options and proposed budget. */
+  subKind?: GoalDecisionKind;
+  question?: string;
+  options?: { id: string; label: string }[];
+  budgetUsd?: number;
+  links: {
+    taskId?: number;
+    runId?: string;
+    permissionRequestId?: string;
+    questionRequestId?: string;
+    validationId?: number;
+    reviewId?: number;
+    hostId?: string;
+    watchId?: number;
+    prNumber?: number;
+    goalId?: number;
+    goalDecisionId?: number;
+  };
 }
 
 export interface InboxCounts {
@@ -45,6 +64,7 @@ export interface InboxCounts {
 export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "permission", label: "Needs you now" },
   { kind: "question", label: "Questions" },
+  { kind: "goal_decision", label: "Goal decisions" },
   { kind: "run_failed", label: "Runs that need you" },
   { kind: "handoff_blocked", label: "Blocked tasks" },
   { kind: "steward_decision", label: "Steward decisions" },
@@ -61,9 +81,21 @@ export function groupInbox(items: InboxItem[]): { kind: InboxKind; label: string
   return INBOX_GROUPS.map((g) => ({ ...g, items: items.filter((i) => i.kind === g.kind) })).filter((g) => g.items.length > 0);
 }
 
-/** A permission or an agent question can only be answered: no snooze, no resolve (the daemon refuses both). */
+/**
+ * A permission or an agent question can only be answered: no snooze, no resolve (the daemon refuses both). A goal decision
+ * is answered too: resolving it would hide a question the goal waits on.
+ */
 export function canSnoozeOrResolve(item: Pick<InboxItem, "kind">): boolean {
-  return item.kind !== "permission" && item.kind !== "question";
+  return item.kind !== "permission" && item.kind !== "question" && item.kind !== "goal_decision";
+}
+
+/** The pill of a goal decision: what it is about. */
+export function goalDecisionLabel(kind: GoalDecisionKind | undefined): string {
+  if (kind === "plan_approval") return "Plan";
+  if (kind === "budget") return "Budget";
+  if (kind === "stalled") return "Goal stalled";
+  if (kind === "draft_approval") return "Draft";
+  return "Goal decision";
 }
 
 export const SNOOZE_OPTIONS: { id: string; label: string; ms: number }[] = [

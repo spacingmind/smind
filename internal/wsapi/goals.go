@@ -96,7 +96,14 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids)}, nil
+			decs, err := db.ListGoalDecisions(g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			if decs == nil {
+				decs = []store.GoalDecision{}
+			}
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"

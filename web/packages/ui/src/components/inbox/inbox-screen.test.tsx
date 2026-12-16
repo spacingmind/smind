@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { InboxBadge } from "@/components/inbox/inbox-badge";
 import { InboxScreen } from "@/components/inbox/inbox-screen";
-import { hostDownItem, hostPairItem, hostRefusedItem, InboxDaemon, permissionItem, REQUEST_EVENTS, runFailedItem, stallItem, verdictItem } from "@/test/inbox-fixtures";
+import { goalDecisionItem, hostDownItem, hostPairItem, hostRefusedItem, InboxDaemon, permissionItem, REQUEST_EVENTS, runFailedItem, stallItem, verdictItem } from "@/test/inbox-fixtures";
 import { createQueryClient } from "@/lib/query/query-client";
 import { queryKeys } from "@/lib/query-keys";
 import type { InboxItem } from "@/lib/inbox-types";
@@ -445,6 +445,40 @@ describe("InboxScreen run_failed (run failure classes)", () => {
     expect(seen).toHaveLength(1);
     expect(seen[0].detail).toEqual({ sectionId: "permission-policy" });
     expect(screen.queryByTestId("inbox-review-policy-runfail:c")).toBeNull();
+  });
+});
+
+describe("InboxScreen goal_decision (#1579)", () => {
+  it("shows the goal, the question and the options, and an option answers it through inbox.act", async () => {
+    const d = daemonWith(goalDecisionItem(), permissionItem());
+    await renderInbox(d);
+    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    expect(headings).toEqual(["Needs you now", "Goal decisions"]);
+    const row = screen.getByTestId("inbox-row-goal_decision:3");
+    expect(within(row).getByTestId("inbox-title-goal_decision:3")).toHaveTextContent("Launch the shop");
+    expect(within(row).getByTestId("inbox-kind-goal_decision:3")).toHaveTextContent("Budget");
+    expect(within(row).getByTestId("inbox-summary-goal_decision:3")).toHaveTextContent("Raise it to $50?");
+    expect(within(row).getByTestId("inbox-goal-budget-goal_decision:3")).toHaveTextContent("Proposed budget: $50.00");
+    expect(within(row).getAllByRole("button").map((b) => b.textContent)).toEqual(expect.arrayContaining(["Raise the budget", "Keep the budget", "Pause the goal"]));
+    expect(within(row).queryByTestId("inbox-resolve-goal_decision:3")).toBeNull();
+    expect(within(row).queryByTestId("inbox-snooze-goal_decision:3")).toBeNull();
+    await click(within(row).getByTestId("inbox-goal-option-pause-goal_decision:3"));
+    expect(d.callsOf("inbox.act")).toEqual([{ method: "inbox.act", params: { key: "goal_decision:3", option: "pause" } }]);
+    await waitFor(() => expect(screen.queryByTestId("inbox-row-goal_decision:3")).toBeNull());
+  });
+
+  it("labels each sub-kind", async () => {
+    await renderInbox(
+      daemonWith(
+        goalDecisionItem({ key: "goal_decision:4", subKind: "plan_approval", budgetUsd: undefined }),
+        goalDecisionItem({ key: "goal_decision:5", subKind: "stalled", budgetUsd: undefined }),
+        goalDecisionItem({ key: "goal_decision:6", subKind: "draft_approval", budgetUsd: undefined }),
+      ),
+    );
+    expect(screen.getByTestId("inbox-kind-goal_decision:4")).toHaveTextContent("Plan");
+    expect(screen.getByTestId("inbox-kind-goal_decision:5")).toHaveTextContent("Goal stalled");
+    expect(screen.getByTestId("inbox-kind-goal_decision:6")).toHaveTextContent("Draft");
+    expect(screen.queryByTestId("inbox-goal-budget-goal_decision:4")).toBeNull();
   });
 });
 

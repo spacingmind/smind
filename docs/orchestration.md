@@ -1289,6 +1289,20 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   refused in an agent run. Agents read with `goal.get` (a goal and its direct
   children) and `goal.list` (filters: `parentId`, `roots`, `state`), both
   run-scoped, through the read-only MCP tool `goal_read`.
+- **Decisions (issue #1579).** A question about a goal that only the Human
+  answers is stored in `goal_decisions` and shows in the Inbox as a
+  `goal_decision` item with the goal's title, the question and fixed options per
+  sub-kind: `plan_approval` (approve, reject), `budget` (raise to the proposed
+  budget, keep, pause), `stalled` (continue, pause, stop) and `draft_approval`
+  (approve, reject). Budget and stalled decisions are high attention. The Human
+  answers with `inbox.act` (`{key, option}`, Human-only); the answer is recorded
+  on the decision and its effect lands on the goal in the same transaction (a
+  raise sets the budget, pause pauses an active goal, stop stops it and its
+  unfinished children). Plan and draft answers are recorded only until the
+  planner (#1577) and outbound drafts exist. A finished goal takes no new
+  decisions and its open ones leave the Inbox. `goal.get` returns a goal's
+  decisions, so agents can read them; the item cannot be snoozed or resolved
+  without an answer in the app.
 - **YAML.** `smind goal export [<id>]` (`goal.export`) writes a goal and its
   descendants, or every goal, as a nested YAML tree (`goals:` with `children:`;
   deadlines as `YYYY-MM-DD`). `smind goal import <file>` (`goal.import`) reads the
