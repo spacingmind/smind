@@ -9,6 +9,7 @@ import (
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/inbox"
+	"github.com/spacingmind/smind/internal/scratch"
 	"github.com/spacingmind/smind/internal/store"
 )
 
@@ -52,6 +53,9 @@ type applyEnv struct {
 func newApplyEnv(t *testing.T) *applyEnv {
 	t.Helper()
 	e := newPlanEnv(t)
+	// Non-code items become no-worktree tasks, which live in a scratch dir
+	// (the daemon wires one in cmd/smind).
+	e.wm.SetScratchManager(scratch.New(t.TempDir()))
 	f := &fakeIssueForge{}
 	return &applyEnv{planEnv: e, forge: f, p: newPlanApplier(e.wm, e.db, func() forge.Provider { return f })}
 }
