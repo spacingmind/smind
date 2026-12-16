@@ -68,7 +68,7 @@ func (e *goalEnv) setState(t *testing.T, id int64, s goal.State) error {
 	return e.call(t, e.human, "goal.setState", map[string]any{"id": id, "state": s}, nil)
 }
 
-func rpcCode(err error) string {
+func goalErrCode(err error) string {
 	var rc *rpcCodeError
 	if errors.As(err, &rc) {
 		return rc.code
@@ -119,13 +119,13 @@ func TestGoalCreate_HumanOnly(t *testing.T) {
 	if edited.Goal.Autonomy != goal.AutonomyL2 || edited.Goal.BudgetUSD != nil || edited.Goal.Title != g.Title {
 		t.Fatalf("edited = %+v", edited.Goal)
 	}
-	if err := e.call(t, e.human, "goal.create", map[string]any{"goal": map[string]any{"title": ""}}, nil); rpcCode(err) != codeInvalid {
+	if err := e.call(t, e.human, "goal.create", map[string]any{"goal": map[string]any{"title": ""}}, nil); goalErrCode(err) != codeInvalid {
 		t.Fatalf("create with no title: %v, want invalid_params", err)
 	}
-	if err := e.call(t, e.human, "goal.create", map[string]any{"goal": map[string]any{"title": "x", "autonomy": "L9"}}, nil); rpcCode(err) != codeInvalid {
+	if err := e.call(t, e.human, "goal.create", map[string]any{"goal": map[string]any{"title": "x", "autonomy": "L9"}}, nil); goalErrCode(err) != codeInvalid {
 		t.Fatalf("create with autonomy L9: %v, want invalid_params", err)
 	}
-	if err := e.call(t, e.human, "goal.get", map[string]any{"id": 999}, nil); rpcCode(err) != codeNotFound {
+	if err := e.call(t, e.human, "goal.get", map[string]any{"id": 999}, nil); goalErrCode(err) != codeNotFound {
 		t.Fatalf("get of a missing goal: %v, want not_found", err)
 	}
 }
@@ -143,10 +143,10 @@ func TestGoalCreate_AgentRejected(t *testing.T) {
 		"goal.import":   map[string]any{"yaml": "goals:\n  - title: agent goal\n"},
 	}
 	for m, params := range writes {
-		if err := e.call(t, e.agent, m, params, nil); rpcCode(err) != codeForbidden {
+		if err := e.call(t, e.agent, m, params, nil); goalErrCode(err) != codeForbidden {
 			t.Errorf("%s by an agent: %v, want forbidden", m, err)
 		}
-		if err := e.call(t, nil, m, params, nil); rpcCode(err) != codeForbidden {
+		if err := e.call(t, nil, m, params, nil); goalErrCode(err) != codeForbidden {
 			t.Errorf("%s with no request context: %v, want forbidden", m, err)
 		}
 	}
@@ -210,13 +210,13 @@ func TestGoalChildStoppedWithParent(t *testing.T) {
 			t.Fatalf("goal %d = %s (%v), want %s", id, g.State, err, want)
 		}
 	}
-	if err := e.setState(t, child.ID, goal.StateActive); rpcCode(err) != codeInvalid {
+	if err := e.setState(t, child.ID, goal.StateActive); goalErrCode(err) != codeInvalid {
 		t.Fatalf("resume a stopped child: %v, want invalid_params", err)
 	}
-	if err := e.call(t, e.human, "goal.create", map[string]any{"parentId": root.ID, "goal": map[string]any{"title": "late child"}}, nil); rpcCode(err) != codeInvalid {
+	if err := e.call(t, e.human, "goal.create", map[string]any{"parentId": root.ID, "goal": map[string]any{"title": "late child"}}, nil); goalErrCode(err) != codeInvalid {
 		t.Fatalf("create under a stopped parent: %v, want invalid_params", err)
 	}
-	if err := e.call(t, e.human, "goal.import", map[string]any{"parentId": root.ID, "yaml": "goals:\n  - title: late\n"}, nil); rpcCode(err) != codeInvalid {
+	if err := e.call(t, e.human, "goal.import", map[string]any{"parentId": root.ID, "yaml": "goals:\n  - title: late\n"}, nil); goalErrCode(err) != codeInvalid {
 		t.Fatalf("import under a stopped parent: %v, want invalid_params", err)
 	}
 }
@@ -228,7 +228,7 @@ func TestGoalStateTransitions_Invalid(t *testing.T) {
 	e := newGoalEnv(t)
 	g := e.create(t, nil, "Ship the beta")
 	for _, bad := range []goal.State{goal.StatePaused, goal.StateMet, goal.StateMissed, goal.StateDraft, "done"} {
-		if err := e.setState(t, g.ID, bad); rpcCode(err) != codeInvalid {
+		if err := e.setState(t, g.ID, bad); goalErrCode(err) != codeInvalid {
 			t.Errorf("draft -> %s: %v, want invalid_params", bad, err)
 		}
 	}
@@ -238,12 +238,12 @@ func TestGoalStateTransitions_Invalid(t *testing.T) {
 		}
 	}
 	for _, s := range goal.States {
-		if err := e.setState(t, g.ID, s); rpcCode(err) != codeInvalid {
+		if err := e.setState(t, g.ID, s); goalErrCode(err) != codeInvalid {
 			t.Errorf("missed -> %s: %v, want invalid_params", s, err)
 		}
 	}
 	err := e.call(t, e.human, "goal.edit", map[string]any{"id": g.ID, "edit": map[string]any{"title": "new"}}, nil)
-	if rpcCode(err) != codeInvalid || !strings.Contains(err.Error(), "final") {
+	if goalErrCode(err) != codeInvalid || !strings.Contains(err.Error(), "final") {
 		t.Fatalf("edit a missed goal: %v, want invalid_params naming it final", err)
 	}
 	if err := goal.CheckTransition(goal.StatePaused, goal.StateMet); err == nil {
@@ -294,7 +294,7 @@ func TestGoalExportImport_YAMLRoundTrip(t *testing.T) {
 	if d := imp.Goals[1].Deadline; d == nil || d.Format("2006-01-02") != "2027-01-15" {
 		t.Fatalf("imported deadline = %v", d)
 	}
-	if err := e.call(t, e.human, "goal.import", map[string]any{"yaml": "goals:\n  - title: x\n    owner: me\n"}, nil); rpcCode(err) != codeInvalid {
+	if err := e.call(t, e.human, "goal.import", map[string]any{"yaml": "goals:\n  - title: x\n    owner: me\n"}, nil); goalErrCode(err) != codeInvalid {
 		t.Fatalf("import with an unknown key: %v, want invalid_params", err)
 	}
 	if n, _ := e.db.ListGoals(store.GoalFilter{}); len(n) != 4 {
