@@ -1503,3 +1503,21 @@ CREATE TABLE IF NOT EXISTS goal_criteria_results (
     ran_at      TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_goal_criteria_results_goal ON goal_criteria_results(goal_id, id);
+-- Goal plans (#1577): a planner's breakdown of a goal (goal.Plan as JSON).
+-- A plan that waits for the Human points at its plan_approval decision; the
+-- answer moves the plan to approved or rejected in the same transaction.
+CREATE TABLE IF NOT EXISTS goal_plans (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id      INTEGER NOT NULL REFERENCES goals(id),
+    plan_json    TEXT NOT NULL,
+    state        TEXT NOT NULL,
+    submitted_by TEXT NOT NULL DEFAULT '',
+    run_id       TEXT NOT NULL DEFAULT '',
+    task_id      INTEGER,
+    decision_id  INTEGER REFERENCES goal_decisions(id),
+    decided_by   TEXT NOT NULL DEFAULT '',
+    created_at   TIMESTAMP NOT NULL,
+    decided_at   TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_goal_plans_goal ON goal_plans(goal_id, id);
+CREATE INDEX IF NOT EXISTS idx_goal_plans_decision ON goal_plans(decision_id);

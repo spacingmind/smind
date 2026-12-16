@@ -24,6 +24,8 @@ step and let your project's own commands fill in):
 
 - `engineering:plan` — write the spec (acceptance criteria, named test
   scenarios) before the code, in the project's own tracker.
+- `engineering:goal-planner` — break a goal into a plan of at most 10 work
+  items and submit it with `goal_plan_submit`; the Human approves it.
 - `engineering:verify` — run the project's build, test and lint commands and
   report PASS / FAIL / INCONCLUSIVE; never call unfinished work done.
 - `engineering:code-review` — two-axis review of a diff: standards and spec,

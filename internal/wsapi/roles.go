@@ -224,6 +224,7 @@ var methodAccessTable = map[string]methodAccess{
 	"goal.get":             accessReadOnly,
 	"goal.import":          accessOperator,
 	"goal.list":            accessReadOnly,
+	"goal.submitPlan":      accessOperator,
 	"goal.setState":        accessOperator,
 	"goal.linkTask":        accessOperator,
 	"goal.unlinkTask":      accessOperator,

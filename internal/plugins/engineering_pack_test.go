@@ -45,7 +45,7 @@ func loadEngineeringPack(t *testing.T) *Manifest {
 // engineeringSkills are the process skills plus the seat and playbook skills
 // the pack ships (issue #1473).
 var engineeringSkills = []string{
-	"plan", "verify", "code-review", "diagnosing-bugs", "writing-for-agents",
+	"plan", "goal-planner", "verify", "code-review", "diagnosing-bugs", "writing-for-agents",
 	"retro", "reflect", "show-me-your-work", "correct", "wizard",
 	"supervisor", "lead-brief", "lead", "comment-pass",
 }

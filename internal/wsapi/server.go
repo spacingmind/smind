@@ -725,6 +725,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range goalHandlers(db) {
 		hs[method] = h
 	}
+	for method, h := range goalPlanHandlers(db) {
+		hs[method] = h
+	}
 	criteria := newCriteriaRunner(wm, db)
 	for method, h := range goalCriteriaHandlers(criteria) {
 		hs[method] = h

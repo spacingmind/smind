@@ -1289,7 +1289,8 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   `smind goal create|edit|activate|pause|resume|stop|met|missed|import` is
   refused in an agent run. Agents read with `goal.get` (a goal and its direct
   children) and `goal.list` (filters: `parentId`, `roots`, `state`), both
-  run-scoped, through the read-only MCP tool `goal_read`.
+  run-scoped, through the read-only MCP tool `goal_read`. The one agent
+  write is a plan (below).
 - **Decisions (issue #1579).** A question about a goal that only the Human
   answers is stored in `goal_decisions` and shows in the Inbox as a
   `goal_decision` item with the goal's title, the question and fixed options per
@@ -1299,8 +1300,8 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   answers with `inbox.act` (`{key, option}`, Human-only); the answer is recorded
   on the decision and its effect lands on the goal in the same transaction (a
   raise sets the budget, pause pauses an active goal, stop stops it and its
-  unfinished children). Plan and draft answers are recorded only until the
-  planner (#1577) and outbound drafts exist. A finished goal takes no new
+  unfinished children, approve or reject moves the plan that waits on the
+  decision). Draft answers are recorded only until outbound drafts exist. A finished goal takes no new
   decisions and its open ones leave the Inbox. `goal.get` returns a goal's
   decisions, so agents can read them; the item cannot be snoozed or resolved
   without an answer in the app.
@@ -1322,9 +1323,9 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   and `goal.get` returns them as `autonomyChanges`. The goal page shows the
   level, what it allows, the record of changes, and the evidence for the level
   (first-pass rate, reverts, edits to drafts), which says "not measured yet"
-  until runs and drafts are linked to goals. No producer consults the table
-  yet: the planner (#1577), the goal runner (#1580) and rule actions (#1420)
-  do when they land.
+  until runs and drafts are linked to goals. Plan submissions (#1577)
+  consult the table; the goal runner (#1580) and rule actions (#1420) do when
+  they land.
 - **Spend (issue #1574).** The Human links a task to a goal
   (`goal.linkTask {goalId, taskId}`, Human-only; `goal.unlinkTask {taskId}`).
   Every user run on that task, or on any task under it, is recorded for the
@@ -1356,6 +1357,23 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   one transaction, optionally under `--parent <id>`: the `id` and `state` that
   export writes are for reading only, so a file never activates a goal. One
   import holds at most 500 goals and 256 KiB.
+- **Plans (issue #1577).** A planner agent breaks a goal into work items and
+  submits them with the MCP tool `goal_plan_submit` (`goal.submitPlan`,
+  run-scoped), guided by the engineering pack's `goal-planner` skill. Each
+  item has a one-line title, an optional owning pack (`function`), a scope,
+  the expected effect on the goal's criteria and a size (`S`, `M`, `L`,
+  counting 1, 3 and 5 points). A plan holds 1 to 10 items and at most 30
+  points. The caller must be a run whose task, or an ancestor task, is linked
+  to the goal (#1574); the Human's own connection and runs on other goals are
+  refused. The goal must be active, and no earlier plan may still wait. The
+  level decides the rest (`goal.PlanGate`): at L0 agents do not plan and the
+  plan is refused; the first plan of every goal waits for the Human whatever
+  the level; after that L1 and L2 plans wait and L3 plans are approved on
+  their own. A waiting plan raises a `plan_approval` decision in the Inbox,
+  and the Human's answer approves or rejects it in the same transaction.
+  Plans are stored in `goal_plans`, and `goal.get` returns them as `plans`,
+  newest first. An approved plan starts no work yet: the goal runner (#1580)
+  does.
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
   clone (never a task worktree), so an agent's edit to a script counts only

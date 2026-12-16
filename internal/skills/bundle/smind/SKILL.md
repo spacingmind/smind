@@ -78,4 +78,4 @@ Queue: `queue_list`, `queue_cancel`.
 Line stop: `line_stop_pull` (human releases), `line_stop_status`.
 Validation (Lead, when required): `validation_contract_submit`, `validation_request`, `validation_get`. Once on final PR head after CI green; re-request only after fix. No verdict write/waive.
 Live settings: `task_set_mode`, `task_options`, `task_set_option`.
-Goals: `goal_read` reads the Human's goals and their children (read-only; every goal write is Human-only).
+Goals: `goal_read` reads the Human's goals and their children. `goal_plan_submit` submits a plan for the goal your task is linked to (see the engineering pack's `goal-planner` skill); every other goal write is Human-only.
