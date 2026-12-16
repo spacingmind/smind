@@ -1488,3 +1488,18 @@ CREATE TABLE IF NOT EXISTS goal_budget_alerts (
     raised_at  TIMESTAMP NOT NULL,
     PRIMARY KEY (goal_id, level, budget_usd)
 );
+-- Goal criteria results (#1576): one row per run of a goal's criteria script,
+-- on the daemon's schedule or on the Human's demand.
+CREATE TABLE IF NOT EXISTS goal_criteria_results (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id     INTEGER NOT NULL REFERENCES goals(id),
+    run_trigger TEXT NOT NULL,
+    script      TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    value       REAL,
+    exit_code   INTEGER NOT NULL,
+    duration_ms INTEGER NOT NULL,
+    output_tail TEXT NOT NULL DEFAULT '',
+    ran_at      TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_criteria_results_goal ON goal_criteria_results(goal_id, id);

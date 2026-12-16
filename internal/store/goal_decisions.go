@@ -76,6 +76,9 @@ func (s *Store) RaiseGoalDecision(goalID int64, nd goal.NewDecision, raisedBy st
 	if err := nd.Validate(); err != nil {
 		return GoalDecision{}, err
 	}
+	if nd.Kind == goal.DecisionRegressed {
+		return GoalDecision{}, fmt.Errorf("%w: only the criteria runner raises a regressed decision", goal.ErrInvalid)
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return GoalDecision{}, err
@@ -106,11 +109,13 @@ func (s *Store) RaiseGoalDecision(goalID int64, nd goal.NewDecision, raisedBy st
 
 // ListOpenGoalDecisions lists the open decisions of goals that are not
 // finished, oldest first. A decision on a goal that has since finished is
-// moot and left out.
+// moot and left out, except a regressed decision on a met goal (#1576),
+// which is about that goal being met.
 func (s *Store) ListOpenGoalDecisions() ([]GoalDecision, error) {
 	rows, err := s.db.Query(`SELECT `+prefixColumns("d", goalDecisionColumns)+` FROM goal_decisions d JOIN goals g ON g.id = d.goal_id
-		WHERE d.state = ? AND g.state NOT IN (?, ?, ?) ORDER BY d.id`,
-		goal.DecisionOpen, string(goal.StateMet), string(goal.StateMissed), string(goal.StateStopped))
+		WHERE d.state = ? AND (g.state NOT IN (?, ?, ?) OR (d.kind = ? AND g.state = ?)) ORDER BY d.id`,
+		goal.DecisionOpen, string(goal.StateMet), string(goal.StateMissed), string(goal.StateStopped),
+		string(goal.DecisionRegressed), string(goal.StateMet))
 	if err != nil {
 		return nil, err
 	}
@@ -155,7 +160,8 @@ type GoalDecisionAnswer struct {
 // AnswerGoalDecision records the Human's answer and applies its effect on the
 // goal, in one transaction: a budget raise sets the proposed budget, pause
 // pauses an active goal (a paused goal stays paused), stop stops the goal and
-// its unfinished children. Plan and draft answers are recorded only. An
+// its unfinished children, reopen makes a met goal whose criteria regressed
+// active again. Plan and draft answers are recorded only. An
 // answered decision, or one whose goal has finished, refuses.
 func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecisionAnswer, error) {
 	tx, err := s.db.Begin()
@@ -178,7 +184,8 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 	if err != nil {
 		return GoalDecisionAnswer{}, err
 	}
-	if g.State.Terminal() {
+	regressedMet := d.Kind == goal.DecisionRegressed && g.State == goal.StateMet
+	if g.State.Terminal() && !regressedMet {
 		return GoalDecisionAnswer{}, fmt.Errorf("%w: goal %d is %s, which is final", goal.ErrInvalid, g.ID, g.State)
 	}
 	var stopped []goal.Goal
@@ -199,6 +206,12 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 		}
 	case goal.EffectStop:
 		if g, stopped, err = setGoalStateTx(tx, g.ID, goal.StateStopped); err != nil {
+			return GoalDecisionAnswer{}, err
+		}
+	case goal.EffectReopen:
+		// The one way out of met: the Human reopens a goal whose criteria
+		// regressed. It skips the state table on purpose.
+		if g, err = reopenMetGoalTx(tx, g.ID); err != nil {
 			return GoalDecisionAnswer{}, err
 		}
 	}

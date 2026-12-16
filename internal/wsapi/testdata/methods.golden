@@ -66,6 +66,7 @@ forge.setToken
 forge.status
 fs.listDir
 goal.create
+goal.criteriaResults
 goal.edit
 goal.export
 goal.get
@@ -73,6 +74,7 @@ goal.import
 goal.linkTask
 goal.list
 goal.prices
+goal.runCriteria
 goal.setPrices
 goal.setState
 goal.unlinkTask

@@ -29,10 +29,14 @@ const (
 	// DecisionDraftApproval asks the Human to approve an outbound draft made
 	// for a goal.
 	DecisionDraftApproval DecisionKind = "draft_approval"
+	// DecisionRegressed tells the Human that a met goal's criteria fail
+	// again (#1576). Only the criteria runner raises it, and it is the one
+	// decision a met goal can have.
+	DecisionRegressed DecisionKind = "regressed"
 )
 
 // DecisionKinds lists every kind.
-var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval}
+var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval, DecisionRegressed}
 
 // Decision states.
 const (
@@ -57,6 +61,7 @@ const (
 	EffectSetBudget Effect = "setBudget" // the goal's budget becomes the proposed one
 	EffectPause     Effect = "pause"     // the goal is paused (an active goal only)
 	EffectStop      Effect = "stop"      // the goal is stopped, with its unfinished children
+	EffectReopen    Effect = "reopen"    // a met goal becomes active again (regressed only)
 )
 
 type optionRule struct {
@@ -84,6 +89,10 @@ var decisionOptions = map[DecisionKind][]optionRule{
 	DecisionDraftApproval: {
 		{Option{"approve", "Approve the draft"}, EffectNone},
 		{Option{"reject", "Reject the draft"}, EffectNone},
+	},
+	DecisionRegressed: {
+		{Option{"reopen", "Reopen the goal"}, EffectReopen},
+		{Option{"keep", "Keep it met"}, EffectNone},
 	},
 }
 

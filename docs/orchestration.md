@@ -1279,7 +1279,8 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
 - **States.** A goal starts as `draft`. `draft -> active | stopped`,
   `active -> paused | met | missed | stopped`, `paused -> active | stopped`.
   `met`, `missed` and `stopped` are final: no move leaves them and the goal
-  refuses edits.
+  refuses edits. The one exception is the Human reopening a met goal whose
+  criteria regressed (below).
 - **Parents and children.** A finished goal takes no new children. Stopping a
   goal stops every descendant that is not already finished, in the same
   transaction; a child under a stopped parent cannot be activated or resumed.
@@ -1355,6 +1356,25 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   one transaction, optionally under `--parent <id>`: the `id` and `state` that
   export writes are for reading only, so a file never activates a goal. One
   import holds at most 500 goals and 256 KiB.
+- **Criteria (issue #1576).** Criteria that read `script:<name>` name a
+  script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
+  clone (never a task worktree), so an agent's edit to a script counts only
+  once the Human merges it. The goal's linked tasks (#1574) must sit in one
+  workspace; that workspace's root is the checkout. The name is a plain file
+  name (no `/`, no `..`, no leading dot or dash), and the script and the
+  `.smind/criteria` directory must not be links. The daemon runs `sh <script>`
+  from the checkout root every hour for active and met goals, and the Human runs
+  it on demand with `goal.runCriteria` (Human-only); both use the builder
+  gate's scrubbed environment with a scratch `HOME` and `TMPDIR`, in their own
+  process group, with a 10-minute timeout. Exit 0 passes, exit 2 or a timeout
+  is inconclusive, any other exit fails; a number on the last output line is
+  the measured value. Every run is stored in `goal_criteria_results` (time,
+  trigger, value, state, exit code, duration, the last 3000 bytes of output)
+  and read with `goal.criteriaResults` (`{id, limit?}`, newest first). A pass
+  marks an active goal `met`. A failure of a met goal raises one `regressed`
+  decision in the Inbox (reopen, keep it met); reopen makes the goal `active`
+  again. Only the runner raises a regressed decision. `metric:` criteria are
+  stored but not measured yet.
 - **Goals page (issue #1575).** The web and desktop app's Goals page (sidebar
   quick action, or "Open Goals" in the palette) lists the root goals with their
   state, deadline and budget, and opens a page per goal with its facts, child

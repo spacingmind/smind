@@ -195,7 +195,11 @@ type API struct {
 	// hostStop stops the hostwatch persistence loop (#1459).
 	hostMu   sync.Mutex
 	hostStop func()
-	prober   *connectivity.Prober
+	// criteria measures goals (#1576); criteriaStop stops its schedule.
+	criteria     *criteriaRunner
+	criteriaMu   sync.Mutex
+	criteriaStop func()
+	prober       *connectivity.Prober
 
 	// github backs forge.search (SetGithubClient).
 	github *githubHolder
@@ -241,6 +245,7 @@ func (a *API) StartGitState(ctx context.Context) (stop func()) {
 func (a *API) Close() {
 	a.StopConnectivityProbes()
 	a.StopHostWatch()
+	a.StopGoalCriteria()
 	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
@@ -720,6 +725,10 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range goalHandlers(db) {
 		hs[method] = h
 	}
+	criteria := newCriteriaRunner(wm, db)
+	for method, h := range goalCriteriaHandlers(criteria) {
+		hs[method] = h
+	}
 	// ADR-0053: rebuild a finished run's history from the provider's own session
 	// (the read contract that exposes it comes later). The reader may only open
 	// files under the config roots the daemon launches providers with, and scrubs
@@ -793,7 +802,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api := &API{daemonHooks: hooks, gate: gs, criteria: criteria, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
 	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.
