@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
@@ -55,6 +56,11 @@ const (
 	// KindLineStop is an active workspace line stop (#1432). The pull is
 	// Human or agent; the release is Human-only.
 	KindLineStop = "line_stop"
+
+	// KindGoalDecision is a question about a goal only the Human answers
+	// (#1579): plan approval, budget, stalled goal or draft approval. Its
+	// options are fixed per sub-kind (internal/goal).
+	KindGoalDecision = "goal_decision"
 )
 
 // Item states.
@@ -102,6 +108,17 @@ type Item struct {
 	// axis name, the pass's seat verdict (an ACCEPTED|CHANGES|BLOCKED enum, checked
 	// when the seat submits it), its status and a daemon enum reason: never seat text.
 	Axes []ItemAxis `json:"axes,omitempty"`
+	// SubKind is a goal_decision's kind (plan_approval, budget, stalled,
+	// draft_approval); omitted for every other item.
+	SubKind string `json:"subKind,omitempty"`
+	// Question is a goal_decision's whole question (Summary is clipped);
+	// omitted for every other item.
+	Question string `json:"question,omitempty"`
+	// Options are a goal_decision's answers, fixed per sub-kind; the Human
+	// picks one with inbox.act {key, option}. Omitted for every other item.
+	Options []goal.Option `json:"options,omitempty"`
+	// BudgetUSD is a budget decision's proposed budget.
+	BudgetUSD *float64 `json:"budgetUsd,omitempty"`
 }
 
 // ItemAxis is one pass of a two-axis review on a review item.
@@ -125,6 +142,8 @@ type Links struct {
 	HostID              string `json:"hostId,omitempty"`
 	WatchID             int64  `json:"watchId,omitempty"`
 	PRNumber            int    `json:"prNumber,omitempty"`
+	GoalID              int64  `json:"goalId,omitempty"`
+	GoalDecisionID      int64  `json:"goalDecisionId,omitempty"`
 }
 
 // Counts is what the badge reads.
@@ -204,6 +223,20 @@ type StewardDecision struct {
 	Reason    string
 	At        time.Time
 }
+
+// GoalDecision is an open goal decision as the inbox sees it (#1579).
+type GoalDecision struct {
+	ID        int64
+	GoalID    int64
+	GoalTitle string
+	Kind      goal.DecisionKind
+	Question  string
+	BudgetUSD *float64
+	At        time.Time
+}
+
+// GoalDecisionKey is the key of a goal_decision item.
+func GoalDecisionKey(id int64) string { return fmt.Sprintf("goal_decision:%d", id) }
 
 // ConnectivityDown is a provider host the daemon cannot reach.
 type ConnectivityDown struct {
@@ -326,6 +359,9 @@ type Service struct {
 	ConnectivityDown func() []ConnectivityDown
 	// LineStops returns active workspace line stops. Nil: nothing derived.
 	LineStops func() []LineStop
+	// GoalDecisions lists the open decisions of unfinished goals (#1579).
+	// Nil: nothing derived.
+	GoalDecisions func() []GoalDecision
 	// HostAdvisories lists the host-pressure advisories raised for live chats
 	// (#1460). Nil: nothing derived.
 	HostAdvisories func() []HostAdvisory
@@ -684,6 +720,11 @@ func (s *Service) derive() ([]Item, error) {
 			})
 		}
 	}
+	if s.GoalDecisions != nil {
+		for _, d := range s.GoalDecisions() {
+			items = append(items, goalDecisionItem(d))
+		}
+	}
 	if s.HostAdvisories != nil {
 		for _, h := range s.HostAdvisories() {
 			attention := "normal"
@@ -711,6 +752,21 @@ func (s *Service) derive() ([]Item, error) {
 // A human-fix class (auth_expired, model_not_in_plan, context_window_exceeded,
 // session_budget_exceeded, too_many_denials, memory_limit) is high: only a person can fix
 // it. The key and CreatedAt come from the run, so reads are stable.
+// goalDecisionItem is a goal decision's row. Budget and stalled decisions are
+// high attention: the goal is spending or idle while it waits.
+func goalDecisionItem(d GoalDecision) Item {
+	attention := "normal"
+	if d.Kind == goal.DecisionBudget || d.Kind == goal.DecisionStalled {
+		attention = "high"
+	}
+	return Item{
+		Key: GoalDecisionKey(d.ID), Kind: KindGoalDecision, Title: clip(d.GoalTitle, MaxSummary),
+		Summary: clip(d.Question, MaxSummary), CreatedAt: d.At, Attention: attention,
+		SubKind: string(d.Kind), Question: d.Question, Options: d.Kind.Options(), BudgetUSD: d.BudgetUSD,
+		Links: Links{GoalID: d.GoalID, GoalDecisionID: d.ID},
+	}
+}
+
 func runFailedItem(fr FailedRun, title string) (Item, bool) {
 	attention := "normal"
 	switch fr.Kind {

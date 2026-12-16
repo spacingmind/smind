@@ -46,6 +46,28 @@ export function stallItem(over: Partial<InboxItem> = {}): InboxItem {
   };
 }
 
+export function goalDecisionItem(over: Partial<InboxItem> = {}): InboxItem {
+  return {
+    key: "goal_decision:3",
+    kind: "goal_decision",
+    title: "Launch the shop",
+    summary: "The goal used its budget. Raise it to $50?",
+    question: "The goal used its budget. Raise it to $50?",
+    subKind: "budget",
+    budgetUsd: 50,
+    options: [
+      { id: "raise", label: "Raise the budget" },
+      { id: "keep", label: "Keep the budget" },
+      { id: "pause", label: "Pause the goal" },
+    ],
+    createdAt: new Date(Date.now() - 60_000).toISOString(),
+    state: "new",
+    attention: "high",
+    links: { goalId: 2, goalDecisionId: 3 },
+    ...over,
+  };
+}
+
 export function hostPairItem(over: Partial<InboxItem> = {}): InboxItem {
   return {
     key: "host_pair:h1",
@@ -132,6 +154,10 @@ export class InboxDaemon extends FakeUsageDaemon {
         case "run.logs":
           this.calls.push({ method, params });
           return { runId: p.runId, status: "running", events: this.logs[p.runId as string] ?? [] };
+        case "inbox.act":
+          this.calls.push({ method, params });
+          this.items = this.items.filter((i) => i.key !== p.key);
+          return { ok: true };
         case "run.respondPermission":
           this.calls.push({ method, params });
           this.items = this.items.filter((i) => i.links.permissionRequestId !== p.requestId);

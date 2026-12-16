@@ -1,0 +1,145 @@
+package goal
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"unicode/utf8"
+)
+
+// Goal decisions (#1579): a question about a goal that only the Human answers,
+// shown in the Inbox as a goal_decision item. Each kind has a fixed set of
+// options, so the item never shows an option text that a producer wrote, and
+// each option has a fixed effect on the goal. Agents and daemon producers may
+// raise a decision; only the Human answers it.
+
+// DecisionKind is what a goal decision is about.
+type DecisionKind string
+
+const (
+	// DecisionPlanApproval asks the Human to approve a goal's plan.
+	DecisionPlanApproval DecisionKind = "plan_approval"
+	// DecisionBudget asks the Human to change a goal's budget (it ran out, or
+	// is about to).
+	DecisionBudget DecisionKind = "budget"
+	// DecisionStalled asks the Human what to do with a goal that stopped
+	// making progress.
+	DecisionStalled DecisionKind = "stalled"
+	// DecisionDraftApproval asks the Human to approve an outbound draft made
+	// for a goal.
+	DecisionDraftApproval DecisionKind = "draft_approval"
+)
+
+// DecisionKinds lists every kind.
+var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval}
+
+// Decision states.
+const (
+	DecisionOpen     = "open"
+	DecisionAnswered = "answered"
+)
+
+// QuestionMaxBytes caps a decision's question.
+const QuestionMaxBytes = 500
+
+// Option is one answer the Human can pick.
+type Option struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// Effect is what picking an option does to the goal.
+type Effect string
+
+const (
+	EffectNone      Effect = ""          // recorded only
+	EffectSetBudget Effect = "setBudget" // the goal's budget becomes the proposed one
+	EffectPause     Effect = "pause"     // the goal is paused (an active goal only)
+	EffectStop      Effect = "stop"      // the goal is stopped, with its unfinished children
+)
+
+type optionRule struct {
+	Option
+	effect Effect
+}
+
+// Plan and draft answers are recorded on the decision; applying a plan or
+// sending a draft arrives with the planner (#1577) and the outbound drafts.
+var decisionOptions = map[DecisionKind][]optionRule{
+	DecisionPlanApproval: {
+		{Option{"approve", "Approve the plan"}, EffectNone},
+		{Option{"reject", "Reject the plan"}, EffectNone},
+	},
+	DecisionBudget: {
+		{Option{"raise", "Raise the budget"}, EffectSetBudget},
+		{Option{"keep", "Keep the budget"}, EffectNone},
+		{Option{"pause", "Pause the goal"}, EffectPause},
+	},
+	DecisionStalled: {
+		{Option{"continue", "Keep going"}, EffectNone},
+		{Option{"pause", "Pause the goal"}, EffectPause},
+		{Option{"stop", "Stop the goal"}, EffectStop},
+	},
+	DecisionDraftApproval: {
+		{Option{"approve", "Approve the draft"}, EffectNone},
+		{Option{"reject", "Reject the draft"}, EffectNone},
+	},
+}
+
+func (k DecisionKind) valid() bool { return slices.Contains(DecisionKinds, k) }
+
+// Options lists the answers of a kind, in display order. Nil for an unknown
+// kind.
+func (k DecisionKind) Options() []Option {
+	rules := decisionOptions[k]
+	if rules == nil {
+		return nil
+	}
+	out := make([]Option, len(rules))
+	for i, r := range rules {
+		out[i] = r.Option
+	}
+	return out
+}
+
+// EffectOf is what picking option does for a decision of kind k.
+func EffectOf(k DecisionKind, option string) (Effect, error) {
+	for _, r := range decisionOptions[k] {
+		if r.ID == option {
+			return r.effect, nil
+		}
+	}
+	return EffectNone, fmt.Errorf("%w: %q is not an answer to a %s decision", ErrInvalid, option, k)
+}
+
+// NewDecision is what a producer raises.
+type NewDecision struct {
+	Kind     DecisionKind `json:"kind"`
+	Question string       `json:"question"`
+	// BudgetUSD is the proposed budget of a budget decision; required there
+	// and refused on every other kind.
+	BudgetUSD *float64 `json:"budgetUsd,omitempty"`
+}
+
+// Validate checks a new decision.
+func (d *NewDecision) Validate() error {
+	d.Question = strings.TrimSpace(d.Question)
+	if !d.Kind.valid() {
+		return fmt.Errorf("%w: unknown decision kind %q", ErrInvalid, d.Kind)
+	}
+	if d.Question == "" {
+		return fmt.Errorf("%w: a decision needs a question", ErrInvalid)
+	}
+	if len(d.Question) > QuestionMaxBytes || !utf8.ValidString(d.Question) {
+		return fmt.Errorf("%w: the question is longer than %d bytes", ErrInvalid, QuestionMaxBytes)
+	}
+	if d.Kind == DecisionBudget {
+		if d.BudgetUSD == nil || math.IsNaN(*d.BudgetUSD) || math.IsInf(*d.BudgetUSD, 0) || *d.BudgetUSD < 0 {
+			return fmt.Errorf("%w: a budget decision needs a proposed budget of 0 or more", ErrInvalid)
+		}
+	} else if d.BudgetUSD != nil {
+		return fmt.Errorf("%w: only a budget decision proposes a budget", ErrInvalid)
+	}
+	return nil
+}

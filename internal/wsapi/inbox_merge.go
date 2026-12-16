@@ -3,10 +3,12 @@ package wsapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 
 	"github.com/spacingmind/smind/internal/forge"
+	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/inbox"
 	"github.com/spacingmind/smind/internal/mergegate"
 	"github.com/spacingmind/smind/internal/store"
@@ -75,6 +77,8 @@ func latestValidationViews(db *store.Store, vals *validation.Service) func() ([]
 
 type inboxActParams struct {
 	Key string `json:"key"`
+	// Option is the answer to a goal_decision item (#1579).
+	Option string `json:"option,omitempty"`
 }
 
 // mergeInboxHandlers registers the action RPC of inbox items.
@@ -113,6 +117,9 @@ func (h *inboxHost) act(ctx context.Context, rc *requestContext, p inboxActParam
 	}
 	if it == nil {
 		return nil, &rpcCodeError{code: codeNotFound, msg: m + ": no such item"}
+	}
+	if it.Kind == inbox.KindGoalDecision {
+		return h.answerGoalDecision(rc, it, p)
 	}
 	if it.Kind != inbox.KindMergeReady || it.Action == nil || it.Action.Kind != "enqueue_merge" {
 		return nil, &rpcCodeError{code: codeInvalid, msg: m + ": this item has no enqueue action"}
@@ -166,6 +173,32 @@ func (h *inboxHost) act(ctx context.Context, rc *requestContext, p inboxActParam
 	}
 	h.Poke()
 	return map[string]any{"ok": true, "prNumber": pr.Number, "expectedHeadOid": expected}, nil
+}
+
+// answerGoalDecision answers a goal_decision item with one of its options and
+// applies the option's effect on the goal (#1579). The answer and the effect
+// land in one store transaction; the item is resolved afterwards.
+func (h *inboxHost) answerGoalDecision(rc *requestContext, it *inbox.Item, p inboxActParams) (any, error) {
+	const m = "inbox.act"
+	if p.Option == "" {
+		return nil, &rpcCodeError{code: codeInvalid, msg: m + ": option is required for a goal decision"}
+	}
+	ans, err := h.svc.DB.AnswerGoalDecision(it.Links.GoalDecisionID, p.Option, inboxActor(rc))
+	switch {
+	case errors.Is(err, goal.ErrInvalid):
+		return nil, &rpcCodeError{code: codeInvalid, msg: m + ": " + err.Error()}
+	case errors.Is(err, store.ErrGoalDecisionAnswered):
+		return nil, &rpcCodeError{code: codeConflict, msg: m + ": " + err.Error()}
+	case errors.Is(err, store.ErrGoalDecisionNotFound), errors.Is(err, store.ErrGoalNotFound):
+		return nil, &rpcCodeError{code: codeNotFound, msg: m + ": " + err.Error()}
+	case err != nil:
+		return nil, fmt.Errorf("%s: %w", m, err)
+	}
+	if err := h.svc.Resolve([]string{p.Key}, inboxActor(rc)); err != nil {
+		log.Printf("%s: resolve %q after answer: %v", m, p.Key, err)
+	}
+	h.Poke()
+	return ans, nil
 }
 
 func shortSHA(s string) string {

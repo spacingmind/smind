@@ -291,14 +291,23 @@ func (s *Store) ImportGoals(parentID *int64, parsed []goal.Parsed) ([]goal.Goal,
 // EditGoal changes a goal's fields. A finished goal (met, missed, stopped)
 // is kept as it ended and refuses edits.
 func (s *Store) EditGoal(id int64, e goal.Edit) (goal.Goal, error) {
-	if e.Empty() {
-		return goal.Goal{}, fmt.Errorf("%w: name at least one field to change", goal.ErrInvalid)
-	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return goal.Goal{}, err
 	}
 	defer tx.Rollback()
+	g, err := editGoalTx(tx, id, e)
+	if err != nil {
+		return goal.Goal{}, err
+	}
+	return g, tx.Commit()
+}
+
+// editGoalTx is EditGoal inside the caller's transaction.
+func editGoalTx(tx *sql.Tx, id int64, e goal.Edit) (goal.Goal, error) {
+	if e.Empty() {
+		return goal.Goal{}, fmt.Errorf("%w: name at least one field to change", goal.ErrInvalid)
+	}
 	g, err := getGoal(tx, id)
 	if err != nil {
 		return goal.Goal{}, err
@@ -318,11 +327,7 @@ func (s *Store) EditGoal(id int64, e goal.Edit) (goal.Goal, error) {
 		f.Title, f.Pack, f.Criteria, goalNullTime(f.Deadline), goalNullFloat(f.BudgetUSD), string(f.Autonomy), string(conns), time.Now().UTC(), id); err != nil {
 		return goal.Goal{}, fmt.Errorf("edit goal: %w", err)
 	}
-	g, err = getGoal(tx, id)
-	if err != nil {
-		return goal.Goal{}, err
-	}
-	return g, tx.Commit()
+	return getGoal(tx, id)
 }
 
 // SetGoalState moves a goal to a new state. A goal under a stopped parent
@@ -335,6 +340,15 @@ func (s *Store) SetGoalState(id int64, to goal.State) (goal.Goal, []goal.Goal, e
 		return goal.Goal{}, nil, err
 	}
 	defer tx.Rollback()
+	g, stopped, err := setGoalStateTx(tx, id, to)
+	if err != nil {
+		return goal.Goal{}, nil, err
+	}
+	return g, stopped, tx.Commit()
+}
+
+// setGoalStateTx is SetGoalState inside the caller's transaction.
+func setGoalStateTx(tx *sql.Tx, id int64, to goal.State) (goal.Goal, []goal.Goal, error) {
 	g, err := getGoal(tx, id)
 	if err != nil {
 		return goal.Goal{}, nil, err
@@ -376,5 +390,5 @@ func (s *Store) SetGoalState(id int64, to goal.State) (goal.Goal, []goal.Goal, e
 	if err != nil {
 		return goal.Goal{}, nil, err
 	}
-	return g, stopped, tx.Commit()
+	return g, stopped, nil
 }

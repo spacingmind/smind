@@ -96,6 +96,8 @@ export function useInboxActions() {
       if (keys.length === 0) return Promise.resolve();
       return call("inbox.resolve", { keys });
     },
+    /** Answers a goal decision with one of its options (#1579); the daemon applies the option's effect on the goal. */
+    answerGoalDecision: (item: InboxItem, option: string) => call("inbox.act", { key: item.key, option }),
   };
 }
 

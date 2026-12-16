@@ -229,6 +229,21 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			}
 			return out
 		},
+		GoalDecisions: func() []inbox.GoalDecision {
+			rows, err := db.ListOpenGoalDecisions()
+			if err != nil {
+				return nil
+			}
+			out := make([]inbox.GoalDecision, 0, len(rows))
+			for _, d := range rows {
+				title := ""
+				if g, err := db.GetGoal(d.GoalID); err == nil {
+					title = g.Title
+				}
+				out = append(out, inbox.GoalDecision{ID: d.ID, GoalID: d.GoalID, GoalTitle: title, Kind: d.Kind, Question: d.Question, BudgetUSD: d.BudgetUSD, At: d.CreatedAt})
+			}
+			return out
+		},
 		Stalls:    stalled.current,
 		HostPairs: hostPairs,
 		HostLinkIssues: func() []inbox.HostLinkIssue {

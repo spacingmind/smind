@@ -19,7 +19,7 @@ import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { queryKeys } from "@/lib/query-keys";
 import type { WorkspaceWithTree } from "@/lib/workspace-tree";
-import { canSnoozeOrResolve, groupInbox, inboxAnnouncement, SNOOZE_OPTIONS, type InboxItem } from "@/lib/inbox-types";
+import { canSnoozeOrResolve, goalDecisionLabel, groupInbox, inboxAnnouncement, SNOOZE_OPTIONS, type InboxItem } from "@/lib/inbox-types";
 import { isDesktop } from "@/lib/platform";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ const BASE_PADDING_PX = 8;
 
 /** The tone of an item's pill: a failed or blocked verdict and a permission ask for attention, a ready pass and a stall are calmer. */
 function tone(item: InboxItem): StatusBadgeStatus {
-  if (item.kind === "permission" || item.kind === "question" || item.kind === "host_pair") return "warning";
+  if (item.kind === "permission" || item.kind === "question" || item.kind === "host_pair" || item.kind === "goal_decision") return "warning";
   if (item.kind === "stall" || item.kind === "host_down") return "neutral";
   if (item.kind === "host_refused") return "danger";
   if (item.kind === "run_failed") return item.attention === "high" ? "danger" : "warning";
@@ -42,6 +42,7 @@ function tone(item: InboxItem): StatusBadgeStatus {
 function kindLabel(item: InboxItem): string {
   if (item.kind === "permission") return "Permission";
   if (item.kind === "question") return "Question";
+  if (item.kind === "goal_decision") return goalDecisionLabel(item.subKind);
   if (item.kind === "review") return "Steward review";
   if (item.kind === "stall") return "Stalled";
   if (item.kind === "host_pair") return "Pairing";
@@ -64,6 +65,8 @@ function KindIcon({ item }: { item: InboxItem }) {
       ? Icons.permission
       : item.kind === "question"
         ? Icons.question
+        : item.kind === "goal_decision"
+        ? Icons.goal
         : item.kind === "stall"
         ? Icons.stalled
         : item.kind === "host_pair" || item.kind === "host_down"
@@ -248,6 +251,7 @@ export function InboxScreen({
                       onSeen={() => void run(() => actions.seen([item.key]))}
                       onSnooze={(ms) => void run(() => actions.snooze([item], ms))}
                       onResolve={() => void run(() => actions.resolve([item]))}
+                      onAnswer={(option) => void run(() => actions.answerGoalDecision(item, option))}
                     />
                   ))}
                 </ul>
@@ -295,6 +299,7 @@ function InboxRow({
   onSeen,
   onSnooze,
   onResolve,
+  onAnswer,
 }: {
   item: InboxItem;
   automation?: { automationId: number; automationName?: string };
@@ -308,6 +313,8 @@ function InboxRow({
   onSeen: () => void;
   onSnooze: (ms: number) => void;
   onResolve: () => void;
+  /** Answers a goal decision with one of its options. */
+  onAnswer?: (option: string) => void;
 }) {
   const permission = item.kind === "permission";
   const btn = narrow ? "h-11" : undefined;
@@ -357,10 +364,15 @@ function InboxRow({
             )}
           </span>
           <span className="break-words text-ui-sm text-muted-foreground" data-testid={`inbox-summary-${item.key}`}>
-            {item.summary}
+            {item.kind === "goal_decision" && item.question ? item.question : item.summary}
           </span>
           {item.kind === "verdict" && item.validatorProfile && <span className="break-all text-ui-sm text-muted-foreground">Validator: {item.validatorProfile}</span>}
           {item.kind === "review" && item.axes && item.axes.length > 0 && <ReviewRowAxes axes={item.axes} />}
+          {item.kind === "goal_decision" && item.subKind === "budget" && item.budgetUsd !== undefined && (
+            <span className="text-ui-sm text-muted-foreground" data-testid={`inbox-goal-budget-${item.key}`}>
+              Proposed budget: ${item.budgetUsd.toFixed(2)}
+            </span>
+          )}
           <span className="text-ui-sm text-muted-foreground">{formatRelativeTime(item.createdAt)}</span>
         </div>
       </div>
@@ -379,6 +391,21 @@ function InboxRow({
             {permission ? (expanded ? "Hide request" : "Review request") : expanded ? "Hide review" : "Review"}
           </Button>
         )}
+        {item.kind === "goal_decision" &&
+          onAnswer &&
+          (item.options ?? []).map((o) => (
+            <Button
+              key={o.id}
+              type="button"
+              variant="outline"
+              size="sm"
+              className={btn}
+              data-testid={`inbox-goal-option-${o.id}-${item.key}`}
+              onClick={() => onAnswer(o.id)}
+            >
+              {o.label}
+            </Button>
+          ))}
         {item.kind === "run_failed" && item.action?.kind === "sign_in" && (
           <Button type="button" variant="outline" size="sm" className={btn} data-testid={`inbox-signin-${item.key}`} onClick={() => openFailureSettings(item.action)}>
             Sign in

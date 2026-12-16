@@ -1419,3 +1419,22 @@ CREATE TABLE IF NOT EXISTS goals (
     updated_at  TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_goals_parent ON goals(parent_id);
+
+-- Goal decisions (#1579): a question about a goal only the Human answers,
+-- shown in the Inbox as a goal_decision item. The options are fixed per kind
+-- (internal/goal); the row keeps the question, the proposed budget of a
+-- budget decision, and who answered what.
+CREATE TABLE IF NOT EXISTS goal_decisions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id      INTEGER NOT NULL REFERENCES goals(id),
+    kind         TEXT NOT NULL,
+    question     TEXT NOT NULL,
+    budget_usd   REAL,
+    raised_by    TEXT NOT NULL DEFAULT '',
+    state        TEXT NOT NULL DEFAULT 'open',
+    answer       TEXT NOT NULL DEFAULT '',
+    answered_by  TEXT NOT NULL DEFAULT '',
+    answered_at  TIMESTAMP,
+    created_at   TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_decisions_open ON goal_decisions(state, goal_id);
