@@ -4,7 +4,7 @@
 
 <h1 align="center">sMind</h1>
 
-<p align="center"><strong>Space for your agents, free for you.</strong></p>
+<p align="center"><strong>Space for your agents, freedom for you.</strong></p>
 
 <p align="center">
   An AI Agent Orchestration Platform: agents run in your workspace, on
