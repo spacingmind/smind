@@ -159,7 +159,7 @@ func TestGoalLedger_RollUpToParent(t *testing.T) {
 func TestGoalLedger_EstimateWhenCostMissing(t *testing.T) {
 	t.Parallel()
 	e := newGoalSpendEnv(t)
-	g := e.goal(t, nil, "G", f64(10))
+	g := e.goal(t, nil, "G", f64(6))
 	task := e.task(t, nil)
 	if _, err := e.s.LinkGoalTask(g.ID, task.ID, ""); err != nil {
 		t.Fatal(err)
@@ -180,7 +180,7 @@ func TestGoalLedger_EstimateWhenCostMissing(t *testing.T) {
 		t.Fatalf("own = %+v, want 4 runs, $1.50 reported, $4 estimated in 1 run, 2 unpriced", o)
 	}
 	if l.Level != "warn" {
-		t.Fatalf("level = %q, want warn at $5.50 counted of $10", l.Level)
+		t.Fatalf("level = %q, want warn at $5.50 counted of $6", l.Level)
 	}
 	ps, err := e.s.GoalPrices()
 	if err != nil || len(ps) != 1 || ps[0].Model != "acme" {

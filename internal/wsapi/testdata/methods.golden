@@ -70,8 +70,12 @@ goal.edit
 goal.export
 goal.get
 goal.import
+goal.linkTask
 goal.list
+goal.prices
+goal.setPrices
 goal.setState
+goal.unlinkTask
 handoff.review
 handoff.show
 handoff.submit
