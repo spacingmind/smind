@@ -198,6 +198,9 @@ func (h *inboxHost) answerGoalDecision(rc *requestContext, it *inbox.Item, p inb
 		log.Printf("%s: resolve %q after answer: %v", m, p.Key, err)
 	}
 	h.Poke()
+	if h.goalAnswered != nil {
+		h.goalAnswered()
+	}
 	return ans, nil
 }
 

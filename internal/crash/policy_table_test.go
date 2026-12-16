@@ -33,6 +33,7 @@ var goSitePolicy = map[string]sitePolicy{
 	"smind.hostwatch":                  {"contain", "advisory-only host sampler: a panic stops host-pressure inbox advisories (it never blocks, stops or starts a run); logged"},
 	"wsapi.browserResolve":             {"contain", "one DNS lookup for a linked peer's name on the live deny list: a panic is already a failed lookup (the last good answer stays, a never-resolved name fails the browser closed) and the flight is released by a defer; logged"},
 	"wsapi.browserKillSwitchWatch":     {"contain", "polls the kill switch every two seconds: a panic stops the watcher, and the per-call and settings-change revocations still apply; logged"},
+	"wsapi.goalPlanApply":              {"contain", "goal plan apply loop: a panic stops applying approved plans until the daemon restarts, and every item already applied is recorded so nothing is opened twice; done still closes by defer so StopGoalPlans returns; logged"},
 	"wsapi.goalCriteria":               {"contain", "goal criteria schedule ticker: a panic stops scheduled measuring and goal.runCriteria still measures on demand; done still closes by defer so StopGoalCriteria returns; logged"},
 	"wsapi.hostWatch":                  {"contain", "host-sample persist ticker (telemetry): a panic stops sampling and run.health reports the host as stale or unknown; done still closes by defer so StopHostWatch returns; logged"},
 	"wsapi.providerUsageFetch":         {"contain", "one-shot provider usage fetch behind a request: a panic leaves the cache stale; logged"},

@@ -128,7 +128,11 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans}, nil
+			planItems, err := db.ListGoalPlanItems(g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"

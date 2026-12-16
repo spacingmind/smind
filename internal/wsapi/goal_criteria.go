@@ -54,13 +54,25 @@ func newCriteriaRunner(wm *workspace.Manager, db *store.Store) *criteriaRunner {
 	return &criteriaRunner{db: db, checkout: goalCheckout(wm, db), run: runCriteriaScript, busy: map[int64]bool{}}
 }
 
-// goalCheckout resolves a goal's checkout: the workspace of the tasks linked
-// to it. The goal must be linked to tasks of exactly one workspace.
+// goalCheckout resolves a goal's checkout: the path of its workspace.
 func goalCheckout(wm *workspace.Manager, db *store.Store) func(goalID int64) (string, error) {
+	place := goalWorkspace(wm, db)
 	return func(goalID int64) (string, error) {
-		links, err := db.ListGoalTaskLinks(goalID)
+		ws, err := place(goalID)
 		if err != nil {
 			return "", err
+		}
+		return ws.Path, nil
+	}
+}
+
+// goalWorkspace resolves a goal's workspace: the workspace of the tasks
+// linked to it. The goal must be linked to tasks of exactly one workspace.
+func goalWorkspace(wm *workspace.Manager, db *store.Store) func(goalID int64) (store.Workspace, error) {
+	return func(goalID int64) (store.Workspace, error) {
+		links, err := db.ListGoalTaskLinks(goalID)
+		if err != nil {
+			return store.Workspace{}, err
 		}
 		wsIDs := map[int64]bool{}
 		for _, l := range links {
@@ -71,16 +83,12 @@ func goalCheckout(wm *workspace.Manager, db *store.Store) func(goalID int64) (st
 			wsIDs[t.WorkspaceID] = true
 		}
 		if len(wsIDs) != 1 {
-			return "", fmt.Errorf("%w: goal %d is linked to tasks in %d workspaces; link it to tasks of one workspace so its criteria have a checkout to run in", goal.ErrInvalid, goalID, len(wsIDs))
+			return store.Workspace{}, fmt.Errorf("%w: goal %d is linked to tasks in %d workspaces; link it to tasks of one workspace so the daemon knows where its work goes", goal.ErrInvalid, goalID, len(wsIDs))
 		}
 		for id := range wsIDs {
-			ws, err := wm.GetWorkspace(id)
-			if err != nil {
-				return "", err
-			}
-			return ws.Path, nil
+			return wm.GetWorkspace(id)
 		}
-		return "", nil
+		return store.Workspace{}, nil
 	}
 }
 

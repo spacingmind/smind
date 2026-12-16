@@ -298,6 +298,8 @@ func cmdServe(args []string) int {
 	startHostWatch(srv.API(), db, cfg)
 	// #1576: measure goals with script criteria on the daemon's schedule.
 	srv.API().StartGoalCriteria(wsapi.CriteriaInterval)
+	// #1578: turn approved goal plans into issues and tasks.
+	srv.API().StartGoalPlans(wsapi.PlanApplyInterval)
 	httpSrv := &http.Server{
 		Addr:              srv.Addr(),
 		Handler:           srv.Handler(),

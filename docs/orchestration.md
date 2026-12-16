@@ -1372,8 +1372,20 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   their own. A waiting plan raises a `plan_approval` decision in the Inbox,
   and the Human's answer approves or rejects it in the same transaction.
   Plans are stored in `goal_plans`, and `goal.get` returns them as `plans`,
-  newest first. An approved plan starts no work yet: the goal runner (#1580)
-  does.
+  newest first. Approving a plan opens its work (below); running that work is
+  the goal runner's job (#1580).
+- **Applying a plan (issue #1578).** The daemon, not an agent, turns an
+  approved plan into work in the goal's workspace (the one workspace of its
+  linked tasks), soon after the approval and again every five minutes for
+  anything left. An item whose `function` is `engineering` (or the goal's
+  pack, when the item names none) becomes a GitHub issue labelled
+  `goal:<id>`, with the item's scope, effect and size and a line naming the
+  goal; when an open issue with the same title (case and spacing aside)
+  already exists, it is linked instead of a new one being opened. Any other
+  item becomes an smind task with no worktree, linked to the goal. What each
+  item became is stored in `goal_plan_items`, one row per item, so a pass
+  after a restart or a failed call does only what is left, and `goal.get`
+  returns it as `planItems`. Waiting and rejected plans make nothing.
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
   clone (never a task worktree), so an agent's edit to a script counts only

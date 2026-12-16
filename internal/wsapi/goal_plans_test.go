@@ -9,6 +9,7 @@ import (
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/inbox"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/workspace"
 )
 
 // planEnv is the inbox host over a real database, a task, and a planner run
@@ -18,6 +19,7 @@ type planEnv struct {
 	plans   map[string]handlerFunc
 	task    store.Task
 	planner *requestContext
+	wm      *workspace.Manager
 }
 
 func newPlanEnv(t *testing.T) *planEnv {
@@ -26,7 +28,7 @@ func newPlanEnv(t *testing.T) *planEnv {
 	h := newInboxHost(e.db, newEventBus(), e.api.Runs, newValidationService(e.db, nil), &stalledSource{}, nil, nil, nil, func() bool { return false }, func() {})
 	t.Cleanup(h.stop)
 	w := &goalDecisionWiring{db: e.db, hs: inboxHandlers(h), goals: goalHandlers(e.db)}
-	return &planEnv{goalDecisionWiring: w, plans: goalPlanHandlers(e.db), task: e.seatTask,
+	return &planEnv{goalDecisionWiring: w, plans: goalPlanHandlers(e.db, nil), task: e.seatTask, wm: e.wm,
 		planner: &requestContext{local: true, runScoped: true, ident: runIdentity{taskID: e.seatTask.ID, runID: e.runID}}}
 }
 

@@ -1521,3 +1521,20 @@ CREATE TABLE IF NOT EXISTS goal_plans (
 );
 CREATE INDEX IF NOT EXISTS idx_goal_plans_goal ON goal_plans(goal_id, id);
 CREATE INDEX IF NOT EXISTS idx_goal_plans_decision ON goal_plans(decision_id);
+-- Applied plan items (#1578): what the daemon made from each item of an
+-- approved plan. kind is issue (a GitHub issue, opened or an open one linked
+-- because it had the same title) or task (an smind task linked to the goal).
+-- One row per item, so applying a plan again skips the items already done.
+CREATE TABLE IF NOT EXISTS goal_plan_items (
+    plan_id      INTEGER NOT NULL REFERENCES goal_plans(id),
+    item_index   INTEGER NOT NULL,
+    goal_id      INTEGER NOT NULL REFERENCES goals(id),
+    kind         TEXT NOT NULL,
+    issue_number INTEGER,
+    issue_url    TEXT NOT NULL DEFAULT '',
+    task_id      INTEGER,
+    linked       INTEGER NOT NULL DEFAULT 0,
+    created_at   TIMESTAMP NOT NULL,
+    PRIMARY KEY (plan_id, item_index)
+);
+CREATE INDEX IF NOT EXISTS idx_goal_plan_items_goal ON goal_plan_items(goal_id);

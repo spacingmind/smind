@@ -75,6 +75,9 @@ type inboxHost struct {
 	// the loop is running, hence atomic.
 	hostAdv      atomic.Pointer[func() []inbox.HostAdvisory]
 	fleetEnabled func() bool
+	// goalAnswered is called after a goal decision is answered, so an
+	// approved plan is applied soon (#1578); nil does nothing.
+	goalAnswered func()
 	bus          *eventBus
 	poke         chan struct{}
 	done         chan struct{}
