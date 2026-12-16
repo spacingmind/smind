@@ -65,6 +65,13 @@ forge.search
 forge.setToken
 forge.status
 fs.listDir
+goal.create
+goal.edit
+goal.export
+goal.get
+goal.import
+goal.list
+goal.setState
 handoff.review
 handoff.show
 handoff.submit

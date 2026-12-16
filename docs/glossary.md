@@ -18,6 +18,10 @@ One meaning per term. The UI label wins; use these words in code, docs, issues a
 - **Worktree** — A git worktree smind creates for a task under its configured worktree root.
 - **Task tree** — Tasks linked by parent and child (a Lead's Peers). The daemon computes status counts and usage
   rollups per subtree.
+- **Goal** — The Human's statement of an outcome an autopilot pursues: title, success criteria, deadline, budget,
+  autonomy level (`L0` to `L3`), granted connections and an optional parent goal. States: `draft`, `active`,
+  `paused`, `met`, `missed`, `stopped`. Only the Human writes goals; agents read them. Rules in `internal/goal`,
+  rows in `internal/store`. See [orchestration.md](orchestration.md#goals-issue-1572).
 
 ## Roles (seats)
 

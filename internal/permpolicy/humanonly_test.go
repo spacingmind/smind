@@ -249,6 +249,7 @@ func TestHumanOnlyCLI_Table(t *testing.T) {
 		"browser enable --workspace 1": true, "browser disable --workspace 1": true, "browser allow add x": true, "browser allow rm x": true, "browser clear": true, "browser status": false,
 		"task chat fork 1 --at r": true, "turn undo r": true, "turn ls": false, "profile add --name x": true, "profile edit 3": true, "profile seed roles --apply": true, "profile seed roles": false, "profile seed roles --check": false, "profile ls": false, "task chat ls 1": false, "task chat new 1": false, "relay devices approve d": true, "relay devices revoke d": true, "identity reset": true, "identity reset --yes": true, "identity": false, "host ls": false, "relay devices ls": false, "relay status": false,
 		"task ls": false, "task permissions 1": false, "status": false, "": false, "task": false,
+		"goal create --title x": true, "goal resume 2": true, "goal import f.yaml": true, "goal ls": false, "goal show 2": false, "goal export": false,
 	} {
 		if got := HumanOnlyCLI(splitWords(args)); got != want {
 			t.Errorf("HumanOnlyCLI(%q) = %v, want %v", args, got, want)

@@ -90,6 +90,10 @@ var HumanOnlyRPCs = []string{
 	// company.profile.set (#1573) writes the Human's company profile every new
 	// chat's first prompt carries: an agent cannot write what agents are told.
 	"company.profile.set",
+	// goal.create, goal.edit, goal.setState and goal.import (#1572): goals are
+	// the Human's. An agent reads them (goal.get, goal.list) but cannot write,
+	// activate, raise the autonomy or budget of, or stop one.
+	"goal.create", "goal.edit", "goal.setState", "goal.import",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.
@@ -171,6 +175,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	// #1573: the company profile is what every new chat is told; an agent
 	// cannot rewrite it.
 	{path: []string{"company"}, verbs: []string{"set", "clear"}},
+	// #1572: goals are the Human's to write and move between states; agents
+	// read them with `smind goal ls|show|export` or the goal_read tool.
+	{path: []string{"goal"}, verbs: []string{"create", "edit", "activate", "pause", "resume", "stop", "met", "missed", "import"}},
 }
 
 // HumanOnlyCLI reports whether args (what follows the smind binary: flags are
