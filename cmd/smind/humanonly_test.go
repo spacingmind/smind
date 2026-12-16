@@ -30,6 +30,8 @@ var humanOnlyInvocations = [][]string{
 	{"profile", "edit", "3", "--model", "x"},
 	{"profile", "seed", "roles", "--apply"},
 	{"profile", "seed", "roles", "--take", "lead", "--apply"},
+	{"company", "set", "--product", "x"},
+	{"company", "clear"},
 }
 
 func TestHumanOnlyCommandsRefuseInAgentRun(t *testing.T) {

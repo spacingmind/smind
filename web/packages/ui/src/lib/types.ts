@@ -106,6 +106,26 @@ export interface WorkspaceAgentContextView {
   previewDir: string;
 }
 
+/** The Human's company profile (#1573): what every new chat's first prompt starts with. */
+export interface CompanyProfile {
+  product: string;
+  customers: string;
+  voice: string;
+  neverDo: string;
+  links: string;
+}
+
+/** `company.profile.get` / `.set`. */
+export interface CompanyProfileView {
+  profile: CompanyProfile;
+  /** The exact text a new chat's first prompt starts with; "" = nothing. */
+  preview: string;
+  updatedAt?: string;
+  maxFieldBytes: number;
+  maxBytes: number;
+  promptCapBytes: number;
+}
+
 export interface Workspace {
   vcs: "git" | "none";
   ID: number;

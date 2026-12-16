@@ -11,8 +11,8 @@ import (
 )
 
 // workspaceContextSeed is the workspace agent context (#1170) put ahead of a
-// chat's first user run: the workspace snapshot when the workspace switched
-// it on, the Human's agent notes when there are any, then the scoped memory
+// chat's first user run: the Human's company profile (#1573) when there is
+// one, the workspace snapshot when the workspace switched it on, the Human's agent notes when there are any, then the scoped memory
 // of the task and its workspace (#1293). "" for a system
 // run, a later run of the chat, a seeded fork or compacted chat (they carry
 // their own context), and a workspace with nothing to add. It is never an
@@ -37,8 +37,20 @@ func (reg *Registry) workspaceContextSeed(ctx context.Context, r *run) string {
 		log.Printf("runs: run %s: workspace context: %v", r.id, err)
 		return ""
 	}
-	// The scoped memory (#1293) follows the workspace context.
-	return reg.workspaceAgentContext(ctx, r, task) + reg.memorySeed(r, task)
+	// The company profile (#1573) comes first; the scoped memory (#1293)
+	// follows the workspace context.
+	return reg.companyProfileSeed(r) + reg.workspaceAgentContext(ctx, r, task) + reg.memorySeed(r, task)
+}
+
+// companyProfileSeed is the company profile part of the seed (#1573), cut at
+// store.CompanyProfilePromptCap. "" when the Human never wrote one.
+func (reg *Registry) companyProfileSeed(r *run) string {
+	p, _, err := reg.st.GetCompanyProfile()
+	if err != nil {
+		log.Printf("runs: run %s: company profile: %v", r.id, err)
+		return ""
+	}
+	return workspace.CompanyProfileSeed(p, store.CompanyProfilePromptCap)
 }
 
 // workspaceAgentContext is the snapshot and notes part of the seed.

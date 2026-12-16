@@ -214,6 +214,10 @@ var methodAccessTable = map[string]methodAccess{
 	"memory.activate": accessOperator,
 	"memory.delete":   accessOperator,
 
+	// Company profile (#1573)
+	"company.profile.get": accessReadOnly,
+	"company.profile.set": accessOperator,
+
 	// Permissions & policy
 	"permission.grants.list":   accessReadOnly,
 	"permission.grants.revoke": accessOperator,
