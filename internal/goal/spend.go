@@ -20,8 +20,8 @@ import (
 const (
 	// BudgetWarnPct raises a budget decision in the Inbox.
 	BudgetWarnPct = 80
-	// BudgetStopPct refuses new runs for the goal that the Human did not
-	// start.
+	// BudgetStopPct refuses new runs for the goal that agents,
+	// automations, the orchestrator or plugins start.
 	BudgetStopPct = 100
 )
 

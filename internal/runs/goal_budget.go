@@ -11,8 +11,9 @@ import (
 // Goal spend (#1574). A user run on a task linked to a goal is recorded for
 // that goal when it starts. Once a goal's counted spend (reported cost plus
 // the estimate for runs that reported none) reaches its budget, or a budget
-// of a goal above it, new runs for it are refused unless the Human starts
-// them; at 80% and at 100% the Inbox gets one budget decision per crossing.
+// of a goal above it, new runs for it that agents, automations, the
+// orchestrator or plugins start are refused; at 80% and at 100% the Inbox
+// gets one budget decision per crossing.
 
 // GoalBudgetExceededError refuses a run for a goal whose budget is reached.
 // Its message is model-readable.
@@ -31,9 +32,19 @@ func (e *GoalBudgetExceededError) Error() string {
 func (e *GoalBudgetExceededError) RPCCode() string { return "budget_exceeded" }
 
 // goalBudgetApplies reports a run the goal budget can refuse: a user run
-// that the Human did not start.
+// started by an agent, an automation, the orchestrator or a plugin. The
+// Human's runs, and origins not named here (child events, auto-resume,
+// unknown), are not refused, as for the tree budget.
 func goalBudgetApplies(origin, purpose string) bool {
-	return origin != store.ChatQueueSourceHuman && userPurpose(purpose)
+	if !userPurpose(purpose) {
+		return false
+	}
+	switch origin {
+	case store.ChatQueueSourceAgent, store.ChatQueueSourceAutomation, store.ChatQueueSourceOrchestrator:
+		return true
+	}
+	_, plugin := store.PluginSourceID(origin)
+	return plugin
 }
 
 func userPurpose(purpose string) bool {

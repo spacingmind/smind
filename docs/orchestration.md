@@ -1344,9 +1344,10 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   #1574, so a missing cost report never lets a goal overspend). A child's
   spend counts toward every budget above it. At 80% and at 100% of a budget
   the daemon raises one budget decision in the Inbox per crossing (a new
-  budget arms it again); at 100% every new run for the goal that the Human
-  did not start is refused with `budget_exceeded`, and a queued item for it
-  is cancelled, as for the tree budget.
+  budget arms it again); at 100% every new run for the goal that an agent, an
+  automation, the orchestrator or a plugin starts is refused with
+  `budget_exceeded`, and a queued item for it is cancelled, as for the tree
+  budget. The Human's own runs still start.
 - **YAML.** `smind goal export [<id>]` (`goal.export`) writes a goal and its
   descendants, or every goal, as a nested YAML tree (`goals:` with `children:`;
   deadlines as `YYYY-MM-DD`). `smind goal import <file>` (`goal.import`) reads the

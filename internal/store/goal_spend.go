@@ -213,7 +213,7 @@ func levelName(l goal.BudgetLevel) string {
 
 // goalOwnSpend adds up the runs recorded for goalID.
 func (s *Store) goalOwnSpend(goalID int64, prices []goal.Price) (goal.Spend, error) {
-	rows, err := s.db.Query(`SELECT r.status, u.run_id IS NOT NULL, u.cost_usd, COALESCE(u.model, r.model, ''),
+	rows, err := s.db.Query(`SELECT r.status = 'running', u.run_id IS NOT NULL, u.cost_usd, COALESCE(u.model, r.model, ''),
 			u.input_tokens, u.cached_input_tokens, u.cache_write_tokens, u.output_tokens
 		FROM goal_runs g
 		JOIN runs r ON r.id = g.run_id
@@ -226,12 +226,12 @@ func (s *Store) goalOwnSpend(goalID int64, prices []goal.Price) (goal.Spend, err
 	var sp goal.Spend
 	for rows.Next() {
 		var (
-			status, model           string
-			hasUsage                bool
+			model                   string
+			running, hasUsage       bool
 			cost                    sql.NullFloat64
 			in, cached, write, outT sql.NullInt64
 		)
-		if err := rows.Scan(&status, &hasUsage, &cost, &model, &in, &cached, &write, &outT); err != nil {
+		if err := rows.Scan(&running, &hasUsage, &cost, &model, &in, &cached, &write, &outT); err != nil {
 			return goal.Spend{}, err
 		}
 		sp.Runs++
@@ -240,20 +240,20 @@ func (s *Store) goalOwnSpend(goalID int64, prices []goal.Price) (goal.Spend, err
 			continue
 		}
 		if hasUsage {
-			if usd, ok := goal.Estimate(prices, model, goal.Tokens{Input: nullInt(in), CachedInput: nullInt(cached), CacheWrite: nullInt(write), Output: nullInt(outT)}); ok {
+			if usd, ok := goal.Estimate(prices, model, goal.Tokens{Input: nullInt64Ptr(in), CachedInput: nullInt64Ptr(cached), CacheWrite: nullInt64Ptr(write), Output: nullInt64Ptr(outT)}); ok {
 				sp.EstimatedUSD += usd
 				sp.EstimatedRuns++
 				continue
 			}
 		}
-		if status != "running" {
+		if !running {
 			sp.UnpricedRuns++
 		}
 	}
 	return sp, rows.Err()
 }
 
-func nullInt(v sql.NullInt64) *int64 {
+func nullInt64Ptr(v sql.NullInt64) *int64 {
 	if !v.Valid {
 		return nil
 	}
