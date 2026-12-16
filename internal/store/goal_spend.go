@@ -240,7 +240,7 @@ func (s *Store) goalOwnSpend(goalID int64, prices []goal.Price) (goal.Spend, err
 			continue
 		}
 		if hasUsage {
-			if usd, ok := goal.Estimate(prices, model, goal.Tokens{Input: nullInt64Ptr(in), CachedInput: nullInt64Ptr(cached), CacheWrite: nullInt64Ptr(write), Output: nullInt64Ptr(outT)}); ok {
+			if usd, ok := goal.Estimate(prices, model, goal.Tokens{Input: goalTokenCount(in), CachedInput: goalTokenCount(cached), CacheWrite: goalTokenCount(write), Output: goalTokenCount(outT)}); ok {
 				sp.EstimatedUSD += usd
 				sp.EstimatedRuns++
 				continue
@@ -253,7 +253,7 @@ func (s *Store) goalOwnSpend(goalID int64, prices []goal.Price) (goal.Spend, err
 	return sp, rows.Err()
 }
 
-func nullInt64Ptr(v sql.NullInt64) *int64 {
+func goalTokenCount(v sql.NullInt64) *int64 {
 	if !v.Valid {
 		return nil
 	}
