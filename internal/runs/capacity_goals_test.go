@@ -8,6 +8,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/forge"
 	"github.com/spacingmind/smind/internal/goal"
+	"github.com/spacingmind/smind/internal/store"
 )
 
 // goalSearchForge serves goal-label searches from goalItems and every other
@@ -25,14 +26,19 @@ func (e *capacityNudgeEnv) goalSearchForge(goalItems, items []forge.Item) (goalC
 	return goalCalls, issueCalls
 }
 
-// addGoal creates a goal in state, linked to the Supervisor task.
+// addGoal creates a goal in state, linked to a task of its own in the
+// workspace (a task has one goal link, so goals cannot share one).
 func (e *capacityNudgeEnv) addGoal(t *testing.T, f goal.Fields, state goal.State) goal.Goal {
 	t.Helper()
 	g, err := e.st.CreateGoal(nil, f)
 	if err != nil {
 		t.Fatalf("CreateGoal: %v", err)
 	}
-	if _, err := e.st.LinkGoalTask(g.ID, e.supTask.ID, "test"); err != nil {
+	task, err := e.st.CreateTask(store.Task{WorkspaceID: e.ws.ID, Title: "Work for " + f.Title})
+	if err != nil {
+		t.Fatalf("CreateTask: %v", err)
+	}
+	if _, err := e.st.LinkGoalTask(g.ID, task.ID, "test"); err != nil {
 		t.Fatalf("LinkGoalTask: %v", err)
 	}
 	for _, to := range []goal.State{goal.StateActive, state} {
