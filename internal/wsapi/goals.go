@@ -22,19 +22,28 @@ import (
 //	goal.setState {id, state}                           -> {goal, stopped} HUMAN-ONLY
 //	goal.export  {id?}                                  -> {yaml, count}
 //	goal.import  {yaml, parentId?}                      -> {goals}    HUMAN-ONLY
+//	goal.linkTask   {goalId, taskId}                    -> {link}     HUMAN-ONLY
+//	goal.unlinkTask {taskId}                            -> {removed}  HUMAN-ONLY
+//	goal.prices     {}                                  -> {prices}
+//	goal.setPrices  {prices:[{model, inputPerMTok,...}]} -> {prices}   HUMAN-ONLY
 //
 // goal.setState covers activate, pause, resume (paused -> active), met,
 // missed and stop; stopping a goal stops its unfinished descendants too.
 // goal.import creates every goal as a draft, whatever the file says.
+//
+// Spend (#1574): goal.get returns the goal's ledger ("spend") and its linked
+// tasks ("links"). A run on a linked task, or on any task under it, is
+// recorded for the goal when it starts; goal.setPrices sets the table that
+// estimates runs whose provider reported no cost.
 
 // goalWriteMethods are the human-only goal RPCs.
-var goalWriteMethods = []string{"goal.create", "goal.edit", "goal.import", "goal.setState"}
+var goalWriteMethods = []string{"goal.create", "goal.edit", "goal.import", "goal.setState", "goal.linkTask", "goal.unlinkTask", "goal.setPrices"}
 
 func goalErr(method string, err error) error {
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, store.ErrGoalNotFound):
+	case errors.Is(err, store.ErrGoalNotFound), errors.Is(err, store.ErrGoalTaskNotFound):
 		return &rpcCodeError{code: codeNotFound, msg: method + ": " + err.Error(), err: err}
 	case errors.Is(err, goal.ErrInvalid):
 		return &rpcCodeError{code: codeInvalid, msg: method + ": " + err.Error(), err: err}
@@ -107,7 +116,15 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes}, nil
+			spend, err := db.GoalLedger(g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			links, err := db.ListGoalTaskLinks(g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"
@@ -232,6 +249,74 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 				return nil, goalErr(m, err)
 			}
 			return map[string]any{"goals": nonNilGoals(gs)}, nil
+		},
+		"goal.linkTask": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "goal.linkTask"
+			if err := refuseAgent(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				GoalID int64 `json:"goalId"`
+				TaskID int64 `json:"taskId"`
+			}
+			if err := goalParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if p.GoalID <= 0 || p.TaskID <= 0 {
+				return nil, &rpcCodeError{code: codeInvalid, msg: m + ": goalId and taskId are required"}
+			}
+			l, err := db.LinkGoalTask(p.GoalID, p.TaskID, inboxActor(rc))
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"link": l}, nil
+		},
+		"goal.unlinkTask": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "goal.unlinkTask"
+			if err := refuseAgent(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				TaskID int64 `json:"taskId"`
+			}
+			if err := goalParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if p.TaskID <= 0 {
+				return nil, &rpcCodeError{code: codeInvalid, msg: m + ": taskId is required"}
+			}
+			removed, err := db.UnlinkGoalTask(p.TaskID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"removed": removed}, nil
+		},
+		"goal.prices": func(_ context.Context, _ *requestContext, _ json.RawMessage) (any, error) {
+			ps, err := db.GoalPrices()
+			if err != nil {
+				return nil, goalErr("goal.prices", err)
+			}
+			if ps == nil {
+				ps = []goal.Price{}
+			}
+			return map[string]any{"prices": ps}, nil
+		},
+		"goal.setPrices": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "goal.setPrices"
+			if err := refuseAgent(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				Prices []goal.Price `json:"prices"`
+			}
+			if err := goalParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			ps, err := db.SetGoalPrices(p.Prices)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"prices": ps}, nil
 		},
 	}
 }
