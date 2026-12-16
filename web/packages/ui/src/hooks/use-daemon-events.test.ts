@@ -83,6 +83,7 @@ describe("useDaemonEvents", () => {
         "fleet.hosts.changed",
         "config.updated",
         "watch.pr",
+        "memory.changed",
       ],
     });
 
