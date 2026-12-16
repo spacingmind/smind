@@ -33,10 +33,17 @@ const (
 	// again (#1576). Only the criteria runner raises it, and it is the one
 	// decision a met goal can have.
 	DecisionRegressed DecisionKind = "regressed"
+	// DecisionPriority is the Chief of Staff's proposal to put a goal ahead
+	// of the others (#1589). The answer is recorded: goals have no stored
+	// order yet.
+	DecisionPriority DecisionKind = "priority"
+	// DecisionQuota is the Chief of Staff's proposal of a goal's share of the
+	// shared quota, as a budget (#1589). Accepting it sets that budget.
+	DecisionQuota DecisionKind = "quota"
 )
 
 // DecisionKinds lists every kind.
-var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval, DecisionRegressed}
+var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval, DecisionRegressed, DecisionPriority, DecisionQuota}
 
 // Decision states.
 const (
@@ -95,9 +102,21 @@ var decisionOptions = map[DecisionKind][]optionRule{
 		{Option{"reopen", "Reopen the goal"}, EffectReopen},
 		{Option{"keep", "Keep it met"}, EffectNone},
 	},
+	DecisionPriority: {
+		{Option{"accept", "Put this goal first"}, EffectNone},
+		{Option{"keep", "Keep the current order"}, EffectNone},
+	},
+	DecisionQuota: {
+		{Option{"accept", "Set this budget"}, EffectSetBudget},
+		{Option{"keep", "Keep the budget"}, EffectNone},
+	},
 }
 
 func (k DecisionKind) valid() bool { return slices.Contains(DecisionKinds, k) }
+
+// ProposesBudget reports whether a decision of kind k carries a proposed
+// budget: budget and quota decisions do.
+func (k DecisionKind) ProposesBudget() bool { return k == DecisionBudget || k == DecisionQuota }
 
 // Options lists the answers of a kind, in display order. Nil for an unknown
 // kind.
@@ -127,8 +146,8 @@ func EffectOf(k DecisionKind, option string) (Effect, error) {
 type NewDecision struct {
 	Kind     DecisionKind `json:"kind"`
 	Question string       `json:"question"`
-	// BudgetUSD is the proposed budget of a budget decision; required there
-	// and refused on every other kind.
+	// BudgetUSD is the proposed budget of a budget or quota decision;
+	// required there and refused on every other kind.
 	BudgetUSD *float64 `json:"budgetUsd,omitempty"`
 }
 
@@ -144,12 +163,12 @@ func (d *NewDecision) Validate() error {
 	if len(d.Question) > QuestionMaxBytes || !utf8.ValidString(d.Question) {
 		return fmt.Errorf("%w: the question is longer than %d bytes", ErrInvalid, QuestionMaxBytes)
 	}
-	if d.Kind == DecisionBudget {
+	if d.Kind.ProposesBudget() {
 		if d.BudgetUSD == nil || math.IsNaN(*d.BudgetUSD) || math.IsInf(*d.BudgetUSD, 0) || *d.BudgetUSD < 0 {
-			return fmt.Errorf("%w: a budget decision needs a proposed budget of 0 or more", ErrInvalid)
+			return fmt.Errorf("%w: a %s decision needs a proposed budget of 0 or more", ErrInvalid, d.Kind)
 		}
 	} else if d.BudgetUSD != nil {
-		return fmt.Errorf("%w: only a budget decision proposes a budget", ErrInvalid)
+		return fmt.Errorf("%w: only a budget or quota decision proposes a budget", ErrInvalid)
 	}
 	return nil
 }

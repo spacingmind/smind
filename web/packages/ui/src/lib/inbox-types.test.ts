@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { groupInbox, type InboxItem, type InboxKind } from "@/lib/inbox-types";
+import { goalDecisionLabel, goalDecisionProposesBudget, groupInbox, type InboxItem, type InboxKind } from "@/lib/inbox-types";
 
 describe("groupInbox", () => {
   it("an item with an unknown kind is simply not grouped", () => {
@@ -27,5 +27,15 @@ describe("groupInbox", () => {
       ["goal_decision", "Goal decisions"],
       ["goal_digest", "Daily digest"],
     ]);
+  });
+});
+
+describe("Chief of Staff decisions (#1589)", () => {
+  it("labels priority and quota proposals and shows a quota's budget", () => {
+    expect(goalDecisionLabel("priority")).toBe("Priority");
+    expect(goalDecisionLabel("quota")).toBe("Quota");
+    expect(goalDecisionProposesBudget("quota")).toBe(true);
+    expect(goalDecisionProposesBudget("budget")).toBe(true);
+    expect(goalDecisionProposesBudget("priority")).toBe(false);
   });
 });

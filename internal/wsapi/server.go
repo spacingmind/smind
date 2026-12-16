@@ -742,6 +742,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		hs[method] = h
 	}
 	digest := newGoalDigester(db, bus.Publish, inboxH.Poke)
+	for method, h := range goalSeatHandlers(db, inboxH.Poke) {
+		hs[method] = h
+	}
 	criteria := newCriteriaRunner(wm, db)
 	for method, h := range goalCriteriaHandlers(criteria) {
 		hs[method] = h

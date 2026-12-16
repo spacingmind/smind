@@ -19,7 +19,7 @@ import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { queryKeys } from "@/lib/query-keys";
 import type { WorkspaceWithTree } from "@/lib/workspace-tree";
-import { canSnoozeOrResolve, goalDecisionLabel, groupInbox, inboxAnnouncement, SNOOZE_OPTIONS, type InboxItem } from "@/lib/inbox-types";
+import { canSnoozeOrResolve, goalDecisionLabel, goalDecisionProposesBudget, groupInbox, inboxAnnouncement, SNOOZE_OPTIONS, type InboxItem } from "@/lib/inbox-types";
 import { isDesktop } from "@/lib/platform";
 import { formatRelativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -372,7 +372,7 @@ function InboxRow({
           </span>
           {item.kind === "verdict" && item.validatorProfile && <span className="break-all text-ui-sm text-muted-foreground">Validator: {item.validatorProfile}</span>}
           {item.kind === "review" && item.axes && item.axes.length > 0 && <ReviewRowAxes axes={item.axes} />}
-          {item.kind === "goal_decision" && item.subKind === "budget" && item.budgetUsd !== undefined && (
+          {item.kind === "goal_decision" && goalDecisionProposesBudget(item.subKind) && item.budgetUsd !== undefined && (
             <span className="text-ui-sm text-muted-foreground" data-testid={`inbox-goal-budget-${item.key}`}>
               Proposed budget: ${item.budgetUsd.toFixed(2)}
             </span>

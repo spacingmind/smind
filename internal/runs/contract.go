@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/skills"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/taskrunner"
@@ -129,7 +130,7 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
 	c.MaxTurns, c.MaxBudgetUSD = profileRunLimits(p)
 	extraEnv, validator := reg.runEnv(r.taskID)
-	if !validator && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 {
+	if !validator && p.Name != goal.ChiefOfStaffSeat && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 {
 		return ctx
 	}
 	if validator {
@@ -150,6 +151,14 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 			c.Mcp.Env[k] = v
 		}
 		c.DisallowedTools = append(append([]string(nil), disallow...), spec.DisallowedTools...)
+		return taskrunner.WithRunContract(ctx, c)
+	}
+	if p.Name == goal.ChiefOfStaffSeat {
+		// #1589: the Chief of Staff seat gets the built-in entry with its own
+		// fixed catalogue (goal reads and proposals), whatever its profile's
+		// orchestration and tool settings say.
+		c.Mcp = &taskrunner.McpPolicy{Orchestration: true, Env: reg.mcpBaseEnv(r)}
+		c.Mcp.Env[goal.EnvSeat] = goal.ChiefOfStaffSeat
 		return taskrunner.WithRunContract(ctx, c)
 	}
 	// #1283: the profile's MCP tool allowlist narrows what a profile run sees.

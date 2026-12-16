@@ -232,6 +232,9 @@ var methodAccessTable = map[string]methodAccess{
 	"goal.setPrices":       accessOperator,
 	"goal.criteriaResults": accessReadOnly,
 	"goal.runCriteria":     accessOperator,
+	// Chief of Staff seat (#1589): digests for any viewer; proposals from the seat's run.
+	"goal.digests": accessReadOnly,
+	"goal.propose": accessOperator,
 
 	// Permissions & policy
 	"permission.grants.list":   accessReadOnly,
