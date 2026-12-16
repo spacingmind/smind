@@ -69,8 +69,9 @@ type optionRule struct {
 	effect Effect
 }
 
-// Plan and draft answers are recorded on the decision; applying a plan or
-// sending a draft arrives with the planner (#1577) and the outbound drafts.
+// A plan answer also approves or rejects the plan that waits on the decision
+// (store.SubmitGoalPlan, #1577); a draft answer is recorded only until
+// outbound drafts exist.
 var decisionOptions = map[DecisionKind][]optionRule{
 	DecisionPlanApproval: {
 		{Option{"approve", "Approve the plan"}, EffectNone},

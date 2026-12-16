@@ -91,7 +91,11 @@ func TestMCPCatalog_InstructionsCarryHostOnce(t *testing.T) {
 	// instructions line (60415 bytes without it, 61190 with it; ~110 bytes margin).
 	// 61300 -> 61900 (#1572): for read-only goal_read (one optional id) and
 	// its instructions line, about 470 bytes; the rest is margin.
-	if total > 61900 {
-		t.Fatalf("tools/list+instructions = %d bytes, want <= 61900", total)
+	// 61900 -> 63100 (#1577): for goal_plan_submit (the planner's plan, five
+	// fields per item) and its instructions line, about 1100 bytes, raised
+	// with #1577 (the Human approved the issue on 2026-12-16); the rest is
+	// margin.
+	if total > 63100 {
+		t.Fatalf("tools/list+instructions = %d bytes, want <= 63100", total)
 	}
 }

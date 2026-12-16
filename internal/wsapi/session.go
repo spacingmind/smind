@@ -32,7 +32,8 @@ type runIdentity struct {
 var RunScopedMethods = []string{
 	"account.usage",
 	"chat.create", "chat.list", "chat.queueCancel", "chat.queueList",
-	"goal.get", "goal.list", // read-only goals (#1572); every goal write is human-only
+	"goal.get", "goal.list", // read-only goals (#1572)
+	"goal.submitPlan", // a planner's plan for the goal its task is linked to (#1577); every other goal write is human-only
 	"handoff.submit", "handoff.review",
 	"inbox.count", "inbox.list", // read-only; handler gates on orchestrationTools (#1478)
 	"knowledge.search",              // workspace knowledge search (#1298): own task's workspace only

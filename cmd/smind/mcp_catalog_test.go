@@ -354,8 +354,9 @@ func TestMCPCatalog_KnowledgeTool(t *testing.T) {
 	}
 }
 
-// TestMCPCatalog_GoalTools (#1572): agents read goals with one read-only
-// goal_read tool; no tool creates, edits, moves or imports a goal.
+// TestMCPCatalog_GoalTools (#1572, #1577): agents read goals with the
+// read-only goal_read tool and submit plans with goal_plan_submit; no tool
+// creates, edits, moves or imports a goal.
 func TestMCPCatalog_GoalTools(t *testing.T) {
 	env := newMCPSession(t)
 	res, err := env.cs.ListTools(context.Background(), nil)
@@ -368,11 +369,13 @@ func TestMCPCatalog_GoalTools(t *testing.T) {
 			continue
 		}
 		goalTools = append(goalTools, tool.Name)
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
+		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
+		if tool.Name == "goal_read" && !readOnly {
 			t.Errorf("%s is not marked read-only", tool.Name)
 		}
 	}
-	if !slices.Equal(goalTools, []string{"goal_read"}) {
-		t.Fatalf("goal tools = %v, want only goal_read: every goal write is Human-only", goalTools)
+	slices.Sort(goalTools)
+	if !slices.Equal(goalTools, []string{"goal_plan_submit", "goal_read"}) {
+		t.Fatalf("goal tools = %v, want goal_read and goal_plan_submit only: every other goal write is Human-only", goalTools)
 	}
 }

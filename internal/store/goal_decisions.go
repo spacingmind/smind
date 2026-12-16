@@ -161,7 +161,8 @@ type GoalDecisionAnswer struct {
 // goal, in one transaction: a budget raise sets the proposed budget, pause
 // pauses an active goal (a paused goal stays paused), stop stops the goal and
 // its unfinished children, reopen makes a met goal whose criteria regressed
-// active again. Plan and draft answers are recorded only. An
+// active again. A plan answer approves or rejects the plan that waits on the
+// decision (#1577); a draft answer is recorded only. An
 // answered decision, or one whose goal has finished, refuses.
 func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecisionAnswer, error) {
 	tx, err := s.db.Begin()
@@ -223,6 +224,11 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 	}
 	if n, _ := res.RowsAffected(); n != 1 {
 		return GoalDecisionAnswer{}, fmt.Errorf("%w: decision %d", ErrGoalDecisionAnswered, id)
+	}
+	if d.Kind == goal.DecisionPlanApproval {
+		if err := answerGoalPlanTx(tx, id, option, actor, now); err != nil {
+			return GoalDecisionAnswer{}, err
+		}
 	}
 	if d, err = getGoalDecision(tx, id); err != nil {
 		return GoalDecisionAnswer{}, err
