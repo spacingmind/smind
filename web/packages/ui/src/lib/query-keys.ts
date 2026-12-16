@@ -160,6 +160,12 @@ export const queryKeys = {
   agentMemoryList: (workspaceId: number, status: string, query: string) => ["memory.list", workspaceId, status, query] as const,
   /** `company.profile.get` (#1573): the Human's company profile every new chat's first prompt starts with. */
   companyProfile: () => ["company.profile"] as const,
+  /** `goal.*` (#1572): every cached goal read (a prefix, invalidated after each goal write). */
+  goalsAll: () => ["goal"] as const,
+  /** `goal.list {roots: true}`: the Human's root goals. */
+  goalRoots: () => ["goal", "roots"] as const,
+  /** `goal.get`: one goal and its children. */
+  goalDetail: (id: number) => ["goal", "detail", id] as const,
   /** `workspace.agentContext.get`: a workspace's first-prompt snapshot settings and agent notes (#1170). */
   workspaceAgentContext: (workspaceId: number) => ["workspace.agentContext", workspaceId] as const,
   /** `workspace.agentContext.get` with a draft: the exact text a new chat's first prompt would carry. */

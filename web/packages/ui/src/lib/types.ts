@@ -126,6 +126,35 @@ export interface CompanyProfileView {
   promptCapBytes: number;
 }
 
+/** A goal's lifecycle state (#1572). `met`, `missed` and `stopped` are final. */
+export type GoalState = "draft" | "active" | "paused" | "met" | "missed" | "stopped";
+
+/** How far agents may act on a goal without asking (#1572): L0 asks for everything, L3 the most freedom. */
+export type GoalAutonomy = "L0" | "L1" | "L2" | "L3";
+
+/** One goal as `goal.list` / `goal.get` answer it. Optional fields are left out when unset. */
+export interface Goal {
+  id: number;
+  parentId?: number;
+  title: string;
+  pack?: string;
+  criteria?: string;
+  /** RFC 3339. */
+  deadline?: string;
+  budgetUsd?: number;
+  autonomy?: GoalAutonomy;
+  connections?: string[];
+  state: GoalState;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `goal.get`: a goal and its direct children. */
+export interface GoalDetail {
+  goal: Goal;
+  children: Goal[];
+}
+
 export interface Workspace {
   vcs: "git" | "none";
   ID: number;

@@ -30,13 +30,15 @@ function QuickActionRow({
 
 /**
  * The ZCode-style quick actions block at the top of the sidebar: New workspace,
- * Search (with the palette shortcut) and Automations rows. Presentational --
+ * Search (with the palette shortcut), Automations and Goals rows. Presentational --
  * AppSidebar owns the handlers -- and hidden on the icon-collapsed rail.
  */
 export function SidebarQuickActions(props: {
   onNewWorkspace: () => void;
   onSearch: () => void;
   onAutomations: () => void;
+  /** The Goals page (#1575); the row is left out without it. */
+  onGoals?: () => void;
   searchShortcut?: string | null;
 }): JSX.Element {
   return (
@@ -64,6 +66,7 @@ export function SidebarQuickActions(props: {
         testId="sidebar-quick-automations"
         onClick={props.onAutomations}
       />
+      {props.onGoals && <QuickActionRow icon={Icons.goal} label="Goals" testId="sidebar-quick-goals" onClick={props.onGoals} />}
     </nav>
   );
 }

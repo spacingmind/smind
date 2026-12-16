@@ -1296,6 +1296,13 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   one transaction, optionally under `--parent <id>`: the `id` and `state` that
   export writes are for reading only, so a file never activates a goal. One
   import holds at most 500 goals and 256 KiB.
+- **Goals page (issue #1575).** The web and desktop app's Goals page (sidebar
+  quick action, or "Open Goals" in the palette) lists the root goals with their
+  state, deadline and budget, and opens a page per goal with its facts, child
+  goals and the state moves the Human can make (activate, pause, resume, stop;
+  stop asks first). Progress and spend say "not measured yet" until the
+  criteria runner (#1576) and the spend ledger (#1574) exist, and linked work
+  and decisions arrive with the planner (#1577).
 
 ## Resumable workflows (issue #1294)
 

@@ -21,6 +21,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { CONNECT_TIMEOUT_MS, describeConnectError } from "@/lib/connect-error";
 import { ShortcutsOverlay } from "@/components/shortcuts-overlay";
 import { AutomationsPage } from "@/components/automations/automations-page";
+import { GoalsPage } from "@/components/goals/goals-page";
 import { TabRenameInput } from "@/components/tab-rename-input";
 import { ArchiveChatDialog } from "@/components/crud-dialogs";
 import { UsageModalRoot } from "@/components/account-usage/usage-modal";
@@ -329,7 +330,7 @@ function AppShell({
   // the plan's "no router library introduction" decision; settings is not
   // deep-linkable and does not disturb the hash the task routing below
   // owns.
-  const [activeView, setActiveView] = useState<"workspace" | "inbox" | "automations" | "plugin" | "issue">("workspace");
+  const [activeView, setActiveView] = useState<"workspace" | "inbox" | "automations" | "goals" | "plugin" | "issue">("workspace");
   // Bumped on every request to open Settings, and used as the screen's key:
   // asking for a section while Settings is already open (shortcuts.help,
   // a deep link) remounts it onto that section instead of being ignored.
@@ -371,6 +372,15 @@ function AppShell({
       window.setTimeout(() => setActiveView("automations"), 220);
     } else {
       setActiveView("automations");
+    }
+  }, [isMobile]);
+  // The Goals page (#1575): a full-screen view like Automations, reached from the sidebar quick action and the palette.
+  const openGoals = useCallback(() => {
+    if (isMobile) {
+      closeMobileSidebarRef.current?.();
+      window.setTimeout(() => setActiveView("goals"), 220);
+    } else {
+      setActiveView("goals");
     }
   }, [isMobile]);
   // A plugin panel as a full page (ADR-0042): the surface for `where:
@@ -1398,10 +1408,11 @@ function AppShell({
       }
       if (entry.view === "workspace") setActiveView("workspace");
       else if (entry.view === "automations") openAutomations();
+      else if (entry.view === "goals") openGoals();
       else setActiveView("inbox");
       return true;
     },
-    [allTasks, client, selectTask, openAutomations],
+    [allTasks, client, selectTask, openAutomations, openGoals],
   );
   const nav = useNavHistory(navEntry, applyNavEntry);
   useActionHandler("nav.back", () => void nav.back(), { enabled: nav.canBack });
@@ -1447,6 +1458,7 @@ function AppShell({
       onOpenSettings={openSettings}
       onOpenInbox={openInbox}
       onOpenAutomations={openAutomations}
+      onOpenGoals={openGoals}
       onOpenPluginPanel={openPluginPage}
       connectionStatus={connectionStatus}
       connectionStatusText={connectCause ? "Disconnected" : STATUS_LABEL[connectionStatus]}
@@ -1753,6 +1765,11 @@ function AppShell({
       {activeView === "automations" && (
         <div className="absolute inset-0 z-40">
           <AutomationsPage onNavigateBack={closeView} closeSettings={closeSettings} />
+        </div>
+      )}
+      {activeView === "goals" && (
+        <div className="absolute inset-0 z-40">
+          <GoalsPage onNavigateBack={closeView} />
         </div>
       )}
       {activeView === "plugin" && pluginPage && (

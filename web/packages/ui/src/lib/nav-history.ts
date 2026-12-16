@@ -6,7 +6,7 @@
  * mutate the history they are given.
  */
 
-export type NavView = "workspace" | "inbox" | "automations";
+export type NavView = "workspace" | "inbox" | "automations" | "goals";
 
 export interface NavEntry {
   view: NavView;
