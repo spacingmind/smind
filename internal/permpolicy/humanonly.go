@@ -87,6 +87,9 @@ var HumanOnlyRPCs = []string{
 	// the snapshot switches every new chat's first prompt carries: an agent
 	// cannot write what agents are told.
 	"workspace.agentContext.set",
+	// company.profile.set (#1573) writes the Human's company profile every new
+	// chat's first prompt carries: an agent cannot write what agents are told.
+	"company.profile.set",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.
@@ -165,6 +168,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"config"}, verbs: []string{"set", "unset"}, keyFilter: true},
 	// #1299: user/role management is strictly human/admin-only.
 	{path: []string{"user"}},
+	// #1573: the company profile is what every new chat is told; an agent
+	// cannot rewrite it.
+	{path: []string{"company"}, verbs: []string{"set", "clear"}},
 }
 
 // HumanOnlyCLI reports whether args (what follows the smind binary: flags are

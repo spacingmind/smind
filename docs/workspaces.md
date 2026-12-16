@@ -230,6 +230,28 @@ preview. RPCs: `workspace.agentContext.get` (`workspaceId`, optional `draft` to
 preview without storing) and `workspace.agentContext.set` (human-only, on the
 human-only list). Agents cannot read or change the notes through these calls.
 
+## Company profile in the first prompt (issue #1573)
+
+The Human writes one company profile per daemon: what the company sells
+(`product`), who its customers are (`customers`), how it speaks (`voice`), what
+an agent must never do (`neverDo`) and useful `links`. A new chat's first
+prompt (seat runs included) opens with it, fenced as
+`[Company profile from the Human]` ... `[End of company profile]`, ahead of the
+workspace snapshot and notes. Later turns, retries, forks, handoffs and system
+runs never get it. Empty fields are left out, and an empty profile adds
+nothing.
+
+Each field holds up to 4096 bytes and the profile up to 8192. The prompt
+carries at most 3072 bytes of it: a longer profile is cut on a line or
+character boundary and ends with `[Profile cut to fit the size cap]`.
+
+Settings → Agents → Company profile edits it and shows the exact preview. From
+the CLI: `smind company show [--preview] [--json]`,
+`smind company set --product <text> ...` (changes only the fields it names; `-`
+reads one field from stdin) and `smind company clear`. RPCs:
+`company.profile.get` and `company.profile.set` (human-only). Agents cannot
+read or change it through these calls; they only see the prompt text.
+
 ## Workspace knowledge search (issue #1298, Discussion #1149)
 
 Each workspace has a local SQLite FTS5 knowledge index (`internal/knowledge`,

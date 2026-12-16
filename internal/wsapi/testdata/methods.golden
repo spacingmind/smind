@@ -42,6 +42,8 @@ chat.sendGrant.list
 chat.sendGrant.revoke
 client.view.get
 client.view.set
+company.profile.get
+company.profile.set
 config.get
 config.reload
 config.set

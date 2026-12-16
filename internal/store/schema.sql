@@ -1388,3 +1388,13 @@ CREATE TABLE IF NOT EXISTS chat_timeline_boundaries (
     rewind_seed_pending INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_chat_timeline_boundaries_chat ON chat_timeline_boundaries(chat_id, id);
+
+-- #1573: the Human's company profile (product, customers, voice, never-do
+-- list, links), one row per daemon (id is always 1). A new chat's first
+-- prompt carries it ahead of the workspace context. No row means an empty
+-- profile. Only the Human writes it (company.profile.set is human-only).
+CREATE TABLE IF NOT EXISTS company_profile (
+    id         INTEGER PRIMARY KEY CHECK (id = 1),
+    profile    TEXT NOT NULL,
+    updated_at TIMESTAMP NOT NULL
+);
