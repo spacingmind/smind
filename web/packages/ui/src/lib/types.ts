@@ -149,10 +149,22 @@ export interface Goal {
   updatedAt: string;
 }
 
-/** `goal.get`: a goal and its direct children. */
+/** One recorded change of a goal's autonomy level (#1587), newest first in `goal.get`. */
+export interface GoalAutonomyChange {
+  id: number;
+  goalId: number;
+  from: GoalAutonomy;
+  to: GoalAutonomy;
+  actor?: string;
+  /** RFC 3339. */
+  changedAt: string;
+}
+
+/** `goal.get`: a goal, its direct children and the record of its autonomy changes. */
 export interface GoalDetail {
   goal: Goal;
   children: Goal[];
+  autonomyChanges: GoalAutonomyChange[];
 }
 
 export interface Workspace {

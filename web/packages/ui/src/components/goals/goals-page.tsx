@@ -12,7 +12,8 @@ import { useGoalActions, useGoalDetail, useRootGoals, type GoalInput } from "@/h
 import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { isDesktop } from "@/lib/platform";
-import type { Goal, GoalAutonomy, GoalState } from "@/lib/types";
+import { formatRelativeTime } from "@/lib/relative-time";
+import type { Goal, GoalAutonomy, GoalAutonomyChange, GoalState } from "@/lib/types";
 
 /** Tailwind `p-2`, which an inline `paddingLeft` replaces (see InboxScreen). */
 const BASE_PADDING_PX = 8;
@@ -39,6 +40,14 @@ const STATE_STATUS: Record<GoalState, StatusBadgeStatus> = {
 };
 
 const AUTONOMY: GoalAutonomy[] = ["L0", "L1", "L2", "L3"];
+
+/** What each level lets agents do (#1587); the same table as docs/orchestration.md and internal/goal/autonomy.go. */
+export const AUTONOMY_TEXT: Record<GoalAutonomy, string> = {
+  L0: "You assign the work. Agents do not plan.",
+  L1: "An agent plans, and you approve each plan before work starts.",
+  L2: "As L1, and the daemon acts within your rules on its own, such as merging validated work.",
+  L3: "As L2, and an agent re-plans within the budget and only reports.",
+};
 
 /** The state buttons a goal in each state offers. Met and missed stay on the CLI until criteria runs land (#1576). */
 const ACTIONS: Record<GoalState, { state: GoalState; label: string }[]> = {
@@ -258,6 +267,64 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+const FINAL_STATES: GoalState[] = ["met", "missed", "stopped"];
+
+/** The level, what it allows, the evidence for it and the record of changes. Only the Human changes the level. */
+function AutonomySection({ goal, changes }: { goal: Goal; changes: GoalAutonomyChange[] }) {
+  const { setAutonomy } = useGoalActions();
+  const [error, setError] = useState<string | null>(null);
+  const level = goal.autonomy ?? "L0";
+  const final = FINAL_STATES.includes(goal.state);
+
+  async function choose(autonomy: GoalAutonomy) {
+    if (autonomy === level) return;
+    setError(null);
+    try {
+      await setAutonomy.mutateAsync({ id: goal.id, autonomy });
+    } catch (err) {
+      setError(messageOf(err));
+    }
+  }
+
+  return (
+    <section className="flex flex-col gap-2" data-testid="goal-autonomy">
+      <h3 className="text-ui-base font-medium">Autonomy</h3>
+      <div className="flex gap-1" role="group" aria-label="Autonomy level">
+        {AUTONOMY.map((a) => (
+          <Button
+            key={a}
+            type="button"
+            size="sm"
+            variant={a === level ? "secondary" : "ghost"}
+            aria-pressed={a === level}
+            disabled={final || setAutonomy.isPending}
+            data-testid={`goal-autonomy-${a}`}
+            onClick={() => void choose(a)}
+          >
+            {a}
+          </Button>
+        ))}
+      </div>
+      <p className="text-ui-sm" data-testid="goal-autonomy-text">
+        {AUTONOMY_TEXT[level]}
+      </p>
+      <p className="text-ui-sm text-foreground-muted" data-testid="goal-autonomy-evidence">
+        Evidence for the level (first-pass rate, reverts, edits to drafts): not measured yet.
+      </p>
+      {error && <FormError message={error} testId="goal-autonomy-error" />}
+      {changes.length > 0 && (
+        <ul className="flex flex-col gap-0.5 text-ui-sm text-foreground-muted" data-testid="goal-autonomy-changes">
+          {changes.map((c) => (
+            <li key={c.id}>
+              {c.from} to {c.to}, {formatRelativeTime(c.changedAt)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => void }) {
   const detail = useGoalDetail(id);
   const { setState } = useGoalActions();
@@ -329,6 +396,8 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
         <Fact label="Latest measurement">Not measured yet</Fact>
         <Fact label="Spend">Not tracked yet</Fact>
       </dl>
+
+      <AutonomySection goal={goal} changes={detail.data.autonomyChanges} />
 
       <section className="flex flex-col gap-2" data-testid="goal-children">
         <div className="flex items-center gap-2">

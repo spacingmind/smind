@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GoalsPage } from "@/components/goals/goals-page";
 import { RpcError } from "@/lib/ws-client";
-import type { Goal, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomyChange, GoalState } from "@/lib/types";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
@@ -21,6 +21,7 @@ function goalDaemon(seed: Goal[] = []) {
   let next = Math.max(0, ...seed.map((g) => g.id)) + 1;
   const goalCalls: { method: string; params: any }[] = [];
   let refuse: string | null = null;
+  const changes: GoalAutonomyChange[] = [];
   const base = d.client.call.bind(d.client);
   (d.client as { call: unknown }).call = async (method: string, params?: any): Promise<unknown> => {
     if (!method.startsWith("goal.")) return base(method, params);
@@ -33,11 +34,19 @@ function goalDaemon(seed: Goal[] = []) {
       case "goal.get": {
         const g = goals.get(params.id);
         if (!g) throw new RpcError(`goal.get: goal ${params.id} not found`, "not_found");
-        return { goal: g, children: all.filter((c) => c.parentId === g.id) };
+        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id) };
       }
       case "goal.create": {
         const g = goalOf(next++, params.goal.title, { ...params.goal, parentId: params.parentId });
         goals.set(g.id, g);
+        return { goal: g };
+      }
+      case "goal.edit": {
+        const g = goals.get(params.id)!;
+        if (params.edit.autonomy && params.edit.autonomy !== g.autonomy) {
+          changes.unshift({ id: changes.length + 1, goalId: g.id, from: g.autonomy ?? "L0", to: params.edit.autonomy, actor: "local", changedAt: new Date().toISOString() });
+          g.autonomy = params.edit.autonomy;
+        }
         return { goal: g };
       }
       case "goal.setState": {
@@ -144,6 +153,33 @@ describe("GoalsPage", () => {
     fake.refuseWith("goal.setState is for the Human, not agents");
     fireEvent.click(screen.getByTestId("goal-action-active"));
     await waitFor(() => expect(screen.getByTestId("goal-action-error")).toHaveTextContent("for the Human"));
+  });
+
+  it("changes the autonomy level, says what it allows and lists the change (#1587)", async () => {
+    const fake = await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const section = await screen.findByTestId("goal-autonomy");
+    expect(within(section).getByTestId("goal-autonomy-L0")).toHaveAttribute("aria-pressed", "true");
+    expect(within(section).getByTestId("goal-autonomy-text")).toHaveTextContent("Agents do not plan");
+    expect(within(section).getByTestId("goal-autonomy-evidence")).toHaveTextContent("not measured yet");
+    expect(within(section).queryByTestId("goal-autonomy-changes")).toBeNull();
+
+    fireEvent.click(within(section).getByTestId("goal-autonomy-L1"));
+    await waitFor(() => expect(screen.getByTestId("goal-autonomy-L1")).toHaveAttribute("aria-pressed", "true"));
+    expect(fake.goalCalls.filter((c) => c.method === "goal.edit").map((c) => c.params)).toEqual([{ id: 1, edit: { autonomy: "L1" } }]);
+    expect(screen.getByTestId("goal-autonomy-text")).toHaveTextContent("you approve each plan");
+    expect(screen.getByTestId("goal-autonomy-changes")).toHaveTextContent("L0 to L1");
+
+    // Picking the current level sends nothing.
+    fireEvent.click(screen.getByTestId("goal-autonomy-L1"));
+    await flush();
+    expect(fake.goalCalls.filter((c) => c.method === "goal.edit")).toHaveLength(1);
+  });
+
+  it("does not offer a level change on a finished goal", async () => {
+    await renderPage([goalOf(1, "Old launch", { state: "met" })]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByTestId("goal-autonomy-L2")).toBeDisabled();
   });
 
   it("goes back with the header's back button", async () => {

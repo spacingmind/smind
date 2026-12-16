@@ -188,7 +188,7 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 			return GoalDecisionAnswer{}, fmt.Errorf("%w: decision %d proposes no budget", goal.ErrInvalid, id)
 		}
 		budget := *d.BudgetUSD
-		if g, err = editGoalTx(tx, g.ID, goal.Edit{BudgetUSD: &budget}); err != nil {
+		if g, err = editGoalTx(tx, g.ID, goal.Edit{BudgetUSD: &budget}, actor); err != nil {
 			return GoalDecisionAnswer{}, err
 		}
 	case goal.EffectPause:
