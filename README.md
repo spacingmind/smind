@@ -172,6 +172,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the branching model, Conventional
 Commits convention, spec-driven development practice, and how to build and
 test from source.
 
+To run a development build on your own machine, fetch the branch and run
+`smind update --from-source origin/develop` from your checkout. It builds the
+ref in its own build worktree, backs up the installed binary and the
+database, drains the daemon, swaps the binary, restarts the daemon from a
+login shell and rolls back if the new one is not healthy. Add `--app` on
+macOS to rebuild the desktop app too (skipped while the app is open).
+
 ## License
 
 [AGPL-3.0](LICENSE)
