@@ -83,7 +83,7 @@ type inboxNotifyResult struct {
 	Added bool   `json:"added"`
 }
 
-func clipRunes(s string, n int) string {
+func clipNotice(s string, n int) string {
 	s = strings.ToValidUTF8(s, "")
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -120,8 +120,8 @@ func (s *pluginSession) notify(params json.RawMessage) (any, *host.RPCError) {
 	if n == nil || n.db == nil || red == nil {
 		return nil, rpcErr(host.ErrCodeMethodNotFound, "method inbox.notify is not available", nil)
 	}
-	title := clipRunes(strings.Join(strings.Fields(red.String(p.Title)), " "), maxPluginNoticeTitleRune)
-	body := clipRunes(strings.TrimSpace(red.String(p.Body)), maxPluginNoticeBodyRune)
+	title := clipNotice(strings.Join(strings.Fields(red.String(p.Title)), " "), maxPluginNoticeTitleRune)
+	body := clipNotice(strings.TrimSpace(red.String(p.Body)), maxPluginNoticeBodyRune)
 	ok, wait := n.lim.allow(s.id)
 	if !ok {
 		return nil, rpcErr(host.ErrCodeRateLimited, fmt.Sprintf("inbox.notify refused: plugin %s sent %d notices in the last hour (limit %d per hour); retry in %s", s.id, pluginNoticesPerHour, pluginNoticesPerHour, retryIn(wait)), nil)

@@ -66,6 +66,7 @@ before sending the inserted prompt. CI installs and exercises
 every example under `plugin-examples/` via `TestExamples_InstallAndExercise`.
 For unattended runs, `plugin-examples/guardrails/` provides capped explorer and runner profiles, a data-not-instructions skill, commands and a copyable permission policy.
 `plugin-examples/support/` and `plugin-examples/growth/` are draft-only packs, also embedded as `builtin:support` and `builtin:growth`: each adds one seat whose only write is a draft that waits in the Inbox for you (replies to GitHub issues and Discussions, or release notes, a weekly changelog and broken-links reports).
+`plugin-examples/deploy-on-merge/` tells you through the Inbox when a pull request you name has merged and that the update is yours to run (it uses `ui.notify` and runs nothing), and `plugin-examples/board-sync/` moves GitHub Project items from pull requests with your own token and asks smind for nothing.
 
 Turn plugins on (`plugins.enabled: true` in `config.yaml`), then, from the
 repository root:
