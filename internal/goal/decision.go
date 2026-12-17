@@ -78,8 +78,9 @@ type optionRule struct {
 }
 
 // A plan answer also approves or rejects the plan that waits on the decision
-// (store.SubmitGoalPlan, #1577); a draft answer is recorded only until
-// outbound drafts exist.
+// (store.SubmitGoalPlan, #1577); a draft answer approves or rejects the
+// draft that waits on the decision (store.SubmitGoalDraft, #1585), and is
+// recorded only for a decision no draft waits on.
 var decisionOptions = map[DecisionKind][]optionRule{
 	DecisionPlanApproval: {
 		{Option{"approve", "Approve the plan"}, EffectNone},

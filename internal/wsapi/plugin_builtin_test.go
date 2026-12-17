@@ -29,7 +29,7 @@ func TestPluginBuiltins_ListsAndInstallsOverRPC(t *testing.T) {
 	if err := json.Unmarshal(b, &bl); err != nil {
 		t.Fatalf("plugin.builtins = %s", b)
 	}
-	if len(bl.Builtins) != 1 {
+	if len(bl.Builtins) != 2 || bl.Builtins[1].ID != "support" {
 		t.Fatalf("builtins = %s", b)
 	}
 	e := bl.Builtins[0]

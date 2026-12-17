@@ -35,6 +35,7 @@ var RunScopedMethods = []string{
 	"goal.get", "goal.list", // read-only goals (#1572)
 	"goal.submitPlan",              // a planner's plan for the goal its task is linked to (#1577); every other goal write is human-only
 	"goal.digests", "goal.propose", // the Chief of Staff seat's reads and proposals (#1589); proposals only from that seat's run
+	"goal.draft", "goal.drafts", // the Support seat's drafts (#1585); a draft only from that seat's run, recorded for the goal
 	"handoff.submit", "handoff.review",
 	"inbox.count", "inbox.list", // read-only; handler gates on orchestrationTools (#1478)
 	"knowledge.search",              // workspace knowledge search (#1298): own task's workspace only

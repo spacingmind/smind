@@ -203,7 +203,25 @@ export interface GoalOutboundAction {
   at: string;
 }
 
-/** `goal.get`: a goal, its direct children, the record of its autonomy changes, the runner's passes and the outbound log. */
+/** A reply or docs page a seat drafted for a goal (#1585). It waits on a draft approval; smind never sends it. */
+export interface GoalDraft {
+  id: number;
+  goalId: number;
+  decisionId?: number;
+  runId?: string;
+  channel: "github_issue" | "github_discussion" | "docs_page";
+  /** owner/repo#number for a reply, a path under docs/ for a page. */
+  target: string;
+  subject: string;
+  body: string;
+  state: "waiting" | "approved" | "rejected";
+  decidedBy?: string;
+  /** RFC 3339. */
+  createdAt: string;
+  decidedAt?: string;
+}
+
+/** `goal.get`: a goal, its direct children, the record of its autonomy changes, the runner's passes, the outbound log and the drafts. */
 export interface GoalDetail {
   goal: Goal;
   children: Goal[];
@@ -212,6 +230,8 @@ export interface GoalDetail {
   passes?: GoalPass[];
   /** The newest outbound action log rows, newest first (#1583). */
   outbound?: GoalOutboundAction[];
+  /** The newest drafts, newest first (#1585). */
+  drafts?: GoalDraft[];
 }
 
 export interface Workspace {

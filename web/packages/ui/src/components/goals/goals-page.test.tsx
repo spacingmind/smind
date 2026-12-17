@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GoalsPage } from "@/components/goals/goals-page";
 import { RpcError } from "@/lib/ws-client";
-import type { Goal, GoalAutonomyChange, GoalOutboundAction, GoalPass, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomyChange, GoalDraft, GoalOutboundAction, GoalPass, GoalState } from "@/lib/types";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
@@ -15,7 +15,7 @@ function goalOf(id: number, title: string, over: Partial<Goal> = {}): Goal {
 }
 
 /** A daemon with an in-memory goal store that answers the goal RPCs the page uses and records them. */
-function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOutboundAction[] = []) {
+function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOutboundAction[] = [], drafts: GoalDraft[] = []) {
   const d = new FakeUsageDaemon([]);
   const goals = new Map(seed.map((g) => [g.id, { ...g }]));
   let next = Math.max(0, ...seed.map((g) => g.id)) + 1;
@@ -34,7 +34,7 @@ function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOu
       case "goal.get": {
         const g = goals.get(params.id);
         if (!g) throw new RpcError(`goal.get: goal ${params.id} not found`, "not_found");
-        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id), outbound: outbound.filter((a) => a.goalId === g.id) };
+        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id), outbound: outbound.filter((a) => a.goalId === g.id), drafts: drafts.filter((d) => d.goalId === g.id) };
       }
       case "goal.create": {
         const g = goalOf(next++, params.goal.title, { ...params.goal, parentId: params.parentId });
@@ -243,6 +243,25 @@ describe("GoalsPage", () => {
     expect(await screen.findByText("gmail (up to Send privately), github (up to Read)")).toBeInTheDocument();
     const section = await screen.findByTestId("goal-outbound");
     await waitFor(() => expect(within(section).getByTestId("goal-outbound-3")).toHaveTextContent("Publish, held as a draft in the Inbox"));
+  });
+
+  it("lists the drafts a seat made and whether they wait for the Human (#1585)", async () => {
+    const fake = goalDaemon(
+      [goalOf(1, "Answer support", { state: "active", pack: "support" })],
+      [],
+      [],
+      [
+        { id: 2, goalId: 1, channel: "docs_page", target: "docs/faq/login.md", subject: "Logging in", body: "# Logging in", state: "waiting", createdAt: AT },
+        { id: 1, goalId: 1, channel: "github_issue", target: "acme/site#42", subject: "Cannot log in", body: "Use the reset link.", state: "approved", createdAt: AT },
+      ],
+    );
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const section = await screen.findByTestId("goal-drafts");
+    await waitFor(() => expect(within(section).getByTestId("goal-draft-2")).toHaveTextContent("Docs page docs/faq/login.md, waiting for you in the Inbox"));
+    expect(within(section).getByTestId("goal-draft-1")).toHaveTextContent("Reply on issue acme/site#42, approved");
+    expect(within(section).getByTestId("goal-draft-1")).toHaveTextContent("Cannot log in");
   });
 
   it("says when the runner has not passed over a goal yet", async () => {

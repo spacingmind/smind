@@ -163,7 +163,8 @@ type GoalDecisionAnswer struct {
 // goal active again (the goal runner pauses a stalled goal), stop stops the goal and
 // its unfinished children, reopen makes a met goal whose criteria regressed
 // active again. A plan answer approves or rejects the plan that waits on the
-// decision (#1577); a draft answer is recorded only. An
+// decision (#1577), and a draft answer approves or rejects the draft that
+// waits on it (#1585). An
 // answered decision, or one whose goal has finished, refuses.
 func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecisionAnswer, error) {
 	tx, err := s.db.Begin()
@@ -234,6 +235,11 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 	}
 	if d.Kind == goal.DecisionPlanApproval {
 		if err := answerGoalPlanTx(tx, id, option, actor, now); err != nil {
+			return GoalDecisionAnswer{}, err
+		}
+	}
+	if d.Kind == goal.DecisionDraftApproval {
+		if err := answerGoalDraftTx(tx, id, option, actor, now); err != nil {
 			return GoalDecisionAnswer{}, err
 		}
 	}
