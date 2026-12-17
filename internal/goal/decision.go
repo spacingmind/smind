@@ -69,6 +69,7 @@ const (
 	EffectPause     Effect = "pause"     // the goal is paused (an active goal only)
 	EffectStop      Effect = "stop"      // the goal is stopped, with its unfinished children
 	EffectReopen    Effect = "reopen"    // a met goal becomes active again (regressed only)
+	EffectResume    Effect = "resume"    // a paused goal becomes active again (an active goal stays as it is)
 )
 
 type optionRule struct {
@@ -90,7 +91,9 @@ var decisionOptions = map[DecisionKind][]optionRule{
 		{Option{"pause", "Pause the goal"}, EffectPause},
 	},
 	DecisionStalled: {
-		{Option{"continue", "Keep going"}, EffectNone},
+		// The goal runner pauses a stalled goal (#1580), so keeping going
+		// resumes it.
+		{Option{"continue", "Keep going"}, EffectResume},
 		{Option{"pause", "Pause the goal"}, EffectPause},
 		{Option{"stop", "Stop the goal"}, EffectStop},
 	},

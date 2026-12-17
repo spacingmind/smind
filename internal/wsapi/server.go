@@ -208,7 +208,13 @@ type API struct {
 	digest     *goalDigester
 	digestMu   sync.Mutex
 	digestStop func()
-	prober     *connectivity.Prober
+	// goalRunner passes over active goals (#1580); goalRunnerStop stops
+	// its loop.
+	goalRunner     *goalRunner
+	goalRunnerMu   sync.Mutex
+	goalRunnerStop func()
+
+	prober *connectivity.Prober
 
 	// github backs forge.search (SetGithubClient).
 	github *githubHolder
@@ -257,6 +263,7 @@ func (a *API) Close() {
 	a.StopGoalCriteria()
 	a.StopGoalPlans()
 	a.StopGoalDigest()
+	a.StopGoalRunner()
 	a.clones.close()
 	a.inbox.stop()
 	a.policySweep.stop()
@@ -737,7 +744,12 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 		hs[method] = h
 	}
 	plans := newPlanApplier(wm, db, fauth.provider)
-	inboxH.goalAnswered = plans.Kick
+	runnerG := newGoalRunner(db, plans.Kick, inboxH.Poke)
+	inboxH.goalAnswered = func() { plans.Kick(); runnerG.Kick() }
+	bus.setWake(runnerG.wake)
+	for method, h := range goalPassHandlers(db) {
+		hs[method] = h
+	}
 	for method, h := range goalPlanHandlers(db, plans.Kick) {
 		hs[method] = h
 	}
@@ -822,7 +834,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api := &API{daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
 	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.

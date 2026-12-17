@@ -30,6 +30,7 @@ func TestDecisionOptions_FixedPerKind(t *testing.T) {
 		{DecisionBudget, "raise", EffectSetBudget},
 		{DecisionBudget, "pause", EffectPause},
 		{DecisionStalled, "stop", EffectStop},
+		{DecisionStalled, "continue", EffectResume},
 		{DecisionPlanApproval, "approve", EffectNone},
 		{DecisionQuota, "accept", EffectSetBudget},
 		{DecisionPriority, "accept", EffectNone},

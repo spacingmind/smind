@@ -74,6 +74,7 @@ goal.get
 goal.import
 goal.linkTask
 goal.list
+goal.passes
 goal.prices
 goal.propose
 goal.runCriteria

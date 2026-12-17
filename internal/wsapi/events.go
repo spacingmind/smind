@@ -636,6 +636,9 @@ type eventBus struct {
 	// synchronously on the publisher's goroutine, so it MUST NOT block: no
 	// network I/O, no waiting on locks held across I/O.
 	tap func(Event)
+	// wake, when set, also sees every published event (guarded by mu): the
+	// goal runner's wake hook (#1580). Same rule as tap: it MUST NOT block.
+	wake func(Event)
 	// journal is events.busFromJournal: while set, the journaled topics come
 	// from the dispatcher consumer (stamped with the journal seq) and the
 	// notifier hooks skip them (PublishNotifier).
@@ -646,6 +649,13 @@ type eventBus struct {
 func (b *eventBus) setTap(fn func(Event)) {
 	b.mu.Lock()
 	b.tap = fn
+	b.mu.Unlock()
+}
+
+// setWake installs (or, with nil, removes) the wake hook.
+func (b *eventBus) setWake(fn func(Event)) {
+	b.mu.Lock()
+	b.wake = fn
 	b.mu.Unlock()
 }
 
@@ -697,13 +707,16 @@ func (b *eventBus) fanOut(e Event) {
 	for s := range b.subs {
 		subs = append(subs, s)
 	}
-	tap := b.tap
+	tap, wake := b.tap, b.wake
 	b.mu.Unlock()
 	for _, s := range subs {
 		s.offer(e)
 	}
 	if tap != nil {
 		tap(e)
+	}
+	if wake != nil {
+		wake(e)
 	}
 }
 

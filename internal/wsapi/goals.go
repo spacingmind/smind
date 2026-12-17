@@ -36,6 +36,10 @@ import (
 // recorded for the goal when it starts; goal.setPrices sets the table that
 // estimates runs whose provider reported no cost.
 
+// goalGetPasses is how many of the goal runner's newest passes (#1580)
+// goal.get returns; goal.passes reads more.
+const goalGetPasses = 10
+
 // goalWriteMethods are the human-only goal RPCs.
 var goalWriteMethods = []string{"goal.create", "goal.edit", "goal.import", "goal.setState", "goal.linkTask", "goal.unlinkTask", "goal.setPrices"}
 
@@ -132,7 +136,11 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems}, nil
+			passes, err := db.ListGoalPasses(g.ID, goalGetPasses)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems, "passes": passes}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"

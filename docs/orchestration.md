@@ -1439,6 +1439,25 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   finished goals hold no share, so pausing a goal gives its part to the
   others, and their runs are not share-checked. Both keys are read at daemon
   start.
+- **Goal runner (issue #1580).** The daemon passes over every active goal
+  when a child run or task, a watched PR or its CI, a verdict or a connection
+  event wakes it (30 seconds after the first of a burst), and on an hourly
+  tick. A goal whose workspace line is stopped is skipped, and paused, draft
+  and finished goals are never passed. Each pass: a passed deadline makes the
+  goal `missed`; a reached budget wakes no work until the Human raises it
+  (the run gate already refuses its runs); 3 of its runs in a row that failed
+  pause the goal and raise a `stalled` decision; otherwise the pass compares
+  the goal's mark (plan items applied, linked tasks, runs done, newest
+  criteria result) with the last pass's. `orchestration.goalStallPasses`
+  (default 3, `0` turns it off, read at daemon start) hourly passes in a row
+  without progress pause the goal and raise a `stalled` decision; passes that
+  wait on an open plan, draft, budget or stall decision, or find no plan
+  items and no linked tasks yet, do not count. "Keep going" on a stalled
+  decision resumes the goal. A pass also wakes the plan applier when an
+  approved plan has items left; the capacity nudge then hands the goal's
+  issues to the existing seats. Hourly passes are always recorded, event
+  passes only when they found progress or stopped the goal; the goal page
+  lists the newest (`goal.get` returns 10, `goal.passes {id, limit?}` more).
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
   clone (never a task worktree), so an agent's edit to a script counts only
