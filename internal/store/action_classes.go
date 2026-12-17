@@ -139,10 +139,14 @@ func (s *Store) ResolveActionClass(name string) (goal.ActionClass, ActionClassSo
 type OutboundOutcome string
 
 const (
-	// OutboundRefused: the daemon refused the call (money and legal calls).
+	// OutboundRefused: the daemon refused the call (a money or legal call, or
+	// a connection the goal is not granted).
 	OutboundRefused OutboundOutcome = "refused"
 	// OutboundAsked: the call went on to the usual permission path.
 	OutboundAsked OutboundOutcome = "asked"
+	// OutboundDrafted: the call was above the goal's grant for its connection
+	// (#1584), so it did not run and waits as a draft decision in the Inbox.
+	OutboundDrafted OutboundOutcome = "drafted"
 )
 
 // OutboundAction is one row of the outbound action log.

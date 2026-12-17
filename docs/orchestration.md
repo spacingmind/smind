@@ -1454,6 +1454,15 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   class, server, summary, outcome) shows on the goal's page, in `goal.get`,
   `goal.outbound` and `smind goal outbound <id>`. smind's own orchestration
   and browser servers are not classed. Only the Human writes the table.
+- **Connection grants (issue #1584).** A goal's connections are grants:
+  `gmail` grants read only, `gmail=send_private` grants every class up to and
+  including send_private (`smind goal edit <id> --connections
+  gmail=send_private,github=publish`). Money and legal are never granted. In
+  a run for a goal, an MCP call to a connection the goal is not granted is
+  refused, and logged as refused. A call above its grant's class is refused
+  for the agent and raised to the Human as a draft decision in the Inbox,
+  logged as drafted. A call within its grant goes on as for #1583. Only the
+  Human creates or edits a goal, so only the Human grants connections.
 - **Goal runner (issue #1580).** The daemon passes over every active goal
   when a child run or task, a watched PR or its CI, a verdict or a connection
   event wakes it (30 seconds after the first of a burst), and on an hourly

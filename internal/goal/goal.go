@@ -112,7 +112,7 @@ type Fields struct {
 	Deadline    *time.Time `json:"deadline,omitempty" yaml:"-"`
 	BudgetUSD   *float64   `json:"budgetUsd,omitempty" yaml:"budgetUsd,omitempty"`
 	Autonomy    Autonomy   `json:"autonomy,omitempty" yaml:"autonomy,omitempty"`
-	Connections []string   `json:"connections,omitempty" yaml:"connections,omitempty"` // granted connections
+	Connections []string   `json:"connections,omitempty" yaml:"connections,omitempty"` // granted connections, "<name>" (read) or "<name>=<class>" (#1584)
 	// Weight (#1590) is the Human's priority for this goal when active goals
 	// share run slots and daily spend: 1 to 10, unset counts as 1.
 	Weight *int `json:"weight,omitempty" yaml:"weight,omitempty"`
@@ -177,10 +177,19 @@ func (f Fields) Validate() error {
 	if len(f.Connections) > MaxConnections {
 		return invalid("%d connections, over the limit of %d", len(f.Connections), MaxConnections)
 	}
+	granted := map[string]bool{}
 	for _, c := range f.Connections {
 		if !utf8.ValidString(c) || len(c) > ConnectionMaxBytes || strings.ContainsAny(c, "\n\r") {
 			return invalid("connection %q must be one line of at most %d bytes", c, ConnectionMaxBytes)
 		}
+		g, err := ParseGrant(c)
+		if err != nil {
+			return err
+		}
+		if granted[g.Connection] {
+			return invalid("connection %q is granted twice", g.Connection)
+		}
+		granted[g.Connection] = true
 	}
 	return nil
 }

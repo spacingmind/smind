@@ -231,6 +231,20 @@ describe("GoalsPage", () => {
     expect(await screen.findByTestId("goal-outbound")).toHaveTextContent("No agent of this goal has asked");
   });
 
+  it("shows each connection grant with its class ceiling and a drafted call (#1584)", async () => {
+    const fake = goalDaemon(
+      [goalOf(1, "Grow signups", { state: "active", connections: ["gmail=send_private", "github"] })],
+      [],
+      [{ id: 3, goalId: 1, runId: "r3", tool: "mcp__github__create_issue", class: "publish", target: "github", outcome: "drafted", at: AT }],
+    );
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByText("gmail (up to Send privately), github (up to Read)")).toBeInTheDocument();
+    const section = await screen.findByTestId("goal-outbound");
+    await waitFor(() => expect(within(section).getByTestId("goal-outbound-3")).toHaveTextContent("Publish, held as a draft in the Inbox"));
+  });
+
   it("says when the runner has not passed over a goal yet", async () => {
     await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
     fireEvent.click(await screen.findByTestId("goal-row-1"));
