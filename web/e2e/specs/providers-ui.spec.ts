@@ -232,6 +232,12 @@ test('PU-11 detail polish: logos, one status line, select size', async ({ app },
   await openProviders(app)
 
   // Logos: every family with a brand mark wears it in the list (SVG path), Goose and Antigravity keep the initial.
+  // Wait until every row has drawn its glyph: a one-shot read right after the screen opens can run before the
+  // last rows render and read "none" (#1645).
+  const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity']
+  for (const id of ids) {
+    await expect(app.page.getByTestId(`provider-list-row-${id}`).getByTestId('provider-glyph').first(), `${id} glyph`).toBeAttached()
+  }
   const logos = await app.page.evaluate(() => {
     const ids = ['claude-native', 'codex-native', 'glm', 'kimi', 'opencode', 'copilot', 'cline', 'cursor', 'goose', 'antigravity']
     const out: Record<string, string> = {}
