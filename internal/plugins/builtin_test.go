@@ -205,7 +205,7 @@ func TestBuiltin_ListReportsSource(t *testing.T) {
 		t.Errorf("profiles = %d, want 3", b[0].Profiles)
 	}
 	// The list is computed once and stable across calls.
-	if again := e.m.Builtins(); len(again) != 2 || again[0].ID != b[0].ID {
+	if again := e.m.Builtins(); len(again) != len(all) || again[0].ID != b[0].ID {
 		t.Fatalf("builtins is not stable: %+v", again)
 	}
 }
