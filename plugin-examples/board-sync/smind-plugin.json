@@ -19,7 +19,7 @@
   "contributes": {
     "rpc": [
       { "name": "planMoves", "description": "Pure rule: given {issues, pulls} returns {moves} without reading or writing anything.", "timeoutMs": 5000 },
-      { "name": "sync", "description": "Reads open pull requests and recent issues, applies the moves to the Project with the token and returns them. {dryRun: true} only plans.", "timeoutMs": 60000 }
+      { "name": "sync", "description": "Reads open pull requests and recent issues, applies the moves to the Project with the token and returns them. {dryRun: true} only plans.", "timeoutMs": 30000 }
     ]
   }
 }
