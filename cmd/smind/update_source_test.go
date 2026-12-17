@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // TestUpdateFromSource_RefusedInAgentRun: the command is on the human-only
@@ -48,6 +50,7 @@ func TestParseSourceUpdateArgs(t *testing.T) {
 // TestUpdateFromSource_BuildFails_NoChange: a ref that is not a commit stops
 // the build before any worktree or staged binary exists (#1424 AC2).
 func TestUpdateFromSource_BuildFails_NoChange(t *testing.T) {
+	testutil.Integration(t)
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("needs git")
 	}

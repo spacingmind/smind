@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/gitsafe"
 	"github.com/spacingmind/smind/internal/selfupdate"
 	"github.com/spacingmind/smind/internal/server"
 	"github.com/spacingmind/smind/internal/srcupdate"
@@ -155,7 +156,7 @@ func cmdUpdateFromSource(args []string) int {
 func sourceRepo(flag string) (string, error) {
 	dir := flag
 	if dir == "" {
-		out, err := exec.Command("git", "rev-parse", "--show-toplevel").Output()
+		out, err := exec.Command("git", gitsafe.Args("rev-parse", "--show-toplevel")...).Output()
 		if err != nil {
 			return "", errors.New("not inside a git checkout of smind; pass --repo <path>")
 		}
@@ -236,7 +237,7 @@ func sourceUpdateSteps(repo, buildDir, exe string) srcupdate.Steps {
 // binary is staged in stageDir, next to the installed one.
 func buildFromSource(ctx context.Context, repo, buildDir, ref, stageDir string) (srcupdate.Built, error) {
 	var b srcupdate.Built
-	out, err := exec.CommandContext(ctx, "git", "-C", repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}").Output()
+	out, err := exec.CommandContext(ctx, "git", gitsafe.Args("-C", repo, "rev-parse", "--verify", "--end-of-options", ref+"^{commit}")...).Output()
 	if err != nil {
 		return b, fmt.Errorf("%q is not a commit in %s (fetch it first?)", ref, repo)
 	}
@@ -245,7 +246,7 @@ func buildFromSource(ctx context.Context, repo, buildDir, ref, stageDir string) 
 		return b, errors.New("the build needs go-task (`task`) on PATH, like the repository's own build")
 	}
 	if _, err := os.Stat(filepath.Join(buildDir, ".git")); err == nil {
-		if err := runIn(ctx, buildDir, io.Discard, "git", "checkout", "--quiet", "--detach", "--force", b.Commit); err != nil {
+		if err := runIn(ctx, buildDir, io.Discard, "git", gitsafe.Args("checkout", "--quiet", "--detach", "--force", b.Commit)...); err != nil {
 			return b, err
 		}
 	} else {
@@ -253,8 +254,8 @@ func buildFromSource(ctx context.Context, repo, buildDir, ref, stageDir string) 
 			return b, err
 		}
 		// A build dir git no longer knows as a worktree is pruned first.
-		_ = runIn(ctx, repo, io.Discard, "git", "worktree", "prune")
-		if err := runIn(ctx, repo, io.Discard, "git", "worktree", "add", "--quiet", "--detach", "--force", buildDir, b.Commit); err != nil {
+		_ = runIn(ctx, repo, io.Discard, "git", gitsafe.Args("worktree", "prune")...)
+		if err := runIn(ctx, repo, io.Discard, "git", gitsafe.Args("worktree", "add", "--quiet", "--detach", "--force", buildDir, b.Commit)...); err != nil {
 			return b, err
 		}
 	}

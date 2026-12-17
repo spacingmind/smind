@@ -73,6 +73,7 @@ Verdict: **safe** (cannot run a configured program, or only a read of refs), **f
 | `knowledge/scanner.go`: `gitListFiles` (#1298) | `ls-files -co --exclude-standard -z` | **safe**: no diff; workspace artifact listing built with `gitsafe.StrippedArgs` and `gitsafe.StrippedEnv` |
 | `plugins/source.go:208-214` | `fetch`, `checkout --detach`, `rev-parse` in a fresh plugin work dir | **safe** (a fresh directory: no repository config of an agent) |
 | `cmd/smind/run_columns.go:101` | `git rev-list --count` | **safe** (CLI the user runs; refs only) |
+| `cmd/smind/update_source.go` (#1424) | `rev-parse`, `worktree add`, `checkout --detach` | **safe** (human-only CLI the user runs; no diff; built with `gitsafe.Args`) |
 | `qaframes/cmd/qaframes/main.go`, `relay/bridge/devharness/main.go` | developer tools, not the daemon | **out of scope** |
 
 ## Acceptance criteria
