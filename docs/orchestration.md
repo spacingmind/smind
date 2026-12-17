@@ -189,11 +189,12 @@ keeps a stored list when `tools` is absent and clears it with `[]`.
   behind a search tool needs a design decision (a proxy between the agent and
   the server) and is tracked on #1283.
 
-### Fast tools (#1296, #1653)
+### Fast tools (#1296, #1653, #1654)
 
 A managed seat (a lead or a peer) gets a second built-in MCP server,
-`smind-fast` (`smind mcp fast`), with three read-only tools and a check runner
-that batch what an agent would otherwise do in many small calls:
+`smind-fast` (`smind mcp fast`), with three read-only tools, a check runner and
+an all-or-nothing multi-file edit that batch what an agent would otherwise do
+in many small calls:
 
 | Tool | What it does |
 |---|---|
@@ -201,6 +202,7 @@ that batch what an agent would otherwise do in many small calls:
 | `fast_outline` | Functions, methods, types and headings with line numbers for up to 20 files (Go via its parser; Python, JS/TS, Rust, Swift, Kotlin, Java, Markdown and shell by line patterns). |
 | `fast_slice` | Up to 20 line ranges with line numbers (at most 400 lines a range). |
 | `fast_check` | Up to 5 check commands (build, test, lint) run in order with `sh -c` in the worktree, each with its own timeout (default 120 s, at most 600 s); `stopOnFailure` skips the rest after the first one that does not pass. Not read-only. |
+| `fast_edit` | Up to 20 exact replacements across existing files, applied as one change (all or none), with an optional `verify` command; when the verify does not pass every file is restored. Not read-only. |
 
 - **Scope.** The server serves the agent's working directory (its worktree), or
   `SMIND_FAST_ROOT` when set. A path that leaves the root, through `..` or a
@@ -224,7 +226,7 @@ that batch what an agent would otherwise do in many small calls:
   the server, and the name `smind-fast` is reserved like `smind`.
 - **Permissions.** The calls go through the provider's permission gate like any
   MCP tool; a policy allow rule per tool (`tool: mcp:smind-fast.fast_search`,
-  and the same for `fast_outline`, `fast_slice` and `fast_check`) lets them run without asking.
+  and the same for `fast_outline`, `fast_slice`, `fast_check` and `fast_edit`) lets them run without asking.
 - **Check runner (#1653).** Every `fast_check` command is decided by the
   permission policy as a `Bash` request in the worktree before it starts, and
   only an `allow` runs it: a deny or an ask refuses that command (status
@@ -237,9 +239,21 @@ that batch what an agent would otherwise do in many small calls:
   its last 12 KB and says `truncated`. Each result has `status` (`passed`,
   `failed`, `timeout`, `refused`, `skipped` or `error`), `exitCode` and
   `durationMs`. A run that calls it counts as one that may have changed files.
-- **Not built yet.** Atomic multi-file edits are a later stage (#1654), and
-  the before/after measurement on the evaluation harness (#1655) has not been
-  run.
+- **Multi-file edit (#1654).** Each `fast_edit` replacement names an existing
+  file, an `oldText` that must appear exactly once (or every occurrence with
+  `replaceAll`) and a `newText`. Every path is resolved inside the worktree
+  (also through symlinks; `.git` is never edited) and decided by the permission
+  policy as an `Edit` before anything is written: a deny refuses the call, and
+  so does an ask from the permission floor or a policy rule (an ask only because
+  nothing matched does not, since the `fast_edit` call itself went through the
+  provider's permission gate). All replacements are applied in memory first, so
+  one that does not match leaves every file as it was. The `verify` command
+  goes through the same check as a `fast_check` command (a refused verify
+  refuses the edit before any write); when it does not pass, the files are put
+  back and the result says `restored`. 20 edits a call, 64 KB of text an edit,
+  2 MB a file.
+- **Not built yet.** The before/after measurement on the evaluation harness
+  (#1655) has not been run.
 
 `smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
 denied call is logged as a failed call) and calls that re-ran a named tool right
@@ -825,7 +839,7 @@ an approved bug classification, an orchestrating seat can send the issue to
 | Steward seat | `steward_digest_get`, `steward_verdict_submit` |
 | Hosts | `list_hosts` and the host selector on task tools (`cmd/smind/mcp_hosts.go`) |
 | Browser | `browser_open`, `browser_snapshot`, `browser_screenshot`, `browser_tabs`, `browser_wait`, `browser_console`, `browser_close` |
-| Fast tools (`smind mcp fast`) | `fast_search`, `fast_outline`, `fast_slice`, `fast_check` |
+| Fast tools (`smind mcp fast`) | `fast_search`, `fast_outline`, `fast_slice`, `fast_check`, `fast_edit` |
 
 Which tools a seat sees depends on its profile; Peers see no orchestration
 tools.

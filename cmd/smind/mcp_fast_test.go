@@ -34,6 +34,7 @@ func fastSessionWith(t *testing.T, root, smindHome string, policyOn bool) *mcp.C
 		t.Fatal(err)
 	}
 	tools.SetCommandCheck(fastCommandCheck(tools.Root(), smindHome, "run-1"))
+	tools.SetEditCheck(fastEditCheck(tools.Root(), smindHome, "run-1"))
 	t1, t2 := mcp.NewInMemoryTransports()
 	if _, err := newFastMCPServer(tools).Connect(context.Background(), t1, nil); err != nil {
 		t.Fatal(err)
@@ -83,8 +84,8 @@ func fastCall(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]
 	}
 }
 
-// The catalogue is pinned: three read-only tools and fast_check (#1653),
-// which runs commands and so is not marked read-only.
+// The catalogue is pinned: three read-only tools, fast_check (#1653) and
+// fast_edit (#1654), which change things and so are not marked read-only.
 func TestMcpFast_CatalogueIsPinned(t *testing.T) {
 	cs := fastSession(t, fastWorktree(t))
 	res, err := cs.ListTools(context.Background(), nil)
@@ -95,12 +96,12 @@ func TestMcpFast_CatalogueIsPinned(t *testing.T) {
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
-		if readOnly != (tool.Name != "fast_check") {
+		if readOnly != (tool.Name != "fast_check" && tool.Name != "fast_edit") {
 			t.Errorf("%s read-only = %v", tool.Name, readOnly)
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"fast_check", "fast_outline", "fast_search", "fast_slice"}; !slices.Equal(names, want) {
+	if want := []string{"fast_check", "fast_edit", "fast_outline", "fast_search", "fast_slice"}; !slices.Equal(names, want) {
 		t.Fatalf("catalogue = %v, want %v", names, want)
 	}
 }
@@ -240,5 +241,33 @@ rules:
 	}
 	if out[1].Status != fasttools.CheckRefused {
 		t.Fatalf("not allowed = %+v", out[1])
+	}
+}
+
+// fast_edit writes ordinary worktree files and refuses a floor path such as
+// .env, leaving every file as it was.
+func TestMcpFast_Edit_FloorPathRefusesCall(t *testing.T) {
+	root := fastWorktree(t)
+	cs := fastSession(t, root)
+	var out fasttools.EditResult
+	fastCall(t, cs, "fast_edit", map[string]any{"edits": []any{
+		map[string]any{"path": "sub/b.txt", "oldText": "two", "newText": "TWO"},
+		map[string]any{"path": ".env", "oldText": "TOKEN", "newText": "X"},
+	}}, &out)
+	if out.Applied || out.Error == "" {
+		t.Fatalf("got %+v", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "sub/b.txt")); string(b) != "one\ntwo\nneedle three\n" {
+		t.Fatalf("b.txt changed: %q", b)
+	}
+	fastCall(t, cs, "fast_edit", map[string]any{"edits": []any{
+		map[string]any{"path": "sub/b.txt", "oldText": "two", "newText": "TWO"},
+		map[string]any{"path": "docs/a.md", "oldText": "needle here", "newText": "found"},
+	}}, &out)
+	if !out.Applied || len(out.Files) != 2 {
+		t.Fatalf("got %+v", out)
+	}
+	if b, _ := os.ReadFile(filepath.Join(root, "docs/a.md")); !strings.Contains(string(b), "found") {
+		t.Fatalf("a.md = %q", b)
 	}
 }
