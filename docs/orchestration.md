@@ -1439,6 +1439,21 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   finished goals hold no share, so pausing a goal gives its part to the
   others, and their runs are not share-checked. Both keys are read at daemon
   start.
+- **Action classes and the outbound log (issue #1583).** In a run recorded
+  for a goal, every MCP tool call resolves to one class: read, draft,
+  send_private, publish, money or legal. The Human's class table decides
+  first (a row for the exact tool, then `mcp__<server>__*` for the whole
+  server; `smind goal class ls|set|rm`, `actionClass.*`), then the built-in
+  default by the tool's verb: get, list or search is read, a draft is draft,
+  a private message or mail is send_private, a comment, issue, merge or a
+  post to a shared channel is publish, a payment is money, a signature or an
+  acceptance is legal, and anything else is legal. A money or legal call is
+  refused before AutoAccept, the policy engine or a human could allow it,
+  whatever the goal's settings. Every other call above read is logged and
+  goes on to the usual permission path. The log (goal, run, seat, tool,
+  class, server, summary, outcome) shows on the goal's page, in `goal.get`,
+  `goal.outbound` and `smind goal outbound <id>`. smind's own orchestration
+  and browser servers are not classed. Only the Human writes the table.
 - **Goal runner (issue #1580).** The daemon passes over every active goal
   when a child run or task, a watched PR or its CI, a verdict or a connection
   event wakes it (30 seconds after the first of a burst), and on an hourly

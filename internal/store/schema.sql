@@ -1572,3 +1572,29 @@ CREATE TABLE IF NOT EXISTS goal_passes (
     passed_at    TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_goal_passes_goal ON goal_passes(goal_id, id);
+
+-- Action classes (#1583): the Human's class table for MCP tools. tool is an
+-- exact tool name (mcp__github__create_issue) or a whole server
+-- (mcp__github__*); a tool with no row takes the built-in default.
+CREATE TABLE IF NOT EXISTS action_classes (
+    tool       TEXT PRIMARY KEY,
+    class      TEXT NOT NULL,
+    actor      TEXT NOT NULL DEFAULT '',
+    updated_at TIMESTAMP NOT NULL
+);
+
+-- Outbound action log (#1583): every MCP call above read that an agent of a
+-- goal asked to make, and what became of the ask.
+CREATE TABLE IF NOT EXISTS goal_outbound_actions (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id    INTEGER NOT NULL REFERENCES goals(id),
+    run_id     TEXT NOT NULL DEFAULT '',
+    seat       TEXT NOT NULL DEFAULT '',
+    tool       TEXT NOT NULL,
+    class      TEXT NOT NULL,
+    target     TEXT NOT NULL DEFAULT '',
+    summary    TEXT NOT NULL DEFAULT '',
+    outcome    TEXT NOT NULL,
+    created_at TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_outbound_goal ON goal_outbound_actions(goal_id, id);

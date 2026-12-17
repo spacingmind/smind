@@ -2250,6 +2250,16 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 		return optionID, denyReason, nil
 	}
 
+	// A goal run's money and legal MCP calls (#1583) are refused before
+	// AutoAccept, the policy engine or a human could allow them; every other
+	// MCP call above read is logged for the goal and goes on as before.
+	if optionID, denyReason, handled := d.applyGoalActionClass(requestID, summary, detail, options); handled {
+		if optionID == "" {
+			return "", "", fmt.Errorf("runs: goal action class: no reject option offered for request %q: %+v", requestID, options)
+		}
+		return optionID, denyReason, nil
+	}
+
 	// AutoAccept (ACP only, validated at Start): the human chose to approve
 	// every prompt for this run, so allow immediately without registering
 	// a pending channel -- recorded back-to-back as a request and its

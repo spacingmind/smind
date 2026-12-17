@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GoalsPage } from "@/components/goals/goals-page";
 import { RpcError } from "@/lib/ws-client";
-import type { Goal, GoalAutonomyChange, GoalPass, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomyChange, GoalOutboundAction, GoalPass, GoalState } from "@/lib/types";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
@@ -15,7 +15,7 @@ function goalOf(id: number, title: string, over: Partial<Goal> = {}): Goal {
 }
 
 /** A daemon with an in-memory goal store that answers the goal RPCs the page uses and records them. */
-function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = []) {
+function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOutboundAction[] = []) {
   const d = new FakeUsageDaemon([]);
   const goals = new Map(seed.map((g) => [g.id, { ...g }]));
   let next = Math.max(0, ...seed.map((g) => g.id)) + 1;
@@ -34,7 +34,7 @@ function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = []) {
       case "goal.get": {
         const g = goals.get(params.id);
         if (!g) throw new RpcError(`goal.get: goal ${params.id} not found`, "not_found");
-        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id) };
+        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id), outbound: outbound.filter((a) => a.goalId === g.id) };
       }
       case "goal.create": {
         const g = goalOf(next++, params.goal.title, { ...params.goal, parentId: params.parentId });
@@ -204,6 +204,31 @@ describe("GoalsPage", () => {
     expect(within(section).getByTestId("goal-pass-2")).toHaveTextContent("No progress in 3 hourly passes");
     expect(within(section).getByTestId("goal-pass-1")).toHaveTextContent("after an event");
     expect(within(section).getByTestId("goal-pass-1")).toHaveTextContent("Next: Apply the approved plan");
+  });
+
+  it("lists the goal's outbound actions with refused money calls (#1583)", async () => {
+    const fake = goalDaemon(
+      [goalOf(1, "Grow signups", { state: "active" })],
+      [],
+      [
+        { id: 2, goalId: 1, runId: "r2", tool: "mcp__stripe__create_payment", class: "money", target: "stripe", outcome: "refused", at: AT },
+        { id: 1, goalId: 1, runId: "r1", seat: "growth", tool: "mcp__gmail__send_email", class: "send_private", target: "gmail", outcome: "asked", at: AT },
+      ],
+    );
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const section = await screen.findByTestId("goal-outbound");
+    await waitFor(() => expect(within(section).getByTestId("goal-outbound-2")).toHaveTextContent("Money, refused"));
+    expect(within(section).getByTestId("goal-outbound-2")).toHaveTextContent("mcp__stripe__create_payment");
+    expect(within(section).getByTestId("goal-outbound-1")).toHaveTextContent("Send privately, asked");
+    expect(within(section).getByTestId("goal-outbound-1")).toHaveTextContent("By growth");
+  });
+
+  it("says when no agent of a goal has asked to act outside", async () => {
+    await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByTestId("goal-outbound")).toHaveTextContent("No agent of this goal has asked");
   });
 
   it("says when the runner has not passed over a goal yet", async () => {

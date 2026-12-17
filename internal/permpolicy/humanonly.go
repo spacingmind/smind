@@ -101,6 +101,10 @@ var HumanOnlyRPCs = []string{
 	// goal.runCriteria (#1576): a measure can mark a goal met, so only the
 	// Human (or the daemon's own schedule) starts one.
 	"goal.runCriteria",
+	// actionClass.set and actionClass.delete (#1583) write the class table
+	// that decides which MCP calls an agent of a goal may never make: an agent
+	// cannot lower the class of a tool it wants to call.
+	"actionClass.set", "actionClass.delete",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.
@@ -185,6 +189,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	// #1572: goals are the Human's to write and move between states; agents
 	// read them with `smind goal ls|show|export` or the goal_read tool.
 	{path: []string{"goal"}, verbs: []string{"create", "edit", "activate", "pause", "resume", "stop", "met", "missed", "import"}},
+	// #1583: the MCP action class table decides which calls an agent of a
+	// goal may never make; an agent reads it with `smind goal class ls`.
+	{path: []string{"goal", "class"}, verbs: []string{"set", "rm"}},
 }
 
 // HumanOnlyCLI reports whether args (what follows the smind binary: flags are

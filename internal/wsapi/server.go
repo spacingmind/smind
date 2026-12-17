@@ -750,6 +750,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range goalPassHandlers(db) {
 		hs[method] = h
 	}
+	for method, h := range actionClassHandlers(db) {
+		hs[method] = h
+	}
 	for method, h := range goalPlanHandlers(db, plans.Kick) {
 		hs[method] = h
 	}
