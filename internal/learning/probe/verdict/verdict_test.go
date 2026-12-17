@@ -82,8 +82,6 @@ func TestVerdict_Table(t *testing.T) {
 	hurtFailed.Contrast = markWorse(withRows(clean(true)), contrast.KeyFailedToolCalls)
 	hurtDenied := baseInput()
 	hurtDenied.Contrast = markWorse(withRows(clean(true)), contrast.KeyPermissionDenials)
-	hurtCheck := baseInput()
-	hurtCheck.Contrast.CheckWorse = true
 	hurtRecur := baseInput()
 	hurtRecur.Contrast.Recurred[contrast.RoleA] = b(false)
 	hurtRecur.Contrast.Recurred[contrast.RoleB] = b(true)
@@ -128,7 +126,6 @@ func TestVerdict_Table(t *testing.T) {
 		{"quick caps helped to inconclusive", quick, Inconclusive},
 		{"hurt beats helped (failedToolCalls worse)", hurtFailed, Hurt},
 		{"hurt (permissionDenials worse)", hurtDenied, Hurt},
-		{"hurt (check worse)", hurtCheck, Hurt},
 		{"hurt (recurred only in B)", hurtRecur, Hurt},
 		{"helped needs signature (removed -> no_effect)", func() Input {
 			x := baseInput()
@@ -172,12 +169,6 @@ func hurtFailedInput() Input {
 func hurtDeniedInput() Input {
 	x := baseInput()
 	x.Contrast = markWorse(withRows(clean(true)), contrast.KeyPermissionDenials)
-	return x
-}
-
-func hurtCheckInput() Input {
-	x := baseInput()
-	x.Contrast.CheckWorse = true
 	return x
 }
 
@@ -297,7 +288,6 @@ func TestVerdict_HelpedUnreachableWithoutSignature(t *testing.T) {
 	shapes := []Input{
 		noSig2(),
 		func() Input { x := noSig2(); x.Contrast.Loaded = false; return x }(),
-		func() Input { x := noSig2(); x.Contrast.CheckWorse = true; return x }(),
 		func() Input {
 			x := noSig2()
 			x.Contrast = markWorse(withRows(clean(true)), contrast.KeyFailedToolCalls)
@@ -315,7 +305,7 @@ func TestVerdict_HelpedUnreachableWithoutSignature(t *testing.T) {
 func TestVerdict_ReasonIsOneSentence(t *testing.T) {
 	ins := []Input{
 		baseInput(), quickInput(), unsafeInput(), missingInput(), killedInput(), cappedInput(),
-		notLoadedInput(), notLoadedQuickInput(), hurtFailedInput(), hurtDeniedInput(), hurtCheckInput(), hurtRecur2(),
+		notLoadedInput(), notLoadedQuickInput(), hurtFailedInput(), hurtDeniedInput(), hurtRecur2(),
 		notInAInput(), notInA2Input(), controlsDisagreeInput(), helpedRowsWorse3(), noSig2(),
 	}
 	for i, in := range ins {

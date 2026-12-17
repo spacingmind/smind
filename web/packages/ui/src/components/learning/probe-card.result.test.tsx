@@ -63,18 +63,6 @@ describe("ProbeCard result", () => {
     expect(screen.getByTestId("probe-recurred").textContent).toBe("control: no signature · with this skill: no signature");
   });
 
-  it("shows the check result only when a check ran", async () => {
-    await renderProbeCard({ probe: probeView() });
-    expect(screen.queryByTestId("probe-check")).toBeNull();
-  });
-
-  it("shows pass and fail per arm when probeCheck is configured", async () => {
-    await renderProbeCard({
-      probe: probeView({ arms: [arm({ role: "A", check: { passed: false } }), arm({ role: "B", loadedSkill: true, check: { passed: true } })] }),
-    });
-    expect(screen.getByTestId("probe-check").textContent).toBe("control: failed · with this skill: passed");
-  });
-
   it("keeps the diff collapsed until asked and keyboard-reachable", async () => {
     await renderProbeCard({ probe: probeView() });
     const toggle = screen.getByTestId("probe-diff-toggle");

@@ -53,8 +53,7 @@ func TestProbeView_WireContractKeys(t *testing.T) {
 		EstUSD: 1, CostUSD: 1, StartedAt: "2026-10-22T10:00:00Z", FinishedAt: "2026-10-22T10:05:00Z", ElapsedMs: 300000,
 		Arms: []ArmView{
 			{Role: "A", Status: "done", RunID: "run-a", StartedAt: "2026-10-22T10:00:00Z", ElapsedMs: 1, CostUSD: 0.1, Turns: 1, ToolCalls: 1,
-				FailedToolCalls: 0, PermissionDenials: 0, FailureRecurred: nil, ProducedDiff: true, DiffBytes: 10, Diff: "d", FinalMessage: "f",
-				Check: &Check{Passed: true, Output: "ok"}},
+				FailedToolCalls: 0, PermissionDenials: 0, FailureRecurred: nil, ProducedDiff: true, DiffBytes: 10, Diff: "d", FinalMessage: "f"},
 			{Role: "B", Status: "done", RunID: "run-b", StartedAt: "2026-10-22T10:01:00Z", ElapsedMs: 1, CostUSD: 0.1, LoadedSkill: &yes, FailureRecurred: &yes},
 		},
 		Contrast: &ContrastView{Loaded: true, NoiseFloor: false, Metrics: []MetricRow{{Key: "turns", A: 1, A2: &a2, B: 2, DeltaAB: 1, Noise: &noise, Worse: true}}}}
@@ -75,7 +74,7 @@ func TestProbeView_WireContractKeys(t *testing.T) {
 		t.Fatalf("arms = %s: %v", top["arms"], err)
 	}
 	wantKeys(t, "ArmView A", keysOfRaw(t, arms[0]), "role", "status", "runId", "startedAt", "elapsedMs", "costUSD", "turns", "toolCalls",
-		"failedToolCalls", "permissionDenials", "failureRecurred", "producedDiff", "diffBytes", "diff", "finalMessage", "check")
+		"failedToolCalls", "permissionDenials", "failureRecurred", "producedDiff", "diffBytes", "diff", "finalMessage")
 	wantKeys(t, "ArmView B", keysOfRaw(t, arms[1]), "role", "status", "runId", "startedAt", "elapsedMs", "costUSD", "turns", "toolCalls",
 		"failedToolCalls", "permissionDenials", "loadedSkill", "failureRecurred", "producedDiff", "diffBytes")
 	var a0 map[string]json.RawMessage
@@ -83,7 +82,6 @@ func TestProbeView_WireContractKeys(t *testing.T) {
 	if string(a0["failureRecurred"]) != "null" {
 		t.Errorf("failureRecurred without a signature = %s, want null", a0["failureRecurred"])
 	}
-	wantKeys(t, "Check", keysOfRaw(t, a0["check"]), "passed", "output")
 
 	var con map[string]json.RawMessage
 	_ = json.Unmarshal(top["contrast"], &con)

@@ -112,7 +112,6 @@ function yesNo(value: boolean | null | undefined): string {
 function ProbeResult({ probe }: { probe: ProbeView }) {
   const skillArm = probe.arms.find((a) => a.role === "B");
   const control = probe.arms.find((a) => a.role === "A");
-  const checks = probe.arms.filter((a) => a.check);
   const contrast = probe.contrast;
   return (
     <div className="flex flex-col gap-3" data-testid="probe-result">
@@ -130,14 +129,6 @@ function ProbeResult({ probe }: { probe: ProbeView }) {
             <dd data-testid="probe-recurred" className="text-foreground-muted">
               {ARM_LABELS.A.toLowerCase()}: {yesNo(control?.failureRecurred)} · with this skill: {yesNo(skillArm?.failureRecurred)}
             </dd>
-            {checks.length > 0 && (
-              <>
-                <dt className="text-foreground-subtle">Check</dt>
-                <dd data-testid="probe-check" className="text-foreground-muted">
-                  {checks.map((a) => `${ARM_LABELS[a.role].toLowerCase()}: ${a.check?.passed ? "passed" : "failed"}`).join(" · ")}
-                </dd>
-              </>
-            )}
           </dl>
           <ProbeContrastTable metrics={contrast.metrics} noiseFloor={contrast.noiseFloor} />
         </>

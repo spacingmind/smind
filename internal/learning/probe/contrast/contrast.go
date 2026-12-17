@@ -37,7 +37,6 @@ type Contrast struct {
 	NoiseFloor bool           // A2 present
 	Metrics    []Row          // fixed order as listed
 	Recurred   map[Role]*bool // per arm; nil value = no signature
-	CheckWorse bool           // check present in A and B, A passed, B failed
 }
 
 // rowOrder is the fixed order of the table rows.
@@ -93,6 +92,5 @@ func Build(a, b ArmInput, a2 *ArmInput, skill, projectionDirB string, sig *signa
 		row.Worse = ro.hurt && bv > av+noise
 		c.Metrics = append(c.Metrics, row)
 	}
-	c.CheckWorse = a.Check != nil && b.Check != nil && a.Check.Passed && !b.Check.Passed
 	return c
 }

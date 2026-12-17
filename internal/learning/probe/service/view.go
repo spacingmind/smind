@@ -118,12 +118,6 @@ func (s *Service) view(p store.LearningProbe, full bool) (View, error) {
 			}
 			av.ElapsedMs = max(0, until.Sub(*a.StartedAt).Milliseconds())
 		}
-		if a.CheckResult != "" {
-			var c Check
-			if json.Unmarshal([]byte(a.CheckResult), &c) == nil {
-				av.Check = &c
-			}
-		}
 		if full {
 			av.Diff, av.FinalMessage = a.Diff, a.FinalMessage
 		}

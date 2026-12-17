@@ -64,7 +64,6 @@ export interface ProbeArmView {
   diffBytes: number;
   diff?: string; // get only; redacted; <= 64 KB
   finalMessage?: string; // get only; redacted; <= 8 KB
-  check?: { passed: boolean; output?: string }; // present only when probeCheck is configured
 }
 
 export type ProbeMetricKey =
