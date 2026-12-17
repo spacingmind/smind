@@ -13,7 +13,7 @@ import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { isDesktop } from "@/lib/platform";
 import { formatRelativeTime } from "@/lib/relative-time";
-import type { Goal, GoalAutonomy, GoalAutonomyChange, GoalPass, GoalPassOutcome, GoalState } from "@/lib/types";
+import type { ActionClass, Goal, GoalAutonomy, GoalAutonomyChange, GoalOutboundAction, GoalPass, GoalPassOutcome, GoalState } from "@/lib/types";
 
 /** Tailwind `p-2`, which an inline `paddingLeft` replaces (see InboxScreen). */
 const BASE_PADDING_PX = 8;
@@ -380,6 +380,41 @@ function RunnerSection({ passes }: { passes: GoalPass[] }) {
   );
 }
 
+const ACTION_CLASS: Record<ActionClass, string> = {
+  read: "Read",
+  draft: "Draft",
+  send_private: "Send privately",
+  publish: "Publish",
+  money: "Money",
+  legal: "Legal",
+};
+
+/** The goal's outbound action log (#1583): every MCP call above read its agents asked to make. */
+function OutboundSection({ rows }: { rows: GoalOutboundAction[] }) {
+  return (
+    <section className="flex flex-col gap-2" data-testid="goal-outbound">
+      <h3 className="text-ui-base font-medium">Outbound actions</h3>
+      {rows.length === 0 ? (
+        <p className="text-ui-sm text-foreground-muted">No agent of this goal has asked to send, publish or pay for anything.</p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-ui-sm">
+          {rows.map((a) => (
+            <li key={a.id} data-testid={`goal-outbound-${a.id}`}>
+              <span className="font-medium">{ACTION_CLASS[a.class] ?? a.class}</span>
+              <span className="text-foreground-muted">
+                {", "}
+                {a.outcome === "refused" ? "refused" : "asked"}, {formatRelativeTime(a.at)}
+              </span>
+              <p className="break-all font-mono text-ui-xs text-foreground-muted">{a.tool}</p>
+              {a.seat && <p className="text-foreground-muted">By {a.seat}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => void }) {
   const detail = useGoalDetail(id);
   const { setState } = useGoalActions();
@@ -456,6 +491,8 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
       <AutonomySection goal={goal} changes={detail.data.autonomyChanges} />
 
       <RunnerSection passes={detail.data.passes ?? []} />
+
+      <OutboundSection rows={detail.data.outbound ?? []} />
 
       <section className="flex flex-col gap-2" data-testid="goal-children">
         <div className="flex items-center gap-2">

@@ -162,7 +162,6 @@ export interface GoalAutonomyChange {
   changedAt: string;
 }
 
-/** `goal.get`: a goal, its direct children and the record of its autonomy changes. */
 /** What a goal runner pass found (#1580). */
 export type GoalPassOutcome = "progress" | "no_progress" | "waiting" | "idle" | "budget" | "deadline" | "stalled" | "failures";
 
@@ -180,12 +179,36 @@ export interface GoalPass {
   at: string;
 }
 
+/** The class of an MCP tool call (#1583), lowest to highest. */
+export type ActionClass = "read" | "draft" | "send_private" | "publish" | "money" | "legal";
+
+/** One MCP call above read that an agent of a goal asked to make (#1583). */
+export interface GoalOutboundAction {
+  id: number;
+  goalId: number;
+  runId?: string;
+  /** The agent profile that asked. */
+  seat?: string;
+  tool: string;
+  class: ActionClass;
+  /** The tool's MCP server. */
+  target?: string;
+  summary?: string;
+  /** "refused": a money or legal call the daemon refused; "asked": it went on to the usual permission path. */
+  outcome: "refused" | "asked";
+  /** RFC 3339. */
+  at: string;
+}
+
+/** `goal.get`: a goal, its direct children, the record of its autonomy changes, the runner's passes and the outbound log. */
 export interface GoalDetail {
   goal: Goal;
   children: Goal[];
   autonomyChanges: GoalAutonomyChange[];
   /** The goal runner's newest passes, newest first (#1580). */
   passes?: GoalPass[];
+  /** The newest outbound action log rows, newest first (#1583). */
+  outbound?: GoalOutboundAction[];
 }
 
 export interface Workspace {

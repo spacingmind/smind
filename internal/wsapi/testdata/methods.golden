@@ -4,6 +4,9 @@ account.remove
 account.rename
 account.updateCredential
 account.updateModels
+actionClass.delete
+actionClass.list
+actionClass.set
 appearance.get
 appearance.set
 automation.audit
@@ -74,6 +77,7 @@ goal.get
 goal.import
 goal.linkTask
 goal.list
+goal.outbound
 goal.passes
 goal.prices
 goal.propose

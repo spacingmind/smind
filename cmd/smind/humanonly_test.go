@@ -37,6 +37,8 @@ var humanOnlyInvocations = [][]string{
 	{"goal", "activate", "1"},
 	{"goal", "stop", "1"},
 	{"goal", "import", "goals.yaml"},
+	{"goal", "class", "set", "mcp__stripe__*", "read"},
+	{"goal", "class", "rm", "mcp__stripe__*"},
 }
 
 func TestHumanOnlyCommandsRefuseInAgentRun(t *testing.T) {

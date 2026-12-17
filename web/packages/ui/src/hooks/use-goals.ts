@@ -34,7 +34,7 @@ export function useRootGoals() {
   });
 }
 
-/** One goal, its direct children, its autonomy changes and the runner's newest passes (`goal.get`). */
+/** One goal, its direct children, its autonomy changes, the runner's newest passes and the outbound log (`goal.get`). */
 export function useGoalDetail(id: number | null) {
   const { client } = useDaemonConnection();
   return useQuery({
@@ -46,7 +46,7 @@ export function useGoalDetail(id: number | null) {
     queryFn: async (): Promise<GoalDetail> => {
       if (!client) throw new Error("no daemon connection");
       const answer = await client.call<GoalDetail>("goal.get", { id });
-      return { goal: answer.goal, children: answer.children ?? [], autonomyChanges: answer.autonomyChanges ?? [], passes: answer.passes ?? [] };
+      return { goal: answer.goal, children: answer.children ?? [], autonomyChanges: answer.autonomyChanges ?? [], passes: answer.passes ?? [], outbound: answer.outbound ?? [] };
     },
   });
 }
