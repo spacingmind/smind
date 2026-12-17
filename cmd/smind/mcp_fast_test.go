@@ -221,6 +221,7 @@ rules:
       tool: Bash
       command:
         argv0: echo
+      paths: {within: ["{worktree}"]}
 `
 	if err := os.MkdirAll(filepath.Join(home, "steward"), 0o755); err != nil {
 		t.Fatal(err)
