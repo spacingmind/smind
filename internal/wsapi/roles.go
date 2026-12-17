@@ -349,6 +349,7 @@ var methodAccessTable = map[string]methodAccess{
 	// Tasks
 	"task.list":            accessReadOnly,
 	"task.get":             accessReadOnly,
+	"task.enqueueAudit":    accessReadOnly,
 	"task.tree":            accessReadOnly,
 	"task.diff":            accessReadOnly,
 	"task.fileDiff":        accessReadOnly,
@@ -428,6 +429,8 @@ var methodAccessTable = map[string]methodAccess{
 	"workspace.branches":          accessReadOnly,
 	"workspace.defaultBase":       accessReadOnly,
 	"workspace.readiness":         accessReadOnly,
+	"workspace.autoEnqueue.get":   accessReadOnly,
+	"workspace.autoEnqueue.set":   accessOperator,
 	"workspace.agentContext.get":  accessReadOnly,
 	"workspace.mode.get":          accessReadOnly,
 	"workspace.permissions.get":   accessReadOnly,

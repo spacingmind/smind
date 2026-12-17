@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/spacingmind/smind/internal/connectivity"
+	"log"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -208,6 +209,11 @@ type API struct {
 	digest     *goalDigester
 	digestMu   sync.Mutex
 	digestStop func()
+	// autoEnqueue enqueues merge-ready pull requests (#1420);
+	// autoEnqueueStop stops its loop.
+	autoEnqueue     *autoEnqueuer
+	autoEnqueueMu   sync.Mutex
+	autoEnqueueStop func()
 	// goalRunner passes over active goals (#1580); goalRunnerStop stops
 	// its loop.
 	goalRunner     *goalRunner
@@ -263,6 +269,7 @@ func (a *API) Close() {
 	a.StopGoalCriteria()
 	a.StopGoalPlans()
 	a.StopGoalDigest()
+	a.StopAutoEnqueue()
 	a.StopGoalRunner()
 	a.clones.close()
 	a.inbox.stop()
@@ -649,10 +656,37 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	fleetEnabled, resetFleet := memoFleetEnabled(func() bool { return configFleetEnabled() })
 	inboxH := newInboxHost(db, bus, reg, valSvc, stalled, fleetInboxPairs(db, fleetEnabled), gitSvc, fauth.provider, fleetEnabled, resetFleet)
 	inboxRef.Store(inboxH)
+	// #1420: the merge_ready row and the daemon's enqueuer read the task's
+	// workspace integration branch (its default base).
+	integration := func(ws store.Workspace) string { return wm.WorkspaceDefaultBase(ws) }
+	inboxH.setIntegration(func(taskID int64) string {
+		t, err := db.GetTask(taskID)
+		if err != nil {
+			return ""
+		}
+		ws, err := db.GetWorkspace(t.WorkspaceID)
+		if err != nil {
+			return ""
+		}
+		return integration(ws)
+	})
+	autoEnq := newAutoEnqueuer(db, latestValidationViews(db, valSvc), func(taskID int64) (*forge.PR, error) {
+		tg, err := gitSvc.Get(taskID)
+		if err != nil {
+			return nil, err
+		}
+		return tg.PR, nil
+	}, integration, fauth.provider, func(key string) {
+		if err := inboxH.svc.Resolve([]string{key}, autoEnqueueActor); err != nil {
+			log.Printf("auto-enqueue: resolve %q: %v", key, err)
+		}
+		inboxH.Poke()
+	})
 	origValPublish := valSvc.Publish
 	valSvc.Publish = func(taskID, id int64, status string) {
 		origValPublish(taskID, id, status)
 		inboxH.Poke()
+		autoEnq.Kick()
 	}
 	// The inbox's review rows come from the steward reviews: one current
 	// (newest, finished) review per live task, with only the fields the
@@ -753,6 +787,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range actionClassHandlers(db) {
 		hs[method] = h
 	}
+	for method, h := range autoEnqueueHandlers(db, integration, autoEnq.Kick) {
+		hs[method] = h
+	}
 	for method, h := range goalPlanHandlers(db, plans.Kick) {
 		hs[method] = h
 	}
@@ -840,7 +877,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindPanels(panelDeclarations(pluginMgr))
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api := &API{daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, autoEnqueue: autoEnq, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
 	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.

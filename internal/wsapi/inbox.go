@@ -73,7 +73,10 @@ type inboxHost struct {
 	reviews atomic.Pointer[func() ([]inbox.Review, error)]
 	// hostAdv is the host-pressure advisory source (#1460), installed after
 	// the loop is running, hence atomic.
-	hostAdv      atomic.Pointer[func() []inbox.HostAdvisory]
+	hostAdv atomic.Pointer[func() []inbox.HostAdvisory]
+	// integration names a task's workspace integration branch for the
+	// merge_ready row (#1420), installed by the server; nil skips the check.
+	integration  atomic.Pointer[func(taskID int64) string]
 	fleetEnabled func() bool
 	// goalAnswered is called after a goal decision is answered, so an
 	// approved plan is applied soon (#1578); nil does nothing.
@@ -106,6 +109,11 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 				return nil, err
 			}
 			return tg.PR, nil
+		}, func(taskID int64) string {
+			if f := h.integration.Load(); f != nil {
+				return (*f)(taskID)
+			}
+			return ""
 		}),
 		Reviews: func() ([]inbox.Review, error) {
 			if f := h.reviews.Load(); f != nil {
@@ -275,6 +283,11 @@ func (h *inboxHost) setLinkIssues(f func() []inbox.HostLinkIssue) {
 // setReviews installs the source of steward reviews.
 func (h *inboxHost) setReviews(f func() ([]inbox.Review, error)) {
 	h.reviews.Store(&f)
+}
+
+// setIntegration installs the task to integration branch lookup (#1420).
+func (h *inboxHost) setIntegration(f func(taskID int64) string) {
+	h.integration.Store(&f)
 }
 
 // setHostAdvisories installs the source of host-pressure advisories.

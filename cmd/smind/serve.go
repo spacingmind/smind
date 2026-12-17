@@ -304,6 +304,8 @@ func cmdServe(args []string) int {
 	// #1580: pass over active goals on events and hourly; stop the stalled.
 	srv.API().SetGoalStallPasses(cfg.Orchestration.GoalStallPasses)
 	srv.API().StartGoalRunner(wsapi.GoalRunnerInterval)
+	// #1420: enqueue merge-ready pull requests into the merge queue.
+	srv.API().StartAutoEnqueue(wsapi.AutoEnqueueInterval)
 	if at, err := config.ParseDigestTime(cfg.Orchestration.GoalDigestTime); err == nil {
 		srv.API().StartGoalDigest(at, wsapi.GoalDigestInterval)
 	}
