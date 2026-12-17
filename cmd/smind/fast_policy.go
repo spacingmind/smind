@@ -60,6 +60,40 @@ func fastCommandCheck(root, smindHome, runID string) func(command string) error 
 	}
 }
 
+// fastEditCheck returns fast_edit's per-path check (#1654): the path is
+// decided as an Edit request in the worktree. A deny refuses it, and so does
+// an ask the permission floor or a policy rule gives; the plain ask nothing
+// matched does not, since the fast_edit call itself already went through the
+// provider's permission gate.
+func fastEditCheck(root, smindHome, runID string) func(abs string) error {
+	home, _ := os.UserHomeDir()
+	eng := permpolicy.NewEngine(permpolicy.Options{
+		Path:      filepath.Join(smindHome, "steward", "policy.yaml"),
+		Enabled:   fastPolicyEnabled,
+		Home:      home,
+		SmindHome: smindHome,
+	})
+	return func(abs string) error {
+		req := permpolicy.Request{Tool: "Edit", Paths: []string{abs}, Cwd: root, Worktree: root, RunID: runID}
+		var d permpolicy.Decision
+		if fastPolicyEnabled() {
+			d = eng.Explain(req).Decision
+		} else {
+			d = permpolicy.Decide(eng.Fill(req), nil)
+		}
+		switch {
+		case d.Action == permpolicy.ActionDeny:
+			return errFastDenied
+		case d.Action == permpolicy.ActionAsk && (d.FloorID != "" || d.RuleID != ""):
+			return errFastNotAllowedEdit
+		}
+		return nil
+	}
+}
+
+// errFastNotAllowedEdit is what a path the policy wants asked about says.
+var errFastNotAllowedEdit = errors.New("not allowed without asking: edit it with your own edit tool instead")
+
 // fastPolicyCheck returns the per-path check: the permission floor always,
 // plus the policy file's rules when the policy is on. Only a deny refuses;
 // fast tools read, so an ask or no answer is not a reason to stop. The file

@@ -9,7 +9,9 @@
 // Stage 1 only reads: it never writes a file, and the git queries it runs are
 // a fixed list of read-only subcommands built with gitsafe.StrippedArgs. Stage
 // 2 (#1653, check.go) runs check commands, each one only after a
-// caller-supplied command check allows it.
+// caller-supplied command check allows it, and stage 3 (#1654, edit.go)
+// applies exact replacements across files as one change, each path allowed
+// by a caller-supplied edit check first.
 package fasttools
 
 import (
@@ -71,6 +73,9 @@ type Tools struct {
 	// cmdCheck decides whether fast_check may run a command (#1653); nil
 	// refuses every command.
 	cmdCheck func(command string) error
+	// editCheck decides whether fast_edit may write a file (#1654); nil
+	// refuses every edit.
+	editCheck func(abs string) error
 }
 
 // New returns Tools scoped to root (resolved, must be a directory). check is
