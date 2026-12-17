@@ -1,13 +1,15 @@
-// Package fasttools is stage 1 of the bundled fast tools (#1296): read-only
-// tools an agent can call in place of many single-file turns. A batched search
+// Package fasttools is the bundled fast tools (#1296): tools an agent can call
+// in place of many single-file turns. Stage 1 is read-only. A batched search
 // (text, regex, glob and read-only git queries, up to MaxQueries per call),
 // symbol outlines and targeted line slices. Every path is scoped to one
 // worktree root (symlinks resolved, nothing outside it) and passed to a
 // caller-supplied Check, which is where smind's permission policy decides
 // whether the path may be read. All output is capped.
 //
-// The package only reads. It never writes a file, and the git queries it runs
-// are a fixed list of read-only subcommands built with gitsafe.StrippedArgs.
+// Stage 1 only reads: it never writes a file, and the git queries it runs are
+// a fixed list of read-only subcommands built with gitsafe.StrippedArgs. Stage
+// 2 (#1653, check.go) runs check commands, each one only after a
+// caller-supplied command check allows it.
 package fasttools
 
 import (
@@ -66,6 +68,9 @@ type Tools struct {
 	root  string
 	check func(abs string) error
 	git   func(ctx context.Context, dir string, args ...string) ([]byte, error)
+	// cmdCheck decides whether fast_check may run a command (#1653); nil
+	// refuses every command.
+	cmdCheck func(command string) error
 }
 
 // New returns Tools scoped to root (resolved, must be a directory). check is
