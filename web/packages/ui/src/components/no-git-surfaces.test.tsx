@@ -134,6 +134,7 @@ it("workspace_without_git_has_no_default_base_control", async () => {
     for (const c of client.calls.filter(c => c.method === "workspace.defaultBase")) c.resolve({ ref: "main", detected: true, override: "" });
     await flush();
     expect(!!screen.queryByTestId("workspace-default-base")).toBe(vcs === "git");
+    expect(!!screen.queryByTestId("auto-enqueue-panel")).toBe(vcs === "git");
     expect(client.calls.some(c => c.method === "workspace.defaultBase")).toBe(vcs === "git");
     cleanup();
   }

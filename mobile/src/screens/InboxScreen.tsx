@@ -24,6 +24,7 @@ export function InboxScreen({
   onOpenReview,
   onOpenPolicy,
   onOpenGrants,
+  onOpenAutoEnqueue,
 }: {
   conn: RelayConnection;
   onOpenTask: (taskId: number, title: string) => void;
@@ -35,6 +36,8 @@ export function InboxScreen({
   onOpenPolicy: () => void;
   /** Opens the Saved grants screen (list and revoke). */
   onOpenGrants: () => void;
+  /** Opens the per-workspace auto-enqueue switches. */
+  onOpenAutoEnqueue: () => void;
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -140,6 +143,14 @@ export function InboxScreen({
           <View style={styles.policyTexts}>
             <Text style={styles.policyTitle}>Saved grants</Text>
             <Text style={styles.policyNote}>Commands you saved for a project. Revoke any of them.</Text>
+          </View>
+          <AppIcon name="chevronRight" size={18} color={theme.foregroundSubtle} />
+        </Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Auto-enqueue" onPress={onOpenAutoEnqueue} style={styles.policyLink}>
+          <AppIcon name="refresh" size={18} color={theme.foregroundSubtle} />
+          <View style={styles.policyTexts}>
+            <Text style={styles.policyTitle}>Auto-enqueue</Text>
+            <Text style={styles.policyNote}>Queue validated pull requests by themselves, per workspace.</Text>
           </View>
           <AppIcon name="chevronRight" size={18} color={theme.foregroundSubtle} />
         </Pressable>
