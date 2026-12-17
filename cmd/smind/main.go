@@ -150,6 +150,8 @@ func run(args []string) int {
 		return cmdUsage(args[1:])
 	case "scratch":
 		return cmdScratch(args[1:])
+	case "cache":
+		return cmdCache(args[1:])
 	case "mcp":
 		return cmdMcp(args[1:])
 	case "plugin":
@@ -306,6 +308,9 @@ Usage:
       [--by account|model|day]
 
   smind scratch usage|clean [--json]                      scratch disk usage (task temp dirs), or delete closed tasks' scratch
+
+  smind cache usage [--json] [--paths]                    toolchain cache sizes (Go build and module caches, npm, bun, scratch)
+  smind cache trim [--budget <size>] [--yes] [--json]     trim the Go build cache to a budget (default 60G; dry run without --yes)
 
   smind plugin install <source>                           install a plugin DISABLED and show what it would run
                                                            (a directory, git+<url>@<40-hex sha>, <archive>#sha256=<hash>, or builtin:<name>)

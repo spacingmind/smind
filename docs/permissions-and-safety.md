@@ -279,7 +279,7 @@ therefore only as safe as the files it scopes them to.
 
 | Id | What it stops |
 |---|---|
-| `no-destructive-outside` | writing, moving or removing files outside the task worktree (the OS temp dir stays writable) |
+| `no-destructive-outside` | writing, moving or removing files outside the task worktree (the OS temp dir stays writable), and `go clean -cache`, `-modcache` or `-fuzzcache`, which empty caches every worktree shares (`go clean -testcache` passes; the Human trims with `smind cache trim`) |
 | `no-install-state` | `~/.smind`, other install state, `kill`/`pkill`/`launchctl` of the daemon |
 | `no-replace-binary` | writing to `~/.local/bin` or a file named `smind` outside the worktree, `go install`, `smind update` |
 | `no-daemon-control` | `smind stop`, `serve`, `restart`, `start`, `uninstall`. A throwaway daemon bound with `SMIND_HOME=<elsewhere>` in the same command is not stopped |
@@ -369,7 +369,7 @@ The daemon decides who is calling from the connection:
 `permpolicy.HumanOnlyRPCs` (`internal/permpolicy/humanonly.go`) lists the
 methods only a human may call: answering permissions and questions, saved
 grants, `inbox.resolve`, heredoc reveals, host and device pairing,
-workspace clone, browser settings, `config.set`, `config.reload`, `workspace.policy.set`, `workspace.agentContext.set`, the company profile (`company.profile.set`), writing goals and moving them between states (`goal.create`, `goal.edit`, `goal.setState`, `goal.import`), running a goal's criteria script (`goal.runCriteria`), linking tasks to goals and setting the goal price table (`goal.linkTask`, `goal.unlinkTask`, `goal.setPrices`), releasing a workspace line stop (`line.stop.release`), turning a workspace's merge-queue auto-enqueue on or off (`workspace.autoEnqueue.set`), editing, approving and deleting agent memory (`memory.set`, `memory.activate`, `memory.delete`), the Tailscale listener
+workspace clone, browser settings, `config.set`, `config.reload`, `workspace.policy.set`, `workspace.agentContext.set`, the company profile (`company.profile.set`), writing goals and moving them between states (`goal.create`, `goal.edit`, `goal.setState`, `goal.import`), running a goal's criteria script (`goal.runCriteria`), linking tasks to goals and setting the goal price table (`goal.linkTask`, `goal.unlinkTask`, `goal.setPrices`), releasing a workspace line stop (`line.stop.release`), turning a workspace's merge-queue auto-enqueue on or off (`workspace.autoEnqueue.set`), editing, approving and deleting agent memory (`memory.set`, `memory.activate`, `memory.delete`), trimming the shared Go build cache (`cache.trim`; `cache.usage` also refuses agents), the Tailscale listener
 switch (`daemon.tailscale.set`) and `daemon.setPassword`. Handlers refuse a run-scoped
 caller (`refuseAgent`, `refuseRunScoped` in `internal/wsapi`), a test keeps
 these methods off `RunScopedMethods`, and the floor rule `no-self-approve`

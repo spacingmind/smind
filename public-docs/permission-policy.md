@@ -98,7 +98,7 @@ is a **deny** that names the rule id:
 | `no-merge` | merging, tagging and releasing, which belong to you |
 | `no-install-state` | touching the install state, credentials or the daemon |
 | `no-secrets` | secret and environment dumps reaching the transcript |
-| `no-destructive-outside` | destructive commands outside the task worktree |
+| `no-destructive-outside` | destructive commands outside the task worktree, and `go clean -cache`, `-modcache` or `-fuzzcache` (they empty caches every worktree shares) |
 | `no-curl-sh` | running downloaded code unreviewed (`curl … \| sh`) |
 | `no-real-home-tests` | tests that point `HOME` at your real home |
 | `no-add-all` | `git add -A`: stage named files, never the whole tree |

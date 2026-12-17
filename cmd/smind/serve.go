@@ -347,6 +347,9 @@ func cmdServe(args []string) int {
 	// Attach the scratch RPCs and start the sweep loop before any listener
 	// serves: the handler table is read when a connection starts.
 	scratchW.start(ctx, srv.API(), srv.API().Runs)
+	// #1452: the human-only cache.usage/cache.trim RPCs over the shared
+	// toolchain caches (resolved on first use).
+	wireCache(srv.API(), scratchW.mgr.Root())
 
 	// ADR-0039 §4: the git state loop idles until a client subscribes to task.git.
 	// Run events retention: first pass two minutes after start, then daily.
