@@ -26,16 +26,21 @@ var browserReadTools = map[string]bool{
 	"browser_tabs": true, "browser_wait": true,
 }
 
+// fastReadTools are the fast tools MCP server's tools (#1296): all read-only.
+var fastReadTools = map[string]bool{
+	"fast_search": true, "fast_outline": true, "fast_slice": true,
+}
+
 // isReadOnlyTool reports whether a tool name is known not to change anything.
 func isReadOnlyTool(name string) bool {
 	n := strings.ToLower(strings.TrimSpace(name))
 	if n == "" {
 		return false
 	}
-	if strings.HasPrefix(n, "mcp__") { // only the built-in browser server is trusted
+	if strings.HasPrefix(n, "mcp__") { // only the built-in browser and fast servers are trusted
 		rest := strings.TrimPrefix(n, "mcp__")
 		server, tool, ok := strings.Cut(rest, "__")
-		return ok && server == "smind-browser" && browserReadTools[tool]
+		return ok && ((server == "smind-browser" && browserReadTools[tool]) || (server == "smind-fast" && fastReadTools[tool]))
 	}
 	return readOnlyTools[n] || browserReadTools[n]
 }

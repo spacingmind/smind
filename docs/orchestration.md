@@ -189,6 +189,45 @@ keeps a stored list when `tools` is absent and clears it with `[]`.
   behind a search tool needs a design decision (a proxy between the agent and
   the server) and is tracked on #1283.
 
+### Fast tools (#1296, stage 1)
+
+A managed seat (a lead or a peer) gets a second built-in MCP server,
+`smind-fast` (`smind mcp fast`), with three read-only tools that batch what an
+agent would otherwise do in many small calls:
+
+| Tool | What it does |
+|---|---|
+| `fast_search` | Up to 20 queries in one call: `text` (literal), `regex` (RE2), `glob` (file names) and `git` (read-only subcommands: `log`, `show`, `diff`, `ls-files`, `grep`, `blame`, `status`, `rev-parse`, `shortlog`, `ls-tree`, `cat-file`). |
+| `fast_outline` | Functions, methods, types and headings with line numbers for up to 20 files (Go via its parser; Python, JS/TS, Rust, Swift, Kotlin, Java, Markdown and shell by line patterns). |
+| `fast_slice` | Up to 20 line ranges with line numbers (at most 400 lines a range). |
+
+- **Scope.** The server serves the agent's working directory (its worktree), or
+  `SMIND_FAST_ROOT` when set. A path that leaves the root, through `..` or a
+  symlink, is refused; `.git` and `node_modules` are not walked.
+- **Policy.** Every path is checked as a `Read` before it is opened: the
+  permission floor always (for example `.env` and other secret names, the
+  install state), and the policy file's deny rules while `steward.policy.enabled`
+  is on. Only a deny refuses; a refused file is left out of a search and counted
+  in `skipped`. Workspace permission scopes are not consulted yet.
+- **Caps.** 100 matches and 16 KB per query, 64 KB per call, 2 MB per file,
+  lines cut at 300 bytes, 50,000 files per walk, 20 s per git query. A capped
+  result says `truncated`.
+- **Git.** git runs in stripped mode (`gitsafe.StrippedArgs`, no repo hooks,
+  no pager, no external diff or textconv); options that write files, run a
+  program or point at another repository are refused.
+- **Switch.** The profile field `fastTools` (CLI `--fast-tools=true|false|default`)
+  turns the server off for one profile with `false`; unset is on. Validators,
+  daemon-owned seats, the Chief of Staff and draft seats keep their fixed
+  catalogue, and an unmanaged profile gets none (it would switch the run to
+  strict MCP). A profile `tools` allowlist that names no `smind-fast` tool drops
+  the server, and the name `smind-fast` is reserved like `smind`.
+- **Permissions.** The calls go through the provider's permission gate like any
+  MCP tool; a policy allow rule per tool (`tool: mcp:smind-fast.fast_search`,
+  and the same for `fast_outline` and `fast_slice`) lets them run without asking.
+- **Not built yet.** Stage 1 is read-only. A check runner and atomic multi-file
+  edits are later stages, and the before/after measurement on the evaluation
+  harness has not been run.
+
 `smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
 denied call is logged as a failed call) and calls that re-ran a named tool right
 after a failure of that tool (`toolSelectionErrors` in the JSON report).
@@ -773,6 +812,7 @@ an approved bug classification, an orchestrating seat can send the issue to
 | Steward seat | `steward_digest_get`, `steward_verdict_submit` |
 | Hosts | `list_hosts` and the host selector on task tools (`cmd/smind/mcp_hosts.go`) |
 | Browser | `browser_open`, `browser_snapshot`, `browser_screenshot`, `browser_tabs`, `browser_wait`, `browser_console`, `browser_close` |
+| Fast tools (`smind mcp fast`) | `fast_search`, `fast_outline`, `fast_slice` |
 
 Which tools a seat sees depends on its profile; Peers see no orchestration
 tools.

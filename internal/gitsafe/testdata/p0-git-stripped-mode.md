@@ -100,6 +100,7 @@ Class: **daemon** (stripped), **human** (baseline, the repository's hooks and dr
 | `plugins/source.go` | `fetch`, `checkout --detach`, `rev-parse` | out | a fresh plugin directory, no agent-edited config (D6) |
 | `cmd/smind/run_columns.go` | `rev-list --count` | out | a CLI command the person runs; refs only (D6) |
 | `cmd/smind/update_source.go` | `rev-parse`, `worktree add --detach`, `checkout --detach` in its own build worktree (#1424) | **human** | `smind update --from-source`, a human-only CLI command the person runs; the build runs the repository's own `task build` by design |
+| `fasttools/fasttools.go`: `runGit` (#1296) | read-only `log`, `show`, `diff`, `ls-files`, `grep`, `blame`, `status`, `rev-parse`, `shortlog`, `ls-tree`, `cat-file` an agent asks for in its worktree | **daemon** | an agent-supplied query on a repository the agent may have changed: stripped mode, no pager, no optional locks, and a fixed list of subcommands and refused options |
 | `qaframes/cmd/qaframes/main.go`, `relay/bridge/devharness/main.go` | developer tools | out | not the daemon |
 
 ## Acceptance criteria

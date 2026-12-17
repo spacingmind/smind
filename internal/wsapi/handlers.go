@@ -3275,6 +3275,8 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			TrainsOnData    bool   `json:"trainsOnData"`
 			// Brief "required" (#1281) checks agent-sent briefs to this seat.
 			Brief string `json:"brief"`
+			// FastTools (#1296): nil = the default (on for a managed seat).
+			FastTools *bool `json:"fastTools"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -3308,6 +3310,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			TargetLeadCount:    p.TargetLeadCount,
 			TrainsOnData:       p.TrainsOnData,
 			Brief:              p.Brief,
+			FastTools:          p.FastTools,
 		})
 		if err != nil {
 			return nil, err
@@ -3463,6 +3466,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			TrainsOnData *bool     `json:"trainsOnData"`
 			// Brief (#1281): absent keeps the stored value; "none" clears it.
 			Brief *string `json:"brief"`
+			// FastTools (#1296): absent keeps the stored value, null resets
+			// it to the default (on for a managed seat), true/false sets it.
+			FastTools json.RawMessage `json:"fastTools"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3520,6 +3526,17 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				defaultWorktree = cur.DefaultWorktree
 			}
 		}
+		var fastTools *bool
+		if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			fastTools = cur.FastTools
+		}
+		if len(p.FastTools) > 0 {
+			var v *bool
+			if err := json.Unmarshal(p.FastTools, &v); err != nil {
+				return nil, fmt.Errorf("profile.update: fastTools must be true, false or null: %w", err)
+			}
+			fastTools = v
+		}
 		brief := ""
 		if cur, gerr := profReg.Get(p.ID); gerr == nil {
 			brief = cur.Brief
@@ -3558,6 +3575,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				TargetLeadCount:    targetLeadCount,
 				TrainsOnData:       trainsOnData,
 				Brief:              brief,
+				FastTools:          fastTools,
 			}
 			if p.ExpectedUpdatedAt != nil {
 				return profReg.UpdateIf(next, *p.ExpectedUpdatedAt)

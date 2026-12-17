@@ -22,7 +22,7 @@ import (
 // (add|ls|rm|enable|disable), which manage the daemon-global mcp_servers
 // registry runs are handed (internal/mcpservers.Registry) -- unrelated
 // registries sharing one command-group name, matching resolved decision 8.
-const cmdMcpUsage = "usage: smind mcp <serve|browser|add|ls|rm|enable|disable> ..."
+const cmdMcpUsage = "usage: smind mcp <serve|browser|fast|add|ls|rm|enable|disable> ..."
 
 // cmdMcp dispatches the `smind mcp` command group.
 func cmdMcp(args []string) int {
@@ -35,6 +35,8 @@ func cmdMcp(args []string) int {
 		return cmdMcpServe(args[1:])
 	case "browser":
 		return cmdMcpBrowser(args[1:])
+	case "fast":
+		return cmdMcpFast(args[1:])
 	case "add":
 		return cmdMcpAdd(args[1:])
 	case "ls":
