@@ -1,0 +1,19 @@
+{
+  "id": "growth",
+  "name": "Growth pack",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.28.0" },
+  "description": "What a project tells the outside world, as drafts only: release notes for a GitHub Release from its merged pull requests, a weekly markdown changelog, and a report of broken links in the docs. Every draft waits in the Inbox for the Human; nothing is published.",
+  "contributes": {
+    "skills": ["skills/growth-release-notes", "skills/growth-changelog", "skills/growth-docs-links"],
+    "profiles": ["profiles/writer.json"],
+    "commands": [
+      {
+        "name": "growth-pass",
+        "description": "Insert the prompt that drafts a goal's release notes, weekly changelog and broken-links reports",
+        "prompt": "commands/growth-pass.md"
+      }
+    ]
+  }
+}

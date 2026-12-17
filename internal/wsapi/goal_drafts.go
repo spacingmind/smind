@@ -1,20 +1,25 @@
 package wsapi
 
-// goal_drafts.go -- the Support seat's draft calls (#1585).
+// goal_drafts.go -- the draft seats' calls: the Support seat (#1585) and
+// the Growth seat (#1586).
 //
 //	goal.draft  {goalId, channel, target, subject, body} -> {draft, decision}
 //	goal.drafts {id, limit?}                             -> {drafts}
 //
-// goal.draft is the seat's one write: a run of the support:responder profile,
-// recorded for the goal, stores a drafted reply on a GitHub issue or
-// Discussion, or a drafted docs page, and the draft_approval decision it
-// waits on. Nothing is sent: only the Human's answer approves the draft.
+// goal.draft is a draft seat's one write: a run of the pack's own seat
+// profile, recorded for the goal, stores a draft on one of the seat's
+// channels and the draft_approval decision it waits on. The Support seat
+// drafts replies on GitHub issues and Discussions and docs pages; the Growth
+// seat drafts release notes, a weekly changelog and broken-links reports.
+// Nothing is sent or published: only the Human's answer approves the draft.
 // goal.drafts reads a goal's drafts, newest first; any viewer and any agent
 // may read them, so the seat can see which questions came back.
 
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"strings"
 
 	"github.com/spacingmind/smind/internal/goal"
 	"github.com/spacingmind/smind/internal/store"
@@ -37,10 +42,14 @@ func goalDraftHandlers(db *store.Store, poke func()) map[string]handlerFunc {
 			if err := goalNeedID(m, p.GoalID); err != nil {
 				return nil, err
 			}
-			if err := supportRunFor(db, m, rc, p.GoalID); err != nil {
+			seat, err := draftSeatRunFor(db, m, rc, p.GoalID)
+			if err != nil {
 				return nil, err
 			}
-			out, err := db.SubmitGoalDraft(p.GoalID, p.NewDraft, rc.ident.runID, "support run "+rc.ident.runID)
+			if ch := goal.DraftChannel(strings.TrimSpace(string(p.Channel))); !seat.Allows(ch) {
+				return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: the %s seat drafts on %v only, got %q", m, seat.Pack, seat.Channels, ch)}
+			}
+			out, err := db.SubmitGoalDraft(p.GoalID, p.NewDraft, rc.ident.runID, seat.Pack+" run "+rc.ident.runID)
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
@@ -73,25 +82,30 @@ func goalDraftHandlers(db *store.Store, poke func()) map[string]handlerFunc {
 	}
 }
 
-// supportRunFor refuses a caller that is not a run of the Support seat's
-// profile recorded for goalID. It reads the profile and the goal from the
-// run's own rows, never from params.
-func supportRunFor(db *store.Store, method string, rc *requestContext, goalID int64) error {
-	refused := forbidden(method + " is the Support seat's tool: call it from a run of the " + goal.SupportSeat + " profile on a task linked to the goal")
+// draftSeatRunFor returns the draft seat of a caller that is a run of a
+// pack's own seat profile recorded for goalID, and refuses any other caller.
+// It reads the profile and the goal from the run's own rows, never from
+// params.
+func draftSeatRunFor(db *store.Store, method string, rc *requestContext, goalID int64) (goal.DraftSeat, error) {
+	refused := forbidden(method + " is a draft seat's tool: call it from a run of the " + goal.SupportSeat + " or " + goal.GrowthSeat + " profile on a task linked to the goal")
 	if rc == nil || !rc.runScoped || rc.ident.runID == "" {
-		return refused
+		return goal.DraftSeat{}, refused
 	}
 	r, err := db.GetRun(rc.ident.runID)
 	if err != nil || r.ProfileID == 0 {
-		return refused
+		return goal.DraftSeat{}, refused
 	}
 	prof, err := db.GetAgentProfile(r.ProfileID)
-	if err != nil || !goal.IsSupportSeat(prof.Name, prof.Owner) {
-		return refused
+	if err != nil {
+		return goal.DraftSeat{}, refused
+	}
+	seat, ok := goal.DraftSeatFor(prof.Name, prof.Owner)
+	if !ok {
+		return goal.DraftSeat{}, refused
 	}
 	g, ok, err := db.GoalForRun(rc.ident.runID)
 	if err != nil || !ok || g != goalID {
-		return refused
+		return goal.DraftSeat{}, refused
 	}
-	return nil
+	return seat, nil
 }

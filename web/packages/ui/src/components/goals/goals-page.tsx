@@ -437,6 +437,9 @@ const DRAFT_CHANNEL: Record<GoalDraft["channel"], string> = {
   github_issue: "Reply on issue",
   github_discussion: "Reply on Discussion",
   docs_page: "Docs page",
+  github_release: "Release notes",
+  changelog: "Weekly changelog",
+  docs_links: "Broken docs links",
 };
 
 const DRAFT_STATE: Record<GoalDraft["state"], string> = {
@@ -445,7 +448,7 @@ const DRAFT_STATE: Record<GoalDraft["state"], string> = {
   rejected: "rejected",
 };
 
-/** The goal's drafts (#1585): what a seat drafted and whether the Human approved it. Nothing here is sent by smind. */
+/** The goal's drafts (#1585, #1586): what a seat drafted and whether the Human approved it. Nothing here is sent by smind. */
 function DraftsSection({ rows }: { rows: GoalDraft[] }) {
   if (rows.length === 0) return null;
   return (

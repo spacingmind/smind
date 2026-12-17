@@ -26,7 +26,8 @@ const SupportSeat = "support:responder"
 // IsSupportSeat reports whether a profile with this name and plugin owner is
 // the Support seat. A user profile of the same name never is.
 func IsSupportSeat(name string, owner *string) bool {
-	return name == SupportSeat && owner != nil && *owner == SupportPackID
+	s, ok := DraftSeatFor(name, owner)
+	return ok && s.Pack == SupportPackID
 }
 
 // SupportSeatEnv is the EnvSeat value of a Support seat run's built-in smind
@@ -47,8 +48,57 @@ const (
 )
 
 // DraftChannels lists every channel. The two reply channels are the Support
-// pack's only sources.
-var DraftChannels = []DraftChannel{DraftIssueReply, DraftDiscussionReply, DraftDocsPage}
+// pack's only sources; the Growth pack (#1586) drafts the last three.
+var DraftChannels = []DraftChannel{DraftIssueReply, DraftDiscussionReply, DraftDocsPage, DraftReleaseNotes, DraftChangelog, DraftDocsLinks}
+
+// DraftSeat is a pack seat whose one write is a draft that waits for the
+// Human. Each seat drafts on its own channels only.
+type DraftSeat struct {
+	// Pack is the plugin id that must own the seat's profile.
+	Pack string
+	// Profile is the seat profile's qualified name.
+	Profile string
+	// Env is the EnvSeat value of the seat run's built-in smind entry.
+	Env      string
+	Channels []DraftChannel
+}
+
+// Allows reports whether the seat may draft on channel c.
+func (s DraftSeat) Allows(c DraftChannel) bool {
+	for _, x := range s.Channels {
+		if x == c {
+			return true
+		}
+	}
+	return false
+}
+
+// SupportDraftSeat is the Support pack's seat.
+var SupportDraftSeat = DraftSeat{Pack: SupportPackID, Profile: SupportSeat, Env: SupportSeatEnv, Channels: []DraftChannel{DraftIssueReply, DraftDiscussionReply, DraftDocsPage}}
+
+// DraftSeats lists every draft seat.
+var DraftSeats = []DraftSeat{SupportDraftSeat, GrowthDraftSeat}
+
+// DraftSeatFor returns the draft seat a profile with this name and plugin
+// owner is. A user profile of the same name never is one.
+func DraftSeatFor(name string, owner *string) (DraftSeat, bool) {
+	for _, s := range DraftSeats {
+		if name == s.Profile && owner != nil && *owner == s.Pack {
+			return s, true
+		}
+	}
+	return DraftSeat{}, false
+}
+
+// DraftSeatByEnv returns the draft seat whose run env is env.
+func DraftSeatByEnv(env string) (DraftSeat, bool) {
+	for _, s := range DraftSeats {
+		if env == s.Env {
+			return s, true
+		}
+	}
+	return DraftSeat{}, false
+}
 
 // Draft states.
 const (
@@ -70,8 +120,9 @@ var githubItem = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._
 // NewDraft is one outbound draft a seat submits.
 type NewDraft struct {
 	Channel DraftChannel `json:"channel"`
-	// Target is "owner/repo#number" for a reply, or the page's path under
-	// docs/ (a .md file) for a docs page.
+	// Target is "owner/repo#number" for a reply, "owner/repo@tag" for
+	// release notes, or a .md path under docs/ for a docs page, a weekly
+	// changelog or a broken-links report.
 	Target string `json:"target"`
 	// Subject is the item's title, or the page's title: what the Human reads
 	// first in the Inbox.
@@ -95,10 +146,14 @@ func (d NewDraft) Validate() error {
 		if !githubItem.MatchString(d.Target) {
 			return fmt.Errorf("%w: a reply's target is owner/repo#number, got %q", ErrInvalid, d.Target)
 		}
-	case DraftDocsPage:
+	case DraftReleaseNotes:
+		if !githubRelease.MatchString(d.Target) || strings.Contains(d.Target, "..") {
+			return fmt.Errorf("%w: release notes' target is owner/repo@tag, got %q", ErrInvalid, d.Target)
+		}
+	case DraftDocsPage, DraftChangelog, DraftDocsLinks:
 		clean := path.Clean(d.Target)
 		if clean != d.Target || !strings.HasPrefix(clean, "docs/") || !strings.HasSuffix(clean, ".md") || strings.Contains(clean, "..") {
-			return fmt.Errorf("%w: a docs page's target is a .md path under docs/, got %q", ErrInvalid, d.Target)
+			return fmt.Errorf("%w: a %s draft's target is a .md path under docs/, got %q", ErrInvalid, d.Channel, d.Target)
 		}
 	default:
 		return fmt.Errorf("%w: channel must be one of %v, got %q", ErrInvalid, DraftChannels, d.Channel)
@@ -127,6 +182,12 @@ func (d NewDraft) Question() string {
 	switch d.Channel {
 	case DraftDocsPage:
 		lead = fmt.Sprintf("Approve a drafted docs page %s (%d bytes)? Title: ", d.Target, len(d.Body))
+	case DraftReleaseNotes:
+		lead = fmt.Sprintf("Approve drafted release notes for %s (%d bytes)? Title: ", d.Target, len(d.Body))
+	case DraftChangelog:
+		lead = fmt.Sprintf("Approve a drafted weekly changelog %s (%d bytes)? Title: ", d.Target, len(d.Body))
+	case DraftDocsLinks:
+		lead = fmt.Sprintf("Review broken links found in %s (%d bytes)? Title: ", d.Target, len(d.Body))
 	default:
 		lead = fmt.Sprintf("Approve a drafted reply on %s (%d bytes)? Item: ", d.Target, len(d.Body))
 	}

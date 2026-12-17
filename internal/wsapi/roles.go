@@ -240,7 +240,8 @@ var methodAccessTable = map[string]methodAccess{
 	// Chief of Staff seat (#1589): digests for any viewer; proposals from the seat's run.
 	"goal.digests": accessReadOnly,
 	"goal.propose": accessOperator,
-	// Support seat (#1585): drafts for any viewer; a draft only from the seat's run.
+	// Draft seats (#1585 Support, #1586 Growth): drafts for any viewer; a draft
+	// only from the seat's run.
 	"goal.drafts": accessReadOnly,
 	"goal.draft":  accessOperator,
 
