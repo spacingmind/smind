@@ -1,8 +1,9 @@
 // Package pluginexamples holds the example plugins checked into the
 // repository. The engineering pack is embedded in the daemon binary, so
 // `smind plugin install builtin:engineering` works with no network and no
-// repository checkout (issue #1473), and so is the support pack (#1585); the
-// other folders are authoring examples installed from a checkout.
+// repository checkout (issue #1473), and so are the support pack (#1585) and
+// the growth pack (#1586); the other folders are authoring examples installed
+// from a checkout.
 package pluginexamples
 
 import (
@@ -14,7 +15,7 @@ import (
 // embedded holds every built-in plugin. Each top-level directory is one
 // plugin, named by its folder (and by the id its manifest declares).
 //
-//go:embed engineering support
+//go:embed engineering growth support
 var embedded embed.FS
 
 // Sub returns the embedded directory of one built-in plugin by name.

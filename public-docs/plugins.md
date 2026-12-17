@@ -601,6 +601,11 @@ The repository includes these working plugins under `plugin-examples/`.
 - `plugin-examples/engineering/` is the [Engineering pack](#the-engineering-pack).
   It provides process skills, the Managed preset's seats and commands, and playbooks.
   The daemon embeds the pack, so you can install it as `builtin:engineering`.
+- `plugin-examples/growth/` is the Growth pack, also embedded as
+  `builtin:growth`. Its `growth:writer` seat drafts the notes of a GitHub
+  Release from its merged pull requests, a weekly markdown changelog, and a
+  report of broken links in your docs. Every draft waits in the Inbox for you;
+  smind publishes none.
 - `plugin-examples/support/` is the Support pack, also embedded as
   `builtin:support`. Its `support:responder` seat drafts first replies to a
   goal's GitHub issues and Discussions, and a docs page for a question asked

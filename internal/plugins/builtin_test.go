@@ -188,8 +188,8 @@ func TestBuiltin_ListReportsSource(t *testing.T) {
 		t.Fatalf("sourceKind = %q, want builtin", p.SourceKind)
 	}
 	all := e.m.Builtins()
-	if len(all) != 2 || all[0].ID != engineeringPackID || all[1].ID != supportPackID {
-		t.Fatalf("builtins = %+v, want the engineering and support packs", all)
+	if len(all) != 3 || all[0].ID != engineeringPackID || all[1].ID != growthPackID || all[2].ID != supportPackID {
+		t.Fatalf("builtins = %+v, want the engineering, growth and support packs", all)
 	}
 	b := all[:1]
 	if b[0].ID != engineeringPackID || b[0].Name == "" || b[0].Version == "" || b[0].Description == "" {

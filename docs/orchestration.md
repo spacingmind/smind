@@ -1476,6 +1476,19 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   draft_approval decision in the Inbox; the Human's answer marks it approved
   or rejected, and smind never posts it. A goal holds at most 20 waiting
   drafts. The goal page and `goal.get` list them.
+- **Growth pack (issue #1586).** The built-in Growth pack
+  (`smind plugin install builtin:growth`) adds the `growth:writer` seat and
+  three skills, and uses the same `goal.draft` call on its own channels:
+  `github_release` (target `owner/repo@tag`) for release notes drafted from
+  the merged pull requests, `changelog` (a `.md` path under `docs/`) for the
+  weekly markdown changelog, and `docs_links` (the page's path under `docs/`)
+  for a broken-links report. Its catalogue is `goal_read`, `goal_draft_list`,
+  `release_notes_format` (formats notes locally, grouped by the title's type)
+  and `goal_draft`. Each seat drafts on its own channels only: the Support
+  seat cannot draft release notes and the Growth seat cannot draft a reply.
+  There is no social media channel. Nothing is published without the Human;
+  with a GitHub connection granted up to `draft`, a release, tag or merge
+  call from the seat is held as a draft too.
 - **Goal runner (issue #1580).** The daemon passes over every active goal
   when a child run or task, a watched PR or its CI, a verdict or a connection
   event wakes it (30 seconds after the first of a burst), and on an hourly

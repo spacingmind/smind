@@ -264,6 +264,24 @@ describe("GoalsPage", () => {
     expect(within(section).getByTestId("goal-draft-1")).toHaveTextContent("Cannot log in");
   });
 
+  it("lists the Growth seat's release notes and changelog drafts (#1586)", async () => {
+    const fake = goalDaemon(
+      [goalOf(1, "Ship the news", { state: "active", pack: "growth" })],
+      [],
+      [],
+      [
+        { id: 2, goalId: 1, channel: "changelog", target: "docs/changelog/2026-12-14.md", subject: "Week of Dec 14", body: "- Growth pack", state: "waiting", createdAt: AT },
+        { id: 1, goalId: 1, channel: "github_release", target: "acme/site@v1.2.0", subject: "v1.2.0", body: "## v1.2.0", state: "rejected", createdAt: AT },
+      ],
+    );
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const section = await screen.findByTestId("goal-drafts");
+    await waitFor(() => expect(within(section).getByTestId("goal-draft-2")).toHaveTextContent("Weekly changelog docs/changelog/2026-12-14.md, waiting for you in the Inbox"));
+    expect(within(section).getByTestId("goal-draft-1")).toHaveTextContent("Release notes acme/site@v1.2.0, rejected");
+  });
+
   it("says when the runner has not passed over a goal yet", async () => {
     await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
     fireEvent.click(await screen.findByTestId("goal-row-1"));

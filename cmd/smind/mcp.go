@@ -121,7 +121,7 @@ func cmdMcpServe(args []string) int {
 // seatServerFor is `mcp serve`'s catalogue decision, split out so a test
 // can drive it without a daemon: the Lead's tools by default, or exactly
 // one seat's catalogue (ADR-0045's validator, ADR-0047 §6's steward,
-// #1589's Chief of Staff, #1585's Support seat). An
+// #1589's Chief of Staff, #1585's Support seat, #1586's Growth seat). An
 // invalid seat env fails closed, and both seat envs set is refused
 // outright -- a seat serves one catalogue, never a blend.
 func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
@@ -138,8 +138,11 @@ func seatServerFor(client *wsclient.Client) (*mcp.Server, error) {
 		if gerr != nil {
 			return nil, gerr
 		}
-		if seat == goal.SupportSeatEnv {
+		switch seat {
+		case goal.SupportSeatEnv:
 			return newSupportMCPServer(client), nil
+		case goal.GrowthSeatEnv:
+			return newGrowthMCPServer(client), nil
 		}
 		return newChiefOfStaffMCPServer(client), nil
 	}

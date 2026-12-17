@@ -209,8 +209,8 @@ export interface GoalDraft {
   goalId: number;
   decisionId?: number;
   runId?: string;
-  channel: "github_issue" | "github_discussion" | "docs_page";
-  /** owner/repo#number for a reply, a path under docs/ for a page. */
+  channel: "github_issue" | "github_discussion" | "docs_page" | "github_release" | "changelog" | "docs_links";
+  /** owner/repo#number for a reply, owner/repo@tag for release notes, a path under docs/ otherwise. */
   target: string;
   subject: string;
   body: string;
