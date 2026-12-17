@@ -13,7 +13,7 @@ import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { isDesktop } from "@/lib/platform";
 import { formatRelativeTime } from "@/lib/relative-time";
-import type { ActionClass, Goal, GoalAutonomy, GoalAutonomyChange, GoalOutboundAction, GoalPass, GoalPassOutcome, GoalState } from "@/lib/types";
+import type { ActionClass, Goal, GoalAutonomy, GoalAutonomyChange, GoalDraft, GoalOutboundAction, GoalPass, GoalPassOutcome, GoalState } from "@/lib/types";
 
 /** Tailwind `p-2`, which an inline `paddingLeft` replaces (see InboxScreen). */
 const BASE_PADDING_PX = 8;
@@ -433,6 +433,43 @@ function OutboundSection({ rows }: { rows: GoalOutboundAction[] }) {
   );
 }
 
+const DRAFT_CHANNEL: Record<GoalDraft["channel"], string> = {
+  github_issue: "Reply on issue",
+  github_discussion: "Reply on Discussion",
+  docs_page: "Docs page",
+};
+
+const DRAFT_STATE: Record<GoalDraft["state"], string> = {
+  waiting: "waiting for you in the Inbox",
+  approved: "approved",
+  rejected: "rejected",
+};
+
+/** The goal's drafts (#1585): what a seat drafted and whether the Human approved it. Nothing here is sent by smind. */
+function DraftsSection({ rows }: { rows: GoalDraft[] }) {
+  if (rows.length === 0) return null;
+  return (
+    <section className="flex flex-col gap-2" data-testid="goal-drafts">
+      <h3 className="text-ui-base font-medium">Drafts</h3>
+      <ul className="flex flex-col gap-2 text-ui-sm">
+        {rows.map((d) => (
+          <li key={d.id} data-testid={`goal-draft-${d.id}`}>
+            <span className="font-medium">{DRAFT_CHANNEL[d.channel] ?? d.channel}</span>
+            <span className="text-foreground-muted">
+              {" "}
+              {d.target}, {DRAFT_STATE[d.state] ?? d.state}, {formatRelativeTime(d.createdAt)}
+            </span>
+            <details>
+              <summary className="cursor-pointer break-words">{d.subject}</summary>
+              <p className="whitespace-pre-wrap break-words text-foreground-muted">{d.body}</p>
+            </details>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => void }) {
   const detail = useGoalDetail(id);
   const { setState } = useGoalActions();
@@ -511,6 +548,8 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
       <RunnerSection passes={detail.data.passes ?? []} />
 
       <OutboundSection rows={detail.data.outbound ?? []} />
+
+      <DraftsSection rows={detail.data.drafts ?? []} />
 
       <section className="flex flex-col gap-2" data-testid="goal-children">
         <div className="flex items-center gap-2">

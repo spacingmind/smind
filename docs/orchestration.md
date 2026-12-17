@@ -1463,6 +1463,19 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   for the agent and raised to the Human as a draft decision in the Inbox,
   logged as drafted. A call within its grant goes on as for #1583. Only the
   Human creates or edits a goal, so only the Human grants connections.
+- **Support pack and outbound drafts (issue #1585).** The built-in Support
+  pack (`smind plugin install builtin:support`) adds the `support:responder`
+  seat and three skills. A run of the pack's own seat profile gets a fixed
+  catalogue: `goal_read`, `goal_draft_list` (`goal.drafts`) and `goal_draft`
+  (`goal.draft {goalId, channel, target, subject, body}`). Only that seat's
+  run, recorded for the goal, may draft; a user profile of the same name is
+  refused. The sources are GitHub issues and Discussions only, so a draft's
+  channel is `github_issue` or `github_discussion` (target
+  `owner/repo#number`), or `docs_page` (a `.md` path under `docs/`) for a
+  question that already has two or more drafts. Each draft waits on its own
+  draft_approval decision in the Inbox; the Human's answer marks it approved
+  or rejected, and smind never posts it. A goal holds at most 20 waiting
+  drafts. The goal page and `goal.get` list them.
 - **Goal runner (issue #1580).** The daemon passes over every active goal
   when a child run or task, a watched PR or its CI, a verdict or a connection
   event wakes it (30 seconds after the first of a burst), and on an hourly

@@ -187,10 +187,11 @@ func TestBuiltin_ListReportsSource(t *testing.T) {
 	if p.SourceKind != string(SourceBuiltin) {
 		t.Fatalf("sourceKind = %q, want builtin", p.SourceKind)
 	}
-	b := e.m.Builtins()
-	if len(b) != 1 {
-		t.Fatalf("builtins = %+v", b)
+	all := e.m.Builtins()
+	if len(all) != 2 || all[0].ID != engineeringPackID || all[1].ID != supportPackID {
+		t.Fatalf("builtins = %+v, want the engineering and support packs", all)
 	}
+	b := all[:1]
 	if b[0].ID != engineeringPackID || b[0].Name == "" || b[0].Version == "" || b[0].Description == "" {
 		t.Fatalf("builtins[0] = %+v", b[0])
 	}
@@ -204,7 +205,7 @@ func TestBuiltin_ListReportsSource(t *testing.T) {
 		t.Errorf("profiles = %d, want 3", b[0].Profiles)
 	}
 	// The list is computed once and stable across calls.
-	if again := e.m.Builtins(); len(again) != 1 || again[0].ID != b[0].ID {
+	if again := e.m.Builtins(); len(again) != 2 || again[0].ID != b[0].ID {
 		t.Fatalf("builtins is not stable: %+v", again)
 	}
 }

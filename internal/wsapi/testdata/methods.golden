@@ -71,6 +71,8 @@ fs.listDir
 goal.create
 goal.criteriaResults
 goal.digests
+goal.draft
+goal.drafts
 goal.edit
 goal.export
 goal.get

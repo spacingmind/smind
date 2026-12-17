@@ -1598,3 +1598,23 @@ CREATE TABLE IF NOT EXISTS goal_outbound_actions (
     created_at TIMESTAMP NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_goal_outbound_goal ON goal_outbound_actions(goal_id, id);
+
+-- Outbound drafts (#1585): a reply or a docs page a seat drafted for a goal.
+-- Each waits on a draft_approval decision; the Human's answer approves or
+-- rejects it. Nothing here is ever sent by the daemon.
+CREATE TABLE IF NOT EXISTS goal_drafts (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id     INTEGER NOT NULL REFERENCES goals(id),
+    decision_id INTEGER REFERENCES goal_decisions(id),
+    run_id      TEXT NOT NULL DEFAULT '',
+    channel     TEXT NOT NULL,
+    target      TEXT NOT NULL,
+    subject     TEXT NOT NULL,
+    body        TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    decided_by  TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMP NOT NULL,
+    decided_at  TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_goal_drafts_goal ON goal_drafts(goal_id, id);
+CREATE INDEX IF NOT EXISTS idx_goal_drafts_decision ON goal_drafts(decision_id);

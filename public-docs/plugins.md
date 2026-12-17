@@ -601,6 +601,10 @@ The repository includes these working plugins under `plugin-examples/`.
 - `plugin-examples/engineering/` is the [Engineering pack](#the-engineering-pack).
   It provides process skills, the Managed preset's seats and commands, and playbooks.
   The daemon embeds the pack, so you can install it as `builtin:engineering`.
+- `plugin-examples/support/` is the Support pack, also embedded as
+  `builtin:support`. Its `support:responder` seat drafts first replies to a
+  goal's GitHub issues and Discussions, and a docs page for a question asked
+  again and again. Every draft waits in the Inbox for you; smind sends none.
 - `plugin-examples/triage/` provides a read-only `triager` profile that returns
   `{route, reason, confidence}` at confidence 0.7 or above and asks a question
   below that threshold. It includes a `fixer` lead profile that needs a failing

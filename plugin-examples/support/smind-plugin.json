@@ -1,0 +1,19 @@
+{
+  "id": "support",
+  "name": "Support pack",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.28.0" },
+  "description": "First answers for incoming GitHub issues and Discussions, as drafts only: classify the item, find the answer in the docs, draft a reply, and draft a docs page for a question that keeps coming back. Every draft waits in the Inbox for the Human; nothing is sent.",
+  "contributes": {
+    "skills": ["skills/support-classify", "skills/support-answer", "skills/support-docs-page"],
+    "profiles": ["profiles/responder.json"],
+    "commands": [
+      {
+        "name": "support-pass",
+        "description": "Insert the prompt that drafts first answers for a goal's new issues and Discussions",
+        "prompt": "commands/support-pass.md"
+      }
+    ]
+  }
+}
