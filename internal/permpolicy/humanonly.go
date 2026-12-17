@@ -137,6 +137,9 @@ var HumanOnlyRPCs = []string{
 	"workflow.start",
 	"workflow.retry",
 	"workflow.stop",
+	// cache.trim (#1452) removes entries of the Go build cache every worktree
+	// shares: only the Human trims it (cache.usage is refused to agents too).
+	"cache.trim",
 }
 
 // PendingHumanOnlyRPCs are the entries of HumanOnlyRPCs whose handlers are not
@@ -200,6 +203,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	// #1583: the MCP action class table decides which calls an agent of a
 	// goal may never make; an agent reads it with `smind goal class ls`.
 	{path: []string{"goal", "class"}, verbs: []string{"set", "rm"}},
+	// #1452: trimming the shared Go build cache is the Human's; an agent
+	// that wants space back asks for it.
+	{path: []string{"cache"}, verbs: []string{"trim"}},
 }
 
 // HumanOnlyCLI reports whether args (what follows the smind binary: flags are

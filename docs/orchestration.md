@@ -658,6 +658,33 @@ while the host is red, hold new lead launches, and resume after 2 consecutive
 green samples. That AUTO-HOLD rule is documented here rather than coded in
 this daemon.
 
+### Shared toolchain caches (#1452)
+
+Every worktree's agents share one Go build cache, one module cache and the npm
+and bun caches (`agents.sharedCaches`). The Go build cache grows without bound
+on a busy host, so the Human measures and trims it:
+
+- `smind cache usage [--json] [--paths]` (`cache.usage`) walks `GOCACHE`,
+  `GOMODCACHE`, `npm_config_cache`, `BUN_INSTALL_CACHE_DIR` and the scratch
+  root and reports bytes and files, and how much was not reused for 7, 30 and
+  90 days (from file mtimes, which Go refreshes on reuse, so it is an
+  estimate). Unreadable entries are counted as skipped. Above 150 GB of Go
+  build cache it warns. Paths are left out unless `--paths` asks for them.
+  The walk runs only on demand, so `run.health` does not include it.
+- `smind cache trim [--budget <size>] [--yes]` (`cache.trim`) trims the Go
+  build cache to a size budget, 60G by default, removing the entries reused
+  longest ago. It is a dry run unless `--yes`. It refuses a directory without
+  the go command's README and any directory that overlaps the module cache,
+  which is never trimmed. One trim runs at a time; the log carries counts only.
+
+Both RPCs refuse run-scoped callers and plugin sessions (`cache.` is on the
+plugin never-list); `cache.trim` is on `HumanOnlyRPCs`, `smind cache trim` is
+on the human-only CLI table, and the floor denies `go clean -cache`,
+`-modcache` and `-fuzzcache` in an agent's shell (`no-destructive-outside`).
+An `rm` of a cache root is already denied because it lies outside the
+worktree. The values come from the daemon's environment, else `go env` and
+the default home locations, resolved on first use.
+
 ### Supervisor capacity nudge (#1422)
 
 When a Supervisor profile sets `targetLeadCount` (Human-only via

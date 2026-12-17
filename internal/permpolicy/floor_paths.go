@@ -449,7 +449,36 @@ func (fs *floorSeg) destructiveRules(words []wordPath) (FloorHit, bool) {
 	if g, ok := fs.parseGit(); ok && fs.destroysTree(g) && (g.cwd == "" || outsideWorktree(fs.req, g.cwd)) {
 		return floorHit("no-destructive-outside")
 	}
+	if name == "go" && goCleansSharedCache(fs.argv[1:]) {
+		return floorHit("no-destructive-outside")
+	}
 	return fs.redirectRules()
+}
+
+// goCleansSharedCache reports `go clean -cache`, `-modcache` or `-fuzzcache`
+// (#1452): each empties a cache every worktree shares, which is the Human's
+// to trim (`smind cache trim`). `go clean -testcache` only expires test
+// results and stays allowed. A flag set to false does not count.
+func goCleansSharedCache(args []string) bool {
+	clean := false
+	for _, a := range args {
+		if a == "--" {
+			break
+		}
+		if !clean {
+			clean = a == "clean"
+			continue
+		}
+		flag, val, hasVal := strings.Cut(strings.TrimLeft(a, "-"), "=")
+		if !strings.HasPrefix(a, "-") || (hasVal && strings.EqualFold(val, "false")) {
+			continue
+		}
+		switch flag {
+		case "cache", "modcache", "fuzzcache":
+			return true
+		}
+	}
+	return false
 }
 
 // destinations picks the words a mutator writes to.

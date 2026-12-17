@@ -112,6 +112,9 @@ Usage:
 
   smind scratch usage|clean [--json]                      scratch disk usage (task temp dirs), or delete closed tasks' scratch
 
+  smind cache usage [--json] [--paths]                    toolchain cache sizes (Go build and module caches, npm, bun, scratch)
+  smind cache trim [--budget <size>] [--yes] [--json]     trim the Go build cache to a budget (default 60G; dry run without --yes)
+
   smind plugin install <source>                           install a plugin DISABLED and show what it would run
                                                            (a directory, git+<url>@<40-hex sha>, <archive>#sha256=<hash>, or builtin:<name>)
   smind plugin link <dir>                                 use a directory in place (development; never copied or deleted)
@@ -443,6 +446,19 @@ the outcome in its exit code:
 `smind host add|ls|rm|invite|approve|reject|enable-reverse|disable-reverse|rename|test|route|audit`
 pairs and manages connected hosts. Needs `fleet.enabled: true` and the daemon
 running. `<host>` is a host id or its alias. See [Connected hosts](hosts.md).
+
+### cache
+
+`smind cache usage [--json] [--paths]` shows how big the toolchain caches every
+worktree shares are (the Go build and module caches, npm, bun and the scratch
+root), with how much of each was not reused for 30 and 90 days. It warns when
+the Go build cache is above 150 GB. Paths are shown only with `--paths`.
+
+`smind cache trim [--budget <size>] [--yes]` trims the Go build cache down to a
+size budget (60G by default), removing the entries reused longest ago. Without
+`--yes` it only shows what it would remove. The module cache is never touched.
+Only a person can trim: an agent run is refused, and `go clean -cache`,
+`-modcache` and `-fuzzcache` are denied in an agent's shell.
 
 ### scratch
 
