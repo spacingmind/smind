@@ -26,6 +26,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spacingmind/smind/internal/fsutil"
 	"github.com/spacingmind/smind/internal/gitsafe"
 )
 
@@ -255,7 +256,7 @@ func (t *Tools) walk(ctx context.Context, base string, fn func(abs, rel string) 
 			return nil
 		}
 		abs := p
-		if d.Type()&fs.ModeSymlink != 0 {
+		if fsutil.IsLink(d.Type()) {
 			real, rerr := filepath.EvalSymlinks(p)
 			if rerr != nil || !t.within(real) {
 				return nil

@@ -1,0 +1,53 @@
+package main
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+
+	"github.com/spacingmind/smind/internal/config"
+	"github.com/spacingmind/smind/internal/permpolicy"
+)
+
+// The fast tools child's per-path check (#1296). It lives outside the mcp*.go
+// files on purpose: it reads the policy file locally to refuse a path, and
+// never exposes the rules, a rule id or a policy daemon method to the agent.
+
+// errFastDenied is what a refused path says; the floor or rule id is left out
+// so a refusal does not describe the policy to the agent.
+var errFastDenied = errors.New("refused by the permission policy")
+
+// fastPolicyEnabled reports whether the policy file's rules apply
+// (steward.policy.enabled), read on every call like the daemon does. A test
+// replaces it.
+var fastPolicyEnabled = func() bool {
+	cfg, err := config.Load()
+	return err == nil && cfg.Steward.Policy.Enabled
+}
+
+// fastPolicyCheck returns the per-path check: the permission floor always,
+// plus the policy file's rules when the policy is on. Only a deny refuses;
+// fast tools read, so an ask or no answer is not a reason to stop. The file
+// is re-read when it changes, so a human edit applies to the next call.
+func fastPolicyCheck(root, smindHome, runID string) func(abs string) error {
+	home, _ := os.UserHomeDir()
+	eng := permpolicy.NewEngine(permpolicy.Options{
+		Path:      filepath.Join(smindHome, "steward", "policy.yaml"),
+		Enabled:   fastPolicyEnabled,
+		Home:      home,
+		SmindHome: smindHome,
+	})
+	return func(abs string) error {
+		req := permpolicy.Request{Tool: "Read", Paths: []string{abs}, Cwd: root, Worktree: root, RunID: runID}
+		var d permpolicy.Decision
+		if fastPolicyEnabled() {
+			d = eng.Explain(req).Decision
+		} else {
+			d = permpolicy.Decide(eng.Fill(req), nil)
+		}
+		if d.Action == permpolicy.ActionDeny {
+			return errFastDenied
+		}
+		return nil
+	}
+}
