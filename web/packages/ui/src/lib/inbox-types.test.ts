@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { goalDecisionLabel, goalDecisionProposesBudget, groupInbox, type InboxItem, type InboxKind } from "@/lib/inbox-types";
+import { canSnoozeOrResolve, goalDecisionLabel, goalDecisionProposesBudget, groupInbox, type InboxItem, type InboxKind } from "@/lib/inbox-types";
 
 describe("groupInbox", () => {
   it("an item with an unknown kind is simply not grouped", () => {
@@ -27,6 +27,19 @@ describe("groupInbox", () => {
       ["goal_decision", "Goal decisions"],
       ["goal_digest", "Daily digest"],
     ]);
+  });
+});
+
+describe("plugin notices (#1426)", () => {
+  it("a plugin notice has its own group, last, and can be resolved", () => {
+    const base = { title: "", summary: "", createdAt: "2026-12-17T09:00:00Z", state: "new", attention: "normal", links: {} } as const;
+    const notice = { ...base, key: "plugin_notice:1", kind: "plugin_notice", links: { pluginId: "deploy-on-merge" } } as InboxItem;
+    const groups = groupInbox([notice, { ...base, key: "pr:2", kind: "pr" } as InboxItem]);
+    expect(groups.map((g) => [g.kind, g.label])).toEqual([
+      ["pr", "Pull requests"],
+      ["plugin_notice", "Plugin notices"],
+    ]);
+    expect(canSnoozeOrResolve(notice)).toBe(true);
   });
 });
 

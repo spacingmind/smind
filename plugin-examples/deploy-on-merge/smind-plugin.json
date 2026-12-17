@@ -1,0 +1,21 @@
+{
+  "id": "deploy-on-merge",
+  "name": "Deploy on merge (Inbox only)",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.15.0" },
+  "description": "Watches one GitHub pull request and, once it has merged, puts a text-only notice in your Inbox saying the update is yours to run. It never runs the update or any other command. Python 3, standard library only.",
+  "process": { "command": ["python3", "server.py"] },
+  "capabilities": ["ui.notify"],
+  "settings": [
+    { "key": "repo", "type": "string", "label": "Repository", "description": "owner/name of the GitHub repository to watch. Empty: the plugin watches nothing.", "default": "", "maxLength": 200 },
+    { "key": "pr", "type": "number", "label": "Pull request", "description": "Number of the pull request to watch. 0: watch nothing.", "default": 0 },
+    { "key": "token", "type": "secret", "label": "GitHub token", "description": "Optional read-only token, for a private repository or a higher rate limit." },
+    { "key": "pollSeconds", "type": "number", "label": "Poll every (seconds)", "description": "How often to ask GitHub. 0 turns polling off; the check rpc still works.", "default": 300 }
+  ],
+  "contributes": {
+    "rpc": [
+      { "name": "check", "description": "Checks the pull request now (or the pull object given in params) and returns {merged, notified, key}.", "timeoutMs": 20000 }
+    ]
+  }
+}

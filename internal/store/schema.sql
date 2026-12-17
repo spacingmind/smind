@@ -1672,3 +1672,14 @@ CREATE TABLE IF NOT EXISTS merge_enqueue_audit (
     UNIQUE (task_id, pr_number, head_sha, outcome, reason)
 );
 CREATE INDEX IF NOT EXISTS idx_merge_enqueue_audit_task ON merge_enqueue_audit(task_id, created_at);
+-- Plugin notices (#1426): text a plugin with ui.notify puts in the Inbox. A
+-- repeated (plugin_id, key) is one notice.
+CREATE TABLE IF NOT EXISTS plugin_notices (
+    id         INTEGER PRIMARY KEY,
+    plugin_id  TEXT NOT NULL,
+    key        TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    body       TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL,
+    UNIQUE (plugin_id, key)
+);

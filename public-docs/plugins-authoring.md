@@ -358,10 +358,12 @@ code by a test, so it is the whole plugin API:
 | `profiles.read` | `profile.get`, `profile.list` |
 | `tasks.read` | `chat.list`, `run.list`, `space.get`, `space.list`, `task.get`, `task.list`, `task.tree`, `workspace.list` |
 | `tasks.write` | `task.send` |
+| `ui.notify` | `inbox.notify` |
 <!-- END CAPABILITY TABLE -->
 
 `hooks.beforeRun` grants no call: it lets the `run.beforeStart` hook run.
-`files.read` and `ui.notify` can be declared and grant nothing yet. A listed
+`files.read` can be declared and grants nothing yet. `inbox.notify` adds a
+text-only row to the Human's Inbox; it carries no action. A listed
 method whose capability was not declared fails `forbidden` naming it; an unlisted
 method (including anything smind adds later) fails `method not found`. `task.send`
 also needs `tasks.read`. The plugin, provider, account, relay, automation and

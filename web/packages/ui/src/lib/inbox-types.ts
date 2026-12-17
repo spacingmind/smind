@@ -16,7 +16,8 @@ export type InboxKind =
   | "host_pair"
   | "host_down"
   | "host_refused"
-  | "pr";
+  | "pr"
+  | "plugin_notice";
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
 export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed" | "priority" | "quota" | "cancel_window";
 
@@ -54,6 +55,8 @@ export interface InboxItem {
     prNumber?: number;
     goalId?: number;
     goalDecisionId?: number;
+    /** A plugin_notice item's plugin: the notice is text only and carries no action. */
+    pluginId?: string;
   };
 }
 
@@ -79,6 +82,7 @@ export const INBOX_GROUPS: { kind: InboxKind; label: string }[] = [
   { kind: "verdict", label: "Validator verdicts" },
   { kind: "stall", label: "Stalled" },
   { kind: "pr", label: "Pull requests" },
+  { kind: "plugin_notice", label: "Plugin notices" },
 ];
 
 export function groupInbox(items: InboxItem[]): { kind: InboxKind; label: string; items: InboxItem[] }[] {

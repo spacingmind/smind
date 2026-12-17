@@ -1071,7 +1071,7 @@ person, derived on every read from existing state, plus a small table of what
 the Human did to each item. It answers, approves and merges nothing.
 
 Kinds: `permission`, `question`, `verdict`, `review`, `stall`, `host_pair`,
-`host_down`, `host_refused`, `run_failed`, `handoff_blocked`, `pr` (a change on a watched PR, see [Watching a PR](#watching-a-pr-1385)), `connectivity_down`. States: `new`, `seen`, `snoozed`,
+`host_down`, `host_refused`, `run_failed`, `handoff_blocked`, `pr` (a change on a watched PR, see [Watching a PR](#watching-a-pr-1385)), `connectivity_down`, `plugin_notice` (text a plugin with `ui.notify` sent; no action, #1426). States: `new`, `seen`, `snoozed`,
 `resolved`; a non-permission item snoozes for at most 24 hours.
 
 **Updates (E5, #1274):** The inbox is a durable consumer (`inbox`) of the event
