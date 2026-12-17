@@ -1648,3 +1648,25 @@ CREATE TABLE IF NOT EXISTS goal_rule_holds (
 );
 CREATE INDEX IF NOT EXISTS idx_goal_rule_holds_rule ON goal_rule_holds(rule_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_goal_rule_holds_decision ON goal_rule_holds(decision_id);
+
+-- Auto-enqueue (#1420). workspace_auto_enqueue holds the Human's per-workspace
+-- choice; no row means on (the Human's default). merge_enqueue_audit keeps one
+-- row per enqueue, failed enqueue or skip of a pull request head, with the
+-- reason; the unique key keeps a skip that repeats on every pass to one row.
+CREATE TABLE IF NOT EXISTS workspace_auto_enqueue (
+    workspace_id INTEGER PRIMARY KEY,
+    enabled      INTEGER NOT NULL,
+    updated_by   TEXT NOT NULL DEFAULT '',
+    updated_at   TIMESTAMP NOT NULL
+);
+CREATE TABLE IF NOT EXISTS merge_enqueue_audit (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    task_id    INTEGER NOT NULL,
+    pr_number  INTEGER NOT NULL,
+    head_sha   TEXT NOT NULL,
+    outcome    TEXT NOT NULL,
+    reason     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL,
+    UNIQUE (task_id, pr_number, head_sha, outcome, reason)
+);
+CREATE INDEX IF NOT EXISTS idx_merge_enqueue_audit_task ON merge_enqueue_audit(task_id, created_at);

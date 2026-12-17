@@ -216,6 +216,9 @@ func (s *Store) DeleteWorkspace(id int64) error {
 		return fmt.Errorf("delete workspace %d: %w", id, err)
 	}
 	if err := s.writeJournaled(func(tx *sql.Tx) ([]events.Event, error) {
+		if _, err := tx.Exec(`DELETE FROM workspace_auto_enqueue WHERE workspace_id = ?`, id); err != nil {
+			return nil, err
+		}
 		if _, err := tx.Exec(`DELETE FROM workspaces WHERE id = ?`, id); err != nil {
 			return nil, err
 		}

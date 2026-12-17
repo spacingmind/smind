@@ -15,7 +15,7 @@ import (
 
 func cmdWorkspace(args []string) int {
 	if len(args) == 0 {
-		fmt.Fprintln(os.Stderr, "usage: smind workspace <create|ls|setup|readiness|policy|mode|preset|permissions|ssh> ...")
+		fmt.Fprintln(os.Stderr, "usage: smind workspace <create|ls|setup|readiness|policy|mode|preset|permissions|ssh|auto-enqueue> ...")
 		return 2
 	}
 	switch args[0] {
@@ -37,6 +37,8 @@ func cmdWorkspace(args []string) int {
 		return cmdWorkspacePermissions(args[1:])
 	case "ssh":
 		return cmdWorkspaceSSH(args[1:])
+	case "auto-enqueue":
+		return cmdWorkspaceAutoEnqueue(args[1:])
 	default:
 		fmt.Fprintf(os.Stderr, "smind workspace: unknown subcommand %q\n", args[0])
 		return 2

@@ -18,15 +18,18 @@ import (
 // The merge_ready inbox row and its enqueue action (#1405). The daemon derives
 // the row from a validation that passed at the PR's current head with green CI;
 // inbox.act re-reads the PR and enqueues that head into the merge queue with
-// expectedHeadOid. Nothing here merges directly and nothing enqueues on its
-// own: the row is derived, the click is the Human's.
+// expectedHeadOid. Nothing here merges directly. The daemon's own enqueuer
+// (auto_enqueue.go, #1420) enqueues the same heads when the workspace has
+// auto-enqueue on; with it off the click is the Human's.
 
 // mergeReadySource derives merge_ready rows. latest is the newest validation
 // view per live task; pr is the task's cached forge snapshot. A row needs all
 // of: the validation is a current pass at the branch head (View.MergeReady
 // already checks that the contract is latest and the head matches), the PR is
-// open and undrafted at exactly that head, and its CI rollup is green.
-func mergeReadySource(latest func() ([]validation.View, error), pr func(taskID int64) (*forge.PR, error)) func() []inbox.MergeReady {
+// open and undrafted at exactly that head, and its CI rollup is green. A
+// release PR, and a PR whose known base is not the workspace's known
+// integration branch (base, when set), never gets a row (#1420).
+func mergeReadySource(latest func() ([]validation.View, error), pr func(taskID int64) (*forge.PR, error), base func(taskID int64) string) func() []inbox.MergeReady {
 	return func() []inbox.MergeReady {
 		views, err := latest()
 		if err != nil {
@@ -46,6 +49,14 @@ func mergeReadySource(latest func() ([]validation.View, error), pr func(taskID i
 			}
 			if p.Checks == nil || p.Checks.State != forge.ChecksSuccess {
 				continue
+			}
+			if mergegate.IsReleasePR(p.HeadRef, p.Title) {
+				continue
+			}
+			if base != nil && p.BaseRef != "" {
+				if b := base(v.TaskID); b != "" && b != p.BaseRef {
+					continue
+				}
 			}
 			at := v.CreatedAt
 			if v.FinishedAt != nil {
@@ -165,6 +176,11 @@ func (h *inboxHost) act(ctx context.Context, rc *requestContext, p inboxActParam
 	}
 	if err := prov.EnqueuePR(ctx, *t.WorktreePath, pr.Number, expected); err != nil {
 		return nil, fmt.Errorf("%s: %w", m, err)
+	}
+	// The audit row also tells the daemon's enqueuer (#1420) this head is in
+	// the queue already.
+	if _, err := h.svc.DB.RecordEnqueueAudit(store.EnqueueAudit{TaskID: t.ID, PRNumber: pr.Number, HeadSHA: expected, Outcome: store.EnqueueOutcomeEnqueued, Reason: "enqueued from the Inbox by " + inboxActor(rc)}); err != nil {
+		log.Printf("%s: audit %q: %v", m, p.Key, err)
 	}
 	// The item is done once the queue holds this head: resolving hides it
 	// while the PR stays open. A failure here must not undo the enqueue.

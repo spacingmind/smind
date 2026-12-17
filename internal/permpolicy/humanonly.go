@@ -109,6 +109,10 @@ var HumanOnlyRPCs = []string{
 	// which let outbound calls above its grant run after a cancel window: an
 	// agent cannot let its own calls run without the Human.
 	"goal.addRule", "goal.deleteRule",
+	// workspace.autoEnqueue.set (#1420) turns the daemon's merge-queue
+	// enqueue on or off for a workspace: an agent cannot enqueue its own pull
+	// requests by turning it on, or stop it.
+	"workspace.autoEnqueue.set",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.

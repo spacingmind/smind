@@ -234,6 +234,7 @@ task.commit
 task.create
 task.createPr
 task.diff
+task.enqueueAudit
 task.fileDiff
 task.files
 task.follow
@@ -293,6 +294,8 @@ workflow.start
 workflow.stop
 workspace.agentContext.get
 workspace.agentContext.set
+workspace.autoEnqueue.get
+workspace.autoEnqueue.set
 workspace.branches
 workspace.clone
 workspace.clone.cancel
