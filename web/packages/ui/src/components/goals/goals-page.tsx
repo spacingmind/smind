@@ -13,7 +13,7 @@ import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { isDesktop } from "@/lib/platform";
 import { formatRelativeTime } from "@/lib/relative-time";
-import type { Goal, GoalAutonomy, GoalAutonomyChange, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomy, GoalAutonomyChange, GoalPass, GoalPassOutcome, GoalState } from "@/lib/types";
 
 /** Tailwind `p-2`, which an inline `paddingLeft` replaces (see InboxScreen). */
 const BASE_PADDING_PX = 8;
@@ -343,6 +343,43 @@ function AutonomySection({ goal, changes }: { goal: Goal; changes: GoalAutonomyC
   );
 }
 
+const PASS_OUTCOME: Record<GoalPassOutcome, string> = {
+  progress: "Progress",
+  no_progress: "No progress",
+  waiting: "Waiting on you",
+  idle: "No work yet",
+  budget: "Budget reached",
+  deadline: "Deadline passed",
+  stalled: "Paused: stalled",
+  failures: "Paused: runs failed",
+};
+
+/** The goal runner's newest passes (#1580): what each found and why it stopped or paused the goal. */
+function RunnerSection({ passes }: { passes: GoalPass[] }) {
+  return (
+    <section className="flex flex-col gap-2" data-testid="goal-passes">
+      <h3 className="text-ui-base font-medium">Runner passes</h3>
+      {passes.length === 0 ? (
+        <p className="text-ui-sm text-foreground-muted">The daemon has not passed over this goal yet.</p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-ui-sm">
+          {passes.map((p) => (
+            <li key={p.id} data-testid={`goal-pass-${p.id}`}>
+              <span className="font-medium">{PASS_OUTCOME[p.outcome] ?? p.outcome}</span>
+              <span className="text-foreground-muted">
+                {", "}
+                {p.trigger === "tick" ? "hourly pass" : "after an event"}, {formatRelativeTime(p.at)}
+              </span>
+              {p.reason && <p className="text-foreground-muted">{p.reason}</p>}
+              {p.next && <p className="text-foreground-muted">Next: {p.next}</p>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => void }) {
   const detail = useGoalDetail(id);
   const { setState } = useGoalActions();
@@ -417,6 +454,8 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
       </dl>
 
       <AutonomySection goal={goal} changes={detail.data.autonomyChanges} />
+
+      <RunnerSection passes={detail.data.passes ?? []} />
 
       <section className="flex flex-col gap-2" data-testid="goal-children">
         <div className="flex items-center gap-2">

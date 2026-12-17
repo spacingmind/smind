@@ -163,10 +163,29 @@ export interface GoalAutonomyChange {
 }
 
 /** `goal.get`: a goal, its direct children and the record of its autonomy changes. */
+/** What a goal runner pass found (#1580). */
+export type GoalPassOutcome = "progress" | "no_progress" | "waiting" | "idle" | "budget" | "deadline" | "stalled" | "failures";
+
+/** One recorded pass of the daemon's goal runner (#1580). */
+export interface GoalPass {
+  id: number;
+  goalId: number;
+  /** "tick" is the hourly pass; "event" one a child, PR, CI, verdict or connection event woke. */
+  trigger: "tick" | "event";
+  outcome: GoalPassOutcome;
+  reason?: string;
+  /** The work the pass woke. */
+  next?: string;
+  /** RFC 3339. */
+  at: string;
+}
+
 export interface GoalDetail {
   goal: Goal;
   children: Goal[];
   autonomyChanges: GoalAutonomyChange[];
+  /** The goal runner's newest passes, newest first (#1580). */
+  passes?: GoalPass[];
 }
 
 export interface Workspace {

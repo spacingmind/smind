@@ -1558,3 +1558,17 @@ CREATE TABLE IF NOT EXISTS goal_alerts (
     day     TEXT NOT NULL,
     PRIMARY KEY (goal_id, kind, day)
 );
+-- Goal runner passes (#1580): one row per recorded pass of the daemon's goal
+-- runner. mark is the goal.Mark at that pass as JSON, so the next pass can
+-- tell progress; reason says why a pass stopped or paused the goal.
+CREATE TABLE IF NOT EXISTS goal_passes (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id      INTEGER NOT NULL REFERENCES goals(id),
+    pass_trigger TEXT NOT NULL,
+    outcome      TEXT NOT NULL,
+    reason       TEXT NOT NULL DEFAULT '',
+    next         TEXT NOT NULL DEFAULT '',
+    mark         TEXT NOT NULL DEFAULT '{}',
+    passed_at    TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_goal_passes_goal ON goal_passes(goal_id, id);

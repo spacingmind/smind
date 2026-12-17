@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GoalsPage } from "@/components/goals/goals-page";
 import { RpcError } from "@/lib/ws-client";
-import type { Goal, GoalAutonomyChange, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomyChange, GoalPass, GoalState } from "@/lib/types";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
@@ -15,7 +15,7 @@ function goalOf(id: number, title: string, over: Partial<Goal> = {}): Goal {
 }
 
 /** A daemon with an in-memory goal store that answers the goal RPCs the page uses and records them. */
-function goalDaemon(seed: Goal[] = []) {
+function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = []) {
   const d = new FakeUsageDaemon([]);
   const goals = new Map(seed.map((g) => [g.id, { ...g }]));
   let next = Math.max(0, ...seed.map((g) => g.id)) + 1;
@@ -34,7 +34,7 @@ function goalDaemon(seed: Goal[] = []) {
       case "goal.get": {
         const g = goals.get(params.id);
         if (!g) throw new RpcError(`goal.get: goal ${params.id} not found`, "not_found");
-        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id) };
+        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id) };
       }
       case "goal.create": {
         const g = goalOf(next++, params.goal.title, { ...params.goal, parentId: params.parentId });
@@ -186,6 +186,30 @@ describe("GoalsPage", () => {
     fireEvent.click(screen.getByTestId("goal-autonomy-L1"));
     await flush();
     expect(fake.goalCalls.filter((c) => c.method === "goal.edit")).toHaveLength(1);
+  });
+
+  it("lists the goal runner's passes with the reason a pass paused the goal (#1580)", async () => {
+    const fake = goalDaemon(
+      [goalOf(1, "Grow signups", { state: "paused" })],
+      [
+        { id: 2, goalId: 1, trigger: "tick", outcome: "stalled", reason: "No progress in 3 hourly passes in a row, so the goal is paused.", at: AT },
+        { id: 1, goalId: 1, trigger: "event", outcome: "progress", next: "Apply the approved plan's items left.", at: AT },
+      ],
+    );
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const section = await screen.findByTestId("goal-passes");
+    expect(within(section).getByTestId("goal-pass-2")).toHaveTextContent("Paused: stalled");
+    expect(within(section).getByTestId("goal-pass-2")).toHaveTextContent("No progress in 3 hourly passes");
+    expect(within(section).getByTestId("goal-pass-1")).toHaveTextContent("after an event");
+    expect(within(section).getByTestId("goal-pass-1")).toHaveTextContent("Next: Apply the approved plan");
+  });
+
+  it("says when the runner has not passed over a goal yet", async () => {
+    await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByTestId("goal-passes")).toHaveTextContent("has not passed over this goal yet");
   });
 
   it("does not offer a level change on a finished goal", async () => {

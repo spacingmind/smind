@@ -159,7 +159,8 @@ type GoalDecisionAnswer struct {
 
 // AnswerGoalDecision records the Human's answer and applies its effect on the
 // goal, in one transaction: a budget raise sets the proposed budget, pause
-// pauses an active goal (a paused goal stays paused), stop stops the goal and
+// pauses an active goal (a paused goal stays paused), resume makes a paused
+// goal active again (the goal runner pauses a stalled goal), stop stops the goal and
 // its unfinished children, reopen makes a met goal whose criteria regressed
 // active again. A plan answer approves or rejects the plan that waits on the
 // decision (#1577); a draft answer is recorded only. An
@@ -202,6 +203,12 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 	case goal.EffectPause:
 		if g.State != goal.StatePaused {
 			if g, _, err = setGoalStateTx(tx, g.ID, goal.StatePaused); err != nil {
+				return GoalDecisionAnswer{}, err
+			}
+		}
+	case goal.EffectResume:
+		if g.State == goal.StatePaused {
+			if g, _, err = setGoalStateTx(tx, g.ID, goal.StateActive); err != nil {
 				return GoalDecisionAnswer{}, err
 			}
 		}

@@ -936,6 +936,10 @@ type OrchestrationConfig struct {
 	// by weight; a goal at its part waits until the next day. Default 0
 	// (off). Read at daemon start.
 	GoalShareDailyUSD float64 `yaml:"goalShareDailyUsd"`
+	// GoalStallPasses (#1580) is how many hourly goal runner passes in a row
+	// without progress pause a goal and ask the Human. Default 3, 0 turns
+	// stall detection off. Read at daemon start.
+	GoalStallPasses int `yaml:"goalStallPasses"`
 	// ProgressDigestSeconds is the least time between two run.progress
 	// summaries of one run in the event journal (E6, #1275): a busy loop emits
 	// one summary per interval, never one per tool call. Default 30; Load
@@ -1060,7 +1064,7 @@ type FollowConfig struct {
 func Default() Config {
 	return Config{
 		Server:        ServerConfig{Port: 4648},
-		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
+		Orchestration: OrchestrationConfig{MaxDepth: 2, MaxConcurrentRunsPerTree: 4, NotifyParent: true, NotifyDebounceSeconds: 20, StallAlertMinutes: 15, NoProgressMinutes: 20, ProgressDigestSeconds: 30, GoalDigestTime: DefaultGoalDigestTime, GoalShareRunSlots: DefaultGoalShareRunSlots, GoalStallPasses: DefaultGoalStallPasses, Follow: FollowConfig{PendingLimitMinutes: 30, OnSend: true}, Health: DefaultHealth(), Headroom: DefaultHeadroom(), HostWatch: DefaultHostWatch(), Memory: DefaultMemory()},
 		Worktrees: WorktreesConfig{
 			SetupTimeoutSeconds:    600,
 			TeardownTimeoutSeconds: 120,
@@ -1182,6 +1186,9 @@ func LoadFile(path string) (Config, error) {
 	}
 	if v := cfg.Orchestration.GoalShareDailyUSD; v < 0 || math.IsNaN(v) || math.IsInf(v, 0) {
 		return cfg, fmt.Errorf("config %s: orchestration.goalShareDailyUsd must be >= 0, got %v", path, v)
+	}
+	if n := cfg.Orchestration.GoalStallPasses; n < 0 || n > MaxGoalStallPasses {
+		return cfg, fmt.Errorf("config %s: orchestration.goalStallPasses must be 0 to %d, got %d", path, MaxGoalStallPasses, n)
 	}
 	if _, err := ParseDigestTime(cfg.Orchestration.GoalDigestTime); err != nil {
 		return cfg, fmt.Errorf("config %s: orchestration.goalDigestTime: %w", path, err)
