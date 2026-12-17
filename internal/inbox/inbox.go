@@ -66,6 +66,10 @@ const (
 	// what moved, what it spent, what waits on the Human and which drafts
 	// wait for approval, with links to each goal and its open decisions.
 	KindGoalDigest = "goal_digest"
+
+	// KindPluginNotice is text a plugin with the ui.notify capability put in
+	// the Inbox (#1426). It carries no action: resolving it only hides it.
+	KindPluginNotice = "plugin_notice"
 )
 
 // Item states.
@@ -165,6 +169,8 @@ type Links struct {
 	PRNumber            int    `json:"prNumber,omitempty"`
 	GoalID              int64  `json:"goalId,omitempty"`
 	GoalDecisionID      int64  `json:"goalDecisionId,omitempty"`
+	// PluginID is the plugin that wrote a plugin_notice item.
+	PluginID string `json:"pluginId,omitempty"`
 }
 
 // Counts is what the badge reads.
@@ -402,6 +408,9 @@ type Service struct {
 	// HostAdvisories lists the host-pressure advisories raised for live chats
 	// (#1460). Nil: nothing derived.
 	HostAdvisories func() []HostAdvisory
+	// PluginNotices lists the stored plugin notices (#1426). Nil: nothing
+	// derived.
+	PluginNotices func() []store.PluginNotice
 	// TaskTitle names a task ("" when unknown).
 	TaskTitle func(taskID int64) string
 	Now       func() time.Time
@@ -767,6 +776,11 @@ func (s *Service) derive() ([]Item, error) {
 			items = append(items, goalDigestItem(d))
 		}
 	}
+	if s.PluginNotices != nil {
+		for _, n := range s.PluginNotices() {
+			items = append(items, pluginNoticeItem(n))
+		}
+	}
 	if s.HostAdvisories != nil {
 		for _, h := range s.HostAdvisories() {
 			attention := "normal"
@@ -807,6 +821,23 @@ func goalDecisionItem(d GoalDecision) Item {
 		Summary: clip(d.Question, MaxSummary), CreatedAt: d.At, Attention: attention,
 		SubKind: string(d.Kind), Question: d.Question, Options: d.Kind.Options(), BudgetUSD: d.BudgetUSD,
 		Links: Links{GoalID: d.GoalID, GoalDecisionID: d.ID},
+	}
+}
+
+// PluginNoticeKey is the key of a plugin_notice item.
+func PluginNoticeKey(id int64) string { return fmt.Sprintf("%s:%d", KindPluginNotice, id) }
+
+// pluginNoticeItem is a plugin's notice. The title names the plugin, so the
+// Human can tell its words from smind's.
+func pluginNoticeItem(n store.PluginNotice) Item {
+	return Item{
+		Key:       PluginNoticeKey(n.ID),
+		Kind:      KindPluginNotice,
+		Title:     "[plugin " + n.PluginID + "] " + n.Title,
+		Summary:   clip(n.Body, MaxSummary),
+		CreatedAt: n.CreatedAt,
+		Attention: "normal",
+		Links:     Links{PluginID: n.PluginID},
 	}
 }
 

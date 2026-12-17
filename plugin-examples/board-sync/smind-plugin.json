@@ -1,0 +1,25 @@
+{
+  "id": "board-sync",
+  "name": "Board sync (GitHub Project)",
+  "version": "0.1.0",
+  "api": 1,
+  "engines": { "smind": ">=0.15.0" },
+  "description": "Moves issues on a GitHub Project board from their pull requests: an open pull request that closes an issue moves it to In Progress, a closed issue moves to Done. It writes with your own token, logs every move, and asks smind for nothing. Python 3, standard library only.",
+  "process": { "command": ["python3", "server.py"] },
+  "capabilities": [],
+  "settings": [
+    { "key": "repo", "type": "string", "label": "Repository", "description": "owner/name of the repository whose issues and pull requests are read. Empty: the plugin does nothing.", "default": "", "maxLength": 200 },
+    { "key": "projectOwner", "type": "string", "label": "Project owner", "description": "The user or organization that owns the Project. Empty: the repository owner.", "default": "", "maxLength": 100 },
+    { "key": "project", "type": "number", "label": "Project number", "description": "The number in the Project's URL. 0: the plugin does nothing.", "default": 0 },
+    { "key": "token", "type": "secret", "label": "GitHub token", "description": "Your token with read access to the repository and write access to the Project. Every move is made with it." },
+    { "key": "inProgress", "type": "string", "label": "In progress status", "default": "In Progress", "maxLength": 100 },
+    { "key": "done", "type": "string", "label": "Done status", "default": "Done", "maxLength": 100 },
+    { "key": "pollSeconds", "type": "number", "label": "Sync every (seconds)", "description": "0 turns polling off; the sync rpc still works.", "default": 0 }
+  ],
+  "contributes": {
+    "rpc": [
+      { "name": "planMoves", "description": "Pure rule: given {issues, pulls} returns {moves} without reading or writing anything.", "timeoutMs": 5000 },
+      { "name": "sync", "description": "Reads open pull requests and recent issues, applies the moves to the Project with the token and returns them. {dryRun: true} only plans.", "timeoutMs": 30000 }
+    ]
+  }
+}

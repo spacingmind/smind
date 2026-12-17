@@ -56,8 +56,8 @@ type PluginMethod struct {
 }
 
 // PluginCapabilityTable is THE documented plugin API: capability group ->
-// methods. Groups the manifest knows but that are not here (files.read,
-// ui.notify) grant nothing yet; hooks.beforeRun grants no call, it lets the
+// methods. A group the manifest knows but that is not here (files.read)
+// grants nothing yet; hooks.beforeRun grants no call, it lets the
 // run.beforeStart hook run (hooks.go in internal/plugins). Deliberately left out of
 // tasks.read: run.logs and task.diff (transcripts and file contents),
 // workspace.get (returns the setup/teardown scripts), chat.get/queue reads
@@ -72,6 +72,9 @@ var PluginCapabilityTable = map[string][]PluginMethod{
 	CapProfilesRead: {{Name: "profile.list"}, {Name: "profile.get"}},
 	CapTasksWrite: {
 		{Name: pluginRPCTaskSend, Native: true, Why: "queues one prompt on a chat the plugin could read (needs tasks.read too), source plugin:<id> with a [message from plugin <id>] header; never creates a task and cannot set provider, mode, profile or answer a permission; rate limited per plugin and per task tree, with a loop stop"},
+	},
+	CapUINotify: {
+		{Name: pluginRPCInboxNotif, Native: true, Why: "adds one text-only notice (key, title, body; redacted and clipped) to the Human's Inbox; it carries no action, a repeated key adds nothing, rate limited per plugin"},
 	},
 	CapEventsObserve: {
 		{Name: pluginRPCSubscibe, Native: true, Why: "changes only this plugin's own subscription to allowlisted, redacted topics"},
@@ -188,6 +191,8 @@ type pluginRegistry struct {
 	panelDeclared func(plugin, panel string) bool
 	panelAny      func(plugin string) bool
 	uiRefresh     *refreshLimiter
+	// notifier answers inbox.notify (nil until bindNotifier).
+	notifier *pluginNotifier
 }
 
 // bindSender installs what task.send needs.
@@ -306,6 +311,8 @@ func (s *pluginSession) Request(ctx context.Context, method string, params json.
 	switch method {
 	case pluginRPCSubscibe, pluginRPCUnsub:
 		return s.subscription(method, params)
+	case pluginRPCInboxNotif:
+		return s.notify(params)
 	case pluginRPCTaskSend:
 		s.reg.mu.RLock()
 		snd := s.reg.sender

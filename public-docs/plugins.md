@@ -461,6 +461,7 @@ may call, grouped by the `capabilities` its manifest declares and you confirmed:
 | `profiles.read` | `profile.list`, `profile.get` |
 | `events.observe` | `events.subscribe`, `events.unsubscribe` |
 | `tasks.write` | `task.send` (also needs `tasks.read`) |
+| `ui.notify` | `inbox.notify` |
 
 Everything else is refused. A method in the table whose capability the plugin did
 not declare fails with `forbidden` (code -32001) naming the capability; any other
@@ -469,8 +470,7 @@ the plugin declares, it can never call the plugin, provider, account, relay,
 automation or settings methods, anything that writes your tasks, runs, MCP
 servers or profiles, or anything that answers or changes a permission request.
 Results are redacted copies: token shapes and home paths are removed and a task's
-setup output is left out. `files.read` and `ui.notify` can be declared but grant
-nothing yet; `hooks.beforeRun` grants no call, it lets the `run.beforeStart` hook
+setup output is left out. `files.read` can be declared but grants nothing yet; `hooks.beforeRun` grants no call, it lets the `run.beforeStart` hook
 run (see [Hooks](#hooks)).
 
 This is mediation, not isolation: a process running as you can still read your
@@ -505,6 +505,23 @@ not send into it again until something else has run there: that is what stops a
 `run.finished` hook that answers every run with a send. A refusal is an error to
 the plugin (code -32003, saying which limit and when it frees up) and shows as the
 plugin's error in `smind plugin show` and the Plugins page.
+
+**`inbox.notify`.** With `ui.notify` a plugin can put one line in your
+[Inbox](inbox.md): `inbox.notify {key, title, body?}`. It shows as a
+**plugin_notice** row titled `[plugin <id>] <title>`. A notice is text only: it
+has no button and smind never runs anything because of it, so a plugin can tell
+you that a step is yours (a pull request merged and an update is waiting) but
+cannot take that step. The title and body are redacted like every result and
+clipped (120 and 160 characters). `key` is the plugin's own name for the notice
+(at most 128 bytes): sending the same key again adds nothing and answers
+`{added: false}`, so a plugin that polls raises one row. It is limited to 10 new
+notices an hour per plugin (a refusal is code -32003), and each plugin keeps its
+newest 50. Resolve the row when you are done with it.
+
+Two example plugins in `plugin-examples/` use it: `deploy-on-merge` tells you
+when a pull request you name has merged and that `smind update --from-source` is
+yours to run, and `board-sync` moves GitHub Project items with your own token
+and asks smind for nothing.
 
 ### Hooks
 

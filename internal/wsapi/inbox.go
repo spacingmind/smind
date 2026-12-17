@@ -256,8 +256,12 @@ func newInboxHost(db *store.Store, bus *eventBus, reg *runs.Registry, vals *vali
 			return out
 		},
 		GoalDigests: func() []inbox.GoalDigest { return goalDigestItems(db) },
-		Stalls:      stalled.current,
-		HostPairs:   hostPairs,
+		PluginNotices: func() []store.PluginNotice {
+			ns, _ := db.ListPluginNotices()
+			return ns
+		},
+		Stalls:    stalled.current,
+		HostPairs: hostPairs,
 		HostLinkIssues: func() []inbox.HostLinkIssue {
 			if f := h.linkIssues.Load(); f != nil {
 				return (*f)()
