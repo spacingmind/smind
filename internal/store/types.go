@@ -486,7 +486,11 @@ type AgentProfile struct {
 	// Tools narrows the MCP tools a run of this profile sees (#1283): bare
 	// names match a whole server, `server__tool` globs match single tools.
 	// Empty = unset = no change. It never widens and is not a permission.
-	Tools     []string `json:"tools,omitempty"`
+	Tools []string `json:"tools,omitempty"`
+	// FastTools switches the bundled fast tools (#1296) for a managed seat:
+	// nil = the default (on for a managed seat, a lead or a peer), false = off.
+	// An unmanaged profile (OrchestrationTools nil) gets none either way.
+	FastTools *bool `json:"fastTools,omitempty"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	// Owner is the id of the plugin that contributes this profile (ADR-0042),

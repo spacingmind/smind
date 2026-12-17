@@ -255,6 +255,11 @@ const smindMcpName = "smind"
 // daemon can ever offer the browser tools.
 const browserMcpName = "smind-browser"
 
+// fastMcpName is the reserved name of the built-in fast tools server (#1296).
+// Like browserMcpName it is reserved for every run: a registered server of
+// that name never reaches a run, so only the daemon offers these tools.
+const fastMcpName = "smind-fast"
+
 func withoutName(rows []store.McpServer, name string) []store.McpServer {
 	out := make([]store.McpServer, 0, len(rows))
 	for _, row := range rows {
@@ -316,6 +321,23 @@ func (r *Runner) mcpRowsForDelivery(ctx context.Context, workspaceID int64, deli
 
 var errNoBrowserSocket = errors.New("taskrunner: no browser socket opener")
 
+// fastRow is the built-in fast tools entry: `<smind> mcp fast`, which serves
+// the agent's working directory (the task worktree) read-only.
+func (r *Runner) fastRow(env map[string]string) (store.McpServer, error) {
+	args, _ := json.Marshal([]string{"mcp", "fast"})
+	if env == nil {
+		env = map[string]string{}
+	}
+	envJSON, err := json.Marshal(env)
+	if err != nil {
+		return store.McpServer{}, fmt.Errorf("smind-fast mcp env: %w", err)
+	}
+	return store.McpServer{
+		Name: fastMcpName, Transport: "stdio", Command: r.smindBinaryPath(),
+		Args: string(args), Env: string(envJSON), Enabled: true,
+	}, nil
+}
+
 // mcpRowsPending is mcpRowsFor for an agent whose process does not exist yet when
 // its rows are built (the Claude CLI, started later by the SDK): the browser
 // row's socket is created UNBOUND and bind(pid) attaches it to the agent's
@@ -343,7 +365,7 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 	if err != nil {
 		return nil, err
 	}
-	rows = withoutName(withHookMcp(ctx, rows), browserMcpName)
+	rows = withoutName(withoutName(withHookMcp(ctx, rows), browserMcpName), fastMcpName)
 	tools := RunContractFrom(ctx).Tools
 	policy := RunContractFrom(ctx).Mcp
 	if policy == nil {
@@ -369,6 +391,13 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 			Name: smindMcpName, Transport: "stdio", Command: r.smindBinaryPath(),
 			Args: string(args), Env: string(envJSON), Enabled: true,
 		})
+	}
+	if policy.FastTools && toolfilter.ServerVisible(tools, fastMcpName) {
+		row, err := r.fastRow(policy.FastEnv)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
 	}
 	if policy.Browser != nil && openSocket != nil && toolfilter.ServerVisible(tools, browserMcpName) {
 		sock, serr := openSocket(policy.Browser)

@@ -17,7 +17,7 @@ const cmdProfileCheckUsage = "usage: smind profile check <id> [--json]"
 
 const cmdProfileSeedUsage = "usage: smind profile seed roles [--check | --diff [seat[.field]] | --apply [--backup-dir <dir>] [--take <seat>[.<field>]]... [--dry-run]]"
 
-const cmdProfileAddUsage = "usage: smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept] [--thinking-level=<level>] [--model=<model>] [--on-rate-limit=<none|wait|fallback>] [--fallback-profile=<id>] [--questions=<ask|decline|disabled>] [--agent-questions[=true|false]] [--notes=<text>] [--orchestration-tools=true|false] [--instructions=<text>] [--instructions-file=<path>] [--skills=a,b] [--child-policy=none|leaf|profiles] [--child-profiles=1,2]"
+const cmdProfileAddUsage = "usage: smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept] [--thinking-level=<level>] [--model=<model>] [--on-rate-limit=<none|wait|fallback>] [--fallback-profile=<id>] [--questions=<ask|decline|disabled>] [--agent-questions[=true|false]] [--notes=<text>] [--orchestration-tools=true|false] [--fast-tools=true|false|default] [--instructions=<text>] [--instructions-file=<path>] [--skills=a,b] [--child-policy=none|leaf|profiles] [--child-profiles=1,2]"
 
 const cmdProfileEditUsage = "usage: smind profile edit <id> [--name=..] [--provider=..] [every `profile add` flag]"
 
@@ -60,7 +60,10 @@ type profileFlags struct {
 	fallbackSet                                    bool
 	orchTools                                      *bool
 	orchToolsUnmanaged                             bool
-	autoAccept                                     bool
+	// fastTools (#1296): nil with fastToolsDefault = back to the default.
+	fastTools        *bool
+	fastToolsDefault bool
+	autoAccept       bool
 
 	// set records every flag that appeared (flag name -> was given), so
 	// edit can tell `--model=` (clear the model) from an untouched field.
@@ -155,6 +158,17 @@ func parseProfileFlags(cmd string, args []string, allowRename bool) (profileFlag
 					return f, 2
 				}
 				f.orchTools = &b
+			}
+		case "--fast-tools":
+			if value == "default" {
+				f.fastToolsDefault = true
+			} else {
+				b, err := strconv.ParseBool(value)
+				if err != nil {
+					fmt.Fprintf(os.Stderr, "%s: --fast-tools: %q is not true, false or default\n", cmd, value)
+					return f, 2
+				}
+				f.fastTools = &b
 			}
 		case "--instructions":
 			f.instructions = value
@@ -258,6 +272,9 @@ func cmdProfileAdd(args []string) int {
 	}
 	if flags.orchTools != nil {
 		params["orchestrationTools"] = *flags.orchTools
+	}
+	if flags.fastTools != nil {
+		params["fastTools"] = *flags.fastTools
 	}
 	if flags.instructions != "" {
 		params["instructions"] = flags.instructions
@@ -391,6 +408,13 @@ func cmdProfileEdit(args []string) int {
 			params["orchestrationTools"] = nil
 		} else {
 			params["orchestrationTools"] = *flags.orchTools
+		}
+	}
+	if flags.set["--fast-tools"] {
+		if flags.fastToolsDefault {
+			params["fastTools"] = nil
+		} else {
+			params["fastTools"] = *flags.fastTools
 		}
 	}
 	if flags.set["--instructions"] || flags.set["--instructions-file"] {

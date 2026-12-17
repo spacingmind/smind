@@ -178,6 +178,13 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 		if *p.OrchestrationTools {
 			c.Mcp.Env = reg.mcpBaseEnv(r)
 		}
+		// #1296: a managed seat (a lead or a peer) gets the read-only fast
+		// tools unless its profile switches them off. Validators, daemon
+		// seats and the fixed-catalogue seats above keep their catalogue.
+		if p.FastTools == nil || *p.FastTools {
+			c.Mcp.FastTools = true
+			c.Mcp.FastEnv = map[string]string{"SMIND_HOME": reg.smindHomeDir(), "SMIND_RUN_ID": r.id}
+		}
 	}
 	return taskrunner.WithRunContract(ctx, c)
 }

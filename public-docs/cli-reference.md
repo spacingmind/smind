@@ -394,6 +394,7 @@ smind task queue cancel <itemId>
 smind profile edit <id> [--name=..] [--provider=..] [every `profile add` flag]
 smind profile seed roles [--check | --diff [seat[.field]] | --apply [--backup-dir <dir>] [--take <seat>[.<field>]]... [--dry-run]]
 smind mcp serve
+smind mcp fast
 smind mcp add <name> <stdio|http|sse> [--command <cmd>] [--arg <value>]... [--url <url>] [--env <KEY=VALUE>]... [--header <KEY=VALUE>]...
 smind mcp ls
 smind mcp rm <id>

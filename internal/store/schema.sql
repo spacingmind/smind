@@ -337,7 +337,9 @@ CREATE TABLE IF NOT EXISTS agent_profiles (
     -- #1422: Supervisor target live lead count; NULL = capacity nudge off.
     target_lead_count INTEGER,
     -- #1281: 'required' = agent-sent briefs to this seat are checked against the template.
-    brief TEXT NOT NULL DEFAULT ''
+    brief TEXT NOT NULL DEFAULT '',
+    -- #1296: fast tools for a managed seat; NULL = default (on), 0 = off.
+    fast_tools INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS mcp_servers (

@@ -59,6 +59,11 @@ type McpPolicy struct {
 	// BrowserOnly marks a policy created only to carry the browser grant (the
 	// run had no other MCP policy): it says nothing about orchestration.
 	BrowserOnly bool
+	// FastTools adds the reserved `smind-fast` stdio entry (`smind mcp fast`,
+	// #1296): read-only batched search, outlines and line slices scoped to the
+	// run's worktree. FastEnv is its environment (SMIND_HOME, run identity).
+	FastTools bool
+	FastEnv   map[string]string
 }
 
 // BrowserPolicy grants a run the browser tools' MCP entry.

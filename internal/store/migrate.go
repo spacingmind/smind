@@ -1314,6 +1314,14 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "goals", "weight", "INTEGER")
 		},
 	},
+	{
+		// Issue #1296: a seat's fast tools switch (NULL = the default: on for
+		// managed seats; 0 = off; 1 = on).
+		name: "agent_profiles_fast_tools",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "fast_tools", "INTEGER")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

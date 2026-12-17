@@ -74,6 +74,7 @@ Verdict: **safe** (cannot run a configured program, or only a read of refs), **f
 | `plugins/source.go:208-214` | `fetch`, `checkout --detach`, `rev-parse` in a fresh plugin work dir | **safe** (a fresh directory: no repository config of an agent) |
 | `cmd/smind/run_columns.go:101` | `git rev-list --count` | **safe** (CLI the user runs; refs only) |
 | `cmd/smind/update_source.go` (#1424) | `rev-parse`, `worktree add`, `checkout --detach` | **safe** (human-only CLI the user runs; no diff; built with `gitsafe.Args`) |
+| `fasttools/fasttools.go`: `runGit` (#1296) | read-only `log`, `show`, `diff`, `grep` and other queries an agent asks for | **safe**: built with `gitsafe.StrippedArgs` (the diff hardening included) and `gitsafe.StrippedEnv`; `--ext-diff`, `--textconv`, `--output`, `--no-index` and `-O` are refused |
 | `qaframes/cmd/qaframes/main.go`, `relay/bridge/devharness/main.go` | developer tools, not the daemon | **out of scope** |
 
 ## Acceptance criteria
