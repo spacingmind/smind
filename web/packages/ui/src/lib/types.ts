@@ -259,6 +259,22 @@ export interface WorkspaceDefaultBase {
   override: string;
 }
 
+/** A workspace's auto-enqueue choice (#1420): set is false while the default applies. */
+export interface AutoEnqueueSetting {
+  workspaceId: number;
+  enabled: boolean;
+  set: boolean;
+  updatedBy?: string;
+  updatedAt?: string;
+}
+
+/** Result of workspace.autoEnqueue.get/set (#1420, #1647): the setting, the daemon default and the branch PRs must target. */
+export interface WorkspaceAutoEnqueue {
+  setting: AutoEnqueueSetting;
+  default: boolean;
+  integrationBranch?: string;
+}
+
 /** One workspace.readiness finding: a static check of the repo for agent use (never a command to run in fix). */
 export interface ReadinessFinding {
   id: string;

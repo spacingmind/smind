@@ -1,4 +1,11 @@
-import type { Task, Workspace, WorkspaceDefaultBase, WorkspaceReadiness, WorkspaceWithScripts } from "@/lib/types";
+import type {
+  Task,
+  Workspace,
+  WorkspaceAutoEnqueue,
+  WorkspaceDefaultBase,
+  WorkspaceReadiness,
+  WorkspaceWithScripts,
+} from "@/lib/types";
 import type { WsClientLike } from "@/lib/ws-client";
 
 /** Loads a workspace including its setup/teardown script text (workspace.get is the only method that returns it, ADR-0024). */
@@ -37,4 +44,18 @@ export function retryTaskSetup(client: WsClientLike, taskId: number): Promise<Ta
 /** Runs the static agent-readiness check of the workspace's repo (workspace.readiness; read-only, recomputed each call). */
 export function getWorkspaceReadiness(client: WsClientLike, workspaceId: number): Promise<WorkspaceReadiness> {
   return client.call<WorkspaceReadiness>("workspace.readiness", { workspaceId });
+}
+
+/** Reads whether the daemon queues this workspace's validated pull requests by itself (#1420). */
+export function getWorkspaceAutoEnqueue(client: WsClientLike, workspaceId: number): Promise<WorkspaceAutoEnqueue> {
+  return client.call<WorkspaceAutoEnqueue>("workspace.autoEnqueue.get", { workspaceId });
+}
+
+/** Turns auto-enqueue on or off for one workspace (#1647); the daemon refuses agents. */
+export function setWorkspaceAutoEnqueue(
+  client: WsClientLike,
+  workspaceId: number,
+  enabled: boolean,
+): Promise<WorkspaceAutoEnqueue> {
+  return client.call<WorkspaceAutoEnqueue>("workspace.autoEnqueue.set", { workspaceId, enabled });
 }

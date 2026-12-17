@@ -21,10 +21,12 @@ const WORKSPACE: Workspace = { vcs: "git",
 const AUTO_BASE: WorkspaceDefaultBase = { ref: "develop", detected: true, override: "" };
 const OVERRIDE_BASE: WorkspaceDefaultBase = { ref: "develop", detected: false, override: "main" };
 
-/** workspace.readiness (the panel's own call) is answered at once and unrecorded, so call indexes below stay the editor's. */
+/** workspace.readiness and workspace.autoEnqueue.get (the panels' own calls) are answered at once and unrecorded, so call indexes below stay the editor's. */
 class ScriptsClient extends FakeWsClient {
   override callStream<T = unknown>(method: string, params?: unknown, onEvent?: EventFunc, options?: CallOptions): Promise<T> {
     if (method === "workspace.readiness") return Promise.resolve({ workspaceId: 7, findings: [], checkedAt: "" } as T);
+    if (method === "workspace.autoEnqueue.get")
+      return Promise.resolve({ setting: { workspaceId: 7, enabled: true, set: false }, default: true, integrationBranch: "develop" } as T);
     return super.callStream<T>(method, params, onEvent, options);
   }
 }
