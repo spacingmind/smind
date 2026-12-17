@@ -16,14 +16,21 @@ import (
 //	                    whole server (HUMAN-ONLY)
 //	actionClass.delete  remove one row (HUMAN-ONLY)
 //	goal.outbound       a goal's outbound action log, newest first
+//	goal.rules          a goal's standing rules and its held calls (#1588)
+//	goal.addRule        add a standing rule (HUMAN-ONLY)
+//	goal.deleteRule     remove a standing rule (HUMAN-ONLY)
 //
-// list and goal.outbound are reads; set and delete are on
-// permpolicy.HumanOnlyRPCs and refuse a run-scoped caller, so no agent can
-// lower the class of a tool it wants to call.
+// list, goal.outbound and goal.rules are reads; set, delete, goal.addRule and
+// goal.deleteRule are on permpolicy.HumanOnlyRPCs and refuse a run-scoped
+// caller, so no agent can lower the class of a tool it wants to call or let
+// its own calls run without the Human.
 
 // goalGetOutbound is how many outbound log rows goal.get returns;
 // goal.outbound reads more.
 const goalGetOutbound = 10
+
+// goalRulesHolds is how many held calls goal.rules returns.
+const goalRulesHolds = 20
 
 func actionClassHandlers(db *store.Store) map[string]handlerFunc {
 	return map[string]handlerFunc{
@@ -114,6 +121,75 @@ func actionClassHandlers(db *store.Store) map[string]handlerFunc {
 				return nil, goalErr(m, err)
 			}
 			return map[string]any{"outbound": rows}, nil
+		},
+		"goal.rules": func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+			const m = "goal.rules"
+			var p struct {
+				ID int64 `json:"id"`
+			}
+			if err := goalParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if err := goalNeedID(m, p.ID); err != nil {
+				return nil, err
+			}
+			if _, err := db.GetGoal(p.ID); err != nil {
+				return nil, goalErr(m, err)
+			}
+			rules, err := db.ListStandingRules(p.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			holds, err := db.ListRuleHolds(p.ID, goalRulesHolds)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"rules": rules, "holds": holds}, nil
+		},
+		"goal.addRule": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "goal.addRule"
+			if err := refuseAgent(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				ID   int64                `json:"id"`
+				Rule goal.NewStandingRule `json:"rule"`
+			}
+			if err := goalParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if err := goalNeedID(m, p.ID); err != nil {
+				return nil, err
+			}
+			rule, err := db.CreateStandingRule(p.ID, p.Rule, inboxActor(rc))
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"rule": rule}, nil
+		},
+		"goal.deleteRule": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "goal.deleteRule"
+			if err := refuseAgent(m, rc); err != nil {
+				return nil, err
+			}
+			var p struct {
+				ID     int64 `json:"id"`
+				RuleID int64 `json:"ruleId"`
+			}
+			if err := goalParams(m, raw, &p); err != nil {
+				return nil, err
+			}
+			if err := goalNeedID(m, p.ID); err != nil {
+				return nil, err
+			}
+			if p.RuleID <= 0 {
+				return nil, &rpcCodeError{code: codeInvalid, msg: m + ": ruleId is required"}
+			}
+			ok, err := db.DeleteStandingRule(p.ID, p.RuleID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"deleted": ok}, nil
 		},
 	}
 }

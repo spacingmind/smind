@@ -40,10 +40,14 @@ const (
 	// DecisionQuota is the Chief of Staff's proposal of a goal's share of the
 	// shared quota, as a budget (#1589). Accepting it sets that budget.
 	DecisionQuota DecisionKind = "quota"
+	// DecisionCancelWindow tells the Human that a standing rule will run an
+	// outbound call when its cancel window ends (#1588). Only the permission
+	// path raises it; cancel stops the call, let_run runs it now.
+	DecisionCancelWindow DecisionKind = "cancel_window"
 )
 
 // DecisionKinds lists every kind.
-var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval, DecisionRegressed, DecisionPriority, DecisionQuota}
+var DecisionKinds = []DecisionKind{DecisionPlanApproval, DecisionBudget, DecisionStalled, DecisionDraftApproval, DecisionRegressed, DecisionPriority, DecisionQuota, DecisionCancelWindow}
 
 // Decision states.
 const (
@@ -113,6 +117,10 @@ var decisionOptions = map[DecisionKind][]optionRule{
 	DecisionQuota: {
 		{Option{"accept", "Set this budget"}, EffectSetBudget},
 		{Option{"keep", "Keep the budget"}, EffectNone},
+	},
+	DecisionCancelWindow: {
+		{Option{"cancel", "Cancel the action"}, EffectNone},
+		{Option{"let_run", "Let it run now"}, EffectNone},
 	},
 }
 

@@ -196,9 +196,10 @@ export interface GoalOutboundAction {
   summary?: string;
   /**
    * "refused": a money or legal call, or a connection the goal is not granted; "drafted": above the goal's grant, so it waits
-   * as a draft decision in the Inbox (#1584); "asked": it went on to the usual permission path.
+   * as a draft decision in the Inbox (#1584); "asked": it went on to the usual permission path; "ran" and "cancelled": a
+   * standing rule held it for its cancel window, then it ran or the Human cancelled it (#1588).
    */
-  outcome: "refused" | "drafted" | "asked";
+  outcome: "refused" | "drafted" | "asked" | "ran" | "cancelled";
   /** RFC 3339. */
   at: string;
 }

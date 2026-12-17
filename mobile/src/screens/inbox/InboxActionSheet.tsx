@@ -1,6 +1,7 @@
 // The action sheet of one inbox row (the ConnectionSheet pattern: @expo/ui BottomSheet, plain RN rows >= 44 pt).
 // Actions come from the row model: a permission row never lists Snooze or Resolve (it can only be answered, on the
-// task screen). Snooze opens the 1 h / 4 h / tomorrow choice, every one capped under 24 h.
+// task screen). Snooze opens the 1 h / 4 h / tomorrow choice, every one capped under 24 h. A goal call a standing rule
+// holds (#1588) lists Cancel action first.
 
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -16,6 +17,7 @@ export interface InboxActionHandlers {
   onResolve: (row: InboxRowView) => void;
   onOpen: (row: InboxRowView) => void;
   onOpenHosts: (row: InboxRowView) => void;
+  onCancelHeld: (row: InboxRowView) => void;
 }
 
 export function InboxActionSheet({ row, onClose, handlers }: { row: InboxRowView | null; onClose: () => void; handlers: InboxActionHandlers }) {
@@ -43,6 +45,7 @@ export function InboxActionSheet({ row, onClose, handlers }: { row: InboxRowView
               <Text style={styles.heading} numberOfLines={2}>
                 {row.title}
               </Text>
+              {!choosingSnooze && row.actions.includes('cancel') && item('Cancel action', done(() => handlers.onCancelHeld(row)), true)}
               {!choosingSnooze && row.actions.includes('open') && item('Open task', done(() => handlers.onOpen(row)))}
               {!choosingSnooze && row.actions.includes('hosts') && item('Review hosts', done(() => handlers.onOpenHosts(row)))}
               {!choosingSnooze && row.actions.includes('seen') && item('Mark seen', done(() => handlers.onSeen(row)))}

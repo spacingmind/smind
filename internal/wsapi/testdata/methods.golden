@@ -68,8 +68,10 @@ forge.search
 forge.setToken
 forge.status
 fs.listDir
+goal.addRule
 goal.create
 goal.criteriaResults
+goal.deleteRule
 goal.digests
 goal.draft
 goal.drafts
@@ -83,6 +85,7 @@ goal.outbound
 goal.passes
 goal.prices
 goal.propose
+goal.rules
 goal.runCriteria
 goal.setPrices
 goal.setState

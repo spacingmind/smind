@@ -125,3 +125,68 @@ func TestGoalOutbound_ListsAGoalsLog(t *testing.T) {
 		t.Fatal("goal.outbound served a goal that does not exist")
 	}
 }
+
+// #1588: the Human adds and removes a goal's standing rules; an agent
+// cannot, and a rule for money or legal calls is refused.
+func TestStandingRule_HumanOnlyRPCs(t *testing.T) {
+	t.Parallel()
+	db, err := store.Open(filepath.Join(t.TempDir(), "smind.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	g, err := db.CreateGoal(nil, goal.Fields{Title: "Answer support mail", Connections: []string{"gmail=draft"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := actionClassHandlers(db)
+	human := &requestContext{local: true}
+	agent := &requestContext{local: true, runScoped: true}
+	for _, m := range []string{"goal.addRule", "goal.deleteRule"} {
+		if !slices.Contains(permpolicy.HumanOnlyRPCs, m) {
+			t.Errorf("%s is not on permpolicy.HumanOnlyRPCs", m)
+		}
+		if slices.Contains(RunScopedMethods, m) {
+			t.Errorf("%s is run-scoped", m)
+		}
+	}
+	rule := map[string]any{"connection": "gmail", "class": "send_private", "dailyCap": 5}
+	if err := callActionClass(t, hs, "goal.addRule", agent, map[string]any{"id": g.ID, "rule": rule}, nil); err == nil {
+		t.Fatal("an agent added a standing rule")
+	}
+	for _, class := range []string{"money", "legal"} {
+		bad := map[string]any{"connection": "stripe", "class": class, "dailyCap": 5}
+		if err := callActionClass(t, hs, "goal.addRule", human, map[string]any{"id": g.ID, "rule": bad}, nil); err == nil {
+			t.Errorf("a %s rule was accepted", class)
+		}
+	}
+	var added struct {
+		Rule store.StandingRule `json:"rule"`
+	}
+	if err := callActionClass(t, hs, "goal.addRule", human, map[string]any{"id": g.ID, "rule": rule}, &added); err != nil {
+		t.Fatal(err)
+	}
+	if added.Rule.CancelWindowSeconds != 600 || added.Rule.DailyCap != 5 {
+		t.Fatalf("rule = %+v, want the 10 minute default window", added.Rule)
+	}
+	if err := callActionClass(t, hs, "goal.addRule", human, map[string]any{"id": g.ID, "rule": rule}, nil); err == nil {
+		t.Fatal("a second rule for the same connection and class was accepted")
+	}
+	var list struct {
+		Rules []store.StandingRule `json:"rules"`
+		Holds []store.RuleHold     `json:"holds"`
+	}
+	if err := callActionClass(t, hs, "goal.rules", agent, map[string]any{"id": g.ID}, &list); err != nil || len(list.Rules) != 1 || len(list.Holds) != 0 {
+		t.Fatalf("goal.rules = %+v, %v", list, err)
+	}
+	del := map[string]any{"id": g.ID, "ruleId": added.Rule.ID}
+	if err := callActionClass(t, hs, "goal.deleteRule", agent, del, nil); err == nil {
+		t.Fatal("an agent deleted a standing rule")
+	}
+	var gone struct {
+		Deleted bool `json:"deleted"`
+	}
+	if err := callActionClass(t, hs, "goal.deleteRule", human, del, &gone); err != nil || !gone.Deleted {
+		t.Fatalf("goal.deleteRule = %+v, %v", gone, err)
+	}
+}

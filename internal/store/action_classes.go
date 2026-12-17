@@ -147,6 +147,12 @@ const (
 	// OutboundDrafted: the call was above the goal's grant for its connection
 	// (#1584), so it did not run and waits as a draft decision in the Inbox.
 	OutboundDrafted OutboundOutcome = "drafted"
+	// OutboundRan: a standing rule held the call and it ran when its cancel
+	// window ended, or the Human let it run sooner (#1588).
+	OutboundRan OutboundOutcome = "ran"
+	// OutboundCancelled: a standing rule held the call and the Human cancelled
+	// it in its window, or its run went away first (#1588).
+	OutboundCancelled OutboundOutcome = "cancelled"
 )
 
 // OutboundAction is one row of the outbound action log.
