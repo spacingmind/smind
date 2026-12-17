@@ -281,7 +281,7 @@ therefore only as safe as the files it scopes them to.
 |---|---|
 | `no-destructive-outside` | writing, moving or removing files outside the task worktree (the OS temp dir stays writable), and `go clean -cache`, `-modcache` or `-fuzzcache`, which empty caches every worktree shares (`go clean -testcache` passes; the Human trims with `smind cache trim`) |
 | `no-install-state` | `~/.smind`, other install state, `kill`/`pkill`/`launchctl` of the daemon |
-| `no-replace-binary` | writing to `~/.local/bin` or a file named `smind` outside the worktree, `go install`, `smind update` |
+| `no-replace-binary` | writing to `~/.local/bin` or a file named `smind` outside the worktree, `go install`, `smind update` (`smind update --from-source` is on the human-only CLI table, so it is denied as `no-self-approve` first) |
 | `no-daemon-control` | `smind stop`, `serve`, `restart`, `start`, `uninstall`. A throwaway daemon bound with `SMIND_HOME=<elsewhere>` in the same command is not stopped |
 | `no-smind-config` | `smind config`, `profile`, `permission`, `policy`, `set-password` and `workspace policy` changes (read verbs pass) |
 
@@ -470,7 +470,8 @@ When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
   only. `GET /api/token` is refused while `auth.enabled` is true.
 - **CLI (`cmd/smind/user.go`, `cmd/smind/client.go`)**: Manage users with
   `smind user list|add|remove|set-role|token` (human-only; refused inside agent
-  runs by `permpolicy.HumanOnlyCLI`). Setting `SMIND_TOKEN` authenticates CLI
+  runs by `permpolicy.HumanOnlyCLI`, like `smind update --from-source` and
+  `smind cache trim`). Setting `SMIND_TOKEN` authenticates CLI
   commands as that user and enforces role checks on both local-only and
   daemon-backed commands.
 - **Approval attribution**: Permission approvals (`run.respondPermission`,

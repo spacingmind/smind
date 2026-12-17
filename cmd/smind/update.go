@@ -30,6 +30,9 @@ var updaterHook func(*selfupdate.Updater)
 // no, nothing changed) and failures both exit 1 with one line on stderr;
 // usage errors exit 2.
 func cmdUpdate(args []string) int {
+	if hasFromSource(args) {
+		return cmdUpdateFromSource(args)
+	}
 	fs := flag.NewFlagSet("update", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	var (

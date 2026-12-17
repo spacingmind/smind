@@ -206,6 +206,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	// #1452: trimming the shared Go build cache is the Human's; an agent
 	// that wants space back asks for it.
 	{path: []string{"cache"}, verbs: []string{"trim"}},
+	// #1424: building a ref and swapping the daemon's binary is the Human's
+	// (plain `smind update` is denied by no-replace-binary already).
+	{path: []string{"update"}, flag: "--from-source"},
 }
 
 // HumanOnlyCLI reports whether args (what follows the smind binary: flags are

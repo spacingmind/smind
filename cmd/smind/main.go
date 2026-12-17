@@ -365,6 +365,8 @@ Usage:
 
   smind update [--check] [--version <v>] [--force]        update this binary to the latest release (SHA-256 verified)
       [--dry-run] [--json]                                 --check only reports; refuses while runs are active unless --force
+  smind update --from-source <ref> [--repo <path>]        build a git ref and install it (humans only): back up the binary and DB,
+      [--app] [--drain-timeout <duration>]                 drain, swap, restart from a login shell, roll back if unhealthy
 
 Every subcommand except "serve", "skill", "config", "set-password", "user" and "update" talks to a locally running daemon over its
 WebSocket API, authenticating with the token the daemon itself wrote to

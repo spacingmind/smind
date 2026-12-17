@@ -168,6 +168,8 @@ Usage:
 
   smind update [--check] [--version <v>] [--force]        update this binary to the latest release (SHA-256 verified)
       [--dry-run] [--json]                                 --check only reports; refuses while runs are active unless --force
+  smind update --from-source <ref> [--repo <path>]        build a git ref and install it (humans only): back up the binary and DB,
+      [--app] [--drain-timeout <duration>]                 drain, swap, restart from a login shell, roll back if unhealthy
 
 Every subcommand except "serve", "skill", "config", "set-password", "user" and "update" talks to a locally running daemon over its
 WebSocket API, authenticating with the token the daemon itself wrote to
@@ -498,3 +500,16 @@ registered for push. It exits 0 only if every phone was sent to.
 `smind update [--check] [--version <v>] [--force] [--dry-run] [--json]`
 updates the binary to the latest release (SHA-256 verified). `--check` only
 reports; it refuses while runs are active unless `--force`.
+
+`smind update --from-source <ref> [--repo <path>] [--app] [--drain-timeout <duration>]`
+installs a development build. It resolves the ref in the repository (the
+checkout you run it from, or `--repo`), checks it out in a separate build
+worktree under the smind home and builds it with `task build`. A failed
+build changes nothing. It then backs up the installed binary and the
+database (a consistent copy) under the smind home's `backups` folder, drains
+the daemon, swaps the binary and starts the daemon again: through the
+service manager when one runs it, otherwise detached from a login shell so
+it gets your usual environment. If the daemon does not report the new
+version, or `smind status` fails, it restores the previous binary and
+starts it again. `--app` (macOS) also rebuilds and installs the desktop app,
+unless the app is open. Only a person can run it: agent runs are refused.

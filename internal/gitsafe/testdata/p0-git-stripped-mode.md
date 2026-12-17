@@ -99,6 +99,7 @@ Class: **daemon** (stripped), **human** (baseline, the repository's hooks and dr
 | `knowledge/scanner.go`: `gitListFiles` | `ls-files -co --exclude-standard -z` | daemon | read-only workspace artifact scan for the knowledge FTS index (#1298); built with `gitsafe.StrippedArgs` and `gitsafe.StrippedEnv` |
 | `plugins/source.go` | `fetch`, `checkout --detach`, `rev-parse` | out | a fresh plugin directory, no agent-edited config (D6) |
 | `cmd/smind/run_columns.go` | `rev-list --count` | out | a CLI command the person runs; refs only (D6) |
+| `cmd/smind/update_source.go` | `rev-parse`, `worktree add --detach`, `checkout --detach` in its own build worktree (#1424) | **human** | `smind update --from-source`, a human-only CLI command the person runs; the build runs the repository's own `task build` by design |
 | `qaframes/cmd/qaframes/main.go`, `relay/bridge/devharness/main.go` | developer tools | out | not the daemon |
 
 ## Acceptance criteria
