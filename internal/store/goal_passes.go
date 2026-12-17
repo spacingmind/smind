@@ -123,7 +123,7 @@ func (s *Store) GoalMark(goalID int64) (goal.Mark, error) {
 // among runs that finished after since. It reads the goal's 50 newest runs
 // and compares times in Go, since finished_at is not stored in one zone.
 func (s *Store) GoalFailedRuns(goalID int64, since time.Time) (int, error) {
-	rows, err := s.db.Query(`SELECT r.status, r.finished_at FROM goal_runs g JOIN runs r ON r.id = g.run_id
+	rows, err := s.db.Query(`SELECT r.status = 'error', r.finished_at FROM goal_runs g JOIN runs r ON r.id = g.run_id
 		WHERE g.goal_id = ? AND r.finished_at IS NOT NULL AND r.status IN ('done', 'error')
 		ORDER BY g.recorded_at DESC LIMIT 50`, goalID)
 	if err != nil {
@@ -136,15 +136,12 @@ func (s *Store) GoalFailedRuns(goalID int64, since time.Time) (int, error) {
 	}
 	var runs []finished
 	for rows.Next() {
-		var (
-			status string
-			at     time.Time
-		)
-		if err := rows.Scan(&status, &at); err != nil {
+		var r finished
+		if err := rows.Scan(&r.failed, &r.at); err != nil {
 			return 0, err
 		}
-		if at.After(since) {
-			runs = append(runs, finished{failed: status == "error", at: at})
+		if r.at.After(since) {
+			runs = append(runs, r)
 		}
 	}
 	if err := rows.Err(); err != nil {
