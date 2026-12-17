@@ -389,6 +389,24 @@ const ACTION_CLASS: Record<ActionClass, string> = {
   legal: "Legal",
 };
 
+const OUTBOUND_OUTCOME: Record<GoalOutboundAction["outcome"], string> = {
+  refused: "refused",
+  drafted: "held as a draft in the Inbox",
+  asked: "asked",
+};
+
+/** A goal's connection grants (#1584): "gmail=send_private" reads "gmail (up to Send privately)", a bare name is read only. */
+function grantsText(connections: string[] | undefined): string {
+  if (!connections?.length) return "None granted";
+  return connections
+    .map((c) => {
+      const [name, cls] = c.split("=", 2).map((s) => s.trim());
+      const label = ACTION_CLASS[(cls || "read") as ActionClass] ?? cls;
+      return `${name} (up to ${label})`;
+    })
+    .join(", ");
+}
+
 /** The goal's outbound action log (#1583): every MCP call above read its agents asked to make. */
 function OutboundSection({ rows }: { rows: GoalOutboundAction[] }) {
   return (
@@ -403,7 +421,7 @@ function OutboundSection({ rows }: { rows: GoalOutboundAction[] }) {
               <span className="font-medium">{ACTION_CLASS[a.class] ?? a.class}</span>
               <span className="text-foreground-muted">
                 {", "}
-                {a.outcome === "refused" ? "refused" : "asked"}, {formatRelativeTime(a.at)}
+                {OUTBOUND_OUTCOME[a.outcome] ?? a.outcome}, {formatRelativeTime(a.at)}
               </span>
               <p className="break-all font-mono text-ui-xs text-foreground-muted">{a.tool}</p>
               {a.seat && <p className="text-foreground-muted">By {a.seat}</p>}
@@ -483,7 +501,7 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
         <Fact label="Autonomy">{goal.autonomy ?? "L0"}</Fact>
         <Fact label="Owner">{goal.pack || "Not set"}</Fact>
         <Fact label="Criteria">{goal.criteria || "Not set"}</Fact>
-        <Fact label="Connections">{goal.connections?.length ? goal.connections.join(", ") : "None granted"}</Fact>
+        <Fact label="Connections">{grantsText(goal.connections)}</Fact>
         <Fact label="Latest measurement">Not measured yet</Fact>
         <Fact label="Spend">Not tracked yet</Fact>
       </dl>

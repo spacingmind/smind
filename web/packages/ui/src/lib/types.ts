@@ -194,8 +194,11 @@ export interface GoalOutboundAction {
   /** The tool's MCP server. */
   target?: string;
   summary?: string;
-  /** "refused": a money or legal call the daemon refused; "asked": it went on to the usual permission path. */
-  outcome: "refused" | "asked";
+  /**
+   * "refused": a money or legal call, or a connection the goal is not granted; "drafted": above the goal's grant, so it waits
+   * as a draft decision in the Inbox (#1584); "asked": it went on to the usual permission path.
+   */
+  outcome: "refused" | "drafted" | "asked";
   /** RFC 3339. */
   at: string;
 }

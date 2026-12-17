@@ -250,7 +250,7 @@ func newGoalFieldFlags(name string, edit bool) *goalFieldFlags {
 	f.budget = fs.Float64("budget", 0, "budget in USD")
 	f.weight = fs.Int("weight", 0, "share weight among active goals, 1 to 10 (unset counts as 1)")
 	f.autonomy = fs.String("autonomy", "", "L0 (default), L1, L2 or L3")
-	f.conns = fs.String("connections", "", "granted connections, comma-separated")
+	f.conns = fs.String("connections", "", "granted connections, comma-separated: name (read) or name=class (up to send_private or publish)")
 	f.asJSON = fs.Bool("json", false, "output JSON")
 	if edit {
 		f.clearDeadline = fs.Bool("clear-deadline", false, "remove the deadline")
