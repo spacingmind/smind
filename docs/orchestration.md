@@ -189,17 +189,18 @@ keeps a stored list when `tools` is absent and clears it with `[]`.
   behind a search tool needs a design decision (a proxy between the agent and
   the server) and is tracked on #1283.
 
-### Fast tools (#1296, stage 1)
+### Fast tools (#1296, #1653)
 
 A managed seat (a lead or a peer) gets a second built-in MCP server,
-`smind-fast` (`smind mcp fast`), with three read-only tools that batch what an
-agent would otherwise do in many small calls:
+`smind-fast` (`smind mcp fast`), with three read-only tools and a check runner
+that batch what an agent would otherwise do in many small calls:
 
 | Tool | What it does |
 |---|---|
 | `fast_search` | Up to 20 queries in one call: `text` (literal), `regex` (RE2), `glob` (file names) and `git` (read-only subcommands: `log`, `show`, `diff`, `ls-files`, `grep`, `blame`, `status`, `rev-parse`, `shortlog`, `ls-tree`, `cat-file`). |
 | `fast_outline` | Functions, methods, types and headings with line numbers for up to 20 files (Go via its parser; Python, JS/TS, Rust, Swift, Kotlin, Java, Markdown and shell by line patterns). |
 | `fast_slice` | Up to 20 line ranges with line numbers (at most 400 lines a range). |
+| `fast_check` | Up to 5 check commands (build, test, lint) run in order with `sh -c` in the worktree, each with its own timeout (default 120 s, at most 600 s); `stopOnFailure` skips the rest after the first one that does not pass. Not read-only. |
 
 - **Scope.** The server serves the agent's working directory (its worktree), or
   `SMIND_FAST_ROOT` when set. A path that leaves the root, through `..` or a
@@ -223,10 +224,22 @@ agent would otherwise do in many small calls:
   the server, and the name `smind-fast` is reserved like `smind`.
 - **Permissions.** The calls go through the provider's permission gate like any
   MCP tool; a policy allow rule per tool (`tool: mcp:smind-fast.fast_search`,
-  and the same for `fast_outline` and `fast_slice`) lets them run without asking.
-- **Not built yet.** Stage 1 is read-only. A check runner and atomic multi-file
-  edits are later stages, and the before/after measurement on the evaluation
-  harness has not been run.
+  and the same for `fast_outline`, `fast_slice` and `fast_check`) lets them run without asking.
+- **Check runner (#1653).** Every `fast_check` command is decided by the
+  permission policy as a `Bash` request in the worktree before it starts, and
+  only an `allow` runs it: a deny or an ask refuses that command (status
+  `refused`) and the others still run. With `steward.policy.enabled` off nothing
+  allows a command, so every command is refused; add `allow` rules for your
+  check commands (for example `go test` as in the policy guide) to use it. A
+  command runs in its own process group with the agent's environment minus
+  `SMIND_*`, no stdin and `GIT_TERMINAL_PROMPT=0`; past its timeout the whole
+  group is killed (status `timeout`). Output (stdout and stderr together) keeps
+  its last 12 KB and says `truncated`. Each result has `status` (`passed`,
+  `failed`, `timeout`, `refused`, `skipped` or `error`), `exitCode` and
+  `durationMs`. A run that calls it counts as one that may have changed files.
+- **Not built yet.** Atomic multi-file edits are a later stage (#1654), and
+  the before/after measurement on the evaluation harness (#1655) has not been
+  run.
 
 `smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
 denied call is logged as a failed call) and calls that re-ran a named tool right
@@ -812,7 +825,7 @@ an approved bug classification, an orchestrating seat can send the issue to
 | Steward seat | `steward_digest_get`, `steward_verdict_submit` |
 | Hosts | `list_hosts` and the host selector on task tools (`cmd/smind/mcp_hosts.go`) |
 | Browser | `browser_open`, `browser_snapshot`, `browser_screenshot`, `browser_tabs`, `browser_wait`, `browser_console`, `browser_close` |
-| Fast tools (`smind mcp fast`) | `fast_search`, `fast_outline`, `fast_slice` |
+| Fast tools (`smind mcp fast`) | `fast_search`, `fast_outline`, `fast_slice`, `fast_check` |
 
 Which tools a seat sees depends on its profile; Peers see no orchestration
 tools.

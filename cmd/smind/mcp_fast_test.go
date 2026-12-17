@@ -5,25 +5,35 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spacingmind/smind/internal/fasttools"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // fastSession wires a fast-child MCP session over a worktree root with the
 // real per-path policy check (floor only: the policy file is off).
 func fastSession(t *testing.T, root string) *mcp.ClientSession {
 	t.Helper()
+	return fastSessionWith(t, root, t.TempDir(), false)
+}
+
+// fastSessionWith is fastSession with a chosen smind home (where the policy
+// file lives) and the policy switch.
+func fastSessionWith(t *testing.T, root, smindHome string, policyOn bool) *mcp.ClientSession {
+	t.Helper()
 	prev := fastPolicyEnabled
-	fastPolicyEnabled = func() bool { return false }
+	fastPolicyEnabled = func() bool { return policyOn }
 	t.Cleanup(func() { fastPolicyEnabled = prev })
-	tools, err := fasttools.New(root, fastPolicyCheck(root, t.TempDir(), "run-1"))
+	tools, err := fasttools.New(root, fastPolicyCheck(root, smindHome, "run-1"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	tools.SetCommandCheck(fastCommandCheck(tools.Root(), smindHome, "run-1"))
 	t1, t2 := mcp.NewInMemoryTransports()
 	if _, err := newFastMCPServer(tools).Connect(context.Background(), t1, nil); err != nil {
 		t.Fatal(err)
@@ -73,8 +83,9 @@ func fastCall(t *testing.T, cs *mcp.ClientSession, tool string, args map[string]
 	}
 }
 
-// The catalogue is pinned: exactly three tools, every one read-only.
-func TestMcpFast_CatalogueIsThreeReadOnlyTools(t *testing.T) {
+// The catalogue is pinned: three read-only tools and fast_check (#1653),
+// which runs commands and so is not marked read-only.
+func TestMcpFast_CatalogueIsPinned(t *testing.T) {
 	cs := fastSession(t, fastWorktree(t))
 	res, err := cs.ListTools(context.Background(), nil)
 	if err != nil {
@@ -83,12 +94,13 @@ func TestMcpFast_CatalogueIsThreeReadOnlyTools(t *testing.T) {
 	var names []string
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
-		if tool.Annotations == nil || !tool.Annotations.ReadOnlyHint {
-			t.Errorf("%s is not marked read-only", tool.Name)
+		readOnly := tool.Annotations != nil && tool.Annotations.ReadOnlyHint
+		if readOnly != (tool.Name != "fast_check") {
+			t.Errorf("%s read-only = %v", tool.Name, readOnly)
 		}
 	}
 	slices.Sort(names)
-	if want := []string{"fast_outline", "fast_search", "fast_slice"}; !slices.Equal(names, want) {
+	if want := []string{"fast_check", "fast_outline", "fast_search", "fast_slice"}; !slices.Equal(names, want) {
 		t.Fatalf("catalogue = %v, want %v", names, want)
 	}
 }
@@ -170,5 +182,63 @@ func TestMcpFast_OutsideRootRefused(t *testing.T) {
 	}}, &out)
 	if len(out) != 1 || out[0].Error == "" {
 		t.Fatalf("an outside path was not refused: %+v", out)
+	}
+}
+
+// fast_check runs a command only when the policy allows it as Bash: with the
+// policy off nothing allows a command, so it is refused and not run.
+func TestMcpFast_Check_PolicyOff_Refused(t *testing.T) {
+	testutil.Integration(t)
+	root := fastWorktree(t)
+	cs := fastSessionWith(t, root, t.TempDir(), false)
+	var out []fasttools.CheckResult
+	fastCall(t, cs, "fast_check", map[string]any{"commands": []any{
+		map[string]any{"command": "touch made-by-check"},
+	}}, &out)
+	if len(out) != 1 || out[0].Status != fasttools.CheckRefused {
+		t.Fatalf("got %+v", out)
+	}
+	if _, err := os.Stat(filepath.Join(root, "made-by-check")); err == nil {
+		t.Fatal("a refused command ran")
+	}
+}
+
+// With the policy on, an allowed command runs and one nothing allows is
+// refused, in the same call.
+func TestMcpFast_Check_PolicyAllowRuns(t *testing.T) {
+	testutil.Integration(t)
+	if runtime.GOOS == "windows" {
+		t.Skip("check commands run with sh")
+	}
+	root := fastWorktree(t)
+	home := t.TempDir()
+	pol := `version: 1
+rules:
+  - id: echo
+    action: allow
+    why: "test"
+    match:
+      tool: Bash
+      command:
+        argv0: echo
+      paths: {within: ["{worktree}"]}
+`
+	if err := os.MkdirAll(filepath.Join(home, "steward"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(home, "steward", "policy.yaml"), []byte(pol), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cs := fastSessionWith(t, root, home, true)
+	var out []fasttools.CheckResult
+	fastCall(t, cs, "fast_check", map[string]any{"commands": []any{
+		map[string]any{"command": "echo allowed-output"},
+		map[string]any{"command": "touch made-by-check"},
+	}}, &out)
+	if len(out) != 2 || out[0].Status != fasttools.CheckPassed || !strings.Contains(out[0].Output, "allowed-output") {
+		t.Fatalf("allowed = %+v", out)
+	}
+	if out[1].Status != fasttools.CheckRefused {
+		t.Fatalf("not allowed = %+v", out[1])
 	}
 }

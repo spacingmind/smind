@@ -25,6 +25,41 @@ var fastPolicyEnabled = func() bool {
 	return err == nil && cfg.Steward.Policy.Enabled
 }
 
+// errFastNotAllowed is what a check command nothing allows says: fast_check
+// runs only what the policy file allows without asking.
+var errFastNotAllowed = errors.New("not allowed without asking: run it with your own shell tool instead")
+
+// fastCommandCheck returns fast_check's per-command check (#1653): the command
+// is decided as a Bash request in the worktree, and only an allow runs it. A
+// deny or an ask (which includes every command while the policy is off, since
+// nothing then allows a command) refuses it.
+func fastCommandCheck(root, smindHome, runID string) func(command string) error {
+	home, _ := os.UserHomeDir()
+	eng := permpolicy.NewEngine(permpolicy.Options{
+		Path:      filepath.Join(smindHome, "steward", "policy.yaml"),
+		Enabled:   fastPolicyEnabled,
+		Home:      home,
+		SmindHome: smindHome,
+	})
+	return func(command string) error {
+		req := permpolicy.Request{Tool: "Bash", Command: command, Cwd: root, Worktree: root, RunID: runID}
+		var d permpolicy.Decision
+		if fastPolicyEnabled() {
+			d = eng.Explain(req).Decision
+		} else {
+			d = permpolicy.Decide(eng.Fill(req), nil)
+		}
+		switch d.Action {
+		case permpolicy.ActionAllow:
+			return nil
+		case permpolicy.ActionDeny:
+			return errFastDenied
+		default:
+			return errFastNotAllowed
+		}
+	}
+}
+
 // fastPolicyCheck returns the per-path check: the permission floor always,
 // plus the policy file's rules when the policy is on. Only a deny refuses;
 // fast tools read, so an ask or no answer is not a reason to stop. The file
