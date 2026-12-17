@@ -1489,6 +1489,18 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   There is no social media channel. Nothing is published without the Human;
   with a GitHub connection granted up to `draft`, a release, tag or merge
   call from the seat is held as a draft too.
+- **Standing rules (issue #1588).** The Human can let one kind of call above
+  a goal's grant run without an answer: `smind goal rule add <id> --connection
+  gmail --class send_private --cap 20` (`goal.addRule`, human-only). A rule
+  names one connection and one class (draft, send_private or publish; money
+  and legal are refused) and a daily cap (UTC). A matching call is held for
+  the cancel window (10 minutes unless `--window` says otherwise), shown in
+  the Inbox and on mobile as a `cancel_window` decision with Cancel and Let it
+  run now. Cancel refuses the call; when the window ends the daemon lets it
+  run, recorded as allowed by rule `goal-standing-rule` and logged as `ran`.
+  A cancelled call is logged as `cancelled`. Past the cap a call becomes a
+  draft as before. `smind goal rule ls <id>` (`goal.rules`) shows each rule
+  with today's count; `smind goal rule rm <id> <rule id>` removes one.
 - **Goal runner (issue #1580).** The daemon passes over every active goal
   when a child run or task, a watched PR or its CI, a verdict or a connection
   event wakes it (30 seconds after the first of a burst), and on an hourly

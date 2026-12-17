@@ -30,12 +30,17 @@ const goalUsage = `usage:
   smind goal class ls [--tool <name>] [--json]
   smind goal class set <tool|mcp__<server>__*> read|draft|send_private|publish|money|legal
   smind goal class rm <tool|mcp__<server>__*>
+  smind goal rule ls <id> [--json]
+  smind goal rule add <id> --connection <name> --class draft|send_private|publish --cap <n> [--window <seconds>] [--json]
+  smind goal rule rm <id> <rule id>
 A new goal starts as a draft. Stopping a goal stops its unfinished children.
 Import creates every goal in the file as a draft. outbound lists the MCP calls
 above read that a goal's agents asked to make. class sets the action class of an
 MCP tool or a whole server; an agent of a goal never makes a money or legal call,
-and a tool with no row is classed by its verb (unknown verbs are legal).
-All but ls, show, export, outbound and class ls are human-only.`
+and a tool with no row is classed by its verb (unknown verbs are legal). rule
+lets one kind of call above a goal's grant run after a cancel window (default
+10 minutes), up to a daily cap; cancel a held call in the Inbox or on mobile.
+All but ls, show, export, outbound, class ls and rule ls are human-only.`
 
 type goalCLI struct {
 	ID          int64      `json:"id"`
@@ -83,6 +88,8 @@ func cmdGoal(args []string) int {
 		return cmdGoalOutbound(args[1:])
 	case "class":
 		return cmdGoalClass(args[1:])
+	case "rule":
+		return cmdGoalRule(args[1:])
 	case "-h", "--help", "help":
 		fmt.Println(goalUsage)
 		return 0

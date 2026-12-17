@@ -393,6 +393,8 @@ const OUTBOUND_OUTCOME: Record<GoalOutboundAction["outcome"], string> = {
   refused: "refused",
   drafted: "held as a draft in the Inbox",
   asked: "asked",
+  ran: "ran by a standing rule after its cancel window",
+  cancelled: "cancelled in its cancel window",
 };
 
 /** A goal's connection grants (#1584): "gmail=send_private" reads "gmail (up to Send privately)", a bare name is read only. */

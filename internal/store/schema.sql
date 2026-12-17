@@ -1618,3 +1618,33 @@ CREATE TABLE IF NOT EXISTS goal_drafts (
 );
 CREATE INDEX IF NOT EXISTS idx_goal_drafts_goal ON goal_drafts(goal_id, id);
 CREATE INDEX IF NOT EXISTS idx_goal_drafts_decision ON goal_drafts(decision_id);
+
+-- Standing rules (#1588): the Human lets one kind of outbound call of a goal
+-- run without an answer, after a cancel window and up to a daily cap. Each
+-- held call is a goal_rule_holds row that waits on a cancel_window decision.
+CREATE TABLE IF NOT EXISTS goal_standing_rules (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id         INTEGER NOT NULL REFERENCES goals(id),
+    connection      TEXT NOT NULL,
+    class           TEXT NOT NULL,
+    daily_cap       INTEGER NOT NULL,
+    cancel_window_s INTEGER NOT NULL,
+    created_by      TEXT NOT NULL DEFAULT '',
+    created_at      TIMESTAMP NOT NULL,
+    UNIQUE (goal_id, connection, class)
+);
+CREATE TABLE IF NOT EXISTS goal_rule_holds (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id     INTEGER NOT NULL REFERENCES goals(id),
+    rule_id     INTEGER NOT NULL,
+    decision_id INTEGER REFERENCES goal_decisions(id),
+    run_id      TEXT NOT NULL DEFAULT '',
+    tool        TEXT NOT NULL,
+    state       TEXT NOT NULL,
+    run_after   TIMESTAMP NOT NULL,
+    decided_by  TEXT NOT NULL DEFAULT '',
+    created_at  TIMESTAMP NOT NULL,
+    decided_at  TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_goal_rule_holds_rule ON goal_rule_holds(rule_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_goal_rule_holds_decision ON goal_rule_holds(decision_id);

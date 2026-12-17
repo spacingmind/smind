@@ -11,7 +11,7 @@ export const INBOX_EMPTY_TEXT = 'Permission requests, pairing requests, host lin
 
 /** waiting: a permission asks for you; warning: a verdict that needs a decision (never a success tint); neutral: the rest. */
 export type InboxTone = 'waiting' | 'warning' | 'neutral';
-export type InboxAction = 'seen' | 'snooze' | 'resolve' | 'open' | 'hosts';
+export type InboxAction = 'seen' | 'snooze' | 'resolve' | 'open' | 'hosts' | 'cancel';
 
 export const SNOOZE_CAP_MS = 24 * 60 * 60 * 1000;
 /** Kept just under the daemon's 24 h limit so a slightly fast phone clock is never refused. */
@@ -68,9 +68,10 @@ const KIND_META: Record<InboxKind, { icon: IconName; label: string; section: str
   verdict: { icon: 'check', label: 'Verdict', section: 'Validator verdicts' },
   stall: { icon: 'warning', label: 'Stalled', section: 'Stalled' },
   run_failed: { icon: 'warning', label: 'Run failed', section: 'Needs you now' },
+  goal_decision: { icon: 'info', label: 'Goal decision', section: 'Goal decisions' },
 };
 /** Host rows come right after permissions: a pairing waits on this human, refusals need a look, a down link can wait. Reviews come before verdicts. */
-const KIND_ORDER: InboxKind[] = ['permission', 'question', 'run_failed', 'host_pair', 'host_refused', 'host_down', 'review', 'verdict', 'stall'];
+const KIND_ORDER: InboxKind[] = ['permission', 'question', 'run_failed', 'goal_decision', 'host_pair', 'host_refused', 'host_down', 'review', 'verdict', 'stall'];
 const HOST_KINDS: readonly InboxKind[] = ['host_pair', 'host_refused', 'host_down'];
 
 /** "just now", "5m ago", "3h ago", "2d ago" from an RFC 3339 instant; unparseable input is shown as it came. */
@@ -84,9 +85,15 @@ export function relativeTime(iso: string, now: number): string {
   return `${Math.floor(s / 86400)}d ago`;
 }
 
-/** Row actions: Mark seen only while unseen; Snooze/Resolve never for a permission or a question (or a "perm:"/"ques:" key); Open always. Host rows open the Hosts screen instead of a task. */
-export function inboxActions(item: Pick<InboxItem, 'key' | 'kind' | 'state' | 'taskId' | 'links'>): InboxAction[] {
+/** A goal_decision row about a call a standing rule holds in its cancel window (#1588): the phone can cancel it. */
+export function isCancelWindow(item: Pick<InboxItem, 'kind' | 'subKind'>): boolean {
+  return item.kind === 'goal_decision' && item.subKind === 'cancel_window';
+}
+
+/** Row actions: Cancel first on a held call; Mark seen only while unseen; Snooze/Resolve never for a permission or a question (or a "perm:"/"ques:" key); Open always. Host rows open the Hosts screen instead of a task. */
+export function inboxActions(item: Pick<InboxItem, 'key' | 'kind' | 'state' | 'taskId' | 'links' | 'subKind'>): InboxAction[] {
   const out: InboxAction[] = [];
+  if (isCancelWindow(item)) out.push('cancel');
   if (item.state === 'new') out.push('seen');
   const answerOnly = item.kind === 'permission' || item.kind === 'question' || item.key.startsWith('perm:') || item.key.startsWith('ques:');
   if (!answerOnly) out.push('snooze', 'resolve');
@@ -127,7 +134,7 @@ export function inboxRow(item: InboxItem, now: number): InboxRowView {
     reviewId: item.links?.reviewId ?? null,
     // A verdict that needs a decision (fail, blocked, scope violation) must not wear the green check of a pass.
     icon: item.kind === 'verdict' && item.attention === 'high' ? 'warning' : meta.icon,
-    label: item.kind === 'verdict' ? (item.attention === 'high' ? 'Needs a decision' : 'Passed') : meta.label,
+    label: item.kind === 'verdict' ? (item.attention === 'high' ? 'Needs a decision' : 'Passed') : isCancelWindow(item) ? 'Runs soon' : meta.label,
     title: item.title,
     summary: item.summary,
     time: relativeTime(item.createdAt, now),

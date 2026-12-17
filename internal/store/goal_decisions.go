@@ -79,6 +79,9 @@ func (s *Store) RaiseGoalDecision(goalID int64, nd goal.NewDecision, raisedBy st
 	if nd.Kind == goal.DecisionRegressed {
 		return GoalDecision{}, fmt.Errorf("%w: only the criteria runner raises a regressed decision", goal.ErrInvalid)
 	}
+	if nd.Kind == goal.DecisionCancelWindow {
+		return GoalDecision{}, fmt.Errorf("%w: only a standing rule raises a cancel_window decision", goal.ErrInvalid)
+	}
 	tx, err := s.db.Begin()
 	if err != nil {
 		return GoalDecision{}, err
@@ -240,6 +243,11 @@ func (s *Store) AnswerGoalDecision(id int64, option, actor string) (GoalDecision
 	}
 	if d.Kind == goal.DecisionDraftApproval {
 		if err := answerGoalDraftTx(tx, id, option, actor, now); err != nil {
+			return GoalDecisionAnswer{}, err
+		}
+	}
+	if d.Kind == goal.DecisionCancelWindow {
+		if err := answerRuleHoldTx(tx, id, option, actor, now); err != nil {
 			return GoalDecisionAnswer{}, err
 		}
 	}

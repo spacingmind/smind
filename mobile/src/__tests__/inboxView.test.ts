@@ -242,4 +242,13 @@ describe('review rows with axes', () => {
       partial: false,
     });
   });
+
+  it('a call a standing rule holds can be cancelled from the phone (#1588)', () => {
+    const held = inboxItem({ key: 'goal_decision:9', kind: 'goal_decision', subKind: 'cancel_window', taskId: undefined, attention: 'high', links: { goalId: 1, goalDecisionId: 9 } });
+    expect(inboxActions(held)).toEqual(['cancel', 'seen', 'snooze', 'resolve']);
+    expect(inboxActions({ ...held, subKind: 'draft_approval' })).not.toContain('cancel');
+    const v = inboxView([held], NOW);
+    expect(v.kind === 'list' && v.sections.map((s) => s.title)).toEqual(['Goal decisions']);
+    expect(v.kind === 'list' && v.sections[0].rows[0].label).toBe('Runs soon');
+  });
 });

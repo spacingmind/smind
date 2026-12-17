@@ -39,3 +39,10 @@ describe("Chief of Staff decisions (#1589)", () => {
     expect(goalDecisionProposesBudget("priority")).toBe(false);
   });
 });
+
+describe("Standing rules (#1588)", () => {
+  it("labels a cancel window decision", () => {
+    expect(goalDecisionLabel("cancel_window")).toBe("Runs soon");
+    expect(goalDecisionProposesBudget("cancel_window")).toBe(false);
+  });
+});

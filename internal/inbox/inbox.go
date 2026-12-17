@@ -795,10 +795,11 @@ func (s *Service) derive() ([]Item, error) {
 // session_budget_exceeded, too_many_denials, memory_limit) is high: only a person can fix
 // it. The key and CreatedAt come from the run, so reads are stable.
 // goalDecisionItem is a goal decision's row. Budget and stalled decisions are
-// high attention: the goal is spending or idle while it waits.
+// high attention: the goal is spending or idle while it waits. So is a
+// cancel_window decision (#1588): its call runs when the window ends.
 func goalDecisionItem(d GoalDecision) Item {
 	attention := "normal"
-	if d.Kind == goal.DecisionBudget || d.Kind == goal.DecisionStalled {
+	if d.Kind == goal.DecisionBudget || d.Kind == goal.DecisionStalled || d.Kind == goal.DecisionCancelWindow {
 		attention = "high"
 	}
 	return Item{

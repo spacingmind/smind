@@ -18,7 +18,7 @@ export type InboxKind =
   | "host_refused"
   | "pr";
 export type InboxState = "new" | "seen" | "snoozed" | "resolved";
-export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed" | "priority" | "quota";
+export type GoalDecisionKind = "plan_approval" | "budget" | "stalled" | "draft_approval" | "regressed" | "priority" | "quota" | "cancel_window";
 
 export interface InboxItem {
   validatorProfile?: string;
@@ -35,7 +35,7 @@ export interface InboxItem {
   action?: FailureAction;
   /** A review item's passes (two-axis reviews only): the pass's seat verdict when done, and its status. */
   axes?: { axis: string; verdict?: string; status?: string; reason?: string }[];
-  /** A goal_decision item's sub-kind (plan_approval, budget, stalled, draft_approval, regressed, priority, quota), question, fixed options and proposed budget. */
+  /** A goal_decision item's sub-kind (plan_approval, budget, stalled, draft_approval, regressed, priority, quota, cancel_window), question, fixed options and proposed budget. */
   subKind?: GoalDecisionKind;
   question?: string;
   options?: { id: string; label: string }[];
@@ -107,6 +107,7 @@ export function goalDecisionLabel(kind: GoalDecisionKind | undefined): string {
   if (kind === "regressed") return "Goal regressed";
   if (kind === "priority") return "Priority";
   if (kind === "quota") return "Quota";
+  if (kind === "cancel_window") return "Runs soon";
   return "Goal decision";
 }
 

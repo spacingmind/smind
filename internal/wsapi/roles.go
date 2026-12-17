@@ -237,6 +237,9 @@ var methodAccessTable = map[string]methodAccess{
 	"actionClass.list":     accessReadOnly,
 	"actionClass.set":      accessOperator,
 	"actionClass.delete":   accessOperator,
+	"goal.rules":           accessReadOnly,
+	"goal.addRule":         accessOperator,
+	"goal.deleteRule":      accessOperator,
 	// Chief of Staff seat (#1589): digests for any viewer; proposals from the seat's run.
 	"goal.digests": accessReadOnly,
 	"goal.propose": accessOperator,

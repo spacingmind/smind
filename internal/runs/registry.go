@@ -2253,7 +2253,7 @@ func (d runPermissionDecider) decide(ctx context.Context, summary string, detail
 	// A goal run's money and legal MCP calls (#1583) are refused before
 	// AutoAccept, the policy engine or a human could allow them; every other
 	// MCP call above read is logged for the goal and goes on as before.
-	if optionID, denyReason, handled := d.applyGoalActionClass(requestID, summary, detail, options); handled {
+	if optionID, denyReason, handled := d.applyGoalActionClass(ctx, requestID, summary, detail, options); handled {
 		if optionID == "" {
 			return "", "", fmt.Errorf("runs: goal action class: no reject option offered for request %q: %+v", requestID, options)
 		}

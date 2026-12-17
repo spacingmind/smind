@@ -5,7 +5,7 @@
 
 import { useCallback, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { markInboxSeen, resolveInbox, snoozeInbox } from '../inbox/api';
+import { cancelHeldAction, markInboxSeen, resolveInbox, snoozeInbox } from '../inbox/api';
 import { useInbox } from '../inbox/useInbox';
 import { InboxRowView, inboxView } from '../inbox/view';
 import { RelayConnection } from '../relay/RelayConnection';
@@ -74,6 +74,7 @@ export function InboxScreen({
       onSeen: (row: InboxRowView) => run(() => markInboxSeen(conn, [row.key])),
       onSnooze: (row: InboxRowView, until: string) => run(() => snoozeInbox(conn, [row.key], until)),
       onResolve: (row: InboxRowView) => run(() => resolveInbox(conn, [row.key])),
+      onCancelHeld: (row: InboxRowView) => run(() => cancelHeldAction(conn, row.key)),
     }),
     [conn, open, onOpenHosts, run],
   );
