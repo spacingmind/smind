@@ -40,10 +40,12 @@ type LearningProbeArm struct {
 	Metrics        string
 	Diff           string
 	FinalMessage   string
-	CheckResult    string
-	CostUSD        float64
-	StartedAt      *time.Time
-	FinishedAt     *time.Time
+	// CheckResult is the unused check_result column: probeCheck was dropped
+	// (#1064), so nothing writes it. It stays so old databases keep loading.
+	CheckResult string
+	CostUSD     float64
+	StartedAt   *time.Time
+	FinishedAt  *time.Time
 }
 
 const probeColumns = `id, workspace_id, proposal_id, quick, status, verdict, verdict_reason,

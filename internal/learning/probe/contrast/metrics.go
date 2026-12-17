@@ -21,9 +21,6 @@ const (
 	RoleB  Role = "B"
 )
 
-// CheckResult is the outcome of the workspace's probeCheck for one arm.
-type CheckResult struct{ Passed bool }
-
 // ArmInput is one arm's decoded run, ready for metric computation.
 type ArmInput struct {
 	Role   Role
@@ -33,8 +30,7 @@ type ArmInput struct {
 	ReportedDenials int
 	CostUSD         float64
 	DurationMs      int64
-	DiffBytes       int64        // bytes of the arm's redacted diff
-	Check           *CheckResult // nil when no probeCheck is configured
+	DiffBytes       int64 // bytes of the arm's redacted diff
 }
 
 // Metrics are the deterministic per-arm facts of ADR-0037 §4.

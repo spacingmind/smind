@@ -79,13 +79,6 @@ type ArmView struct {
 	DiffBytes         int64   `json:"diffBytes"`
 	Diff              string  `json:"diff,omitempty"`
 	FinalMessage      string  `json:"finalMessage,omitempty"`
-	Check             *Check  `json:"check,omitempty"`
-}
-
-// Check is the probeCheck outcome of one arm (present only when configured).
-type Check struct {
-	Passed bool   `json:"passed"`
-	Output string `json:"output,omitempty"`
 }
 
 // MetricRow is one row of the contrast table.

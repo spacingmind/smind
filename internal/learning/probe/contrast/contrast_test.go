@@ -86,32 +86,6 @@ func TestContrast_NoiseFloor(t *testing.T) {
 	})
 }
 
-func TestContrast_CheckWorse(t *testing.T) {
-	pass := CheckResult{Passed: true}
-	fail := CheckResult{Passed: false}
-	cases := []struct {
-		name      string
-		a, b      *CheckResult
-		wantWorse bool
-	}{
-		{"A pass B fail", &pass, &fail, true},
-		{"both pass", &pass, &pass, false},
-		{"no check", nil, nil, false},
-		{"A only", &pass, nil, false},
-		{"B only", nil, &fail, false},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			a := ArmInput{Role: RoleA, Check: c.a}
-			b := ArmInput{Role: RoleB, Check: c.b}
-			got := Build(a, b, nil, "learned-x", "/proj", nil).CheckWorse
-			if got != c.wantWorse {
-				t.Fatalf("CheckWorse = %v, want %v", got, c.wantWorse)
-			}
-		})
-	}
-}
-
 // The replicate's own value must reach the row (found by the live end-to-end:
 // every row had a2 null although the noise was computed from it).
 func TestContrast_ReplicateValueIsCarried(t *testing.T) {

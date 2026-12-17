@@ -369,6 +369,10 @@ Every number must be 1 or more. Budgets must be above 0, and
 `learning.probe.perProbeBudgetUSD` may not exceed `learning.probe.dailyBudgetUSD`.
 `learning.similarity` needs `0 < possible < duplicate <= 1`.
 
+A learned-skill probe compares its control and with-skill replays only. It never
+runs a command of yours (tests, lint) next to them: there is no `probeCheck`
+setting.
+
 The daily budget is a rolling 24-hour window, compared in real time (UTC)
 whatever the local timezone. `learning.dailyBudgetTokens` counts input, output
 and cache-write tokens at full weight and cache reads at 10% (a cache read costs

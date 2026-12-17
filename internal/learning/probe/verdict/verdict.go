@@ -101,11 +101,11 @@ func Decide(in Input) Result {
 	if in.Quick {
 		return Result{Inconclusive, "the quick probe has no noise floor."}
 	}
-	// 6. hurt: worse failures or denials, a worse probeCheck, or the
-	// failure appearing only with the skill.
+	// 6. hurt: worse failures or denials, or the failure appearing only
+	// with the skill. (There is no probeCheck: running a Human-written
+	// command next to an arm was dropped, #1064.)
 	if rowWorse(in.Contrast, contrast.KeyFailedToolCalls) ||
-		rowWorse(in.Contrast, contrast.KeyPermissionDenials) ||
-		in.Contrast.CheckWorse {
+		rowWorse(in.Contrast, contrast.KeyPermissionDenials) {
 		return Result{Hurt, "the skill made the replay worse on a measured count."}
 	}
 	if in.HasSignature && !recurred(in.Contrast, contrast.RoleA) && recurred(in.Contrast, contrast.RoleB) {
@@ -116,7 +116,7 @@ func Decide(in Input) Result {
 	if in.HasSignature &&
 		recurred(in.Contrast, contrast.RoleA) && recurred(in.Contrast, contrast.RoleA2) &&
 		!recurred(in.Contrast, contrast.RoleB) &&
-		!anyRowWorse(in.Contrast) && !in.Contrast.CheckWorse {
+		!anyRowWorse(in.Contrast) {
 		return Result{Helped, "the skill fixes the observed failure here."}
 	}
 	// 8. no effect: loaded, nothing worse, and the failure state matches
