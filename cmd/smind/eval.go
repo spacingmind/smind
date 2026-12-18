@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,6 +23,7 @@ const cmdEvalUsage = `usage: smind eval run <set.yaml> --workspace <id> [--profi
        smind eval ls <set>
        smind eval show <set> <runId>                 (JSON export of one run)
        smind eval compare <set> <baselineRunId> [<runId>] [--json]   (default: the latest run)
+       smind eval labels [--kind handoff|steward]    (the Human's review labels as JSON lines)
 
 An eval set is a YAML file: name, optional base (git ref) and cases, each with an
 id, a prompt and checks ({name, run}; the same go test / vitest commands a
@@ -29,7 +31,11 @@ validation contract allows). "run" is an ON-DEMAND LIVE ACTION: it starts real
 agent runs on the chosen profile and spends that provider's quota. Every case
 runs as a task of the --workspace you name, so give it a workspace you keep for
 evals; the case tasks stay there (archive them when done) so a failing case can
-be diagnosed with its run id. Results are stored under <smind home>/eval/results.`
+be diagnosed with its run id. Results are stored under <smind home>/eval/results.
+
+"labels" prints the labelled dataset the Human builds while reviewing: each
+accepted/rejected handoff and each agree/disagree with a steward verdict, one
+JSON object per line, oldest first.`
 
 type evalIO struct {
 	out, errOut io.Writer
@@ -50,7 +56,7 @@ func cmdEval(args []string) int {
 func runEval(args []string, env evalIO) int {
 	asJSON := false
 	var workspaceID, profileID int64
-	baseline := ""
+	baseline, kind := "", ""
 	var rest []string
 	for i := 0; i < len(args); i++ {
 		a := args[i]
@@ -86,6 +92,12 @@ func runEval(args []string, env evalIO) int {
 				return 2
 			}
 			baseline = v
+		case "--kind":
+			v, ok := val()
+			if !ok {
+				return 2
+			}
+			kind = v
 		default:
 			rest = append(rest, a)
 		}
@@ -130,9 +142,41 @@ func runEval(args []string, env evalIO) int {
 			return usage()
 		}
 		return evalCompare(rest[1], rest[2], rest[3:], asJSON, env)
+	case "labels":
+		if len(rest) != 1 {
+			return usage()
+		}
+		return evalLabels(kind, env)
 	default:
 		return usage()
 	}
+}
+
+// evalLabels prints review.labels.export (#1284) as JSON lines, the format
+// an eval harness reads one record at a time.
+func evalLabels(kind string, env evalIO) int {
+	client, err := env.dial(context.Background())
+	if err != nil {
+		fmt.Fprintln(env.errOut, err)
+		return 1
+	}
+	defer client.Close()
+	var res struct {
+		Labels []json.RawMessage `json:"labels"`
+	}
+	if err := client.Call(context.Background(), "review.labels.export", map[string]any{"kind": kind}, &res); err != nil {
+		fmt.Fprintf(env.errOut, "eval labels: %v\n", err)
+		return 1
+	}
+	for _, l := range res.Labels {
+		var b bytes.Buffer
+		if err := json.Compact(&b, l); err != nil {
+			fmt.Fprintf(env.errOut, "eval labels: %v\n", err)
+			return 1
+		}
+		fmt.Fprintln(env.out, b.String())
+	}
+	return 0
 }
 
 func evalCompare(set, baseID string, cur []string, asJSON bool, env evalIO) int {

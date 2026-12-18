@@ -83,6 +83,15 @@ export interface StewardReview {
   costUsd: number;
   createdAt: string;
   finishedAt?: string;
+  /** The Human's agree/disagree with the verdict (#1284), an eval label; absent until given. */
+  humanLabel?: StewardHumanLabel;
+}
+
+/** The Human's label on a steward verdict: never changes the review. */
+export interface StewardHumanLabel {
+  label: string;
+  reason?: string;
+  createdAt: string;
 }
 
 /** The verdict as the card's chip: a label plus the tone it is drawn in. Never throws, never empty. */

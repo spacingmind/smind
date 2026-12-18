@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -273,6 +274,17 @@ type View struct {
 	StewardTaskID  int64       `json:"stewardTaskId"`
 	CreatedAt      time.Time   `json:"createdAt"`
 	FinishedAt     *time.Time  `json:"finishedAt,omitempty"`
+	// HumanLabel is the Human's agree/disagree with the verdict (#1284), a
+	// label for the eval harness with no effect on the review; absent until
+	// the Human labels it.
+	HumanLabel *HumanLabel `json:"humanLabel,omitempty"`
+}
+
+// HumanLabel is the Human's label on a steward verdict (store review_labels).
+type HumanLabel struct {
+	Label     string    `json:"label"` // agree | disagree
+	Reason    string    `json:"reason,omitempty"`
+	CreatedAt time.Time `json:"createdAt"`
 }
 
 // View reads review id with its staleness and merge-ready label.
@@ -403,6 +415,11 @@ func (s *Service) viewCached(row store.StewardReview, latestReviewID, latestFull
 		Summary: row.Summary, BlockedReason: row.BlockedReason, ScopeViolation: row.ScopeViolation, CostUSD: row.CostUSD,
 		RunID: row.RunID, StewardTaskID: row.StewardTaskID, CreatedAt: row.CreatedAt, FinishedAt: row.FinishedAt,
 		Findings: []AxisFinding{}, Gates: []Gate{}, Frames: []FrameView{}}
+	if l, err := s.DB.GetReviewLabel(store.ReviewLabelKindSteward, strconv.FormatInt(row.ID, 10)); err == nil {
+		v.HumanLabel = &HumanLabel{Label: l.Label, Reason: l.Reason, CreatedAt: l.CreatedAt}
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return View{}, fmt.Errorf("steward review %d: label: %w", row.ID, err)
+	}
 	if row.FindingsJSON != "" {
 		if err := json.Unmarshal([]byte(row.FindingsJSON), &v.Findings); err != nil {
 			return View{}, fmt.Errorf("steward review %d: findings: %w", row.ID, err)

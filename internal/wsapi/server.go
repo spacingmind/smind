@@ -846,7 +846,8 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	// permission effect (the names deliberately match neither approve,
 	// deny nor respond, ADR-0017 #1).
 	hs["handoff.submit"] = handleHandoffSubmit(wm, reg, newBuilderGate(wm, db))
-	hs["handoff.review"] = handleHandoffReview(reg, admit)
+	hs["handoff.review"] = handleHandoffReview(reg, admit, db)
+	hs["review.labels.export"] = handleReviewLabelsExport(db)
 	hs["handoff.show"] = handleHandoffShow(db)
 	hs["daemon.info"] = handleDaemonInfo(info, reg)
 	hs["run.attachment"] = handleRunAttachment(reg)

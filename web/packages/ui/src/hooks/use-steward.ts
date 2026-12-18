@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
@@ -40,5 +40,22 @@ export function useStewardFrame(reviewId: number, name: string) {
       if (!client) throw new Error("no daemon connection");
       return client.call<{ contentType: string; data: string }>("steward.frame", { reviewId, name });
     },
+  });
+}
+
+/**
+ * The Human's agree/disagree with a finished verdict (`steward.label`, #1284): a label for the eval
+ * harness that changes nothing about the review. The daemon answers with the review, which replaces
+ * the cached one so the card shows the label at once.
+ */
+export function useLabelStewardReview(reviewId: number) {
+  const { client } = useDaemonConnection();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { label: "agree" | "disagree"; reason: string }): Promise<StewardReview> => {
+      if (!client) throw new Error("no daemon connection");
+      return client.call<StewardReview>("steward.label", { reviewId, label: p.label, reason: p.reason });
+    },
+    onSuccess: (review) => queryClient.setQueryData(queryKeys.stewardReview(reviewId), review),
   });
 }

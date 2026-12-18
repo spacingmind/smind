@@ -300,6 +300,11 @@ func TestHandoffReview_RecordedAndVisible(t *testing.T) {
 	if h.ReviewOutcome != store.HandoffReviewRejected || h.ReviewReason != "the named test was never run" {
 		t.Fatalf("review on the row = {%q, %q}, want {rejected, the reason}", h.ReviewOutcome, h.ReviewReason)
 	}
+	// The Human's review is also an eval label (#1284).
+	if l, err := e.db.GetReviewLabel(store.ReviewLabelKindHandoff, runID); err != nil ||
+		l.Label != store.HandoffReviewRejected || l.Judged != store.HandoffDelivered || l.TaskID != task.ID {
+		t.Fatalf("handoff label = %+v, %v; want the rejected review of a delivered handoff", l, err)
+	}
 
 	// And it is visible on the run payload.
 	var rows []struct {

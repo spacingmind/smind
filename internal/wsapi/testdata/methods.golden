@@ -195,6 +195,7 @@ provider.setEnv
 provider.setSecret
 provider.test
 provider.updateInstance
+review.labels.export
 run.answerPermission
 run.answerQuestion
 run.attach
@@ -224,6 +225,7 @@ steward.cancel
 steward.digest.get
 steward.frame
 steward.get
+steward.label
 steward.list
 steward.review
 steward.verdict.submit

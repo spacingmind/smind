@@ -1683,3 +1683,17 @@ CREATE TABLE IF NOT EXISTS plugin_notices (
     created_at TIMESTAMP NOT NULL,
     UNIQUE (plugin_id, key)
 );
+-- Review labels (#1284): the Human's accept/reject of a handoff and
+-- agree/disagree with a steward verdict, kept as the eval harness's labelled
+-- dataset. One row per (kind, subject): a later label replaces the earlier.
+CREATE TABLE IF NOT EXISTS review_labels (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind       TEXT NOT NULL,              -- handoff | steward
+    subject    TEXT NOT NULL,              -- handoff: run id; steward: review id
+    task_id    INTEGER NOT NULL DEFAULT 0,
+    judged     TEXT NOT NULL DEFAULT '',   -- the labelled call: handoff outcome or steward verdict
+    label      TEXT NOT NULL,              -- handoff: accepted | rejected; steward: agree | disagree
+    reason     TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP NOT NULL,
+    UNIQUE (kind, subject)
+);

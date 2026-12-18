@@ -140,6 +140,11 @@ var HumanOnlyRPCs = []string{
 	// cache.trim (#1452) removes entries of the Go build cache every worktree
 	// shares: only the Human trims it (cache.usage is refused to agents too).
 	"cache.trim",
+	// steward.label and review.labels.export (#1284) are the Human's labels
+	// on agent judgements, the eval harness's dataset: an agent cannot label
+	// its own verdicts or read the labels it would be scored against.
+	"steward.label",
+	"review.labels.export",
 }
 
 // PendingHumanOnlyRPCs are the entries of HumanOnlyRPCs whose handlers are not
@@ -186,6 +191,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"turn"}, verbs: []string{"undo"}, bare: true},
 	// A live eval spends a provider's quota on every case (#1153): on demand, by a person.
 	{path: []string{"eval"}, verbs: []string{"run"}, bare: true},
+	// eval labels (#1284) reads the Human's review labels: an agent must not
+	// see the labels it would be scored against.
+	{path: []string{"eval"}, verbs: []string{"labels"}},
 	{path: []string{"profile"}, verbs: []string{"add", "edit"}, bare: true},
 	{path: []string{"profile", "seed"}, flag: "--apply", bare: true},
 	// ADR-0062 section 2b: not bare, because `npm config set` and

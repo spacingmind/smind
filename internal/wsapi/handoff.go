@@ -288,8 +288,9 @@ func checkHandoffCandidate(wm *workspace.Manager, taskID int64, cand store.Hando
 // handleHandoffReview records the Lead's accepted/rejected plus its reason
 // on a run's handoff row (#1068). It reviews work; it has no permission
 // effect. A run-scoped reviewer must target a strict descendant of its own
-// task (a Lead reviews its children); a human reviews anything.
-func handleHandoffReview(reg *runs.Registry, admit *seatAdmission) handlerFunc {
+// task (a Lead reviews its children); a human reviews anything. A human's
+// review is also kept as a review label (#1284), the eval harness's dataset.
+func handleHandoffReview(reg *runs.Registry, admit *seatAdmission, db *store.Store) handlerFunc {
 	return func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			RunID    string `json:"runId"`
@@ -322,6 +323,16 @@ func handleHandoffReview(reg *runs.Registry, admit *seatAdmission) handlerFunc {
 		}
 		if err := reg.ReviewHandoff(p.RunID, p.Decision, p.Reason, time.Now().UTC()); err != nil {
 			return nil, fmt.Errorf("handoff.review: %w", err)
+		}
+		if rc != nil && !rc.runScoped && db != nil {
+			judged := ""
+			if h, err := db.GetRunHandoff(p.RunID); err == nil {
+				judged = h.Outcome
+			}
+			if _, err := db.RecordReviewLabel(store.ReviewLabel{Kind: store.ReviewLabelKindHandoff, Subject: p.RunID,
+				TaskID: st.TaskID, Judged: judged, Label: p.Decision, Reason: p.Reason}, time.Now()); err != nil {
+				return nil, fmt.Errorf("handoff.review: the review is stored but its label is not: %w", err)
+			}
 		}
 		return handoffReviewResult{RunID: p.RunID, Decision: p.Decision, Reason: p.Reason}, nil
 	}
