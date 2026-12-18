@@ -1,5 +1,40 @@
 # Changelog
 
+## [0.29.2](https://github.com/spacingmind/smind/compare/v0.29.1...v0.29.2) (2026-12-18)
+
+
+### Features
+
+* action classes for MCP tools and an outbound action log ([#1583](https://github.com/spacingmind/smind/issues/1583)) ([#1640](https://github.com/spacingmind/smind/issues/1640)) ([7305655](https://github.com/spacingmind/smind/commit/7305655c5433aeaa1d65645cd1fd992055aad872))
+* active goals share run slots and daily spend by weight ([#1590](https://github.com/spacingmind/smind/issues/1590)) ([#1638](https://github.com/spacingmind/smind/issues/1638)) ([02fa792](https://github.com/spacingmind/smind/commit/02fa7924d39d0d4f52311605b0a10eb4c7b57032))
+* auto-enqueue pull requests on a validated head ([#1420](https://github.com/spacingmind/smind/issues/1420)) ([#1646](https://github.com/spacingmind/smind/issues/1646)) ([9d4da77](https://github.com/spacingmind/smind/commit/9d4da77d301951c14862dbf7b52ff7800651098a))
+* autonomy levels gate goal steps and record changes ([#1587](https://github.com/spacingmind/smind/issues/1587)) ([#1630](https://github.com/spacingmind/smind/issues/1630)) ([03e20a1](https://github.com/spacingmind/smind/commit/03e20a163b9f146e43678066eafe38636ed3acab))
+* bundled fast tools stage 1 (read-only search, outlines, slices) ([#1296](https://github.com/spacingmind/smind/issues/1296)) ([#1652](https://github.com/spacingmind/smind/issues/1652)) ([cde0697](https://github.com/spacingmind/smind/commit/cde06976f8326e964c20aa830904d536141beea8))
+* capacity nudge offers goal work first ([#1581](https://github.com/spacingmind/smind/issues/1581)) ([#1635](https://github.com/spacingmind/smind/issues/1635)) ([adb8bfa](https://github.com/spacingmind/smind/commit/adb8bfad7712a7746fcbceb7bed729d388d67812))
+* Chief of Staff seat proposes goal priority and quota ([#1589](https://github.com/spacingmind/smind/issues/1589)) ([#1637](https://github.com/spacingmind/smind/issues/1637)) ([d48b7cd](https://github.com/spacingmind/smind/commit/d48b7cddecce21224668f0a706787d8044580a1f))
+* company profile in the first prompt ([#1573](https://github.com/spacingmind/smind/issues/1573)) ([#1626](https://github.com/spacingmind/smind/issues/1626)) ([e6094e9](https://github.com/spacingmind/smind/commit/e6094e97b4fdac8d04a561300daf6f12e9bd7427))
+* daily goal digest and goal alerts ([#1582](https://github.com/spacingmind/smind/issues/1582)) ([#1636](https://github.com/spacingmind/smind/issues/1636)) ([6c66340](https://github.com/spacingmind/smind/commit/6c663402586bc38fbb04ac1de9e21045311e1c74))
+* **eval:** keep the Human's review labels as an eval dataset ([#1284](https://github.com/spacingmind/smind/issues/1284)) ([#1662](https://github.com/spacingmind/smind/issues/1662)) ([ce7255c](https://github.com/spacingmind/smind/commit/ce7255c2863236c471e67d6065a083ccfdd907b7))
+* fast_check runs several check commands in one call ([#1659](https://github.com/spacingmind/smind/issues/1659)) ([0da9320](https://github.com/spacingmind/smind/commit/0da9320e48959b2d13fa037f789851eaf493676b))
+* fast_edit applies multi-file replacements as one change ([#1660](https://github.com/spacingmind/smind/issues/1660)) ([4866f51](https://github.com/spacingmind/smind/commit/4866f5116428b3caa16b343546bf526b5bba3c84)), closes [#1654](https://github.com/spacingmind/smind/issues/1654)
+* goal criteria scripts and regressions ([#1576](https://github.com/spacingmind/smind/issues/1576)) ([#1632](https://github.com/spacingmind/smind/issues/1632)) ([14370f5](https://github.com/spacingmind/smind/commit/14370f52c23da3fdc9467af7217a93f12fa6fc2f))
+* goal decisions in the Inbox ([#1579](https://github.com/spacingmind/smind/issues/1579)) ([#1629](https://github.com/spacingmind/smind/issues/1629)) ([787bd69](https://github.com/spacingmind/smind/commit/787bd69e727c718557dc1ba362a50aa49054d183))
+* goal page shows progress, spend, linked work and pending decisions; mobile goals list ([#1575](https://github.com/spacingmind/smind/issues/1575)) ([#1661](https://github.com/spacingmind/smind/issues/1661)) ([415b7dd](https://github.com/spacingmind/smind/commit/415b7ddbedbd3a5ff5a2f04c0d069bd48db9fc16))
+* goal planner skill and goal_plan_submit ([#1577](https://github.com/spacingmind/smind/issues/1577)) ([#1633](https://github.com/spacingmind/smind/issues/1633)) ([797f2da](https://github.com/spacingmind/smind/commit/797f2daec1483beba1374c2861d5f3e6eca998f9))
+* goal runner loop with stop conditions ([#1580](https://github.com/spacingmind/smind/issues/1580)) ([#1639](https://github.com/spacingmind/smind/issues/1639)) ([97ce9d6](https://github.com/spacingmind/smind/commit/97ce9d677fcbd918606707fe2f000169ddae04bc))
+* goal spend ledger and budget stop ([#1574](https://github.com/spacingmind/smind/issues/1574)) ([#1631](https://github.com/spacingmind/smind/issues/1631)) ([21ce43b](https://github.com/spacingmind/smind/commit/21ce43b4a20f52096285cc69147f2b7be9e4b024))
+* goal store, CLI and human-only RPCs ([#1572](https://github.com/spacingmind/smind/issues/1572)) ([#1627](https://github.com/spacingmind/smind/issues/1627)) ([102698b](https://github.com/spacingmind/smind/commit/102698be8c04f78b7ddad929a5c158bf6f4c0637))
+* Growth pack with drafted release notes, changelog and docs link reports ([#1643](https://github.com/spacingmind/smind/issues/1643)) ([9de7ebe](https://github.com/spacingmind/smind/commit/9de7ebe30b3863aa0e69e7d85e895c7716ee07d5))
+* open issues and tasks from an approved goal plan ([#1578](https://github.com/spacingmind/smind/issues/1578)) ([#1634](https://github.com/spacingmind/smind/issues/1634)) ([0ef9d82](https://github.com/spacingmind/smind/commit/0ef9d82af1f02b50c9a2d579fc97782d2ca68f08))
+* per-goal connection grants with a class ceiling ([#1584](https://github.com/spacingmind/smind/issues/1584)) ([#1641](https://github.com/spacingmind/smind/issues/1641)) ([cefbfd9](https://github.com/spacingmind/smind/commit/cefbfd9dfdc0cda6048657a18263eb43f9e5a794))
+* plugin Inbox notices with deploy-on-merge and board-sync examples ([#1656](https://github.com/spacingmind/smind/issues/1656)) ([dfe7a82](https://github.com/spacingmind/smind/commit/dfe7a8245ab5591cbb3d429d29d1c20f025aa926))
+* smind update --from-source builds and installs a git ref ([#1424](https://github.com/spacingmind/smind/issues/1424)) ([#1651](https://github.com/spacingmind/smind/issues/1651)) ([d0e93cd](https://github.com/spacingmind/smind/commit/d0e93cdd2fcbf244aa5c7bc05c764221ffe60bb4))
+* standing rules for outbound goal calls with a cancel window and a daily cap ([#1588](https://github.com/spacingmind/smind/issues/1588)) ([#1644](https://github.com/spacingmind/smind/issues/1644)) ([80b6520](https://github.com/spacingmind/smind/commit/80b6520d363ed0cc7d50a1eddf78f30138077019))
+* Support pack with drafted replies that wait for the Human ([#1585](https://github.com/spacingmind/smind/issues/1585)) ([#1642](https://github.com/spacingmind/smind/issues/1642)) ([3df5a16](https://github.com/spacingmind/smind/commit/3df5a160201d0522bfcc4981ca66367674bbc165))
+* web and mobile switch for per-workspace auto-enqueue ([#1647](https://github.com/spacingmind/smind/issues/1647)) ([#1648](https://github.com/spacingmind/smind/issues/1648)) ([621e402](https://github.com/spacingmind/smind/commit/621e402a6e7ebf0379b00d8006546e69da3cac3b))
+* **web:** goals list and goal page ([#1575](https://github.com/spacingmind/smind/issues/1575)) ([#1628](https://github.com/spacingmind/smind/issues/1628)) ([6c69728](https://github.com/spacingmind/smind/commit/6c697284acd344b32c1a7d5243e73512035c55b7))
+* **web:** Settings -&gt; Memory to review the scoped agent memory ([#1293](https://github.com/spacingmind/smind/issues/1293)) ([#1624](https://github.com/spacingmind/smind/issues/1624)) ([f5c1219](https://github.com/spacingmind/smind/commit/f5c1219fe915e33b5a1b5d896c5c0011cd59f625))
+
 ## [0.29.1](https://github.com/spacingmind/smind/compare/v0.29.0...v0.29.1) (2026-12-15)
 
 
