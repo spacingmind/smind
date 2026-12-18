@@ -32,17 +32,17 @@
         {
           "type": "toml",
           "path": "desktop/src-tauri/Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='smind-desktop')].version"
+          "jsonpath": "$.package[?(@.name.value=='smind-desktop')].version"
         },
         {
           "type": "toml",
           "path": "desktop/src-tauri/Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='smind-daemon-client')].version"
+          "jsonpath": "$.package[?(@.name.value=='smind-daemon-client')].version"
         },
         {
           "type": "toml",
           "path": "desktop/daemon-client/Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='smind-daemon-client')].version"
+          "jsonpath": "$.package[?(@.name.value=='smind-daemon-client')].version"
         }
       ],
       "target-branch": "develop"
