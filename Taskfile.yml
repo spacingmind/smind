@@ -175,7 +175,7 @@ tasks:
         fi
 
   check:versions:
-    desc: Verify the four desktop version fields match the release manifest
+    desc: Verify the desktop version fields and Cargo.lock entries match the release manifest
     cmds:
       - ./scripts/check-version-sync.sh
 
