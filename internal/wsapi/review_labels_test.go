@@ -55,7 +55,7 @@ func TestReviewLabels_ExportedForEval(t *testing.T) {
 		t.Fatalf("view label = %+v, want the disagree", v.HumanLabel)
 	}
 	// A label is not a verdict: the review is unchanged.
-	if after := e.row(t, r.ReviewID); after.Verdict != steward.VerdictAccepted || after.Status != "done" {
+	if after := e.row(t, r.ReviewID); after.Verdict != steward.VerdictAccepted || after.FinishedAt == nil {
 		t.Fatalf("labelled review row = %+v, want the seat's ACCEPTED untouched", after)
 	}
 
