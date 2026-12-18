@@ -29,8 +29,11 @@ smind plugin enable support --yes
 
 1. Create a goal for support (`--pack support`) and grant it the GitHub
    connection read only (`--connections github`), as #1584 describes.
-2. Link a task to the goal and run `support:responder` on it, by hand or from
-   a scheduled automation, with `/support-pass`.
+2. Link a task to the goal and run `support:responder` on it once, by hand,
+   with `/support-pass`. From then on the goal runner starts the seat on that
+   task by itself when new issues or Discussions arrive (looked for at most
+   every 10 minutes), one run at a time and never for items from before the
+   first look.
 3. Each draft waits in the Inbox as a draft approval. The goal page lists the
    drafts and their state.
 

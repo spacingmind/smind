@@ -1575,6 +1575,14 @@ CREATE TABLE IF NOT EXISTS goal_passes (
 );
 CREATE INDEX IF NOT EXISTS idx_goal_passes_goal ON goal_passes(goal_id, id);
 
+-- Support watch (#1585): the goal runner starts a goal's Support seat when
+-- GitHub issues or Discussions newer than seen_at arrive. seen_at moves on
+-- only when a seat run was started (or on the first look, which starts none).
+CREATE TABLE IF NOT EXISTS goal_support_watch (
+    goal_id INTEGER PRIMARY KEY REFERENCES goals(id),
+    seen_at TIMESTAMP NOT NULL
+);
+
 -- Action classes (#1583): the Human's class table for MCP tools. tool is an
 -- exact tool name (mcp__github__create_issue) or a whole server
 -- (mcp__github__*); a tool with no row takes the built-in default.

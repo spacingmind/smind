@@ -1597,6 +1597,17 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   draft_approval decision in the Inbox; the Human's answer marks it approved
   or rejected, and smind never posts it. A goal holds at most 20 waiting
   drafts. The goal page and `goal.get` list them.
+  The goal runner starts the seat by itself when new items arrive. Start the
+  seat once, by hand, on a task linked to the goal (the pack's
+  `/support-pass` command); from then on the task is the goal's seat. At most
+  every 10 minutes a runner pass looks in the task's repository for issues
+  and Discussions created after the goal's watermark. When there are any and
+  the task is idle, it sends the seat one prompt naming them, as an
+  automation run of the seat profile, so the goal's budget and grants apply,
+  and moves the watermark. A busy task starts nothing and the next look tries
+  again, so there is at most one seat run at a time. The first look only sets
+  the watermark: items from before it are not new. The pass's next work says
+  how many items woke the seat.
 - **Growth pack (issue #1586).** The built-in Growth pack
   (`smind plugin install builtin:growth`) adds the `growth:writer` seat and
   three skills, and uses the same `goal.draft` call on its own channels:
@@ -1638,8 +1649,11 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   items and no linked tasks yet, do not count. "Keep going" on a stalled
   decision resumes the goal. A pass also wakes the plan applier when an
   approved plan has items left; the capacity nudge then hands the goal's
-  issues to the existing seats. Hourly passes are always recorded, event
-  passes only when they found progress or stopped the goal; the goal page
+  issues to the existing seats. A goal with a Support seat also starts it
+  when new issues or Discussions arrived (see the Support pack above). Hourly
+  passes are always recorded, event
+  passes only when they found progress, stopped the goal or started the
+  Support seat; the goal page
   lists the newest (`goal.get` returns 10, `goal.passes {id, limit?}` more).
 - **Criteria (issue #1576).** Criteria that read `script:<name>` name a
   script in `.smind/criteria/<name>` of the workspace checkout, the Human's own
