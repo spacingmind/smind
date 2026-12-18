@@ -14,8 +14,10 @@ import (
 //   - drafts: how many of the goal's drafts the Human approved as drafted and
 //     how many were rejected (a draft cannot be edited in smind, so a
 //     rejection is the sign the draft needed work);
-//   - reverts: smind does not see reverts of merged work yet, so they are
-//     reported as not measured and never as zero.
+//   - reverts: of the merged pull requests of the goal's linked tasks, how
+//     many a merged GitHub revert pull request undid. They are measured only
+//     after the goal runner's first complete look (goal_reverts.go), and
+//     reported as not measured, never as zero, before it.
 
 // GoalEvidence is the evidence for one goal's autonomy level.
 type GoalEvidence struct {
@@ -29,12 +31,16 @@ type GoalEvidence struct {
 	// DraftsApproved and DraftsRejected count the goal's answered drafts.
 	DraftsApproved int `json:"draftsApproved"`
 	DraftsRejected int `json:"draftsRejected"`
-	// RevertsMeasured is false: reverts of merged work are not recorded yet.
+	// RevertsMeasured is true once the goal runner looked for reverts.
 	RevertsMeasured bool `json:"revertsMeasured"`
+	// MergedPRs counts the merged pull requests of the goal's linked tasks;
+	// RevertedPRs those of them found reverted.
+	MergedPRs   int `json:"mergedPrs"`
+	RevertedPRs int `json:"revertedPrs"`
 }
 
-// GoalEvidence reads the evidence for goal goalID from its own runs (goal_runs)
-// and drafts. Child goals keep their own evidence.
+// GoalEvidence reads the evidence for goal goalID from its own runs (goal_runs),
+// drafts and the reverts of its merged pull requests. Child goals keep their own evidence.
 func (s *Store) GoalEvidence(goalID int64) (GoalEvidence, error) {
 	var ev GoalEvidence
 	rows, err := s.db.Query(`SELECT h.task_id, h.review_outcome FROM run_handoffs h
@@ -77,6 +83,23 @@ func (s *Store) GoalEvidence(goalID int64) (GoalEvidence, error) {
 		FROM goal_drafts WHERE goal_id = ?`, goal.DraftApproved, goal.DraftRejected, goalID).Scan(&ev.DraftsApproved, &ev.DraftsRejected)
 	if err != nil {
 		return GoalEvidence{}, fmt.Errorf("goal evidence drafts: %w", err)
+	}
+	if _, ev.RevertsMeasured, err = s.GoalRevertsCheckedAt(goalID); err != nil {
+		return GoalEvidence{}, err
+	}
+	merged, err := s.GoalMergedPRs(goalID)
+	if err != nil {
+		return GoalEvidence{}, err
+	}
+	reverted, err := s.GoalRevertedPRs(goalID)
+	if err != nil {
+		return GoalEvidence{}, err
+	}
+	ev.MergedPRs = len(merged)
+	for _, p := range merged {
+		if reverted[GoalPRKey(p.Repo, p.Number)] {
+			ev.RevertedPRs++
+		}
 	}
 	return ev, nil
 }

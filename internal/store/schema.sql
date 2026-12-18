@@ -1582,6 +1582,22 @@ CREATE TABLE IF NOT EXISTS goal_support_watch (
     goal_id INTEGER PRIMARY KEY REFERENCES goals(id),
     seen_at TIMESTAMP NOT NULL
 );
+-- Reverts of a goal's merged work (#1587). The goal runner looks, at most
+-- every few hours, for merged GitHub revert pull requests of the merged pull
+-- requests of the goal's linked tasks; checked_at is its newest complete look
+-- (none yet = reverts not measured). A found revert is kept for good.
+CREATE TABLE IF NOT EXISTS goal_revert_watch (
+    goal_id    INTEGER PRIMARY KEY REFERENCES goals(id),
+    checked_at TIMESTAMP NOT NULL
+);
+CREATE TABLE IF NOT EXISTS goal_pr_reverts (
+    goal_id     INTEGER NOT NULL REFERENCES goals(id),
+    repo        TEXT NOT NULL,
+    pr_number   INTEGER NOT NULL,
+    reverted_by INTEGER NOT NULL,
+    found_at    TIMESTAMP NOT NULL,
+    PRIMARY KEY (goal_id, repo, pr_number)
+);
 
 -- Action classes (#1583): the Human's class table for MCP tools. tool is an
 -- exact tool name (mcp__github__create_issue) or a whole server
