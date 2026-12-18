@@ -1737,7 +1737,12 @@ attempt of that step only.
 Every write (save, delete, start, retry, stop) is Human-only; agents can
 neither read nor change workflows. RPCs: `workflow.list|get|save|delete|start|
 runs|run|retry|stop`. CLI: `smind workflow save|list|show|delete|start|runs|
-run|retry|stop`. Not yet: an MCP tool to start a workflow and a web UI.
+run|retry|stop`. Web: the Automations page has a Workflows section that
+starts a workspace's saved workflow with an input and lists the newest runs
+with their current step, every step attempt (each linked to its chat), Retry
+for a failed or stopped run and Stop for a running one. It re-reads the runs
+every 10 seconds while one runs; workflows are still written and saved with
+the CLI. Not yet: an MCP tool to start a workflow.
 
 ## Chat compaction (issue #1151)
 

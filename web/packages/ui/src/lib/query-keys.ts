@@ -118,6 +118,14 @@ export const queryKeys = {
   automationAudit: (id: number) => ["automation.audit", id] as const,
   automationMemoryAll: () => ["automation.memory"] as const,
   automationMemory: (id: number) => ["automation.memory", id] as const,
+  /** `workflow.*` (#1294): every cached workflow read (a prefix, invalidated after start / retry / stop). */
+  workflowAll: () => ["workflow"] as const,
+  /** `workflow.runs`: the newest runs across workspaces. */
+  workflowRuns: () => ["workflow", "runs"] as const,
+  /** `workflow.run`: one run with every step attempt. */
+  workflowRun: (id: number) => ["workflow", "run", id] as const,
+  /** `workflow.list`: one workspace's saved workflows. */
+  workflowList: (workspaceId: number) => ["workflow", "list", workspaceId] as const,
   /** `pr.watches` (#1385): every cached PR watch read (a prefix, for the `watch.pr` bridge case). */
   prWatchAll: () => ["pr.watch"] as const,
   /** One task's PR watch (`pr.watches {taskId}`): the active one, else the newest finished one. */
