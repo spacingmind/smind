@@ -128,7 +128,7 @@ export function WorkflowsSection({ closeSettings }: { closeSettings?: () => void
         <div className="flex items-center gap-2">
           <span className="text-ui-sm text-muted-foreground">Workspace</span>
           <Select value={workspaceId === null ? "" : String(workspaceId)} onValueChange={(v) => setChosenWorkspace(Number(v))}>
-            <SelectTrigger data-testid="workflows-workspace" aria-label="Workspace" className="w-56">
+            <SelectTrigger data-testid="workflows-workspace" aria-label="Workflows workspace" className="w-56">
               <SelectValue placeholder="Choose a workspace…" />
             </SelectTrigger>
             <SelectContent>
