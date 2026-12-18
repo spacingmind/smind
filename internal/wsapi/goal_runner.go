@@ -15,6 +15,8 @@ package wsapi
 //  6. An approved plan with items left wakes the plan applier, which turns
 //     the items into issues and tasks; the capacity nudge then hands that
 //     backlog to the existing seats.
+//  7. A goal with a Support seat starts it when new GitHub issues or
+//     Discussions arrived (goal_support_watch.go).
 //
 // Tick passes are always recorded; an event pass is recorded only when it
 // found progress or stopped the goal, so the record stays readable. Paused,
@@ -25,6 +27,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
+	"strings"
 	"sync"
 	"time"
 
@@ -66,6 +69,8 @@ type goalRunner struct {
 	poke func()
 	// planLeftFn reports an approved plan of the goal with items left.
 	planLeftFn func(goalID int64) (bool, error)
+	// support starts a goal's Support seat on new items (nil: off).
+	support *supportWatch
 	// stall is N: hourly passes in a row without progress that pause a
 	// goal (0 turns it off).
 	stall int
@@ -148,7 +153,7 @@ func (r *goalRunner) passAll(ctx context.Context, trigger goal.PassTrigger) int 
 		if ctx.Err() != nil {
 			break
 		}
-		recorded, err := r.pass(g, trigger)
+		recorded, err := r.pass(ctx, g, trigger)
 		if err != nil {
 			log.Printf("goal runner: goal %d: %v", g.ID, err)
 			continue
@@ -162,7 +167,7 @@ func (r *goalRunner) passAll(ctx context.Context, trigger goal.PassTrigger) int 
 
 // pass is one pass over one active goal. recorded reports whether it stored
 // the pass.
-func (r *goalRunner) pass(g goal.Goal, trigger goal.PassTrigger) (recorded bool, err error) {
+func (r *goalRunner) pass(ctx context.Context, g goal.Goal, trigger goal.PassTrigger) (recorded bool, err error) {
 	stopped, err := r.lineStopped(g.ID)
 	if err != nil || stopped {
 		return false, err
@@ -189,7 +194,16 @@ func (r *goalRunner) pass(g goal.Goal, trigger goal.PassTrigger) (recorded bool,
 			return false, err
 		}
 	}
-	if trigger == goal.PassEvent && !keepEventPass(p.Outcome) {
+	woke := ""
+	if p.Outcome != goal.PassBudget && !p.Outcome.Paused() {
+		if woke, err = r.support.look(ctx, g); err != nil {
+			log.Printf("goal runner: goal %d support watch: %v", g.ID, err)
+		}
+		if woke != "" {
+			p.Next = strings.TrimSpace(p.Next + " " + woke)
+		}
+	}
+	if trigger == goal.PassEvent && !keepEventPass(p.Outcome) && woke == "" {
 		return false, nil
 	}
 	if _, err := r.db.RecordGoalPass(p); err != nil {

@@ -779,6 +779,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	}
 	plans := newPlanApplier(wm, db, fauth.provider)
 	runnerG := newGoalRunner(db, plans.Kick, inboxH.Poke)
+	runnerG.support = newSupportWatch(db, fauth.provider, wm, reg, runner)
 	inboxH.goalAnswered = func() { plans.Kick(); runnerG.Kick() }
 	bus.setWake(runnerG.wake)
 	for method, h := range goalPassHandlers(db) {
