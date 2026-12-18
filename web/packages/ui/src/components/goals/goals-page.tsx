@@ -12,8 +12,26 @@ import { useGoalActions, useGoalDetail, useRootGoals, type GoalInput } from "@/h
 import { usePageLeftInset } from "@/hooks/use-page-chrome";
 import { Icons } from "@/lib/icons";
 import { isDesktop } from "@/lib/platform";
+import { externalLinkProps } from "@/lib/external-link";
+import { goalDecisionLabel, type GoalDecisionKind } from "@/lib/inbox-types";
 import { formatRelativeTime } from "@/lib/relative-time";
-import type { ActionClass, Goal, GoalAutonomy, GoalAutonomyChange, GoalDraft, GoalOutboundAction, GoalPass, GoalPassOutcome, GoalState } from "@/lib/types";
+import type {
+  ActionClass,
+  Goal,
+  GoalAutonomy,
+  GoalAutonomyChange,
+  GoalCriteriaResult,
+  GoalDecision,
+  GoalDraft,
+  GoalLedger,
+  GoalOutboundAction,
+  GoalPass,
+  GoalPassOutcome,
+  GoalPlanItem,
+  GoalState,
+  GoalSummary,
+  GoalTaskLink,
+} from "@/lib/types";
 
 /** Tailwind `p-2`, which an inline `paddingLeft` replaces (see InboxScreen). */
 const BASE_PADDING_PX = 8;
@@ -80,6 +98,38 @@ export function weightText(weight?: number): string {
 export function budgetText(budget?: number): string {
   if (budget == null) return "No budget";
   return `Budget $${budget.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}`;
+}
+
+/** An amount in US dollars, to the cent. */
+export function usdText(usd: number): string {
+  return `$${usd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+const CRITERIA_STATE: Record<string, string> = { pass: "Met", fail: "Not met", inconclusive: "Inconclusive" };
+
+/** The newest criteria result (#1576) as one line: its verdict, its value if the script printed one, and when. */
+export function measurementText(r?: GoalCriteriaResult | null): string {
+  if (!r) return "Not measured yet";
+  const verdict = CRITERIA_STATE[r.state] ?? r.state;
+  const value = r.value == null ? "" : `, value ${r.value.toLocaleString()}`;
+  return `${verdict}${value}, ${formatRelativeTime(r.ranAt)}`;
+}
+
+/** Counted spend (reported plus estimated), with the share of the budget when the goal has one (#1574). */
+export function spendText(spendUsd: number, usedPct?: number): string {
+  const pct = usedPct == null ? "" : ` (${Math.round(usedPct)}% of budget)`;
+  return `${usdText(spendUsd)} spent${pct}`;
+}
+
+/** The ledger's total as the detail page shows it: counted spend, runs, and how much of it is an estimate. */
+function ledgerText(ledger?: GoalLedger): string {
+  if (!ledger) return "Not tracked yet";
+  const t = ledger.total;
+  const runs = `${t.runs} ${t.runs === 1 ? "run" : "runs"}`;
+  const parts = [spendText(t.reportedUsd + t.estimatedUsd, ledger.usedPct), runs];
+  if (t.estimatedRuns > 0) parts.push(`${usdText(t.estimatedUsd)} estimated`);
+  if (t.unpricedRuns > 0) parts.push(`${t.unpricedRuns} without a price`);
+  return parts.join(", ");
 }
 
 function GoalStateBadge({ state }: { state: GoalState }) {
@@ -208,7 +258,9 @@ function GoalForm({ parentId, onDone }: { parentId?: number; onDone: (g: Goal | 
   );
 }
 
-function GoalRow({ goal, onOpen }: { goal: Goal; onOpen: (id: number) => void }) {
+/** One goal in a list. The root list passes its summary; a child row gets its spend from the parent's ledger. */
+function GoalRow({ goal, summary, onOpen }: { goal: Goal; summary?: Partial<GoalSummary>; onOpen: (id: number) => void }) {
+  const waiting = summary?.openDecisions ?? 0;
   return (
     <li>
       <button
@@ -224,8 +276,17 @@ function GoalRow({ goal, onOpen }: { goal: Goal; onOpen: (id: number) => void })
         <span className="flex flex-wrap gap-x-3 text-ui-sm text-foreground-muted">
           <span>{deadlineText(goal.deadline)}</span>
           <span>{budgetText(goal.budgetUsd)}</span>
-          <span>Progress not measured yet</span>
-          <span>Spend not tracked yet</span>
+          {summary && (
+            <>
+              <span data-testid={`goal-row-progress-${goal.id}`}>Progress: {measurementText(summary.criteria)}</span>
+              {summary.spendUsd !== undefined && <span data-testid={`goal-row-spend-${goal.id}`}>{spendText(summary.spendUsd, summary.usedPct)}</span>}
+            </>
+          )}
+          {waiting > 0 && (
+            <span className="text-warning" data-testid={`goal-row-decisions-${goal.id}`}>
+              {waiting} {waiting === 1 ? "decision" : "decisions"} waiting on you
+            </span>
+          )}
         </span>
       </button>
     </li>
@@ -235,7 +296,8 @@ function GoalRow({ goal, onOpen }: { goal: Goal; onOpen: (id: number) => void })
 function GoalList({ onOpen }: { onOpen: (id: number) => void }) {
   const roots = useRootGoals();
   const [creating, setCreating] = useState(false);
-  const goals = roots.data ?? null;
+  const goals = roots.data?.goals ?? null;
+  const summaries = roots.data?.summaries;
 
   return (
     <>
@@ -268,7 +330,7 @@ function GoalList({ onOpen }: { onOpen: (id: number) => void }) {
       ) : (
         <ul className="flex flex-col gap-2" data-testid="goals-list">
           {goals.map((g) => (
-            <GoalRow key={g.id} goal={g} onOpen={onOpen} />
+            <GoalRow key={g.id} goal={g} summary={summaries?.get(g.id)} onOpen={onOpen} />
           ))}
         </ul>
       )}
@@ -475,7 +537,143 @@ function DraftsSection({ rows }: { rows: GoalDraft[] }) {
   );
 }
 
-function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => void }) {
+/**
+ * The decisions waiting on the Human (#1579). Each links to its Inbox row, where it is answered; answered decisions
+ * show below as a record.
+ */
+function DecisionsSection({ decisions, onOpenInbox }: { decisions: GoalDecision[]; onOpenInbox?: (key: string) => void }) {
+  const open = decisions.filter((d) => d.state === "open");
+  const answered = decisions.filter((d) => d.state !== "open").slice(0, 5);
+  return (
+    <section className="flex flex-col gap-2" data-testid="goal-decisions">
+      <h3 className="text-ui-base font-medium">Decisions</h3>
+      {open.length === 0 ? (
+        <p className="text-ui-sm text-foreground-muted">No decision is waiting on you.</p>
+      ) : (
+        <ul className="flex flex-col gap-2 text-ui-sm">
+          {open.map((d) => (
+            <li key={d.id} className="flex flex-col gap-1 rounded-lg border border-warning/40 p-2" data-testid={`goal-decision-${d.id}`}>
+              <span className="flex flex-wrap items-center gap-2">
+                <StatusBadge status="warning">{goalDecisionLabel(d.kind as GoalDecisionKind)}</StatusBadge>
+                <span className="text-foreground-muted">{formatRelativeTime(d.createdAt)}</span>
+              </span>
+              <p className="break-words">{d.question}</p>
+              {d.budgetUsd != null && <p className="text-foreground-muted">Proposed budget {usdText(d.budgetUsd)}</p>}
+              {onOpenInbox && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="self-start"
+                  data-testid={`goal-decision-open-${d.id}`}
+                  onClick={() => onOpenInbox(`goal_decision:${d.id}`)}
+                >
+                  Answer in the Inbox
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      {answered.length > 0 && (
+        <ul className="flex flex-col gap-0.5 text-ui-sm text-foreground-muted" data-testid="goal-decisions-answered">
+          {answered.map((d) => (
+            <li key={d.id}>
+              {goalDecisionLabel(d.kind as GoalDecisionKind)}: {d.answer ? `answered "${d.answer}"` : d.state}
+              {d.answeredAt ? `, ${formatRelativeTime(d.answeredAt)}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/**
+ * The work in flight for a goal: the tasks linked to it (#1574), what approved plan items became (#1577: an issue,
+ * a task or both) and the drafts waiting in the Inbox (#1585). Tasks open in the workspace; issues open on GitHub.
+ */
+function WorkSection({
+  links,
+  planItems,
+  waitingDrafts,
+  onOpenTask,
+}: {
+  links: GoalTaskLink[];
+  planItems: GoalPlanItem[];
+  waitingDrafts: number;
+  onOpenTask?: (taskId: number) => void;
+}) {
+  const linkedTasks = new Set(links.map((l) => l.taskId));
+  // Only an https issue link is drawn as a link; a plan item with neither an issue nor an unlinked task adds nothing.
+  const items = planItems
+    .map((it) => (it.issueUrl && !it.issueUrl.startsWith("https://") ? { ...it, issueUrl: undefined } : it))
+    .filter((it) => it.issueUrl || (it.taskId !== undefined && !linkedTasks.has(it.taskId)));
+  const empty = links.length === 0 && items.length === 0 && waitingDrafts === 0;
+  return (
+    <section className="flex flex-col gap-2" data-testid="goal-work">
+      <h3 className="text-ui-base font-medium">Work in flight</h3>
+      {empty ? (
+        <p className="text-ui-sm text-foreground-muted">
+          Nothing is linked to this goal yet. Tasks linked to it, and the issues and tasks of a plan you approve, show here.
+        </p>
+      ) : (
+        <ul className="flex flex-col gap-1 text-ui-sm">
+          {links.map((l) => (
+            <li key={`task-${l.taskId}`} className="flex flex-wrap items-center gap-x-2" data-testid={`goal-work-task-${l.taskId}`}>
+              <span className="text-foreground-muted">Task</span>
+              {onOpenTask ? (
+                <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => onOpenTask(l.taskId)}>
+                  {l.taskTitle || `Task ${l.taskId}`}
+                </Button>
+              ) : (
+                <span>{l.taskTitle || `Task ${l.taskId}`}</span>
+              )}
+              <span className="text-foreground-muted">linked {formatRelativeTime(l.linkedAt)}</span>
+            </li>
+          ))}
+          {items.map((it) => {
+            const taskId = it.taskId;
+            return (
+              <li key={`plan-${it.planId}-${it.itemIndex}`} className="flex flex-wrap items-center gap-x-2" data-testid={`goal-work-plan-${it.planId}-${it.itemIndex}`}>
+                <span className="text-foreground-muted">{it.issueUrl ? "Issue" : "Task"}</span>
+                {it.issueUrl ? (
+                  <a {...externalLinkProps(it.issueUrl)} className="text-primary underline-offset-2 hover:underline">
+                    {it.issueNumber !== undefined ? `#${it.issueNumber}` : it.issueUrl}
+                  </a>
+                ) : onOpenTask && taskId !== undefined ? (
+                  <Button type="button" variant="link" size="sm" className="h-auto px-0" onClick={() => onOpenTask(taskId)}>
+                    Task {taskId}
+                  </Button>
+                ) : (
+                  <span>Task {taskId}</span>
+                )}
+                <span className="text-foreground-muted">from plan item {it.itemIndex + 1}{it.linked ? ", an issue that was already open" : ""}</span>
+              </li>
+            );
+          })}
+          {waitingDrafts > 0 && (
+            <li className="text-foreground-muted" data-testid="goal-work-drafts">
+              {waitingDrafts} {waitingDrafts === 1 ? "draft waits" : "drafts wait"} for you in the Inbox (see Drafts below).
+            </li>
+          )}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function GoalPage({
+  id,
+  onOpen,
+  onOpenTask,
+  onOpenInbox,
+}: {
+  id: number;
+  onOpen: (id: number | null) => void;
+  onOpenTask?: (taskId: number) => void;
+  onOpenInbox?: (key: string) => void;
+}) {
   const detail = useGoalDetail(id);
   const { setState } = useGoalActions();
   const [addingChild, setAddingChild] = useState(false);
@@ -500,6 +698,7 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
   if (detail.isError) return <FormError message={`Could not load the goal: ${messageOf(detail.error)}`} testId="goal-error" />;
   if (!detail.data) return <LoadingRows />;
   const { goal, children } = detail.data;
+  const childSpend = new Map((detail.data.spend?.children ?? []).map((c) => [c.goalId, c.total.reportedUsd + c.total.estimatedUsd]));
 
   return (
     <div className="flex flex-col gap-5" data-testid="goal-page">
@@ -544,9 +743,18 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
         <Fact label="Owner">{goal.pack || "Not set"}</Fact>
         <Fact label="Criteria">{goal.criteria || "Not set"}</Fact>
         <Fact label="Connections">{grantsText(goal.connections)}</Fact>
-        <Fact label="Latest measurement">Not measured yet</Fact>
-        <Fact label="Spend">Not tracked yet</Fact>
+        <Fact label="Latest measurement">{measurementText(detail.data.latestCriteria)}</Fact>
+        <Fact label="Spend">{ledgerText(detail.data.spend)}</Fact>
       </dl>
+
+      <DecisionsSection decisions={detail.data.decisions ?? []} onOpenInbox={onOpenInbox} />
+
+      <WorkSection
+        links={detail.data.links ?? []}
+        planItems={detail.data.planItems ?? []}
+        waitingDrafts={(detail.data.drafts ?? []).filter((d) => d.state === "waiting").length}
+        onOpenTask={onOpenTask}
+      />
 
       <AutonomySection goal={goal} changes={detail.data.autonomyChanges} />
 
@@ -570,18 +778,12 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
           <p className="text-ui-sm text-foreground-muted">No child goals.</p>
         ) : (
           <ul className="flex flex-col gap-2">
-            {children.map((c) => (
-              <GoalRow key={c.id} goal={c} onOpen={(cid) => onOpen(cid)} />
-            ))}
+            {children.map((c) => {
+              const spent = childSpend.get(c.id);
+              return <GoalRow key={c.id} goal={c} summary={spent === undefined ? undefined : { spendUsd: spent }} onOpen={(cid) => onOpen(cid)} />;
+            })}
           </ul>
         )}
-      </section>
-
-      <section className="flex flex-col gap-1" data-testid="goal-work">
-        <h3 className="text-ui-base font-medium">Work and decisions</h3>
-        <p className="text-ui-sm text-foreground-muted">
-          Nothing is linked to this goal yet. Tasks, pull requests, drafts and the decisions waiting on you show here once agents plan work for goals.
-        </p>
       </section>
 
       <ConfirmDialog
@@ -605,12 +807,22 @@ function GoalPage({ id, onOpen }: { id: number; onOpen: (id: number | null) => v
 }
 
 /**
- * The Goals page (#1575, first part): the Human's goals list (state, deadline, budget) and a page per goal with its
- * facts, child goals and state actions. A full-screen view like Automations. Every write is human-only on the daemon
- * (#1572). Progress and spend arrive with the criteria runner (#1576) and the spend ledger (#1574); linked work and
- * decisions arrive with the planner (#1577), so the page says so instead of showing empty numbers.
+ * The Goals page (#1575): the Human's goals list (state, deadline, budget, newest measurement, spend and decisions
+ * waiting) and a page per goal with its facts, the decisions waiting on the Human (each opens its Inbox row), the work
+ * in flight (linked tasks, plan issues and tasks, drafts), child goals and state actions. A full-screen view like
+ * Automations. Every write is human-only on the daemon (#1572).
  */
-export function GoalsPage({ onNavigateBack }: { onNavigateBack: () => void }) {
+export function GoalsPage({
+  onNavigateBack,
+  onOpenTask,
+  onOpenInbox,
+}: {
+  onNavigateBack: () => void;
+  /** Opens a linked task in the workspace. */
+  onOpenTask?: (taskId: number) => void;
+  /** Opens the Inbox focused on one row, by its key (`goal_decision:<id>`). */
+  onOpenInbox?: (key: string) => void;
+}) {
   const [openId, setOpenId] = useState<number | null>(null);
 
   // Escape closes the screen, unless something on top (a menu, a dialog) already consumed it.
@@ -644,7 +856,7 @@ export function GoalsPage({ onNavigateBack }: { onNavigateBack: () => void }) {
       </header>
       <main className="min-h-0 flex-1 overflow-y-auto" data-testid="goals-content">
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5 p-4">
-          {openId === null ? <GoalList onOpen={setOpenId} /> : <GoalPage key={openId} id={openId} onOpen={setOpenId} />}
+          {openId === null ? <GoalList onOpen={setOpenId} /> : <GoalPage key={openId} id={openId} onOpen={setOpenId} onOpenTask={onOpenTask} onOpenInbox={onOpenInbox} />}
         </div>
       </main>
     </div>

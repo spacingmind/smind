@@ -387,3 +387,55 @@ func TestGoalSpend_LinkAndPricesHumanOnly(t *testing.T) {
 		t.Fatalf("goal.get spend = %+v (%v)", got.Spend, err)
 	}
 }
+
+// goal.list {summary: true} adds spend, the newest criteria result and the
+// count of open decisions per goal (#1575); without it the answer is as before.
+func TestGoalList_Summary(t *testing.T) {
+	t.Parallel()
+	e := newGoalEnv(t)
+	g := e.create(t, nil, "Ship v2")
+	other := e.create(t, nil, "Hire")
+	if err := e.setState(t, g.ID, goal.StateActive); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.db.RaiseGoalDecision(g.ID, goal.NewDecision{Kind: goal.DecisionStalled, Question: "Resume?"}, "test"); err != nil {
+		t.Fatal(err)
+	}
+	v := 42.0
+	if _, err := e.db.RecordCriteriaResult(store.CriteriaResult{GoalID: g.ID, Trigger: "manual", Script: "check.sh", State: goal.CriteriaFail, Value: &v}); err != nil {
+		t.Fatal(err)
+	}
+
+	var plain map[string]json.RawMessage
+	if err := e.call(t, e.human, "goal.list", map[string]any{"roots": true}, &plain); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := plain["summaries"]; ok {
+		t.Fatalf("goal.list without summary returned summaries")
+	}
+
+	var got struct {
+		Goals     []goal.Goal
+		Summaries []GoalSummary
+	}
+	if err := e.call(t, e.agent, "goal.list", map[string]any{"roots": true, "summary": true}, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Summaries) != 2 || got.Summaries[0].GoalID != g.ID || got.Summaries[1].GoalID != other.ID {
+		t.Fatalf("summaries = %+v", got.Summaries)
+	}
+	s := got.Summaries[0]
+	if s.OpenDecisions != 1 || s.Level != "under" || s.Criteria == nil || s.Criteria.State != goal.CriteriaFail || s.Criteria.Value == nil || *s.Criteria.Value != 42 {
+		t.Fatalf("summary of %q = %+v", g.Title, s)
+	}
+	if o := got.Summaries[1]; o.OpenDecisions != 0 || o.Criteria != nil || o.SpendUSD != 0 {
+		t.Fatalf("summary of %q = %+v", other.Title, o)
+	}
+
+	var detail struct {
+		LatestCriteria *store.CriteriaResult
+	}
+	if err := e.call(t, e.human, "goal.get", map[string]any{"id": g.ID}, &detail); err != nil || detail.LatestCriteria == nil || detail.LatestCriteria.Script != "check.sh" {
+		t.Fatalf("goal.get latestCriteria = %+v (%v)", detail.LatestCriteria, err)
+	}
+}

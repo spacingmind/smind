@@ -25,6 +25,7 @@ export function InboxScreen({
   onOpenPolicy,
   onOpenGrants,
   onOpenAutoEnqueue,
+  onOpenGoals,
 }: {
   conn: RelayConnection;
   onOpenTask: (taskId: number, title: string) => void;
@@ -38,6 +39,8 @@ export function InboxScreen({
   onOpenGrants: () => void;
   /** Opens the per-workspace auto-enqueue switches. */
   onOpenAutoEnqueue: () => void;
+  /** Opens the read-only Goals list (#1575). */
+  onOpenGoals?: () => void;
 }) {
   const theme = useAppTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -154,6 +157,16 @@ export function InboxScreen({
           </View>
           <AppIcon name="chevronRight" size={18} color={theme.foregroundSubtle} />
         </Pressable>
+        {onOpenGoals ? (
+          <Pressable accessibilityRole="button" accessibilityLabel="Goals" onPress={onOpenGoals} style={styles.policyLink}>
+            <AppIcon name="check" size={18} color={theme.foregroundSubtle} />
+            <View style={styles.policyTexts}>
+              <Text style={styles.policyTitle}>Goals</Text>
+              <Text style={styles.policyNote}>Each goal's state, progress, spend and the decisions waiting on you.</Text>
+            </View>
+            <AppIcon name="chevronRight" size={18} color={theme.foregroundSubtle} />
+          </Pressable>
+        ) : null}
       </ScrollView>
       <InboxActionSheet row={sheetRow} onClose={() => setSheetRow(null)} handlers={handlers} />
     </>

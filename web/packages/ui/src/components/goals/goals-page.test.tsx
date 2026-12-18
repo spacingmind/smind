@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { GoalsPage } from "@/components/goals/goals-page";
 import { RpcError } from "@/lib/ws-client";
-import type { Goal, GoalAutonomyChange, GoalDraft, GoalOutboundAction, GoalPass, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomyChange, GoalDetail, GoalDraft, GoalOutboundAction, GoalPass, GoalState, GoalSummary } from "@/lib/types";
 import { renderWithDaemon } from "@/test/render-with-daemon";
 import { FakeUsageDaemon } from "@/test/usage-test-client";
 
@@ -15,7 +15,13 @@ function goalOf(id: number, title: string, over: Partial<Goal> = {}): Goal {
 }
 
 /** A daemon with an in-memory goal store that answers the goal RPCs the page uses and records them. */
-function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOutboundAction[] = [], drafts: GoalDraft[] = []) {
+function goalDaemon(
+  seed: Goal[] = [],
+  passes: GoalPass[] = [],
+  outbound: GoalOutboundAction[] = [],
+  drafts: GoalDraft[] = [],
+  extra: { summaries?: GoalSummary[]; detail?: Partial<GoalDetail> } = {},
+) {
   const d = new FakeUsageDaemon([]);
   const goals = new Map(seed.map((g) => [g.id, { ...g }]));
   let next = Math.max(0, ...seed.map((g) => g.id)) + 1;
@@ -30,11 +36,11 @@ function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOu
     const all = [...goals.values()];
     switch (method) {
       case "goal.list":
-        return { goals: all.filter((g) => g.parentId === undefined) };
+        return { goals: all.filter((g) => g.parentId === undefined), ...(params?.summary && extra.summaries ? { summaries: extra.summaries } : {}) };
       case "goal.get": {
         const g = goals.get(params.id);
         if (!g) throw new RpcError(`goal.get: goal ${params.id} not found`, "not_found");
-        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id), outbound: outbound.filter((a) => a.goalId === g.id), drafts: drafts.filter((d) => d.goalId === g.id) };
+        return { goal: g, children: all.filter((c) => c.parentId === g.id), autonomyChanges: changes.filter((c) => c.goalId === g.id), passes: passes.filter((p) => p.goalId === g.id), outbound: outbound.filter((a) => a.goalId === g.id), drafts: drafts.filter((d) => d.goalId === g.id), ...extra.detail };
       }
       case "goal.create": {
         const g = goalOf(next++, params.goal.title, { ...params.goal, parentId: params.parentId });
@@ -65,6 +71,10 @@ function goalDaemon(seed: Goal[] = [], passes: GoalPass[] = [], outbound: GoalOu
     throw new Error(`unexpected ${method}`);
   };
   return { daemon: d, goals, goalCalls, refuseWith: (m: string | null) => (refuse = m) };
+}
+
+function spendOf(usd: number) {
+  return { runs: 0, reportedUsd: usd, estimatedUsd: 0, estimatedRuns: 0, unpricedRuns: 0, planWindowPct: null };
 }
 
 async function flush(): Promise<void> {
@@ -128,9 +138,69 @@ describe("GoalsPage", () => {
     expect(row).toHaveTextContent("Active");
     expect(row).toHaveTextContent("Due");
     expect(row).toHaveTextContent("Budget $500");
-    expect(row).toHaveTextContent("Spend not tracked yet");
+    expect(row).not.toHaveTextContent("spent");
     expect(screen.getByTestId("goal-row-2")).toHaveTextContent("No deadline");
     expect(screen.getByTestId("goal-row-2")).toHaveTextContent("Draft");
+  });
+
+  it("lists progress, spend and decisions waiting from the goal summaries", async () => {
+    const fake = goalDaemon([goalOf(1, "Launch the shop", { state: "active", budgetUsd: 100 }), goalOf(2, "Hire a designer")], [], [], [], {
+      summaries: [
+        { goalId: 1, spendUsd: 12.5, usedPct: 12.5, level: "under", openDecisions: 2, criteria: { id: 1, goalId: 1, trigger: "tick", script: "check.sh", state: "fail", value: 40, exit: 1, durationMs: 5, outputTail: "", ranAt: AT } },
+        { goalId: 2, spendUsd: 0, level: "under", openDecisions: 0 },
+      ],
+    });
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    await waitFor(() => expect(screen.getByTestId("goal-row-spend-1")).toHaveTextContent("$12.50 spent (13% of budget)"));
+    expect(screen.getByTestId("goal-row-progress-1")).toHaveTextContent("Progress: Not met, value 40");
+    expect(screen.getByTestId("goal-row-decisions-1")).toHaveTextContent("2 decisions waiting on you");
+    expect(screen.getByTestId("goal-row-progress-2")).toHaveTextContent("Not measured yet");
+    expect(screen.queryByTestId("goal-row-decisions-2")).not.toBeInTheDocument();
+    expect(fake.goalCalls.find((c) => c.method === "goal.list")?.params).toEqual({ roots: true, summary: true });
+  });
+
+  it("shows the measurement, spend, linked work and pending decisions, each with its way to open", async () => {
+    const fake = goalDaemon([goalOf(1, "Launch the shop", { state: "active" })], [], [], [], {
+      detail: {
+        latestCriteria: { id: 3, goalId: 1, trigger: "tick", script: "check.sh", state: "pass", exit: 0, durationMs: 5, outputTail: "", ranAt: AT },
+        spend: { goalId: 1, own: spendOf(0), total: { ...spendOf(2.25), runs: 3 }, level: "under" },
+        decisions: [
+          { id: 7, goalId: 1, kind: "plan_approval", question: "Approve the launch plan?", state: "open", createdAt: AT },
+          { id: 6, goalId: 1, kind: "budget", question: "Raise the budget?", state: "answered", answer: "no", createdAt: AT, answeredAt: AT },
+        ],
+        links: [{ taskId: 42, goalId: 1, taskTitle: "Write the landing page", linkedAt: AT }],
+        planItems: [{ planId: 1, itemIndex: 0, goalId: 1, kind: "issue", issueNumber: 12, issueUrl: "https://github.com/acme/site/issues/12", linked: false, createdAt: AT }],
+      },
+    });
+    const onOpenTask = vi.fn();
+    const onOpenInbox = vi.fn();
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} onOpenTask={onOpenTask} onOpenInbox={onOpenInbox} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+
+    const facts = await screen.findByTestId("goal-facts");
+    expect(facts).toHaveTextContent("Met,");
+    expect(facts).toHaveTextContent("$2.25 spent, 3 runs");
+
+    const decision = screen.getByTestId("goal-decision-7");
+    expect(decision).toHaveTextContent("Approve the launch plan?");
+    expect(screen.queryByTestId("goal-decision-6")).not.toBeInTheDocument();
+    expect(screen.getByTestId("goal-decisions-answered")).toHaveTextContent('answered "no"');
+    fireEvent.click(screen.getByTestId("goal-decision-open-7"));
+    expect(onOpenInbox).toHaveBeenCalledWith("goal_decision:7");
+
+    const work = screen.getByTestId("goal-work");
+    fireEvent.click(within(work).getByText("Write the landing page"));
+    expect(onOpenTask).toHaveBeenCalledWith(42);
+    expect(within(work).getByText("#12")).toHaveAttribute("href", "https://github.com/acme/site/issues/12");
+  });
+
+  it("says when no decision waits and nothing is linked", async () => {
+    await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByTestId("goal-decisions")).toHaveTextContent("No decision is waiting on you.");
+    expect(screen.getByTestId("goal-work")).toHaveTextContent("Nothing is linked to this goal yet.");
   });
 
   it("activates, pauses and resumes a goal from its page", async () => {

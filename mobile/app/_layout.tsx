@@ -53,6 +53,7 @@ function RootStack() {
           <Stack.Screen name="policy" options={{ title: 'Permission policy' }} />
           <Stack.Screen name="grants" options={{ title: 'Saved grants' }} />
           <Stack.Screen name="auto-enqueue" options={{ title: 'Auto-enqueue' }} />
+          <Stack.Screen name="goals" options={{ title: 'Goals' }} />
           <Stack.Screen name="automations" options={{ title: 'Automations' }} />
           <Stack.Screen name="automation/[id]" options={{ title: 'Automation' }} />
           <Stack.Screen name="appearance" options={{ title: 'Appearance' }} />
