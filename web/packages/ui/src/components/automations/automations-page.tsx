@@ -5,6 +5,7 @@ import { AutomationFormDialog } from "@/components/settings/automation-form";
 import { ConfigSwitchRow } from "@/components/settings/config-switch-row";
 import { SettingsEmptyCard } from "@/components/settings/settings-layout";
 import { AutomationsOffCard } from "@/components/automations/automations-off-card";
+import { WorkflowsSection } from "@/components/automations/workflows-section";
 import { DesktopWindowControls } from "@/components/desktop-window-controls";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -43,7 +44,7 @@ function messageOf(err: unknown): string {
  * Every mutation except Disable is human + local only and may answer `forbidden` (a relay session, or a remote login
  * with automations.allowRemoteManage off); the page then goes read-only with the daemon's message, and Disable stays
  * available (a brake, never an accelerator). Live through `automation.fired/paused/updated` (the event bridge
- * refetches the list).
+ * refetches the list). The Workflows section below the list (#1294) starts saved workflows and follows their runs.
  */
 export function AutomationsPage({ onNavigateBack, closeSettings }: { onNavigateBack: () => void; closeSettings: () => void }) {
   const query = useAutomations();
@@ -230,6 +231,8 @@ export function AutomationsPage({ onNavigateBack, closeSettings }: { onNavigateB
                 ))}
               </ul>
             ))}
+
+          <WorkflowsSection closeSettings={closeSettings} />
         </div>
       </main>
 
