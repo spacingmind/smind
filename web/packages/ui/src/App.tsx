@@ -355,7 +355,10 @@ function AppShell({
   // The Human inbox (ADR-0045): a full-screen view like Settings, reached from the sidebar footer.
   // In the compact layout the sidebar is a sheet: let it finish closing before the inbox covers the screen, so
   // its exit animation never ghosts over the page.
+  // The inbox row to focus when the inbox opens from a goal's pending decision (#1575); unset otherwise.
+  const [inboxFocus, setInboxFocus] = useState<string | undefined>(undefined);
   const openInbox = useCallback(() => {
+    setInboxFocus(undefined);
     if (isMobile) {
       closeMobileSidebarRef.current?.();
       window.setTimeout(() => setActiveView("inbox"), 220);
@@ -1753,6 +1756,7 @@ function AppShell({
       {activeView === "inbox" && (
         <div className="absolute inset-0 z-40">
           <InboxScreen
+            focusKey={inboxFocus}
             onNavigateBack={closeView}
             onOpenSettings={(id) => openSettings(id)}
             onOpenTask={(taskId) => {
@@ -1769,7 +1773,17 @@ function AppShell({
       )}
       {activeView === "goals" && (
         <div className="absolute inset-0 z-40">
-          <GoalsPage onNavigateBack={closeView} />
+          <GoalsPage
+            onNavigateBack={closeView}
+            onOpenTask={(taskId) => {
+              closeView();
+              void jumpToTask(taskId);
+            }}
+            onOpenInbox={(key) => {
+              setInboxFocus(key);
+              setActiveView("inbox");
+            }}
+          />
         </div>
       )}
       {activeView === "plugin" && pluginPage && (

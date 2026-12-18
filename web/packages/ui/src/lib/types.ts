@@ -222,11 +222,111 @@ export interface GoalDraft {
   decidedAt?: string;
 }
 
+/** A question about a goal only the Human answers (#1579); an open one waits in the Inbox as `goal_decision:<id>`. */
+export interface GoalDecision {
+  id: number;
+  goalId: number;
+  kind: string;
+  question: string;
+  budgetUsd?: number;
+  raisedBy?: string;
+  /** "open" while it waits on the Human, then "answered". */
+  state: string;
+  answer?: string;
+  answeredBy?: string;
+  /** RFC 3339. */
+  answeredAt?: string;
+  createdAt: string;
+}
+
+/** Spend of a goal's runs (#1574). */
+export interface GoalSpend {
+  runs: number;
+  reportedUsd: number;
+  estimatedUsd: number;
+  estimatedRuns: number;
+  unpricedRuns: number;
+  planWindowPct?: number | null;
+}
+
+/** A goal's ledger (#1574): its own runs, the total with every goal below it, and the share of the budget used. */
+export interface GoalLedger {
+  goalId: number;
+  budgetUsd?: number;
+  own: GoalSpend;
+  total: GoalSpend;
+  /** Each direct child's total. */
+  children?: { goalId: number; title: string; state: GoalState; total: GoalSpend }[];
+  usedPct?: number;
+  level: "under" | "warn" | "stop";
+}
+
+/** A task tied to a goal (#1574); runs on it and on tasks under it count for the goal. */
+export interface GoalTaskLink {
+  taskId: number;
+  goalId: number;
+  taskTitle: string;
+  actor?: string;
+  linkedAt: string;
+}
+
+/** What one item of an approved plan became (#1577): an issue, a task, or both. */
+export interface GoalPlanItem {
+  planId: number;
+  itemIndex: number;
+  goalId: number;
+  /** "issue" or "task". */
+  kind: string;
+  issueNumber?: number;
+  issueUrl?: string;
+  taskId?: number;
+  /** An open issue with the same title was linked instead of a new one. */
+  linked: boolean;
+  createdAt: string;
+}
+
+/** One run of a goal's criteria (#1576). */
+export interface GoalCriteriaResult {
+  id: number;
+  goalId: number;
+  trigger: string;
+  script: string;
+  /** "pass", "fail" or "inconclusive". */
+  state: string;
+  value?: number;
+  exit: number;
+  durationMs: number;
+  outputTail: string;
+  /** RFC 3339. */
+  ranAt: string;
+}
+
+/** What `goal.list {summary: true}` adds per goal (#1575). */
+export interface GoalSummary {
+  goalId: number;
+  /** Total counted spend with every goal below it, reported plus estimated. */
+  spendUsd: number;
+  usedPct?: number;
+  level: "under" | "warn" | "stop";
+  criteria?: GoalCriteriaResult;
+  openDecisions: number;
+}
+
 /** `goal.get`: a goal, its direct children, the record of its autonomy changes, the runner's passes, the outbound log and the drafts. */
 export interface GoalDetail {
   goal: Goal;
   children: Goal[];
   autonomyChanges: GoalAutonomyChange[];
+  /** Every decision of the goal, newest first (#1579). */
+  decisions?: GoalDecision[];
+  /** The goal's ledger (#1574). */
+  spend?: GoalLedger;
+  /** Tasks tied to the goal (#1574). */
+  links?: GoalTaskLink[];
+  /** What approved plan items became (#1577). */
+  planItems?: GoalPlanItem[];
+  /** The newest criteria result (#1575); null or absent when never measured. */
+  latestCriteria?: GoalCriteriaResult | null;
   /** The goal runner's newest passes, newest first (#1580). */
   passes?: GoalPass[];
   /** The newest outbound action log rows, newest first (#1583). */

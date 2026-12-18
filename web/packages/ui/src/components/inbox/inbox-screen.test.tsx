@@ -449,6 +449,13 @@ describe("InboxScreen run_failed (run failure classes)", () => {
 });
 
 describe("InboxScreen goal_decision (#1579)", () => {
+  it("focuses the row a goal page asked for (#1575)", async () => {
+    const d = daemonWith(permissionItem(), goalDecisionItem());
+    renderWithDaemon(<InboxScreen onNavigateBack={() => {}} onOpenTask={() => {}} focusKey="goal_decision:3" />, d);
+    await flush();
+    await waitFor(() => expect(screen.getByTestId("inbox-row-goal_decision:3")).toHaveFocus());
+  });
+
   it("shows the goal, the question and the options, and an option answers it through inbox.act", async () => {
     const d = daemonWith(goalDecisionItem(), permissionItem());
     await renderInbox(d);

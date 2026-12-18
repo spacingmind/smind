@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
-import type { Goal, GoalAutonomy, GoalDetail, GoalState } from "@/lib/types";
+import type { Goal, GoalAutonomy, GoalDetail, GoalState, GoalSummary } from "@/lib/types";
 
 /** What the create form sends as `goal.create {goal}`. Empty optional fields are left out. */
 export interface GoalInput {
@@ -17,7 +17,16 @@ export interface GoalInput {
   autonomy?: GoalAutonomy;
 }
 
-/** The Human's root goals (`goal.list {roots: true}`, #1572). Goals emit no events yet, so writes invalidate. */
+/** The root goals and, per goal id, its summary (spend, newest measurement, open decisions). */
+export interface RootGoals {
+  goals: Goal[];
+  summaries: Map<number, GoalSummary>;
+}
+
+/**
+ * The Human's root goals with their summaries (`goal.list {roots: true, summary: true}`, #1572, #1575). Goals emit no
+ * events yet, so writes invalidate. An older daemon answers without summaries; the list then shows none.
+ */
 export function useRootGoals() {
   const { client } = useDaemonConnection();
   return useQuery({
@@ -26,15 +35,15 @@ export function useRootGoals() {
     staleTime: Infinity,
     retry: false,
     retryOnMount: false,
-    queryFn: async (): Promise<Goal[]> => {
+    queryFn: async (): Promise<RootGoals> => {
       if (!client) throw new Error("no daemon connection");
-      const answer = await client.call<{ goals: Goal[] }>("goal.list", { roots: true });
-      return answer?.goals ?? [];
+      const answer = await client.call<{ goals: Goal[]; summaries?: GoalSummary[] }>("goal.list", { roots: true, summary: true });
+      return { goals: answer?.goals ?? [], summaries: new Map((answer?.summaries ?? []).map((s) => [s.goalId, s])) };
     },
   });
 }
 
-/** One goal, its direct children, its autonomy changes, the runner's newest passes, the outbound log and the drafts (`goal.get`). */
+/** One goal, its direct children, decisions, ledger, linked work, newest measurement, autonomy changes, the runner's newest passes, the outbound log and the drafts (`goal.get`). */
 export function useGoalDetail(id: number | null) {
   const { client } = useDaemonConnection();
   return useQuery({
@@ -46,7 +55,19 @@ export function useGoalDetail(id: number | null) {
     queryFn: async (): Promise<GoalDetail> => {
       if (!client) throw new Error("no daemon connection");
       const answer = await client.call<GoalDetail>("goal.get", { id });
-      return { goal: answer.goal, children: answer.children ?? [], autonomyChanges: answer.autonomyChanges ?? [], passes: answer.passes ?? [], outbound: answer.outbound ?? [], drafts: answer.drafts ?? [] };
+      return {
+        goal: answer.goal,
+        children: answer.children ?? [],
+        autonomyChanges: answer.autonomyChanges ?? [],
+        decisions: answer.decisions ?? [],
+        spend: answer.spend,
+        links: answer.links ?? [],
+        planItems: answer.planItems ?? [],
+        latestCriteria: answer.latestCriteria ?? null,
+        passes: answer.passes ?? [],
+        outbound: answer.outbound ?? [],
+        drafts: answer.drafts ?? [],
+      };
     },
   });
 }

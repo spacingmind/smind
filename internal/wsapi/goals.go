@@ -15,8 +15,8 @@ import (
 // goal.list and goal.get (both on RunScopedMethods, used by the goal_read MCP
 // tool).
 //
-//	goal.list    {parentId?, roots?, state?}           -> {goals}
-//	goal.get     {id}                                  -> {goal, children}
+//	goal.list    {parentId?, roots?, state?, summary?} -> {goals, summaries?}
+//	goal.get     {id}                                  -> {goal, children, latestCriteria?, ...}
 //	goal.create  {parentId?, goal:{title,...}}          -> {goal}     HUMAN-ONLY
 //	goal.edit    {id, edit:{title?,...}}                -> {goal}     HUMAN-ONLY
 //	goal.setState {id, state}                           -> {goal, stopped} HUMAN-ONLY
@@ -35,6 +35,61 @@ import (
 // tasks ("links"). A run on a linked task, or on any task under it, is
 // recorded for the goal when it starts; goal.setPrices sets the table that
 // estimates runs whose provider reported no cost.
+
+// The Goals page (#1575): goal.list {summary: true} adds one summary per
+// listed goal (spend from the ledger, the newest criteria result and the
+// count of open decisions), so the list shows progress and spend without a
+// goal.get per row. goal.get returns the newest criteria result as
+// "latestCriteria".
+
+// GoalSummary is what goal.list {summary: true} adds for one goal (#1575).
+type GoalSummary struct {
+	GoalID int64 `json:"goalId"`
+	// SpendUSD is the goal's total counted spend with every goal below it
+	// (reported plus estimated).
+	SpendUSD float64 `json:"spendUsd"`
+	// UsedPct and Level are the ledger's (nil without a budget).
+	UsedPct *float64 `json:"usedPct,omitempty"`
+	Level   string   `json:"level"`
+	// Criteria is the newest criteria result, if any.
+	Criteria *store.CriteriaResult `json:"criteria,omitempty"`
+	// OpenDecisions counts the goal's decisions waiting on the Human.
+	OpenDecisions int `json:"openDecisions"`
+}
+
+// goalSummaries builds the summary of each of gs.
+func goalSummaries(db *store.Store, gs []goal.Goal) ([]GoalSummary, error) {
+	open, err := db.ListOpenGoalDecisions()
+	if err != nil {
+		return nil, err
+	}
+	waiting := map[int64]int{}
+	for _, d := range open {
+		waiting[d.GoalID]++
+	}
+	out := make([]GoalSummary, 0, len(gs))
+	for _, g := range gs {
+		ledger, err := db.GoalLedger(g.ID)
+		if err != nil {
+			return nil, err
+		}
+		s := GoalSummary{GoalID: g.ID, SpendUSD: ledger.Total.ReportedUSD + ledger.Total.EstimatedUSD, UsedPct: ledger.UsedPct, Level: ledger.Level, OpenDecisions: waiting[g.ID]}
+		if s.Criteria, err = latestCriteria(db, g.ID); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, nil
+}
+
+// latestCriteria is goalID's newest criteria result, or nil.
+func latestCriteria(db *store.Store, goalID int64) (*store.CriteriaResult, error) {
+	rs, err := db.ListCriteriaResults(goalID, 1)
+	if err != nil || len(rs) == 0 {
+		return nil, err
+	}
+	return &rs[0], nil
+}
 
 // goalGetPasses is how many of the goal runner's newest passes (#1580)
 // goal.get returns; goal.passes reads more.
@@ -80,6 +135,7 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 				ParentID *int64     `json:"parentId"`
 				Roots    bool       `json:"roots"`
 				State    goal.State `json:"state"`
+				Summary  bool       `json:"summary"`
 			}
 			if err := goalParams(m, raw, &p); err != nil {
 				return nil, err
@@ -88,7 +144,14 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goals": nonNilGoals(gs)}, nil
+			if !p.Summary {
+				return map[string]any{"goals": nonNilGoals(gs)}, nil
+			}
+			sums, err := goalSummaries(db, gs)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"goals": nonNilGoals(gs), "summaries": sums}, nil
 		},
 		"goal.get": func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.get"
@@ -148,7 +211,11 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids), "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems, "passes": passes, "outbound": outbound, "drafts": drafts}, nil
+			latest, err := latestCriteria(db, g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "latestCriteria": latest, "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems, "passes": passes, "outbound": outbound, "drafts": drafts}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"

@@ -94,11 +94,14 @@ export function InboxScreen({
   onNavigateBack,
   onOpenTask,
   onOpenSettings,
+  focusKey,
 }: {
   onNavigateBack: () => void;
   onOpenTask: (taskId: number) => void;
   /** Host rows have no task: they lead to a Settings section (the Hosts list). */
   onOpenSettings?: (sectionId: string) => void;
+  /** The key of a row to scroll to and focus once it is listed, such as a goal decision opened from its goal (#1575). */
+  focusKey?: string;
 }) {
   const list = useInboxList();
   const automationLinks = useAutomationLinks();
@@ -117,6 +120,17 @@ export function InboxScreen({
   const unseen = count.data?.unseen;
 
   // The polite live region: a spoken line only when the count CHANGES after the first load (never a focus move).
+  // Focus the row the caller asked for once, the first time it is listed.
+  const focused = useRef<string | null>(null);
+  useEffect(() => {
+    if (!focusKey || focused.current === focusKey) return;
+    const row = Array.from(listRef.current?.querySelectorAll<HTMLElement>("[data-inbox-row]") ?? []).find((el) => el.dataset.inboxRow === focusKey);
+    if (!row) return;
+    focused.current = focusKey;
+    row.scrollIntoView?.({ block: "center" });
+    row.focus();
+  }, [focusKey, items]);
+
   const lastUnseen = useRef<number | null>(null);
   useEffect(() => {
     if (unseen === undefined) return;

@@ -91,6 +91,9 @@ export const POLICY_HREF = '/policy' as const;
 // The auto-enqueue switches (#1647): one static page, no params.
 export const AUTO_ENQUEUE_HREF = '/auto-enqueue' as const;
 
+// The goals list (#1575): one static, read-only page, no params.
+export const GOALS_HREF = '/goals' as const;
+
 // The saved grants screen ("allow always in this project" decisions): one static page, no params.
 export const GRANTS_HREF = '/grants' as const;
 

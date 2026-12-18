@@ -1395,7 +1395,9 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   and `goal.import` refuse an agent caller and are on the human-only list, and
   `smind goal create|edit|activate|pause|resume|stop|met|missed|import` is
   refused in an agent run. Agents read with `goal.get` (a goal and its direct
-  children) and `goal.list` (filters: `parentId`, `roots`, `state`), both
+  children) and `goal.list` (filters: `parentId`, `roots`, `state`; with
+  `summary: true` it adds each goal's spend, newest criteria result and count
+  of open decisions as `summaries`), both
   run-scoped, through the read-only MCP tool `goal_read`. The one agent
   write is a plan (below).
 - **Decisions (issue #1579).** A question about a goal that only the Human
@@ -1636,11 +1638,19 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   stored but not measured yet.
 - **Goals page (issue #1575).** The web and desktop app's Goals page (sidebar
   quick action, or "Open Goals" in the palette) lists the root goals with their
-  state, deadline and budget, and opens a page per goal with its facts, child
-  goals and the state moves the Human can make (activate, pause, resume, stop;
-  stop asks first). Progress and spend say "not measured yet" until the
-  criteria runner (#1576) and the spend ledger (#1574) exist, and linked work
-  and decisions arrive with the planner (#1577).
+  state, deadline, budget, progress (the newest criteria result), spend from
+  the ledger and how many decisions wait on the Human (`goal.list {roots,
+  summary}`). A page per goal shows its facts with the latest measurement
+  (`goal.get` returns it as `latestCriteria`) and the ledger's spend, the
+  decisions waiting on the Human (each "Answer in the Inbox" button opens the
+  Inbox focused on its `goal_decision:<id>` row) with the answered ones below,
+  the work in flight (linked tasks, which open in the workspace; the issues
+  and tasks of approved plan items, issues opening on GitHub; drafts waiting
+  in the Inbox), child goals with their spend, and the state moves the Human
+  can make (activate, pause, resume, stop; stop asks first). The mobile app
+  has a read-only Goals screen, reached from the Inbox: each root goal's
+  state, deadline, progress, spend and the questions of its open decisions,
+  which are answered in the Inbox.
 
 ## Resumable workflows (issue #1294)
 
