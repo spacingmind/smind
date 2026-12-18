@@ -408,7 +408,7 @@ function plural(n: number, one: string, many: string): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** The record that justifies the level (#1587), read from the goal's own runs and drafts. Reverts are not recorded yet, so they say so and never read as zero. */
+/** The record that justifies the level (#1587), read from the goal's own runs, drafts and merged pull requests. Reverts read as not measured, never as zero, until the goal runner has looked for them. */
 function EvidenceFacts({ evidence }: { evidence?: GoalEvidence }) {
   if (!evidence) {
     return (
@@ -422,6 +422,12 @@ function EvidenceFacts({ evidence }: { evidence?: GoalEvidence }) {
       ? "no reviewed deliveries yet"
       : `${Math.round(evidence.firstPassPct)}% (${evidence.firstPassTasks} of ${plural(evidence.reviewedTasks, "task", "tasks")} accepted at the first review)`;
   const decided = evidence.draftsApproved + evidence.draftsRejected;
+  const merged = evidence.mergedPrs ?? 0;
+  const reverts = !evidence.revertsMeasured
+    ? "not measured yet"
+    : merged === 0
+      ? "no merged pull requests yet"
+      : `${evidence.revertedPrs ?? 0} of ${plural(merged, "merged pull request", "merged pull requests")} reverted`;
   const drafts =
     decided === 0 ? "none answered yet" : `${evidence.draftsApproved} approved as drafted, ${evidence.draftsRejected} rejected`;
   return (
@@ -436,7 +442,7 @@ function EvidenceFacts({ evidence }: { evidence?: GoalEvidence }) {
       </div>
       <div className="flex gap-1">
         <dt>Reverts:</dt>
-        <dd data-testid="goal-evidence-reverts">{evidence.revertsMeasured ? "measured" : "not measured yet"}</dd>
+        <dd data-testid="goal-evidence-reverts">{reverts}</dd>
       </div>
     </dl>
   );

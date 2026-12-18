@@ -1451,12 +1451,19 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   and `goal.get` returns them as `autonomyChanges`. The goal page shows the
   level, what it allows, the record of changes, and the evidence for the level,
   which `goal.get` returns as `evidence` (`store.GoalEvidence`), read only from
-  the goal's own runs (`goal_runs`) and drafts: the first-pass rate (of the
-  goal's tasks with a reviewed delivered handoff, the share whose first
-  reviewed delivery was accepted), drafts approved as drafted against drafts
-  rejected (smind has no draft edit, so a rejection is the sign a draft needed
-  work), and reverts, which smind does not record yet and shows as "not
-  measured yet", never as zero. Child goals keep their own evidence. Plan submissions (#1577)
+  the goal's own work: the first-pass rate (of the goal's tasks with a
+  reviewed delivered handoff in `goal_runs`, the share whose first reviewed
+  delivery was accepted), drafts approved as drafted against drafts rejected
+  (smind has no draft edit, so a rejection is the sign a draft needed work),
+  and reverts: of the merged pull requests of the goal's linked tasks (their
+  PR watches saw a merge), how many a merged GitHub revert pull request undid.
+  The goal runner looks for reverts at most every 6 hours per goal: it lists
+  the workspace repo's merged pull requests titled `Revert "<title>"` (the
+  title GitHub's Revert button gives) and, only when there are any, reads the
+  titles of the goal's merged pull requests there (`goal_pr_reverts`,
+  `goal_revert_watch`). Until its first complete look the page shows reverts
+  as "not measured yet", never as zero; a revert made by hand under another
+  title is not counted. Child goals keep their own evidence. Plan submissions (#1577)
   consult the table; the goal runner (#1580) and rule actions (#1420) do when
   they land.
 - **Spend (issue #1574).** The Human links a task to a goal

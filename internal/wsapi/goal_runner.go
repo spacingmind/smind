@@ -17,6 +17,8 @@ package wsapi
 //     backlog to the existing seats.
 //  7. A goal with a Support seat starts it when new GitHub issues or
 //     Discussions arrived (goal_support_watch.go).
+//  8. Reverts of the goal's merged pull requests are counted for its
+//     autonomy evidence, at most every few hours (goal_revert_watch.go).
 //
 // Tick passes are always recorded; an event pass is recorded only when it
 // found progress or stopped the goal, so the record stays readable. Paused,
@@ -71,6 +73,8 @@ type goalRunner struct {
 	planLeftFn func(goalID int64) (bool, error)
 	// support starts a goal's Support seat on new items (nil: off).
 	support *supportWatch
+	// reverts counts reverts of a goal's merged work (nil: off).
+	reverts *revertWatch
 	// stall is N: hourly passes in a row without progress that pause a
 	// goal (0 turns it off).
 	stall int
@@ -193,6 +197,9 @@ func (r *goalRunner) pass(ctx context.Context, g goal.Goal, trigger goal.PassTri
 		if err := r.measure(g, recent, &p); err != nil {
 			return false, err
 		}
+	}
+	if _, err := r.reverts.look(ctx, g); err != nil {
+		log.Printf("goal runner: goal %d revert watch: %v", g.ID, err)
 	}
 	woke := ""
 	if p.Outcome != goal.PassBudget && !p.Outcome.Paused() {

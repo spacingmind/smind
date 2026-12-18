@@ -209,6 +209,18 @@ describe("GoalsPage", () => {
     expect(within(evidence).getByTestId("goal-evidence-reverts")).toHaveTextContent("not measured yet");
   });
 
+  it("shows how many of the goal's merged pull requests were reverted once measured (#1587)", async () => {
+    const fake = goalDaemon([goalOf(1, "Launch the shop", { state: "active" })], [], [], [], {
+      detail: {
+        evidence: { reviewedTasks: 0, firstPassTasks: 0, firstPassPct: null, draftsApproved: 0, draftsRejected: 0, revertsMeasured: true, mergedPrs: 5, revertedPrs: 1 },
+      },
+    });
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByTestId("goal-evidence-reverts")).toHaveTextContent("1 of 5 merged pull requests reverted");
+  });
+
   it("says when the goal has no reviewed deliveries or answered drafts yet (#1587)", async () => {
     const fake = goalDaemon([goalOf(1, "Launch the shop", { state: "active" })], [], [], [], {
       detail: { evidence: { reviewedTasks: 0, firstPassTasks: 0, firstPassPct: null, draftsApproved: 0, draftsRejected: 0, revertsMeasured: false } },

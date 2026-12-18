@@ -337,7 +337,7 @@ export interface GoalDetail {
   evidence?: GoalEvidence;
 }
 
-/** `goal.get` evidence (#1587): read only from the goal's own runs and drafts. */
+/** `goal.get` evidence (#1587): read only from the goal's own runs, drafts and merged pull requests. */
 export interface GoalEvidence {
   /** The goal's tasks with at least one reviewed delivered handoff. */
   reviewedTasks: number;
@@ -347,8 +347,12 @@ export interface GoalEvidence {
   firstPassPct: number | null;
   draftsApproved: number;
   draftsRejected: number;
-  /** False: reverts of merged work are not recorded yet. */
+  /** True once the goal runner looked for reverts of the goal's merged pull requests. */
   revertsMeasured: boolean;
+  /** The merged pull requests of the goal's linked tasks (absent from an older daemon). */
+  mergedPrs?: number;
+  /** Of those, the ones a merged GitHub revert pull request undid. */
+  revertedPrs?: number;
 }
 
 export interface Workspace {
