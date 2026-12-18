@@ -211,11 +211,15 @@ func goalHandlers(db *store.Store) map[string]handlerFunc {
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
+			evidence, err := db.GoalEvidence(g.ID)
+			if err != nil {
+				return nil, goalErr(m, err)
+			}
 			latest, err := latestCriteria(db, g.ID)
 			if err != nil {
 				return nil, goalErr(m, err)
 			}
-			return map[string]any{"goal": g, "children": nonNilGoals(kids), "latestCriteria": latest, "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems, "passes": passes, "outbound": outbound, "drafts": drafts}, nil
+			return map[string]any{"goal": g, "children": nonNilGoals(kids), "latestCriteria": latest, "decisions": decs, "autonomyChanges": changes, "spend": spend, "links": links, "plans": plans, "planItems": planItems, "passes": passes, "outbound": outbound, "drafts": drafts, "evidence": evidence}, nil
 		},
 		"goal.create": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.create"

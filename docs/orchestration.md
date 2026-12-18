@@ -1449,9 +1449,14 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   widens authority. Only the Human changes the level (`goal.edit`, Human-only);
   each change is stored in `goal_autonomy_changes` with who made it and when,
   and `goal.get` returns them as `autonomyChanges`. The goal page shows the
-  level, what it allows, the record of changes, and the evidence for the level
-  (first-pass rate, reverts, edits to drafts), which says "not measured yet"
-  until runs and drafts are linked to goals. Plan submissions (#1577)
+  level, what it allows, the record of changes, and the evidence for the level,
+  which `goal.get` returns as `evidence` (`store.GoalEvidence`), read only from
+  the goal's own runs (`goal_runs`) and drafts: the first-pass rate (of the
+  goal's tasks with a reviewed delivered handoff, the share whose first
+  reviewed delivery was accepted), drafts approved as drafted against drafts
+  rejected (smind has no draft edit, so a rejection is the sign a draft needed
+  work), and reverts, which smind does not record yet and shows as "not
+  measured yet", never as zero. Child goals keep their own evidence. Plan submissions (#1577)
   consult the table; the goal runner (#1580) and rule actions (#1420) do when
   they land.
 - **Spend (issue #1574).** The Human links a task to a goal
