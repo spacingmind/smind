@@ -7,7 +7,7 @@ import { LoadingRows } from "@/components/ui/loading-rows";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useIsMobile } from "@/hooks/use-mobile";
-import { useStewardFrame, useStewardReview } from "@/hooks/use-steward";
+import { useLabelStewardReview, useStewardFrame, useStewardReview } from "@/hooks/use-steward";
 import { openExternalUrl } from "@/lib/external-link";
 import { Icons } from "@/lib/icons";
 import type { InboxItem } from "@/lib/inbox-types";
@@ -29,8 +29,60 @@ import {
   type StewardFinding,
   type StewardFrame,
   type StewardGate,
+  type StewardHumanLabel,
 } from "@/lib/steward-types";
 import type { TaskGit } from "@/lib/types";
+
+/**
+ * The Human's Agree / Disagree with a finished verdict (#1284). It stores a label for the eval harness
+ * and nothing else: the review, its task and any merge stay as they are. A disagree needs a reason.
+ */
+export function StewardLabelSection({ reviewId, current, buttonClass }: { reviewId: number; current?: StewardHumanLabel; buttonClass?: string }) {
+  const label = useLabelStewardReview(reviewId);
+  const [reason, setReason] = useState("");
+  const trimmed = reason.trim();
+  const save = (l: "agree" | "disagree") => label.mutate({ label: l, reason: trimmed }, { onSuccess: () => setReason("") });
+  return (
+    <div className="flex flex-col gap-1.5" data-testid="steward-label">
+      <h3 className="m-0 text-ui-sm font-medium">Your call on this verdict</h3>
+      {current && (
+        <p className="m-0" data-testid="steward-label-current">
+          {current.label === "agree" ? "You agreed" : current.label === "disagree" ? "You disagreed" : current.label}
+          {current.reason ? `: ${current.reason}` : ""}
+        </p>
+      )}
+      <textarea
+        className="w-full rounded border bg-background p-2 text-ui-base"
+        rows={2}
+        aria-label="Reason"
+        placeholder="Why? Needed to disagree."
+        value={reason}
+        data-testid="steward-label-reason"
+        onChange={(e) => setReason(e.target.value)}
+      />
+      <div className="flex flex-wrap items-center gap-1">
+        <Button type="button" variant="outline" size="sm" className={buttonClass} data-testid="steward-label-agree" disabled={label.isPending} onClick={() => save("agree")}>
+          <Icons.check aria-hidden className="size-3.5" />
+          Agree
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className={buttonClass}
+          data-testid="steward-label-disagree"
+          disabled={label.isPending || trimmed === ""}
+          onClick={() => save("disagree")}
+        >
+          <Icons.warning aria-hidden className="size-3.5" />
+          Disagree
+        </Button>
+        <span className="text-ui-xs text-foreground-muted">Kept as an eval label; the review does not change.</span>
+      </div>
+      {label.isError && <FormError message="Could not save your label." testId="steward-label-error" />}
+    </div>
+  );
+}
 
 /** The verdict as the row and card chip: an icon plus the always-visible label; an unknown verdict renders as its raw text. */
 export function VerdictChip({ verdict }: { verdict: string | undefined }) {
@@ -343,6 +395,7 @@ export function StewardReviewCard({ item, onOpenTask }: { item: InboxItem; onOpe
           </div>
         </div>
       )}
+      {data.verdict && <StewardLabelSection reviewId={data.id} current={data.humanLabel} buttonClass={btn} />}
       <div className="flex flex-wrap items-center gap-1">
         {data.findings.length > 0 && (
           <Button type="button" variant="outline" size="sm" className={btn} data-testid={`steward-copy-${item.key}`} onClick={copyFindings}>

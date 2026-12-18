@@ -154,6 +154,9 @@ var methodAccessTable = map[string]methodAccess{
 	"handoff.submit": accessServiceOp,
 	"handoff.review": accessOperator,
 
+	// Review labels (#1284)
+	"review.labels.export": accessReadOnly,
+
 	// Inbox
 	"inbox.list":    accessReadOnly,
 	"inbox.count":   accessReadOnly,
@@ -345,6 +348,7 @@ var methodAccessTable = map[string]methodAccess{
 	"steward.review":         accessOperator,
 	"steward.cancel":         accessOperator,
 	"steward.verdict.submit": accessOperator,
+	"steward.label":          accessOperator,
 
 	// Tasks
 	"task.list":            accessReadOnly,

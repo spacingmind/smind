@@ -70,6 +70,14 @@ class StewardDaemon extends InboxDaemon {
         if (!r) throw new Error(`no steward review ${String(p.reviewId)}`);
         return r;
       }
+      if (method === "steward.label") {
+        this.calls.push({ method, params });
+        const r = this.reviews[p.reviewId as number];
+        if (!r) throw new Error(`no steward review ${String(p.reviewId)}`);
+        const next = { ...r, humanLabel: { label: p.label as string, reason: (p.reason as string) || undefined, createdAt: "2026-12-18T00:00:00Z" } };
+        this.reviews[p.reviewId as number] = next;
+        return next;
+      }
       if (method === "steward.frame") {
         this.calls.push({ method, params });
         const f = this.frames[`${p.reviewId}:${p.name}`];
@@ -199,6 +207,29 @@ describe("StewardReviewCard", () => {
     const card = screen.getByTestId("steward-review-review:12");
     expect(within(card).queryByRole("button", { name: /merge|approve|accept|always allow/i })).toBeNull();
     expect(card.textContent ?? "").not.toMatch(/approve all|always allow/i);
+  });
+
+  it("a finished verdict takes the Human's agree or disagree as a label; a disagree needs a reason", async () => {
+    const d = await openCard();
+    const disagree = screen.getByTestId("steward-label-disagree");
+    expect(disagree).toBeDisabled();
+    await click(screen.getByTestId("steward-label-agree"));
+    expect(d.calls.filter((c) => c.method === "steward.label").pop()?.params).toEqual({ reviewId: 12, label: "agree", reason: "" });
+    await waitFor(() => expect(screen.getByTestId("steward-label-current")).toHaveTextContent("You agreed"));
+
+    fireEvent.change(screen.getByTestId("steward-label-reason"), { target: { value: "the retry has no backoff" } });
+    await flush();
+    expect(screen.getByTestId("steward-label-disagree")).not.toBeDisabled();
+    await click(screen.getByTestId("steward-label-disagree"));
+    expect(d.calls.filter((c) => c.method === "steward.label").pop()?.params).toEqual({ reviewId: 12, label: "disagree", reason: "the retry has no backoff" });
+    await waitFor(() => expect(screen.getByTestId("steward-label-current")).toHaveTextContent("You disagreed: the retry has no backoff"));
+    // The label changes nothing about the review itself.
+    expect(within(screen.getByTestId("steward-review-review:12")).getByTestId("steward-verdict-chip")).toHaveTextContent("Changes requested");
+  });
+
+  it("a review without a verdict has no label buttons", async () => {
+    await openCard({ status: "running", verdict: undefined });
+    expect(screen.queryByTestId("steward-label")).toBeNull();
   });
 
   it("stale review shows the stale note", async () => {

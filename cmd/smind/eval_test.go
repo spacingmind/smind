@@ -82,3 +82,39 @@ func TestEvalCLI_RunRequiresWorkspace(t *testing.T) {
 		t.Fatalf("code = %d", code)
 	}
 }
+
+// labelsFakeDaemon answers review.labels.export with two labels.
+type labelsFakeDaemon struct{ params any }
+
+func (f *labelsFakeDaemon) Close() error { return nil }
+func (f *labelsFakeDaemon) Call(_ context.Context, method string, params, result any) error {
+	if method != "review.labels.export" {
+		return nil
+	}
+	f.params = params
+	b, _ := json.Marshal(map[string]any{"labels": []map[string]any{
+		{"kind": "handoff", "subject": "run-1", "label": "rejected", "reason": "tests never ran"},
+		{"kind": "steward", "subject": "4", "label": "agree"},
+	}})
+	return json.Unmarshal(b, result)
+}
+
+func TestEvalCLI_LabelsPrintsJSONLines(t *testing.T) {
+	d := &labelsFakeDaemon{}
+	var out, errOut bytes.Buffer
+	env := evalIO{out: &out, errOut: &errOut, dial: func(context.Context) (daemonCaller, error) { return d, nil }}
+	if code := runEval([]string{"labels", "--kind", "steward"}, env); code != 0 {
+		t.Fatalf("labels = %d: %s", code, errOut.String())
+	}
+	if p, _ := json.Marshal(d.params); string(p) != `{"kind":"steward"}` {
+		t.Fatalf("params = %s", p)
+	}
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("output = %q, want 2 lines", out.String())
+	}
+	var first struct{ Kind, Subject, Label string }
+	if err := json.Unmarshal([]byte(lines[0]), &first); err != nil || first.Subject != "run-1" || first.Label != "rejected" {
+		t.Fatalf("first line = %q (%v)", lines[0], err)
+	}
+}

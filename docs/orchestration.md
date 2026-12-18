@@ -1091,6 +1091,25 @@ judgement of one finished item.
   minutes ceiling per review; auto-pause after repeated crashed or timed-out
   reviews until a Human-run review completes.
 
+## Review labels (#1284)
+
+The Human's judgements of agent calls are kept as a labelled dataset for the
+eval harness (#1153), in `review_labels`, one row per judged item (a later
+label replaces the earlier one):
+
+- **Handoff labels:** every `handoff.review` the Human makes (not a Lead's)
+  stores `accepted` or `rejected`, the reason and the handoff's outcome.
+- **Steward labels:** the Inbox review card shows **Agree** and **Disagree**
+  once a review has a verdict; they call `steward.label` with `agree` or
+  `disagree` and a reason (required for a disagree). The label is shown on
+  the card and changes nothing about the review, its task or a merge.
+- **Export:** `review.labels.export {kind?}` returns the labels oldest first;
+  `smind eval labels [--kind handoff|steward]` prints them as JSON lines.
+
+`steward.label`, `review.labels.export` and `smind eval labels` are
+Human-only: an agent can neither label its own work nor read the labels it
+would be scored against.
+
 ## Inbox
 
 `internal/inbox` is the Human console's read model: one list of what needs a

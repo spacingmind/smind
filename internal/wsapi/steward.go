@@ -2,6 +2,7 @@ package wsapi
 
 import (
 	"context"
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -9,7 +10,9 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
@@ -32,6 +35,7 @@ import (
 var stewardMethods = []string{
 	"steward.review", "steward.cancel", "steward.get", "steward.list",
 	"steward.digest.get", "steward.verdict.submit", "steward.frame",
+	"steward.label",
 }
 
 // configSteward reads the steward section on every call, so a human edit
@@ -124,6 +128,51 @@ func stewardHandlers(h *stewardHost) map[string]handlerFunc {
 		}
 		if err := h.cancel(p.ReviewID); err != nil {
 			return nil, err
+		}
+		v, err := h.svc.View(p.ReviewID)
+		return v, stewardErr(m, err)
+	}
+
+	// steward.label records the Human's agree/disagree with a finished
+	// verdict (#1284): a label for the eval harness, with no effect on the
+	// review, its task or any merge. A disagree needs a reason; labelling
+	// again replaces the earlier label.
+	hs["steward.label"] = func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+		const m = "steward.label"
+		if err := refuseAgent(m, rc); err != nil {
+			return nil, err
+		}
+		var p struct {
+			ReviewID int64  `json:"reviewId"`
+			Label    string `json:"label"`
+			Reason   string `json:"reason"`
+		}
+		if err := pluginParams(m, raw, &p); err != nil {
+			return nil, err
+		}
+		if p.ReviewID <= 0 {
+			return nil, &rpcCodeError{code: codeInvalid, msg: m + ": reviewId is required"}
+		}
+		if p.Label != store.ReviewLabelAgree && p.Label != store.ReviewLabelDisagree {
+			return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: label must be agree or disagree, got %q", m, p.Label)}
+		}
+		p.Reason = strings.TrimSpace(p.Reason)
+		if p.Label == store.ReviewLabelDisagree && p.Reason == "" {
+			return nil, &rpcCodeError{code: codeInvalid, msg: m + ": a disagree label needs a reason"}
+		}
+		row, err := h.db.GetStewardReview(p.ReviewID)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, stewardErr(m, fmt.Errorf("steward review %d: %w", p.ReviewID, steward.ErrNotFound))
+		}
+		if err != nil {
+			return nil, stewardErr(m, err)
+		}
+		if row.Verdict == "" {
+			return nil, &rpcCodeError{code: codeInvalid, msg: m + ": the review has no verdict to label yet"}
+		}
+		if _, err := h.db.RecordReviewLabel(store.ReviewLabel{Kind: store.ReviewLabelKindSteward, Subject: strconv.FormatInt(row.ID, 10),
+			TaskID: row.TaskID, Judged: row.Verdict, Label: p.Label, Reason: p.Reason}, time.Now()); err != nil {
+			return nil, fmt.Errorf("%s: %w", m, err)
 		}
 		v, err := h.svc.View(p.ReviewID)
 		return v, stewardErr(m, err)
