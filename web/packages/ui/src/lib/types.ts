@@ -333,6 +333,22 @@ export interface GoalDetail {
   outbound?: GoalOutboundAction[];
   /** The newest drafts, newest first (#1585). */
   drafts?: GoalDraft[];
+  /** The evidence for the goal's autonomy level (#1587). */
+  evidence?: GoalEvidence;
+}
+
+/** `goal.get` evidence (#1587): read only from the goal's own runs and drafts. */
+export interface GoalEvidence {
+  /** The goal's tasks with at least one reviewed delivered handoff. */
+  reviewedTasks: number;
+  /** Of those, the ones whose first reviewed delivery was accepted. */
+  firstPassTasks: number;
+  /** firstPassTasks out of reviewedTasks; null with none. */
+  firstPassPct: number | null;
+  draftsApproved: number;
+  draftsRejected: number;
+  /** False: reverts of merged work are not recorded yet. */
+  revertsMeasured: boolean;
 }
 
 export interface Workspace {

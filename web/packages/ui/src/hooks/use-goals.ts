@@ -43,7 +43,7 @@ export function useRootGoals() {
   });
 }
 
-/** One goal, its direct children, decisions, ledger, linked work, newest measurement, autonomy changes, the runner's newest passes, the outbound log and the drafts (`goal.get`). */
+/** One goal, its direct children, decisions, ledger, linked work, newest measurement, autonomy changes, the runner's newest passes, the outbound log, the drafts and the evidence for the autonomy level (`goal.get`). */
 export function useGoalDetail(id: number | null) {
   const { client } = useDaemonConnection();
   return useQuery({
@@ -67,6 +67,7 @@ export function useGoalDetail(id: number | null) {
         passes: answer.passes ?? [],
         outbound: answer.outbound ?? [],
         drafts: answer.drafts ?? [],
+        evidence: answer.evidence,
       };
     },
   });

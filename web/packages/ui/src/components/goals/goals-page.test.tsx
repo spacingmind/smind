@@ -196,6 +196,30 @@ describe("GoalsPage", () => {
     expect(within(work).getByText("#12")).toHaveAttribute("href", "https://github.com/acme/site/issues/12");
   });
 
+  it("shows the evidence for the level from the goal's runs and drafts (#1587)", async () => {
+    const fake = goalDaemon([goalOf(1, "Launch the shop", { state: "active" })], [], [], [], {
+      detail: { evidence: { reviewedTasks: 4, firstPassTasks: 3, firstPassPct: 75, draftsApproved: 5, draftsRejected: 1, revertsMeasured: false } },
+    });
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    const evidence = await screen.findByTestId("goal-autonomy-evidence");
+    expect(within(evidence).getByTestId("goal-evidence-first-pass")).toHaveTextContent("75% (3 of 4 tasks accepted at the first review)");
+    expect(within(evidence).getByTestId("goal-evidence-drafts")).toHaveTextContent("5 approved as drafted, 1 rejected");
+    expect(within(evidence).getByTestId("goal-evidence-reverts")).toHaveTextContent("not measured yet");
+  });
+
+  it("says when the goal has no reviewed deliveries or answered drafts yet (#1587)", async () => {
+    const fake = goalDaemon([goalOf(1, "Launch the shop", { state: "active" })], [], [], [], {
+      detail: { evidence: { reviewedTasks: 0, firstPassTasks: 0, firstPassPct: null, draftsApproved: 0, draftsRejected: 0, revertsMeasured: false } },
+    });
+    renderWithDaemon(<GoalsPage onNavigateBack={() => {}} />, fake.daemon);
+    await flush();
+    fireEvent.click(await screen.findByTestId("goal-row-1"));
+    expect(await screen.findByTestId("goal-evidence-first-pass")).toHaveTextContent("no reviewed deliveries yet");
+    expect(screen.getByTestId("goal-evidence-drafts")).toHaveTextContent("none answered yet");
+  });
+
   it("says when no decision waits and nothing is linked", async () => {
     await renderPage([goalOf(1, "Launch the shop", { state: "active" })]);
     fireEvent.click(await screen.findByTestId("goal-row-1"));

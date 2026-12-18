@@ -23,6 +23,7 @@ import type {
   GoalCriteriaResult,
   GoalDecision,
   GoalDraft,
+  GoalEvidence,
   GoalLedger,
   GoalOutboundAction,
   GoalPass,
@@ -350,7 +351,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 const FINAL_STATES: GoalState[] = ["met", "missed", "stopped"];
 
 /** The level, what it allows, the evidence for it and the record of changes. Only the Human changes the level. */
-function AutonomySection({ goal, changes }: { goal: Goal; changes: GoalAutonomyChange[] }) {
+function AutonomySection({ goal, changes, evidence }: { goal: Goal; changes: GoalAutonomyChange[]; evidence?: GoalEvidence }) {
   const { setAutonomy } = useGoalActions();
   const [error, setError] = useState<string | null>(null);
   const level = goal.autonomy ?? "L0";
@@ -388,9 +389,7 @@ function AutonomySection({ goal, changes }: { goal: Goal; changes: GoalAutonomyC
       <p className="text-ui-sm" data-testid="goal-autonomy-text">
         {AUTONOMY_TEXT[level]}
       </p>
-      <p className="text-ui-sm text-foreground-muted" data-testid="goal-autonomy-evidence">
-        Evidence for the level (first-pass rate, reverts, edits to drafts): not measured yet.
-      </p>
+      <EvidenceFacts evidence={evidence} />
       {error && <FormError message={error} testId="goal-autonomy-error" />}
       {changes.length > 0 && (
         <ul className="flex flex-col gap-0.5 text-ui-sm text-foreground-muted" data-testid="goal-autonomy-changes">
@@ -402,6 +401,44 @@ function AutonomySection({ goal, changes }: { goal: Goal; changes: GoalAutonomyC
         </ul>
       )}
     </section>
+  );
+}
+
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** The record that justifies the level (#1587), read from the goal's own runs and drafts. Reverts are not recorded yet, so they say so and never read as zero. */
+function EvidenceFacts({ evidence }: { evidence?: GoalEvidence }) {
+  if (!evidence) {
+    return (
+      <p className="text-ui-sm text-foreground-muted" data-testid="goal-autonomy-evidence">
+        Evidence for the level: not measured yet.
+      </p>
+    );
+  }
+  const firstPass =
+    evidence.reviewedTasks === 0 || evidence.firstPassPct === null
+      ? "no reviewed deliveries yet"
+      : `${Math.round(evidence.firstPassPct)}% (${evidence.firstPassTasks} of ${plural(evidence.reviewedTasks, "task", "tasks")} accepted at the first review)`;
+  const decided = evidence.draftsApproved + evidence.draftsRejected;
+  const drafts =
+    decided === 0 ? "none answered yet" : `${evidence.draftsApproved} approved as drafted, ${evidence.draftsRejected} rejected`;
+  return (
+    <dl className="flex flex-col gap-0.5 text-ui-sm text-foreground-muted" data-testid="goal-autonomy-evidence">
+      <div className="flex gap-1">
+        <dt>First-pass rate:</dt>
+        <dd data-testid="goal-evidence-first-pass">{firstPass}</dd>
+      </div>
+      <div className="flex gap-1">
+        <dt>Drafts:</dt>
+        <dd data-testid="goal-evidence-drafts">{drafts}</dd>
+      </div>
+      <div className="flex gap-1">
+        <dt>Reverts:</dt>
+        <dd data-testid="goal-evidence-reverts">{evidence.revertsMeasured ? "measured" : "not measured yet"}</dd>
+      </div>
+    </dl>
   );
 }
 
@@ -756,7 +793,7 @@ function GoalPage({
         onOpenTask={onOpenTask}
       />
 
-      <AutonomySection goal={goal} changes={detail.data.autonomyChanges} />
+      <AutonomySection goal={goal} changes={detail.data.autonomyChanges} evidence={detail.data.evidence} />
 
       <RunnerSection passes={detail.data.passes ?? []} />
 
