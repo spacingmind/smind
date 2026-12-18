@@ -49,7 +49,7 @@ function attempt(over: Partial<WorkflowStepAttempt> = {}): WorkflowStepAttempt {
 /** The automation fake plus the `workflow.*` RPCs, recorded in `calls`. */
 class WorkflowDaemon extends AutomationDaemon {
   workflows: WorkflowView[] = [wf()];
-  runs: WorkflowRun[] = [];
+  wfRuns: WorkflowRun[] = [];
   steps: WorkflowStepAttempt[] = [];
   refuseWorkflow: RpcError | null = null;
 
@@ -61,10 +61,10 @@ class WorkflowDaemon extends AutomationDaemon {
       if (!method.startsWith("workflow.")) return inner.call(this.client, method, params);
       this.calls.push({ method, params });
       const p = (params ?? {}) as Record<string, unknown>;
-      const view = (id: number) => ({ run: this.runs.find((r) => r.id === id), steps: this.steps.filter((s) => s.runId === id) });
+      const view = (id: number) => ({ run: this.wfRuns.find((r) => r.id === id), steps: this.steps.filter((s) => s.runId === id) });
       switch (method) {
         case "workflow.runs":
-          return { runs: this.runs };
+          return { runs: this.wfRuns };
         case "workflow.list":
           return { workflows: this.workflows.filter((w) => w.workspaceId === p.workspaceId) };
         case "workflow.run":
@@ -74,14 +74,14 @@ class WorkflowDaemon extends AutomationDaemon {
       switch (method) {
         case "workflow.start": {
           const started = run({ id: 12, currentStep: 0, input: String(p.input ?? "") });
-          this.runs = [started, ...this.runs];
+          this.wfRuns = [started, ...this.wfRuns];
           return view(12);
         }
         case "workflow.retry":
-          this.runs = this.runs.map((r) => (r.id === p.id ? { ...r, status: "running" } : r));
+          this.wfRuns = this.wfRuns.map((r) => (r.id === p.id ? { ...r, status: "running" } : r));
           return view(p.id as number);
         case "workflow.stop":
-          this.runs = this.runs.map((r) => (r.id === p.id ? { ...r, status: "stopped" } : r));
+          this.wfRuns = this.wfRuns.map((r) => (r.id === p.id ? { ...r, status: "stopped" } : r));
           return view(p.id as number);
         default:
           return {};
@@ -131,7 +131,7 @@ describe("WorkflowsSection", () => {
 
   it("a run shows its status, current step and task, and its steps on demand", async () => {
     const d = new WorkflowDaemon();
-    d.runs = [run()];
+    d.wfRuns = [run()];
     d.steps = [attempt(), attempt({ id: 102, stepIndex: 1, stepId: "check", status: "running", chatId: 91, summary: "" })];
     await renderSection(d);
     expect(screen.getByTestId("workflow-run-status-11")).toHaveAttribute("data-state", "running");
@@ -151,7 +151,7 @@ describe("WorkflowsSection", () => {
 
   it("Retry takes a failed run again; Stop asks first", async () => {
     const d = new WorkflowDaemon();
-    d.runs = [run({ id: 11, status: "failed", error: "step check failed" }), run({ id: 13, status: "running" })];
+    d.wfRuns = [run({ id: 11, status: "failed", error: "step check failed" }), run({ id: 13, status: "running" })];
     await renderSection(d);
     expect(screen.getByTestId("workflow-run-reason-11")).toHaveTextContent("step check failed");
     await click(screen.getByTestId("workflow-run-retry-11"));
