@@ -246,7 +246,6 @@ export interface GoalSpend {
   estimatedUsd: number;
   estimatedRuns: number;
   unpricedRuns: number;
-  planWindowPct?: number | null;
 }
 
 /** A goal's ledger (#1574): its own runs, the total with every goal below it, and the share of the budget used. */

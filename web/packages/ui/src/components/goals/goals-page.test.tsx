@@ -74,7 +74,7 @@ function goalDaemon(
 }
 
 function spendOf(usd: number) {
-  return { runs: 0, reportedUsd: usd, estimatedUsd: 0, estimatedRuns: 0, unpricedRuns: 0, planWindowPct: null };
+  return { runs: 0, reportedUsd: usd, estimatedUsd: 0, estimatedRuns: 0, unpricedRuns: 0 };
 }
 
 async function flush(): Promise<void> {

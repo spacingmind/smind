@@ -7,9 +7,10 @@ import (
 )
 
 // Goal spend (#1574). Every run started for a goal is attributed to it, and
-// the goal's ledger keeps three figures apart: the cost the provider
-// reported, an estimate for runs that reported none (tokens x the Human's
-// price table), and the share of the plan window (not measured yet).
+// the goal's ledger keeps two figures apart: the cost the provider
+// reported, and an estimate for runs that reported none (tokens x the
+// Human's price table). The Human dropped a plan-window share (#1574): its
+// only source, the subscription usage probes, was removed with #1442.
 //
 // The Human decided (#1574) that the estimate counts toward the hard stop,
 // so a provider that reports no cost never lets a goal overspend. A run with
@@ -133,9 +134,6 @@ type Spend struct {
 	// UnpricedRuns counts finished runs with no reported cost and no
 	// estimate (no tokens, or no price for the model).
 	UnpricedRuns int `json:"unpricedRuns"`
-	// PlanWindowPct is the share of the plan window the runs used. Nil:
-	// not measured yet (runs do not record their plan window).
-	PlanWindowPct *float64 `json:"planWindowPct"`
 }
 
 // Add folds o into s.
@@ -145,13 +143,6 @@ func (s *Spend) Add(o Spend) {
 	s.EstimatedUSD += o.EstimatedUSD
 	s.EstimatedRuns += o.EstimatedRuns
 	s.UnpricedRuns += o.UnpricedRuns
-	if o.PlanWindowPct != nil {
-		v := *o.PlanWindowPct
-		if s.PlanWindowPct != nil {
-			v += *s.PlanWindowPct
-		}
-		s.PlanWindowPct = &v
-	}
 }
 
 // CountedUSD is what the budget counts: reported plus estimated.
