@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/spacingmind/smind/internal/config"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gitstate"
 	"github.com/spacingmind/smind/internal/store"
@@ -176,6 +177,12 @@ func (g *builderGate) check(ctx context.Context, taskID int64, commit string) (*
 	if res.TimedOut {
 		stored.OutputTail = tailOf("timed out after "+timeout.String()+"\n"+res.Output, gateTailBytes)
 	}
+	// The command must leave the candidate as it found it: a gate that
+	// commits, merges or checks out something else did not judge the SHA.
+	if err := requireCleanAt(ctx, dir, commit); err != nil {
+		stored.State = store.GateFail
+		stored.OutputTail = tailOf(res.Output+"\nthe gate command changed the worktree: "+err.Error(), gateTailBytes)
+	}
 	if err := g.db.PutHandoffGate(stored); err != nil {
 		return nil, err
 	}
@@ -279,8 +286,10 @@ func gateEnv(base []string, tmp, home string) []string {
 			gomod = filepath.Join(gopath, "pkg", "mod")
 		}
 	}
+	// GIT_CONFIG_COUNT resets the credential helper list a repository's own
+	// config may set, so git has no stored credential to push with.
 	out = append(out, "HOME="+home, "TMPDIR="+tmp, "GOTMPDIR="+tmp, "GIT_TERMINAL_PROMPT=0", "GIT_ASKPASS=/usr/bin/false",
-		"GIT_CONFIG_NOSYSTEM=1", "CI=1")
+		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0=", "CI=1")
 	if gocache != "" {
 		out = append(out, "GOCACHE="+gocache)
 	}
@@ -304,7 +313,9 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 	defer os.RemoveAll(home)
 	cctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	cmd := exec.Command("sh", "-c", command)
+	realHome, _ := os.UserHomeDir()
+	argv, sandbox := gateConfine(command, dir, config.Dir(), realHome)
+	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = gateEnv(os.Environ(), tmp, home)
 	gateOwnProcessGroup(cmd)
@@ -317,12 +328,22 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 	crash.GoThen("wsapi.builderGateWait", func() { done <- cmd.Wait() }, func() { done <- errors.New("gate wait panicked") })
 	select {
 	case err := <-done:
-		return gateRunResult{ExitCode: exitCodeOf(err), Output: buf.String()}, nil
+		return gateRunResult{ExitCode: exitCodeOf(err), Output: withSandboxNote(buf.String(), sandbox)}, nil
 	case <-cctx.Done():
 		gateKillTree(cmd)
 		<-done
-		return gateRunResult{ExitCode: -1, Output: buf.String(), TimedOut: cctx.Err() == context.DeadlineExceeded}, nil
+		return gateRunResult{ExitCode: -1, Output: withSandboxNote(buf.String(), sandbox), TimedOut: cctx.Err() == context.DeadlineExceeded}, nil
 	}
+}
+
+// withSandboxNote ends the output with how the command was confined; it is
+// the last line, so the stored tail always keeps it.
+func withSandboxNote(out, sandbox string) string {
+	out = strings.TrimRight(out, "\n")
+	if out != "" {
+		out += "\n"
+	}
+	return out + gateSandboxNote(sandbox)
 }
 
 func exitCodeOf(err error) int {
