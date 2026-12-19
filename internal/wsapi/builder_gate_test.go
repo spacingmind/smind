@@ -219,7 +219,8 @@ func TestBuilderGate_GateEnvScrubbed(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"PATH=/usr/bin", "HOME=/w/.scratch/gate-home-1", "TMPDIR=/w/.scratch/tmp", "GOTMPDIR=/w/.scratch/tmp",
-		"GOMODCACHE=/gp/pkg/mod", "GOCACHE=/h/", "GIT_TERMINAL_PROMPT=0"} {
+		"GOMODCACHE=/gp/pkg/mod", "GOCACHE=/h/", "GIT_TERMINAL_PROMPT=0",
+		"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("gate env lacks %s: %s", want, got)
 		}
@@ -242,10 +243,11 @@ func TestBuilderGate_RunsWithIsolatedHome(t *testing.T) {
 		t.Fatalf("run: %v %+v", err, res)
 	}
 	real, _ := os.UserHomeDir()
-	if res.Output == real || !strings.HasPrefix(res.Output, filepath.Join(dir, ".scratch")) {
-		t.Fatalf("gate HOME must be a temp dir under the worktree scratch, got %q (real %q)", res.Output, real)
+	gotHome, _, _ := strings.Cut(res.Output, "\n")
+	if gotHome == real || !strings.HasPrefix(gotHome, filepath.Join(dir, ".scratch")) {
+		t.Fatalf("gate HOME must be a temp dir under the worktree scratch, got %q (real %q)", gotHome, real)
 	}
-	if _, err := os.Stat(res.Output); !os.IsNotExist(err) {
+	if _, err := os.Stat(gotHome); !os.IsNotExist(err) {
 		t.Fatalf("the isolated HOME must be removed after the run, stat err=%v", err)
 	}
 }

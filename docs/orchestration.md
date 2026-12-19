@@ -879,8 +879,19 @@ workspace verify command in the task worktree at the candidate SHA.
   gate-owned temp directory under the worktree's `.scratch` (removed after the
   run), never the user's home, so nothing under `~/.smind` is reachable through
   it. `TMPDIR` and `GOTMPDIR` point under `.scratch` and `GOCACHE`/`GOMODCACHE`
-  are pinned to the daemon's own caches so the build stays warm. It is not an OS
-  sandbox: an absolute path in the command can still name a file.
+  are pinned to the daemon's own caches so the build stays warm. A repository's
+  own `credential.helper` is reset, so git has no stored credential to push with.
+- **OS sandbox.** Where the host has one, the command also runs confined, with
+  the daemon home (`~/.smind`, except the task's own worktree) and the user's
+  push credentials (`~/.ssh`, `~/.config/gh`, `~/.git-credentials`, `~/.netrc`)
+  unreadable and unwritable: on macOS through `sandbox-exec` with a seatbelt
+  profile, on Linux through bubblewrap (`bwrap`) when it is installed and can
+  create namespaces. Elsewhere it runs with the scrubbed environment only. The
+  stored output ends with a line naming the sandbox used, or saying there was
+  none.
+- **Candidate unchanged.** After the run the worktree must still be exactly the
+  candidate (same HEAD, no tracked changes). A command that commits, merges or
+  checks out something else turns the result into FAIL.
 
 ## Validators and validation contracts
 
