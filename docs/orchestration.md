@@ -1483,15 +1483,16 @@ table `goals`); the rules (fields, limits, states) live in `internal/goal`.
   goal in `goal_runs` when it starts (the nearest linked task wins), so chats
   and automation runs count too, and a later relink never moves past spend.
   `goal.get` returns the ledger as `spend`: the goal's own runs, the total with
-  every goal below it, and each child's total, with three figures kept apart:
+  every goal below it, and each child's total, with two figures kept apart:
   - `reportedUsd`: the cost the providers reported.
   - `estimatedUsd`: runs that reported no cost, priced from their tokens with
     the Human's price table (`goal.setPrices`, Human-only; USD per million
     input, cached input, cache write and output tokens, keyed by a model id
     prefix, longest match wins). Runs with no tokens or no price count as
     `unpricedRuns`.
-  - `planWindowPct`: the share of the plan window, `null` until runs record
-    their plan window.
+
+  There is no plan-window share: its only source, the subscription usage
+  probes, was removed with #1442, and the Human dropped it (#1574).
 
   The budget counts reported plus estimated cost (the Human's decision on
   #1574, so a missing cost report never lets a goal overspend). A child's

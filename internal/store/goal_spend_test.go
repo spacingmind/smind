@@ -146,9 +146,6 @@ func TestGoalLedger_RollUpToParent(t *testing.T) {
 	if l.UsedPct == nil || math.Abs(*l.UsedPct-70) > 1e-9 || l.Level != "under" {
 		t.Fatalf("usedPct = %v level = %q, want 70%% under", l.UsedPct, l.Level)
 	}
-	if l.Total.PlanWindowPct != nil {
-		t.Fatalf("planWindowPct = %v, want nil (not measured)", *l.Total.PlanWindowPct)
-	}
 	// The child's budget chain reaches the parent's budget.
 	chain, err := e.s.GoalBudgetChain(grand.ID)
 	if err != nil || len(chain) != 1 || chain[0].GoalID != parent.ID || chain[0].CountedUSD != 7 {
