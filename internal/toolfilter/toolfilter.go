@@ -66,12 +66,20 @@ func ServerVisible(patterns []string, server string) bool {
 		return true
 	}
 	for _, p := range patterns {
-		sp := p
-		if i := strings.Index(p, Sep); i >= 0 {
-			sp = p[:i]
-		}
-		if globMatch(sp, server) {
+		if globMatch(p, server) {
 			return true
+		}
+		// The server part ends at some Sep: a plugin server's own name has
+		// one too (`acme__drive`), so try every split, not just the first.
+		for i := strings.Index(p, Sep); i >= 0; {
+			if globMatch(p[:i], server) {
+				return true
+			}
+			j := strings.Index(p[i+len(Sep):], Sep)
+			if j < 0 {
+				break
+			}
+			i += len(Sep) + j
 		}
 	}
 	return false

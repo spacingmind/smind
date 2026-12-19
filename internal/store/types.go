@@ -531,6 +531,10 @@ type McpServer struct {
 	// user row. It is never persisted: an owned row is derived from the
 	// plugin's manifest at read time.
 	OwnerPlugin string
+	// Lazy is set on a plugin stdio row whose manifest asks for lazy loading
+	// (#1283): a run reaches it through smind's lazy proxy, not directly.
+	// Like OwnerPlugin it is derived from the manifest, never persisted.
+	Lazy bool
 }
 
 // Chat is a conversation thread within a task ((removed 2026-12-09, see git history)

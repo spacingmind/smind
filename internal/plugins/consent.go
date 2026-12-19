@@ -62,6 +62,7 @@ type McpEntry struct {
 	URL       string            `json:"url,omitempty"`
 	Env       map[string]string `json:"env,omitempty"`
 	Headers   map[string]string `json:"headers,omitempty"`
+	Lazy      bool              `json:"lazy,omitempty"`
 }
 
 // ProfileEntry summarizes a profile a plugin contributes.
@@ -155,7 +156,7 @@ func BuildConsent(m *Manifest, source Source, hash string) Consent {
 	}
 	sort.Slice(c.HookEvents, func(i, j int) bool { return c.HookEvents[i].Event < c.HookEvents[j].Event })
 	for _, s := range m.Contributes.McpServers {
-		c.McpServers = append(c.McpServers, McpEntry{Name: s.Name, Transport: s.Transport, Command: s.Command, URL: s.URL, Env: s.Env, Headers: s.Headers})
+		c.McpServers = append(c.McpServers, McpEntry{Name: s.Name, Transport: s.Transport, Command: s.Command, URL: s.URL, Env: s.Env, Headers: s.Headers, Lazy: s.Lazy})
 	}
 	sort.Slice(c.McpServers, func(i, j int) bool { return c.McpServers[i].Name < c.McpServers[j].Name })
 	for _, p := range m.Contributes.Providers {

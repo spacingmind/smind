@@ -181,13 +181,37 @@ keeps a stored list when `tools` is absent and clears it with `[]`.
   list in `SMIND_MCP_TOOLS` and leaves the other tools out of `tools/list` and
   refuses their calls. A broken value fails closed (the server does not start).
   Other servers cannot be narrowed below the server (the daemon does not see
-  their catalogue), so `github__list_*` keeps the whole `github` server.
+  their catalogue), so `github__list_*` keeps the whole `github` server, except
+  lazy plugin servers (below), which the proxy narrows tool by tool.
 - **It only narrows.** The list is a context filter, not a permission: it never
   adds a server, never changes the permission mode, policy or merge rules, and
   validator and daemon-owned seat runs keep their fixed catalogue.
-- **Lazy loading is not built.** Loading a plugin server's tools on first use
-  behind a search tool needs a design decision (a proxy between the agent and
-  the server) and is tracked on #1283.
+- **Plugin servers match by their wire name.** A plugin server reaches a run as
+  `<plugin>__<server>`, so `acme__drive` or `acme__drive__read_*` names it.
+
+#### Lazy plugin servers
+
+A plugin can mark a stdio server `"lazy": true` in its manifest
+(`contributes.mcpServers[]`; http and sse servers cannot be lazy). A run then
+does not get the server directly: every lazy server of the run sits behind one
+built-in proxy, `smind-lazy` (`smind mcp lazy`), whose two tools are all the
+agent sees until it needs one:
+
+- `lazy_search` (`query`, optional `server`) starts a server and lists its tools
+  the first time that server is searched, and returns the matching tools with
+  their input schemas.
+- `lazy_call` (`server`, `tool`, `arguments`) starts the server on its first
+  call and returns the tool's own result.
+
+A server starts at most once per run. The proxy's instructions name the
+servers it fronts. The profile's `tools` patterns reach the proxy, so a hidden
+tool is neither listed nor callable, which also narrows lazy servers below the
+server level. Each call is checked against the permission floor and policy
+under the tool's own name (`mcp__<plugin>__<server>__<tool>`): a deny refuses
+it, and so does an ask from the floor or a policy rule, since the proxy cannot
+ask a human; the `lazy_call` itself goes through the provider's permission
+gate like any tool. The proxied servers' env and args are scrubbed from error
+text as before. `smind-lazy` is a reserved name for every run.
 
 ### Fast tools (#1296, #1653, #1654)
 
