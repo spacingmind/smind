@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // builder_gate_sandbox_test.go -- #1431 AC6: the gate command runs confined.
@@ -83,6 +84,7 @@ func TestGateConfine_NoSandboxSaysSo(t *testing.T) {
 // TestBuilderGate_CannotReadDaemonHome runs the real gate where this host
 // has the OS sandbox (macOS, or Linux with a working bwrap).
 func TestBuilderGate_CannotReadDaemonHome(t *testing.T) {
+	testutil.Integration(t)
 	_, kind := gateConfine("true", t.TempDir(), t.TempDir(), "")
 	if kind == gateSandboxNone {
 		t.Skip("no OS sandbox on this host")
@@ -114,6 +116,7 @@ func TestBuilderGate_CannotReadDaemonHome(t *testing.T) {
 }
 
 func TestBuilderGate_CommandThatMovesHeadFails(t *testing.T) {
+	testutil.Integration(t)
 	e := newGateEnv(t, gateCfg, gateRunResult{ExitCode: 0})
 	g := newBuilderGate(e.wm, e.db)
 	g.run = func(ctx context.Context, dir, command string, timeout time.Duration) (gateRunResult, error) {
