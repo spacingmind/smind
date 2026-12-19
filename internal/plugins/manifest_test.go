@@ -73,6 +73,9 @@ func TestManifest_Validation_FieldNamed(t *testing.T) {
 		{"mcp bad transport", func(m map[string]string) {
 			m["contributes"] = `{"mcpServers":[{"name":"s","transport":"carrier-pigeon"}]}`
 		}, "contributes.mcpServers[0].transport", "stdio, http or sse"},
+		{"mcp lazy over http", func(m map[string]string) {
+			m["contributes"] = `{"mcpServers":[{"name":"s","transport":"http","url":"https://x","lazy":true}]}`
+		}, "contributes.mcpServers[0].lazy", "stdio servers only"},
 		{"setting bad type", func(m map[string]string) { m["settings"] = `[{"key":"k","type":"blob","label":"K"}]` }, "settings[0].type", "string, secret"},
 	}
 	for _, c := range cases {

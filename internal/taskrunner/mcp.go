@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/spacingmind/smind/internal/acp"
+	"github.com/spacingmind/smind/internal/mcplazy"
 	"github.com/spacingmind/smind/internal/providers"
 	"github.com/spacingmind/smind/internal/store"
 	"github.com/spacingmind/smind/internal/toolfilter"
@@ -365,11 +366,11 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 	if err != nil {
 		return nil, err
 	}
-	rows = withoutName(withoutName(withHookMcp(ctx, rows), browserMcpName), fastMcpName)
+	rows = withoutName(withoutName(withoutName(withHookMcp(ctx, rows), browserMcpName), fastMcpName), lazyMcpName)
 	tools := RunContractFrom(ctx).Tools
 	policy := RunContractFrom(ctx).Mcp
 	if policy == nil {
-		return narrowRows(rows, tools), nil
+		return r.wrapLazy(narrowRows(rows, tools), tools, nil)
 	}
 	out := make([]store.McpServer, 0, len(rows)+1)
 	for _, row := range rows {
@@ -403,7 +404,7 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 		sock, serr := openSocket(policy.Browser)
 		if serr != nil || sock == "" {
 			// No socket, no browser (logged by the host that failed): the run goes on without it.
-			return narrowRows(out, tools), nil
+			return r.wrapLazy(narrowRows(out, tools), tools, policy.FastEnv)
 		}
 		args, _ := json.Marshal([]string{"mcp", "browser"})
 		env := map[string]string{}
@@ -420,7 +421,7 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 			Args: string(args), Env: string(envJSON), Enabled: true,
 		})
 	}
-	return narrowRows(out, tools), nil
+	return r.wrapLazy(narrowRows(out, tools), tools, policy.FastEnv)
 }
 
 // narrowRows applies a profile's MCP tool allowlist (#1283) to the run's rows:
@@ -478,7 +479,12 @@ func mcpSecrets(rows []store.McpServer) []string {
 		if strings.TrimSpace(objJSON) == "" || json.Unmarshal([]byte(objJSON), &m) != nil {
 			return
 		}
-		for _, v := range m {
+		for k, v := range m {
+			if k == mcplazy.EnvServers {
+				// The lazy proxy's servers: their own values, not the JSON.
+				out = append(out, mcpSecrets(lazySecrets(v))...)
+				continue
+			}
 			add(v)
 			if f := strings.Fields(v); len(f) > 1 {
 				add(f[len(f)-1])

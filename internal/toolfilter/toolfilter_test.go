@@ -31,6 +31,13 @@ func TestToolVisibleAndServerVisible(t *testing.T) {
 	if ServerVisible([]string{"github__*"}, "jira") {
 		t.Error("a server no pattern names must be hidden")
 	}
+	// A plugin server's wire name has a Sep of its own (#1283).
+	if !ServerVisible([]string{"acme__drive__read_*"}, "acme__drive") || !ServerVisible([]string{"acme__drive"}, "acme__drive") {
+		t.Error("a pattern naming a plugin server (or one of its tools) must show that server")
+	}
+	if ServerVisible([]string{"acme__drive__read_*"}, "acme__mail") {
+		t.Error("another server of the same plugin stays hidden")
+	}
 }
 
 func TestValidate(t *testing.T) {

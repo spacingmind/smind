@@ -230,6 +230,7 @@ func (m *Manager) derive() contribution {
 			row := store.McpServer{
 				ID: id, Name: owner + ":" + s.Name, Transport: s.Transport, URL: s.URL, Enabled: true,
 				Args: "[]", Env: "{}", Headers: "{}", OwnerPlugin: owner, CreatedAt: in.InstalledAt, UpdatedAt: in.UpdatedAt,
+				Lazy: s.Lazy && s.Transport == "stdio",
 			}
 			if s.Transport == "stdio" && len(s.Command) > 0 {
 				row.Command, row.Args = s.Command[0], jsonStrings(s.Command[1:])

@@ -145,6 +145,11 @@ type McpContribution struct {
 	// Placeholders are accepted nowhere else.
 	Env     map[string]string `json:"env,omitempty"`
 	Headers map[string]string `json:"headers,omitempty"`
+	// Lazy (stdio only, #1283) keeps the server's tools out of a run's
+	// context: the run gets smind's lazy proxy instead, which starts the
+	// server and lists its tools only when the agent first searches or calls
+	// one.
+	Lazy bool `json:"lazy,omitempty"`
 }
 
 // CommandContribution is a slash command: a prompt file or an RPC.
@@ -383,6 +388,9 @@ func validateContributes(v *manifestVal, m *Manifest) {
 			}
 		default:
 			v.bad(f+".transport", fmt.Sprintf("unknown transport %q", s.Transport), "use stdio, http or sse")
+		}
+		if s.Lazy && s.Transport != "stdio" {
+			v.bad(f+".lazy", "lazy loading is for stdio servers only", "drop lazy, or use transport stdio")
 		}
 		validateMcpSettings(v, f, s, m.Settings)
 	}
