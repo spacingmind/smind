@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.29.3](https://github.com/spacingmind/smind/compare/v0.29.2...v0.29.3) (2026-12-19)
+
+
+### Features
+
+* count reverts of a goal's merged pull requests ([#1587](https://github.com/spacingmind/smind/issues/1587)) ([#1669](https://github.com/spacingmind/smind/issues/1669)) ([70eacc1](https://github.com/spacingmind/smind/commit/70eacc15fbf2d005a4a4416e53fb00d45f69494c))
+* drop the plan-window share from the goal spend ledger ([#1574](https://github.com/spacingmind/smind/issues/1574)) ([#1671](https://github.com/spacingmind/smind/issues/1671)) ([0c5621a](https://github.com/spacingmind/smind/commit/0c5621ac27e18b39784b98487cdae9f177faf8da))
+* goal runner starts the Support seat on new issues and Discussions ([#1585](https://github.com/spacingmind/smind/issues/1585)) ([#1667](https://github.com/spacingmind/smind/issues/1667)) ([87b8bec](https://github.com/spacingmind/smind/commit/87b8becf8c2a1e6cb1158b18759e61784fc50b90))
+* **goals:** show the evidence for a goal's autonomy level ([#1663](https://github.com/spacingmind/smind/issues/1663)) ([9ad0d76](https://github.com/spacingmind/smind/commit/9ad0d769bd8dd60410b06b3a1bf081562f310859))
+* lazy plugin MCP servers behind a search-and-call proxy ([#1283](https://github.com/spacingmind/smind/issues/1283)) ([#1672](https://github.com/spacingmind/smind/issues/1672)) ([dad8663](https://github.com/spacingmind/smind/commit/dad86630cf8a6da24d8fcd9e1bd59250be8f1765))
+* run the builder gate inside the OS sandbox where the host has one ([#1670](https://github.com/spacingmind/smind/issues/1670)) ([fb43c36](https://github.com/spacingmind/smind/commit/fb43c36c6ecf002d0a8af52891c2e17b903cb22a))
+* Workflows section on the Automations page ([#1668](https://github.com/spacingmind/smind/issues/1668)) ([20db0bb](https://github.com/spacingmind/smind/commit/20db0bbe965ef20229396941a4b3ef1074709b11))
+
+
+### Bug Fixes
+
+* release-please bumps the desktop Cargo.lock files ([#1666](https://github.com/spacingmind/smind/issues/1666)) ([d98f02c](https://github.com/spacingmind/smind/commit/d98f02c308ed9ff159d6eb7de1c6292b64bb817a)), closes [#1664](https://github.com/spacingmind/smind/issues/1664)
+
 ## [0.29.2](https://github.com/spacingmind/smind/compare/v0.29.1...v0.29.2) (2026-12-18)
 
 
