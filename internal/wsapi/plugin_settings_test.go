@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/spacingmind/smind/internal/plugins/host"
-	"github.com/spacingmind/smind/internal/store"
 )
 
 const settingsSecret = "SENTINEL-setting-secret-4242"
@@ -97,9 +96,7 @@ func TestPluginSettings_SecretsNeverLeak(t *testing.T) {
 	}
 	nEvents := len(all.queue)
 	all.mu.Unlock()
-	rl, _ := e.db.ListRequestLogs(store.RequestLogFilter{})
-	rlb, _ := json.Marshal(rl)
-	reads = append(reads, string(rlb), logBuf.String())
+	reads = append(reads, logBuf.String())
 
 	for i, r := range reads {
 		if strings.Contains(r, settingsSecret) {
@@ -281,9 +278,7 @@ func TestPluginMCP_SecretSubstitutionInRealDaemon(t *testing.T) {
 	for _, ev := range evs {
 		reads = append(reads, ev.EventData)
 	}
-	rl, _ := e.db.ListRequestLogs(store.RequestLogFilter{})
-	rlb, _ := json.Marshal(rl)
-	reads = append(reads, string(rlb), logBuf.String())
+	reads = append(reads, logBuf.String())
 	for i, r := range reads {
 		if strings.Contains(r, wsSecret) {
 			t.Fatalf("read path #%d leaks the secret: %.300s", i, r)

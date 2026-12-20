@@ -21,8 +21,7 @@ import (
 const EfficiencyGapThreshold = 60 * time.Second
 
 // RunEfficiency is the per-run efficiency summary computed from stored run
-// metadata, run_events, run_usage, and (when present) request_log TTFB samples
-// (issue #1171). Every metric whose underlying data is missing is nil
+// metadata, run_events and run_usage (issue #1171). Every metric whose underlying data is missing is nil
 // ("unknown") and never guessed.
 type RunEfficiency struct {
 	RunID                string     `json:"runId"`
@@ -119,17 +118,13 @@ func EfficiencyForRun(db *store.Store, runID string) (RunEfficiency, error) {
 			return RunEfficiency{}, fmt.Errorf("list run events for %q: %w", runID, err)
 		}
 	}
-	ttfb, err := db.ListRequestLogTTFBBySession(runID)
-	if err != nil {
-		return RunEfficiency{}, err
-	}
 	profileName := ""
 	if run.ProfileID != 0 {
 		if prof, err := db.GetAgentProfile(run.ProfileID); err == nil {
 			profileName = prof.Name
 		}
 	}
-	eff := ComputeRunEfficiency(run, rawEvents, usage, ttfb)
+	eff := ComputeRunEfficiency(run, rawEvents, usage, nil)
 	eff.ProfileName = profileName
 	return eff, nil
 }
@@ -176,11 +171,7 @@ func EfficiencySummary(db *store.Store, filter store.CompletedRunsFilter, groupB
 				return EfficiencyReport{}, fmt.Errorf("list run events for %q: %w", r.ID, err)
 			}
 		}
-		ttfb, err := db.ListRequestLogTTFBBySession(r.ID)
-		if err != nil {
-			return EfficiencyReport{}, err
-		}
-		eff := ComputeRunEfficiency(r, rawEvents, u, ttfb)
+		eff := ComputeRunEfficiency(r, rawEvents, u, nil)
 		if r.ProfileID != 0 {
 			eff.ProfileName = profileNames[r.ProfileID]
 		}

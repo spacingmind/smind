@@ -153,8 +153,9 @@ func TestAccount_UpdateCredentialNotFound(t *testing.T) {
 }
 
 // TestAccount_RemoveCascadesAffinity is ADR-0015's condition (b) over the
-// wire: after account.remove, no routing session-affinity row still points
-// at the removed account, and the account is gone from account.list.
+// wire: after account.remove, the account's quota rows are gone and the
+// account is gone from account.list. (Routing affinity rows went with the
+// router, #1442.)
 func TestAccount_RemoveCascadesAffinity(t *testing.T) {
 	t.Parallel()
 	srv, _, s := newAccountTestServer(t)
@@ -172,20 +173,7 @@ func TestAccount_RemoveCascadesAffinity(t *testing.T) {
 	mustDecode(t, readEnvelopeFor(t, ws, "add2", 5*time.Second).Result, &kill)
 
 	now := time.Now().UTC()
-	for _, key := range []string{"sess-a", "sess-b"} {
-		if _, err := s.CreateRoutingDecision(store.RoutingDecision{
-			SessionKey: key, AccountID: kill.ID, Policy: "affinity",
-			DecidedAt: now, ExpiresAt: now.Add(24 * time.Hour),
-		}); err != nil {
-			t.Fatalf("CreateRoutingDecision(%s) error = %v", key, err)
-		}
-	}
-	if _, err := s.CreateRoutingDecision(store.RoutingDecision{
-		SessionKey: "sess-c", AccountID: keep.ID, Policy: "affinity",
-		DecidedAt: now, ExpiresAt: now.Add(24 * time.Hour),
-	}); err != nil {
-		t.Fatalf("CreateRoutingDecision(sess-c) error = %v", err)
-	}
+	_ = keep
 	if _, err := s.CreateQuotaSnapshot(store.QuotaSnapshot{
 		AccountID: kill.ID, UsageData: "{}", PolledAt: now, ExpiresAt: now.Add(time.Hour),
 	}); err != nil {
@@ -198,13 +186,6 @@ func TestAccount_RemoveCascadesAffinity(t *testing.T) {
 		t.Fatalf("account.remove error = %v", resp.Error.Message)
 	}
 
-	decisions, err := s.ListRoutingDecisions()
-	if err != nil {
-		t.Fatalf("ListRoutingDecisions() error = %v", err)
-	}
-	if len(decisions) != 1 || decisions[0].SessionKey != "sess-c" {
-		t.Fatalf("routing decisions after remove = %+v, want only the sibling's sess-c (no affinity row pointing at account %d)", decisions, kill.ID)
-	}
 	snapshots, err := s.ListQuotaSnapshots()
 	if err != nil {
 		t.Fatalf("ListQuotaSnapshots() error = %v", err)

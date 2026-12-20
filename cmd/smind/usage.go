@@ -8,14 +8,13 @@ import (
 	"text/tabwriter"
 )
 
-const cmdUsageUsage = "usage: smind usage [--since <RFC3339>] [--until <RFC3339>] [--scope proxy|runs|all] " +
-	"[--by account|model|day|workspace|task|chat|run|provider]"
+const cmdUsageUsage = "usage: smind usage [--since <RFC3339>] [--until <RFC3339>] [--scope runs|all] " +
+	"[--by workspace|task|chat|run|provider|model]"
 
-// usageGroupBys are the --by values: account|model|day group proxy traffic,
-// workspace|task|chat|run|provider group runs, and model groups both.
+// usageGroupBys are the --by values. The proxy-only account and day groups
+// went with the model proxy (#1442).
 var usageGroupBys = map[string]bool{
-	"account": true, "model": true, "day": true,
-	"workspace": true, "task": true, "chat": true, "run": true, "provider": true,
+	"model": true, "workspace": true, "task": true, "chat": true, "run": true, "provider": true,
 }
 
 // usageSummaryRow is the wire shape of one usage.summary result row (see
@@ -33,11 +32,10 @@ type usageSummaryRow struct {
 }
 
 // cmdUsage implements `smind usage`: one aggregated row per group from
-// usage.summary, printed as a table. Proxy rows carry tokens only; run rows
-// also carry the cost the agent itself reported (ADR-0020), never computed.
+// usage.summary, printed as a table: per-run tokens and the cost the agent
+// itself reported (ADR-0020), never computed.
 func cmdUsage(args []string) int {
-	params := map[string]any{"groupBy": "account"}
-	byGiven := false
+	params := map[string]any{"groupBy": "task"}
 	for i := 0; i < len(args); i++ {
 		if i+1 >= len(args) {
 			fmt.Fprintf(os.Stderr, "usage: flag %q needs a value\n%s\n", args[i], cmdUsageUsage)
@@ -52,14 +50,13 @@ func cmdUsage(args []string) int {
 			params["until"] = value
 		case "--by":
 			if !usageGroupBys[value] {
-				fmt.Fprintf(os.Stderr, "smind usage: --by must be account, model, day, workspace, task, chat, run, or provider\n%s\n", cmdUsageUsage)
+				fmt.Fprintf(os.Stderr, "smind usage: --by must be workspace, task, chat, run, provider, or model\n%s\n", cmdUsageUsage)
 				return 2
 			}
 			params["groupBy"] = value
-			byGiven = true
 		case "--scope":
-			if value != "proxy" && value != "runs" && value != "all" {
-				fmt.Fprintf(os.Stderr, "smind usage: --scope must be proxy, runs, or all\n%s\n", cmdUsageUsage)
+			if value != "runs" && value != "all" {
+				fmt.Fprintf(os.Stderr, "smind usage: --scope must be runs or all\n%s\n", cmdUsageUsage)
 				return 2
 			}
 			params["scope"] = value
@@ -67,11 +64,6 @@ func cmdUsage(args []string) int {
 			fmt.Fprintf(os.Stderr, "smind usage: unknown flag %q\n%s\n", flag, cmdUsageUsage)
 			return 2
 		}
-	}
-
-	// --scope runs has no account/day grouping, so its default is per task.
-	if !byGiven && params["scope"] == "runs" {
-		params["groupBy"] = "task"
 	}
 
 	client, err := dialDaemon(context.Background())

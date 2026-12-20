@@ -290,9 +290,7 @@ func TestMcpContribution_SecretSubstitution_RedactedOnRead(t *testing.T) {
 	for _, ev := range evs {
 		reads = append(reads, ev.EventData)
 	}
-	rl, _ := e.db.ListRequestLogs(store.RequestLogFilter{})
-	rlb, _ := json.Marshal(rl)
-	reads = append(reads, string(rlb), logBuf.String())
+	reads = append(reads, logBuf.String())
 
 	for i, r := range reads {
 		if strings.Contains(r, wsSecret) {

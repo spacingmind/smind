@@ -276,7 +276,6 @@ tree.post
 tree.read
 turn.undo
 usage.learning
-usage.list
 usage.probe
 usage.summary
 validation.contract.get

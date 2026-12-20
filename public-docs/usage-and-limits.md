@@ -28,8 +28,7 @@ The cost is the figure the agent reported for the run. smind does not compute
 it. For a provider you signed in to with a subscription plan, the cost is only
 an estimate at API list prices, because a plan is not billed per token. Those
 rows show **≈ API price** next to the amount, and the tooltip says "Estimated
-at API list prices; subscription plans are not billed per token". Proxy rows
-have no cost.
+at API list prices; subscription plans are not billed per token".
 
 From the command line:
 
@@ -37,19 +36,18 @@ From the command line:
 smind usage
 smind usage --scope runs --by provider
 smind usage --scope runs --by workspace --since 2026-10-01T00:00:00Z
-smind usage --scope proxy --by day --until 2026-10-31T23:59:59Z
+smind usage --by model --until 2026-10-31T23:59:59Z
 ```
 
 | Flag | What it does |
 |---|---|
-| `--scope proxy\|runs\|all` | Which usage to count. The default is `all`. |
-| `--by <group>` | One of `account`, `model`, `day`, `workspace`, `task`, `chat`, `run` or `provider`. The default is `account`, or `task` with `--scope runs`. |
+| `--scope runs\|all` | Which usage to count. Both count runs; `all` is the default. |
+| `--by <group>` | One of `workspace`, `task`, `chat`, `run`, `provider` or `model`. The default is `task`. |
 | `--since <RFC3339>` | Start of the range. |
 | `--until <RFC3339>` | End of the range. |
 
-`account` and `day` group proxy traffic. `workspace`, `task`, `chat`, `run` and
-`provider` group runs. `model` groups both. A combination that makes no sense
-is rejected, for example `--scope proxy --by task`.
+Usage counts what agents reported for their runs. The `proxy` scope and the
+`account` and `day` groups went away with smind's own model proxy.
 
 ## Plan windows
 

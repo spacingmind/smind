@@ -307,3 +307,25 @@ func (s *Store) SummarizeProbeUsageWindow(since, until *time.Time) (runs int, in
 	}
 	return
 }
+
+// unreportedTokenFields names the token fields (in fixed wire order) whose
+// per-field COUNT of non-NULL rows is 0 -- i.e. no row in the group
+// reported that field. Nil when every field was reported at least once.
+func unreportedTokenFields(input, output, cacheRead, cacheWrite, reasoning int64) []string {
+	var fields []string
+	for _, f := range []struct {
+		name  string
+		count int64
+	}{
+		{"inputTokens", input},
+		{"outputTokens", output},
+		{"cacheReadTokens", cacheRead},
+		{"cacheWriteTokens", cacheWrite},
+		{"reasoningTokens", reasoning},
+	} {
+		if f.count == 0 {
+			fields = append(fields, f.name)
+		}
+	}
+	return fields
+}

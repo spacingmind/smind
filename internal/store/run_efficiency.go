@@ -83,33 +83,3 @@ func (s *Store) ListCompletedRuns(f CompletedRunsFilter) ([]Run, bool, error) {
 	}
 	return runs, truncated, nil
 }
-
-// ListRequestLogTTFBBySession returns recorded router ttfb_ms values for
-// sessionKey in chronological order. Returns nil when no router rows exist
-// (e.g. CLI-native runs that do not traverse the router).
-func (s *Store) ListRequestLogTTFBBySession(sessionKey string) ([]int64, error) {
-	if sessionKey == "" {
-		return nil, nil
-	}
-	rows, err := s.db.Query(
-		`SELECT ttfb_ms FROM request_log WHERE session_key = ? AND ttfb_ms IS NOT NULL ORDER BY started_at ASC, id ASC`,
-		sessionKey,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("list request log ttfb for %q: %w", sessionKey, err)
-	}
-	defer rows.Close()
-
-	var out []int64
-	for rows.Next() {
-		var ms int64
-		if err := rows.Scan(&ms); err != nil {
-			return nil, fmt.Errorf("scan request log ttfb: %w", err)
-		}
-		out = append(out, ms)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("list request log ttfb: %w", err)
-	}
-	return out, nil
-}

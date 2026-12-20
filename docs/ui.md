@@ -519,8 +519,8 @@ Settings → Usage has a fourth tab, **Efficiency**, beside Plan usage, Token us
 `runs.efficiency` over completed user runs in the chosen range (Today, 7 days, 30 days) and groups aggregates by
 **Profile** or **Provider**:
 
-- **Metrics:** completed runs, average turns, median/p90 time to first token (from `request_log.ttfb_ms` when present,
-  otherwise estimated from prompt-sent to first agent event and labelled `(est.)`), tool calls per turn, same-file edit
+- **Metrics:** completed runs, average turns, median/p90 time to first token (estimated from prompt-sent to first agent
+  event and labelled `(est.)`; the model proxy's measured samples went with the proxy, #1442), tool calls per turn, same-file edit
   splits, read-only shell searches, read bytes (preserving original sizes from `skel.out.n` on skeletonized runs),
   cache hit ratio (`cache reads ÷ (input + cache reads + cache writes)`), long inter-turn gaps (>60 s) and gap-induced
   cache misses (computed only when per-turn usage reports are present).
