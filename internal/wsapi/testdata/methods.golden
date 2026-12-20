@@ -92,6 +92,11 @@ goal.setPrices
 goal.setState
 goal.submitPlan
 goal.unlinkTask
+guardrail.allow
+guardrail.get
+guardrail.hits
+guardrail.revoke
+guardrail.set
 handoff.review
 handoff.show
 handoff.submit

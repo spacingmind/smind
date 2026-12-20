@@ -80,6 +80,10 @@ relay-bridged data channel through the `Transport` interface in `internal/wsapi/
   re-reads everything (the pre-E2 behaviour).
 - **Principals**: some methods (grants, links, secrets) are human-only and refused to agent callers
   (`internal/permpolicy`, `internal/wsapi`).
+- **Content guardrail** (#1155, off by default): with a run's tool-result guardrail on, `conn.dispatch` passes each
+  run-scoped result through `toolGuard.check`, which redacts matched strings or answers with an error, records a
+  `guardrail_hits` row and notes it on the run. Outbound prompts are checked in `runs.Registry.registerAndDrive`. See
+  [permissions-and-safety.md](permissions-and-safety.md#content-guardrails-issue-1155-off-by-default).
 
 ## Event journal (E0 of the event-driven core)
 

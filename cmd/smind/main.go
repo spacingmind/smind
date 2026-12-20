@@ -170,6 +170,8 @@ func run(args []string) int {
 		return cmdLearn(args[1:])
 	case "policy":
 		return cmdPolicy(args[1:])
+	case "guardrail":
+		return cmdGuardrail(args[1:])
 	case "permission":
 		return cmdPermission(args[1:])
 	case "browser":
@@ -335,6 +337,9 @@ Usage:
 
   smind policy init|show|test|audit                       permission policy engine: write the template, show rules, explain a command, list decisions
                                                            (humans only; the engine is off until steward.policy.enabled; run "smind policy" for flags)
+
+  smind guardrail show|set|clear|hits|allow|revoke         opt-in content guardrail on prompts and smind tool results
+                                                           (set, clear, allow and revoke are for humans; run "smind guardrail" for flags)
 
   smind permission show --reveal [--index N] <requestId> | --run <runId> --call <toolCallId>
                                                            print one redacted heredoc body elided from a permission card or tool call (humans only)

@@ -113,6 +113,11 @@ var HumanOnlyRPCs = []string{
 	// enqueue on or off for a workspace: an agent cannot enqueue its own pull
 	// requests by turning it on, or stop it.
 	"workspace.autoEnqueue.set",
+	// guardrail.set, guardrail.allow and guardrail.revoke (#1155) write the
+	// content guardrail and its exceptions: an agent cannot turn off the
+	// check on its own prompts and tool results, or allow what it was
+	// blocked on.
+	"guardrail.set", "guardrail.allow", "guardrail.revoke",
 	// memory.set, memory.activate and memory.delete (#1293) are the Human's
 	// side of the scoped agent memory: an agent cannot write an entry as the
 	// Human, approve its own pending decision or delete what it was told.
@@ -207,6 +212,9 @@ var humanOnlyCLI = []humanOnlyCommand{
 	// #1573: the company profile is what every new chat is told; an agent
 	// cannot rewrite it.
 	{path: []string{"company"}, verbs: []string{"set", "clear"}},
+	// #1155: the content guardrail and its exceptions; an agent cannot turn
+	// off the check on itself or allow what it was blocked on.
+	{path: []string{"guardrail"}, verbs: []string{"set", "clear", "allow", "revoke"}},
 	// #1572: goals are the Human's to write and move between states; agents
 	// read them with `smind goal ls|show|export` or the goal_read tool.
 	{path: []string{"goal"}, verbs: []string{"create", "edit", "activate", "pause", "resume", "stop", "met", "missed", "import"}},
