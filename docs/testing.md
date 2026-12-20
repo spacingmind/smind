@@ -178,6 +178,15 @@ listed: after fixing findings, `task lint:go:baseline` rewrites the file, so it 
 does not run it yet; issue #1416 holds the proposed `ci.yml` step. Package import seams stay in
 `internal/hygiene`'s AST test (#1411), so no `depguard` rules are configured.
 
+### Web lint ratchet (issue #1417)
+
+`task lint:web` (or `bun run lint` in `web/packages/ui`) runs ESLint with `web/packages/ui/eslint.config.mjs`: the
+React hooks rules `rules-of-hooks` and `exhaustive-deps`, as errors, on `src`. The findings that existed when it
+landed are ESLint bulk suppressions in `web/packages/ui/eslint-suppressions.json` (per file and rule, counted): a new
+finding fails, and so does a suppression whose finding is gone, until `bun run lint:prune` removes it, so the file
+only shrinks. `no-floating-promises` needs type information and waits for a baseline made with the workspace's
+dependencies installed. CI does not run it yet; issue #1417 holds the proposed `ci.yml` step.
+
 `.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
 the single aggregate status the develop ruleset requires (never rename it):
 
