@@ -326,7 +326,7 @@ Usage:
                                                            resumable multi-step pipelines (writes are human-only; run "smind workflow" for flags)
   smind validation contract submit|show, list|show        write a validation contract before code; read validator verdicts
                                                            (run "smind validation" for flags; smind never merges)
-  smind eval run|ls|show|compare                           on-demand agent eval sets across providers; run is a live action (humans only; run "smind eval" for flags)
+  smind eval run|scheduled|ls|show|compare                 agent eval sets; run and scheduled are live actions (humans only; run "smind eval" for flags)
 
   smind skill ls [--target claude|agents|codex|all]       bundled orchestration skills x targets (installed/modified/missing)
   smind skill install [--target ...] [--force] [name...]  install the bundled skills (explicit; no daemon needed)

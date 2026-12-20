@@ -197,7 +197,7 @@ var humanOnlyCLI = []humanOnlyCommand{
 	{path: []string{"task"}, verbs: []string{"keep"}, bare: true},
 	{path: []string{"turn"}, verbs: []string{"undo"}, bare: true},
 	// A live eval spends a provider's quota on every case (#1153): on demand, by a person.
-	{path: []string{"eval"}, verbs: []string{"run"}, bare: true},
+	{path: []string{"eval"}, verbs: []string{"run", "scheduled"}, bare: true},
 	// eval labels (#1284) reads the Human's review labels: an agent must not
 	// see the labels it would be scored against.
 	{path: []string{"eval"}, verbs: []string{"labels"}},
