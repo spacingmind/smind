@@ -650,7 +650,11 @@ Discussion #1202). The grant authorizes only `run.start` on that chat under the
 chat's existing settings. Admission allows the send for an active matching grant;
 queue delivery rechecks the grant and cancels a revoked queued item before it
 starts. A repeated grant-authorized send does not duplicate an already-queued
-item for the same grant.
+item for the same grant. A send with no active grant is refused with the
+reason and the recovery owner (#1201): the message ends with the exact
+`smind permission chat-send create <supervisorTaskId> <supervisorProfileId>
+<targetTaskId> <targetChatId>` that only the Human can run, so the supervisor
+can report it instead of retrying.
 
 ## Run health
 
