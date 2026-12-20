@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.29.3](https://github.com/spacingmind/smind/compare/v0.29.2...v0.29.3) (2026-12-20)
+
+
+### Features
+
+* count reverts of a goal's merged pull requests ([#1587](https://github.com/spacingmind/smind/issues/1587)) ([#1669](https://github.com/spacingmind/smind/issues/1669)) ([70eacc1](https://github.com/spacingmind/smind/commit/70eacc15fbf2d005a4a4416e53fb00d45f69494c))
+* drop the model proxy's request log and routing tables ([#1674](https://github.com/spacingmind/smind/issues/1674)) ([09c18f1](https://github.com/spacingmind/smind/commit/09c18f1fcea846a7199c8751b7a73b36aa0902ab))
+* drop the plan-window share from the goal spend ledger ([#1574](https://github.com/spacingmind/smind/issues/1574)) ([#1671](https://github.com/spacingmind/smind/issues/1671)) ([0c5621a](https://github.com/spacingmind/smind/commit/0c5621ac27e18b39784b98487cdae9f177faf8da))
+* **fleet:** add a project on a connected host ([#1142](https://github.com/spacingmind/smind/issues/1142)) ([#1678](https://github.com/spacingmind/smind/issues/1678)) ([fa2bf1e](https://github.com/spacingmind/smind/commit/fa2bf1e86cbc8a37af85bc92f2818ce8676ae7f1))
+* goal runner starts the Support seat on new issues and Discussions ([#1585](https://github.com/spacingmind/smind/issues/1585)) ([#1667](https://github.com/spacingmind/smind/issues/1667)) ([87b8bec](https://github.com/spacingmind/smind/commit/87b8becf8c2a1e6cb1158b18759e61784fc50b90))
+* **goals:** show the evidence for a goal's autonomy level ([#1663](https://github.com/spacingmind/smind/issues/1663)) ([9ad0d76](https://github.com/spacingmind/smind/commit/9ad0d769bd8dd60410b06b3a1bf081562f310859))
+* import Warp YAML themes in Appearance ([#1157](https://github.com/spacingmind/smind/issues/1157)) ([#1673](https://github.com/spacingmind/smind/issues/1673)) ([d69c7c6](https://github.com/spacingmind/smind/commit/d69c7c61a843dd86be9cb2fb76103e4f5a8320b7))
+* lazy plugin MCP servers behind a search-and-call proxy ([#1283](https://github.com/spacingmind/smind/issues/1283)) ([#1672](https://github.com/spacingmind/smind/issues/1672)) ([dad8663](https://github.com/spacingmind/smind/commit/dad86630cf8a6da24d8fcd9e1bd59250be8f1765))
+* run the builder gate inside the OS sandbox where the host has one ([#1670](https://github.com/spacingmind/smind/issues/1670)) ([fb43c36](https://github.com/spacingmind/smind/commit/fb43c36c6ecf002d0a8af52891c2e17b903cb22a))
+* **sidebar:** hide workspaces another client added ([#1142](https://github.com/spacingmind/smind/issues/1142)) ([#1677](https://github.com/spacingmind/smind/issues/1677)) ([60c756a](https://github.com/spacingmind/smind/commit/60c756ab568cb0b0b0e51bf2c7559b3a42d6af0a))
+* Workflows section on the Automations page ([#1668](https://github.com/spacingmind/smind/issues/1668)) ([20db0bb](https://github.com/spacingmind/smind/commit/20db0bbe965ef20229396941a4b3ef1074709b11))
+* **workflow:** workflow_start MCP tool for workflows the Human opts in ([#1294](https://github.com/spacingmind/smind/issues/1294)) ([#1675](https://github.com/spacingmind/smind/issues/1675)) ([87a45a0](https://github.com/spacingmind/smind/commit/87a45a0971117867eb6bf123aa16becd5051a668))
+
+
+### Bug Fixes
+
+* **admission:** name the Human's grant command when a supervisor send is refused ([#1201](https://github.com/spacingmind/smind/issues/1201)) ([#1676](https://github.com/spacingmind/smind/issues/1676)) ([5f48a23](https://github.com/spacingmind/smind/commit/5f48a23a1cd4d5d8cac3487ac1ba58246c04928a))
+* release-please bumps the desktop Cargo.lock files ([#1666](https://github.com/spacingmind/smind/issues/1666)) ([d98f02c](https://github.com/spacingmind/smind/commit/d98f02c308ed9ff159d6eb7de1c6292b64bb817a)), closes [#1664](https://github.com/spacingmind/smind/issues/1664)
+
 ## [0.29.2](https://github.com/spacingmind/smind/compare/v0.29.1...v0.29.2) (2026-12-18)
 
 
