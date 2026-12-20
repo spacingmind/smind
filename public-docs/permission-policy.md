@@ -172,6 +172,27 @@ A provider mode that already approves everything (`bypassPermissions`, or
 The policy applies to requests that reach smind's permission prompt. See
 [Scripting and permissions](scripting-and-permissions.md) for the modes.
 
+## Content guardrails
+
+Separate from the policy, and off by default, a workspace (or one agent
+profile) can check the text of prompts and of smind's own tool results:
+
+```sh
+smind guardrail set --workspace 3 --prompts redact --tool-results block
+smind guardrail hits --workspace 3
+smind guardrail allow 12 --reason "a test fixture key"
+```
+
+The detectors are `secrets` (private keys, cloud and API tokens), `pii`
+(email addresses, card numbers, US SSNs) and `injection` (phrases such as
+"ignore all previous instructions"). With no `--detectors` you get secrets and
+injection. `redact` swaps each match for `[redacted by guardrail: <kind>]` and
+notes it in the run's timeline; `block` stops the run start or the tool call
+with the reason and a hit id. `allow` lets that exact string through in the
+workspace and keeps a record of who allowed it and why; `revoke` ends an
+exception. Tools the agent's provider runs itself (its own file reads, shell
+and web fetches) are not checked. Only you can change these settings.
+
 ## Related
 
 - [Scripting and permissions](scripting-and-permissions.md): permission modes and

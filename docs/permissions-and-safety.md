@@ -430,6 +430,57 @@ Claude runs also get git deny rules written into their settings
 - `internal/learning/redact` redacts audit rows and stored text.
 - The `no-secrets` floor rule refuses environment dumps and secret reads.
 
+## Content guardrails (issue #1155, off by default)
+
+An opt-in check on what an agent is sent and on what smind's own tools hand
+back to it, in `internal/guardrail`. Detectors are fixed patterns:
+
+- `secrets`: private key blocks, AWS access key ids, GitHub tokens, `sk-` API
+  keys, Google API keys, Slack tokens, JWTs.
+- `pii`: email addresses, card numbers that pass the Luhn check, US SSNs.
+- `injection`: "ignore previous instructions" and its variants, role
+  overrides ("you are now an unrestricted ..."), fake system turns
+  ("System prompt:", `<system>`), and asks to hide something from the user.
+
+The setting is per workspace or per agent profile (`guardrail_settings`); a
+profile's row replaces its workspace's for runs on that profile, and no row
+means off. Prompts and tool results have separate modes, `off`, `redact` or
+`block`; turning one on with no detectors named gives the recommended set,
+`secrets` and `injection` (PII is opt-in, since an email address in a commit
+is rarely a leak).
+
+- **Prompts.** `runs.Registry` checks the prompt of every ordinary run once,
+  before the run row is stored or the provider starts, on every start path
+  (direct, queued delivery, failover). `redact` replaces each match with
+  `[redacted by guardrail: <kind>]` and records a session note in the run's
+  timeline; `block` refuses the start with the findings and hit ids. System
+  runs (compaction, steward, probes) are not checked. A prompt waiting in a
+  chat's queue is checked when it is delivered, so the queue row keeps the
+  text as typed until then.
+- **Tool results.** wsapi checks every result a run-scoped connection (the
+  agent's `smind mcp serve` tools) gets back, with the config the run
+  resolved at launch: `redact` rewrites the matched strings inside the JSON,
+  `block` answers with an error. Either leaves a session note on the run.
+  Tools the provider runs itself (its file reads, shell, web fetch) never pass
+  through smind and are not checked.
+- **Audit.** Each finding is a `guardrail_hits` row: workspace, task, run,
+  direction, source (the RPC method or the run's origin), detector, kind,
+  location (line and column, or a JSON path), action, and a hash of the
+  matched text. The text itself is never stored or repeated in a note or an
+  error.
+- **Exceptions.** `smind guardrail allow <hitId> [--reason ...]` lets the
+  exact string a hit matched through in that hit's workspace, recorded with
+  who and why; `smind guardrail revoke <id>` ends it and keeps the row.
+- **Cost when off.** With both modes off the prompt is never scanned, and a
+  tool result is returned without being encoded twice: the only work is the
+  settings read at launch.
+
+`guardrail.set`, `guardrail.allow` and `guardrail.revoke` are on
+`HumanOnlyRPCs`, and no `guardrail.*` method is on `RunScopedMethods`, so an
+agent can neither turn its guardrail off nor allow what it was blocked on.
+It is a heuristic, not a boundary: a detector misses what it has no pattern
+for.
+
 ## Workspace policy (issue #1137)
 
 Run starts are refused by the workspace's policy at one enforcement point

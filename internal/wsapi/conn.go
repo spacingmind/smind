@@ -164,6 +164,10 @@ type conn struct {
 	// connection's requests; nil disables it.
 	admit *seatAdmission
 
+	// guard checks a run-scoped connection's results with the run's content
+	// guardrail (#1155); nil disables it.
+	guard *toolGuard
+
 	// local marks the token-authenticated /ws connection. A relay-served
 	// session (ServeTransport) is not local, so handlers that administer the
 	// daemon itself (relay.device.*) refuse it.
@@ -379,6 +383,9 @@ func (c *conn) dispatch(connCtx context.Context, env envelope) {
 		result, err = c.heavyRead(reqCtx, rc, h, env.Method, env.Params)
 	} else {
 		result, err = h(reqCtx, rc, env.Params)
+	}
+	if err == nil && scoped {
+		result, err = c.guard.check(rc, env.Method, result)
 	}
 	if err != nil {
 		logOutcome("error")

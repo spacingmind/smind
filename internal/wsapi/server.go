@@ -111,6 +111,8 @@ func (t wsTransport) Close() error { return t.ws.Close() }
 // connection uses. Every other caller (existing tests, wsclient) only needs
 // the http.Handler and should keep using Handler below.
 type API struct {
+	// toolGuard checks run-scoped results with the run's content guardrail (#1155).
+	toolGuard     *toolGuard
 	humanPresence *humanPresence
 	daemonHooks   *daemonHooks
 	clones        *cloneHost
@@ -371,6 +373,7 @@ func (a *API) serve(ctx context.Context, tr Transport, local bool, maxMessage in
 	c.maxMessage = maxMessage
 	c.heavyLimit = a.heavyReadLimit
 	c.admit = a.admit
+	c.guard = a.toolGuard
 	c.runs = a.Runs // run-scoped identity is set later by session.identify
 	c.reqLog = a.requestLog
 	c.eventsSub = newSubscriber()
@@ -792,6 +795,9 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range autoEnqueueHandlers(db, integration, autoEnq.Kick) {
 		hs[method] = h
 	}
+	for method, h := range guardrailHandlers(db) {
+		hs[method] = h
+	}
 	for method, h := range goalPlanHandlers(db, plans.Kick) {
 		hs[method] = h
 	}
@@ -881,7 +887,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	pluginReg.bindNotifier(&pluginNotifier{db: db, lim: newNoticeLimiter(), poke: inboxH.Poke})
 	reg.SetLaunchHooks(pluginHooks{pluginMgr})
 	reg.AddObserver(pluginHooks{pluginMgr})
-	api := &API{daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, autoEnqueue: autoEnq, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
+	api := &API{toolGuard: &toolGuard{db: db, runs: reg}, daemonHooks: hooks, gate: gs, criteria: criteria, plans: plans, digest: digest, autoEnqueue: autoEnq, goalRunner: runnerG, inbox: inboxH, policySweep: policySweep, automations: automations, workflows: workflows, knowledge: knowledgeSvc, browser: browserH, plugins: pluginMgr, pluginEvents: pluginEv, Runs: reg, Pruner: pruner, Terminals: treg, hs: hs, admit: admit, bus: bus, jb: &journalBus{bus: bus, db: db, runState: reg.State}, stalled: stalled, info: info, learning: learning, clientViews: clientViews, github: gh, forgeAuth: fauth, git: gitSvc, focus: focus, prFocus: prFocus, conns: map[*websocket.Conn]struct{}{}, wm: wm, runner: runner, treeLimiter: treeLim, treeNarrator: treeNarr, heavyReadLimit: aopts.heavyReadLimit, writeTimeout: aopts.writeTimeout}
 	api.connectivity = ct
 	api.humanPresence = presence
 	// Baseline for config.reload: the config the daemon started with.

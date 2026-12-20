@@ -308,6 +308,10 @@ func (s *Store) DeleteAgentProfile(id int64) error {
 	); err != nil {
 		return fmt.Errorf("delete agent profile %d: clear fallback references: %w", id, err)
 	}
+	if _, err := tx.Exec(`DELETE FROM guardrail_settings WHERE scope = 'profile' AND scope_id = ?`, id); err != nil {
+		return fmt.Errorf("delete agent profile %d: guardrail setting: %w", id, err)
+	}
+
 	if err := removeChildReference(tx, id); err != nil {
 		return fmt.Errorf("delete agent profile %d: clear child references: %w", id, err)
 	}

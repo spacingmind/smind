@@ -23,6 +23,7 @@ import (
 	"github.com/spacingmind/smind/internal/connectivity"
 	"github.com/spacingmind/smind/internal/crash"
 	"github.com/spacingmind/smind/internal/gate"
+	"github.com/spacingmind/smind/internal/guardrail"
 	"github.com/spacingmind/smind/internal/history/native"
 	"github.com/spacingmind/smind/internal/memscope"
 	"github.com/spacingmind/smind/internal/permpolicy"
@@ -753,6 +754,14 @@ type run struct {
 	// to say. Not persisted on its own; the session note is.
 	modeNote string
 
+	// guard is the content guardrail config this run's tool results are
+	// checked with, resolved once at launch (#1155); guardWorkspaceID is
+	// the workspace its hits and exceptions belong to. guardNote is the
+	// timeline marker for a redacted prompt, recorded at launch.
+	guard            guardrail.Config
+	guardWorkspaceID int64
+	guardNote        string
+
 	// appliedEffort / effortUnconfirmed are what the run header shows after
 	// the CLI's system/init frame (#1061 AC11, D6). Set from EventTypeEffort
 	// on the forwarder; not persisted (a rehydrated run has neither).
@@ -1471,6 +1480,15 @@ func (reg *Registry) registerAndDrive(r *run, runCtx context.Context, runner *ta
 	reg.cancelACPLoads(r.chatID)
 	reg.mu.Unlock()
 
+	// #1155: the content guardrail on the outbound prompt, before the
+	// prompt reaches the store or the provider.
+	if err := reg.applyPromptGuardrail(r); err != nil {
+		reg.mu.Lock()
+		delete(reg.runs, r.id)
+		reg.mu.Unlock()
+		return err
+	}
+
 	// Persisted after registration but before driving the turn: a
 	// persistence failure here still leaves the concurrency guard above
 	// correct (this run is removed again immediately), and never starts an
@@ -2021,6 +2039,12 @@ func (reg *Registry) drive(ctx context.Context, r *run, runner *taskrunner.Runne
 			}
 			if r.chatID != 0 && r.purpose == "" {
 				reg.recordCarry(r, carried)
+			}
+			if note := r.guardNote; note != "" {
+				select {
+				case events <- taskrunner.Event{Type: taskrunner.EventTypeSessionNote, Text: note}:
+				case <-ctx.Done():
+				}
 			}
 			if note := r.modeNote; note != "" {
 				select {

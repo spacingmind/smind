@@ -230,6 +230,9 @@ func (s *Store) DeleteWorkspace(id int64) error {
 		if _, err := tx.Exec(`DELETE FROM workspace_auto_enqueue WHERE workspace_id = ?`, id); err != nil {
 			return nil, err
 		}
+		if _, err := tx.Exec(`DELETE FROM guardrail_settings WHERE scope = 'workspace' AND scope_id = ?`, id); err != nil {
+			return nil, err
+		}
 		if _, err := tx.Exec(`DELETE FROM workspaces WHERE id = ?`, id); err != nil {
 			return nil, err
 		}

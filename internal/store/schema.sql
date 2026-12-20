@@ -1689,3 +1689,50 @@ CREATE TABLE IF NOT EXISTS review_labels (
     created_at TIMESTAMP NOT NULL,
     UNIQUE (kind, subject)
 );
+
+-- Content guardrails (#1155). guardrail_settings holds the Human's choice per
+-- workspace or per agent profile (a profile's row replaces its workspace's
+-- for runs on that profile); no row means off. guardrail_hits keeps one row
+-- per finding that redacted or blocked content, with a hash of the matched
+-- text and never the text itself. guardrail_exceptions are the Human's
+-- audited allowances of one matched string (by hash) in one workspace; a
+-- revoked exception stays as a row with revoked_at set.
+CREATE TABLE IF NOT EXISTS guardrail_settings (
+    scope        TEXT NOT NULL,
+    scope_id     INTEGER NOT NULL,
+    prompts      TEXT NOT NULL DEFAULT 'off',
+    tool_results TEXT NOT NULL DEFAULT 'off',
+    detectors    TEXT NOT NULL DEFAULT '',
+    updated_by   TEXT NOT NULL DEFAULT '',
+    updated_at   TIMESTAMP NOT NULL,
+    PRIMARY KEY (scope, scope_id)
+);
+CREATE TABLE IF NOT EXISTS guardrail_hits (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL,
+    task_id      INTEGER NOT NULL DEFAULT 0,
+    run_id       TEXT NOT NULL DEFAULT '',
+    direction    TEXT NOT NULL,
+    source       TEXT NOT NULL DEFAULT '',
+    detector     TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    location     TEXT NOT NULL,
+    match_hash   TEXT NOT NULL,
+    action       TEXT NOT NULL,
+    created_at   TIMESTAMP NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_guardrail_hits_workspace ON guardrail_hits(workspace_id, id);
+CREATE TABLE IF NOT EXISTS guardrail_exceptions (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    workspace_id INTEGER NOT NULL,
+    match_hash   TEXT NOT NULL,
+    detector     TEXT NOT NULL,
+    kind         TEXT NOT NULL,
+    hit_id       INTEGER NOT NULL,
+    reason       TEXT NOT NULL DEFAULT '',
+    created_by   TEXT NOT NULL DEFAULT '',
+    created_at   TIMESTAMP NOT NULL,
+    revoked_by   TEXT NOT NULL DEFAULT '',
+    revoked_at   TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_guardrail_exceptions_workspace ON guardrail_exceptions(workspace_id, match_hash);
