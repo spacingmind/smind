@@ -53,7 +53,7 @@ var repoWideGuardPackages = []string{
 // fullGo and fullWeb are the shared inputs that can change any test's result.
 var fullGoPrefixes = []string{
 	".github/workflows/", "internal/testutil/", "scripts/ciselect/", "scripts/testdata/",
-	"testdata/", "plugin-examples/",
+	"testdata/",
 }
 
 var fullGoFiles = map[string]bool{
@@ -126,10 +126,14 @@ func Select(changed []string, pkgs []Pkg, hasBase bool) Selection {
 	}
 
 	goFull, webFull := false, false
-	var goChanged []string
+	var goChanged, readers []string
 	webTouched := false
 	nonDocs := 0
 	for _, f := range changed {
+		if f == "CHANGELOG.md" || f == ".release-please-manifest.json" || f == "release-please-config.json" {
+			nonDocs++
+			continue
+		}
 		if isDocsOnly(f) {
 			continue
 		}
@@ -144,6 +148,16 @@ func Select(changed []string, pkgs []Pkg, hasBase bool) Selection {
 			s.Reasons = append(s.Reasons, "shared web input: "+f)
 		}
 		switch {
+		case strings.HasPrefix(f, "public-docs/"):
+			// Test inputs only. cmd/smind and hygiene are already guards.
+			handled = true
+			readers = append(readers, "./cmd/smind", "./internal/hygiene")
+			switch f {
+			case "public-docs/browser.md", "public-docs/providers.md":
+				readers = append(readers, "./internal/providers")
+			case "public-docs/permission-policy.md":
+				readers = append(readers, "./internal/permpolicy")
+			}
 		case strings.HasPrefix(f, "web/"):
 			webTouched, handled = true, true
 		case strings.HasPrefix(f, "mobile/"):
@@ -173,7 +187,7 @@ func Select(changed []string, pkgs []Pkg, hasBase bool) Selection {
 
 	if goFull {
 		s.GoMode = "full"
-	} else if len(goChanged) > 0 {
+	} else if len(goChanged)+len(readers) > 0 {
 		s.GoMode = "packages"
 		s.GoPackages = affected(goChanged, pkgs)
 		// Repo-wide guard tests always run on any Go change.
@@ -181,7 +195,7 @@ func Select(changed []string, pkgs []Pkg, hasBase bool) Selection {
 		for _, p := range s.GoPackages {
 			seen[p] = true
 		}
-		for _, g := range repoWideGuardPackages {
+		for _, g := range append(readers, repoWideGuardPackages...) {
 			if !seen[g] {
 				s.GoPackages = append(s.GoPackages, g)
 				seen[g] = true

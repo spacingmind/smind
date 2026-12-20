@@ -46,12 +46,6 @@ func TestSelect_SharedInput_FallsBackToFull(t *testing.T) {
 	if s.GoMode != "full" {
 		t.Errorf("go.mod: go=%s", s.GoMode)
 	}
-	// The embedded example pack feeds plugin tests anywhere (and lands in the
-	// binary), so a pack change runs the whole Go suite.
-	s = Select([]string{"plugin-examples/engineering/skills/plan/SKILL.md"}, graph, true)
-	if s.GoMode != "full" {
-		t.Errorf("pack file: go=%s, want full", s.GoMode)
-	}
 	s = Select([]string{"Taskfile.yml"}, graph, true)
 	if s.GoMode != "full" || s.WebMode != "full" {
 		t.Errorf("Taskfile.yml: go=%s web=%s", s.GoMode, s.WebMode)
@@ -86,10 +80,51 @@ func TestSelect_UnknownPath_FallsBackToFull(t *testing.T) {
 	}
 }
 
-func TestSelect_PublicDocsIsNotDocsOnly(t *testing.T) {
-	s := Select([]string{"public-docs/providers.md"}, graph, true)
-	if s.DocsOnly {
-		t.Fatalf("public-docs is read by Go tests: %+v", s)
+func TestSelect_ExternalInputs(t *testing.T) {
+	for _, tc := range []struct {
+		files []string
+		want  []string
+	}{
+		{[]string{"internal/runs/a.go", "public-docs/hosts.md"}, []string{"./internal/runs", "./internal/wsapi"}},
+		{[]string{"public-docs/providers.md"}, []string{"./internal/providers"}},
+		{[]string{"public-docs/browser.md"}, []string{"./internal/providers"}},
+		{[]string{"public-docs/permission-policy.md"}, []string{"./internal/permpolicy"}},
+		{[]string{"public-docs/hosts.md"}, []string{"./cmd/smind", "./internal/hygiene"}},
+		{[]string{"CHANGELOG.md"}, nil},
+		{[]string{".release-please-manifest.json"}, nil},
+		{[]string{"release-please-config.json"}, nil},
+		{[]string{"desktop/package.json", "desktop/src-tauri/tauri.conf.json", "desktop/src-tauri/Cargo.toml", "desktop/daemon-client/Cargo.toml", "desktop/src-tauri/Cargo.lock", "desktop/daemon-client/Cargo.lock"}, nil},
+	} {
+		s := Select(tc.files, graph, true)
+		mode := "none"
+		if tc.want != nil {
+			mode = "packages"
+		}
+		if s.GoMode != mode || s.WebMode != "none" || !s.Misc || s.DocsOnly {
+			t.Errorf("%v: %+v", tc.files, s)
+		}
+		for _, p := range tc.want {
+			if !containsStr(s.GoPackages, p) {
+				t.Errorf("%v missing %s", tc.files, p)
+			}
+		}
+	}
+}
+
+func TestSelect_PluginExamplesImportGraph(t *testing.T) {
+	t.Chdir("../..")
+	pkgs, err := loadPkgs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := Select([]string{"plugin-examples/engineering/skills/plan/SKILL.md"}, pkgs, true)
+	if s.GoMode != "packages" || s.WebMode != "none" || !s.Misc {
+		t.Fatalf("%+v", s)
+	}
+	for _, p := range []string{"./plugin-examples", "./internal/plugins", "./internal/wsapi", "./cmd/smind"} {
+		if !containsStr(s.GoPackages, p) {
+			t.Errorf("missing %s", p)
+		}
 	}
 }
 

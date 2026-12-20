@@ -31,16 +31,23 @@ permissions:
   contents: read
 
 concurrency:
-  group: e2e-${{ github.ref }}
+  group: e2e-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   e2e:
-    name: e2e
+    name: e2e (${{ matrix.shard }}/3)
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'pull_request' && 12 || 35 }}
     outputs:
-      playwright_outcome: ${{ steps.playwright.outcome }}
+      # Each shard owns one output so a passing shard cannot mask a failure.
+      failed_1: ${{ steps.failure.outputs.failed_1 }}
+      failed_2: ${{ steps.failure.outputs.failed_2 }}
+      failed_3: ${{ steps.failure.outputs.failed_3 }}
     env:
       CI: "true"
       E2E_FULL: ${{ (github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.full) && '1') || '' }}
@@ -101,7 +108,11 @@ jobs:
       # PRs skip quarantined specs (@flaky); the nightly runs everything.
       - name: Playwright
         id: playwright
-        run: cd web/e2e && bunx playwright test --workers=2 ${{ github.event_name == 'pull_request' && '--grep-invert @flaky' || '' }}
+        run: cd web/e2e && bunx playwright test --workers=2 --shard=${{ matrix.shard }}/3 ${{ github.event_name == 'pull_request' && '--grep-invert @flaky' || '' }}
+
+      - id: failure
+        if: failure() && steps.playwright.outcome == 'failure'
+        run: echo "failed_${{ matrix.shard }}=true" >> "$GITHUB_OUTPUT"
 
       - name: Job summary
         if: always()
@@ -111,7 +122,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-failures-${{ github.run_id }}
+          name: e2e-failures-${{ github.run_id }}-${{ matrix.shard }}
           path: web/e2e/test-results/
           retention-days: 7
           if-no-files-found: ignore
@@ -120,7 +131,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: e2e-timing-${{ github.run_id }}
+          name: e2e-timing-${{ github.run_id }}-${{ matrix.shard }}
           path: |
             web/e2e/test-results/results.json
             web/e2e/test-results/flaky.json
@@ -130,7 +141,7 @@ jobs:
   nightly-issue:
     name: nightly-issue
     needs: e2e
-    if: always() && github.event_name == 'schedule' && (needs.e2e.result == 'success' || needs.e2e.outputs.playwright_outcome == 'failure')
+    if: always() && github.event_name == 'schedule' && (needs.e2e.result == 'success' || needs.e2e.outputs.failed_1 == 'true' || needs.e2e.outputs.failed_2 == 'true' || needs.e2e.outputs.failed_3 == 'true')
     runs-on: ubuntu-latest
     permissions:
       issues: write
@@ -140,7 +151,6 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
       E2E_RESULT: ${{ needs.e2e.result }}
-      PLAYWRIGHT_OUTCOME: ${{ needs.e2e.outputs.playwright_outcome }}
     steps:
       - name: Open, update, or close the nightly issue
         run: |
@@ -150,7 +160,7 @@ jobs:
             if [ -n "$number" ]; then
               gh issue close "$number" --comment "Nightly e2e passed: $RUN_URL"
             fi
-          elif [ "$PLAYWRIGHT_OUTCOME" = "failure" ]; then
+          else
             if [ -n "$number" ]; then
               gh issue comment "$number" --body "Nightly e2e failed again: $RUN_URL"
             else

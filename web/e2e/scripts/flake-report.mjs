@@ -2,7 +2,7 @@
 // Markdown reports over Playwright's JSON reporter output (test-results/results.json)
 // and reporters/flaky.ts (test-results/flaky.json).
 //   --summary <dir>   one run, for $GITHUB_STEP_SUMMARY
-//   --weekly <dir>    a directory of run directories (one downloaded e2e-timing artifact each)
+//   --weekly <dir>    a directory of run directories (one or more timing artifacts each)
 // Exit code is 0 except on usage errors: the workflow decides what a report means.
 import fs from 'node:fs'
 import path from 'node:path'
@@ -108,6 +108,22 @@ export function summary(dir) {
   return lines.join('\n')
 }
 
+// gh run download can put a single artifact directly in the run directory.
+// Shards execute concurrently, so the longest duration approximates wall time.
+function loadWeeklyRun(dir) {
+  const single = loadRun(dir)
+  if (single.report) return single
+  const shards = fs.readdirSync(dir)
+    .filter((name) => name.startsWith('e2e-timing-'))
+    .map((name) => loadRun(path.join(dir, name)))
+    .filter((shard) => shard.report)
+  if (!shards.length) return single
+  return {
+    tests: shards.flatMap((shard) => shard.tests),
+    report: { stats: { duration: Math.max(...shards.map((shard) => shard.report.stats?.duration ?? 0)) } },
+  }
+}
+
 export function weekly(dir, { maxChars = Infinity } = {}) {
   let names = []
   try {
@@ -118,7 +134,7 @@ export function weekly(dir, { maxChars = Infinity } = {}) {
   // Run ids grow with time: the last WINDOW runs are the largest ids.
   names.sort((a, b) => (Number(a) - Number(b)) || a.localeCompare(b))
   const runs = names
-    .map((name) => ({ name, ...loadRun(path.join(dir, name)) }))
+    .map((name) => ({ name, ...loadWeeklyRun(path.join(dir, name)) }))
     .filter((r) => r.report)
     .slice(-WINDOW)
   if (runs.length === 0) return `## e2e weekly report\n\nNo runs with results found in \`${dir}\`.\n`

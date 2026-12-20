@@ -11,11 +11,13 @@ import (
 
 const modulePath = "github.com/spacingmind/smind"
 
-// loadPkgs reads the module's import graph with `go list -find`, which does
-// not resolve (or download) external imports.
+// -find omits Imports, TestImports and XTestImports. Load them with the
+// network disabled: only module-local edges matter, so -e tolerates absent deps.
 func loadPkgs() ([]Pkg, error) {
-	out, err := exec.Command("go", "list", "-find", "-e", "-test=false", "-f",
-		"{{.ImportPath}}|{{join .Imports \",\"}}|{{join .TestImports \",\"}}|{{join .XTestImports \",\"}}", "./...").Output()
+	cmd := exec.Command("go", "list", "-mod=readonly", "-e", "-test=false", "-f",
+		"{{.ImportPath}}|{{join .Imports \",\"}}|{{join .TestImports \",\"}}|{{join .XTestImports \",\"}}", "./...")
+	cmd.Env = append(os.Environ(), "GOPROXY=off")
+	out, err := cmd.Output()
 	if err != nil {
 		return nil, err
 	}
