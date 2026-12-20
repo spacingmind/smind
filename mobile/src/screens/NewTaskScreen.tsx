@@ -100,9 +100,23 @@ export function NewTaskScreen({ conn }: { conn: RelayConnection }) {
   const [clearing, setClearing] = useState(false);
   const clearCooldown = useCallback(
     (providerId: string) => {
+      setError('');
       setClearing(true);
       clearProviderCooldown(conn, providerId)
-        .then(() => setReload((n) => n + 1))
+        // Reloading the whole form would reset the draft's workspace and picker choices.
+        .then(() => listProviders(conn))
+        .then((served) => {
+          const providers = catalogOrFallback(served);
+          setLoad((current) => current.kind === 'ready' ? { ...current, providers } : current);
+          setSelection((current) => {
+            const selected = providers.find((p) => p.id === current?.provider);
+            if (!current || !selected) return defaultSelection(providers, recallSelection());
+            if (current.model && !selected.models?.some((m) => m.id === current.model)) {
+              return selectModelChecked(selected, current, '');
+            }
+            return current;
+          });
+        })
         .catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not clear the cooldown'))
         .finally(() => setClearing(false));
     },
