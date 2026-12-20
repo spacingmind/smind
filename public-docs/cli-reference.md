@@ -288,9 +288,19 @@ This block is generated from `smind relay --help`.
 smind relay — self-hostable E2EE relay server
 
 Usage:
-  smind relay [--listen <addr>] [--grpc-web-listen <addr>] [--data-dir <dir>] [--max-devices-per-host <n>]
+  smind relay [--listen <addr>] [--grpc-web-listen <addr>] [--listen-mux <addr> [--mux-h2c]]
+              [--data-dir <dir>] [--max-devices-per-host <n>] [--max-stream-duration <duration>]
+              [--open-enrolment] [--trusted-proxy-cidr <cidr>] [--max-hosts <n>]
+              [--enrol-per-ip-hour <n>] [--enrol-per-ip-day <n>] [--max-concurrent-per-ip <n>]
+              [--unused-host-ttl <duration>] [--idle-host-ttl <duration>]
               [--allowed-origin <origin>] [--no-default-web-origin]
-              [--tls-cert <pem> --tls-key <pem>]           start the relay server (default 16 devices per relay host);
+              [--tls-cert <pem> --tls-key <pem>]           start the relay server (default 16 devices per relay host,
+                                                           60m max stream duration); --listen-mux serves gRPC,
+                                                           grpc-web, and /healthz on one TLS/h2 (or --mux-h2c behind
+                                                           a TLS-terminating proxy) listener; --open-enrolment turns
+                                                           on the Enrol RPC (off by default); --trusted-proxy-cidr
+                                                           (or SMIND_RELAY_TRUSTED_PROXY_CIDRS) names proxies whose
+                                                           forwarded client-IP headers are trusted;
                                                            with --tls-cert/--tls-key it serves your CA certificate
                                                            (e.g. Let's Encrypt) instead of a self-signed one
                                                            --allowed-origin <origin> accepts one more browser origin
@@ -304,6 +314,14 @@ Usage:
   smind relay host ls                                     list enrolled relay hosts
   smind relay host rm <id>                                remove a relay host
   smind relay host rotate <id> [--method grpc|socket]     issue a new secret as a relay:// URL (the old one stops admitting)
+  smind relay ban ls [--data-dir <dir>]                   list banned IPs, CIDRs, and relay host ids
+  smind relay ban add <ip|cidr|host-id> [--data-dir <dir>]
+                                                           ban an IP, CIDR, or relay host id
+  smind relay ban rm <ip|cidr|host-id> [--data-dir <dir>] remove an IP, CIDR, or relay host id from the ban list
+  smind relay connect [--relay <addr>] [--fingerprint <hex>] [--yes]
+                                                           enrol this daemon on a relay with open enrolment (default
+                                                           relay.spacingmind.com:443); requires a daemon password and
+                                                           consent (--yes skips the prompt)
   smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
                                                            configure this daemon to use a relay

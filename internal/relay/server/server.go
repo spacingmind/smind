@@ -34,6 +34,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
+	"net/netip"
 	"sync"
 	"time"
 
@@ -144,10 +146,24 @@ type Server struct {
 	bufferByte int
 	maxDevices int
 
-	now              func() time.Time
-	routeGrace       time.Duration
-	maxBindingsPerWS int
-	bindingTTL       time.Duration
+	now               func() time.Time
+	routeGrace        time.Duration
+	maxBindingsPerWS  int
+	bindingTTL        time.Duration
+	maxStreamDuration time.Duration
+
+	openEnrolment  bool
+	trustedProxies []netip.Prefix
+	hosts          *liveHostStore
+	bans           *banList
+	limiter        *ipAbuseLimiter
+	maxHosts       int
+	unusedHostTTL  time.Duration
+	idleHostTTL    time.Duration
+	traffic        *hostTrafficTracker
+	throttleSleep  func(ctx context.Context, d time.Duration) error
+	onEnrolAttempt func(ctx context.Context)
+	logf           func(format string, args ...any)
 
 	mu struct {
 		sync.Mutex
@@ -223,6 +239,102 @@ func WithClock(now func() time.Time) Option {
 	return func(s *Server) { s.now = now }
 }
 
+// WithOpenEnrolment enables or disables the additive Enrol RPC (off by default).
+func WithOpenEnrolment(enabled bool) Option {
+	return func(s *Server) { s.openEnrolment = enabled }
+}
+
+// WithTrustedProxies sets the proxy CIDRs whose forwarded client-IP headers
+// are trusted. Headers from peers outside these prefixes are ignored.
+func WithTrustedProxies(prefixes []netip.Prefix) Option {
+	return func(s *Server) { s.trustedProxies = append([]netip.Prefix(nil), prefixes...) }
+}
+
+// WithEnrolLimits overrides the per-IP hourly, daily, and concurrent attempt
+// limits (<=0 keeps the default for that bound).
+func WithEnrolLimits(perHour, perDay, maxConcurrent int) Option {
+	return func(s *Server) {
+		s.limiter = newIPAbuseLimiter(maxConcurrent, perHour, perDay)
+	}
+}
+
+// WithMaxHosts overrides the global cap on enrolled hosts (<=0 keeps DefaultMaxHosts).
+func WithMaxHosts(n int) Option {
+	return func(s *Server) {
+		if n > 0 {
+			s.maxHosts = n
+		}
+	}
+}
+
+// WithHostGC overrides the unused-host (never admitted) and idle-host GC TTLs
+// (<=0 keeps the default for that TTL).
+func WithHostGC(unusedTTL, idleTTL time.Duration) Option {
+	return func(s *Server) {
+		if unusedTTL > 0 {
+			s.unusedHostTTL = unusedTTL
+		}
+		if idleTTL > 0 {
+			s.idleHostTTL = idleTTL
+		}
+	}
+}
+
+// WithMaxStreamDuration overrides the maximum lifetime of one OpenControl or
+// OpenData stream (<=0 keeps DefaultMaxStreamDuration).
+func WithMaxStreamDuration(d time.Duration) Option {
+	return func(s *Server) {
+		if d > 0 {
+			s.maxStreamDuration = d
+		}
+	}
+}
+
+// WithHostTrafficLimits configures optional per-host throughput throttling
+// (rateBytesSec, burstBytes) and monthly byte soft cap.
+func WithHostTrafficLimits(rateBytesSec, burstBytes, monthlySoftBytes int64) Option {
+	return func(s *Server) {
+		s.traffic = newHostTrafficTracker(rateBytesSec, burstBytes, monthlySoftBytes, func(hostID string, total int64) {
+			if s.logf != nil {
+				s.logf("relay: host %s exceeded monthly soft cap (%d bytes)", hostID, total)
+			}
+		})
+	}
+}
+
+// WithLogger overrides the diagnostic logger (never receives raw secrets).
+func WithLogger(fn func(format string, args ...any)) Option {
+	return func(s *Server) { s.logf = fn }
+}
+
+// WithThrottleSleep overrides the sleep function used when throttling host
+// throughput (for deterministic tests).
+func WithThrottleSleep(fn func(ctx context.Context, d time.Duration) error) Option {
+	return func(s *Server) { s.throttleSleep = fn }
+}
+
+// WithOnEnrolAttempt installs a test hook called while an Enrol attempt holds
+// its per-IP concurrency slot.
+func WithOnEnrolAttempt(fn func(ctx context.Context)) Option {
+	return func(s *Server) { s.onEnrolAttempt = fn }
+}
+
+func withHostStore(hs *liveHostStore) Option {
+	return func(s *Server) {
+		if hs != nil {
+			s.hosts = hs
+		}
+	}
+}
+
+func withBanList(bl *banList) Option {
+	return func(s *Server) {
+		if bl != nil {
+			s.bans = bl
+		}
+	}
+}
+
 // route is one E2EE session's forwarding state between the daemon side
 // and the device side. Each side has a live stream pump while attached
 // and a bounded queue that carries frames across a disconnect gap.
@@ -282,17 +394,32 @@ func New(verifier *admission.Verifier, bufferCap int, opts ...Option) *Server {
 		bufferCap = DefaultBufferCap
 	}
 	s := &Server{
-		verifier:         verifier,
-		bufferCap:        bufferCap,
-		bufferByte:       DefaultBufferBytes,
-		maxDevices:       DefaultMaxDevicesPerHost,
-		now:              time.Now,
-		routeGrace:       DefaultRouteGrace,
-		maxBindingsPerWS: DefaultMaxBindingsPerWorkspace,
-		bindingTTL:       DefaultBindingTTL,
+		verifier:          verifier,
+		bufferCap:         bufferCap,
+		bufferByte:        DefaultBufferBytes,
+		maxDevices:        DefaultMaxDevicesPerHost,
+		now:               time.Now,
+		routeGrace:        DefaultRouteGrace,
+		maxBindingsPerWS:  DefaultMaxBindingsPerWorkspace,
+		bindingTTL:        DefaultBindingTTL,
+		maxStreamDuration: DefaultMaxStreamDuration,
+		maxHosts:          DefaultMaxHosts,
+		unusedHostTTL:     DefaultUnusedHostTTL,
+		idleHostTTL:       DefaultIdleHostTTL,
+		logf:              log.Printf,
+		throttleSleep:     defaultThrottleSleep,
 	}
 	for _, opt := range opts {
 		opt(s)
+	}
+	if s.hosts == nil {
+		s.hosts = newMemoryHostStore()
+	}
+	if s.bans == nil {
+		s.bans, _ = newBanList("")
+	}
+	if s.limiter == nil {
+		s.limiter = newIPAbuseLimiter(DefaultMaxConcurrentAttemptsPerIP, DefaultEnrolPerIPHour, DefaultEnrolPerIPDay)
 	}
 	s.mu.bindings = make(map[string]*binding)
 	s.mu.routes = make(map[string]*route)
@@ -300,15 +427,122 @@ func New(verifier *admission.Verifier, bufferCap int, opts ...Option) *Server {
 	return s
 }
 
+func defaultThrottleSleep(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-t.C:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
 // Sweep garbage-collects expired state now: routes idle past the grace
-// period (with their buffers) and bindings idle past the TTL. It is cheap,
-// idempotent and safe to call at any time; Run drives it from a ticker and
-// Admit/attachRoute also trigger it opportunistically, so state is
-// bounded even on a relay that sees no new traffic.
+// period (with their buffers), bindings idle past the TTL, stale enrolled
+// hosts (unused past 24h or idle past 90d), and expired per-IP rate-limit
+// windows. It is cheap, idempotent and safe to call at any time; Run drives
+// it from a ticker and Admit/attachRoute also trigger it opportunistically.
 func (s *Server) Sweep() {
+	now := s.now()
+	s.mu.Lock()
+	s.sweepLocked(now)
+	s.mu.Unlock()
+	s.sweepHosts(now)
+	s.limiter.sweep(now)
+}
+
+func (s *Server) sweepHosts(now time.Time) {
+	removed := s.hosts.gc(now, s.unusedHostTTL, s.idleHostTTL, s.isHostActive)
+	for _, id := range removed {
+		s.verifier.Unregister(id)
+	}
+}
+
+func (s *Server) isHostActive(hostID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sweepLocked(s.now())
+	if s.mu.controls[hostID] != nil {
+		return true
+	}
+	for _, r := range s.mu.routes {
+		if r.workspaceID != hostID {
+			continue
+		}
+		r.mu.Lock()
+		live := len(r.mu.streams) > 0
+		r.mu.Unlock()
+		if live {
+			return true
+		}
+	}
+	return false
+}
+
+// HostCount returns the number of hosts tracked in the live host store.
+func (s *Server) HostCount() int {
+	return s.hosts.count()
+}
+
+// HostMonthlyBytes returns the bytes forwarded for hostID in the current UTC month.
+func (s *Server) HostMonthlyBytes(hostID string) int64 {
+	return s.traffic.monthlyBytes(hostID, s.now())
+}
+
+// HostSoftCapReached reports whether hostID has exceeded the monthly soft cap.
+func (s *Server) HostSoftCapReached(hostID string) bool {
+	return s.traffic.softCapReached(hostID, s.now())
+}
+
+// BanIP adds an IP address or CIDR prefix to the live ban list (and persists
+// it if backed by a data directory).
+func (s *Server) BanIP(entry string) error {
+	return s.bans.banIP(entry)
+}
+
+// UnbanIP removes an IP address or CIDR prefix from the live ban list.
+func (s *Server) UnbanIP(entry string) error {
+	return s.bans.unbanIP(entry)
+}
+
+// BanHost bans hostID, evicts its admission bindings, and closes any live
+// control or data streams immediately. Subsequent admission attempts behave
+// identically to an unknown host (no oracle).
+func (s *Server) BanHost(hostID string) error {
+	if err := s.bans.banHost(hostID); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for id, b := range s.mu.bindings {
+		if b.workspaceID == hostID {
+			delete(s.mu.bindings, id)
+		}
+	}
+	if c := s.mu.controls[hostID]; c != nil {
+		select {
+		case c.abort <- errNotAdmitted:
+		default:
+		}
+		delete(s.mu.controls, hostID)
+	}
+	for key, r := range s.mu.routes {
+		if r.workspaceID != hostID {
+			continue
+		}
+		delete(s.mu.routes, key)
+		r.mu.Lock()
+		for _, a := range r.mu.streams {
+			a.close(errNotAdmitted)
+		}
+		r.mu.Unlock()
+	}
+	return nil
+}
+
+// UnbanHost removes hostID from the live ban list.
+func (s *Server) UnbanHost(hostID string) error {
+	return s.bans.unbanHost(hostID)
 }
 
 // RunJanitor calls Sweep every sweepInterval until ctx is done.
@@ -401,16 +635,40 @@ func (s *Server) Register(gs *grpc.Server) {
 // --- Admission ---
 
 func (s *Server) AdmitChallenge(ctx context.Context, req *relaypb.AdmitChallengeRequest) (*relaypb.AdmitChallengeResponse, error) {
+	ip, _ := resolveClientIP(ctx, s.trustedProxies)
+	if s.bans.isIPBanned(ip) {
+		return nil, admission.ErrRejected
+	}
+	releaseAttempt, ok := s.limiter.acquireAttempt(ip)
+	if !ok {
+		return nil, resourceExhaustedWithRetry(ctx, "relay: too many concurrent connection attempts", 5*time.Second)
+	}
+	defer releaseAttempt()
+	// Banned hosts still receive a challenge nonce (just like unknown hosts)
+	// so AdmitChallenge never acts as an existence or ban oracle.
 	return s.verifier.Challenge(req)
 }
 
 func (s *Server) Admit(ctx context.Context, req *relaypb.AdmitRequest) (*relaypb.AdmitResponse, error) {
+	ip, _ := resolveClientIP(ctx, s.trustedProxies)
+	if s.bans.isIPBanned(ip) {
+		return nil, admission.ErrRejected
+	}
+	releaseAttempt, ok := s.limiter.acquireAttempt(ip)
+	if !ok {
+		return nil, resourceExhaustedWithRetry(ctx, "relay: too many concurrent connection attempts", 5*time.Second)
+	}
+	defer releaseAttempt()
+	if s.bans.isHostBanned(req.GetWorkspaceId()) {
+		return nil, admission.ErrRejected
+	}
 	session, err := s.verifier.Admit(req)
 	if err != nil {
 		return nil, err
 	}
-	s.mu.Lock()
 	now := s.now()
+	s.hosts.touchAdmitted(session.WorkspaceID, now)
+	s.mu.Lock()
 	s.maybeSweepLocked(now)
 	s.addBindingLocked(hex.EncodeToString(session.AdmissionID), session.WorkspaceID, now)
 	s.mu.Unlock()
@@ -424,6 +682,10 @@ func (s *Server) Admit(ctx context.Context, req *relaypb.AdmitRequest) (*relaypb
 // its idle clock restarts when the stream ends so a reconnect/Resume within
 // the TTL still finds it.
 func (s *Server) binding(ctx context.Context) (workspaceID string, release func(), err error) {
+	ip, _ := resolveClientIP(ctx, s.trustedProxies)
+	if s.bans.isIPBanned(ip) {
+		return "", nil, errNotAdmitted
+	}
 	id := ""
 	if md, ok := metadata.FromIncomingContext(ctx); ok {
 		if v := md.Get(MetadataKeyAdmission); len(v) == 1 {
@@ -437,7 +699,7 @@ func (s *Server) binding(ctx context.Context) (workspaceID string, release func(
 	defer s.mu.Unlock()
 	now := s.now()
 	b, ok := s.mu.bindings[id]
-	if !ok {
+	if !ok || s.bans.isHostBanned(b.workspaceID) {
 		return "", nil, errNotAdmitted
 	}
 	if s.bindingExpired(b, now) {
@@ -670,6 +932,13 @@ func (s *Server) OpenControl(stream relaypb.Relay_OpenControlServer) error {
 		}
 	}()
 
+	var capCh <-chan time.Time
+	if s.maxStreamDuration > 0 {
+		t := time.NewTimer(s.maxStreamDuration)
+		defer t.Stop()
+		capCh = t.C
+	}
+
 	for {
 		select {
 		case <-c.notify:
@@ -688,6 +957,8 @@ func (s *Server) OpenControl(stream relaypb.Relay_OpenControlServer) error {
 			return err
 		case err := <-recvErr:
 			return normalizeStreamErr(err)
+		case <-capCh:
+			return errMaxStreamDuration
 		case <-stream.Context().Done():
 			return normalizeStreamErr(stream.Context().Err())
 		}
@@ -736,7 +1007,7 @@ func (s *Server) OpenData(stream relaypb.Relay_OpenDataServer) error {
 		if err := att.send(keepaliveEcho(r, sd, first)); err != nil {
 			return normalizeStreamErr(err)
 		}
-	} else if err := s.forward(r, sd, first); err != nil {
+	} else if err := s.forward(stream.Context(), r, sd, first); err != nil {
 		return err
 	}
 
@@ -786,7 +1057,7 @@ func (s *Server) OpenData(stream relaypb.Relay_OpenDataServer) error {
 				recvErr <- status.Error(codes.InvalidArgument, "relay: direction contradicts stream side")
 				return
 			}
-			if err := s.forward(r, sd, f); err != nil {
+			if err := s.forward(stream.Context(), r, sd, f); err != nil {
 				recvErr <- err
 				return
 			}
@@ -828,11 +1099,20 @@ func (s *Server) OpenData(stream relaypb.Relay_OpenDataServer) error {
 		}
 	}()
 
+	var capCh <-chan time.Time
+	if s.maxStreamDuration > 0 {
+		t := time.NewTimer(s.maxStreamDuration)
+		defer t.Stop()
+		capCh = t.C
+	}
+
 	select {
 	case err := <-recvErr:
 		return finish(err)
 	case err := <-sendErr:
 		return finish(err)
+	case <-capCh:
+		return errMaxStreamDuration
 	case <-stream.Context().Done():
 		return finish(stream.Context().Err())
 	}
@@ -1016,8 +1296,16 @@ func (s *Server) detach(sd side, r *route, att *attachment) {
 
 // forward pushes one frame to the opposite side's queue. The peer's pump
 // drains it onto its live stream; without one it buffers (reconnect
-// grace) — bounded, oldest-evicted, in order.
-func (s *Server) forward(r *route, from side, f *relaypb.Frame) error {
+// grace) — bounded, oldest-evicted, in order. When per-host traffic limits
+// are configured, excess throughput is paced and monthly volume is tracked.
+func (s *Server) forward(ctx context.Context, r *route, from side, f *relaypb.Frame) error {
+	if s.traffic != nil {
+		if wait, _ := s.traffic.consume(r.workspaceID, len(f.GetPayload()), s.now()); wait > 0 {
+			if err := s.throttleSleep(ctx, wait); err != nil {
+				return err
+			}
+		}
+	}
 	r.queueFor(other(from)).push(f)
 	return nil
 }

@@ -86,6 +86,14 @@ func (c *webClient) Admit(ctx context.Context, in *relaypb.AdmitRequest, _ ...gr
 	return out, nil
 }
 
+func (c *webClient) Enrol(ctx context.Context, in *relaypb.EnrolRequest, _ ...grpc.CallOption) (*relaypb.EnrolResponse, error) {
+	out := &relaypb.EnrolResponse{}
+	if err := c.unary(ctx, "Enrol", in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *webClient) OpenControl(ctx context.Context, _ ...grpc.CallOption) (grpc.BidiStreamingClient[relaypb.ControlFrame, relaypb.ControlFrame], error) {
 	w, err := c.openStream(ctx, "OpenControl")
 	if err != nil {

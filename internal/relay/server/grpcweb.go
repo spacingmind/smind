@@ -60,12 +60,13 @@ func serveGRPCWeb(ctx context.Context, gs *grpc.Server, getCert func(*tls.Client
 			http.Error(w, "origin not allowed", http.StatusForbidden)
 			return
 		}
-		wrapped.ServeHTTP(w, r)
+		wrapped.ServeHTTP(w, withHTTPPeerInfo(r))
 	})
 
 	httpSrv := &http.Server{
-		Handler:   handler,
-		TLSConfig: &tls.Config{GetCertificate: getCert, MinVersion: tls.VersionTLS13},
+		Handler:           handler,
+		TLSConfig:         &tls.Config{GetCertificate: getCert, MinVersion: tls.VersionTLS13},
+		ReadHeaderTimeout: 10 * time.Second,
 	}
 
 	errCh := make(chan error, 1)

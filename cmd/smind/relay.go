@@ -4,12 +4,15 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"crypto/x509"
 	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"log"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,10 +24,12 @@ import (
 	"github.com/spacingmind/smind/internal/config"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
 	"github.com/spacingmind/smind/internal/relay/bridge"
+	"github.com/spacingmind/smind/internal/relay/client"
 	"github.com/spacingmind/smind/internal/relay/connecturi"
 	"github.com/spacingmind/smind/internal/relay/devices"
 	"github.com/spacingmind/smind/internal/relay/e2ee"
 	"github.com/spacingmind/smind/internal/relay/pairing"
+	relaypb "github.com/spacingmind/smind/internal/relay/relaypb"
 	"github.com/spacingmind/smind/internal/relay/server"
 	"github.com/spacingmind/smind/internal/securefile"
 	"github.com/spacingmind/smind/internal/wsapi"
@@ -65,6 +70,8 @@ func cmdRelay(args []string) int {
 			return cmdRelayOffer(args[1:])
 		case "devices":
 			return cmdRelayDevices(args[1:])
+		case "ban":
+			return cmdRelayBan(args[1:])
 		case "-h", "--help", "help":
 			printRelayUsage(os.Stdout)
 			return 0
@@ -89,8 +96,20 @@ func parseRelayServeFlags(args []string, stderr io.Writer) (server.Config, int) 
 	fs.SetOutput(stderr)
 	listen := fs.String("listen", server.DefaultListenAddr, "listen address (native gRPC)")
 	grpcWebListen := fs.String("grpc-web-listen", server.DefaultGRPCWebListenAddr, "listen address for the same RPCs over grpc-web")
+	listenMux := fs.String("listen-mux", "", "single-port mux listen address serving native gRPC, grpc-web, and /healthz on one TLS/h2 (or h2c) listener")
+	muxH2C := fs.Bool("mux-h2c", false, "with --listen-mux, serve plaintext HTTP/1.1 + h2c behind a TLS-terminating reverse proxy")
 	dataDir := fs.String("data-dir", "", "relay data directory (default $SMIND_HOME/relay)")
 	maxDevices := fs.Int("max-devices-per-host", server.DefaultMaxDevicesPerHost, "maximum devices attached to one relay host at once")
+	maxStreamDuration := fs.Duration("max-stream-duration", server.DefaultMaxStreamDuration, "maximum lifetime of a control or data stream before closing cleanly for reconnect")
+	openEnrolment := fs.Bool("open-enrolment", false, "enable the additive Enrol RPC so daemons can self-enrol (off by default)")
+	var trustedProxyCIDRs originValues
+	fs.Var(&trustedProxyCIDRs, "trusted-proxy-cidr", "proxy IP or CIDR whose forwarded client-IP headers are trusted (repeatable; SMIND_RELAY_TRUSTED_PROXY_CIDRS does the same)")
+	maxHosts := fs.Int("max-hosts", server.DefaultMaxHosts, "maximum enrolled hosts held by the relay")
+	enrolPerHour := fs.Int("enrol-per-ip-hour", server.DefaultEnrolPerIPHour, "maximum enrolments per client IP per hour")
+	enrolPerDay := fs.Int("enrol-per-ip-day", server.DefaultEnrolPerIPDay, "maximum enrolments per client IP per day")
+	maxConcurrentPerIP := fs.Int("max-concurrent-per-ip", server.DefaultMaxConcurrentAttemptsPerIP, "maximum concurrent connection attempts per client IP")
+	unusedHostTTL := fs.Duration("unused-host-ttl", server.DefaultUnusedHostTTL, "garbage-collect self-enrolled hosts never admitted within this duration")
+	idleHostTTL := fs.Duration("idle-host-ttl", server.DefaultIdleHostTTL, "garbage-collect hosts idle for this duration")
 	tlsCert := fs.String("tls-cert", "", "serve this PEM certificate chain (e.g. Let's Encrypt) instead of a self-signed one; needs --tls-key")
 	tlsKey := fs.String("tls-key", "", "the PEM private key for --tls-cert")
 	var allowedOrigins originValues
@@ -107,8 +126,24 @@ func parseRelayServeFlags(args []string, stderr io.Writer) (server.Config, int) 
 	if *dataDir == "" {
 		*dataDir = server.RelayDir()
 	}
+	if *muxH2C && strings.TrimSpace(*listenMux) == "" {
+		fmt.Fprintln(stderr, "smind relay: --mux-h2c requires --listen-mux")
+		return server.Config{}, 2
+	}
 	if *maxDevices < 1 {
 		fmt.Fprintln(stderr, "smind relay: --max-devices-per-host must be at least 1")
+		return server.Config{}, 2
+	}
+	if *maxHosts < 1 {
+		fmt.Fprintln(stderr, "smind relay: --max-hosts must be at least 1")
+		return server.Config{}, 2
+	}
+	if *enrolPerHour < 1 || *enrolPerDay < 1 || *maxConcurrentPerIP < 1 {
+		fmt.Fprintln(stderr, "smind relay: enrolment and concurrency limits must be at least 1")
+		return server.Config{}, 2
+	}
+	if *maxStreamDuration < 0 || *unusedHostTTL < 0 || *idleHostTTL < 0 {
+		fmt.Fprintln(stderr, "smind relay: duration flags must not be negative")
 		return server.Config{}, 2
 	}
 	if (*tlsCert == "") != (*tlsKey == "") {
@@ -120,17 +155,63 @@ func parseRelayServeFlags(args []string, stderr io.Writer) (server.Config, int) 
 		fmt.Fprintf(stderr, "smind relay: %v\n", err)
 		return server.Config{}, 2
 	}
+	proxyCIDRs, err := resolveTrustedProxyCIDRs(trustedProxyCIDRs.values, os.Getenv(relayTrustedProxyCIDRsEnv))
+	if err != nil {
+		fmt.Fprintf(stderr, "smind relay: %v\n", err)
+		return server.Config{}, 2
+	}
 	return server.Config{
 		ListenAddr:         *listen,
 		GRPCWebListenAddr:  *grpcWebListen,
+		MuxListenAddr:      strings.TrimSpace(*listenMux),
+		MuxH2C:             *muxH2C,
 		DataDir:            *dataDir,
 		MaxDevicesPerHost:  *maxDevices,
+		MaxStreamDuration:  *maxStreamDuration,
+		OpenEnrolment:      *openEnrolment,
+		TrustedProxyCIDRs:  proxyCIDRs,
+		MaxHosts:           *maxHosts,
+		EnrolPerIPHour:     *enrolPerHour,
+		EnrolPerIPDay:      *enrolPerDay,
+		MaxConcurrentPerIP: *maxConcurrentPerIP,
+		UnusedHostTTL:      *unusedHostTTL,
+		IdleHostTTL:        *idleHostTTL,
 		TLSCertFile:        *tlsCert,
 		TLSKeyFile:         *tlsKey,
 		ListenersDir:       filepath.Join(config.Dir(), "listeners"),
 		AllowedOrigins:     origins,
 		NoDefaultWebOrigin: *noDefaultWebOrigin,
 	}, 0
+}
+
+// relayTrustedProxyCIDRsEnv is the comma-separated counterpart of
+// --trusted-proxy-cidr for container deployments.
+const relayTrustedProxyCIDRsEnv = "SMIND_RELAY_TRUSTED_PROXY_CIDRS"
+
+func resolveTrustedProxyCIDRs(flagValues []string, env string) ([]string, error) {
+	seen := map[string]bool{}
+	var out []string
+	add := func(source string, values ...string) error {
+		for _, v := range values {
+			v = strings.TrimSpace(v)
+			if v == "" || seen[v] {
+				continue
+			}
+			seen[v] = true
+			if _, err := server.ParseTrustedProxyCIDRs([]string{v}); err != nil {
+				return fmt.Errorf("%s: %v", source, err)
+			}
+			out = append(out, v)
+		}
+		return nil
+	}
+	if err := add("--trusted-proxy-cidr", flagValues...); err != nil {
+		return nil, err
+	}
+	if err := add(relayTrustedProxyCIDRsEnv, splitRelayOriginsEnv(env)...); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // relayAllowedOriginsEnv is the comma-separated counterpart of the
@@ -345,23 +426,113 @@ func relayListenerAddrs(dir string) (native, web string) {
 	return native, web
 }
 
-// cmdRelayConnect implements `smind relay connect [--fingerprint <hex>]
-// <relay-address> <host-id> <secret>`: the daemon-as-relay-client pairing
-// config (docs/decisions -- see (removed 2026-12-09, see git history)'s
-// Decisions). address/hostID/secret are exactly the values `smind relay host
-// new`'s one-time output already gives a relay operator.
-//
-// How the relay's certificate is trusted is decided here, once (ADR-0031
-// P12c): a relay serving a certificate that verifies for its host name
-// against the system roots is stored with an empty fingerprint (CA mode,
-// nothing to pin); any other relay's fingerprint is shown and must be
-// confirmed -- or given with --fingerprint -- before it is pinned. Nothing is
-// ever pinned silently, because whoever answers this one connection would
-// otherwise be trusted for good.
-//
-// Persisting this under $SMIND_HOME is what makes `smind serve` dial the
-// relay automatically on every future start -- opt-in, since the config
-// simply doesn't exist until this command runs.
+// cmdRelayBan manages the relay server's persisted ban list (bans.json).
+// The verb switch stays in this function so docs_drift_test.go discovers it.
+func cmdRelayBan(args []string) int {
+	return runRelayBan(args, server.RelayDir(), os.Stdout, os.Stderr)
+}
+
+func runRelayBan(args []string, defaultDataDir string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("relay ban", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	fs.Usage = func() {
+		fmt.Fprint(stderr, "usage: smind relay ban ls [--data-dir <dir>]\n       smind relay ban add <ip-or-cidr-or-host-id> [--data-dir <dir>]\n       smind relay ban rm <ip-or-cidr-or-host-id> [--data-dir <dir>]\n")
+	}
+	dataDir := fs.String("data-dir", defaultDataDir, "relay data directory (default $SMIND_HOME/relay)")
+	pos, err := parseInterspersed(fs, args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if len(pos) == 0 {
+		fs.Usage()
+		return 2
+	}
+	isIPOrCIDR := func(s string) bool {
+		if _, err := netip.ParsePrefix(s); err == nil {
+			return true
+		}
+		_, err := netip.ParseAddr(s)
+		return err == nil
+	}
+	switch pos[0] {
+	case "ls":
+		if len(pos) != 1 {
+			fs.Usage()
+			return 2
+		}
+		ips, hosts, err := server.ListBans(*dataDir)
+		if err != nil {
+			fmt.Fprintf(stderr, "smind relay ban: %v\n", err)
+			return 1
+		}
+		if len(ips) == 0 && len(hosts) == 0 {
+			fmt.Fprintln(stdout, "(no bans configured)")
+			return 0
+		}
+		for _, ip := range ips {
+			fmt.Fprintf(stdout, "ip\t%s\n", ip)
+		}
+		for _, h := range hosts {
+			fmt.Fprintf(stdout, "host\t%s\n", h)
+		}
+		return 0
+	case "add":
+		if len(pos) != 2 {
+			fs.Usage()
+			return 2
+		}
+		target := strings.TrimSpace(pos[1])
+		if isIPOrCIDR(target) {
+			if err := server.BanIP(*dataDir, target); err != nil {
+				fmt.Fprintf(stderr, "smind relay ban: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "banned IP %s (restart the relay to reload bans.json)\n", target)
+			return 0
+		}
+		if err := server.BanHost(*dataDir, target); err != nil {
+			fmt.Fprintf(stderr, "smind relay ban: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "banned host %q (restart the relay to reload bans.json)\n", target)
+		return 0
+	case "rm":
+		if len(pos) != 2 {
+			fs.Usage()
+			return 2
+		}
+		target := strings.TrimSpace(pos[1])
+		if isIPOrCIDR(target) {
+			if err := server.UnbanIP(*dataDir, target); err != nil {
+				fmt.Fprintf(stderr, "smind relay ban: %v\n", err)
+				return 1
+			}
+			fmt.Fprintf(stdout, "unbanned IP %s (restart the relay to reload bans.json)\n", target)
+			return 0
+		}
+		if err := server.UnbanHost(*dataDir, target); err != nil {
+			fmt.Fprintf(stderr, "smind relay ban: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(stdout, "unbanned host %q (restart the relay to reload bans.json)\n", target)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "smind relay ban: unknown subcommand %q\n\n", pos[0])
+		fs.Usage()
+		return 2
+	}
+}
+
+// cmdRelayConnect implements `smind relay connect`:
+//   - No positional args (P16): open enrolment against the default hosted relay
+//     (or `--relay <addr>` / SMIND_RELAY_ADDRESS). Requires a daemon password,
+//     shows a consent notice (unless `--yes`), verifies TLS, calls `Enrol`,
+//     and saves credentials at mode 0600.
+//   - `<relay-url>`: pastes one `relay://` URL.
+//   - `<relay-address> <host-id> <secret>`: manual self-hosted pairing.
 func cmdRelayConnect(args []string) int {
 	return runRelayConnect(args, config.Dir(), bridge.TLSProbe{}, os.Stdin, os.Stdout, os.Stderr)
 }
@@ -373,11 +544,53 @@ type relayTLSProbe interface {
 	Fingerprint(address string) (string, error)
 }
 
-const relayConnectUsage = `usage: smind relay connect [--fingerprint <hex>] <relay-url>
+// relayEnroller calls the relay's additive Enrol RPC. Tests may inject a fake
+// or rely on defaultRelayEnroller with custom CA roots.
+type relayEnroller interface {
+	Enrol(ctx context.Context, address, fingerprint string) (hostID string, secret []byte, err error)
+}
+
+type defaultRelayEnroller struct {
+	roots *x509.CertPool
+}
+
+func (e defaultRelayEnroller) Enrol(ctx context.Context, address, fingerprint string) (string, []byte, error) {
+	var opts []client.DialOption
+	if e.roots != nil {
+		opts = append(opts, client.WithRootCAs(e.roots))
+	}
+	conn, err := client.Dial(address, fingerprint, opts...)
+	if err != nil {
+		return "", nil, err
+	}
+	defer func() { _ = conn.Close() }()
+	return client.Enrol(ctx, relaypb.NewRelayClient(conn))
+}
+
+func rootsFromProbe(probe relayTLSProbe) *x509.CertPool {
+	if tp, ok := probe.(bridge.TLSProbe); ok {
+		return tp.Roots
+	}
+	if tp, ok := probe.(*bridge.TLSProbe); ok && tp != nil {
+		return tp.Roots
+	}
+	return nil
+}
+
+const relayAddressEnv = "SMIND_RELAY_ADDRESS"
+
+const relayConnectUsage = `usage: smind relay connect [--relay <addr>] [--fingerprint <hex>] [--yes]
+       smind relay connect [--fingerprint <hex>] <relay-url>
        smind relay connect [--fingerprint <hex>] <relay-address> <host-id> <secret>
 
-Paste one relay:// URL. method=grpc (or omitted) dials native gRPC. method=socket
-dials the WebSocket at the URL's own host and port. No port means 443.
+With no positional arguments, enrols this daemon on the hosted relay (or the
+relay named by --relay / SMIND_RELAY_ADDRESS) after showing a consent notice.
+Requires a daemon password first (run "smind set-password"). Pass --yes to
+accept the consent notice non-interactively.
+
+Or paste one relay:// URL. method=grpc (or omitted) dials native gRPC.
+method=socket dials the WebSocket at the URL's own host and port. No port
+means 443.
 
 A relay with a certificate from a public CA is verified normally. For a
 self-signed relay the certificate's fingerprint is shown and you confirm it
@@ -387,15 +600,28 @@ fingerprint uses the system roots.
 `
 
 func runRelayConnect(args []string, dir string, probe relayTLSProbe, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runRelayConnectWith(args, dir, probe, defaultRelayEnroller{roots: rootsFromProbe(probe)}, stdin, stdout, stderr)
+}
+
+func runRelayConnectWith(args []string, dir string, probe relayTLSProbe, enroller relayEnroller, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("relay connect", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	fs.Usage = func() { fmt.Fprint(stderr, relayConnectUsage) }
 	wantFP := fs.String("fingerprint", "", "pin this hex SHA-256 certificate fingerprint (no prompt); the relay must present it")
+	relayAddr := fs.String("relay", "", "relay address for open enrolment (default relay.spacingmind.com:443 or SMIND_RELAY_ADDRESS)")
+	yes := fs.Bool("yes", false, "accept the enrolment consent notice without prompting")
 	pos, err := parseInterspersed(fs, args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
+		return 2
+	}
+	if len(pos) == 0 {
+		return connectRelayEnrol(strings.TrimSpace(*relayAddr), strings.TrimSpace(*wantFP), *yes, dir, probe, enroller, stdin, stdout, stderr)
+	}
+	if strings.TrimSpace(*relayAddr) != "" {
+		fmt.Fprintln(stderr, "smind relay connect: --relay cannot be combined with positional arguments")
 		return 2
 	}
 	if len(pos) == 1 && strings.HasPrefix(strings.TrimSpace(pos[0]), "relay://") {
@@ -437,6 +663,124 @@ func runRelayConnect(args []string, dir string, probe relayTLSProbe, stdin io.Re
 		return 1
 	}
 	finishRelayConnect(stdout, address, hostID, trust, "")
+	return 0
+}
+
+func normalizeRelayConnectAddr(raw string) (string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		raw = strings.TrimSpace(os.Getenv(relayAddressEnv))
+	}
+	if raw == "" {
+		raw = net.JoinHostPort(connecturi.OfficialHost, "443")
+	}
+	if strings.Contains(raw, "://") {
+		return "", fmt.Errorf("relay address must be host or host:port, not a URL")
+	}
+	if host, port, err := net.SplitHostPort(raw); err == nil {
+		if host == "" || port == "" {
+			return "", fmt.Errorf("invalid relay address %q", raw)
+		}
+		return net.JoinHostPort(host, port), nil
+	}
+	if strings.ContainsAny(raw, "/ \t\r\n") {
+		return "", fmt.Errorf("invalid relay address %q", raw)
+	}
+	return net.JoinHostPort(raw, "443"), nil
+}
+
+// connectRelayEnrol implements P16 zero-arg / `--relay` open enrolment:
+// refuses without a daemon password, prints consent (requiring confirmation
+// unless --yes), checks TLS trust (never silently pinning), calls Enrol, and
+// saves credentials at mode 0600.
+func connectRelayEnrol(relayFlag, wantFP string, yes bool, dir string, probe relayTLSProbe, enroller relayEnroller, stdin io.Reader, stdout, stderr io.Writer) int {
+	address, err := normalizeRelayConnectAddr(relayFlag)
+	if err != nil {
+		fmt.Fprintf(stderr, "smind relay connect: %v\n", err)
+		return 2
+	}
+	var suppliedFP string
+	if wantFP != "" {
+		pin, err := hex.DecodeString(wantFP)
+		if err != nil || len(pin) != sha256.Size {
+			fmt.Fprintln(stderr, "smind relay connect: --fingerprint must be 64 hex characters (the SHA-256 of the relay's certificate)")
+			return 2
+		}
+		suppliedFP = hex.EncodeToString(pin)
+	}
+
+	// Gate 1: daemon password must be configured before enrolling.
+	cfg, err := config.LoadFile(filepath.Join(dir, "config.yaml"))
+	if err != nil {
+		fmt.Fprintf(stderr, "smind relay connect: could not read daemon config: %v\n", err)
+		return 1
+	}
+	if !cfg.Server.HasPassword() {
+		fmt.Fprintln(stderr, `smind relay connect: a daemon password is required before enrolling with a relay; run "smind set-password" first (nothing was saved)`)
+		return 1
+	}
+
+	// Gate 2: clear consent notice (+ interactive confirmation unless --yes).
+	fmt.Fprintf(stdout, "Enrolling this daemon with relay %s:\n", address)
+	fmt.Fprintln(stdout, "  - Traffic between this daemon and paired clients is end-to-end encrypted; the relay cannot read your code or messages.")
+	fmt.Fprintln(stdout, "  - The relay sees connection metadata (IP address, host id, frame sizes and timing) for routing and abuse prevention (see docs/relay-privacy.md).")
+	fmt.Fprintf(stdout, "  - %s\n", relayConnectNote)
+	if !yes {
+		fmt.Fprint(stdout, "Continue and enrol this daemon? [y/N] ")
+		answer, _ := bufio.NewReader(stdin).ReadString('\n')
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "y", "yes":
+		default:
+			fmt.Fprintln(stderr, "smind relay connect: aborted; nothing was saved")
+			return 1
+		}
+	}
+
+	// Gate 3: TLS trust check. Even with --yes, never silently pin an untrusted cert.
+	var (
+		fingerprint string
+		trust       string
+		code        int
+	)
+	if suppliedFP != "" || !yes {
+		fingerprint, trust, code = resolveRelayTrust(address, suppliedFP, probe, stdin, stdout, stderr)
+		if code != 0 {
+			return code
+		}
+	} else {
+		verr := probe.Verify(address)
+		switch {
+		case verr == nil:
+			fingerprint = ""
+			trust = "certificate verified by system roots; no fingerprint to pin"
+		case errors.Is(verr, bridge.ErrNotVerified):
+			fmt.Fprintf(stderr, "smind relay connect: %s certificate is not trusted by system roots and will not be pinned silently under --yes; pass --fingerprint <hex> or run interactively; nothing was saved\n", address)
+			return 1
+		default:
+			fmt.Fprintf(stderr, "smind relay connect: %v\n", verr)
+			return 1
+		}
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	hostID, secret, err := enroller.Enrol(ctx, address, fingerprint)
+	if err != nil {
+		fmt.Fprintf(stderr, "smind relay connect: enrolment failed: %v\n", err)
+		return 1
+	}
+
+	if err := bridge.SaveConfig(dir, bridge.Config{
+		RelayAddress: address,
+		WorkspaceID:  hostID,
+		SecretHex:    secretHex(secret),
+		Fingerprint:  fingerprint,
+		Method:       connecturi.MethodGRPC,
+	}); err != nil {
+		fmt.Fprintf(stderr, "smind relay connect: %v\n", err)
+		return 1
+	}
+	finishRelayConnect(stdout, address, hostID, trust, "native gRPC")
 	return 0
 }
 
@@ -802,9 +1146,19 @@ func printRelayUsage(w io.Writer) {
 	fmt.Fprint(w, `smind relay — self-hostable E2EE relay server
 
 Usage:
-  smind relay [--listen <addr>] [--grpc-web-listen <addr>] [--data-dir <dir>] [--max-devices-per-host <n>]
+  smind relay [--listen <addr>] [--grpc-web-listen <addr>] [--listen-mux <addr> [--mux-h2c]]
+              [--data-dir <dir>] [--max-devices-per-host <n>] [--max-stream-duration <duration>]
+              [--open-enrolment] [--trusted-proxy-cidr <cidr>] [--max-hosts <n>]
+              [--enrol-per-ip-hour <n>] [--enrol-per-ip-day <n>] [--max-concurrent-per-ip <n>]
+              [--unused-host-ttl <duration>] [--idle-host-ttl <duration>]
               [--allowed-origin <origin>] [--no-default-web-origin]
-              [--tls-cert <pem> --tls-key <pem>]           start the relay server (default 16 devices per relay host);
+              [--tls-cert <pem> --tls-key <pem>]           start the relay server (default 16 devices per relay host,
+                                                           60m max stream duration); --listen-mux serves gRPC,
+                                                           grpc-web, and /healthz on one TLS/h2 (or --mux-h2c behind
+                                                           a TLS-terminating proxy) listener; --open-enrolment turns
+                                                           on the Enrol RPC (off by default); --trusted-proxy-cidr
+                                                           (or SMIND_RELAY_TRUSTED_PROXY_CIDRS) names proxies whose
+                                                           forwarded client-IP headers are trusted;
                                                            with --tls-cert/--tls-key it serves your CA certificate
                                                            (e.g. Let's Encrypt) instead of a self-signed one
                                                            --allowed-origin <origin> accepts one more browser origin
@@ -818,6 +1172,14 @@ Usage:
   smind relay host ls                                     list enrolled relay hosts
   smind relay host rm <id>                                remove a relay host
   smind relay host rotate <id> [--method grpc|socket]     issue a new secret as a relay:// URL (the old one stops admitting)
+  smind relay ban ls [--data-dir <dir>]                   list banned IPs, CIDRs, and relay host ids
+  smind relay ban add <ip|cidr|host-id> [--data-dir <dir>]
+                                                           ban an IP, CIDR, or relay host id
+  smind relay ban rm <ip|cidr|host-id> [--data-dir <dir>] remove an IP, CIDR, or relay host id from the ban list
+  smind relay connect [--relay <addr>] [--fingerprint <hex>] [--yes]
+                                                           enrol this daemon on a relay with open enrolment (default
+                                                           relay.spacingmind.com:443); requires a daemon password and
+                                                           consent (--yes skips the prompt)
   smind relay connect [--fingerprint <hex>] <relay-url>   paste one relay:// URL (method=grpc or method=socket; omitted means grpc)
   smind relay connect [--fingerprint <hex>] <address> <host-id> <secret>
                                                            configure this daemon to use a relay

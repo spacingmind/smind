@@ -18,6 +18,7 @@ import (
 
 	"github.com/spacingmind/smind/internal/config"
 	listenerfiles "github.com/spacingmind/smind/internal/listeners"
+	"github.com/spacingmind/smind/internal/relay/admission"
 )
 
 // Config controls a standalone relay process.
@@ -27,7 +28,8 @@ type Config struct {
 	// access to them. Empty: nothing is recorded (tests and harnesses leave it
 	// empty so they never write into a developer's real smind home).
 	ListenersDir string
-	// Listen address, e.g. ":7400" ("" means DefaultListenAddr).
+	// Listen address, e.g. ":7400" ("" means DefaultListenAddr). Ignored when
+	// MuxListenAddr or MuxListener is set.
 	ListenAddr string
 	// GRPCWebListenAddr is the address the same RPCs are additionally
 	// served on via grpc-web framing (see grpcweb.go), a separate port
@@ -39,16 +41,24 @@ type Config struct {
 	// processes colliding on one hardcoded port. cmd/smind's `smind
 	// relay` CLI is the one caller that explicitly passes
 	// DefaultGRPCWebListenAddr, so real deployments still get a stable,
-	// documented port.
+	// documented port. Ignored when MuxListenAddr or MuxListener is set.
 	GRPCWebListenAddr string
+	// MuxListenAddr enables single-port mux mode (P14): serves native gRPC,
+	// grpc-web (HTTP + WebSocket), and /healthz on one TLS/h2 (or h2c when
+	// MuxH2C is true) listener.
+	MuxListenAddr string
+	// MuxH2C switches MuxListenAddr from TLS 1.3 to plaintext HTTP/1.1 + h2c
+	// for deployments behind a TLS-terminating reverse proxy.
+	MuxH2C bool
 
 	// AllowedOrigins are extra browser origins (already validated by
 	// ParseAllowedOrigins) accepted on the grpc-web listener besides
 	// DefaultWebOrigin; NoDefaultWebOrigin drops the default (spec D2).
 	AllowedOrigins     []string
 	NoDefaultWebOrigin bool
-	// DataDir holds the persisted self-signed TLS certificate and
-	// relay host enrollments (config.Dir()/relay by default from the CLI).
+	// DataDir holds the persisted TLS certificate, relay host enrollments
+	// (workspaces.json), and ban list (bans.json) (config.Dir()/relay by
+	// default from the CLI).
 	DataDir string
 	// TLSCertFile and TLSKeyFile, both or neither, make the relay serve that
 	// certificate (a CA-issued one, ADR-0031 P12c) instead of its generated
@@ -62,6 +72,26 @@ type Config struct {
 	// MaxDevicesPerHost caps the devices one relay host may have attached at
 	// once (0 = DefaultMaxDevicesPerHost).
 	MaxDevicesPerHost int
+	// MaxStreamDuration caps how long one OpenControl or OpenData stream stays
+	// open before closing cleanly for client reconnect (0 = DefaultMaxStreamDuration, 60m).
+	MaxStreamDuration time.Duration
+
+	// OpenEnrolment turns on the additive Enrol RPC (P15). Off by default.
+	OpenEnrolment bool
+	// TrustedProxyCIDRs lists proxy IP/CIDRs whose forwarded client-IP headers
+	// are honoured. Headers from any other peer are ignored.
+	TrustedProxyCIDRs []string
+	// MaxHosts caps total enrolled hosts (0 = DefaultMaxHosts).
+	MaxHosts int
+	// EnrolPerIPHour, EnrolPerIPDay, and MaxConcurrentPerIP configure per-IP
+	// abuse limits (0 = defaults: 5/h, 20/day, 8 concurrent).
+	EnrolPerIPHour     int
+	EnrolPerIPDay      int
+	MaxConcurrentPerIP int
+	// UnusedHostTTL and IdleHostTTL configure inactive-host GC (0 = defaults: 24h / 90d).
+	UnusedHostTTL time.Duration
+	IdleHostTTL   time.Duration
+
 	// Listener, when non-nil, is served instead of binding ListenAddr —
 	// lets tests hand Run a kernel-assigned ephemeral listener with no
 	// bind race. Run takes ownership (closes it on stop).
@@ -70,6 +100,9 @@ type Config struct {
 	// GRPCWebListenAddr -- the grpc-web counterpart of Listener, for the
 	// same reason.
 	GRPCWebListener net.Listener
+	// MuxListener, when non-nil, enables single-port mux mode on that
+	// pre-bound listener (the mux counterpart of Listener).
+	MuxListener net.Listener
 	// OnServer, when non-nil, is called once with the Server before it starts
 	// serving. It is for test introspection (Server.DaemonAttached); the
 	// relay itself never needs it.
@@ -91,35 +124,55 @@ func RelayDir() string {
 	return filepath.Join(config.Dir(), "relay")
 }
 
-// Run starts a standalone relay: TLS certificate (self-signed, persisted),
-// admission verifier seeded from the workspace store, gRPC server on the
-// listen address, serving until ctx is cancelled or SIGINT/SIGTERM. It
-// matches the daemon serve lifecycle: cancellation stops accepting, drains
-// streams, exits 0.
+// Run starts a standalone relay: TLS certificate (self-signed or CA-issued),
+// admission verifier seeded from the persistent host store, ban list, and
+// gRPC/grpc-web listeners (two-port by default, or single-port mux with
+// /healthz when MuxListenAddr/MuxListener is set), serving until ctx is
+// cancelled or SIGINT/SIGTERM.
 func Run(ctx context.Context, cfg Config) error {
 	origins, err := ParseAllowedOrigins(cfg.AllowedOrigins)
 	if err != nil {
 		return err
 	}
 	policy := newOriginPolicy(origins, cfg.NoDefaultWebOrigin)
-	if cfg.ListenAddr == "" {
-		cfg.ListenAddr = DefaultListenAddr
+	trustedProxies, err := ParseTrustedProxyCIDRs(cfg.TrustedProxyCIDRs)
+	if err != nil {
+		return fmt.Errorf("relay: %w", err)
 	}
-	if cfg.GRPCWebListenAddr == "" {
-		// See the Config field's doc comment: unlike ListenAddr, an empty
-		// GRPCWebListenAddr means "ephemeral port", not
-		// DefaultGRPCWebListenAddr.
-		cfg.GRPCWebListenAddr = "127.0.0.1:0"
+
+	muxMode := cfg.MuxListenAddr != "" || cfg.MuxListener != nil
+	if cfg.MuxH2C && !muxMode {
+		return fmt.Errorf("relay: --mux-h2c requires --listen-mux")
+	}
+	if !muxMode {
+		if cfg.ListenAddr == "" {
+			cfg.ListenAddr = DefaultListenAddr
+		}
+		if cfg.GRPCWebListenAddr == "" {
+			// See the Config field's doc comment: unlike ListenAddr, an empty
+			// GRPCWebListenAddr means "ephemeral port", not
+			// DefaultGRPCWebListenAddr.
+			cfg.GRPCWebListenAddr = "127.0.0.1:0"
+		}
 	}
 	if cfg.DataDir == "" {
 		cfg.DataDir = RelayDir()
 	}
 
-	store := newHostStore(cfg.DataDir)
-	verifier, err := store.verifier()
+	hosts, err := newLiveHostStore(cfg.DataDir)
 	if err != nil {
 		return fmt.Errorf("host store: %w", err)
 	}
+	defer hosts.flush()
+
+	bans, err := newBanList(cfg.DataDir)
+	if err != nil {
+		return fmt.Errorf("ban list: %w", err)
+	}
+
+	verifier := admission.NewVerifier()
+	hosts.seed(verifier)
+
 	if (cfg.TLSCertFile == "") != (cfg.TLSKeyFile == "") {
 		return fmt.Errorf("relay: --tls-cert and --tls-key must be given together")
 	}
@@ -127,14 +180,17 @@ func Run(ctx context.Context, cfg Config) error {
 		getCert func(*tls.ClientHelloInfo) (*tls.Certificate, error)
 		tlsNote string
 	)
-	if cfg.TLSCertFile != "" {
+	switch {
+	case muxMode && cfg.MuxH2C:
+		tlsNote = "h2c plaintext (behind reverse proxy)"
+	case cfg.TLSCertFile != "":
 		src, err := newCertSource(cfg.TLSCertFile, cfg.TLSKeyFile)
 		if err != nil {
 			return err
 		}
 		getCert = src.GetCertificate
 		tlsNote = fmt.Sprintf("certificate %s: clients verify it, no fingerprint to pin", cfg.TLSCertFile)
-	} else {
+	default:
 		cert, err := LoadOrCreateCert(cfg.DataDir)
 		if err != nil {
 			return err
@@ -143,12 +199,19 @@ func Run(ctx context.Context, cfg Config) error {
 		tlsNote = "fingerprint " + CertFingerprint(cert)
 	}
 
-	srv := New(verifier, cfg.BufferCap, WithMaxDevicesPerHost(cfg.MaxDevicesPerHost))
-	gs := grpc.NewServer(
-		grpc.Creds(credentials.NewTLS(&tls.Config{
-			GetCertificate: getCert,
-			MinVersion:     tls.VersionTLS13,
-		})),
+	srv := New(verifier, cfg.BufferCap,
+		WithMaxDevicesPerHost(cfg.MaxDevicesPerHost),
+		WithMaxStreamDuration(cfg.MaxStreamDuration),
+		WithOpenEnrolment(cfg.OpenEnrolment),
+		WithTrustedProxies(trustedProxies),
+		WithMaxHosts(cfg.MaxHosts),
+		WithEnrolLimits(cfg.EnrolPerIPHour, cfg.EnrolPerIPDay, cfg.MaxConcurrentPerIP),
+		WithHostGC(cfg.UnusedHostTTL, cfg.IdleHostTTL),
+		withHostStore(hosts),
+		withBanList(bans),
+	)
+
+	grpcOpts := []grpc.ServerOption{
 		// Clients behind a proxy keep long-lived streams alive with HTTP/2
 		// PINGs (ADR-0031 D9, flow 8, alongside the application keepalive
 		// frame). The default policy answers a ping more often than every 5
@@ -164,10 +227,53 @@ func Run(ctx context.Context, cfg Config) error {
 			Time:    time.Minute,
 			Timeout: 20 * time.Second,
 		}),
-	)
+	}
+	if !muxMode {
+		grpcOpts = append(grpcOpts, grpc.Creds(credentials.NewTLS(&tls.Config{
+			GetCertificate: getCert,
+			MinVersion:     tls.VersionTLS13,
+		})))
+	}
+	gs := grpc.NewServer(grpcOpts...)
 	srv.Register(gs)
 	if cfg.OnServer != nil {
 		cfg.OnServer(srv)
+	}
+
+	// Signals cancel ctx the same way an external context would, so tests
+	// (no signals) and production (Ctrl+C) share one shutdown path.
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	// Release idle routes/bindings and GC stale hosts even when no new traffic
+	// triggers the opportunistic sweep (bounded relay memory & disk).
+	go srv.RunJanitor(ctx)
+
+	if muxMode {
+		muxLis := cfg.MuxListener
+		if muxLis == nil {
+			muxLis, err = net.Listen("tcp", cfg.MuxListenAddr)
+			if err != nil {
+				return fmt.Errorf("relay: listen %s: %w", cfg.MuxListenAddr, err)
+			}
+		}
+		if cfg.ListenersDir != "" {
+			var removes []func()
+			for _, name := range []string{"relay", "grpcweb"} {
+				rm, lerr := listenerfiles.Register(cfg.ListenersDir, name, muxLis.Addr().String())
+				removes = append(removes, rm)
+				if lerr != nil {
+					log.Printf("relay: listener file for %s not written: %v", name, lerr)
+				}
+			}
+			defer func() {
+				for _, rm := range removes {
+					rm()
+				}
+			}()
+		}
+		fmt.Fprintf(os.Stderr, "smind relay listening (mux: gRPC + grpc-web + /healthz) on %s (%s)\n", muxLis.Addr(), tlsNote)
+		return serveMux(ctx, gs, getCert, muxLis, policy, cfg.MuxH2C)
 	}
 
 	lis := cfg.Listener
@@ -197,15 +303,6 @@ func Run(ctx context.Context, cfg Config) error {
 			log.Printf("relay: listener file for %s not written: %v", name, lerr)
 		}
 	}
-
-	// Signals cancel ctx the same way an external context would, so tests
-	// (no signals) and production (Ctrl+C) share one shutdown path.
-	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
-	// Release idle routes/bindings even when no new traffic triggers the
-	// opportunistic sweep (bounded relay memory).
-	go srv.RunJanitor(ctx)
 
 	errCh := make(chan error, 1)
 	go func() {

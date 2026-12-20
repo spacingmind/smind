@@ -59,6 +59,7 @@ const (
 	Relay_Admit_FullMethodName          = "/relay.v1.Relay/Admit"
 	Relay_OpenControl_FullMethodName    = "/relay.v1.Relay/OpenControl"
 	Relay_OpenData_FullMethodName       = "/relay.v1.Relay/OpenData"
+	Relay_Enrol_FullMethodName          = "/relay.v1.Relay/Enrol"
 )
 
 // RelayClient is the client API for Relay service.
@@ -83,6 +84,11 @@ type RelayClient interface {
 	// carrying opaque ciphertext envelopes both directions. The relay
 	// forwards, buffers (bounded), and evicts; it never decrypts.
 	OpenData(ctx context.Context, opts ...grpc.CallOption) (grpc.BidiStreamingClient[Frame, Frame], error)
+	// Open enrolment (P15): asks a relay running with --open-enrolment to
+	// allocate a fresh server-generated relay host id and 256-bit secret.
+	// The raw secret is returned once here and never persisted or logged by
+	// the relay; the relay stores only StoredKey = SHA-256(secret).
+	Enrol(ctx context.Context, in *EnrolRequest, opts ...grpc.CallOption) (*EnrolResponse, error)
 }
 
 type relayClient struct {
@@ -139,6 +145,16 @@ func (c *relayClient) OpenData(ctx context.Context, opts ...grpc.CallOption) (gr
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Relay_OpenDataClient = grpc.BidiStreamingClient[Frame, Frame]
 
+func (c *relayClient) Enrol(ctx context.Context, in *EnrolRequest, opts ...grpc.CallOption) (*EnrolResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(EnrolResponse)
+	err := c.cc.Invoke(ctx, Relay_Enrol_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // RelayServer is the server API for Relay service.
 // All implementations must embed UnimplementedRelayServer
 // for forward compatibility.
@@ -161,6 +177,11 @@ type RelayServer interface {
 	// carrying opaque ciphertext envelopes both directions. The relay
 	// forwards, buffers (bounded), and evicts; it never decrypts.
 	OpenData(grpc.BidiStreamingServer[Frame, Frame]) error
+	// Open enrolment (P15): asks a relay running with --open-enrolment to
+	// allocate a fresh server-generated relay host id and 256-bit secret.
+	// The raw secret is returned once here and never persisted or logged by
+	// the relay; the relay stores only StoredKey = SHA-256(secret).
+	Enrol(context.Context, *EnrolRequest) (*EnrolResponse, error)
 	mustEmbedUnimplementedRelayServer()
 }
 
@@ -182,6 +203,9 @@ func (UnimplementedRelayServer) OpenControl(grpc.BidiStreamingServer[ControlFram
 }
 func (UnimplementedRelayServer) OpenData(grpc.BidiStreamingServer[Frame, Frame]) error {
 	return status.Error(codes.Unimplemented, "method OpenData not implemented")
+}
+func (UnimplementedRelayServer) Enrol(context.Context, *EnrolRequest) (*EnrolResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method Enrol not implemented")
 }
 func (UnimplementedRelayServer) mustEmbedUnimplementedRelayServer() {}
 func (UnimplementedRelayServer) testEmbeddedByValue()               {}
@@ -254,6 +278,24 @@ func _Relay_OpenData_Handler(srv interface{}, stream grpc.ServerStream) error {
 // This type alias is provided for backwards compatibility with existing code that references the prior non-generic stream type by name.
 type Relay_OpenDataServer = grpc.BidiStreamingServer[Frame, Frame]
 
+func _Relay_Enrol_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(EnrolRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(RelayServer).Enrol(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Relay_Enrol_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(RelayServer).Enrol(ctx, req.(*EnrolRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Relay_ServiceDesc is the grpc.ServiceDesc for Relay service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -268,6 +310,10 @@ var Relay_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Admit",
 			Handler:    _Relay_Admit_Handler,
+		},
+		{
+			MethodName: "Enrol",
+			Handler:    _Relay_Enrol_Handler,
 		},
 	},
 	Streams: []grpc.StreamDesc{

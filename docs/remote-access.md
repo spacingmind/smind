@@ -29,7 +29,9 @@ Settings → Daemon has a **Tailscale** switch (accepted in the [proposals discu
 
 A relay is a dumb pipe. The daemon dials out to it, a client dials in, and the relay forwards opaque frames between them. It
 never holds a session key or sees plaintext (`internal/relay/server`). Anyone can self-host it with `smind relay`; the
-subcommands are `host`, `workspace`, `connect`, `offer` and `devices`.
+subcommands are `host`, `workspace`, `ban`, `connect`, `offer` and `devices`. See [relay-ops.md](relay-ops.md) for
+single-port mux mode (`--listen-mux`), TLS/proxy termination, persistence, stream duration caps, abuse limits, GC and ban
+list operations, and [relay-privacy.md](relay-privacy.md) for what the relay sees, retention and privacy guarantees.
 
 | Part | Path | Role |
 |---|---|---|
@@ -58,6 +60,11 @@ relay://<host>[:<port>]/<host-id>?secret=<hex>[&fingerprint=<hex>][&method=grpc|
 - `smind relay host new|rotate <id> [--method grpc|socket]` prints the URL, and the desktop host screen offers the same two
   choices. `smind relay connect '<url>'` and the desktop "Connect this daemon" paste field consume it; the saved
   `method` decides how `smind serve` dials.
+- `smind relay connect [--relay <addr>] [--yes]` (with no positional arguments) enrols a daemon automatically against a
+  relay running with `--open-enrolment` (default `relay.spacingmind.com:443`, or `SMIND_RELAY_ADDRESS`). It refuses to
+  enrol if no daemon password is set (`smind set-password`), displays a consent notice before connecting (`--yes` accepts
+  non-interactively without silently pinning untrusted certificates), calls the additive `Enrol` RPC, and stores the
+  server-generated host id and secret in `relay-connect.json` with mode `0600` (empty fingerprint in CA mode).
 - The public host `relay.spacingmind.com` (native gRPC on 443) is desktop-only for now. `smind relay offer` refuses a mobile
   or browser offer there instead of inventing port 444; `--desktop` offers carry the native address. On any other relay a
   mobile offer from a `method=grpc` connection uses the native port + 1, and from a `method=socket` connection the saved

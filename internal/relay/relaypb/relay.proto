@@ -66,6 +66,27 @@ service Relay {
   // carrying opaque ciphertext envelopes both directions. The relay
   // forwards, buffers (bounded), and evicts; it never decrypts.
   rpc OpenData(stream Frame) returns (stream Frame);
+
+  // Open enrolment (P15): asks a relay running with --open-enrolment to
+  // allocate a fresh server-generated relay host id and 256-bit secret.
+  // The raw secret is returned once here and never persisted or logged by
+  // the relay; the relay stores only StoredKey = SHA-256(secret).
+  rpc Enrol(EnrolRequest) returns (EnrolResponse);
+}
+
+// --- Enrolment ---
+
+message EnrolRequest {
+  // Optional protocol version (0 or 1 accepted).
+  uint32 protocol_version = 1;
+}
+
+message EnrolResponse {
+  // Server-generated relay host id ("h_" + 26 lowercase base32 chars).
+  string host_id = 1;
+  // Raw 256-bit admission secret (32 bytes), returned once and never stored
+  // or logged by the relay.
+  bytes secret = 2;
 }
 
 // --- Admission (ADR-0011) ---

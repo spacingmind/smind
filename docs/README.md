@@ -13,6 +13,8 @@ same PR. They are not dated plans or progress logs.
 | [providers.md](providers.md) | Provider registry, API-key accounts, CLI usage windows, cooldowns |
 | [workspaces.md](workspaces.md) | Workspaces, tasks, worktrees, git and no-git projects |
 | [remote-access.md](remote-access.md) | Relay and end-to-end encryption, pairing, hosted web client |
+| [relay-ops.md](relay-ops.md) | Relay single-port mux, TLS/h2c termination, persistence, open enrolment limits, GC and ban list |
+| [relay-privacy.md](relay-privacy.md) | Relay E2E encryption, metadata observed, retention and privacy guarantees |
 | [docs-site.md](docs-site.md) | Public docs URLs, Worker routing, build contract and Human cutover |
 | [ui.md](ui.md) | Web and desktop UI, design tokens, frame review rules |
 | [glossary.md](glossary.md) | One meaning per term |

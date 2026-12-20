@@ -161,6 +161,14 @@ func (v *Verifier) Register(ws Workspace) {
 	v.secrets[ws.ID] = ws.SecretHash
 }
 
+// Unregister removes a workspace record so subsequent Admit calls fail with
+// the same generic ErrRejected as an unknown host.
+func (v *Verifier) Unregister(id string) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	delete(v.secrets, id)
+}
+
 // Challenge implements the AdmitChallenge handler: it issues a fresh
 // single-use server nonce keyed to the requested workspace and transcript
 // inputs, which Admit later requires to match exactly. The nonce expires
