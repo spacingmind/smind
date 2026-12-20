@@ -140,7 +140,6 @@ func methodHandlers(wm *workspace.Manager, acctReg *accounts.Registry, runner *t
 		"profile.rolePack.check":   handleProfileRolePackCheck(profReg),
 		"profile.rolePack.apply":   handleProfileRolePackApply(profReg),
 		"profile.delete":           handleProfileDelete(profReg),
-		"usage.list":               handleUsageList(db),
 		"usage.summary":            handleUsageSummary(db),
 		"usage.learning":           handleUsageLearning(db),
 		"usage.probe":              handleUsageProbe(db),

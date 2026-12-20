@@ -701,12 +701,6 @@ func TestAttachmentPayloadNeverLogged(t *testing.T) {
 		t.Fatal(err)
 	}
 	surfaces["runs row"] = row.Prompt + row.Attachments + row.ErrMsg
-	rl, err := e.db.ListRequestLogs(store.RequestLogFilter{Limit: 100})
-	if err != nil {
-		t.Fatal(err)
-	}
-	rlJSON, _ := json.Marshal(rl)
-	surfaces["request_log"] = string(rlJSON)
 	info := e.call(t, "daemon.info", nil)
 	surfaces["daemon.info"] = string(info.Result)
 

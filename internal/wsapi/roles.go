@@ -404,7 +404,6 @@ var methodAccessTable = map[string]methodAccess{
 
 	// Usage
 	"usage.learning": accessReadOnly,
-	"usage.list":     accessReadOnly,
 	"usage.summary":  accessReadOnly,
 	"usage.probe":    accessOperator,
 

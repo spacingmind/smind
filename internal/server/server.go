@@ -127,10 +127,10 @@ func (s *Server) DrainSignal() <-chan time.Duration {
 // internal/runs.Registry.CloseAll) and terminal session's shell/PTY (see
 // internal/terminal.Registry.CloseAll), so a graceful daemon shutdown
 // (cmdServe, in cmd/smind/serve.go) doesn't leave either kind of
-// subprocess orphaned behind, and draining the proxy's async request_log
-// writer (see proxy.Close) so a row enqueued just before shutdown isn't
-// silently lost. Safe to call once, after http.Server.Shutdown has
-// stopped accepting new /ws connections and new proxy requests.
+// subprocess orphaned behind, and draining the wsapi request log writer so
+// a line enqueued just before shutdown isn't silently lost. Safe to call
+// once, after http.Server.Shutdown has stopped accepting new /ws
+// connections.
 func (s *Server) Close() {
 	s.runs.CloseAll()
 	s.terminals.CloseAll()

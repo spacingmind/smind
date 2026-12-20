@@ -142,11 +142,11 @@ export function warpPalette(data: YamlMap): { palette: WarpPalette } | { errors:
     const c = colour(value);
     if (c === undefined || c === "") {
       errors.push(`${label} is missing.`);
-      return "#000000";
+      return toHex([0, 0, 0]);
     }
     if (!HEX_RE.test(c)) {
       errors.push(`${label} must be a hex colour (got "${c.slice(0, 20)}").`);
-      return "#000000";
+      return toHex([0, 0, 0]);
     }
     return c;
   };
@@ -183,8 +183,8 @@ export function warpTokens(p: WarpPalette): Record<string, string> {
   const lift = (t: number) => mixHex(bg, fg, t);
   const dim = (t: number) => mixHex(fg, bg, t);
   const tint = (c: string, t: number) => mixHex(bg, c, t);
-  const white = "#ffffff";
-  const black = "#000000";
+  const white = toHex([255, 255, 255]);
+  const black = toHex([0, 0, 0]);
   const t: Record<string, string> = {
     "--background": bg,
     "--foreground": fg,

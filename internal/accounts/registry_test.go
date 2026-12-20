@@ -3,7 +3,6 @@ package accounts
 import (
 	"path/filepath"
 	"testing"
-	"time"
 
 	"github.com/spacingmind/smind/internal/store"
 )
@@ -300,12 +299,6 @@ func TestRegistry_Delete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("AddAPIKey() error = %v", err)
 	}
-	if _, err := r.store.CreateRoutingDecision(store.RoutingDecision{
-		SessionKey: "sess-a", AccountID: created.ID, Policy: "affinity",
-		DecidedAt: time.Now().UTC(), ExpiresAt: time.Now().UTC().Add(time.Hour),
-	}); err != nil {
-		t.Fatalf("CreateRoutingDecision() error = %v", err)
-	}
 
 	if err := r.Delete(created.ID); err != nil {
 		t.Fatalf("Delete() error = %v", err)
@@ -313,13 +306,6 @@ func TestRegistry_Delete(t *testing.T) {
 
 	if _, err := r.Get(created.ID); err == nil {
 		t.Fatal("Get() after delete error = nil, want a not-found error")
-	}
-	decisions, err := r.store.ListRoutingDecisions()
-	if err != nil {
-		t.Fatalf("ListRoutingDecisions() error = %v", err)
-	}
-	if len(decisions) != 0 {
-		t.Fatalf("ListRoutingDecisions() after delete = %+v, want no affinity row still pointing at the removed account", decisions)
 	}
 }
 

@@ -112,16 +112,6 @@ func TestStore_DeleteAccountCascades(t *testing.T) {
 
 	now := time.Now().UTC()
 	later := now.Add(24 * time.Hour)
-	pins := []RoutingDecision{
-		{SessionKey: "sess-a", AccountID: kill.ID, Policy: "affinity", DecidedAt: now, ExpiresAt: later},
-		{SessionKey: "sess-b", AccountID: kill.ID, Policy: "affinity", DecidedAt: now, ExpiresAt: later},
-		{SessionKey: "sess-c", AccountID: keep.ID, Policy: "affinity", DecidedAt: now, ExpiresAt: later},
-	}
-	for _, d := range pins {
-		if _, err := s.CreateRoutingDecision(d); err != nil {
-			t.Fatalf("CreateRoutingDecision(%s) error = %v", d.SessionKey, err)
-		}
-	}
 	if _, err := s.CreateQuotaSnapshot(QuotaSnapshot{AccountID: kill.ID, UsageData: "{}", PolledAt: now, ExpiresAt: later}); err != nil {
 		t.Fatalf("CreateQuotaSnapshot() error = %v", err)
 	}
@@ -147,21 +137,6 @@ func TestStore_DeleteAccountCascades(t *testing.T) {
 
 	if _, err := s.GetAccount(kill.ID); !errors.Is(err, sql.ErrNoRows) {
 		t.Fatalf("GetAccount() after delete error = %v, want sql.ErrNoRows", err)
-	}
-
-	// No affinity row still points at the removed account; the sibling's
-	// does survive.
-	decisions, err := s.ListRoutingDecisions()
-	if err != nil {
-		t.Fatalf("ListRoutingDecisions() error = %v", err)
-	}
-	for _, d := range decisions {
-		if d.AccountID == kill.ID {
-			t.Fatalf("routing decision %q still points at removed account %d", d.SessionKey, kill.ID)
-		}
-	}
-	if len(decisions) != 1 || decisions[0].SessionKey != "sess-c" {
-		t.Fatalf("ListRoutingDecisions() = %+v, want only the sibling's sess-c", decisions)
 	}
 
 	snapshots, err := s.ListQuotaSnapshots()

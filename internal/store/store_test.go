@@ -38,7 +38,7 @@ func TestOpen(t *testing.T) {
 	s := newTestStore(t)
 
 	tables := []string{
-		"accounts", "routing_decisions", "quota_snapshots",
+		"accounts", "quota_snapshots",
 		"workspaces", "workspace_accounts", "spaces", "tasks", "chats",
 	}
 	for _, table := range tables {
@@ -128,13 +128,6 @@ func TestStore_GetMissing(t *testing.T) {
 			},
 		},
 		{
-			name: "routing decision",
-			get: func() error {
-				_, err := s.GetRoutingDecision(1)
-				return err
-			},
-		},
-		{
 			name: "quota snapshot",
 			get: func() error {
 				_, err := s.GetQuotaSnapshot(1)
@@ -187,14 +180,6 @@ func TestStore_ListEmpty(t *testing.T) {
 		t.Fatalf("ListAccounts() = %+v, want empty", accounts)
 	}
 
-	decisions, err := s.ListRoutingDecisions()
-	if err != nil {
-		t.Fatalf("ListRoutingDecisions() error = %v", err)
-	}
-	if len(decisions) != 0 {
-		t.Fatalf("ListRoutingDecisions() = %+v, want empty", decisions)
-	}
-
 	snapshots, err := s.ListQuotaSnapshots()
 	if err != nil {
 		t.Fatalf("ListQuotaSnapshots() error = %v", err)
@@ -218,18 +203,7 @@ func TestStore_RejectsMissingAccountReferences(t *testing.T) {
 	s := newTestStore(t)
 	now := time.Now().UTC().Truncate(time.Second)
 
-	_, err := s.CreateRoutingDecision(RoutingDecision{
-		SessionKey: "conversation-1",
-		AccountID:  999,
-		Policy:     "hard",
-		DecidedAt:  now,
-		ExpiresAt:  now.Add(time.Hour),
-	})
-	if err == nil {
-		t.Fatal("CreateRoutingDecision() error = nil, want foreign key error")
-	}
-
-	_, err = s.CreateQuotaSnapshot(QuotaSnapshot{
+	_, err := s.CreateQuotaSnapshot(QuotaSnapshot{
 		AccountID: 999,
 		UsageData: `{"tokens_used":1000}`,
 		PolledAt:  now,
@@ -325,52 +299,6 @@ func assertAccountsEqual(t *testing.T, got, want Account) {
 	}
 	if !got.CreatedAt.Equal(want.CreatedAt) || !got.UpdatedAt.Equal(want.UpdatedAt) {
 		t.Errorf("account timestamps = %+v, want %+v", got, want)
-	}
-}
-
-func TestStore_RoutingDecisions(t *testing.T) {
-	t.Parallel()
-
-	s := newTestStore(t)
-	account, err := s.CreateAccount(Account{Provider: "anthropic", Label: "personal", CredentialType: "oauth", CredentialData: "x"})
-	if err != nil {
-		t.Fatalf("CreateAccount() error = %v", err)
-	}
-
-	now := time.Now().UTC().Truncate(time.Second)
-	decision := RoutingDecision{
-		SessionKey: "conversation-1",
-		AccountID:  account.ID,
-		Policy:     "hard",
-		DecidedAt:  now,
-		ExpiresAt:  now.Add(24 * time.Hour),
-	}
-
-	created, err := s.CreateRoutingDecision(decision)
-	if err != nil {
-		t.Fatalf("CreateRoutingDecision() error = %v", err)
-	}
-	if created.ID == 0 {
-		t.Fatalf("CreateRoutingDecision() ID = 0, want nonzero")
-	}
-
-	got, err := s.GetRoutingDecision(created.ID)
-	if err != nil {
-		t.Fatalf("GetRoutingDecision() error = %v", err)
-	}
-	if !got.DecidedAt.Equal(created.DecidedAt) || !got.ExpiresAt.Equal(created.ExpiresAt) {
-		t.Errorf("GetRoutingDecision() timestamps = %+v, want %+v", got, created)
-	}
-	if got.ID != created.ID || got.SessionKey != created.SessionKey || got.AccountID != created.AccountID || got.Policy != created.Policy {
-		t.Errorf("GetRoutingDecision() = %+v, want %+v", got, created)
-	}
-
-	list, err := s.ListRoutingDecisions()
-	if err != nil {
-		t.Fatalf("ListRoutingDecisions() error = %v", err)
-	}
-	if len(list) != 1 || list[0].ID != created.ID {
-		t.Errorf("ListRoutingDecisions() = %+v, want [%+v]", list, created)
 	}
 }
 

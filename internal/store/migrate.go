@@ -1322,6 +1322,27 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "agent_profiles", "fast_tools", "INTEGER")
 		},
 	},
+	{
+		// Issue #1442 AC4: the model proxy's request log and the account
+		// router's decisions went with the proxy and routing (#1466); nothing
+		// writes or reads them, so an upgraded store drops them. A fresh store
+		// never creates them. IF EXISTS keeps this a no-op the second time.
+		name: "drop_model_proxy_tables",
+		apply: func(db *sql.DB) error {
+			for _, q := range []string{
+				`DROP INDEX IF EXISTS idx_request_log_started_at`,
+				`DROP INDEX IF EXISTS idx_request_log_account_id`,
+				`DROP INDEX IF EXISTS idx_routing_decisions_session_key`,
+				`DROP TABLE IF EXISTS request_log`,
+				`DROP TABLE IF EXISTS routing_decisions`,
+			} {
+				if _, err := db.Exec(q); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

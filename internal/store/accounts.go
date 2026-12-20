@@ -211,9 +211,6 @@ func (s *Store) DeleteAccount(id int64) error {
 	if _, err := s.GetAccount(id); err != nil {
 		return fmt.Errorf("delete account %d: %w", id, err)
 	}
-	if _, err := s.db.Exec(`DELETE FROM routing_decisions WHERE account_id = ?`, id); err != nil {
-		return fmt.Errorf("delete account %d: delete routing decisions: %w", id, err)
-	}
 	if _, err := s.db.Exec(`DELETE FROM quota_snapshots WHERE account_id = ?`, id); err != nil {
 		return fmt.Errorf("delete account %d: delete quota snapshots: %w", id, err)
 	}

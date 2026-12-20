@@ -26,7 +26,7 @@ func registerMCPReviewTools(srv *mcp.Server, client *wsclient.Client) {
 	mcp.AddTool(srv, &mcp.Tool{Name: "task_diff", Description: "Read-only unified diff of a task's worktree against the commit its branch was created from (committed and uncommitted changes). Output is capped at 256 KiB; truncated: true means the diff was cut."}, mcpTaskDiff(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "queue_list", Description: "List a chat's queued prompts (all statuses, oldest first)."}, mcpQueueList(client))
 	mcp.AddTool(srv, &mcp.Tool{Name: "queue_cancel", Description: "Cancel a queued prompt that has not been delivered yet. Needs chatId and itemId; only a still-queued prompt in that chat that was queued by an orchestrator or agent (never one a human queued) can be cancelled. It cannot resolve permissions or change any run's settings."}, mcpQueueCancel(client))
-	mcp.AddTool(srv, &mcp.Tool{Name: "usage_summary", Description: "Read-only token/cost usage aggregated by groupBy. scope: proxy (groupBy account|model|day), runs (groupBy workspace|task|chat|run|provider|model) or all (default). since is inclusive, until exclusive."}, mcpUsageSummary(client))
+	mcp.AddTool(srv, &mcp.Tool{Name: "usage_summary", Description: "Read-only per-run token/cost usage aggregated by groupBy (workspace|task|chat|run|provider|model). since is inclusive, until exclusive."}, mcpUsageSummary(client))
 }
 
 type taskDiffInput struct {
@@ -135,8 +135,8 @@ func mcpQueueCancel(client *wsclient.Client) mcp.ToolHandlerFor[queueCancelInput
 }
 
 type usageSummaryInput struct {
-	Scope   string `json:"scope,omitempty" jsonschema:"proxy, runs, or all (default all)"`
-	GroupBy string `json:"groupBy" jsonschema:"proxy: account|model|day; runs: workspace|task|chat|run|provider|model"`
+	Scope   string `json:"scope,omitempty" jsonschema:"runs or all (the same; default all)"`
+	GroupBy string `json:"groupBy" jsonschema:"workspace|task|chat|run|provider|model"`
 	Since   string `json:"since,omitempty" jsonschema:"inclusive lower bound (RFC 3339 or YYYY-MM-DD)"`
 	Until   string `json:"until,omitempty" jsonschema:"exclusive upper bound (RFC 3339 or YYYY-MM-DD)"`
 }
