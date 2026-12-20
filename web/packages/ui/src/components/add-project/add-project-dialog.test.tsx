@@ -1847,7 +1847,7 @@ describe("Add project from a past session", () => {
       empty.resolve([]);
     });
     const adopt = await waitFor(() => fourth.client.nth("workspace.create", 0));
-    expect(adopt.params).toEqual({ path: "/w/gamma" });
+    expect(adopt.params).toEqual({ path: "/w/gamma", clientId: expect.any(String) });
     await act(async () => {
       adopt.resolve(workspaceFixture("/w/gamma", "Gamma"));
     });
