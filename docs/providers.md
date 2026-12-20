@@ -197,6 +197,11 @@ Gate freshness (#1070): when a plan window (or any gate) has a known end time, t
 pending edge and publishes `provider.updated` once when it passes — an open picker's stale gate clears itself without a poll and
 without any provider call. A second tick publishes nothing; the startup seed records the state without publishing.
 
+On mobile, Clear cooldown refreshes the provider list while keeping the draft workspace and valid picker choices.
+`mobile/src/__tests__/newTaskGate.test.tsx` covers picker labels, notices, theme colors and Clear retries in the React tree.
+Native layout and tap behavior still need an iOS and Android device check. Issue #1070 deferred `gate.window` and
+the `switch_profile` action for `out_of_plan` and `cooling_down` until requested.
+
 ## Run failure classes and failover
 
 A failed run is classified by `internal/runs/failure` from a structured backend signal and/or the final error text (ADR-0050):
