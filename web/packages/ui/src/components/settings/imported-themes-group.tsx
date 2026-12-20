@@ -38,11 +38,11 @@ function displayName(file: File): string {
 }
 
 /**
- * Reads and validates the picked files. From a folder only `.json` files are considered (a folder may also hold a
+ * Reads and validates the picked files. From a folder only `.json`, `.yaml` and `.yml` files are considered (a folder may also hold a
  * README or images); a single picked file is always checked so a wrong pick shows why it was refused.
  */
 export async function readThemeFiles(files: File[], fromFolder: boolean): Promise<ThemeImportResult[]> {
-  const candidates = (fromFolder ? files.filter((f) => f.name.toLowerCase().endsWith(".json")) : files).slice(
+  const candidates = (fromFolder ? files.filter((f) => /\.(json|ya?ml)$/i.test(f.name)) : files).slice(
     0,
     MAX_THEME_FILES_PER_IMPORT,
   );
@@ -159,7 +159,7 @@ export function ImportedThemesGroup() {
     try {
       const read = await readThemeFiles(files, fromFolder);
       const folder = (files[0]?.webkitRelativePath ?? "").split("/")[0] || "folder";
-      setResults(read.length > 0 ? read : [{ ok: false, fileName: folder, errors: ["The folder has no .json theme files."] }]);
+      setResults(read.length > 0 ? read : [{ ok: false, fileName: folder, errors: ["The folder has no .json, .yaml or .yml theme files."] }]);
       const accepted = read.flatMap((r) => (r.ok ? [r.theme] : []));
       if (accepted.length > 0) {
         const current = useImportedThemesStore.getState().value;
@@ -192,7 +192,7 @@ export function ImportedThemesGroup() {
   return (
     <SettingsGroup
       title="Custom themes"
-      description="Import smind theme files (.json with a light and/or dark token set). Files are read as data only; nothing in them runs."
+      description="Import smind theme files (.json with a light and/or dark token set) or Warp themes (.yaml). Files are read as data only; nothing in them runs."
       testId="settings-imported-themes"
     >
       <SettingsRow
@@ -206,7 +206,7 @@ export function ImportedThemesGroup() {
                 File…
                 <input
                   type="file"
-                  accept=".json,application/json"
+                  accept=".json,application/json,.yaml,.yml"
                   multiple
                   disabled={busy}
                   className="sr-only"
