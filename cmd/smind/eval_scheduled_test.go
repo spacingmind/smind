@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/spacingmind/smind/internal/eval"
+	"github.com/spacingmind/smind/internal/runs"
 	"github.com/spacingmind/smind/internal/validation"
 )
 
@@ -17,7 +18,7 @@ const evalSecret = "ghp_abcdefghijklmnopqrstuvwxyz1234567890"
 type scheduledDaemon struct {
 	t       *testing.T
 	budgets []float64
-	status  string
+	status  runs.Status
 	cost    any
 	stopped bool
 }
@@ -57,7 +58,7 @@ func (f *scheduledDaemon) Call(_ context.Context, method string, params, result 
 func TestScheduledEval(t *testing.T) {
 	var output bytes.Buffer
 	var posts []string
-	f := &scheduledDaemon{t: t, status: "done", cost: 0.25}
+	f := &scheduledDaemon{t: t, status: runs.StatusDone, cost: 0.25}
 	env := evalIO{out: &output, errOut: &output, store: eval.Store{Dir: t.TempDir()},
 		dial: func(context.Context) (daemonCaller, error) { return f, nil },
 		readFile: func(string) ([]byte, error) {
@@ -99,7 +100,7 @@ cases:
 	if f.budgets[1] != 0.75 {
 		t.Fatal("remaining budget not passed")
 	}
-	f.status = "error"
+	f.status = runs.StatusError
 	f.cost = 1.25
 	run(1, 1, "Budget stop: over budget")
 	if !strings.Contains(posts[1], "Case 1: **regressed**") {
@@ -108,17 +109,17 @@ cases:
 	f.cost = 1.0
 	run(1, 1, "limit reached")
 	f.cost = 1.25
-	f.status = "running"
+	f.status = runs.StatusRunning
 	run(1, 1, "over budget")
 	if !f.stopped {
 		t.Fatal("active run not stopped")
 	}
-	f.status = "error"
+	f.status = runs.StatusError
 	f.cost = nil
 	run(1, 1, "cost unavailable")
 	f.cost = 0.25
 	run(1, 2, "2 regressed")
-	f.status = "done"
+	f.status = runs.StatusDone
 	if runEval(append(args, "--dry-run"), env) != 0 || len(posts) != 6 || !strings.Contains(output.String(), "2 fixed") {
 		t.Fatal("dry run")
 	}
