@@ -8,6 +8,7 @@ import (
 )
 
 var humanOnlyInvocations = [][]string{
+	{"eval", "scheduled", "set.yaml"},
 	{"eval", "run", "set.yaml", "--workspace", "1"},
 	{"eval", "labels", "--kind", "steward"},
 	{"task", "approve", "run-1"},

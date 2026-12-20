@@ -72,9 +72,11 @@ type Harness struct {
 	Checks    CheckRunner
 	Timeout   time.Duration
 	Now       func() time.Time
+	// Stop, if set, ends the run after a scored case and finalizes the partial result.
+	Stop func() bool
 }
 
-// Run executes every case of set sequentially and returns the Result.
+// Run executes cases of set sequentially and returns the Result.
 // A failing case never stops the set.
 func (h *Harness) Run(ctx context.Context, set Set, t Target) (Result, error) {
 	if err := set.Validate(); err != nil {
@@ -93,6 +95,9 @@ func (h *Harness) Run(ctx context.Context, set Set, t Target) (Result, error) {
 			return res, err
 		}
 		res.Cases = append(res.Cases, h.runCase(ctx, set, c, t, now))
+		if h.Stop != nil && h.Stop() {
+			break
+		}
 	}
 	res.finish(now().UTC())
 	return res, nil

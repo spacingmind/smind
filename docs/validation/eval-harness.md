@@ -5,10 +5,9 @@ repeatably: a set of named tasks run against one provider/profile, with pass/fai
 duration and failure kind per case, comparable with a baseline run. Code: `internal/eval`,
 CLI: `smind eval`.
 
-**On demand only.** `smind eval run` starts real agent runs and spends the profile's quota,
-so it is a live action for a person (it is on the human-only CLI list; agents are refused).
-No test and no CI job calls a provider: tests use fake agents. A scheduled nightly job is a
-possible follow-up, not part of this.
+Both `smind eval run` and `smind eval scheduled` start real agent runs and spend quota.
+Both are human-only CLI actions. Tests use fake agents. Keep provider credentials on
+the Human's machine, outside CI.
 
 ## An eval set
 
@@ -55,6 +54,41 @@ smind eval compare <set> <baselineRunId> [<runId>]   # default: the latest run
 - **Permissions.** Cases run under the profile's permission mode. A run that waits for a
   permission no one answers ends as `timeout`; pick a profile whose mode fits unattended
   work.
+
+## Scheduled runs (#1418)
+
+Create one tracking issue for the set, authenticate `gh` as the Human with access to
+comment on it, and keep the daemon running. Choose an existing workspace and explicitly
+name a profile that reports USD costs. Use the same OS account and smind home each time.
+Try the command with `--dry-run` first. **This still runs the agent and spends quota.**
+It prints the report without writing a result or contacting GitHub.
+
+Example Human crontab for 02:15 local time daily (replace the paths, IDs, limits and
+repository, and make sure the scheduler can use the authenticated gh installation):
+
+```cron
+PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin
+15 2 * * * /usr/local/bin/smind eval scheduled /home/me/evals/set.yaml --workspace 12 --profile 7 --budget-usd 2.50 --max-cases 5 --repo owner/repo --issue 42
+```
+
+- Each invocation runs once. Avoid overlapping schedules. Both positive IDs are
+  required. There is no default profile. The first `--max-cases` cases (1–50) run in
+  file order, subject to the required positive finite `--budget-usd`.
+- Each task receives only the remaining USD budget. At or above the cap, the CLI
+  requests a stop if the agent is still running and starts no more cases. Missing
+  final cost or lost contact with a started run also stops the set. The issue records
+  the stop and reported spend. Enforcement depends on provider usage reports.
+  A single turn can exceed the remaining amount before usage arrives. For a strict
+  billing ceiling, also configure a provider-side limit.
+- Each live invocation appends one comment to the specified issue. The report uses
+  UTC timestamps and one-based case positions, omitting prompts, labels, command
+  output and raw errors. The latest stored run for the same set name, profile and
+  ordered case IDs supplies the baseline, including matching on-demand runs.
+  A pass becoming a failure is **regressed**. A failure becoming a pass is **fixed**.
+  Only executed cases count. The first complete run establishes the baseline.
+  Budget stops and failed publications leave it unchanged.
+- A failed case, budget stop or operational error returns nonzero. A completed
+  comparison with failures still becomes the next baseline after publication.
 
 ## Decision cases (#1414)
 

@@ -20,6 +20,7 @@ import (
 )
 
 const cmdEvalUsage = `usage: smind eval run <set.yaml> --workspace <id> [--profile <id>] [--baseline <runId>] [--json]
+       smind eval scheduled <set.yaml> --workspace <id> --profile <id> --budget-usd <amount> --max-cases <n> (--repo <owner/repo> --issue <number> | --dry-run)
        smind eval ls <set>
        smind eval show <set> <runId>                 (JSON export of one run)
        smind eval compare <set> <baselineRunId> [<runId>] [--json]   (default: the latest run)
@@ -27,33 +28,41 @@ const cmdEvalUsage = `usage: smind eval run <set.yaml> --workspace <id> [--profi
 
 An eval set is a YAML file: name, optional base (git ref) and cases, each with an
 id, a prompt and checks ({name, run}; the same go test / vitest commands a
-validation contract allows). "run" is an ON-DEMAND LIVE ACTION: it starts real
-agent runs on the chosen profile and spends that provider's quota. Every case
+validation contract allows). "run" and "scheduled" are LIVE ACTIONS: both start real
+agent runs on the chosen profile and spend that provider's quota. Every case
 runs as a task of the --workspace you name, so give it a workspace you keep for
 evals; the case tasks stay there (archive them when done) so a failing case can
 be diagnosed with its run id. Results are stored under <smind home>/eval/results.
+
+"scheduled" compares with the last complete run and comments on one issue.
+--dry-run still spends quota but skips publication and storage.
 
 "labels" prints the labelled dataset the Human builds while reviewing: each
 accepted/rejected handoff and each agree/disagree with a steward verdict, one
 JSON object per line, oldest first.`
 
 type evalIO struct {
+	checks      eval.CheckRunner
 	out, errOut io.Writer
 	dial        func(context.Context) (daemonCaller, error)
 	readFile    func(string) ([]byte, error)
 	store       eval.Store
+	publish     func(context.Context, string, int, string) error
 	poll        time.Duration
 }
 
 func cmdEval(args []string) int {
 	return runEval(args, evalIO{
 		out: os.Stdout, errOut: os.Stderr, dial: dialDaemonCaller, readFile: os.ReadFile,
-		store: eval.Store{Dir: filepath.Join(config.Dir(), "eval", "results")},
-		poll:  2 * time.Second,
+		store:   eval.Store{Dir: filepath.Join(config.Dir(), "eval", "results")},
+		publish: publishEval, poll: 2 * time.Second,
 	})
 }
 
 func runEval(args []string, env evalIO) int {
+	if len(args) > 0 && args[0] == "scheduled" {
+		return scheduledEval(args[1:], env)
+	}
 	asJSON := false
 	var workspaceID, profileID int64
 	baseline, kind := "", ""
@@ -299,11 +308,15 @@ type liveEval struct {
 	client      daemonCaller
 	workspaceID int64
 	profileID   int64
+	budget      *evalBudget
 	poll        time.Duration
 }
 
 func (l *liveEval) Open(ctx context.Context, name, base string) (eval.Sandbox, error) {
 	params := map[string]any{"workspaceId": l.workspaceID, "title": "eval " + name}
+	if l.budget != nil {
+		params["budgetUsd"] = l.budget.limit - l.budget.spent
+	}
 	if base != "" {
 		params["baseRef"] = base
 	}
@@ -348,8 +361,24 @@ func (l *liveEval) Run(ctx context.Context, sb eval.Sandbox, c eval.Case, _ eval
 	var start struct {
 		RunID string `json:"runId"`
 	}
+	// A start or polling error can leave a billable run behind. Fail closed.
+	if l.budget != nil {
+		l.budget.stop = unknownCost
+	}
 	if err := l.client.Call(ctx, "run.start", params, &start); err != nil {
 		return eval.AgentRun{}, fmt.Errorf("run.start: %w", err)
+	}
+	finished := false
+	if l.budget != nil {
+		defer func() {
+			if !finished {
+				stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				defer cancel()
+				if err := l.client.Call(stopCtx, "run.stop", map[string]any{"runId": start.RunID}, nil); err != nil {
+					l.budget.stop += " (could not confirm agent stop)"
+				}
+			}
+		}()
 	}
 	for {
 		var rows []runSummaryRow
@@ -362,7 +391,17 @@ func (l *liveEval) Run(ctx context.Context, sb eval.Sandbox, c eval.Case, _ eval
 			}
 			switch r.Status {
 			case "done", "error", "stopped", "interrupted":
+				finished = true
+				if l.budget != nil {
+					l.budget.record(r)
+				}
 				return agentRunFromRow(r), nil
+			default:
+				if l.budget != nil && r.Usage != nil && r.Usage.CostUSD != nil && l.budget.spent+*r.Usage.CostUSD >= l.budget.limit {
+
+					l.budget.record(r)
+					return agentRunFromRow(r), nil
+				}
 			}
 		}
 		select {
