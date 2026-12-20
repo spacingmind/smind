@@ -15,6 +15,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 // TestRealChromeSmoke drives a real headless system Chromium against pages
@@ -22,6 +24,7 @@ import (
 // when no browser is installed, never reaches a non-loopback URL and keeps its
 // profile under SMIND_BROWSER_SMOKE_DIR (a temp dir by default).
 func TestRealChromeSmoke(t *testing.T) {
+	testutil.Integration(t)
 	if os.Getenv("SMIND_BROWSER_SMOKE") != "1" {
 		t.Skip("set SMIND_BROWSER_SMOKE=1 to run against a real headless Chromium")
 	}
@@ -284,5 +287,51 @@ func waitGone(t *testing.T, inst Instance, profiles string) {
 	}
 	if left, _ := filepath.Glob(filepath.Join(profiles, "smind-browser-*")); len(left) != 0 {
 		t.Fatalf("ephemeral profile left behind: %v", left)
+	}
+}
+
+// A directory surviving shutdown isn't enough: check that a real login
+// cookie survives an immediate restart only in the opted-in workspace.
+func TestRealChromeProfileIsolation(t *testing.T) {
+	testutil.Integration(t)
+	if os.Getenv("SMIND_BROWSER_SMOKE") != "1" {
+		t.Skip("set SMIND_BROWSER_SMOKE=1 to run against a real headless Chromium")
+	}
+	chrome, err := DetectChrome(os.Getenv("SMIND_BROWSER_PATH"))
+	if err != nil {
+		t.Skip(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		title := "fresh"
+		if _, err := r.Cookie("login"); err == nil {
+			title = "saved"
+		}
+		http.SetCookie(w, &http.Cookie{Name: "login", Value: "fixture", MaxAge: 3600})
+		fmt.Fprintf(w, "<title>%s</title>", title)
+	}))
+	defer server.Close()
+	root := t.TempDir()
+	pol, err := NewPolicy(nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	for _, tc := range []struct {
+		ws   string
+		keep bool
+		want string
+	}{
+		{"1", true, "fresh"}, {"1", true, "saved"}, {"2", true, "fresh"}, {"1", false, "fresh"}, {"1", false, "fresh"},
+	} {
+		s, err := Start(ctx, Config{Workspace: tc.ws, Policy: pol, Launcher: ChromeLauncher{Path: chrome}, Launch: LaunchOpts{ProfileRoot: root, Workspace: tc.ws, Persistent: tc.keep}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		tab, err := s.Navigate(ctx, "", server.URL)
+		s.Close()
+		if err != nil || tab.Title != tc.want {
+			t.Fatalf("profile %+v: title %q, error %v", tc, tab.Title, err)
+		}
 	}
 }

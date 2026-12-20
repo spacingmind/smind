@@ -1,7 +1,8 @@
 package browser
 
 import (
-	"errors"
+	"context"
+	"strings"
 	"testing"
 )
 
@@ -36,42 +37,52 @@ func Test_remote_daemon_never_uses_desktop_host(t *testing.T) {
 	}
 }
 
-// A call assigned to the desktop host fails when that host disconnects: the
-// error is the whole result, the headless launcher is never called for it, and
-// routing is then evaluated afresh (no registration: headless). A remote
-// daemon never fails this way: none of its calls was ever assigned the
-// desktop host (AC17, ADR-0061 section 3).
-func Test_desktop_host_disconnect_fails_the_call(t *testing.T) {
+func Test_preview_disconnect_fails_current_action(t *testing.T) {
 	d := &DesktopRegistration{}
-	if err := d.Register(47123); err != nil {
+	for _, bad := range []struct {
+		port  int
+		local bool
+		os    string
+	}{{0, true, "darwin"}, {47123, false, "linux"}, {47123, true, "windows"}} {
+		if d.Register(bad.port, bad.local, bad.os) == nil {
+			t.Fatal("unsupported registration accepted")
+		}
+	}
+	if err := d.Register(47123, true, "darwin"); err != nil {
 		t.Fatal(err)
 	}
-	// A call while the host is connected is assigned to it.
-	if host, err := d.Assigned(true, true, "darwin"); err != nil || host != HostDesktop {
-		t.Fatalf("assigned %q, %v; want %q", host, err, HostDesktop)
+	entered := make(chan struct{})
+	headless := make(chan struct{}, 2)
+	b := NewBroker(BrokerConfig{Desktop: d, Session: func(ctx context.Context, run Run) (*Session, error) {
+		if run.Host == HostHeadless {
+			headless <- struct{}{}
+			return nil, context.Canceled
+		}
+		close(entered)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}})
+	call := func(id string, ws int64) Result {
+		return b.Call(context.Background(), Run{ID: id, WorkspaceID: ws}, "browser_tabs", nil)
 	}
-	// The host goes away mid-call: the call fails closed.
+	done := make(chan Result, 1)
+	go func() { done <- call("one", 1) }()
+	<-entered
+	call("busy", 2)
+	if len(headless) != 1 {
+		t.Fatal("busy host must route another workspace to headless")
+	}
 	d.Drop()
-	if host, err := d.Assigned(true, true, "darwin"); !errors.Is(err, ErrDesktopHostGone) || host != "" {
-		t.Fatalf("the call assigned to the desktop host must fail closed: host %q, err %v", host, err)
-	}
-	// Exactly that one call: afterwards routing is evaluated afresh, and with
-	// no registration left the headless host takes every call.
-	if host, err := d.Assigned(true, true, "darwin"); err != nil || host != HostHeadless {
-		t.Fatalf("after the failure: host %q, %v; want %q", host, err, HostHeadless)
-	}
-	// A drop only fails a call that was assigned the desktop host: a remote
-	// daemon (or Windows) never takes that branch, so a drop costs nothing.
-	if err := d.Register(47123); err != nil {
+	if err := d.Register(47124, true, "darwin"); err != nil {
 		t.Fatal(err)
 	}
-	d.Drop()
-	if host, err := d.Assigned(false, true, "darwin"); err != nil || host != HostHeadless {
-		t.Fatalf("remote daemon after a drop: host %q, %v; want %q, no error", host, err, HostHeadless)
+	res := <-done
+	if !res.IsError || !strings.Contains(text(res), "desktop browser host disconnected") || len(headless) != 1 {
+		t.Fatalf("in-flight call replayed or wrong result: %+v", res)
 	}
-	// An invalid port is refused: the proxy origin is either known or absent,
-	// never half-reserved.
-	if err := (&DesktopRegistration{}).Register(0); err == nil {
-		t.Error("port 0 (unknown origin) must not register")
+	d.Drop()
+	call("after", 1)
+	if len(headless) != 2 {
+		t.Fatal("idle disconnect poisoned next call")
 	}
 }

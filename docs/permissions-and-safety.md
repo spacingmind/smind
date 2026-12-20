@@ -547,3 +547,34 @@ When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
 
 Unverified: the relay's admission and E2EE checks are not described here; see
 [remote-access.md](remote-access.md).
+
+## Agent browser isolation (#1055)
+
+The daemon keeps browser access off by default. Only a local human with the
+required role can change workspace settings, clear data or stop a session.
+The optional persistent Chromium profile lives in
+`$SMIND_HOME/browser/profile-ws-<workspace ID>`. Runs in that workspace
+can use its logins. Ephemeral sessions use fresh directories and remove them
+on close. See [Agent browser controls](ui.md#agent-browser-controls-1055).
+
+The desktop publishes its loopback proxy port and PID under the local
+daemon home's `listeners/` before serving the UI. The daemon's live deny
+list reserves the proxy even without a registered preview. Its listener
+cache refreshes after 500 ms. An allowlist entry cannot override a reserved
+endpoint. A desktop and a daemon using different homes do not share these
+listener records.
+
+The macOS child webview has no Tauri IPC handler or app capability. The native
+fixture uses an isolated, nonpersistent store. A persistent child requires
+a workspace-specific WebKit store on macOS 14 or later. Initial and subsequent
+navigations require the same policy callback. New windows also go through
+the policy and are always denied to avoid unmanaged popups. Run the hostile
+page fixture from `desktop/src-tauri` in a macOS GUI session with
+`SMIND_BROWSER_FIXTURE=1 cargo test --locked --test browser_host_fixture`.
+
+Production host registration and connection of the daemon policy to the
+child are pending [the trusted transport decision](https://github.com/spacingmind/smind/discussions/1688).
+The broker reserves one action at a time for a local desktop host. Losing
+that host cancels the assigned action without retrying it in Chromium.
+Windows still refuses the per-run pipe. A same-user process can inherit a
+chosen parent's job, so Job Object membership alone cannot authenticate it.

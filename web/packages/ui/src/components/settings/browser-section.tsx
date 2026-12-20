@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { LoadingRows } from "@/components/ui/loading-rows";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Switch } from "@/components/ui/switch";
-import { useBrowserSettings, useClearBrowserData, useSetBrowserSettings } from "@/hooks/use-browser-settings";
+import { useBrowserSettings, useClearBrowserData, useSetBrowserSettings, useStopBrowserSession } from "@/hooks/use-browser-settings";
 import { useWorkspaceTree } from "@/hooks/use-workspace-tree";
 import {
   daemonSentence,
@@ -30,7 +30,7 @@ function messageOf(error: unknown): string {
  * Settings -> Browser (ADR-0061, (removed 2026-12-09, see git history)): the per-workspace switch
  * that lets agents open and read pages on this machine, its allowlist, the residual limits stated next to the
  * switch, which agents get the browser, and whether a run is using it now. Everything shown comes from the one
- * `browser.settings.get` view; the only changes are `browser.settings.set` and `browser.data.clear`, both
+ * `browser.settings.get` view; the changes include `browser.settings.set` and `browser.data.clear`, both
  * human-only and local-only. Nothing is decided here: every refusal is the daemon's own text.
  */
 function BrowserSection() {
@@ -42,6 +42,7 @@ function BrowserSection() {
   const view = useBrowserSettings(workspaceId);
   const set = useSetBrowserSettings(workspaceId);
   const clear = useClearBrowserData(workspaceId);
+  const stop = useStopBrowserSession(workspaceId);
   const [clearing, setClearing] = useState(false);
   const [switchError, setSwitchError] = useState<string | null>(null);
 
@@ -80,6 +81,7 @@ function BrowserSection() {
         value={workspace.ID}
         onChange={(id) => {
           setChosen(id);
+          stop.reset();
           setSwitchError(null);
           set.reset();
         }}
@@ -206,14 +208,31 @@ function BrowserSection() {
             </div>
           </SettingsGroup>
 
-          <SettingsGroup title="Profile" description="Each session starts with a fresh profile that is removed when the session ends." testId="browser-profile">
+          <SettingsGroup title="Profile" description="Changing this setting ends the current session." testId="browser-profile">
+            <SettingsRow
+              label="Keep cookies and logins for this workspace"
+              description="Off by default. When on, future runs in this workspace can use saved logins. Turning it off starts fresh sessions. Clear browser data to delete saved logins."
+              control={
+                <Switch
+                  aria-label="Keep cookies and logins for this workspace"
+                  data-testid="browser-persistent"
+                  checked={data.profileMode === "persistent"}
+                  disabled={set.isPending || clear.isPending}
+                  onCheckedChange={(next) => set.mutate({ profileMode: next ? "persistent" : "ephemeral" })}
+                />
+              }
+            >
+              {set.error && set.variables && "profileMode" in set.variables && (
+                <p role="alert" className="text-ui-sm text-destructive">{messageOf(set.error)}</p>
+              )}
+            </SettingsRow>
             {/* A container query on the card, not the viewport: beside each other only where the text keeps a readable column. */}
             <div className="@container/profile" data-testid="browser-profile-row">
               <div className="flex flex-col gap-3 px-4 py-3 @2xl/profile:flex-row @2xl/profile:items-center @2xl/profile:justify-between">
                 <div className="min-w-0 @2xl/profile:flex-1" data-testid="browser-profile-text">
-                  <p className="text-ui-base text-foreground">Ephemeral profile</p>
+                  <p className="text-ui-base text-foreground">{data.profileMode === "persistent" ? "Persistent profile" : "Ephemeral profile"}</p>
                   <p className="text-ui-sm text-foreground-muted">
-                    Cookies and logins do not outlive a session. A persistent profile keeps them for this workspace only — never another workspace, never your own browser.
+                    {data.profileMode === "persistent" ? "Ending a session keeps saved data." : "Each session starts with a fresh profile."}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 @2xl/profile:shrink-0">
@@ -223,10 +242,9 @@ function BrowserSection() {
                       variant="outline"
                       size="sm"
                       data-testid="browser-end-session"
-                      disabled={clear.isPending}
+                      disabled={stop.isPending || clear.isPending}
                       onClick={() => {
-                        clear.reset();
-                        clear.mutate();
+                        stop.mutate();
                       }}
                     >
                       <Icons.close aria-hidden className="size-3.5" />
@@ -247,9 +265,9 @@ function BrowserSection() {
                   </Button>
                 </div>
               </div>
-              {clear.error && (
+              {(clear.error || stop.error) && (
                 <p role="alert" data-testid="browser-clear-error" className="px-4 pb-3 text-ui-sm text-destructive">
-                  {messageOf(clear.error)}
+                  {messageOf(clear.error ?? stop.error)}
                 </p>
               )}
             </div>
@@ -278,7 +296,7 @@ function BrowserSection() {
         confirmLabel="Clear browser data"
         pendingLabel="Clearing…"
         pending={clear.isPending}
-        error={clear.error ? messageOf(clear.error) : null}
+        error={clear.error ? messageOf(clear.error ?? stop.error) : null}
         testId="browser-clear-dialog"
         onConfirm={() => clear.mutate(undefined, { onSuccess: () => setClearing(false) })}
       />

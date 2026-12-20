@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<script>
+  // Wry injects a postMessage wrapper even with no native recipient.
+  // Exercise it too. A working send or any Tauri bridge fails this test.
+  let bridge = !!(window.__TAURI_INTERNALS__ || window.__TAURI__ ||
+    window.webkit?.messageHandlers?.ipc);
+  try {
+    window.ipc.postMessage(JSON.stringify({cmd: "open_path_default", callback: 0, error: 1, payload: {}}));
+    bridge = true;
+  } catch {}
+  document.title = bridge ? "bridge" : "isolated";
+</script>

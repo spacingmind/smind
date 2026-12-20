@@ -383,3 +383,21 @@ fn run_installs_the_origin_before_the_first_window() {
         "the origin and the exact-origin capabilities must exist before any window"
     );
 }
+
+/// Use the compiled ACL and the production invoke guard. Give the hostile
+/// fixture a valid invoke key and even try a frame from the trusted origin.
+#[test]
+fn host_page_cannot_invoke() {
+    let app = acl_app();
+    let fixture = "http://127.0.0.1:4173/hostile.html";
+    let trusted = "http://127.0.0.1:47123/";
+    let host = window_at(&app, "agent-browser", fixture);
+    for at in [fixture, trusted] {
+        host.navigate(url(at)).unwrap();
+        for cmd in handler_commands() {
+            for frame in [fixture, trusted] {
+                assert!(frame_call(&host, &cmd, frame).is_err(), "{cmd} ran from {frame}");
+            }
+        }
+    }
+}

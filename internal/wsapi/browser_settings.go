@@ -63,7 +63,9 @@ type browserSettingsView struct {
 	// reach "no" gets no browser tools and is told so).
 	Providers []providers.BrowserReachEntry `json:"providers"`
 	// SessionLive: this workspace has a running browser session (an agent is using it now).
-	SessionLive bool `json:"sessionLive"`
+	SessionLive bool   `json:"sessionLive"`
+	TaskID      int64  `json:"taskId,omitempty"`
+	RunID       string `json:"runId,omitempty"`
 	// CurrentURL, only when a session is live: the ORIGIN of the page the
 	// agent is on (scheme, host, port), never a path, query or page text.
 	// "" when no session is live.
@@ -85,9 +87,10 @@ func (h *browserHost) view(bs store.BrowserSettings) browserSettingsView {
 		v.SessionLive = h.sessionLive(bs.WorkspaceID)
 	}
 	// The current origin only while a session is live, and only its origin:
-	// a page's paths and queries are the page's own (see Session.CurrentOrigin).
-	if v.SessionLive && h.currentURL != nil {
-		v.CurrentURL = h.currentURL(bs.WorkspaceID)
+	// a page's paths and queries are the page's own (see Session.CurrentControl).
+	if v.SessionLive && h.currentControl != nil {
+		run, origin := h.currentControl(bs.WorkspaceID)
+		v.TaskID, v.RunID, v.CurrentURL = run.TaskID, run.ID, origin
 	}
 	if h.reachList != nil {
 		v.Providers = h.reachList()
@@ -293,9 +296,14 @@ func (h *browserHost) dataClear(_ context.Context, rc *requestContext, raw json.
 	if err := h.workspaceParam(m, raw, &p, func() int64 { return p.WorkspaceID }); err != nil {
 		return nil, err
 	}
-	// Profiles are ephemeral: ending the session removes its profile, so
-	// "clear the data" is "end the session now".
-	h.closeWorkspace(p.WorkspaceID)
+	// Keep launches out until the durable profile is gone, even when the
+	// workspace has since switched back to ephemeral.
+	h.gateMu.Lock()
+	defer h.gateMu.Unlock()
+	h.closeSession(p.WorkspaceID)
+	if err := browser.ClearPersistentProfile(h.profileRoot, p.WorkspaceID); err != nil {
+		return nil, fmt.Errorf("%s: %w", m, err)
+	}
 	return struct{}{}, nil
 }
 

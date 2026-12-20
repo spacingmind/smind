@@ -41,6 +41,7 @@ export function useBrowserSettings(workspaceId: number | null) {
 /** The change one `browser.settings.set` call may carry: exactly the fields the daemon accepts, nothing else. */
 export type BrowserSettingsChange =
   | { enabled: boolean }
+  | { profileMode: "persistent" | "ephemeral" }
   | { allowAdd: [string] }
   | { allowRemove: [string] };
 
@@ -67,7 +68,7 @@ export function useSetBrowserSettings(workspaceId: number | null) {
   });
 }
 
-/** `browser.data.clear`: ends the workspace's browser session and removes its (ephemeral) profile; re-reads the view. */
+/** `browser.data.clear`: ends the workspace's browser session and removes its saved profile; re-reads the view. */
 export function useClearBrowserData(workspaceId: number | null) {
   const { client } = useDaemonConnection();
   const queryClient = useQueryClient();

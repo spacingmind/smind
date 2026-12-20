@@ -120,6 +120,7 @@ import { SIDEBAR_ICON_WIDTH, SIDEBAR_MAX_WIDTH, SIDEBAR_MIN_WIDTH, useSidebarWid
 import { LoginScreen } from "@/components/login-screen";
 import { LoginRequiredError, type LoginReason } from "@/lib/auth";
 import { connectDaemon } from "@/lib/daemon";
+import { BrowserSessionIndicator } from "@/components/browser-session-indicator";
 import { desktop, desktopOS, isDesktop } from "@/lib/platform";
 import { hasTrafficLights } from "@/lib/window-chrome";
 import { useUsageStartFetch } from "@/hooks/use-usage-start-fetch";
@@ -1502,6 +1503,10 @@ function AppShell({
         updateState={appUpdate.state}
         onOpenUpdate={appUpdate.reopen}
       />
+      {isDesktop && !isTaskWindow &&
+        [...new Set(allTasks.filter((task) => runningChatsByTask.has(task.ID)).map((task) => task.WorkspaceID))].map((id) => (
+          <BrowserSessionIndicator key={id} workspaceId={id} />
+        ))}
       {isDesktop && !isTaskWindow && <DesktopSchemaTooNewBanner />}
       {isDesktop && !isTaskWindow && (
         <DesktopDaemonBanner

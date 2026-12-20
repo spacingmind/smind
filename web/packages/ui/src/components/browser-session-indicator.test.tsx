@@ -42,10 +42,12 @@ describe("BrowserSessionIndicator (the task header's browser control)", () => {
 
   it("shows the agent-browser text, the origin, and a Stop button that calls browser.session.stop", async () => {
     const d = renderIndicator((m) =>
-      m === "browser.settings.get" ? browserView({ sessionLive: true, currentURL: "http://127.0.0.1:3000" }) : undefined,
+      m === "browser.settings.get" ? browserView({ sessionLive: true, taskId: 42, runId: "run-12", currentURL: "http://127.0.0.1:3000" }) : undefined,
     );
     await waitFor(() => expect(screen.getByTestId("browser-session-indicator")).toBeInTheDocument());
     expect(screen.getByTestId("browser-session-text")).toHaveTextContent("agent is controlling the browser");
+    expect(screen.getByText("Task #42")).toBeInTheDocument();
+    expect(screen.getByText("Run run-12")).toBeInTheDocument();
     expect(screen.getByTestId("browser-session-origin")).toHaveTextContent("http://127.0.0.1:3000");
     expect(writes(d)).toEqual([]);
     fireEvent.click(screen.getByTestId("browser-session-stop"));

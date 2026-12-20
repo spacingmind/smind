@@ -78,7 +78,7 @@ func settingsHost(t *testing.T) (*browserHost, *fakeSettings, *[]int64) {
 	t.Helper()
 	fs := newFakeSettings(1, 2)
 	var closed []int64
-	h := &browserHost{settings: fs, killSwitch: func() bool { return false }, closeSession: func(ws int64) { closed = append(closed, ws) }}
+	h := &browserHost{profileRoot: t.TempDir(), settings: fs, killSwitch: func() bool { return false }, closeSession: func(ws int64) { closed = append(closed, ws) }}
 	return h, fs, &closed
 }
 
@@ -489,8 +489,26 @@ func Test_stop_ends_the_session(t *testing.T) {
 func TestBrowserDataClear_StopsTheSession(t *testing.T) {
 	t.Parallel()
 	h, _, closed := settingsHost(t)
+	for _, id := range []string{"1", "2"} {
+		if err := os.Mkdir(filepath.Join(h.profileRoot, "profile-ws-"+id), 0700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := h.sessionStop(context.Background(), settingsHumanRC, json.RawMessage(`{"workspaceId":1}`)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(h.profileRoot, "profile-ws-1")); err != nil {
+		t.Fatal("Stop lost saved data", err)
+	}
+	*closed = nil
 	if _, err := h.dataClear(context.Background(), settingsHumanRC, json.RawMessage(`{"workspaceId":1}`)); err != nil {
 		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(h.profileRoot, "profile-ws-1")); !os.IsNotExist(err) {
+		t.Fatal("Clear left saved data", err)
+	}
+	if _, err := os.Stat(filepath.Join(h.profileRoot, "profile-ws-2")); err != nil {
+		t.Fatal("Clear lost another workspace", err)
 	}
 	if len(*closed) != 1 || (*closed)[0] != 1 {
 		t.Fatalf("clear ends the session: %v", *closed)
@@ -785,64 +803,12 @@ func TestBrowserHost_SessionCreationRechecksAndOrdersAgainstASettingsChange(t *t
 	_ = fs
 }
 
-// The session path routes through the desktop host registry (AC17): a
-// CONNECTED desktop host is only recorded (no driver exists yet: the headless
-// session still executes the call), and a registration that dropped fails the
-// call closed without ever calling the headless launcher.
-func TestBrowserSession_DesktopHostDropFailsClosed(t *testing.T) {
-	t.Parallel()
+func TestBrowserSession_DesktopAssignmentNeverLaunchesHeadless(t *testing.T) {
 	h, _, _ := settingsHost(t)
 	h.gate = func(int64) bool { return true }
-	h.allow = func(int64) []string { return nil }
-	h.deny = func() ([]browser.Endpoint, error) { return nil, nil }
-	h.launcher = func() (browser.Launcher, error) { return nil, nil }
-	h.daemonLocal = func() bool { return true }
-	h.desktop = &browser.DesktopRegistration{}
-	if err := h.desktop.Register(47123); err != nil {
+	h.launcher = func() (browser.Launcher, error) { t.Fatal("headless launcher called"); return nil, nil }
+	if _, err := h.session(context.Background(), browser.Run{ID: "r", WorkspaceID: 1, Host: browser.HostDesktop}); !errors.Is(err, browser.ErrDesktopHostGone) {
 		t.Fatal(err)
-	}
-	starts := 0
-	var hosts []string
-	h.startSession = func(_ context.Context, cfg browser.Config) (*browser.Session, error) {
-		starts++
-		hosts = append(hosts, cfg.Host)
-		return nil, errors.New("fake: no browser")
-	}
-	ctx := context.Background()
-	run := browser.Run{ID: "r", WorkspaceID: 1}
-	// While the host is connected the call is assigned to it, and with no
-	// desktop driver the headless session still runs it.
-	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
-		t.Fatalf("a connected desktop host still uses the headless session: %v", err)
-	}
-	if starts != 1 || hosts[0] != browser.HostDesktop {
-		t.Fatalf("the assignment is recorded on the session: starts=%d hosts=%v", starts, hosts)
-	}
-	// The host drops: the call fails closed and the launcher is not called.
-	h.desktop.Drop()
-	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "desktop browser host disconnected") {
-		t.Fatalf("a dropped desktop host must fail the call: %v", err)
-	}
-	if starts != 1 {
-		t.Fatalf("the headless launcher was called for a call whose desktop host is gone: %d calls", starts)
-	}
-	// Afterwards routing is evaluated afresh: no registration, headless.
-	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
-		t.Fatalf("after the failure the headless host takes the call: %v", err)
-	}
-	if starts != 2 || hosts[1] != browser.HostHeadless {
-		t.Fatalf("the next call routes to the headless host: starts=%d hosts=%v", starts, hosts)
-	}
-	// A remote daemon never takes the desktop branch, whatever is registered.
-	if err := h.desktop.Register(47123); err != nil {
-		t.Fatal(err)
-	}
-	h.daemonLocal = func() bool { return false }
-	if _, err := h.session(ctx, run); err == nil || !strings.Contains(err.Error(), "fake: no browser") {
-		t.Fatalf("a remote daemon must keep using the headless session: %v", err)
-	}
-	if hosts[len(hosts)-1] != browser.HostHeadless {
-		t.Fatalf("a remote daemon is assigned the headless host: %v", hosts)
 	}
 }
 
@@ -862,7 +828,7 @@ func TestBrowserSession_RegisteredProxyPortIsDenied(t *testing.T) {
 	if d := pol.CheckURL("http://127.0.0.1:47123/"); !d.Allowed {
 		t.Fatalf("no registration: nothing is reserved, got %q", d.Reason)
 	}
-	if err := h.desktop.Register(47123); err != nil {
+	if err := h.desktop.Register(47123, true, "darwin"); err != nil {
 		t.Fatal(err)
 	}
 	pol, _, err = h.policyFor(context.Background(), 1)
@@ -1035,19 +1001,45 @@ func TestBrowserSettingsViewReportsTheCurrentOrigin(t *testing.T) {
 		return res.(browserSettingsView)
 	}
 	h.sessionLive = func(int64) bool { return true }
-	h.currentURL = func(int64) string { return "http://127.0.0.1:3000" }
+	h.currentControl = func(int64) (browser.Run, string) {
+		return browser.Run{TaskID: 42, ID: "run-1"}, "http://127.0.0.1:3000"
+	}
 	v := get()
-	if !v.SessionLive || v.CurrentURL != "http://127.0.0.1:3000" {
+	if !v.SessionLive || v.TaskID != 42 || v.RunID != "run-1" || v.CurrentURL != "http://127.0.0.1:3000" {
 		t.Fatalf("a live session carries its origin: %+v", v)
 	}
 	// No session: the origin is empty, whatever the hook would say.
 	h.sessionLive = func(int64) bool { return false }
 	v = get()
-	if v.SessionLive || v.CurrentURL != "" {
+	if v.SessionLive || v.TaskID != 0 || v.RunID != "" || v.CurrentURL != "" {
 		t.Fatalf("no session, no origin: %+v", v)
 	}
 	raw, _ := json.Marshal(v)
 	if !strings.Contains(string(raw), `"currentURL":""`) {
 		t.Fatalf("the field is always present and empty: %s", raw)
+	}
+}
+
+func TestDesktopProxyListenerDeniedWithoutHost(t *testing.T) {
+	dir := t.TempDir()
+	record := fmt.Sprintf(`{"name":"desktop-proxy","addr":"127.0.0.1:47123","pid":%d}`, os.Getpid())
+	if err := os.WriteFile(filepath.Join(dir, "proxy.json"), []byte(record), 0600); err != nil {
+		t.Fatal(err)
+	}
+	h, _, _ := settingsHost(t)
+	h.allow = func(int64) []string { return []string{"localhost"} }
+	h.deny = func() ([]browser.Endpoint, error) { return nil, nil }
+	h.liveDeny = newLiveDenySource(dir, nil).EndpointsContext
+	pol, _, err := h.policyFor(context.Background(), 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, host := range []string{"localhost", "127.0.0.1", "[::1]", "[::ffff:127.0.0.1]"} {
+		if pol.CheckURL("http://" + host + ":47123/").Allowed {
+			t.Errorf("proxy reachable via %s", host)
+		}
+	}
+	if !pol.CheckURL("http://localhost:47124/").Allowed {
+		t.Fatal("unrelated dev server blocked")
 	}
 }

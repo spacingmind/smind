@@ -15,7 +15,7 @@ type BrowserSettings struct {
 	WorkspaceID int64     `json:"workspaceId"`
 	Enabled     bool      `json:"enabled"`
 	AllowHosts  []string  `json:"allowHosts"`  // canonical hosts, never nil
-	ProfileMode string    `json:"profileMode"` // "ephemeral"
+	ProfileMode string    `json:"profileMode"` // "ephemeral" (default) or "persistent"
 	UpdatedAt   time.Time `json:"updatedAt"`
 	UpdatedBy   string    `json:"updatedBy"`
 }

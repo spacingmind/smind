@@ -2,6 +2,7 @@
 //! dir so the webview origin (and with it every localStorage preference) stays
 //! the same across launches. See `smind_daemon_client::proxy::serve_preferring`.
 
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub const PORT_FILE: &str = "proxy-port";
@@ -31,6 +32,28 @@ pub fn path_in(app_data_dir: &Path) -> PathBuf {
     app_data_dir.join(PORT_FILE)
 }
 
+/// Publish the same PID-scoped record as internal/listeners.Register.
+/// Rename only after writing so the daemon never parses a partial record.
+/// The daemon removes stale entries after an unclean exit.
+pub fn reserve(dir: &Path, port: u16) -> std::io::Result<tempfile::TempPath> {
+    let mut builder = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.recursive(true).create(dir)?;
+    let pid = std::process::id();
+    let mut file = tempfile::NamedTempFile::new_in(dir)?;
+    let record = serde_json::json!({
+        "name": "desktop-proxy", "addr": format!("127.0.0.1:{port}"), "pid": pid
+    });
+    write!(file, "{record}")?;
+    let path = dir.join(format!("{pid}-desktop-proxy-{port}.json"));
+    file.persist(&path)?;
+    tempfile::TempPath::try_from_path(path)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,4 +80,20 @@ mod tests {
         save(&path, 40001);
         assert_eq!(load(&path), Some(40001));
     }
+}
+
+#[test]
+fn proxy_listener_lives_with_the_guard() {
+    let home = tempfile::tempdir().unwrap();
+    let dir = home.path().join("listeners");
+    let record = reserve(&dir, 47123).unwrap();
+    let path = record.to_path_buf();
+    assert_eq!(path.extension().unwrap(), "json");
+    let entry: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    assert_eq!(
+        entry,
+        serde_json::json!({"pid": std::process::id(), "name": "desktop-proxy", "addr": "127.0.0.1:47123"})
+    );
+    drop(record);
+    assert!(!path.exists());
 }

@@ -809,3 +809,28 @@ and hosts" and "Design tokens and rules".
 ## Run traces (issue #1152)
 
 When `tracing.enabled` is true, each run writes one JSONL trace file under `$SMIND_HOME/traces/<runID>.jsonl` (OTLP-shaped span objects). The run view shows the stable trace id (derived from the run id) in the run footer so a run can be correlated with its trace file and logs. Tracing is off by default and makes no network calls unless `tracing.otlpEndpoint` is configured.
+
+## Agent browser controls (#1055)
+
+In **Settings → Browser**, choose a workspace. Browser access starts off.
+**Keep cookies and logins for this workspace** is a separate opt-in. Changing
+either setting ends the current session. The default ephemeral mode starts a
+fresh profile each time. Persistent mode lets future runs in that workspace
+reuse saved logins. Switching back to ephemeral leaves saved data on disk
+until you choose **Clear browser data** and confirm.
+
+The task header shows **agent is controlling the browser** while its workspace
+has a live session. The main desktop window also checks workspaces with
+running tasks, even when another task is selected. The indicator identifies
+the task and run that last controlled the current tab. It shows the URL
+origin (scheme, host and port) to keep secrets from paths and queries out of
+the UI. Active windows poll every three seconds.
+
+**Stop** and **End session** close the workspace session, including any tabs
+other runs in that workspace use. They preserve stored settings and persistent
+logins. A later authorized action can start a new session. Turn browser access
+off to prevent that. **Clear browser data** also deletes the saved profile for
+that workspace.
+
+These controls work with headless Chromium. The native preview is still
+under development. The desktop app does not receive agent actions yet.

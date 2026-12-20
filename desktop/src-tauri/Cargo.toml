@@ -8,6 +8,7 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+tempfile = "3"
 tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-single-instance = { version = "2", features = ["deep-link"] }
 tauri-plugin-notification = "2"
@@ -45,6 +46,8 @@ notify-rust = "4"
 # plugin's own backend already pulls in) to get "clicked" back.
 [target.'cfg(target_os = "macos")'.dependencies]
 mac-notification-sys = "0.6"
+wry = { version = "0.55", default-features = false }
+objc2 = "0.6"
 
 # Compiled in only by scripts/desktop-audit-build.sh ((removed 2026-12-09, see git history; #1444)): the audit
 # app refuses to start against the real daemon. Not a default feature; no release build sets it.
@@ -56,7 +59,6 @@ audit-guard = ["dep:libc"]
 libc = { version = "0.2", optional = true }
 
 [dev-dependencies]
-tempfile = "3"
 # ADR-0023 updater e2e: the mock runtime, a throwaway signing key, a fake
 # .app.tar.gz.
 tauri = { version = "2", features = ["test"] }
@@ -71,3 +73,8 @@ tokio-tungstenite = "0.30"
 [lib]
 name = "smind_desktop_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+# WKWebView must run on the main thread. Opt in from a macOS GUI session.
+[[test]]
+name = "browser_host_fixture"
+harness = false
