@@ -85,6 +85,15 @@ export function writeSidebarAutomationFilter(on: boolean): void {
   writeStored(STORAGE_KEYS.sidebarAutomationFilter, on);
 }
 
+/** Whether the sidebar hides workspaces another client added (issue 1142) -- off by default. */
+export function readSidebarHideOtherClients(): boolean {
+  return readStored<boolean>(STORAGE_KEYS.sidebarHideOtherClients, false, (v): v is boolean => typeof v === "boolean");
+}
+
+export function writeSidebarHideOtherClients(on: boolean): void {
+  writeStored(STORAGE_KEYS.sidebarHideOtherClients, on);
+}
+
 /** Whether the Notifications settings section's sound toggle is on -- off by default (plan's Decisions). */
 export function readNotificationSoundEnabled(): boolean {
   return readStored<boolean>(STORAGE_KEYS.notificationSound, false, (v): v is boolean => typeof v === "boolean");

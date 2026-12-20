@@ -46,7 +46,8 @@ CREATE TABLE IF NOT EXISTS workspaces (
     deny_models TEXT NOT NULL DEFAULT '',
     default_profile_id INTEGER,
     default_model TEXT NOT NULL DEFAULT '',
-    agent_context TEXT -- #1170: JSON WorkspaceAgentContext; NULL = defaults
+    agent_context TEXT, -- #1170: JSON WorkspaceAgentContext; NULL = defaults
+    created_by_client TEXT NOT NULL DEFAULT '' -- #1142: "local:<clientId>" | "device:<id>" | ''
 );
 
 CREATE TABLE IF NOT EXISTS workspace_accounts (

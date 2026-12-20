@@ -29,6 +29,7 @@ import { hasTrafficLights } from "@/lib/window-chrome";
 import { recentWorkspaceParentDirs } from "@/lib/workspace-tree";
 import type { FsListDirResult, SessionProject, Workspace } from "@/lib/types";
 import type { WsClient } from "@/lib/ws-client";
+import { clientId } from "@/lib/client-view";
 
 /** Go's own wording for a path that is not there (the daemon passes `stat <path>: no such file or directory` through). */
 const MISSING_PATH = /no such file or directory|does not exist|cannot find the (?:file|path)/i;
@@ -320,6 +321,7 @@ function AddProjectBody({
       const ws = await client.call<Workspace>("workspace.create", {
         path,
         ...(value.name.trim() ? { title: value.name.trim() } : {}),
+        clientId: clientId(),
       });
       recordRecent(hostKey, { path, title: ws.Title });
       onProjectReady(ws, "created");
@@ -371,6 +373,7 @@ function AddProjectBody({
       const ws = await client.call<Workspace>("workspace.create", {
         newFolder: { parent: normalizeProjectPath(expanded), name: newFolder.name, git: newFolder.git },
         ...(newFolder.title.trim() ? { title: newFolder.title.trim() } : {}),
+        clientId: clientId(),
       });
       recordRecent(hostKey, { path: ws.Path, title: ws.Title });
       onProjectReady(ws, "created");
@@ -473,7 +476,7 @@ function AddProjectBody({
           return;
         }
       }
-      const ws = await client.call<Workspace>("workspace.create", { path: project.path });
+      const ws = await client.call<Workspace>("workspace.create", { path: project.path, clientId: clientId() });
       if (!mountedRef.current) return;
       recordRecent(hostKey, { path: ws.Path, title: ws.Title });
       onProjectReady(ws, "created");

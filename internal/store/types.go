@@ -127,6 +127,10 @@ type Workspace struct {
 	// Policy controls which profiles/providers/models may run in this
 	// workspace (issue #1137). Zero value normalizes to the private default.
 	Policy WorkspacePolicy `json:"policy"`
+	// CreatedByClient is the client that added the workspace (#1142), as
+	// "local:<clientId>" or "device:<id>"; "" when unknown (an older row, the
+	// CLI or an agent). It only drives a display filter.
+	CreatedByClient string `json:"createdByClient,omitempty"`
 }
 
 // Space is an optional grouping layer within a workspace, carrying its own

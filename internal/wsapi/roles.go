@@ -112,6 +112,7 @@ var methodAccessTable = map[string]methodAccess{
 	// Client view
 	"client.view.get": accessReadOnly,
 	"client.view.set": accessOperator,
+	"client.whoami":   accessReadOnly,
 
 	// Knowledge
 	"knowledge.search":  accessReadOnly,
