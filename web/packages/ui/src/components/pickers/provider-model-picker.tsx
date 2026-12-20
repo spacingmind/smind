@@ -26,7 +26,7 @@ import { pillTriggerClass } from "@/components/composer/pill-class";
 import { PROFILES_TAB_ID, ProviderRail, type ProviderRailHandle } from "@/components/pickers/provider-rail";
 import { cn } from "@/lib/utils";
 import { COMPOSER_TOOLBAR_CONTROL_FOCUS_CLASS } from "@/lib/composer-shell";
-import { ProviderIcon } from "@/components/provider-icon";
+import { ProfileGlyph, ProviderIcon } from "@/components/provider-icon";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from "@/components/ui/sheet";
@@ -82,6 +82,13 @@ export interface ProviderModelPickerProps {
   showLabel?: boolean;
   /** The trigger's data-testid (the composer keeps "composer-model-picker"). */
   testId?: string;
+  composer?: {
+    trigger: React.RefObject<HTMLButtonElement | null>;
+    effort: { id: string; label: string; help: string }[];
+    value: string;
+    select: (id: string) => void;
+    reset?: () => void;
+  };
   /**
    * Profiles ("agents") band, the create/edit-profile affordances and "No agent": present only when the owner
    * can apply profiles (`onApplyProfile` set) -- a profile *form* picks a provider/model and nothing else.
@@ -281,6 +288,10 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   } = props;
   const isMobile = useIsMobile();
   const listId = useId();
+  const compact = isMobile ? props.composer : undefined;
+  const [effortPage, setEffortPage] = useState(false);
+  const effortButton = useRef<HTMLButtonElement>(null);
+  const sheet = useRef<HTMLDialogElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -314,7 +325,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   const title = selectedGate ? `${baseTitle} — ${gateReasonText(selectedGate, now)}` : baseTitle;
   // The rail (desktop popover, several providers) stands in for the root list: no Back, the view is always a provider's.
   const railMode = !isMobile && visibleProviders.length > 1;
-  const canGoBack = view.kind === "provider" && visibleProviders.length > 1 && !railMode;
+  const canGoBack = view.kind === "provider" && (!!compact || visibleProviders.length > 1) && !railMode;
   const hasProfiles = onApplyProfile !== undefined;
   const normalizedQuery = query.trim().toLowerCase();
   // On the sheet the keyboard covers the list, so focusing an empty search shows every model (Paseo searchAllOnFocus).
@@ -328,6 +339,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   const changeOpen = useCallback(
     (next: boolean) => {
       setOpen(next);
+      setEffortPage(false);
       setInputFocused(false);
       if (!next) {
         return;
@@ -335,10 +347,10 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       setQuery("");
       setActiveIndex(0);
       const initial = resolveInitialModelBrowserView({ providers: visibleProviders, selectedProvider });
-      setView(railMode && initial.kind === "all" ? railFallbackView(visibleProviders) : initial);
+      setView(compact ? { kind: "all" } : railMode && initial.kind === "all" ? railFallbackView(visibleProviders) : initial);
       onOpen?.();
     },
-    [visibleProviders, selectedProvider, onOpen, railMode],
+    [visibleProviders, selectedProvider, onOpen, railMode, compact],
   );
 
   const body = useMemo<BodyState>(() => {
@@ -524,7 +536,17 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     }
   };
 
+  const finishPick = () => {
+    if (!compact) return changeOpen(false);
+    setQuery("");
+    setInputFocused(false);
+    setView({ kind: "all" });
+    setEffortPage(false);
+    sheet.current?.focus();
+  };
+
   const activate = (row: PickerRow) => {
+    if (disabled || isDisabledRow(row, gatesBlock)) return;
     // A hard gate never selects: Enter on its row runs the gate's action instead.
     const gate = gateOfRow(row, visibleProviders, gated);
     if (isHardGate(gate)) {
@@ -533,29 +555,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     }
     switch (row.kind) {
       case "model":
-        changeOpen(false);
+        finishPick();
         onSelect(row.row.provider, row.row.modelId);
         return;
       case "provider":
-        if (isDisabledRow(row, gatesBlock)) {
-          return;
-        }
         setView({ kind: "provider", providerId: row.provider.id, providerLabel: row.provider.label });
         setQuery("");
         setActiveIndex(0);
         return;
       case "profile":
-        changeOpen(false);
+        finishPick();
         onApplyProfile?.(row.profile.id);
         return;
       case "noAgent":
-        changeOpen(false);
+        finishPick();
         onClearAgent?.();
         return;
       case "createProfile":
         changeOpen(false);
         if (view.kind === "provider" && onCreateProfile) {
-          onCreateProfile({ name: "", provider: view.providerId, model: "" });
+          const selected = view.providerId === selectedProvider;
+          onCreateProfile({ name: "", provider: view.providerId, model: selected ? selectedModel : "", ...(selected ? currentConfig : {}) });
         } else {
           onManageAgents?.();
         }
@@ -564,11 +584,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   };
 
   const goBack = () => {
+    if (effortPage) {
+      setEffortPage(false);
+      requestAnimationFrame(() => effortButton.current?.focus());
+      return;
+    }
+    if (compact && query) {
+      sheet.current?.focus();
+      setInputFocused(false);
+      setQuery("");
+      setActiveIndex(0);
+      return;
+    }
+    if (compact) {
+      setInputFocused(false);
+      sheet.current?.focus();
+    }
     setView({ kind: "all" });
     setQuery("");
     setActiveIndex(0);
     // Keep keyboard flow on desktop; on touch this would raise the keyboard over the list.
-    if (!isMobile || hasFinePointer()) {
+    if (!compact && (!isMobile || hasFinePointer())) {
       inputRef.current?.focus();
     }
   };
@@ -749,12 +785,16 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     }
   };
 
+  const profile = profileRows.find((p) => p.id === baseAgentId);
+  const effortLabel = compact?.effort.find((l) => l.id === compact.value)?.label ?? "Unavailable";
+  const summary = compact && view.kind === "all" && !query && !searchFocused;
+  const back = canGoBack || (compact && (query || effortPage || searchFocused)) ? goBack : undefined;
   const content = (
     <>
       <PickerHeader
-        title={searchingAll ? "All providers" : view.kind === "provider" ? view.providerLabel : "Select model"}
+        title={searchingAll ? "All providers" : view.kind === "provider" ? view.providerLabel : compact ? "Agent settings" : "Select model"}
         providerId={view.kind === "provider" && !searchingAll ? view.providerId : undefined}
-        onBack={canGoBack ? goBack : undefined}
+        onBack={back}
         onProviderSettings={
           view.kind === "provider" && onOpenProviderSettings
             ? () => {
@@ -765,6 +805,27 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         }
         inSheet={isMobile}
       />
+      {summary && (
+        <div className="mx-3 mb-2 grid gap-1 border-b pb-2 text-ui-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            {profile && <ProfileGlyph name={profile.name} id={profile.id} />}
+            <span className="truncate">{profile?.name ?? "No profile"}</span>
+            {custom && <span className="text-foreground-muted">Custom</span>}
+            {custom && compact.reset && <Button type="button" variant="quiet" size="sm" className="ml-auto" onClick={compact.reset}>Reset</Button>}
+          </div>
+          <div className="flex min-w-0 items-center gap-2">
+            <ProviderIcon provider={selectedProvider} />
+            <span className="truncate" title={title}>{selectedProviderEntry?.label ?? selectedProvider} · {!selectedModel && label === selectedProviderEntry?.label ? "Default model" : label}</span>
+          </div>
+          <Button ref={effortButton} aria-label={`Effort ${effortLabel}`} type="button" variant="quiet" className="h-10 justify-between px-0"
+            disabled={!compact.effort.length || disabled || isHardGate(selectedGate)}
+            onClick={() => setEffortPage(true)}>
+            <span>Effort</span>
+            <span className="ml-auto truncate">{effortLabel}</span>
+            {compact.effort.length > 0 && <Icons.chevronRight aria-hidden />}
+          </Button>
+        </div>
+      )}
       {boundLabel && boundNotice !== null && (
         // ADR-0016 P3: a bound chat cannot switch providers, so say why the list is short.
         <p className="px-3 pb-2 text-ui-sm text-foreground-muted">
@@ -841,6 +902,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       <Button
         type="button"
         variant="ghost"
+        ref={props.composer?.trigger}
         data-testid={testId}
         aria-label={`Model: ${title}`}
         title={title}
@@ -881,9 +943,8 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   const focusInput = (e: Event) => {
     e.preventDefault();
     // Touch keeps it unfocused; a fine pointer (desktop-class sheet) can type straight away.
-    if (!isMobile || hasFinePointer()) {
-      inputRef.current?.focus();
-    }
+    if (compact) sheet.current?.focus();
+    else if (!isMobile || hasFinePointer()) inputRef.current?.focus();
   };
 
   if (isMobile) {
@@ -892,14 +953,46 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
         {trigger}
         <Sheet open={open} onOpenChange={changeOpen}>
           <SheetContent
+            ref={sheet}
             side="bottom"
+            onEscapeKeyDown={(event) => {
+              if (compact && back) {
+                event.preventDefault();
+                back();
+              }
+            }}
+            onCloseAutoFocus={(event) => {
+              if (compact) {
+                event.preventDefault();
+                requestAnimationFrame(() => {
+                  if (!document.querySelector('dialog[open]')) compact.trigger.current?.focus();
+                });
+              }
+            }}
             className="gap-0 p-0 data-[side=bottom]:h-[80dvh]"
             data-testid="model-picker-sheet"
             onOpenAutoFocus={focusInput}
           >
-            <SheetTitle className="sr-only">Select model</SheetTitle>
+            <SheetTitle className="sr-only">{compact ? "Agent settings" : "Select model"}</SheetTitle>
             <SheetDescription className="sr-only">Choose a provider and model</SheetDescription>
-            {content}
+            {compact && effortPage ? (
+              <>
+                <PickerHeader title="Effort" onBack={goBack} inSheet />
+                <div className="overflow-y-auto p-2">
+                  {compact.effort.map((level) => (
+                    <button key={level.id} type="button" aria-pressed={compact.value === level.id}
+                      autoFocus={compact.value === level.id}
+                      className="flex w-full items-center gap-3 rounded-lg p-3 text-left text-ui-base hover:bg-muted focus-visible:ring-2"
+                      onClick={() => { compact.select(level.id); goBack(); }}>
+                      <span className="min-w-0 flex-1">{level.label}
+                        <span className="block text-ui-sm text-foreground-muted">{level.help}</span>
+                      </span>
+                      {compact.value === level.id && <Icons.check aria-hidden />}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : content}
           </SheetContent>
         </Sheet>
       </>

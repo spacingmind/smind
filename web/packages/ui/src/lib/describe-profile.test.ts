@@ -55,7 +55,12 @@ describe("describeProfile", () => {
     );
   });
 
-  it("omits thinking for a non-Claude provider", () => {
+  it("shows a Codex profile's supported model effort in the picker and editor summary", () => {
+    const provider = { id: "codex-native", label: "Codex", models: [{ id: "m", label: "Model", efforts: [{ id: "xhigh" }] }] };
+    expect(describeProfile(profile({ Provider: provider.id, Model: "m", ThinkingLevel: "xhigh" }), [provider])).toContain("Extra high");
+  });
+
+  it("omits thinking for a provider without effort", () => {
     expect(describeProfile(profile({ Provider: "glm" }), PROVIDERS)).toBe("GLM · Default");
   });
 

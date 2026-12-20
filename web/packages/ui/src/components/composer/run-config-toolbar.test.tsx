@@ -1,6 +1,6 @@
 import { act, useRef, type ReactNode } from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RunConfigToolbar, useRunConfig, type LiveRunControls, type RunConfigState } from "@/components/composer/run-config-toolbar";
 import { DaemonQueryProvider } from "@/lib/query/daemon-query-provider";
@@ -416,6 +416,20 @@ describe("RunConfigToolbar reasoning level for codex-native", () => {
     window.localStorage.clear();
   });
 
+  it("cycles only the current model's supported effort and skips a model without choices", async () => {
+    const states: RunConfigState[] = [];
+    renderToolbar({ providers, onChange: ({ state }) => states.push(state) });
+    const cycle = () => act(() => window.dispatchEvent(new CustomEvent("smind:composer-picker", { detail: "effort" })));
+    await pickModel("codex-native", "m-narrow");
+    cycle();
+    expect(states.at(-1)?.thinkingLevel).toBe("low");
+    cycle();
+    expect(states.at(-1)?.thinkingLevel).toBe("");
+    await pickModel("codex-native", "m-none");
+    cycle();
+    expect(states.at(-1)?.thinkingLevel).toBe("");
+  });
+
   it("lists the selected model's efforts with a Default row naming its default", async () => {
     renderToolbar({ providers });
     await pickModel("codex-native", "m-wide");
@@ -561,6 +575,39 @@ describe("RunConfigToolbar palette smind:use-agent scoping (#1567)", () => {
     window.localStorage.clear();
   });
 
+  it("composer_picker_active_composer_keyboard_scope", async () => {
+    const states: Record<string, RunConfigState> = {};
+    renderWithQuery(<>
+      {["a", "b"].map((id, index) => (
+        <ComposerFixture key={id} id={id} taskId={1} chatId={100 + index} onState={(state) => { states[id] = state; }} />
+      ))}
+      <input aria-label="Search" />
+    </>);
+    const prompt = screen.getByLabelText("Prompt a");
+    act(() => prompt.focus());
+    const shortcut = { key: "E", ctrlKey: true, altKey: true };
+    fireEvent.keyDown(prompt, shortcut);
+    expect(states.a.thinkingLevel).toBe("extended");
+    expect(states.b.thinkingLevel).toBe("");
+    fireEvent.keyDown(screen.getByLabelText("Search"), shortcut);
+    const modal = document.createElement("dialog");
+    modal.setAttribute("aria-modal", "true");
+    document.body.append(modal);
+    try {
+      fireEvent.keyDown(prompt, shortcut);
+    } finally {
+      modal.remove();
+    }
+    expect(states.a.thinkingLevel).toBe("extended");
+    act(() => window.dispatchEvent(new CustomEvent("smind:composer-picker", { detail: "effort" })));
+    expect(states.a.thinkingLevel).toBe("off");
+    fireEvent.keyDown(prompt, { ...shortcut, key: "M" });
+    expect(screen.getByTestId("model-search-input")).toHaveFocus();
+    fireEvent.keyDown(screen.getByTestId("model-search-input"), shortcut);
+    expect(states.a.thinkingLevel).toBe("off");
+    expect(states.b.thinkingLevel).toBe("");
+  });
+
   it("applies a palette profile pick to a lone mounted toolbar without prior focus", async () => {
     let latest: RunConfigState | null = null;
     renderToolbar({
@@ -660,5 +707,77 @@ describe("RunConfigToolbar palette smind:use-agent scoping (#1567)", () => {
     });
     await flush();
     expect(stateA).toMatchObject({ provider: "claude-native", baseAgentId: "7" });
+  });
+});
+
+describe("compact agent settings", () => {
+  const width = window.innerWidth;
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.innerWidth = 390;
+  });
+  afterEach(() => { window.innerWidth = width; });
+
+  const click = (id: string) => fireEvent.click(screen.getByTestId(id));
+  const open = () => click("composer-model-picker");
+
+  it("composer_picker_compact_profile_model_effort_flow", () => {
+    renderToolbar();
+    open();
+    click("model-profile-row-7");
+    click("model-provider-claude-native");
+    click("model-row-claude-native:claude-opus-5-5");
+    fireEvent.click(screen.getByRole("button", { name: /Effort Standard/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Extended/ }));
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+    expect(screen.getByRole("dialog")).toHaveTextContent("Opus 5.5");
+    expect(screen.getByRole("button", { name: /Effort Extended/ })).toBeEnabled();
+    click("model-provider-glm");
+    click("model-row-glm:glm-5.3");
+    expect(screen.getByRole("button", { name: /Effort Unavailable/ })).toBeDisabled();
+  });
+
+  it("composer_picker_back_escape_preserves_selection", async () => {
+    renderToolbar();
+    open();
+    click("model-provider-claude-native");
+    click("model-row-claude-native:claude-opus-5-5");
+    click("model-provider-glm");
+    click("model-picker-back");
+    const search = screen.getByTestId("model-search-input");
+    fireEvent.change(search, { target: { value: "glm" } });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(search).toHaveValue("");
+    expect(screen.getByRole("dialog")).toHaveTextContent("Opus 5.5");
+    fireEvent.keyDown(search, { key: "Escape" });
+    await waitFor(() => expect(screen.getByTestId("composer-model-picker")).toHaveFocus());
+  });
+
+  it("composer_picker_profile_apply_custom_reset_and_cancel", () => {
+    const profile = { ...PROFILE, ThinkingLevel: "unsupported" };
+    const states: RunConfigState[] = [];
+    renderToolbar({ profiles: [profile], onChange: ({ state }) => states.push(state) });
+    open();
+    click("model-profile-row-7");
+    expect(states.at(-1)).toMatchObject({ baseAgentId: "7", thinkingLevel: "", custom: false });
+    fireEvent.click(screen.getByRole("button", { name: /Effort Standard/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Extended/ }));
+    expect(states.at(-1)).toMatchObject({ thinkingLevel: "extended", custom: true });
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    fireEvent.keyDown(screen.getByTestId("model-search-input"), { key: "Escape" });
+    expect(states.at(-1)).toMatchObject({ thinkingLevel: "", custom: false });
+    expect(profile.ThinkingLevel).toBe("unsupported");
+  });
+
+  it("does not apply a gated or cross-provider profile through the palette", () => {
+    const states: RunConfigState[] = [];
+    const other = { ...PROFILE, ID: 9, Provider: "glm" };
+    renderToolbar({ profiles: [PROFILE, other], boundProvider: PROFILE.Provider,
+      providers: [{ ...SERVED_PROVIDERS[0], gate: { reason: "not_signed_in" } }],
+      onChange: ({ state }) => states.push(state) });
+    for (const detail of [PROFILE, other]) {
+      act(() => window.dispatchEvent(new CustomEvent("smind:use-agent", { detail })));
+      expect(states.at(-1)?.baseAgentId).toBeNull();
+    }
   });
 });

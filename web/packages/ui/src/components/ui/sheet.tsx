@@ -334,10 +334,10 @@ function SheetContent({
       }
       const ev = new Event("escapekeydown", { cancelable: true })
       onEscapeKeyDownRef.current?.(ev)
-      if (ev.defaultPrevented) return
+      // A page inside the sheet can consume Escape. Suppress native dialog dismissal too.
       e.stopImmediatePropagation()
       e.preventDefault()
-      setOpen(false)
+      if (!ev.defaultPrevented) setOpen(false)
     }
     window.addEventListener("keydown", onKey, true)
     return () => window.removeEventListener("keydown", onKey, true)

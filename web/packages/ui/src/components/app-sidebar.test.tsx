@@ -1400,7 +1400,9 @@ describe("AppSidebar footer Host popover and agent palette entries (run-config I
     expect(byTitle.has("Settings: Profiles")).toBe(true);
     expect(byTitle.has("Settings: Providers")).toBe(true);
     expect(byTitle.has("New profile…")).toBe(true);
-    expect(byTitle.has("Use profile: Quick Fixes")).toBe(true);
+    for (const title of ["Use profile: Quick Fixes", "Choose model", "Cycle effort"]) {
+      expect(commands.filter((command) => command.title === title)).toHaveLength(1);
+    }
     // Settings -> Hosts exists in every build (this file runs as a web build); the old daemon entries are gone.
     expect(byTitle.has("Settings: Hosts")).toBe(true);
     expect(byTitle.has("Settings: Daemon server")).toBe(false);
