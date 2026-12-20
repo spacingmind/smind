@@ -168,6 +168,12 @@ tasks:
       - cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
       - task: lint:shell
       - task: lint:go
+      - task: lint:web
+
+  lint:web:
+    desc: ESLint for web/packages/ui (React hooks rules) against its bulk suppressions; fails on a new finding or a fixed one still suppressed (issue 1417)
+    cmds:
+      - cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' lint
 
   lint:go:
     desc: golangci-lint (pinned) against .golangci-baseline.txt; fails on a new finding or a fixed one still listed (issue 1416)
