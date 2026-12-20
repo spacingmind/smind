@@ -1,0 +1,35 @@
+# golangci-lint v2 (issue #1416). Run with `task lint:go`, which pins the
+# version and checks the findings against .golangci-baseline.txt: a new
+# finding fails, and a baselined finding that is gone must leave the baseline,
+# so it only shrinks. `task lint:go:baseline` rewrites it after a fix.
+version: "2"
+run:
+  tests: true
+linters:
+  default: none
+  enable:
+    - errcheck
+    - staticcheck
+    - unused
+    - gocritic
+  settings:
+    gocritic:
+      # The diagnostic checks find likely bugs; style and performance checks
+      # are a later, separate decision.
+      enabled-tags:
+        - diagnostic
+  exclusions:
+    # Unchecked Close, Flush, Remove and fmt.Fprint* errors are the accepted
+    # idiom here (std-error-handling); generated code is not ours to fix.
+    generated: lax
+    presets:
+      - std-error-handling
+      - common-false-positives
+    rules:
+      # A test that ignores an error fails on the assertion after it.
+      - path: _test\.go
+        linters:
+          - errcheck
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0
