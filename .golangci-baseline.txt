@@ -1,0 +1,326 @@
+# golangci-lint baseline (issue #1416): count, file, linter, message. It only shrinks; see scripts/lintratchet.
+1	cmd/smind/automation.go	staticcheck	S1009: should omit nil check; len() for nil maps is defined as zero
+1	cmd/smind/automation.go	staticcheck	SA4006: this value of sig is never used
+1	cmd/smind/browser_test.go	staticcheck	S1030: should use out.Bytes() instead of []byte(out.String())
+1	cmd/smind/direct_cli_test.go	staticcheck	SA1019: (net/http/httputil.ReverseProxy).Director has been deprecated since Go 1.26 and an alternative has been available since Go 1.20: Use Rewrite instead. 
+1	cmd/smind/direct_cli_test.go	unused	func postLogin is unused
+1	cmd/smind/docs_drift_test.go	staticcheck	SA1019: go/parser.ParseDir has been deprecated since Go 1.25 and an alternative has been available since Go 1.11: ParseDir does not consider build tags when associating files with packages. For precise information about the relationship between packages and files, use golang.org/x/tools/go/packages, which can also optionally parse and type-check the files too. 
+1	cmd/smind/doctor_test.go	gocritic	filepathJoin: "cfg\x1b[31mred" contains a path separator
+1	cmd/smind/doctor_test.go	staticcheck	QF1001: could apply De Morgan's law
+1	cmd/smind/fleet_wire.go	staticcheck	QF1001: could apply De Morgan's law
+2	cmd/smind/host_read_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead
+1	cmd/smind/host_test.go	gocritic	elseif: can replace 'else {if cond {}}' with 'else if cond {}'
+1	cmd/smind/mcp_fast_test.go	gocritic	filepathJoin: "docs/a.md" contains a path separator
+1	cmd/smind/mcp_fast_test.go	gocritic	filepathJoin: "sub/b.txt" contains a path separator
+1	cmd/smind/mcp_run_tools.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	cmd/smind/mcp_task_send.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	cmd/smind/mcp_test.go	unused	func (*mcpTestEnv).daemonURL is unused
+1	cmd/smind/passive_claude_test.go	gocritic	unlambda: replace `func() time.Time { return time.Now() }` with `time.Now`
+1	cmd/smind/profile_test.go	staticcheck	S1021: should merge variable declaration with assignment on next line
+1	cmd/smind/relay.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	cmd/smind/relay.go	unused	func deriveGRPCWebAddress is unused
+1	cmd/smind/serve.go	gocritic	deferInLoop: Possible resource leak, 'defer' is called in the 'for' loop
+1	cmd/smind/serve.go	gocritic	exitAfterDefer: os.Exit will exit, and `defer closeLog()` will not run
+2	cmd/smind/task.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	cmd/smind/task.go	unused	type runStartResult is unused
+1	cmd/smind/task_wait_interrupted_test.go	staticcheck	SA4006: this value of env is never used
+1	internal/acp/acp_test.go	gocritic	exitAfterDefer: os.Exit will exit, and `defer os.RemoveAll(dir)` will not run
+1	internal/acp/client.go	staticcheck	QF1003: could use tagged switch on mode
+1	internal/auth/limiter.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/auth/roles.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/automation/cron.go	unused	func (*Cron).matches is unused
+1	internal/automation/engine.go	gocritic	sprintfQuotedString: use %#q instead of "`%s`" for backquoted strings
+1	internal/automation/memory.go	staticcheck	SA4006: this value of err is never used
+1	internal/automation/pilot_test.go	gocritic	sprintfQuotedString: use %q instead of "%s" for quoted strings
+1	internal/browser/broker.go	gocritic	sprintfQuotedString: use %q instead of "%s" for quoted strings
+1	internal/browser/broker_test.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/browser/broker_test.go	staticcheck	S1021: should merge variable declaration with assignment on next line
+2	internal/browser/broker_test.go	staticcheck	ST1018: string literal contains Unicode format characters, consider using escape sequences instead
+1	internal/browser/cdp.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/browser/launch.go	staticcheck	QF1011: could omit type error from declaration; it will be inferred from the right-hand side
+1	internal/browser/policy.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/browser/proxy.go	gocritic	ifElseChain: rewrite if-else to switch statement
+3	internal/browser/proxy.go	staticcheck	QF1008: could remove embedded field "Conn" from selector
+1	internal/browser/proxy.go	staticcheck	QF1008: could remove embedded field "Reader" from selector
+1	internal/browser/runsock/check.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/browser/runsock/hub_unix.go	gocritic	filepathJoin: "/tmp" contains a path separator
+1	internal/browser/runsock/hub_unix_test.go	staticcheck	QF1011: could omit type ProcTree from declaration; it will be inferred from the right-hand side
+3	internal/browser/session_test.go	staticcheck	QF1001: could apply De Morgan's law
+5	internal/browser/smoke_test.go	gocritic	commentedOutCode: may want to remove commented-out code
+4	internal/browsercard/card.go	gocritic	sprintfQuotedString: use %q instead of "%s" for quoted strings
+1	internal/browsercard/clean.go	unused	const daemonCheckMarker is unused
+1	internal/codex/codex_test.go	gocritic	exitAfterDefer: os.Exit will exit, and `defer os.RemoveAll(dir)` will not run
+1	internal/codex/steer_test.go	gocritic	unnecessaryDefer: defer cancel() is placed just before return
+1	internal/config/allowlist_defaults_test.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/config/config.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/config/learning.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/config/provider_instance_update.go	staticcheck	S1016: should convert m (type CustomModel) to modelFields instead of using struct literal
+1	internal/config/steward_test.go	gocritic	mapKey: suspicious whitespace in "alpha " key
+1	internal/connectivity/prober_test.go	unused	func (*clock).set is unused
+1	internal/crash/crash_test.go	staticcheck	SA5000: assignment to nil map
+1	internal/crash/hardening_test.go	staticcheck	SA5000: assignment to nil map
+1	internal/events/events_test.go	gocritic	sprintfQuotedString: use %q instead of "%s" for quoted strings
+1	internal/fasttools/fasttools.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/fleet/client/observe_test.go	staticcheck	QF1011: could omit type *wire.RunStatus from declaration; it will be inferred from the right-hand side
+1	internal/fleet/link/secrets_test.go	staticcheck	S1025: should use String() instead of fmt.Sprintf
+1	internal/fleet/serve/write.go	unused	const codeRunBusy is unused
+1	internal/forge/issue.go	gocritic	weakCond: suspicious `m == nil || m[1] == "."`; nil check may not be enough, check for len
+6	internal/forge/prerror.go	gocritic	sprintfQuotedString: use %#q instead of "`%s`" for backquoted strings
+1	internal/forge/url.go	gocritic	weakCond: suspicious `m == nil || m[1] == "."`; nil check may not be enough, check for len
+1	internal/gate/derive_test.go	unused	field fallbacks is unused
+1	internal/ghctx/details.go	gocritic	evalOrder: may want to evaluate u.String() before the return statement
+1	internal/gitsafe/audit_stripped_test.go	staticcheck	SA4006: this value of humanUnnamed is never used
+1	internal/gitsafe/clone.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/gitsafe/clone.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/gitstate/actions.go	gocritic	sprintfQuotedString: use %#q instead of "`%s`" for backquoted strings
+1	internal/gitstate/details_test.go	staticcheck	QF1008: could remove embedded field "pollerFix" from selector
+1	internal/gitstate/service.go	errcheck	Error return value of `s.recompute` is not checked
+1	internal/gitstate/service.go	unused	field loopCancel is unused
+1	internal/goal/grant_test.go	gocritic	mapKey: suspicious whitespace in " gmail = draft " key
+1	internal/history/native/acp_test.go	gocritic	assignOp: replace `req.Ref.Cwd = req.Ref.Cwd + "/gone"` with `req.Ref.Cwd += "/gone"`
+1	internal/history/native/native_test.go	gocritic	filepathJoin: "testdata/codex" contains a path separator
+1	internal/history/native/paths.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/history/native/projects.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/hygiene/docs_gates_test.go	gocritic	sprintfQuotedString: use %#q instead of "`%s`" for backquoted strings
+1	internal/hygiene/docs_gates_test.go	staticcheck	S1011: should replace loop with out = append(out, []string{"AGENTS.md"}...)
+1	internal/knowledge/service.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/learning/approval/approve_test.go	unused	func ptr is unused
+1	internal/learning/approval/helpers_test.go	unused	func (*fixture).skill is unused
+1	internal/learning/devseed/main.go	gocritic	commentedOutCode: may want to remove commented-out code
+1	internal/learning/gate/canonical_test.go	staticcheck	ST1018: string literal contains Unicode format characters, consider using escape sequences instead
+2	internal/learning/gate/canonical_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
+1	internal/learning/gate/step4_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
+1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills" contains a path separator
+1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/human/SKILL.md" contains a path separator
+1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-x" contains a path separator
+5	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-x/SKILL.md" contains a path separator
+1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-x/refs/notes.md" contains a path separator
+1	internal/learning/loads/loads_test.go	gocritic	filepathJoin: ".claude/skills/learned-xx/SKILL.md" contains a path separator
+1	internal/learning/probe/arm/materialise_test.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/learning/probe/contrast/contrast_test.go	unused	func f is unused
+1	internal/learning/probe/sandbox/attest.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/learning/probe/sandbox/env_test.go	gocritic	unlambda: replace `func(n string) (string, bool) { return os.LookupEnv(n) }` with `os.LookupEnv`
+1	internal/learning/probe/sandbox/launch_test.go	gocritic	assignOp: replace `texts["sprint"] = texts["sprint"] + fmtSprint(o)` with `texts["sprint"] += fmtSprint(o)`
+1	internal/learning/probe/sandbox/settings.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	internal/learning/probe/sandbox/tripwire_test.go	unused	func kinds is unused
+1	internal/learning/probe/service/eligibility_test.go	staticcheck	S1008: should use 'return r.Message != ""' instead of 'if r.Message == "" { return false }; return true'
+1	internal/learning/probe/service/probe_test.go	unused	field nothing is unused
+1	internal/learning/probe/service/service.go	unused	func (*Service).wasCancelled is unused
+1	internal/learning/probe/spike/spike.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	internal/learning/projection/preface_test.go	gocritic	offBy1: Index() can return -1; maybe you wanted to do Index()+1
+1	internal/learning/redact/redact.go	gocritic	weakCond: suspicious `g == nil || !isSecretKeyValue(g[1], g[3])`; nil check may not be enough, check for len
+1	internal/learning/reflector/prompts.go	staticcheck	QF1012: Use fmt.Fprintf(...) instead of WriteString(fmt.Sprintf(...))
+1	internal/learning/window/tool.go	unused	field resultSeq is unused
+1	internal/linereport/report.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/listeners/listeners_test.go	gocritic	deferInLoop: Possible resource leak, 'defer' is called in the 'for' loop
+2	internal/logging/crash.go	errcheck	Error return value of `debug.SetCrashOutput` is not checked
+1	internal/logging/logging_test.go	staticcheck	QF1012: Use fmt.Fprintf(...) instead of Write([]byte(fmt.Sprintf(...)))
+1	internal/memscope/memscope.go	errcheck	Error return value of `s.systemctl` is not checked
+1	internal/permpolicy/decide_test.go	gocritic	filepathJoin: "does/not/exist/yet" contains a path separator
+1	internal/permpolicy/engine.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/permpolicy/engine.go	staticcheck	SA4006: this value of target is never used
+1	internal/permpolicy/engine.go	unused	func fileState.sha is unused
+1	internal/permpolicy/floor_paths.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/permpolicy/floor_paths.go	unused	func secretName is unused
+1	internal/permpolicy/paths.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/permpolicy/segpaths.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/permpolicy/segpaths_script.go	gocritic	argOrder: "expression" and name arguments order looks reversed
+1	internal/permpolicy/segpaths_script.go	gocritic	argOrder: "file" and name arguments order looks reversed
+1	internal/permpolicy/split.go	gocritic	appendAssign: append result not assigned to the same slice
+2	internal/permpolicy/split.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/permpolicy/steward_baseline_test.go	unused	func baseline1479Normalize is unused
+1	internal/plugins/commands_themes_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
+1	internal/plugins/commands_themes_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead
+1	internal/plugins/consent.go	staticcheck	S1016: should convert s (type McpContribution) to McpEntry instead of using struct literal
+1	internal/plugins/contrib.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/plugins/contrib_test.go	gocritic	filepathJoin: "profiles/b.json" contains a path separator
+1	internal/plugins/contrib_test.go	gocritic	filepathJoin: "profiles/c.json" contains a path separator
+1	internal/plugins/contrib_test.go	gocritic	filepathJoin: "skills/x/leak" contains a path separator
+1	internal/plugins/contrib_test.go	gocritic	filepathJoin: "skills/x/leak.txt" contains a path separator
+1	internal/plugins/extract.go	errcheck	Error return value of `io.WriteString` is not checked
+1	internal/plugins/hooks.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/plugins/host/host.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/plugins/host/hosttest/helper.go	errcheck	Error return value of `out.Write` is not checked
+1	internal/plugins/manager.go	staticcheck	SA4006: this value of hash is never used
+1	internal/plugins/panels.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/plugins/panels_view_test.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/plugins/process_test.go	staticcheck	S1009: should omit nil check; len() for nil slices is defined as zero
+1	internal/plugins/semver.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/plugins/settings.go	unused	func (*Manager).storedSetting is unused
+2	internal/plugins/uiview/sanitize.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/plugins/uiview/sanitize.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/profiles/briefeval_test.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/profiles/rolesync_test.go	staticcheck	SA4006: this value of checks is never used
+1	internal/push/path_test.go	gocritic	filepathJoin: "/home/x" contains a path separator
+1	internal/qaframes/run.go	unused	type vkey is unused
+1	internal/quota/budget_harness_test.go	unused	const fetcherUsageBody is unused
+1	internal/quota/budget_harness_test.go	unused	const pathAnthropic is unused
+1	internal/quota/budget_harness_test.go	unused	const pathOpenAI is unused
+1	internal/quota/budget_harness_test.go	unused	const pathToken is unused
+1	internal/quota/budget_harness_test.go	unused	func (*env).state is unused
+1	internal/quota/budget_harness_test.go	unused	func (*usageServer).Calls is unused
+1	internal/quota/budget_harness_test.go	unused	func (*usageServer).MaxConcurrent is unused
+1	internal/quota/budget_harness_test.go	unused	func (*usageServer).PathCalls is unused
+1	internal/quota/budget_harness_test.go	unused	func (*usageServer).Set is unused
+1	internal/quota/budget_harness_test.go	unused	func (*usageServer).TokenCalls is unused
+1	internal/quota/budget_harness_test.go	unused	func newUsageServer is unused
+1	internal/quota/budget_harness_test.go	unused	func respondStatus is unused
+1	internal/quota/budget_harness_test.go	unused	func respondUsageOK is unused
+1	internal/quota/budget_harness_test.go	unused	type usageServer is unused
+1	internal/quota/passive_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead
+1	internal/readiness/readiness_test.go	gocritic	filepathJoin: ".github/workflows" contains a path separator
+1	internal/relay/bridge/bridge.go	unused	func sleepCtx is unused
+1	internal/relay/bridge/harness/main.go	gocritic	exitAfterDefer: os.Exit will exit, and `defer stop()` will not run
+1	internal/relay/client/integration_test.go	unused	field cert is unused
+1	internal/relay/devices/registry_review_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
+1	internal/relay/devices/registry_review_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead
+1	internal/relay/e2ee/v2_test.go	staticcheck	QF1011: could omit type func(io.ReadWriteCloser) (*Channel, error) from declaration; it will be inferred from the right-hand side
+1	internal/relay/e2ee/v2_test.go	staticcheck	QF1011: could omit type func(io.ReadWriteCloser, *KeyPair) (*Channel, error) from declaration; it will be inferred from the right-hand side
+1	internal/relay/e2ee/v2_test.go	staticcheck	ST1008: error should be returned as the last argument
+1	internal/relay/server/multidevice_test.go	unused	func (*mdStream).ended is unused
+1	internal/relay/server/origin.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/relay/server/run.go	gocritic	deferInLoop: Possible resource leak, 'defer' is called in the 'for' loop
+1	internal/runs/archive_latch_test.go	gocritic	unnecessaryDefer: defer release() is placed just before return
+1	internal/runs/browser_gate.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/runs/browser_gate.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/runs/capacity_nudge.go	gocritic	sprintfQuotedString: use %q instead of "%s" for quoted strings
+1	internal/runs/capacity_nudge_test.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/runs/capacity_nudge_test.go	staticcheck	QF1003: could use tagged switch on crowd
+1	internal/runs/claude_limit_test.go	gocritic	dupOption: function argument `taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5")` is duplicated
+1	internal/runs/cli_exit_test.go	gocritic	dupOption: function argument `taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5")` is duplicated
+1	internal/runs/cli_exit_test.go	unused	const cliExitSecret is unused
+1	internal/runs/contract_tools_test.go	staticcheck	S1009: should omit nil check; len() for nil slices is defined as zero
+1	internal/runs/decider_policy.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/runs/deny_continue_test.go	staticcheck	QF1003: could use tagged switch on mode
+1	internal/runs/efficiency.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/runs/failover.go	unused	func (*run).streamedText is unused
+2	internal/runs/fallback_test.go	gocritic	dupOption: function argument `taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5")` is duplicated
+1	internal/runs/isolation_test.go	gocritic	dupOption: function argument `taskrunner.WithDefaultModel(taskrunner.ProviderClaudeNative, "claude-haiku-5-5")` is duplicated
+1	internal/runs/memory_seed.go	gocritic	sprintfQuotedString: use %q instead of "%s" for quoted strings
+1	internal/runs/profile_limits_test.go	staticcheck	QF1002: could use tagged switch on err
+1	internal/runs/reconcile.go	errcheck	Error return value is not checked
+1	internal/runs/reconcile.go	staticcheck	SA4031(related information): this is the value of alive
+1	internal/runs/reconcile.go	staticcheck	SA4031: the checked variable contains a function and is never nil; did you mean to call it?
+1	internal/runs/reconcile_test.go	staticcheck	SA9003: empty branch
+1	internal/runs/reconcile_test.go	unused	func pidTable.Alive is unused
+1	internal/runs/reconcile_test.go	unused	type pidTable is unused
+2	internal/runs/registry.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/runs/registry.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	internal/runs/restart_resume.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/runs/skeleton_readers_test.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/runs/skeleton_test.go	unused	func (*skelEnv).excerpts is unused
+1	internal/runs/trace.go	unused	func (*Registry).startSpanFrom is unused
+2	internal/runs/tree_guard_test.go	staticcheck	QF1002: could use tagged switch on err
+1	internal/runs/tree_view.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/runs/wakemeter.go	gocritic	ifElseChain: rewrite if-else to switch statement
+2	internal/selfupdate/update_test.go	staticcheck	QF1008: could remove embedded field "fakeDaemon" from selector
+1	internal/server/direct.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/server/tailscale.go	gocritic	ifElseChain: rewrite if-else to switch statement
+6	internal/service/fake_test.go	staticcheck	QF1008: could remove embedded field "Env" from selector
+1	internal/service/fake_test.go	unused	field bad is unused
+1	internal/service/password_test.go	staticcheck	QF1008: could remove embedded field "Env" from selector
+1	internal/service/password_test.go	staticcheck	SA4006: this value of m is never used
+1	internal/service/service_test.go	gocritic	weakCond: suspicious `m == nil || m[1] != "not running"`; nil check may not be enough, check for len
+1	internal/service/service_test.go	gocritic	weakCond: suspicious `m == nil || unquoteEnvValue(m[1]) != home`; nil check may not be enough, check for len
+3	internal/service/service_test.go	staticcheck	QF1008: could remove embedded field "Env" from selector
+1	internal/service/windows.go	gocritic	unlambda: replace `func(s string) string { return html.EscapeString(s) }` with `html.EscapeString`
+1	internal/service/windows.go	staticcheck	ST1005: error strings should not be capitalized
+1	internal/service/windows_test.go	staticcheck	QF1001: could apply De Morgan's law
+3	internal/service/windows_test.go	staticcheck	QF1008: could remove embedded field "Env" from selector
+3	internal/service/windows_test.go	staticcheck	SA4006: this value of m is never used
+2	internal/skills/skills.go	gocritic	evalOrder: may want to evaluate e.selectSkills(opts) before the return statement
+1	internal/skills/skills_test.go	gocritic	weakCond: suspicious `m == nil || m[1] != s.Name`; nil check may not be enough, check for len
+1	internal/skills/skills_test.go	gocritic	weakCond: suspicious `m == nil || strings.TrimSpace(m[1]) == ""`; nil check may not be enough, check for len
+1	internal/srcupdate/srcupdate_test.go	gocritic	unlambda: replace `func() time.Time { return time.Now() }` with `time.Now`
+1	internal/steward/axis.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/store/accounts.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/chat_timeline.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/chats.go	errcheck	Error return value of `tx.Rollback` is not checked
+4	internal/store/fleet.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/fleet_watch.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/goal_criteria.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/goal_decisions.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/goal_drafts.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/goal_plans.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/goal_spend.go	errcheck	Error return value of `tx.Rollback` is not checked
+3	internal/store/goals.go	errcheck	Error return value of `tx.Rollback` is not checked
+4	internal/store/knowledge.go	errcheck	Error return value of `tx.Rollback` is not checked
+8	internal/store/learning.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/learning_counters.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/learning_probe.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/learning_snapshots.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/mcp_servers.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/migrate.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/quota_snapshots.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/retention.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/retention.go	gocritic	sloppyReassign: re-assignment to `err` can be replaced with `err := s.db.QueryRow(`PRAGMA freelist_count`).Scan(&pages)`
+1	internal/store/run_reply_test.go	unused	func newReplyRun is unused
+1	internal/store/run_skeleton.go	errcheck	Error return value of `tx.Rollback` is not checked
+2	internal/store/standing_rules.go	errcheck	Error return value of `tx.Rollback` is not checked
+1	internal/store/turn_undo.go	unused	func turnUndoColumns is unused
+1	internal/taskrunner/acp_elicitation_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead
+1	internal/taskrunner/mcp_test.go	gocritic	filepathJoin: `C:\\` contains a path separator
+1	internal/taskrunner/permission_detail.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/taskrunner/permission_detail.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/taskrunner/permission_detail_test.go	gocritic	filepathJoin: "a/b.txt" contains a path separator
+1	internal/taskrunner/question_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+00AD, consider using the '\u00ad' escape sequence instead
+4	internal/taskrunner/question_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200B, consider using the '\u200b' escape sequence instead
+1	internal/taskrunner/question_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+200D, consider using the '\u200d' escape sequence instead
+2	internal/taskrunner/question_test.go	staticcheck	ST1018: string literal contains the Unicode format character U+202E, consider using the '\u202e' escape sequence instead
+1	internal/taskrunner/run_contract_test.go	staticcheck	QF1003: could use tagged switch on p
+1	internal/testutil/home.go	unused	func safeRel is unused
+1	internal/toolcache/toolcache.go	staticcheck	QF1001: could apply De Morgan's law
+2	internal/validation/mutate.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	internal/validation/mutate.go	unused	func extractBackticks is unused
+12	internal/validation/mutate_test.go	gocritic	filepathJoin: "x/add.go" contains a path separator
+1	internal/validation/mutate_test.go	gocritic	filepathJoin: "x/link.go" contains a path separator
+2	internal/validation/mutate_test.go	gocritic	filepathJoin: "x/new.go" contains a path separator
+1	internal/validation/mutate_test.go	unused	func mutContract is unused
+1	internal/validation/verdict.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/workspace/agent_context.go	gocritic	weakCond: suspicious `m == nil || seen[m[1]]`; nil check may not be enough, check for len
+1	internal/workspace/agent_context.go	staticcheck	QF1002: could use tagged switch on track
+2	internal/workspace/clone.go	gocritic	sloppyReassign: re-assignment to `err` can be replaced with `err := ctx.Err()`
+1	internal/workspace/clone.go	gocritic	sloppyReassign: re-assignment to `err` can be replaced with `err := root.Mkdir(stageName, 0700)`
+1	internal/workspace/clone.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/workspace/clone_process_unix.go	errcheck	Error return value is not checked
+1	internal/workspace/clone_test.go	staticcheck	QF1011: could omit type context.Context from declaration; it will be inferred from the right-hand side
+1	internal/workspace/default_base.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	internal/workspace/new_folder.go	gocritic	sloppyReassign: re-assignment to `err` can be replaced with `err := m.checkNewFolderOverlap(real, resolvedVcs)`
+1	internal/workspace/new_folder.go	gocritic	sloppyReassign: re-assignment to `err` can be replaced with `err := m.checkNewFolderOverlap(target, vcs)`
+1	internal/workspace/new_folder.go	gocritic	sloppyReassign: re-assignment to `err` can be replaced with `err := validateNewFolderName(nf.Name)`
+1	internal/workspace/no_vcs.go	staticcheck	ST1005: error strings should not end with punctuation or newlines
+1	internal/workspace/pr_test.go	unused	func containsFlagValue is unused
+1	internal/workspace/search.go	unused	func taskSearchIndex is unused
+2	internal/workspace/setup_unix.go	errcheck	Error return value is not checked
+1	internal/workspace/task_ref.go	gocritic	wrapperFunc: suggestion: remote, branch, _ = strings.Cut(ref, "/")
+1	internal/workspace/task_slug_test.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/wsapi/account_usage_test.go	unused	field nextReq is unused
+1	internal/wsapi/builder_gate.go	errcheck	Error return value is not checked
+1	internal/wsapi/builder_gate.go	gocritic	sprintfQuotedString: use %#q instead of "`%s`" for backquoted strings
+1	internal/wsapi/config_handlers.go	errcheck	Error return value is not checked
+2	internal/wsapi/daemon_password.go	errcheck	Error return value is not checked
+1	internal/wsapi/files_binary_test.go	staticcheck	QF1011: could omit type DateTime from declaration; it will be inferred from the right-hand side
+1	internal/wsapi/fleet_host.go	unused	type fleetHostParams is unused
+1	internal/wsapi/fleet_remote_write_test.go	staticcheck	QF1008: could remove embedded field "fleetEnv" from selector
+1	internal/wsapi/forge_auth.go	gocritic	appendAssign: append result not assigned to the same slice
+1	internal/wsapi/forge_repos_test.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/wsapi/goal_criteria.go	errcheck	Error return value is not checked
+1	internal/wsapi/learning_test.go	staticcheck	QF1003: could use tagged switch on w.ID
+1	internal/wsapi/memory_test.go	staticcheck	SA4006: this value of res is never used
+1	internal/wsapi/plugin_session.go	errcheck	Error return value is not checked
+1	internal/wsapi/plugin_settings_test.go	staticcheck	SA4006: this value of runID is never used
+1	internal/wsapi/pr_handlers.go	errcheck	Error return value of `(*github.com/spacingmind/smind/internal/forge.PRError).With` is not checked
+1	internal/wsapi/preflight.go	staticcheck	QF1003: could use tagged switch on seat.ChildPolicy
+1	internal/wsapi/provider_default_model.go	unused	type providerSetDefaultModelResult is unused
+1	internal/wsapi/server.go	errcheck	Error return value of `t.ws.SetWriteDeadline` is not checked
+1	internal/wsapi/steward_collect_twoaxis.go	unused	func gitListDir is unused
+1	internal/wsapi/steward_seat.go	unused	func (*stewardHost).seatEntryFor is unused
+3	internal/wsapi/tailscale.go	errcheck	Error return value is not checked
+1	internal/wsapi/tailscale_test.go	unused	field persistFail is unused
+1	internal/wsapi/usage_test.go	gocritic	singleCaseSwitch: should rewrite switch statement to if statement
+1	internal/wsapi/validation_profiles.go	staticcheck	QF1001: could apply De Morgan's law
+1	internal/wsapi/workspace_clone.go	gocritic	ifElseChain: rewrite if-else to switch statement
+1	internal/wsapi/workspace_ssh.go	unused	var workspaceSSHMethods is unused
+1	internal/wsapi/wsapi_test.go	unused	func readEnvelopesFor is unused
+2	internal/wsmode/model_judge_test.go	gocritic	filepathJoin: "internal/auth/login.go" contains a path separator
+2	internal/wsmode/model_judge_test.go	gocritic	filepathJoin: "internal/billing/charge.go" contains a path separator

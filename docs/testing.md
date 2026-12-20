@@ -167,6 +167,17 @@ issue opens.
 
 ## CI integration
 
+### Go lint ratchet (issue #1416)
+
+`task lint:go` runs golangci-lint (version pinned in `Taskfile.yml`, run through `go run`, so nothing is installed
+on the host) with `.golangci.yml`: `errcheck`, `staticcheck`, `unused` and the diagnostic `gocritic` checks, with
+unchecked `Close`/`Flush`/`Remove`/`fmt.Fprint*` and errcheck in tests excluded. `scripts/lintratchet` compares the
+findings with `.golangci-baseline.txt` (file, linter and message, counted; no line numbers, so an edit above a finding
+does not churn it). A finding beyond the baseline fails, and so does a baselined finding that is gone but still
+listed: after fixing findings, `task lint:go:baseline` rewrites the file, so it only shrinks. `task lint` runs it. CI
+does not run it yet; issue #1416 holds the proposed `ci.yml` step. Package import seams stay in
+`internal/hygiene`'s AST test (#1411), so no `depguard` rules are configured.
+
 `.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
 the single aggregate status the develop ruleset requires (never rename it):
 

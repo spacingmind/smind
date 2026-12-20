@@ -1,5 +1,9 @@
 version: "3"
 
+vars:
+  # golangci-lint is run pinned through go run, never installed on the host (issue 1416).
+  GOLANGCI_LINT_VERSION: v2.16.0
+
 tasks:
   build:
     desc: Build web UI then the smind binary
@@ -163,6 +167,17 @@ tasks:
       # `task build` breaks.
       - cd web && bun install --frozen-lockfile && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
       - task: lint:shell
+      - task: lint:go
+
+  lint:go:
+    desc: golangci-lint (pinned) against .golangci-baseline.txt; fails on a new finding or a fixed one still listed (issue 1416)
+    cmds:
+      - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} run --issues-exit-code=0 --output.json.path=stdout ./... | go run ./scripts/lintratchet -baseline .golangci-baseline.txt
+
+  lint:go:baseline:
+    desc: Rewrite .golangci-baseline.txt from the current findings (after fixing some, or to accept a reviewed one)
+    cmds:
+      - go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@{{.GOLANGCI_LINT_VERSION}} run --issues-exit-code=0 --output.json.path=stdout ./... | go run ./scripts/lintratchet -baseline .golangci-baseline.txt -update
 
   lint:shell:
     desc: shellcheck the install and verify scripts
