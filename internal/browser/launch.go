@@ -2,6 +2,7 @@ package browser
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -17,7 +18,7 @@ import (
 // LaunchOpts describes one headless browser process.
 type LaunchOpts struct {
 	// ProfileRoot is the directory a fresh user-data-dir is made under; ""
-	// uses the system temp dir. A profile is never shared between sessions.
+	// uses the system temp dir for ephemeral launches only.
 	ProfileRoot string
 	// Workspace and Persistent name the workspace whose durable profile this
 	// session uses (ADR-0061 section 4): with Persistent set, one directory
@@ -175,6 +176,11 @@ const persistentPrefix = "profile-ws-"
 // persistent one. Two workspaces never share a directory: it is named by the
 // workspace id, which must be one plain name.
 func profileDir(o LaunchOpts) (dir string, keep bool, err error) {
+	if o.ProfileRoot != "" {
+		if err := os.MkdirAll(o.ProfileRoot, 0o700); err != nil {
+			return "", false, fmt.Errorf("browser: profile root: %w", err)
+		}
+	}
 	if !o.Persistent {
 		d, merr := os.MkdirTemp(o.ProfileRoot, profilePrefix)
 		if merr != nil {
@@ -182,14 +188,26 @@ func profileDir(o LaunchOpts) (dir string, keep bool, err error) {
 		}
 		return d, false, nil
 	}
-	if o.Workspace == "" || strings.ContainsAny(o.Workspace, "/\\") || strings.Contains(o.Workspace, "..") {
+	if o.ProfileRoot == "" || o.Workspace == "" || strings.ContainsAny(o.Workspace, "/\\") || strings.Contains(o.Workspace, "..") {
 		return "", false, fmt.Errorf("browser: a persistent profile needs one plain workspace id, not %q", o.Workspace)
 	}
 	d := filepath.Join(o.ProfileRoot, persistentPrefix+o.Workspace)
 	if merr := os.MkdirAll(d, 0o700); merr != nil {
 		return "", false, fmt.Errorf("browser: profile dir: %w", merr)
 	}
+	info, err := os.Lstat(d)
+	if err != nil || !info.IsDir() {
+		return "", false, errors.New("browser: persistent profile must be a private directory")
+	}
 	return d, true, nil
+}
+
+// ClearPersistentProfile removes only the named workspace profile after session shutdown.
+func ClearPersistentProfile(root string, workspaceID int64) error {
+	if root == "" || workspaceID <= 0 {
+		return errors.New("browser: missing profile root or workspace")
+	}
+	return os.RemoveAll(filepath.Join(root, fmt.Sprintf("%s%d", persistentPrefix, workspaceID)))
 }
 
 var sweepOnce sync.Map // profile root -> *sync.Once
@@ -219,14 +237,18 @@ func (l ChromeLauncher) Launch(ctx context.Context, o LaunchOpts) (Instance, err
 	}
 	args, err := buildArgs(dir, o)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		if !keep {
+			_ = os.RemoveAll(dir)
+		}
 		return nil, err
 	}
 	cmd := exec.Command(l.Path, args...)
 	cmd.Env = browserEnv(os.Environ())
 	conn, kill, err := startBrowser(cmd)
 	if err != nil {
-		_ = os.RemoveAll(dir)
+		if !keep {
+			_ = os.RemoveAll(dir)
+		}
 		return nil, fmt.Errorf("browser: start %s: %w", filepath.Base(l.Path), err)
 	}
 	inst := &chromeInstance{conn: conn, cmd: cmd, kill: kill, profileDir: dir, keepProfile: keep, exited: make(chan struct{})}

@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/spacingmind/smind/internal/testutil"
 )
 
 const testProxy = "127.0.0.1:9"
@@ -128,6 +130,7 @@ func profileAndPid(t *testing.T, profiles string) (dir string, pid int) {
 }
 
 func TestLauncherPipeRoundTrip(t *testing.T) {
+	testutil.Integration(t)
 	root := t.TempDir()
 	profiles := filepath.Join(root, "profiles")
 	_ = os.Mkdir(profiles, 0o700)
@@ -152,6 +155,7 @@ func TestLauncherPipeRoundTrip(t *testing.T) {
 }
 
 func TestLauncherCloseKillsTreeAndRemovesProfile(t *testing.T) {
+	testutil.Integration(t)
 	root := t.TempDir()
 	profiles := filepath.Join(root, "profiles")
 	_ = os.Mkdir(profiles, 0o700)
@@ -181,6 +185,7 @@ func TestLauncherCloseKillsTreeAndRemovesProfile(t *testing.T) {
 // session's close, and the stale-profile sweep never touches it. An ephemeral
 // close removes only the ephemeral directory.
 func Test_data_store_per_workspace(t *testing.T) {
+	testutil.Integration(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("shell fake browser")
 	}
@@ -262,6 +267,7 @@ func Test_data_store_per_workspace(t *testing.T) {
 }
 
 func TestLauncherKillsTheGroupEvenAfterTheLeaderExited(t *testing.T) {
+	testutil.Integration(t)
 	if runtime.GOOS == "windows" {
 		t.Skip("process groups")
 	}
@@ -309,6 +315,7 @@ func deadPid(t *testing.T) int {
 }
 
 func TestSweepStaleProfiles(t *testing.T) {
+	testutil.Integration(t)
 	root := t.TempDir()
 	dead := strconv.Itoa(deadPid(t))
 	mk := func(name, owner string, age time.Duration) string {
@@ -461,5 +468,38 @@ func TestBuildArgsSilencesBackgroundNetworking(t *testing.T) {
 	}
 	if strings.Count(strings.Join(args, " "), "--disable-features=") != 1 {
 		t.Error("exactly one --disable-features flag (a second one replaces the first)")
+	}
+}
+
+func TestFreshProfileRootAndFailedPersistentLaunch(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "browser")
+	a, keep, err := profileDir(LaunchOpts{ProfileRoot: root})
+	if err != nil || keep {
+		t.Fatalf("default profile: %s %v %v", a, keep, err)
+	}
+	b, keep, err := profileDir(LaunchOpts{ProfileRoot: root})
+	if err != nil || keep || a == b {
+		t.Fatalf("fresh profile: %s %v %v", b, keep, err)
+	}
+	opts := LaunchOpts{ProfileRoot: root, Persistent: true, Workspace: "1"}
+	dir, _, err := profileDir(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Missing proxy fails argument validation before any process can start.
+	if _, err = (ChromeLauncher{Path: "unused"}).Launch(context.Background(), opts); err == nil {
+		t.Fatal("missing proxy accepted")
+	}
+	if _, err = os.Stat(dir); err != nil {
+		t.Fatal("failed launch erased saved data", err)
+	}
+	if runtime.GOOS != "windows" {
+		if err = os.Symlink(dir, filepath.Join(root, "profile-ws-2")); err != nil {
+			t.Fatal(err)
+		}
+		opts.Workspace = "2"
+		if _, _, err = profileDir(opts); err == nil {
+			t.Fatal("followed link to another workspace")
+		}
 	}
 }

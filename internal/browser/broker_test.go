@@ -157,7 +157,9 @@ func TestBrokerRunAndWorkspaceComeFromTheCaller(t *testing.T) {
 	rig.call("browser_console", nil)
 	rig.mu.Lock()
 	defer rig.mu.Unlock()
-	if len(rig.runs) != 1 || rig.runs[0] != testRun {
+	want := testRun
+	want.Host = HostHeadless
+	if len(rig.runs) != 1 || rig.runs[0] != want {
 		t.Fatalf("the session is chosen from the caller's run: %+v", rig.runs)
 	}
 }
@@ -966,5 +968,33 @@ func TestAgentSeesNoRepeatedBrowserLabelInARefusal(t *testing.T) {
 	}
 	if AgentReason(errors.New("browser: address X is not allowed")) != "address X is not allowed" || AgentReason(errors.New("plain")) != "plain" {
 		t.Error("AgentReason strips exactly the leading label")
+	}
+}
+
+func Test_preview_navigation_updates_task_url(t *testing.T) {
+	var page any
+	sess, l := startTestSession(t, func(cfg *Config) {
+		cfg.Launcher.(*fakeLauncher).hook = func(f *fakeCDP, c fakeCall) (any, string) {
+			switch c.Method {
+			case "Page.navigate":
+				page = c.Params["url"]
+			case "Target.getTargetInfo":
+				return map[string]any{"targetInfo": map[string]any{"targetId": c.Params["targetId"], "url": page}}, ""
+			}
+			return defaultHook(f, c)
+		}
+	})
+	f, _ := l.last()
+	attachReady(t, f, "S1", "T1", 1)
+	r := newBrokerRigFor(t, sess, f, nil)
+	run := Run{TaskID: 7, WorkspaceID: 1, ID: "control"}
+	for _, origin := range []string{"http://localhost:3000", "http://localhost:4000"} {
+		res := r.b.Call(context.Background(), run, "browser_open", json.RawMessage(`{"url":"`+origin+`/private?token=hidden"}`))
+		if res.IsError {
+			t.Fatal(text(res))
+		}
+		if got, url := r.sess.CurrentControl(); got.TaskID != run.TaskID || got.ID != run.ID || url != origin {
+			t.Fatalf("control: %+v %q, want %+v %q", got, url, run, origin)
+		}
 	}
 }

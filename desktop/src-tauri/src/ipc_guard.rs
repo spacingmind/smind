@@ -92,6 +92,10 @@ fn verdict<E>(
 /// check reads the invocation's webview at call time and applies [`verdict`].
 fn check<R: Runtime>(invoke: &Invoke<R>) -> Result<(), String> {
     let webview = invoke.message.webview_ref();
+    // Even a trusted-origin frame must never grant the agent page IPC.
+    if webview.label() == crate::browser_host::host_label() {
+        return Err(REFUSED.to_string());
+    }
     let proxy = webview
         .try_state::<ProxyOrigin>()
         .map(|state| *state.inner());

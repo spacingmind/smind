@@ -77,6 +77,8 @@ type Result struct {
 // Run identifies the caller of a tool: the run (never taken from the
 // arguments), its workspace and whether its provider can read images.
 type Run struct {
+	Host        string // assigned by the broker after admission
+	TaskID      int64
 	ID          string
 	WorkspaceID int64
 	ImagesRead  bool
@@ -93,6 +95,7 @@ type Record struct {
 
 // BrokerConfig wires the broker to its environment.
 type BrokerConfig struct {
+	Desktop *DesktopRegistration
 	// Session returns the run's workspace session, starting it if needed.
 	Session func(ctx context.Context, run Run) (*Session, error)
 	// CloseSession ends a workspace's session (the run that used it ended).
@@ -250,6 +253,8 @@ func errResult(format string, a ...any) Result {
 	return Result{IsError: true, Content: []Content{{Type: "text", Text: cleanText(fmt.Sprintf(format, a...), 400)}}}
 }
 
+const outcomeError = "error"
+
 // Call runs one tool for a run. args is the raw JSON the agent supplied;
 // unknown fields are refused. The run, and so the workspace, always come from
 // run: a runId or workspace inside args is an unknown field.
@@ -265,7 +270,7 @@ func (b *Broker) Call(ctx context.Context, run Run, tool string, args json.RawMe
 	return res
 }
 
-func (b *Broker) call(ctx context.Context, run Run, tool string, raw json.RawMessage) (Result, string, string) {
+func (b *Broker) call(ctx context.Context, run Run, tool string, raw json.RawMessage) (result Result, target, outcome string) {
 	if !knownTool(tool) {
 		return errResult("unknown browser tool %q", cleanText(tool, 40)), "", "refused: unknown tool"
 	}
@@ -315,14 +320,24 @@ func (b *Broker) call(ctx context.Context, run Run, tool string, raw json.RawMes
 	}
 	b.users[run.WorkspaceID][run.ID] = struct{}{}
 	b.mu.Unlock()
+	run.Host = HostHeadless
+	if action := b.cfg.Desktop.acquire(cctx); action != nil {
+		run.Host = HostDesktop
+		cctx = action.ctx
+		defer func() {
+			if errors.Is(b.cfg.Desktop.finish(action), ErrDesktopHostGone) {
+				result, target, outcome = errResult("%s", AgentReason(ErrDesktopHostGone)), "", outcomeError
+			}
+		}()
+	}
 	sess, err := b.cfg.Session(cctx, run)
 	if err != nil {
 		wsl.Unlock()
 		var ue *UnavailableError
 		if errors.As(err, &ue) {
-			return errResult("%s", ue.Error()), "", "error"
+			return errResult("%s", ue.Error()), "", outcomeError
 		}
-		return errResult("browser unavailable: %s", AgentReason(err)), "", "error"
+		return errResult("browser unavailable: %s", AgentReason(err)), "", outcomeError
 	}
 	b.mu.Lock()
 	b.sessions[run.WorkspaceID] = sess
@@ -454,7 +469,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 		if errors.Is(err, ErrNavigationDenied) {
 			return errResult("%s", AgentReason(err)), a.URL, "refused: " + cleanText(strings.TrimPrefix(err.Error(), ErrNavigationDenied.Error()+": "), 120)
 		}
-		return errResult("%s: %s", tool, AgentReason(err)), a.URL, "error"
+		return errResult("%s: %s", tool, AgentReason(err)), a.URL, outcomeError
 	}
 	// Every tool but open works in THIS run's own tab; a tab argument may only
 	// name it. Runs of one workspace share one browser but never each other's tabs.
@@ -467,6 +482,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 		if a.Tab != "" && a.Tab != st.tab {
 			return "", errors.New("that tab does not belong to this run")
 		}
+		sess.markControl(run, st.tab)
 		return st.tab, nil
 	}
 	setTab := func(id string) { st.mu.Lock(); st.tab = id; st.mu.Unlock() }
@@ -494,6 +510,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 			return fail(err)
 		}
 		setTab(tab.ID)
+		sess.markControl(run, tab.ID)
 		body := fmt.Sprintf("tab %s\ntitle: %s\nurl: %s", tab.ID, tab.Title, tab.URL)
 		return b.page(sess, tab.URL, body), tab.URL, "ok"
 	case "browser_tabs":
@@ -512,7 +529,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 	case "browser_close":
 		id, err := ownTab()
 		if err != nil {
-			return errResult("browser_close: %s", AgentReason(err)), "", "error"
+			return errResult("browser_close: %s", AgentReason(err)), "", outcomeError
 		}
 		if err := sess.CloseTab(ctx, id); err != nil {
 			return fail(err)
@@ -522,7 +539,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 	case "browser_snapshot":
 		id, err := ownTab()
 		if err != nil {
-			return errResult("browser_snapshot: %s", AgentReason(err)), "", "error"
+			return errResult("browser_snapshot: %s", AgentReason(err)), "", outcomeError
 		}
 		sn, err := sess.Snapshot(ctx, id)
 		if err != nil {
@@ -532,7 +549,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 	case "browser_screenshot":
 		id, err := ownTab()
 		if err != nil {
-			return errResult("browser_screenshot: %s", AgentReason(err)), "", "error"
+			return errResult("browser_screenshot: %s", AgentReason(err)), "", outcomeError
 		}
 		shot, err := sess.Screenshot(ctx, id)
 		if err != nil {
@@ -549,7 +566,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 	case "browser_console":
 		id, err := ownTab()
 		if err != nil {
-			return errResult("browser_console: %s", AgentReason(err)), "", "error"
+			return errResult("browser_console: %s", AgentReason(err)), "", outcomeError
 		}
 		lines := sess.ConsoleOf(id)
 		if len(lines) > maxConsoleOut {
@@ -564,7 +581,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 	case "browser_wait":
 		id, err := ownTab()
 		if err != nil {
-			return errResult("browser_wait: %s", AgentReason(err)), "", "error"
+			return errResult("browser_wait: %s", AgentReason(err)), "", outcomeError
 		}
 		d := time.Duration(a.Seconds) * time.Second
 		found, cur, err := sess.WaitFor(ctx, id, a.Text, a.URL, d)
@@ -577,7 +594,7 @@ func (b *Broker) exec(ctx context.Context, run Run, st *runState, sess *Session,
 		}
 		return b.page(sess, cur, body), cur, "ok"
 	}
-	return errResult("unknown browser tool"), "", "error"
+	return errResult("unknown browser tool"), "", outcomeError
 }
 
 // sharedWithOthers reports whether another live run uses this workspace's

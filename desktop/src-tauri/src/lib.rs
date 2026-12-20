@@ -23,7 +23,7 @@ mod assets;
 mod attention_focus;
 mod audit_guard;
 mod banner;
-mod browser_host;
+pub mod browser_host;
 mod client_watch;
 mod coalesce;
 mod commands;
@@ -266,6 +266,13 @@ pub fn run() {
                     proxy_state.clone(),
                     proxy_port::load(&proxy_port_path),
                 ))?;
+            // Reserve the proxy even when the agent runs headlessly. Keep the
+            // listener record alive for the lifetime of the app.
+            let home = std::env::var("HOME").or_else(|_| std::env::var("USERPROFILE")).ok();
+            let token = dclient::config::local_token_path_from(
+                std::env::var("SMIND_HOME").ok().as_deref(), home.as_deref(),
+            ).ok_or("cannot locate the daemon listener directory")?;
+            app.manage(proxy_port::reserve(&token.with_file_name("listeners"), port)?);
             proxy_port::save(&proxy_port_path, port);
             // The calling origin every command is checked against, and the exact-origin capabilities (ADR-0013).
             ipc_guard::install(app, port);

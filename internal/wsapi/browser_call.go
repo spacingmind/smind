@@ -8,7 +8,6 @@ import (
 	"log"
 	"net"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -64,18 +63,14 @@ type browserHost struct {
 	reachList      func() []providers.BrowserReachEntry
 	// sessionLive says whether the workspace has a running browser session (the settings view).
 	sessionLive func(workspaceID int64) bool
-	// currentURL is the ORIGIN of that session's current page (the settings
+	// currentControl reports the controlling run and ORIGIN of that session's current page (the settings
 	// view's indicator): scheme, host and port, never a path, query or page
 	// text, and only while a session is live.
-	currentURL func(workspaceID int64) string
+	currentControl func(workspaceID int64) (browser.Run, string)
 	// desktop is the daemon's record of the one desktop browser host
 	// (browser.DesktopRegistration): empty until the desktop app's
 	// registration RPC exists, so every call routes to the headless host.
 	desktop *browser.DesktopRegistration
-	// daemonLocal says whether the daemon is local to a registered desktop
-	// host. Fail closed: false until the registration carries it (a remote
-	// daemon must never browse through someone's desktop app).
-	daemonLocal func() bool
 	// profileMode reads the workspace's stored profile mode ("ephemeral" or
 	// "persistent"; anything unreadable is the safe ephemeral default).
 	profileMode func(workspaceID int64) string
@@ -112,16 +107,16 @@ func newBrowserHost(db *store.Store, reg *runs.Registry) *browserHost {
 	h.endAllSessions = h.mgr.CloseAll
 	h.settings = db
 	h.sessionLive = func(ws int64) bool { return h.mgr.Live(sessionKey(ws)) }
-	h.currentURL = func(ws int64) string {
+	h.currentControl = func(ws int64) (browser.Run, string) {
 		s := h.mgr.Current(sessionKey(ws))
 		if s == nil {
-			return ""
+			return browser.Run{}, ""
 		}
-		return s.CurrentOrigin()
+		return s.CurrentControl()
 	}
 	h.closeSession = func(ws int64) { h.mgr.Close(sessionKey(ws)) }
 	h.desktop = &browser.DesktopRegistration{}
-	h.daemonLocal = func() bool { return false }
+
 	h.profileMode = func(ws int64) string {
 		s, err := h.settings.GetBrowserSettings(ws)
 		if err != nil || s.ProfileMode == "" {
@@ -166,6 +161,7 @@ func newBrowserHost(db *store.Store, reg *runs.Registry) *browserHost {
 		h.socks = hub
 	}
 	h.broker = browser.NewBroker(browser.BrokerConfig{
+		Desktop:      h.desktop,
 		Session:      h.session,
 		CloseSession: func(ws int64) { h.mgr.Close(sessionKey(ws)) },
 		Record:       h.record,
@@ -252,26 +248,10 @@ func (h *browserHost) session(ctx context.Context, run browser.Run) (*browser.Se
 	if !h.gate(run.WorkspaceID) {
 		return nil, errors.New("the browser is not enabled for this workspace")
 	}
-	// Host routing (ADR-0061 section 3, AC17). There is NO desktop driver
-	// yet: a "desktop" assignment still executes on the headless session
-	// below — only the DECISION is recorded on the session config, so the day
-	// the driver exists the same call already carries its assignment. A
-	// registration that dropped fails the call closed
-	// (browser.ErrDesktopHostGone): the headless launcher is never a silent
-	// fallback for a call that was assigned to the other host. A remote
-	// daemon never takes the desktop branch: daemonLocal is false without a
-	// local registration.
-	host := browser.HostHeadless
-	if h.desktop != nil {
-		// idle: the desktop host executes one call at a time and no call is
-		// executing on it (with no driver, none ever does); its own execution
-		// state, not this call site, will gate re-entrancy when the driver
-		// exists.
-		local := h.daemonLocal != nil && h.daemonLocal()
-		var err error
-		if host, err = h.desktop.Assigned(local, true, runtime.GOOS); err != nil {
-			return nil, err
-		}
+	// An assigned desktop action must never reach the Chromium launcher.
+	// Until a trusted transport is installed no desktop registers.
+	if run.Host == browser.HostDesktop {
+		return nil, browser.ErrDesktopHostGone
 	}
 	l, err := h.launcher()
 	if err != nil {
@@ -291,7 +271,6 @@ func (h *browserHost) session(ctx context.Context, run browser.Run) (*browser.Se
 	}
 	return h.startSession(ctx, browser.Config{
 		Workspace: sessionKey(run.WorkspaceID),
-		Host:      host, // the recorded routing decision, see the comment above
 		Launcher:  l,
 		Launch:    launch,
 		Policy:    pol,
@@ -521,7 +500,7 @@ func (h *browserHost) callRun(ctx context.Context, runID string, taskID int64, t
 		}
 		return browser.Result{}, errors.New("browser: the browser is not enabled for this workspace")
 	}
-	run := browser.Run{ID: runID, WorkspaceID: ws, ImagesRead: h.imagesRead(runID)}
+	run := browser.Run{ID: runID, TaskID: taskID, WorkspaceID: ws, ImagesRead: h.imagesRead(runID)}
 	return h.broker.Call(ctx, run, tool, args), nil
 }
 

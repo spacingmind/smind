@@ -89,14 +89,7 @@ type Tab struct {
 
 // Config configures one workspace session.
 type Config struct {
-	Workspace string
-	// Host RECORDS which host the session's calls were assigned to (ADR-0061
-	// section 3): "desktop" when the daemon is local and the desktop host is
-	// registered and idle, "headless" otherwise. Until the desktop driver
-	// exists a "desktop" assignment still executes on the headless browser
-	// below, so this is a record of the routing decision, deliberately not
-	// part of the manager's config key.
-	Host        string
+	Workspace   string
 	Launcher    Launcher
 	Launch      LaunchOpts
 	Policy      Policy
@@ -134,18 +127,19 @@ type Session struct {
 	inst  Instance
 	cl    *Client
 
-	mu       sync.Mutex
-	closed   bool
-	tabs     map[string]*tabState // by target id
-	notices  []Notice
-	console  []consoleLine
-	idle     *time.Timer
-	loads    map[string]chan struct{} // load waiters by cdp session id
-	dns      map[string]dnsEntry
-	tabSeq   int
-	current  string                      // target id of the tab the agent works in ("" until the first navigation)
-	snapRefs map[string]map[string]int64 // tab id -> ref ("e1") -> backend DOM node id, of the latest snapshot
-	navMu    sync.Mutex                  // one navigation at a time: a load waiter is per tab
+	mu         sync.Mutex
+	closed     bool
+	tabs       map[string]*tabState // by target id
+	notices    []Notice
+	console    []consoleLine
+	idle       *time.Timer
+	loads      map[string]chan struct{} // load waiters by cdp session id
+	dns        map[string]dnsEntry
+	tabSeq     int
+	controller Run                         // run that last operated the current tab
+	current    string                      // target id of the tab the agent works in ("" until the first navigation)
+	snapRefs   map[string]map[string]int64 // tab id -> ref ("e1") -> backend DOM node id, of the latest snapshot
+	navMu      sync.Mutex                  // one navigation at a time: a load waiter is per tab
 
 	lifecycle    chan Event   // attach, detach, dialog, download: handled in order
 	authNoted    atomic.Bool  // the one notice about a refused credentials request
@@ -296,7 +290,18 @@ func (s *Session) Close() {
 			s.idle.Stop()
 		}
 		s.mu.Unlock()
-		_ = s.inst.Close() // kill the browser first, then drop the connection
+		// Killing Chromium immediately loses recently issued login cookies.
+		// Keep the hard process-tree stop even if its CDP pipe wedges.
+		if chrome, ok := s.inst.(*chromeInstance); ok && chrome.keepProfile {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			go func() { _ = s.cl.Call(ctx, "", "Browser.close", nil, nil) }()
+			select {
+			case <-chrome.exited:
+			case <-ctx.Done():
+			}
+			cancel()
+		}
+		_ = s.inst.Close()
 		_ = s.cl.Close()
 		s.proxy.Close()
 		if s.cfg.OnClose != nil {
@@ -309,6 +314,10 @@ func (s *Session) Close() {
 // forgetTabLocked drops a tab and its snapshot refs together (s.mu held), so a
 // closed tab leaves nothing behind in snapRefs (#1376).
 func (s *Session) forgetTabLocked(id string) {
+	if s.current == id {
+		s.current = ""
+		s.controller = Run{}
+	}
 	delete(s.tabs, id)
 	delete(s.snapRefs, id)
 }
@@ -319,28 +328,34 @@ func (s *Session) Closed() bool {
 	return s.closed
 }
 
-// CurrentOrigin is the ORIGIN of the tab the agent works in (scheme, host,
-// port), "" when there is no tab or it cannot be read. That is all the
-// settings view may show of where the agent is: a page's paths, queries and
-// fragments are the page's own, never the indicator's (ADR-0061 section 10).
-func (s *Session) CurrentOrigin() string {
+// markControl pairs the run with its own tab. Runs may share a session.
+func (s *Session) markControl(run Run, tab string) {
 	s.mu.Lock()
-	cur := s.current
-	closed := s.closed
+	defer s.mu.Unlock()
+	if s.tabs[tab] != nil && !s.closed {
+		s.current = tab
+		s.controller = run
+	}
+}
+
+// CurrentControl reads the controller and its tab together. Only the origin
+// is safe to show; paths, queries and fragments can carry secrets.
+func (s *Session) CurrentControl() (Run, string) {
+	s.mu.Lock()
+	cur, run, closed := s.current, s.controller, s.closed
 	s.mu.Unlock()
 	if closed || cur == "" {
-		return ""
+		return Run{}, ""
 	}
 	ctx, cancel := s.bgCtx()
 	defer cancel()
 	t, err := s.tabInfo(ctx, cur)
-	if err != nil {
-		return ""
+	if err == nil {
+		if o := originOf(t.URL); o != "(unknown)" {
+			return run, o
+		}
 	}
-	if o := originOf(t.URL); o != "(unknown)" {
-		return o
-	}
-	return ""
+	return run, ""
 }
 
 // begin marks activity and rejects use after close.
@@ -978,6 +993,7 @@ func (s *Session) Navigate(ctx context.Context, tabID, rawURL string) (Tab, erro
 	}
 	s.mu.Lock()
 	s.current = t.targetID
+	s.controller = Run{}
 	s.mu.Unlock()
 	loaded := make(chan struct{}, 1)
 	s.mu.Lock()

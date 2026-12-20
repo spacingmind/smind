@@ -30,9 +30,10 @@ function renderSection(handler: (method: string, params: unknown) => unknown) {
 function stateful(initial: Partial<BrowserSettingsView> = {}, refuse?: (host: string) => string | null) {
   let view = browserView(initial);
   const handler = (method: string, params: unknown) => {
-    const p = (params ?? {}) as { enabled?: boolean; allowAdd?: string[]; allowRemove?: string[] };
+    const p = (params ?? {}) as { enabled?: boolean; profileMode?: string; allowAdd?: string[]; allowRemove?: string[] };
     if (method === "browser.settings.get") return view;
     if (method === "browser.settings.set") {
+      if (p.profileMode) view = { ...view, profileMode: p.profileMode };
       if (typeof p.enabled === "boolean") view = { ...view, enabled: p.enabled };
       for (const h of p.allowAdd ?? []) {
         const why = refuse?.(h);
@@ -159,7 +160,7 @@ describe("browser section", () => {
     for (const id of ["browser-kill-switch", "browser-no-chrome", "browser-unavailable"]) expect(screen.queryByTestId(id)).toBeNull();
   });
 
-  it("the live indicator shows only while sessionLive and End session clears the data (AC6)", async () => {
+  it("the live indicator shows only while sessionLive and End session preserves saved data (AC6)", async () => {
     const s = stateful({ enabled: true, sessionLive: true });
     const d = renderSection(s.handler);
     await ready();
@@ -167,7 +168,22 @@ describe("browser section", () => {
     s.set({ sessionLive: false });
     fireEvent.click(screen.getByTestId("browser-end-session"));
     await waitFor(() => expect(screen.queryByTestId("browser-live")).toBeNull());
-    expect(writes(d)).toEqual([{ method: "browser.data.clear", params: { workspaceId: 1 } }]);
+    expect(writes(d)).toEqual([{ method: "browser.session.stop", params: { workspaceId: 1 } }]);
+  });
+
+  it("opts in to persistence for this workspace and can return to ephemeral", async () => {
+    const d = renderSection(stateful().handler);
+    await ready();
+    const toggle = screen.getByTestId("browser-persistent");
+    expect(toggle).toHaveAttribute("aria-checked", "false");
+    fireEvent.click(toggle);
+    await screen.findByText("Persistent profile");
+    fireEvent.click(toggle);
+    await screen.findByText("Ephemeral profile");
+    expect(writes(d).map((c) => c.params)).toEqual([
+      { workspaceId: 1, profileMode: "persistent" },
+      { workspaceId: 1, profileMode: "ephemeral" },
+    ]);
   });
 
   it("Clear browser data asks first and then calls browser.data.clear (AC6)", async () => {

@@ -79,15 +79,16 @@ func seatbeltQuote(p string) string {
 // seatbeltProfile allows everything except reading the contents of, or
 // writing, the hidden paths; the worktree is allowed back (it may live under
 // the daemon home). Metadata reads stay allowed so path lookups and getcwd
-// through ~/.smind to the worktree still work. Later rules win in seatbelt,
-// so the allow comes last.
+// through ~/.smind to the worktree still work. Match the denied operation
+// exactly. On macOS 27 a later file-read* rule does not override a specific
+// file-read-data denial for a nested worktree.
 func seatbeltProfile(hidden []string, worktree string) string {
 	var b strings.Builder
 	b.WriteString("(version 1)(allow default)")
 	for _, h := range hidden {
 		b.WriteString("(deny file-read-data file-write* (subpath " + seatbeltQuote(h) + "))")
 	}
-	b.WriteString("(allow file-read* file-write* (subpath " + seatbeltQuote(canonGatePath(worktree)) + "))")
+	b.WriteString("(allow file-read-data file-write* (subpath " + seatbeltQuote(canonGatePath(worktree)) + "))")
 	return b.String()
 }
 

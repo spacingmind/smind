@@ -142,6 +142,9 @@ func (s *liveDenySource) refresh() ([]browser.Endpoint, error) {
 	}
 	for _, e := range files {
 		if ep, ok := endpointOf(e); ok {
+			if e.Name == "desktop-proxy" {
+				out = append(out, browser.ProxyOriginDeny(ep.Port)...)
+			}
 			out = append(out, ep)
 		}
 	}

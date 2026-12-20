@@ -3,33 +3,9 @@
 //! webview the desktop app hosts so a person can watch what the agent's
 //! browser does, and the security floor it is built on.
 //!
-//! THIS FILE IS THE SHELL ONLY. Everything here is a pure function with its
-//! tests; nothing creates a window, nothing is called from `setup`, and no
-//! command is registered. The wire-up -- the host registration over the
-//! daemon connection, the builder that applies [`navigation_decision`] in
-//! `on_navigation` and [`new_window_decision`] in `on_new_window`, the data
-//! store per workspace, and the visible "agent is controlling the browser"
-//! indicator with its stop control -- arrives with the desktop driver PR;
-//! until then the headless host on the daemon remains the only host that
-//! executes a call.
-//!
-//! The security shape is fixed here, because it is what makes the webview
-//! safe to build at all (the threat model's "a page calling the desktop IPC"
-//! row):
-//!
-//! * The webview's label ([`host_label`]) is granted NOTHING: no capability's
-//!   `windows` list names it (a test pins both templates), so there is no
-//!   invoke bridge, no event listener, no window permission -- nothing.
-//! * The desktop proxy origin is never navigable from it: a page there is
-//!   trusted by [`crate::ipc_guard`] and holds the app's IPC bridge.
-//! * A page shown in it never matches the origin guard (a test pins that
-//!   too), which is the second, independent wall behind the empty grant.
-
-// Nothing in this file runs in the app yet (the driver PR wires it); the
-// functions are the shell's contract, unit-tested below, and dead code is
-// allowed until that PR calls them (the same discipline as `overlay_icon`'s
-// cfg_attr in lib.rs).
-#![allow(dead_code)]
+//! The macOS child uses Wry directly inside a Tauri window. It never
+//! receives Tauri initialization scripts or an IPC handler. Production
+//! registration and the daemon policy callback still need a trusted channel.
 
 use std::path::{Path, PathBuf};
 
@@ -56,11 +32,15 @@ pub fn data_store_dir(root: &Path, workspace_id: &str) -> Result<PathBuf, String
         return Err("the workspace id is empty".to_string());
     }
     if Path::new(workspace_id).is_absolute() {
-        return Err(format!("the workspace id {workspace_id:?} must not be an absolute path"));
+        return Err(format!(
+            "the workspace id {workspace_id:?} must not be an absolute path"
+        ));
     }
     for bad in ["..", "/", "\\"] {
         if workspace_id.contains(bad) {
-            return Err(format!("the workspace id {workspace_id:?} must not contain {bad:?}"));
+            return Err(format!(
+                "the workspace id {workspace_id:?} must not contain {bad:?}"
+            ));
         }
     }
     if workspace_id == "." {
@@ -109,14 +89,16 @@ pub fn navigation_decision(proxy: &ProxyOrigin, target: &Url) -> Result<(), Stri
 /// as a navigation is concerned (the browser resolves `localhost` and the rest
 /// of 127/8 to this machine, so all of these land on the trusted page).
 fn is_loopback_on_port(target: &Url, port: u16) -> bool {
-    if target.scheme() != "http" || target.port_or_known_default() != Some(port) {
+    if target.port_or_known_default() != Some(port) {
         return false;
     }
     match target.host() {
         Some(url::Host::Ipv4(v4)) => v4.is_loopback(),
-        Some(url::Host::Ipv6(v6)) => v6.is_loopback(),
+        Some(url::Host::Ipv6(v6)) => {
+            v6.is_loopback() || v6.to_ipv4_mapped().is_some_and(|ip| ip.is_loopback())
+        }
         Some(url::Host::Domain(d)) => {
-            let d = d.to_ascii_lowercase();
+            let d = d.trim_end_matches('.').to_ascii_lowercase();
             d == "localhost" || d.ends_with(".localhost")
         }
         _ => false,
@@ -129,6 +111,62 @@ fn is_loopback_on_port(target: &Url, port: u16) -> bool {
 /// driver answers a refused popup with `NewWindowResponse::Deny`.
 pub fn new_window_decision(proxy: &ProxyOrigin, target: &Url) -> Result<(), String> {
     navigation_decision(proxy, target)
+}
+
+/// The child is outside the Tauri webview registry. Navigation approval must
+/// come from the daemon for the specific workspace, including redirects.
+/// Popups never get an unmanaged webview, even for an allowed destination.
+#[cfg(target_os = "macos")]
+pub fn build_child(
+    parent: &tauri::WebviewWindow,
+    proxy: ProxyOrigin,
+    workspace: u64,
+    persistent: bool,
+    initial: Url,
+    check_url: impl Fn(&Url) -> bool + 'static,
+    title_changed: impl Fn(String) + 'static,
+) -> Result<wry::WebView, String> {
+    use wry::WebViewBuilderExtDarwin;
+    let allowed = std::rc::Rc::new(move |url: &Url| {
+        navigation_decision(&proxy, url).is_ok() && check_url(url)
+    });
+    if workspace == 0 || !allowed(&initial) {
+        return Err("invalid workspace or refused initial navigation".into());
+    }
+    let navigation = allowed.clone();
+    let mut builder = wry::WebViewBuilder::new()
+        .with_id(host_label())
+        .with_incognito(!persistent)
+        .with_devtools(false)
+        .with_download_started_handler(|_, _| false)
+        .with_document_title_changed_handler(title_changed)
+        .with_navigation_handler(move |raw| Url::parse(&raw).is_ok_and(|u| navigation(&u)))
+        .with_new_window_req_handler(move |raw, _| {
+            if let Ok(url) = Url::parse(&raw) {
+                if allowed(&url) {
+                    log::debug!("browser: refused an allowed destination in an unmanaged popup");
+                }
+            }
+            wry::NewWindowResponse::Deny
+        })
+        .with_url(initial.as_str());
+    if persistent {
+        // Older WKWebView silently falls back to the app's default store.
+        if !objc2::available!(macos = 14.0) {
+            return Err("isolated persistent profiles require macOS 14".into());
+        }
+        builder = builder.with_data_store_identifier(store_id(workspace));
+    }
+    builder
+        .build_as_child(parent)
+        .map_err(|err| err.to_string())
+}
+
+#[cfg(any(test, target_os = "macos"))]
+fn store_id(workspace: u64) -> [u8; 16] {
+    let mut id = *b"smind-ws00000000";
+    id[8..].copy_from_slice(&workspace.to_be_bytes());
+    id
 }
 
 #[cfg(test)]
@@ -156,6 +194,8 @@ mod tests {
 
     #[test]
     fn data_store_per_workspace() {
+        assert_ne!(store_id(1), store_id(2));
+        assert_eq!(store_id(1), store_id(1));
         let root = Path::new("/data/agent-browser");
         // One directory per workspace id: two ids never share one.
         let a = data_store_dir(root, "1").unwrap();
@@ -167,7 +207,10 @@ mod tests {
         assert_eq!(a, data_store_dir(root, "1").unwrap());
         // An id that could escape the root, or be the root, is refused.
         for bad in ["", "/etc", "a/b", "a\\b", "..", "x/../y", "."] {
-            assert!(data_store_dir(root, bad).is_err(), "{bad:?} must be refused");
+            assert!(
+                data_store_dir(root, bad).is_err(),
+                "{bad:?} must be refused"
+            );
         }
     }
 
@@ -181,11 +224,17 @@ mod tests {
             "http://127.0.0.2:47123/",
             "http://127.0.0.1:47123/app?k=x#frag",
             "http://localhost:47123/",
+            "http://localhost.:47123/",
+            "http://[::ffff:127.0.0.1]:47123/",
+            "https://127.0.0.1:47123/",
             "http://app.localhost:47123/",
             "http://[::1]:47123/",
             "http://user@127.0.0.1:47123/",
         ] {
-            assert!(navigation_decision(&proxy, &url(u)).is_err(), "{u} must be refused");
+            assert!(
+                navigation_decision(&proxy, &url(u)).is_err(),
+                "{u} must be refused"
+            );
         }
         // Every non-http(s) scheme is refused.
         for u in [
@@ -198,7 +247,10 @@ mod tests {
             "ftp://localhost/",
             "ws://localhost:3000/",
         ] {
-            assert!(navigation_decision(&proxy, &url(u)).is_err(), "{u} must be refused");
+            assert!(
+                navigation_decision(&proxy, &url(u)).is_err(),
+                "{u} must be refused"
+            );
         }
         // An ordinary http(s) page passes the shell's floor; the daemon's own
         // loopback/allowlist policy (shared by the driver PR) vets it further.
@@ -206,9 +258,11 @@ mod tests {
             "http://localhost:3000/",
             "http://127.0.0.1:47124/",
             "https://example.test/",
-            "https://127.0.0.1:47123/",
         ] {
-            assert!(navigation_decision(&proxy, &url(u)).is_ok(), "{u} must pass the shell");
+            assert!(
+                navigation_decision(&proxy, &url(u)).is_ok(),
+                "{u} must pass the shell"
+            );
         }
     }
 
@@ -238,30 +292,15 @@ mod tests {
 
     #[test]
     fn host_label_matches_no_capability() {
-        for (name, template) in [("proxy", PROXY_CAPABILITY), ("task-window", TASK_CAPABILITY)] {
-            let json: serde_json::Value =
-                serde_json::from_str(template).unwrap_or_else(|e| panic!("{name} template parses: {e}"));
-            let identifier = json["identifier"].as_str().unwrap_or("?");
-            let windows = json["windows"].as_array().unwrap_or_else(|| panic!("{name} windows list"));
-            assert!(!windows.is_empty(), "{name} template carries a windows list");
-            for w in windows {
-                let entry = w.as_str().unwrap_or("");
-                assert_ne!(
-                    entry,
-                    host_label(),
-                    "the {identifier} capability names the agent-browser webview"
-                );
-                assert!(
-                    !glob_matches(entry, host_label()),
-                    "the {identifier} capability pattern {entry:?} matches the agent-browser webview"
-                );
-            }
-            // The label never appears in a template at all, so a future edit cannot
-            // grant it by substring or glob without failing this test first.
-            assert!(
-                !template.contains(host_label()),
-                "the {name} capability template mentions the agent-browser label"
-            );
+        for (template, expected) in [
+            (PROXY_CAPABILITY, "main"),
+            (TASK_CAPABILITY, "task-*"),
+            (include_str!("../capabilities/default.json"), "main"),
+        ] {
+            let cap: serde_json::Value = serde_json::from_str(template).unwrap();
+            assert_eq!(cap["windows"], serde_json::json!([expected]));
+            assert!(cap.get("webviews").is_none());
+            assert!(!host_label().starts_with(expected.trim_end_matches('*')));
         }
     }
 
@@ -278,26 +317,12 @@ mod tests {
             "https://intranet.test/",
             "http://127.0.0.2:47123/",
         ] {
-            assert!(!proxy.matches(&url(u)), "{u} must not match the proxy origin");
+            assert!(
+                !proxy.matches(&url(u)),
+                "{u} must not match the proxy origin"
+            );
         }
         // Control: the guard itself is unchanged -- the app's own window still passes.
         assert!(proxy.matches(&url("http://127.0.0.1:47123/")));
-    }
-
-    /// A minimal glob (the `*` and `?` of a capability's window pattern), so the test can say
-    /// "no pattern matches the agent-browser label", not merely "no entry is spelled exactly like
-    /// it": `task-*` is a pattern, and a hostile or careless `agent-*` would match too.
-    fn glob_matches(pattern: &str, s: &str) -> bool {
-        let p: Vec<char> = pattern.chars().collect();
-        let s: Vec<char> = s.chars().collect();
-        fn go(p: &[char], s: &[char]) -> bool {
-            match p.first() {
-                None => s.is_empty(),
-                Some('*') => go(&p[1..], s) || (!s.is_empty() && go(p, &s[1..])),
-                Some('?') => !s.is_empty() && go(&p[1..], &s[1..]),
-                Some(&c) => !s.is_empty() && s[0] == c && go(&p[1..], &s[1..]),
-            }
-        }
-        go(&p, &s)
     }
 }
