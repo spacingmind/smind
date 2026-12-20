@@ -151,3 +151,19 @@ test('flake_report_weekly_issue_caps_body_under_github_limit_and_keeps_quarantin
     fs.rmSync(root, { recursive: true, force: true })
   }
 })
+
+test('weekly counts three parallel shards as one run alongside legacy results', () => {
+  const root = tmpDir()
+  try {
+    writeRun(root, 100)
+    for (const shard of [1, 2, 3]) {
+      writeRun(root, `101/e2e-timing-101-${shard}`, { wall: shard * 30000, flaky: shard === 1 })
+    }
+    const out = run('--weekly', root)
+    assert.match(out, /Runs analysed: 2 /)
+    assert.match(out, /1 of 4 spec runs/)
+    assert.match(out, /p95 run wall time: 90 s/)
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})

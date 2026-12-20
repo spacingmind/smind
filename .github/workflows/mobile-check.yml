@@ -95,6 +95,8 @@ jobs:
       # The shared relay client (web/packages/relay-client) is a bun workspace
       # member: its own tests (including the Go-vector test) and typecheck run here.
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+        with:
+          bun-version: "1.2.5"
         if: steps.changes.outputs.relevant == 'true'
 
       - name: Install the web workspace

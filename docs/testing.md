@@ -192,14 +192,22 @@ the single aggregate status the develop ruleset requires (never rename it):
 
 - `web-check`: web typecheck, the web build and the hosted-build guards.
 - `web-test (1..4)`: the vitest suites; `@smind/ui` is sharded 4 ways (`vitest --shard`), the two small packages run on shard 1. `web` aggregates both web jobs.
-- `go (runs|wsapi|cmd-smind|rest)`: the Go suite in four shards (the three slowest
-  packages each get a shard, `rest` is everything else). Each shard runs
-  `python3 scripts/test-isolation-proof.py --packages ...`, so every Go package still
-  runs once under isolation proof with snapshot comparison. `GOCACHE` and `GOMODCACHE`
-  are restored per shard (`actions/cache`, a new key per run plus a prefix restore).
+- `go` runs three test buckets apiece for `internal/runs`, `internal/wsapi` and
+  `cmd/smind`. `rest` runs all other packages, including subpackages. Each shard
+  uses `scripts/test-isolation-proof.py` with `-p=4`. `TestGoShardCoverage` checks
+  that the workflow patterns select each top-level test exactly once.
+  Only pushes to develop save per-shard Go caches. Scheduled weekly tests of
+  develop also save a shared fallback under the default branch (master), which
+  queue refs can restore.
 - `misc`: `go vet`, gofmt, shellcheck, the script and desktop/docs node tests, version sync
   and the plugin examples.
-- `ci`: fails unless `web`, `go` and `misc` all succeeded.
+- `ci` requires successful selection. It accepts success or a skip for `web`,
+  `go` and `misc`, and fails on cancellation or failure.
+
+Pushes run the full Go suite and skip web tests, web checks, misc and Windows.
+The separate Windows terminal job runs only on PRs that select Go. Only PR
+updates cancel earlier CI runs. Desktop checks skip same-repository
+`release-please--*` PRs. The misc version check covers both Cargo.lock files.
 
 `.github/workflows/mobile-check.yml` (check `typecheck, unit, integration`) is the other
 required check. Both workflows also run on `merge_group`, so the GitHub merge queue can
@@ -210,7 +218,10 @@ validate a queued PR; under `merge_group` mobile-check diffs
 imports them (transitively; test importers one hop), and decides whether `web` (`vitest
 --changed`), `go` and `misc` run. Docs-only changes run nothing. Shared inputs (`go.mod`,
 `go.sum`, `Taskfile.yml`, workflows, `internal/testutil/`, web package manifests and test
-setup, an unclassified path, no base, every push to a trunk branch) run the full set. Any
+setup) expand the relevant suite. Unknown paths or a missing base select everything.
+Release metadata, CHANGELOG.md and desktop version files select misc. Public docs
+select their Go test readers and the repo guards. Plugin examples follow the
+import graph from the package embedding the built-in packs. Any
 Go change also runs the packages whose tests read the whole tree (`repoWideGuardPackages`
 in `scripts/ciselect/select.go`, such as the `crash.Go` policy table and the tier drift
 check); `TestSelect_EveryRepoScanningTestIsAGuard` fails when a test that walks the tree

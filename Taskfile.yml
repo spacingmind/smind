@@ -39,6 +39,7 @@ tasks:
         fi
         for arch in amd64 arm64; do
           echo "building smind $v for linux/$arch"
+          if [ -n "${DOCKER_GO_CACHE:-}" ]; then export GOCACHE="$DOCKER_GO_CACHE/$arch"; fi
           CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -buildvcs=false -ldflags "-X github.com/spacingmind/smind/internal/version.Version=$v -X github.com/spacingmind/smind/internal/version.Commit=$short" -o bin/$arch/smind ./cmd/smind
         done
 

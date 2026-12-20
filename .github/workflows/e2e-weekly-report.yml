@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p reports
           for id in $(gh run list --workflow e2e.yml --limit 20 --json databaseId,conclusion --status completed --jq '.[].databaseId'); do
-            gh run download "$id" -n "e2e-timing-$id" -D "reports/$id" || true
+            gh run download "$id" -p "e2e-timing-$id*" -D "reports/$id" || true
           done
 
       - name: Report
