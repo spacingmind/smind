@@ -193,7 +193,8 @@ describe("Add project host step", () => {
     await act(async () => {
       fireEvent.click(open);
     });
-    fireEvent.change(screen.getByTestId("add-project-fleet-root-h1abc"), { target: { value: "/Users/me/work" } });
+    fireEvent.click(screen.getByTestId("add-project-fleet-root-h1abc"));
+    fireEvent.click(await screen.findByRole("option", { name: "/Users/me/work" }));
     fireEvent.change(screen.getByTestId("add-project-fleet-name-h1abc"), { target: { value: "widget" } });
     await act(async () => {
       fireEvent.click(screen.getByTestId("add-project-fleet-submit-h1abc"));

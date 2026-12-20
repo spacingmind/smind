@@ -4,6 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useDaemonConnection } from "@/lib/query/daemon-query-provider";
 import { queryKeys } from "@/lib/query-keys";
 
@@ -53,21 +54,21 @@ export function FleetProjectForm({ hostId, hostName, roots }: { hostId: string; 
     // A div, not a form: the step sits inside the dialog's own form, and Enter here must add on the host, not
     // submit the dialog.
     <div data-testid={`add-project-fleet-form-${hostId}`} className="flex flex-col gap-2 border-t border-border px-3 py-2.5">
-      <label className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
-        Inside
-        <select
-          data-testid={`add-project-fleet-root-${hostId}`}
-          value={root}
-          onChange={(e) => setRoot(e.target.value)}
-          className="w-full rounded-lg border border-input-border bg-input px-2.5 py-1 text-ui-base text-foreground outline-none hover:border-input-border-hover focus-visible:border-input-border-focused"
-        >
-          {roots.map((r) => (
-            <option key={r} value={r}>
-              {r}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
+        <span>Inside</span>
+        <Select value={root} onValueChange={setRoot}>
+          <SelectTrigger data-testid={`add-project-fleet-root-${hostId}`} aria-label="Folder to add the project in" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {roots.map((r) => (
+              <SelectItem key={r} value={r}>
+                {r}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <label className="flex flex-col gap-1 text-ui-sm text-foreground-muted">
         New folder name
         <Input
