@@ -131,7 +131,9 @@ var HumanOnlyRPCs = []string{
 	"chat.sendGrant.revoke",
 	"chat.sendGrant.list",
 	// workflow.* writes (#1294): workflows are human-authored (Discussion
-	// #1150 decision 2); an agent cannot define, start or steer one.
+	// #1150 decision 2); an agent cannot define, start or steer one. The
+	// one exception is workflow.agentStart, for a workflow the Human opted in
+	// with agentStart: true (the workflow_start MCP tool).
 	"workflow.save",
 	"workflow.delete",
 	"workflow.start",

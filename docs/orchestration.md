@@ -1745,6 +1745,7 @@ condition or a back edge is refused at save with "not supported yet".
 name: review
 description: build then review
 worktree: git          # git (default) or none
+agentStart: true       # optional: agents may start it with workflow_start
 steps:
   - id: write
     profile: builder   # an agent profile, by name
@@ -1778,14 +1779,20 @@ runs a failed or stopped run again from the step that failed, as a new
 attempt of that step only.
 
 Every write (save, delete, start, retry, stop) is Human-only; agents can
-neither read nor change workflows. RPCs: `workflow.list|get|save|delete|start|
-runs|run|retry|stop`. CLI: `smind workflow save|list|show|delete|start|runs|
+neither read nor change workflows. The one exception is starting a workflow
+the Human opted in: with `agentStart: true` in its definition, an agent run
+may start it with the `workflow_start` MCP tool (RPC `workflow.agentStart`,
+by name and input). The workspace is the agent's own task's, never a
+parameter; a run inside a workflow run's task tree is refused, so runs cannot
+start runs; a workflow has at most one agent-started run running at a time;
+and the run's origin is `agent`. Without the flag the tool is refused. RPCs:
+`workflow.list|get|save|delete|start|agentStart|runs|run|retry|stop`. CLI: `smind workflow save|list|show|delete|start|runs|
 run|retry|stop`. Web: the Automations page has a Workflows section that
 starts a workspace's saved workflow with an input and lists the newest runs
 with their current step, every step attempt (each linked to its chat), Retry
 for a failed or stopped run and Stop for a running one. It re-reads the runs
 every 10 seconds while one runs; workflows are still written and saved with
-the CLI. Not yet: an MCP tool to start a workflow.
+the CLI.
 
 ## Chat compaction (issue #1151)
 

@@ -51,6 +51,7 @@ var RunScopedMethods = []string{
 	"task.archive", "task.create", "task.diff", "task.follow", "task.get", "task.list", "task.tree", "task.unfollow",
 	"usage.summary",
 	"validation.contract.get", "validation.contract.submit", "validation.get", "validation.list", "validation.request", "validation.verdict.submit",
+	"workflow.agentStart", // only a workflow the Human opted in (agentStart: true), in the own task's workspace (#1294)
 	"workspace.list", "workspace.policy.get",
 }
 

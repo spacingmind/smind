@@ -416,15 +416,16 @@ var methodAccessTable = map[string]methodAccess{
 	"validation.verdict.submit":  accessOperator,
 
 	// Workflows
-	"workflow.list":   accessReadOnly,
-	"workflow.get":    accessReadOnly,
-	"workflow.runs":   accessReadOnly,
-	"workflow.run":    accessServiceOp,
-	"workflow.start":  accessServiceOp,
-	"workflow.stop":   accessServiceOp,
-	"workflow.retry":  accessServiceOp,
-	"workflow.save":   accessAdmin,
-	"workflow.delete": accessAdmin,
+	"workflow.list":       accessReadOnly,
+	"workflow.get":        accessReadOnly,
+	"workflow.runs":       accessReadOnly,
+	"workflow.run":        accessServiceOp,
+	"workflow.start":      accessServiceOp,
+	"workflow.agentStart": accessServiceOp,
+	"workflow.stop":       accessServiceOp,
+	"workflow.retry":      accessServiceOp,
+	"workflow.save":       accessAdmin,
+	"workflow.delete":     accessAdmin,
 
 	// Workspaces
 	"workspace.list":              accessReadOnly,

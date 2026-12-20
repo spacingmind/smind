@@ -49,7 +49,11 @@ type Definition struct {
 	Description string `yaml:"description,omitempty" json:"description,omitempty"`
 	// Worktree is the run task's worktree mode: git (default) or none.
 	Worktree string `yaml:"worktree,omitempty" json:"worktree,omitempty"`
-	Steps    []Step `yaml:"steps" json:"steps"`
+	// AgentStart lets an agent run start this workflow with the
+	// workflow_start MCP tool, in its own task's workspace. Off by default:
+	// the Human opts each workflow in.
+	AgentStart bool   `yaml:"agentStart,omitempty" json:"agentStart,omitempty"`
+	Steps      []Step `yaml:"steps" json:"steps"`
 	// Edges are optional: without them the steps run in the order written.
 	Edges []Edge `yaml:"edges,omitempty" json:"edges,omitempty"`
 }
