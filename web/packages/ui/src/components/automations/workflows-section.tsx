@@ -284,7 +284,7 @@ function RunRow({
       </div>
       <span className="text-ui-sm text-muted-foreground" data-testid={`workflow-run-times-${r.id}`}>
         Started {formatRelativeTime(r.startedAt)}
-        {r.origin === "automation" ? " by an automation" : ""}
+        {r.origin === "automation" ? " by an automation" : r.origin === "agent" ? " by an agent" : ""}
         {r.endedAt ? ` · ended ${formatRelativeTime(r.endedAt)}` : ""}
         {r.taskId > 0 && (
           <>

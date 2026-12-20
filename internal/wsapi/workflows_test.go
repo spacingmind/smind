@@ -97,6 +97,9 @@ func TestWorkflowRPC_HumanOnly(t *testing.T) {
 		if !strings.HasPrefix(m, "workflow.") {
 			t.Fatalf("unexpected method %s", m)
 		}
+		if m == "workflow.agentStart" { // the agents' one method; TestWorkflowRPC_AgentStart
+			continue
+		}
 		_, err := e.call(t, e.agent, m, map[string]any{"id": 1})
 		var ce *rpcCodeError
 		if !errors.As(err, &ce) || ce.code != codeForbidden {
@@ -177,5 +180,64 @@ func TestWorkflowRPC_NoEngine(t *testing.T) {
 	}
 	if _, err := e.call(t, e.human, "workflow.start", map[string]any{"workspaceId": e.ws, "name": "review"}); err == nil || !strings.Contains(err.Error(), "not running") {
 		t.Fatalf("start without engine: err=%v", err)
+	}
+}
+
+// TestWorkflowRPC_AgentStart: an agent starts only a workflow the Human opted
+// in (agentStart: true), in its own task's workspace, never from inside a
+// workflow run, and one agent-started run of a workflow at a time. The Human
+// cannot use the agents' method.
+func TestWorkflowRPC_AgentStart(t *testing.T) {
+	t.Parallel()
+	e := newWorkflowEnv(t, true)
+	var ce *rpcCodeError
+	refused := func(what string, err error, code string) {
+		t.Helper()
+		if !errors.As(err, &ce) || ce.code != code {
+			t.Fatalf("%s: err=%v, want code %s", what, err, code)
+		}
+	}
+	if _, err := e.call(t, e.human, "workflow.save", map[string]any{"workspaceId": e.ws, "definition": rpcWorkflowDef}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := e.call(t, e.human, "workflow.agentStart", map[string]any{"name": "review"})
+	refused("human caller", err, codeForbidden)
+	_, err = e.call(t, e.agent, "workflow.agentStart", map[string]any{"name": "review"})
+	refused("not opted in", err, codeForbidden)
+	if !strings.Contains(ce.msg, "agentStart") {
+		t.Fatalf("refusal should name agentStart: %q", ce.msg)
+	}
+	_, err = e.call(t, e.agent, "workflow.agentStart", map[string]any{"name": "nope"})
+	refused("unknown workflow", err, codeNotFound)
+
+	if _, err := e.call(t, e.human, "workflow.save", map[string]any{"workspaceId": e.ws, "definition": "agentStart: true\n" + rpcWorkflowDef}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := e.call(t, e.agent, "workflow.agentStart", map[string]any{"name": "review", "input": "the login page"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rv := res.(workflowRunView)
+	if rv.Run.Origin != workflow.OriginAgent || rv.Run.WorkspaceID != e.ws || rv.Run.Input != "the login page" || rv.Run.Status != store.WorkflowRunRunning {
+		t.Fatalf("run = %+v", rv.Run)
+	}
+	_, err = e.call(t, e.agent, "workflow.agentStart", map[string]any{"name": "review"})
+	refused("second agent run while one runs", err, codeInvalid)
+
+	// A run inside the workflow run's task tree cannot start one, even once
+	// the first run has stopped.
+	if _, err := e.call(t, e.human, "workflow.stop", map[string]any{"id": rv.Run.ID}); err != nil {
+		t.Fatal(err)
+	}
+	child, err := e.db.CreateTask(store.Task{WorkspaceID: e.ws, Title: "child", Status: "idle", ParentTaskID: &rv.Run.TaskID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	inner := &requestContext{runScoped: true, ident: runIdentity{taskID: child.ID, runID: "r2"}}
+	_, err = e.call(t, inner, "workflow.agentStart", map[string]any{"name": "review"})
+	refused("inside a workflow run", err, codeForbidden)
+	// The outside agent may start it again now that no agent run is running.
+	if _, err := e.call(t, e.agent, "workflow.agentStart", map[string]any{"name": "review"}); err != nil {
+		t.Fatalf("start after stop: %v", err)
 	}
 }

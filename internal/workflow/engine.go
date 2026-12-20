@@ -17,6 +17,8 @@ import (
 const (
 	OriginHuman      = "human"
 	OriginAutomation = "automation"
+	// OriginAgent is a run an agent started with workflow_start.
+	OriginAgent = "agent"
 )
 
 // interruptGrace is how long a step waits on an interrupted run before it

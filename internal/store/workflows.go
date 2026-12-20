@@ -217,6 +217,24 @@ func (s *Store) WorkflowRunByTask(taskID int64) (WorkflowRun, error) {
 	return scanWorkflowRun(s.db.QueryRow(`SELECT `+workflowRunColumns+` FROM workflow_runs WHERE task_id = ? ORDER BY id DESC LIMIT 1`, taskID))
 }
 
+// WorkflowRunInTaskTree reports whether taskID, or one of its ancestors, is
+// a workflow run's task: an agent inside a workflow run may not start another
+// workflow (workflow_start), so runs cannot start runs.
+func (s *Store) WorkflowRunInTaskTree(taskID int64) (bool, error) {
+	var n int
+	err := s.db.QueryRow(`WITH RECURSIVE up(id, depth) AS (
+			SELECT id, 0 FROM tasks WHERE id = ?
+			UNION ALL
+			SELECT t.parent_task_id, up.depth + 1 FROM tasks t JOIN up ON t.id = up.id
+			WHERE t.parent_task_id IS NOT NULL AND up.depth < 64
+		)
+		SELECT COUNT(*) FROM up JOIN workflow_runs r ON r.task_id = up.id`, taskID).Scan(&n)
+	if err != nil {
+		return false, fmt.Errorf("workflow run in task tree of %d: %w", taskID, err)
+	}
+	return n > 0, nil
+}
+
 // WorkflowRunFilter narrows ListWorkflowRuns; zero fields match all.
 type WorkflowRunFilter struct {
 	WorkspaceID int64  `json:"workspaceId"`

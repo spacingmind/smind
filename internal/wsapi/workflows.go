@@ -23,6 +23,9 @@ import (
 //	workflow.run     one run with every step attempt
 //	workflow.retry   run a failed or stopped run's step again, alone (HUMAN-ONLY)
 //	workflow.stop    stop a running run (HUMAN-ONLY)
+//	workflow.agentStart  an agent run starts a workflow of its own task's
+//	                     workspace, by name; only a workflow whose definition
+//	                     says agentStart: true (the workflow_start MCP tool)
 
 type workflowHost struct {
 	db  *store.Store
@@ -222,6 +225,67 @@ func workflowHandlers(h *workflowHost) map[string]handlerFunc {
 			}
 			return h.runView(m, r.ID)
 		}),
+		// workflow.agentStart is the one workflow method an agent has, and
+		// only for a workflow the Human opted in (agentStart: true). The
+		// workspace is the caller's task's, never a param; a run inside a
+		// workflow run's task tree cannot start one; and a workflow has at
+		// most one running agent-started run at a time.
+		"workflow.agentStart": func(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+			const m = "workflow.agentStart"
+			if rc == nil || !rc.runScoped || rc.ident.taskID <= 0 {
+				return nil, forbidden(m + " is the agents' tool: the Human starts workflows with workflow.start")
+			}
+			var p struct {
+				Name  string `json:"name"`
+				Input string `json:"input"`
+			}
+			if err := json.Unmarshal(raw, &p); err != nil {
+				return nil, fmt.Errorf("%s: invalid params: %w", m, err)
+			}
+			if p.Name == "" {
+				return nil, &rpcCodeError{code: codeInvalid, msg: m + ": name is required"}
+			}
+			task, err := h.db.GetTask(rc.ident.taskID)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", m, err)
+			}
+			wf, err := h.db.GetWorkflowByName(task.WorkspaceID, p.Name)
+			if err != nil {
+				return nil, workflowError(m, err)
+			}
+			d, err := workflow.FromJSON(wf.Definition)
+			if err != nil {
+				return nil, workflowError(m, err)
+			}
+			if !d.AgentStart {
+				return nil, forbidden(fmt.Sprintf("%s: workflow %q does not allow agents to start it (the Human sets agentStart: true in its definition)", m, wf.Name))
+			}
+			inRun, err := h.db.WorkflowRunInTaskTree(rc.ident.taskID)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", m, err)
+			}
+			if inRun {
+				return nil, forbidden(m + ": this task is part of a workflow run, and a workflow run cannot start another")
+			}
+			running, err := h.db.ListWorkflowRuns(store.WorkflowRunFilter{WorkflowID: wf.ID, Status: store.WorkflowRunRunning})
+			if err != nil {
+				return nil, workflowError(m, err)
+			}
+			for _, r := range running {
+				if r.Origin == workflow.OriginAgent {
+					return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: workflow %q already has an agent-started run (#%d) running", m, wf.Name, r.ID)}
+				}
+			}
+			eng, err := h.engine()
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", m, err)
+			}
+			r, err := eng.Start(context.WithoutCancel(ctx), wf, p.Input, workflow.OriginAgent, 0)
+			if err != nil && r.ID == 0 {
+				return nil, workflowError(m, err)
+			}
+			return h.runView(m, r.ID)
+		},
 		"workflow.runs": human("workflow.runs", func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
 			var p store.WorkflowRunFilter
 			if len(raw) > 0 {
