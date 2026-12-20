@@ -1,5 +1,8 @@
 import { taskHasGit, workspaceHasGit } from "@/lib/vcs";
 import { useSidebarAutomationFilterStore } from "@/stores/sidebar-automation-filter-store";
+import { useSidebarOtherClientsStore } from "@/stores/sidebar-other-clients-store";
+import { useClientPrincipal } from "@/hooks/use-client-principal";
+import { anyClientLabel, hasOtherClients, isOtherClients } from "@/lib/other-clients";
 import { AutomationChip } from "@/components/automations/automation-chip";
 import {
   createContext,
@@ -407,7 +410,21 @@ export function AppSidebar({
   /** A task was created through the New task dialog; falls back to `onSelectTask` (App uses it to also focus the composer). */
   onTaskCreated?: (task: Task) => void;
 }) {
-  const { workspaces, error, refresh } = useWorkspaceTree();
+  const { workspaces: allWorkspaces, error, refresh } = useWorkspaceTree();
+  // "Only workspaces added here" (issue 1142): on a daemon several clients share, hide the workspaces another client
+  // added. The sidebar asks who it is only once some workspace carries a client label, and shows the toggle only when
+  // something would be hidden; unlabelled workspaces are never hidden.
+  const principal = useClientPrincipal(anyClientLabel(allWorkspaces));
+  const otherClientsPresent = hasOtherClients(allWorkspaces, principal);
+  const hideOtherClients = useSidebarOtherClientsStore((s) => s.value);
+  const setHideOtherClients = useSidebarOtherClientsStore((s) => s.set);
+  const workspaces = useMemo(
+    () =>
+      allWorkspaces === null || !hideOtherClients || !otherClientsPresent
+        ? allWorkspaces
+        : allWorkspaces.filter((ws) => !isOtherClients(ws, principal)),
+    [allWorkspaces, hideOtherClients, otherClientsPresent, principal],
+  );
   const statusOverrides = useStatusOverrides(client, events ?? null);
   const workspaceIds = useMemo(() => (workspaces ?? []).filter(workspaceHasGit).map((ws) => ws.ID), [workspaces]);
   const gitByTask = useWorkspaceTaskGit(workspaceIds);
@@ -417,17 +434,19 @@ export function AppSidebar({
   // title -- this list changing (workspace/space/task fetch completing)
   // never itself fires anything; only a *new* attention reason while the
   // tab is hidden does, in the hook itself.
+  // From every workspace, also those the "Only workspaces added here" filter hides, so pins and notifications of a
+  // hidden workspace survive; the lists narrow through viewTasks.
   const allTasks = useMemo(
-    () => (workspaces ?? []).flatMap((ws) => [...ws.spaces.flatMap((sp) => sp.tasks), ...ws.ungroupedTasks]),
-    [workspaces],
+    () => (allWorkspaces ?? []).flatMap((ws) => [...ws.spaces.flatMap((sp) => sp.tasks), ...ws.ungroupedTasks]),
+    [allWorkspaces],
   );
   // null until the tree's first successful load (workspaces !== null), so
   // an archived/deleted task can be pruned from `pinned` without the
   // tree's empty *initial* render wiping a persisted pin out before the
   // real fetch even lands -- see usePinnedTasks' own doc comment.
   const liveTaskIds = useMemo(
-    () => (workspaces === null ? null : new Set(allTasks.map((t) => t.ID))),
-    [workspaces, allTasks],
+    () => (allWorkspaces === null ? null : new Set(allTasks.map((t) => t.ID))),
+    [allWorkspaces, allTasks],
   );
   const { pinned, togglePin } = usePinnedTasks(liveTaskIds);
   // Collapsed-parent state for the tree view (PR-U1), pruned against the
@@ -444,9 +463,18 @@ export function AppSidebar({
   // notifications and selection. A child whose parent was filtered out is an orphan, which nestTasks makes a root.
   const automationOnly = useSidebarAutomationFilterStore((s) => s.value);
   const setAutomationOnly = useSidebarAutomationFilterStore((s) => s.set);
+  const shownWorkspaceIds = useMemo(
+    () => (workspaces === allWorkspaces || workspaces === null ? null : new Set(workspaces.map((ws) => ws.ID))),
+    [workspaces, allWorkspaces],
+  );
   const viewTasks = useMemo(
-    () => (automationOnly ? allTasks.filter((t) => t.automationId !== undefined) : allTasks),
-    [allTasks, automationOnly],
+    () =>
+      allTasks.filter(
+        (t) =>
+          (!automationOnly || t.automationId !== undefined) &&
+          (shownWorkspaceIds === null || shownWorkspaceIds.has(t.WorkspaceID)),
+      ),
+    [allTasks, automationOnly, shownWorkspaceIds],
   );
   const taskForest = useMemo(() => nestTasks(viewTasks), [viewTasks]);
   const treeActionAvailability = useMemo(
@@ -560,8 +588,8 @@ export function AppSidebar({
   }, [allTasks, onTasksChange]);
 
   useEffect(() => {
-    if (workspaces) onWorkspacesChange?.(workspaces);
-  }, [workspaces, onWorkspacesChange]);
+    if (allWorkspaces) onWorkspacesChange?.(allWorkspaces);
+  }, [allWorkspaces, onWorkspacesChange]);
 
   const { inSidebar: showUsageSummary } = useUsagePreferences();
   const [crud, setCrud] = useState<CrudTarget | null>(null);
@@ -768,7 +796,8 @@ export function AppSidebar({
   const paletteCombo = bindings.find((b) => b.action === "palette.open")?.effectiveCombo;
   const searchShortcut = paletteCombo ? formatCombo(paletteCombo, isMac) : null;
 
-  const empty = !error && workspaces !== null && workspaces.length === 0;
+  // Empty means no workspace at all: a filter that hides every one keeps the header, so its toggle can be turned off.
+  const empty = !error && allWorkspaces !== null && allWorkspaces.length === 0;
   // The "Started by automation" filter matching nothing replaces the lists
   // with one quiet line, exactly as a no-match search does (empty containers
   // under it would read as tasks hiding).
@@ -906,6 +935,20 @@ export function AppSidebar({
                       <Icons.automation />
                     </Button>
                   )}
+                  {!empty && otherClientsPresent && (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Only workspaces added here"
+                      title="Only workspaces added here"
+                      aria-pressed={hideOtherClients}
+                      data-testid="sidebar-other-clients-filter"
+                      className={cn(hideOtherClients && "bg-selected")}
+                      onClick={() => setHideOtherClients(!hideOtherClients)}
+                    >
+                      <Icons.host />
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
                     size="icon-sm"
@@ -1004,6 +1047,11 @@ export function AppSidebar({
                       onSelectTask={onSelectTask}
                       onArchiveTask={archiveTask}
                     />
+                  )}
+                  {!searching && workspaces !== null && workspaces.length === 0 && !empty && (
+                    <p data-testid="sidebar-other-clients-empty" className="px-2 py-2 text-ui-sm text-muted-foreground">
+                      Every workspace was added by another client
+                    </p>
                   )}
                   {!searching && automationEmpty && (
                     <p data-testid="sidebar-automation-filter-empty" className="px-2 py-2 text-ui-sm text-muted-foreground">
@@ -1160,7 +1208,7 @@ export function AppSidebar({
           )}
           {crud?.kind === "subTask" && (() => {
             const parent = crud.task;
-            const workspace = workspaces?.find((w) => w.ID === parent.WorkspaceID);
+            const workspace = allWorkspaces?.find((w) => w.ID === parent.WorkspaceID);
             return workspace ? (
               <CreateTaskDialog
                 client={client}

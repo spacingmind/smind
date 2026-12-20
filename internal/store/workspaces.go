@@ -23,6 +23,17 @@ func validateWorkspaceVcs(vcs string) error {
 	return nil
 }
 
+// SetWorkspaceCreatedByClient records which client added workspace id
+// (#1142): a principal such as "local:<clientId>" or "device:<id>". The
+// sidebar's "hide other clients' workspaces" filter compares it with the
+// reader's own principal. It only labels the row; nothing is authorised by it.
+func (s *Store) SetWorkspaceCreatedByClient(id int64, principal string) error {
+	if _, err := s.db.Exec(`UPDATE workspaces SET created_by_client = ? WHERE id = ?`, principal, id); err != nil {
+		return fmt.Errorf("set workspace %d client: %w", id, err)
+	}
+	return nil
+}
+
 // CreateWorkspace inserts a Git workspace, stamping created_at/updated_at.
 func (s *Store) CreateWorkspace(w Workspace) (Workspace, error) {
 	return s.CreateWorkspaceWithVcs(w.Path, w.Title, w.RoutingPolicy, VcsGit)
@@ -63,14 +74,14 @@ func (s *Store) CreateWorkspaceWithVcs(path, title, routingPolicy, vcs string) (
 }
 
 const workspaceColumns = `id, path, title, routing_policy, created_at, updated_at, COALESCE(setup_script, ''), COALESCE(teardown_script, ''), learning_mode, COALESCE(default_base, ''), vcs,
-	COALESCE(data_class, 'private'), COALESCE(allow_profiles, ''), COALESCE(deny_profiles, ''), COALESCE(allow_providers, ''), COALESCE(deny_providers, ''), COALESCE(allow_models, ''), COALESCE(deny_models, ''), default_profile_id, COALESCE(default_model, '')`
+	COALESCE(data_class, 'private'), COALESCE(allow_profiles, ''), COALESCE(deny_profiles, ''), COALESCE(allow_providers, ''), COALESCE(deny_providers, ''), COALESCE(allow_models, ''), COALESCE(deny_models, ''), default_profile_id, COALESCE(default_model, ''), COALESCE(created_by_client, '')`
 
 func scanWorkspace(row rowScanner) (Workspace, error) {
 	var w Workspace
 	var allowProfiles, denyProfiles, allowProviders, denyProviders, allowModels, denyModels string
 	var defaultProfileID sql.NullInt64
 	if err := row.Scan(&w.ID, &w.Path, &w.Title, &w.RoutingPolicy, &w.CreatedAt, &w.UpdatedAt, &w.SetupScript, &w.TeardownScript, &w.LearningMode, &w.DefaultBase, &w.Vcs,
-		&w.Policy.DataClass, &allowProfiles, &denyProfiles, &allowProviders, &denyProviders, &allowModels, &denyModels, &defaultProfileID, &w.Policy.DefaultModel); err != nil {
+		&w.Policy.DataClass, &allowProfiles, &denyProfiles, &allowProviders, &denyProviders, &allowModels, &denyModels, &defaultProfileID, &w.Policy.DefaultModel, &w.CreatedByClient); err != nil {
 		return Workspace{}, err
 	}
 	w.HasSetupScript, w.HasTeardownScript = w.SetupScript != "", w.TeardownScript != ""

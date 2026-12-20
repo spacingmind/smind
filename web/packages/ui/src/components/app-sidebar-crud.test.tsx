@@ -291,7 +291,7 @@ describe("AppSidebar CRUD", () => {
     fireEvent.click(screen.getByRole("button", { name: "Add project" }));
 
     const create = await waitFor(() => client.nth("workspace.create"));
-    expect(create.params).toEqual({ path: "/tmp/repo" });
+    expect(create.params).toEqual({ path: "/tmp/repo", clientId: expect.any(String) });
 
     await act(async () => {
       create.resolve({ ...WORKSPACE, Path: "/tmp/repo", Title: "" });

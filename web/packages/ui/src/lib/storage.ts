@@ -33,6 +33,8 @@ export const STORAGE_KEYS = {
   sidebarGroupMode: "smind:sidebar-group-mode",
   /** Whether the sidebar lists only tasks an automation started. */
   sidebarAutomationFilter: "smind:sidebar-automation-filter",
+  /** The sidebar's "Only workspaces added here" filter (issue 1142); see lib/sidebar-preferences.ts. */
+  sidebarHideOtherClients: "smind:sidebar-hide-other-clients",
   /** Whether the task header offers the "Set budget" chip (Settings > General > Features); off by default. */
   taskBudgets: "smind:task-budgets",
   collapsedTasks: "smind.sidebar.collapsedTasks",

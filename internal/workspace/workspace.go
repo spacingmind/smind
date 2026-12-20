@@ -204,6 +204,12 @@ func (m *Manager) MaxDepth() int {
 	return m.maxTaskDepth
 }
 
+// SetCreatedByClient labels workspace id with the client that added it
+// (#1142); see store.SetWorkspaceCreatedByClient.
+func (m *Manager) SetCreatedByClient(id int64, principal string) error {
+	return m.store.SetWorkspaceCreatedByClient(id, principal)
+}
+
 // CreateWorkspace resolves an absolute path to an existing folder, checks
 // that it is safe to use as a workspace, creates the Workspace row, and adds
 // each of accountIDs to its candidate account pool.

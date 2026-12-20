@@ -367,6 +367,8 @@ export interface Workspace {
   HasTeardownScript?: boolean;
   /** ADR-0039: the stored default-base override ("" = auto-detect); mirrors store.Workspace's field. */
   DefaultBase?: string;
+  /** Which client added the workspace (issue 1142): "local:<clientId>" or "device:<id>"; absent when unknown. */
+  createdByClient?: string;
   CreatedAt: string;
   UpdatedAt: string;
 }

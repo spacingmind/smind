@@ -102,10 +102,47 @@ func clientViewHandlers(h *clientViewHost) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"client.view.get": h.get,
 		"client.view.set": h.set,
+		"client.whoami":   h.whoami,
 	}
 }
 
 func devicePrincipal(deviceID string) string { return "device:" + deviceID }
+
+// clientPrincipal is who a human connection is, for labels such as the
+// workspace's createdByClient (#1142): a relay device by its verified id,
+// a direct connection by the clientId its browser sends. It is "" for an
+// agent run or when neither is known. It is a label, never an authority.
+func clientPrincipal(rc *requestContext, clientID string) string {
+	if rc == nil || rc.runScoped {
+		return ""
+	}
+	if rc.deviceID != "" {
+		return devicePrincipal(rc.deviceID)
+	}
+	if !clientViewTokenRE.MatchString(clientID) {
+		return ""
+	}
+	return "local:" + clientID
+}
+
+// whoami answers client.whoami {clientId} -> {principal}: the principal this
+// connection's rows are labelled with, so a client can tell its own
+// workspaces from other clients' (#1142).
+func (h *clientViewHost) whoami(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
+	const m = "client.whoami"
+	if err := refuseAgent(m, rc); err != nil {
+		return nil, err
+	}
+	var p struct {
+		ClientID string `json:"clientId"`
+	}
+	if len(raw) > 0 && string(raw) != "null" {
+		if err := json.Unmarshal(raw, &p); err != nil {
+			return nil, &rpcCodeError{code: codeInvalid, msg: m + ": invalid params"}
+		}
+	}
+	return map[string]string{"principal": clientPrincipal(rc, p.ClientID)}, nil
+}
 
 // key derives the row key from the connection and the params.
 func (h *clientViewHost) key(method string, rc *requestContext, p clientViewParams) (string, error) {

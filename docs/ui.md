@@ -242,6 +242,13 @@ zoom, transcript density) and the terminal's own font and colour theme.
   (worktree, base, space) for the host's project (`remote.read workspaces`), agent, model and first prompt, and submit
   sends `remote.write {op: "create", parentTaskId}`. The pick is remembered per client in `smind:new-task-host` and
   reused while that host still takes creates.
+- **Only workspaces added here (issue 1142):** `workspace.create` takes the browser's `clientId` and the daemon labels
+  the new workspace with the client that added it (`createdByClient`: `local:<clientId>` on a direct connection,
+  `device:<id>` over the relay, nothing for the CLI or an agent). `client.whoami {clientId}` gives a connection its own
+  label. When a workspace another client added is in the tree, the Task list header shows a host toggle that hides those
+  workspaces and their tasks (remembered per client in `smind:sidebar-hide-other-clients`); unlabelled workspaces always
+  stay, pins and notifications of hidden ones are kept, and a filter that hides every workspace says so. A clone is not
+  labelled yet (an older daemon refuses unknown clone params).
 - **Hosts popover** (footer icon) is about hosts and the daemon only: the connection state, this daemon (name and
   version), provider connectivity when the daemon knows any host (state and since time from `run.health`), the Daemon
   and Daemon server settings entries (desktop), the other saved connections (click to switch the

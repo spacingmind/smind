@@ -1343,6 +1343,13 @@ var migrations = []migration{
 			return nil
 		},
 	},
+	{
+		// #1142: which client added a workspace, for the sidebar filter.
+		name: "workspaces.created_by_client",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "workspaces", "created_by_client", "TEXT NOT NULL DEFAULT ''")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

@@ -341,13 +341,15 @@ func handleAccountList(registry *accounts.Registry) handlerFunc {
 }
 
 func handleWorkspaceCreate(wm *workspace.Manager) handlerFunc {
-	return func(_ context.Context, _ *requestContext, raw json.RawMessage) (any, error) {
+	return func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 		var p struct {
 			Path          string               `json:"path"`
 			NewFolder     *workspace.NewFolder `json:"newFolder"`
 			Title         string               `json:"title"`
 			RoutingPolicy string               `json:"routingPolicy"`
 			AccountIDs    []int64              `json:"accountIds"`
+			// ClientID labels the workspace with the browser that added it (#1142).
+			ClientID string `json:"clientId"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("workspace.create: invalid params: %w", err)
@@ -355,11 +357,35 @@ func handleWorkspaceCreate(wm *workspace.Manager) handlerFunc {
 		if strings.TrimSpace(p.Path) != "" && p.NewFolder != nil {
 			return nil, fmt.Errorf("specify either path or newFolder, not both")
 		}
+		var (
+			w   store.Workspace
+			err error
+		)
 		if p.NewFolder != nil {
-			return wm.CreateWorkspaceWithNewFolder(*p.NewFolder, p.Title, p.RoutingPolicy, p.AccountIDs)
+			w, err = wm.CreateWorkspaceWithNewFolder(*p.NewFolder, p.Title, p.RoutingPolicy, p.AccountIDs)
+		} else {
+			w, err = wm.CreateWorkspace(p.Path, p.Title, p.RoutingPolicy, p.AccountIDs)
 		}
-		return wm.CreateWorkspace(p.Path, p.Title, p.RoutingPolicy, p.AccountIDs)
+		if err != nil {
+			return w, err
+		}
+		return labelWorkspaceClient(wm.SetCreatedByClient, w, clientPrincipal(rc, p.ClientID)), nil
 	}
+}
+
+// labelWorkspaceClient records which client added w (#1142). The label only
+// drives a display filter, so a failure to store it is logged, not returned:
+// the workspace exists either way.
+func labelWorkspaceClient(set func(int64, string) error, w store.Workspace, principal string) store.Workspace {
+	if principal == "" || w.ID == 0 {
+		return w
+	}
+	if err := set(w.ID, principal); err != nil {
+		log.Printf("wsapi: %v", err)
+		return w
+	}
+	w.CreatedByClient = principal
+	return w
 }
 
 func handleWorkspaceList(wm *workspace.Manager) handlerFunc {

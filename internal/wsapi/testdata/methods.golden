@@ -45,6 +45,7 @@ chat.sendGrant.list
 chat.sendGrant.revoke
 client.view.get
 client.view.set
+client.whoami
 company.profile.get
 company.profile.set
 config.get

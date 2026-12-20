@@ -253,7 +253,7 @@ describe("Add project dialog", () => {
     fireEvent.click(screen.getByTestId("add-project-submit"));
 
     const create = await waitFor(() => client.nth("workspace.create"));
-    expect(create.params).toEqual({ path: "/tmp/repo" });
+    expect(create.params).toEqual({ path: "/tmp/repo", clientId: expect.any(String) });
     await act(async () => {
       create.reject(new Error("workspace.create: workspace: /tmp/repo is not a git repository"));
     });
@@ -360,7 +360,7 @@ describe("Add project open a folder", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     await flush();
-    expect(client.nth("workspace.create").params).toEqual({ path: "/w/plain" });
+    expect(client.nth("workspace.create").params).toEqual({ path: "/w/plain", clientId: expect.any(String) });
   });
 
   it("add_project_missing_folder_is_said_before_submit", async () => {
@@ -451,7 +451,7 @@ describe("Add project open a folder", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     const create = await waitFor(() => client.nth("workspace.create", 0));
-    expect(create.params).toEqual({ path: "/w/new2" });
+    expect(create.params).toEqual({ path: "/w/new2", clientId: expect.any(String) });
     const created: Workspace = { ...workspaceFixture("/w/new2", "New2"), ID: 9 };
     await act(async () => {
       create.resolve(created);
@@ -513,7 +513,7 @@ describe("Add project open a folder", () => {
       parent.resolve({ path: "/home/u/code", parent: "/home/u", entries: [{ name: "y", path: "/home/u/code/y", isGitRepo: true }] });
     });
     const create = await waitFor(() => client.nth("workspace.create", 0));
-    expect(create.params).toEqual({ path: "/home/u/code/y" });
+    expect(create.params).toEqual({ path: "/home/u/code/y", clientId: expect.any(String) });
   });
 
   it("add_project_copy_is_plain_and_the_host_chip_is_a_chip", async () => {
@@ -632,7 +632,7 @@ describe("Add project open a folder", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     const create = await waitFor(() => client.nth("workspace.create", 0));
-    expect(create.params).toEqual({ path: "/home/u/code/x" });
+    expect(create.params).toEqual({ path: "/home/u/code/x", clientId: expect.any(String) });
     const created = workspaceFixture("/home/u/code/x", "x");
     await act(async () => {
       create.resolve(created);
@@ -709,7 +709,7 @@ describe("Add project open a folder", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     const create = await waitFor(() => client.nth("workspace.create", 0));
-    expect(create.params).toEqual({ path: "/w/new" });
+    expect(create.params).toEqual({ path: "/w/new", clientId: expect.any(String) });
     const created: Workspace = { ...workspaceFixture("/w/new", "New"), ID: 9 };
     await act(async () => {
       create.resolve(created);
@@ -830,7 +830,7 @@ describe("Add project new project", () => {
     });
     const create = await waitFor(() => client.nth("workspace.create", 0));
     // A newFolder, never a path; git is the checkbox's own value.
-    expect(create.params).toEqual({ newFolder: { parent: "/home/u/code", name: "fresh", git: true } });
+    expect(create.params).toEqual({ newFolder: { parent: "/home/u/code", name: "fresh", git: true }, clientId: expect.any(String) });
     await act(async () => {
       create.resolve(workspaceFixture("/home/u/code/fresh", "Fresh"));
     });
@@ -861,7 +861,7 @@ describe("Add project new project", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     const plain = await waitFor(() => second.client.nth("workspace.create", 0));
-    expect(plain.params).toEqual({ newFolder: { parent: "/w", name: "plain", git: false }, title: "Plain notes" });
+    expect(plain.params).toEqual({ newFolder: { parent: "/w", name: "plain", git: false }, title: "Plain notes", clientId: expect.any(String) });
     await act(async () => {
       plain.resolve(workspaceFixture("/w/plain", "Plain"));
     });
@@ -968,7 +968,7 @@ describe("Add project new project", () => {
       fireEvent.click(screen.getByTestId("add-project-submit"));
     });
     const retry = await waitFor(() => client.nth("workspace.create", 1));
-    expect(retry.params).toEqual({ newFolder: { parent: "/w", name: "fresh", git: true }, title: "Taken notes" });
+    expect(retry.params).toEqual({ newFolder: { parent: "/w", name: "fresh", git: true }, title: "Taken notes", clientId: expect.any(String) });
     await act(async () => {
       retry.resolve(workspaceFixture("/w/fresh", "Fresh"));
     });
@@ -1771,7 +1771,7 @@ describe("Add project from a past session", () => {
       fireEvent.click(screen.getByTestId("add-project-session-row-0"));
     });
     const create = await waitFor(() => client.nth("workspace.create", 0));
-    expect(create.params).toEqual({ path: "/w/alpha-app" });
+    expect(create.params).toEqual({ path: "/w/alpha-app", clientId: expect.any(String) });
     // While it is in flight that row reads "Adding…", and no other action can start anything.
     expect(screen.getByTestId("add-project-session-row-0")).toHaveTextContent("Adding…");
     expect(screen.getByTestId("add-project-method-open")).toBeDisabled();
@@ -1847,7 +1847,7 @@ describe("Add project from a past session", () => {
       empty.resolve([]);
     });
     const adopt = await waitFor(() => fourth.client.nth("workspace.create", 0));
-    expect(adopt.params).toEqual({ path: "/w/gamma" });
+    expect(adopt.params).toEqual({ path: "/w/gamma", clientId: expect.any(String) });
     await act(async () => {
       adopt.resolve(workspaceFixture("/w/gamma", "Gamma"));
     });
@@ -1979,7 +1979,7 @@ describe("Add project from a past session", () => {
     // never falls through to the open step's submit ("Path is required.").
     fireEvent.keyDown(search, { key: "Enter" });
     const create = await waitFor(() => client.nth("workspace.create", 0));
-    expect(create.params).toEqual({ path: "/w/beta" });
+    expect(create.params).toEqual({ path: "/w/beta", clientId: expect.any(String) });
     expect(screen.queryByTestId("add-project-error")).toBeNull();
     await act(async () => {
       create.resolve(workspaceFixture("/w/beta", "Beta"));
