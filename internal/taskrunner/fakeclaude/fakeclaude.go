@@ -461,6 +461,11 @@ func Run() {
 			fmt.Fprintf(os.Stderr, "fake claude cli: write env-claudeai-mcp: %v\n", err)
 			os.Exit(1)
 		}
+		// Same for the Code Mode kill switch (issue #1105).
+		if err := os.WriteFile(filepath.Join(wd, "env-code-mode"), []byte(os.Getenv("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE")), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "fake claude cli: write env-code-mode: %v\n", err)
+			os.Exit(1)
+		}
 		// When --mcp-config names a file, snapshot its contents and the
 		// file/dir permission bits at spawn time (the runner removes the
 		// file once the run ends), so a test can assert on them.

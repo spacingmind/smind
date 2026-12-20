@@ -77,6 +77,12 @@ Capability flags on a spec drive the UI and the runner: auto-accept support, liv
 - Listings show only a fingerprint (last four hex characters) of a secret, never the value.
 - Provider secrets are write-only over the API: reads return names and a fingerprint (`internal/wsapi/provider_secrets.go`).
   Unverified: that every secret method is restricted to a human principal.
+- **Claude Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`)**: explicitly disabled (`"0"`) on all smind-launched Claude runs
+  (`claudeSettings` inline `--settings` in `internal/taskrunner/claude_git_settings.go`, and process env on isolated runs in
+  `internal/taskrunner/isolated.go`), and omitted from the Claude env allowlist (`internal/config/provider_env_kinds.go`).
+  A user's global `~/.claude/settings.json` or shell opt-in cannot silently enable Code Mode for smind seats; per-profile
+  opt-in is deferred until Claude Code supports Code Mode on the Agent SDK `stream-json` protocol and passes the safety spike
+  (#1105, #1224).
 
 ### Compatible-provider recipes
 

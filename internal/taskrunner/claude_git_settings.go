@@ -6,6 +6,13 @@ import (
 	"github.com/spacingmind/smind/internal/secretdeny"
 )
 
+// claudeCodeModeEnv is Claude Code's experimental Code Mode opt-in switch.
+// Claude Code treats a "0" in any layer (shell env, ~/.claude/settings.json,
+// --settings, or managed settings) as a hard off switch even if another layer
+// sets "1". smind pins it to "0" on every Claude launch until Code Mode is
+// supported and verified on the Agent SDK stream-json path (issues #1105, #1224).
+const claudeCodeModeEnv = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"
+
 // claudeSettings returns the inline --settings JSON for a claude-native run:
 // permissions.deny for smind's own secrets under home (every mode: the CLI
 // enforces deny rules in bypassPermissions too), permissions.ask for the host
@@ -19,8 +26,8 @@ import (
 // the card (gitrules.go).
 //
 // It also pins CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 so a seat never inherits a
-// user's global Code Mode opt-in (issue #1224); smind's claude-native path is
-// not validated against Code Mode.
+// user's global Code Mode opt-in (issues #1105, #1224); smind's claude-native
+// path is not validated against Code Mode.
 //
 // Limit: --settings is fixed when the CLI starts. A live switch into
 // bypassPermissions (SetPermissionMode) keeps asking for these operations
@@ -39,7 +46,7 @@ func claudeSettings(mode, home string, secretEnvNames []string) string {
 	perms["ask"] = append(ask, ClaudeHostFloorAskRules()...)
 	b, err := json.Marshal(map[string]any{
 		"permissions": perms,
-		"env":         map[string]string{"CLAUDE_CODE_EXPERIMENTAL_CODE_MODE": "0"},
+		"env":         map[string]string{claudeCodeModeEnv: "0"},
 	})
 	if err != nil {
 		return ""
