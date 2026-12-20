@@ -40,6 +40,10 @@ export class FleetDaemon extends FakeUsageDaemon {
   labelsError: string | null = null;
   /** Answers `workspace.list` (the approve dialog's write-workspace picker); their spaces and tasks are empty. */
   workspaceRows: { ID: number; Title: string }[] = [];
+  /** Answers `remote.targets` (issue 1142): each connected host's create and project eligibility. */
+  targets: { alias: string; hostId: string; create: boolean; projectRoots?: string[] }[] = [];
+  /** Makes `remote.write` refuse with this message. */
+  remoteWriteError: string | null = null;
 
   constructor() {
     super([]);
@@ -49,6 +53,16 @@ export class FleetDaemon extends FakeUsageDaemon {
       if (method === "workspace.list") {
         this.calls.push({ method, params });
         return this.workspaceRows;
+      }
+      if (method === "remote.targets") {
+        this.calls.push({ method, params });
+        return { hosts: this.targets };
+      }
+      if (method === "remote.write") {
+        this.calls.push({ method, params });
+        if (this.remoteWriteError) throw new Error(this.remoteWriteError);
+        const p = (params ?? {}) as { root?: string; name?: string };
+        return { op: "project", workspaceId: 99, path: `${p.root}/${p.name}`, events: [] };
       }
       if (!method.startsWith("fleet.host.")) return inner.call(this.client, method, params);
       this.calls.push({ method, params });

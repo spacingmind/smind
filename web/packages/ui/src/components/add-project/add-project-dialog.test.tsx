@@ -148,11 +148,11 @@ describe("Add project host step", () => {
     const mac = screen.getByTestId("add-project-host-fleet-h1abc");
     const nas = screen.getByTestId("add-project-host-fleet-h2nas");
     expect(mac).toHaveTextContent("mac");
-    expect(mac).toHaveTextContent("Adding projects on fleet hosts isn't supported yet");
+    expect(mac).toHaveTextContent("This host doesn't let this computer add projects");
     expect(mac).toHaveAttribute("aria-disabled", "true");
     // No alias: the host's own label is the name.
     expect(nas).toHaveTextContent("Nas");
-    expect(nas).toHaveTextContent("isn't supported yet");
+    expect(nas).toHaveTextContent("doesn't let this computer add projects");
     // Pending and revoked hosts are never listed.
     expect(screen.queryByTestId("add-project-host-fleet-h3pen")).toBeNull();
     expect(screen.queryByTestId("add-project-host-fleet-h4rev")).toBeNull();
@@ -167,8 +167,61 @@ describe("Add project host step", () => {
     // Clicking a fleet row sends nothing: the only client traffic is the
     // reads the harness itself makes (the events subscription and the host
     // list the step asked for).
-    const reads = new Set(["fleet.host.list", "events.subscribe"]);
+    const reads = new Set(["fleet.host.list", "events.subscribe", "remote.targets"]);
     expect(d.calls.filter((c) => !reads.has(c.method))).toEqual([]);
+  });
+
+  it("add_project_fleet_host_with_project_roots_adds_a_project_there", async () => {
+    // Issue 1142: a connected host whose grant names project folders offers "New project here"; the project is a
+    // new folder inside one of those folders, sent as remote.write {op: "project"}.
+    const d = new FleetDaemon();
+    d.hosts = [
+      fleetHost({ hostId: "h1abc", alias: "mac", label: "Mac", state: "approved" }),
+      fleetHost({ hostId: "h2nas", alias: "nas", label: "Nas", state: "approved" }),
+    ];
+    d.targets = [
+      { alias: "mac", hostId: "h1abc", create: true, projectRoots: ["/Users/me/code", "/Users/me/work"] },
+      { alias: "nas", hostId: "h2nas", create: true },
+    ];
+    renderWithDaemon(<HostStep />, d);
+    await flush();
+    await flush();
+
+    // The host without project folders keeps its reason.
+    expect(screen.getByTestId("add-project-host-fleet-h2nas")).toHaveTextContent("doesn't let this computer add projects");
+    const open = await screen.findByTestId("add-project-host-fleet-open-h1abc");
+    await act(async () => {
+      fireEvent.click(open);
+    });
+    fireEvent.click(screen.getByTestId("add-project-fleet-root-h1abc"));
+    fireEvent.click(await screen.findByRole("option", { name: "/Users/me/work" }));
+    fireEvent.change(screen.getByTestId("add-project-fleet-name-h1abc"), { target: { value: "widget" } });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-fleet-submit-h1abc"));
+    });
+    await flush();
+
+    const writes = d.calls.filter((c) => c.method === "remote.write");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]?.params).toEqual({ host: "h1abc", op: "project", root: "/Users/me/work", name: "widget", git: true });
+    expect(screen.getByTestId("add-project-fleet-done-h1abc")).toHaveTextContent("/Users/me/work/widget");
+  });
+
+  it("add_project_fleet_project_needs_a_folder_name", async () => {
+    const d = new FleetDaemon();
+    d.hosts = [fleetHost({ hostId: "h1abc", alias: "mac", label: "Mac", state: "approved" })];
+    d.targets = [{ alias: "mac", hostId: "h1abc", create: true, projectRoots: ["/Users/me/code"] }];
+    renderWithDaemon(<HostStep />, d);
+    await flush();
+    await flush();
+    await act(async () => {
+      fireEvent.click(await screen.findByTestId("add-project-host-fleet-open-h1abc"));
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByTestId("add-project-fleet-submit-h1abc"));
+    });
+    expect(screen.getByTestId("add-project-fleet-error-h1abc")).toHaveTextContent("Name the new folder.");
+    expect(d.calls.filter((c) => c.method === "remote.write")).toHaveLength(0);
   });
 
   it("add_project_saved_connections_are_listed_not_switchable", async () => {

@@ -108,6 +108,9 @@ type Limits struct {
 	MaxLiveAgents  int      `json:"maxLiveAgents"`
 	MaxWallSeconds int      `json:"maxWallSeconds"`
 	MaxCostUSD     float64  `json:"maxCostUsd"`
+	// ProjectRoots are the folders a project may be added under with
+	// fleet.workspace.create (issue #1142); empty without the project op.
+	ProjectRoots []string `json:"projectRoots,omitempty"`
 }
 
 // Info is the result of fleet.info.

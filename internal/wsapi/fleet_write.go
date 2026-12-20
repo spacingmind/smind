@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os/exec"
 	"strings"
 	"sync"
@@ -215,4 +216,24 @@ func startFleetIdemSweeper(st *store.Store, now func() time.Time) (stop func()) 
 		once.Do(func() { close(done) })
 		<-exited
 	}
+}
+
+// CreateProject is fleet.workspace.create's effect (issue #1142): a new folder
+// name directly under root, registered as a workspace like "Add project"'s
+// new-folder route. The serve layer has already matched root against the
+// grant's roots exactly. No path or OS error text is returned: the caller
+// sees only that the folder exists or could not be made.
+func (b *fleetBackend) CreateProject(root, name string, git bool, title string) (store.Workspace, error) {
+	if strings.TrimSpace(title) == "" {
+		title = name
+	}
+	w, err := b.a.wm.CreateWorkspaceWithNewFolder(workspace.NewFolder{Parent: root, Name: name, Git: git}, title, "", nil)
+	if err == nil {
+		return w, nil
+	}
+	if strings.Contains(err.Error(), "already exists") {
+		return store.Workspace{}, serve.NewRefusal(wire.CodeInvalid, "a folder with that name already exists there")
+	}
+	log.Printf("fleet: create project under a granted root: %v", err)
+	return store.Workspace{}, serve.NewRefusal(wire.CodeInvalid, "could not create the project folder on this host")
 }

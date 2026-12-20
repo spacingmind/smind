@@ -83,6 +83,15 @@ func (s *Server) write(principal, method string, raw json.RawMessage, now time.T
 			return nil, refuse(wire.CodeInvalid, err.Error())
 		}
 		return s.runWatch(principal, p, row)
+	case wire.MethodWorkspaceCreate:
+		var p wire.WorkspaceCreateParams
+		if err := decodeWrite(raw, &p); err != nil {
+			return nil, err
+		}
+		if err := p.Validate(); err != nil {
+			return nil, refuse(wire.CodeInvalid, err.Error())
+		}
+		return s.createProject(principal, method, p, now, row)
 	default:
 		return nil, refuse(wire.CodeInvalid, "unknown method")
 	}
@@ -441,4 +450,54 @@ func (s *Server) watchResult(st wire.RunStatus, journalSeq int64, done bool, res
 		out.WaitingPermission = s.opts.Backend.WaitingPermission(st.RunID)
 	}
 	return out
+}
+
+// ProjectBackend is the Backend's optional project effect (issue #1142): make
+// the folder name directly under root and register it as a workspace.
+type ProjectBackend interface {
+	CreateProject(root, name string, git bool, title string) (store.Workspace, error)
+}
+
+// ProjectGranter is the Authorizer's optional grant write for a new project;
+// *registry.Registry satisfies it.
+type ProjectGranter interface {
+	GrantProject(hostID string, workspaceID int64) error
+}
+
+// createProject is fleet.workspace.create (issue #1142): a new folder directly
+// under one of the grant's project roots, registered as a workspace that the
+// grant then lets the caller read and write. The caller names the root (which
+// must match a root exactly) and one folder name; never another path.
+func (s *Server) createProject(principal, method string, p wire.WorkspaceCreateParams, now time.Time, row *store.FleetAuditRow) (any, error) {
+	g, err := s.opts.Authorizer.Authorize(principal, registry.OpProject, 0)
+	if err != nil || !g.AllowsProjectRoot(p.Root) {
+		return nil, refuse(wire.CodeNotGranted, "not granted")
+	}
+	pb, okB := s.opts.Backend.(ProjectBackend)
+	pg, okG := s.opts.Authorizer.(ProjectGranter)
+	if !okB || !okG {
+		return nil, refuse(wire.CodeNotGranted, "not granted")
+	}
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	res, replayed, err := idemReplay[wire.WorkspaceCreateResult](s.opts.Ledger, principal, method, p.IdempotencyKey, now, row)
+	if err != nil {
+		return nil, err
+	}
+	if replayed {
+		res.Replayed = true
+		return res, nil
+	}
+	ws, err := pb.CreateProject(p.Root, p.Name, p.Git, p.Title)
+	if err != nil {
+		return nil, err
+	}
+	if err := pg.GrantProject(principal, ws.ID); err != nil {
+		return nil, err
+	}
+	out := wire.WorkspaceCreateResult{WorkspaceID: ws.ID, Path: ws.Path, Title: ws.Title, Vcs: ws.Vcs}
+	if err := s.storeIdem(principal, method, p.IdempotencyKey, "", "", out, now); err != nil {
+		return nil, err
+	}
+	return out, nil
 }

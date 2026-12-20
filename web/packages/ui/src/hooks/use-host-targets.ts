@@ -14,6 +14,8 @@ export interface HostTarget {
   create: boolean;
   code?: string;
   reason?: string;
+  /** Folders "Add project" may make a new project under on this host (its grant's project op, issue 1142). */
+  projectRoots?: string[];
 }
 
 const NO_TARGETS: HostTarget[] = [];

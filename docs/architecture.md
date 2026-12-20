@@ -224,6 +224,14 @@ row. The schema is created by migration either way, so enabling later never reop
   or `not_granted` and a display reason. It is local-only like every `remote.*` method and not run-scoped. A person's
   `remote.write` create may name `parentTaskId`, an existing local task, so the mirror is filed under it and shows in
   the tree; a run's create is always filed under its own task and is refused a `parentTaskId`.
+- **Projects on a host (#1142)** (`fleet.workspace.create`, grant op `project`): a grant may name `project` with
+  `projectRoots`, absolute folders on the callee (at most 16, clean, approval refused without one; no default grant names
+  the op). The caller sends only a root, which must equal one of them exactly, and one folder name; the callee makes the
+  folder directly under that root through the same new-folder path as "Add project", registers it as a workspace and adds
+  it to the grant's write and read workspaces, so the caller can then create tasks there. It is idempotent like the other
+  writes, audited, and returns no path or OS error text beyond "the folder exists" or "could not be made". `fleet.info`
+  limits carry the roots only when the op is granted, `remote.targets` passes them on, and the caller's `remote.write
+  {op: "project", root, name, git}` is refused for an agent run: adding a project is the person's act from "Add project".
 - **Config** (`fleet.*`, `internal/config`): the switch and the limits. Only a human edit of `config.yaml` changes them; there
   is no environment override.
 

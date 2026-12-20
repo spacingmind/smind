@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -24,6 +25,11 @@ const (
 	OpCreate = "create"
 	OpSend   = "send"
 	OpStop   = "stop"
+	// OpProject lets the far side add a project here (issue #1142): a new
+	// folder under one of the grant's ProjectRoots, registered as a
+	// workspace that the grant then also lets it read and write. No default
+	// grant names it; a human adds it with the roots.
+	OpProject = "project"
 )
 
 // Limits a grant may not exceed. Cost is capped in dollars, not cents, so
@@ -34,6 +40,7 @@ const (
 	maxLiveAgentsPerGrant  = 64
 	maxWallSecondsPerGrant = 604800 // 7 days
 	maxCostUSDPerGrant     = 10000.0
+	maxProjectRoots        = 16
 )
 
 // WorkspaceScope is which workspaces an op may touch: all of them, or a
@@ -57,6 +64,10 @@ type Grant struct {
 	// PermissionMode is "" (inherit the workspace's mode) or "default"
 	// (force default permissions). Peer grants can never raise permissions.
 	PermissionMode string `json:"permissionMode,omitempty"`
+	// ProjectRoots are the absolute folders under which OpProject may make a
+	// new project folder (issue #1142). Only a new folder directly under a
+	// root, never an existing folder or a path the caller names.
+	ProjectRoots []string `json:"projectRoots,omitempty"`
 }
 
 // DefaultForwardGrant is what a responder offers before a human narrows it
@@ -101,7 +112,7 @@ func (g Grant) Validate() error {
 	seenOps := make(map[string]bool, len(g.Ops))
 	for _, op := range g.Ops {
 		switch {
-		case op != OpRead && op != OpCreate && op != OpSend && op != OpStop:
+		case op != OpRead && op != OpCreate && op != OpSend && op != OpStop && op != OpProject:
 			return fmt.Errorf("grant.ops: unknown op %q", op)
 		case seenOps[op]:
 			return fmt.Errorf("grant.ops: duplicate op %q", op)
@@ -166,6 +177,21 @@ func (g Grant) Validate() error {
 	if g.PermissionMode != "" && g.PermissionMode != "default" {
 		return fmt.Errorf("grant.permissionMode: must be empty or %q, got %q", "default", g.PermissionMode)
 	}
+	if len(g.ProjectRoots) > maxProjectRoots {
+		return fmt.Errorf("grant.projectRoots: at most %d, got %d", maxProjectRoots, len(g.ProjectRoots))
+	}
+	seenRoot := make(map[string]bool, len(g.ProjectRoots))
+	for _, root := range g.ProjectRoots {
+		switch {
+		case !filepath.IsAbs(root):
+			return fmt.Errorf("grant.projectRoots: %q must be an absolute path", root)
+		case filepath.Clean(root) != root:
+			return fmt.Errorf("grant.projectRoots: %q must be a clean path (%q)", root, filepath.Clean(root))
+		case seenRoot[root]:
+			return fmt.Errorf("grant.projectRoots: duplicate %q", root)
+		}
+		seenRoot[root] = true
+	}
 	return nil
 }
 
@@ -179,6 +205,9 @@ func (g Grant) ValidateForApproval() error {
 	mutating := slices.Contains(g.Ops, OpCreate) || slices.Contains(g.Ops, OpSend) || slices.Contains(g.Ops, OpStop)
 	if mutating && len(g.WorkspacesWrite) < 1 {
 		return errors.New("grant.workspacesWrite: select at least one workspace to allow create, send or stop")
+	}
+	if slices.Contains(g.Ops, OpProject) && len(g.ProjectRoots) < 1 {
+		return errors.New("grant.projectRoots: name at least one folder to allow project")
 	}
 	if slices.Contains(g.Ops, OpCreate) {
 		if g.MaxLiveAgents < 1 {
@@ -198,6 +227,26 @@ func (g Grant) Allows(op string) bool { return slices.Contains(g.Ops, op) }
 // covers every id; otherwise the id must be listed.
 func (g Grant) CanRead(workspaceID int64) bool {
 	return g.WorkspacesRead.All || slices.Contains(g.WorkspacesRead.IDs, workspaceID)
+}
+
+// AllowsProjectRoot reports whether the grant lets a new project be made
+// directly under root: OpProject is granted and root is one of its roots,
+// compared exactly.
+func (g Grant) AllowsProjectRoot(root string) bool {
+	return g.Allows(OpProject) && slices.Contains(g.ProjectRoots, root)
+}
+
+// WithProject returns the grant with workspaceID added to the workspaces it
+// may write and, unless it reads all, read: a project the far side made under
+// one of the grant's roots is one it may work in (issue #1142).
+func (g Grant) WithProject(workspaceID int64) Grant {
+	if !slices.Contains(g.WorkspacesWrite, workspaceID) {
+		g.WorkspacesWrite = append(slices.Clone(g.WorkspacesWrite), workspaceID)
+	}
+	if !g.WorkspacesRead.All && !slices.Contains(g.WorkspacesRead.IDs, workspaceID) {
+		g.WorkspacesRead.IDs = append(slices.Clone(g.WorkspacesRead.IDs), workspaceID)
+	}
+	return g
 }
 
 // CanWrite reports whether the grant may mutate workspaceID. There is no

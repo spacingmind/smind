@@ -1,7 +1,9 @@
+import { useState } from "react";
+
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
-import { grantNeedsWriteWorkspace, type FleetGrant } from "@/lib/fleet-types";
+import { grantNeedsProjectRoot, grantNeedsWriteWorkspace, parseProjectRoots, type FleetGrant } from "@/lib/fleet-types";
 
 const WRITE_OPS: { op: string; label: string }[] = [
   { op: "create", label: "Create tasks" },
@@ -32,6 +34,8 @@ export function GrantEditor({
   workspaces: { id: number; title: string }[];
   disabled?: boolean;
 }) {
+  // The roots as typed, so a half-typed line or a trailing newline survives; the grant gets the parsed list.
+  const [rootsText, setRootsText] = useState(() => (grant.projectRoots ?? []).join("\n"));
   const toggleOp = (op: string, on: boolean) =>
     onChange({ ...grant, ops: on ? [...grant.ops.filter((o) => o !== op), op] : grant.ops.filter((o) => o !== op) });
   const toggleWorkspace = (id: number, on: boolean) =>
@@ -84,6 +88,47 @@ export function GrantEditor({
           }
           size="sm"
           testId="grant-write-required"
+          silent
+        />
+      </fieldset>
+
+      <fieldset className="flex flex-col gap-1" disabled={disabled}>
+        <legend className="mb-1 text-ui-sm font-medium text-foreground">Projects</legend>
+        <label className="flex items-center gap-2 text-ui-sm text-foreground">
+          <Checkbox
+            data-testid="grant-op-project"
+            checked={grant.ops.includes("project")}
+            onCheckedChange={(on) => {
+              const next = { ...grant, ops: on === true ? [...grant.ops.filter((o) => o !== "project"), "project"] : grant.ops.filter((o) => o !== "project") };
+              if (on !== true) delete next.projectRoots;
+              onChange(next);
+            }}
+          />
+          <span>Add new projects under these folders</span>
+        </label>
+        {grant.ops.includes("project") && (
+          <>
+            <textarea
+              data-testid="grant-project-roots"
+              aria-label="Folders new projects may be added under, one per line"
+              placeholder="/home/me/code"
+              rows={2}
+              value={rootsText}
+              onChange={(e) => {
+                setRootsText(e.target.value);
+                onChange({ ...grant, projectRoots: parseProjectRoots(e.target.value) });
+              }}
+              className="w-full resize-y rounded-lg border border-input-border bg-input px-2.5 py-1 text-ui-base outline-none hover:border-input-border-hover focus-visible:border-input-border-focused focus-visible:bg-input-focused"
+            />
+            <p className="text-ui-sm text-muted-foreground">
+              Absolute folders on this computer, one per line. The host can only make a new folder directly inside one, and may then work in that project.
+            </p>
+          </>
+        )}
+        <FormError
+          message={grantNeedsProjectRoot(grant) ? "Name at least one folder, or turn off adding projects." : null}
+          size="sm"
+          testId="grant-project-root-required"
           silent
         />
       </fieldset>

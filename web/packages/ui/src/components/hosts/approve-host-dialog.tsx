@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { FormError } from "@/components/ui/form-error";
 import { Input } from "@/components/ui/input";
 import { useFleetHostActions } from "@/hooks/use-fleet-hosts";
-import { grantNeedsWriteWorkspace, isValidSas, normalizeSas, type FleetGrant, type FleetHost } from "@/lib/fleet-types";
+import { grantNeedsProjectRoot, grantNeedsWriteWorkspace, isValidSas, normalizeSas, type FleetGrant, type FleetHost } from "@/lib/fleet-types";
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -45,7 +45,7 @@ export function ApproveHostDialog({
   }, [open, host.inbound.grant]);
 
   const canApprove =
-    !!host.sas && isValidSas(typed) && normalizeSas(typed) === host.sas && !grantNeedsWriteWorkspace(grant) && !pending;
+    !!host.sas && isValidSas(typed) && normalizeSas(typed) === host.sas && !grantNeedsWriteWorkspace(grant) && !grantNeedsProjectRoot(grant) && !pending;
 
   async function run(action: () => Promise<unknown>) {
     setPending(true);
