@@ -263,15 +263,47 @@ func TestClaudeSettings_DenyRules_FollowSmindHomeOverride(t *testing.T) {
 
 // TestClaudeSettings_CodeModeKillSwitch: the inline --settings always pins
 // CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 so seats never inherit a global Code
-// Mode opt-in (issue #1224). The key is present in every mode.
+// Mode opt-in (issues #1105, #1224). The key is present in every mode.
 func TestClaudeSettings_CodeModeKillSwitch(t *testing.T) {
 	t.Parallel()
 	for _, mode := range []string{"", ClaudeModeAuto, ClaudeModeAcceptEdits, ClaudeModeDefault, ClaudeModePlan, ClaudeModeBypass} {
 		s := decodeAskSettings(t, claudeSettings(mode, t.TempDir(), nil))
 		env, _ := s["env"].(map[string]any)
-		if got, _ := env["CLAUDE_CODE_EXPERIMENTAL_CODE_MODE"].(string); got != "0" {
-			t.Fatalf("mode %q: CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = %q, want %q (settings=%v)", mode, got, "0", s)
+		if got, _ := env[claudeCodeModeEnv].(string); got != "0" {
+			t.Fatalf("mode %q: %s = %q, want %q (settings=%v)", mode, claudeCodeModeEnv, got, "0", s)
 		}
+	}
+}
+
+// TestClaudeProfile_CodeModeDefault_ExplicitlyOff (issue #1105): even when the
+// daemon process inherits CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 from a user's
+// global environment, a default claude-native run passes --settings with
+// CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 so Code Mode cannot silently activate.
+func TestClaudeProfile_CodeModeDefault_ExplicitlyOff(t *testing.T) {
+	t.Setenv(claudeCodeModeEnv, "1")
+	r, st, task := newClaudeMcpEnv(t)
+	registerUserSmind(t, st)
+	events := make(chan Event)
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- r.RunPrompt(policyCtx(&McpPolicy{}), task.ID, task.ID, ProviderClaudeNative, "hi", denyAllDecider{}, PermissionSettings{Mode: ClaudeModeAcceptEdits}, "", testClaudeModel, events)
+	}()
+	drainEvents(events)
+	if err := <-errCh; err != nil {
+		t.Fatalf("RunPrompt() error = %v", err)
+	}
+	data, err := os.ReadFile(filepath.Join(*task.WorktreePath, "args"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, ok := flagValue(strings.Split(string(data), "\n"), "--settings")
+	if !ok {
+		t.Fatalf("missing --settings flag in args %q", string(data))
+	}
+	s := decodeAskSettings(t, v)
+	env, _ := s["env"].(map[string]any)
+	if got, _ := env[claudeCodeModeEnv].(string); got != "0" {
+		t.Fatalf("--settings env[%s] = %q, want %q (settings=%v)", claudeCodeModeEnv, got, "0", s)
 	}
 }
 

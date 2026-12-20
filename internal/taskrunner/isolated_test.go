@@ -124,6 +124,10 @@ func TestRunPromptIsolated_DisablesClaudeAiConnectors(t *testing.T) {
 	if err != nil || string(data) != "false" {
 		t.Fatalf("ENABLE_CLAUDEAI_MCP_SERVERS = %q (err %v), want false", data, err)
 	}
+	codeMode, err := os.ReadFile(filepath.Join(*task.WorktreePath, "env-code-mode"))
+	if err != nil || string(codeMode) != "0" {
+		t.Fatalf("CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = %q (err %v), want 0", codeMode, err)
+	}
 }
 
 func TestRunPromptIsolated_CwdGuard(t *testing.T) {

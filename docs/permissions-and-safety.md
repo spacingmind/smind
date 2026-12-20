@@ -544,6 +544,15 @@ When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
   run now and the way out; one derivation serves the picker, the non-human
   send guard and the MCP text.
 - `internal/realpath` resolves symlinks and junctions (used by the policy's path checks, tested in `internal/permpolicy`).
+- **Claude Code Mode kill switch (#1105, #1224)**: Claude Code's experimental Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1`)
+  executes model-written JavaScript via a `REPL` tool whose auto-mode classifier reviews scripts rather than individual inner
+  calls and whose JS/file/MCP calls run outside the shell sandbox. smind explicitly pins `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`
+  in the inline `--settings` passed to every `claude-native` run (`internal/taskrunner/claude_git_settings.go`) and in the
+  process environment of isolated Claude runs (`internal/taskrunner/isolated.go`), and excludes the variable from the Claude
+  launch-env allowlist (`internal/config/provider_env_kinds.go`). Because Claude Code treats a `0` in any layer as an
+  override over `1` elsewhere, a user's global `~/.claude/settings.json` or shell opt-in cannot silently alter permission
+  prompts or `secretdeny` behaviour in smind-launched runs. Per-profile opt-in remains off until Code Mode is supported on
+  the Agent SDK `stream-json` path and passes live permission/`secretdeny`/usage verification.
 
 Unverified: the relay's admission and E2EE checks are not described here; see
 [remote-access.md](remote-access.md).

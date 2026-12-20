@@ -273,7 +273,10 @@ func (r *Runner) RunPromptIsolatedInDir(ctx context.Context, cwd string, provide
 		}),
 	}
 	// One WithEnv: the SDK's option replaces the list on every call.
-	env := []string{claudeAiMcpEnv + "=false"}
+	// Pin CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0 alongside disabling claude.ai
+	// connectors so isolated runs never inherit a daemon-level Code Mode opt-in
+	// (issue #1105).
+	env := []string{claudeAiMcpEnv + "=false", claudeCodeModeEnv + "=0"}
 	cliPath, launchEnv, err := r.claudeLaunchSpec()
 	if err != nil {
 		return fmt.Errorf("taskrunner: claude code cli: %w", err)
