@@ -451,7 +451,9 @@ func (a *seatAdmission) authorizedSendGrant(rc *requestContext, seat store.Agent
 		return store.ChatSendGrant{}, forbidden("cannot resolve send grant")
 	}
 	if !ok {
-		return store.ChatSendGrant{}, fmt.Errorf("task %d is not one of your child tasks and no active send grant authorizes this follow-up", targetTaskID)
+		// #1201: name who can fix it and how, so the supervisor reports an
+		// actionable refusal instead of a dead end.
+		return store.ChatSendGrant{}, fmt.Errorf("task %d is not one of your child tasks and no active send grant authorizes this follow-up; only the Human can grant one: smind permission chat-send create %d %d %d %d", targetTaskID, rc.ident.taskID, seat.ID, targetTaskID, chatID)
 	}
 	return grant, nil
 }

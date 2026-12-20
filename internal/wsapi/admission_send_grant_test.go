@@ -2,6 +2,7 @@ package wsapi
 
 import (
 	"encoding/json"
+	"fmt"
 	"testing"
 	"time"
 
@@ -23,6 +24,10 @@ func TestAdmission_SendGrant_AuthorizedFollowUp(t *testing.T) {
 	wantErr(t, callWS(t, ws, "run.start", map[string]any{
 		"taskId": target.ID, "chatId": chat.ID, "provider": "glm", "prompt": "continue",
 	}), "no active send grant authorizes this follow-up")
+	// #1201: the refusal names the recovery owner and the exact grant.
+	wantErr(t, callWS(t, ws, "run.start", map[string]any{
+		"taskId": target.ID, "chatId": chat.ID, "provider": "glm", "prompt": "continue",
+	}), fmt.Sprintf("only the Human can grant one: smind permission chat-send create %d %d %d %d", e.seatTask.ID, e.seat.ID, target.ID, chat.ID))
 
 	other := e.mkProfile(t, seatProfile("other", "none"))
 	_, _ = e.db.CreateChatSendGrant(e.seatTask.ID, other.ID, target.ID, chat.ID) // wrong profile
