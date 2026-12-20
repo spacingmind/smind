@@ -52,6 +52,11 @@ type RemoteWriteParams struct {
 	// an existing local task, so the remote task shows in that task's tree
 	// (issue #1142). A run's create is always filed under its own task.
 	ParentTaskID int64 `json:"parentTaskId"`
+	// Root, Name and Git are the project op's (issue #1142): a new folder
+	// Name directly under Root, one of the host grant's project roots.
+	Root string `json:"root"`
+	Name string `json:"name"`
+	Git  bool   `json:"git"`
 }
 
 // RemoteWriteResult wraps the wire write result with the host it ran on.
@@ -76,6 +81,9 @@ type RemoteWriteResult struct {
 	StopReason        string       `json:"stopReason,omitempty"`
 	// Warnings are the host's advisory notes about the started run (#1281).
 	Warnings []string `json:"warnings,omitempty"`
+	// WorkspaceID and Path are the project op's new workspace on the host.
+	WorkspaceID int64  `json:"workspaceId,omitempty"`
+	Path        string `json:"path,omitempty"`
 }
 
 func (r *fleetRemote) handleWrite(ctx context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
@@ -86,6 +94,12 @@ func (r *fleetRemote) handleWrite(ctx context.Context, rc *requestContext, raw j
 	}
 	switch p.Op {
 	case "create", "send", "stop", "wait":
+	case "project":
+		// Adding a project on another host is the person's act from "Add
+		// project"; an agent run never does it (issue #1142).
+		if rc == nil || rc.runScoped {
+			return nil, forbidden(method + ": op project is not available to agents")
+		}
 	default:
 		return nil, &rpcCodeError{code: codeInvalid, msg: fmt.Sprintf("%s: unknown op %q", method, p.Op)}
 	}
@@ -107,6 +121,8 @@ func (r *fleetRemote) handleWrite(ctx context.Context, rc *requestContext, raw j
 		co.OriginTask = strconv.FormatInt(p.ParentTaskID, 10)
 	}
 	switch p.Op {
+	case "project":
+		return r.writeProject(ctx, h, p, co)
 	case "create":
 		return r.writeCreate(ctx, rc, h, p, co)
 	case "send":
@@ -360,4 +376,25 @@ func (r *fleetRemote) existingMirror(hostID, remoteTaskID string) (store.FleetRe
 	}
 	t, err := r.f.opts.Store.GetFleetRemoteTask(hostID, remoteTaskID)
 	return t, err == nil
+}
+
+// writeProject adds a project on the peer (issue #1142): a new folder directly
+// under one of the roots the peer's grant names. Nothing is mirrored here; the
+// project shows in remote.read workspaces and the "Runs on" picker.
+func (r *fleetRemote) writeProject(ctx context.Context, h registry.Host, p RemoteWriteParams, co client.CallOpts) (RemoteWriteResult, error) {
+	key := idemKey(p.IdempotencyKey)
+	_, res, err := r.client.WorkspaceCreate(ctx, p.Host, co, wire.WorkspaceCreateParams{
+		IdempotencyKey: key,
+		Root:           p.Root,
+		Name:           p.Name,
+		Git:            p.Git,
+		Title:          p.Title,
+	})
+	if err != nil {
+		return RemoteWriteResult{}, writeError(h.Alias, err, key, "project")
+	}
+	return RemoteWriteResult{
+		Host: h.Alias, HostID: h.HostID, Op: "project", IdempotencyKey: key,
+		WorkspaceID: res.WorkspaceID, Path: res.Path, Replayed: res.Replayed, Events: []wire.Event{},
+	}, nil
 }

@@ -3,6 +3,7 @@ package wire
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -14,6 +15,8 @@ const (
 	MethodTaskStop   = "fleet.task.stop"
 	MethodRunWait    = "fleet.run.wait"
 	MethodRunWatch   = "fleet.run.watch"
+	// MethodWorkspaceCreate adds a project on the callee (issue #1142).
+	MethodWorkspaceCreate = "fleet.workspace.create"
 )
 
 // WriteMethods lists every write method.
@@ -23,6 +26,7 @@ var WriteMethods = []string{
 	MethodTaskStop,
 	MethodRunWait,
 	MethodRunWatch,
+	MethodWorkspaceCreate,
 }
 
 // Refusal codes only the write path returns.
@@ -277,4 +281,47 @@ type RunWatchResult struct {
 	StopReason        string  `json:"stopReason,omitempty"`
 	Resync            bool    `json:"resync,omitempty"`
 	ResyncReason      string  `json:"resyncReason,omitempty"`
+}
+
+// WorkspaceCreateParams are the params of fleet.workspace.create (issue
+// #1142): a new folder Name directly under Root, which must be one of the
+// callee grant's project roots, registered as a workspace. The shape is
+// closed like TaskCreateParams: the caller names no other path, account or
+// setting.
+type WorkspaceCreateParams struct {
+	Prov           Prov   `json:"prov"`
+	IdempotencyKey string `json:"idempotencyKey"`
+	Root           string `json:"root"`
+	Name           string `json:"name"`
+	Git            bool   `json:"git"`
+	Title          string `json:"title,omitempty"`
+}
+
+// projectNameRe is one folder name: no separator, not "." or "..", no
+// leading dot or dash.
+var projectNameRe = regexp.MustCompile(`^[A-Za-z0-9_][A-Za-z0-9 ._-]{0,99}$`)
+
+func (p WorkspaceCreateParams) Validate() error {
+	if err := validateIdempotencyKey(p.IdempotencyKey); err != nil {
+		return err
+	}
+	if strings.TrimSpace(p.Root) == "" {
+		return errors.New("root is required")
+	}
+	if !projectNameRe.MatchString(p.Name) || strings.HasSuffix(p.Name, ".") || strings.HasSuffix(p.Name, " ") {
+		return errors.New("name must be one folder name of letters, digits, space, '.', '_' or '-'")
+	}
+	if len(p.Title) > maxTitleBytes {
+		return fmt.Errorf("title must be at most %d bytes", maxTitleBytes)
+	}
+	return nil
+}
+
+// WorkspaceCreateResult is the result of fleet.workspace.create.
+type WorkspaceCreateResult struct {
+	WorkspaceID int64  `json:"workspaceId"`
+	Path        string `json:"path"`
+	Title       string `json:"title"`
+	Vcs         string `json:"vcs"`
+	Replayed    bool   `json:"replayed,omitempty"`
 }

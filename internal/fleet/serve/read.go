@@ -59,6 +59,7 @@ func (r *reader) Info(g registry.Grant) (wire.Info, error) {
 		Arch:    r.o.Arch,
 		Limits: wire.Limits{
 			Ops:            append([]string{}, g.Ops...),
+			ProjectRoots:   projectRoots(g),
 			MaxLiveAgents:  g.MaxLiveAgents,
 			MaxWallSeconds: g.MaxWallSeconds,
 			MaxCostUSD:     g.MaxCostUSD,
@@ -362,4 +363,13 @@ func capText(s string) (string, bool) {
 		n--
 	}
 	return s[:n], true
+}
+
+// projectRoots are the grant's project roots when it allows the project op,
+// so a caller never learns roots it may not use.
+func projectRoots(g registry.Grant) []string {
+	if !g.Allows(registry.OpProject) || len(g.ProjectRoots) == 0 {
+		return nil
+	}
+	return append([]string{}, g.ProjectRoots...)
 }

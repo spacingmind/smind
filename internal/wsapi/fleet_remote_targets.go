@@ -32,6 +32,9 @@ type remoteTarget struct {
 	// Code and Reason say why Create is false; both are empty when it is true.
 	Code   string `json:"code,omitempty"`
 	Reason string `json:"reason,omitempty"`
+	// ProjectRoots are the folders "Add project" may make a new project
+	// under on this host (its grant's project op); empty when it may not.
+	ProjectRoots []string `json:"projectRoots,omitempty"`
 }
 
 type remoteTargetsResult struct {
@@ -76,6 +79,9 @@ func (r *fleetRemote) target(ctx context.Context, h registry.Host) remoteTarget 
 		t.Code, t.Reason = targetNotGranted, "This host doesn't let this computer create tasks"
 	default:
 		t.Create = true
+	}
+	if err == nil && slices.Contains(info.Limits.Ops, registry.OpProject) {
+		t.ProjectRoots = info.Limits.ProjectRoots
 	}
 	return t
 }

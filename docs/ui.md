@@ -242,6 +242,11 @@ zoom, transcript density) and the terminal's own font and colour theme.
   (worktree, base, space) for the host's project (`remote.read workspaces`), agent, model and first prompt, and submit
   sends `remote.write {op: "create", parentTaskId}`. The pick is remembered per client in `smind:new-task-host` and
   reused while that host still takes creates.
+- **Add project on a connected host (issue 1142):** in the Add project dialog's Where step, a connected host whose grant
+  names project folders offers "New project here": pick one of those folders, name the new folder, keep or drop git, and
+  "Add on <host>" sends `remote.write {op: "project"}`. Other fleet hosts stay disabled with "This host doesn't let this
+  computer add projects". The grant editor (Settings → Hosts) has "Add new projects under these folders" with one folder
+  per line; approval needs at least one folder while it is on.
 - **Only workspaces added here (issue 1142):** `workspace.create` takes the browser's `clientId` and the daemon labels
   the new workspace with the client that added it (`createdByClient`: `local:<clientId>` on a direct connection,
   `device:<id>` over the relay, nothing for the CLI or an agent). `client.whoami {clientId}` gives a connection its own

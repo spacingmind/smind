@@ -310,6 +310,30 @@ func (r *Registry) SetGrant(hostID string, g Grant) error {
 	return r.st.PutFleetLink(l)
 }
 
+// GrantProject adds workspaceID, a project hostID just made here under one
+// of its project roots (issue #1142), to the inbound grant's write and read
+// workspaces. It re-reads the grant and refuses unless it still allows
+// OpProject, so a grant narrowed meanwhile is not widened.
+func (r *Registry) GrantProject(hostID string, workspaceID int64) error {
+	l, err := r.st.GetFleetLink(hostID, store.FleetInbound)
+	if err != nil {
+		return err
+	}
+	g, err := ParseGrant(l.GrantJSON)
+	if err != nil {
+		return err
+	}
+	if !g.Allows(OpProject) {
+		return ErrNotGranted
+	}
+	g = g.WithProject(workspaceID)
+	if err := g.Validate(); err != nil {
+		return err
+	}
+	l.GrantJSON = g.JSON()
+	return r.st.PutFleetLink(l)
+}
+
 // Revoke is terminal: the host stays in the registry, marked revoked, with
 // both links dark. Revoking keeps the alias and history queryable instead
 // of freeing the alias for an impostor. The state flips first and both
@@ -407,6 +431,11 @@ func (r *Registry) Authorize(hostID, op string, workspaceID int64) (Grant, error
 		if workspaceID != 0 && !g.CanRead(workspaceID) {
 			return refuse()
 		}
+		return g, nil
+	}
+	if op == OpProject {
+		// A new project has no workspace yet; the caller checks the root
+		// against the returned grant's ProjectRoots.
 		return g, nil
 	}
 	if workspaceID == 0 || !g.CanWrite(workspaceID) {

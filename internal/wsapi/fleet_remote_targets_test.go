@@ -81,6 +81,15 @@ func TestTaskCreate_ConnectedHostTarget_RespectsGrant(t *testing.T) {
 		t.Fatalf("mirrors = %+v, want peer:12 under local task %d", ms, parent.ID)
 	}
 
+	// The project op (#1142) carries the host's roots; without it there are none.
+	if ts[0].ProjectRoots != nil {
+		t.Fatalf("roots without the project op: %v", ts[0].ProjectRoots)
+	}
+	e.caller.results[wire.MethodInfo] = `{"hostId":"x","limits":{"ops":["read","create","project"],"projectRoots":["/srv/code"]}}`
+	if ts = e.targets(t); len(ts) != 1 || len(ts[0].ProjectRoots) != 1 || ts[0].ProjectRoots[0] != "/srv/code" {
+		t.Fatalf("project grant targets = %+v", ts)
+	}
+
 	// A host that is not connected is refused without being asked.
 	e.disconnected = true
 	calls := e.caller.calls()

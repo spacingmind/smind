@@ -81,3 +81,16 @@ func (c *Client) WatchRun(ctx context.Context, ref string, o CallOpts, p wire.Ru
 	}, &out)
 	return h, out, err
 }
+
+// WorkspaceCreate calls fleet.workspace.create (issue #1142).
+func (c *Client) WorkspaceCreate(ctx context.Context, ref string, o CallOpts, p wire.WorkspaceCreateParams) (Host, wire.WorkspaceCreateResult, error) {
+	var out wire.WorkspaceCreateResult
+	if err := p.Validate(); err != nil {
+		return Host{}, out, &Error{Code: wire.CodeInvalid, Message: err.Error()}
+	}
+	h, err := c.call(ctx, ref, o, wire.MethodWorkspaceCreate, func(prov wire.Prov) any {
+		p.Prov = prov
+		return p
+	}, &out)
+	return h, out, err
+}

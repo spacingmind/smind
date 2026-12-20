@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { FormError } from "@/components/ui/form-error";
 import { useFleetHostActions } from "@/hooks/use-fleet-hosts";
-import { grantNeedsWriteWorkspace, type FleetGrant, type FleetHost } from "@/lib/fleet-types";
+import { grantNeedsProjectRoot, grantNeedsWriteWorkspace, type FleetGrant, type FleetHost } from "@/lib/fleet-types";
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -64,7 +64,7 @@ export function EditGrantDialog({
         <DialogFooter>
           <Button
             type="button"
-            disabled={pending || grantNeedsWriteWorkspace(grant)}
+            disabled={pending || grantNeedsWriteWorkspace(grant) || grantNeedsProjectRoot(grant)}
             data-testid="edit-grant-save"
             onClick={() => void save()}
           >

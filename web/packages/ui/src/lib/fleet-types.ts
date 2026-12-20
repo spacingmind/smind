@@ -9,6 +9,8 @@ export interface FleetGrant {
   maxWallSeconds: number;
   maxCostUsd: number;
   permissionMode?: string;
+  /** Folders a new project may be added under with the project op (issue 1142); absent when not set. */
+  projectRoots?: string[];
 }
 
 export type FleetHostState = "pending" | "approved" | "revoked";
@@ -111,6 +113,21 @@ export function normalizeSas(s: string): string {
 /** True for a six-digit short authentication string, spaces ignored. */
 export function isValidSas(s: string): boolean {
   return /^\d{6}$/.test(normalizeSas(s));
+}
+
+/** True when the grant lets the peer add projects but names no folder to add them under (issue 1142). */
+export function grantNeedsProjectRoot(g: FleetGrant): boolean {
+  return g.ops.includes("project") && (g.projectRoots ?? []).length === 0;
+}
+
+/** The project roots typed one per line: trimmed, blank lines and repeats dropped. */
+export function parseProjectRoots(text: string): string[] {
+  const out: string[] = [];
+  for (const line of text.split("\n")) {
+    const root = line.trim();
+    if (root && !out.includes(root)) out.push(root);
+  }
+  return out;
 }
 
 /** True when the grant lets the peer create, send or stop but names no workspace it may write to. */

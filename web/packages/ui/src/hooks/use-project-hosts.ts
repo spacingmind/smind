@@ -82,7 +82,7 @@ export function useProjectHosts(): ProjectHosts {
     if (!list || list.off) return [];
     return list.hosts
       .filter((h) => h.state === "approved")
-      .map((h) => ({ hostId: h.hostId, name: h.alias || h.label, reason: "Adding projects on fleet hosts isn't supported yet" }));
+      .map((h) => ({ hostId: h.hostId, name: h.alias || h.label, reason: "This host doesn't let this computer add projects" }));
   }, [fleetList.data]);
 
   const data = isDesktop ? connections.data ?? null : null;
