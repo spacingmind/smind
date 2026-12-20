@@ -165,8 +165,14 @@ zoom, transcript density) and the terminal's own font and colour theme.
   `@imported:`, which no plugin name can, and `PluginThemeApplier` resolves them from the local list rather than the
   daemon, dropping the selection when the theme is disabled or removed. **Export** saves the theme in use (plugin or
   imported) as `<id>.smind-theme.json` in the same format; the built-in theme is not exportable (its tokens use
-  `var()`/`color-mix()`, which the format does not allow). Only the smind format is read today; other formats (Warp
-  YAML, VS Code JSON) are refused with a note.
+  `var()`/`color-mix()`, which the format does not allow). A **Warp theme** (`.yaml`/`.yml`, `lib/warp-theme.ts`)
+  imports too: its `details` (`darker` or `lighter`) picks the dark or light scheme, the background, foreground and 16
+  ANSI colours are used as they are, and every other token is mixed from them as a hex colour (surfaces step from the
+  background toward the foreground; error, success, warning, diff and git colours use the ANSI red, green, yellow and
+  blue; the accent is the ring and terminal cursor, and the first side of a gradient accent). The other scheme stays on
+  the stock theme. The file is read by a small parser for plain `key: value` maps only (no lists, anchors, flow
+  collections or multiple documents), and every colour must be hex. A folder import reads `.json`, `.yaml` and `.yml`
+  files. Other formats (VS Code JSON) are refused with a note.
 
 - **Terminal (#1159).** A "Terminal" group (`components/settings/terminal-appearance-group.tsx`) sets the terminal's
   font and colours apart from the code font and syntax colours that diffs and file views use. **Follow code font** (on by

@@ -1,4 +1,5 @@
 import { PLUGIN_THEME_TOKENS, isSafeThemeValue, type PluginTheme, type ThemeScheme } from "@/lib/plugin-contrib";
+import { isWarpThemeFileName, parseWarpYaml, warpPalette, warpTokens } from "@/lib/warp-theme";
 
 /**
  * Custom themes imported from files (#1157). The file format is smind's own JSON theme format: the same `light`/`dark`
@@ -9,6 +10,9 @@ import { PLUGIN_THEME_TOKENS, isSafeThemeValue, type PluginTheme, type ThemeSche
  * and the same value grammar plugin themes use (`isSafeThemeValue`). Nothing in a file is evaluated, loaded or put on
  * the page as stylesheet text; an accepted theme is applied token by token like a plugin theme
  * (`lib/plugin-theme.ts`).
+ *
+ * A Warp terminal theme (`.yaml` / `.yml`) also imports (`lib/warp-theme.ts`): it becomes the one scheme its `details`
+ * names, with every token derived from its colours, and the other scheme stays on the stock theme.
  *
  * Imported themes reuse the `PluginTheme` shape so the Appearance picker, the selected-theme store and the pre-paint
  * code treat them like plugin themes. Their `qualified` id starts with `@`, which a plugin name can never start with
@@ -61,6 +65,7 @@ export function slugifyThemeId(text: string): string {
   return text
     .toLowerCase()
     .replace(/\.json$/i, "")
+    .replace(/\.ya?ml$/i, "")
     .replace(/\.smind-theme$/i, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
@@ -112,6 +117,7 @@ export function parseThemeFile(fileName: string, text: string): ThemeImportResul
   if (text.length > MAX_THEME_FILE_BYTES) {
     return { ok: false, fileName: name, errors: [`The file is larger than ${MAX_THEME_FILE_BYTES / 1024} KB.`] };
   }
+  if (isWarpThemeFileName(name)) return parseWarpThemeFile(name, text);
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -161,6 +167,29 @@ export function parseThemeFile(fileName: string, text: string): ThemeImportResul
 
   const label = typeof data.label === "string" ? data.label.trim() : "";
   const id = typeof data.id === "string" ? data.id : slugifyThemeId(label) || slugifyThemeId(name) || "theme";
+  const theme: PluginTheme = {
+    plugin: IMPORTED_THEME_SOURCE,
+    id,
+    qualified: `${IMPORTED_THEME_PREFIX}${id}`,
+    label: label || id,
+    schemes,
+  };
+  return { ok: true, fileName: name, theme, missingSchemes: SCHEMES.filter((s) => schemes[s] === undefined) };
+}
+
+/** Imports a Warp theme file (see `lib/warp-theme.ts`) as a one-scheme imported theme. */
+function parseWarpThemeFile(name: string, text: string): ThemeImportResult {
+  const parsed = parseWarpYaml(text);
+  if ("error" in parsed) return { ok: false, fileName: name, errors: [`This is not a Warp theme file this app can read: ${parsed.error}.`] };
+  const read = warpPalette(parsed.data);
+  if ("errors" in read) return { ok: false, fileName: name, errors: read.errors.map((e) => `Warp theme: ${e}`) };
+  const palette = read.palette;
+  const tokens = warpTokens(palette);
+  const unsafe = PLUGIN_THEME_TOKENS.filter((t) => !isSafeThemeValue(tokens[t]));
+  if (unsafe.length > 0) return { ok: false, fileName: name, errors: [`Warp theme: unsupported value for ${summarise(unsafe)}.`] };
+  const label = palette.name.slice(0, MAX_LABEL).trim();
+  const id = slugifyThemeId(label) || slugifyThemeId(name) || "theme";
+  const schemes: PluginTheme["schemes"] = { [palette.scheme]: tokens };
   const theme: PluginTheme = {
     plugin: IMPORTED_THEME_SOURCE,
     id,
