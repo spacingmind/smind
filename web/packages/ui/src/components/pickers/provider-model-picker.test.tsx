@@ -593,11 +593,11 @@ describe("model picker", () => {
     expect(onSelect).toHaveBeenCalledWith("claude-native", "sonnet-5-5");
   });
 
-  it("Create profile in a provider view seeds that provider; at the root it opens Agents", () => {
+  it("Create profile in the selected provider view keeps the current model and settings; at the root it opens Agents", () => {
     const { onCreateProfile, onManageAgents } = renderPicker();
     open();
     fireEvent.click(screen.getByTestId("model-profiles-empty"));
-    expect(onCreateProfile).toHaveBeenCalledExactlyOnceWith({ name: "", provider: "claude-native", model: "" });
+    expect(onCreateProfile).toHaveBeenCalledExactlyOnceWith({ name: "", provider: "claude-native", model: "opus-5-5", permissionMode: "plan", autoAccept: true, thinkingLevel: "high" });
     expect(onManageAgents).not.toHaveBeenCalled();
     open();
     fireEvent.click(screen.getByTestId("model-picker-back"));

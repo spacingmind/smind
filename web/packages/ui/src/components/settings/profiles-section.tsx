@@ -454,7 +454,7 @@ function ProfileForm({
               setForm((f) => {
                 const levels = reasoningLevels(provider, model, providers);
                 // A pinned level the new provider/model does not list would be refused by the daemon.
-                const thinkingLevel = levels !== null && !levels.some((l) => l.id === f.thinkingLevel) ? "" : f.thinkingLevel;
+                const thinkingLevel = levels?.some((l) => l.id === f.thinkingLevel) ? f.thinkingLevel : "";
                 return provider === f.provider
                   ? { ...f, model, thinkingLevel }
                   : { ...f, provider, permissionMode: "", autoAccept: false, agentQuestions: false, model, thinkingLevel };

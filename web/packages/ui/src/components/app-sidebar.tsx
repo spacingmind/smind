@@ -727,6 +727,15 @@ export function AppSidebar({
       icon: "host",
       run: () => window.dispatchEvent(new CustomEvent("smind:open-settings", { detail: { sectionId: "hosts" } })),
     });
+    for (const [action, title] of [["model", "Choose model"], ["effort", "Cycle effort"]] as const) {
+      commands.push({
+        id: `composer-${action}`,
+        group: "Composer",
+        title,
+        keywords: ["provider", "model", "reasoning", "thinking"],
+        run: () => window.dispatchEvent(new CustomEvent("smind:composer-picker", { detail: action })),
+      });
+    }
     // "Use agent: <name>" seeds the active composer with that profile's
     // config, exactly as picking it from the composer's own picker does
     // (ADR-0014's client-side apply mechanism). Dispatched as a window

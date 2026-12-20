@@ -264,6 +264,17 @@ zoom, transcript density) and the terminal's own font and colour theme.
 
 The composer sends prompts on the selected chat. A chat is bound to the provider of its first run. The model picker lists every available provider and its models, current provider first. A pick under the bound provider changes the model as usual; a pick under another provider stages a switch (provider, model, mode) for the next turn, shown in the composer and on the picker trigger, with a toast "Switched to <provider> · <model> for the next turn" and an Undo that clears it. The staged choice is applied atomically when the next prompt is sent, preserving per-provider session handles on the daemon-owned timeline (#1295): switching back to a provider with a saved handle resumes it natively, while switching to a provider with no saved handle starts a fresh session seeded with bounded history (`chat.switchBudget`) and the task brief, and the timeline marks the boundary with its carry mode (#1147, #1295). If the switch cannot be applied (for example unconfigured provider, unsupported permission mode, or a failed start), the chat stays unchanged, nothing stays staged, and an error toast shows the reason. The staged state lives in the composer only, is human-only, and is cleared once applied.
 
+Below 768px, the model button opens one **Agent settings** sheet. The current profile, provider, model and effort
+stay together above the profiles and providers. Search from there to see models grouped by provider. Pick a provider
+to browse its models or open Effort for the current model’s choices. Back and Escape leave search or a subpage.
+Escape at the top closes the sheet and returns focus to the button. Picks configure the next run immediately.
+**Custom** marks a changed profile and **Reset** restores its saved settings. Closing never sends or edits a profile.
+Wider layouts keep the provider rail, searchable popover and separate effort control.
+
+With focus in the composer, **Ctrl+Alt+M** opens the picker and **Ctrl+Alt+E** cycles the available effort choices.
+The palette offers **Choose model**, **Cycle effort** and the existing **Use profile** commands for the active composer.
+Permission mode stays separate.
+
 Shown-first models (#1130): in a provider's model list each model row has a pin control ("Show <model> first").
 Marked models move under a **Shown first** heading, in catalog order, and every other model stays under **All models**
 and in search; with nothing marked the list is the catalog's own order under **Models**. **Reset** on the Shown first

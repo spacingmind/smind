@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useQuery } from "@tanstack/react-query";
 
+import { useIsMobile } from "@/hooks/use-mobile";
+import { isHardGate, liveGate } from "@/lib/provider-gate";
 import { Icons } from "@/lib/icons";
 
 import { useObservedModel } from "@/hooks/use-observed-model";
@@ -74,6 +76,7 @@ export interface RunConfigContextValue {
     markFocused: () => void;
   };
   meta: {
+    pickerTrigger: RefObject<HTMLButtonElement | null>;
     profiles: AgentProfile[];
     providers: ProviderInfo[];
     /** provider.list has not settled yet: the combined picker shows loading states instead of the fallback catalog. */
@@ -165,17 +168,28 @@ const EMPTY_HEALTH: Record<string, ProviderHealth | undefined> = {};
 
 const EMPTY_STATE: RunConfigState = { baseAgentId: null, custom: false, provider: "claude-native", permissionMode: "", autoAccept: false, thinkingLevel: "", model: "" };
 
-/** Applies profile p's stored fields on top of prev -- shared by applyProfile and resetToAgent so "reset" really means "re-apply the same profile". A mode is provider-scoped, so it always comes from the profile ("" = that provider's default) rather than carrying prev's (possibly another provider's) mode over; an empty ThinkingLevel leaves the current value alone. */
-function applyProfileFields(prev: RunConfigState, p: AgentProfile): RunConfigState {
+function effortOptions(state: RunConfigState, providers: ProviderInfo[]) {
+  const { provider, model, thinkingLevel } = state;
+  const levels = reasoningLevels(provider, model, providers);
+  const claude = supportsThinking(provider, providers);
+  const fallback = claude ? "standard" : "";
+  const label = defaultEffortLabel(provider, model, providers);
   return {
-    baseAgentId: String(p.ID),
-    custom: false,
-    provider: p.Provider,
-    permissionMode: p.PermissionMode,
-    autoAccept: p.AutoAccept,
-    thinkingLevel: (p.ThinkingLevel || prev.thinkingLevel) as ThinkingLevel,
-    model: p.Model ?? "",
+    levels: levels && !claude && levels.length
+      ? [{ id: "", label, help: "Use the model's own default reasoning." }, ...levels]
+      : levels,
+    value: levels?.some((l) => l.id === thinkingLevel) ? thinkingLevel : fallback,
+    placeholder: claude ? "Select thinking level" : levels?.length ? label : "Default reasoning",
   };
+}
+
+function blocked(provider: string, model: string, providers: ProviderInfo[], health: RunConfigContextValue["meta"]["health"], policy: RunConfigContextValue["meta"]["workspacePolicy"]) {
+  const info = providers.find((p) => p.id === provider);
+  const now = Date.now();
+  return health[provider]?.ok === false || isHardGate(liveGate(info?.gate, now)) ||
+    isHardGate(liveGate(info?.modelGates?.[model], now)) ||
+    policy?.denyProviders?.includes(provider) || (!!policy?.allowProviders?.length && !policy.allowProviders.includes(provider)) ||
+    policy?.denyModels?.includes(model) || (!!model && !!policy?.allowModels?.length && !policy.allowModels.includes(model));
 }
 
 /** The initial state for chatId: its own persisted run-config if there is one (falling back to the task's legacy pre-ADR-0016 key for its default chat), else EMPTY_STATE -- the ★ default agent (if any) is seeded separately, once profiles have loaded (see the effect below), since it can't be looked up before profile.list answers. */
@@ -261,6 +275,7 @@ export function RunConfigToolbar({
   /** The row's parts in layout order, plus any live ACP option controls. */
   children?: ReactNode;
 }) {
+  const pickerTrigger = useRef<HTMLButtonElement>(null);
   const instanceIdRef = useRef<number | null>(null);
   if (instanceIdRef.current === null) instanceIdRef.current = ++nextToolbarInstanceId;
   const instanceId = instanceIdRef.current;
@@ -324,7 +339,7 @@ export function RunConfigToolbar({
     staleTime: 30_000,
     queryFn: async () => {
       if (!wsClient || !workspaceId) throw new Error("no daemon connection");
-      return wsClient.call<{ dataClass: string; defaultProfileId: number | null; defaultModel: string }>("workspace.policy.get", { workspaceId });
+      return wsClient.call<NonNullable<RunConfigContextValue["meta"]["workspacePolicy"]>>("workspace.policy.get", { workspaceId });
     },
   });
   if (lastSelection.current.taskId !== taskId || lastSelection.current.chatId !== chatId) {
@@ -334,14 +349,26 @@ export function RunConfigToolbar({
     setState(initialStateFor(taskId, chatId, isDefaultChat, initialState));
   }
 
+  const applyProfileFields = useCallback((prev: RunConfigState, p: AgentProfile): RunConfigState => {
+    const model = p.Model ?? "";
+    if (p.available === false || (boundProvider && boundProvider !== p.Provider) ||
+        blocked(p.Provider, model, providers, providerHealth, workspacePolicy.data)) return prev;
+    const levels = reasoningLevels(p.Provider, model, providers);
+    return {
+      baseAgentId: String(p.ID), custom: false, provider: p.Provider, model,
+      permissionMode: p.PermissionMode, autoAccept: p.AutoAccept,
+      thinkingLevel: levels?.some((l) => l.id === p.ThinkingLevel) ? p.ThinkingLevel : "",
+    };
+  }, [boundProvider, providers, providerHealth, workspacePolicy.data]);
+
   // A bound provider overrides whatever the persisted/hand-picked state
   // says the moment it's known (or changes) -- a chat's provider is
   // immutable after its first run, so the toolbar must never show (or let
   // the user pick) anything else, regardless of what was seeded above.
   useEffect(() => {
     if (!boundProvider) return;
-    setState((prev) => (prev.provider === boundProvider ? prev : { ...prev, provider: boundProvider, permissionMode: "", autoAccept: false, model: "" }));
-  }, [boundProvider]);
+    setState((prev) => (prev.provider === boundProvider ? prev : { ...prev, provider: boundProvider, permissionMode: "", autoAccept: false, model: "", thinkingLevel: "", baseAgentId: null, custom: false }));
+  }, [boundProvider, chatId]);
 
   // Workspace policy default (issue 1137) takes priority over the global ★ default.
   useEffect(() => {
@@ -360,7 +387,7 @@ export function RunConfigToolbar({
       seededFromDefault.current = true;
       setState((prev) => ({ ...prev, model: pol.defaultModel }));
     }
-  }, [workspacePolicy.data, profiles]);
+  }, [workspacePolicy.data, profiles, applyProfileFields]);
 
   // The ★ default agent (Settings -> Agents): a task that has never had a
   // run-config persisted for it starts from whichever profile is marked
@@ -379,16 +406,16 @@ export function RunConfigToolbar({
     if (!p) return;
     seededFromDefault.current = true;
     setState((prev) => applyProfileFields(prev, p));
-  }, [profiles, workspacePolicy.data]);
+  }, [profiles, workspacePolicy.data, applyProfileFields]);
 
   const applyProfile = useCallback(
     (profileId: string) => {
       const p = profiles.find((candidate) => String(candidate.ID) === profileId);
-      if (!p) return;
+      if (!p || disabled || stagedSwitch) return;
       seededFromDefault.current = true;
       setState((prev) => applyProfileFields(prev, p));
     },
-    [profiles],
+    [profiles, disabled, stagedSwitch, applyProfileFields],
   );
 
   const clearAgent = useCallback(() => {
@@ -402,13 +429,8 @@ export function RunConfigToolbar({
   }, []);
 
   const resetToAgent = useCallback(() => {
-    setState((prev) => {
-      if (!prev.baseAgentId) return prev;
-      const p = profiles.find((candidate) => String(candidate.ID) === prev.baseAgentId);
-      if (!p) return prev;
-      return applyProfileFields(prev, p);
-    });
-  }, [profiles]);
+    if (state.baseAgentId) applyProfile(state.baseAgentId);
+  }, [state.baseAgentId, applyProfile]);
 
   const setField = useCallback(
     (patch: Partial<Pick<RunConfigState, "provider" | "permissionMode" | "autoAccept" | "thinkingLevel" | "model">>) => {
@@ -423,42 +445,78 @@ export function RunConfigToolbar({
   // A reasoning level is provider+model scoped too (a codex model lists its own efforts): one the new
   // pick does not list is dropped, so the daemon is never sent a level the model lacks.
   const setProviderModel = useCallback((provider: string, model: string) => {
+    if (disabled || (boundProvider && boundProvider !== provider) ||
+        blocked(provider, model, providers, providerHealth, workspacePolicy.data)) return;
     setState((prev) => {
       const patch =
         provider === prev.provider ? { model } : { provider, permissionMode: "", autoAccept: false, model };
       const levels = reasoningLevels(provider, model, providers);
-      const thinkingLevel = levels !== null && !levels.some((l) => l.id === prev.thinkingLevel) ? "" : prev.thinkingLevel;
+      const thinkingLevel = levels?.some((l) => l.id === prev.thinkingLevel) ? prev.thinkingLevel : "";
       return { ...prev, ...patch, thinkingLevel, custom: prev.baseAgentId !== null ? true : prev.custom };
     });
-  }, [providers]);
+  }, [providers, boundProvider, disabled, providerHealth, workspacePolicy.data]);
   const setPermissionMode = useCallback((permissionMode: string) => setField({ permissionMode }), [setField]);
   const setAutoAccept = useCallback((autoAccept: boolean) => setField({ autoAccept }), [setField]);
-  const setThinkingLevel = useCallback((thinkingLevel: ThinkingLevel) => setField({ thinkingLevel }), [setField]);
+  const setThinkingLevel = useCallback((thinkingLevel: ThinkingLevel) => {
+    if (disabled || stagedSwitch || (boundProvider && state.provider !== boundProvider) ||
+        blocked(state.provider, state.model, providers, providerHealth, workspacePolicy.data)) return;
+    if (effortOptions(state, providers).levels?.some((l) => l.id === thinkingLevel)) setField({ thinkingLevel });
+  }, [disabled, stagedSwitch, boundProvider, state, providers, providerHealth, workspacePolicy.data, setField]);
 
-  // The command palette's "Use agent: <name>" entry lands here (the
-  // sidebar owns the palette entry; this toolbar owns the state). The
-  // event carries the full AgentProfile the sidebar fetched -- profiles
-  // may differ between the two fetches, so it is matched by ID and
-  // re-looked-up in this toolbar's own list, falling back to the
-  // dispatched copy so a just-created profile still applies.
   useEffect(() => {
-    const onUseAgent = (e: Event) => {
-      if (activeRunConfigToolbarId() !== instanceId) return;
-      const dispatched = (e as CustomEvent<AgentProfile>).detail;
-      if (!dispatched) return;
-      const p = profiles.find((candidate) => candidate.ID === dispatched.ID) ?? dispatched;
-      seededFromDefault.current = true;
-      setState((prev) => applyProfileFields(prev, p));
+    const scope = focusScopeRef?.current;
+    const active = () => !disabled && activeRunConfigToolbarId() === instanceId &&
+      !scope?.closest('[hidden], [inert]') && scope?.checkVisibility?.() !== false;
+    const onUseAgent = (event: Event) => {
+      if (!active()) return;
+      const profile = (event as CustomEvent<AgentProfile>).detail;
+      if (profile) applyProfile(String(profile.ID));
     };
+    const run = (action: string) => {
+      if (action === "model") {
+        pickerTrigger.current?.focus();
+        pickerTrigger.current?.click();
+      } else if (action === "effort") {
+        const { levels, value } = effortOptions(state, providers);
+        if (!levels?.length) return;
+        const next = (levels.findIndex((l) => l.id === value) + 1) % levels.length;
+        setThinkingLevel(levels[next]!.id);
+      }
+    };
+    const onCommand = (event: Event) => {
+      if (!active()) return;
+      const action = (event as CustomEvent<string>).detail;
+      // Let the palette release its focus trap before opening another surface.
+      if (action === "model") requestAnimationFrame(() => { if (active()) run(action); });
+      else run(action);
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (!active() || event.defaultPrevented || event.isComposing || event.repeat || event.shiftKey || event.metaKey ||
+          event.getModifierState("AltGraph") ||
+          !event.ctrlKey || !event.altKey || !(event.target instanceof HTMLElement) ||
+          !event.target.matches("textarea, button") || event.target.closest('[role="dialog"], [role="search"], [inert], [hidden]') ||
+          document.querySelector('[aria-modal="true"], [role="dialog"][data-state="open"]')) return;
+      const key = (event.code || event.key).replace(/^Key/, "").toLowerCase();
+      if (key !== "m" && key !== "e") return;
+      event.preventDefault();
+      run(key === "m" ? "model" : "effort");
+    };
+    scope?.addEventListener("keydown", onKey);
     window.addEventListener("smind:use-agent", onUseAgent);
-    return () => window.removeEventListener("smind:use-agent", onUseAgent);
-  }, [instanceId, profiles]);
+    window.addEventListener("smind:composer-picker", onCommand);
+    return () => {
+      scope?.removeEventListener("keydown", onKey);
+      window.removeEventListener("smind:use-agent", onUseAgent);
+      window.removeEventListener("smind:composer-picker", onCommand);
+    };
+  }, [instanceId, focusScopeRef, disabled, applyProfile, state, providers, setThinkingLevel]);
 
   const value = useMemo<RunConfigContextValue>(() => {
     return {
       state,
       actions: { setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, markFocused },
       meta: {
+        pickerTrigger,
         profiles,
         providers,
         providersLoading,
@@ -473,7 +531,7 @@ export function RunConfigToolbar({
         onSwitchProvider,
         chatId,
         liveRun,
-        workspacePolicy: (workspacePolicy.data as any) ?? null,
+        workspacePolicy: workspacePolicy.data ?? null,
       },
     };
   }, [chatId, state, setProviderModel, setPermissionMode, setAutoAccept, setThinkingLevel, applyProfile, clearAgent, resetToAgent, applyState, markFocused, profiles, providers, providersLoading, disabled, boundProvider, stagedSwitch, onSwitchProvider, providerHealth, onPickerOpen, liveRun, workspacePolicy.data]);
@@ -538,9 +596,11 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
         model: p.Model ?? "",
         notes: p.Notes || undefined,
         owner: p.owner ?? undefined,
-        unavailableReason: p.available === false ? p.reason || "Unavailable by workspace policy" : undefined,
+        unavailableReason: meta.boundProvider && meta.boundProvider !== p.Provider ? "Profile uses another provider"
+          : meta.stagedSwitch ? "Clear the staged switch to apply a profile"
+          : p.available === false ? p.reason || "Unavailable by workspace policy" : undefined,
       })),
-    [meta.profiles, meta.providers],
+    [meta.profiles, meta.providers, meta.boundProvider, meta.stagedSwitch],
   );
   // No chat yet (the home landing): nothing to resolve, and no extra run.list.
   const observedModel = useObservedModel(meta.chatId, state.provider, state.model === "" && meta.chatId !== null);
@@ -550,6 +610,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
   // placeholder key.
   const daemonIdentity = useDaemonConnectionIdentity();
   const shortlistScope = daemonIdentity === "desktop:pending" ? null : daemonIdentity;
+  const effort = effortOptions(state, meta.providers);
   const openSettings = (sectionId: string) => window.dispatchEvent(new CustomEvent("smind:open-settings", { detail: { sectionId } }));
 
   return (
@@ -559,6 +620,13 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
       onPointerDownCapture={actions.markFocused}
     >
       <ProviderModelPicker
+        composer={{
+          trigger: meta.pickerTrigger,
+          effort: meta.stagedSwitch ? [] : effort.levels ?? [],
+          value: effort.value,
+          select: actions.setThinkingLevel,
+          reset: baseAgent && !meta.stagedSwitch ? actions.resetToAgent : undefined,
+        }}
         providers={browserProviders}
         selectedProvider={meta.stagedSwitch?.provider ?? state.provider}
         selectedModel={meta.stagedSwitch ? meta.stagedSwitch.model : state.model}
@@ -571,6 +639,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
         baseAgentId={state.baseAgentId}
         custom={state.custom}
         onSelect={(provider, model) => {
+          if (blocked(provider, model, meta.providers, meta.health, meta.workspacePolicy)) return;
           // A provider-bound chat's other providers stage a switch for the next turn; the bound provider's models change the run config.
           if (meta.onSwitchProvider && meta.boundProvider && provider !== meta.boundProvider) {
             meta.onSwitchProvider(provider, model);
@@ -582,7 +651,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
         }}
         onApplyProfile={actions.applyProfile}
         onClearAgent={actions.clearAgent}
-        currentConfig={{ permissionMode: state.permissionMode, autoAccept: state.autoAccept, thinkingLevel: reasoningLevels(state.provider, state.model, meta.providers) !== null ? state.thinkingLevel : "" }}
+        currentConfig={meta.stagedSwitch ? undefined : { permissionMode: state.permissionMode, autoAccept: state.autoAccept, thinkingLevel: effort.levels?.some((level) => level.id === state.thinkingLevel) ? state.thinkingLevel : "" }}
         onManageAgents={() => openSettings("agents")}
         onCreateProfile={(seed) => {
           setSettingsIntent({ kind: "newProfile", seed });
@@ -608,7 +677,7 @@ function RunConfigToolbarModelPicker({ showLabel = false }: { showLabel?: boolea
           aria-label={`Reset to ${baseAgent?.Name ?? "profile"} defaults`}
           title={`Reset to ${baseAgent?.Name ?? "profile"}'s saved config`}
           data-testid="composer-agent-reset"
-          disabled={meta.disabled}
+          disabled={meta.disabled || !!meta.stagedSwitch}
           onClick={() => actions.resetToAgent()}
         >
           <Icons.reset aria-hidden />
@@ -688,39 +757,19 @@ function RunConfigToolbarMode({ showLabel = false }: { showLabel?: boolean } = {
 
 function RunConfigToolbarThinking({ showLabel = false }: { showLabel?: boolean } = {}) {
   const { state, actions, meta } = useRunConfig();
-  // A pre-run control, omitted entirely (not just disabled) for a provider with no reasoning level: no
-  // dead control in the toolbar. Claude lists thinking words, then the model's advertised effort ids
-  // (issue 1061 AC12); a codex model lists only its own efforts (disabled when it lists none). GLM/Kimi's
-  // own thinking-level control lives in this same row instead, once a live session exists (see
-  // run-config-options in task-detail), since that option list is only ever known after ACP's
-  // NewSession responds.
-  const levels = reasoningLevels(state.provider, state.model, meta.providers);
-  if (levels === null) return null;
-  if (supportsThinking(state.provider, meta.providers)) {
-    return (
-      <ThinkingSelect
-        levels={levels}
-        value={levels.some((l) => l.id === state.thinkingLevel) ? state.thinkingLevel || "standard" : "standard"}
-        onChange={(v) => actions.setThinkingLevel(v)}
-        disabled={meta.disabled}
-        variant="pill"
-        showLabel={showLabel}
-        placeholder="Select thinking level"
-      />
-    );
-  }
-  // Codex: "" (nothing sent) is its own default row, so a user can go back to it.
-  const defaultLabel = defaultEffortLabel(state.provider, state.model, meta.providers);
+  const mobile = useIsMobile();
+  const { levels, value, placeholder } = effortOptions(state, meta.providers);
+  if (mobile || levels === null) return null;
   return (
     <ThinkingSelect
-      label="Reasoning level"
-      levels={levels.length > 0 ? [{ id: "", label: defaultLabel, help: "Use the model's own default reasoning." }, ...levels] : []}
-      value={levels.some((l) => l.id === state.thinkingLevel) ? state.thinkingLevel : ""}
-      onChange={(v) => actions.setThinkingLevel(v)}
-      disabled={meta.disabled || levels.length === 0}
+      label={supportsThinking(state.provider, meta.providers) ? undefined : "Reasoning level"}
+      levels={levels}
+      value={value}
+      onChange={actions.setThinkingLevel}
+      disabled={meta.disabled || !!meta.stagedSwitch || levels.length === 0}
       variant="pill"
       showLabel={showLabel}
-      placeholder={levels.length > 0 ? defaultLabel : "Default reasoning"}
+      placeholder={placeholder}
     />
   );
 }

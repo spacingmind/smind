@@ -257,7 +257,7 @@ describe("picker gates: model rows", () => {
     expect(spies.onSelect).toHaveBeenCalledWith("claude-native", "opus");
   });
 
-  it("flat search results keep a gated model visible and blocked", () => {
+  it("composer_picker_global_search_groups_and_gate_reasons", () => {
     const spies = renderPicker(
       infos({
         glm: {
@@ -271,10 +271,14 @@ describe("picker gates: model rows", () => {
     );
     toRoot();
     fireEvent.change(search(), { target: { value: "glm" } });
+    expect(screen.getByText("GLM")).toBeInTheDocument();
     const row = screen.getByTestId("model-row-glm:glm-5");
     expect(row).toHaveAttribute("aria-disabled", "true");
+    expect(row).toHaveAttribute("data-gate", "cooling_down");
     fireEvent.click(row);
+    fireEvent.keyDown(search(), { key: "Enter" });
     expect(spies.onSelect).not.toHaveBeenCalled();
+    expect(spies.onClearCooldown).toHaveBeenCalledWith("glm");
   });
 });
 
