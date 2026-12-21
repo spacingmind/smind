@@ -17,7 +17,7 @@ on:
         description: "Packages to test (default: all)"
         default: "./..."
       timeout:
-        description: "Per-package go test timeout"
+        description: "Per-package go test timeout (a full run gives internal/wsapi 25m)"
         default: "10m"
 
 permissions:
@@ -61,10 +61,32 @@ jobs:
       - name: go test
         id: test
         shell: bash
+        # internal/wsapi alone runs past 10 min on windows-latest (#1693; Linux CI
+        # splits it into three shards), so on a full run it gets its own go test
+        # with WSAPI_TIMEOUT, started alongside the rest so the wall clock stays
+        # about the same. A dispatch that names packages runs them as given.
+        env:
+          PKGS: ${{ inputs.packages || './...' }}
+          TIMEOUT: ${{ inputs.timeout || '10m' }}
+          WSAPI_TIMEOUT: 25m
         run: |
           set +e
-          go test -json -timeout "${{ inputs.timeout || '10m' }}" ${{ inputs.packages || './...' }} > go-test.json 2>&1
-          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          if [ "$PKGS" = "./..." ]; then
+            wsapi=github.com/spacingmind/smind/internal/wsapi
+            rest=$(go list ./... | grep -vx "$wsapi")
+            go test -json -timeout "$WSAPI_TIMEOUT" "$wsapi" > go-test-wsapi.json 2>&1 &
+            slow=$!
+            # shellcheck disable=SC2086 # one package path per word
+            go test -json -timeout "$TIMEOUT" $rest > go-test.json 2>&1
+            code=$?
+            wait "$slow" || code=1
+            cat go-test-wsapi.json >> go-test.json
+          else
+            # shellcheck disable=SC2086 # the dispatch input may name several packages
+            go test -json -timeout "$TIMEOUT" $PKGS > go-test.json 2>&1
+            code=$?
+          fi
+          echo "exit=$code" >> "$GITHUB_OUTPUT"
           jq -rj 'select(.Action=="output") | .Output' go-test.json > go-test.log 2>/dev/null || cp go-test.json go-test.log
           tail -40 go-test.log
 
