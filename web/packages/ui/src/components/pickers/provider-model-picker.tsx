@@ -292,6 +292,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   const [effortPage, setEffortPage] = useState(false);
   const effortButton = useRef<HTMLButtonElement>(null);
   const sheet = useRef<HTMLDialogElement>(null);
+  const sheetTitle = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -536,13 +537,21 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     }
   };
 
+  // The compact sheet's own focus is its title, never the search field: a focused field counts as searching (it hides
+  // the summary, raises a touch keyboard and turns Escape into Back). The <dialog> itself may not take focus.
+  const focusSheet = () => {
+    (sheetTitle.current ?? sheet.current)?.focus();
+    const input = inputRef.current;
+    if (input && document.activeElement === input) input.blur();
+  };
+
   const finishPick = () => {
     if (!compact) return changeOpen(false);
     setQuery("");
     setInputFocused(false);
     setView({ kind: "all" });
     setEffortPage(false);
-    sheet.current?.focus();
+    focusSheet();
   };
 
   const activate = (row: PickerRow) => {
@@ -590,7 +599,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
       return;
     }
     if (compact && query) {
-      sheet.current?.focus();
+      focusSheet();
       setInputFocused(false);
       setQuery("");
       setActiveIndex(0);
@@ -598,7 +607,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
     }
     if (compact) {
       setInputFocused(false);
-      sheet.current?.focus();
+      focusSheet();
     }
     setView({ kind: "all" });
     setQuery("");
@@ -943,7 +952,7 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
   const focusInput = (e: Event) => {
     e.preventDefault();
     // Touch keeps it unfocused; a fine pointer (desktop-class sheet) can type straight away.
-    if (compact) sheet.current?.focus();
+    if (compact) focusSheet();
     else if (!isMobile || hasFinePointer()) inputRef.current?.focus();
   };
 
@@ -973,7 +982,14 @@ export function ProviderModelPicker(props: ProviderModelPickerProps): JSX.Elemen
             data-testid="model-picker-sheet"
             onOpenAutoFocus={focusInput}
           >
-            <SheetTitle className="sr-only">{compact ? "Agent settings" : "Select model"}</SheetTitle>
+            {/* Compact: the title takes the dialog's initial focus (data-autofocus, applied after showModal), so the
+                browser's first-focusable pick never lands on the search field. */}
+            <SheetTitle
+              className="sr-only"
+              {...(compact ? { ref: sheetTitle, tabIndex: -1, "data-autofocus": "" } : {})}
+            >
+              {compact ? "Agent settings" : "Select model"}
+            </SheetTitle>
             <SheetDescription className="sr-only">Choose a provider and model</SheetDescription>
             {compact && effortPage ? (
               <>
