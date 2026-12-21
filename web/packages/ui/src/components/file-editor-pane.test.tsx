@@ -1,5 +1,6 @@
 import { act } from "react";
-import { fireEvent, screen, within } from "@testing-library/react";
+import { language } from "@codemirror/language";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { renderWithClientProp as render } from "@/test/render-with-daemon";
 import { describe, expect, it } from "vitest";
 
@@ -68,6 +69,15 @@ describe("FileEditorPane", () => {
     expect(screen.getByTestId("file-editor-path")).toHaveTextContent(PATH);
     const view = editorViewRegistry.get(screen.getByTestId("file-editor"));
     expect(view?.state.doc.toString()).toBe("# Hello\n");
+  });
+
+  it("highlights a file by its extension (A-04)", async () => {
+    const client = new FakeWsClient();
+    render(<FileEditorPane client={client} task={TASK} path="cmd/smind/main.go" />);
+    client.nth("file.read", 0).resolve({ content: "package main\n\nfunc main() {}\n" });
+    await flush();
+    const view = editorViewRegistry.get(screen.getByTestId("file-editor"));
+    await waitFor(() => expect(view?.state.facet(language)?.name).toBe("go"));
   });
 
   it("shows a loading state until file.read resolves", async () => {

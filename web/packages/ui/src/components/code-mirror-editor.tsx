@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
 import { EditorView, basicSetup } from "codemirror";
 import { keymap } from "@codemirror/view";
-import type { Extension } from "@codemirror/state";
+import { Compartment, type Extension } from "@codemirror/state";
+
+import { appSyntaxHighlighting, languageLoaderFor } from "@/lib/codemirror-languages";
 
 /**
  * Maps a mounted CodeMirrorEditor's container element to its live
@@ -74,6 +76,7 @@ export function CodeMirrorEditor({
   testId,
   findExtension,
   onViewReady,
+  path,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -83,9 +86,13 @@ export function CodeMirrorEditor({
   findExtension?: Extension;
   /** Called with the live `EditorView` once created, and with `null` on unmount -- how a Find model outside this component gets the view instance `openSearchPanel`/`findNext`/etc. need. */
   onViewReady?: (view: EditorView | null) => void;
+  /** The file's path: picks the syntax highlighting by extension (A-04). Absent or unknown: plain text. */
+  path?: string;
 }) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  // The language is loaded after the view exists (a grammar is a lazy chunk), so it lives in a compartment.
+  const languageRef = useRef(new Compartment());
 
   // Always-current callbacks, readable from the extensions below without
   // needing to tear down and recreate the EditorView whenever the parent
@@ -106,6 +113,8 @@ export function CodeMirrorEditor({
       extensions: [
         basicSetup,
         appChromeTheme,
+        appSyntaxHighlighting,
+        languageRef.current.of([]),
         ...(findExtension ? [findExtension] : []),
         keymap.of([
           {
@@ -139,6 +148,28 @@ export function CodeMirrorEditor({
     // changes are synced via the effect below instead of a dependency here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Loads the path's language and swaps it into the live view; a later path (or an unmount) wins over a slow load.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const load = path ? languageLoaderFor(path) : null;
+    if (!load) {
+      view.dispatch({ effects: languageRef.current.reconfigure([]) });
+      return;
+    }
+    let live = true;
+    load()
+      .then((language) => {
+        if (live && viewRef.current === view) view.dispatch({ effects: languageRef.current.reconfigure(language) });
+      })
+      .catch(() => {
+        // A grammar that fails to load (an offline chunk) leaves the file as plain text.
+      });
+    return () => {
+      live = false;
+    };
+  }, [path]);
 
   // Syncs an external `value` change (a different file selected, or a
   // fresh file.read landing) into the live document. Comparing against the
