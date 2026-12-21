@@ -551,8 +551,16 @@ When enabled (`auth.enabled: true`, restart required; `internal/auth/roles.go`,
   process environment of isolated Claude runs (`internal/taskrunner/isolated.go`), and excludes the variable from the Claude
   launch-env allowlist (`internal/config/provider_env_kinds.go`). Because Claude Code treats a `0` in any layer as an
   override over `1` elsewhere, a user's global `~/.claude/settings.json` or shell opt-in cannot silently alter permission
-  prompts or `secretdeny` behaviour in smind-launched runs. Per-profile opt-in remains off until Code Mode is supported on
-  the Agent SDK `stream-json` path and passes live permission/`secretdeny`/usage verification.
+  prompts or `secretdeny` behaviour in smind-launched runs. Anthropic's CLI `REPL` remains forced off.
+- **smind-owned Code Mode (`smind-code`, #1695)**: Profiles can opt into smind's own sandboxed Code Mode (PTC) MCP server
+  (`codeMode: true`, off by default) across Claude Agent SDK, Codex, OpenCode, and ACP while keeping
+  `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` pinned. `smind mcp code` exposes `code_run`, backed by a fresh per-call pure-Go
+  `goja` VM (`internal/codemode`) with no `fs`, `process`, `require`, or network access. Every inner call (`search`, `read`,
+  `outline`, `list`, `edit`, `check`) is checked against the worktree root (symlink-resolved), `secretdeny`/permission floor,
+  and `permpolicy` under its real tool name (`Read`, `Edit`, `Bash` allow-only), returning generic `refused by the permission policy`
+  errors without leaking rule IDs. Output, return values, and errors are scrubbed via `internal/learning/redact` (and guardrail
+  when enabled), and capped at 15 s default / 60 s max (enforced via `vm.Interrupt` and subprocess cancellation), 100 host
+  calls per script, and 64 KiB combined output. The server name `smind-code` is reserved across all runs.
 
 Unverified: the relay's admission and E2EE checks are not described here; see
 [remote-access.md](remote-access.md).

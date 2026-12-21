@@ -98,7 +98,7 @@ Usage:
   smind goal ls|show|create|edit|stop|export|import        the Human's goals; agents read them, every write is human-only
 
   smind profile add <name> <provider> [--mode <permissionMode>] [--auto-accept]
-      [--thinking-level=<level>] [--model=<model>]
+      [--thinking-level=<level>] [--model=<model>] [--code-mode=true|false|default]
       [--notes=<text>]                                    create an agent profile
   smind profile ls                                         list agent profiles
   smind profile rm <id>                                    remove an agent profile

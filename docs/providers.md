@@ -80,9 +80,10 @@ Capability flags on a spec drive the UI and the runner: auto-accept support, liv
 - **Claude Code Mode (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE`)**: explicitly disabled (`"0"`) on all smind-launched Claude runs
   (`claudeSettings` inline `--settings` in `internal/taskrunner/claude_git_settings.go`, and process env on isolated runs in
   `internal/taskrunner/isolated.go`), and omitted from the Claude env allowlist (`internal/config/provider_env_kinds.go`).
-  A user's global `~/.claude/settings.json` or shell opt-in cannot silently enable Code Mode for smind seats; per-profile
-  opt-in is deferred until Claude Code supports Code Mode on the Agent SDK `stream-json` protocol and passes the safety spike
-  (#1105, #1224).
+  A user's global `~/.claude/settings.json` or shell opt-in cannot silently enable Anthropic's CLI REPL for smind seats
+  (#1105, #1224). Instead, smind provides its own harness-agnostic opt-in Code Mode (PTC) MCP runtime (`smind-code` /
+  `smind mcp code`, profile `codeMode`, #1695) that attaches across Claude Agent SDK (`claude-native`), Codex, OpenCode,
+  and ACP while keeping `CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0` pinned for Claude.
 
 ### Compatible-provider recipes
 

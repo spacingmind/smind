@@ -1350,6 +1350,14 @@ var migrations = []migration{
 			return addColumnIfMissing(db, "workspaces", "created_by_client", "TEXT NOT NULL DEFAULT ''")
 		},
 	},
+	{
+		// Issue #1695: opt-in smind-code (PTC) MCP runtime per profile
+		// (NULL/0 = off by default; 1 = on).
+		name: "agent_profiles_code_mode",
+		apply: func(db *sql.DB) error {
+			return addColumnIfMissing(db, "agent_profiles", "code_mode", "INTEGER")
+		},
+	},
 }
 
 // legacyPermissionModeSQL maps a row's legacy approval_policy (and

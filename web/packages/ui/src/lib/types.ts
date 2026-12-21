@@ -580,6 +580,8 @@ export interface AgentProfile {
   readOnly?: boolean;
   /** Issue 1107: task worktree mode for tasks created for this seat/profile. */
   defaultWorktree?: "git" | "none" | "";
+  /** Issue 1695: opt-in smind-code (PTC) MCP runtime; off by default. */
+  codeMode?: boolean | null;
   CreatedAt: string;
   UpdatedAt: string;
 }

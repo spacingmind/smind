@@ -56,7 +56,7 @@ func mcpToolName(summary string, detail *taskrunner.PermissionDetail) string {
 		name = tool
 	}
 	switch server, _ := goal.SplitMCPTool(name); server {
-	case "smind", "smind-browser", "smind-fast":
+	case "smind", "smind-browser", "smind-fast", "smind-code":
 		return ""
 	}
 	return name

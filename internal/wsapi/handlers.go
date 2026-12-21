@@ -3302,6 +3302,8 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			Brief string `json:"brief"`
 			// FastTools (#1296): nil = the default (on for a managed seat).
 			FastTools *bool `json:"fastTools"`
+			// CodeMode (#1695): nil/false = off (default), true = attach smind-code.
+			CodeMode *bool `json:"codeMode"`
 		}
 		if err := json.Unmarshal(raw, &p); err != nil {
 			return nil, fmt.Errorf("profile.create: invalid params: %w", err)
@@ -3336,6 +3338,7 @@ func handleProfileCreate(profReg *profiles.Registry) handlerFunc {
 			TrainsOnData:       p.TrainsOnData,
 			Brief:              p.Brief,
 			FastTools:          p.FastTools,
+			CodeMode:           p.CodeMode,
 		})
 		if err != nil {
 			return nil, err
@@ -3494,6 +3497,9 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			// FastTools (#1296): absent keeps the stored value, null resets
 			// it to the default (on for a managed seat), true/false sets it.
 			FastTools json.RawMessage `json:"fastTools"`
+			// CodeMode (#1695): absent keeps the stored value, null resets it
+			// to the default (off), true/false sets it.
+			CodeMode json.RawMessage `json:"codeMode"`
 			// ExpectedUpdatedAt, when set, makes the update conditional on the profile still having
 			// that updatedAt (ADR-0058): an edit since is refused with code conflict.
 			ExpectedUpdatedAt *time.Time `json:"expectedUpdatedAt"`
@@ -3562,6 +3568,17 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 			}
 			fastTools = v
 		}
+		var codeMode *bool
+		if cur, gerr := profReg.Get(p.ID); gerr == nil {
+			codeMode = cur.CodeMode
+		}
+		if len(p.CodeMode) > 0 {
+			var v *bool
+			if err := json.Unmarshal(p.CodeMode, &v); err != nil {
+				return nil, fmt.Errorf("profile.update: codeMode must be true, false or null: %w", err)
+			}
+			codeMode = v
+		}
 		brief := ""
 		if cur, gerr := profReg.Get(p.ID); gerr == nil {
 			brief = cur.Brief
@@ -3601,6 +3618,7 @@ func handleProfileUpdate(profReg *profiles.Registry) handlerFunc {
 				TrainsOnData:       trainsOnData,
 				Brief:              brief,
 				FastTools:          fastTools,
+				CodeMode:           codeMode,
 			}
 			if p.ExpectedUpdatedAt != nil {
 				return profReg.UpdateIf(next, *p.ExpectedUpdatedAt)

@@ -130,7 +130,7 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 	c := taskrunner.RunContract{Instructions: text, DisallowedTools: disallow}
 	c.MaxTurns, c.MaxBudgetUSD = profileRunLimits(p)
 	extraEnv, validator := reg.runEnv(r.taskID)
-	if !validator && p.Name != goal.ChiefOfStaffSeat && !isDraftSeat(p) && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 {
+	if !validator && p.Name != goal.ChiefOfStaffSeat && !isDraftSeat(p) && text == "" && p.OrchestrationTools == nil && len(disallow) == 0 && c.MaxTurns == 0 && c.MaxBudgetUSD == 0 && len(p.Tools) == 0 && (p.CodeMode == nil || !*p.CodeMode) {
 		return ctx
 	}
 	if validator {
@@ -185,6 +185,16 @@ func (reg *Registry) withRunContract(ctx context.Context, r *run) context.Contex
 			c.Mcp.FastTools = true
 			c.Mcp.FastEnv = map[string]string{"SMIND_HOME": reg.smindHomeDir(), "SMIND_RUN_ID": r.id}
 		}
+	}
+	// #1695: opt-in Code Mode (smind-code) attaches across Claude Agent SDK,
+	// Codex, OpenCode, and ACP while keeping CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0
+	// pinned. For an unmanaged profile, mark BrowserOnly so strict MCP stays off.
+	if p.CodeMode != nil && *p.CodeMode {
+		if c.Mcp == nil {
+			c.Mcp = &taskrunner.McpPolicy{BrowserOnly: true}
+		}
+		c.Mcp.CodeMode = true
+		c.Mcp.CodeEnv = map[string]string{"SMIND_HOME": reg.smindHomeDir(), "SMIND_RUN_ID": r.id}
 	}
 	return taskrunner.WithRunContract(ctx, c)
 }
