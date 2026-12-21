@@ -46,7 +46,7 @@ const baseView = (over: Partial<View> = {}): View => ({
   ...over,
 })
 
-/** Answers browser.settings.get/set and browser.data.clear locally; everything else goes to the real daemon. */
+/** Answers browser.settings.get/set, browser.session.stop and browser.data.clear locally; everything else goes to the real daemon. */
 async function stubBrowser(page: Page, initial: Partial<View>) {
   let view = baseView(initial)
   const calls: { method: string; params: Record<string, unknown> }[] = []
@@ -65,7 +65,8 @@ async function stubBrowser(page: Page, initial: Partial<View>) {
       if (!msg.method?.startsWith('browser.')) return server.send(m)
       calls.push({ method: msg.method, params: msg.params ?? {} })
       if (msg.method === 'browser.settings.get') return reply(view)
-      if (msg.method === 'browser.data.clear') {
+      // End session (browser.session.stop, #1055) and Clear browser data both end the live session.
+      if (msg.method === 'browser.session.stop' || msg.method === 'browser.data.clear') {
         view = { ...view, sessionLive: false }
         return reply({})
       }

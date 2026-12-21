@@ -753,6 +753,29 @@ describe("compact agent settings", () => {
     await waitFor(() => expect(screen.getByTestId("composer-model-picker")).toHaveFocus());
   });
 
+  it("composer_picker_compact_opens_on_its_title_and_escape_closes", async () => {
+    // A browser's showModal() focuses the dialog's first focusable control, which is the search field when Effort
+    // is disabled. The title's data-autofocus must win, or the sheet opens "searching" and Escape only goes back.
+    const proto = HTMLDialogElement.prototype;
+    const showModal = proto.showModal;
+    proto.showModal = function (this: HTMLDialogElement) {
+      this.setAttribute("open", "");
+      this.querySelector<HTMLElement>('[data-testid="model-search-input"]')?.focus();
+    };
+    try {
+      renderToolbar();
+      open();
+      const title = document.querySelector<HTMLElement>('[data-slot="sheet-title"]');
+      await waitFor(() => expect(title).toHaveFocus());
+      expect(screen.getByTestId("model-search-input")).not.toHaveFocus();
+      expect(screen.getByRole("button", { name: /^Effort / })).toBeInTheDocument();
+      fireEvent.keyDown(title as HTMLElement, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByTestId("model-picker-sheet")).toBeNull());
+    } finally {
+      proto.showModal = showModal;
+    }
+  });
+
   it("composer_picker_profile_apply_custom_reset_and_cancel", () => {
     const profile = { ...PROFILE, ThinkingLevel: "unsupported" };
     const states: RunConfigState[] = [];
