@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.29.4](https://github.com/spacingmind/smind/compare/v0.29.3...v0.29.4) (2026-12-21)
+
+
+### Features
+
+* **browser:** harden the desktop preview and persist workspace profiles ([#1055](https://github.com/spacingmind/smind/issues/1055)) ([#1689](https://github.com/spacingmind/smind/issues/1689)) ([f095d93](https://github.com/spacingmind/smind/commit/f095d93d93b58896afb07459ad5f43aa7e548471))
+* **claude:** explicitly disable Code Mode by default after [#1105](https://github.com/spacingmind/smind/issues/1105) spike ([#1105](https://github.com/spacingmind/smind/issues/1105)) ([#1690](https://github.com/spacingmind/smind/issues/1690)) ([e8ec583](https://github.com/spacingmind/smind/commit/e8ec583119163645024a6765767dd597757d4968))
+* **codemode:** add smind-code PTC MCP runtime for Claude Agent SDK and all harnesses ([#1695](https://github.com/spacingmind/smind/issues/1695)) ([#1696](https://github.com/spacingmind/smind/issues/1696)) ([3fd3278](https://github.com/spacingmind/smind/commit/3fd3278a053048655a4b90b9e8fe6eb3a605b9e0))
+* **eval:** scheduled eval runner with budget cap and tracking issue ([#1418](https://github.com/spacingmind/smind/issues/1418)) ([#1686](https://github.com/spacingmind/smind/issues/1686)) ([75da681](https://github.com/spacingmind/smind/commit/75da68191341b20b211dcff2ffb0d5dbd3368ee3))
+* **guardrail:** opt-in content guardrails on prompts and smind tool results ([#1155](https://github.com/spacingmind/smind/issues/1155)) ([#1682](https://github.com/spacingmind/smind/issues/1682)) ([5baaea3](https://github.com/spacingmind/smind/commit/5baaea366d15f77dccb1a48ab4b50b2ba9e971fd))
+* **relay:** add mux listener, Enrol RPC with abuse limits, and relay connect CLI ([#1062](https://github.com/spacingmind/smind/issues/1062)) ([#1691](https://github.com/spacingmind/smind/issues/1691)) ([6ed71a4](https://github.com/spacingmind/smind/commit/6ed71a4b243b4b98d742d3be8768896fd7f07bc7))
+
+
+### Bug Fixes
+
+* **e2e:** close the compact picker on Escape and end the stubbed browser session ([#1692](https://github.com/spacingmind/smind/issues/1692)) ([c7d5767](https://github.com/spacingmind/smind/commit/c7d57677811d821e088d66f259f02dfd6c38cf44))
+
 ## [0.29.3](https://github.com/spacingmind/smind/compare/v0.29.2...v0.29.3) (2026-12-20)
 
 
