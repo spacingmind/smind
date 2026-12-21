@@ -22,6 +22,7 @@ import (
 	"github.com/spacingmind/smind/internal/profiles"
 	"github.com/spacingmind/smind/internal/runs/failure"
 	"github.com/spacingmind/smind/internal/store"
+	"github.com/spacingmind/smind/internal/tasktree"
 )
 
 // Episode is one stall: the seat and the instant its subtree last made
@@ -158,7 +159,7 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 // latest run ended 'done' with no stop reason (not max_turns or another reason
 // to continue) and no queued prompt waits. A running latest run is not 'done'.
 func taskFinished(r *store.StallRow) bool {
-	return r.HasRun && !r.HasQueued && r.LatestStatus == "done" && r.LatestStopReason == ""
+	return r.HasRun && !r.HasQueued && r.LatestStatus == string(tasktree.StateDone) && r.LatestStopReason == ""
 }
 
 // Deps are the detector's collaborators; every one is required.
