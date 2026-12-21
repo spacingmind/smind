@@ -271,7 +271,8 @@ func TestRestartDoesNotReAlertAlertedEpisode(t *testing.T) {
 	e.wantAlerts(1)
 }
 
-func TestFinishedChildrenIdleSeatAlerts(t *testing.T) {
+// A-07 (#1077): a tree whose every task finished its work is not stalled.
+func TestFinishedTreeIsExempt(t *testing.T) {
 	e := newEnv(t)
 	root, child := e.pair()
 	e.run("r", root.ID, "done", 0, 0)
@@ -279,15 +280,57 @@ func TestFinishedChildrenIdleSeatAlerts(t *testing.T) {
 	d := e.detector(testMinutes)
 	e.at(5 * time.Hour)
 	d.Tick()
-	e.wantAlerts(1)
-	if e.alerts[0].TaskID != root.ID {
-		t.Fatalf("alert for task %d, want the seat %d", e.alerts[0].TaskID, root.ID)
+	e.wantAlerts(0)
+	if _, ok := d.Current()[root.ID]; ok {
+		t.Fatalf("Current() = %v, want the finished tree unmarked", d.Current())
 	}
-	if _, ok := d.Current()[root.ID]; !ok {
-		t.Fatalf("Current() = %v, want the seat marked", d.Current())
+}
+
+// A tree with one task that never ran, or whose seat never ran, is not finished.
+func TestUnfinishedTreeStillAlerts(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		runRoot, runC bool
+	}{
+		{"child never ran", true, false},
+		{"seat never ran", false, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newEnv(t)
+			root, child := e.pair()
+			if tc.runRoot {
+				e.run("r", root.ID, "done", 0, 0)
+			}
+			if tc.runC {
+				e.run("c", child.ID, "done", 0, 0)
+			}
+			d := e.detector(testMinutes)
+			e.at(5 * time.Hour)
+			d.Tick()
+			e.wantAlerts(1)
+			if e.alerts[0].TaskID != root.ID {
+				t.Fatalf("alert for task %d, want the seat %d", e.alerts[0].TaskID, root.ID)
+			}
+		})
 	}
+}
+
+// A finished subtree under an unfinished seat does not exempt the seat, and a
+// seat whose own latest run failed is not finished either.
+func TestFinishedSubtreeDoesNotExemptUnfinishedAncestor(t *testing.T) {
+	e := newEnv(t)
+	root, mid := e.pair()
+	leaf := e.task("leaf", &mid.ID)
+	e.run("m", mid.ID, "done", 0, 0)
+	e.run("l", leaf.ID, "done", 0, 0)
+	e.run("r", root.ID, "error", 0, 0)
+	d := e.detector(testMinutes)
+	e.at(5 * time.Hour)
 	d.Tick()
 	e.wantAlerts(1)
+	if e.alerts[0].TaskID != root.ID {
+		t.Fatalf("alert for task %d, want the unfinished seat %d", e.alerts[0].TaskID, root.ID)
+	}
 }
 
 func TestLatestRunErrorOrNeedsContinueStillAlerts(t *testing.T) {

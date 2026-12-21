@@ -3,8 +3,11 @@
 // stuck-after threshold. Since E6 (#1275) the only activity source is the
 // progress consumer's liveness (meaningful progress read from the event
 // journal); this package holds no presence logic of its own and never reads a
-// run's start or finish time. A finished tree is not exempt: an idle tree is
-// ended by archiving it.
+// run's start or finish time. A finished tree is exempt (UAT A-07, #1077): when
+// every task in a seat's subtree, the seat included, has run, its latest run
+// ended 'done' without a stop reason and nothing is queued, the tree's work is
+// over and its silence is not a stall. Any other idle tree still alerts, and
+// archiving it remains the way to end it.
 //
 // It only reports; it never wakes or archives anything itself. The alert path
 // journals one task.stalled row per episode, from which the follow consumer
@@ -59,6 +62,9 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 		}
 	}
 
+	// finished[id]: the task and its whole live subtree have finished their
+	// work (see taskFinished).
+	finished := make(map[int64]bool, len(rows))
 	memo := make(map[int64]time.Time, len(rows))
 	visiting := make(map[int64]bool, len(rows))
 	var walk func(id int64) time.Time
@@ -71,6 +77,7 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 		}
 		visiting[id] = true
 		r := byID[id]
+		done := taskFinished(r)
 		activity := r.CreatedAt
 		if t, ok := liveness[id]; ok && t.After(activity) {
 			activity = t
@@ -82,9 +89,11 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 			if ca := walk(c); ca.After(activity) {
 				activity = ca
 			}
+			done = done && finished[c]
 		}
 		visiting[id] = false
 		memo[id] = activity
+		finished[id] = done
 		return activity
 	}
 	for i := range rows {
@@ -99,6 +108,9 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 		}
 		if len(children[r.TaskID]) == 0 && !r.ProfileOrchestration {
 			continue // not a seat
+		}
+		if finished[r.TaskID] {
+			continue // a finished tree: its work is over, so silence is not a stall (A-07)
 		}
 		threshold := time.Duration(n)
 		if d := profiles.StuckAfter(store.AgentProfile{Name: r.ProfileName, StuckAfterMinutes: r.ProfileStuckAfter}, threshold); d > 0 {
@@ -140,6 +152,13 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 		}
 	}
 	return out
+}
+
+// taskFinished reports whether one task's own work is over: it has run, its
+// latest run ended 'done' with no stop reason (not max_turns or another reason
+// to continue) and no queued prompt waits. A running latest run is not 'done'.
+func taskFinished(r *store.StallRow) bool {
+	return r.HasRun && !r.HasQueued && r.LatestStatus == "done" && r.LatestStopReason == ""
 }
 
 // Deps are the detector's collaborators; every one is required.
