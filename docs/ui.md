@@ -452,6 +452,11 @@ links open the panel; persisted Files/Diff/file tabs are dropped on load. Below
 768 px it is a full-screen sheet with a close button. Code:
 `components/right-panel/`, `lib/right-panel.ts`.
 
+The file editor highlights syntax by file extension (A-04, issue #1077): Go, JavaScript and TypeScript (with JSX),
+JSON, Markdown, Python, YAML, CSS, HTML and Rust. Each grammar is a lazy chunk loaded when a file of its kind opens;
+any other file is plain text. Colors come from the `--syntax-*` tokens the diff uses, so they follow light and dark.
+Code: `lib/codemirror-languages.ts`, `components/code-mirror-editor.tsx`.
+
 The resize handle is a sibling of the panel (the panel clips its own overflow),
 an 8 px hit area straddling the panel's left border like the sidebar rail, with
 a `col-resize` cursor and a hover/drag line. Dragging resizes live within the
@@ -803,7 +808,7 @@ Verified by `web/e2e/specs/blocked-journeys.spec.ts` (all four Playwright projec
 Build fix: the Astryx/stylex build post-process (`linkStylesheetsForEveryPage`) injects a shared stylesheet link into every HTML file in `outDir`, which broke the sandboxed opaque-origin `public/pdf-viewer.html` with CORS errors. The separate PDF build (via `vite.pdf-viewer.config.ts` writeBundle hook) restores the standalone `public/pdf-viewer.html` after build output is written for the regular and desktop targets, keeping the viewer self-contained with its own inline styles and classic script, without weakening sandbox/CSP. Hosted builds do not ship `pdf-viewer.html` (hosted security removes it).
 
 Scope exclusions: J56 (desktop shell, needs a dev build), S-01/S-02 real-app verification and the decision-gated
-#1077 items (A-04, A-06, A-07, B-09) are not covered here. A-14, A-15 and B-11 are described under "Sidebar, New task
+#1077 items (A-06, B-09) are not covered here; A-04 is under "Files and Changes panel". A-14, A-15 and B-11 are described under "Sidebar, New task
 and hosts" and "Design tokens and rules".
 
 ## Run traces (issue #1152)
