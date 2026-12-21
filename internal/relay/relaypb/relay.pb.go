@@ -112,6 +112,106 @@ func (Direction) EnumDescriptor() ([]byte, []int) {
 	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{0}
 }
 
+type EnrolRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Optional protocol version (0 or 1 accepted).
+	ProtocolVersion uint32 `protobuf:"varint,1,opt,name=protocol_version,json=protocolVersion,proto3" json:"protocol_version,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *EnrolRequest) Reset() {
+	*x = EnrolRequest{}
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnrolRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnrolRequest) ProtoMessage() {}
+
+func (x *EnrolRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnrolRequest.ProtoReflect.Descriptor instead.
+func (*EnrolRequest) Descriptor() ([]byte, []int) {
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *EnrolRequest) GetProtocolVersion() uint32 {
+	if x != nil {
+		return x.ProtocolVersion
+	}
+	return 0
+}
+
+type EnrolResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Server-generated relay host id ("h_" + 26 lowercase base32 chars).
+	HostId string `protobuf:"bytes,1,opt,name=host_id,json=hostId,proto3" json:"host_id,omitempty"`
+	// Raw 256-bit admission secret (32 bytes), returned once and never stored
+	// or logged by the relay.
+	Secret        []byte `protobuf:"bytes,2,opt,name=secret,proto3" json:"secret,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *EnrolResponse) Reset() {
+	*x = EnrolResponse{}
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *EnrolResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*EnrolResponse) ProtoMessage() {}
+
+func (x *EnrolResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use EnrolResponse.ProtoReflect.Descriptor instead.
+func (*EnrolResponse) Descriptor() ([]byte, []int) {
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *EnrolResponse) GetHostId() string {
+	if x != nil {
+		return x.HostId
+	}
+	return ""
+}
+
+func (x *EnrolResponse) GetSecret() []byte {
+	if x != nil {
+		return x.Secret
+	}
+	return nil
+}
+
 type AdmitChallengeRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Protocol version of the admission state machine. v2 = SCRAM-style
@@ -129,7 +229,7 @@ type AdmitChallengeRequest struct {
 
 func (x *AdmitChallengeRequest) Reset() {
 	*x = AdmitChallengeRequest{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[0]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[2]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -141,7 +241,7 @@ func (x *AdmitChallengeRequest) String() string {
 func (*AdmitChallengeRequest) ProtoMessage() {}
 
 func (x *AdmitChallengeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[0]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[2]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -154,7 +254,7 @@ func (x *AdmitChallengeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmitChallengeRequest.ProtoReflect.Descriptor instead.
 func (*AdmitChallengeRequest) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{0}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{2}
 }
 
 func (x *AdmitChallengeRequest) GetProtocolVersion() uint32 {
@@ -196,7 +296,7 @@ type AdmitChallengeResponse struct {
 
 func (x *AdmitChallengeResponse) Reset() {
 	*x = AdmitChallengeResponse{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[1]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -208,7 +308,7 @@ func (x *AdmitChallengeResponse) String() string {
 func (*AdmitChallengeResponse) ProtoMessage() {}
 
 func (x *AdmitChallengeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[1]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -221,7 +321,7 @@ func (x *AdmitChallengeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmitChallengeResponse.ProtoReflect.Descriptor instead.
 func (*AdmitChallengeResponse) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{1}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *AdmitChallengeResponse) GetServerNonce() []byte {
@@ -257,7 +357,7 @@ type AdmitRequest struct {
 
 func (x *AdmitRequest) Reset() {
 	*x = AdmitRequest{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[2]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -269,7 +369,7 @@ func (x *AdmitRequest) String() string {
 func (*AdmitRequest) ProtoMessage() {}
 
 func (x *AdmitRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[2]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -282,7 +382,7 @@ func (x *AdmitRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmitRequest.ProtoReflect.Descriptor instead.
 func (*AdmitRequest) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{2}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *AdmitRequest) GetProtocolVersion() uint32 {
@@ -339,7 +439,7 @@ type AdmitResponse struct {
 
 func (x *AdmitResponse) Reset() {
 	*x = AdmitResponse{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[3]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -351,7 +451,7 @@ func (x *AdmitResponse) String() string {
 func (*AdmitResponse) ProtoMessage() {}
 
 func (x *AdmitResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[3]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -364,7 +464,7 @@ func (x *AdmitResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AdmitResponse.ProtoReflect.Descriptor instead.
 func (*AdmitResponse) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{3}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *AdmitResponse) GetAdmissionId() []byte {
@@ -394,7 +494,7 @@ type ControlFrame struct {
 
 func (x *ControlFrame) Reset() {
 	*x = ControlFrame{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[4]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -406,7 +506,7 @@ func (x *ControlFrame) String() string {
 func (*ControlFrame) ProtoMessage() {}
 
 func (x *ControlFrame) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[4]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -419,7 +519,7 @@ func (x *ControlFrame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame.ProtoReflect.Descriptor instead.
 func (*ControlFrame) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *ControlFrame) GetWorkspaceId() string {
@@ -561,7 +661,7 @@ type Frame struct {
 
 func (x *Frame) Reset() {
 	*x = Frame{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[5]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -573,7 +673,7 @@ func (x *Frame) String() string {
 func (*Frame) ProtoMessage() {}
 
 func (x *Frame) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[5]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -586,7 +686,7 @@ func (x *Frame) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Frame.ProtoReflect.Descriptor instead.
 func (*Frame) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{5}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *Frame) GetWorkspaceId() string {
@@ -657,7 +757,7 @@ type ControlFrame_DeviceAttach struct {
 
 func (x *ControlFrame_DeviceAttach) Reset() {
 	*x = ControlFrame_DeviceAttach{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[6]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -669,7 +769,7 @@ func (x *ControlFrame_DeviceAttach) String() string {
 func (*ControlFrame_DeviceAttach) ProtoMessage() {}
 
 func (x *ControlFrame_DeviceAttach) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[6]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -682,7 +782,7 @@ func (x *ControlFrame_DeviceAttach) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_DeviceAttach.ProtoReflect.Descriptor instead.
 func (*ControlFrame_DeviceAttach) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 0}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 0}
 }
 
 func (x *ControlFrame_DeviceAttach) GetDeviceId() string {
@@ -718,7 +818,7 @@ type ControlFrame_DeviceDetach struct {
 
 func (x *ControlFrame_DeviceDetach) Reset() {
 	*x = ControlFrame_DeviceDetach{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[7]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -730,7 +830,7 @@ func (x *ControlFrame_DeviceDetach) String() string {
 func (*ControlFrame_DeviceDetach) ProtoMessage() {}
 
 func (x *ControlFrame_DeviceDetach) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[7]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -743,7 +843,7 @@ func (x *ControlFrame_DeviceDetach) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_DeviceDetach.ProtoReflect.Descriptor instead.
 func (*ControlFrame_DeviceDetach) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 1}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 1}
 }
 
 func (x *ControlFrame_DeviceDetach) GetDeviceId() string {
@@ -770,7 +870,7 @@ type ControlFrame_Ping struct {
 
 func (x *ControlFrame_Ping) Reset() {
 	*x = ControlFrame_Ping{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[8]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -782,7 +882,7 @@ func (x *ControlFrame_Ping) String() string {
 func (*ControlFrame_Ping) ProtoMessage() {}
 
 func (x *ControlFrame_Ping) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[8]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -795,7 +895,7 @@ func (x *ControlFrame_Ping) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_Ping.ProtoReflect.Descriptor instead.
 func (*ControlFrame_Ping) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 2}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 2}
 }
 
 func (x *ControlFrame_Ping) GetSequence() uint64 {
@@ -814,7 +914,7 @@ type ControlFrame_Pong struct {
 
 func (x *ControlFrame_Pong) Reset() {
 	*x = ControlFrame_Pong{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[9]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -826,7 +926,7 @@ func (x *ControlFrame_Pong) String() string {
 func (*ControlFrame_Pong) ProtoMessage() {}
 
 func (x *ControlFrame_Pong) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[9]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -839,7 +939,7 @@ func (x *ControlFrame_Pong) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_Pong.ProtoReflect.Descriptor instead.
 func (*ControlFrame_Pong) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 3}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 3}
 }
 
 func (x *ControlFrame_Pong) GetSequence() uint64 {
@@ -860,7 +960,7 @@ type ControlFrame_DeviceRef struct {
 
 func (x *ControlFrame_DeviceRef) Reset() {
 	*x = ControlFrame_DeviceRef{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[10]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -872,7 +972,7 @@ func (x *ControlFrame_DeviceRef) String() string {
 func (*ControlFrame_DeviceRef) ProtoMessage() {}
 
 func (x *ControlFrame_DeviceRef) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[10]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -885,7 +985,7 @@ func (x *ControlFrame_DeviceRef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_DeviceRef.ProtoReflect.Descriptor instead.
 func (*ControlFrame_DeviceRef) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 4}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 4}
 }
 
 func (x *ControlFrame_DeviceRef) GetDeviceId() string {
@@ -915,7 +1015,7 @@ type ControlFrame_Sync struct {
 
 func (x *ControlFrame_Sync) Reset() {
 	*x = ControlFrame_Sync{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[11]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -927,7 +1027,7 @@ func (x *ControlFrame_Sync) String() string {
 func (*ControlFrame_Sync) ProtoMessage() {}
 
 func (x *ControlFrame_Sync) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[11]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -940,7 +1040,7 @@ func (x *ControlFrame_Sync) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_Sync.ProtoReflect.Descriptor instead.
 func (*ControlFrame_Sync) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 5}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 5}
 }
 
 func (x *ControlFrame_Sync) GetDevices() []*ControlFrame_DeviceRef {
@@ -962,7 +1062,7 @@ type ControlFrame_Revoke struct {
 
 func (x *ControlFrame_Revoke) Reset() {
 	*x = ControlFrame_Revoke{}
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[12]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -974,7 +1074,7 @@ func (x *ControlFrame_Revoke) String() string {
 func (*ControlFrame_Revoke) ProtoMessage() {}
 
 func (x *ControlFrame_Revoke) ProtoReflect() protoreflect.Message {
-	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[12]
+	mi := &file_internal_relay_relaypb_relay_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -987,7 +1087,7 @@ func (x *ControlFrame_Revoke) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ControlFrame_Revoke.ProtoReflect.Descriptor instead.
 func (*ControlFrame_Revoke) Descriptor() ([]byte, []int) {
-	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{4, 6}
+	return file_internal_relay_relaypb_relay_proto_rawDescGZIP(), []int{6, 6}
 }
 
 func (x *ControlFrame_Revoke) GetDeviceId() string {
@@ -1001,7 +1101,12 @@ var File_internal_relay_relaypb_relay_proto protoreflect.FileDescriptor
 
 const file_internal_relay_relaypb_relay_proto_rawDesc = "" +
 	"\n" +
-	"\"internal/relay/relaypb/relay.proto\x12\brelay.v1\"\xac\x01\n" +
+	"\"internal/relay/relaypb/relay.proto\x12\brelay.v1\"9\n" +
+	"\fEnrolRequest\x12)\n" +
+	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\"@\n" +
+	"\rEnrolResponse\x12\x17\n" +
+	"\ahost_id\x18\x01 \x01(\tR\x06hostId\x12\x16\n" +
+	"\x06secret\x18\x02 \x01(\fR\x06secret\"\xac\x01\n" +
 	"\x15AdmitChallengeRequest\x12)\n" +
 	"\x10protocol_version\x18\x01 \x01(\rR\x0fprotocolVersion\x12!\n" +
 	"\fworkspace_id\x18\x02 \x01(\tR\vworkspaceId\x12!\n" +
@@ -1060,12 +1165,13 @@ const file_internal_relay_relaypb_relay_proto_rawDesc = "" +
 	"\tDirection\x12\x19\n" +
 	"\x15DIRECTION_UNSPECIFIED\x10\x00\x12\x1e\n" +
 	"\x1aDIRECTION_DAEMON_TO_DEVICE\x10\x01\x12\x1e\n" +
-	"\x1aDIRECTION_DEVICE_TO_DAEMON\x10\x022\x8b\x02\n" +
+	"\x1aDIRECTION_DEVICE_TO_DAEMON\x10\x022\xc5\x02\n" +
 	"\x05Relay\x12S\n" +
 	"\x0eAdmitChallenge\x12\x1f.relay.v1.AdmitChallengeRequest\x1a .relay.v1.AdmitChallengeResponse\x128\n" +
 	"\x05Admit\x12\x16.relay.v1.AdmitRequest\x1a\x17.relay.v1.AdmitResponse\x12A\n" +
 	"\vOpenControl\x12\x16.relay.v1.ControlFrame\x1a\x16.relay.v1.ControlFrame(\x010\x01\x120\n" +
-	"\bOpenData\x12\x0f.relay.v1.Frame\x1a\x0f.relay.v1.Frame(\x010\x01B5Z3github.com/spacingmind/smind/internal/relay/relaypbb\x06proto3"
+	"\bOpenData\x12\x0f.relay.v1.Frame\x1a\x0f.relay.v1.Frame(\x010\x01\x128\n" +
+	"\x05Enrol\x12\x16.relay.v1.EnrolRequest\x1a\x17.relay.v1.EnrolResponseB5Z3github.com/spacingmind/smind/internal/relay/relaypbb\x06proto3"
 
 var (
 	file_internal_relay_relaypb_relay_proto_rawDescOnce sync.Once
@@ -1080,42 +1186,46 @@ func file_internal_relay_relaypb_relay_proto_rawDescGZIP() []byte {
 }
 
 var file_internal_relay_relaypb_relay_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_internal_relay_relaypb_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 13)
+var file_internal_relay_relaypb_relay_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
 var file_internal_relay_relaypb_relay_proto_goTypes = []any{
 	(Direction)(0),                    // 0: relay.v1.Direction
-	(*AdmitChallengeRequest)(nil),     // 1: relay.v1.AdmitChallengeRequest
-	(*AdmitChallengeResponse)(nil),    // 2: relay.v1.AdmitChallengeResponse
-	(*AdmitRequest)(nil),              // 3: relay.v1.AdmitRequest
-	(*AdmitResponse)(nil),             // 4: relay.v1.AdmitResponse
-	(*ControlFrame)(nil),              // 5: relay.v1.ControlFrame
-	(*Frame)(nil),                     // 6: relay.v1.Frame
-	(*ControlFrame_DeviceAttach)(nil), // 7: relay.v1.ControlFrame.DeviceAttach
-	(*ControlFrame_DeviceDetach)(nil), // 8: relay.v1.ControlFrame.DeviceDetach
-	(*ControlFrame_Ping)(nil),         // 9: relay.v1.ControlFrame.Ping
-	(*ControlFrame_Pong)(nil),         // 10: relay.v1.ControlFrame.Pong
-	(*ControlFrame_DeviceRef)(nil),    // 11: relay.v1.ControlFrame.DeviceRef
-	(*ControlFrame_Sync)(nil),         // 12: relay.v1.ControlFrame.Sync
-	(*ControlFrame_Revoke)(nil),       // 13: relay.v1.ControlFrame.Revoke
+	(*EnrolRequest)(nil),              // 1: relay.v1.EnrolRequest
+	(*EnrolResponse)(nil),             // 2: relay.v1.EnrolResponse
+	(*AdmitChallengeRequest)(nil),     // 3: relay.v1.AdmitChallengeRequest
+	(*AdmitChallengeResponse)(nil),    // 4: relay.v1.AdmitChallengeResponse
+	(*AdmitRequest)(nil),              // 5: relay.v1.AdmitRequest
+	(*AdmitResponse)(nil),             // 6: relay.v1.AdmitResponse
+	(*ControlFrame)(nil),              // 7: relay.v1.ControlFrame
+	(*Frame)(nil),                     // 8: relay.v1.Frame
+	(*ControlFrame_DeviceAttach)(nil), // 9: relay.v1.ControlFrame.DeviceAttach
+	(*ControlFrame_DeviceDetach)(nil), // 10: relay.v1.ControlFrame.DeviceDetach
+	(*ControlFrame_Ping)(nil),         // 11: relay.v1.ControlFrame.Ping
+	(*ControlFrame_Pong)(nil),         // 12: relay.v1.ControlFrame.Pong
+	(*ControlFrame_DeviceRef)(nil),    // 13: relay.v1.ControlFrame.DeviceRef
+	(*ControlFrame_Sync)(nil),         // 14: relay.v1.ControlFrame.Sync
+	(*ControlFrame_Revoke)(nil),       // 15: relay.v1.ControlFrame.Revoke
 }
 var file_internal_relay_relaypb_relay_proto_depIdxs = []int32{
-	7,  // 0: relay.v1.ControlFrame.device_attach:type_name -> relay.v1.ControlFrame.DeviceAttach
-	8,  // 1: relay.v1.ControlFrame.device_detach:type_name -> relay.v1.ControlFrame.DeviceDetach
-	9,  // 2: relay.v1.ControlFrame.ping:type_name -> relay.v1.ControlFrame.Ping
-	10, // 3: relay.v1.ControlFrame.pong:type_name -> relay.v1.ControlFrame.Pong
-	12, // 4: relay.v1.ControlFrame.sync:type_name -> relay.v1.ControlFrame.Sync
-	13, // 5: relay.v1.ControlFrame.revoke:type_name -> relay.v1.ControlFrame.Revoke
+	9,  // 0: relay.v1.ControlFrame.device_attach:type_name -> relay.v1.ControlFrame.DeviceAttach
+	10, // 1: relay.v1.ControlFrame.device_detach:type_name -> relay.v1.ControlFrame.DeviceDetach
+	11, // 2: relay.v1.ControlFrame.ping:type_name -> relay.v1.ControlFrame.Ping
+	12, // 3: relay.v1.ControlFrame.pong:type_name -> relay.v1.ControlFrame.Pong
+	14, // 4: relay.v1.ControlFrame.sync:type_name -> relay.v1.ControlFrame.Sync
+	15, // 5: relay.v1.ControlFrame.revoke:type_name -> relay.v1.ControlFrame.Revoke
 	0,  // 6: relay.v1.Frame.direction:type_name -> relay.v1.Direction
-	11, // 7: relay.v1.ControlFrame.Sync.devices:type_name -> relay.v1.ControlFrame.DeviceRef
-	1,  // 8: relay.v1.Relay.AdmitChallenge:input_type -> relay.v1.AdmitChallengeRequest
-	3,  // 9: relay.v1.Relay.Admit:input_type -> relay.v1.AdmitRequest
-	5,  // 10: relay.v1.Relay.OpenControl:input_type -> relay.v1.ControlFrame
-	6,  // 11: relay.v1.Relay.OpenData:input_type -> relay.v1.Frame
-	2,  // 12: relay.v1.Relay.AdmitChallenge:output_type -> relay.v1.AdmitChallengeResponse
-	4,  // 13: relay.v1.Relay.Admit:output_type -> relay.v1.AdmitResponse
-	5,  // 14: relay.v1.Relay.OpenControl:output_type -> relay.v1.ControlFrame
-	6,  // 15: relay.v1.Relay.OpenData:output_type -> relay.v1.Frame
-	12, // [12:16] is the sub-list for method output_type
-	8,  // [8:12] is the sub-list for method input_type
+	13, // 7: relay.v1.ControlFrame.Sync.devices:type_name -> relay.v1.ControlFrame.DeviceRef
+	3,  // 8: relay.v1.Relay.AdmitChallenge:input_type -> relay.v1.AdmitChallengeRequest
+	5,  // 9: relay.v1.Relay.Admit:input_type -> relay.v1.AdmitRequest
+	7,  // 10: relay.v1.Relay.OpenControl:input_type -> relay.v1.ControlFrame
+	8,  // 11: relay.v1.Relay.OpenData:input_type -> relay.v1.Frame
+	1,  // 12: relay.v1.Relay.Enrol:input_type -> relay.v1.EnrolRequest
+	4,  // 13: relay.v1.Relay.AdmitChallenge:output_type -> relay.v1.AdmitChallengeResponse
+	6,  // 14: relay.v1.Relay.Admit:output_type -> relay.v1.AdmitResponse
+	7,  // 15: relay.v1.Relay.OpenControl:output_type -> relay.v1.ControlFrame
+	8,  // 16: relay.v1.Relay.OpenData:output_type -> relay.v1.Frame
+	2,  // 17: relay.v1.Relay.Enrol:output_type -> relay.v1.EnrolResponse
+	13, // [13:18] is the sub-list for method output_type
+	8,  // [8:13] is the sub-list for method input_type
 	8,  // [8:8] is the sub-list for extension type_name
 	8,  // [8:8] is the sub-list for extension extendee
 	0,  // [0:8] is the sub-list for field type_name
@@ -1126,7 +1236,7 @@ func file_internal_relay_relaypb_relay_proto_init() {
 	if File_internal_relay_relaypb_relay_proto != nil {
 		return
 	}
-	file_internal_relay_relaypb_relay_proto_msgTypes[4].OneofWrappers = []any{
+	file_internal_relay_relaypb_relay_proto_msgTypes[6].OneofWrappers = []any{
 		(*ControlFrame_DeviceAttach_)(nil),
 		(*ControlFrame_DeviceDetach_)(nil),
 		(*ControlFrame_Ping_)(nil),
@@ -1140,7 +1250,7 @@ func file_internal_relay_relaypb_relay_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_internal_relay_relaypb_relay_proto_rawDesc), len(file_internal_relay_relaypb_relay_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   13,
+			NumMessages:   15,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -140,6 +140,20 @@ func Admit(ctx context.Context, c relaypb.RelayClient, workspaceID, daemonKeyID 
 	return hex.EncodeToString(resp.GetAdmissionId()), nil
 }
 
+// Enrol calls the relay's additive Enrol RPC to obtain a server-generated
+// relay host id and raw 256-bit admission secret. The secret is returned once
+// and must be persisted at mode 0600 by the caller and never logged.
+func Enrol(ctx context.Context, c relaypb.RelayClient) (hostID string, secret []byte, err error) {
+	resp, err := c.Enrol(ctx, &relaypb.EnrolRequest{ProtocolVersion: 1})
+	if err != nil {
+		return "", nil, fmt.Errorf("relay client: enrol: %w", err)
+	}
+	if resp.GetHostId() == "" || len(resp.GetSecret()) != 32 {
+		return "", nil, errors.New("relay client: enrol returned an invalid host id or secret")
+	}
+	return resp.GetHostId(), resp.GetSecret(), nil
+}
+
 // OpenControl opens the control stream under the given admission. It
 // sends one initial ping and returns the raw stream for liveness use;
 // device lifecycle announcements are a later concern.
