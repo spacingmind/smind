@@ -38,6 +38,16 @@ func TestToolVisibleAndServerVisible(t *testing.T) {
 	if ServerVisible([]string{"acme__drive__read_*"}, "acme__mail") {
 		t.Error("another server of the same plugin stays hidden")
 	}
+	// smind-code / code_run (#1695)
+	if !ToolVisible([]string{"smind-code"}, "smind-code", "code_run") ||
+		!ToolVisible([]string{"smind-code__code_run"}, "smind-code", "code_run") ||
+		!ToolVisible([]string{"smind-*"}, "smind-code", "code_run") {
+		t.Error("matching allowlist must show smind-code/code_run")
+	}
+	if ToolVisible([]string{"smind-fast"}, "smind-code", "code_run") ||
+		ToolVisible([]string{"smind-code__other"}, "smind-code", "code_run") {
+		t.Error("non-matching allowlist must hide smind-code/code_run")
+	}
 }
 
 func TestValidate(t *testing.T) {

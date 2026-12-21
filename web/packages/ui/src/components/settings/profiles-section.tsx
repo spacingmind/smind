@@ -53,6 +53,7 @@ interface ProfileFormState extends ProfileContractState {
   permissionMode: string;
   autoAccept: boolean;
   agentQuestions: boolean;
+  codeMode: boolean;
   thinkingLevel: string;
   /** ADR-0025: a model id from the provider's catalog; "" is the provider default. */
   model: string;
@@ -66,7 +67,7 @@ function supportsAgentQuestions(provider: string, providers: ProviderInfo[]): bo
   return runner === "codex-native" || runner === "acp";
 }
 
-const EMPTY_FORM: ProfileFormState = { name: "", provider: "claude-native", permissionMode: "", autoAccept: false, agentQuestions: false, thinkingLevel: "", model: "", notes: "", ...EMPTY_CONTRACT };
+const EMPTY_FORM: ProfileFormState = { name: "", provider: "claude-native", permissionMode: "", autoAccept: false, agentQuestions: false, codeMode: false, thinkingLevel: "", model: "", notes: "", ...EMPTY_CONTRACT };
 
 function formFromProfile(p: AgentProfile): ProfileFormState {
   return {
@@ -75,6 +76,7 @@ function formFromProfile(p: AgentProfile): ProfileFormState {
     permissionMode: p.PermissionMode,
     autoAccept: p.AutoAccept,
     agentQuestions: (p as ProfileWithQuestions).AgentQuestions === true,
+    codeMode: p.codeMode === true,
     thinkingLevel: p.ThinkingLevel,
     model: p.Model ?? "",
     notes: p.Notes,
@@ -186,6 +188,7 @@ function ProfilesSection(_props: SettingsSectionContext) {
       permissionMode: form.permissionMode,
       autoAccept: supportsAutoAccept(providers, form.provider) && form.autoAccept,
       agentQuestions: supportsAgentQuestions(form.provider, providers) && form.agentQuestions,
+      codeMode: form.codeMode,
       thinkingLevel: form.thinkingLevel,
       model: form.model,
       notes: form.notes,
@@ -506,6 +509,17 @@ function ProfileForm({
           Allow agent questions
         </label>
       )}
+      <label
+        className="flex items-center gap-2 text-ui-sm text-foreground-muted"
+        title="Attach smind-code (sandboxed JS programmatic tool calling via code_run) across Claude, Codex, OpenCode, and ACP while keeping Anthropic's experimental CLI REPL disabled."
+      >
+        <Checkbox
+          data-testid={`${idPrefix}-code-mode`}
+          checked={form.codeMode}
+          onCheckedChange={(on) => setForm((f) => ({ ...f, codeMode: on === true }))}
+        />
+        Code Mode (PTC)
+      </label>
       <textarea
         aria-label="Notes"
         data-testid={`${idPrefix}-notes`}

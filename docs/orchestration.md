@@ -279,6 +279,43 @@ in many small calls:
 - **Not built yet.** The before/after measurement on the evaluation harness
   (#1655) has not been run.
 
+### Code Mode (PTC) (#1695)
+
+An opt-in built-in MCP server, `smind-code` (`smind mcp code`), gives agents
+programmatic tool calling (PTC) across **Claude Agent SDK (`claude-native`),
+Codex, OpenCode, and ACP** while keeping Anthropic's unverified CLI REPL forced
+off (`CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=0`).
+
+- **Tool.** `code_run` takes `{ script, timeoutMs? }` and executes `script` in a
+  fresh isolated pure-Go JavaScript runtime (`internal/codemode`, `goja`), with
+  no persistent cross-call state, no `require`, `process`, `fs`, or network
+  globals. It returns `{ output, result, calls, truncated, durationMs, error? }`.
+- **Host bindings.** Scripts call worktree-scoped helpers backed by
+  `internal/fasttools`: `search(queries)`, `read(path, opts?)`,
+  `outline(paths)`, `list(path?)`, `edit(edits, verify?)`, `check(command)`, and
+  `print(...)` / `console.log(...)`.
+- **Switch.** Off by default (`codeMode` nil or `false`). Enable per profile via
+  `codeMode: true` (`profile.create` / `profile.update`), CLI
+  `smind profile add|edit ... --code-mode=true|false|default`, or the "Code Mode
+  (PTC)" toggle in Settings → Profiles. Works on both managed seats and unmanaged
+  profiles (without forcing strict MCP on unmanaged profiles). Fixed-catalogue
+  seats (validators, daemon-owned seats, Chief of Staff, draft seats) keep their
+  fixed catalogue.
+- **Reserved name & allowlist.** `smind-code` (and `smind-code__*`) is reserved
+  for every run so user/plugin servers cannot spoof it. A profile `tools`
+  allowlist that does not match `smind-code` / `smind-code__code_run` drops the
+  server.
+- **Safety rails & caps.** Every inner path is confined to the worktree root
+  (symlinks resolved; `.git` refused for edits) and checked by the permission
+  floor and `permpolicy` under its real tool name (`Read` for reads/lists,
+  `Edit` for edits, `Bash` allow-only for `check`), returning generic
+  `refused by the permission policy` errors without leaking rule IDs. Printed
+  output, return values, and errors are scrubbed with `internal/learning/redact`
+  (and guardrails when configured). Resource caps: 15 s default timeout (clamped
+  to `100..60000` ms, enforced via `vm.Interrupt` and subprocess cancellation),
+  100 host tool calls per script, and 64 KiB combined output + serialized return
+  value.
+
 `smind debug run-stats` also reports tool-selection errors: calls that ended failed (a
 denied call is logged as a failed call) and calls that re-ran a named tool right
 after a failure of that tool (`toolSelectionErrors` in the JSON report).

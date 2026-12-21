@@ -1814,17 +1814,22 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 		return err
 	}
 	opts = append(opts, epOpts...)
-	// Validator credentials use the same daemon-built MCP row as other
-	// harnesses. Thread config stays in memory; never put the token in argv.
+	// Validator credentials and smind-code (#1695) use the same daemon-built
+	// MCP rows as other harnesses. Thread config stays in memory; never put
+	// tokens or env values in argv.
 	secrets := r.providerSecretValues(provider)
 	validatorMCP := false
-	if policy := RunContractFrom(ctx).Mcp; policy != nil && policy.Env["SMIND_VERDICT_TOKEN"] != "" {
+	codexDelivered := map[string]bool{}
+	if policy := RunContractFrom(ctx).Mcp; policy != nil && (policy.Env["SMIND_VERDICT_TOKEN"] != "" || policy.CodeMode) {
+		needValidator := policy.Env["SMIND_VERDICT_TOKEN"] != ""
 		rows, err := r.mcpRowsForDelivery(ctx, workspaceID, false, 0)
 		if err != nil {
-			return fmt.Errorf("taskrunner: codex validator mcp: %w", err)
+			return fmt.Errorf("taskrunner: codex mcp: %w", err)
 		}
+		codexServers := map[string]any{}
 		for _, row := range rows {
-			if row.Name != smindMcpName {
+			wantRow := (needValidator && row.Name == smindMcpName) || (policy.CodeMode && row.Name == codeMcpName)
+			if !wantRow {
 				continue
 			}
 			var args []string
@@ -1835,13 +1840,17 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 			if err := json.Unmarshal([]byte(row.Env), &env); err != nil {
 				return err
 			}
-			opts = append(opts, codex.WithThreadConfig(map[string]any{"mcp_servers": map[string]any{
-				smindMcpName: map[string]any{"command": row.Command, "args": args, "env": env},
-			}}))
+			codexServers[row.Name] = map[string]any{"command": row.Command, "args": args, "env": env}
 			secrets = append(secrets, mcpSecrets([]store.McpServer{row})...)
-			validatorMCP = true
+			codexDelivered[row.Name] = true
+			if row.Name == smindMcpName {
+				validatorMCP = true
+			}
 		}
-		if !validatorMCP {
+		if len(codexServers) > 0 {
+			opts = append(opts, codex.WithThreadConfig(map[string]any{"mcp_servers": codexServers}))
+		}
+		if needValidator && !validatorMCP {
 			return fmt.Errorf("taskrunner: codex validator MCP entry missing")
 		}
 	}
@@ -1874,18 +1883,27 @@ func (r *Runner) runCodexNative(ctx context.Context, provider Provider, chatID, 
 	if m := RunContractFrom(ctx).Mcp; m != nil && !m.BrowserOnly && !validatorMCP {
 		r.sendSessionNote(ctx, events, "orchestration tools cannot be added or removed for codex-native runs (process-wide MCP config): the seat's tool policy is not enforced")
 	}
-	// A codex-native run takes no per-run MCP rows: the browser row is neither built nor announced.
+	// A codex-native run takes only thread-config-delivered built-in rows
+	// (validator, smind-code); other workspace rows are reported dropped.
 	if rows, err := r.mcpRowsForDelivery(ctx, workspaceID, false, 0); err != nil {
 		return fmt.Errorf("taskrunner: codex mcp servers: %w", err)
 	} else if len(rows) > 0 && !validatorMCP {
-		names := make([]string, len(rows))
+		states := make([]McpServerState, len(rows))
+		var unsupported []string
 		for i, row := range rows {
-			names[i] = row.Name
+			if codexDelivered[row.Name] {
+				states[i] = McpServerState{Name: row.Name, Transport: row.Transport, Status: McpStatusActive}
+			} else {
+				states[i] = McpServerState{Name: row.Name, Transport: row.Transport, Status: McpStatusDropped, Reason: McpReasonProviderUnsupported}
+				unsupported = append(unsupported, row.Name)
+			}
 		}
-		r.sendSessionNote(ctx, events, fmt.Sprintf(
-			"MCP servers configured but not supported for codex-native yet: %s", strings.Join(names, ", ")))
+		if len(unsupported) > 0 {
+			r.sendSessionNote(ctx, events, fmt.Sprintf(
+				"MCP servers configured but not supported for codex-native yet: %s", strings.Join(unsupported, ", ")))
+		}
 		select {
-		case events <- Event{Type: EventTypeMcpServers, McpServers: codexMcpStates(rows)}:
+		case events <- Event{Type: EventTypeMcpServers, McpServers: states}:
 		case <-ctx.Done():
 		}
 	}

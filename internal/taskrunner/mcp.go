@@ -261,6 +261,11 @@ const browserMcpName = "smind-browser"
 // that name never reaches a run, so only the daemon offers these tools.
 const fastMcpName = "smind-fast"
 
+// codeMcpName is the reserved name of the built-in Code Mode (PTC) server
+// (#1695). Like fastMcpName and browserMcpName it is reserved for every run:
+// a registered server of that name never reaches a run.
+const codeMcpName = "smind-code"
+
 func withoutName(rows []store.McpServer, name string) []store.McpServer {
 	out := make([]store.McpServer, 0, len(rows))
 	for _, row := range rows {
@@ -339,6 +344,23 @@ func (r *Runner) fastRow(env map[string]string) (store.McpServer, error) {
 	}, nil
 }
 
+// codeRow is the built-in Code Mode entry: `<smind> mcp code`, which exposes
+// the sandboxed JS `code_run` tool scoped to the agent's worktree.
+func (r *Runner) codeRow(env map[string]string) (store.McpServer, error) {
+	args, _ := json.Marshal([]string{"mcp", "code"})
+	if env == nil {
+		env = map[string]string{}
+	}
+	envJSON, err := json.Marshal(env)
+	if err != nil {
+		return store.McpServer{}, fmt.Errorf("smind-code mcp env: %w", err)
+	}
+	return store.McpServer{
+		Name: codeMcpName, Transport: "stdio", Command: r.smindBinaryPath(),
+		Args: string(args), Env: string(envJSON), Enabled: true,
+	}, nil
+}
+
 // mcpRowsPending is mcpRowsFor for an agent whose process does not exist yet when
 // its rows are built (the Claude CLI, started later by the SDK): the browser
 // row's socket is created UNBOUND and bind(pid) attaches it to the agent's
@@ -366,7 +388,7 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 	if err != nil {
 		return nil, err
 	}
-	rows = withoutName(withoutName(withoutName(withHookMcp(ctx, rows), browserMcpName), fastMcpName), lazyMcpName)
+	rows = withoutName(withoutName(withoutName(withoutName(withHookMcp(ctx, rows), browserMcpName), fastMcpName), lazyMcpName), codeMcpName)
 	tools := RunContractFrom(ctx).Tools
 	policy := RunContractFrom(ctx).Mcp
 	if policy == nil {
@@ -395,6 +417,13 @@ func (r *Runner) mcpRowsWith(ctx context.Context, workspaceID int64, openSocket 
 	}
 	if policy.FastTools && toolfilter.ServerVisible(tools, fastMcpName) {
 		row, err := r.fastRow(policy.FastEnv)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, row)
+	}
+	if policy.CodeMode && toolfilter.ToolVisible(tools, codeMcpName, "code_run") {
+		row, err := r.codeRow(policy.CodeEnv)
 		if err != nil {
 			return nil, err
 		}

@@ -82,6 +82,8 @@ interface ProfileParams {
   skills?: string[];
   childPolicy?: string;
   childProfileIds?: number[];
+  /** Issue 1695: opt-in smind-code (PTC) MCP server; off by default. */
+  codeMode?: boolean;
 }
 
 /** `profile.create` {name, provider, ...} -> the saved profile, upserted into the cache. */

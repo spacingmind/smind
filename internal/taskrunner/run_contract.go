@@ -64,6 +64,11 @@ type McpPolicy struct {
 	// run's worktree. FastEnv is its environment (SMIND_HOME, run identity).
 	FastTools bool
 	FastEnv   map[string]string
+	// CodeMode adds the reserved `smind-code` stdio entry (`smind mcp code`,
+	// #1695): an embedded sandboxed JS PTC runtime scoped to the run's
+	// worktree. CodeEnv is its environment (SMIND_HOME, run identity).
+	CodeMode bool
+	CodeEnv  map[string]string
 }
 
 // BrowserPolicy grants a run the browser tools' MCP entry.

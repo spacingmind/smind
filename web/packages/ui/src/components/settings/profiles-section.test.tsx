@@ -1038,3 +1038,47 @@ describe("profile glyph and preview (issue 1130)", () => {
     expect(screen.getByTestId("profile-edit-form-1-preview")).toHaveTextContent("Quick Fixes");
   });
 });
+
+describe("profiles-section Code Mode (PTC) toggle (issue 1695)", () => {
+  it("defaults off on new profiles and sends codeMode: true when toggled on", async () => {
+    const { daemon } = await renderWithProfiles([PROFILE]);
+    fireEvent.click(screen.getByTestId("profile-new-button"));
+    await flush();
+
+    const toggle = screen.getByTestId("profile-form-code-mode");
+    expect(toggle).toHaveAttribute("data-state", "unchecked");
+
+    fireEvent.change(screen.getByTestId("profile-form-name"), { target: { value: "PTC Runner" } });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("data-state", "checked");
+
+    fireEvent.click(screen.getByTestId("profile-form-submit"));
+    await flush();
+
+    expect(daemon.calls.find((c) => c.method === "profile.create")?.params).toMatchObject({
+      name: "PTC Runner",
+      codeMode: true,
+    });
+  });
+
+  it("loads stored codeMode on inline edit and saves changes", async () => {
+    const { daemon } = await renderWithProfiles([{ ...PROFILE, codeMode: true }]);
+    fireEvent.pointerDown(screen.getByTestId("profile-menu-1"), { button: 0 });
+    fireEvent.click(await screen.findByTestId("profile-edit-1"));
+    await flush();
+
+    const toggle = screen.getByTestId("profile-edit-form-1-code-mode");
+    expect(toggle).toHaveAttribute("data-state", "checked");
+
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("data-state", "unchecked");
+
+    fireEvent.click(screen.getByTestId("profile-edit-form-1-submit"));
+    await flush();
+
+    expect(daemon.calls.find((c) => c.method === "profile.update")?.params).toMatchObject({
+      id: 1,
+      codeMode: false,
+    });
+  });
+});

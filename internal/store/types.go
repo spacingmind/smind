@@ -484,6 +484,9 @@ type AgentProfile struct {
 	// nil = the default (on for a managed seat, a lead or a peer), false = off.
 	// An unmanaged profile (OrchestrationTools nil) gets none either way.
 	FastTools *bool `json:"fastTools,omitempty"`
+	// CodeMode enables the bundled smind-code (PTC) MCP server (#1695) for
+	// runs launched with this profile: nil or false = off (default), true = on.
+	CodeMode  *bool `json:"codeMode,omitempty"`
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	// Owner is the id of the plugin that contributes this profile (ADR-0042),
