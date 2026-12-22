@@ -274,12 +274,16 @@ test('S-01 automation chip renders cleanly in sidebar and header without squeezi
         budgetUsd: 1,
         maxRunMinutes: 5,
       },
-      rails: { maxRunsPerHour: 2, pauseAfterFailures: 2, memoryEnabled: false },
+      // Explicitly disable archiveWhenDone (defaults to true for new non-target automations):
+      // otherwise the fast UAT agent finishes with no unmerged changes and CheckArchiveWhenDone
+      // auto-archives the task before the sidebar renders it.
+      rails: { maxRunsPerHour: 2, pauseAfterFailures: 2, memoryEnabled: false, archiveWhenDone: false },
     })
     automationId = created.id ?? created.ID
 
     const fired = await rpc.call('automation.fire', { id: automationId })
     firedTaskId = fired.taskId ?? fired.taskID
+    expect(firedTaskId, `automation.fire did not start a task: ${JSON.stringify(fired)}`).toBeDefined()
 
     await app.openApp()
     await app.openDrawer()
@@ -342,7 +346,7 @@ test('S-01 automation chip renders cleanly in sidebar and header without squeezi
     await frame(page, testInfo, 's01-header')
   } finally {
     try {
-      if (firedTaskId !== undefined) await rpc.call('task.delete', { id: firedTaskId })
+      if (firedTaskId !== undefined) await rpc.call('task.archive', { id: firedTaskId, force: true })
     } catch {
       /* best-effort cleanup */
     }
