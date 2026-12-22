@@ -33,7 +33,7 @@ mod deeplink;
 mod editors;
 pub mod ipc_guard;
 mod lifecycle;
-mod menu;
+pub mod menu;
 mod navigation;
 mod notify;
 mod notify_policy;
