@@ -276,8 +276,24 @@ in many small calls:
   refuses the edit before any write); when it does not pass, the files are put
   back and the result says `restored`. 20 edits a call, 64 KB of text an edit,
   2 MB a file.
-- **Not built yet.** The before/after measurement on the evaluation harness
-  (#1655) has not been run.
+- **Eval measurement (#1655).** Measured with `smind eval run` on a 4-task Go
+  lead eval set (`claude-native` / `claude-haiku-5-5`, `orchestrationTools:
+  true`, `bypassPermissions`, commit `b42144f18`):
+  - `fastTools: false` vs `fastTools: true` (default, no extra prompt): 4/4 vs
+    4/4 pass, 29 vs 27 turns, 92.7 s vs 88.5 s wall time, 1,059,707 vs 851,761
+    total tokens ($0.0418 vs $0.0368). `smind-fast` was attached and active in
+    every `fastTools: true` run, but Claude Code deferred its MCP schemas behind
+    `ToolSearch`, so unprompted runs made 0 `smind-fast` calls — confirming
+    negligible/zero idle overhead.
+  - `fastTools: true` with a 1-line profile instruction to prefer `smind-fast`:
+    4/4 pass, 28 turns, 97.7 s wall time, 1,316,200 total tokens ($0.0501),
+    with 17/25 tool calls using `smind-fast` (0 read-only shell searches). On
+    the cross-package search task it cut turns from 9 to 6 (-33%) and wall time
+    from 27.1 s to 20.8 s (-23%); on small single-package tasks the 1-turn
+    `ToolSearch` schema-load tax outweighed the savings.
+  - **Decision:** keep `fastTools` default **on** for managed seats (leads and
+    peers). Adding selective lead-prompt guidance for multi-file/cross-package
+    exploration is left as a follow-up.
 
 ### Code Mode (PTC) (#1695)
 
