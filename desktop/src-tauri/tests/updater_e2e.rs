@@ -4,6 +4,11 @@
 //! `install_pending` cores run against it. The signing key is generated here,
 //! per test run; no real key or secret is ever read.
 //!
+//! The check, download and refused-install tests run on macOS and Windows
+//! (desktop-check's windows-latest job); the successful install replaces a
+//! bundle and runs on macOS only, since on Windows it would start the NSIS
+//! installer (covered by desktop-windows' installer-e2e upgrade job).
+//!
 //! Not covered here (still manual, see (removed 2026-12-09, see git history)):
 //! the webview window, the menu click and `app.restart()`.
 //!
@@ -13,7 +18,6 @@
 #![cfg(any(target_os = "macos", target_os = "windows"))]
 
 use base64::Engine;
-#[cfg(target_os = "macos")]
 use smind_desktop_lib::updater::install_pending;
 use smind_desktop_lib::updater::{check_with, AppUpdateCheck, UpdateState};
 use std::collections::HashMap;
@@ -519,7 +523,11 @@ mod tests {
         exe
     }
 
-    #[cfg(target_os = "macos")]
+    /// A tampered download is refused before anything is installed, on both
+    /// platforms: on macOS the bundle is untouched, on Windows the NSIS
+    /// installer is never started (the error comes from the signature
+    /// check, before `install`). Either way the update stays pending and
+    /// the UI never sees "installing".
     #[tokio::test(flavor = "multi_thread")]
     async fn refused_install_leaves_the_bundle_and_keeps_the_update_pending() {
         let key = TestKey::generate();
@@ -532,8 +540,14 @@ mod tests {
             ..good
         });
         let app = test_app(&key.pubkey(), &feed.latest_url());
+        // macOS: a bundle the plugin could replace. Windows: the plugin would
+        // run an installer instead, so the test binary stands in for the app.
+        #[cfg(target_os = "macos")]
         let dir = tempfile::tempdir().unwrap();
+        #[cfg(target_os = "macos")]
         let exe = installed_app(dir.path(), "old");
+        #[cfg(not(target_os = "macos"))]
+        let exe = std::env::current_exe().unwrap();
         let state = app.state::<UpdateState>();
         check_with(builder(&app).executable_path(&exe), RUNNING, &state)
             .await
@@ -545,10 +559,18 @@ mod tests {
         .await
         .expect_err("tampered artifact must be refused");
         assert!(err.to_lowercase().contains("signature"));
-        let plist =
-            std::fs::read_to_string(dir.path().join("smind.app/Contents/Info.plist")).unwrap();
-        assert_eq!(plist, "old");
+        #[cfg(target_os = "macos")]
+        {
+            let plist =
+                std::fs::read_to_string(dir.path().join("smind.app/Contents/Info.plist")).unwrap();
+            assert_eq!(plist, "old");
+        }
         assert!(exe.exists());
+        assert_eq!(
+            feed.requests(),
+            vec!["GET /latest.json", "GET /smind.app.tar.gz"],
+            "one download, no retry behind the UI's back"
+        );
         assert!(
             state.pending.take().is_ok(),
             "failed install stays retryable"
@@ -565,6 +587,39 @@ mod tests {
             .find(|e| e["stage"] == "downloading")
             .unwrap();
         assert!(last_download["downloaded"].as_u64().unwrap() > 0);
+    }
+
+    /// The retry the UI offers after a refusal finds the same update and
+    /// is refused the same way, without a new check (Windows and macOS).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn refused_install_can_be_retried_without_a_new_check() {
+        let key = TestKey::generate();
+        let feed = Feed::serve_release(&release(&key, "0.10.1", app_tarball("new")));
+        let other = TestKey::generate();
+        let app = test_app(&other.pubkey(), &feed.latest_url());
+        let state = app.state::<UpdateState>();
+        check_with(builder(&app), RUNNING, &state)
+            .await
+            .expect("check");
+        for _ in 0..2 {
+            let err = install_pending(&state, &state.install.begin().unwrap(), &|_| {})
+                .await
+                .expect_err("signature from another key must be refused");
+            assert!(err.to_lowercase().contains("signature"), "{err}");
+            state
+                .install
+                .ensure_idle()
+                .expect("guard released after a refusal");
+        }
+        assert_eq!(
+            feed.requests(),
+            vec![
+                "GET /latest.json",
+                "GET /smind.app.tar.gz",
+                "GET /smind.app.tar.gz"
+            ]
+        );
+        assert!(state.pending.take().is_ok());
     }
 
     #[cfg(target_os = "macos")]
