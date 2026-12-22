@@ -32,5 +32,6 @@ describe("AutomationChip", () => {
     expect(chip.className).toContain("shrink-0");
     expect(chip.querySelector("svg")).not.toBeNull();
     expect(screen.getByText("Automation").className).toContain("@max-[18rem]/sb:hidden");
+    expect(screen.getByText("Automation").className).toContain("max-sm:hidden");
   });
 });

@@ -29,7 +29,7 @@ export function AutomationChip({
       )}
     >
       <Icons.automation aria-hidden className="size-3" />
-      <span className="@max-[18rem]/sb:hidden">Automation</span>
+      <span className="max-sm:hidden @max-[18rem]/sb:hidden">Automation</span>
     </span>
   );
 }
