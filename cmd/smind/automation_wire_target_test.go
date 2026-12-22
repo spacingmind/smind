@@ -215,3 +215,83 @@ func TestAutomation_TargetDeleted_FiringNotLeftRunning(t *testing.T) {
 		t.Fatalf("firing left running: outcome=%q", fireOutcome)
 	}
 }
+
+// TestAutomation_TargetExistingChat_IdleFireReconcilesAndRefires guards against
+// idle target-chat fires leaving automation_audit.run_id empty, which would
+// keep the first firing permanently "running" and cap all subsequent fires (#1225).
+func TestAutomation_TargetExistingChat_IdleFireReconcilesAndRefires(t *testing.T) {
+	e := newStarterEnv(t)
+	prof := e.profile(t, store.AgentProfile{PermissionMode: "default", Model: "fake-model-a"})
+
+	task, err := e.starter.wm.CreateTask(e.ws.ID, nil, "host")
+	if err != nil {
+		t.Fatal(err)
+	}
+	chat, err := e.starter.wm.CreateChat(task.ID, "main")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Seed run finishes immediately so the standing chat is idle before the first fire.
+	seedRun, err := e.reg.Start(context.Background(), e.starter.wm, e.starter.runner, task.ID, chat.ID, taskrunner.Provider(prof.Provider), "seed",
+		taskrunner.PermissionSettings{Mode: prof.PermissionMode}, "", runs.WithProfile(prof.ID), runs.WithModel(prof.Model))
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitCond(t, "seed did not finish", func() bool {
+		for _, h := range e.reg.ListTaskHistory(task.ID) {
+			if h.ID == seedRun && h.Status != runs.StatusRunning {
+				return true
+			}
+		}
+		return false
+	})
+
+	def := automation.Def{Name: "idle-refire", WorkspaceID: e.ws.ID,
+		Signal:   automation.SignalSpec{Kind: automation.KindCron, Cron: "0 * * * *"},
+		Target:   &automation.Target{TaskID: task.ID, ChatID: chat.ID},
+		Template: automation.Template{ProfileID: prof.ID, Model: "fake-model-a", TitleTemplate: "t", PromptTemplate: "p"},
+		Rails:    automation.Rails{MaxRunsPerHour: 12}}
+	a, err := automation.Create(e.st, def, *e.lim)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.st.SetAutomationEnabled(a.ID, true); err != nil {
+		t.Fatal(err)
+	}
+
+	eng := automation.New(automation.Deps{Store: e.st, Starter: e.starter, Memory: automation.Memory{Home: t.TempDir()},
+		Config: func() automation.Config { return automation.Config{Enabled: true, Limits: *e.lim} }})
+
+	first, err := eng.Fire(context.Background(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Decision != store.AuditFire || first.RunID == "" {
+		t.Fatalf("first fire = %+v, want decision=fire with non-empty runId", first)
+	}
+	waitCond(t, "first fire run did not finish", func() bool {
+		for _, h := range e.reg.ListTaskHistory(task.ID) {
+			if h.ID == first.RunID && h.Status != runs.StatusRunning {
+				return true
+			}
+		}
+		return false
+	})
+
+	second, err := eng.Fire(context.Background(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Decision != store.AuditFire || second.RunID == "" {
+		t.Fatalf("second fire = %+v, want decision=fire (first fire must reconcile, not cap)", second)
+	}
+	waitCond(t, "second fire run did not finish", func() bool {
+		for _, h := range e.reg.ListTaskHistory(task.ID) {
+			if h.ID == second.RunID && h.Status != runs.StatusRunning {
+				return true
+			}
+		}
+		return false
+	})
+}

@@ -6,7 +6,8 @@ package wsapi
 // goal. The store checks the plan's limits and the goal's autonomy level, and
 // a plan that waits shows in the Inbox as a plan_approval goal decision.
 // approved is called when a plan is approved on submit (L3), so the daemon
-// applies it soon (#1578); nil does nothing.
+// applies it soon (#1578); poke invalidates the inbox cache when a waiting
+// plan raises a plan_approval decision; nil does nothing.
 //
 //	goal.submitPlan {goalId, plan{summary?, items[{title, function?, scope, effect, size}]}} -> {plan, decision?}
 
@@ -19,7 +20,7 @@ import (
 	"github.com/spacingmind/smind/internal/store"
 )
 
-func goalPlanHandlers(db *store.Store, approved func()) map[string]handlerFunc {
+func goalPlanHandlers(db *store.Store, approved, poke func()) map[string]handlerFunc {
 	return map[string]handlerFunc{
 		"goal.submitPlan": func(_ context.Context, rc *requestContext, raw json.RawMessage) (any, error) {
 			const m = "goal.submitPlan"
@@ -55,6 +56,9 @@ func goalPlanHandlers(db *store.Store, approved func()) map[string]handlerFunc {
 			}
 			if out.Plan.State == goal.PlanApproved && approved != nil {
 				approved()
+			}
+			if out.Decision != nil && poke != nil {
+				poke()
 			}
 			return out, nil
 		},

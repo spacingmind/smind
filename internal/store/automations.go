@@ -280,8 +280,9 @@ func (s *Store) InsertAutomationAudit(r AutomationAudit) (AutomationAudit, error
 }
 
 // SetAutomationAuditTask links a fire row to the task and run it started.
+// An empty runID never overwrites a run_id that a queued delivery already linked.
 func (s *Store) SetAutomationAuditTask(id, taskID int64, runID string) error {
-	_, err := s.db.Exec(`UPDATE automation_audit SET task_id = ?, run_id = ? WHERE id = ?`, taskID, runID, id)
+	_, err := s.db.Exec(`UPDATE automation_audit SET task_id = ?, run_id = CASE WHEN ? != '' THEN ? ELSE run_id END WHERE id = ?`, taskID, runID, runID, id)
 	if err != nil {
 		return fmt.Errorf("link audit %d to task: %w", id, err)
 	}
