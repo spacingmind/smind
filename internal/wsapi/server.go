@@ -798,7 +798,7 @@ func newAPI(wm *workspace.Manager, acctReg *accounts.Registry, runner *taskrunne
 	for method, h := range guardrailHandlers(db) {
 		hs[method] = h
 	}
-	for method, h := range goalPlanHandlers(db, plans.Kick) {
+	for method, h := range goalPlanHandlers(db, plans.Kick, inboxH.Poke) {
 		hs[method] = h
 	}
 	digest := newGoalDigester(db, bus.Publish, inboxH.Poke)

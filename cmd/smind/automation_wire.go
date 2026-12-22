@@ -84,8 +84,7 @@ func (s automationStarter) Start(ctx context.Context, req automation.StartReques
 		if err != nil {
 			return automation.StartResult{TaskID: req.Def.Target.TaskID}, fmt.Errorf("queue into target chat: %w", err)
 		}
-		_ = out
-		return automation.StartResult{TaskID: req.Def.Target.TaskID, RunID: ""}, nil
+		return automation.StartResult{TaskID: req.Def.Target.TaskID, RunID: out.RunID}, nil
 	}
 
 	// Workflow mode (#1294): the rendered prompt is the run's input; the
