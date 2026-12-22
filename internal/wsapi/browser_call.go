@@ -387,10 +387,13 @@ func (h *browserHost) close() {
 // process rooted at rootPID (runs.BrowserSockets). The socket's handler is
 // bound to this run and task: nothing in a request can name another.
 func (h *browserHost) OpenBrowserSocket(runID string, taskID int64, rootPID int) (string, error) {
+	// A socket that replaces another for this run id inherits no grant; drop
+	// them before the no-host check too (Windows has no hub), so an open never
+	// leaves a run's grants behind.
+	h.dropRunGrants(runID)
 	if h.socks == nil {
 		return "", errors.New("browser: no socket host")
 	}
-	h.dropRunGrants(runID) // a socket that replaces another for this run id inherits no grant
 	path, err := h.socks.Open(runID, rootPID, func(ctx context.Context, req runsock.Request) (any, error) {
 		return h.callRun(ctx, runID, taskID, req.Tool, req.Args)
 	})
@@ -404,10 +407,13 @@ func (h *browserHost) OpenBrowserSocket(runID string, taskID int64, rootPID int)
 // OpenBrowserSocketPending creates the run's socket before its agent process
 // exists (the Claude CLI path); bind attaches it to the process later.
 func (h *browserHost) OpenBrowserSocketPending(runID string, taskID int64) (string, func(rootPID int) error, error) {
+	// A socket that replaces another for this run id inherits no grant; drop
+	// them before the no-host check too (Windows has no hub), so an open never
+	// leaves a run's grants behind.
+	h.dropRunGrants(runID)
 	if h.socks == nil {
 		return "", nil, errors.New("browser: no socket host")
 	}
-	h.dropRunGrants(runID) // a socket that replaces another for this run id inherits no grant
 	path, bind, err := h.socks.OpenPending(runID, func(ctx context.Context, req runsock.Request) (any, error) {
 		return h.callRun(ctx, runID, taskID, req.Tool, req.Args)
 	})
