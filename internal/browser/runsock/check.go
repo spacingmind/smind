@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -59,5 +61,34 @@ func pipeSDDL(sid string) (string, error) {
 	return "D:P(A;;GA;;;" + sid + ")", nil
 }
 
-// pipeName is the name of a run's pipe (Windows).
-func pipeName(runID string) string { return `\\.\pipe\smind-browser-` + sockName(runID)[:12] }
+const pipePrefix = `\\.\pipe\smind-browser-`
+
+// pipeName is the name of a run's pipe (Windows): it carries the pid of the
+// process that serves it (the daemon), so the child can authenticate the server
+// end (see serverPIDFromPipeName). The name reaches the child only through the
+// environment the daemon itself sets, so a same-user process that creates
+// another instance of the name cannot also change the pid the child expects.
+func pipeName(runID string, serverPID int) string {
+	return pipePrefix + strconv.Itoa(serverPID) + "-" + sockName(runID)[:12]
+}
+
+// serverPIDFromPipeName is the server pid a run's pipe name promises; ok is
+// false for a name pipeName did not build (the child then refuses to dial).
+func serverPIDFromPipeName(name string) (pid int, ok bool) {
+	rest, found := strings.CutPrefix(name, pipePrefix)
+	if !found {
+		return 0, false
+	}
+	pidPart, hash, found := strings.Cut(rest, "-")
+	if !found || len(hash) != 12 || strings.Trim(hash, "0123456789abcdef") != "" {
+		return 0, false
+	}
+	if pidPart == "" || pidPart[0] == '0' || strings.Trim(pidPart, "0123456789") != "" {
+		return 0, false
+	}
+	pid, err := strconv.Atoi(pidPart)
+	if err != nil || pid <= 0 || uint64(pid) > uint64(^uint32(0)) {
+		return 0, false
+	}
+	return pid, true
+}
