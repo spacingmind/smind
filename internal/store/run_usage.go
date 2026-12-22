@@ -173,14 +173,14 @@ func (s *Store) ListRunUsage(runIDs []string) (map[string]RunUsage, error) {
 }
 
 // runUsageGroupColumns maps usage.summary's runs-scope groupBy values to
-// the SQL expression producing the group key (over run_usage u).
+// the SQL expression producing the group key (over run_usage u joined to runs r).
 var runUsageGroupColumns = map[string]string{
 	"workspace": "COALESCE(CAST(u.workspace_id AS TEXT), '')",
 	"task":      "CAST(u.task_id AS TEXT)",
 	"chat":      "COALESCE(CAST(u.chat_id AS TEXT), '')",
 	"run":       "u.run_id",
 	"provider":  "u.provider",
-	"model":     "COALESCE(u.model, '')",
+	"model":     "COALESCE(NULLIF(u.model, ''), NULLIF(r.model, ''), '')",
 }
 
 // IsRunUsageGroupBy reports whether groupBy is a valid runs-scope grouping.

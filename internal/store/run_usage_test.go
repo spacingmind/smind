@@ -191,3 +191,59 @@ func TestSummarizeRunUsage_ReturnsDistinctProvidersPerGroup(t *testing.T) {
 		t.Errorf("other providers = %v, want [codex-native]", got)
 	}
 }
+
+func TestSummarizeRunUsage_ModelFallsBackToRunModel(t *testing.T) {
+	t.Parallel()
+
+	s := newTestStore(t)
+	task := newTestTaskForRuns(t, s)
+	base := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+	create := func(id, provider, runModel string, usageModel *string, tokens int64) {
+		t.Helper()
+		if _, err := s.CreateRun(Run{
+			ID: id, TaskID: task.ID, Provider: provider, Model: runModel,
+			Prompt: "p", Status: "done", StartedAt: base,
+		}); err != nil {
+			t.Fatalf("CreateRun(%s) error = %v", id, err)
+		}
+		if err := s.UpsertRunUsage(RunUsage{
+			RunID: id, TaskID: task.ID, Provider: provider, Model: usageModel,
+			Source: "test", InputTokens: ptr(tokens),
+		}); err != nil {
+			t.Fatalf("UpsertRunUsage(%s) error = %v", id, err)
+		}
+	}
+
+	// Reported usage model wins over requested run model.
+	create("r-claude", "claude-native", "claude-haiku-5-5", ptr("claude-haiku-5-5-reported"), 10)
+	// Missing usage model falls back to requested runs.model (Codex / ACP).
+	create("r-codex", "codex-native", "gpt-6-luna", nil, 20)
+	// Empty usage model also falls back to requested runs.model.
+	create("r-opencode", "opencode", "opencode/deepseek-v4.1-flash-free", ptr(""), 30)
+	// Both missing yields empty group key.
+	create("r-unknown", "glm", "", nil, 40)
+
+	sums, err := s.SummarizeRunUsage(nil, nil, "model")
+	if err != nil {
+		t.Fatalf("SummarizeRunUsage(model) error = %v", err)
+	}
+	got := map[string]int64{}
+	for _, u := range sums {
+		got[u.Key] = u.InputTokens
+	}
+	want := map[string]int64{
+		"claude-haiku-5-5-reported":         10,
+		"gpt-6-luna":                        20,
+		"opencode/deepseek-v4.1-flash-free": 30,
+		"":                                  40,
+	}
+	if len(got) != len(want) {
+		t.Fatalf("SummarizeRunUsage(model) keys = %v, want %v", got, want)
+	}
+	for k, w := range want {
+		if got[k] != w {
+			t.Errorf("model %q input tokens = %d, want %d", k, got[k], w)
+		}
+	}
+}

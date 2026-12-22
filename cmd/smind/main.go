@@ -306,8 +306,8 @@ Usage:
                                                            create the missing role-pack seats; --check, --diff
                                                            and --apply sync their fields with the pack
 
-  smind usage [--since <RFC3339>] [--until <RFC3339>]     token usage per account, model, or day
-      [--by account|model|day]
+  smind usage [--since <RFC3339>] [--until <RFC3339>]     token usage per run, provider, model, or task
+      [--scope runs|all] [--by workspace|task|chat|run|provider|model]
 
   smind scratch usage|clean [--json]                      scratch disk usage (task temp dirs), or delete closed tasks' scratch
 
