@@ -103,7 +103,7 @@ function PreviewTile({ theme, scheme }: { theme: PluginTheme; scheme: ThemeSchem
 function ImportResults({ results }: { results: ThemeImportResult[] }) {
   if (results.length === 0) return null;
   return (
-    <SettingsRow label="Import result" testId="imported-theme-results">
+    <SettingsRow label="Import result" testId="imported-theme-results" className="sm:flex-col sm:items-stretch">
       <ul className="flex flex-col gap-2">
         {results.map((r, i) => (
           <li
