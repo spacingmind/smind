@@ -2,6 +2,8 @@ package browser
 
 import (
 	"errors"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -10,7 +12,7 @@ func fakeDetector(goos string, files map[string]bool, path map[string]string) de
 	return detector{
 		goos:   goos,
 		isFile: func(p string) bool { return files[p] },
-		isExec: func(p string) bool { return !strings.HasSuffix(p, "/not-exec") },
+		isExec: func(p string) bool { return !strings.HasSuffix(filepath.ToSlash(p), "/not-exec") },
 		lookPath: func(n string) (string, error) {
 			if p, ok := path[n]; ok {
 				return p, nil
@@ -28,14 +30,21 @@ func fakeDetector(goos string, files map[string]bool, path map[string]string) de
 
 func TestDetectChrome(t *testing.T) {
 	const mac = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
-	d := fakeDetector("darwin", map[string]bool{mac: true, "/custom/chrome": true, "/custom/not-exec": true, "rel/chrome": true, "chrome": true}, nil)
+	// An explicit path must be absolute by the HOST's rules (the daemon opens it
+	// there), whatever OS the detector fakes: "/custom/chrome" is not absolute on
+	// Windows (#1713).
+	custom, notExec, missing := "/custom/chrome", "/custom/not-exec", "/missing/chrome"
+	if runtime.GOOS == "windows" {
+		custom, notExec, missing = `C:\custom\chrome`, `C:\custom\not-exec`, `C:\missing\chrome`
+	}
+	d := fakeDetector("darwin", map[string]bool{mac: true, custom: true, notExec: true, "rel/chrome": true, "chrome": true}, nil)
 	if p, err := d.detect(""); err != nil || p != mac {
 		t.Fatalf("standard location: %q %v", p, err)
 	}
-	if p, err := d.detect("/custom/chrome"); err != nil || p != "/custom/chrome" {
+	if p, err := d.detect(custom); err != nil || p != custom {
 		t.Fatalf("explicit path: %q %v", p, err)
 	}
-	for _, bad := range []string{"/missing/chrome", "chrome", "rel/chrome", "./chrome", "/custom/not-exec"} {
+	for _, bad := range []string{missing, "chrome", "rel/chrome", "./chrome", notExec} {
 		if _, err := d.detect(bad); !errors.Is(err, ErrUnavailable) {
 			t.Fatalf("explicit path %q must be refused, not fall back silently: %v", bad, err)
 		}
