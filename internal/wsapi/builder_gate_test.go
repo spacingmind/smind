@@ -239,7 +239,9 @@ func TestBuilderGate_GateEnvScrubbed(t *testing.T) {
 
 func TestBuilderGate_RunsWithIsolatedHome(t *testing.T) {
 	dir := t.TempDir()
-	res, err := runGateCommand(context.Background(), dir, `printf '%s' "$HOME"`, 10*time.Second)
+	// Git for Windows' sh shows $HOME in its POSIX form (/tmp/...): cygpath
+	// prints the Windows path the process was given; elsewhere there is none.
+	res, err := runGateCommand(context.Background(), dir, `if command -v cygpath >/dev/null 2>&1; then cygpath -w "$HOME"; else printf '%s' "$HOME"; fi`, 10*time.Second)
 	if err != nil || res.ExitCode != 0 {
 		t.Fatalf("run: %v %+v", err, res)
 	}

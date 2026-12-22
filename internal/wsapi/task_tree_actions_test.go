@@ -814,7 +814,9 @@ func TestStopTree_StuckRunIsReportedFailed(t *testing.T) {
 	stuckRun := f.startRun(f.ws, stuck)
 	f.waitState(root, root, "running")
 	f.waitState(stuck, root, "running")
-	treeStopDeadline = 300 * time.Millisecond
+	// Long enough for the healthy run's stop on a slow runner (Windows takes
+	// more than 300 ms), short enough to keep the stuck run's wait cheap.
+	treeStopDeadline = 3 * time.Second
 	treeAwaitRun = func(ctx context.Context, reg *runs.Registry, runID string) error {
 		if runID == stuckRun {
 			<-ctx.Done() // simulates a run that never reaches a terminal state
