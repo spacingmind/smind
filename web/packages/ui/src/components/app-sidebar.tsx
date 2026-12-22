@@ -2464,8 +2464,14 @@ const TaskRow = memo(function TaskRow({
   // (see use-row-active.ts).
   const { active, rowProps, setMenuOpen: setRowMenuOpen } = useRowActive();
   // The hover card must not sit on top of the row's menu (it hid the menu
-  // entries' reasons): it is controlled and held shut while a menu is open.
+  // entries' reasons) or pop up over the main pane right after clicking the
+  // row to open the task (it covered controls like Retry at the left edge of
+  // the timeline): suppress hover-open on click until the pointer leaves.
   const [hoverOpen, setHoverOpen] = useState(false);
+  const suppressHoverRef = useRef(false);
+  const clearHoverSuppression = () => {
+    suppressHoverRef.current = false;
+  };
   const [menuOpen, setMenuOpenState] = useState(false);
   const [instantClose, setInstantClose] = useState(false);
   const setMenuOpen = (open: boolean) => {
@@ -2556,7 +2562,12 @@ const TaskRow = memo(function TaskRow({
               <Icons.chevronRight className={cn("size-3 transition-transform", !isCollapsed && "rotate-90")} />
             </button>
           )}
-          <HoverCard openDelay={400} closeDelay={100} open={hoverOpen && !menuOpen} onOpenChange={(o) => setHoverOpen(o && !menuOpen && !modalDialogOpen())}>
+          <HoverCard
+            openDelay={400}
+            closeDelay={100}
+            open={hoverOpen && !menuOpen}
+            onOpenChange={(o) => setHoverOpen(o && !menuOpen && !modalDialogOpen() && !suppressHoverRef.current)}
+          >
             <HoverCardTrigger asChild>
               <SidebarMenuSubButton
                 asChild
@@ -2569,7 +2580,13 @@ const TaskRow = memo(function TaskRow({
                   type="button"
                   aria-label={rowLabel}
                   aria-current={isSelected ? "true" : undefined}
-                  onClick={() => onSelectTask?.(task)}
+                  onClick={() => {
+                    suppressHoverRef.current = true;
+                    setHoverOpen(false);
+                    onSelectTask?.(task);
+                  }}
+                  onPointerLeave={clearHoverSuppression}
+                  onMouseLeave={clearHoverSuppression}
                   onKeyDown={onRowKeyDown}
                   data-testid="sidebar-task-row"
                   data-task-id={task.ID}

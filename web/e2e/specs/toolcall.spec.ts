@@ -41,6 +41,9 @@ test('A-12 retrying an errored task shows the resume note as its own blockquote 
   await page.getByTestId('run-retry').or(page.getByTestId('run-rerun')).first().click()
   const main = page.getByTestId('app-main-content')
   await expect(main).toContainText('Chunk 5 of 5', { timeout: 30_000 })
+  // Wait for the retried run to finish (the `slow` scenario sleeps 300ms after Chunk 5 before returning done),
+  // so the reload replays it via run.logs rather than re-attaching mid-run.
+  await expect(main.locator('[data-testid="run-meta"][data-status="done"]')).toBeVisible({ timeout: 30_000 })
   // reload: the replayed log is what carries the note
   await page.reload()
   await app.openTask(title)
