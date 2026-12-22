@@ -1468,6 +1468,55 @@ describe("App routing", () => {
     expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_A.Title);
   });
 
+  it("rapid back then forward does not let the restored task overwrite the forward hash (#1700)", async () => {
+    const socket = new FakeSocket();
+    const connect = vi.fn().mockResolvedValue(new WsClient(socket));
+    render(<App connect={connect} />);
+    await resolveSidebar(socket, [TASK_A, TASK_B]);
+
+    clickTaskRow(TASK_A);
+    await flush();
+    respondChatList(socket, TASK_A);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+    const taskAHash = window.location.hash;
+
+    clickTaskRow(TASK_B);
+    await flush();
+    respondChatList(socket, TASK_B);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+    const taskBHash = window.location.hash;
+
+    // Back to TASK_A: selection switches before TASK_A's chat.list resolves.
+    await act(async () => {
+      navigateHash(taskAHash);
+    });
+    await flush();
+    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_A.Title);
+
+    // Browser advances forward to TASK_B before TASK_A's restore finishes:
+    // TASK_A's hash mirror must not clobber window.location.hash back to taskAHash.
+    window.location.hash = taskBHash;
+    respondChatList(socket, TASK_A);
+    await flush();
+    expect(window.location.hash).toBe(taskBHash);
+
+    await act(async () => {
+      window.dispatchEvent(new Event("hashchange"));
+    });
+    await flush();
+    respondChatList(socket, TASK_B);
+    await flush();
+    respondAll(socket, "run.list", []);
+    await flush();
+
+    expect(screen.getByTestId("app-header-title")).toHaveTextContent(TASK_B.Title);
+    expect(window.location.hash).toBe(taskBHash);
+  });
+
   it("a URL naming a task task.list doesn't return lands on the not-found state without throwing", async () => {
     window.location.hash = `#/workspace/${WORKSPACE.ID}/task/999/chat/1`;
     const socket = new FakeSocket();

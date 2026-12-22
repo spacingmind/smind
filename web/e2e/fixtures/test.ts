@@ -75,7 +75,7 @@ export const test = base.extend<{ app: App }, { daemon: Daemon }>({
 
   app: async ({ page, daemon, context }, use, testInfo) => {
     const scheme = testInfo.project.use.colorScheme === 'dark' ? 'dark' : 'light'
-    const narrow = (testInfo.project.use.viewport?.width ?? 1280) < 768
+    const isNarrow = () => (page.viewportSize()?.width ?? testInfo.project.use.viewport?.width ?? 1280) < 768
     await context.addInitScript((t) => {
       try {
         localStorage.setItem('smind:theme', t)
@@ -98,13 +98,15 @@ export const test = base.extend<{ app: App }, { daemon: Daemon }>({
     const app: App = {
       page,
       daemon,
-      narrow,
+      get narrow() {
+        return isNarrow()
+      },
       openApp: async (hash = '') => {
         await page.goto(`${daemon.url}/${hash}`, { waitUntil: 'load' })
         await expect(page.locator('header, [data-testid="sidebar-footer"], [data-testid="settings-screen"]').first()).toBeAttached()
       },
       openDrawer: async () => {
-        if (!narrow) return
+        if (!isNarrow()) return
         const quick = page.getByTestId('sidebar-quick-actions').first()
         if (await quick.isVisible()) return
         await page.getByRole('button', { name: 'Toggle sidebar' }).first().click()
@@ -119,7 +121,7 @@ export const test = base.extend<{ app: App }, { daemon: Daemon }>({
         await row.click()
         await expect(page.getByTestId('app-header-title').filter({ hasText: title }).first()).toBeVisible()
         // the narrow drawer closes itself on selection; wait for it so a following openDrawer() does not race the close animation
-        if (narrow) await expect(page.getByTestId('sidebar-quick-actions')).toHaveCount(0)
+        if (isNarrow()) await expect(page.getByTestId('sidebar-quick-actions')).toHaveCount(0)
       },
       openNewTask: async (workspace = 'alpha') => {
         const row = page.getByTestId('sidebar-workspace-row').filter({ hasText: workspace }).first()

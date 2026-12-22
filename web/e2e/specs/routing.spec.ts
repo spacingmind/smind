@@ -22,9 +22,10 @@ test('J47 unknown task id shows Task not found (warm), then back/forward re-sele
   await hashHas(T.errored)
   await page.goBack()
   await expect(hdr.filter({ hasText: /^idle-done$/ })).toBeVisible()
+  await hashHas(T['idle-done'])
   await page.goForward()
   await expect(hdr.filter({ hasText: /^errored$/ })).toBeVisible()
-  expect(await page.evaluate(() => location.hash)).toContain(`task/${T.errored}`)
+  await hashHas(T.errored)
 
   // warm bad id: the previous task must not stay on screen and the hash is cleared
   await go('#/workspace/1/task/99999/chat/1')

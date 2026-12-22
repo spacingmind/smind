@@ -319,9 +319,11 @@ function AppShell({
   // The route this mount started at, consumed (and cleared) once its
   // target task is found in `allTasks` or the tree finishes loading
   // without it -- see the restore effect below.
-  const [pendingRoute, setPendingRoute] = useState<Route | null>(() =>
-    typeof window === "undefined" ? null : parseRoute(window.location.hash),
-  );
+  const [pendingRoute, setPendingRoute] = useState<{ route: Route; rawHash: string | null } | null>(() => {
+    if (typeof window === "undefined") return null;
+    const route = parseRoute(window.location.hash);
+    return route ? { route, rawHash: window.location.hash } : null;
+  });
   // UAT B-02: the task id a route named that the tree doesn't hold. Drives the
   // "Task not found" state in place of the previous task or the landing.
   const [missingTaskId, setMissingTaskId] = useState<number | null>(null);
@@ -506,7 +508,7 @@ function AppShell({
     replaceLayouts,
     onRestoreOpenTask: (taskId) => {
       if (typeof window === "undefined" || window.location.hash !== "" || activeView !== "workspace") return;
-      setPendingRoute((prev) => prev ?? { workspaceId: 0, taskId, tab: { kind: "default" } });
+      setPendingRoute((prev) => prev ?? { route: { workspaceId: 0, taskId, tab: { kind: "default" } }, rawHash: null });
     },
   });
 
@@ -1067,9 +1069,19 @@ function AppShell({
   // the same path, so there's exactly one place that turns a route into a
   // selection.
 
+  // The canonical route hash last mirrored from (selectedTask, focusedPane),
+  // and the raw URL hash most recently adopted by a route restore. Tracking
+  // both stops a delayed mirror effect (or a focusedPane re-render) from
+  // overwriting a newer back/forward navigation that already changed
+  // window.location.hash before React flushed the previous render's effect.
+  const mirroredHashRef = useRef<string | null>(null);
+  const restoredHashRef = useRef<string | null>(null);
+
   useEffect(() => {
     function onHashChange() {
-      setPendingRoute(parseRoute(window.location.hash));
+      const hash = window.location.hash;
+      const route = parseRoute(hash);
+      setPendingRoute(route ? { route, rawHash: hash } : null);
     }
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
@@ -1077,43 +1089,45 @@ function AppShell({
 
   useEffect(() => {
     if (!pendingRoute) return;
-    const match = allTasks.find((t) => t.ID === pendingRoute.taskId);
+    const { route, rawHash } = pendingRoute;
+    const match = allTasks.find((t) => t.ID === route.taskId);
     if (match) {
+      if (rawHash !== null) restoredHashRef.current = rawHash;
       selectTask(match);
-      if (pendingRoute.tab.kind === "default") {
+      if (route.tab.kind === "default") {
         // `#/task/<id>`: selecting the task is all there is to do; its default chat tab is seeded as for any selection.
-      } else if (pendingRoute.tab.kind === "file") {
-        rightPanel.openFile(pendingRoute.tab.path);
-      } else if (pendingRoute.tab.kind === "files" || pendingRoute.tab.kind === "diff") {
+      } else if (route.tab.kind === "file") {
+        rightPanel.openFile(route.tab.path);
+      } else if (route.tab.kind === "files" || route.tab.kind === "diff") {
         // Old deep links: Files and Diff live in the right-side panel now (issue 1222 B).
-        rightPanel.show(pendingRoute.tab.kind === "diff" ? "changes" : "files");
-      } else if (pendingRoute.tab.kind === "chat") {
+        rightPanel.show(route.tab.kind === "diff" ? "changes" : "files");
+      } else if (route.tab.kind === "chat") {
         // The matched task's chats may not have loaded yet (useTaskChats
         // only starts fetching once selectTask above sets it as
         // selected) -- wait for them rather than degrading to nothing, so
         // this effect re-fires once `chats` resolves for this same task.
-        if (chats === null) return;
-        const wantedChatId = pendingRoute.tab.chatId;
+        if (selectedTask?.ID !== match.ID || chats === null) return;
+        const wantedChatId = route.tab.chatId;
         const targetChat = chats.find((c) => c.ID === wantedChatId);
         if (targetChat) {
           openTab(match.ID, chatTab(match.ID, targetChat));
           // A `?card=` deep link (a notification click-through) asks the
           // matching permission/question card to take focus once it mounts.
-          if (pendingRoute.tab.requestId) useCardFocusStore.getState().request(pendingRoute.tab.requestId);
+          if (route.tab.requestId) useCardFocusStore.getState().request(route.tab.requestId);
         }
-      } else if (pendingRoute.tab.kind === "pr") {
+      } else if (route.tab.kind === "pr") {
         openTab(match.ID, prTab(match.ID));
-      } else if (pendingRoute.tab.kind === "agents") {
+      } else if (route.tab.kind === "agents") {
         openTab(match.ID, agentsTab(match.ID));
       } else {
         // Not just activate(): a deep link to e.g. .../diff must be able
         // to open that tab, not just activate an entry that may not exist
         // yet. openTab already no-ops to a plain activate when the tab is
         // already open.
-        openTab(match.ID, baseTabForKind(match.ID, pendingRoute.tab.kind));
+        openTab(match.ID, baseTabForKind(match.ID, route.tab.kind));
       }
       setPendingRoute(null);
-    } else if (treeLoaded && selectedTask?.ID === pendingRoute.taskId) {
+    } else if (treeLoaded && selectedTask?.ID === route.taskId) {
       // Our own hash write for a task selected before the tree learned about it
       // (just created): the selection is already right, nothing to resolve.
       setPendingRoute(null);
@@ -1123,15 +1137,24 @@ function AppShell({
       // waiting on a task that will never arrive, and drop the previous
       // selection and the hash that names the missing task. replaceState
       // (not `location.hash = ""`) so no hashchange re-enters this effect.
-      setMissingTaskId(pendingRoute.taskId);
+      setMissingTaskId(route.taskId);
       setSelectedTask(null);
+      mirroredHashRef.current = null;
+      restoredHashRef.current = null;
       window.history.replaceState(null, "", window.location.pathname + window.location.search);
       setPendingRoute(null);
     }
   }, [pendingRoute, allTasks, treeLoaded, chats, selectedTask, selectTask, openTab, activate]);
 
   useEffect(() => {
-    if (!selectedTask) return;
+    if (!selectedTask) {
+      mirroredHashRef.current = null;
+      restoredHashRef.current = null;
+      return;
+    }
+    // A hashchange/deep-link restore is in flight: wait for it to settle
+    // instead of writing the previous selection's hash over the incoming URL.
+    if (pendingRoute) return;
     // With an arbitrary tree of panes there's no single "primary" story to
     // lean on any more -- whichever pane the user last focused is the only
     // rule that generalizes (see the plan's Decisions).
@@ -1155,15 +1178,20 @@ function AppShell({
           ? { kind: "chat", chatId: activeEntry.chatId }
           : { kind: activeEntry.kind as Exclude<TabKind, "file" | "chat" | "plugin"> };
     const nextHash = formatRoute({ workspaceId: selectedTask.WorkspaceID, taskId: selectedTask.ID, tab });
-    // Comparing against the live hash (not a ref of "what we last wrote")
-    // is what keeps this idempotent under the hashchange listener above:
-    // a route restore that lands on the same selection the URL already
-    // named writes nothing, so there's no write -> hashchange -> write
-    // loop even though both effects run on every relevant state change.
+    // Only write when selection/tab state actually moved to a new hash that
+    // was not just restored from the URL; otherwise a delayed effect flush
+    // after a back/forward hashchange would overwrite the next URL.
+    if (nextHash === mirroredHashRef.current) return;
+    mirroredHashRef.current = nextHash;
+    if (nextHash === restoredHashRef.current) {
+      restoredHashRef.current = null;
+      return;
+    }
+    restoredHashRef.current = null;
     if (window.location.hash !== nextHash) {
       window.location.hash = nextHash;
     }
-  }, [selectedTask, focusedPane]);
+  }, [selectedTask, focusedPane, pendingRoute]);
 
   // --- Keyboard actions the shell itself performs ---------------------
   //

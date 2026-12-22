@@ -535,6 +535,40 @@ describe("AppSidebar", () => {
       expect(within(card).getByTestId("git-tokens")).toHaveTextContent("+5 −1");
       expect(within(card).getByTestId("task-hover-card-last-activity")).toBeInTheDocument();
     });
+
+    it("clicking a task row suppresses the hover card until the pointer leaves (#1700)", async () => {
+      const client = new FakeWsClient();
+      const onSelectTask = vi.fn();
+      render(
+        <SidebarProvider>
+          <AppSidebar client={client as never} selectedTaskId={null} onSelectTask={onSelectTask} />
+        </SidebarProvider>,
+      );
+      await resolveWorkspaceTree(client, WORKSPACE, [], [TASK]);
+      await screen.findByText("Fix the bug");
+
+      const row = screen.getByTestId("sidebar-task-row");
+      vi.useFakeTimers();
+      try {
+        fireEvent.pointerEnter(row, { pointerId: 1, pointerType: "mouse" });
+        fireEvent.click(row);
+        expect(onSelectTask).toHaveBeenCalledWith(TASK);
+        act(() => {
+          vi.advanceTimersByTime(500);
+        });
+        expect(screen.queryByTestId("task-hover-card")).not.toBeInTheDocument();
+
+        // Leaving and hovering again re-enables the hover card.
+        fireEvent.pointerLeave(row, { pointerId: 1, pointerType: "mouse" });
+        fireEvent.pointerEnter(row, { pointerId: 1, pointerType: "mouse" });
+        act(() => {
+          vi.advanceTimersByTime(500);
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+      expect(await screen.findByTestId("task-hover-card")).toBeInTheDocument();
+    });
   });
 
   describe("group-by-status view toggle (AC6)", () => {
