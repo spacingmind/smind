@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.29.5](https://github.com/spacingmind/smind/compare/v0.29.4...v0.29.5) (2026-12-22)
+
+
+### Features
+
+* **ui:** syntax highlighting in the file editor ([#1077](https://github.com/spacingmind/smind/issues/1077) A-04) ([#1698](https://github.com/spacingmind/smind/issues/1698)) ([a6c6192](https://github.com/spacingmind/smind/commit/a6c6192214ab4f7469a98751a6be618edb6a0031))
+
+
+### Bug Fixes
+
+* **browser:** authenticate the Windows pipe's server end ([#1710](https://github.com/spacingmind/smind/issues/1710)) ([ca0dad2](https://github.com/spacingmind/smind/commit/ca0dad251234a8e78e214587834342091f8f9445)), closes [#1055](https://github.com/spacingmind/smind/issues/1055)
+* **e2e:** stabilize J47, A-12, and UC-C1-08 flaky specs ([#1700](https://github.com/spacingmind/smind/issues/1700)) ([#1705](https://github.com/spacingmind/smind/issues/1705)) ([81c115a](https://github.com/spacingmind/smind/commit/81c115a43f5e2669e031e8f9c1e33db65a729fe2))
+* **e2e:** stabilize S-01 automation chip spec on shared CI daemon ([#1077](https://github.com/spacingmind/smind/issues/1077)) ([#1709](https://github.com/spacingmind/smind/issues/1709)) ([01f64a6](https://github.com/spacingmind/smind/commit/01f64a6f7acb186b64c7634022f833c5dc4cffe8))
+* **relay:** close idle test connections in mux_test ([#1431](https://github.com/spacingmind/smind/issues/1431)) ([#1701](https://github.com/spacingmind/smind/issues/1701)) ([d334ccd](https://github.com/spacingmind/smind/commit/d334ccd50ae4d30dcdb4883d66726e90d15661b6))
+* **stall:** a finished task tree is not stalled ([#1077](https://github.com/spacingmind/smind/issues/1077) A-07) ([#1697](https://github.com/spacingmind/smind/issues/1697)) ([9d14327](https://github.com/spacingmind/smind/commit/9d14327339154e91c40081c338a9b4676635191d))
+* **stall:** treat end_turn and completed stop reasons as finished ([#1711](https://github.com/spacingmind/smind/issues/1711)) ([fcc4434](https://github.com/spacingmind/smind/commit/fcc4434f8cb2a9e55edf55bc04eeb8ab1d0e8a9e))
+* **usage:** fall back to runs.model when grouping run usage by model ([#1708](https://github.com/spacingmind/smind/issues/1708)) ([15eeefc](https://github.com/spacingmind/smind/commit/15eeefc71a83db42825a8f5df32ed52fe85d3f6e))
+* **wsapi:** make the package pass on Windows apart from the plugin fixtures ([#1716](https://github.com/spacingmind/smind/issues/1716)) ([78b7488](https://github.com/spacingmind/smind/commit/78b74886d8aba78271b2c58b84ec6526bbb323e4))
+
 ## [0.29.4](https://github.com/spacingmind/smind/compare/v0.29.3...v0.29.4) (2026-12-21)
 
 
