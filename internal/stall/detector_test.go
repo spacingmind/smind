@@ -271,18 +271,32 @@ func TestRestartDoesNotReAlertAlertedEpisode(t *testing.T) {
 	e.wantAlerts(1)
 }
 
-// A-07 (#1077): a tree whose every task finished its work is not stalled.
+// A-07 (#1077): a tree whose every task finished its work is not stalled,
+// across all normal terminal stop reasons (empty, ACP "end_turn", Codex
+// "completed").
 func TestFinishedTreeIsExempt(t *testing.T) {
-	e := newEnv(t)
-	root, child := e.pair()
-	e.run("r", root.ID, "done", 0, 0)
-	e.run("c", child.ID, "done", 0, 0)
-	d := e.detector(testMinutes)
-	e.at(5 * time.Hour)
-	d.Tick()
-	e.wantAlerts(0)
-	if _, ok := d.Current()[root.ID]; ok {
-		t.Fatalf("Current() = %v, want the finished tree unmarked", d.Current())
+	for _, stop := range []string{"", "end_turn", "completed"} {
+		t.Run("stop="+stop, func(t *testing.T) {
+			e := newEnv(t)
+			root, child := e.pair()
+			e.run("r", root.ID, "done", 0, 0)
+			e.run("c", child.ID, "done", 0, 0)
+			if stop != "" {
+				fin := e.base.Add(time.Second)
+				for _, id := range []string{"r", "c"} {
+					if _, err := e.s.UpdateRunStatus(id, "done", &fin, stop, ""); err != nil {
+						t.Fatalf("UpdateRunStatus(%s) error = %v", id, err)
+					}
+				}
+			}
+			d := e.detector(testMinutes)
+			e.at(5 * time.Hour)
+			d.Tick()
+			e.wantAlerts(0)
+			if _, ok := d.Current()[root.ID]; ok {
+				t.Fatalf("Current() = %v, want the finished tree unmarked", d.Current())
+			}
+		})
 	}
 }
 
@@ -337,7 +351,10 @@ func TestLatestRunErrorOrNeedsContinueStillAlerts(t *testing.T) {
 	for _, tc := range []struct{ name, status, stop string }{
 		{"error", "error", ""},
 		{"stopped", "stopped", ""},
-		{"needs-continue", "done", "max_turns"},
+		{"needs-continue-max-turns", "done", "max_turns"},
+		{"needs-continue-max-turn-requests", "done", "max_turn_requests"},
+		{"needs-continue-max-tokens", "done", "max_tokens"},
+		{"needs-continue-budget-exceeded", "done", "budget_exceeded"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			e := newEnv(t)

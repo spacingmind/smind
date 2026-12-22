@@ -542,8 +542,8 @@ unnoticed run.
   for the follower (the same durable notice queue as E3) and the bus publishes
   `task.stalled`. Progress itself never wakes anyone: it goes to the digest.
   A finished tree never alerts (A-07, #1077): every task in the seat's subtree,
-  the seat included, has run, its latest run ended `done` with no stop reason
-  and nothing is queued.
+  the seat included, has run, its latest run ended `done` with a normal stop
+  reason (empty, `end_turn`, or `completed`) and nothing is queued.
 - A Human or Steward outside the seats can block with `smind task wait`;
   the MCP equivalent is `task_wait`.
 - **Settled means a handoff (#1207):** chat queue items remain marked
