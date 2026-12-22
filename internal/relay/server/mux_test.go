@@ -56,13 +56,14 @@ func startMuxTestRelay(t *testing.T, dir string, cfg Config) (addr string, tlsCf
 	go func() { done <- Run(ctx, cfg) }()
 
 	// Wait for /healthz to confirm the mux listener is serving.
-	hc := &http.Client{Timeout: 2 * time.Second}
-	scheme := "https"
-	if cfg.MuxH2C {
-		scheme = "http"
-	} else {
-		hc.Transport = &http.Transport{TLSClientConfig: tlsCfg}
+	tr := &http.Transport{DisableKeepAlives: true}
+	scheme := "http"
+	if !cfg.MuxH2C {
+		scheme = "https"
+		tr.TLSClientConfig = tlsCfg
 	}
+	hc := &http.Client{Timeout: 2 * time.Second, Transport: tr}
+	defer hc.CloseIdleConnections()
 	healthURL := scheme + "://" + lis.Addr().String() + "/healthz"
 	deadline := time.Now().Add(5 * time.Second)
 	for {
@@ -108,7 +109,8 @@ func TestListenMuxServesGRPCAndGRPCWebOnOnePort(t *testing.T) {
 	defer stop()
 
 	// 1. /healthz over HTTPS on the mux port.
-	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsCfg, DisableKeepAlives: true}}
+	defer hc.CloseIdleConnections()
 	resp, err := hc.Get("https://" + addr + "/healthz")
 	if err != nil {
 		t.Fatalf("GET /healthz: %v", err)
@@ -170,7 +172,8 @@ func TestListenMuxServesGRPCAndGRPCWebOnOnePort(t *testing.T) {
 	_ = ctl.CloseSend()
 
 	// 3. grpc-web unary HTTP POST on the exact same port.
-	webHC := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+	webHC := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsCfg, DisableKeepAlives: true}}
+	defer webHC.CloseIdleConnections()
 	webAdmitID := admitOverGRPCWeb(t, webHC, "https://"+addr, hostID, "web-mux-test", secret)
 	if len(webAdmitID) == 0 {
 		t.Fatal("grpc-web Admit on mux port returned empty admission id")
@@ -200,6 +203,7 @@ func TestListenMuxServesGRPCAndGRPCWebOnOnePort(t *testing.T) {
 	if err != nil {
 		t.Fatalf("bad origin request: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, badResp.Body)
 	_ = badResp.Body.Close()
 	if badResp.StatusCode != http.StatusForbidden {
 		t.Fatalf("disallowed origin status = %d, want 403", badResp.StatusCode)
@@ -219,10 +223,13 @@ func TestListenMuxH2CServesGRPCAndHealthz(t *testing.T) {
 	defer stop()
 
 	// HTTP/1.1 /healthz works on the h2c mux listener.
-	resp, err := http.Get("http://" + addr + "/healthz")
+	hc := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	defer hc.CloseIdleConnections()
+	resp, err := hc.Get("http://" + addr + "/healthz")
 	if err != nil {
 		t.Fatalf("GET /healthz: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("/healthz = %d, want 200", resp.StatusCode)
@@ -262,7 +269,7 @@ func TestListenMuxH2CServesGRPCAndHealthz(t *testing.T) {
 	}
 
 	// grpc-web HTTP POST also works on the same h2c port.
-	webAdmitID := admitOverGRPCWeb(t, &http.Client{}, "http://"+addr, hostID, "web-h2c", secret)
+	webAdmitID := admitOverGRPCWeb(t, hc, "http://"+addr, hostID, "web-h2c", secret)
 	if len(webAdmitID) == 0 {
 		t.Fatal("h2c grpc-web Admit returned empty admission id")
 	}
@@ -273,7 +280,8 @@ func TestHealthEndpointOK(t *testing.T) {
 
 	addr, tlsCfg, stop := startMuxTestRelay(t, "", Config{})
 	defer stop()
-	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsCfg}}
+	hc := &http.Client{Transport: &http.Transport{TLSClientConfig: tlsCfg, DisableKeepAlives: true}}
+	defer hc.CloseIdleConnections()
 
 	// GET /healthz -> 200 JSON + no-store.
 	resp, err := hc.Get("https://" + addr + "/healthz")
@@ -305,6 +313,7 @@ func TestHealthEndpointOK(t *testing.T) {
 	if err != nil {
 		t.Fatalf("POST /healthz: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusMethodNotAllowed {
 		t.Fatalf("POST /healthz = %d, want 405", resp.StatusCode)
@@ -315,6 +324,7 @@ func TestHealthEndpointOK(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GET /unknown: %v", err)
 	}
+	_, _ = io.Copy(io.Discard, resp.Body)
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("GET /unknown = %d, want 404", resp.StatusCode)
