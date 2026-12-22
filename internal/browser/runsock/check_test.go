@@ -69,11 +69,43 @@ func TestPipeSDDLIsOneSIDOnlyAndProtected(t *testing.T) {
 }
 
 func TestPipeNameIsPerRunAndLocal(t *testing.T) {
-	a, b := pipeName("run-A"), pipeName("run-B")
+	a, b := pipeName("run-A", 4242), pipeName("run-B", 4242)
 	if a == b || !strings.HasPrefix(a, `\\.\pipe\smind-browser-`) || strings.Contains(a, "run-A") {
 		t.Fatalf("%q %q", a, b)
 	}
 	if len(sockName("x")) != 12+len(sockSuffix) {
 		t.Fatalf("sockName length: %q", sockName("x"))
+	}
+}
+
+// The child authenticates the pipe's server end against the pid in the name the
+// daemon gave it, so the name must round-trip and nothing else may parse.
+func TestPipeNameCarriesTheServerPID(t *testing.T) {
+	for _, pid := range []int{1, 4242, 4294967295} {
+		got, ok := serverPIDFromPipeName(pipeName("run-A", pid))
+		if !ok || got != pid {
+			t.Errorf("pid %d: got %d %v", pid, got, ok)
+		}
+	}
+	if pipeName("run-A", 1) == pipeName("run-A", 2) {
+		t.Fatal("the server pid must be part of the name")
+	}
+	hash := sockName("run-A")[:12]
+	for _, bad := range []string{
+		"",
+		`\\.\pipe\smind-browser-` + hash,                           // the old name: no pid
+		`\\.\pipe\smind-browser--` + hash,                          // empty pid
+		`\\.\pipe\smind-browser-0-` + hash,                         // pid 0
+		`\\.\pipe\smind-browser-042-` + hash,                       // leading zero
+		`\\.\pipe\smind-browser-+42-` + hash,                       // sign
+		`\\.\pipe\smind-browser-4294967296-` + hash,                // beyond a DWORD
+		`\\.\pipe\smind-browser-42-` + hash[:11],                   // short hash
+		`\\.\pipe\smind-browser-42-` + strings.ToUpper(hash) + "X", // not lower hex
+		`\\server\pipe\smind-browser-42-` + hash,                   // remote
+		`\\.\pipe\other-42-` + hash,
+	} {
+		if pid, ok := serverPIDFromPipeName(bad); ok {
+			t.Errorf("%q parsed as pid %d", bad, pid)
+		}
 	}
 }

@@ -41,15 +41,18 @@ import (
 //
 // Walk details: a process whose parent exited is not found and is refused (fail
 // closed), and a parent that started AFTER its child (a recycled pid) is refused.
-// Stated residual: a same-user process can create another instance of the pipe's
-// name (FILE_FLAG_FIRST_PIPE_INSTANCE protects only the first) and the child does
-// not authenticate the server end (GetNamedPipeServerProcessId is not checked):
-// the same-user rebinding of the unix socket path, inherent to the same-uid model.
+// Server end: a same-user process can create another instance of the pipe's name
+// (FILE_FLAG_FIRST_PIPE_INSTANCE protects only the first), so the child
+// authenticates the server end: the name carries the daemon's pid (pipeName) and
+// Dial refuses a pipe whose GetNamedPipeServerProcessId is any other process.
+// The name reaches the child only through the environment the daemon set, so the
+// squatter cannot change the pid the child expects. The Job Object check stays
+// out for the reason above: it would not tell the spoofed child from the run's.
 
 // windowsHubEnabled is the explicit switch that keeps the Windows hub off (see the
 // file comment). Do not flip it without a decided Windows threat model, the run
-// membership and server-end checks it calls for, Windows tests, and a manual
-// Windows run.
+// membership check it calls for, and a manual Windows run (the server-end check
+// and its Windows tests exist; they run only in the windows-full-suite workflow).
 const windowsHubEnabled = false
 
 // ErrWindowsUnsupported: the browser's per-run socket is not offered on Windows yet.
@@ -61,6 +64,7 @@ const maxPipeInstances = 8
 type Hub struct {
 	tree ProcTree
 	sddl string
+	pid  int // the serving process, written into every pipe name
 
 	mu     sync.Mutex
 	runs   map[string]*pipeRun
@@ -96,7 +100,11 @@ func NewSystemHub(_ string) (*Hub, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Hub{tree: SystemProcTree(), sddl: sddl, runs: map[string]*pipeRun{}}, nil
+	return newHub(SystemProcTree(), sddl), nil
+}
+
+func newHub(tree ProcTree, sddl string) *Hub {
+	return &Hub{tree: tree, sddl: sddl, pid: os.Getpid(), runs: map[string]*pipeRun{}}
 }
 
 func (h *Hub) securityAttributes() (*windows.SecurityAttributes, error) {
@@ -146,7 +154,7 @@ func (h *Hub) Open(runID string, rootPID int, handle Handler) (string, error) {
 	if h.runs[runID] != nil {
 		return "", errors.New("runsock: this run's pipe is being opened elsewhere")
 	}
-	name := pipeName(runID)
+	name := pipeName(runID, h.pid)
 	first, err := h.newInstance(name, true) // fails if the name is taken: no squatting
 	if err != nil {
 		return "", err
@@ -338,7 +346,32 @@ func (c *pipeConn) SetDeadline(t time.Time) error {
 	return nil
 }
 
+// ErrUntrustedServer: the pipe's server end is not the process its name names (a
+// same-user process created another instance of the name), or the name is not one
+// the daemon builds. The child sends nothing on such a pipe.
+var ErrUntrustedServer = errors.New("runsock: the browser pipe is not served by the daemon that named it")
+
+// dialServer opens a run pipe and authenticates its server end before anything
+// is written: GetNamedPipeServerProcessId must be the pid the name carries.
+func dialServer(name string, wait time.Duration) (*pipeConn, error) {
+	want, ok := serverPIDFromPipeName(name)
+	if !ok {
+		return nil, ErrUntrustedServer
+	}
+	c, err := dialPipe(name, wait)
+	if err != nil {
+		return nil, err
+	}
+	var got uint32
+	if err := windows.GetNamedPipeServerProcessId(c.h, &got); err != nil || int(got) != want {
+		_ = c.Close()
+		return nil, ErrUntrustedServer
+	}
+	return c, nil
+}
+
 // dialPipe opens a run pipe as a client, retrying while every instance is busy.
+// It does not authenticate the server: only the hub's own wake-up uses it bare.
 func dialPipe(name string, wait time.Duration) (*pipeConn, error) {
 	n, err := windows.UTF16PtrFromString(name)
 	if err != nil {
