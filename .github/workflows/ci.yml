@@ -131,8 +131,7 @@ jobs:
       - name: Typecheck
         run: cd web && bun run --filter '@smind/ui' typecheck && bun run --filter '@smind/relay-client' typecheck && bun run --filter '@smind/relay-web' typecheck
 
-      - name: Web lint ratchet (advisory, #1417)
-        continue-on-error: true
+      - name: Web lint ratchet (#1417)
         run: cd web && bun run --filter '@smind/ui' lint
 
       - name: Build the web UI and check the hosted-build guards
@@ -420,8 +419,7 @@ jobs:
       - name: Shell lint
         run: task lint:shell
 
-      - name: Go lint ratchet (advisory, #1416)
-        continue-on-error: true
+      - name: Go lint ratchet (#1416)
         run: task lint:go
 
       - name: Check desktop version sync

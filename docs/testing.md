@@ -174,8 +174,8 @@ on the host) with `.golangci.yml`: `errcheck`, `staticcheck`, `unused` and the d
 unchecked `Close`/`Flush`/`Remove`/`fmt.Fprint*` and errcheck in tests excluded. `scripts/lintratchet` compares the
 findings with `.golangci-baseline.txt` (file, linter and message, counted; no line numbers, so an edit above a finding
 does not churn it). A finding beyond the baseline fails, and so does a baselined finding that is gone but still
-listed: after fixing findings, `task lint:go:baseline` rewrites the file, so it only shrinks. `task lint` runs it. CI
-does not run it yet; issue #1416 holds the proposed `ci.yml` step. Package import seams stay in
+listed: after fixing findings, `task lint:go:baseline` rewrites the file, so it only shrinks. `task lint` runs it,
+and CI runs it as a required step in the `misc` job (`.github/workflows/ci.yml`). Package import seams stay in
 `internal/hygiene`'s AST test (#1411), so no `depguard` rules are configured.
 
 ### Web lint ratchet (issue #1417)
@@ -185,12 +185,12 @@ React hooks rules `rules-of-hooks` and `exhaustive-deps`, as errors, on `src`. T
 landed are ESLint bulk suppressions in `web/packages/ui/eslint-suppressions.json` (per file and rule, counted): a new
 finding fails, and so does a suppression whose finding is gone, until `bun run lint:prune` removes it, so the file
 only shrinks. `no-floating-promises` needs type information and waits for a baseline made with the workspace's
-dependencies installed. CI does not run it yet; issue #1417 holds the proposed `ci.yml` step.
+dependencies installed. CI runs it as a required step in the `web-check` job (`.github/workflows/ci.yml`).
 
 `.github/workflows/ci.yml` fans out into parallel jobs, and the job named `ci` is
 the single aggregate status the develop ruleset requires (never rename it):
 
-- `web-check`: web typecheck, the web build and the hosted-build guards.
+- `web-check`: web typecheck, the web lint ratchet (`#1417`), the web build and the hosted-build guards.
 - `web-test (1..4)`: the vitest suites; `@smind/ui` is sharded 4 ways (`vitest --shard`), the two small packages run on shard 1. `web` aggregates both web jobs.
 - `go` runs three test buckets apiece for `internal/runs`, `internal/wsapi` and
   `cmd/smind`. `rest` runs all other packages, including subpackages. Each shard
@@ -199,7 +199,7 @@ the single aggregate status the develop ruleset requires (never rename it):
   Only pushes to develop save per-shard Go caches. Scheduled weekly tests of
   develop also save a shared fallback under the default branch (master), which
   queue refs can restore.
-- `misc`: `go vet`, gofmt, shellcheck, the script and desktop/docs node tests, version sync
+- `misc`: `go vet`, gofmt, shellcheck, the Go lint ratchet (`#1416`), the script and desktop/docs node tests, version sync
   and the plugin examples.
 - `ci` requires successful selection. It accepts success or a skip for `web`,
   `go` and `misc`, and fails on cancellation or failure.

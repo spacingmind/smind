@@ -24,7 +24,7 @@ func pd2bEnv(t *testing.T, scenario string) (*contribEnv, string) {
 	marker := filepath.Join(t.TempDir(), "spawned")
 	body := pluginAgentBody(
 		fmt.Sprintf("#!/bin/sh\necho old >> %q\nexec %q modes:nodefault \"$@\"\n", marker, fakeACPAgentPath),
-		fmt.Sprintf("@echo off\r\n>>\"%s\" echo old\r\n\"%s\" modes:nodefault %%*\r\nexit /b %%ERRORLEVEL%%\r\n", marker, fakeACPAgentPath))
+		"@echo off\r\n>>\""+marker+"\" echo old\r\n\""+fakeACPAgentPath+"\" modes:nodefault %*\r\nexit /b %ERRORLEVEL%\r\n")
 	e := pd2bInstallEnv(t, body)
 	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, "scenario"), []byte(scenario), 0600); err != nil {
 		t.Fatal(err)
