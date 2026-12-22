@@ -2,11 +2,26 @@
 
 package wsapi
 
-import "os/exec"
+import (
+	"os/exec"
 
-// gateOwnProcessGroup is a no-op on Windows (the gate is a POSIX `sh -c`
-// command; a missing sh surfaces as a run error).
-func gateOwnProcessGroup(cmd *exec.Cmd) {}
+	"github.com/spacingmind/smind/internal/winjob"
+)
 
-// gateKillTree kills the gate command's process.
-func gateKillTree(cmd *exec.Cmd) { _ = cmd.Process.Kill() }
+// gateStart starts the gate command (a POSIX `sh` command; a missing sh
+// surfaces as a run error) inside a kill-on-close Job Object, the Windows form
+// of the unix process group: killing only sh would leave its children running
+// and holding the output pipe, so Wait would not return until they exit.
+// release closes the Job once Wait returned, which also ends any process the
+// command left behind.
+func gateStart(cmd *exec.Cmd) (killTree, release func(), err error) {
+	job, err := winjob.Start(cmd, 0)
+	if err != nil {
+		return nil, nil, err
+	}
+	killTree = func() {
+		job.Close()
+		_ = cmd.Process.Kill()
+	}
+	return killTree, job.Close, nil
+}

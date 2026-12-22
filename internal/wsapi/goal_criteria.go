@@ -196,19 +196,20 @@ func runCriteriaScript(ctx context.Context, root, script string, timeout time.Du
 	cmd := exec.Command("sh", script)
 	cmd.Dir = root
 	cmd.Env = gateEnv(os.Environ(), tmp, home)
-	gateOwnProcessGroup(cmd)
 	var buf capBuffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
-	if err := cmd.Start(); err != nil {
+	killTree, release, err := gateStart(cmd)
+	if err != nil {
 		return gateRunResult{}, err
 	}
+	defer release()
 	done := make(chan error, 1)
 	crash.GoThen("wsapi.criteriaWait", func() { done <- cmd.Wait() }, func() { done <- errors.New("criteria wait panicked") })
 	select {
 	case err := <-done:
 		return gateRunResult{ExitCode: exitCodeOf(err), Output: buf.String()}, nil
 	case <-cctx.Done():
-		gateKillTree(cmd)
+		killTree()
 		<-done
 		return gateRunResult{ExitCode: -1, Output: buf.String(), TimedOut: cctx.Err() == context.DeadlineExceeded}, nil
 	}

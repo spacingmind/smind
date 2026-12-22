@@ -300,7 +300,7 @@ func gateEnv(base []string, tmp, home string) []string {
 }
 
 // runGateCommand runs `sh -c command` in dir under timeout, in its own
-// process group so a timeout kills the whole tree.
+// process group (a Job Object on Windows) so a timeout kills the whole tree.
 func runGateCommand(ctx context.Context, dir, command string, timeout time.Duration) (gateRunResult, error) {
 	tmp := filepath.Join(dir, ".scratch", "tmp")
 	if err := os.MkdirAll(tmp, 0o755); err != nil {
@@ -318,19 +318,20 @@ func runGateCommand(ctx context.Context, dir, command string, timeout time.Durat
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Dir = dir
 	cmd.Env = gateEnv(os.Environ(), tmp, home)
-	gateOwnProcessGroup(cmd)
 	var buf capBuffer
 	cmd.Stdout, cmd.Stderr = &buf, &buf
-	if err := cmd.Start(); err != nil {
+	killTree, release, err := gateStart(cmd)
+	if err != nil {
 		return gateRunResult{}, err
 	}
+	defer release()
 	done := make(chan error, 1)
 	crash.GoThen("wsapi.builderGateWait", func() { done <- cmd.Wait() }, func() { done <- errors.New("gate wait panicked") })
 	select {
 	case err := <-done:
 		return gateRunResult{ExitCode: exitCodeOf(err), Output: withSandboxNote(buf.String(), sandbox)}, nil
 	case <-cctx.Done():
-		gateKillTree(cmd)
+		killTree()
 		<-done
 		return gateRunResult{ExitCode: -1, Output: withSandboxNote(buf.String(), sandbox), TimedOut: cctx.Err() == context.DeadlineExceeded}, nil
 	}

@@ -34,9 +34,12 @@ func TestGateHidden_DaemonHomeAndPushCredentials(t *testing.T) {
 }
 
 func TestSeatbeltProfile_DeniesHiddenAllowsWorktree(t *testing.T) {
-	p := seatbeltProfile([]string{"/u/.smind", `/u/we"ird`}, "/u/.smind/worktrees/1/a")
+	const wt = "/u/.smind/worktrees/1/a"
+	p := seatbeltProfile([]string{"/u/.smind", `/u/we"ird`}, wt)
 	deny := strings.Index(p, `(deny file-read-data file-write* (subpath "/u/.smind"))`)
-	allow := strings.Index(p, `(allow file-read-data file-write* (subpath "/u/.smind/worktrees/1/a"))`)
+	// The worktree goes through canonGatePath (filepath.Clean), which turns the
+	// separators into backslashes on Windows, so the expectation does too.
+	allow := strings.Index(p, `(allow file-read-data file-write* (subpath `+seatbeltQuote(canonGatePath(wt))+`))`)
 	if deny < 0 || allow < 0 || allow < deny {
 		t.Fatalf("the worktree allow must come after the home deny (later rules win): %s", p)
 	}

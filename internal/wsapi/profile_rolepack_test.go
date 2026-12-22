@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -340,7 +341,8 @@ func TestProfileRolePack_ApplyBackupWrittenBeforeTheUpdate(t *testing.T) {
 	if backed.Instructions != "OLD LEAD TEXT\nline two" {
 		t.Fatalf("backup instructions = %q, want the BEFORE state", backed.Instructions)
 	}
-	if fi, err := os.Stat(backupFile); err != nil || fi.Mode().Perm() != 0o600 {
+	// Windows has no POSIX permission bits: Go reports 0666 or 0444 there.
+	if fi, err := os.Stat(backupFile); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("backup mode = %v, %v, want 0600", fi, err)
 	}
 
