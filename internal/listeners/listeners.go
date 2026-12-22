@@ -224,6 +224,12 @@ func Read(dir string, alive func(pid int) bool) ([]Entry, error) {
 	dirents, err := os.ReadDir(dir)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			// Windows reports a regular file where the directory should be as "path
+			// not found", which reads as ErrNotExist: only a path that is really
+			// absent is "no records", anything else fails closed.
+			if _, serr := os.Lstat(dir); serr == nil {
+				return nil, fmt.Errorf("listeners: %s is not a directory", dir)
+			}
 			return nil, nil
 		}
 		return nil, err
