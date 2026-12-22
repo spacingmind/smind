@@ -97,7 +97,8 @@ func Test_task_stage_handler_runs_the_clean_filter_for_a_human_caller(t *testing
 	if err := os.WriteFile(script, []byte(fmt.Sprintf("#!/bin/sh\ntouch %q\ncat\n", marker)), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	runGitT(t, wt, "config", "filter.x.clean", script)
+	// git runs the filter through sh, which would eat a Windows path's backslashes.
+	runGitT(t, wt, "config", "filter.x.clean", filepath.ToSlash(script))
 	if err := os.MkdirAll(filepath.Join(common, "info"), 0o755); err != nil {
 		t.Fatal(err)
 	}

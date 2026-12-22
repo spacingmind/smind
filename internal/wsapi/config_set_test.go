@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -276,7 +277,8 @@ func Test_config_set_writes_audit_line_with_old_and_new(t *testing.T) {
 	if got.Key != "fleet.enabled" || got.Old != "false" || got.New != "true" || got.Outcome != "ok" || got.Caller != "human" || got.Channel != "loopback" || got.Time == "" {
 		t.Errorf("audit line = %+v", got)
 	}
-	if st, err := os.Stat(filepath.Join(e.home, "config-audit.jsonl")); err != nil || st.Mode().Perm() != 0o600 {
+	// Windows has no POSIX permission bits: Go reports 0666 or 0444 there.
+	if st, err := os.Stat(filepath.Join(e.home, "config-audit.jsonl")); err != nil || (runtime.GOOS != "windows" && st.Mode().Perm() != 0o600) {
 		t.Errorf("audit file: %v %v", st, err)
 	}
 }
