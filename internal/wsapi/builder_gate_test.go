@@ -219,7 +219,8 @@ func TestBuilderGate_GateEnvScrubbed(t *testing.T) {
 		}
 	}
 	for _, want := range []string{"PATH=/usr/bin", "HOME=/w/.scratch/gate-home-1", "TMPDIR=/w/.scratch/tmp", "GOTMPDIR=/w/.scratch/tmp",
-		"GOMODCACHE=/gp/pkg/mod", "GOCACHE=/h/", "GIT_TERMINAL_PROMPT=0",
+		// The caches are built with filepath.Join, so the separators are the host's.
+		"GOMODCACHE=" + filepath.Join("/gp", "pkg", "mod"), "GOCACHE=" + filepath.Clean("/h") + string(filepath.Separator), "GIT_TERMINAL_PROMPT=0",
 		"GIT_CONFIG_KEY_0=credential.helper", "GIT_CONFIG_VALUE_0="} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("gate env lacks %s: %s", want, got)
