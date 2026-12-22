@@ -216,7 +216,10 @@ fn accel(item: &str) -> Option<&'static str> {
     accelerator(item, std::env::consts::OS)
 }
 
-pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
+/// Builds the app menu and keeps the stateful items' handles in managed state.
+/// Generic over the runtime so the Windows integration test
+/// (`tests/app_menu_state.rs`) builds the real tree with the mock runtime.
+pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
     // Created up front so the state command holds the same handles the menu shows.
     let new_tab = MenuItem::with_id(app, ID_NEW_TAB, "New Tab", true, accel(ID_NEW_TAB))?;
     let close_tab = MenuItem::with_id(app, ID_CLOSE_TAB, "Close Tab", true, accel(ID_CLOSE_TAB))?;
@@ -227,7 +230,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     // submenu is macOS-only anyway. About and Quit stay custom items
     // (they reuse the Help/File handlers); Quit is a fresh id because
     // menu item ids must be unique.
-    let mut app_menu: Option<Submenu<Wry>> = None;
+    let mut app_menu: Option<Submenu<R>> = None;
     if cfg!(target_os = "macos") {
         let app_submenu = SubmenuBuilder::new(app, "sMind")
             .item(&MenuItem::with_id(
@@ -271,7 +274,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     let mut file_builder = SubmenuBuilder::new(app, "File")
         .item(&new_tab)
         .item(&close_tab);
-    let mut close_window: Option<MenuItem<Wry>> = None;
+    let mut close_window: Option<MenuItem<R>> = None;
     if cfg!(target_os = "macos") {
         let item = MenuItem::with_id(
             app,
@@ -653,8 +656,18 @@ pub fn app_menu_set_state(
     items: Vec<MenuStateItem>,
 ) -> Result<(), String> {
     let focused = window.is_focused().unwrap_or(false);
-    let state = app.try_state::<AppMenuItems>();
-    apply_menu_state(state.as_deref(), focused, &items)
+    set_state(&app, focused, &items)
+}
+
+/// What `app_menu_set_state` does once it knows whether the calling window is
+/// focused: apply the snapshot to the items `build` registered on this app.
+pub fn set_state<R: Runtime>(
+    app: &AppHandle<R>,
+    caller_focused: bool,
+    items: &[MenuStateItem],
+) -> Result<(), String> {
+    let state = app.try_state::<AppMenuItems<MenuItem<R>>>();
+    apply_menu_state(state.as_deref(), caller_focused, items)
 }
 
 /// The body of `app_menu_set_state`: validate, drop what is not stateful, then
@@ -1047,12 +1060,7 @@ mod tests {
     fn app_menu_state_stale_and_unknown_ids_change_nothing() {
         let log = Log::default();
         let menu = fake_menu(&log);
-        apply_json(
-            Some(&menu),
-            true,
-            r#"[{"id":"file-close-tab","enabled":false}]"#,
-        )
-        .unwrap();
+        apply_json(Some(&menu), true, r#"[{"id":"file-close-tab","enabled":false}]"#).unwrap();
         let before = enabled_flags(&menu);
         let calls = log.lock().unwrap().len();
         assert_eq!(calls, 1);
