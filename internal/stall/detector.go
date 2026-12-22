@@ -5,9 +5,10 @@
 // journal); this package holds no presence logic of its own and never reads a
 // run's start or finish time. A finished tree is exempt (UAT A-07, #1077): when
 // every task in a seat's subtree, the seat included, has run, its latest run
-// ended 'done' without a stop reason and nothing is queued, the tree's work is
-// over and its silence is not a stall. Any other idle tree still alerts, and
-// archiving it remains the way to end it.
+// ended 'done' with a normal stop reason (empty, "end_turn", or "completed")
+// and nothing is queued, the tree's work is over and its silence is not a
+// stall. Any other idle tree still alerts, and archiving it remains the way to
+// end it.
 //
 // It only reports; it never wakes or archives anything itself. The alert path
 // journals one task.stalled row per episode, from which the follow consumer
@@ -156,10 +157,20 @@ func Detect(rows []store.StallRow, liveness map[int64]time.Time, now time.Time, 
 }
 
 // taskFinished reports whether one task's own work is over: it has run, its
-// latest run ended 'done' with no stop reason (not max_turns or another reason
-// to continue) and no queued prompt waits. A running latest run is not 'done'.
+// latest run ended 'done' with a normal stop reason (empty, ACP's "end_turn",
+// or Codex's "completed" -- not max_turns, max_tokens, budget_exceeded, or
+// another reason to continue) and no queued prompt waits. A running latest run
+// is not 'done'.
 func taskFinished(r *store.StallRow) bool {
-	return r.HasRun && !r.HasQueued && r.LatestStatus == string(tasktree.StateDone) && r.LatestStopReason == ""
+	if !r.HasRun || r.HasQueued || r.LatestStatus != string(tasktree.StateDone) {
+		return false
+	}
+	switch r.LatestStopReason {
+	case "", "end_turn", "completed":
+		return true
+	default:
+		return false
+	}
 }
 
 // Deps are the detector's collaborators; every one is required.
