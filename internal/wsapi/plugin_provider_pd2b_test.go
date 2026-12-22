@@ -22,7 +22,9 @@ import (
 func pd2bEnv(t *testing.T, scenario string) (*contribEnv, string) {
 	t.Helper()
 	marker := filepath.Join(t.TempDir(), "spawned")
-	body := fmt.Sprintf("#!/bin/sh\necho old >> %q\nexec %q modes:nodefault \"$@\"\n", marker, fakeACPAgentPath)
+	body := pluginAgentBody(
+		fmt.Sprintf("#!/bin/sh\necho old >> %q\nexec %q modes:nodefault \"$@\"\n", marker, fakeACPAgentPath),
+		fmt.Sprintf("@echo off\r\n>>\"%s\" echo old\r\n\"%s\" modes:nodefault %%*\r\nexit /b %%ERRORLEVEL%%\r\n", marker, fakeACPAgentPath))
 	e := pd2bInstallEnv(t, body)
 	if err := os.WriteFile(filepath.Join(*e.task.WorktreePath, "scenario"), []byte(scenario), 0600); err != nil {
 		t.Fatal(err)
@@ -174,8 +176,8 @@ func TestPluginProvider_UpdateApplied_InFlightRunFinishesOnOldChild(t *testing.T
 	id := pd2bStart(t, e)
 	pd2bHeld(t, e, id, "before hold")
 	src := t.TempDir()
-	manifest := `{"id":"acme","name":"Acme","version":"1.0.1","api":1,"engines":{"smind":">=0.1.0"},"contributes":{"providers":[{"id":"agent","label":"Acme agent","icon":"Bot","acp":{"command":["bin/agent","--acp"],"secretEnv":[{"name":"ACME_API_KEY","label":"Acme key","required":true}]},"models":[{"id":"big","default":true}],"modes":[{"id":"ask"}]}]}}`
-	for name, body := range map[string]string{"smind-plugin.json": manifest, "bin/agent": "#!/bin/sh\necho NEW >> '" + marker + "'\nexit 1\n"} {
+	manifest := `{"id":"acme","name":"Acme","version":"1.0.1","api":1,"engines":{"smind":">=0.1.0"},"contributes":{"providers":[{"id":"agent","label":"Acme agent","icon":"Bot","acp":{"command":["` + pluginAgentRel() + `","--acp"],"secretEnv":[{"name":"ACME_API_KEY","label":"Acme key","required":true}]},"models":[{"id":"big","default":true}],"modes":[{"id":"ask"}]}]}}`
+	for name, body := range map[string]string{"smind-plugin.json": manifest, pluginAgentRel(): pluginAgentBody("#!/bin/sh\necho NEW >> '"+marker+"'\nexit 1\n", "@>>\""+marker+"\" echo NEW\r\n@exit /b 1\r\n")} {
 		path := filepath.Join(src, name)
 		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 			t.Fatal(err)
@@ -196,7 +198,7 @@ func TestPluginProvider_UpdateApplied_InFlightRunFinishesOnOldChild(t *testing.T
 	}
 	pd2bWait(t, e, id, func(_ []runs.Event, s runs.RunStatus) bool { return s.Status == runs.StatusDone })
 	raw, err := os.ReadFile(marker)
-	if err != nil || string(raw) != "old\n" {
+	if err != nil || strings.ReplaceAll(string(raw), "\r\n", "\n") != "old\n" { // cmd's echo ends lines with CRLF
 		t.Fatalf("child launches: %q, %v", raw, err)
 	}
 }
@@ -221,8 +223,8 @@ func pd2bInstallEnv(t *testing.T, body string) *contribEnv {
 	t.Cleanup(func() { providers.Default().SetPlugins(nil) })
 	e := &contribEnv{api: api, db: db, task: task, home: home}
 	src := t.TempDir()
-	manifest := `{"id":"acme","name":"Acme","version":"1.0.0","api":1,"engines":{"smind":">=0.1.0"},"contributes":{"providers":[{"id":"agent","label":"Acme agent","icon":"Bot","acp":{"command":["bin/agent","--acp"],"secretEnv":[{"name":"ACME_API_KEY","label":"Acme key","required":true}]},"models":[{"id":"big","default":true}],"modes":[{"id":"ask"}]}]}}`
-	for name, content := range map[string]string{"smind-plugin.json": manifest, "bin/agent": body} {
+	manifest := `{"id":"acme","name":"Acme","version":"1.0.0","api":1,"engines":{"smind":">=0.1.0"},"contributes":{"providers":[{"id":"agent","label":"Acme agent","icon":"Bot","acp":{"command":["` + pluginAgentRel() + `","--acp"],"secretEnv":[{"name":"ACME_API_KEY","label":"Acme key","required":true}]},"models":[{"id":"big","default":true}],"modes":[{"id":"ask"}]}]}}`
+	for name, content := range map[string]string{"smind-plugin.json": manifest, pluginAgentRel(): body} {
 		p := filepath.Join(src, name)
 		if err := os.MkdirAll(filepath.Dir(p), 0755); err != nil {
 			t.Fatal(err)

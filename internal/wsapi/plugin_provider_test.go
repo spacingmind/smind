@@ -2,10 +2,12 @@ package wsapi
 
 import (
 	"encoding/json"
+	"github.com/spacingmind/smind/internal/pluginagent"
 	"log"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -23,7 +25,7 @@ const providerSecretSentinel = "SENTINEL-provider-secret-5521"
 // they do not run in parallel.
 func newProviderPluginEnv(t *testing.T) *contribEnv {
 	t.Helper()
-	return newProviderPluginEnvWith(t, "#!/bin/sh\nexit 0\n", "")
+	return newProviderPluginEnvWith(t, pluginAgentBody("#!/bin/sh\nexit 0\n", "@exit /b 0\r\n"), "")
 }
 
 // newProviderPluginEnvWith is the same with the agent file's body and an
@@ -48,9 +50,9 @@ func newProviderPluginEnvWith(t *testing.T, agentBody, extra string) *contribEnv
 	src := t.TempDir()
 	manifest := `{"id":"acme","name":"Acme","version":"1.0.0","api":1,"engines":{"smind":">=0.1.0"},
 		"contributes":{"providers":[{"id":"agent","label":"Acme agent","icon":"Bot",
-		"acp":{"command":["bin/agent","--acp"],"secretEnv":[{"name":"ACME_API_KEY","label":"Acme key","required":true}]},
+		"acp":{"command":["` + pluginAgentRel() + `","--acp"],"secretEnv":[{"name":"ACME_API_KEY","label":"Acme key","required":true}]},
 		"models":[{"id":"big","default":true}],"modes":[{"id":"ask"}]` + extra + `}]}}`
-	for name, body := range map[string]string{"smind-plugin.json": manifest, "bin/agent": agentBody} {
+	for name, body := range map[string]string{"smind-plugin.json": manifest, pluginAgentRel(): agentBody} {
 		full := filepath.Join(src, name)
 		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
 			t.Fatal(err)
@@ -213,8 +215,29 @@ func TestPluginProvider_ReloadKeepsPluginLayer_AndEventsPublished(t *testing.T) 
 func markerPlugin(t *testing.T, health string) (*contribEnv, string) {
 	t.Helper()
 	marker := filepath.Join(t.TempDir(), "executed")
-	body := "#!/bin/sh\n{ env; echo \"PWD_REAL=$(pwd -P)\"; echo \"ARGV=$*\"; } > '" + marker + "'\necho 'agent 9.9.9'\n"
+	body := pluginAgentBody(
+		"#!/bin/sh\n{ env; echo \"PWD_REAL=$(pwd -P)\"; echo \"ARGV=$*\"; } > '"+marker+"'\necho 'agent 9.9.9'\n",
+		"@echo off\r\n(set & echo PWD_REAL=%CD%& echo ARGV=%*) > \""+marker+"\"\r\necho agent 9.9.9\r\n")
 	return newProviderPluginEnvWith(t, body, health), marker
+}
+
+// pluginAgentRel is where the fixture plugin keeps its agent. Windows runs only
+// .exe, .com, .cmd and .bat files (pluginagent.LookPath), so there the agent is
+// a batch file; elsewhere it is an extensionless sh script, as a plugin ships it.
+func pluginAgentRel() string {
+	if runtime.GOOS == "windows" {
+		return "bin/agent.cmd"
+	}
+	return "bin/agent"
+}
+
+// pluginAgentBody is the fixture agent's body for this platform: sh elsewhere,
+// cmd on Windows.
+func pluginAgentBody(sh, cmd string) string {
+	if runtime.GOOS == "windows" {
+		return cmd
+	}
+	return sh
 }
 
 func (e *contribEnv) providerTest(t *testing.T, id string) map[string]any {
@@ -296,12 +319,12 @@ func TestProviderTest_PluginProvider_VersionProbe_ScrubbedEnv(t *testing.T) {
 			t.Errorf("%q reached the version probe:\n%s", bad, dump)
 		}
 	}
-	for _, want := range []string{"PATH=/usr/local/bin:/opt/homebrew/bin:/usr/bin:/bin:/usr/sbin:/sbin", "/plugins/acme/data/providers/agent/home", "ARGV=--version"} {
+	for _, want := range []string{"PATH=" + pluginagent.SafePath(os.Environ()), filepath.FromSlash("/plugins/acme/data/providers/agent/home"), "ARGV=--version"} {
 		if !strings.Contains(dump, want) {
 			t.Errorf("probe env/argv is missing %q:\n%s", want, dump)
 		}
 	}
-	if !strings.Contains(dump, "PWD_REAL=") || !strings.Contains(dump, "/plugins/acme") {
+	if !strings.Contains(dump, "PWD_REAL=") || !strings.Contains(dump, filepath.FromSlash("/plugins/acme")) {
 		t.Errorf("the probe's cwd is not the plugin directory:\n%s", dump)
 	}
 	// Too old: the declared minimum gates it, as for core providers.

@@ -81,7 +81,10 @@ func TestDigest_OnePerDay(t *testing.T) {
 	draft := e.raise(t, g, goal.DecisionDraftApproval)
 	stalled := e.raise(t, g, goal.DecisionStalled)
 
-	e.now = time.Now()
+	// Two seconds back, so the budget decision raised below is strictly after
+	// the first digest even where the clock ticks coarsely (Windows) or the
+	// store keeps whole seconds.
+	e.now = time.Now().Add(-2 * time.Second)
 	if got := e.d.digestDue(e.now); got != 1 {
 		t.Fatalf("first pass wrote %d digests, want 1", got)
 	}
