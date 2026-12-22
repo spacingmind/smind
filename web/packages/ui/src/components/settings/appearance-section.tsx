@@ -263,7 +263,7 @@ export function AppearanceSection() {
 
       {pluginThemes.length > 0 && (
         <SettingsGroup testId="settings-plugin-themes">
-          <SettingsRow label="Plugin or custom theme">
+          <SettingsRow label="Plugin or custom theme" className="sm:flex-col sm:items-stretch">
             <div className="flex flex-col gap-2">
               <StepGroup
                 wrap
