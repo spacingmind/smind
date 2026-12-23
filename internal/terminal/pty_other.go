@@ -11,10 +11,9 @@ import (
 
 // startPty creates a Unix PTY (creack/pty under xpty's hood) and starts
 // cmd attached to it, returning the session seam. There is no
-// waiter-side exit hook: readLoop's final Read errors with EOF once the
-// shell (session leader on the slave side) exits and the kernel closes
-// the slave side, and readLoop then waits on reaped (which waitLoop
-// closes) before finish.
+// waiter-side exit hook: readLoop's final Read errors once nothing holds
+// the slave side open any more, and readLoop then waits on reaped (which
+// waitLoop closes) before finish.
 func startPty(cmd *exec.Cmd) (*ptySession, error) {
 	p, err := xpty.NewPty(80, 24)
 	if err != nil {
@@ -28,6 +27,13 @@ func startPty(cmd *exec.Cmd) (*ptySession, error) {
 	if err := p.Start(cmd); err != nil {
 		_ = p.Close()
 		return nil, err
+	}
+	// xpty keeps the slave open in this process too. The shell has its own
+	// copies now, and ours would keep the master from ever reporting that the
+	// shell is gone: a shell that ended on its own stayed "running" forever.
+	// xpty's Close closes the slave again, which os.File refuses harmlessly.
+	if u, ok := p.(*xpty.UnixPty); ok {
+		_ = u.Slave().Close()
 	}
 	return &ptySession{ptyIO: p, cmd: cmd}, nil
 }
