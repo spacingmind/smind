@@ -1,0 +1,137 @@
+import Foundation
+
+/// The wsapi wire format (internal/wsapi/wsapi.go): one JSON object per WebSocket text message.
+///
+/// - request:      `{id, method, params}`
+/// - response:     `{id, result}` or `{id, error: {message, code?}}`
+/// - stream event: `{id, event: "<name>", params}`
+/// - cancel:       `{method: "task.cancel", params: {id}}`
+/// - notification: `{event: {topic, seq, payload}}`, no id
+struct RequestEnvelope<Params: Encodable>: Encodable {
+    var id: String?
+    var method: String
+    var params: Params
+}
+
+struct CancelParams: Encodable { var id: String }
+
+public struct NoParams: Codable, Sendable {
+    public init() {}
+}
+
+/// Decodes any object (or null) and ignores it, for calls whose result carries nothing.
+public struct Ignored: Decodable, Sendable {
+    public init(from decoder: Decoder) throws {}
+}
+
+/// Only what is needed to route a message. The payload is decoded later, by the caller that knows its type.
+struct EnvelopeHead: Decodable {
+    enum Event: Equatable {
+        case stream(String)
+        case notification(topic: String, seq: Int64)
+    }
+
+    struct NotificationHead: Decodable {
+        var topic: String
+        var seq: Int64?
+    }
+
+    var id: String?
+    var error: RPCError?
+    var event: Event?
+
+    enum CodingKeys: String, CodingKey { case id, error, event }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(String.self, forKey: .id)
+        error = try c.decodeIfPresent(RPCError.self, forKey: .error)
+        if let name = try? c.decode(String.self, forKey: .event) {
+            event = .stream(name)
+        } else if let head = try? c.decode(NotificationHead.self, forKey: .event) {
+            event = .notification(topic: head.topic, seq: head.seq ?? 0)
+        }
+    }
+}
+
+struct ResultBox<R: Decodable>: Decodable { var result: R }
+struct ParamsBox<P: Decodable>: Decodable { var params: P }
+struct NotificationBox<P: Decodable>: Decodable {
+    struct Inner: Decodable { var payload: P }
+    var event: Inner
+}
+
+/// A terminal error response from the daemon, as opposed to a lost connection.
+public struct RPCError: Error, Decodable, Equatable, Sendable, LocalizedError {
+    public var message: String
+    public var code: String?
+
+    public init(message: String, code: String? = nil) {
+        self.message = message
+        self.code = code
+    }
+
+    enum CodingKeys: String, CodingKey { case message, code }
+
+    public var errorDescription: String? { message }
+}
+
+public struct ConnectionClosedError: Error, Equatable, Sendable, LocalizedError {
+    public var reason: String
+    public init(reason: String) { self.reason = reason }
+    public var errorDescription: String? { reason }
+}
+
+/// One event of a streaming call, still encoded.
+public struct StreamEvent: Sendable {
+    public let name: String
+    let raw: Data
+
+    public func decode<P: Decodable>(_ type: P.Type = P.self) throws -> P {
+        try Wire.decoder().decode(ParamsBox<P>.self, from: raw).params
+    }
+}
+
+/// One server-pushed notification (ADR-0005), still encoded.
+public struct DaemonNotification: Sendable {
+    public let topic: String
+    public let seq: Int64
+    let raw: Data
+
+    public func decode<P: Decodable>(_ type: P.Type = P.self) throws -> P {
+        try Wire.decoder().decode(NotificationBox<P>.self, from: raw).event.payload
+    }
+
+    /// The daemon dropped events for this connection: state has to be read again.
+    public var meansRefetch: Bool { topic == "event.dropped" || topic == "resync" }
+}
+
+enum Wire {
+    static func decoder() -> JSONDecoder {
+        let d = JSONDecoder()
+        d.dateDecodingStrategy = .custom { decoder in
+            let c = try decoder.singleValueContainer()
+            let text = try c.decode(String.self)
+            guard let date = parseDate(text) else {
+                throw DecodingError.dataCorruptedError(in: c, debugDescription: "not an RFC 3339 date: \(text)")
+            }
+            return date
+        }
+        return d
+    }
+
+    /// Go writes RFC 3339 with up to nine fractional digits, which the ISO 8601 formatters do not all accept, so the
+    /// fraction is read by hand.
+    static func parseDate(_ text: String) -> Date? {
+        var base = text
+        var fraction = 0.0
+        if let dot = text.firstIndex(of: ".") {
+            let digits = text[text.index(after: dot)...].prefix(while: \.isNumber)
+            guard !digits.isEmpty else { return nil }
+            fraction = Double("0." + digits) ?? 0
+            base = String(text[..<dot]) + String(text[digits.endIndex...])
+        }
+        guard let whole = try? Date(base, strategy: .iso8601) else { return nil }
+        return whole.addingTimeInterval(fraction)
+    }
+}

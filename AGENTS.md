@@ -12,6 +12,7 @@ See [README.md](README.md) for what smind is and how to build/run it.
 - `internal/config` — config loading (`~/.smind/config.yaml`, `SMIND_HOME` override).
 - `internal/server` — HTTP server: API routes + embedded web UI (`internal/server/dist`).
 - `web/` — bun workspace root for the web UI (`web/packages/ui`, React + Vite).
+- `macos/` — native macOS client trial (Swift package: `SmindKit` core, `SmindMac` SwiftUI/AppKit app); see `macos/README.md`.
 - `docs/` — living topic docs (start at [docs/README.md](docs/README.md)): how the system works now, updated in the
   same PR as the code. New research notes (competitor/reference studies, pplx findings) go in
   `docs/research/local/` — gitignored, never committed; issues and docs may cite

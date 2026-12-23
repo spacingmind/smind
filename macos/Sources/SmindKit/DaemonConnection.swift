@@ -1,0 +1,132 @@
+import Foundation
+import Observation
+
+/// Reconnect delays: quick at first, at most 15 s apart.
+struct Backoff {
+    static let steps: [Duration] = [.milliseconds(500), .seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
+    private(set) var attempt = 0
+
+    mutating func next() -> Duration {
+        defer { attempt += 1 }
+        return Self.steps[min(attempt, Self.steps.count - 1)]
+    }
+
+    mutating func reset() { attempt = 0 }
+}
+
+/// Keeps one connection to the daemon alive and tells the models when to read their state again.
+@MainActor
+@Observable
+public final class DaemonConnection {
+    public enum Phase: Equatable, Sendable {
+        case connecting
+        case connected
+        /// Not connected; a new try follows by itself.
+        case waiting(reason: String)
+    }
+
+    public private(set) var phase: Phase = .connecting
+    /// The live client, nil while not connected. A reconnect replaces it.
+    public private(set) var client: RPCClient?
+
+    /// Runs after each (re)connect, once events are subscribed. The daemon does not replay missed events by default,
+    /// so every model reads its state again here.
+    @ObservationIgnored public var onConnect: (RPCClient) -> Void = { _ in }
+    @ObservationIgnored public var onDisconnect: () -> Void = {}
+    @ObservationIgnored public var onNotification: (DaemonNotification) -> Void = { _ in }
+
+    static let topics = [
+        "task.status", "task.created", "task.updated", "task.archived", "task.deleted",
+        "space.created", "space.deleted", "workspace.created", "workspace.deleted",
+        "chat.created", "chat.updated", "chat.archived", "chat.queueUpdated",
+        "run.status", "permission.pending", "permission.resolved", "question.pending", "question.resolved",
+    ]
+
+    /// A connection that stayed up this long starts the delays over when it drops.
+    static let stableAfter: Duration = .seconds(30)
+
+    @ObservationIgnored private let connect: @Sendable () async throws -> RPCClient
+    @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var pause: Task<Void, Never>?
+
+    public init(
+        connect: @escaping @Sendable () async throws -> RPCClient,
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+    ) {
+        self.connect = connect
+        self.sleep = sleep
+    }
+
+    public convenience init(endpoint: Endpoint, tokens: TokenSource = TokenSource()) {
+        self.init(connect: {
+            let token = try await tokens.token(for: endpoint)
+            return RPCClient(transport: WebSocketTransport(url: endpoint.socketURL, token: token))
+        })
+    }
+
+    public func start() {
+        guard loop == nil else { return }
+        loop = Task { [weak self] in
+            var backoff = Backoff()
+            while !Task.isCancelled {
+                guard let self else { return }
+                let started = ContinuousClock.now
+                let reason = await self.runOnce()
+                if Task.isCancelled { return }
+                if ContinuousClock.now - started >= Self.stableAfter { backoff.reset() }
+                self.phase = .waiting(reason: reason)
+                await self.wait(backoff.next())
+            }
+        }
+    }
+
+    /// Ends for good. The handlers go first, so a late callback cannot reach a model that moved on to a new connection.
+    public func stop() {
+        onConnect = { _ in }
+        onDisconnect = {}
+        onNotification = { _ in }
+        loop?.cancel()
+        loop = nil
+        pause?.cancel()
+        let old = client
+        client = nil
+        Task { await old?.close() }
+    }
+
+    /// Skips the current delay.
+    public func retryNow() { pause?.cancel() }
+
+    private func wait(_ delay: Duration) async {
+        let sleep = sleep
+        let task = Task { _ = try? await sleep(delay) }
+        pause = task
+        await task.value
+        pause = nil
+    }
+
+    /// Connects and serves one connection until it ends. Returns why it ended.
+    private func runOnce() async -> String {
+        struct Topics: Encodable, Sendable { var topics: [String] }
+        phase = .connecting
+        let rpc: RPCClient
+        do {
+            rpc = try await connect()
+            await rpc.start()
+            try await rpc.send("events.subscribe", Topics(topics: Self.topics))
+        } catch {
+            return error.localizedDescription
+        }
+        if Task.isCancelled {
+            await rpc.close()
+            return ""
+        }
+        client = rpc
+        phase = .connected
+        onConnect(rpc)
+        for await notification in rpc.notifications { onNotification(notification) }
+        client = nil
+        onDisconnect()
+        return "The connection to the daemon was lost."
+    }
+}

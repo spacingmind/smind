@@ -1,0 +1,260 @@
+import Foundation
+import Testing
+@testable import SmindKit
+
+/// The models against a real daemon. See LiveDaemon for how to run them.
+@MainActor
+@Suite(.serialized, .enabled(if: LiveDaemon.isAvailable), .timeLimit(.minutes(1)))
+struct LiveDaemonTests {
+    /// The app's wiring without its views.
+    @MainActor
+    final class App {
+        let daemon: LiveDaemon
+        let connection: DaemonConnection
+        let sidebar = SidebarModel()
+        let chat = ChatModel()
+        let terminal = TerminalModel()
+        let screen = RecordingScreen()
+
+        init(_ daemon: LiveDaemon) {
+            self.daemon = daemon
+            connection = DaemonConnection(connect: { try await daemon.connect() }, sleep: { _ in
+                try await Task.sleep(for: .milliseconds(100))
+            })
+            terminal.screen = screen
+            connection.onConnect = { [sidebar, chat, terminal] client in
+                sidebar.connected(client)
+                chat.connected(client)
+                terminal.connected(client)
+            }
+            connection.onDisconnect = { [sidebar, chat, terminal] in
+                sidebar.disconnected()
+                chat.disconnected()
+                terminal.disconnected()
+            }
+            connection.onNotification = { [sidebar, chat] n in
+                sidebar.handle(n)
+                chat.handle(n)
+            }
+        }
+
+        func call<P: Encodable & Sendable, R: Decodable & Sendable>(_ method: String, _ params: P) async throws -> R {
+            try await #require(connection.client).call(method, params)
+        }
+
+        /// The scripted agent reads what to do from a file in its worktree.
+        func script(_ scenario: String, for task: TaskItem) throws {
+            let url = URL(fileURLWithPath: try #require(task.worktreePath)).appendingPathComponent("scenario")
+            try scenario.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
+
+    final class RecordingScreen: TerminalScreen {
+        var bytes = Data()
+        var resets = 0
+        var text: String { String(decoding: bytes, as: UTF8.self) }
+        func feed(_ bytes: Data) { self.bytes += bytes }
+        func reset() {
+            bytes = Data()
+            resets += 1
+        }
+    }
+
+    private func eventually(
+        _ what: Comment, within limit: Duration = .seconds(10), sourceLocation: SourceLocation = #_sourceLocation,
+        _ condition: () -> Bool
+    ) async throws {
+        let end = ContinuousClock.now + limit
+        while !condition() {
+            if ContinuousClock.now > end {
+                Issue.record(what, sourceLocation: sourceLocation)
+                throw CancellationError()
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+    }
+
+    private func withApp(_ body: (App, TaskItem) async throws -> Void) async throws {
+        struct NewWorkspace: Encodable, Sendable { var path: String; var title = "demo"; var routingPolicy = "priority" }
+        struct NewTask: Encodable, Sendable { var workspaceId: Int64; var title: String }
+        let daemon = try LiveDaemon()
+        defer { daemon.cleanUp() }
+        try await daemon.start()
+        let app = App(daemon)
+        app.connection.start()
+        defer { app.connection.stop() }
+        try await eventually("connects") { app.connection.phase == .connected }
+        let workspace: Workspace = try await app.call(
+            "workspace.create", NewWorkspace(path: daemon.repo.path)
+        )
+        let task: TaskItem = try await app.call("task.create", NewTask(workspaceId: workspace.id, title: "First"))
+        try await eventually("the new task reaches the sidebar by itself") { app.sidebar.task(task.id) != nil }
+        do {
+            try await body(app, try #require(app.sidebar.task(task.id)))
+        } catch {
+            let runs = app.chat.runs.map { "\($0.prompt): \($0.status.rawValue) \($0.error ?? "") \($0.items.map(\.kind))" }
+            Issue.record("state: chat error \(app.chat.error ?? "none"), runs \(runs), terminal \(app.terminal.phase)")
+            throw error
+        }
+    }
+
+    @Test func sidebarFollowsTheDaemon() async throws {
+        struct NewSpace: Encodable, Sendable { var workspaceId: Int64; var title: String }
+        struct NewTask: Encodable, Sendable { var workspaceId: Int64; var spaceId: Int64; var title: String }
+        struct ByID: Encodable, Sendable { var id: Int64 }
+        try await withApp { app, first in
+            let space: Space = try await app.call("space.create", NewSpace(workspaceId: first.workspaceID, title: "Backend"))
+            let second: TaskItem = try await app.call(
+                "task.create", NewTask(workspaceId: first.workspaceID, spaceId: space.id, title: "Second")
+            )
+            try await eventually("space with its task, then the loose task") {
+                app.sidebar.sections.first?.nodes.map(\.id) == ["space-\(space.id)", "task-\(first.id)"]
+                    && app.sidebar.sections.first?.nodes.first?.children?.map(\.id) == ["task-\(second.id)"]
+            }
+            let _: Ignored = try await app.call("task.archive", ByID(id: second.id))
+            try await eventually("an archived task leaves") { app.sidebar.sections.first?.nodes.first?.children == [] }
+        }
+    }
+
+    @Test func chatStreamsQueuesAndReloads() async throws {
+        try await withApp { app, task in
+            app.chat.open(taskID: task.id)
+            try await eventually("the task's chat opens") { app.chat.chatID != nil && !app.chat.isLoading }
+            try await eventually("providers load") { app.chat.providers.contains { $0.id == "fake" } }
+            #expect(await app.chat.send("hi") == false, "a new chat needs an agent first")
+            app.chat.newChatProvider = "fake"
+            try app.script("slow", for: task)
+            #expect(await app.chat.send("first"))
+            #expect(await app.chat.send("second"))
+            try await eventually("the first run is live") { app.chat.liveRun?.prompt == "first" }
+            #expect(app.sidebar.activity(of: task.id) == .running)
+            try await eventually("the second prompt waits in the queue") { app.chat.queued.map(\.prompt) == ["second"] }
+            try await eventually("text shows before the run ends") {
+                app.chat.runs.first?.isRunning == true && app.chat.runs.first?.items.isEmpty == false
+            }
+            try await eventually("both runs finish") {
+                app.chat.runs.count == 2 && app.chat.runs.allSatisfy { $0.status == .done && !$0.isLoading }
+            }
+            #expect(app.chat.runs.map(\.prompt) == ["first", "second"])
+            #expect(app.chat.runs.first?.items.map(\.kind) == [.assistant("one two three four five")])
+            #expect(app.chat.queued.isEmpty)
+            #expect(app.sidebar.activity(of: task.id) == .idle)
+
+            // A fresh model reads the same rows from the stored log.
+            let again = ChatModel()
+            again.connected(try #require(app.connection.client))
+            again.open(taskID: task.id)
+            try await eventually("the log loads") { again.runs.count == 2 && again.runs.allSatisfy { !$0.isLoading } }
+            // Only the first run: the daemon leaves the second one's "cannot resume" note out of a live stream (#1722).
+            #expect(again.runs.first?.items == app.chat.runs.first?.items)
+            #expect(again.provider == "fake")
+        }
+    }
+
+    @Test func permissionIsAnsweredAndARunCanBeStopped() async throws {
+        try await withApp { app, task in
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil }
+            app.chat.newChatProvider = "fake"
+            try app.script("permission", for: task)
+            #expect(await app.chat.send("go"))
+            try await eventually("the request shows") { app.chat.liveRun?.pendingPermissions.isEmpty == false }
+            try await eventually("the sidebar asks for attention") { app.sidebar.activity(of: task.id) == .needsYou }
+            let run = try #require(app.chat.liveRun)
+            let request = try #require(run.pendingPermissions.first)
+            let allow = try #require(request.options.first { $0.allows })
+            await app.chat.answer(request, with: allow, in: run)
+            try await eventually("the run goes on and ends") { run.status == .done && !run.isLoading }
+            #expect(run.pendingPermissions.isEmpty)
+            #expect(run.items.map(\.kind) == [.note("You allowed: Allow"), .assistant("chose:allow-1")])
+
+            try app.script("hang", for: task)
+            #expect(await app.chat.send("wait"))
+            try await eventually("the second run is live") { app.chat.liveRun?.items.isEmpty == false }
+            let hung = try #require(app.chat.liveRun)
+            await app.chat.stop(hung)
+            try await eventually("it stops") { hung.status == .stopped && app.chat.liveRun == nil }
+            #expect(app.chat.error == nil)
+        }
+    }
+
+    @Test func terminalEchoesResizesAndEnds() async throws {
+        try await withApp { app, task in
+            app.terminal.resize(cols: 100, rows: 30)
+            app.terminal.open(taskID: task.id)
+            try await eventually("the shell is live") { app.terminal.phase == .live }
+            // Split so the typed line itself does not match.
+            for piece in ["printf 'chữ-%s ", "' Việt; ", "stty size\r"] { app.terminal.type(piece) }
+            try await eventually("output comes back whole, at the right size") {
+                app.screen.text.contains("chữ-Việt ") && app.screen.text.contains("30 100")
+            }
+            app.terminal.resize(cols: 90, rows: 20)
+            try await Task.sleep(for: .milliseconds(300))
+            app.terminal.type("stty size\r")
+            try await eventually("a new size reaches the shell") { app.screen.text.contains("20 90") }
+
+            app.terminal.open(taskID: nil)
+            #expect(app.terminal.phase == .idle)
+            app.terminal.open(taskID: task.id)
+            try await eventually("coming back finds the same shell and its output") {
+                app.terminal.phase == .live && app.screen.text.contains("20 90")
+            }
+            app.terminal.type("exit\r")
+            try await eventually("the shell ends") { app.terminal.phase == .ended }
+            app.terminal.restart()
+            try await eventually("a new shell starts") { app.terminal.phase == .live }
+        }
+    }
+
+    @Test func aLostConnectionComesBackToTheSameShell() async throws {
+        struct ByTask: Encodable, Sendable { var taskId: Int64 }
+        try await withApp { app, task in
+            app.terminal.open(taskID: task.id)
+            app.chat.open(taskID: task.id)
+            try await eventually("the shell is live") { app.terminal.phase == .live }
+            app.chat.newChatProvider = "fake"
+            try app.script("hang", for: task)
+            try await eventually("the chat opens") { app.chat.chatID != nil }
+            #expect(await app.chat.send("wait"))
+            try await eventually("the run is live") { app.chat.liveRun?.items.isEmpty == false }
+            let run = try #require(app.chat.liveRun)
+            app.terminal.type("echo before-$((40+2))\r")
+            try await eventually("output") { app.screen.text.contains("before-42") }
+
+            let old = try #require(app.connection.client)
+            await old.close()
+            try await eventually("reconnects") {
+                app.connection.phase == .connected && app.connection.client !== old && app.terminal.phase == .live
+            }
+            try await eventually("the old output is replayed once") {
+                app.screen.text.components(separatedBy: "before-42").count == 2
+            }
+            let shells: [TerminalSession] = try await app.call("terminal.list", ByTask(taskId: task.id))
+            #expect(shells.count == 1, "no second shell")
+            app.terminal.type("echo after-$((40+3))\r")
+            try await eventually("typing works again") { app.screen.text.contains("after-43") }
+
+            #expect(app.chat.liveRun === run, "the run keeps its identity on screen")
+            await app.chat.stop(run)
+            try await eventually("the run is followed again") { run.status == .stopped }
+        }
+    }
+
+    @Test func aDaemonRestartIsShownHonestly() async throws {
+        try await withApp { app, task in
+            app.terminal.open(taskID: task.id)
+            try await eventually("the shell is live") { app.terminal.phase == .live }
+            app.daemon.kill()
+            try await eventually("the app says it is disconnected") {
+                if case .waiting = app.connection.phase { return true }
+                return false
+            }
+            #expect(app.sidebar.sections.isEmpty == false, "the last known rows stay")
+            try await app.daemon.start()
+            try await eventually("reconnects") { app.connection.phase == .connected }
+            try await eventually("the old shell died with the daemon, and no new one replaced it silently") {
+                app.terminal.phase == .ended
+            }
+        }
+    }
+}

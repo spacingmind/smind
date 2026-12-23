@@ -1,0 +1,386 @@
+import Foundation
+import Observation
+
+/// One run on screen. Each run is its own observable object, so a streaming run redraws alone.
+@MainActor
+@Observable
+public final class RunEntry: Identifiable {
+    public nonisolated let id: String
+    public let provider: String
+    public let prompt: String
+    public let startedAt: Date
+    public internal(set) var status: RunStatus
+    public internal(set) var error: String?
+    public internal(set) var isLoading = true
+    /// The daemon left out the oldest events of a very long run.
+    public internal(set) var isTruncated = false
+    private(set) var timeline = Timeline()
+
+    public var items: [TimelineItem] { timeline.items }
+    public var pendingPermissions: [PendingPermission] { timeline.pendingPermissions }
+    public var hasPendingQuestion: Bool { !timeline.pendingQuestions.isEmpty }
+    public var isRunning: Bool { status == .running }
+
+    init(_ run: RunSummary) {
+        id = run.id
+        provider = run.provider
+        prompt = run.prompt
+        startedAt = run.startedAt
+        status = run.status
+        error = run.error.flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    func replace(_ timeline: Timeline) { self.timeline = timeline }
+
+    func settle(_ status: RunStatus, error: String?) {
+        // A list read just before the run ended must not bring it back to life.
+        if status == .running, !isRunning { return }
+        self.status = status
+        if let error, !error.isEmpty { self.error = error }
+        if status != .running { timeline.finish() }
+    }
+}
+
+/// The chats of the selected task and the runs of the selected chat.
+@MainActor
+@Observable
+public final class ChatModel {
+    /// How many finished runs load at once, newest first; older ones load on request.
+    static let pageSize = 20
+    /// Streamed text reaches the screen at most this often. A redraw per token would keep the app busy for nothing.
+    static let flushInterval: Duration = .milliseconds(33)
+
+    public private(set) var taskID: Int64?
+    public private(set) var chats: [Chat] = []
+    public private(set) var chatID: Int64?
+    /// Oldest first.
+    public private(set) var runs: [RunEntry] = []
+    public private(set) var hasEarlierRuns = false
+    public private(set) var isLoading = false
+    public private(set) var queued: [QueueItem] = []
+    public private(set) var providers: [Provider] = []
+    public var newChatProvider: String?
+    public private(set) var error: String?
+    public private(set) var isSending = false
+
+    @ObservationIgnored private var client: RPCClient?
+    @ObservationIgnored private var visibleRuns = ChatModel.pageSize
+    @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var streams: [String: Task<Void, Never>] = [:]
+
+    public init() {}
+
+    public var chat: Chat? { chats.first { $0.id == chatID } }
+    public var liveRun: RunEntry? { runs.last { $0.isRunning } }
+
+    /// The agent the next prompt goes to: a chat stays with the one it started with.
+    public var provider: String? { chat?.provider ?? runs.last?.provider ?? newChatProvider }
+    public var needsProviderChoice: Bool { chat?.provider == nil && runs.isEmpty }
+
+    // MARK: - Selection
+
+    public func open(taskID: Int64?) {
+        guard taskID != self.taskID else { return }
+        self.taskID = taskID
+        chats = []
+        chatID = nil
+        resetRuns()
+        load()
+    }
+
+    public func open(chatID: Int64) {
+        guard chatID != self.chatID else { return }
+        self.chatID = chatID
+        resetRuns()
+        load()
+    }
+
+    public func connected(_ client: RPCClient) {
+        self.client = client
+        load()
+        Task { [weak self] in
+            let reply: ProviderList? = try? await client.call("provider.list", NoParams())
+            guard let self, let reply else { return }
+            self.providers = reply.providers
+        }
+    }
+
+    public func disconnected() {
+        client = nil
+        loadTask?.cancel()
+        loadTask = nil
+        isLoading = false
+        cancelStreams()
+    }
+
+    public func loadEarlierRuns() {
+        visibleRuns += Self.pageSize
+        load()
+    }
+
+    public func dismissError() { error = nil }
+
+    // MARK: - Actions
+
+    /// Sends a prompt. While a run is live the daemon queues it. Returns false when it was not accepted, so the
+    /// composer can keep the text.
+    public func send(_ prompt: String) async -> Bool {
+        struct Params: Encodable, Sendable {
+            var taskId: Int64
+            var chatId: Int64
+            var provider: String
+            var prompt: String
+            var whenBusy = "queue"
+        }
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !isSending else { return false }
+        guard let client, let taskID, let chatID else {
+            error = "Not connected to the daemon."
+            return false
+        }
+        guard let provider else {
+            error = "Choose an agent for this chat first."
+            return false
+        }
+        isSending = true
+        defer { isSending = false }
+        do {
+            let _: RunStart = try await client.call(
+                "run.start", Params(taskId: taskID, chatId: chatID, provider: provider, prompt: text)
+            )
+            error = nil
+            if self.chatID == chatID { load() }
+            return true
+        } catch {
+            self.error = error.localizedDescription
+            return false
+        }
+    }
+
+    public func stop(_ run: RunEntry) async {
+        struct Params: Encodable, Sendable { var runId: String }
+        await perform("run.stop", Params(runId: run.id))
+    }
+
+    public func answer(_ permission: PendingPermission, with option: PermissionOption, in run: RunEntry) async {
+        struct Params: Encodable, Sendable {
+            var runId: String
+            var requestId: String
+            var optionId: String
+        }
+        await perform("run.respondPermission", Params(runId: run.id, requestId: permission.id, optionId: option.id))
+    }
+
+    public func newChat() async {
+        struct Params: Encodable, Sendable { var taskId: Int64 }
+        guard let client, let taskID else { return }
+        do {
+            let chat: Chat = try await client.call("chat.create", Params(taskId: taskID))
+            guard self.taskID == taskID else { return }
+            if !chats.contains(where: { $0.id == chat.id }) { chats.append(chat) }
+            open(chatID: chat.id)
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func perform<P: Encodable & Sendable>(_ method: String, _ params: P) async {
+        guard let client else {
+            error = "Not connected to the daemon."
+            return
+        }
+        do { try await client.send(method, params) } catch { self.error = error.localizedDescription }
+    }
+
+    // MARK: - Live updates
+
+    public func handle(_ n: DaemonNotification) {
+        if n.meansRefetch {
+            load()
+            return
+        }
+        switch n.topic {
+        case "run.status":
+            guard let p = try? n.decode(RunStatusPayload.self), p.chatId == chatID else { return }
+            if let run = runs.first(where: { $0.id == p.runId }) {
+                run.settle(p.status, error: p.err)
+            } else {
+                load()
+            }
+        case "chat.queueUpdated":
+            guard let p = try? n.decode(QueuePayload.self), p.chatId == chatID else { return }
+            queued = (p.items ?? []).filter { $0.status == "queued" }
+        case "chat.created", "chat.updated", "chat.archived":
+            guard let p = try? n.decode(ChatPayload.self), p.chat.taskID == taskID else { return }
+            if p.chat.archivedAt != nil {
+                chats.removeAll { $0.id == p.chat.id }
+                if chatID == p.chat.id {
+                    chatID = nil
+                    resetRuns()
+                    load()
+                }
+            } else if let index = chats.firstIndex(where: { $0.id == p.chat.id }) {
+                chats[index] = p.chat
+            } else {
+                chats.append(p.chat)
+            }
+        default: return
+        }
+    }
+
+    // MARK: - Loading
+
+    private func resetRuns() {
+        cancelStreams()
+        runs = []
+        queued = []
+        hasEarlierRuns = false
+        visibleRuns = Self.pageSize
+        error = nil
+    }
+
+    private func cancelStreams() {
+        for stream in streams.values { stream.cancel() }
+        streams = [:]
+    }
+
+    /// Reads the chat list and the selected chat's runs. Entries already on screen keep their identity and their rows;
+    /// only new or unfinished ones fetch events. A newer call replaces one under way.
+    private func load() {
+        struct OfTask: Encodable, Sendable { var taskId: Int64 }
+        struct OfChat: Encodable, Sendable { var chatId: Int64 }
+        loadTask?.cancel()
+        guard let client, let taskID else {
+            isLoading = false
+            return
+        }
+        isLoading = true
+        loadTask = Task { [weak self] in
+            do {
+                let chats = try await client.list("chat.list", OfTask(taskId: taskID), of: Chat.self)
+                    .filter { $0.archivedAt == nil }
+                guard let self, !Task.isCancelled else { return }
+                self.chats = chats
+                if self.chatID == nil || !chats.contains(where: { $0.id == self.chatID }) { self.chatID = chats.last?.id }
+                guard let chatID = self.chatID else {
+                    self.isLoading = false
+                    return
+                }
+                async let runRows = client.list("run.list", OfChat(chatId: chatID), of: RunSummary.self)
+                async let queueRows: QueueList = client.call("chat.queueList", OfChat(chatId: chatID))
+                let (rows, queue) = try await (runRows, queueRows)
+                guard !Task.isCancelled else { return }
+                self.queued = (queue.items ?? []).filter { $0.status == "queued" }
+                self.show(rows.filter { $0.chatID == chatID }, client)
+                self.isLoading = false
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                self.isLoading = false
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func show(_ rows: [RunSummary], _ client: RPCClient) {
+        let sorted = rows.sorted { ($0.startedAt, $0.id) < ($1.startedAt, $1.id) }
+        let shown = sorted.suffix(visibleRuns)
+        hasEarlierRuns = shown.count < sorted.count
+        let known = Dictionary(runs.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        runs = shown.map { row in
+            guard let entry = known[row.id] else { return RunEntry(row) }
+            entry.settle(row.status, error: row.error)
+            return entry
+        }
+        let ids = Set(runs.map(\.id))
+        for (id, stream) in streams where !ids.contains(id) {
+            stream.cancel()
+            streams[id] = nil
+        }
+        // Newest first: that is what is on screen.
+        for run in runs.reversed() where run.isLoading && streams[run.id] == nil {
+            streams[run.id] = Task { [weak self] in
+                if run.isRunning {
+                    await Self.follow(run, client)
+                } else {
+                    await Self.loadLog(run, client)
+                }
+                guard !Task.isCancelled else { return }
+                self?.streams[run.id] = nil
+            }
+        }
+    }
+
+    private struct ByRun: Encodable, Sendable { var runId: String }
+
+    private static func loadLog(_ run: RunEntry, _ client: RPCClient) async {
+        do {
+            let logs: RunLogs = try await client.call("run.logs", ByRun(runId: run.id))
+            var timeline = Timeline(events: logs.events ?? [])
+            timeline.finish()
+            run.replace(timeline)
+            run.isTruncated = logs.truncated ?? false
+            run.isLoading = false
+        } catch is CancellationError {
+        } catch is ConnectionClosedError {
+            // The reconnect loads it again.
+        } catch {
+            run.error = run.error ?? error.localizedDescription
+            run.isLoading = false
+        }
+    }
+
+    /// Follows a live run. `run.attach` sends the run's history first, then live events, so the rows are rebuilt from
+    /// nothing each time. A `resync` means the daemon dropped events for a slow reader: attach again.
+    private static func follow(_ run: RunEntry, _ client: RPCClient) async {
+        attach: while !Task.isCancelled {
+            let screen = Screen(run)
+            do {
+                for try await event in await client.stream("run.attach", ByRun(runId: run.id)) {
+                    if event.name == "resync" { continue attach }
+                    guard let params = try? event.decode(RunEvent.self) else { continue }
+                    screen.add(params, name: event.name)
+                }
+                // A cancelled stream ends quietly. `isLoading` stays true, so the next load attaches again.
+                if Task.isCancelled { return }
+                screen.flush()
+                run.isLoading = false
+                return
+            } catch let failure as RPCError {
+                // The daemon answers a stopped or failed run with an error; `run.status` carries how it ended.
+                screen.flush()
+                run.isLoading = false
+                if run.isRunning { run.error = failure.message }
+                return
+            } catch {
+                // The connection ended: the same as above.
+                return
+            }
+        }
+    }
+
+    /// Collects a live run's events and shows them together, at most once per `flushInterval`.
+    @MainActor
+    private final class Screen {
+        private let run: RunEntry
+        private var timeline = Timeline()
+        private var scheduled: Task<Void, Never>?
+
+        init(_ run: RunEntry) { self.run = run }
+
+        func add(_ event: RunEvent, name: String) {
+            timeline.apply(event, type: name)
+            guard scheduled == nil else { return }
+            scheduled = Task { [weak self] in
+                try? await Task.sleep(for: ChatModel.flushInterval)
+                self?.flush()
+            }
+        }
+
+        func flush() {
+            scheduled?.cancel()
+            scheduled = nil
+            if !run.isRunning { timeline.finish() }
+            run.replace(timeline)
+        }
+    }
+}

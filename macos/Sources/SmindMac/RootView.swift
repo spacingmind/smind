@@ -1,0 +1,67 @@
+import SmindKit
+import SwiftUI
+
+struct RootView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        @Bindable var app = app
+        NavigationSplitView {
+            SidebarView()
+                .navigationSplitViewColumnWidth(min: 200, ideal: 270, max: 420)
+        } detail: {
+            detail
+                .safeAreaInset(edge: .top, spacing: 0) { ConnectionBanner() }
+        }
+        .navigationTitle(app.selectedTask?.title ?? "sMind")
+        .navigationSubtitle(app.selectedTask?.branch ?? "")
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Toggle(isOn: $app.showsTerminal) { Label("Terminal", systemImage: "terminal") }
+                    .help("Show or hide the task's terminal")
+                    .disabled(app.selectedTask == nil)
+            }
+        }
+    }
+
+    @ViewBuilder private var detail: some View {
+        if let task = app.selectedTask {
+            VSplitView {
+                ChatView()
+                    .frame(maxWidth: .infinity, minHeight: 200, maxHeight: .infinity)
+                if app.showsTerminal {
+                    TerminalPane(task: task)
+                        .frame(maxWidth: .infinity, minHeight: 120, idealHeight: 260, maxHeight: .infinity)
+                }
+            }
+        } else {
+            ContentUnavailableView(
+                "No Task Selected", systemImage: "sidebar.left", description: Text("Choose a task to see its chat.")
+            )
+        }
+    }
+}
+
+/// Says so when the daemon is away. Everything on screen stays, as last known.
+private struct ConnectionBanner: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if case .waiting(let reason) = app.connection.phase {
+            HStack(spacing: 10) {
+                Image(systemName: "bolt.horizontal.circle")
+                    .foregroundStyle(.orange)
+                Text(reason)
+                    .lineLimit(2)
+                    .textSelection(.enabled)
+                Spacer(minLength: 8)
+                Button("Retry Now") { app.connection.retryNow() }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+        }
+    }
+}

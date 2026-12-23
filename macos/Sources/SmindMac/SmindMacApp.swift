@@ -1,0 +1,38 @@
+import SmindKit
+import SwiftUI
+
+@main
+struct SmindMacApp: App {
+    @State private var app = AppModel()
+
+    var body: some Scene {
+        Window("sMind Native", id: "main") {
+            RootView()
+                .environment(app)
+                .frame(minWidth: 760, minHeight: 480)
+                .task { app.start() }
+        }
+        .defaultSize(width: 1180, height: 760)
+        .commands { AppCommands(app: app) }
+
+        Settings { SettingsView().environment(app) }
+    }
+}
+
+private struct AppCommands: Commands {
+    @Bindable var app: AppModel
+
+    var body: some Commands {
+        CommandGroup(replacing: .newItem) {
+            Button("New Chat") { Task { await app.chat.newChat() } }
+                .keyboardShortcut("n")
+                .disabled(app.selectedTask == nil)
+        }
+        CommandGroup(after: .sidebar) {
+            Toggle("Show Terminal", isOn: $app.showsTerminal)
+                .keyboardShortcut("`", modifiers: .control)
+            Button("Reconnect to Daemon") { app.reconnect() }
+                .keyboardShortcut("r")
+        }
+    }
+}

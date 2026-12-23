@@ -1,0 +1,72 @@
+name: macos-native
+
+# Builds and tests the native macOS client trial (macos/, issue #1720) and uploads an unsigned app. Not a required
+# check. Runs only when the app itself changes, or by hand.
+on:
+  pull_request:
+    branches: [develop]
+    paths:
+      - "macos/**"
+      - ".github/workflows/macos-native.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Show toolchain
+        run: sw_vers && xcodebuild -version && swift --version
+
+      # The tests and the smoke run talk to a real daemon with the repository's scripted agent.
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: go.mod
+
+      - name: Build daemon and scripted agent
+        run: |
+          go build -o "$RUNNER_TEMP/smind" ./cmd/smind
+          go build -o "$RUNNER_TEMP/fakeagent" ./internal/taskrunner/fakeagent
+
+      - name: Test
+        working-directory: macos
+        run: |
+          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent"
+          swift test
+
+      - name: Build app
+        run: macos/scripts/build-app.sh
+
+      # ditto keeps the executable bit and the signature, which a plain artifact upload would lose.
+      - name: Package app
+        working-directory: macos/build
+        run: ditto -c -k --keepParent "sMind Native.app" smind-native-macos.zip
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: smind-native-macos
+          path: macos/build/smind-native-macos.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Open the app against a real daemon
+        run: |
+          export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent"
+          macos/scripts/smoke.sh
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: always()
+        with:
+          name: smind-native-screenshot
+          path: macos/build/smoke.png
+          if-no-files-found: ignore
+          retention-days: 30

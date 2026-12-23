@@ -1,0 +1,200 @@
+import Foundation
+
+public struct PermissionOption: Decodable, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var label: String
+    public var kind: String
+
+    public var allows: Bool { kind.hasPrefix("allow") }
+}
+
+public struct PendingPermission: Identifiable, Equatable, Sendable {
+    public var id: String
+    public var summary: String
+    public var options: [PermissionOption]
+}
+
+/// One run event. `run.logs` returns them with a `type`; `run.attach` sends the same fields as the params of an event
+/// whose name is the type.
+struct RunEvent: Decodable, Sendable {
+    var type: String?
+    var text: String?
+    var toolCallId: String?
+    var toolName: String?
+    var title: String?
+    var status: String?
+    var input: JSONValue?
+    var result: JSONValue?
+    var requestId: String?
+    var summary: String?
+    var options: [PermissionOption]?
+    var optionId: String?
+    var reason: String?
+    var kind: String?
+    var payload: JSONValue?
+    var steerState: String?
+}
+
+public struct ToolCall: Equatable, Sendable {
+    public var callID: String
+    public var name: String?
+    public var title: String?
+    public var status: String
+    public var input: JSONValue?
+    public var result: JSONValue?
+
+    public var headline: String { title ?? name ?? "Tool call" }
+}
+
+public struct PlanEntry: Equatable, Sendable {
+    public var text: String
+    public var status: String
+}
+
+/// One row of a run. `id` never changes once assigned, so a view only redraws the row that grew.
+public struct TimelineItem: Identifiable, Equatable, Sendable {
+    public enum Kind: Equatable, Sendable {
+        case assistant(String)
+        case user(String)
+        case thinking(String)
+        case tool(ToolCall)
+        case plan([PlanEntry])
+        case note(String)
+    }
+
+    public let id: Int
+    public var kind: Kind
+}
+
+/// Folds a run's events into rows. The same rules serve a live stream and a stored log, and match the web client's
+/// `use-run-timeline.ts`. No event is ever fatal: a daemon newer than this app may send kinds it does not know.
+struct Timeline: Equatable, Sendable {
+    private(set) var items: [TimelineItem] = []
+    private(set) var pendingPermissions: [PendingPermission] = []
+    /// Agent questions still unanswered, by request id. The trial shows that one waits; it cannot answer it.
+    private(set) var pendingQuestions: Set<String> = []
+
+    private var toolRow: [String: Int] = [:]
+    private var planRow: Int?
+    private var permissionOptions: [String: [PermissionOption]] = [:]
+
+    /// Agent housekeeping, not part of the conversation.
+    private static let quietRawKinds: Set<String> = [
+        "available_commands_update", "session_info_update", "current_mode_update", "config_option_update", "usage_update",
+    ]
+
+    init() {}
+
+    init(events: [RunEvent]) {
+        for event in events { apply(event) }
+    }
+
+    mutating func apply(_ event: RunEvent, type name: String? = nil) {
+        switch name ?? event.type ?? "" {
+        case "chunk": appendText(event.text) { .assistant($0) }
+        case "user_message": appendText(event.text) { .user($0) }
+        case "thinking": appendText(event.text) { .thinking($0) }
+        case "tool_call": mergeTool(event)
+        case "raw": applyRaw(event)
+        case "user_steer":
+            append(.note(event.steerState == "queued" ? "You steered: queued instead" : "You steered"))
+        case "permission_request":
+            guard let id = event.requestId else { return }
+            let options = event.options ?? []
+            permissionOptions[id] = options
+            pendingPermissions.removeAll { $0.id == id }
+            pendingPermissions.append(PendingPermission(id: id, summary: event.summary ?? "", options: options))
+        case "permission_resolved":
+            guard let id = event.requestId else { return }
+            pendingPermissions.removeAll { $0.id == id }
+            append(.note(resolutionText(event, options: permissionOptions[id] ?? [])))
+        case "question_request":
+            if let id = event.requestId { pendingQuestions.insert(id) }
+        case "question_resolved":
+            if let id = event.requestId { pendingQuestions.remove(id) }
+            append(.note("The agent's question was closed"))
+        default:
+            // "done", "usage", "mcp_servers", and anything newer: not a row.
+            return
+        }
+    }
+
+    /// A run that ended can have nothing waiting for an answer.
+    mutating func finish() {
+        pendingPermissions = []
+        pendingQuestions = []
+    }
+
+    // MARK: - Rows
+
+    private mutating func append(_ kind: TimelineItem.Kind) {
+        items.append(TimelineItem(id: items.count, kind: kind))
+    }
+
+    /// Text arrives in small pieces: one that continues the last row's role extends that row.
+    private mutating func appendText(_ text: String?, _ make: (String) -> TimelineItem.Kind) {
+        guard let text, !text.isEmpty else { return }
+        if let last = items.last {
+            switch (last.kind, make("")) {
+            case (.assistant(let old), .assistant), (.user(let old), .user), (.thinking(let old), .thinking):
+                items[items.count - 1].kind = make(old + text)
+                return
+            default: break
+            }
+        }
+        append(make(text))
+    }
+
+    /// Later events of a call may carry only what changed, so a missing field keeps its old value.
+    private mutating func mergeTool(_ event: RunEvent) {
+        guard let id = event.toolCallId else { return }
+        if let row = toolRow[id], case .tool(var call) = items[row].kind {
+            call.name = event.toolName ?? call.name
+            call.title = event.title ?? call.title
+            call.status = event.status ?? call.status
+            call.input = event.input ?? call.input
+            call.result = event.result ?? call.result
+            items[row].kind = .tool(call)
+            return
+        }
+        toolRow[id] = items.count
+        append(.tool(ToolCall(
+            callID: id, name: event.toolName, title: event.title, status: event.status ?? "running",
+            input: event.input, result: event.result
+        )))
+    }
+
+    private mutating func applyRaw(_ event: RunEvent) {
+        let kind = event.kind ?? ""
+        if Self.quietRawKinds.contains(kind) { return }
+        guard kind == "plan" else {
+            append(.note("Update from the agent: \(kind.isEmpty ? "unknown" : kind)"))
+            return
+        }
+        let entries = (event.payload?["entries"]?.arrayValue ?? []).compactMap { entry -> PlanEntry? in
+            guard let text = entry["content"]?.stringValue, !text.isEmpty else { return nil }
+            return PlanEntry(text: text, status: entry["status"]?.stringValue ?? "pending")
+        }
+        guard !entries.isEmpty else { return }
+        // One plan per run: an update replaces it where it first appeared.
+        if let planRow {
+            items[planRow].kind = .plan(entries)
+        } else {
+            planRow = items.count
+            append(.plan(entries))
+        }
+    }
+
+    private func resolutionText(_ event: RunEvent, options: [PermissionOption]) -> String {
+        let chosen = options.first { $0.id == event.optionId }
+        switch event.reason {
+        case "timeout": return "Permission request timed out"
+        case "human":
+            guard let chosen else { return "Permission request answered" }
+            return chosen.allows ? "You allowed: \(chosen.label)" : "You denied: \(chosen.label)"
+        default:
+            guard let chosen else { return "Permission request answered" }
+            return chosen.allows ? "Allowed automatically" : "Denied automatically"
+        }
+    }
+}

@@ -1,0 +1,154 @@
+import Foundation
+import Observation
+
+/// What a task is doing, for its sidebar row. The most urgent of its runs wins.
+public enum TaskActivity: Equatable, Sendable {
+    case idle
+    case running
+    case needsYou
+}
+
+@MainActor
+@Observable
+public final class SidebarModel {
+    public struct Section: Identifiable, Equatable, Sendable {
+        public var workspace: Workspace
+        public var nodes: [SidebarNode]
+        public var id: Int64 { workspace.id }
+    }
+
+    public private(set) var sections: [Section] = []
+    public private(set) var hasLoaded = false
+    public private(set) var error: String?
+
+    private var tasksByID: [Int64: TaskItem] = [:]
+    /// Task of each live run, and which of those runs wait for an answer.
+    private var liveRuns: [String: Int64] = [:]
+    private var waiting: Set<String> = []
+
+    @ObservationIgnored private var client: RPCClient?
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    @ObservationIgnored private var reloadAgain = false
+
+    public init() {}
+
+    public func task(_ id: Int64) -> TaskItem? { tasksByID[id] }
+
+    public func activity(of taskID: Int64) -> TaskActivity {
+        var result = TaskActivity.idle
+        for (run, task) in liveRuns where task == taskID {
+            if waiting.contains(run) { return .needsYou }
+            result = .running
+        }
+        return result
+    }
+
+    public func sections(matching query: String) -> [Section] {
+        guard !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return sections }
+        return sections.compactMap { section in
+            let nodes = SidebarTree.filter(section.nodes, query: query)
+            return nodes.isEmpty ? nil : Section(workspace: section.workspace, nodes: nodes)
+        }
+    }
+
+    // MARK: - Live updates
+
+    public func connected(_ client: RPCClient) {
+        self.client = client
+        reload()
+    }
+
+    /// Keeps the last known rows on screen while the connection is away.
+    public func disconnected() {
+        client = nil
+        loading?.cancel()
+        loading = nil
+        reloadAgain = false
+    }
+
+    public func handle(_ n: DaemonNotification) {
+        if n.meansRefetch {
+            reload()
+            return
+        }
+        // A read under way may have seen the state before this event: read once more after it.
+        if loading != nil { reloadAgain = true }
+        switch n.topic {
+        case "run.status":
+            guard let p = try? n.decode(RunStatusPayload.self) else { return }
+            if p.status == .running {
+                liveRuns[p.runId] = p.taskId
+            } else {
+                liveRuns[p.runId] = nil
+                waiting.remove(p.runId)
+            }
+        case "permission.pending", "question.pending":
+            guard let p = try? n.decode(RequestPayload.self) else { return }
+            liveRuns[p.runId] = p.taskId
+            waiting.insert(p.runId)
+        case "permission.resolved", "question.resolved":
+            guard let p = try? n.decode(RequestPayload.self) else { return }
+            waiting.remove(p.runId)
+        case let topic where topic.hasPrefix("task.") || topic.hasPrefix("space.") || topic.hasPrefix("workspace."):
+            reload()
+        default: return
+        }
+    }
+
+    /// Reads everything again. Calls while a read is under way collapse into one more read after it, so a burst of
+    /// events costs two reads, and the last state always wins.
+    public func reload() {
+        guard loading == nil else {
+            reloadAgain = true
+            return
+        }
+        guard let client else { return }
+        loading = Task { [weak self] in
+            var snapshot: Snapshot?
+            var failure: (any Error)?
+            do { snapshot = try await Snapshot.read(client) } catch { failure = error }
+            guard !Task.isCancelled, let self else { return }
+            self.loading = nil
+            if let snapshot { self.apply(snapshot) }
+            if let failure { self.error = failure.localizedDescription }
+            if self.reloadAgain {
+                self.reloadAgain = false
+                self.reload()
+            }
+        }
+    }
+
+    private func apply(_ snapshot: Snapshot) {
+        sections = snapshot.sections
+        tasksByID = Dictionary(snapshot.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        liveRuns = Dictionary(snapshot.running.map { ($0.id, $0.taskID) }, uniquingKeysWith: { first, _ in first })
+        waiting = Set(snapshot.running.filter { $0.pendingPermission == true }.map(\.id))
+        hasLoaded = true
+        error = nil
+    }
+
+    private struct Snapshot: Sendable {
+        var sections: [Section]
+        var tasks: [TaskItem]
+        var running: [RunSummary]
+
+        static func read(_ client: RPCClient) async throws -> Snapshot {
+            struct InWorkspace: Encodable, Sendable { var workspaceId: Int64 }
+            struct ByStatus: Encodable, Sendable { var status: String }
+
+            let workspaces = try await client.list("workspace.list", NoParams(), of: Workspace.self)
+            var sections: [Section] = []
+            var tasks: [TaskItem] = []
+            for workspace in workspaces {
+                let here = InWorkspace(workspaceId: workspace.id)
+                async let spaces = client.list("space.list", here, of: Space.self)
+                async let rows = client.list("task.list", here, of: TaskItem.self)
+                let (s, t) = try await (spaces, rows)
+                sections.append(Section(workspace: workspace, nodes: SidebarTree.build(spaces: s, tasks: t)))
+                tasks += t
+            }
+            let running = try await client.list("run.list", ByStatus(status: "running"), of: RunSummary.self)
+            return Snapshot(sections: sections, tasks: tasks, running: running)
+        }
+    }
+}
