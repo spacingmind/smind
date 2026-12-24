@@ -83,4 +83,40 @@ struct ViewTests {
         #expect(try brightness(terminal.nativeBackgroundColor) > 0.7)
         #expect(try brightness(terminal.nativeForegroundColor) < 0.3)
     }
+
+    @Test func thePromptFieldKeepsTheDraftAndSendsOnReturn() async throws {
+        let chat = ChatModel()
+        chat.open(taskID: 1)
+        let key = try #require(chat.draftKey)
+        let controller = PromptController()
+        var submits = 0
+        func field() -> PromptField {
+            PromptField(controller: controller, chat: chat, key: key, text: chat.draft(key), placeholder: "Message", submit: { submits += 1 })
+        }
+        let content = NSHostingView(rootView: field().frame(width: 300))
+        let window = show(content, size: NSSize(width: 300, height: 300))
+        defer { window.close() }
+        try await settle()
+        let view = try #require(controller.view)
+        let oneLine = content.fittingSize.height
+
+        view.insertText("xin chào", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(chat.draft(key) == "xin chào")
+        view.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        #expect(submits == 1)
+        #expect(chat.draft(key) == "xin chào", "Return sends and adds no line")
+
+        // Telex: the letters are still being composed, so Return belongs to the input method.
+        view.setMarkedText("vieej", selectedRange: NSRange(location: 5, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
+        _ = controller.textView(view, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        #expect(submits == 1)
+        view.insertText("việ", replacementRange: NSRange(location: NSNotFound, length: 0))
+        #expect(chat.draft(key) == "xin chàoviệ")
+
+        chat.setDraft("1\n2\n3", for: key)
+        content.rootView = field().frame(width: 300)
+        try await settle()
+        #expect(view.string == "1\n2\n3")
+        #expect(content.fittingSize.height > oneLine * 2)
+    }
 }

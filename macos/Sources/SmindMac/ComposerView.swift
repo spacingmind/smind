@@ -3,12 +3,11 @@ import SwiftUI
 
 struct ComposerView: View {
     @Environment(AppModel.self) private var app
-    @FocusState private var isFocused: Bool
+    @State private var field = PromptController()
 
     var body: some View {
         let chat = app.chat
         let key = chat.draftKey
-        let text = Binding(get: { chat.draft(key) }, set: { chat.setDraft($0, for: key) })
         VStack(alignment: .leading, spacing: 8) {
             if let error = chat.error {
                 HStack(alignment: .firstTextBaseline) {
@@ -32,15 +31,15 @@ struct ComposerView: View {
                 .font(.callout)
             }
             ForEach(chat.queued) { QueuedRow(chat: chat, item: $0) }
+            CompletionList(completer: chat.completer) { field.pick($0) }
             VStack(alignment: .leading, spacing: 10) {
                 AttachmentTray(chat: chat)
                 // Return sends and Option-Return starts a new line, as in other Mac chat apps. An input method that is
                 // still composing (Vietnamese Telex, for one) keeps Return for itself.
-                TextField(chat.liveRun == nil ? "Message the agent" : "Queue a message", text: text, axis: .vertical)
-                    .textFieldStyle(.plain)
-                    .lineLimit(1...10)
-                    .focused($isFocused)
-                    .onSubmit { send() }
+                PromptField(
+                    controller: field, chat: chat, key: key, text: chat.draft(key),
+                    placeholder: chat.liveRun == nil ? "Message the agent" : "Queue a message", submit: { send() }
+                )
                 HStack(spacing: 8) {
                     if chat.attachmentLimits != nil { AttachButton(chat: chat) }
                     RunOptionsBar(chat: chat)
@@ -79,9 +78,7 @@ struct ComposerView: View {
         .padding(.horizontal, 24)
         .padding(.vertical, 12)
         .frame(maxWidth: .infinity)
-        .onAppear { isFocused = true }
-        .background { PasteCatcher(isActive: isFocused && chat.attachmentLimits != nil) { chat.attach(pasteboard: .general) } }
-        .onChange(of: chat.chatID) { isFocused = true }
+        .onChange(of: key) { field.focus() }
     }
 
     private var canSend: Bool {

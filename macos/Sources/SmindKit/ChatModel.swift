@@ -76,6 +76,9 @@ public final class ChatModel {
     }
     private var drafts: [DraftKey: String] = [:]
     private var draftAttachments: [DraftKey: [DraftAttachment]] = [:]
+    /// Files picked from the "@" list.
+    private var mentions: [DraftKey: [String]] = [:]
+    public let completer = Completer()
     /// Nil when the daemon takes no attachments.
     public private(set) var attachmentLimits: AttachmentLimits?
 
@@ -109,8 +112,21 @@ public final class ChatModel {
         let prompt = draft(key)
         let files = attachments(key)
         guard await send(prompt, delivery, attachments: files) else { return }
-        if draft(key) == prompt { setDraft("", for: key) }
+        if draft(key) == prompt {
+            setDraft("", for: key)
+            if let key { mentions[key] = nil }
+        }
         for file in files { detach(file, from: key) }
+    }
+
+    /// Puts the picked row of the completion list into the open chat's draft, and says where the caret goes.
+    public func complete(_ row: Completer.Row? = nil) async -> Completer.Edit? {
+        let key = draftKey
+        let picked = row ?? completer.rows.dropFirst(completer.active).first
+        guard let key, let picked, let edit = await completer.pick(picked) else { return nil }
+        if case .file(let path) = picked { mentions[key, default: []].append(path) }
+        setDraft(edit.text, for: key)
+        return key == draftKey ? edit : nil
     }
 
     public func attachments(_ key: DraftKey?) -> [DraftAttachment] { key.flatMap { draftAttachments[$0] } ?? [] }
@@ -165,6 +181,7 @@ public final class ChatModel {
     public func forgetDaemon() {
         drafts = [:]
         draftAttachments = [:]
+        mentions = [:]
         options.forgetDaemon()
     }
 
@@ -173,6 +190,7 @@ public final class ChatModel {
     public func open(taskID: Int64?) {
         guard taskID != self.taskID else { return }
         self.taskID = taskID
+        completer.open(taskID: taskID)
         chats = []
         chatID = nil
         workspaceID = nil
@@ -192,6 +210,7 @@ public final class ChatModel {
     public func connected(_ client: RPCClient) {
         self.client = client
         options.connected(client)
+        completer.connected(client)
         load()
         Task { [weak self] in
             struct Info: Decodable, Sendable { var attachments: AttachmentLimits? }
@@ -203,6 +222,7 @@ public final class ChatModel {
     public func disconnected() {
         client = nil
         options.disconnected()
+        completer.disconnected()
         loadTask?.cancel()
         loadTask = nil
         isLoading = false
@@ -261,6 +281,11 @@ public final class ChatModel {
             return false
         }
         func unlessEmpty(_ text: String) -> String? { text.isEmpty ? nil : text }
+        // The text already names these files: they only help the agent, and never push a real attachment out.
+        let picked = draftKey.flatMap { mentions[$0] } ?? []
+        let refs = attachmentLimits?.takesFileRefs == true ? Mention.paths(in: text, picked: picked) : []
+        let uploads = attachments.map(AttachmentUpload.init)
+            + refs.prefix(max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count)).map(AttachmentUpload.init(mention:))
         let switches = options.switchesProvider
         let params = Params(
             taskId: taskID, chatId: chatID, provider: config.provider, prompt: text, whenBusy: delivery,
@@ -269,7 +294,7 @@ public final class ChatModel {
             // Without an id the daemon keeps the chat's earlier profile, which is right for one changed by hand. 0 says
             // there is none.
             profileId: switches || options.isCustom ? nil : config.profileID ?? 0,
-            switchProvider: switches ? true : nil, attachments: attachments.isEmpty ? nil : attachments.map(AttachmentUpload.init)
+            switchProvider: switches ? true : nil, attachments: uploads.isEmpty ? nil : uploads
         )
         isSending = true
         defer { isSending = false }
@@ -427,6 +452,7 @@ public final class ChatModel {
 
     public func handle(_ n: DaemonNotification) {
         options.handle(n)
+        completer.handle(n)
         if n.meansRefetch {
             load()
             return
@@ -511,6 +537,9 @@ public final class ChatModel {
                     if let chatID = self.chatID, !early.isEmpty {
                         self.setDraft(self.draft(.chat(chatID)) + early, for: .chat(chatID))
                         self.setDraft("", for: .task(taskID))
+                    }
+                    if let chatID = self.chatID, let early = self.mentions.removeValue(forKey: .task(taskID)) {
+                        self.mentions[.chat(chatID), default: []] += early
                     }
                     if let chatID = self.chatID, let early = self.draftAttachments.removeValue(forKey: .task(taskID)) {
                         self.draftAttachments[.chat(chatID), default: []] += early

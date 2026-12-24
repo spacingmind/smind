@@ -8,6 +8,10 @@ public struct AttachmentLimits: Decodable, Equatable, Sendable {
     public var maxTotalBytes: Int
     /// Types that agents are shown as pictures. Any other image goes as a plain file.
     public var images: [String]
+    /// Older daemons do not say.
+    var kinds: [String]?
+
+    var takesFileRefs: Bool { kinds?.contains("file_ref") ?? true }
 }
 
 /// A file or picture waiting in the composer. It holds its bytes, so a later change of the file does not matter.
@@ -47,9 +51,15 @@ public struct AttachmentError: Error, Equatable, LocalizedError {
 
 struct AttachmentUpload: Encodable, Sendable {
     var kind: String
-    var name: String
-    var mimeType: String
-    var data: Data
+    var name: String?
+    var mimeType: String?
+    var data: Data?
+    var path: String?
+
+    init(mention path: String) {
+        kind = "file_ref"
+        self.path = path
+    }
 
     init(_ draft: DraftAttachment) {
         kind = draft.isImage ? "image" : "file"

@@ -228,6 +228,23 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func anAtSignNamesAFileOfTheTask() async throws {
+        try await withApp { app, task in
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil && app.chat.attachmentLimits != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            try "x".write(to: URL(fileURLWithPath: try #require(task.worktreePath)).appendingPathComponent("my notes.md"), atomically: true, encoding: .utf8)
+            app.chat.completer.update(text: "read @not", caret: 9)
+            try await eventually("the file is offered") { app.chat.completer.rows == [.file("my notes.md")] }
+            let edit = try #require(await app.chat.complete())
+            #expect(edit == .init(text: "read @\"my notes.md\" ", caret: 20))
+            #expect(app.chat.draft(app.chat.draftKey) == edit.text)
+            await app.chat.sendDraft()
+            #expect(app.chat.error == nil)
+            try await eventually("the run knows the file") { app.chat.runs.first?.attachments.map(\.path) == ["my notes.md"] }
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"
