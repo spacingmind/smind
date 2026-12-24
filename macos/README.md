@@ -1,8 +1,8 @@
 # Native macOS client (trial)
 
-A SwiftUI/AppKit client for a smind daemon: tasks, chats, terminals, files, changes, pull requests, the inbox, usage
-and settings so far. It is growing toward the Tauri app in `desktop/`, which it does not change or replace. Scope,
-choices and what is left: issue [#1720](https://github.com/spacingmind/smind/issues/1720).
+A SwiftUI/AppKit client for a smind daemon. It has code for what the Tauri app in `desktop/` does on a Mac, and does not
+change or replace that app. Scope, choices and what is partial: issue
+[#1720](https://github.com/spacingmind/smind/issues/1720).
 
 ## Open a build
 
@@ -83,7 +83,11 @@ A short report of each crash is kept in `~/Library/Application Support/dev.spaci
 [docs/crash-reports.md](../docs/crash-reports.md). It is made from the one that macOS writes, never holds its message, and
 goes nowhere.
 
-## Not there yet
+## Not there
 
-The aim is everything the Tauri app does. The checklist, with what is done and what is partial, is in issue
-[#1720](https://github.com/spacingmind/smind/issues/1720).
+- Releases do not carry the app, and it is not signed by an Apple developer account (see above).
+- Shortcuts of two steps. Saved connections of the Tauri app are not imported.
+- The web inspector and page reload, which exist only because the Tauri app shows a web page.
+- Paced streaming text and a dictated prompt are ideas so far (#1729, #1731).
+
+The checklist is in issue [#1720](https://github.com/spacingmind/smind/issues/1720).
