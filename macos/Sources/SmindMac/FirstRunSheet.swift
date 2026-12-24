@@ -22,7 +22,7 @@ struct FirstRunSheet: View {
                     Picker("How", selection: $way) { ForEach(ConnectionForm.Way.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
                     ConnectionForm(way: $way) { isConnected = true }
                 }
-                if choice == .here, action == "Install", app.localDaemon.isBundledUnreleased { UnreleasedWarning().font(.callout) }
+                if choice == .here, [.install, .update].contains(step), !isRunning, app.localDaemon.isBundledUnreleased { UnreleasedWarning().font(.callout) }
                 if let error = app.localDaemon.error, choice == .here { ErrorText(error) }
             }
             HStack {
@@ -36,7 +36,7 @@ struct FirstRunSheet: View {
                     }
                     .keyboardShortcut(.defaultAction)
                 } else if choice == .here {
-                    Button(action) { runHere() }.keyboardShortcut(.defaultAction).disabled(!canRunHere || app.localDaemon.running != nil)
+                    Button(step?.rawValue ?? Step.connect.rawValue) { runHere() }.keyboardShortcut(.defaultAction).disabled(step == nil || app.localDaemon.running != nil)
                 }
             }
         }
@@ -70,6 +70,7 @@ struct FirstRunSheet: View {
     /// What was found on this Mac.
     private var here: String {
         guard let status else { return "Looking at this Mac" }
+        if let obstacle = status.obstacle { return obstacle }
         let version = status.version.map { " \($0.text)" } ?? ""
         return switch status.owner {
         case .ours: "sMind\(version) already runs here."
@@ -81,14 +82,29 @@ struct FirstRunSheet: View {
     }
 
     private var isRunning: Bool { status?.isReachable == true && status?.version != nil }
-    private var canRunHere: Bool { isRunning || status?.owner == DaemonStatus.Owner.none && (status?.isInstalled == true || app.localDaemon.bundled != nil) }
-    private var action: String { isRunning ? "Connect" : status?.isInstalled == true ? "Start" : "Install" }
+
+    /// What this app can do about a daemon here, if anything.
+    private enum Step: String { case connect = "Connect", start = "Start", install = "Install", update = "Update" }
+
+    private var step: Step? {
+        guard let status else { return nil }
+        let canInstall = app.localDaemon.bundled != nil
+        if isRunning { return !status.isRunningTooOld ? .connect : status.owner == .ours && canInstall ? .update : nil }
+        guard case .none = status.owner else { return nil }
+        return status.canStart ? .start : !canInstall ? nil : status.isInstalled ? .update : .install
+    }
 
     private func runHere() {
+        // Its own sheet says what an update ends.
+        if step == .update, isRunning { return app.sheet = .updateDaemon }
+        let action: LocalDaemon.Action? = switch step {
+        case .start: .start
+        case .install, .update: .install
+        case .connect, nil: nil
+        }
         Task {
-            if !isRunning, await !app.localDaemon.run(status?.isInstalled == true ? .start : .install) { return }
-            app.connect(to: app.connections.local)
-            isConnected = true
+            if let action, await !app.localDaemon.run(action) { return }
+            if app.connect(to: app.connections.local) { isConnected = true }
         }
     }
 }

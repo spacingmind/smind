@@ -235,6 +235,7 @@ struct CodeEditor: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = context.coordinator.view else { return }
+        context.coordinator.use(file)
         view.send = send
         let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
         if view.font != font { view.font = font }
@@ -247,14 +248,27 @@ struct CodeEditor: NSViewRepresentable {
 
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
-        let file: OpenFile
+        private var file: OpenFile
         weak var view: CodeTextView?
         private var coloring: Task<Void, Never>?
-        private let syntax: Syntax?
+        private var syntax: Syntax?
 
         init(_ file: OpenFile) {
             self.file = file
             syntax = Syntax(language: Syntax.language(path: file.path))
+        }
+
+        /// What is typed goes to the file on screen, also when SwiftUI uses the same view for another one.
+        func use(_ file: OpenFile) {
+            guard file !== self.file, let view else { return }
+            view.unmarkText()
+            self.file = file
+            syntax = Syntax(language: Syntax.language(path: file.path))
+            view.setAccessibilityLabel(file.path)
+            view.string = file.text
+            view.undoManager?.removeAllActions(withTarget: view)
+            view.setSelectedRange(NSRange(location: 0, length: 0))
+            color(after: .zero)
         }
 
         /// Shows text that did not come from typing here.
@@ -277,8 +291,7 @@ struct CodeEditor: NSViewRepresentable {
         func go(to line: Int) {
             guard let view else { return }
             let text = view.string as NSString
-            var at = 0
-            for _ in 1..<max(line, 1) where at < text.length { at = NSMaxRange(text.lineRange(for: NSRange(location: at, length: 0))) }
+            let at = text.start(ofLine: line)
             let range = text.lineRange(for: NSRange(location: min(at, text.length), length: 0))
             view.setSelectedRange(range)
             // It may not have its size yet.

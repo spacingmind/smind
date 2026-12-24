@@ -74,6 +74,19 @@ public final class Worktree: DaemonModel {
     /// Counts what was read, so that open files know when to look again.
     public private(set) var version = 0
 
+    /// The commit message being written, for each task, and how its last commit went.
+    private var messages: [Int64: String] = [:]
+    private var commits: [Int64: CommitResult] = [:]
+    /// Tasks whose index is being changed.
+    private var busy: [Int64: Int] = [:]
+
+    public var message: String {
+        get { taskID.flatMap { messages[$0] } ?? "" }
+        set { if let taskID { messages[taskID] = newValue.isEmpty ? nil : newValue } }
+    }
+    public var lastCommit: CommitResult? { taskID.flatMap { commits[$0] } }
+    public var isBusy: Bool { taskID.map { busy[$0, default: 0] > 0 } ?? false }
+
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var reading: Task<Void, Never>?
     @ObservationIgnored private var delay: Task<Void, Never>?
@@ -95,7 +108,7 @@ public final class Worktree: DaemonModel {
     }
 
     public func forgetDaemon() {
-        open = [:]
+        (open, messages, commits) = ([:], [:], [:])
         clear()
     }
 
@@ -255,15 +268,28 @@ public final class Worktree: DaemonModel {
     public func stage(_ paths: [String], _ staged: Bool) async throws {
         struct Params: Encodable, Sendable { var taskId: Int64; var path: String; var staged: Bool }
         let (client, task) = try daemon()
-        defer { refresh() }
+        busy[task, default: 0] += 1
+        defer {
+            busy[task, default: 1] -= 1
+            refresh()
+        }
         for path in paths { try await client.send("task.stage", Params(taskId: task, path: path, staged: staged)) }
     }
 
     /// Commits what is staged, in the user's name.
+    @discardableResult
     public func commit(_ message: String) async throws -> CommitResult {
         struct Params: Encodable, Sendable { var taskId: Int64; var message: String; var author = "human" }
         let (client, task) = try daemon()
-        defer { refresh() }
-        return try await client.call("task.commit", Params(taskId: task, message: message))
+        busy[task, default: 0] += 1
+        defer {
+            busy[task, default: 1] -= 1
+            refresh()
+        }
+        let commit: CommitResult = try await client.call("task.commit", Params(taskId: task, message: message))
+        // The user may be at another task by now.
+        commits[task] = commit
+        if messages[task] == message { messages[task] = nil }
+        return commit
     }
 }

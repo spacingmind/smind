@@ -253,10 +253,10 @@ final class AppModel {
         if let id = chat.chatID { workbench.show(chat: id) }
     }
 
-    /// Text that is a message by itself already.
-    func write(toChat text: String) {
-        chat.append(text)
-        if let id = chat.chatID { workbench.show(chat: id) }
+    /// Text that is a message by itself already. The key is of the draft that was open when the user asked for it.
+    func write(toChat text: String, _ key: ChatModel.DraftKey?) {
+        chat.append(text, to: key)
+        if key == chat.draftKey, let id = chat.chatID { workbench.show(chat: id) }
     }
 
     var selectedTask: TaskItem? { selectedTaskID.flatMap(sidebar.task) }
@@ -337,8 +337,7 @@ final class AppModel {
                     await localDaemon.refresh()
                     if sheet == nil, !hasChosenDaemon, connection.phase != .connected { sheet = .firstRun }
                 } else if UserDefaults.standard.object(forKey: Self.startsDaemonKey) as? Bool ?? true {
-                    await localDaemon.startIfNeeded()
-                    if localDaemon.status?.isReachable == true { connection.retryNow() }
+                    if await localDaemon.startIfNeeded() { connection.retryNow() }
                 } else {
                     await localDaemon.refresh()
                 }
@@ -352,10 +351,11 @@ final class AppModel {
 
     func reconnect() { connect(to: connections.selected) }
 
-    /// Leaves one daemon for another. Everything that is tied to the old one's ids goes.
-    func connect(to new: SavedConnection, session: String? = nil) {
+    /// Leaves one daemon for another. Everything that is tied to the old one's ids goes. False when the user stays.
+    @discardableResult
+    func connect(to new: SavedConnection, session: String? = nil) -> Bool {
         // Edits belong to files of the daemon that is left.
-        if new.id != connections.selectedID, !mayQuit("Switch without Saving") { return }
+        if new.id != connections.selectedID, !mayQuit("Switch without Saving") { return false }
         connections.add(new)
         if new.id != connections.selectedID {
             selectedTaskID = nil
@@ -371,6 +371,7 @@ final class AppModel {
         link = DaemonLink(new, helper: relay, session: session)
         connection = DaemonConnection(link)
         start()
+        return true
     }
 
     /// Opens a connection once, to see that it works before it is saved.
@@ -390,9 +391,10 @@ final class AppModel {
         if case .relay = connection.kind, let relay { perform { try await relay.forget(connection.id) } }
     }
 
-    /// Looks for the daemon on this Mac at another port.
+    /// Looks for the daemon on this Mac at another port, which may be another daemon with other files.
     func useLocal(port: Int) {
         let wasHere = isDaemonHere
+        guard connections.local.kind != .local(port: port), !wasHere || mayQuit("Switch without Saving") else { return }
         connections.setLocal(port: port)
         localDaemon.use(Self.managed(connections))
         guard wasHere else { return }

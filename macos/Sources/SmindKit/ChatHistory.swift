@@ -139,9 +139,14 @@ extension ChatModel {
         let client = try connected()
         var turns: [ChatPage.Turn] = []
         for row in history {
-            // Turns further up may not be loaded.
-            let entry = runs.first { $0.id == row.id && !$0.isLoading } ?? RunEntry(row)
-            if entry.isLoading { await Self.loadLog(entry, client) }
+            // Turns further up may not be loaded, and reading one may have failed.
+            let entry = runs.first { $0.id == row.id && !$0.isLoading && $0.hasLog } ?? RunEntry(row)
+            if entry.isLoading {
+                do { try await Self.readLog(entry, client) } catch {
+                    // A page with a hole in it would look like the whole chat.
+                    throw AttachmentError(errorDescription: "The answer to “\(row.prompt.prefix(60))” could not be read, so nothing was exported. \(error.localizedDescription)")
+                }
+            }
             try Task.checkCancellation()
             var turn = ChatPage.Turn(run: row, items: entry.items, isTruncated: entry.isTruncated)
             for file in entry.attachments where file.isImage && file.hasBytes {

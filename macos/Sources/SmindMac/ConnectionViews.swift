@@ -100,25 +100,28 @@ struct ConnectionForm: View {
     let done: () -> Void
 
     @State private var name = ""
-    @State private var address = ""
-    @State private var password = ""
-    @State private var probe: DaemonProbe?
+    @State private var entry = AddressEntry()
     @State private var host = ""
     @State private var sshPort = ""
     @State private var daemonPort = ""
     @State private var pairing = ""
     @State private var offer: RelayOffer?
+    /// What was asked for, until it is done or the form is gone.
+    @State private var work: Task<Void, Never>?
     @State private var isBusy = false
     @State private var error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            switch way {
-            case .url: url
-            case .ssh: ssh
-            case .relay: relay
+            Group {
+                switch way {
+                case .url: url
+                case .ssh: ssh
+                case .relay: relay
+                }
+                TextField("Name (optional)", text: $name)
             }
-            TextField("Name (optional)", text: $name)
+            .disabled(isBusy)
             if let error { ErrorText(error) }
             HStack {
                 if isBusy { ProgressView().controlSize(.small) }
@@ -129,16 +132,17 @@ struct ConnectionForm: View {
         .textFieldStyle(.roundedBorder)
         .autocorrectionDisabled()
         .onChange(of: way) { error = nil }
-        .onChange(of: address) { (probe, error) = (nil, nil) }
+        .onChange(of: entry.address) { error = nil }
         .onChange(of: pairing) { (offer, error) = (nil, nil) }
+        .onDisappear { work?.cancel() }
     }
 
     @ViewBuilder private var url: some View {
-        TextField("http://host:4648", text: $address)
-        if let probe {
+        TextField("http://host:4648", text: $entry.address)
+        if let probe = entry.probe {
             Label("sMind \(probe.version ?? "") answers.", systemImage: "checkmark.circle").foregroundStyle(.green)
-            if probe.needsPassword { SecureField("Password of the daemon", text: $password) }
-            if let endpoint = try? Endpoint(address: address), !endpoint.isEncrypted, !endpoint.isLoopback {
+            if probe.needsPassword { SecureField("Password of the daemon", text: $entry.password) }
+            if let endpoint = try? Endpoint(address: entry.address), !endpoint.isEncrypted, !endpoint.isLoopback {
                 Label("This connection is not encrypted. The password and everything after it can be read on the way, unless a VPN such as Tailscale carries it.", systemImage: "exclamationmark.triangle")
                     .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
             }
@@ -175,7 +179,7 @@ struct ConnectionForm: View {
 
     private var isFilled: Bool {
         switch way {
-        case .url: !address.isEmpty && (probe?.needsPassword != true || !password.isEmpty)
+        case .url: !entry.address.isEmpty && (entry.probe?.needsPassword != true || !entry.password.isEmpty)
         case .ssh: !host.isEmpty
         case .relay: !pairing.isEmpty
         }
@@ -183,7 +187,7 @@ struct ConnectionForm: View {
 
     private var next: String {
         switch way {
-        case .url: probe == nil ? "Check" : "Connect"
+        case .url: entry.probe == nil ? "Check" : "Connect"
         case .ssh: "Connect"
         case .relay: offer == nil ? "Check" : "Pair"
         }
@@ -191,41 +195,48 @@ struct ConnectionForm: View {
 
     private func go() {
         // Someone pasted the link into the first field they saw.
-        if way == .url, RelayHelper.isPairingLink(address) {
-            (pairing, address, way) = (address, "", .relay)
+        if way == .url, RelayHelper.isPairingLink(entry.address) {
+            (pairing, way) = (entry.address, .relay)
+            entry = AddressEntry()
             return
         }
         guard !isBusy, isFilled else { return }
         isBusy = true
         error = nil
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task {
+        work = Task {
             defer { isBusy = false }
             do {
                 switch way {
                 case .url:
-                    let endpoint = try Endpoint(address: address)
-                    guard let probe else {
+                    let endpoint = try Endpoint(address: entry.address)
+                    guard let probe = entry.probe else {
                         let found = try await DaemonProbe.ask(endpoint)
                         guard found.isDaemon else { throw ActionFailure("Something answers there, but it is not sMind.") }
-                        return self.probe = found
+                        return entry.probe = found
                     }
-                    let session = probe.needsPassword ? try await DaemonProbe.logIn(endpoint, password: password) : nil
-                    password = ""
-                    app.connect(to: SavedConnection(name: name, endpoint: endpoint), session: session)
+                    let session = probe.needsPassword ? try await DaemonProbe.logIn(endpoint, password: entry.password) : nil
+                    entry.password = ""
+                    try leave(to: SavedConnection(name: name, endpoint: endpoint), session: session)
                 case .ssh:
                     let connection = SavedConnection(name: name, ssh: try SSHTarget(host: host, port: sshPort, daemonPort: daemonPort))
                     try await app.tryOut(connection)
-                    app.connect(to: connection)
+                    try leave(to: connection)
                 case .relay:
                     guard let helper = app.relay else { throw ActionFailure("This build of the app cannot use a relay.") }
                     guard offer != nil else { return offer = try await helper.read(pairing, saving: false) }
                     let saved = try await helper.read(pairing, saving: true)
                     pairing = ""
-                    app.connect(to: SavedConnection(id: saved.id, name: name.isEmpty ? saved.host : name, kind: .relay(host: saved.host)))
+                    try leave(to: SavedConnection(id: saved.id, name: name.isEmpty ? saved.host : name, kind: .relay(host: saved.host)))
                 }
                 done()
-            } catch { self.error = error.localizedDescription }
+            } catch is CancellationError {} catch { self.error = error.localizedDescription }
         }
+    }
+
+    /// Not after the user has closed the form, or wants to stay for what is not saved.
+    private func leave(to connection: SavedConnection, session: String? = nil) throws {
+        try Task.checkCancellation()
+        guard app.connect(to: connection, session: session) else { throw CancellationError() }
     }
 }

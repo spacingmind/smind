@@ -34,7 +34,8 @@ extension SidebarModel {
         reload()
     }
 
-    /// Its tasks stay and move to the workspace itself.
+    /// Its tasks go with it, archived ones too: their chats and history, and their worktrees once uncommitted work is on
+    /// their branches.
     public func delete(_ space: Space) async throws {
         try await daemon().send("space.delete", ByID(id: space.id))
         reload()

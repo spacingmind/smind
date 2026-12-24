@@ -16,6 +16,8 @@ public actor RPCClient {
     private let outbox: AsyncStream<String>.Continuation
     private let outgoing: AsyncStream<String>
     private var tasks: [Task<Void, Never>] = []
+    /// When the daemon last said anything.
+    private var lastHeard = ContinuousClock.now
 
     /// Every notification of this connection, in order. For one consumer.
     public nonisolated let notifications: AsyncStream<DaemonNotification>
@@ -102,6 +104,22 @@ public actor RPCClient {
         return events
     }
 
+    /// Ends the connection when the daemon says nothing for too long. A network that is gone, or a Mac that slept, says
+    /// so by silence only. Any answer counts, an error too.
+    func watch(every pause: Duration, patience: Duration) async {
+        while closed == nil, !Task.isCancelled {
+            guard (try? await Task.sleep(for: pause)) != nil else { return }
+            let asked = ContinuousClock.now
+            if lastHeard.advanced(by: pause) > asked { continue }
+            let question = Task { try? await self.send("workspace.list", NoParams()) }
+            while closed == nil, lastHeard < asked, ContinuousClock.now < asked + patience {
+                guard (try? await Task.sleep(for: min(pause, .milliseconds(250)))) != nil else { break }
+            }
+            question.cancel()
+            if closed == nil, !Task.isCancelled, lastHeard < asked { shutDown(ConnectionClosedError(reason: "The daemon does not answer any more.")) }
+        }
+    }
+
     // MARK: - Internals
 
     private func makeID() -> String {
@@ -136,6 +154,7 @@ public actor RPCClient {
     }
 
     private func handle(_ data: Data) {
+        lastHeard = .now
         // A message that cannot be read must not take the connection down.
         guard let head = try? JSONDecoder().decode(EnvelopeHead.self, from: data) else { return }
         switch (head.id, head.event) {
@@ -167,7 +186,8 @@ public actor RPCClient {
 
     private func fail(_ error: Error) {
         // What the user can do something about keeps its kind.
-        shutDown(error as? ConnectError ?? ConnectionClosedError(reason: "The connection to the daemon was lost: \(error.localizedDescription)"))
+        // A request may have reached the daemon, and only its answer got lost.
+        shutDown(error as? ConnectError ?? ConnectionClosedError(reason: "The connection to the daemon was lost, so its answer is not known. Check whether it was done before you try again. (\(error.localizedDescription))"))
     }
 
     private func shutDown(_ reason: any Error) {

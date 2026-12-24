@@ -190,6 +190,8 @@ extension GitModel {
     }
 
     public func updatePR(_ task: Int64) async throws {
+        updatingPR.insert(task)
+        defer { updatingPR.remove(task) }
         let _: WithPR = try await daemon().call("task.updatePr", OfTask(taskId: task))
     }
 

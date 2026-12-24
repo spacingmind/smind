@@ -4,6 +4,43 @@ import Testing
 @testable import SmindKit
 @testable import SmindMac
 
+/// A daemon made of answers by method and task.
+private final class ScriptedDaemon: WireTransport, @unchecked Sendable {
+    private struct Sent: Decodable {
+        struct Params: Decodable { var taskId: Int64? }
+        var id: String?
+        var method: String
+        var params: Params?
+    }
+    private let answers: AsyncStream<Data>, out: AsyncStream<Data>.Continuation
+    private let reply: @Sendable (String, Int64?) -> String?
+
+    init(_ reply: @escaping @Sendable (String, Int64?) -> String?) {
+        self.reply = reply
+        (answers, out) = AsyncStream.makeStream()
+    }
+
+    func send(_ text: String) async throws {
+        let sent = try JSONDecoder().decode(Sent.self, from: Data(text.utf8))
+        guard let id = sent.id else { return }
+        let result = reply(sent.method, sent.params?.taskId).map { "\"result\":\($0)" } ?? #""error":{"message":"no"}"#
+        out.yield(Data("{\"id\":\"\(id)\",\(result)}".utf8))
+    }
+
+    func receive() async throws -> Data {
+        for await answer in answers { return answer }
+        throw URLError(.networkConnectionLost)
+    }
+
+    func close() { out.finish() }
+
+    static func client(_ reply: @escaping @Sendable (String, Int64?) -> String?) async -> RPCClient {
+        let client = RPCClient(transport: ScriptedDaemon(reply))
+        await client.start()
+        return client
+    }
+}
+
 /// Views in a real window, for what only AppKit decides.
 @MainActor
 @Suite(.serialized, .timeLimit(.minutes(1)))
@@ -189,6 +226,7 @@ struct ViewTests {
             ("connections", AnyView(ConnectionSettings())),
             ("add a connection", AnyView(AddConnectionSheet())),
             ("update the daemon", AnyView(UpdateDaemonSheet())),
+            ("restart the daemon", AnyView(RestartDaemonSheet())),
             ("first run", AnyView(FirstRunSheet())),
             ("agents", AnyView(AgentChecklist())),
             ("push", AnyView(PushSheet(task: task))),
@@ -213,6 +251,156 @@ struct ViewTests {
             try await settle()
             #expect(content.fittingSize.height > 20, "\(name)")
             window.close()
+        }
+    }
+
+    // MARK: - What a review found
+
+    private func find<V: NSView>(_ type: V.Type, in view: NSView) -> V? {
+        if let found = view as? V { return found }
+        for child in view.subviews { if let found = find(type, in: child) { return found } }
+        return nil
+    }
+
+    private func wait<T>(for what: Comment, _ find: () -> T?) async throws -> T {
+        for _ in 0..<100 {
+            if let found = find() { return found }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        return try #require(find(), what)
+    }
+
+    /// What the main window shows of the open task.
+    private struct OpenTask: View {
+        @Environment(AppModel.self) private var app
+        var body: some View { if let task = app.selectedTask { WorkbenchView(task: task) } }
+    }
+
+    private func makeApp(tasks ids: ClosedRange<Int64>) -> AppModel {
+        let app = AppModel()
+        let tasks = ids.map { TaskItem(id: $0, workspaceID: 1, spaceID: nil, parentID: nil, title: "task \($0)", status: "created", branch: "b") }
+        app.sidebar.apply(.init(
+            sections: [.init(workspace: Workspace(id: 1, title: "one", path: "/one"), nodes: SidebarTree.build(spaces: [], tasks: tasks))], tasks: tasks, running: []
+        ))
+        return app
+    }
+
+    private nonisolated static let files: @Sendable (String, Int64?) -> String? = { method, task in
+        switch method {
+        case "file.stat": #"{"size":3,"mtime":"1","kind":"text","mime":"text/plain","ext":"txt","mismatch":false,"previewable":true}"#
+        case "file.read": "{\"content\":\"of task \(task ?? 0)\",\"mtime\":\"1\"}"
+        default: nil
+        }
+    }
+
+    private func type(_ text: String, into view: NSTextView) {
+        view.insertText(text, replacementRange: NSRange(location: (view.string as NSString).length, length: 0))
+    }
+
+    /// Two tasks have the same file open. What is typed must land in the one on screen.
+    @Test func editsLandInTheTaskOnScreen() async throws {
+        let app = makeApp(tasks: 1...2)
+        app.documents.connected(await ScriptedDaemon.client(Self.files))
+        defer { app.selectedTaskID = nil }
+        for id: Int64 in [1, 2] {
+            app.selectedTaskID = id
+            app.openFile("a.txt")
+        }
+        app.selectedTaskID = 1
+        let content = NSHostingView(rootView: OpenTask().frame(width: 700, height: 500).environment(app))
+        let window = show(content, size: NSSize(width: 700, height: 500))
+        defer { window.close() }
+        let first = try await wait(for: "the first task's file shows") { find(CodeTextView.self, in: content).flatMap { $0.string == "of task 1" ? $0 : nil } }
+        type("!", into: first)
+        app.selectedTaskID = 2
+        let second = try await wait(for: "the second task's file shows") { find(CodeTextView.self, in: content).flatMap { $0.string == "of task 2" ? $0 : nil } }
+        type("?", into: second)
+        #expect(app.documents.document("a.txt", in: 1).text == "of task 1!")
+        #expect(app.documents.document("a.txt", in: 2).text == "of task 2?")
+    }
+
+    @Test func anEditorThatGetsAnotherFileWritesToThatOne() async throws {
+        let documents = Documents()
+        documents.connected(await ScriptedDaemon.client(Self.files))
+        let (one, two) = (documents.document("a.txt", in: 1), documents.document("a.txt", in: 2))
+        _ = try await wait(for: "both are read") { one.phase == .text && two.phase == .text ? true : nil }
+        let content = NSHostingView(rootView: CodeEditor(file: one) { _, _ in }.frame(width: 400, height: 300))
+        let window = show(content, size: NSSize(width: 400, height: 300))
+        defer { window.close() }
+        let view = try await wait(for: "the editor shows") { find(CodeTextView.self, in: content) }
+        content.rootView = CodeEditor(file: two) { _, _ in }.frame(width: 400, height: 300)
+        try await settle()
+        #expect(view.string == "of task 2")
+        type("?", into: view)
+        #expect(one.text == "of task 1" && two.text == "of task 2?")
+    }
+
+    /// The agent goes on writing while its diff is on screen. Colors computed for longer lines once stopped the app here.
+    @Test func aDiffMayChangeWhileItShows() async throws {
+        let app = makeApp(tasks: 1...1)
+        let version = Counter()
+        let client = await ScriptedDaemon.client { method, _ in
+            let long = version.value.isMultiple(of: 2)
+            let line = long ? "let aVeryLongName = \\\"a long text that is colored to its end\\\" // and a comment" : "let b"
+            return switch method {
+            case "task.files": #"{"files":[{"path":"a.swift","status":"modified","staged":false}]}"#
+            case "task.diff": "{\"diff\":\"diff --git a/a.swift b/a.swift\\n--- a/a.swift\\n+++ b/a.swift\\n@@ -1 +1 @@\\n-let x = 1\\n+\(line)\\n\"}"
+            case "file.list": "[]"
+            default: nil
+            }
+        }
+        app.worktree.connected(client)
+        app.selectedTaskID = 1
+        defer { app.selectedTaskID = nil }
+        let content = NSHostingView(rootView: DiffTab(path: "a.swift", task: try #require(app.selectedTask)).frame(width: 700, height: 400).environment(app))
+        let window = show(content, size: NSSize(width: 700, height: 400))
+        defer { window.close() }
+        for round in 0..<8 {
+            version.value = round
+            let before = app.worktree.version
+            app.worktree.refresh()
+            _ = try await wait(for: "the diff is read") { app.worktree.version > before ? true : nil }
+            // Once right after the change, once with the new colors.
+            content.layoutSubtreeIfNeeded()
+            content.displayIfNeeded()
+            try await settle()
+        }
+        let lines = app.worktree.diffs["a.swift"]?.hunks.flatMap(\.lines).map(\.text) ?? []
+        #expect(lines.contains("let b"))
+    }
+
+    private final class Told { var texts: [String] = [] }
+    private final class Counter: @unchecked Sendable { var value = 0 }
+
+    /// The same port again leaves nothing, so there is nothing to lose.
+    @Test func returnInThePortFieldKeepsUnsavedEdits() async throws {
+        let app = makeApp(tasks: 1...1)
+        app.documents.connected(await ScriptedDaemon.client(Self.files))
+        let file = app.documents.document("a.txt", in: 1)
+        _ = try await wait(for: "it is read") { file.phase == .text ? true : nil }
+        file.text = "mine"
+        guard case .local(let port) = app.connections.local.kind else { throw CancellationError() }
+        app.useLocal(port: port)
+        #expect(app.documents.unsaved.map(\.text) == ["mine"])
+    }
+
+    @Test func aHiddenSheetStillTellsThatItFailed() async throws {
+        let (go, start) = AsyncStream<Void>.makeStream()
+        struct Failure: LocalizedError { var errorDescription: String? { "no network" } }
+        for hides in [true, false] {
+            let work = SheetWork()
+            let told = Told()
+            let task = Task {
+                await work.finishes({
+                    for await _ in go { break }
+                    throw Failure()
+                }, orTells: { told.texts.append($0) })
+            }
+            _ = try await wait(for: "it works") { work.isBusy ? true : nil }
+            if hides { work.hide() }
+            start.yield()
+            #expect(await !task.value)
+            #expect(told.texts == (hides ? ["no network"] : []) && work.error == (hides ? nil : "no network"))
         }
     }
 }

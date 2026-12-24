@@ -38,13 +38,36 @@ struct NewSpaceSheet: View {
 struct DeleteSpaceSheet: View {
     @Environment(AppModel.self) private var app
     let space: Space
+    /// Nil until the daemon has said.
+    @State private var archived: Int?
+    @State private var error: String?
 
     var body: some View {
-        ActionSheet(title: "Delete “\(space.title)”?", action: "Delete", isDestructive: true) {
+        let tasks = app.sidebar.tasks(in: space)
+        ActionSheet(
+            title: "Delete “\(space.title)”?", action: tasks.isEmpty ? "Delete" : tasks.count == 1 ? "Delete Space and Its Task" : "Delete Space and \(tasks.count) Tasks",
+            isDestructive: true, isEnabled: archived != nil
+        ) {
+            let holdsSelection = app.selectedTask?.spaceID == space.id
             try await app.sidebar.delete(space)
+            if holdsSelection, app.selectedTask?.spaceID == space.id || app.selectedTask == nil { app.selectedTaskID = nil }
             return true
         } content: {
-            Text("Its tasks stay and move to the workspace itself. This cannot be undone.").fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 8) {
+                if !tasks.isEmpty {
+                    Label("Its tasks are deleted with it: " + tasks.prefix(8).map(\.title).joined(separator: ", ") + (tasks.count > 8 ? " and \(tasks.count - 8) more" : ""), systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+                if let archived, archived > 0 { Text(archived == 1 ? "One archived task goes too." : "\(archived) archived tasks go too.") }
+                if let error { ErrorText(error) }
+                if tasks.isEmpty, archived == 0 { Text("No task is in it.") } else if archived != nil {
+                    Text("Their chats and history go for good, and so do their worktrees. Uncommitted work is saved to the tasks' branches first. To keep a task, move it out of the space before.")
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .task {
+            do { archived = try await app.sidebar.archivedTasks(in: space.workspaceID).count { $0.spaceID == space.id } } catch { self.error = error.localizedDescription }
         }
     }
 }

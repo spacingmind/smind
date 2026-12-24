@@ -67,11 +67,15 @@ public final class OpenFile: Identifiable {
     }
 
     /// Reads the file, dropping what was typed.
-    public func load(asText: Bool = false) async {
+    public func load(asText: Bool = false) async { await read(asText: asText, keepsEdits: false) }
+
+    private func read(asText: Bool, keepsEdits: Bool) async {
         do {
             let stat: FileStat = try await daemon().call("file.stat", OfPath(taskId: taskID, path: path))
             if stat.kind == "text" || asText {
                 let file: Contents = try await daemon().call("file.read", OfPath(taskId: taskID, path: path))
+                // Typed while this was on its way.
+                if keepsEdits, isDirty || isSaving { return conflict = isDirty ? .changed : conflict }
                 (text, saved, mtime, phase) = (file.content, file.content, file.mtime, .text)
             } else if ["image", "pdf"].contains(stat.kind), stat.size <= Self.mostBytes {
                 mtime = stat.mtime
@@ -105,7 +109,7 @@ public final class OpenFile: Identifiable {
         do {
             let stat: FileStat = try await daemon().call("file.stat", OfPath(taskId: taskID, path: path))
             guard stat.mtime != mtime, !isSaving else { return }
-            if isDirty { conflict = .changed } else { await load(asText: phase == .text) }
+            if isDirty { conflict = .changed } else { await read(asText: phase == .text, keepsEdits: true) }
         } catch let error as RPCError {
             guard !isSaving else { return }
             if isDirty { conflict = .deleted } else { phase = .failed(error.message) }

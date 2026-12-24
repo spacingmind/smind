@@ -33,15 +33,26 @@ struct DaemonRecord: Codable, Equatable, Sendable {
 public struct DaemonVersion: Equatable, Sendable {
     public var text: String
     private var numbers: [Int]?
+    /// The release that a build from a branch came after: "0.29.5-dev+abc" is newer than 0.29.5.
+    private var base: [Int]?
+
+    /// The first release that sends every event this app follows, and that refuses a database of a newer sMind. An older
+    /// one would open it and could damage it.
+    public static let oldest = DaemonVersion("0.25.0")
 
     public init(_ text: String) {
         let plain = text.trimmingCharacters(in: .whitespacesAndNewlines)
         self.text = plain.hasPrefix("v") ? String(plain.dropFirst()) : plain
         let parts = self.text.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
         numbers = parts.count == 3 && parts.allSatisfy { $0 != nil } ? parts.compactMap { $0 } : nil
+        let first = self.text.prefix { $0 != "-" && $0 != "+" }.split(separator: ".").map { Int($0) }
+        base = first.count == 3 && first.allSatisfy { $0 != nil } ? first.compactMap { $0 } : nil
     }
 
     public var isRelease: Bool { numbers != nil }
+
+    /// A build without a number is someone's own and counts as new.
+    public var isTooOld: Bool { base.map { $0.lexicographicallyPrecedes(Self.oldest.base ?? []) } ?? false }
 
     /// False unless both are releases.
     public func isOlder(than other: DaemonVersion) -> Bool {
@@ -70,6 +81,22 @@ public struct DaemonStatus: Equatable, Sendable {
     public var isInstalled = false
     /// The last start failed because a newer sMind has already changed the database.
     public var isTooOldForDatabase = false
+    /// What the apps' own copy calls itself.
+    public var installed: DaemonVersion?
+    /// It must not be started: this app cannot use it, and it might damage the database.
+    public var isInstalledTooOld: Bool { installed?.isTooOld == true }
+    public var canStart: Bool { isInstalled && !isTooOldForDatabase && !isInstalledTooOld }
+    /// The running one cannot serve this app.
+    public var isRunningTooOld: Bool { isReachable && version?.isTooOld == true }
+    /// Why this app cannot use the daemon that is here, in words.
+    public var obstacle: String? {
+        if isRunningTooOld, let version {
+            return "The daemon that runs here (\(version.text)) is too old for this app, which needs \(DaemonVersion.oldest.text) or newer."
+        }
+        guard case .none = owner, isInstalled, !isReachable else { return nil }
+        if isTooOldForDatabase { return DaemonError.tooOldForDatabase.localizedDescription }
+        return installed.flatMap { $0.isTooOld ? DaemonError.tooOldForApp($0).localizedDescription : nil }
+    }
     var pid: Int32?
     var path: String?
 }
@@ -77,11 +104,13 @@ public struct DaemonStatus: Equatable, Sendable {
 public enum DaemonError: Error, Equatable, Sendable, LocalizedError {
     case failed(String)
     case tooOldForDatabase
+    case tooOldForApp(DaemonVersion)
 
     public var errorDescription: String? {
         switch self {
         case .failed(let text): text
         case .tooOldForDatabase: "This database was already changed by a newer sMind, so this daemon cannot open it. Install the newer version."
+        case .tooOldForApp(let version): "The installed daemon (\(version.text)) is too old for this app, which needs \(DaemonVersion.oldest.text) or newer. It was not started, because it could damage a newer database. Update it first."
         }
     }
 }
@@ -96,6 +125,10 @@ public actor ManagedDaemon {
     private var loginPath: LoginPath?
     /// How a daemon that this app started ended, by process.
     private var ended: [Int32: Int32] = [:]
+    /// The installed program's version, and which file it was asked of.
+    private var installed: (file: [String], version: DaemonVersion?)?
+    /// Opens a connection to the running daemon.
+    private let connect: @Sendable () async throws -> RPCClient
 
     static let startMark = "smind: managed daemon starting"
     static let tooNewMark = "smind: schema too new:"
@@ -103,8 +136,9 @@ public actor ManagedDaemon {
     /// Its own shutdown drains connections and ends its turns first.
     static let stopGrace: Duration = .seconds(20)
 
-    public init(layout: DaemonLayout = .shared, bundled: URL?, port: Int = Endpoint.default.port, environment: [String: String] = ProcessInfo.processInfo.environment) {
+    public init(layout: DaemonLayout = .shared, bundled: URL?, port: Int = Endpoint.default.port, environment: [String: String] = ProcessInfo.processInfo.environment, connect: (@Sendable () async throws -> RPCClient)? = nil) {
         self.layout = layout
+        self.connect = connect ?? { try await DaemonLink(SavedConnection(local: port)).connect() }
         self.bundled = bundled.flatMap { url in
             let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int
             return (size ?? 0) > 0 ? url : nil
@@ -155,6 +189,7 @@ public actor ManagedDaemon {
         async let pid = portOwner()
         var status = DaemonStatus()
         status.isInstalled = FileManager.default.isExecutableFile(atPath: layout.binary.path)
+        if status.isInstalled { status.installed = await installedVersion() }
         status.isTooOldForDatabase = Self.saysTooNew(logTail())
         status.pid = await pid
         let answer = await health
@@ -175,6 +210,35 @@ public actor ManagedDaemon {
             status.owner = .untouchable("Something answers on port \(port), but it does not run as this user.")
         }
         return status
+    }
+
+    private func installedVersion() async -> DaemonVersion? {
+        let facts = try? FileManager.default.attributesOfItem(atPath: layout.binary.path)
+        let file = [facts?[.modificationDate], facts?[.size], facts?[.systemFileNumber]].map { "\($0 ?? "")" }
+        if let installed, installed.file == file { return installed.version }
+        let version = await version(of: layout.binary)
+        installed = (file, version)
+        return version
+    }
+
+    /// The turns that end when the running daemon does. Nil when it does not say.
+    public func runningTurns() async -> Int? {
+        struct ByStatus: Encodable, Sendable { var status: String }
+        guard let client = try? await connect() else { return nil }
+        await client.start()
+        let limit = Task {
+            try await Task.sleep(for: .seconds(5))
+            await client.close()
+        }
+        defer { limit.cancel() }
+        let running = try? await client.list("run.list", ByStatus(status: "running"), of: RunSummary.self)
+        await client.close()
+        return running?.count
+    }
+
+    /// Never starts a program that this app could not use. It would also open the database.
+    private func refuseOld(_ status: DaemonStatus) throws {
+        if let version = status.installed, version.isTooOld { throw DaemonError.tooOldForApp(version) }
     }
 
     private func logTail() -> String {
@@ -204,6 +268,7 @@ public actor ManagedDaemon {
         let status = await status()
         guard case .none = status.owner else { throw refusal(status) }
         guard status.isInstalled else { throw DaemonError.failed("No daemon is installed yet.") }
+        try refuseOld(status)
         try await launch()
     }
 
@@ -234,6 +299,7 @@ public actor ManagedDaemon {
     public func restart() async throws {
         let status = await status()
         guard status.isInstalled else { throw DaemonError.failed("No daemon is installed yet.") }
+        try refuseOld(status)
         switch status.owner {
         case .none: break
         case .ours: try await stop(status)
@@ -415,7 +481,12 @@ enum Command {
         var settings = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
         defer { for word in words + settings { free(word) } }
         var pid: pid_t = 0
-        let failure = posix_spawn(&pid, path, &files, &attributes, &words, &settings)
+        var failure = posix_spawn(&pid, path, &files, &attributes, &words, &settings)
+        // A program that another thread starts right now can hold a file open that was only just written.
+        for _ in 0..<40 where failure == ETXTBSY {
+            usleep(25_000)
+            failure = posix_spawn(&pid, path, &files, &attributes, &words, &settings)
+        }
         guard failure == 0 else { throw DaemonError.failed("The daemon could not start: \(String(cString: strerror(failure)))") }
         return pid
     }

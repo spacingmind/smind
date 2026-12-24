@@ -11,12 +11,14 @@ struct ConnectionBanner: View {
         let daemon = app.localDaemon
         if case .waiting(let reason) = app.connection.phase {
             if case .passwordNeeded(let wrong) = app.connection.problem {
-                PasswordBar(name: app.connections.selected.name, wrong: wrong)
+                PasswordBar(name: app.connections.selected.name, wrong: wrong).id(app.connections.selectedID)
             } else {
-                let isTooOld = app.isDaemonHere && daemon.status?.owner == DaemonStatus.Owner.none && daemon.status?.isTooOldForDatabase == true
-                bar("bolt.horizontal.circle", isTooOld ? DaemonError.tooOldForDatabase.localizedDescription : daemon.error ?? reason) {
-                    if app.isDaemonHere, let status = daemon.status, status.owner == .none {
+                let status = app.isDaemonHere ? daemon.status : nil
+                bar("bolt.horizontal.circle", (status?.obstacle ?? (app.isDaemonHere ? daemon.error : nil)) ?? reason) {
+                    if let status, status.owner == .none {
                         DaemonStartButton(status: status)
+                    } else if let status, status.owner == .ours, status.isRunningTooOld, daemon.bundled != nil {
+                        Button("Update Daemon…") { app.sheet = .updateDaemon }
                     }
                     Button("Retry Now") { app.connection.retryNow() }
                     if !app.isDaemonHere { Button("Use This Mac") { app.connect(to: app.connections.local) } }
@@ -54,7 +56,7 @@ struct DaemonStartButton: View {
 
     var body: some View {
         let daemon = app.localDaemon
-        if daemon.running != nil { ProgressView().controlSize(.small) } else if status.isInstalled, !status.isTooOldForDatabase {
+        if daemon.running != nil { ProgressView().controlSize(.small) } else if status.canStart {
             Button("Start Daemon") { app.runDaemon(.start) }
         } else if daemon.bundled != nil {
             Button(status.isInstalled ? "Update Daemon…" : "Install Daemon…") { app.sheet = .updateDaemon }
@@ -98,12 +100,12 @@ private struct PasswordBar: View {
 /// Before the daemon is installed or replaced: what that means for what runs now.
 struct UpdateDaemonSheet: View {
     @Environment(AppModel.self) private var app
+    @State private var turns = EndingTurns.Answer.asking
 
     var body: some View {
         let daemon = app.localDaemon
         let isInstalled = daemon.status?.isInstalled == true
-        let running = app.connection.phase == .connected && app.isDaemonHere ? app.sidebar.runningCount : 0
-        ActionSheet(title: isInstalled ? "Update the daemon" : "Install the daemon", action: isInstalled ? "Update" : "Install", isEnabled: daemon.bundled != nil) {
+        ActionSheet(title: isInstalled ? "Update the daemon" : "Install the daemon", action: isInstalled ? "Update" : "Install", isEnabled: daemon.bundled != nil && turns != .asking) {
             guard await app.localDaemon.run(.install) else { throw ActionFailure(app.localDaemon.error ?? "That did not work.") }
             app.localDaemon.dismissError()
             app.connection.retryNow()
@@ -111,17 +113,60 @@ struct UpdateDaemonSheet: View {
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 Text("This app brings version \(daemon.bundled?.text ?? "unknown")." + (daemon.status?.version.map { " Version \($0.text) runs now." } ?? ""))
-                if running > 0 {
-                    Label(running == 1 ? "One turn is running. It will be stopped." : "\(running) turns are running. They will be stopped.", systemImage: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
-                }
+                EndingTurns(state: $turns)
                 if daemon.isBundledUnreleased { UnreleasedWarning() }
+                if daemon.status?.isReachable == true { Text("Open terminals end, since they belong to the daemon.") }
                 Text("The daemon keeps running when you quit this app. The sMind desktop app uses the same one.").foregroundStyle(.secondary)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
-        .task { await daemon.refresh() }
     }
+}
+
+struct RestartDaemonSheet: View {
+    @Environment(AppModel.self) private var app
+    @State private var turns = EndingTurns.Answer.asking
+
+    var body: some View {
+        ActionSheet(title: "Restart the daemon?", action: "Restart", isEnabled: turns != .asking) {
+            guard await app.localDaemon.run(.restart) else { throw ActionFailure(app.localDaemon.error ?? "That did not work.") }
+            app.localDaemon.dismissError()
+            app.connection.retryNow()
+            return true
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                EndingTurns(state: $turns)
+                Text("Every app that uses this daemon loses its connection for a moment, and its terminals end.").foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+/// Which turns end with the daemon on this Mac. It is asked itself: the app may be connected to another one.
+struct EndingTurns: View {
+    enum Answer: Equatable { case asking, nothingRuns, unknown, running(Int) }
+
+    @Environment(AppModel.self) private var app
+    @Binding var state: Answer
+
+    var body: some View {
+        Group {
+            switch state {
+            case .asking: ProgressView().controlSize(.small)
+            case .nothingRuns, .running(0): EmptyView()
+            case .unknown: warning("The daemon does not say whether turns are running. Any that do will be stopped.")
+            case .running(let count): warning(count == 1 ? "One turn is running. It will be stopped." : "\(count) turns are running. They will be stopped.")
+            }
+        }
+        .task {
+            await app.localDaemon.refresh()
+            guard app.localDaemon.status?.isReachable == true else { return state = .nothingRuns }
+            state = await app.localDaemon.runningTurns().map { Answer.running($0) } ?? .unknown
+        }
+    }
+
+    private func warning(_ text: String) -> some View { Label(text, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
 }
 
 /// Shown wherever the user can install the daemon of such a build.
@@ -151,17 +196,15 @@ struct DaemonSettings: View {
                 if let version = status?.version { LabeledContent("Version", value: version.text) }
                 LabeledContent("Looked after by", value: owner(status))
                 if case .untouchable(let why) = status?.owner { Text(why).foregroundStyle(.secondary) }
-                if status?.isTooOldForDatabase == true, status?.isReachable != true {
-                    Text("A newer sMind has changed the database. The installed daemon is too old to open it.").foregroundStyle(.orange)
-                }
+                if let obstacle = status?.obstacle { Text(obstacle).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true) }
                 if let error = daemon.error { ErrorText(error) }
                 HStack {
                     if let status {
                         switch status.owner {
                         case .none: DaemonStartButton(status: status)
                         case .ours:
-                            Button("Restart") { app.runDaemon(.restart) }.disabled(!status.isInstalled)
-                                .help(status.isInstalled ? "Turns that run now are stopped" : "This one was started another way. Install the app's own first.")
+                            Button("Restart…") { app.sheet = .restartDaemon }.disabled(!status.isInstalled || status.isInstalledTooOld)
+                                .help(status.isInstalled ? "Starts the installed daemon again" : "This one was started another way. Install the app's own first.")
                             if daemon.bundled != nil { Button(daemon.isUpdateOffered ? "Update…" : "Install This App's Version…") { app.sheet = .updateDaemon } }
                         case .someoneElses: Button("Take Over…") { takesOver = true }
                         case .untouchable: EmptyView()
@@ -183,7 +226,7 @@ struct DaemonSettings: View {
         }
         .formStyle(.grouped)
         .task {
-            port = app.connections.local.detail.split(separator: ":").last.map(String.init) ?? ""
+            showPort()
             while !Task.isCancelled {
                 await daemon.refresh()
                 try? await Task.sleep(for: .seconds(3))
@@ -205,8 +248,11 @@ struct DaemonSettings: View {
         }
     }
 
+    private func showPort() { port = app.connections.local.detail.split(separator: ":").last.map(String.init) ?? "" }
+
     private func setPort() {
-        guard let number = Int(port.trimmingCharacters(in: .whitespaces)), (1...65535).contains(number) else { return }
-        app.useLocal(port: number)
+        if let number = Int(port.trimmingCharacters(in: .whitespaces)), (1...65535).contains(number) { app.useLocal(port: number) }
+        // The user may have stayed, or typed what is no port.
+        showPort()
     }
 }

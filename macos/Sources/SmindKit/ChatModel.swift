@@ -19,6 +19,8 @@ public final class RunEntry: Identifiable {
     /// How it ran, for its footer.
     public internal(set) var summary: RunSummary
     private(set) var timeline = Timeline()
+    /// What it wrote has been read, and is not only empty because reading failed.
+    private(set) var hasLog = false
 
     public var items: [TimelineItem] { timeline.items }
     public var pendingPermissions: [PendingPermission] { timeline.pendingPermissions }
@@ -40,7 +42,7 @@ public final class RunEntry: Identifiable {
         error = run.error.flatMap { $0.isEmpty ? nil : $0 }
     }
 
-    func replace(_ timeline: Timeline) { self.timeline = timeline }
+    func replace(_ timeline: Timeline) { (self.timeline, hasLog) = (timeline, true) }
 
     func settle(_ status: RunStatus, error: String?) {
         // A list read just before the run ended must not bring it back to life.
@@ -101,6 +103,8 @@ public final class ChatModel {
     private var draftAttachments: [DraftKey: [DraftAttachment]] = [:]
     /// Files picked from the "@" list.
     private var mentions: [DraftKey: [String]] = [:]
+    /// What a retried prompt named without bytes of its own: files, pull requests and issues.
+    private var references: [DraftKey: [Attachment]] = [:]
     public let completer = Completer()
     /// A new task's first message, sent as soon as its chat knows what to run with.
     @ObservationIgnored private var opening: (taskID: Int64, profileID: Int64?)?
@@ -147,12 +151,12 @@ public final class ChatModel {
         // A fence longer than any in the text.
         let ticks = text.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
         let fence = String(repeating: "`", count: max(3, ticks + 1))
-        append((about.isEmpty ? "" : about + "\n") + "\(fence)\(language)\n\(text)\n\(fence)\n")
+        append((about.isEmpty ? "" : about + "\n") + "\(fence)\(language)\n\(text)\n\(fence)\n", to: draftKey)
     }
 
-    /// Puts a paragraph at the end of the open chat's draft.
-    public func append(_ block: String) {
-        guard let key = draftKey, !block.isEmpty else { return }
+    /// Puts a paragraph at the end of a draft.
+    public func append(_ block: String, to key: DraftKey?) {
+        guard let key, !block.isEmpty else { return }
         let old = draft(key)
         setDraft(old.isEmpty ? block : old + "\n\n" + block, for: key)
     }
@@ -174,7 +178,7 @@ public final class ChatModel {
         guard await send(prompt, delivery, attachments: files) else { return }
         if draft(key) == prompt {
             setDraft("", for: key)
-            if let key { mentions[key] = nil }
+            if let key { (mentions[key], references[key]) = (nil, nil) }
         }
         for file in files { detach(file, from: key) }
     }
@@ -183,7 +187,9 @@ public final class ChatModel {
     public func complete(_ row: Completer.Row? = nil) async -> Completer.Edit? {
         let key = draftKey
         let picked = row ?? completer.rows.dropFirst(completer.active).first
-        guard let key, let picked, let edit = await completer.pick(picked) else { return nil }
+        // A plugin can take a while to answer. What was typed meanwhile stays.
+        let before = draft(key)
+        guard let key, let picked, let edit = await completer.pick(picked), draft(key) == before else { return nil }
         if case .file(let path) = picked { mentions[key, default: []].append(path) }
         setDraft(edit.text, for: key)
         return key == draftKey ? edit : nil
@@ -208,8 +214,8 @@ public final class ChatModel {
     /// Adds a file to the open chat's draft, or says why it cannot.
     public func attach(name: String, mimeType: String, data: Data) { attach(name, mimeType, data, to: draftKey) }
 
-    public func attach(file: URL, mimeType: String) async {
-        let key = draftKey
+    /// The key says for which draft: the user may be at another by the time a file is read.
+    public func attach(file: URL, mimeType: String, to key: DraftKey?) async {
         guard let limit = attachmentLimits?.maxFileBytes else { return }
         do {
             // Off the main thread, and without reading what is too large anyway.
@@ -243,6 +249,21 @@ public final class ChatModel {
         draftAttachments[key]?.removeAll { $0.id == attachment.id }
     }
 
+    public func references(_ key: DraftKey?) -> [Attachment] { key.flatMap { references[$0] } ?? [] }
+
+    public func drop(_ reference: Attachment, from key: DraftKey?) {
+        guard let key else { return }
+        references[key]?.removeAll { $0.id == reference.id }
+    }
+
+    /// Puts what an earlier prompt named, beside its files, with the draft that repeats it.
+    func name(_ attachments: [Attachment], with prompt: String, in key: DraftKey) {
+        let paths = attachments.compactMap { $0.kind == "file_ref" ? $0.path : nil }
+        let inText = Mention.paths(in: prompt, picked: paths)
+        mentions[key, default: []] += inText
+        references[key] = attachments.filter { !$0.hasBytes && !($0.path.map(inText.contains) ?? false) }
+    }
+
     /// The bytes of an attachment of an earlier prompt.
     public func contents(of attachment: Attachment, in run: RunEntry) async throws -> Data {
         struct Params: Encodable, Sendable { var runId, id: String }
@@ -256,6 +277,7 @@ public final class ChatModel {
         drafts = [:]
         draftAttachments = [:]
         mentions = [:]
+        references = [:]
         opening = nil
         options.forgetDaemon()
     }
@@ -358,8 +380,9 @@ public final class ChatModel {
         // The text already names these files: they only help the agent, and never push a real attachment out.
         let picked = draftKey.flatMap { mentions[$0] } ?? []
         let refs = attachmentLimits?.takesFileRefs == true ? Mention.paths(in: text, picked: picked) : []
+        let named = prompt == draft(draftKey) ? references(draftKey).compactMap { AttachmentUpload(reusing: $0, of: "") } : []
         let uploads = attachments.map(AttachmentUpload.init)
-            + refs.prefix(max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count)).map(AttachmentUpload.init(mention:))
+            + (named + refs.map(AttachmentUpload.init(mention:))).prefix(max(0, (attachmentLimits?.maxCount ?? 0) - attachments.count))
         isSending = true
         defer { isSending = false }
         do {
@@ -757,17 +780,19 @@ public final class ChatModel {
 
     private struct ByRun: Encodable, Sendable { var runId: String }
 
+    static func readLog(_ run: RunEntry, _ client: RPCClient) async throws {
+        let logs: RunLogs = try await client.call("run.logs", ByRun(runId: run.id))
+        var timeline = Timeline(events: logs.events ?? [])
+        timeline.finish()
+        run.replace(timeline)
+        run.isTruncated = logs.truncated ?? false
+        run.fallbackProfileID = logs.fallbackProfileId
+        if let attachments = logs.attachments { run.attachments = attachments }
+        run.isLoading = false
+    }
+
     static func loadLog(_ run: RunEntry, _ client: RPCClient) async {
-        do {
-            let logs: RunLogs = try await client.call("run.logs", ByRun(runId: run.id))
-            var timeline = Timeline(events: logs.events ?? [])
-            timeline.finish()
-            run.replace(timeline)
-            run.isTruncated = logs.truncated ?? false
-            run.fallbackProfileID = logs.fallbackProfileId
-            if let attachments = logs.attachments { run.attachments = attachments }
-            run.isLoading = false
-        } catch is CancellationError {
+        do { try await readLog(run, client) } catch is CancellationError {
         } catch is ConnectionClosedError {
             // The reconnect loads it again.
         } catch {

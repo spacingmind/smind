@@ -150,7 +150,7 @@ struct DiffText: View {
 
     private var colored: AttributedString {
         var all = AttributedString()
-        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in text.textLines {
             var part = AttributedString(line + "\n")
             switch line.first {
             case "+": part.foregroundColor = .green

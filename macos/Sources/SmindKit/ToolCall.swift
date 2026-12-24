@@ -86,7 +86,7 @@ public struct ToolCall: Equatable, Sendable {
     public var diff: String? {
         func lines(_ sign: String, _ text: String?) -> [String] {
             guard let text, !text.isEmpty else { return [] }
-            var parts = text.split(separator: "\n", omittingEmptySubsequences: false)
+            var parts = text.textLines
             if parts.last == "" { parts.removeLast() }
             return parts.map { sign + $0 }
         }
@@ -109,7 +109,7 @@ public struct ToolCall: Equatable, Sendable {
         let lower = text.lowercased()
         if lower.hasPrefix("found "), let count = Int(lower.dropFirst(6).prefix { $0.isNumber }) { return count }
         if lower.hasPrefix("no matches found") || lower.hasPrefix("no files found") { return 0 }
-        return text.split(separator: "\n", omittingEmptySubsequences: false).count
+        return text.textLines.count
     }
 
     private func string(_ names: String...) -> String? {

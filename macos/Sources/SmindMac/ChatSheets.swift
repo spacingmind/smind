@@ -200,7 +200,7 @@ private struct BranchSheet: View {
     var body: some View {
         ActionSheet(
             title: isRetry ? "Edit and retry" : "Fork from here",
-            action: obstacle != nil ? "Go On with a Summary" : isRetry ? "Edit in a New Chat" : "Fork"
+            action: obstacle != nil ? "Go On with a Summary" : isRetry ? "Edit in a New Chat" : "Fork", mustStay: true
         ) {
             do {
                 if isRetry {

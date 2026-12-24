@@ -10,6 +10,11 @@ struct DaemonVersionTests {
         #expect(!older("0.1.0-dev+abc", "9.9.9") && !older("0.1.0", "dev") && !older("1.0", "2.0.0"))
     }
 
+    @Test func whatThisAppCannotUseIsKnownByItsVersion() {
+        #expect(["0.18.0", "v0.24.9", "0.24.0-dev+abc", "0.9.0"].allSatisfy { DaemonVersion($0).isTooOld })
+        #expect(["0.25.0", "v0.29.5", "0.29.5-dev+abc", "1.0.0", "dev", ""].allSatisfy { !DaemonVersion($0).isTooOld })
+    }
+
     @Test func onlyTheLastRunSaysThatTheDatabaseIsTooNew() {
         let mark = ManagedDaemon.startMark, no = "smind: schema too new: 90 > 80"
         #expect(ManagedDaemon.saysTooNew("\(mark)\nok\n\(mark)\n\(no)\n"))
@@ -78,6 +83,31 @@ struct ManagedDaemonTests {
             #expect(status.owner == .ours && status.pid != first && kill(first, 0) != 0)
             try await managed.install()
             #expect(await managed.status().owner == .ours, "an update over a running one")
+        }
+    }
+
+    /// It would open a database that a newer one has changed, and it does not know the events this app needs.
+    @Test func anOldInstalledDaemonIsNeverStarted() async throws {
+        try await with { live, managed in
+            try FileManager.default.createDirectory(at: managed.layout.binary.deletingLastPathComponent(), withIntermediateDirectories: true)
+            let ran = live.root.appendingPathComponent("ran")
+            func program(_ version: String) throws {
+                try makeProgram(managed.layout.binary, "#!/bin/sh\n[ \"$1\" = version ] && { echo 'smind \(version)'; exit 0; }\ntouch '\(ran.path)'\nexit 1\n")
+            }
+            try program("0.18.0")
+            let local = await LocalDaemon(managed)
+            #expect(await !local.startIfNeeded())
+            let status = try #require(await local.status)
+            #expect(status.isInstalled && !status.canStart && status.installed?.text == "0.18.0")
+            #expect(status.obstacle?.contains("0.18.0") == true)
+            await #expect(throws: DaemonError.tooOldForApp(DaemonVersion("0.18.0"))) { try await managed.start() }
+            await #expect(throws: DaemonError.tooOldForApp(DaemonVersion("0.18.0"))) { try await managed.restart() }
+            #expect(!FileManager.default.fileExists(atPath: ran.path))
+
+            // An update takes its place, and then it starts.
+            try await managed.install()
+            let now = await managed.status()
+            #expect(now.canStart && now.obstacle == nil && now.isReachable)
         }
     }
 

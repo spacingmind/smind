@@ -74,16 +74,20 @@ public final class DaemonConnection {
     @ObservationIgnored private let refused: @Sendable () async -> Void
     @ObservationIgnored private let connect: @Sendable () async throws -> RPCClient
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
+    /// How often a silent daemon is asked, and how long it may take. A big answer on a slow line is silence too.
+    @ObservationIgnored private let heartbeat: (pause: Duration, patience: Duration)
     @ObservationIgnored private var loop: Task<Void, Never>?
     @ObservationIgnored private var pause: Task<Void, Never>?
 
     public init(
         connect: @escaping @Sendable () async throws -> RPCClient,
         refused: @escaping @Sendable () async -> Void = {},
+        heartbeat: (pause: Duration, patience: Duration) = (.seconds(20), .seconds(30)),
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.connect = connect
         self.refused = refused
+        self.heartbeat = heartbeat
         self.sleep = sleep
     }
 
@@ -140,7 +144,11 @@ public final class DaemonConnection {
         do {
             rpc = try await connect()
             await rpc.start()
-            try await rpc.send("events.subscribe", Topics(topics: Self.topics))
+            do { try await rpc.send("events.subscribe", Topics(topics: Self.topics)) } catch {
+                await rpc.close()
+                if let error = error as? RPCError, error.message.contains("unknown topic") { throw ConnectError.daemonTooOld }
+                throw error
+            }
         } catch {
             problem = error as? ConnectError
             if case .passwordNeeded = problem { await refused() }
@@ -154,7 +162,9 @@ public final class DaemonConnection {
         phase = .connected
         problem = nil
         onConnect(rpc)
+        let watch = Task { [heartbeat] in await rpc.watch(every: heartbeat.pause, patience: heartbeat.patience) }
         for await notification in rpc.notifications { onNotification(notification) }
+        watch.cancel()
         client = nil
         onDisconnect()
         return "The connection to the daemon was lost."

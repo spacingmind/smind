@@ -130,7 +130,7 @@ struct UndoFilesSheet: View {
     var body: some View {
         ActionSheet(
             title: "Undo the file changes of this turn?", action: "Undo Changes", isDestructive: true, isEnabled: result?.canGoOn == true,
-            isFinished: result.map { !$0.canGoOn } ?? false
+            isFinished: result.map { !$0.canGoOn } ?? false, mustStay: true
         ) {
             let done = try await app.chat.undoFiles(of: run, after: result)
             guard done.outcome == "refused" else { return true }

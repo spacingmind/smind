@@ -7,7 +7,7 @@ struct GitBar: View {
     @Environment(AppModel.self) private var app
     @Environment(\.openURL) private var openURL
     let task: TaskItem
-    @State private var isUpdating = false
+    private var isUpdating: Bool { app.git.updatingPR.contains(task.id) }
 
     var body: some View {
         if let git = app.git.byTask[task.id], let branch = git.branch {
@@ -70,12 +70,7 @@ struct GitBar: View {
         case .createPR: app.sheet = .createPR(task)
         case .archive: app.sheet = .archive(task)
         case .viewPR: if let url = git.pr?.webURL { openURL(url) }
-        case .updatePR:
-            isUpdating = true
-            app.perform {
-                defer { isUpdating = false }
-                try await app.git.updatePR(task.id)
-            }
+        case .updatePR: app.perform { try await app.git.updatePR(task.id) }
         }
     }
 }
@@ -122,7 +117,8 @@ struct UpdateSheet: View {
             }
         } else {
             ActionSheet(
-                title: git?.updateName ?? "Update", action: "Update", isEnabled: git?.actions?["updateFromBase"]?.enabled != false, isFinished: done != nil
+                title: git?.updateName ?? "Update", action: "Update", isEnabled: git?.actions?["updateFromBase"]?.enabled != false, isFinished: done != nil,
+                mustStay: true
             ) {
                 defer { app.worktree.refresh() }
                 do { done = try await app.git.update(task.id, rebasing: rebases).summary } catch let stopped as UpdateConflict { conflict = stopped }
@@ -407,7 +403,7 @@ struct PullRequestPanel: View {
     private func threads(_ pr: PRDetails) -> some View {
         let all = pr.threads.items ?? []
         return section("Conversations", all.isEmpty ? "none" : "\(pr.unresolved.count) unresolved") {
-            if !pr.unresolved.isEmpty { Button("Send All Unresolved to the Agent") { app.write(toChat: pr.promptForUnresolved()) } }
+            if !pr.unresolved.isEmpty { Button("Send All Unresolved to the Agent") { app.write(toChat: pr.promptForUnresolved(), app.chat.draftKey) } }
             ForEach(all.filter { !$0.isResolved } + all.filter(\.isResolved)) { ConversationView(thread: $0, pr: pr) }
             if pr.threads.truncated { Text("GitHub has more conversations than are shown here.").font(.caption).foregroundStyle(.secondary) }
         }
@@ -465,10 +461,11 @@ private struct CheckRow: View {
 
     private func send() {
         isSending = true
+        let key = app.chat.draftKey
         Task {
             // A check without a log is still worth its name.
             let log = try? await app.pullRequest.log(of: check)
-            app.write(toChat: pr.prompt(check, log: log))
+            app.write(toChat: pr.prompt(check, log: log), key)
             isSending = false
         }
     }
@@ -496,7 +493,7 @@ private struct ConversationView: View {
                     }
                 }
                 HStack {
-                    Button("Send to Agent") { app.write(toChat: pr.prompt(thread)) }
+                    Button("Send to Agent") { app.write(toChat: pr.prompt(thread), app.chat.draftKey) }
                     // GitHub's text: only a file of this worktree opens.
                     if !thread.isOutdated, let place = FilePlace(thread.place, in: nil) { Button("Open File") { app.openFile(place.path, line: place.line) } }
                 }

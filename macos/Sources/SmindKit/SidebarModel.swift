@@ -91,6 +91,11 @@ public final class SidebarModel {
         tasksByID.values.filter { $0.parentID == task.id && $0.archivedAt == nil }.sorted { $0.id < $1.id }
     }
 
+    /// What goes when the space does, but for archived tasks.
+    public func tasks(in space: Space) -> [TaskItem] {
+        tasksByID.values.filter { $0.spaceID == space.id && $0.archivedAt == nil }.sorted { $0.id < $1.id }
+    }
+
     /// Shows a task this app just made, without waiting for the next read.
     func add(_ task: TaskItem) {
         tasksByID[task.id] = task

@@ -6,9 +6,6 @@ import SwiftUI
 struct ChangesPanel: View {
     @Environment(AppModel.self) private var app
     let task: TaskItem
-    @State private var message = ""
-    @State private var isBusy = false
-    @State private var done: String?
 
     var body: some View {
         let tree = app.worktree
@@ -27,6 +24,8 @@ struct ChangesPanel: View {
             commitBox(tree)
         }
     }
+
+    private var isBusy: Bool { app.worktree.isBusy }
 
     private func summary(_ tree: Worktree) -> some View {
         let staged = tree.changed.filter(\.staged)
@@ -94,41 +93,27 @@ struct ChangesPanel: View {
                 .font(.callout)
                 Divider()
             }
-            TextField("Commit message", text: $message, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
+            TextField("Commit message", text: Binding(get: { tree.message }, set: { tree.message = $0 }), axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder)
             HStack {
                 Button("Draft with Agent") { draft() }
-                    .disabled(staged == 0 || app.chat.chatID == nil || isBusy)
+                    .disabled(staged == 0 || app.chat.chatID == nil || app.chat.isSending)
                     .help("Asks the open chat to write a message for what is staged")
                 Spacer()
                 Button(staged == 0 ? "Commit" : "Commit \(staged)") { commit() }
                     .buttonStyle(.borderedProminent)
-                    .disabled(staged == 0 || isBusy || message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(staged == 0 || isBusy || tree.message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-            if let done { Text(done).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+            if let commit = tree.lastCommit { Text("Committed \(commit.commit.prefix(7)): \(commit.subject)").font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
         }
         .padding(12)
     }
 
-    private func run(_ action: @escaping () async throws -> Void) {
-        isBusy = true
-        app.perform {
-            defer { isBusy = false }
-            try await action()
-        }
-    }
+    private func stage(_ paths: [String], _ staged: Bool) { app.perform { try await app.worktree.stage(paths, staged) } }
 
-    private func stage(_ paths: [String], _ staged: Bool) { run { try await app.worktree.stage(paths, staged) } }
-
-    private func commit() {
-        run {
-            let commit = try await app.worktree.commit(message)
-            message = ""
-            done = "Committed \(commit.commit.prefix(7)): \(commit.subject)"
-        }
-    }
+    private func commit() { app.perform { try await app.worktree.commit(app.worktree.message) } }
 
     private func draft() {
-        run {
+        app.perform {
             let prompt = "Draft a Conventional Commits message for the currently staged changes (`git diff --cached`). Reply with the message only in a fenced block; do not commit."
             if await app.chat.send(prompt), let id = app.chat.chatID { app.workbench.show(chat: id) }
         }
@@ -237,7 +222,7 @@ private struct FileDiffView: View {
     let width: CGFloat
 
     @State private var diff: FileDiff?
-    @State private var tokens: [Int: [Syntax.Token]] = [:]
+    @State private var colors = FileDiff.Colors()
     @State private var failure: String?
     @State private var hasRead = false
     @State private var showsAll = false
@@ -275,9 +260,9 @@ private struct FileDiffView: View {
             hasRead = true
         }
         .task(id: diff) {
-            tokens = [:]
-            guard let diff, diff.count <= Self.mostLines, let syntax = Syntax(language: Syntax.language(path: diff.path)) else { return }
-            tokens = await Task.detached { diff.hunks.reduce(into: [:]) { $0.merge($1.tokens(syntax)) { $1 } } }.value
+            guard let diff, diff.count <= Self.mostLines, let syntax = Syntax(language: Syntax.language(path: diff.path)) else { return colors = .init() }
+            let new = await Task.detached { FileDiff.Colors(diff, syntax) }.value
+            if !Task.isCancelled { colors = new }
         }
     }
 
@@ -372,7 +357,7 @@ private struct FileDiffView: View {
         // An empty line still takes its height.
         guard !line.text.isEmpty else { return " " }
         let text = NSMutableAttributedString(string: line.text)
-        for token in tokens[line.id] ?? [] { text.addAttribute(.foregroundColor, value: token.kind.color, range: token.range) }
+        for token in colors.tokens(of: line) { text.addAttribute(.foregroundColor, value: token.kind.color, range: token.range) }
         if let edited = line.edited {
             text.addAttribute(.backgroundColor, value: (line.kind == .added ? NSColor.systemGreen : .systemRed).withAlphaComponent(0.3), range: NSRange(edited))
         }

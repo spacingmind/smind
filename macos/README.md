@@ -11,8 +11,8 @@ growing toward the Tauri app in `desktop/`, which it does not change or replace.
    run `xattr -dr com.apple.quarantine "/Applications/sMind Native.app"`, or open it once and allow it in System
    Settings > Privacy & Security.
 3. It connects to the daemon at `127.0.0.1:4648`. When none runs it starts the installed one, or offers to install the
-   one inside of the app. Daemons elsewhere are added in Settings > Connections: by address, over SSH, or with a relay
-   pairing link.
+   one inside of the app. It does not start or use a daemon before 0.25.0, which lacks events it needs. Daemons
+   elsewhere are added in Settings > Connections: by address, over SSH, or with a relay pairing link.
 
 It needs macOS 14 or later. It can run at the same time as the Tauri app, on the same daemon.
 

@@ -30,6 +30,10 @@ public struct Endpoint: Equatable, Sendable {
         guard (1...65535).contains(port) else { throw ConnectError.unexpected("This port does not exist.") }
         self.init(host: host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")).lowercased(), port: port)
         self.scheme = scheme
+        // "%20" in a host is read as a space, and no address can be written with one.
+        guard URL(string: "\(self.address)/")?.host != nil, !host.unicodeScalars.contains(where: { CharacterSet.whitespacesAndNewlines.contains($0) || CharacterSet.controlCharacters.contains($0) || "/?#@%\\".unicodeScalars.contains($0) }) else {
+            throw ConnectError.unexpected("This is not a host name.")
+        }
     }
 
     public var isLoopback: Bool { host == "localhost" || host.hasSuffix(".localhost") || host == "::1" || host.hasPrefix("127.") && host.split(separator: ".").count == 4 && host.allSatisfy { $0.isNumber || $0 == "." } }
@@ -72,6 +76,8 @@ public enum ConnectError: Error, Equatable, Sendable, LocalizedError {
     case tokenRefused
     /// Asks the user for the daemon's password, with what was wrong with the last one.
     case passwordNeeded(String?)
+    /// It does not know what this app asks for.
+    case daemonTooOld
     /// Someone has to let this device in, at the daemon.
     case approvalNeeded(String)
     case unexpected(String)
@@ -82,6 +88,7 @@ public enum ConnectError: Error, Equatable, Sendable, LocalizedError {
             "No smind daemon answers at \(address). Start it with `smind serve`, or open the sMind app."
         case .notReachable(let address): "The daemon at \(address) does not answer."
         case .passwordNeeded(let wrong): wrong ?? "This daemon wants its password."
+        case .daemonTooOld: "This daemon is too old for this app, which needs version \(DaemonVersion.oldest.text) or newer."
         case .approvalNeeded(let device): "This Mac waits to be let in. On the daemon's machine, run: smind relay devices approve \(device)"
         case .tokenRefused:
             "The daemon did not give this app its access token, and the token file could not be read."

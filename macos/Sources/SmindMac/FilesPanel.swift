@@ -22,11 +22,14 @@ struct SidePanel: View {
             .labelsHidden()
             .padding(8)
             Divider()
-            switch app.sidePage {
-            case .files: FilesPanel(task: task)
-            case .changes: ChangesPanel(task: task)
-            case .pullRequest: PullRequestPanel(task: task)
+            Group {
+                switch app.sidePage {
+                case .files: FilesPanel(task: task)
+                case .changes: ChangesPanel(task: task)
+                case .pullRequest: PullRequestPanel(task: task)
+                }
             }
+            .id(task.id)
         }
         .frame(maxHeight: .infinity, alignment: .top)
     }

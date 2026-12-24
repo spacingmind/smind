@@ -56,12 +56,17 @@ public final class LocalDaemon {
     public func dismissError() { error = nil }
 
     /// Starts the installed daemon when nothing runs, once for each time the app opens. It never installs or replaces one.
-    public func startIfNeeded() async {
-        guard !hasTriedToStart else { return }
-        hasTriedToStart = true
+    /// Returns true when it did.
+    public func startIfNeeded() async -> Bool {
         await refresh()
-        if let status, status.owner == .none, status.isInstalled, !status.isTooOldForDatabase { await run(.start) }
+        guard !hasTriedToStart else { return false }
+        hasTriedToStart = true
+        guard let status, status.owner == .none, status.canStart else { return false }
+        return await run(.start)
     }
+
+    /// The turns that end when the running daemon does. Nil when it does not say.
+    public func runningTurns() async -> Int? { await daemon.runningTurns() }
 
     /// The daemon that the apps look after is older than the one inside of this app.
     public var isUpdateOffered: Bool {

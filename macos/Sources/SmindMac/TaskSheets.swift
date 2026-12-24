@@ -17,6 +17,7 @@ enum TaskSheet: Identifiable {
     case addProject
     case addConnection
     case updateDaemon
+    case restartDaemon
     case firstRun
     case newSpace(Workspace)
     case deleteSpace(Space)
@@ -40,6 +41,7 @@ enum TaskSheet: Identifiable {
         case .addProject: "addProject"
         case .addConnection: "addConnection"
         case .updateDaemon: "updateDaemon"
+        case .restartDaemon: "restartDaemon"
         case .firstRun: "firstRun"
         case .newSpace(let workspace): "space-\(workspace.id)"
         case .deleteSpace(let space): "deleteSpace-\(space.id)"
@@ -111,6 +113,7 @@ struct TaskSheetView: View {
         case .addProject: AddProjectSheet()
         case .addConnection: AddConnectionSheet()
         case .updateDaemon: UpdateDaemonSheet()
+        case .restartDaemon: RestartDaemonSheet()
         case .firstRun: FirstRunSheet()
         case .newSpace(let workspace): NewSpaceSheet(workspace: workspace)
         case .deleteSpace(let space): DeleteSpaceSheet(space: space)
@@ -159,6 +162,7 @@ struct SetupSheet: View {
 
 /// The shape these sheets share: a title, the content, what went wrong, and the buttons.
 struct ActionSheet<Content: View>: View {
+    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     let title: String
     let action: String
@@ -166,48 +170,70 @@ struct ActionSheet<Content: View>: View {
     var isEnabled = true
     /// Leaves nothing but a button that closes.
     var isFinished = false
+    /// What comes back has to be read, so the sheet cannot be put away while it works.
+    var mustStay = false
     let run: @MainActor () async throws -> Bool
     @ViewBuilder let content: Content
-    @State private var isBusy = false
-    @State private var error: String?
+    @State private var work = SheetWork()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(title).font(.headline)
             content
-            if let error {
+            if let error = work.error {
                 Label(error, systemImage: "exclamationmark.triangle")
                     .foregroundStyle(.red)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
-                if isBusy { ProgressView().controlSize(.small) }
+                if work.isBusy { ProgressView().controlSize(.small) }
                 Spacer()
                 if isFinished {
                     Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
                 } else {
-                    Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                    // The daemon cannot be called back once it was asked, so nothing here says that it could.
+                    Button(work.isBusy ? "Hide" : "Cancel", role: .cancel) {
+                        work.hide()
+                        dismiss()
+                    }
+                    .keyboardShortcut(.cancelAction)
+                    .disabled(work.isBusy && mustStay)
+                    .help(work.isBusy ? "It goes on without this window" : "")
                     Button(action, role: isDestructive ? .destructive : nil) { act() }
                         .keyboardShortcut(.defaultAction)
-                        .disabled(!isEnabled || isBusy)
+                        .disabled(!isEnabled || work.isBusy)
                 }
             }
         }
         .padding(20)
         .frame(width: 480)
+        .interactiveDismissDisabled(work.isBusy)
     }
 
     private func act() {
-        isBusy = true
-        error = nil
-        Task {
-            do {
-                if try await run() { dismiss() }
-            } catch {
-                self.error = error.localizedDescription
-            }
-            isBusy = false
+        Task { if await work.finishes(run, orTells: { app.alert = "\(title)\n\($0)" }) { dismiss() } }
+    }
+}
+
+/// Outlives the sheet, so that a failure still finds its way to the user.
+@MainActor
+@Observable
+final class SheetWork {
+    private(set) var isBusy = false
+    private(set) var error: String?
+    private var isHidden = false
+
+    func hide() { isHidden = isBusy }
+
+    /// True when the sheet should close now. A hidden one is gone, and another may be open in its place.
+    func finishes(_ run: @MainActor () async throws -> Bool, orTells tell: @MainActor (String) -> Void) async -> Bool {
+        guard !isBusy else { return false }
+        (isBusy, error) = (true, nil)
+        defer { isBusy = false }
+        do { return try await run() && !isHidden } catch {
+            if isHidden { tell(error.localizedDescription) } else { self.error = error.localizedDescription }
+            return false
         }
     }
 }
@@ -359,7 +385,7 @@ private struct ArchiveFinishedSheet: View {
         let eligible = plan?.eligible ?? []
         ActionSheet(
             title: "Archive finished sub-tasks of “\(task.title)”?", action: "Archive \(eligible.count)", isDestructive: true,
-            isEnabled: !eligible.isEmpty, isFinished: outcome != nil
+            isEnabled: !eligible.isEmpty, isFinished: outcome != nil, mustStay: true
         ) {
             let done = try await app.sidebar.archiveFinished(eligible, under: task)
             outcome = done
@@ -443,7 +469,7 @@ private struct StopTreeSheet: View {
         let queued = plan?.queuedPrompts ?? 0
         ActionSheet(
             title: "Stop everything under “\(task.title)”?", action: "Stop All", isDestructive: true,
-            isEnabled: !runs.isEmpty || queued > 0, isFinished: outcome != nil
+            isEnabled: !runs.isEmpty || queued > 0, isFinished: outcome != nil, mustStay: true
         ) {
             let done = try await app.sidebar.stopTree(of: task, dryRun: false)
             outcome = done

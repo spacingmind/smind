@@ -177,6 +177,26 @@ public struct FileDiff: Equatable, Sendable, Identifiable {
     }
 }
 
+extension FileDiff {
+    /// The colors of a diff's lines. Looked up by the line itself: while a changed file is colored again, the colors of
+    /// the old text must not land on the new one, where they may not even fit.
+    public struct Colors: Sendable {
+        private var byLine: [Key: [Syntax.Token]] = [:]
+        private struct Key: Hashable { var id: Int; var text: String }
+
+        public init() {}
+
+        public init(_ diff: FileDiff, _ syntax: Syntax) {
+            for hunk in diff.hunks {
+                let tokens = hunk.tokens(syntax)
+                for line in hunk.lines { byLine[Key(id: line.id, text: line.text)] = tokens[line.id] }
+            }
+        }
+
+        public func tokens(of line: Line) -> [Syntax.Token] { byLine[Key(id: line.id, text: line.text)] ?? [] }
+    }
+}
+
 extension FileDiff.Hunk {
     /// Removed lines beside the added ones that follow them.
     public var pairs: [FileDiff.Pair] {

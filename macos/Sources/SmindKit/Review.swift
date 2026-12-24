@@ -57,7 +57,7 @@ public struct ReviewNote: Codable, Equatable, Identifiable, Sendable {
                 if note.isCut {
                     lines.append("  (excerpt cut to the \(mostLines)-line / \(mostCharacters)-character limit; the range above is the full selection)")
                 }
-                lines += note.body.trimmingCharacters(in: .whitespacesAndNewlines).components(separatedBy: "\n").map { "  \($0)" }
+                lines += note.body.trimmingCharacters(in: .whitespacesAndNewlines).textLines.map { "  \($0)" }
                 return lines.joined(separator: "\n")
             }
             return "### \(path)\n" + items.joined(separator: "\n")

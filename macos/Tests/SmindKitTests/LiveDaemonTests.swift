@@ -303,10 +303,13 @@ struct LiveDaemonTests {
             chat.open(taskID: task.id)
             try await eventually("the chat opens") { chat.chatID != nil && chat.attachmentLimits != nil }
             chat.options.choose(provider: "fake", model: "")
+            try "x".write(toFile: try #require(task.worktreePath) + "/named.txt", atomically: true, encoding: .utf8)
             let first = try #require(chat.chat)
             for prompt in ["one", "two"] {
                 chat.attach(name: "\(prompt).txt", mimeType: "text/plain", data: Data(prompt.utf8))
                 chat.setDraft(prompt, for: chat.draftKey)
+                if prompt == "one" { chat.mention("named.txt") }
+                let prompt = chat.draft(chat.draftKey).trimmingCharacters(in: .whitespacesAndNewlines)
                 await chat.sendDraft()
                 try await eventually("\(prompt) is done") { chat.runs.last?.prompt == prompt && chat.runs.last?.status == .done }
             }
@@ -333,7 +336,12 @@ struct LiveDaemonTests {
             try await eventually("the first chat is back") { chat.runs.count == 2 }
             try await chat.retry(chat.runs[0])
             #expect(chat.chat?.fork == nil, "nothing comes before the first turn")
-            #expect(chat.draft(chat.draftKey) == "one")
+            #expect(chat.draft(chat.draftKey).hasPrefix("one") && chat.draft(chat.draftKey).contains("@named.txt"))
+            try await eventually("the new chat knows its agent") { chat.options.config != nil }
+            await chat.sendDraft()
+            try await eventually("the retry carries what the prompt named, and its file") {
+                chat.runs.last?.status == .done && Set(chat.runs.last?.attachments.compactMap { $0.path ?? $0.name } ?? []) == ["named.txt", "one.txt"]
+            }
 
             try await chat.archive(first)
             try await eventually("the archived chat leaves") { !chat.chats.contains { $0.id == first.id } }
@@ -370,15 +378,26 @@ struct LiveDaemonTests {
             let workspace = try #require(sidebar.sections.first?.workspace)
             try await sidebar.createSpace("Later", in: workspace.id)
             try await eventually("the space shows") { sidebar.spaces(in: workspace.id).map(\.title) == ["Later"] }
-            try await sidebar.delete(sidebar.spaces(in: workspace.id)[0])
-            try await eventually("it is gone") { sidebar.spaces(in: workspace.id).isEmpty }
+            // What the sheet says about a space is what the daemon does: its tasks go too.
+            let space = sidebar.spaces(in: workspace.id)[0]
+            struct NewTask: Encodable, Sendable { var workspaceId, spaceId: Int64; var title: String }
+            let inside: TaskItem = try await app.call("task.create", NewTask(workspaceId: workspace.id, spaceId: space.id, title: "Inside"))
+            let old: TaskItem = try await app.call("task.create", NewTask(workspaceId: workspace.id, spaceId: space.id, title: "Archived"))
+            try await sidebar.archive(old, deletingBranch: false, force: false)
+            try await eventually("both are counted") { sidebar.tasks(in: space).map(\.id) == [inside.id] }
+            #expect(try await sidebar.archivedTasks(in: workspace.id).filter { $0.spaceID == space.id }.map(\.id) == [old.id])
+            try await sidebar.delete(space)
+            try await eventually("it is gone, with its tasks and no other") {
+                sidebar.spaces(in: workspace.id).isEmpty && sidebar.task(inside.id) == nil && sidebar.task(task.id) != nil
+            }
+            #expect(try await sidebar.archivedTasks(in: workspace.id).isEmpty)
 
-            let old = try await sidebar.settings(of: workspace)
-            #expect(old.setupScript == "" && old.detectedBase == "main")
-            var new = old
+            let before = try await sidebar.settings(of: workspace)
+            #expect(before.setupScript == "" && before.detectedBase == "main")
+            var new = before
             new.setupScript = "echo ready"
             new.defaultBase = "main"
-            try await sidebar.save(new, over: old, of: workspace)
+            try await sidebar.save(new, over: before, of: workspace)
             let saved = try await sidebar.settings(of: workspace)
             #expect(saved.setupScript == "echo ready" && saved.teardownScript == "" && saved.defaultBase == "main")
             #expect(try await !sidebar.readiness(of: workspace).isEmpty)
@@ -654,6 +673,15 @@ struct LiveDaemonTests {
             #expect(commit.subject == "feat: a file" && commit.files == 1)
             try await eventually("nothing is staged now") { !tree.changed.contains(where: \.staged) }
             #expect(tree.changed.contains { $0.path == "src/deep/a10.txt" }, "still differs from the base")
+
+            let named = "Tiếng Việt/báo cáo.txt"
+            try FileManager.default.createDirectory(at: root.appendingPathComponent("Tiếng Việt"), withIntermediateDirectories: true)
+            try write("xin chào\n", named)
+            tree.refresh()
+            try await eventually("a name outside of ASCII shows as it is") { tree.changed.contains { $0.path == named } }
+            #expect(tree.diffs[named]?.added == 1)
+            try await tree.stage([named], true)
+            try await eventually("it is staged") { tree.changed.first { $0.path == named }?.staged == true }
         }
     }
 

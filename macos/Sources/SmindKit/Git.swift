@@ -132,6 +132,8 @@ struct TaskFocus: Encodable, Sendable {
 @Observable
 public final class GitModel {
     public private(set) var byTask: [Int64: TaskGit] = [:]
+    /// Tasks whose pull request is being brought up to date.
+    public internal(set) var updatingPR: Set<Int64> = []
 
     @ObservationIgnored private(set) var client: RPCClient?
     @ObservationIgnored private var taskID: Int64?

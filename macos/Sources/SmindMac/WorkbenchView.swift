@@ -113,7 +113,7 @@ private struct PaneView: View {
 
     @ViewBuilder private var content: some View {
         if let tab = pane.activeTab {
-            // Its own view for each tab, so that nothing of one shows in the next.
+            // Its own view for each tab, so that nothing of one shows in the next. Two tasks can have the same file open.
             Group {
                 switch tab.kind {
                 case .chat: ChatView()
@@ -122,7 +122,7 @@ private struct PaneView: View {
                 case .diff: DiffTab(path: tab.value, task: task)
                 }
             }
-            .id(tab.kind == .chat ? "chat" : tab.id)
+            .id(tab.kind == .chat ? "chat" : "\(task.id) \(tab.id)")
         } else if pane.id == TaskLayout.mainPane {
             EmptyPane()
         }

@@ -31,7 +31,7 @@ public enum MarkdownBlock: Equatable, Sendable {
 
         // Swift reads "\r\n" as one character, which a split on "\n" would miss.
         let source = source.replacingOccurrences(of: "\r\n", with: "\n")
-        for line in source.split(separator: "\n", omittingEmptySubsequences: false) {
+        for line in source.textLines {
             let indent = line.prefix(while: { $0 == " " }).count
             let text = line.dropFirst(indent)
             if var open = fence {

@@ -15,7 +15,7 @@ struct ToolRow: View {
             HStack(spacing: 6) {
                 ToolStatus(status: call.status)
                 Image(systemName: call.symbol).foregroundStyle(.secondary).frame(width: 16).accessibilityLabel(call.kindName)
-                Text(call.headline.split(separator: "\n").first.map(String.init) ?? "")
+                Text(call.headline.textLines.first.map(String.init) ?? "")
                     .font(.callout.monospaced())
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -123,7 +123,9 @@ private struct ToolBody: View {
                 // An error is most often at the end.
                 if !output.isEmpty { LongText(text: output, showsEnd: call.status == "failure") }
             case .edit where call.diff != nil:
-                DiffText(text: String((call.diff ?? "").prefix(LongText.mostCharacters)))
+                let diff = TextExcerpt(call.diff ?? "")
+                DiffText(text: diff.lines.joined(separator: "\n"))
+                if diff.isCut || diff.cutLines > 0 { Text("Only a part is shown. The changes panel has all of it.").font(.caption).foregroundStyle(.secondary) }
                 if call.status == "failure", !output.isEmpty { LongText(text: output, showsEnd: true) }
             case .read where !output.isEmpty && call.status != "failure":
                 LongText(text: output, firstLine: call.firstLine)
@@ -148,7 +150,6 @@ private struct ToolBody: View {
 /// Output of any length: a few lines, and more on request. A tool can return megabytes, and laying all of that out would
 /// freeze the window, so there is an end to "more".
 private struct LongText: View {
-    static let mostCharacters = 60_000
     private static let fewLines = 12
 
     let text: String
@@ -157,8 +158,8 @@ private struct LongText: View {
     @State private var showsAll = false
 
     var body: some View {
-        let capped = showsEnd ? text.suffix(Self.mostCharacters) : text.prefix(Self.mostCharacters)
-        let lines = capped.split(separator: "\n", omittingEmptySubsequences: false).map { $0.prefix(2000) }
+        let excerpt = TextExcerpt(text, fromEnd: showsEnd)
+        let lines = excerpt.lines
         let isLong = lines.count > Self.fewLines + 4
         let shown = !isLong || showsAll ? lines[...] : showsEnd ? lines.suffix(Self.fewLines) : lines.prefix(Self.fewLines)
         VStack(alignment: .leading, spacing: 3) {
@@ -184,9 +185,9 @@ private struct LongText: View {
                 if isLong {
                     Button(showsAll ? "Show Less" : "Show All \(lines.count) Lines") { showsAll.toggle() }.buttonStyle(.link)
                 }
-                if capped.count != text.count {
-                    Text(showsEnd ? "Only the end is loaded." : "Only the start is loaded.").foregroundStyle(.secondary)
-                }
+                if excerpt.isCut { Text(showsEnd ? "Only the end is shown." : "Only the start is shown.").foregroundStyle(.secondary) }
+                if excerpt.cutLines > 0 { Text("The ends of very long lines are left out.").foregroundStyle(.secondary) }
+                if excerpt.isCut || excerpt.cutLines > 0 { Button("Copy All") { NSPasteboard.general.copy(text) }.buttonStyle(.link) }
             }
             .font(.caption)
         }

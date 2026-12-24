@@ -10,10 +10,11 @@ extension ChatModel {
     func attach(_ urls: [URL]) -> Bool {
         let files = urls.filter(\.isFileURL)
         guard attachmentLimits != nil, !files.isEmpty else { return false }
+        let key = draftKey
         Task {
             for file in files {
                 let type = UTType(filenameExtension: file.pathExtension)?.preferredMIMEType
-                await attach(file: file, mimeType: type ?? "application/octet-stream")
+                await attach(file: file, mimeType: type ?? "application/octet-stream", to: key)
             }
         }
         return true
@@ -61,10 +62,19 @@ struct AttachmentTray: View {
 
     var body: some View {
         let key = chat.draftKey
-        let files = chat.attachments(key)
-        if !files.isEmpty {
+        let files = chat.attachments(key), references = chat.references(key)
+        if !files.isEmpty || !references.isEmpty {
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
+                    ForEach(references) { item in
+                        HStack(spacing: 6) {
+                            Label(item.label, systemImage: item.number == nil ? "doc.text" : "arrow.triangle.pull").lineLimit(1).frame(maxWidth: 200)
+                            Button("Remove \(item.label)", systemImage: "xmark") { chat.drop(item, from: key) }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                        }
+                        .font(.callout)
+                        .padding(6)
+                        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 8))
+                    }
                     ForEach(files) { file in
                         HStack(spacing: 6) {
                             if file.isImage, let image = NSImage(data: file.data) {

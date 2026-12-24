@@ -222,6 +222,8 @@ public struct FilePlace: Equatable, Sendable {
     /// Relative to the worktree.
     public var path: String
     public var line: Int?
+    /// No file this app opens is longer, and a program can print any number.
+    static let lastLine = 100_000_000
 
     /// Nil for a path outside of the worktree, which this app never opens on a program's word.
     public init?(_ text: String, in worktree: String?) {
@@ -230,7 +232,7 @@ public struct FilePlace: Equatable, Sendable {
         while let last = path.last, (wrapping + ":.").contains(last) { path.removeLast() }
         if path.hasPrefix("file://"), let url = URL(string: path) { path = url.path }
         var numbers: [Int] = []
-        while numbers.count < 2, let colon = path.lastIndex(of: ":"), let number = Int(path[path.index(after: colon)...]), number > 0 {
+        while numbers.count < 2, let colon = path.lastIndex(of: ":"), let number = Int(path[path.index(after: colon)...]), (1...Self.lastLine).contains(number) {
             numbers.insert(number, at: 0)
             path = String(path[..<colon])
         }
