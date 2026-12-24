@@ -25,7 +25,7 @@ final class Hub {
     private var link: DaemonLink
     let shortcuts = ShortcutTable(
         AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
-        read: { UserDefaults.standard.data(forKey: "shortcuts") }, write: { UserDefaults.standard.set($0, forKey: "shortcuts") }
+        fixed: AppAction.fixed, read: { UserDefaults.standard.data(forKey: "shortcuts") }, write: { UserDefaults.standard.set($0, forKey: "shortcuts") }
     )
 
     /// The main window first.

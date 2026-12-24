@@ -20,7 +20,8 @@ struct ShortcutTests {
             .init(id: "c", title: "C", section: "S", standard: nil),
         ]
         var saved: Data?
-        let table = ShortcutTable(actions, write: { saved = $0 })
+        let table = ShortcutTable(actions, fixed: [Shortcut("s"): "Save"], write: { saved = $0 })
+        #expect(table.problem(Shortcut("s"))?.contains("Save") == true && table.problem(Shortcut("j")) == nil)
         #expect(table["b"] == Shortcut("b") && table["c"] == nil && !table.hasChanges)
         table.set(Shortcut("b"), for: "c")
         #expect(table["c"] == Shortcut("b") && table["b"] == nil, "keys start one action only")

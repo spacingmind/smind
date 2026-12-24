@@ -6,11 +6,12 @@ struct SettingsView: View {
         TabView {
             GeneralPreferences().tabItem { Label("General", systemImage: "gearshape") }
             NoticePreferences().tabItem { Label("Notifications", systemImage: "bell.badge") }
+            ShortcutList(isEditable: true).padding(16).tabItem { Label("Shortcuts", systemImage: "keyboard") }
             TerminalPreferences().tabItem { Label("Terminal", systemImage: "terminal") }
             DaemonSettings().tabItem { Label("Daemon", systemImage: "gearshape.2") }
             ConnectionSettings().tabItem { Label("Connections", systemImage: "network") }
         }
-        .frame(width: 520, height: 420)
+        .frame(width: 620, height: 480)
     }
 }
 

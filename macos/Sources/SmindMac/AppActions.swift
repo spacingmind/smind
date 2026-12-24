@@ -27,6 +27,16 @@ struct AppAction: Identifiable {
         return found
     }
 
+    /// Menu items that are no actions of this list.
+    static let fixed: [Shortcut: String] = {
+        var keys = [Shortcut("s"): "Save", Shortcut("w", [.command, .shift]): "Close Window"]
+        for number in 1...9 {
+            keys[Shortcut("\(number)")] = "Tab \(number)"
+            keys[Shortcut("\(number)", [.control])] = "Task \(number)"
+        }
+        return keys
+    }()
+
     private static func hasTask(_ app: AppModel) -> Bool { app.selectedTask != nil }
 
     private static let general: [AppAction] = [

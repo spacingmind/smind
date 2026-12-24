@@ -87,12 +87,15 @@ public final class ShortcutTable {
     }
 
     public let actions: [Action]
+    /// Keys of menu items that stay as they are, with the items' names.
+    public let fixed: [Shortcut: String]
     /// Nil inside for an action whose keys the user took away.
     private var chosen: [String: Shortcut?]
     @ObservationIgnored private let write: (Data) -> Void
 
-    public init(_ actions: [Action], read: () -> Data? = { nil }, write: @escaping (Data) -> Void = { _ in }) {
+    public init(_ actions: [Action], fixed: [Shortcut: String] = [:], read: () -> Data? = { nil }, write: @escaping (Data) -> Void = { _ in }) {
         self.actions = actions
+        self.fixed = fixed
         self.write = write
         let saved = read().flatMap { try? JSONDecoder().decode([String: String].self, from: $0) } ?? [:]
         // An unreadable entry falls back to the standard.
@@ -111,6 +114,11 @@ public final class ShortcutTable {
 
     /// Other actions that these keys start.
     public func others(with shortcut: Shortcut, than id: String) -> [Action] { actions.filter { $0.id != id && self[$0.id] == shortcut } }
+
+    /// Why no action may have these keys, if so.
+    public func problem(_ shortcut: Shortcut) -> String? {
+        shortcut.problem ?? fixed[shortcut].map { "\(shortcut) is “\($0)”, which stays as it is." }
+    }
 
     /// Takes the keys away from any other action. Nil leaves the action without any.
     public func set(_ shortcut: Shortcut?, for id: String) {

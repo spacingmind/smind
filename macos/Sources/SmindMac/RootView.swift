@@ -23,13 +23,19 @@ struct RootView: View {
             app.hub.openMainWindow = { openWindow(id: "main") }
             app.hub.openSettings = { openSettings() }
         }
+        .modifier(FinderOverlay())
         .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
+        .sheet(isPresented: $app.showsShortcuts) { ShortcutSheet() }
         .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK") {}
         } message: {
             Text(app.alert ?? "")
         }
         .toolbar {
+            ToolbarItemGroup(placement: .navigation) {
+                Button("Back", systemImage: "chevron.left") { app.go(-1) }.disabled(!app.canGo(-1)).help("Back to the task before")
+                Button("Forward", systemImage: "chevron.right") { app.go(1) }.disabled(!app.canGo(1)).help("Forward")
+            }
             if let task = app.selectedTask, task.worktreePath != nil, app.isDaemonHere {
                 ToolbarItem(placement: .primaryAction) { OpenInButton(task: task) }
             }
