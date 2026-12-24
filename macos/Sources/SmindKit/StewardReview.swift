@@ -39,7 +39,8 @@ public struct StewardReview: Decodable, Identifiable, Equatable, Sendable {
         public var model: String?
         public var criteria: [Criterion]?
 
-        public var name: String { ["standards": "Standards", "spec": "Spec"][axis] ?? (axis.isEmpty ? "Axis" : axis) }
+        public var name: String { Self.name(of: axis) }
+        public static func name(of axis: String) -> String { ["standards": "Standards", "spec": "Spec"][axis] ?? (axis.isEmpty ? "Axis" : axis) }
         /// Nobody asked for it, so the review as a whole can never accept.
         public var isNotRun: Bool { status == "blocked" && blockedReason == "not_run" }
 

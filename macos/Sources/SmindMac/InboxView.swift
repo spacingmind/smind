@@ -268,7 +268,7 @@ struct StewardReviewView: View {
             if !review.findingsByFile.isEmpty {
                 part("Findings") {
                     ForEach(review.findingsByFile) { group in
-                        Text((group.axis.map { StewardReview.Axis(axis: $0, status: "done").name + ": " } ?? "") + group.file).font(.callout.monospaced().bold())
+                        Text((group.axis.map { StewardReview.Axis.name(of: $0) + ": " } ?? "") + group.file).font(.callout.monospaced().bold())
                         ForEach(Array(group.findings.enumerated()), id: \.offset) { FindingRow(finding: $0.element) }
                     }
                 }
