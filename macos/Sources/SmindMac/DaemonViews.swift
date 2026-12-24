@@ -29,6 +29,14 @@ struct ConnectionBanner: View {
                 Button("Update…") { app.sheet = .updateDaemon }
                 Button("Not Now") { dismissed = "\(version.text) \(bundled.text)" }
             }
+        } else if app.isMain, app.hub.crashes.latest != nil {
+            bar("exclamationmark.triangle", "sMind Native quit unexpectedly the last time. A report is on this Mac. Nothing was sent.") {
+                Button("Show Report") {
+                    app.hub.crashes.reveal()
+                    app.hub.crashes.latest = nil
+                }
+                Button("Dismiss") { app.hub.crashes.latest = nil }
+            }
         }
     }
 

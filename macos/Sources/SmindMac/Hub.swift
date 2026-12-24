@@ -24,6 +24,7 @@ final class Hub {
     let memory: Memory
     let notices = NoticeCenter()
     let updater = AppUpdater.forThisApp()
+    let crashes = CrashKeeper()
     private var link: DaemonLink
     let shortcuts = ShortcutTable(
         AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
@@ -221,6 +222,7 @@ final class Hub {
         hasStarted = true
         watchWindows()
         notices.start()
+        crashes.look()
         follow { [sidebar] in sidebar.waiting.count } then: { NSApp.dockTile.badgeLabel = $0 > 0 ? "\($0)" : nil }
         focusChanged()
         start()

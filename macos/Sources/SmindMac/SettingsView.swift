@@ -55,6 +55,7 @@ private struct GeneralPreferences: View {
                 }
                 if let error { Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
             }
+            CrashSettings()
         }
         .formStyle(.grouped)
         .onAppear(perform: readLinkOwner)
