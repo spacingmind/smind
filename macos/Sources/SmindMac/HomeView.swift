@@ -6,6 +6,7 @@ extension AppModel.Page {
         switch self {
         case .home: "Home"
         case .inbox: "Inbox"
+        case .automations: "Automations"
         }
     }
 
@@ -13,6 +14,7 @@ extension AppModel.Page {
         switch self {
         case .home: "house"
         case .inbox: "tray"
+        case .automations: "clock.arrow.2.circlepath"
         }
     }
 }

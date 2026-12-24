@@ -103,6 +103,7 @@ struct WorkArea: View {
             switch app.page {
             case .home: HomeView()
             case .inbox: InboxView()
+            case .automations: AutomationsPage()
             }
         } else {
             ContentUnavailableView("This task is not there any more", systemImage: "archivebox")

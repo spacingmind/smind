@@ -715,6 +715,46 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func automationsAreKept() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let project = try #require(app.sidebar.sections.first).id
+            var profile = ProfileDraft()
+            profile.name = "Helper"
+            profile.choose(provider: "fake", model: "", from: nil)
+            let helper = try await ProfileSettings(client).save(profile, provider: nil)
+            let settings = AutomationSettings(client)
+            #expect(try await settings.list().automations.isEmpty)
+
+            var draft = Automation.Definition()
+            (draft.name, draft.workspaceId, draft.signal.cron) = (" Nightly ", project, "0 3 * * *")
+            (draft.template.profileId, draft.template.model, draft.template.titleTemplate, draft.template.promptTemplate) = (helper.id, "m", "t", "p")
+            #expect(draft.problem == nil)
+            let made = try await settings.save(draft, as: nil)
+            #expect(!made.enabled && made.definition.name == "Nightly" && made.definition.rails.maxRunsPerHour == 2)
+            var next = made.definition
+            next.template.budgetUsd = 1.5
+            #expect(try await settings.save(next, as: made.id).definition.template.budgetUsd == 1.5)
+            try await settings.turn(made.id, on: true)
+            #expect(try await settings.list().automations.first?.enabled == true)
+            #expect(try await settings.history(of: made.id).events.isEmpty)
+            #expect(try await settings.memory(of: made.id).isEmpty)
+            try await settings.clearMemory(of: made.id)
+            try await settings.delete(made.id)
+            #expect(try await settings.list().automations.isEmpty)
+
+            struct Save: Encodable { var workspaceId: Int64; var definition = "name: two\nsteps:\n  - id: one\n    profile: Helper\n    brief: Say hello.\n" }
+            try await client.send("workflow.save", Save(workspaceId: project))
+            let flows = Workflows(client)
+            let flow = try #require(try await flows.list(in: project).first)
+            #expect(flow.name == "two" && flow.steps == 1)
+            #expect(try await flows.runs().isEmpty)
+            let run = try await flows.start(flow.id, input: "")
+            #expect(try await flows.runs().first?.id == run.id)
+            _ = try await flows.steps(of: run.id)
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)

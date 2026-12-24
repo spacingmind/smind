@@ -73,6 +73,7 @@ struct AppAction: Identifiable {
         AppAction(id: "panel.agents", title: "Show Agents", section: .navigation, symbol: "list.bullet.indent", standard: Shortcut("a", [.command, .shift]), words: ["sub-tasks", "tree", "context", "cost"], isEnabled: hasTask) { $0.show(.agents) },
         AppAction(id: "home.open", title: "Home", section: .navigation, symbol: "house", standard: Shortcut("h", [.command, .shift]), words: ["start"], isEnabled: { $0.isMain }) { $0.show(.home) },
         AppAction(id: "inbox.open", title: "Inbox", section: .navigation, symbol: "tray", standard: Shortcut("i", [.command, .shift]), words: ["waiting", "review", "approve"], isEnabled: { $0.isMain }) { $0.show(.inbox) },
+        AppAction(id: "automations.open", title: "Automations", section: .navigation, symbol: "clock.arrow.2.circlepath", words: ["schedule", "cron", "workflow"], isEnabled: { $0.isMain }) { $0.show(.automations) },
         AppAction(id: "task.new", title: "New Task…", section: .navigation, symbol: "square.and.pencil", standard: Shortcut("n", [.command, .shift]), isEnabled: { !$0.sidebar.sections.isEmpty }) { $0.newTask() },
         AppAction(id: "task.window", title: "Open Task in Its Own Window", section: .navigation, symbol: "macwindow.on.rectangle", standard: Shortcut("n", [.command, .control]), isEnabled: { $0.isMain && $0.selectedTask != nil }) { app in
             if let task = app.selectedTask { app.hub.openWindow(for: task) }

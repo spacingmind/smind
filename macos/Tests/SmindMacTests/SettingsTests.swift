@@ -43,6 +43,14 @@ private let answers: [String: String] = [
      "window":{"expires_at":"2030-01-01T00:00:00Z","remaining":1}}
     """,
     "relay.offer.create": #"{"url":"https://x.y/#z","expires_at":"2030-01-01T00:00:00Z","remaining":1,"warning":"w"}"#,
+    "automation.list": """
+    {"enabled":true,"paused":false,"automations":[{"id":1,"name":"a","enabled":true,"workspaceId":1,"signal":{"kind":"cron","cron":"0 3 * * *"},"template":{"profileId":9,"model":"m","mode":"x","titleTemplate":"t","promptTemplate":"p","budgetUsd":1,"maxRunMinutes":1},
+      "rails":{"maxRunsPerHour":1,"pauseAfterFailures":1,"memoryEnabled":true,"memoryMaxBytes":1},"status":"paused","pausedReason":"","budgetBlocked":true,"memoryEnabled":true}]}
+    """,
+    "automation.audit": #"{"rows":[{"id":1,"decision":"capped","reason":"r","manual":true,"catchup":true,"taskId":null,"outcome":"o","note":"n","createdAt":"2026-01-01T00:00:00Z"}]}"#,
+    "automation.memory.get": #"{"memory":"m"}"#,
+    "workflow.runs": #"{"runs":[{"id":1,"workspaceId":1,"name":"w","status":"failed","taskId":3,"origin":"agent","error":"e","startedAt":"2026-01-01T00:00:00Z"}]}"#,
+    "config.get": #"{"keys":[{"key":"k","value":"true","default":"false","source":"env","env":"E","restart":true,"writable":false}]}"#,
     "workspace.list": #"[{"ID":1,"Title":"One","Path":"/one"}]"#,
     "memory.list": #"{"entries":[{"id":1,"workspaceId":1,"scope":"task","taskId":4,"kind":"odd","body":"b","status":"pending","version":2,"author":"agent:task:4","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
     "workspace.agentContext.get": #"{"workspaceId":1,"context":{"snapshot":true,"git":true,"tree":true,"commands":true,"byteCap":2048,"notes":"n"},"preview":"p","snapshot":"s","maxNotesBytes":4096,"minByteCap":256,"maxByteCap":8192,"previewDir":"/one"}"#,
@@ -117,6 +125,19 @@ struct SettingsTests {
             try await draw(sheet.id, RemoteSheetView(sheet: sheet, source: source), in: app)
         }
         #expect(PairSheet.code("https://x.y/#z") != nil)
+    }
+
+    @Test func automationsDraw() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        app.hub.changes.connected(client)
+        let source = PageSource(client: client, reload: {}), one = try #require(try await AutomationSettings(client).list().automations.first)
+        try await draw("page", AutomationsPage(), in: app)
+        try await draw("new", AutomationEditor(automation: nil, profiles: [], source: source), in: app)
+        try await draw("edit", AutomationEditor(automation: one, profiles: [], source: source), in: app)
+        try await draw("history", AutomationHistory(automation: one, source: source), in: app)
+        try await draw("delete", DeleteAutomationSheet(automation: one, source: source), in: app)
+        try await draw("follow-up", FollowUpSheet(saved: nil, draft: FollowUp.definition(for: 1, in: 1, chat: 1, pr: 1), isWatched: false, areOn: false, source: source), in: app)
     }
 
     @Test func everyProviderAndItsSheetsDraw() async throws {
