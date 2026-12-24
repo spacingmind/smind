@@ -18,7 +18,7 @@ public final class RunEntry: Identifiable {
 
     public var items: [TimelineItem] { timeline.items }
     public var pendingPermissions: [PendingPermission] { timeline.pendingPermissions }
-    public var hasPendingQuestion: Bool { !timeline.pendingQuestions.isEmpty }
+    public var pendingQuestions: [PendingQuestion] { timeline.pendingQuestions }
     public var isRunning: Bool { status == .running }
 
     init(_ run: RunSummary) {
@@ -238,6 +238,28 @@ public final class ChatModel {
         return try await connected().call(
             "permission.revealHeredoc", Params(permissionId: permission.id, index: heredoc.index)
         )
+    }
+
+    public func answer(_ question: PendingQuestion, with answers: [QuestionForm.Answer], in run: RunEntry) async throws {
+        try await connected().send("run.answerQuestion", QuestionReply(
+            runId: run.id, requestId: question.id, action: "answer", answers: answers
+        ))
+    }
+
+    /// The note tells the agent why.
+    public func decline(_ question: PendingQuestion, note: String, in run: RunEntry) async throws {
+        let note = note.trimmingCharacters(in: .whitespacesAndNewlines).clamped(to: QuestionForm.maxNote)
+        try await connected().send("run.answerQuestion", QuestionReply(
+            runId: run.id, requestId: question.id, action: "decline", note: note.isEmpty ? nil : note
+        ))
+    }
+
+    private struct QuestionReply: Encodable, Sendable {
+        var runId: String
+        var requestId: String
+        var action: String
+        var answers: [QuestionForm.Answer]?
+        var note: String?
     }
 
     private func connected() throws -> RPCClient {

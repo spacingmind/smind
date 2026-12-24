@@ -33,6 +33,10 @@ final class LiveDaemon: @unchecked Sendable {
             - id: fake
               label: Fake agent
               command: \(Self.agentPath!)
+            - id: asker
+              label: Asking agent
+              command: \(Self.agentPath!)
+              args: [elicit=form]
 
         """.write(to: home.appendingPathComponent("config.yaml"), atomically: true, encoding: .utf8)
         try git("init", "-q", "-b", "main")

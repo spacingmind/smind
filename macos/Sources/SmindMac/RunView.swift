@@ -21,10 +21,7 @@ struct RunView: View {
             }
             ForEach(run.items) { TimelineRow(item: $0) }
             ForEach(run.pendingPermissions) { PermissionCard(run: run, request: $0) }
-            if run.hasPendingQuestion {
-                Label("The agent has a question. Answer it in the sMind app.", systemImage: "questionmark.bubble")
-                    .foregroundStyle(.orange)
-            }
+            ForEach(run.pendingQuestions) { QuestionCard(run: run, pending: $0) }
             footer
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -32,7 +29,7 @@ struct RunView: View {
 
     @ViewBuilder private var footer: some View {
         if run.isRunning {
-            if run.pendingPermissions.isEmpty { ProgressView().controlSize(.small) }
+            if run.pendingPermissions.isEmpty, run.pendingQuestions.isEmpty { ProgressView().controlSize(.small) }
         } else if run.isLoading, run.items.isEmpty {
             ProgressView().controlSize(.small)
         } else if run.status == .stopped {

@@ -41,6 +41,9 @@ struct RunEvent: Decodable, Sendable {
     var options: [PermissionOption]?
     var detail: Lossy<PermissionDetail>?
     var optionId: String?
+    /// The question of a live event is in `request`, that of a stored one in `question`.
+    var request: Lossy<QuestionRequest>?
+    var question: Lossy<QuestionRequest>?
     var reason: String?
     var kind: String?
     var payload: JSONValue?
@@ -83,12 +86,12 @@ public struct TimelineItem: Identifiable, Equatable, Sendable {
 struct Timeline: Equatable, Sendable {
     private(set) var items: [TimelineItem] = []
     private(set) var pendingPermissions: [PendingPermission] = []
-    /// Agent questions still unanswered, by request id. The trial shows that one waits; it cannot answer it.
-    private(set) var pendingQuestions: Set<String> = []
+    private(set) var pendingQuestions: [PendingQuestion] = []
 
     private var toolRow: [String: Int] = [:]
     private var planRow: Int?
     private var permissionOptions: [String: [PermissionOption]] = [:]
+    private var questionTexts: [String: String] = [:]
 
     /// Agent housekeeping, not part of the conversation.
     private static let quietRawKinds: Set<String> = [
@@ -123,10 +126,16 @@ struct Timeline: Equatable, Sendable {
             pendingPermissions.removeAll { $0.id == id }
             append(.note(resolutionText(event, options: permissionOptions[id] ?? [])))
         case "question_request":
-            if let id = event.requestId { pendingQuestions.insert(id) }
+            guard let id = event.requestId else { return }
+            // One this app cannot read still shows, without questions: the agent waits, and the user can decline.
+            let request = (event.request ?? event.question)?.value ?? QuestionRequest(questions: [])
+            questionTexts[id] = request.questions.first?.text
+            pendingQuestions.removeAll { $0.id == id }
+            pendingQuestions.append(PendingQuestion(id: id, request: request))
         case "question_resolved":
-            if let id = event.requestId { pendingQuestions.remove(id) }
-            append(.note("The agent's question was closed"))
+            guard let id = event.requestId else { return }
+            pendingQuestions.removeAll { $0.id == id }
+            append(.note("\(questionTexts[id] ?? "The agent asked a question"): \(Self.questionEnding(event.reason))"))
         default:
             // "done", "usage", "mcp_servers", and anything newer: not a row.
             return
@@ -196,6 +205,18 @@ struct Timeline: Equatable, Sendable {
         } else {
             planRow = items.count
             append(.plan(entries))
+        }
+    }
+
+    private static func questionEnding(_ reason: String?) -> String {
+        switch reason {
+        case "human": "answered"
+        case "declined": "declined"
+        case "timeout": "no answer in time"
+        case "refused_secret": "refused, since secrets are not collected here"
+        case "repeat", "profile_decline", "no_human", "refused_unsupported": "declined automatically"
+        case "daemon_restart": "cancelled by a daemon restart"
+        default: "cancelled"
         }
     }
 

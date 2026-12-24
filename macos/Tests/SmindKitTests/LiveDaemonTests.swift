@@ -180,6 +180,43 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func aQuestionIsAnsweredOrDeclined() async throws {
+        struct NewProfile: Encodable, Sendable {
+            var name = "asker", provider = "asker", questions = "ask"
+            var agentQuestions = true
+        }
+        struct Profile: Decodable, Sendable { var ID: Int64 }
+        struct Start: Encodable, Sendable { var taskId, chatId: Int64; var provider = "asker", prompt = "go"; var profileId: Int64 }
+        try await withApp { app, task in
+            let profile: Profile = try await app.call("profile.create", NewProfile())
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil }
+            let start = Start(taskId: task.id, chatId: try #require(app.chat.chatID), profileId: profile.ID)
+            let _: Ignored = try await app.call("run.start", start)
+            try await eventually("the question shows") { app.chat.liveRun?.pendingQuestions.isEmpty == false }
+            #expect(app.sidebar.activity(of: task.id) == .needsYou)
+            var run = try #require(app.chat.liveRun)
+            var question = try #require(run.pendingQuestions.first)
+            var form = QuestionForm(question.request)
+            #expect(form.answers == nil, "nothing is picked in advance")
+            for q in form.questions {
+                if let option = q.options?.first { form.toggle(option.id, in: q) } else { form.setText("3", in: q) }
+            }
+            try await app.chat.answer(question, with: try #require(form.answers), in: run)
+            try await eventually("the agent gets the answer") { run.status == .done && !run.isLoading }
+            #expect(run.items.contains { if case .assistant(let text) = $0.kind { text.contains(#""env":"prod""#) } else { false } })
+
+            let _: Ignored = try await app.call("run.start", start)
+            try await eventually("it asks again") { app.chat.liveRun?.pendingQuestions.isEmpty == false }
+            run = try #require(app.chat.liveRun)
+            question = try #require(run.pendingQuestions.first)
+            try await app.chat.decline(question, note: "not now", in: run)
+            try await eventually("the run ends") { run.status == .done && !run.isLoading }
+            #expect(run.items.contains { if case .note(let text) = $0.kind { text.hasSuffix(": declined") } else { false } })
+            await #expect(throws: (any Error).self) { try await app.chat.decline(question, note: "", in: run) }
+        }
+    }
+
     @Test func terminalEchoesResizesAndEnds() async throws {
         try await withApp { app, task in
             app.terminal.resize(cols: 100, rows: 30)

@@ -61,8 +61,31 @@ struct TimelineTests {
         #expect(request.recommended?.id == "o")
     }
 
-    @Test func anUnreadableDetailStillAsks() throws {
-        let t = try timeline(#"[{"type":"permission_request","requestId":"p","summary":"Do it","options":[],"detail":{"kind":3}}]"#)
+    @Test func anUnreadableDetailOrQuestionStillAsks() throws {
+        let t = try timeline(#"[{"type":"permission_request","requestId":"p","summary":"Do it","options":[],"detail":{"kind":3}},{"type":"question_request","requestId":"q","question":{"questions":"?"}}]"#)
         #expect(t.pendingPermissions.first?.summary == "Do it")
+        #expect(t.pendingQuestions.first?.request.questions == [])
+        #expect(QuestionForm(try #require(t.pendingQuestions.first?.request)).answers == nil)
+    }
+
+    @Test func aQuestionFormNeedsEveryAnswer() throws {
+        let t = try timeline(#"[{"type":"question_request","requestId":"q","question":{"source":"s","questions":[{"id":"1","text":"Where?","kind":"single","options":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"allowOther":true},{"id":"2","text":"Which?","kind":"multi","options":[{"id":"c","label":"C"},{"id":"d","label":"D"}]}]}},{"type":"question_resolved","requestId":"q","reason":"timeout"}]"#)
+        #expect(t.pendingQuestions.isEmpty)
+        #expect(t.items.map(\.kind) == [.note("Where?: no answer in time")])
+
+        let request = try JSONDecoder().decode(QuestionRequest.self, from: Data(#"{"questions":[{"id":"1","text":"Where?","kind":"single","options":[{"id":"a","label":"A"},{"id":"b","label":"B"}],"allowOther":true},{"id":"2","text":"Which?","kind":"multi","options":[{"id":"c","label":"C"},{"id":"d","label":"D"}]}]}"#.utf8))
+        var form = QuestionForm(request)
+        let (one, many) = (form.questions[0], form.questions[1])
+        form.toggle("a", in: one)
+        form.toggle("b", in: one)
+        #expect(form.answers == nil)
+        form.toggle("c", in: many)
+        form.toggle("d", in: many)
+        form.toggle("c", in: many)
+        #expect(form.answers == [.init(questionId: "1", optionIds: ["b"]), .init(questionId: "2", optionIds: ["d"])])
+        form.setText(" elsewhere ", in: one)
+        #expect(form.answers?.first == .init(questionId: "1", text: "elsewhere"), "typing replaces the pick")
+        form.toggle("a", in: one)
+        #expect(form.text(in: "1") == "", "and picking replaces the text")
     }
 }
