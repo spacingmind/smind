@@ -1,0 +1,267 @@
+import SmindKit
+import SwiftUI
+
+struct NewTaskSheet: View {
+    @Environment(AppModel.self) private var app
+    let parent: TaskItem?
+    @State private var workspaceID: Int64
+    @State private var spaceID: Int64?
+    @State private var title = ""
+    @State private var usesWorktree = true
+    @State private var start = Start.head
+    @State private var branch: Branch?
+    @State private var checksOut = false
+    @State private var pullRequest: ForgeItem?
+    @State private var issue: ForgeItem?
+    @State private var stacksOnParent = true
+    @State private var branches: BranchList?
+    @FocusState private var isTitleFocused: Bool
+
+    private enum Start: CaseIterable { case head, branch, pullRequest, issue }
+
+    init(workspaceID: Int64, spaceID: Int64?, parent: TaskItem?) {
+        self.parent = parent
+        _workspaceID = State(initialValue: workspaceID)
+        _spaceID = State(initialValue: spaceID)
+    }
+
+    var body: some View {
+        let workspace = app.sidebar.workspace(workspaceID)
+        let hasGit = workspace?.hasGit != false
+        let spaces = app.sidebar.spaces(in: workspaceID)
+        ActionSheet(
+            title: parent.map { "New sub-task of “\($0.title)”" } ?? "New task", action: "Create Task", isEnabled: isComplete
+        ) {
+            try await create(hasGit: hasGit)
+            return true
+        } content: {
+            Form {
+                TextField("Title", text: $title).focused($isTitleFocused)
+                if parent == nil, app.sidebar.sections.count > 1 {
+                    Picker("Workspace", selection: $workspaceID) {
+                        ForEach(app.sidebar.sections) { Text($0.workspace.title).tag($0.id) }
+                    }
+                    .onChange(of: workspaceID) {
+                        spaceID = nil
+                        branch = nil
+                        pullRequest = nil
+                        issue = nil
+                    }
+                }
+                if !spaces.isEmpty {
+                    Picker("Space", selection: $spaceID) {
+                        Text("No Space").tag(Int64?.none)
+                        ForEach(spaces) { Text($0.title).tag(Optional($0.id)) }
+                    }
+                }
+                if hasGit {
+                    if usesWorktree {
+                        if let parent { base(parent) } else { startPicker }
+                    }
+                    Toggle("Work in a git worktree", isOn: $usesWorktree)
+                    if !usesWorktree { note("Runs in a scratch folder, without a branch or a list of changes.") }
+                } else {
+                    note("Runs directly in the workspace's folder.")
+                }
+            }
+            if hasGit, usesWorktree, parent == nil { choice }
+        }
+        .onAppear { isTitleFocused = true }
+        .task(id: workspaceID) {
+            branches = nil
+            branches = try? await app.sidebar.branches(in: workspaceID)
+        }
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var baseName: String { branches?.defaultBase.flatMap { $0.isEmpty ? nil : $0 } ?? "the workspace default" }
+
+    @ViewBuilder private func base(_ parent: TaskItem) -> some View {
+        if let parentBranch = parent.branch, parent.hasGit, !parentBranch.isEmpty {
+            Picker("Base", selection: $stacksOnParent) {
+                Text("Parent branch (\(parentBranch))").tag(true)
+                Text("Default base (\(baseName))").tag(false)
+            }
+            note(stacksOnParent
+                ? "Starts at the parent's last commit. Its uncommitted work is not included."
+                : "Starts at \(baseName), not stacked on the parent.")
+        } else {
+            note("The parent has no branch yet, so this starts from \(baseName).")
+        }
+    }
+
+    @ViewBuilder private var startPicker: some View {
+        Picker("Start from", selection: $start) {
+            Text("Workspace HEAD").tag(Start.head)
+            Text("Branch").tag(Start.branch)
+            Text("Pull Request").tag(Start.pullRequest)
+            Text("Issue").tag(Start.issue)
+        }
+        if start == .head { note("A new branch from \(baseName).") }
+    }
+
+    @ViewBuilder private var choice: some View {
+        switch start {
+        case .head: EmptyView()
+        case .branch:
+            if let branch {
+                Picked(title: branch.ref) { self.branch = nil }
+                Picker("Use it as", selection: $checksOut) {
+                    Text("Start of a new branch").tag(false)
+                    Text("The task's own branch").tag(true)
+                }
+                .pickerStyle(.radioGroup)
+                .labelsHidden()
+            } else {
+                SearchList(prompt: "Search branches", id: \Branch.self, key: workspaceID) { query in
+                    try await app.sidebar.branches(in: workspaceID, matching: query).branches ?? []
+                } row: { item in
+                    Text(item.name).lineLimit(1).truncationMode(.middle)
+                    Spacer()
+                    if item.remote == "origin" { Text("origin").foregroundStyle(.secondary) }
+                    if let ahead = item.ahead, ahead > 0 { Text("+\(ahead)").foregroundStyle(.secondary) }
+                    if let behind = item.behind, behind > 0 { Text("−\(behind)").foregroundStyle(.secondary) }
+                } pick: { branch = $0 }
+            }
+        case .pullRequest: forge(.pullRequest, $pullRequest)
+        case .issue: forge(.issue, $issue)
+        }
+    }
+
+    @ViewBuilder private func forge(_ kind: ForgeItem.Kind, _ picked: Binding<ForgeItem?>) -> some View {
+        if let item = picked.wrappedValue {
+            Picked(title: "#\(item.number) \(item.title)") { picked.wrappedValue = nil }
+            if item.fromFork == true { note("From a fork: setup scripts do not run on their own.") }
+        } else {
+            SearchList(
+                prompt: kind == .issue ? "Search issues" : "Search pull requests", id: \ForgeItem.id, key: workspaceID
+            ) { query in
+                try await app.sidebar.search(kind, in: workspaceID, matching: query)
+            } row: { item in
+                Text("#\(item.number)").foregroundStyle(.secondary)
+                Text(item.title).lineLimit(1)
+                Spacer()
+                if item.fromFork == true { Text("fork").foregroundStyle(.orange) }
+            } pick: { item in
+                picked.wrappedValue = item
+                if title.isEmpty { title = item.title }
+            }
+            // The two lists look alike to SwiftUI, and one must not keep the other's rows.
+            .id(kind)
+        }
+    }
+
+    private var isComplete: Bool {
+        guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        guard parent == nil, usesWorktree, app.sidebar.workspace(workspaceID)?.hasGit != false else { return true }
+        return switch start {
+        case .head: true
+        case .branch: branch != nil
+        case .pullRequest: pullRequest != nil
+        case .issue: issue != nil
+        }
+    }
+
+    private func create(hasGit: Bool) async throws {
+        var new = NewTask(workspaceID: workspaceID, title: title)
+        new.spaceID = spaceID
+        new.parentID = parent?.id
+        // A folder without git has no choice to make: the daemon knows what to do there.
+        new.usesWorktree = usesWorktree || !hasGit
+        if hasGit, usesWorktree {
+            if let parent {
+                if let own = parent.branch, parent.hasGit, !own.isEmpty, let ref = stacksOnParent ? own : branches?.defaultRef {
+                    new.start = .base(ref)
+                }
+            } else {
+                switch start {
+                case .branch: if let branch { new.start = checksOut ? .checkout(branch.name) : .base(branch.ref) }
+                case .pullRequest: if let pullRequest { new.start = .pullRequest(pullRequest.number) }
+                case .head, .issue: break
+                }
+            }
+        }
+        let task = try await app.sidebar.create(new)
+        if start == .issue, parent == nil, let issue { app.chat.setDraft(issue.prompt, for: .task(task.id)) }
+        app.selectedTaskID = task.id
+    }
+}
+
+private struct Picked: View {
+    let title: String
+    let change: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(title).lineLimit(1).truncationMode(.middle)
+            Spacer()
+            Button("Change", action: change).buttonStyle(.link)
+        }
+        .padding(8)
+        .background(.quaternary.opacity(0.5), in: .rect(cornerRadius: 6))
+    }
+}
+
+/// A search field over a list the daemon fills.
+private struct SearchList<Item, ID: Hashable, Row: View>: View {
+    let prompt: String
+    let id: KeyPath<Item, ID>
+    /// Loads again when it changes.
+    let key: Int64
+    let load: @MainActor (String) async throws -> [Item]
+    @ViewBuilder let row: (Item) -> Row
+    let pick: (Item) -> Void
+    @State private var query = ""
+    @State private var items: [Item] = []
+    @State private var isLoading = true
+    @State private var error: String?
+
+    var body: some View {
+        VStack(spacing: 6) {
+            TextField(prompt, text: $query, prompt: Text(prompt)).labelsHidden().textFieldStyle(.roundedBorder)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(items, id: id) { item in
+                        Button { pick(item) } label: {
+                            HStack(spacing: 6) { row(item) }
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(height: 170)
+            .background(.background.secondary, in: .rect(cornerRadius: 6))
+            .overlay {
+                if let error {
+                    Text(error).foregroundStyle(.red).padding()
+                } else if isLoading, items.isEmpty {
+                    ProgressView().controlSize(.small)
+                } else if items.isEmpty {
+                    Text("Nothing found").foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: "\(key) \(query)") {
+            isLoading = true
+            // Wait until typing pauses.
+            if !query.isEmpty { try? await Task.sleep(for: .milliseconds(300)) }
+            guard !Task.isCancelled else { return }
+            do {
+                let found = try await load(query)
+                guard !Task.isCancelled else { return }
+                items = found
+                error = nil
+            } catch {
+                guard !Task.isCancelled else { return }
+                self.error = error.localizedDescription
+            }
+            isLoading = false
+        }
+    }
+}

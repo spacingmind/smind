@@ -5,22 +5,42 @@ import SwiftUI
 /// when the types match: with plain Int64 ids, workspace 1 and its first row were selected along with task 1.
 struct SelectedTask: Hashable {
     let id: Int64
+    /// A pinned task has two rows. Only the one that was clicked is highlighted.
+    var isPinnedRow = false
 }
 
 struct SidebarView: View {
     @Environment(AppModel.self) private var app
     @State private var query = ""
+    @State private var prefersPinnedRow = false
 
     var body: some View {
         let sections = app.sidebar.sections(matching: query)
+        let pinned = query.isEmpty ? app.sidebar.pinnedTasks : []
         List(selection: selection) {
+            if !pinned.isEmpty {
+                Section("Pinned") {
+                    ForEach(pinned) { task in
+                        TaskRow(task: task).tag(SelectedTask(id: task.id, isPinnedRow: true))
+                    }
+                }
+            }
             ForEach(sections) { section in
-                Section(section.workspace.title) {
+                Section {
                     ForEach(section.nodes) { SidebarBranch(node: $0) }
+                } header: {
+                    WorkspaceHeader(workspace: section.workspace)
                 }
             }
         }
         .listStyle(.sidebar)
+        .toolbar {
+            ToolbarItem {
+                Button("New Task", systemImage: "square.and.pencil") { app.newTask() }
+                    .help("New task (⇧⌘N)")
+                    .disabled(app.sidebar.sections.isEmpty)
+            }
+        }
         .searchable(text: $query, placement: .sidebar, prompt: "Filter tasks")
         .overlay {
             if !app.sidebar.hasLoaded {
@@ -38,12 +58,43 @@ struct SidebarView: View {
     }
 
     private var selection: Binding<SelectedTask?> {
-        Binding(get: { app.selectedTaskID.map(SelectedTask.init) }, set: { app.selectedTaskID = $0?.id })
+        Binding(get: {
+            app.selectedTaskID.map { id in
+                SelectedTask(id: id, isPinnedRow: prefersPinnedRow && query.isEmpty && app.sidebar.pinned.contains(id))
+            }
+        }, set: { row in
+            prefersPinnedRow = row?.isPinnedRow == true
+            app.selectedTaskID = row?.id
+        })
+    }
+}
+
+private struct WorkspaceHeader: View {
+    @Environment(AppModel.self) private var app
+    let workspace: Workspace
+
+    var body: some View {
+        HStack {
+            Text(workspace.title)
+            Spacer()
+            Menu {
+                Button("New Task…") { app.sheet = .newTask(workspaceID: workspace.id) }
+                Button("Archived Tasks…") { app.sheet = .archived(workspace) }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.button)
+            .buttonStyle(.borderless)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Actions for \(workspace.title)")
+        }
     }
 }
 
 /// One row and the rows under it. Groups start open, since a closed one would hide a task that needs an answer.
 private struct SidebarBranch: View {
+    @Environment(AppModel.self) private var app
     let node: SidebarNode
     @State private var isOpen = true
 
@@ -65,6 +116,9 @@ private struct SidebarBranch: View {
             Label(space.title, systemImage: "square.stack")
                 .foregroundStyle(.secondary)
                 .selectionDisabled()
+                .contextMenu {
+                    Button("New Task in This Space…") { app.sheet = .newTask(workspaceID: space.workspaceID, spaceID: space.id) }
+                }
         case .task(let task):
             TaskRow(task: task)
                 .tag(SelectedTask(id: task.id))
@@ -96,5 +150,6 @@ private struct TaskRow: View {
             }
         }
         .help(task.title)
+        .contextMenu { TaskMenu(task: task) }
     }
 }

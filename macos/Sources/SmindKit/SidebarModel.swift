@@ -15,22 +15,65 @@ public final class SidebarModel {
         public var workspace: Workspace
         public var nodes: [SidebarNode]
         public var id: Int64 { workspace.id }
+
+        public var spaces: [Space] {
+            nodes.compactMap { if case .space(let space) = $0.kind { space } else { nil } }
+        }
     }
 
     public private(set) var sections: [Section] = []
     public private(set) var hasLoaded = false
     public private(set) var error: String?
 
+    /// Tasks kept at the top, across workspaces. Known to this Mac only.
+    public private(set) var pinned: [Int64]
+
     private var tasksByID: [Int64: TaskItem] = [:]
     /// Task of each live run, and which of those runs wait for an answer.
     private var liveRuns: [String: Int64] = [:]
     private var waiting: Set<String> = []
 
-    @ObservationIgnored private var client: RPCClient?
+    @ObservationIgnored private(set) var client: RPCClient?
+    @ObservationIgnored private let memory: Memory
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var reloadAgain = false
 
-    public init() {}
+    public init(memory: Memory = Memory()) {
+        self.memory = memory
+        pinned = memory.value(Self.pinnedKey) ?? []
+    }
+
+    private static let pinnedKey = "pinnedTasks"
+
+    public var pinnedTasks: [TaskItem] { pinned.compactMap { tasksByID[$0] }.filter { $0.archivedAt == nil } }
+
+    public func togglePin(_ task: TaskItem) {
+        if let index = pinned.firstIndex(of: task.id) { pinned.remove(at: index) } else { pinned.append(task.id) }
+        memory.set(pinned, for: Self.pinnedKey)
+    }
+
+    /// Reads what belongs to the daemon this app now talks to.
+    public func forgetDaemon() {
+        pinned = memory.value(Self.pinnedKey) ?? []
+        apply(Snapshot(sections: [], tasks: [], running: []))
+        hasLoaded = false
+    }
+
+    public func workspace(_ id: Int64) -> Workspace? { sections.first { $0.id == id }?.workspace }
+
+    public func spaces(in workspaceID: Int64) -> [Space] { sections.first { $0.id == workspaceID }?.spaces ?? [] }
+
+    public func hasSubtasks(_ task: TaskItem) -> Bool { subtasks(of: task).isEmpty == false }
+
+    public func subtasks(of task: TaskItem) -> [TaskItem] {
+        tasksByID.values.filter { $0.parentID == task.id && $0.archivedAt == nil }.sorted { $0.id < $1.id }
+    }
+
+    /// Shows a task this app just made, without waiting for the next read.
+    func add(_ task: TaskItem) {
+        tasksByID[task.id] = task
+        reload()
+    }
 
     public func task(_ id: Int64) -> TaskItem? { tasksByID[id] }
 

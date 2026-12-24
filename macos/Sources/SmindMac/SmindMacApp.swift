@@ -25,6 +25,9 @@ private struct AppCommands: Commands {
 
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
+            Button("New Task…") { app.newTask() }
+                .keyboardShortcut("n", modifiers: [.command, .shift])
+                .disabled(app.sidebar.sections.isEmpty)
             Button("New Chat") { Task { await app.chat.newChat() } }
                 .keyboardShortcut("n")
                 .disabled(app.selectedTask == nil)

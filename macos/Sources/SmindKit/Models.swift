@@ -7,8 +7,12 @@ public struct Workspace: Decodable, Identifiable, Equatable, Sendable {
     public var id: Int64
     public var title: String
     public var path: String
+    /// "none" for a folder without git.
+    public var vcs: String?
 
-    enum CodingKeys: String, CodingKey { case id = "ID", title = "Title", path = "Path" }
+    public var hasGit: Bool { vcs != "none" }
+
+    enum CodingKeys: String, CodingKey { case id = "ID", title = "Title", path = "Path", vcs }
 }
 
 public struct Space: Decodable, Identifiable, Equatable, Sendable {
@@ -29,8 +33,17 @@ public struct TaskItem: Decodable, Identifiable, Equatable, Hashable, Sendable {
     public var worktreePath: String?
     public var branch: String?
     public var archivedAt: Date?
+    /// Set when archiving deleted the branch too: there is nothing left to restore.
+    public var branchDeletedAt: Date?
+    /// Works in the workspace's own folder.
+    public var inPlace: Bool?
+    /// "none" for one that works in a scratch folder.
+    public var worktreeMode: String?
+
+    public var hasGit: Bool { inPlace != true && worktreeMode != "none" }
 
     enum CodingKeys: String, CodingKey {
+        case branchDeletedAt = "BranchDeletedAt", inPlace, worktreeMode
         case id = "ID", workspaceID = "WorkspaceID", spaceID = "SpaceID", parentID = "ParentTaskID", title = "Title"
         case status = "Status", worktreePath = "WorktreePath", branch = "Branch", archivedAt = "ArchivedAt"
     }

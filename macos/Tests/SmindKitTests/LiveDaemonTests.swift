@@ -245,6 +245,55 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func tasksAreMadeMovedArchivedAndRestored() async throws {
+        try await withApp { app, first in
+            let branches = try await app.sidebar.branches(in: first.workspaceID)
+            #expect(branches.defaultRef == "main")
+
+            var new = NewTask(workspaceID: first.workspaceID, title: " Second ")
+            new.start = .base("main")
+            let second = try await app.sidebar.create(new)
+            #expect(second.title == "Second")
+            #expect(second.branch?.isEmpty == false)
+            #expect(app.sidebar.task(second.id) != nil, "at hand at once, before the next read")
+
+            new = NewTask(workspaceID: first.workspaceID, title: "Child")
+            new.parentID = second.id
+            let child = try await app.sidebar.create(new)
+            try await eventually("the child is under its parent") { app.sidebar.subtasks(of: second).map(\.id) == [child.id] }
+
+            new = NewTask(workspaceID: first.workspaceID, title: "Scratch")
+            new.usesWorktree = false
+            #expect(try await app.sidebar.create(new).hasGit == false)
+
+            struct NewSpace: Encodable, Sendable { var workspaceId: Int64; var title: String }
+            let space: Space = try await app.call("space.create", NewSpace(workspaceId: first.workspaceID, title: "Backend"))
+            try await app.sidebar.move(second, to: space.id)
+            try await eventually("the task is in the space") { app.sidebar.task(second.id)?.spaceID == space.id }
+            #expect(app.sidebar.spaces(in: first.workspaceID).map(\.title) == ["Backend"])
+            try await app.sidebar.move(second, to: nil)
+            try await eventually("the task is out of the space") { app.sidebar.task(second.id)?.spaceID == nil }
+
+            let preview = try await app.sidebar.archivePreview(of: second)
+            #expect(preview.branchName == second.branch)
+            try await app.sidebar.archive(second, deletingBranch: false)
+            try await eventually("the archived task leaves") { app.sidebar.task(second.id) == nil }
+            #expect(app.sidebar.task(child.id) != nil)
+            let archived = try await app.sidebar.archivedTasks(in: first.workspaceID)
+            #expect(archived.map(\.id) == [second.id])
+            try await app.sidebar.restore(archived[0])
+            try await eventually("the task is back") { app.sidebar.task(second.id)?.archivedAt == nil && app.sidebar.task(second.id) != nil }
+
+            #expect(try await app.sidebar.finishedSubtasks(of: second).eligible?.isEmpty == true)
+            #expect(try await app.sidebar.stopTree(of: second, dryRun: true).runs?.isEmpty == true)
+
+            app.sidebar.togglePin(second)
+            #expect(app.sidebar.pinnedTasks.map(\.id) == [second.id])
+            app.sidebar.togglePin(second)
+            #expect(app.sidebar.pinnedTasks.isEmpty)
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

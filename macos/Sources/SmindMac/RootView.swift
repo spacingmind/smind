@@ -15,6 +15,12 @@ struct RootView: View {
         }
         .navigationTitle(app.selectedTask?.title ?? "sMind")
         .navigationSubtitle(app.selectedTask?.branch ?? "")
+        .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
+        .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(app.alert ?? "")
+        }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Toggle(isOn: $app.showsTerminal) { Label("Terminal", systemImage: "terminal") }

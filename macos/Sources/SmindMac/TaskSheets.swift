@@ -1,0 +1,348 @@
+import SmindKit
+import SwiftUI
+
+/// A task action that asks before it acts.
+enum TaskSheet: Identifiable {
+    case newTask(workspaceID: Int64, spaceID: Int64? = nil, parent: TaskItem? = nil)
+    case archive(TaskItem)
+    case archived(Workspace)
+    case archiveFinished(TaskItem)
+    case stopTree(TaskItem)
+
+    var id: String {
+        switch self {
+        case .newTask(let workspace, let space, let parent): "new-\(workspace)-\(space ?? 0)-\(parent?.id ?? 0)"
+        case .archive(let task): "archive-\(task.id)"
+        case .archived(let workspace): "archived-\(workspace.id)"
+        case .archiveFinished(let task): "finished-\(task.id)"
+        case .stopTree(let task): "stop-\(task.id)"
+        }
+    }
+}
+
+extension AppModel {
+    /// Asks for a new task where the user is now.
+    func newTask() {
+        guard let workspace = selectedTask?.workspaceID ?? sidebar.sections.first?.id else { return }
+        sheet = .newTask(workspaceID: workspace)
+    }
+}
+
+/// What a right click on a task offers.
+struct TaskMenu: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+
+    var body: some View {
+        let sidebar = app.sidebar
+        let isPinned = sidebar.pinned.contains(task.id)
+        let hasSubtasks = sidebar.hasSubtasks(task)
+        let spaces = sidebar.spaces(in: task.workspaceID)
+        Button("New Sub-task…") { app.sheet = .newTask(workspaceID: task.workspaceID, spaceID: task.spaceID, parent: task) }
+        Divider()
+        Button(isPinned ? "Unpin" : "Pin") { sidebar.togglePin(task) }
+        if !spaces.isEmpty {
+            Menu("Move to Space") {
+                if task.spaceID != nil {
+                    Button("No Space") { app.perform { try await sidebar.move(task, to: nil) } }
+                }
+                ForEach(spaces.filter { $0.id != task.spaceID }) { space in
+                    Button(space.title) { app.perform { try await sidebar.move(task, to: space.id) } }
+                }
+            }
+        }
+        Divider()
+        Button("Stop All in Tree…") { app.sheet = .stopTree(task) }
+        Button("Archive Finished Sub-tasks…") { app.sheet = .archiveFinished(task) }.disabled(!hasSubtasks)
+        Button("Archive…") { app.sheet = .archive(task) }
+    }
+}
+
+struct TaskSheetView: View {
+    let sheet: TaskSheet
+
+    var body: some View {
+        switch sheet {
+        case .newTask(let workspaceID, let spaceID, let parent):
+            NewTaskSheet(workspaceID: workspaceID, spaceID: spaceID, parent: parent)
+        case .archive(let task): ArchiveSheet(task: task)
+        case .archived(let workspace): ArchivedTasksSheet(workspace: workspace)
+        case .archiveFinished(let task): ArchiveFinishedSheet(task: task)
+        case .stopTree(let task): StopTreeSheet(task: task)
+        }
+    }
+}
+
+/// The shape these sheets share: a title, the content, what went wrong, and the buttons.
+struct ActionSheet<Content: View>: View {
+    @Environment(\.dismiss) private var dismiss
+    let title: String
+    let action: String
+    var isDestructive = false
+    var isEnabled = true
+    /// Leaves nothing but a button that closes.
+    var isFinished = false
+    let run: @MainActor () async throws -> Bool
+    @ViewBuilder let content: Content
+    @State private var isBusy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.headline)
+            content
+            if let error {
+                Label(error, systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(.red)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            HStack {
+                if isBusy { ProgressView().controlSize(.small) }
+                Spacer()
+                if isFinished {
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                } else {
+                    Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                    Button(action, role: isDestructive ? .destructive : nil) { act() }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(!isEnabled || isBusy)
+                }
+            }
+        }
+        .padding(20)
+        .frame(width: 480)
+    }
+
+    private func act() {
+        isBusy = true
+        error = nil
+        Task {
+            do {
+                if try await run() { dismiss() }
+            } catch {
+                self.error = error.localizedDescription
+            }
+            isBusy = false
+        }
+    }
+}
+
+private struct ArchiveSheet: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+    @State private var preview: ArchivePreview?
+    @State private var deletesBranch = false
+
+    var body: some View {
+        let children = app.sidebar.subtasks(of: task)
+        ActionSheet(
+            title: "Archive “\(task.title)”?", action: children.isEmpty ? "Archive" : "Archive Parent Only", isDestructive: true
+        ) {
+            // A branch is deleted only as this sheet showed it: by force only where it said what that costs.
+            try await app.sidebar.archive(task, deletingBranch: deletesBranch, force: preview?.canDeleteBranch == false)
+            if app.selectedTaskID == task.id { app.selectedTaskID = nil }
+            return true
+        } content: {
+            Text(explanation).fixedSize(horizontal: false, vertical: true)
+            if let preview {
+                ForEach(preview.rows, id: \.self) { row in
+                    Label(row.text, systemImage: row.isWarning ? "exclamationmark.triangle" : "info.circle")
+                        .foregroundStyle(row.isWarning ? AnyShapeStyle(.orange) : AnyShapeStyle(.secondary))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if !preview.branchName.isEmpty { branchChoice(preview) }
+            }
+            if !children.isEmpty {
+                Text("These tasks stay and move up a level: " + children.prefix(8).map(\.title).joined(separator: ", ")
+                    + (children.count > 8 ? " and \(children.count - 8) more" : ""))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .task {
+            guard task.hasGit, let found = try? await app.sidebar.archivePreview(of: task) else { return }
+            preview = found
+            deletesBranch = found.deleteBranchDefault && found.canDeleteBranch
+        }
+    }
+
+    private var explanation: String {
+        if task.hasGit { return "Uncommitted work is saved to the task's branch before its worktree is removed." }
+        return task.worktreeMode == "none" ? "This task's scratch folder and its files will be removed." : "Your folder and its files stay in place."
+    }
+
+    @ViewBuilder private func branchChoice(_ preview: ArchivePreview) -> some View {
+        if preview.canDeleteBranch {
+            Toggle("Delete branch \(preview.branchName)", isOn: $deletesBranch)
+        } else if preview.ownsBranch {
+            Toggle("Delete the branch anyway: \(preview.forceCost)", isOn: $deletesBranch)
+        } else if let reason = preview.deleteBlockedReason {
+            Text(reason).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ArchivedTasksSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let workspace: Workspace
+    @State private var tasks: [TaskItem]?
+    @State private var restoring: Int64?
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Archived tasks in \(workspace.title)").font(.headline)
+            if let error { Text(error).foregroundStyle(.red).textSelection(.enabled) }
+            List(tasks ?? []) { task in
+                HStack {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(task.title).lineLimit(1)
+                        HStack(spacing: 4) {
+                            if let when = task.archivedAt { Text(when, format: .relative(presentation: .named)) }
+                            if task.branchDeletedAt != nil { Text("· its branch is deleted, so there is nothing to restore") }
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if restoring == task.id {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Button("Restore") { restore(task) }.disabled(task.branchDeletedAt != nil || restoring != nil)
+                    }
+                }
+            }
+            .frame(height: 300)
+            .overlay {
+                if tasks == nil, error == nil {
+                    ProgressView()
+                } else if tasks?.isEmpty == true {
+                    ContentUnavailableView("No Archived Tasks", systemImage: "archivebox")
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 520)
+        .task {
+            do { tasks = try await app.sidebar.archivedTasks(in: workspace.id) } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    private func restore(_ task: TaskItem) {
+        restoring = task.id
+        error = nil
+        Task {
+            do {
+                try await app.sidebar.restore(task)
+                tasks?.removeAll { $0.id == task.id }
+                app.selectedTaskID = task.id
+            } catch {
+                self.error = error.localizedDescription
+            }
+            restoring = nil
+        }
+    }
+}
+
+private struct TreeList: View {
+    let items: [TreeItem]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            // One task can be there twice, with two runs.
+            ForEach(Array(items.prefix(8).enumerated()), id: \.offset) { _, item in
+                Text("• " + item.title + ((item.error ?? item.reason).map { " (\($0))" } ?? ""))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if items.count > 8 { Text("and \(items.count - 8) more") }
+        }
+    }
+}
+
+private struct ArchiveFinishedSheet: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+    @State private var plan: ArchiveFinished?
+    @State private var outcome: ArchiveFinished?
+    @State private var error: String?
+
+    var body: some View {
+        let eligible = plan?.eligible ?? []
+        ActionSheet(
+            title: "Archive finished sub-tasks of “\(task.title)”?", action: "Archive \(eligible.count)", isDestructive: true,
+            isEnabled: !eligible.isEmpty, isFinished: outcome != nil
+        ) {
+            let done = try await app.sidebar.archiveFinished(eligible, under: task)
+            outcome = done
+            // Stay open only to say what is left.
+            return done.failed?.isEmpty != false
+        } content: {
+            Text("Uncommitted work is saved to each task's branch before its worktree is removed. This task itself stays.")
+                .fixedSize(horizontal: false, vertical: true)
+            if let outcome {
+                Text("Archived \(outcome.archived?.count ?? 0) of \(eligible.count). These could not be archived:")
+                TreeList(items: outcome.failed ?? [])
+            } else if let error {
+                Text(error).foregroundStyle(.red)
+            } else if plan == nil {
+                ProgressView().controlSize(.small)
+            } else if eligible.isEmpty {
+                Text("No sub-task is finished.").foregroundStyle(.secondary)
+            } else {
+                TreeList(items: eligible)
+            }
+            if outcome == nil, let kept = plan?.skipped, !kept.isEmpty {
+                Text("These are kept:")
+                TreeList(items: kept)
+            }
+        }
+        .task {
+            do { plan = try await app.sidebar.finishedSubtasks(of: task) } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct StopTreeSheet: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+    @State private var plan: StopTree?
+    @State private var outcome: StopTree?
+    @State private var error: String?
+
+    var body: some View {
+        let runs = plan?.runs ?? []
+        let queued = plan?.queuedPrompts ?? 0
+        ActionSheet(
+            title: "Stop everything under “\(task.title)”?", action: "Stop All", isDestructive: true,
+            isEnabled: !runs.isEmpty || queued > 0, isFinished: outcome != nil
+        ) {
+            let done = try await app.sidebar.stopTree(of: task, dryRun: false)
+            outcome = done
+            return done.failed?.isEmpty != false
+        } content: {
+            if let outcome {
+                Text("Stopped \(outcome.stopped?.count ?? 0). These could not be stopped:")
+                TreeList(items: outcome.failed ?? [])
+            } else if let error {
+                Text(error).foregroundStyle(.red)
+            } else if plan == nil {
+                ProgressView().controlSize(.small)
+            } else if runs.isEmpty, queued == 0 {
+                Text("Nothing is running in this task or under it.").foregroundStyle(.secondary)
+            } else {
+                Text("This stops the running turns of this task and of all tasks under it, and clears their queues.")
+                    .fixedSize(horizontal: false, vertical: true)
+                TreeList(items: runs)
+                if queued > 0 { Text(queued == 1 ? "1 queued prompt is cancelled." : "\(queued) queued prompts are cancelled.") }
+            }
+        }
+        .task {
+            do { plan = try await app.sidebar.stopTree(of: task, dryRun: true) } catch { self.error = error.localizedDescription }
+        }
+    }
+}

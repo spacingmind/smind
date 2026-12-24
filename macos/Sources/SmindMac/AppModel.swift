@@ -7,7 +7,7 @@ import SmindKit
 @Observable
 final class AppModel {
     private(set) var connection: DaemonConnection
-    let sidebar = SidebarModel()
+    let sidebar: SidebarModel
     let chat: ChatModel
     let terminal = TerminalModel()
 
@@ -19,6 +19,18 @@ final class AppModel {
             guard selectedTaskID != oldValue else { return }
             UserDefaults.standard.set(selectedTaskID, forKey: Keys.selectedTask)
             openSelection()
+        }
+    }
+
+    /// The task sheet on screen.
+    var sheet: TaskSheet?
+    /// Why an action without a sheet of its own failed.
+    var alert: String?
+
+    /// Runs a task action that has no sheet, and shows its failure.
+    func perform(_ action: @escaping @MainActor () async throws -> Void) {
+        Task {
+            do { try await action() } catch { alert = error.localizedDescription }
         }
     }
 
@@ -40,6 +52,7 @@ final class AppModel {
         memory = Memory(read: { UserDefaults.standard.data(forKey: $0) }, write: { UserDefaults.standard.set($1, forKey: $0) })
         memory.daemon = endpoint.label
         chat = ChatModel(memory: memory)
+        sidebar = SidebarModel(memory: memory)
         connection = DaemonConnection(endpoint: endpoint)
         showsTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
@@ -77,10 +90,11 @@ final class AppModel {
         if endpoint != self.endpoint {
             // Task ids belong to one daemon.
             selectedTaskID = nil
-            chat.forgetDaemon()
-            terminal.forgetDaemon()
             self.endpoint = endpoint
             memory.daemon = endpoint.label
+            sidebar.forgetDaemon()
+            chat.forgetDaemon()
+            terminal.forgetDaemon()
             UserDefaults.standard.set(endpoint.label, forKey: Keys.endpoint)
         }
         connection.stop()
