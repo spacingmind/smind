@@ -70,7 +70,7 @@ func ComputeConflict(ctx context.Context, run Runner, repoDir, cmpRef, branchRef
 	}
 	cache.mu.Unlock()
 
-	out, err := run(ctx, repoDir, "merge-tree", "--write-tree", "--name-only", "--no-messages", cmpTip, branchTip)
+	out, err := run(ctx, repoDir, "-c", "core.quotepath=false", "merge-tree", "--write-tree", "--name-only", "--no-messages", cmpTip, branchTip)
 	switch {
 	case err == nil:
 	case exitCode(err) == 1:

@@ -72,7 +72,7 @@ func gitRuleInfoForTask(cwd, cmd string, gitless bool) *GitRuleInfo {
 func stagedFiles(cwd string) ([]string, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), gitStagedTimeout)
 	defer cancel()
-	full, err := gitsafe.StrippedArgs(ctx, cwd, "-c", "core.fsmonitor=false", "-C", cwd, "diff", "--no-ext-diff", "--no-textconv", "--cached", "--name-only")
+	full, err := gitsafe.StrippedArgs(ctx, cwd, "-c", "core.fsmonitor=false", "-c", "core.quotepath=false", "-C", cwd, "diff", "--no-ext-diff", "--no-textconv", "--cached", "--name-only")
 	if err != nil {
 		return nil, false
 	}

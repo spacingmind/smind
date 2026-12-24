@@ -64,6 +64,18 @@ func TestGitRuleInfo(t *testing.T) {
 	}
 }
 
+func TestGitRuleInfoNamesOutsideASCII(t *testing.T) {
+	dir := t.TempDir()
+	gitIn(t, dir, "init", "-q")
+	if err := os.WriteFile(filepath.Join(dir, "báo cáo.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, dir, "add", ".")
+	if c := gitRuleInfo(dir, "git commit -m x"); c == nil || len(c.StagedFiles) != 1 || c.StagedFiles[0] != "báo cáo.txt" {
+		t.Fatalf("commit = %+v", c)
+	}
+}
+
 func TestGitRuleInfoStagedCap(t *testing.T) {
 	dir := t.TempDir()
 	gitIn(t, dir, "init", "-q")

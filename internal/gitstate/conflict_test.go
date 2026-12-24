@@ -30,6 +30,17 @@ func TestGitStatus_MergeTreeConflict_Files(t *testing.T) {
 	}
 }
 
+// The client shows these names, so git must not octal-escape them.
+func TestGitStatus_MergeTreeConflict_NamesOutsideASCII(t *testing.T) {
+	f := newFixture(t)
+	commit(t, f.worktree, "báo cáo.txt", "task line\n", "task")
+	f.advanceBase(t, "báo cáo.txt", "base line\n")
+	c := Compute(context.Background(), DefaultRunner, f.input()).Conflict
+	if c == nil || !reflect.DeepEqual(c.Files, []string{"báo cáo.txt"}) {
+		t.Fatalf("conflict = %+v, want báo cáo.txt", c)
+	}
+}
+
 func TestGitStatus_MergeTreeNoConflict(t *testing.T) {
 	f := newFixture(t)
 	commit(t, f.worktree, "t.txt", "t\n", "task")
