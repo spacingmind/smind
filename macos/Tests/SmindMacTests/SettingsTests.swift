@@ -37,6 +37,12 @@ private let answers: [String: String] = [
     {"workspaceId":1,"enabled":true,"allowHosts":["a.b"],"profileMode":"persistent","killSwitch":true,"available":false,"chromeInstalled":false,"installStep":"i","note":"n",
      "providers":[{"id":"a","label":"A","reach":"yes","images":"yes"},{"id":"b","label":"B","reach":"no","why":"w","images":"no"}],"sessionLive":true,"taskId":4,"currentURL":"http://a.b/"}
     """,
+    "daemon.tailscale.get": #"{"enabled":true,"state":"on","address":"100.1.2.3:1","installed":true,"hasPassword":false,"connections":0,"locked":null,"canSet":true}"#,
+    "relay.device.list": """
+    {"devices":[{"device_id":"0123456789","label":"Web · X on Y","state":"pending","last_seen":"2026-01-01T00:00:00Z","connected":false,"push":false},{"device_id":"1","label":"","state":"approved","connected":true}],
+     "window":{"expires_at":"2030-01-01T00:00:00Z","remaining":1}}
+    """,
+    "relay.offer.create": #"{"url":"https://x.y/#z","expires_at":"2030-01-01T00:00:00Z","remaining":1,"warning":"w"}"#,
     "workspace.list": #"[{"ID":1,"Title":"One","Path":"/one"}]"#,
     "memory.list": #"{"entries":[{"id":1,"workspaceId":1,"scope":"task","taskId":4,"kind":"odd","body":"b","status":"pending","version":2,"author":"agent:task:4","updatedAt":"2026-01-01T00:00:00Z"}]}"#,
     "workspace.agentContext.get": #"{"workspaceId":1,"context":{"snapshot":true,"git":true,"tree":true,"commands":true,"byteCap":2048,"notes":"n"},"preview":"p","snapshot":"s","maxNotesBytes":4096,"minByteCap":256,"maxByteCap":8192,"previewDir":"/one"}"#,
@@ -101,6 +107,16 @@ struct SettingsTests {
         try await draw("new", ToolServerEditor(draft: ToolServerDraft(), source: source), in: app)
         try await draw("edit", ToolServerEditor(draft: ToolServerDraft(server), source: source), in: app)
         try await draw("delete", DeleteToolServerSheet(server: server, source: source), in: app)
+    }
+
+    @Test func everyRemoteSheetDraws() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        let source = PageSource(client: client, reload: {}), device = try #require(try await RemoteAccess(client).devices()?.all.first)
+        for sheet in [RemoteSheet.password, .pair(browser: true), .pair(browser: false), .rename(device), .relayLink, .joinRelay] {
+            try await draw(sheet.id, RemoteSheetView(sheet: sheet, source: source), in: app)
+        }
+        #expect(PairSheet.code("https://x.y/#z") != nil)
     }
 
     @Test func everyProviderAndItsSheetsDraw() async throws {

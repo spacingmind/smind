@@ -63,12 +63,16 @@ public struct PairedDevice: Decodable, Equatable, Identifiable, Sendable {
     public var label: String
     public var state: String
     public var push: Bool?
+    public var connected: Bool?
+    public var lastSeen: Date?
+    /// The web app says so in its name.
+    public var isBrowser: Bool { label.trimmingCharacters(in: .whitespaces).hasPrefix("Web · ") }
     public var name: String {
         let name = label.trimmingCharacters(in: .whitespaces)
         return name.isEmpty ? "Unnamed device" : name
     }
 
-    enum CodingKeys: String, CodingKey { case id = "device_id", label, state, push }
+    enum CodingKeys: String, CodingKey { case id = "device_id", label, state, push, connected, lastSeen = "last_seen" }
 }
 
 /// Small jobs around the daemon that the settings show: its scratch files, its sessions, a test of push notifications.

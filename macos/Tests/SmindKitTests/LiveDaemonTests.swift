@@ -697,6 +697,24 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func theDaemonsSwitchesTurn() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let first = try await ConfigSwitch.read(client, .automationsPaused)
+            #expect(first.writable == true && first.override == nil)
+            try await ConfigSwitch.set(client, .automationsPaused, !first.isOn)
+            #expect(try await ConfigSwitch.read(client, .automationsPaused).isOn == !first.isOn)
+
+            let access = RemoteAccess(client)
+            let tailscale = try await access.tailscale()
+            #expect(!tailscale.enabled && !tailscale.hasPassword)
+            #expect(try await access.devices()?.all.isEmpty != false)
+            await #expect(throws: (any Error).self) { try await access.setPassword("") }
+            try await access.setPassword("correct horse battery")
+            #expect(try await access.tailscale().hasPassword)
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)

@@ -102,7 +102,7 @@ extension ErrorText {
 
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
-    case connections, daemon
+    case connections, daemon, remote
     case providers, profiles, toolServers, memory, agentContext, company, gitHub
     case permissions, projectPolicy, grants, rules, browser
     case about
@@ -114,7 +114,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         ("Agents", [.providers, .profiles, .toolServers, .memory, .agentContext, .company]),
         ("Safety", [.permissions, .projectPolicy, .grants, .rules, .browser]),
         (nil, [.gitHub]),
-        ("Daemon", [.connections, .daemon]),
+        ("Daemon", [.connections, .daemon, .remote]),
         (nil, [.about]),
     ]
 
@@ -125,6 +125,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .company: "Company Profile"
         case .projectPolicy: "What May Run"
         case .grants: "Always Allowed"
+        case .remote: "Other Devices"
         case .gitHub: "GitHub"
         default: rawValue.capitalized
         }
@@ -150,6 +151,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .grants: "checkmark.seal"
         case .rules: "list.bullet.clipboard"
         case .browser: "globe"
+        case .remote: "iphone.and.arrow.forward"
         case .gitHub: "arrow.triangle.pull"
         case .about: "info.circle"
         }
@@ -203,6 +205,7 @@ struct SettingsView: View {
         case .grants: GrantsPage()
         case .rules: RulesPage()
         case .browser: AgentBrowserPage()
+        case .remote: RemotePage()
         case .gitHub: GitHubPage()
         case .about: AboutSettings()
         }
