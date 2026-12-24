@@ -84,7 +84,7 @@ struct RunFooter: View {
             ("Output", usage?.outputTokens), ("Reasoning", usage?.reasoningTokens), ("Context", usage?.contextUsed), ("Context window", usage?.contextSize),
         ]
         return (counts.compactMap { name, value in value.map { "\(name): \($0.formatted())" } }
-            + [run.finishedAt.map { "Finished: " + $0.formatted(date: .abbreviated, time: .shortened) }].compactMap { $0 })
+            + [run.finishedAt.map { "Finished: " + $0.formatted(date: .abbreviated, time: .shortened) }, run.traceId.nonEmpty.map { "Trace: \($0)" }].compactMap { $0 })
             .joined(separator: "\n")
     }
 }

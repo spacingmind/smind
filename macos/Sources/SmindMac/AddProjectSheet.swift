@@ -7,7 +7,7 @@ struct AddProjectSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     enum Method: String, CaseIterable {
-        case open = "Open Folder", new = "New Folder", clone = "Clone", past = "Past Sessions"
+        case open = "Open Folder", new = "New Folder", clone = "Clone", past = "Past Sessions", host = "Other Computer"
     }
 
     @State private var method = Method.open
@@ -20,17 +20,23 @@ struct AddProjectSheet: View {
     @State private var picksRepo = false
     @State private var usesSSH = false
     @State private var past: [PastProject]?
+    /// Computers that let this one add projects.
+    @State private var hosts: [HostTarget] = []
+    @State private var place: Place?
+    @State private var added: String?
+
+    private struct Place: Hashable { var host, root: String }
 
     var body: some View {
-        ActionSheet(title: "Add Project", action: action, isEnabled: isComplete) {
+        ActionSheet(title: "Add Project", action: action, isEnabled: isComplete, isFinished: added != nil) {
             try await add()
         } content: {
             Picker("From", selection: $method) {
-                ForEach(Method.allCases, id: \.self) { Text($0.rawValue) }
+                ForEach(Method.allCases.filter { $0 != .host || !hosts.isEmpty }, id: \.self) { Text($0.rawValue) }
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .disabled(isCloning)
+            .disabled(isCloning || added != nil)
             switch method {
             case .open:
                 PathField(label: "Folder", path: $path)
@@ -42,9 +48,14 @@ struct AddProjectSheet: View {
                 note("Without git, tasks work in scratch folders and there is no diff to review.")
             case .clone: cloneFields
             case .past: pastList
+            case .host: hostFields
             }
         }
         .textFieldStyle(.roundedBorder)
+        .task {
+            hosts = await app.sidebar.hosts().filter { $0.create && !($0.projectRoots ?? []).isEmpty }
+            place = hosts.first.flatMap { host in host.projectRoots?.first.map { Place(host: host.hostId, root: $0) } }
+        }
         .task { parent = await app.projects.usualParent(app.sidebar.sections.map(\.workspace)) }
         .onChange(of: app.projects.clone) { _, clone in if case .done(let workspace) = clone { finish(workspace) } }
         .onDisappear {
@@ -62,7 +73,7 @@ struct AddProjectSheet: View {
     private var action: String {
         switch method {
         case .open, .past: "Add"
-        case .new: "Create"
+        case .new, .host: "Create"
         case .clone: isCloning ? "Cloning…" : "Clone"
         }
     }
@@ -73,6 +84,7 @@ struct AddProjectSheet: View {
         case .new: !trim(parent).isEmpty && !trim(name).isEmpty
         case .clone: !trim(url).isEmpty && !trim(parent).isEmpty && !trim(name).isEmpty && !isCloning
         case .past: false
+        case .host: place != nil && !trim(name).isEmpty
         }
     }
 
@@ -84,6 +96,10 @@ struct AddProjectSheet: View {
         case .new: finish(try await app.projects.createFolder(trim(name), in: trim(parent), git: usesGit))
         case .clone: try await app.projects.startClone(url, into: trim(parent), as: trim(name))
         case .past: break
+        case .host:
+            guard let place, let host = hosts.first(where: { $0.hostId == place.host }) else { break }
+            let path = try await app.projects.createFolder(trim(name), in: place.root, git: usesGit, on: host)
+            added = "\(path) is a project on \(host.alias) now. A sub-task can run there: choose the computer under New Sub-task."
         }
         return false
     }
@@ -104,6 +120,17 @@ struct AddProjectSheet: View {
 
     private func note(_ text: String) -> some View {
         Text(text).font(.ui(.callout)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var hostFields: some View {
+        if let added { note(added) } else {
+            Picker("Inside", selection: $place) {
+                ForEach(hosts) { host in ForEach(host.projectRoots ?? [], id: \.self) { Text("\($0), on \(host.alias)").tag(Place?.some(Place(host: host.hostId, root: $0))) } }
+            }
+            TextField("Folder name", text: $name)
+            Toggle("Start a git repository", isOn: $usesGit)
+            note("The other computer named these folders. It keeps the project, and it is not shown here.")
+        }
     }
 
     @ViewBuilder private var cloneFields: some View {

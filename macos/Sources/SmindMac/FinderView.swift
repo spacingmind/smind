@@ -141,6 +141,21 @@ struct FinderView: View {
                 words: action.words + [action.section.rawValue]
             ) { action.run(app) }
         }
+        let options = app.chat.options
+        if options.config != nil {
+            rows += options.profiles.map { profile in
+                FoundRow(id: "profile-\(profile.id)", group: "Profiles", title: "Use \(profile.name)", detail: options.provider(profile.provider)?.label ?? profile.provider, symbol: "person.crop.rectangle", words: ["profile", "agent"]) {
+                    options.choose(profile: profile)
+                }
+            }
+            if let provider = options.provider {
+                rows += (provider.models ?? []).map { model in
+                    FoundRow(id: "model-\(model.id)", group: "Models", title: "Use \(model.label)", detail: provider.label, symbol: "cpu", words: ["model", model.id]) {
+                        options.choose(provider: provider.id, model: model.id)
+                    }
+                }
+            }
+        }
         rows += (app.hub.panels.all ?? []).map { panel in
             FoundRow(id: "panel-\(panel.place.text)", group: "Plugins", title: panel.title, detail: panel.plugin, symbol: PluginIcon.symbol(panel.icon ?? "")) { app.open(panel: panel.place) }
         }

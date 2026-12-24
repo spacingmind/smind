@@ -5,13 +5,15 @@ import Testing
 struct DaemonCareTests {
     @MainActor @Test func newestReadWins() async throws {
         let doing = Doing()
-        let old = Task { await doing.read("list") { try await Task.sleep(for: .milliseconds(80)); return "old" } }
-        try await Task.sleep(for: .milliseconds(10))
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let old = Task { await doing.read("list") { for await _ in gate { break }; return "old" } }
+        while !doing.isBusy { await Task.yield() }
         #expect(await doing.read("list") { "new" } == "new")
         #expect(!doing.isBusy, "the overtaken one holds up nobody")
+        open.yield()
         #expect(await old.value == nil)
-        let given = Task { await doing.read("list") { try await Task.sleep(for: .seconds(5)); return "" } }
-        try await Task.sleep(for: .milliseconds(10))
+        let given = Task { await doing.read("list") { try await Task.sleep(for: .seconds(50)); return "" } }
+        while !doing.isBusy { await Task.yield() }
         given.cancel()
         #expect(await given.value == nil)
         #expect(!doing.isBusy && doing.errors.isEmpty)
@@ -42,10 +44,12 @@ struct DoingTests {
     @Test func theSameThingNeverRunsTwice() async {
         struct Problem: LocalizedError { var errorDescription: String? { "no" } }
         let doing = Doing()
-        let first = Task { await doing.run("save") { try await Task.sleep(for: .milliseconds(50)) } }
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let first = Task { await doing.run("save") { for await _ in gate { break } } }
         while !doing.isBusy { await Task.yield() }
         #expect(await doing.run("save") {} == false)
         #expect(await doing.run("other") {})
+        open.yield()
         #expect(await first.value)
         #expect(await doing.run("save") { throw Problem() } == false)
         #expect(doing.errors["save"] == "no" && !doing.isBusy)

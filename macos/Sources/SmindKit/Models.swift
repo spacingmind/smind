@@ -142,9 +142,11 @@ public struct RunSummary: Decodable, Identifiable, Equatable, Sendable {
     public var carry: String?
     /// "child_event" when the daemon wrote the prompt, to tell of the task's children.
     public var origin: String?
+    /// Names the turn in the daemon's own records of what it did, where those are kept.
+    public var traceId: String?
 
     enum CodingKeys: String, CodingKey {
-        case attachments, origin
+        case attachments, origin, traceId
         case id = "ID", taskID = "TaskID", chatID = "ChatID", provider = "Provider", prompt = "Prompt"
         case status = "Status", startedAt = "StartedAt", finishedAt = "FinishedAt", error = "Err"
         case pendingPermission = "PendingPermission"

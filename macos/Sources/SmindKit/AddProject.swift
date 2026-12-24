@@ -106,6 +106,14 @@ public final class ProjectAdder: DaemonModel {
         return try await daemon().call("workspace.create", Params(newFolder: Folder(parent: parent, name: name, git: git), clientId: clientID()))
     }
 
+    /// Makes a folder in one of those that another computer lets this one use, and a project of it there. The path it got.
+    public func createFolder(_ name: String, in root: String, git: Bool, on host: HostTarget) async throws -> String {
+        struct Params: Encodable, Sendable { var host: String; var op = "project"; var root, name: String; var git: Bool }
+        struct Reply: Decodable, Sendable { var path: String? }
+        let reply: Reply = try await daemon().call("remote.write", Params(host: host.hostId, root: root, name: name, git: git))
+        return reply.path.nonEmpty ?? name
+    }
+
     /// Starts a clone. How it goes shows in `clone`.
     public func startClone(_ url: String, into parent: String, as name: String) async throws {
         struct Params: Encodable, Sendable { var url, parent, name: String; var clientId: String? }

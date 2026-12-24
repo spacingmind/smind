@@ -194,6 +194,7 @@ public final class SidebarModel {
     public var runningCount: Int { liveRuns.count }
 
     /// A turn runs in one of the workspace's tasks.
+    public var busyWorkspaces: Set<Int64> { Set(liveRuns.values.compactMap { task($0.task)?.workspaceID }) }
     public func isBusy(workspace id: Int64) -> Bool { liveRuns.values.contains { task($0.task)?.workspaceID == id } }
 
     /// Chats of the task with a turn under way.

@@ -120,29 +120,31 @@ struct AgentBrowserForm: View {
     }
 }
 
-/// Says that an agent of the open task's project drives a browser, with the way to stop it.
+/// Says that an agent drives a browser, with the way to stop it. The main window also tells of other projects.
 struct BrowserIndicator: View {
     @Environment(AppModel.self) private var app
     let task: TaskItem
-    @State private var live: AgentBrowser?
+    @State private var found: (project: Int64, browser: AgentBrowser)?
     @State private var doing = Doing()
 
-    private struct Watch: Equatable { var project: Int64; var isRunning: Bool; var connection: Int }
+    private struct Watch: Equatable { var projects: [Int64]; var connection: Int }
 
     var body: some View {
-        let project = task.workspaceID
+        let busy = app.sidebar.busyWorkspaces
+        // The open task's own first.
+        let projects = (busy.contains(task.workspaceID) ? [task.workspaceID] : []) + (app.isMain ? busy.subtracting([task.workspaceID]).sorted() : [])
         Group {
-            if let live, live.sessionLive {
+            if let (project, live) = found, projects.contains(project) {
                 HStack(spacing: 8) {
                     Image(systemName: "globe").accessibilityHidden(true).foregroundStyle(.caution)
-                    Text(live.taskId == task.id || live.taskId == nil ? "An agent uses the browser" : "An agent of “\(live.taskId.flatMap { app.sidebar.task($0)?.title } ?? "another task")” uses the browser")
+                    Text(live.taskId == task.id || live.taskId == nil && project == task.workspaceID ? "An agent uses the browser" : "An agent of “\(live.taskId.flatMap { app.sidebar.task($0)?.title } ?? app.sidebar.workspace(project)?.title ?? "another project")” uses the browser")
                     if let page = live.currentURL, !page.isEmpty { Text(page).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).help(page) }
                     Spacer(minLength: 0)
                     ErrorText(doing.errors["stop"])
                     Button("Stop") {
                         Task {
                             guard let client = app.hub.changes.client else { return }
-                            if await doing.run("stop", { try await AgentBrowser.stop(client, project: project) }) { self.live = nil }
+                            if await doing.run("stop", { try await AgentBrowser.stop(client, project: project) }), found?.project == project { found = nil }
                         }
                     }
                     .disabled(doing.isBusy)
@@ -154,15 +156,18 @@ struct BrowserIndicator: View {
             }
         }
         // Asked for only while something runs in the project: the daemon has no event for it.
-        .task(id: Watch(project: project, isRunning: app.sidebar.isBusy(workspace: project), connection: app.hub.changes.count([]))) {
-            live = nil
-            guard app.sidebar.isBusy(workspace: project) else { return }
-            while !Task.isCancelled, let client = app.hub.changes.client {
-                let read = try? await AgentBrowser.read(client, project: project)
-                guard !Task.isCancelled else { return }
-                live = read
-                // Off, it cannot come on by itself. It is looked at again with the next turn.
-                if let read, !read.enabled || !read.isInEffect { return }
+        .task(id: Watch(projects: projects, connection: app.hub.changes.count([]))) {
+            found = nil
+            // Off, it cannot come on by itself. It is looked at again with the next turn.
+            var left = projects
+            while !Task.isCancelled, !left.isEmpty, let client = app.hub.changes.client {
+                var live: (Int64, AgentBrowser)?
+                for project in left {
+                    let read = try? await AgentBrowser.read(client, project: project)
+                    guard !Task.isCancelled else { return }
+                    if let read, !read.enabled || !read.isInEffect { left.removeAll { $0 == project } } else if let read, read.sessionLive, live == nil { live = (project, read) }
+                }
+                found = live
                 try? await Task.sleep(for: .seconds(3))
             }
         }

@@ -873,10 +873,27 @@ struct LiveDaemonTests {
             var grant = asks.inbound.grant
             #expect(grant.problem != nil)
             grant.set(project: task.workspaceID, true)
+            let shared = app.daemon.root.appendingPathComponent("shared")
+            try FileManager.default.createDirectory(at: shared, withIntermediateDirectories: true)
+            grant.set(.project, true)
+            grant.projectRoots = [shared.path]
             await #expect(throws: RPCError.self) { try await here.approve(asks, code: "000 000", grant: grant) }
             try await here.approve(asks, code: asks.code ?? "", grant: grant)
             var host = try #require(try await here.hosts()?.first)
             #expect(host.isApproved && host.inbound.enabled && host.inbound.grant.mayWrite(in: task.workspaceID))
+
+            let sidebar = SidebarModel(), projects = ProjectAdder()
+            sidebar.connected(client)
+            projects.connected(client)
+            var target: HostTarget?
+            for _ in 0..<100 where target == nil {
+                target = await sidebar.hosts().first { $0.create && $0.projectRoots?.isEmpty == false }
+                if target == nil { try await Task.sleep(for: .milliseconds(100)) }
+            }
+            let found = try #require(target), root = try #require(found.projectRoots?.first)
+            let path = try await projects.createFolder("from-there", in: root, git: true, on: found)
+            #expect(path.hasSuffix("/from-there") && FileManager.default.fileExists(atPath: path + "/.git"))
+            try await eventually("the project shows here") { app.sidebar.sections.contains { $0.workspace.path.hasSuffix("/from-there") } }
 
             var labels = FleetLabels(host.labels), row = FleetLabels.Row()
             (row.key, row.value) = ("os", "linux")
