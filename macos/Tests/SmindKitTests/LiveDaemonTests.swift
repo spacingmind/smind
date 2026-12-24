@@ -453,6 +453,53 @@ struct LiveDaemonTests {
         }
     }
 
+    /// What a new chat, a fork and a restarted app go on with.
+    @Test func settingsFollowTheWorkAndNotTheLastClick() async throws {
+        struct NewProfile: Encodable, Sendable { var name, provider, permissionMode, model: String; var autoAccept = true }
+        struct Policy: Encodable, Sendable {
+            struct Rules: Encodable, Sendable { var defaultProfileId: Int64 }
+            var workspaceId: Int64
+            var policy: Rules
+        }
+        try await withApp { app, task in
+            let asker: Profile = try await app.call("profile.create", NewProfile(name: "Asker", provider: "asker", permissionMode: "", model: ""))
+            let _: Ignored = try await app.call("workspace.policy.set", Policy(workspaceId: task.workspaceID, policy: .init(defaultProfileId: asker.id)))
+            let chat = app.chat
+            // The app has seen no workspace yet, as right after its launch.
+            chat.open(taskID: task.id)
+            try await eventually("settings are filled in") { chat.options.config != nil }
+            #expect(chat.options.profile?.name == "Asker", "the workspace's default, and not what comes first")
+
+            chat.options.choose(profile: nil)
+            chat.options.choose(provider: "fake", model: "")
+            // The scripted agent has no models. What holds for this holds for them.
+            chat.options.choose(autoAccept: true)
+            #expect(await chat.send("one"))
+            try await eventually("it ran") { chat.runs.last?.status == .done && chat.runs.last?.summary.finishedAt != nil }
+            #expect(chat.options.config?.autoAccept == true && !chat.options.switchesProvider)
+            let turn = try #require(chat.runs.last)
+            let parent = try #require(chat.chatID)
+
+            // Another chat changes what was last used. The fork still goes on like its turn.
+            await chat.newChat()
+            try await eventually("the new chat has the default") { chat.options.profile?.name == "Asker" }
+            chat.options.choose(provider: "fake", model: "")
+            #expect(chat.options.config?.autoAccept == false)
+            chat.open(chatID: parent)
+            try await eventually("back") { chat.runs.count == 1 && chat.options.config?.autoAccept == true }
+            try await chat.fork(at: turn, withSummary: true)
+            #expect(chat.chatID != parent)
+            try await eventually("the fork keeps the model") { chat.options.config != nil }
+            #expect(chat.options.config?.provider == "fake" && chat.options.config?.autoAccept == true)
+
+            chat.open(chatID: parent)
+            try await eventually("back again") { chat.runs.count == 1 }
+            try await chat.retry(turn)
+            try await eventually("so does a retry") { chat.options.config != nil }
+            #expect(chat.options.config?.autoAccept == true)
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

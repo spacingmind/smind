@@ -45,6 +45,8 @@ extension ChatModel {
             new = try await connected().call("chat.create", Params(taskId: taskID))
         }
         setDraft(run.prompt, for: .chat(new.id))
+        // Otherwise the prompt could go to another model than the one it was written for.
+        options.seed(RunConfig(run.summary), in: new.id)
         for (file, data) in files {
             attach(file.name ?? file.id, file.mimeType ?? "application/octet-stream", data, to: .chat(new.id))
         }

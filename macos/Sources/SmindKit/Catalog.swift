@@ -210,6 +210,16 @@ public struct RunConfig: Codable, Equatable, Sendable {
         profileID = profile.id
     }
 
+    /// What a turn ran with.
+    init(_ run: RunSummary) {
+        provider = run.provider
+        model = run.model ?? ""
+        permissionMode = run.permissionMode ?? ""
+        autoAccept = run.autoAccept ?? false
+        thinkingLevel = run.thinkingLevel ?? ""
+        profileID = run.profileID.flatMap { $0 == 0 ? nil : $0 }
+    }
+
     public func matches(_ profile: Profile) -> Bool { self == RunConfig(profile) }
 }
 
@@ -247,20 +257,25 @@ public final class Memory {
 public final class RunOptions {
     public private(set) var providers: [Provider] = []
     public private(set) var profiles: [Profile] = []
-    public private(set) var hasLoaded = false
+    /// The agents are known, and what the open chat's workspace allows and prefers.
+    public var hasLoaded: Bool { loadedWorkspace != nil && loadedWorkspace == workspaceID }
+    /// All that decides the settings of the open chat is known.
+    public var isSettled: Bool { hasLoaded && basis != nil }
     /// Models listed first, by provider.
     public private(set) var pinned: [String: [String]] = [:]
     /// Nil until there is a provider to start with.
     public private(set) var config: RunConfig?
     /// The provider of the chat's earlier turns.
-    public private(set) var chatProvider: String?
+    public var chatProvider: String? { basis?.config?.provider }
+    private var basis: Basis?
+    private var loadedWorkspace: Int64?
 
     private var policy: WorkspacePolicy?
     private var chatID: Int64?
 
     @ObservationIgnored public let memory: Memory
     @ObservationIgnored private var client: RPCClient?
-    @ObservationIgnored private var workspaceID: Int64?
+    private var workspaceID: Int64?
     @ObservationIgnored var onLoad: () -> Void = {}
     /// The user chose the settings here, and no turn has run with them yet.
     @ObservationIgnored private var isPicked = false
@@ -294,46 +309,64 @@ public final class RunOptions {
             let here = InWorkspace(workspaceId: workspace ?? 0)
             async let providers: ProviderList = client.call("provider.list", NoParams())
             async let profiles = client.list("profile.list", here, of: Profile.self)
+            // Not awaited one after the other: the message field waits for all three.
+            async let rules: WorkspacePolicy? = workspace == nil ? nil : try? client.call("workspace.policy.get", here)
             let list = try? await providers
             let saved = try? await profiles
-            let policy: WorkspacePolicy? = workspace == nil ? nil : try? await client.call("workspace.policy.get", here)
+            let policy = await rules
             guard let self, self.workspaceID == workspace else { return }
             if let list { self.providers = list.providers }
             if let saved { self.profiles = saved }
             self.policy = policy
-            self.hasLoaded = self.hasLoaded || list != nil
+            if list != nil { self.loadedWorkspace = workspace }
             self.settle()
             self.onLoad()
         }
     }
 
-    /// The chat on screen changed, or what is known about it did.
-    func open(chatID: Int64?, provider: String?, workspaceID: Int64?) {
+    /// The turn that decides what a chat goes on with: its own last one, or for a new fork the one it was forked at.
+    struct Basis: Equatable, Sendable {
+        var runID: String?
+        var config: RunConfig?
+        static let nothing = Basis()
+    }
+
+    /// The chat on screen changed, or what is known about it did. Without a basis its turns are not read yet, and
+    /// nothing is filled in that they could prove wrong.
+    func open(chatID: Int64?, workspaceID: Int64?, basis: Basis?) {
         let isSame = chatID == self.chatID
-        // A turn on another provider makes that one the chat's own, also when it was started elsewhere. Only what the
-        // user picked here stands against it: what this app filled in must never move a chat to another agent.
-        if isSame, let provider, provider != chatProvider, config?.provider != provider, !isPicked { config = nil }
-        chatProvider = provider
+        let old = self.basis
         self.chatID = chatID
+        self.basis = basis
         if !isSame {
             config = nil
             isPicked = false
+        } else if let basis, basis != old, let config, let chatID {
+            if isPicked {
+                // The user chose this for the next turn, whatever ran meanwhile.
+                remember(config, in: chatID)
+            } else if let ran = basis.config, ran.provider != config.provider || ran.model != config.model {
+                // A turn was started elsewhere with other settings. What this app filled in, or used before, must not
+                // move the chat back.
+                self.config = nil
+            }
         }
         if let workspaceID, workspaceID != self.workspaceID {
             self.workspaceID = workspaceID
+            policy = nil
             reload()
         }
         settle()
     }
 
-    /// Picks the starting settings of a chat: its own from last time, else its provider, else the workspace's default,
-    /// else what was last used anywhere.
+    /// Picks the starting settings of a chat: what the user chose here for its next turn, else what its last turn ran
+    /// with, else the workspace's default, else what was last used anywhere.
     private func settle() {
-        guard let chatID, config == nil else { return }
-        if let own = remembered[chatID], chatProvider == nil || own.provider == chatProvider {
-            config = own
-        } else if let chatProvider {
-            config = RunConfig(provider: chatProvider)
+        guard let chatID, let basis, config == nil else { return }
+        if let pick = picks[chatID], pick.after == basis.runID {
+            config = pick.config
+        } else if let ran = basis.config {
+            config = ran
         } else if hasLoaded {
             if let id = policy?.defaultProfileId, let profile = profiles.first(where: { $0.id == id }) {
                 config = RunConfig(profile)
@@ -423,28 +456,47 @@ public final class RunOptions {
     /// A turn of this chat started with these settings.
     func used(_ config: RunConfig, in chatID: Int64) {
         if chatID == self.chatID { isPicked = false }
-        remember(config, in: chatID)
+        // What the turn ran with counts from now on, and the daemon knows that.
+        picks[chatID] = nil
+        memory.set(config, for: "lastRunConfig")
     }
 
-    /// Keeps what a chat runs with, for when it is opened again and for new chats.
+    /// Keeps what the user chose for the next turn of a chat, for when it is opened again.
     private func remember(_ config: RunConfig, in chatID: Int64) {
         memory.set(config, for: "lastRunConfig")
-        var all = remembered
-        all[chatID] = config
+        var all = picks
+        all[chatID] = Pick(config: config, after: basis?.runID)
         for old in all.keys.sorted().dropLast(Self.rememberedChats) { all[old] = nil }
-        memory.set(all, for: "runConfigs")
+        picks = all
     }
 
-    private var remembered: [Int64: RunConfig] { memory.value("runConfigs") ?? [:] }
+    /// Starts a new chat with the settings of another turn.
+    func seed(_ config: RunConfig, in chatID: Int64) {
+        var all = picks
+        all[chatID] = Pick(config: config, after: nil)
+        picks = all
+    }
+
+    private struct Pick: Codable {
+        var config: RunConfig
+        /// The chat's last turn at that time. Settings chosen before a newer turn are out of date.
+        var after: String?
+    }
+
+    private var picks: [Int64: Pick] {
+        get { memory.value("picks") ?? [:] }
+        set { memory.set(newValue, for: "picks") }
+    }
 
     func forgetDaemon() {
         config = nil
         chatID = nil
         workspaceID = nil
-        chatProvider = nil
+        basis = nil
+        loadedWorkspace = nil
+        isPicked = false
         policy = nil
         providers = []
         profiles = []
-        hasLoaded = false
     }
 }

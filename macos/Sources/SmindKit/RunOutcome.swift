@@ -234,12 +234,7 @@ extension ChatModel {
 
     private func submit(_ run: RunEntry, prompt: String, notBefore: Date? = nil) async throws {
         guard let chatID else { return }
-        var config = RunConfig(provider: run.provider)
-        config.model = run.summary.model ?? ""
-        config.permissionMode = run.summary.permissionMode ?? ""
-        config.autoAccept = run.summary.autoAccept ?? false
-        config.thinkingLevel = run.summary.thinkingLevel ?? ""
-        config.profileID = run.summary.profileID.flatMap { $0 == 0 ? nil : $0 }
+        let config = RunConfig(run.summary)
         // The chat may have moved on to another agent since.
         let switches = options.chatProvider != nil && options.chatProvider != run.provider
         try await start(

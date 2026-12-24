@@ -31,7 +31,7 @@ struct RunOptionsBar: View {
             .menuStyle(.button)
             .controlSize(.small)
             .fixedSize(horizontal: false, vertical: true)
-        } else if options.hasLoaded {
+        } else if options.isSettled {
             Text("No agent can run now. Set one up in the sMind app.").font(.callout).foregroundStyle(.secondary)
         }
     }

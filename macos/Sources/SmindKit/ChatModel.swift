@@ -109,6 +109,8 @@ public final class ChatModel {
     /// Every turn of the open chat, oldest first, also those not on screen.
     var history: [RunSummary] = []
     @ObservationIgnored private var workspaceID: Int64?
+    /// What the next turn goes on from. Nil until the chat's turns have been read.
+    @ObservationIgnored private var basis: RunOptions.Basis?
     @ObservationIgnored private var visibleRuns = ChatModel.pageSize
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var streams: [String: Task<Void, Never>] = [:]
@@ -161,7 +163,7 @@ public final class ChatModel {
     }
 
     private func sendOpening() {
-        guard let opening, opening.taskID == taskID, let chatID, options.hasLoaded else { return }
+        guard let opening, opening.taskID == taskID, let chatID, options.hasLoaded, basis != nil else { return }
         self.opening = nil
         if let id = opening.profileID, let profile = options.profiles.first(where: { $0.id == id }) { options.choose(profile: profile) }
         guard options.config != nil, !draft(.chat(chatID)).isEmpty else { return }
@@ -234,7 +236,7 @@ public final class ChatModel {
         chats = []
         chatID = nil
         workspaceID = nil
-        options.open(chatID: nil, provider: nil, workspaceID: nil)
+        options.open(chatID: nil, workspaceID: nil, basis: nil)
         resetRuns()
         load()
     }
@@ -242,7 +244,7 @@ public final class ChatModel {
     public func open(chatID: Int64) {
         guard chatID != self.chatID else { return }
         self.chatID = chatID
-        options.open(chatID: chatID, provider: chat?.provider, workspaceID: workspaceID)
+        options.open(chatID: chatID, workspaceID: workspaceID, basis: nil)
         resetRuns()
         load()
     }
@@ -577,11 +579,24 @@ public final class ChatModel {
 
     // MARK: - Loading
 
+    /// The chat's last turn. A fork without a turn of its own goes on with what the turn it was forked at ran with.
+    private func basis(_ client: RPCClient) async -> RunOptions.Basis {
+        struct OfChat: Encodable, Sendable { var chatId: Int64 }
+        if let last = history.last { return .init(runID: last.id, config: RunConfig(last)) }
+        if let fork = chat?.fork,
+           let rows = try? await client.list("run.list", OfChat(chatId: fork.parentChatId), of: RunSummary.self),
+           let origin = rows.first(where: { $0.id == fork.forkedAtRunId }) {
+            return .init(config: RunConfig(origin))
+        }
+        return .init(config: chat?.provider.nonEmpty.map(RunConfig.init(provider:)))
+    }
+
     private func refreshOptions() {
-        options.open(chatID: chatID, provider: chat?.provider ?? runs.last?.provider, workspaceID: workspaceID)
+        options.open(chatID: chatID, workspaceID: workspaceID, basis: basis)
     }
 
     private func resetRuns() {
+        basis = nil
         cancelStreams()
         runs = []
         history = []
@@ -650,6 +665,8 @@ public final class ChatModel {
                 guard !Task.isCancelled else { return }
                 self.show(queue: queue.items ?? [])
                 self.show(rows.filter { $0.chatID == chatID }, client)
+                self.basis = await self.basis(client)
+                guard !Task.isCancelled else { return }
                 self.refreshOptions()
                 self.isLoading = false
                 self.sendOpening()
