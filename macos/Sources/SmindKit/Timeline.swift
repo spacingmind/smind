@@ -49,6 +49,7 @@ struct RunEvent: Decodable, Sendable {
     var kind: String?
     var payload: JSONValue?
     var steerState: String?
+    var steerId: String?
 }
 
 public struct PlanEntry: Equatable, Sendable {
@@ -79,6 +80,7 @@ struct Timeline: Equatable, Sendable {
     private(set) var pendingQuestions: [PendingQuestion] = []
 
     private var toolRow: [String: Int] = [:]
+    private var steerRow: [String: Int] = [:]
     private var planRow: Int?
     private var permissionOptions: [String: [PermissionOption]] = [:]
     private var questionTexts: [String: String] = [:]
@@ -103,7 +105,18 @@ struct Timeline: Equatable, Sendable {
         case "raw": applyRaw(event)
         case "user_steer":
             let what = event.text.flatMap { $0.isEmpty ? nil : ": " + $0 } ?? ""
-            append(.note((event.steerState == "queued" ? "Queued instead of steering" : "You steered") + what))
+            let ending = switch event.steerState {
+            case "queued": "Queued instead of steering"
+            case "failed": "Steering failed"
+            default: "You steered"
+            }
+            // The same steer is reported when it is sent and again when the agent has it.
+            if let id = event.steerId, let row = steerRow[id] {
+                items[row].kind = .note(ending + what)
+            } else {
+                if let id = event.steerId { steerRow[id] = items.count }
+                append(.note(ending + what))
+            }
         case "permission_request":
             guard let id = event.requestId else { return }
             let options = event.options ?? []

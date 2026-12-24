@@ -142,4 +142,16 @@ struct TimelineTests {
         #expect(try kinds(.overview, isRunning: true) == [2, 1, 3])
         #expect(try kinds(.detailed) == [1, 1, 1, 1, 1, 1])
     }
+
+    @Test func aSteerIsOneRow() throws {
+        let events = try JSONDecoder().decode([RunEvent].self, from: Data("""
+        [{"type":"user_steer","text":"stop that","steerId":"a","steerState":"sent"},{"type":"chunk","text":"ok"},
+         {"type":"user_steer","text":"stop that","steerId":"a","steerState":"echoed"},
+         {"type":"user_steer","text":"later","steerId":"b","steerState":"sent"},
+         {"type":"user_steer","text":"later","steerId":"b","steerState":"queued"}]
+        """.utf8))
+        #expect(Timeline(events: events).items.map(\.kind) == [
+            .note("You steered: stop that"), .assistant("ok"), .note("Queued instead of steering: later"),
+        ])
+    }
 }
