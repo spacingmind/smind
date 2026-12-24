@@ -86,6 +86,7 @@ private struct AppCommands: Commands {
             item("updates.check")
         }
         CommandGroup(replacing: .newItem) {
+            item("home.open")
             item("task.new")
             item("chat.new")
             Divider()

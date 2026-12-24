@@ -236,6 +236,8 @@ struct ViewTests {
             ("a pull request", AnyView(PullRequestPanel(task: task))),
             ("a diff", AnyView(DiffTab(path: "", task: task))),
             ("app update", AnyView(AppUpdateSheet())),
+            ("home", AnyView(HomeView())),
+            ("agents sheet", AnyView(AgentsSheet())),
             ("palette", AnyView(FinderView(kind: .commands))),
             ("quick open", AnyView(FinderView(kind: .files))),
             ("shortcuts", AnyView(ShortcutSheet())),

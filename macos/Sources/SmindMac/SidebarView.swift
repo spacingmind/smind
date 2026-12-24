@@ -3,10 +3,10 @@ import SwiftUI
 
 /// What the sidebar's list selects. A type of its own because a list also takes the id of a `ForEach` as a row's tag
 /// when the types match: with plain Int64 ids, workspace 1 and its first row were selected along with task 1.
-struct SelectedTask: Hashable {
-    let id: Int64
+enum SidebarRow: Hashable {
+    case page(AppModel.Page)
     /// A pinned task has two rows. Only the one that was clicked is highlighted.
-    var isPinnedRow = false
+    case task(Int64, isPinnedRow: Bool = false)
 }
 
 struct SidebarView: View {
@@ -18,10 +18,17 @@ struct SidebarView: View {
         let sections = app.sidebar.sections(matching: query)
         let pinned = query.isEmpty ? app.sidebar.pinnedTasks : []
         List(selection: selection) {
+            if query.isEmpty {
+                Section {
+                    ForEach(AppModel.Page.allCases, id: \.self) { page in
+                        Label(page.title, systemImage: page.symbol).tag(SidebarRow.page(page))
+                    }
+                }
+            }
             if !pinned.isEmpty {
                 Section("Pinned") {
                     ForEach(pinned) { task in
-                        TaskRow(task: task).tag(SelectedTask(id: task.id, isPinnedRow: true))
+                        TaskRow(task: task).tag(SidebarRow.task(task.id, isPinnedRow: true))
                     }
                 }
             }
@@ -56,29 +63,26 @@ struct SidebarView: View {
             if !app.sidebar.hasLoaded {
                 if app.connection.phase == .connected { ProgressView() }
             } else if sections.isEmpty {
-                if query.isEmpty {
-                    ContentUnavailableView {
-                        Label("No Projects", systemImage: "folder")
-                    } description: {
-                        Text("Add a folder or a repository to give agents work in it.")
-                    } actions: {
-                        Button("Add Project…") { app.sheet = .addProject }
-                    }
-                } else {
+                // Without a project, the home page says what to do.
+                if !query.isEmpty {
                     ContentUnavailableView.search(text: query)
                 }
             }
         }
     }
 
-    private var selection: Binding<SelectedTask?> {
+    private var selection: Binding<SidebarRow?> {
         Binding(get: {
-            app.selectedTaskID.map { id in
-                SelectedTask(id: id, isPinnedRow: prefersPinnedRow && query.isEmpty && app.sidebar.pinned.contains(id))
-            }
+            app.selectedTaskID.map { .task($0, isPinnedRow: prefersPinnedRow && query.isEmpty && app.sidebar.pinned.contains($0)) } ?? .page(app.page)
         }, set: { row in
-            prefersPinnedRow = row?.isPinnedRow == true
-            app.select(row?.id)
+            switch row {
+            case .page(let page): app.show(page)
+            case .task(let id, let isPinnedRow):
+                prefersPinnedRow = isPinnedRow
+                app.select(id)
+            // A list that is read again lets go of its selection for a moment. The task stays open.
+            case nil: break
+            }
         })
     }
 }
@@ -136,7 +140,7 @@ private struct SidebarBranch: View {
                 }
         case .task(let task):
             TaskRow(task: task)
-                .tag(SelectedTask(id: task.id))
+                .tag(SidebarRow.task(task.id))
         }
     }
 }

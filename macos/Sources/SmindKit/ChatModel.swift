@@ -64,14 +64,20 @@ public final class Drafts {
     var mentions: [ChatModel.DraftKey: [String]] = [:]
     /// What a retried prompt named without bytes of its own: files, pull requests and issues.
     var references: [ChatModel.DraftKey: [Attachment]] = [:]
-    /// A new task's first message, sent as soon as its chat knows what to run with.
-    @ObservationIgnored var opening: (taskID: Int64, profileID: Int64?)?
+    /// New tasks by id whose first message is sent as soon as their chat knows what to run with.
+    @ObservationIgnored var openings: [Int64: Opening] = [:]
+    struct Opening {
+        var profileID: Int64?
+        /// Settings chosen before there was a task. They win over the profile.
+        var config: RunConfig?
+    }
 
     public init() {}
 
+    /// Only the text of a task that does not exist yet belongs to no daemon.
     func clear() {
-        (texts, files, mentions, references) = ([:], [:], [:], [:])
-        opening = nil
+        (texts, files, mentions, references) = (texts.filter { $0.key == .home }, files.filter { $0.key == .home }, [:], [:])
+        openings = [:]
     }
 }
 
@@ -119,6 +125,8 @@ public final class ChatModel {
         case chat(Int64)
         /// The task's chat list has not loaded yet: the text moves to the chat that opens.
         case task(Int64)
+        /// The first message of a task that the user describes on the home page.
+        case home
     }
     /// Shared by the app's windows, so that a task that moves to another one brings what was typed.
     private let drafts: Drafts
@@ -153,7 +161,7 @@ public final class ChatModel {
 
     // MARK: - Drafts
 
-    public var draftKey: DraftKey? { chatID.map(DraftKey.chat) ?? taskID.map(DraftKey.task) }
+    public var draftKey: DraftKey? { chatID.map(DraftKey.chat) ?? taskID.map(DraftKey.task) ?? (homeWorkspace == nil ? nil : .home) }
 
     public func draft(_ key: DraftKey?) -> String { key.flatMap { drafts.texts[$0] } ?? "" }
 
@@ -216,13 +224,49 @@ public final class ChatModel {
     /// Writes a new task's first message and sends it once its chat is open. Where no agent can run it stays a draft.
     public func start(_ prompt: String, in taskID: Int64, profileID: Int64? = nil) {
         setDraft(prompt, for: .task(taskID))
-        drafts.opening = (taskID, profileID)
+        drafts.openings[taskID] = .init(profileID: profileID)
+    }
+
+    /// The workspace that the home page would start a task in.
+    public private(set) var homeWorkspace: Int64?
+
+    /// Shows the draft of a new task, with the settings that one in this workspace would start with.
+    public func compose(in workspace: Int64?) {
+        guard taskID == nil else { return }
+        homeWorkspace = workspace
+        // What the user picks there is kept like a chat's own. No chat has an id below zero.
+        options.open(chatID: workspace.map { -$0 }, workspaceID: workspace, basis: .nothing)
+    }
+
+    /// Makes a task from the home page's draft. Its message is sent once the task is open here. Nil when that failed: then
+    /// the draft is as it was.
+    public func startFromHome(_ create: (NewTask) async throws -> TaskItem) async -> TaskItem? {
+        let prompt = draft(.home), files = attachments(.home)
+        guard taskID == nil, let workspace = homeWorkspace, let config = options.config, !isSending,
+              !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        isSending = true
+        defer { isSending = false }
+        do {
+            let task = try await create(NewTask(workspaceID: workspace, title: NewTask.title(from: prompt)))
+            error = nil
+            setDraft(prompt, for: .task(task.id))
+            if !files.isEmpty { drafts.files[.task(task.id)] = files }
+            drafts.openings[task.id] = .init(config: config)
+            // What was typed meanwhile is for another one.
+            if draft(.home) == prompt { setDraft("", for: .home) }
+            for file in files { detach(file, from: .home) }
+            options.used(config, in: -workspace)
+            return task
+        } catch {
+            self.error = error.localizedDescription
+            return nil
+        }
     }
 
     private func sendOpening() {
-        guard let opening = drafts.opening, opening.taskID == taskID, let chatID, options.hasLoaded, basis != nil else { return }
-        drafts.opening = nil
-        if let id = opening.profileID, let profile = options.profiles.first(where: { $0.id == id }) { options.choose(profile: profile) }
+        guard let taskID, let opening = drafts.openings[taskID], let chatID, options.hasLoaded, basis != nil else { return }
+        drafts.openings[taskID] = nil
+        if let config = opening.config { options.choose(config) } else if let id = opening.profileID, let profile = options.profiles.first(where: { $0.id == id }) { options.choose(profile: profile) }
         guard options.config != nil, !draft(.chat(chatID)).isEmpty else { return }
         Task { await sendDraft() }
     }
@@ -293,6 +337,7 @@ public final class ChatModel {
     /// Forgets what is tied to ids of the daemon this app leaves for another one.
     public func forgetDaemon() {
         drafts.clear()
+        homeWorkspace = nil
         options.forgetDaemon()
     }
 
@@ -301,6 +346,7 @@ public final class ChatModel {
     public func open(taskID: Int64?) {
         guard taskID != self.taskID else { return }
         self.taskID = taskID
+        homeWorkspace = nil
         completer.open(taskID: taskID)
         chats = []
         chatID = nil

@@ -25,6 +25,7 @@ final class Hub {
     let notices = NoticeCenter()
     let updater = AppUpdater.forThisApp()
     let crashes = CrashKeeper()
+    let agents = AgentHealth()
     private var link: DaemonLink
     let shortcuts = ShortcutTable(
         AppAction.all.map { .init(id: $0.id, title: $0.title, section: $0.section.rawValue, standard: $0.standard) },
@@ -241,7 +242,11 @@ final class Hub {
     }
 
     private func start() {
-        connection.onConnect = { [weak self] client in for model in self?.models ?? [] { model.connected(client) } }
+        connection.onConnect = { [weak self] client in
+            // What an agent can do is another daemon's word now.
+            self?.agents.reset()
+            for model in self?.models ?? [] { model.connected(client) }
+        }
         connection.onDisconnect = { [weak self] in for model in self?.models ?? [] { model.disconnected() } }
         connection.onNotification = { [weak self] notification in for model in self?.models ?? [] { model.handle(notification) } }
         connection.onPhase = { [weak self] _ in self?.phaseChanged() }

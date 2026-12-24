@@ -349,6 +349,58 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func theHomePageStartsATaskWithWhatWasTypedAndPicked() async throws {
+        try await withApp { app, first in
+            let chat = app.chat
+            chat.compose(in: first.workspaceID)
+            #expect(chat.draftKey == .home)
+            try await eventually("the settings are known") { chat.options.isSettled && chat.attachmentLimits != nil }
+            chat.options.choose(provider: "fake", model: "")
+            chat.setDraft("\n begin  the   work\nwith care", for: .home)
+            chat.attach(name: "a.txt", mimeType: "text/plain", data: Data("a".utf8))
+
+            struct No: Error {}
+            #expect(await chat.startFromHome { _ in throw No() } == nil)
+            #expect(chat.error != nil && chat.draft(.home).contains("begin") && chat.attachments(.home).count == 1, "nothing is lost")
+
+            let new = try #require(await chat.startFromHome { try await app.sidebar.create($0) })
+            #expect(new.title == "begin the work" && chat.draft(.home).isEmpty && chat.attachments(.home).isEmpty)
+            chat.open(taskID: new.id)
+            try await eventually("it ran") { chat.runs.first?.status == .done }
+            #expect(chat.runs.first?.provider == "fake" && chat.runs.first?.attachments.first?.name == "a.txt")
+            #expect(chat.runs.first?.prompt.hasSuffix("with care") == true && chat.draft(chat.draftKey).isEmpty)
+
+            chat.open(taskID: nil)
+            #expect(chat.draftKey == nil, "no page is up yet")
+            chat.compose(in: first.workspaceID)
+            try await eventually("what was last used") { chat.options.config?.provider == "fake" }
+            chat.setDraft("next", for: .home)
+            chat.forgetDaemon()
+            #expect(chat.draft(.home) == "next", "it belongs to no daemon")
+        }
+    }
+
+    @Test func theTitleIsTheFirstLineWithSomethingInIt() {
+        #expect(NewTask.title(from: "\n\n  Second   line  \nx") == "Second line")
+        let long = NewTask.title(from: String(repeating: "a", count: 100))
+        #expect(long.count == 60 && long.hasSuffix("…"))
+    }
+
+    @Test func readinessIsNoneOnlyWhenEveryAgentSaidNo() async throws {
+        try await withApp { app, _ in
+            let health = AgentHealth()
+            try await eventually("the agents are known") { !app.chat.options.providers.isEmpty }
+            let all = app.chat.options.providers
+            #expect(health.readiness(of: all) == .unknown && health.readiness(of: []) == .unknown)
+            #expect(health.summary(of: all) == "Checking your agents…")
+            health.ensure(app.chat.options)
+            try await eventually("all answered") { health.checks.count == all.count }
+            #expect(health.ready(of: all).contains { $0.id == "fake" } && health.readiness(of: all) == .ready)
+            health.reset()
+            #expect(health.checks.isEmpty)
+        }
+    }
+
     @Test func aNewTaskStartsWithItsFirstMessage() async throws {
         try await withApp { app, first in
             app.chat.open(taskID: first.id)

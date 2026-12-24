@@ -93,6 +93,57 @@ public struct ProviderCheck: Equatable, Sendable {
     public static let guide = URL(string: "https://spacingmind.com/docs/providers")!
 }
 
+/// Which agents can start a run. Asked once per connection, since each answer takes the daemon a moment.
+@MainActor
+@Observable
+public final class AgentHealth {
+    public private(set) var checks: [String: ProviderCheck] = [:]
+    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private var round = 0
+
+    public init() {}
+
+    public enum Readiness { case ready, none, unknown }
+
+    /// `none` only once all were asked, and none that merely failed to answer is among them.
+    public func readiness(of providers: [Provider]) -> Readiness {
+        let states = providers.map { checks[$0.id]?.state }
+        if states.contains(.ready) { return .ready }
+        return states.isEmpty || states.contains { if case .failed = $0 { true } else { $0 == nil } } ? .unknown : .none
+    }
+
+    public func ready(of providers: [Provider]) -> [Provider] { providers.filter { checks[$0.id]?.state == .ready } }
+
+    /// One line about agents of which none is ready.
+    public func summary(of providers: [Provider]) -> String {
+        let states = providers.map { checks[$0.id]?.state }
+        let waiting = states.count { $0 == nil }, missing = states.count { $0 == .notInstalled }
+        if waiting == states.count { return "Checking your agents…" }
+        let signedOut = states.count - waiting - missing
+        var parts = ["No agent is signed in"]
+        if signedOut > 0 { parts.append(signedOut == 1 ? "1 needs a sign-in" : "\(signedOut) need a sign-in") }
+        if missing > 0 { parts.append("\(missing) not installed") }
+        if waiting > 0 { parts.append("\(waiting) still checking") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Asks about the ones that were not asked yet.
+    public func ensure(_ options: RunOptions) {
+        let round = round
+        for provider in options.providers where asked.insert(provider.id).inserted {
+            Task {
+                let check = await options.check(provider)
+                if round == self.round { checks[provider.id] = check }
+            }
+        }
+    }
+
+    public func reset() {
+        round += 1
+        (checks, asked) = ([:], [])
+    }
+}
+
 extension RunOptions {
     /// Asks the daemon about one provider. This can take some seconds.
     public func check(_ provider: Provider) async -> ProviderCheck {

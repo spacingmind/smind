@@ -413,6 +413,7 @@ public final class RunOptions {
         }
     }
 
+    func choose(_ config: RunConfig) { change { $0 = config } }
     public func choose(mode: String) { change { $0.permissionMode = mode } }
     public func choose(autoAccept: Bool) { change { $0.autoAccept = autoAccept } }
     public func choose(thinking: String) { change { $0.thinkingLevel = thinking } }

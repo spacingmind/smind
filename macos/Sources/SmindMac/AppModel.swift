@@ -47,6 +47,15 @@ final class AppModel {
     }
     var visits = Visits<Int64>()
 
+    /// What the main window shows while no task is open.
+    enum Page: String, CaseIterable { case home }
+    private(set) var page = Page.home
+
+    func show(_ page: Page) {
+        self.page = page
+        selectedTaskID = nil
+    }
+
     /// Whether the sidebar shows.
     var columns = NavigationSplitViewVisibility.automatic
     var finder: Finder?

@@ -24,6 +24,13 @@ public struct NewTask: Equatable, Sendable {
         self.workspaceID = workspaceID
         self.title = title
     }
+
+    /// The first line of a message that has something in it, short enough for the sidebar.
+    static func title(from prompt: String) -> String {
+        let line = prompt.split(whereSeparator: \.isNewline).first { !$0.allSatisfy(\.isWhitespace) } ?? ""
+        let words = line.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return words.count > 60 ? words.prefix(59) + "…" : words
+    }
 }
 
 public struct Branch: Decodable, Equatable, Hashable, Sendable {

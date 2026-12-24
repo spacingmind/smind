@@ -36,7 +36,7 @@ struct WindowParts: ViewModifier {
     func body(content: Content) -> some View {
         @Bindable var app = app
         content
-            .navigationTitle(app.selectedTask?.title ?? "sMind")
+            .navigationTitle(app.selectedTask?.title ?? (app.isMain ? app.page.title : "sMind"))
             .navigationSubtitle(app.selectedTask?.branch ?? "")
             .background(WindowReader { app.window = $0 })
             .modifier(FinderOverlay())
@@ -85,10 +85,16 @@ struct WorkArea: View {
                 }
                 // Whatever may have touched the files, open ones look again.
                 .onChange(of: app.worktree.version) { Task { await app.documents.check(task: task.id) } }
+        } else if app.isMain, app.selectedTaskID != nil, !app.sidebar.hasLoaded {
+            // The task of last time. What the daemon knows of it is still to come.
+            ProgressView().controlSize(.small).opacity(app.connection.phase == .connected ? 1 : 0).frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if app.isMain, app.selectedTaskID != nil {
+            // Archived elsewhere, or of another daemon.
+            Color.clear.onAppear { app.show(app.page) }
         } else if app.isMain {
-            ContentUnavailableView(
-                "No Task Selected", systemImage: "sidebar.left", description: Text("Choose a task to see its chat.")
-            )
+            switch app.page {
+            case .home: HomeView()
+            }
         } else {
             ContentUnavailableView("This task is not there any more", systemImage: "archivebox")
         }
