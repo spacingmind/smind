@@ -12,12 +12,14 @@ struct RunView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(AttributedString(run.prompt).marking(sought))
-                .textSelection(.enabled)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .background(.tint.opacity(0.14), in: .rect(cornerRadius: 12))
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            if run.summary.origin == "child_event" { ChildUpdateView(prompt: run.prompt) } else {
+                Text(AttributedString(run.prompt).marking(sought))
+                    .textSelection(.enabled)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(.tint.opacity(0.14), in: .rect(cornerRadius: 12))
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }
             if !run.attachments.isEmpty {
                 SentAttachments(chat: app.chat, run: run)
                     .frame(maxWidth: .infinity, alignment: .trailing)

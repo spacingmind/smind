@@ -242,6 +242,9 @@ struct ViewTests {
              "findings":[{"file":"a.go","line":2,"why":"w","check":"c","axis":"spec"}],"gates":[{"id":"ci","state":"fail","detail":"red"}],
              "axes":[{"axis":"spec","status":"done","seatVerdict":"CHANGES","criteria":[{"id":"A1","status":"unmet","evidence":"e"}]}]}
             """.utf8)), open: {}))),
+            ("agents panel", AnyView(AgentsPanel(task: task))),
+            ("work rail", AnyView(VStack { WorkRail(); SpawnedBy(task: TaskItem(id: 2, workspaceID: 1, spaceID: nil, parentID: 1, title: "c", status: "created")) })),
+            ("news of children", AnyView(ChildUpdateView(prompt: "- task #2 \"c\" run r: done\n<child-response task=\"2\">x</child-response>"))),
             ("home", AnyView(HomeView())),
             ("agents sheet", AnyView(AgentsSheet())),
             ("palette", AnyView(FinderView(kind: .commands))),

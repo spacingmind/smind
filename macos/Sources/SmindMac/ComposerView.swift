@@ -33,6 +33,7 @@ struct ComposerView: View {
             ForEach(chat.queued) { QueuedRow(chat: chat, item: $0) }
             QuotaBanner()
             StatusChips()
+            if let task = app.selectedTask { SpawnedBy(task: task) }
             CompletionList(completer: chat.completer) { field.pick($0) }
             VStack(alignment: .leading, spacing: 10) {
                 AttachmentTray(chat: chat)
@@ -75,6 +76,7 @@ struct ComposerView: View {
             .padding(.vertical, 9)
             .background(.background.secondary, in: .rect(cornerRadius: 12))
             .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.separator) }
+            WorkRail()
         }
         .frame(maxWidth: 820)
         .padding(.horizontal, 24)
