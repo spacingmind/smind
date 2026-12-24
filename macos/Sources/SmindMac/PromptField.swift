@@ -81,6 +81,8 @@ final class PromptController: NSObject, NSTextViewDelegate {
     func focus() {
         Task { [weak self] in
             guard let view = self?.view else { return }
+            // Someone who walks through the sidebar with the arrow keys must be able to go on.
+            if view.window?.firstResponder is NSTableView, NSApp.currentEvent?.type == .keyDown { return }
             view.window?.makeFirstResponder(view)
         }
     }

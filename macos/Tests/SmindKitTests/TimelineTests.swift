@@ -107,6 +107,7 @@ struct TimelineTests {
         let read = try call(#""toolName":"read","title":"Read a.go","input":{"path":"a.go","offset":10,"limit":5}"#)
         #expect(read.headline == "a.go:10-14")
         #expect(read.firstLine == 10)
+        #expect(try call(#""toolName":"Read","input":{"file_path":"a"},"result":"     1→package a""#).firstLine == nil)
         #expect(try call(#""toolName":"Grep","input":{"pattern":"foo","path":"src"}"#).headline == "foo in src")
         #expect(try call(#""toolName":"think","title":"Pondering","input":[1]"#).headline == "Pondering")
         #expect(try call(#""toolName":"think""#).headline == "think")

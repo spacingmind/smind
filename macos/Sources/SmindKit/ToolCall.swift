@@ -63,8 +63,13 @@ public struct ToolCall: Equatable, Sendable {
         }
     }
 
-    /// Where the lines of a read start in their file.
-    public var firstLine: Int { max(1, number("offset", "start_line") ?? 1) }
+    /// Where the lines of a read start in their file. Nil when the agent already put numbers in front of them.
+    public var firstLine: Int? {
+        let start = output.prefix(12).drop { $0 == " " }
+        let afterNumber = start.drop { $0.isNumber }
+        if afterNumber.count < start.count, let mark = afterNumber.first, "→\t".contains(mark) { return nil }
+        return max(1, number("offset", "start_line") ?? 1)
+    }
 
     /// The result as text, out of whatever the agent wrapped it in.
     public var output: String {

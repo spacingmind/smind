@@ -173,7 +173,11 @@ struct NewTaskSheet: View {
         new.usesWorktree = usesWorktree || !hasGit
         if hasGit, usesWorktree {
             if let parent {
-                if let own = parent.branch, parent.hasGit, !own.isEmpty, let ref = stacksOnParent ? own : branches?.defaultRef {
+                if let own = parent.branch, parent.hasGit, !own.isEmpty {
+                    // Without a base the daemon stacks on the parent, so an unknown default must not pass in silence.
+                    var ref: String? = own
+                    if !stacksOnParent { ref = try await app.sidebar.branches(in: workspaceID).defaultRef }
+                    guard let ref else { throw ConnectError.unexpected("The workspace has no default base branch.") }
                     new.start = .base(ref)
                 }
             } else {

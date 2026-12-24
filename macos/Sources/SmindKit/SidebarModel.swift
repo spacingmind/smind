@@ -63,7 +63,9 @@ public final class SidebarModel {
 
     public func spaces(in workspaceID: Int64) -> [Space] { sections.first { $0.id == workspaceID }?.spaces ?? [] }
 
-    public func hasSubtasks(_ task: TaskItem) -> Bool { subtasks(of: task).isEmpty == false }
+    public func hasSubtasks(_ task: TaskItem) -> Bool {
+        tasksByID.values.contains { $0.parentID == task.id && $0.archivedAt == nil }
+    }
 
     public func subtasks(of task: TaskItem) -> [TaskItem] {
         tasksByID.values.filter { $0.parentID == task.id && $0.archivedAt == nil }.sorted { $0.id < $1.id }
