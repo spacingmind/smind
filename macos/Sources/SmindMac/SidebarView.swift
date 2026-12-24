@@ -21,7 +21,7 @@ struct SidebarView: View {
             if query.isEmpty {
                 Section {
                     ForEach(AppModel.Page.allCases, id: \.self) { page in
-                        Label(page.title, systemImage: page.symbol).tag(SidebarRow.page(page))
+                        Label(page.title, systemImage: page.symbol).badge(page == .inbox ? app.hub.inbox.unseen : 0).tag(SidebarRow.page(page))
                     }
                 }
             }

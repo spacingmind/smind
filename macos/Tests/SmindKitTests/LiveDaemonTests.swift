@@ -21,6 +21,7 @@ struct LiveDaemonTests {
         let documents = Documents()
         let git = GitModel()
         let pullRequest = PullRequestPage()
+        let inbox = Inbox()
         let screen = RecordingScreen()
 
         init(_ daemon: LiveDaemon) {
@@ -29,7 +30,7 @@ struct LiveDaemonTests {
                 try await Task.sleep(for: .milliseconds(100))
             })
             workbench = Workbench(layouts: layouts, chat: chat)
-            let models: [any DaemonModel] = [sidebar, chat, shells, projects, layouts, worktree, documents, git, pullRequest]
+            let models: [any DaemonModel] = [sidebar, chat, shells, projects, layouts, worktree, documents, git, pullRequest, inbox]
             connection.onConnect = { client in models.forEach { $0.connected(client) } }
             connection.onDisconnect = { models.forEach { $0.disconnected() } }
             connection.onNotification = { n in models.forEach { $0.handle(n) } }
@@ -377,6 +378,28 @@ struct LiveDaemonTests {
             chat.setDraft("next", for: .home)
             chat.forgetDaemon()
             #expect(chat.draft(.home) == "next", "it belongs to no daemon")
+        }
+    }
+
+    @Test func aRequestIsAnsweredFromTheInbox() async throws {
+        try await withApp { app, task in
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil && app.inbox.hasLoaded }
+            app.chat.options.choose(provider: "fake", model: "")
+            try app.script("permission", for: task)
+            #expect(await app.chat.send("go"))
+            try await eventually("it is in the inbox") { app.inbox.items.contains { $0.kind == "permission" } }
+            let item = try #require(app.inbox.items.first)
+            #expect(item.taskID == task.id && item.isAnswered && app.inbox.groups.first?.name == "Needs you now")
+            try await app.inbox.markSeen(item)
+            try await eventually("it was seen") { app.inbox.items.first?.isNew == false }
+            try await app.inbox.resolve(try #require(app.inbox.items.first))
+            #expect(app.inbox.items.count == 1, "it cannot be put away")
+            let run = try #require(try await app.inbox.run(of: item))
+            let request = try #require(run.pendingPermissions.first { $0.id == item.links.permissionRequestId })
+            try await app.chat.answer(request, with: try #require(request.options.first { $0.allows }), in: run)
+            try await eventually("it leaves by itself") { !app.inbox.items.contains { $0.kind == "permission" } }
+            try await eventually("the run goes on") { app.chat.runs.last?.status == .done }
         }
     }
 

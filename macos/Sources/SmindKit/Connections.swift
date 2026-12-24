@@ -51,6 +51,16 @@ public struct SavedConnection: Codable, Equatable, Identifiable, Sendable {
         case ssh(SSHTarget)
         /// The pairing itself is a file that only the helper reads.
         case relay(host: String)
+
+        /// For the log, which names no address.
+        public var word: String {
+            switch self {
+            case .local: "local"
+            case .url: "url"
+            case .ssh: "ssh"
+            case .relay: "relay"
+            }
+        }
     }
 
     public var id: String

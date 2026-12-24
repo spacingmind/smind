@@ -55,7 +55,7 @@ final class HidingWindowDelegate: NSObject, NSWindowDelegate {
     // Only used on the main thread, by a method that says so to nobody.
     nonisolated(unsafe) private weak var original: (any NSWindowDelegate)?
 
-    static func adopt(_ window: NSWindow) -> HidingWindowDelegate? {
+    @MainActor static func adopt(_ window: NSWindow) -> HidingWindowDelegate? {
         guard !(window.delegate is HidingWindowDelegate) else { return nil }
         let new = HidingWindowDelegate()
         new.original = window.delegate

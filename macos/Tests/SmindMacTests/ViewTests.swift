@@ -236,6 +236,12 @@ struct ViewTests {
             ("a pull request", AnyView(PullRequestPanel(task: task))),
             ("a diff", AnyView(DiffTab(path: "", task: task))),
             ("app update", AnyView(AppUpdateSheet())),
+            ("inbox", AnyView(InboxView().frame(width: 700, height: 500))),
+            ("a steward review", AnyView(StewardReviewView(review: try decoder.decode(StewardReview.self, from: Data("""
+            {"id":1,"taskId":1,"headSha":"abcdef012","verdict":"CHANGES","prNumber":3,"stale":"moved",
+             "findings":[{"file":"a.go","line":2,"why":"w","check":"c","axis":"spec"}],"gates":[{"id":"ci","state":"fail","detail":"red"}],
+             "axes":[{"axis":"spec","status":"done","seatVerdict":"CHANGES","criteria":[{"id":"A1","status":"unmet","evidence":"e"}]}]}
+            """.utf8)), open: {}))),
             ("home", AnyView(HomeView())),
             ("agents sheet", AnyView(AgentsSheet())),
             ("palette", AnyView(FinderView(kind: .commands))),

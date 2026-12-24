@@ -94,6 +94,7 @@ struct WorkArea: View {
         } else if app.isMain {
             switch app.page {
             case .home: HomeView()
+            case .inbox: InboxView()
             }
         } else {
             ContentUnavailableView("This task is not there any more", systemImage: "archivebox")

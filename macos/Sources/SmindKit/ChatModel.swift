@@ -42,6 +42,11 @@ public final class RunEntry: Identifiable {
         error = run.error.flatMap { $0.isEmpty ? nil : $0 }
     }
 
+    /// Stands for a run of which only the requests are shown.
+    convenience init(id: String) {
+        self.init(RunSummary(id: id, taskID: 0, chatID: 0, provider: "", prompt: "", status: .running, startedAt: .now))
+    }
+
     func replace(_ timeline: Timeline) { (self.timeline, hasLog) = (timeline, true) }
 
     func settle(_ status: RunStatus, error: String?) {

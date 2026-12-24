@@ -5,12 +5,14 @@ extension AppModel.Page {
     var title: String {
         switch self {
         case .home: "Home"
+        case .inbox: "Inbox"
         }
     }
 
     var symbol: String {
         switch self {
         case .home: "house"
+        case .inbox: "tray"
         }
     }
 }
