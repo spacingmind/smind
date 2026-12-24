@@ -137,6 +137,7 @@ public final class GitModel {
 
     @ObservationIgnored private(set) var client: RPCClient?
     @ObservationIgnored private var tasks: Set<Int64> = []
+    @ObservationIgnored private var workspaces: Set<Int64> = []
 
     struct OfTask: Encodable, Sendable { var taskId: Int64 }
 
@@ -155,12 +156,13 @@ public final class GitModel {
     public func connected(_ client: RPCClient) {
         self.client = client
         load(tasks)
+        read(workspaces)
         if watched != nil { focus() }
     }
 
     public func disconnected() { client = nil }
 
-    public func forgetDaemon() { byTask = [:] }
+    public func forgetDaemon() { (byTask, workspaces) = ([:], []) }
 
     /// The tasks that windows show.
     public func open(_ tasks: Set<Int64>) {
@@ -169,8 +171,32 @@ public final class GitModel {
         load(new)
     }
 
+    /// The projects in the sidebar, whose tasks all show a few signs of their branch. The daemon answers from what it
+    /// knows, and tells later what changes.
+    public func list(_ workspaces: Set<Int64>) {
+        let new = workspaces.subtracting(self.workspaces)
+        self.workspaces = workspaces
+        read(new)
+    }
+
+    private func read(_ workspaces: Set<Int64>) {
+        struct InWorkspace: Encodable, Sendable { var workspaceId: Int64 }
+        struct Reply: Decodable, Sendable { var items: [TaskGit]? }
+        guard let client else { return }
+        for workspace in workspaces {
+            Task { [weak self] in
+                let reply: Reply? = try? await client.call("task.gitList", InWorkspace(workspaceId: workspace))
+                // What an open task's own read or an event said meanwhile is newer.
+                for git in reply?.items ?? [] where self?.byTask[git.taskId] == nil || self?.tasks.contains(git.taskId) == false { self?.byTask[git.taskId] = git }
+            }
+        }
+    }
+
     public func handle(_ n: DaemonNotification) {
-        if n.meansRefetch { return load(tasks) }
+        if n.meansRefetch {
+            read(workspaces)
+            return load(tasks)
+        }
         struct Payload: Decodable { var taskId: Int64; var git: TaskGit }
         guard n.topic == "task.git", let p = try? n.decode(Payload.self) else { return }
         byTask[p.taskId] = p.git

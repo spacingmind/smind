@@ -87,29 +87,32 @@ public final class ProjectAdder: DaemonModel {
         }
     }
 
+    /// Marks new projects as this app's.
+    @ObservationIgnored public var clientID: () -> String? = { nil }
+
     private func daemon() throws -> RPCClient {
         guard let client else { throw ConnectionClosedError(reason: "Not connected to the daemon.") }
         return client
     }
 
     public func open(_ path: String, title: String = "") async throws -> Workspace {
-        struct Params: Encodable, Sendable { var path: String; var title: String? }
-        return try await daemon().call("workspace.create", Params(path: path, title: title.isEmpty ? nil : title))
+        struct Params: Encodable, Sendable { var path: String; var title: String?; var clientId: String? }
+        return try await daemon().call("workspace.create", Params(path: path, title: title.isEmpty ? nil : title, clientId: clientID()))
     }
 
     public func createFolder(_ name: String, in parent: String, git: Bool) async throws -> Workspace {
         struct Folder: Encodable, Sendable { var parent, name: String; var git: Bool }
-        struct Params: Encodable, Sendable { var newFolder: Folder }
-        return try await daemon().call("workspace.create", Params(newFolder: Folder(parent: parent, name: name, git: git)))
+        struct Params: Encodable, Sendable { var newFolder: Folder; var clientId: String? }
+        return try await daemon().call("workspace.create", Params(newFolder: Folder(parent: parent, name: name, git: git), clientId: clientID()))
     }
 
     /// Starts a clone. How it goes shows in `clone`.
     public func startClone(_ url: String, into parent: String, as name: String) async throws {
-        struct Params: Encodable, Sendable { var url, parent, name: String }
+        struct Params: Encodable, Sendable { var url, parent, name: String; var clientId: String? }
         struct Reply: Decodable, Sendable { var id: String }
         clone = nil
         let reply: Reply = try await daemon().call(
-            "workspace.clone", Params(url: CloneSource.expanded(url) ?? url.trimmingCharacters(in: .whitespaces), parent: parent, name: name)
+            "workspace.clone", Params(url: CloneSource.expanded(url) ?? url.trimmingCharacters(in: .whitespaces), parent: parent, name: name, clientId: clientID())
         )
         cloneID = reply.id
         clone = .running(output: "")

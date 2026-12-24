@@ -481,6 +481,37 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func theSidebarGroupsTasksOfThisAndOtherClients() async throws {
+        try await withApp { app, first in
+            app.projects.clientID = { app.sidebar.clientID }
+            let own = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+            let mine = try await app.projects.open(own.path)
+            struct Params: Encodable, Sendable { var path, clientId: String }
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let other: Workspace = try await app.call("workspace.create", Params(path: folder.path, clientId: "someone-else"))
+            try await eventually("both are listed, and who made them is known") { app.sidebar.sections.count == 3 && app.sidebar.hasOtherClients }
+            app.sidebar.filter.hidesOtherClients = true
+            #expect(app.sidebar.shown(matching: "").map(\.id) == [first.workspaceID, mine.id] && other.id != mine.id)
+
+            app.git.list(Set(app.sidebar.sections.map(\.id)))
+            try await eventually("the branch of a task that is not open") { app.git.byTask[first.id]?.branch != nil }
+            app.sidebar.filter.grouping = .status
+            #expect(app.sidebar.groups(matching: "", git: [:]).map(\.name) == ["Idle"])
+            app.chat.open(taskID: first.id)
+            try await eventually("the agents are known") { app.chat.options.hasLoaded && app.chat.chatID != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            _ = await app.chat.send("go")
+            try await eventually("it ran") { app.chat.runs.first?.status == .done }
+            // A new window's sidebar did not see it end.
+            app.sidebar.forgetDaemon()
+            app.sidebar.connected(try #require(app.connection.client))
+            app.sidebar.filter.grouping = .status
+            try await eventually("how it ended is read") { app.sidebar.groups(matching: "", git: [:]).first.map { ["Done", "Ready to review"].contains($0.name) } == true }
+        }
+    }
+
     @Test func aNewTaskStartsWithItsFirstMessage() async throws {
         try await withApp { app, first in
             app.chat.open(taskID: first.id)

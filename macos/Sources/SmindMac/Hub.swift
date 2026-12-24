@@ -72,6 +72,7 @@ final class Hub {
         layouts = Layouts(memory: memory)
         shellNames = ShellNames(memory: memory)
         connection = DaemonConnection(link)
+        projects.clientID = { [sidebar] in sidebar.clientID }
         notices.attach(self)
     }
 

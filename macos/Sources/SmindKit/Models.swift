@@ -9,10 +9,12 @@ public struct Workspace: Decodable, Identifiable, Equatable, Sendable {
     public var path: String
     /// "none" for a folder without git.
     public var vcs: String?
+    /// Which client added it, as the daemon names clients.
+    public var createdByClient: String?
 
     public var hasGit: Bool { vcs != "none" }
 
-    enum CodingKeys: String, CodingKey { case id = "ID", title = "Title", path = "Path", vcs }
+    enum CodingKeys: String, CodingKey { case id = "ID", title = "Title", path = "Path", vcs, createdByClient }
 }
 
 public struct Space: Decodable, Identifiable, Equatable, Sendable {
@@ -52,11 +54,15 @@ public struct TaskItem: Decodable, Identifiable, Equatable, Hashable, Sendable {
     public var budgetPartial: Bool?
     public var budgetUnknownRuns: Int?
     public var overBudget: Bool?
+    /// The automation that started it.
+    public var automationId: Int64?
+    public var automationName: String?
+    public var updatedAt: Date?
 
     public var hasGit: Bool { inPlace != true && worktreeMode != "none" }
 
     enum CodingKeys: String, CodingKey {
-        case branchDeletedAt = "BranchDeletedAt", inPlace, worktreeMode
+        case branchDeletedAt = "BranchDeletedAt", inPlace, worktreeMode, automationId, automationName, updatedAt = "UpdatedAt"
         case setupStatus = "SetupStatus", setupError = "SetupError", setupLog = "SetupLog", port = "Port"
         case untrustedSource = "UntrustedSource", budgetUsd, budgetSpentUsd, budgetPartial, budgetUnknownRuns, overBudget
         case id = "ID", workspaceID = "WorkspaceID", spaceID = "SpaceID", parentID = "ParentTaskID", title = "Title"

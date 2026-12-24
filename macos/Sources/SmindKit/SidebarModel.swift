@@ -39,6 +39,15 @@ public final class SidebarModel {
         }
     }
 
+    /// What the user chose to see. Known to this Mac only.
+    public var filter: SidebarFilter { didSet { if filter != oldValue { memory.set(filter, for: Self.filterKey) } } }
+    /// Rows that the user closed.
+    var folded: Set<String>
+    /// How the daemon names this app among its clients.
+    var principal: String?
+    /// How the last turn of each task ended.
+    private(set) var lastStatus: [Int64: RunStatus] = [:]
+
     private var tasksByID: [Int64: TaskItem] = [:]
     private struct LiveRun { var task: Int64; var chat: Int64? }
     private var liveRuns: [String: LiveRun] = [:]
@@ -64,7 +73,7 @@ public final class SidebarModel {
     @ObservationIgnored public var onNews: (News) -> Void = { _ in }
 
     @ObservationIgnored private(set) var client: RPCClient?
-    @ObservationIgnored private let memory: Memory
+    @ObservationIgnored let memory: Memory
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var reloadAgain = false
     @ObservationIgnored private var hasReconnected = false
@@ -73,6 +82,19 @@ public final class SidebarModel {
         self.memory = memory
         pinned = memory.value(Self.pinnedKey) ?? []
         unread = memory.value(Self.unreadKey) ?? []
+        filter = memory.value(Self.filterKey) ?? SidebarFilter()
+        folded = memory.value(Self.foldedKey) ?? []
+    }
+
+    static let foldedKey = "foldedRows"
+    private static let filterKey = "sidebarFilter"
+
+    /// Tells this app from other clients of the daemon. It is a label and opens nothing.
+    public var clientID: String {
+        if let known: String = memory.value("clientID") { return known }
+        let new = UUID().uuidString
+        memory.set(new, for: "clientID")
+        return new
     }
 
     private static let pinnedKey = "pinnedTasks"
@@ -105,6 +127,9 @@ public final class SidebarModel {
     public func forgetDaemon() {
         pinned = memory.value(Self.pinnedKey) ?? []
         unread = memory.value(Self.unreadKey) ?? []
+        filter = memory.value(Self.filterKey) ?? SidebarFilter()
+        folded = memory.value(Self.foldedKey) ?? []
+        (principal, lastStatus) = (nil, [:])
         apply(Snapshot(sections: [], tasks: [], running: []))
         waiting = []
         hasLoaded = false
@@ -184,6 +209,23 @@ public final class SidebarModel {
         self.client = client
         hasReconnected = true
         reload()
+        readRuns()
+        Task { [weak self, clientID] in
+            struct Params: Encodable, Sendable { var clientId: String }
+            struct Reply: Decodable, Sendable { var principal: String? }
+            let reply: Reply? = try? await client.call("client.whoami", Params(clientId: clientID))
+            if let reply { self?.principal = reply.principal }
+        }
+    }
+
+    /// Events tell of turns that end from now on. This is for the ones before.
+    private func readRuns() {
+        guard let client else { return }
+        Task { [weak self] in
+            guard let runs = try? await client.list("run.list", NoParams(), of: RunSummary.self), let self, client === self.client else { return }
+            let last = Dictionary(runs.map { ($0.taskID, $0) }) { $0.startedAt > $1.startedAt ? $0 : $1 }
+            self.lastStatus = last.mapValues(\.status)
+        }
     }
 
     /// Keeps the last known rows on screen while the connection is away.
@@ -197,6 +239,7 @@ public final class SidebarModel {
     public func handle(_ n: DaemonNotification) {
         if n.meansRefetch {
             reload()
+            readRuns()
             return
         }
         // These come often and change no row.
@@ -206,6 +249,7 @@ public final class SidebarModel {
         switch n.topic {
         case "run.status":
             guard let p = try? n.decode(RunStatusPayload.self) else { return }
+            lastStatus[p.taskId] = p.status
             if p.status == .running {
                 liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId)
             } else {

@@ -169,14 +169,14 @@ extension AppModel {
     }
 
     func stepTask(_ by: Int) {
-        let order = sidebar.order
+        let order = sidebar.visible(git: git.byTask)
         guard !order.isEmpty else { return }
         guard let index = order.firstIndex(where: { $0.id == selectedTaskID }) else { return select(order[by > 0 ? 0 : order.count - 1].id) }
         select(order[(index + by + order.count) % order.count].id)
     }
 
     func goToTask(_ number: Int) {
-        let order = sidebar.order
+        let order = sidebar.visible(git: git.byTask)
         if order.indices.contains(number - 1) { select(order[number - 1].id) }
     }
 
