@@ -23,6 +23,9 @@ struct SmindMacApp: App {
 
         Settings { SettingsView().environment(app) }
 
+        Window("Usage", id: UsageWindow.id) { UsageWindow().environment(app) }
+            .defaultSize(width: 760, height: 560)
+
         MenuBarExtra(isInserted: $showsMenuBarItem) { MenuBarItems(hub: app.hub) } label: { MenuBarLabel(hub: app.hub) }
     }
 }

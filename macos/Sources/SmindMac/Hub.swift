@@ -185,6 +185,7 @@ final class Hub {
     /// Set by the main window. It can open that window again after it was closed.
     @ObservationIgnored var openMainWindow: () -> Void = {}
     @ObservationIgnored var openSettings: () -> Void = {}
+    @ObservationIgnored var openUsage: () -> Void = {}
 
     func bringForward(_ app: AppModel? = nil) {
         NSApp.activate(ignoringOtherApps: true)

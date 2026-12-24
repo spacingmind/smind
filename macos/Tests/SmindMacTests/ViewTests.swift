@@ -248,6 +248,8 @@ struct ViewTests {
             {"id":1,"taskId":1,"commitSha":"abcdef0123","status":"fail","verdict":{"status":"fail","summary":"s"},"notReadyReason":"r","validatorTaskId":3,"evidenceDir":"/tmp"}
             """.utf8)), head: "1234567"))),
             ("validations", AnyView(ValidationList())),
+            ("usage", AnyView(UsageWindow().frame(width: 700, height: 500))),
+            ("usage in the sidebar", AnyView(UsageSummary())),
             ("agents panel", AnyView(AgentsPanel(task: task))),
             ("work rail", AnyView(VStack { WorkRail(); SpawnedBy(task: TaskItem(id: 2, workspaceID: 1, spaceID: nil, parentID: 1, title: "c", status: "created")) })),
             ("news of children", AnyView(ChildUpdateView(prompt: "- task #2 \"c\" run r: done\n<child-response task=\"2\">x</child-response>"))),

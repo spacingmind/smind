@@ -415,6 +415,29 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func usageIsReadInEveryShape() async throws {
+        try await withApp { app, task in
+            let usage = UsageModel()
+            usage.connected(try #require(app.connection.client))
+            try await eventually("the plans are read") { usage.hasLoaded }
+            #expect(usage.error == nil && usage.accounts.isEmpty && usage.pinned.isEmpty)
+            app.chat.open(taskID: task.id)
+            try await eventually("the chat opens") { app.chat.chatID != nil }
+            app.chat.options.choose(provider: "fake", model: "")
+            #expect(await app.chat.send("go"))
+            try await eventually("it ran") { app.chat.runs.last?.status == .done }
+            for grouping in UsageGrouping.allCases {
+                for proxy in [false, true] where grouping != .space || !proxy { _ = try await usage.summary(grouping, .week, includingProxy: proxy) { _ in nil } }
+            }
+            let week = try await usage.week()
+            #expect(week.count == 7 && week.allSatisfy { $0.rows != nil })
+            #expect(try await usage.recentChats().map(\.taskID) == [task.id])
+            #expect(try await usage.efficiency(byProfile: false, .today).aggregates?.first?.runs == 1)
+            _ = try await usage.efficiency(byProfile: true, .month)
+            try await usage.endCooldown(of: "claude-native")
+        }
+    }
+
     @Test func aRequestIsAnsweredFromTheInbox() async throws {
         try await withApp { app, task in
             app.chat.open(taskID: task.id)

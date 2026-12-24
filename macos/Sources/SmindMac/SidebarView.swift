@@ -49,12 +49,15 @@ struct SidebarView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            HStack {
-                Button { app.sheet = .addProject } label: { Label("Add Project", systemImage: "folder.badge.plus") }
-                    .buttonStyle(.borderless)
-                    .disabled(!app.sidebar.hasLoaded)
-                Spacer()
-                UpdateButton()
+            VStack(alignment: .leading, spacing: 8) {
+                UsageSummary()
+                HStack {
+                    Button { app.sheet = .addProject } label: { Label("Add Project", systemImage: "folder.badge.plus") }
+                        .buttonStyle(.borderless)
+                        .disabled(!app.sidebar.hasLoaded)
+                    Spacer()
+                    UpdateButton()
+                }
             }
             .padding(10)
         }

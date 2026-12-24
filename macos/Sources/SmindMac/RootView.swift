@@ -18,6 +18,7 @@ struct RootView: View {
         .onAppear {
             app.hub.openMainWindow = { openWindow(id: "main") }
             app.hub.openSettings = { openSettings() }
+            app.hub.openUsage = { openWindow(id: UsageWindow.id) }
         }
         .toolbar {
             ToolbarItemGroup(placement: .navigation) {

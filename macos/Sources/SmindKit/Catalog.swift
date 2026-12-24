@@ -23,6 +23,9 @@ public struct Provider: Decodable, Identifiable, Equatable, Sendable {
     public var defaultModel: String?
     public var gate: Gate?
     public var modelGates: [String: Gate]?
+    /// It was over its limit, and the daemon waits this long before it tries again.
+    public var cooldownUntil: Date?
+    public func rests(at now: Date = .now) -> Date? { cooldownUntil.flatMap { $0 > now ? $0 : nil } }
 
     public struct Mode: Decodable, Identifiable, Equatable, Sendable {
         public var id: String

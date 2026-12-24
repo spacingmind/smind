@@ -141,7 +141,26 @@ struct QuotaBanner: View {
                 Button("Dismiss") { app.usage.dismiss(notice) }.buttonStyle(.link)
             }
             .font(.callout)
+        } else if let provider = app.chat.options.provider, let until = provider.rests() {
+            CooldownRow(provider: provider, until: until)
         }
+    }
+}
+
+/// A provider that the daemon leaves alone for a while, after it was over its limit.
+private struct CooldownRow: View {
+    @Environment(AppModel.self) private var app
+    let provider: Provider
+    let until: Date
+
+    var body: some View {
+        HStack {
+            Label("\(provider.label) was over its limit. sMind waits until \(until.formatted(date: .omitted, time: .shortened)).", systemImage: "hourglass").foregroundStyle(.orange)
+            Spacer()
+            Button("Try Again Now") { app.perform { try await app.usage.endCooldown(of: provider.id) } }.buttonStyle(.link)
+                .help("Ends the wait. Turns that were put off for it start again.")
+        }
+        .font(.callout)
     }
 }
 
