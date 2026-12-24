@@ -262,6 +262,8 @@ public final class RunOptions {
     @ObservationIgnored private var client: RPCClient?
     @ObservationIgnored private var workspaceID: Int64?
     @ObservationIgnored var onLoad: () -> Void = {}
+    /// The user chose the settings here, and no turn has run with them yet.
+    @ObservationIgnored private var isPicked = false
 
     /// How many chats keep settings of their own.
     static let rememberedChats = 300
@@ -306,11 +308,15 @@ public final class RunOptions {
     /// The chat on screen changed, or what is known about it did.
     func open(chatID: Int64?, provider: String?, workspaceID: Int64?) {
         let isSame = chatID == self.chatID
-        // A turn on another provider makes that one the chat's own.
-        if isSame, let provider, provider != chatProvider, config?.provider == chatProvider { config = nil }
+        // A turn on another provider makes that one the chat's own, also when it was started elsewhere. Only what the
+        // user picked here stands against it: what this app filled in must never move a chat to another agent.
+        if isSame, let provider, provider != chatProvider, config?.provider != provider, !isPicked { config = nil }
         chatProvider = provider
         self.chatID = chatID
-        if !isSame { config = nil }
+        if !isSame {
+            config = nil
+            isPicked = false
+        }
         if let workspaceID, workspaceID != self.workspaceID {
             self.workspaceID = workspaceID
             reload()
@@ -408,11 +414,18 @@ public final class RunOptions {
         edit(&config)
         guard !config.provider.isEmpty else { return }
         self.config = config
-        if let chatID { used(config, in: chatID) } else { memory.set(config, for: "lastRunConfig") }
+        isPicked = true
+        if let chatID { remember(config, in: chatID) } else { memory.set(config, for: "lastRunConfig") }
     }
 
-    /// Remembers what a chat runs with, for when it is opened again and for new chats.
+    /// A turn of this chat started with these settings.
     func used(_ config: RunConfig, in chatID: Int64) {
+        if chatID == self.chatID { isPicked = false }
+        remember(config, in: chatID)
+    }
+
+    /// Keeps what a chat runs with, for when it is opened again and for new chats.
+    private func remember(_ config: RunConfig, in chatID: Int64) {
         memory.set(config, for: "lastRunConfig")
         var all = remembered
         all[chatID] = config

@@ -65,6 +65,26 @@ struct RunOptionsTests {
         #expect(!options.isCustom)
     }
 
+    @Test func aFirstTurnFromElsewhereDecidesTheAgent() async throws {
+        let (options, server) = try await options()
+        defer { server.cancel() }
+        #expect(options.config?.provider == "claude-native", "filled in by the app")
+        options.open(chatID: 1, provider: "codex-native", workspaceID: 5)
+        #expect(options.config?.provider == "codex-native" && !options.switchesProvider)
+
+        // Once more, after the user picked an agent and before it ran.
+        options.open(chatID: 2, provider: nil, workspaceID: 5)
+        options.choose(provider: "claude-native", model: "big")
+        options.open(chatID: 2, provider: "codex-native", workspaceID: 5)
+        #expect(options.config?.provider == "claude-native" && options.switchesProvider)
+        // It ran, so the pick is done. The next turn from elsewhere decides again.
+        options.used(try #require(options.config), in: 2)
+        options.open(chatID: 2, provider: "claude-native", workspaceID: 5)
+        #expect(options.config?.model == "big" && !options.switchesProvider)
+        options.open(chatID: 2, provider: "codex-native", workspaceID: 5)
+        #expect(options.config?.provider == "codex-native")
+    }
+
     @Test func choicesStayWithTheirChatAndSeedTheNext() async throws {
         let memory = Memory()
         let (options, server) = try await options(memory: memory)
