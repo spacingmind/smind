@@ -39,11 +39,19 @@ jobs:
           go build -o "$RUNNER_TEMP/smind" ./cmd/smind
           go build -o "$RUNNER_TEMP/fakeagent" ./internal/taskrunner/fakeagent
 
+      - name: Build tests
+        working-directory: macos
+        run: swift build --build-tests
+
       - name: Test
         working-directory: macos
+        timeout-minutes: 5
         run: |
           export SMIND_TEST_DAEMON="$RUNNER_TEMP/smind" SMIND_TEST_AGENT="$RUNNER_TEMP/fakeagent"
-          swift test
+          # A test that hangs says nothing by itself: show where before giving up.
+          (sleep 200; for p in $(pgrep -f swiftpm-testing); do sample "$p" 2 -mayDie | sed -n '/Call graph/,/Total number/p' | cut -c1-180 | head -28; kill -9 "$p"; done) &
+          swift test --skip-build
+          kill %1
 
       - name: Build app
         run: macos/scripts/build-app.sh

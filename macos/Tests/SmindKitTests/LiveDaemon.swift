@@ -18,6 +18,7 @@ final class LiveDaemon: @unchecked Sendable {
     let endpoint: Endpoint
     let root: URL
     private var process: Process?
+    private var exited = DispatchSemaphore(value: 0)
 
     init() throws {
         root = FileManager.default.temporaryDirectory.appendingPathComponent("smindkit-\(UUID().uuidString)")
@@ -51,7 +52,7 @@ final class LiveDaemon: @unchecked Sendable {
         p.environment = environment
         p.standardOutput = FileHandle.nullDevice
         p.standardError = FileHandle.nullDevice
-        try p.run()
+        exited = try Self.run(p)
         process = p
         for _ in 0..<200 {
             if (try? await TokenSource(home: home).token(for: endpoint)) != nil { return }
@@ -62,10 +63,11 @@ final class LiveDaemon: @unchecked Sendable {
 
     /// Stops it hard, as a crash would.
     func kill() {
-        guard let process, process.isRunning else { return }
-        Foundation.kill(process.processIdentifier, SIGKILL)
-        process.waitUntilExit()
+        guard let process else { return }
         self.process = nil
+        guard process.isRunning else { return }
+        Foundation.kill(process.processIdentifier, SIGKILL)
+        exited.wait()
     }
 
     func cleanUp() {
@@ -86,12 +88,20 @@ final class LiveDaemon: @unchecked Sendable {
         #endif
     }
 
+    /// Starts a program and returns what is signalled when it ends. Not `waitUntilExit`: that runs the current run loop,
+    /// and on the main thread, inside an async test, it can wait forever for an exit that already happened.
+    private static func run(_ p: Process) throws -> DispatchSemaphore {
+        let ended = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in ended.signal() }
+        try p.run()
+        return ended
+    }
+
     private func git(_ arguments: String...) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         p.arguments = ["git", "-C", repo.path] + arguments
-        try p.run()
-        p.waitUntilExit()
+        try Self.run(p).wait()
         guard p.terminationStatus == 0 else { throw ConnectError.unexpected("git \(arguments) failed") }
     }
 }
