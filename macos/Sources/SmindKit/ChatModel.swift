@@ -143,11 +143,16 @@ public final class ChatModel {
 
     /// Puts text from elsewhere in the app into the open chat's draft, below what is there.
     public func quote(_ text: String, language: String = "", about: String = "") {
-        guard let key = draftKey, !text.isEmpty else { return }
+        guard !text.isEmpty else { return }
         // A fence longer than any in the text.
         let ticks = text.split(whereSeparator: { $0 != "`" }).map(\.count).max() ?? 0
         let fence = String(repeating: "`", count: max(3, ticks + 1))
-        let block = (about.isEmpty ? "" : about + "\n") + "\(fence)\(language)\n\(text)\n\(fence)\n"
+        append((about.isEmpty ? "" : about + "\n") + "\(fence)\(language)\n\(text)\n\(fence)\n")
+    }
+
+    /// Puts a paragraph at the end of the open chat's draft.
+    public func append(_ block: String) {
+        guard let key = draftKey, !block.isEmpty else { return }
         let old = draft(key)
         setDraft(old.isEmpty ? block : old + "\n\n" + block, for: key)
     }

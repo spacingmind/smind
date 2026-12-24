@@ -103,10 +103,10 @@ final class LiveDaemon: @unchecked Sendable {
         return ended
     }
 
-    private func git(_ arguments: String...) throws {
+    func git(_ arguments: String..., in folder: URL? = nil) throws {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = ["git", "-C", repo.path] + arguments
+        p.arguments = ["git", "-C", (folder ?? repo).path] + arguments
         try Self.run(p).wait()
         guard p.terminationStatus == 0 else { throw ConnectError.unexpected("git \(arguments) failed") }
     }

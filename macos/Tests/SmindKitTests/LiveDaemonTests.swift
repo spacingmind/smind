@@ -18,6 +18,8 @@ struct LiveDaemonTests {
         let projects = ProjectAdder()
         let worktree = Worktree()
         let documents = Documents()
+        let git = GitModel()
+        let pullRequest = PullRequestPage()
         let screen = RecordingScreen()
 
         init(_ daemon: LiveDaemon) {
@@ -26,7 +28,7 @@ struct LiveDaemonTests {
                 try await Task.sleep(for: .milliseconds(100))
             })
             workbench = Workbench(chat: chat)
-            let models: [any DaemonModel] = [sidebar, chat, shells, projects, workbench, worktree, documents]
+            let models: [any DaemonModel] = [sidebar, chat, shells, projects, workbench, worktree, documents, git, pullRequest]
             connection.onConnect = { client in models.forEach { $0.connected(client) } }
             connection.onDisconnect = { models.forEach { $0.disconnected() } }
             connection.onNotification = { n in models.forEach { $0.handle(n) } }
@@ -271,7 +273,7 @@ struct LiveDaemonTests {
             let space: Space = try await app.call("space.create", NewSpace(workspaceId: first.workspaceID, title: "Backend"))
             try await app.sidebar.move(second, to: space.id)
             try await eventually("the task is in the space") { app.sidebar.task(second.id)?.spaceID == space.id }
-            #expect(app.sidebar.spaces(in: first.workspaceID).map(\.title) == ["Backend"])
+            try await eventually("the space shows") { app.sidebar.spaces(in: first.workspaceID).map(\.title) == ["Backend"] }
             try await app.sidebar.move(second, to: nil)
             try await eventually("the task is out of the space") { app.sidebar.task(second.id)?.spaceID == nil }
 
@@ -652,6 +654,56 @@ struct LiveDaemonTests {
             #expect(commit.subject == "feat: a file" && commit.files == 1)
             try await eventually("nothing is staged now") { !tree.changed.contains(where: \.staged) }
             #expect(tree.changed.contains { $0.path == "src/deep/a10.txt" }, "still differs from the base")
+        }
+    }
+
+    @Test func aBranchIsPublishedUpdatedAndConflictsAreTold() async throws {
+        try await withApp { app, task in
+            let root = URL(fileURLWithPath: try #require(task.worktreePath))
+            let origin = app.daemon.repo.deletingLastPathComponent().appendingPathComponent("origin.git")
+            try app.daemon.git("init", "-q", "--bare", "-b", "main", origin.path)
+            try app.daemon.git("remote", "add", "origin", origin.path)
+            try app.daemon.git("push", "-q", "origin", "main")
+            let git = app.git
+            git.open(taskID: task.id)
+            git.watched = task.id
+            func commit(_ text: String, in folder: URL) throws {
+                try text.write(to: folder.appendingPathComponent("a.txt"), atomically: true, encoding: .utf8)
+                try app.daemon.git("add", "a.txt", in: folder)
+                try app.daemon.git("commit", "-qm", "write \(text)", in: folder)
+            }
+            try commit("ours", in: root)
+            // It also asks GitHub, which is not there in this test.
+            _ = try? await git.refresh(task.id)
+            try await eventually("it can be published") { git.byTask[task.id]?.choices.first { $0.kind == .push }?.isEnabled == true }
+            #expect(git.byTask[task.id]?.pushName == "Publish Branch")
+            let first = try await git.push(task.id)
+            #expect(first.upstreamCreated && first.remote == "origin")
+            try await eventually("it is published") { git.byTask[task.id]?.isPublished == true }
+
+            // The other side of a conflict, on the base.
+            try commit("theirs", in: app.daemon.repo)
+            try app.daemon.git("push", "-q", "origin", "main")
+            do {
+                _ = try await git.update(task.id)
+                Issue.record("the update should stop")
+            } catch let conflict as UpdateConflict {
+                #expect(conflict.files == ["a.txt"] && conflict.operation == "merge")
+                #expect(conflict.prompt.contains("- a.txt\n\nFinish the merge in the worktree"))
+            }
+            try app.daemon.git("checkout", "-q", "--ours", "a.txt", in: root)
+            try app.daemon.git("add", "a.txt", in: root)
+            try app.daemon.git("commit", "-qm", "merge", in: root)
+            #expect(try await git.push(task.id).pushed == 2)
+            #expect(try await git.update(task.id).summary == "Already up to date.")
+
+            // Without GitHub there is no pull request, and it says why.
+            do {
+                let preview = try await git.preview(task.id, base: nil)
+                #expect(preview.blockers?.isEmpty == false)
+            } catch let error as RPCError { #expect(error.code != nil) }
+            app.pullRequest.show(taskID: task.id)
+            try await eventually("the page says that there is none") { app.pullRequest.error != nil }
         }
     }
 

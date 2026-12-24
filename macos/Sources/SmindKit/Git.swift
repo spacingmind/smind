@@ -100,9 +100,11 @@ public struct PullRequest: Decodable, Equatable, Sendable {
     public var webURL: URL? { URL(string: url).flatMap { $0.scheme == "https" ? $0 : nil } }
 
     /// Why what is shown may be old.
-    public var staleReason: String? {
+    public var staleReason: String? { Self.reason(stale: stale) }
+
+    public static func reason(stale: String?) -> String? {
         switch stale ?? "" {
-        case "": nil
+        case "", "not_focused": nil
         case "budget", "rate_limited": "GitHub limits how often it can be asked. This is the last known state."
         case "backoff": "GitHub is not answering. This is the last known state."
         case "unauthenticated": "GitHub is not signed in where the daemon runs. This is the last known state."
@@ -113,6 +115,16 @@ public struct PullRequest: Decodable, Equatable, Sendable {
 
 extension Optional where Wrapped == String {
     public var nonEmpty: String? { flatMap { $0.isEmpty ? nil : $0 } }
+}
+
+/// Tells the daemon which task is on screen. None is said with a null.
+struct TaskFocus: Encodable, Sendable {
+    var taskId: Int64?
+    enum CodingKeys: String, CodingKey { case taskId }
+    func encode(to encoder: any Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(taskId, forKey: .taskId)
+    }
 }
 
 /// Git state of the tasks on screen, kept up to date by the daemon's events.
@@ -128,9 +140,20 @@ public final class GitModel {
 
     public init() {}
 
+    /// The task the user looks at, whose branch the daemon then follows closely.
+    public var watched: Int64? {
+        didSet { if watched != oldValue { focus() } }
+    }
+
+    private func focus() {
+        guard let client else { return }
+        Task { [watched] in try? await client.send("task.gitFocus", TaskFocus(taskId: watched)) }
+    }
+
     public func connected(_ client: RPCClient) {
         self.client = client
         load()
+        if watched != nil { focus() }
     }
 
     public func disconnected() { client = nil }
@@ -158,5 +181,5 @@ public final class GitModel {
         }
     }
 
-    func update(_ git: TaskGit) { byTask[git.taskId] = git }
+    func note(_ git: TaskGit) { byTask[git.taskId] = git }
 }

@@ -109,6 +109,7 @@ private struct AppCommands: Commands {
                 .keyboardShortcut("`", modifiers: .control)
             Button("Show Files") { app.show(.files) }.keyboardShortcut("e", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
             Button("Show Changes") { app.show(.changes) }.keyboardShortcut("g", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
+            Button("Show Pull Request") { app.show(.pullRequest) }.keyboardShortcut("p", modifiers: [.command, .shift]).disabled(app.selectedTask == nil)
             Toggle("Side Panel", isOn: $app.showsSidePanel).keyboardShortcut("0", modifiers: [.command, .option]).disabled(app.selectedTask == nil)
             Picker("Tool Calls", selection: $toolDetail) {
                 Text("Fold in Finished Turns").tag(ToolDetail.auto)

@@ -19,7 +19,8 @@ final class AppModel {
     let worktree = Worktree()
     let documents = Documents()
     let review: Review
-    private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench, worktree, documents] }
+    let pullRequest = PullRequestPage()
+    private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench, worktree, documents, pullRequest] }
 
     private(set) var endpoint: Endpoint
     private let memory: Memory
@@ -41,7 +42,10 @@ final class AppModel {
         }
     }
 
-    private func updateWatched() { sidebar.watched = isActive ? selectedTaskID : nil }
+    private func updateWatched() {
+        sidebar.watched = isActive ? selectedTaskID : nil
+        git.watched = sidebar.watched
+    }
 
     /// The find bar above the chat is open.
     var findsInChat = false
@@ -230,6 +234,12 @@ final class AppModel {
     /// Text from a terminal or a file goes to the agent as part of the next message.
     func send(toChat text: String, about: String, language: String = "") {
         chat.quote(text, language: language, about: about)
+        if let id = chat.chatID { workbench.show(chat: id) }
+    }
+
+    /// Text that is a message by itself already.
+    func write(toChat text: String) {
+        chat.append(text)
         if let id = chat.chatID { workbench.show(chat: id) }
     }
 

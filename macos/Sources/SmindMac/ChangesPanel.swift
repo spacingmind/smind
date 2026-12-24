@@ -13,6 +13,7 @@ struct ChangesPanel: View {
     var body: some View {
         let tree = app.worktree
         VStack(spacing: 0) {
+            GitBar(task: task)
             switch tree.changes {
             case .loading: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             case .failed(let reason): ContentUnavailableView("No Changes to Show", systemImage: "arrow.triangle.branch", description: Text(reason))

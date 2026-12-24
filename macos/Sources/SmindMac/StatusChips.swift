@@ -4,8 +4,6 @@ import SwiftUI
 /// What goes on around the open chat, in one row above the message field.
 struct StatusChips: View {
     @Environment(AppModel.self) private var app
-    @Environment(\.openURL) private var openURL
-
     var body: some View {
         let chat = app.chat
         let git = chat.taskID.flatMap { app.git.byTask[$0] }
@@ -70,7 +68,7 @@ struct StatusChips: View {
             .accessibilityLabel("\(diff.insertions) lines added, \(diff.deletions) deleted")
         }
         if let pr = git.pr {
-            Button { if let url = pr.webURL { openURL(url) } } label: {
+            Button { app.show(.pullRequest) } label: {
                 Chip(
                     symbol: "arrow.triangle.pull", text: "#\(pr.number) \(pr.stateName)" + (pr.headline.map { " · \($0)" } ?? ""),
                     color: pr.needsWork ? .orange : nil
