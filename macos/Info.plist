@@ -40,8 +40,9 @@
 	</array>
 	<key>NSAppTransportSecurity</key>
 	<dict>
-		<!-- The daemon on this Mac speaks plain HTTP on loopback; nothing else may. -->
-		<key>NSAllowsLocalNetworking</key>
+		<!-- A daemon elsewhere may be reached over plain HTTP, for example inside of a VPN. The app warns about it, and
+		     loads nothing but the addresses that the user has entered. -->
+		<key>NSAllowsArbitraryLoads</key>
 		<true/>
 	</dict>
 </dict>

@@ -1,7 +1,7 @@
 # Native macOS client (trial)
 
-A SwiftUI/AppKit client for a smind daemon on the same Mac: tasks, chat and a terminal so far. It is growing toward the
-Tauri app in `desktop/`, which it does not change or replace. Scope, choices and what is left: issue [#1720](https://github.com/spacingmind/smind/issues/1720).
+A SwiftUI/AppKit client for a smind daemon: tasks, chats, terminals, files, changes and pull requests so far. It is
+growing toward the Tauri app in `desktop/`, which it does not change or replace. Scope, choices and what is left: issue [#1720](https://github.com/spacingmind/smind/issues/1720).
 
 ## Open a build
 
@@ -10,10 +10,14 @@ Tauri app in `desktop/`, which it does not change or replace. Scope, choices and
 2. The app is not signed by an Apple developer account, so macOS blocks it the first time. Move it to Applications, then
    run `xattr -dr com.apple.quarantine "/Applications/sMind Native.app"`, or open it once and allow it in System
    Settings > Privacy & Security.
-3. Have a daemon running: open the sMind app, or run `smind serve`. The app connects to `127.0.0.1:4648`; another port
-   goes in its Settings.
+3. It connects to the daemon at `127.0.0.1:4648`. When none runs it starts the installed one, or offers to install the
+   one inside of the app. Daemons elsewhere are added in Settings > Connections: by address, over SSH, or with a relay
+   pairing link.
 
 It needs macOS 14 or later. It can run at the same time as the Tauri app, on the same daemon.
+
+The daemon inside of a build from a branch can be newer than any release, and may change the database so that a released
+sMind can no longer open it. The app never installs it without asking.
 
 ## Build it
 
@@ -21,8 +25,9 @@ With Xcode 26 and its Metal toolchain, which compiles the terminal's shaders. Th
 it; in Xcode it is a separate download (`xcodebuild -downloadComponent MetalToolchain`).
 
 ```sh
-macos/scripts/build-app.sh --native   # build/sMind Native.app, for this Mac's architecture
-cd macos && swift run SmindMac        # or run it without a bundle
+macos/scripts/build-helpers.sh --native   # optional: the daemon and the relay helper (Go, bun, Rust)
+macos/scripts/build-app.sh --native       # build/sMind Native.app, for this Mac's architecture
+cd macos && swift run SmindMac            # or run it without a bundle
 ```
 
 ## Layout
@@ -32,22 +37,28 @@ cd macos && swift run SmindMac        # or run it without a bundle
 | `Sources/SmindKit` | Wire protocol, RPC client, reconnect, models. Foundation only, so it also builds on Linux |
 | `Sources/SmindMac` | The app's views. macOS only |
 | `Sources/SmindMac/TerminalPane.swift` | The only file that knows the terminal engine ([SwiftTerm](https://github.com/migueldeicaza/SwiftTerm), MIT) |
+| `link` | `smind-link`, a small Rust program that lends the app the desktop app's encrypted relay client |
+| `scripts/build-helpers.sh` | Builds the daemon and `smind-link` for inside of the app |
 | `scripts/build-app.sh` | Assembles and ad-hoc signs the `.app` |
 | `scripts/smoke.sh` | CI only: opens the app against a real daemon and reads its window |
 
 The daemon owns all state. After every (re)connect the models read it again; between reads they follow
-`events.subscribe` topics. Leaving a task or quitting detaches from its terminal and runs, and never stops them.
+`events.subscribe` topics. Leaving a task or quitting detaches from its terminals and runs, and never stops them.
+
+The daemon that the app installs lives where the Tauri app keeps its own
+(`~/Library/Application Support/dev.spacingmind.desktop/managed-daemon`), so that both apps look after one daemon.
 
 ## Test
 
 ```sh
 go build -o /tmp/smind ./cmd/smind
 go build -o /tmp/fakeagent ./internal/taskrunner/fakeagent
-cd macos && SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent swift test
+cargo build --manifest-path macos/link/Cargo.toml
+cd macos && SMIND_TEST_DAEMON=/tmp/smind SMIND_TEST_AGENT=/tmp/fakeagent SMIND_TEST_LINK=$PWD/link/target/debug/smind-link swift test
 ```
 
-On a Mac this builds the app as well, and also tests its views in a real window. Without the two variables the tests
-against a real daemon are skipped. The `macos-native` workflow runs all of them on macOS, builds the app for Apple
+On a Mac this builds the app as well, and also tests its views in a real window. Without these variables the tests
+against a real daemon or relay are skipped. The `macos-native` workflow runs all of them on macOS, builds the app for Apple
 silicon and Intel, and opens it.
 
 ## Not there yet

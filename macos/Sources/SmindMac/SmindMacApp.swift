@@ -31,6 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         app?.mayQuit() == false ? .terminateCancel : .terminateNow
     }
+
+    /// The daemon lives on. A tunnel to another one has no more use.
+    func applicationWillTerminate(_ notification: Notification) { SSHTunnel.closeAll() }
 }
 
 private struct AppCommands: Commands {
@@ -116,6 +119,7 @@ private struct AppCommands: Commands {
                 Text("Show Each").tag(ToolDetail.detailed)
                 Text("Always Fold").tag(ToolDetail.overview)
             }
+            Menu("Connection") { ConnectionPicker() }
             Button("Reconnect to Daemon") { app.reconnect() }
                 .keyboardShortcut("r")
         }

@@ -21,6 +21,7 @@ struct RootView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.isActive = false }
         // Plan usage goes stale while the app stays in front.
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in if app.isActive { app.usage.refreshIfOld() } }
+        .onChange(of: app.connection.phase) { app.phaseChanged() }
         .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
         .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK") {}
@@ -57,30 +58,6 @@ struct RootView: View {
             ContentUnavailableView(
                 "No Task Selected", systemImage: "sidebar.left", description: Text("Choose a task to see its chat.")
             )
-        }
-    }
-}
-
-/// Says so when the daemon is away. Everything on screen stays, as last known.
-private struct ConnectionBanner: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        if case .waiting(let reason) = app.connection.phase {
-            HStack(spacing: 10) {
-                Image(systemName: "bolt.horizontal.circle")
-                    .foregroundStyle(.orange)
-                Text(reason)
-                    .lineLimit(2)
-                    .textSelection(.enabled)
-                Spacer(minLength: 8)
-                Button("Retry Now") { app.connection.retryNow() }
-            }
-            .font(.callout)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 8)
-            .background(.bar)
-            .overlay(alignment: .bottom) { Divider() }
         }
     }
 }

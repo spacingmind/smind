@@ -1,0 +1,231 @@
+import SmindKit
+import SwiftUI
+
+struct ConnectionSettings: View {
+    @Environment(AppModel.self) private var app
+    @State private var renamed: SavedConnection?
+    @State private var name = ""
+    @State private var removed: SavedConnection?
+
+    var body: some View {
+        let list = app.connections
+        Form {
+            Section("Connections") {
+                ForEach(list.all) { connection in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(connection.name)
+                            Text(connection.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                        }
+                        Spacer()
+                        if connection.id == list.selectedID { Text(state).foregroundStyle(.secondary) } else { Button("Connect") { app.connect(to: connection) } }
+                    }
+                    .contextMenu {
+                        Button("Rename…") {
+                            name = connection.name
+                            renamed = connection
+                        }
+                        Button("Remove…", role: .destructive) { removed = connection }.disabled(connection.isLocal || connection.id == list.selectedID)
+                    }
+                }
+                Button("Add Connection…") { app.sheet = .addConnection }
+            }
+            Text("Passwords and sessions are not saved. After this app has quit, a connection with a password asks for it again.").font(.callout).foregroundStyle(.secondary)
+        }
+        .formStyle(.grouped)
+        .alert("Rename connection", isPresented: Binding(get: { renamed != nil }, set: { if !$0 { renamed = nil } })) {
+            TextField("Name", text: $name)
+            Button("Rename") { if let renamed { list.rename(renamed.id, to: name) } }
+            Button("Cancel", role: .cancel) {}
+        }
+        .confirmationDialog("Remove \(removed?.name ?? "")?", isPresented: Binding(get: { removed != nil }, set: { if !$0 { removed = nil } })) {
+            Button("Remove", role: .destructive) { if let removed { app.remove(removed) } }
+        } message: {
+            Text("Nothing changes on that machine. A relay host has to be paired again.")
+        }
+    }
+
+    private var state: String {
+        switch app.connection.phase {
+        case .connected: "Connected"
+        case .connecting: "Connecting"
+        case .waiting: "Not connected"
+        }
+    }
+}
+
+/// Menu to switch between the saved connections.
+struct ConnectionPicker: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let list = app.connections
+        Picker("Connection", selection: Binding(get: { list.selectedID }, set: { id in if let new = list.all.first(where: { $0.id == id }) { app.connect(to: new) } })) {
+            ForEach(list.all) { Text($0.name).tag($0.id) }
+        }
+        .pickerStyle(.inline)
+        Button("Add Connection…") { app.sheet = .addConnection }
+    }
+}
+
+/// Adds a connection one of three ways. Nothing is saved until the daemon has answered.
+struct AddConnectionSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var way = ConnectionForm.Way.url
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Add a connection").font(.headline)
+            Picker("How", selection: $way) { ForEach(ConnectionForm.Way.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
+            ConnectionForm(way: $way) { dismiss() }
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 500)
+    }
+}
+
+struct ConnectionForm: View {
+    enum Way: String, CaseIterable, Identifiable {
+        case url, ssh, relay
+        var id: Self { self }
+        var name: String { ["url": "Address", "ssh": "SSH", "relay": "Relay Link"][rawValue] ?? "" }
+    }
+
+    @Environment(AppModel.self) private var app
+    @Binding var way: Way
+    let done: () -> Void
+
+    @State private var name = ""
+    @State private var address = ""
+    @State private var password = ""
+    @State private var probe: DaemonProbe?
+    @State private var host = ""
+    @State private var sshPort = ""
+    @State private var daemonPort = ""
+    @State private var pairing = ""
+    @State private var offer: RelayOffer?
+    @State private var isBusy = false
+    @State private var error: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            switch way {
+            case .url: url
+            case .ssh: ssh
+            case .relay: relay
+            }
+            TextField("Name (optional)", text: $name)
+            if let error { ErrorText(error) }
+            HStack {
+                if isBusy { ProgressView().controlSize(.small) }
+                Spacer()
+                Button(next, action: go).keyboardShortcut(.defaultAction).disabled(isBusy || !isFilled)
+            }
+        }
+        .textFieldStyle(.roundedBorder)
+        .autocorrectionDisabled()
+        .onChange(of: way) { error = nil }
+        .onChange(of: address) { (probe, error) = (nil, nil) }
+        .onChange(of: pairing) { (offer, error) = (nil, nil) }
+    }
+
+    @ViewBuilder private var url: some View {
+        TextField("http://host:4648", text: $address)
+        if let probe {
+            Label("sMind \(probe.version ?? "") answers.", systemImage: "checkmark.circle").foregroundStyle(.green)
+            if probe.needsPassword { SecureField("Password of the daemon", text: $password) }
+            if let endpoint = try? Endpoint(address: address), !endpoint.isEncrypted, !endpoint.isLoopback {
+                Label("This connection is not encrypted. The password and everything after it can be read on the way, unless a VPN such as Tailscale carries it.", systemImage: "exclamationmark.triangle")
+                    .font(.callout).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    @ViewBuilder private var ssh: some View {
+        Text("Goes through the system's ssh with your keys and settings. Nothing changes on that machine, and the daemon must already run there.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        TextField("Host, such as homelab or user@10.0.0.5", text: $host)
+        HStack {
+            TextField("SSH port (optional)", text: $sshPort)
+            TextField("Daemon port (4648)", text: $daemonPort)
+        }
+    }
+
+    @ViewBuilder private var relay: some View {
+        Text("On the daemon's machine, run `smind relay offer --desktop` and paste the link here. It is like a password: do not share it.")
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        SecureField("Pairing link", text: $pairing)
+        if let offer {
+            Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 4) {
+                GridRow { Text("Host").foregroundStyle(.secondary); Text(offer.host) }
+                GridRow { Text("Relay").foregroundStyle(.secondary); Text(offer.relay) }
+                GridRow { Text("Key").foregroundStyle(.secondary); Text(offer.fingerprint).monospaced() }
+            }
+            .textSelection(.enabled)
+            if offer.known == "changed" {
+                Label("You already have this host, with another key or certificate. Go on only if you know why it changed.", systemImage: "exclamationmark.triangle.fill")
+                    .foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
+            } else if offer.known == "same" { Text("This host is already paired.").foregroundStyle(.secondary) }
+        }
+    }
+
+    private var isFilled: Bool {
+        switch way {
+        case .url: !address.isEmpty && (probe?.needsPassword != true || !password.isEmpty)
+        case .ssh: !host.isEmpty
+        case .relay: !pairing.isEmpty
+        }
+    }
+
+    private var next: String {
+        switch way {
+        case .url: probe == nil ? "Check" : "Connect"
+        case .ssh: "Connect"
+        case .relay: offer == nil ? "Check" : "Pair"
+        }
+    }
+
+    private func go() {
+        // Someone pasted the link into the first field they saw.
+        if way == .url, RelayHelper.isPairingLink(address) {
+            (pairing, address, way) = (address, "", .relay)
+            return
+        }
+        guard !isBusy, isFilled else { return }
+        isBusy = true
+        error = nil
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            defer { isBusy = false }
+            do {
+                switch way {
+                case .url:
+                    let endpoint = try Endpoint(address: address)
+                    guard let probe else {
+                        let found = try await DaemonProbe.ask(endpoint)
+                        guard found.isDaemon else { throw ActionFailure("Something answers there, but it is not sMind.") }
+                        return self.probe = found
+                    }
+                    let session = probe.needsPassword ? try await DaemonProbe.logIn(endpoint, password: password) : nil
+                    password = ""
+                    app.connect(to: SavedConnection(name: name, endpoint: endpoint), session: session)
+                case .ssh:
+                    let connection = SavedConnection(name: name, ssh: try SSHTarget(host: host, port: sshPort, daemonPort: daemonPort))
+                    try await app.tryOut(connection)
+                    app.connect(to: connection)
+                case .relay:
+                    guard let helper = app.relay else { throw ActionFailure("This build of the app cannot use a relay.") }
+                    guard offer != nil else { return offer = try await helper.read(pairing, saving: false) }
+                    let saved = try await helper.read(pairing, saving: true)
+                    pairing = ""
+                    app.connect(to: SavedConnection(id: saved.id, name: name.isEmpty ? saved.host : name, kind: .relay(host: saved.host)))
+                }
+                done()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+}

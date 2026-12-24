@@ -17,9 +17,12 @@ public final class WebSocketTransport: WireTransport {
     static let maximumMessageSize = 64 << 20
 
     private let task: URLSessionWebSocketTask
+    /// The token came from a password, so a refusal means that it is asked for again.
+    private let needsPassword: Bool
 
     /// The token goes in the Authorization header, never in the URL, so no log or error text can carry it.
-    public init(url: URL, token: String, session: URLSession = .shared) {
+    public init(url: URL, token: String, needsPassword: Bool = false, session: URLSession = .shared) {
+        self.needsPassword = needsPassword
         var request = URLRequest(url: url)
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         task = session.webSocketTask(with: request)
@@ -28,15 +31,22 @@ public final class WebSocketTransport: WireTransport {
     }
 
     public func send(_ text: String) async throws {
-        try await task.send(.string(text))
+        do { try await task.send(.string(text)) } catch { throw reason(error) }
+    }
+
+    private func reason(_ error: Error) -> Error {
+        guard needsPassword, (task.response as? HTTPURLResponse)?.statusCode == 401 else { return error }
+        return ConnectError.passwordNeeded("The session has ended. Enter the password again.")
     }
 
     public func receive() async throws -> Data {
-        switch try await task.receive() {
-        case .data(let data): return data
-        case .string(let text): return Data(text.utf8)
-        @unknown default: return Data()
-        }
+        do {
+            switch try await task.receive() {
+            case .data(let data): return data
+            case .string(let text): return Data(text.utf8)
+            @unknown default: return Data()
+            }
+        } catch { throw reason(error) }
     }
 
     public func close() {

@@ -12,7 +12,7 @@ public actor RPCClient {
     private let transport: any WireTransport
     private var pending: [String: Pending] = [:]
     private var nextID = 0
-    private var closed: ConnectionClosedError?
+    private var closed: (any Error)?
     private let outbox: AsyncStream<String>.Continuation
     private let outgoing: AsyncStream<String>
     private var tasks: [Task<Void, Never>] = []
@@ -166,10 +166,11 @@ public actor RPCClient {
     }
 
     private func fail(_ error: Error) {
-        shutDown(ConnectionClosedError(reason: "The connection to the daemon was lost: \(error.localizedDescription)"))
+        // What the user can do something about keeps its kind.
+        shutDown(error as? ConnectError ?? ConnectionClosedError(reason: "The connection to the daemon was lost: \(error.localizedDescription)"))
     }
 
-    private func shutDown(_ reason: ConnectionClosedError) {
+    private func shutDown(_ reason: any Error) {
         guard closed == nil else { return }
         closed = reason
         let waiting = pending

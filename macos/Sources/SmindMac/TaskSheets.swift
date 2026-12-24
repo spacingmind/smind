@@ -15,6 +15,9 @@ enum TaskSheet: Identifiable {
     case createPR(TaskItem)
     case base(TaskItem)
     case addProject
+    case addConnection
+    case updateDaemon
+    case firstRun
     case newSpace(Workspace)
     case deleteSpace(Space)
     case workspace(Workspace)
@@ -35,6 +38,9 @@ enum TaskSheet: Identifiable {
         case .createPR(let task): "createPR-\(task.id)"
         case .base(let task): "base-\(task.id)"
         case .addProject: "addProject"
+        case .addConnection: "addConnection"
+        case .updateDaemon: "updateDaemon"
+        case .firstRun: "firstRun"
         case .newSpace(let workspace): "space-\(workspace.id)"
         case .deleteSpace(let space): "deleteSpace-\(space.id)"
         case .workspace(let workspace): "workspace-\(workspace.id)"
@@ -103,6 +109,9 @@ struct TaskSheetView: View {
         case .createPR(let task): CreatePRSheet(task: task)
         case .base(let task): BaseSheet(task: task)
         case .addProject: AddProjectSheet()
+        case .addConnection: AddConnectionSheet()
+        case .updateDaemon: UpdateDaemonSheet()
+        case .firstRun: FirstRunSheet()
         case .newSpace(let workspace): NewSpaceSheet(workspace: workspace)
         case .deleteSpace(let space): DeleteSpaceSheet(space: space)
         case .workspace(let workspace): WorkspaceSettingsSheet(workspace: workspace)

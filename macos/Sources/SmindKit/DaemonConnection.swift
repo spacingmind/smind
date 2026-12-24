@@ -61,12 +61,17 @@ public final class DaemonConnection {
         "run.status", "permission.pending", "permission.resolved", "question.pending", "question.resolved",
         "provider.updated", "profile.created", "profile.updated", "profile.deleted", "config.updated", "plugin.updated",
         // Asking for this one also makes the daemon look at git from time to time.
-        "task.git", "account.usage", "workspace.clone.progress", "workspace.clone.done", "workspace.clone.failed",
+        "task.git", "watch.pr", "account.usage", "workspace.clone.progress", "workspace.clone.done", "workspace.clone.failed",
     ]
 
     /// A connection that stayed up this long starts the delays over when it drops.
     static let stableAfter: Duration = .seconds(30)
 
+    /// Why the last try failed, when the user can do something about it.
+    public private(set) var problem: ConnectError?
+
+    /// The daemon did not take the password or session it was given.
+    @ObservationIgnored private let refused: @Sendable () async -> Void
     @ObservationIgnored private let connect: @Sendable () async throws -> RPCClient
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
     @ObservationIgnored private var loop: Task<Void, Never>?
@@ -74,17 +79,16 @@ public final class DaemonConnection {
 
     public init(
         connect: @escaping @Sendable () async throws -> RPCClient,
+        refused: @escaping @Sendable () async -> Void = {},
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
     ) {
         self.connect = connect
+        self.refused = refused
         self.sleep = sleep
     }
 
-    public convenience init(endpoint: Endpoint, tokens: TokenSource = TokenSource()) {
-        self.init(connect: {
-            let token = try await tokens.token(for: endpoint)
-            return RPCClient(transport: WebSocketTransport(url: endpoint.socketURL, token: token))
-        })
+    public convenience init(_ link: DaemonLink) {
+        self.init(connect: { try await link.connect() }, refused: { await link.forgetLogin() })
     }
 
     public func start() {
@@ -98,7 +102,8 @@ public final class DaemonConnection {
                 if Task.isCancelled { return }
                 if ContinuousClock.now - started >= Self.stableAfter { backoff.reset() }
                 self.phase = .waiting(reason: reason)
-                await self.wait(backoff.next())
+                // A password is only sent once. Until there is another one, a try could only fail again.
+                if case .passwordNeeded = self.problem { await self.wait(.seconds(3600)) } else { await self.wait(backoff.next()) }
             }
         }
     }
@@ -137,6 +142,8 @@ public final class DaemonConnection {
             await rpc.start()
             try await rpc.send("events.subscribe", Topics(topics: Self.topics))
         } catch {
+            problem = error as? ConnectError
+            if case .passwordNeeded = problem { await refused() }
             return error.localizedDescription
         }
         if Task.isCancelled {
@@ -145,6 +152,7 @@ public final class DaemonConnection {
         }
         client = rpc
         phase = .connected
+        problem = nil
         onConnect(rpc)
         for await notification in rpc.notifications { onNotification(notification) }
         client = nil

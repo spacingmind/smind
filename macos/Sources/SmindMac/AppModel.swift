@@ -22,8 +22,19 @@ final class AppModel {
     let pullRequest = PullRequestPage()
     private var models: [any DaemonModel] { [sidebar, chat, shells, git, usage, projects, workbench, worktree, documents, pullRequest] }
 
-    private(set) var endpoint: Endpoint
+    let connections: ConnectionList
+    let localDaemon: LocalDaemon
+    /// Nil in a build without the relay's helper.
+    let relay: RelayHelper?
+    private var link: DaemonLink
     private let memory: Memory
+
+    static let startsDaemonKey = "startsDaemon"
+
+    /// The user has said where the daemon is, or it was simply there.
+    var hasChosenDaemon = UserDefaults.standard.bool(forKey: "hasChosenDaemon") {
+        didSet { UserDefaults.standard.set(hasChosenDaemon, forKey: Keys.hasChosenDaemon) }
+    }
 
     var selectedTaskID: Int64? {
         didSet {
@@ -195,7 +206,7 @@ final class AppModel {
     }
 
     /// The daemon's files are this Mac's files.
-    var isDaemonHere: Bool { true }
+    var isDaemonHere: Bool { connections.selected.isLocal }
 
     private func open(_ tab: PaneTab, at edge: TaskLayout.Edge?) {
         workbench.edit { layout in
@@ -247,6 +258,8 @@ final class AppModel {
 
     private enum Keys {
         static let endpoint = "daemonAddress"
+        static let connections = "connections"
+        static let hasChosenDaemon = "hasChosenDaemon"
         static let showsTerminal = "showsTerminal"
         static let selectedTask = "selectedTask"
         static let sidePage = "sidePage"
@@ -254,17 +267,26 @@ final class AppModel {
     }
 
     init() {
-        let endpoint = UserDefaults.standard.string(forKey: Keys.endpoint).flatMap(Endpoint.init(text:)) ?? .default
-        self.endpoint = endpoint
+        // An address from before there was a list.
+        let port = UserDefaults.standard.string(forKey: Keys.endpoint).flatMap(Endpoint.init(text:))?.port ?? Endpoint.default.port
+        let connections = ConnectionList(
+            local: port, read: { UserDefaults.standard.data(forKey: Keys.connections) }, write: { UserDefaults.standard.set($0, forKey: Keys.connections) }
+        )
+        self.connections = connections
+        localDaemon = LocalDaemon(Self.managed(connections))
+        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        relay = Bundle.main.url(forAuxiliaryExecutable: "smind-link").map { RelayHelper(program: $0, folder: support.appendingPathComponent("dev.spacingmind.native/relay")) }
+        let link = DaemonLink(connections.selected, helper: relay)
+        self.link = link
         memory = Memory(read: { UserDefaults.standard.data(forKey: $0) }, write: { UserDefaults.standard.set($1, forKey: $0) })
-        memory.daemon = endpoint.label
+        memory.daemon = connections.selectedID
         chat = ChatModel(memory: memory)
         sidebar = SidebarModel(memory: memory)
         usage = UsageModel(memory: memory)
         shells = Shells(memory: memory)
         review = Review(memory: memory)
         workbench = Workbench(memory: memory, chat: chat)
-        connection = DaemonConnection(endpoint: endpoint)
+        connection = DaemonConnection(link)
         opensTerminal = UserDefaults.standard.bool(forKey: Keys.showsTerminal)
         // Come back to the task that was open last time.
         selectedTaskID = UserDefaults.standard.object(forKey: Keys.selectedTask) as? Int64
@@ -289,21 +311,90 @@ final class AppModel {
         connection.start()
     }
 
-    func reconnect() { connect(to: endpoint) }
+    // MARK: - Connections
 
-    func connect(to endpoint: Endpoint) {
-        if endpoint != self.endpoint {
-            // Task ids belong to one daemon.
+    private static func managed(_ connections: ConnectionList) -> ManagedDaemon {
+        let port = if case .local(let port) = connections.local.kind { port } else { Endpoint.default.port }
+        return ManagedDaemon(bundled: Bundle.main.url(forAuxiliaryExecutable: "smind"), port: port)
+    }
+
+    /// Called when the connection comes up or goes down.
+    func phaseChanged() {
+        switch connection.phase {
+        case .connecting: return
+        case .connected:
+            hasChosenDaemon = true
+            if isDaemonHere { Task { await localDaemon.refresh() } }
+        case .waiting:
+            guard isDaemonHere else { return }
+            Task {
+                if !hasChosenDaemon {
+                    await localDaemon.refresh()
+                    if sheet == nil, !hasChosenDaemon, connection.phase != .connected { sheet = .firstRun }
+                } else if UserDefaults.standard.object(forKey: Self.startsDaemonKey) as? Bool ?? true {
+                    await localDaemon.startIfNeeded()
+                    if localDaemon.status?.isReachable == true { connection.retryNow() }
+                } else {
+                    await localDaemon.refresh()
+                }
+            }
+        }
+    }
+
+    func runDaemon(_ action: LocalDaemon.Action) {
+        Task { if await localDaemon.run(action) { connection.retryNow() } }
+    }
+
+    func reconnect() { connect(to: connections.selected) }
+
+    /// Leaves one daemon for another. Everything that is tied to the old one's ids goes.
+    func connect(to new: SavedConnection, session: String? = nil) {
+        // Edits belong to files of the daemon that is left.
+        if new.id != connections.selectedID, !mayQuit() { return }
+        connections.add(new)
+        if new.id != connections.selectedID {
             selectedTaskID = nil
-            self.endpoint = endpoint
-            memory.daemon = endpoint.label
+            connections.select(new.id)
+            memory.daemon = new.id
             for model in models { model.forgetDaemon() }
             review.forgetDaemon()
-            UserDefaults.standard.set(endpoint.label, forKey: Keys.endpoint)
         }
         connection.stop()
         for model in models { model.disconnected() }
-        connection = DaemonConnection(endpoint: endpoint)
+        let old = link
+        Task { await old.close() }
+        link = DaemonLink(new, helper: relay, session: session)
+        connection = DaemonConnection(link)
         start()
+    }
+
+    /// Opens a connection once, to see that it works before it is saved.
+    func tryOut(_ connection: SavedConnection) async throws {
+        let link = DaemonLink(connection, helper: relay)
+        defer { Task { await link.close() } }
+        do { await (try link.connect()).close() } catch ConnectError.passwordNeeded { /* It answers. The password is asked for next. */ }
+    }
+
+    func logIn(_ password: String) async throws {
+        try await link.logIn(password)
+        connection.retryNow()
+    }
+
+    func remove(_ connection: SavedConnection) {
+        connections.remove(connection.id)
+        if case .relay = connection.kind, let relay { perform { try await relay.forget(connection.id) } }
+    }
+
+    /// Looks for the daemon on this Mac at another port.
+    func useLocal(port: Int) {
+        let wasHere = isDaemonHere
+        connections.setLocal(port: port)
+        localDaemon.use(Self.managed(connections))
+        guard wasHere else { return }
+        selectedTaskID = nil
+        memory.daemon = connections.selectedID
+        for model in models { model.forgetDaemon() }
+        review.forgetDaemon()
+        reconnect()
     }
 }

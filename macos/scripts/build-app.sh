@@ -3,6 +3,9 @@
 #
 #   macos/scripts/build-app.sh            both architectures
 #   macos/scripts/build-app.sh --native   this Mac's architecture only
+#
+# Run build-helpers.sh first to have a daemon and relay connections inside. The app works without them, but then it only
+# finds a daemon that already runs, and has no relay.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -27,6 +30,14 @@ cp ../desktop/src-tauri/icons/icon.icns "$app/Contents/Resources/icon.icns"
 # SwiftTerm looks for its Metal shaders in a resource bundle next to the app's own resources.
 cp -R "$bin/SwiftTerm_SwiftTerm.bundle" "$app/Contents/Resources/"
 /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $(git rev-list --count HEAD 2>/dev/null || echo 1)" "$app/Contents/Info.plist"
+for helper in smind smind-link; do
+	if [ -s "build/helpers/$helper" ]; then
+		install -m 755 "build/helpers/$helper" "$app/Contents/MacOS/$helper"
+		codesign --force --sign - "$app/Contents/MacOS/$helper"
+	else
+		echo "warning: no $helper inside of this app; see scripts/build-helpers.sh"
+	fi
+done
 codesign --force --sign - "$app"
 codesign --verify --strict "$app"
 lipo -archs "$app/Contents/MacOS/SmindMac"

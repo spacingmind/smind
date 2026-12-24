@@ -18,6 +18,7 @@ final class LiveDaemon: @unchecked Sendable {
     let endpoint: Endpoint
     let root: URL
     private var process: Process?
+    private var beside: [Process] = []
     private var exited = DispatchSemaphore(value: 0)
 
     init() throws {
@@ -78,12 +79,48 @@ final class LiveDaemon: @unchecked Sendable {
 
     func cleanUp() {
         kill()
+        for p in beside where p.isRunning { Foundation.kill(p.processIdentifier, SIGKILL) }
         try? FileManager.default.removeItem(at: root)
+    }
+
+    /// A way to this daemon as the app would have it.
+    func link(_ connection: SavedConnection, helper: RelayHelper? = nil, ssh: String = "/usr/bin/ssh") -> DaemonLink {
+        DaemonLink(connection, helper: helper, tokens: TokenSource(home: home), sshProgram: ssh) { endpoint, token, needsPassword in
+            #if os(Linux)
+            try SocketTransport(endpoint: endpoint, token: token)
+            #else
+            WebSocketTransport(url: endpoint.socketURL, token: token, needsPassword: needsPassword)
+            #endif
+        }
+    }
+
+    /// Runs the daemon's program with its home and returns what it prints.
+    func command(_ arguments: String..., input: String = "", home: URL? = nil) async throws -> String {
+        var environment = ProcessInfo.processInfo.environment
+        environment["SMIND_HOME"] = (home ?? self.home).path
+        environment["SMIND_TEST_INPUT"] = input
+        let line = "printf %s \"$SMIND_TEST_INPUT\" | \"$0\" \"$@\" 2>&1"
+        return try await Command.run("/bin/sh", ["-c", line, Self.daemonPath!] + arguments, environment: environment).output
     }
 
     func connect() async throws -> RPCClient {
         let token = try await TokenSource(home: home).token(for: endpoint)
         return RPCClient(transport: try transport(token))
+    }
+
+    /// Starts the daemon's program once more, until this daemon ends. What it prints goes to a file.
+    func startBeside(_ arguments: [String], home: URL, log: URL) throws {
+        try Data().write(to: log)
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: Self.daemonPath!)
+        p.arguments = arguments
+        var environment = ProcessInfo.processInfo.environment
+        environment["SMIND_HOME"] = home.path
+        p.environment = environment
+        let output = try FileHandle(forWritingTo: log)
+        (p.standardOutput, p.standardError) = (output, output)
+        _ = try Self.run(p)
+        beside.append(p)
     }
 
     private func transport(_ token: String) throws -> any WireTransport {
