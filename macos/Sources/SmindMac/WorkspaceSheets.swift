@@ -1,0 +1,175 @@
+import SmindKit
+import SwiftUI
+
+/// The actions of a workspace, in the menu beside its name and under a right-click.
+struct WorkspaceMenu: View {
+    @Environment(AppModel.self) private var app
+    let workspace: Workspace
+
+    var body: some View {
+        Button("New Task…") { app.sheet = .newTask(workspaceID: workspace.id) }
+        Button("New Space…") { app.sheet = .newSpace(workspace) }
+        Button("Archived Tasks…") { app.sheet = .archived(workspace) }
+        Divider()
+        Button("Workspace Settings…") { app.sheet = .workspace(workspace) }
+        Button("Check Readiness…") { app.sheet = .readiness(workspace) }
+        Divider()
+        Button("Remove from sMind…", role: .destructive) { app.sheet = .deleteWorkspace(workspace) }
+    }
+}
+
+struct NewSpaceSheet: View {
+    @Environment(AppModel.self) private var app
+    let workspace: Workspace
+    @State private var title = ""
+
+    var body: some View {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        ActionSheet(title: "New Space in \(workspace.title)", action: "Create", isEnabled: !title.isEmpty) {
+            try await app.sidebar.createSpace(title, in: workspace.id)
+            return true
+        } content: {
+            TextField("Name", text: $title).textFieldStyle(.roundedBorder)
+            Text("A space groups tasks in the sidebar.").font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct DeleteSpaceSheet: View {
+    @Environment(AppModel.self) private var app
+    let space: Space
+
+    var body: some View {
+        ActionSheet(title: "Delete “\(space.title)”?", action: "Delete", isDestructive: true) {
+            try await app.sidebar.delete(space)
+            return true
+        } content: {
+            Text("Its tasks stay and move to the workspace itself. This cannot be undone.").fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct DeleteWorkspaceSheet: View {
+    @Environment(AppModel.self) private var app
+    let workspace: Workspace
+
+    var body: some View {
+        ActionSheet(title: "Remove “\(workspace.title)” from sMind?", action: "Remove", isDestructive: true) {
+            let holdsSelection = app.selectedTask?.workspaceID == workspace.id
+            try await app.sidebar.delete(workspace)
+            if holdsSelection { app.selectedTaskID = nil }
+            return true
+        } content: {
+            Text("Its tasks, chats and history go for good. The folder at \(workspace.path) stays as it is, and uncommitted work in task worktrees is saved to their branches first.")
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+struct WorkspaceSettingsSheet: View {
+    @Environment(AppModel.self) private var app
+    let workspace: Workspace
+    @State private var saved: WorkspaceSettings?
+    @State private var settings = WorkspaceSettings()
+    @State private var error: String?
+
+    var body: some View {
+        ActionSheet(title: "Settings of \(workspace.title)", action: "Save", isEnabled: saved != nil && saved != settings) {
+            guard let saved else { return true }
+            var new = settings
+            new.defaultBase = new.defaultBase.trimmingCharacters(in: .whitespaces)
+            try await app.sidebar.save(new, over: saved, of: workspace)
+            return true
+        } content: {
+            if saved != nil { fields } else if let error {
+                Text(error).foregroundStyle(.red)
+            } else {
+                ProgressView().frame(maxWidth: .infinity)
+            }
+        }
+        .task {
+            do {
+                let found = try await app.sidebar.settings(of: workspace)
+                settings = found
+                saved = found
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
+    @ViewBuilder private var fields: some View {
+        if workspace.hasGit {
+            field("Default base branch", "New tasks start from it.") {
+                TextField("Branch", text: $settings.defaultBase, prompt: Text(settings.detectedBase.isEmpty ? "Found automatically" : settings.detectedBase))
+                    .textFieldStyle(.roundedBorder)
+            }
+        }
+        field("Setup script", "Runs in each new worktree, before the agent starts.") { ScriptEditor(text: $settings.setupScript) }
+        field("Teardown script", "Runs before a worktree is removed.") { ScriptEditor(text: $settings.teardownScript) }
+        if let enqueues = settings.enqueues {
+            Toggle("Add pull requests to the merge queue by themselves", isOn: Binding(get: { enqueues }, set: { settings.enqueues = $0 }))
+        }
+    }
+
+    private func field(_ title: String, _ help: String, @ViewBuilder _ control: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+            control()
+            Text(help).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct ScriptEditor: View {
+    @Binding var text: String
+
+    var body: some View {
+        TextEditor(text: $text)
+            .font(.body.monospaced())
+            .autocorrectionDisabled()
+            .frame(height: 90)
+            .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.separator) }
+    }
+}
+
+struct ReadinessSheet: View {
+    @Environment(AppModel.self) private var app
+    let workspace: Workspace
+    @State private var findings: [ReadinessFinding]?
+
+    var body: some View {
+        ActionSheet(title: "Readiness of \(workspace.title)", action: "Check Again") {
+            findings = try await app.sidebar.readiness(of: workspace)
+            return false
+        } content: {
+            Text("How ready this repository is for agents to work in.").foregroundStyle(.secondary)
+            if let findings {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(findings) { finding in
+                            HStack(alignment: .firstTextBaseline) {
+                                symbol(finding.status)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(finding.title)
+                                    ForEach([finding.evidence, finding.status == "pass" ? nil : finding.fix].compactMap { $0.nonEmpty }, id: \.self) {
+                                        Text($0).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 360)
+            } else { ProgressView().frame(maxWidth: .infinity) }
+        }
+        .task { findings = (try? await app.sidebar.readiness(of: workspace)) ?? [] }
+    }
+
+    @ViewBuilder private func symbol(_ status: String) -> some View {
+        switch status {
+        case "pass": Image(systemName: "checkmark.circle.fill").foregroundStyle(.green).accessibilityLabel("Fine")
+        case "warn": Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Warning")
+        default: Image(systemName: "info.circle").foregroundStyle(.secondary).accessibilityLabel("Note")
+        }
+    }
+}

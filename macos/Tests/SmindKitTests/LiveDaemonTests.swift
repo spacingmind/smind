@@ -361,6 +361,33 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func workspacesAndSpacesAreManaged() async throws {
+        try await withApp { app, task in
+            let sidebar = app.sidebar
+            let workspace = try #require(sidebar.sections.first?.workspace)
+            try await sidebar.createSpace("Later", in: workspace.id)
+            try await eventually("the space shows") { sidebar.spaces(in: workspace.id).map(\.title) == ["Later"] }
+            try await sidebar.delete(sidebar.spaces(in: workspace.id)[0])
+            try await eventually("it is gone") { sidebar.spaces(in: workspace.id).isEmpty }
+
+            let old = try await sidebar.settings(of: workspace)
+            #expect(old.setupScript == "" && old.detectedBase == "main")
+            var new = old
+            new.setupScript = "echo ready"
+            new.defaultBase = "main"
+            try await sidebar.save(new, over: old, of: workspace)
+            let saved = try await sidebar.settings(of: workspace)
+            #expect(saved.setupScript == "echo ready" && saved.teardownScript == "" && saved.defaultBase == "main")
+            #expect(try await !sidebar.readiness(of: workspace).isEmpty)
+
+            try await sidebar.runSetup(task)
+            try await eventually("setup ran") { sidebar.task(task.id)?.setupStatus == "ok" }
+
+            try await sidebar.delete(workspace)
+            try await eventually("the workspace is gone") { sidebar.sections.isEmpty }
+        }
+    }
+
     @Test func aQuestionIsAnsweredOrDeclined() async throws {
         struct NewProfile: Encodable, Sendable {
             var name = "asker", provider = "asker", questions = "ask"

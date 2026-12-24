@@ -245,7 +245,7 @@ extension SidebarModel {
     private struct InWorkspace: Encodable, Sendable { var workspaceId: Int64; var archived: Bool? }
     private struct OfTask: Encodable, Sendable { var taskId: Int64; var dryRun: Bool? }
 
-    private func daemon() throws -> RPCClient {
+    func daemon() throws -> RPCClient {
         guard let client else { throw ConnectionClosedError(reason: "Not connected to the daemon.") }
         return client
     }

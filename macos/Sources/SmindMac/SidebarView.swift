@@ -78,8 +78,7 @@ private struct WorkspaceHeader: View {
             Text(workspace.title)
             Spacer()
             Menu {
-                Button("New Task…") { app.sheet = .newTask(workspaceID: workspace.id) }
-                Button("Archived Tasks…") { app.sheet = .archived(workspace) }
+                WorkspaceMenu(workspace: workspace)
             } label: {
                 Image(systemName: "ellipsis")
             }
@@ -89,6 +88,7 @@ private struct WorkspaceHeader: View {
             .fixedSize()
             .accessibilityLabel("Actions for \(workspace.title)")
         }
+        .contextMenu { WorkspaceMenu(workspace: workspace) }
     }
 }
 
@@ -118,6 +118,7 @@ private struct SidebarBranch: View {
                 .selectionDisabled()
                 .contextMenu {
                     Button("New Task in This Space…") { app.sheet = .newTask(workspaceID: space.workspaceID, spaceID: space.id) }
+                    Button("Delete Space…", role: .destructive) { app.sheet = .deleteSpace(space) }
                 }
         case .task(let task):
             TaskRow(task: task)
