@@ -54,9 +54,13 @@ on run argv
 		set p to first process whose unix id is ((item 1 of argv) as integer)
 		set out to ""
 		repeat with e in (entire contents of window 1 of p)
-			try
-				set out to out & (role of e) & ": " & ((value of e) as text) & linefeed
-			end try
+			-- SwiftUI puts a text in any of these, depending on the control. A missing one must not hide the others.
+			repeat with part in {"AXValue", "AXTitle", "AXDescription"}
+				try
+					set t to (value of attribute (contents of part) of e) as text
+					if t is not "" and t is not "missing value" then set out to out & (role of e) & ": " & t & linefeed
+				end try
+			end repeat
 		end repeat
 		return out
 	end tell
@@ -75,16 +79,14 @@ for _ in $(seq 1 12); do
 	fi
 done
 screencapture -x build/smoke.png || echo "no screenshot"
-echo "--- app log"
-tail -5 "$root/app.log"
-echo "--- memory (KB) after start"
-ps -o rss= -p "$app"
-if ! $ok; then
-	echo "--- on screen"
-	head -c 2500 <<<"$screen"
-	exit 1
-fi
-shells="$(pgrep -P "${pids[0]}" | wc -l | tr -d ' ')"
-echo "shells the daemon runs for the app: $shells"
-[ "$shells" -ge 1 ]
-echo "smoke: the task, its chat and its terminal are up"
+shells="$({ pgrep -P "${pids[0]}" || true; } | wc -l | tr -d " ")"
+{
+	echo "memory after start: $(($(ps -o rss= -p "$app") / 1024)) MB, shells the daemon runs for the app: $shells"
+	echo "app log:"
+	tail -3 "$root/app.log"
+	echo "on screen:"
+	sort -u <<<"$screen" | cut -c1-160 | head -20
+} | tee build/smoke.txt
+$ok || { echo "the task and its chat are not on screen" | tee -a build/smoke.txt; exit 1; }
+[ "$shells" -ge 1 ] || { echo "no terminal was opened" | tee -a build/smoke.txt; exit 1; }
+echo "smoke: the task, its chat and its terminal are up" | tee -a build/smoke.txt

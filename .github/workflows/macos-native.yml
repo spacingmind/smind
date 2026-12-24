@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
 
       - name: Show toolchain
         run: sw_vers && xcodebuild -version && swift --version
@@ -80,3 +82,8 @@ jobs:
           path: macos/build/smoke.png
           if-no-files-found: ignore
           retention-days: 30
+
+      # Last, so it ends the log: the end is all that some readers of a log can get.
+      - name: What was on screen
+        if: always()
+        run: cat macos/build/smoke.txt || true
