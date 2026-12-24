@@ -67,8 +67,11 @@ shells="$({ pgrep -P "${pids[0]}" || true; } | wc -l | tr -d " ")"
 buttons="$(osascript 2>&1 <<'APPLESCRIPT' || true
 set out to ""
 tell application "System Events" to tell process "SmindMac"
-	repeat with e in (entire contents of window 1)
-		if class of e is button then set out to out & (description of e) & linefeed
+	set found to entire contents of window 1
+	repeat with e in found
+		try
+			if role of e is "AXButton" then set out to out & (description of e) & " / " & (name of e) & linefeed
+		end try
 	end repeat
 end tell
 return out
