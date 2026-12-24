@@ -135,7 +135,20 @@ struct ProviderPage: View {
 
     private var settings: ProviderSettings { ProviderSettings(source.client) }
     private func act(_ name: String, _ work: @escaping @MainActor () async throws -> Void) {
-        Task { if await doing.run(name, work) { source.reload() } }
+        Task {
+            if await doing.run(name, work) {
+                forgetCheck()
+                source.reload()
+            }
+        }
+    }
+
+    /// What a test said does not hold once a key or an account is another.
+    private func forgetCheck() {
+        guard check != nil else { return }
+        check = nil
+        app.hub.agents.reset()
+        app.hub.agents.ensure(app.chat.options)
     }
 
     var body: some View {
@@ -153,7 +166,7 @@ struct ProviderPage: View {
             diagnostics(accounts)
         }
         .formStyle(.grouped)
-        .sheet(item: $sheet) { ProviderSheetView(sheet: $0, state: state, source: source) }
+        .sheet(item: $sheet, onDismiss: forgetCheck) { ProviderSheetView(sheet: $0, state: state, source: source) }
         .confirmationDialog("Clear this key?", isPresented: Binding { cleared != nil } set: { if !$0 { cleared = nil } }, presenting: cleared) { secret in
             Button("Clear", role: .destructive) { act("secret") { try await settings.clearKey(secret.name, of: provider.id) } }
         } message: { _ in
@@ -304,15 +317,18 @@ struct ProviderPage: View {
 private struct FolderSection: View {
     let provider: ProviderSetup
     let source: PageSource
+    @Environment(AppModel.self) private var app
     @State private var doing = Doing()
-    @State private var text: String?
+
+    private var key: String { "folder/\(app.connections.selectedID)/\(provider.id)" }
+    private var text: String? { app.hub.unsaved.value(key) }
 
     var body: some View {
         if let own = provider.ownFolder, let folder = provider.envEffective?[own.key] {
             let saved = provider.env?[own.key] ?? ""
             let typed = (text ?? saved).trimmingCharacters(in: .whitespaces)
             Section {
-                TextField(own.title, text: Binding { text ?? saved } set: { text = $0 }, prompt: Text(folder.path))
+                TextField(own.title, text: Binding { text ?? saved } set: { app.hub.unsaved.set($0 == saved ? nil : $0, for: key) }, prompt: Text(folder.path)).disabled(doing.isBusy)
                 HStack {
                     Text("Uses \(folder.path), \(folder.origin)").foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     Spacer()
@@ -332,7 +348,7 @@ private struct FolderSection: View {
     private func save(_ path: String?, _ key: String) {
         Task {
             if await doing.run("save", { try await ProviderSettings(source.client).setFolder(path, key: key, of: provider.id) }) {
-                text = nil
+                app.hub.unsaved.set(String?.none, for: self.key)
                 source.reload()
             }
         }
@@ -344,10 +360,16 @@ private struct InstanceSection: View {
     let provider: ProviderSetup
     let source: PageSource
     @State private var doing = Doing()
-    /// Nil until the user changes them.
-    @State private var models: [String]?
-    @State private var adds: Bool?
-    @State private var tools: [String]?
+    @Environment(AppModel.self) private var app
+
+    /// Nil until the user changes them. They outlive a look at another page.
+    private var models: [String]? { get { unsaved("models") } nonmutating set { keep(newValue, "models") } }
+    private var adds: Bool? { get { unsaved("adds") } nonmutating set { keep(newValue, "adds") } }
+    private var tools: [String]? { get { unsaved("tools") } nonmutating set { keep(newValue, "tools") } }
+
+    private func key(_ name: String) -> String { "\(name)/\(app.connections.selectedID)/\(provider.id)" }
+    private func unsaved<T: Sendable>(_ name: String) -> T? { app.hub.unsaved.value(key(name)) }
+    private func keep<T: Sendable>(_ value: T?, _ name: String) { app.hub.unsaved.set(value, for: key(name)) }
 
     private var savedAdds: Bool { provider.instance?.additionalModels?.isEmpty == false }
     private var savedModels: [String] { ((savedAdds ? provider.instance?.additionalModels : provider.instance?.models) ?? []).map(\.id) }
@@ -674,7 +696,7 @@ private struct RecipeSheet: View {
             guard let recipe else { return false }
             try await ProviderSettings(source.client).add(.init(
                 recipe: recipe.id, id: id.trimmingCharacters(in: .whitespaces), label: label.trimmingCharacters(in: .whitespaces),
-                baseUrl: recipe.needsBaseUrl == true ? address.trimmingCharacters(in: .whitespaces) : "", models: models, key: recipe.needsKey == true ? key : ""
+                baseUrl: recipe.needsBaseUrl == true ? address.trimmingCharacters(in: .whitespaces) : "", models: models, key: recipe.needsKey == true ? key.trimmingCharacters(in: .whitespacesAndNewlines) : ""
             ))
             source.reload()
             return true

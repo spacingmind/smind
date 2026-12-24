@@ -60,6 +60,11 @@ final class AppModel {
         selectedTaskID = nil
     }
 
+    func leaveDaemon() {
+        panel = nil
+        if sheet?.isTiedToDaemon == true { sheet = nil }
+    }
+
     /// As a tab of the open task, or as a page when it is one or no task is open.
     func open(panel place: PluginPanelID) {
         guard let found = hub.panels[place], found.where != "sidebar", selectedTaskID != nil else { return showPage(of: place) }

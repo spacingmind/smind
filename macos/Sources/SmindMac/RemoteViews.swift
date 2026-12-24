@@ -39,7 +39,7 @@ struct ConfigToggle: View {
         }
         .task(id: Trigger(count: app.hub.changes.count(["config."]), round: round)) {
             guard let client = app.hub.changes.client else { return }
-            await doing.run("read") { saved = try await ConfigSwitch.read(client, key) }
+            if let now = await doing.read("read", { try await ConfigSwitch.read(client, key) }) { saved = now }
         }
         .confirmationDialog(saved?.isOn == true ? "Turn off “\(title)”?" : "Turn on “\(title)”?", isPresented: $asks) {
             Button(saved?.isOn == true ? "Turn Off" : "Turn On") { turn(saved?.isOn != true) }
@@ -290,7 +290,7 @@ struct PairSheet: View {
     @State private var offer: PairingOffer?
 
     var body: some View {
-        ActionSheet(title: forBrowser ? "Pair a browser" : "Pair another Mac", action: "Make Link", isFinished: offer != nil) {
+        ActionSheet(title: forBrowser ? "Pair a browser" : "Pair another Mac", action: "Make Link", isFinished: offer != nil, mustStay: true) {
             offer = try await RemoteAccess(source.client).offer(forBrowser: forBrowser, at: address.trimmingCharacters(in: .whitespaces))
             source.reload()
             return false
@@ -348,7 +348,7 @@ private struct RelayLinkSheet: View {
     @State private var links: (grpc: String, socket: String)?
 
     var body: some View {
-        ActionSheet(title: "Link for another daemon", action: "Make Link", isEnabled: !host.allSatisfy(\.isWhitespace), isFinished: links != nil) {
+        ActionSheet(title: "Link for another daemon", action: "Make Link", isEnabled: !host.allSatisfy(\.isWhitespace), isFinished: links != nil, mustStay: true) {
             links = try await RemoteAccess(source.client).relayLinks(host: host.trimmingCharacters(in: .whitespaces))
             return false
         } content: {

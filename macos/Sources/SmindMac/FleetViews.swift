@@ -134,7 +134,7 @@ private struct FleetEvents: View {
         .onChange(of: isOpen) { if isOpen { read() } }
     }
 
-    private func read() { Task { await doing.run("read") { events = try await Fleet(client).events(of: host.id) } } }
+    private func read() { Task { if let now = await doing.read("read", { try await Fleet(client).events(of: host.id) }) { events = now } } }
 }
 
 struct FleetSheet: View {
@@ -169,7 +169,7 @@ private struct FleetInviteSheet: View {
     @State private var invite: Fleet.Invite?
 
     var body: some View {
-        ActionSheet(title: "Invite a computer", action: invite == nil ? "Make an Invite" : "Make a New One") {
+        ActionSheet(title: "Invite a computer", action: invite == nil ? "Make an Invite" : "Make a New One", mustStay: true) {
             invite = try await Fleet(source.client).invite()
             source.reload()
             return false
@@ -196,7 +196,7 @@ private struct FleetAddSheet: View {
 
     var body: some View {
         let problem = Fleet.problem(alias: alias)
-        ActionSheet(title: added.map { "Say yes on \($0.alias)" } ?? "Use an invite", action: "Add", isEnabled: !invite.allSatisfy(\.isWhitespace) && problem == nil, isFinished: added != nil) {
+        ActionSheet(title: added.map { "Say yes on \($0.alias)" } ?? "Use an invite", action: "Add", isEnabled: !invite.allSatisfy(\.isWhitespace) && problem == nil, isFinished: added != nil, mustStay: true) {
             added = try await Fleet(source.client).add(invite, alias: alias, password: password, allowsCleartext: allowsCleartext)
             source.reload()
             return added == nil

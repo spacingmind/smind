@@ -29,6 +29,14 @@ enum TaskSheet: Identifiable {
     case readiness(Workspace)
     case deleteWorkspace(Workspace)
 
+    /// It goes away with the daemon that it is about, since another one's tasks and projects have the same numbers.
+    var isTiedToDaemon: Bool {
+        switch self {
+        case .addConnection, .updateDaemon, .restartDaemon, .firstRun, .appUpdate: false
+        default: true
+        }
+    }
+
     var id: String {
         switch self {
         case .newTask(let workspace, let space, let parent): "new-\(workspace)-\(space ?? 0)-\(parent?.id ?? 0)"
@@ -204,7 +212,7 @@ struct ActionSheet<Content: View>: View {
                 if work.isBusy { ProgressView().controlSize(.small) }
                 Spacer()
                 if isFinished {
-                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                    Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).alwaysEnabled()
                 } else {
                     // The daemon cannot be called back once it was asked, so nothing here says that it could.
                     Button(work.isBusy ? "Hide" : "Cancel", role: .cancel) {
@@ -214,6 +222,7 @@ struct ActionSheet<Content: View>: View {
                     .keyboardShortcut(.cancelAction)
                     .disabled(work.isBusy && mustStay)
                     .help(work.isBusy ? "It goes on without this window" : "")
+                    .alwaysEnabled()
                     Button(action, role: isDestructive ? .destructive : nil) { act() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(!isEnabled || work.isBusy)
@@ -229,6 +238,11 @@ struct ActionSheet<Content: View>: View {
     private func act() {
         Task { if await work.finishes(run, orTells: { app.alert = "\(title)\n\($0)" }) { dismiss() } }
     }
+}
+
+extension View {
+    /// Also in a sheet over a page that is disabled because the daemon is away: there is a way out of every sheet.
+    func alwaysEnabled() -> some View { environment(\.isEnabled, true) }
 }
 
 /// Outlives the sheet, so that a failure still finds its way to the user.

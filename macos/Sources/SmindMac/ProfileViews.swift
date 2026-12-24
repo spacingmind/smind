@@ -314,7 +314,7 @@ struct RolePackSheet: View {
             HStack {
                 if doing.isBusy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Close") { dismiss() }.keyboardShortcut(.cancelAction).alwaysEnabled()
                 if pack.defaults > 0 { Button("Take \(pack.defaults) \(pack.defaults == 1 ? "Update" : "Updates")") { apply([]) }.keyboardShortcut(.defaultAction).disabled(doing.isBusy) }
             }
         }

@@ -3,6 +3,25 @@ import Testing
 @testable import SmindKit
 
 struct DaemonCareTests {
+    @MainActor @Test func newestReadWins() async throws {
+        let doing = Doing()
+        let old = Task { await doing.read("list") { try await Task.sleep(for: .milliseconds(80)); return "old" } }
+        try await Task.sleep(for: .milliseconds(10))
+        #expect(await doing.read("list") { "new" } == "new")
+        #expect(!doing.isBusy, "the overtaken one holds up nobody")
+        #expect(await old.value == nil)
+        let given = Task { await doing.read("list") { try await Task.sleep(for: .seconds(5)); return "" } }
+        try await Task.sleep(for: .milliseconds(10))
+        given.cancel()
+        #expect(await given.value == nil)
+        #expect(!doing.isBusy && doing.errors.isEmpty)
+        struct Problem: Error {}
+        #expect(await doing.read("list") { () -> String in throw Problem() } == nil)
+        #expect(doing.errors["list"] != nil)
+        #expect(await doing.read("list") { 1 } == 1)
+        #expect(doing.errors["list"] == nil)
+    }
+
     @Test func saysWhichOfTheTwoIsOlder() {
         let info = DaemonInfo(version: "v0.25.0")
         #expect(info.difference(from: "0.29.2")?.contains("older") == true)

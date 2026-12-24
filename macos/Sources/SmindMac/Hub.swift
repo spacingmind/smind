@@ -344,6 +344,8 @@ final class Hub {
     private func leaveDaemon() {
         for controller in controllers { controller.close() }
         main?.selectedTaskID = nil
+        main?.leaveDaemon()
+        (settingsWorkspace, newProject, inboxItem) = (nil, nil, nil)
         memory.daemon = connections.selectedID
         for model in models { model.forgetDaemon() }
         review.forgetDaemon()

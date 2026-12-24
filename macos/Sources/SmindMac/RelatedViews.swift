@@ -119,7 +119,7 @@ struct IssueSheet: View {
         .padding(20)
         .frame(width: 640, height: 520)
         .task(id: round) {
-            do { (work, error) = (try await app.sidebar.work(onIssue: number, in: workspaceID), nil) } catch { self.error = error.localizedDescription }
+            do { (work, error) = (try await app.sidebar.work(onIssue: number, in: workspaceID), nil) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
         }
     }
 

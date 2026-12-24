@@ -121,7 +121,9 @@ struct PluginPage: View {
         .sheet(item: $sheet) { sheet in
             switch sheet {
             case .enable: PluginConsentSheet(plugin: plugin, consent: plugin.consent, isUpdate: false, source: source)
-            case .update: if let pending = plugin.pending { PluginConsentSheet(plugin: plugin, consent: pending.consent, isUpdate: true, source: source) }
+            case .update: if let pending = plugin.pending { PluginConsentSheet(plugin: plugin, consent: pending.consent, isUpdate: true, source: source) } else {
+                ActionSheet(title: "This update is gone", action: "", isFinished: true) { true } content: { Text("Somebody took it meanwhile, or it was replaced.") }
+            }
             case .check: PluginSourceSheet(plugin: plugin, source: source)
             case .remove: PluginRemoveSheet(plugin: plugin, source: source)
             }

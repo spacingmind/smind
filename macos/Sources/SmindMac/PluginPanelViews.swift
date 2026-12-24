@@ -25,7 +25,9 @@ struct PluginPanelView: View {
                 if let shown = model.shown {
                     PluginNodeView(node: shown) { action, values in
                         guard let client = panels.client else { return }
-                        Task { await model.run(action, values: values, client: client, write: write, open: app.open(panel:), refresh: refresh) }
+                        // The draft of now. The plugin may answer when another task is open.
+                        let key = app.selectedTaskID == nil ? nil : app.chat.draftKey
+                        Task { await model.run(action, values: values, client: client, write: { write($0, key) }, open: app.open(panel:), refresh: refresh) }
                     }
                 } else if model.error == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity)
@@ -64,9 +66,9 @@ struct PluginPanelView: View {
 
     private func refresh() { app.hub.panels.refresh(model.place) }
 
-    private func write(_ text: String) -> Bool {
-        guard app.selectedTaskID != nil, app.chat.draftKey != nil else { return false }
-        app.write(toChat: text, app.chat.draftKey)
+    private func write(_ text: String, _ key: ChatModel.DraftKey?) -> Bool {
+        guard let key else { return false }
+        app.write(toChat: text, key)
         return true
     }
 }

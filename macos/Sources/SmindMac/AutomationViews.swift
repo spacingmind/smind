@@ -315,7 +315,7 @@ struct AutomationHistory: View {
             }
             HStack {
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).alwaysEnabled()
             }
         }
         .padding(20)
@@ -371,6 +371,7 @@ struct WorkflowSection: View {
     let source: PageSource
     @State private var project: Int64?
     @State private var workflows: [Workflow]?
+    @State private var listed: Int64?
     @State private var inputs: [Int64: String] = [:]
     @State private var doing = Doing()
     @State private var stopping: WorkflowRun?
@@ -404,9 +405,10 @@ struct WorkflowSection: View {
             Text("A workflow runs its steps one after another on one task.").foregroundStyle(.secondary)
         }
         .task(id: "\(chosen ?? 0) \(app.hub.changes.count(["workflow."]))") {
-            workflows = nil
+            // Those of another project go at once. The same ones stay while they are read again, and so does what is typed beside them.
+            if listed != chosen { (workflows, listed, inputs) = (nil, chosen, [:]) }
             guard let chosen else { return }
-            await doing.run("list") { workflows = try await Workflows(source.client).list(in: chosen) }
+            if let now = await doing.read("list", { try await Workflows(source.client).list(in: chosen) }) { workflows = now }
         }
         Section("Workflow Runs") {
             ForEach(runs) { run in
@@ -464,7 +466,7 @@ private struct WorkflowSteps: View {
         }
         // The run is another value with every change of it, and its agents' turns move the steps.
         .task(id: "\(run.status) \(app.hub.changes.count(["workflow.", "run.status"]))") {
-            await doing.run("read") { steps = try await Workflows(source.client).steps(of: run.id) }
+            if let now = await doing.read("read", { try await Workflows(source.client).steps(of: run.id) }) { steps = now }
         }
     }
 }
@@ -477,7 +479,7 @@ struct FollowUpRow: View {
     let task: TaskItem
     let number: Int
     let isWatched: Bool
-    @State private var found: (list: AutomationList, one: Automation?)?
+    @State private var found: (task: Int64, list: AutomationList, one: Automation?)?
     @State private var isOpen = false
     @State private var round = 0
 
@@ -485,7 +487,7 @@ struct FollowUpRow: View {
         // The task's first chat.
         let chat = app.chat.taskID == task.id ? app.chat.chats.map(\.id).min() : nil
         Group {
-            if let found, isWatched || found.one != nil, let client = app.hub.changes.client {
+            if let found, found.task == task.id, isWatched || found.one != nil, let client = app.hub.changes.client {
                 HStack {
                     Button(found.one == nil ? "Set Up a Follow-Up…" : "Follow-Up…") { isOpen = true }.disabled(found.one == nil && chat == nil)
                     if let one = found.one { Pill(text: one.state == .active ? "On" : one.state == .paused ? "Paused" : "Off", tone: one.state == .active ? .good : one.state == .paused ? .warning : .calm) }
@@ -500,8 +502,9 @@ struct FollowUpRow: View {
             }
         }
         .task(id: "\(task.id) \(round) \(app.hub.changes.count(["automation.", "config."]))") {
-            guard let client = app.hub.changes.client, let list = try? await AutomationSettings(client).list(), !Task.isCancelled else { return found = nil }
-            found = (list, list.automations.first { $0.isFollowUp && $0.definition.target?.taskId == task.id })
+            // Without an answer what is there stays, and with it what someone may be writing in the sheet.
+            guard let client = app.hub.changes.client, let list = try? await AutomationSettings(client).list(), !Task.isCancelled else { return }
+            found = (task.id, list, list.automations.first { $0.isFollowUp && $0.definition.target?.taskId == task.id })
         }
     }
 }
@@ -513,13 +516,16 @@ struct FollowUpSheet: View {
     let areOn: Bool
     let source: PageSource
     @State private var doing = Doing()
+    @State private var made: Int64?
 
     private var settings: AutomationSettings { AutomationSettings(source.client) }
 
     var body: some View {
         let problem = draft.rails.maxRunsPerHour > FollowUp.mostRuns ? "At most \(FollowUp.mostRuns) starts in an hour." : draft.problem
         ActionSheet(title: draft.template.titleTemplate, action: saved == nil ? "Create and Turn On" : "Save", isEnabled: problem == nil && (saved != nil || isWatched)) {
-            let one = try await settings.save(draft, as: saved?.id)
+            // Made but not turned on, it is not made again.
+            let one = try await settings.save(draft, as: saved?.id ?? made)
+            made = one.id
             if saved == nil { try await settings.turn(one.id, on: true) }
             source.reload()
             return true

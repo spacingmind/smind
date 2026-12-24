@@ -44,6 +44,25 @@ public final class Doing {
 
     public func forget(_ name: String) { errors[name] = nil }
 
+    @ObservationIgnored private var reads: [String: Int] = [:]
+
+    /// For what is only read: the newest wins. One that was overtaken or given up says nothing, and holds up nobody.
+    public func read<T: Sendable>(_ name: String, _ work: @MainActor () async throws -> T) async -> T? {
+        let mine = (reads[name] ?? 0) + 1
+        reads[name] = mine
+        busy.insert(name)
+        defer { if reads[name] == mine { busy.remove(name) } }
+        do {
+            let value = try await work()
+            guard reads[name] == mine, !Task.isCancelled else { return nil }
+            errors[name] = nil
+            return value
+        } catch {
+            if reads[name] == mine, !Task.isCancelled, !(error is CancellationError) { errors[name] = error.localizedDescription }
+            return nil
+        }
+    }
+
     /// True when it went well.
     @discardableResult
     public func run(_ name: String, _ work: @MainActor () async throws -> Void) async -> Bool {

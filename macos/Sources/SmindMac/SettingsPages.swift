@@ -183,8 +183,8 @@ struct SettingsView: View {
             .toolbar(removing: .sidebarToggle)
         } detail: {
             NavigationStack { page(hub.settingsPage).navigationTitle(hub.settingsPage.title) }
-                // Another page starts at its top.
-                .id(hub.settingsPage)
+                // Another page starts at its top, and another daemon with none of the pages below.
+                .id("\(hub.settingsPage) \(app.connections.selectedID)")
         }
         .frame(minWidth: 760, idealWidth: 820, minHeight: 520, idealHeight: 620)
         .modifier(Dressed())

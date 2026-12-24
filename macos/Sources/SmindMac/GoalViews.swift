@@ -3,6 +3,7 @@ import SwiftUI
 
 /// What the user wants to come of the work, and how far it is.
 struct GoalsPage: View {
+    @Environment(AppModel.self) private var app
     @State private var path: [Int64] = []
 
     var body: some View {
@@ -19,6 +20,8 @@ struct GoalsPage: View {
             }
         }
         .modifier(Refreshing())
+        // Another daemon has other goals under the same numbers.
+        .id(app.connections.selectedID)
     }
 }
 

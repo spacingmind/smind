@@ -8,6 +8,7 @@ private func number(_ sum: (value: Int, isPartial: Bool)?) -> String { sum.map {
 /// What the plans have left, what was used, and how well turns go.
 struct UsageWindow: View {
     static let id = "usage"
+    @Environment(AppModel.self) private var app
     private enum Page: String, CaseIterable { case plans = "Plans", tokens = "Tokens", history = "History", efficiency = "Efficiency" }
     @AppStorage("usagePage") private var page = Page.plans
 
@@ -23,6 +24,7 @@ struct UsageWindow: View {
             }
         }
         .frame(minWidth: 620, minHeight: 420)
+        .id(app.connections.selectedID)
     }
 }
 
@@ -280,7 +282,7 @@ private struct UsageHistoryView: View {
             .padding(16)
         }
         .task(id: "\(round) \(app.connection.phase == .connected)") {
-            do { (days, error) = (try await app.usage.week(), nil) } catch { self.error = error.localizedDescription }
+            do { (days, error) = (try await app.usage.week(), nil) } catch { if !Task.isCancelled { self.error = error.localizedDescription } }
             recent = (try? await app.usage.recentChats()) ?? []
         }
     }
