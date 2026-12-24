@@ -16,6 +16,15 @@ private let answers: [String: String] = [
      {"id":"p","label":"P","plugin":"tool","inactive":true,"pluginState":"global_off","secretSlots":[{"name":"K","required":true}]}]}
     """,
     "account.list": #"[{"id":1,"provider":"zai","label":"one","credentialType":"api-key"},{"id":2,"provider":"old","label":"two","credentialType":"oauth"}]"#,
+    "profile.list": """
+    [{"ID":1,"Name":"Lead","Provider":"claude-native","Skills":["s"],"ChildPolicy":"profiles","ChildProfileIDs":[2],"OnRateLimit":"fallback","FallbackProfileID":2,"limitsNotEnforced":["max_turns"]},
+     {"ID":2,"Name":"Other","Provider":"glm","Notes":"n"},{"ID":3,"Name":"Theirs","Provider":"glm","owner":"tool","readOnly":true}]
+    """,
+    "skill.list": #"[{"name":"s"},{"name":"tool:t","description":"d","owner":"tool"}]"#,
+    "profile.rolePack.check": """
+    {"packVersion":3,"seatsWithUpdates":1,"seats":[{"name":"Lead","status":"ok","untouched":false,"fields":[
+     {"name":"instructions","kind":"prompt","state":"stale","diff":"+a\\n-b\\n c"},{"name":"childPolicy","kind":"capability","state":"customised","diff":"","stored":"none","want":"leaf"}]}]}
+    """,
     "provider.recipes": #"{"recipes":[{"id":"r","label":"R","description":"d","endpointKind":"gateway","needsKey":true,"unverified":true}]}"#,
     "provider.dirSuggestions": #"{"suggestions":[{"name":".claude-b","dir":"/b","extends":"claude-native","suggestedId":"b","suggestedLabel":"B"}]}"#,
 ]
@@ -50,6 +59,18 @@ struct SettingsTests {
             try await draw("\(page)", SettingsView(), in: app)
         }
         app.hub.settingsPage = page
+    }
+
+    @Test func everyProfileSheetDraws() async throws {
+        let app = AppModel()
+        let client = await ScriptedDaemon.client { method, _ in answers[method] }
+        let settings = ProfileSettings(client), source = PageSource(client: client, reload: {})
+        let state = ProfilesState(profiles: try await settings.profiles(), providers: try await settings.providers(), skills: try await settings.skills(), pack: try await settings.rolePack())
+        #expect(state.summary(state.profiles[0]) == "Claude Code")
+        try await draw("new", ProfileEditor(draft: ProfileDraft(), state: state, source: source), in: app)
+        try await draw("edit", ProfileEditor(draft: ProfileDraft(state.profiles[0]), state: state, source: source), in: app)
+        try await draw("delete", DeleteProfileSheet(profile: state.profiles[1], source: source), in: app)
+        try await draw("roles", RolePackSheet(pack: try #require(state.pack), source: source), in: app)
     }
 
     @Test func everyProviderAndItsSheetsDraw() async throws {

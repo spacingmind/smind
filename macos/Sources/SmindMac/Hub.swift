@@ -197,6 +197,14 @@ final class Hub {
     /// The page that the settings show.
     var settingsPage = SettingsPage.general
 
+    /// What the profile settings open with, taken by them once.
+    var profileToWrite: ProfileDraft?
+
+    func write(_ profile: ProfileDraft) {
+        profileToWrite = profile
+        show(.profiles)
+    }
+
     func show(_ page: SettingsPage) {
         settingsPage = page
         openSettings()

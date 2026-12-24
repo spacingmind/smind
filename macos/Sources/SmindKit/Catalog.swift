@@ -260,6 +260,8 @@ public final class Memory {
 public final class RunOptions {
     public private(set) var providers: [Provider] = []
     public private(set) var profiles: [Profile] = []
+    /// What a new chat starts with where its workspace has no default. This app's own choice.
+    public private(set) var defaultProfileID: Int64?
     /// The agents are known, and what the open chat's workspace allows and prefers.
     public var hasLoaded: Bool { loadedWorkspace != nil && loadedWorkspace == workspaceID }
     /// All that decides the settings of the open chat is known.
@@ -293,6 +295,7 @@ public final class RunOptions {
     func connected(_ client: RPCClient) {
         self.client = client
         pinned = memory.value("pinnedModels") ?? [:]
+        defaultProfileID = memory.value("defaultProfile")
         reload()
     }
 
@@ -375,6 +378,10 @@ public final class RunOptions {
                 config = RunConfig(profile)
                 return
             }
+            if policy?.defaultModel?.isEmpty != false, let id = defaultProfileID, let profile = profiles.first(where: { $0.id == id && $0.available != false }) {
+                config = RunConfig(profile)
+                return
+            }
             let last: RunConfig? = memory.value("lastRunConfig")
             if var last, let provider = provider(last.provider), provider.canRun(model: last.model) {
                 if let profile = last.profileID, !profiles.contains(where: { $0.id == profile }) { last.profileID = nil }
@@ -426,6 +433,11 @@ public final class RunOptions {
         change { config in
             if let profile { config = RunConfig(profile) } else { config.profileID = nil }
         }
+    }
+
+    public func setDefault(profile id: Int64?) {
+        defaultProfileID = id
+        memory.set(id, for: "defaultProfile")
     }
 
     public func undoSwitch() {

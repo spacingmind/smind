@@ -546,6 +546,48 @@ struct LiveDaemonTests {
         }
     }
 
+    @Test func profilesKeepAllOfThem() async throws {
+        try await withApp { app, _ in
+            let client = try #require(app.connection.client)
+            let settings = ProfileSettings(client)
+            let providers = try await settings.providers()
+            _ = try await settings.rolePack()
+
+            var draft = ProfileDraft()
+            draft.name = " Helper "
+            draft.choose(provider: "fake", model: "", from: nil)
+            let helper = try await settings.save(draft, provider: nil)
+            #expect(helper.name == "Helper" && helper.childPolicy != "none")
+
+            draft = ProfileDraft()
+            draft.name = "Lead"
+            draft.tools = .on
+            draft.instructions = "Lead them."
+            draft.skills = [try #require(try await settings.skills().first).name]
+            draft.children = .profiles
+            draft.childIDs = [helper.id]
+            draft.onLimit = .fallback
+            draft.fallbackID = helper.id
+            let saved = try await settings.save(draft, provider: providers.first { $0.id == "claude-native" })
+            #expect(saved.orchestrationTools == true && saved.childProfileIDs == [helper.id] && saved.fallbackProfileID == helper.id && saved.skills == draft.skills)
+
+            // Set by another client, and no part of the form.
+            struct Edit: Encodable { var id: Int64; var name = "Lead"; var provider = "claude-native"; var questions = "decline"; var maxTurns = 7 }
+            try await client.send("profile.update", Edit(id: saved.id))
+            var old = ProfileDraft(saved)
+            old.name = "Mine"
+            await #expect(throws: (any Error).self) { try await settings.save(old, provider: nil) }
+            let lead = try #require(try await settings.profiles().first { $0.id == saved.id })
+            var next = ProfileDraft(lead)
+            next.notes = "n"
+            let after = try await settings.save(next, provider: nil)
+            #expect(after.questions == "decline" && after.notes == "n" && after.name == "Lead")
+
+            try await settings.delete(lead.id)
+            #expect(try await settings.profiles().map(\.id) == [helper.id])
+        }
+    }
+
     @Test func looksAreSharedAcrossDevices() async throws {
         try await withApp { app, _ in
             let client = try #require(app.connection.client)

@@ -104,6 +104,7 @@ struct RunOptionsBar: View {
 
 /// Profiles and providers on the left, the models of one on the right, or what a search finds in all of them.
 private struct ModelPicker: View {
+    @Environment(AppModel.self) private var app
     let options: RunOptions
     let close: () -> Void
     @State private var query = ""
@@ -155,6 +156,14 @@ private struct ModelPicker: View {
                             ) { options.choose(profile: profile); close() }
                             .disabled(obstacle != nil)
                         }
+                    }
+                    if let config = options.config, options.profile == nil || options.isCustom {
+                        row("Save as a profile…", isChosen: false) {
+                            close()
+                            app.hub.write(ProfileDraft(config))
+                        }
+                    }
+                    if !options.profiles.isEmpty {
                         heading("Agents")
                     }
                     ForEach(options.providers) { provider in

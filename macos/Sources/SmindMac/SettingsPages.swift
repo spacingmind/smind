@@ -72,14 +72,14 @@ extension ErrorText {
 enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, notifications, shortcuts, terminal
     case connections, daemon
-    case providers
+    case providers, profiles
     case about
 
     var id: String { rawValue }
 
     static let groups: [(name: String?, pages: [SettingsPage])] = [
         (nil, [.general, .appearance, .notifications, .shortcuts, .terminal]),
-        ("Agents", [.providers]),
+        ("Agents", [.providers, .profiles]),
         ("Daemon", [.connections, .daemon]),
         (nil, [.about]),
     ]
@@ -100,6 +100,7 @@ enum SettingsPage: String, CaseIterable, Identifiable {
         case .connections: "network"
         case .daemon: "gearshape.2"
         case .providers: "cpu"
+        case .profiles: "person.crop.rectangle.stack"
         case .about: "info.circle"
         }
     }
@@ -142,6 +143,7 @@ struct SettingsView: View {
         case .connections: ConnectionSettings()
         case .daemon: DaemonSettings()
         case .providers: ProvidersPage()
+        case .profiles: ProfilesPage()
         case .about: AboutSettings()
         }
     }
