@@ -1,3 +1,4 @@
+import AppKit
 import SmindKit
 import SwiftUI
 
@@ -15,6 +16,11 @@ struct RootView: View {
         }
         .navigationTitle(app.selectedTask?.title ?? "sMind")
         .navigationSubtitle(app.selectedTask?.branch ?? "")
+        .onAppear { app.isActive = NSApp.isActive }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.isActive = true }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in app.isActive = false }
+        // Plan usage goes stale while the app stays in front.
+        .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in if app.isActive { app.usage.refreshIfOld() } }
         .sheet(item: $app.sheet) { TaskSheetView(sheet: $0) }
         .alert("That did not work", isPresented: Binding(get: { app.alert != nil }, set: { if !$0 { app.alert = nil } })) {
             Button("OK") {}

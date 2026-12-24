@@ -10,6 +10,7 @@ struct ChatView: View {
         let chat = app.chat
         VStack(spacing: 0) {
             if !chat.chats.isEmpty { ChatBar(sheet: $sheet) }
+            if let task = app.selectedTask { SetupBanner(task: task) }
             transcript
             ComposerView()
         }

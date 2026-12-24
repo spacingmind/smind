@@ -39,11 +39,26 @@ public struct TaskItem: Decodable, Identifiable, Equatable, Hashable, Sendable {
     public var inPlace: Bool?
     /// "none" for one that works in a scratch folder.
     public var worktreeMode: String?
+    /// The workspace's setup script in this worktree: "running", "ok", "failed", "blocked", or empty for none.
+    public var setupStatus: String?
+    public var setupError: String?
+    public var setupLog: String?
+    /// The port kept for this task's programs.
+    public var port: Int?
+    /// From a fork's pull request: its scripts wait for the user's word.
+    public var untrustedSource: Bool?
+    public var budgetUsd: Double?
+    public var budgetSpentUsd: Double?
+    public var budgetPartial: Bool?
+    public var budgetUnknownRuns: Int?
+    public var overBudget: Bool?
 
     public var hasGit: Bool { inPlace != true && worktreeMode != "none" }
 
     enum CodingKeys: String, CodingKey {
         case branchDeletedAt = "BranchDeletedAt", inPlace, worktreeMode
+        case setupStatus = "SetupStatus", setupError = "SetupError", setupLog = "SetupLog", port = "Port"
+        case untrustedSource = "UntrustedSource", budgetUsd, budgetSpentUsd, budgetPartial, budgetUnknownRuns, overBudget
         case id = "ID", workspaceID = "WorkspaceID", spaceID = "SpaceID", parentID = "ParentTaskID", title = "Title"
         case status = "Status", worktreePath = "WorktreePath", branch = "Branch", archivedAt = "ArchivedAt"
     }

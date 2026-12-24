@@ -10,7 +10,9 @@ struct StatusChips: View {
         let chat = app.chat
         let git = chat.taskID.flatMap { app.git.byTask[$0] }
         let other = otherRunningChat
-        if chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true {
+        let task = app.selectedTask
+        let budget = task.flatMap(Budget.init)
+        if chat.liveRun != nil || other != nil || git?.hasChanges == true || git?.pr != nil || git?.hasConflicts == true || budget != nil {
             ScrollView(.horizontal) {
                 HStack(spacing: 6) {
                     if let run = chat.liveRun { working(run) }
@@ -21,6 +23,12 @@ struct StatusChips: View {
                         .help("Another chat is running in this worktree")
                     }
                     if let git { gitChips(git) }
+                    if let budget, let task {
+                        Button { app.sheet = .budget(task) } label: {
+                            Chip(symbol: "dollarsign.circle", text: budget.text, color: budget.isOver ? .red : budget.isNear ? .orange : nil)
+                        }
+                        .help("Budget of this task and its sub-tasks")
+                    }
                 }
                 .buttonStyle(.plain)
             }
@@ -73,6 +81,50 @@ struct StatusChips: View {
         if git.hasConflicts {
             Chip(symbol: "exclamationmark.triangle", text: "Conflicts with \(git.baseName)", color: .orange)
                 .help(git.conflict?.files?.prefix(12).joined(separator: "\n") ?? "")
+        }
+    }
+}
+
+/// How the workspace's setup script went in this task's worktree. Silent when it went well.
+struct SetupBanner: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+    @State private var showsLog = false
+
+    var body: some View {
+        let status = task.setupStatus ?? ""
+        let log = (task.setupLog ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if task.untrustedSource == true || ["running", "failed", "blocked"].contains(status) {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    if status == "running" { ProgressView().controlSize(.small) } else {
+                        Image(systemName: status == "failed" ? "exclamationmark.triangle.fill" : "lock.fill").foregroundStyle(.orange)
+                    }
+                    Text(text(status)).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if !log.isEmpty { Button(showsLog ? "Hide Output" : "Show Output") { showsLog.toggle() }.buttonStyle(.link) }
+                    if status != "running" {
+                        Button(status == "failed" ? "Run Setup Again" : "Run Setup") { app.perform { try await app.sidebar.runSetup(task) } }
+                    }
+                }
+                if showsLog, !log.isEmpty { ScrollView { CodeBlock(text: log) }.frame(maxHeight: 220) }
+            }
+            .font(.callout)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.bar)
+            .overlay(alignment: .bottom) { Divider() }
+        }
+    }
+
+    private func text(_ status: String) -> String {
+        if task.untrustedSource == true, status != "running" {
+            return "This task comes from a fork. Its setup script waits for you: look at the code first."
+        }
+        return switch status {
+        case "running": "Setting up the worktree"
+        case "failed": task.setupError.flatMap { $0.isEmpty ? nil : "Setup failed: \($0)" } ?? "Setup failed"
+        default: "Setup has not run"
         }
     }
 }

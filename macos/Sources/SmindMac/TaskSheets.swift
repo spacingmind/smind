@@ -8,6 +8,7 @@ enum TaskSheet: Identifiable {
     case archived(Workspace)
     case archiveFinished(TaskItem)
     case stopTree(TaskItem)
+    case budget(TaskItem)
 
     var id: String {
         switch self {
@@ -16,6 +17,7 @@ enum TaskSheet: Identifiable {
         case .archived(let workspace): "archived-\(workspace.id)"
         case .archiveFinished(let task): "finished-\(task.id)"
         case .stopTree(let task): "stop-\(task.id)"
+        case .budget(let task): "budget-\(task.id)"
         }
     }
 }
@@ -41,6 +43,7 @@ struct TaskMenu: View {
         Button("New Sub-task…") { app.sheet = .newTask(workspaceID: task.workspaceID, spaceID: task.spaceID, parent: task) }
         Divider()
         Button(isPinned ? "Unpin" : "Pin") { sidebar.togglePin(task) }
+        Button("Mark as Unread") { sidebar.markUnread(task.id) }.disabled(sidebar.unread.contains(task.id))
         if !spaces.isEmpty {
             Menu("Move to Space") {
                 if task.spaceID != nil {
@@ -51,6 +54,7 @@ struct TaskMenu: View {
                 }
             }
         }
+        if task.parentID == nil { Button("Budget…") { app.sheet = .budget(task) } }
         Divider()
         Button("Stop All in Tree…") { app.sheet = .stopTree(task) }
         Button("Archive Finished Sub-tasks…") { app.sheet = .archiveFinished(task) }.disabled(!hasSubtasks)
@@ -69,6 +73,7 @@ struct TaskSheetView: View {
         case .archived(let workspace): ArchivedTasksSheet(workspace: workspace)
         case .archiveFinished(let task): ArchiveFinishedSheet(task: task)
         case .stopTree(let task): StopTreeSheet(task: task)
+        case .budget(let task): BudgetSheet(task: task)
         }
     }
 }
@@ -303,6 +308,46 @@ private struct ArchiveFinishedSheet: View {
         }
         .task {
             do { plan = try await app.sidebar.finishedSubtasks(of: task) } catch { self.error = error.localizedDescription }
+        }
+    }
+}
+
+private struct BudgetSheet: View {
+    @Environment(AppModel.self) private var app
+    let task: TaskItem
+    @State private var text = ""
+
+    var body: some View {
+        let budget = Budget(task)
+        ActionSheet(
+            title: "Budget of “\(task.title)”", action: text.isEmpty && budget != nil ? "Remove Limit" : "Save",
+            isEnabled: text.isEmpty ? budget != nil : Budget.amount(text) != nil
+        ) {
+            try await app.sidebar.setBudget(Budget.amount(text), of: task)
+            return true
+        } content: {
+            if let budget {
+                BudgetMeter(budget: budget)
+                if budget.isPartial {
+                    Text(budget.unknownRuns > 0 ? "\(budget.unknownRuns) runs reported no cost, so the real sum is higher."
+                        : "Some runs reported no cost, so the real sum is higher.").foregroundStyle(.secondary)
+                }
+            }
+            TextField("Limit in USD", text: $text, prompt: Text("No limit")).textFieldStyle(.roundedBorder)
+            Text("At the limit, agents cannot start new runs or tasks in this tree. You always can, and nothing that runs is stopped.")
+                .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .onAppear { text = budget.map { String(format: "%.2f", $0.limit) } ?? "" }
+    }
+}
+
+struct BudgetMeter: View {
+    let budget: Budget
+
+    var body: some View {
+        HStack {
+            ProgressView(value: budget.ratio).tint(budget.isOver ? .red : budget.isNear ? .orange : .accentColor).frame(maxWidth: 160)
+            Text("\(Budget.dollars(budget.spent))\(budget.isPartial ? "+" : "") of \(Budget.dollars(budget.limit))").monospacedDigit()
         }
     }
 }

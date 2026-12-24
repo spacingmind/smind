@@ -21,9 +21,20 @@ final class AppModel {
         didSet {
             guard selectedTaskID != oldValue else { return }
             UserDefaults.standard.set(selectedTaskID, forKey: Keys.selectedTask)
+            updateWatched()
             openSelection()
         }
     }
+
+    /// Whether the user can see this app now.
+    var isActive = false {
+        didSet {
+            updateWatched()
+            if isActive { usage.refreshIfOld() }
+        }
+    }
+
+    private func updateWatched() { sidebar.watched = isActive ? selectedTaskID : nil }
 
     /// The task sheet on screen.
     var sheet: TaskSheet?

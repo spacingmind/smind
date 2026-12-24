@@ -342,12 +342,22 @@ struct LiveDaemonTests {
             app.chat.open(taskID: first.id)
             try await eventually("the agents are known") { app.chat.options.hasLoaded && app.chat.chatID != nil }
             app.chat.options.choose(provider: "fake", model: "")
+            app.sidebar.watched = first.id
             let new = try await app.sidebar.create(NewTask(workspaceID: first.workspaceID, title: "Second"))
             app.chat.start("begin", in: new.id)
             app.chat.open(taskID: new.id)
             try await eventually("it ran") { app.chat.runs.first?.prompt == "begin" && app.chat.runs.first?.status == .done }
             #expect(app.chat.runs.first?.provider == "fake", "what was last used")
             #expect(app.chat.draft(app.chat.draftKey) == "")
+            try await eventually("a task nobody looked at is unread") { app.sidebar.unread == [new.id] }
+            app.sidebar.watched = new.id
+            #expect(app.sidebar.unread.isEmpty)
+
+            try await app.sidebar.setBudget(5, of: new)
+            let capped = try #require(app.sidebar.task(new.id))
+            #expect(Budget(capped)?.limit == 5)
+            try await app.sidebar.setBudget(nil, of: capped)
+            #expect(Budget(try #require(app.sidebar.task(new.id))) == nil)
         }
     }
 

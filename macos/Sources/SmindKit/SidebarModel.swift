@@ -28,6 +28,13 @@ public final class SidebarModel {
     /// Tasks kept at the top, across workspaces. Known to this Mac only.
     public private(set) var pinned: [Int64]
 
+    /// Tasks where something happened since the user last looked. Known to this Mac only.
+    public private(set) var unread: Set<Int64>
+    /// The task the user is looking at, which is therefore never unread. Nil while the app is not in front.
+    @ObservationIgnored public var watched: Int64? {
+        didSet { if let watched, unread.remove(watched) != nil { memory.set(unread, for: Self.unreadKey) } }
+    }
+
     private var tasksByID: [Int64: TaskItem] = [:]
     private struct LiveRun { var task: Int64; var chat: Int64? }
     /// The live runs, and which of them wait for an answer.
@@ -42,9 +49,20 @@ public final class SidebarModel {
     public init(memory: Memory = Memory()) {
         self.memory = memory
         pinned = memory.value(Self.pinnedKey) ?? []
+        unread = memory.value(Self.unreadKey) ?? []
     }
 
     private static let pinnedKey = "pinnedTasks"
+    private static let unreadKey = "unreadTasks"
+
+    public func markUnread(_ taskID: Int64) {
+        guard unread.insert(taskID).inserted else { return }
+        memory.set(unread, for: Self.unreadKey)
+    }
+
+    private func noticed(_ taskID: Int64) {
+        if taskID != watched { markUnread(taskID) }
+    }
 
     public var pinnedTasks: [TaskItem] { pinned.compactMap { tasksByID[$0] }.filter { $0.archivedAt == nil } }
 
@@ -56,6 +74,7 @@ public final class SidebarModel {
     /// Reads what belongs to the daemon this app now talks to.
     public func forgetDaemon() {
         pinned = memory.value(Self.pinnedKey) ?? []
+        unread = memory.value(Self.unreadKey) ?? []
         apply(Snapshot(sections: [], tasks: [], running: []))
         hasLoaded = false
     }
@@ -132,13 +151,15 @@ public final class SidebarModel {
             if p.status == .running {
                 liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId)
             } else {
-                liveRuns[p.runId] = nil
+                if liveRuns.removeValue(forKey: p.runId) != nil { noticed(p.taskId) }
                 waiting.remove(p.runId)
+                // What a tree spent changes with each finished run.
+                if tasksByID.values.contains(where: { $0.budgetUsd != nil }) { reload() }
             }
         case "permission.pending", "question.pending":
             guard let p = try? n.decode(RequestPayload.self) else { return }
             liveRuns[p.runId] = LiveRun(task: p.taskId, chat: p.chatId ?? liveRuns[p.runId]?.chat)
-            waiting.insert(p.runId)
+            if waiting.insert(p.runId).inserted { noticed(p.taskId) }
         case "permission.resolved", "question.resolved":
             guard let p = try? n.decode(RequestPayload.self) else { return }
             waiting.remove(p.runId)
@@ -176,6 +197,11 @@ public final class SidebarModel {
         tasksByID = Dictionary(snapshot.tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         liveRuns = Dictionary(snapshot.running.map { ($0.id, LiveRun(task: $0.taskID, chat: $0.chatID)) }, uniquingKeysWith: { first, _ in first })
         waiting = Set(snapshot.running.filter { $0.pendingPermission == true }.map(\.id)).union(snapshot.asking)
+        let gone = unread.filter { tasksByID[$0] == nil }
+        if hasLoaded, !gone.isEmpty {
+            unread.subtract(gone)
+            memory.set(unread, for: Self.unreadKey)
+        }
         hasLoaded = true
         error = nil
     }

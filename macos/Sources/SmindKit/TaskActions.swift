@@ -202,6 +202,44 @@ public struct RemoteTask: Encodable, Equatable, Sendable {
     }
 }
 
+/// How much of a tree's budget is spent. The limit covers the cost that runs report, and some report none.
+public struct Budget: Equatable, Sendable {
+    public var limit: Double
+    public var spent: Double
+    /// Runs without a known cost.
+    public var unknownRuns: Int
+    public var isPartial: Bool
+    public var isOver: Bool
+
+    public init?(_ task: TaskItem) {
+        guard let limit = task.budgetUsd, limit > 0 else { return nil }
+        self.limit = limit
+        spent = task.budgetSpentUsd ?? 0
+        unknownRuns = task.budgetUnknownRuns ?? 0
+        isPartial = unknownRuns > 0 || task.budgetPartial == true
+        isOver = task.overBudget == true || (spent * 100).rounded() >= (limit * 100).rounded()
+    }
+
+    public var ratio: Double { min(1, spent / limit) }
+    public var isNear: Bool { !isOver && ratio >= 0.8 }
+
+    public static func dollars(_ amount: Double) -> String { String(format: "$%.2f", amount) }
+
+    public var text: String {
+        isOver ? "Over budget" : "\(Self.dollars(spent))\(isPartial ? "+" : "") / \(Self.dollars(limit))"
+    }
+
+    /// Reads "5", "$5.50" or "5,5". Nil when it is not an amount above zero with at most two decimals.
+    public static func amount(_ text: String) -> Double? {
+        let text = text.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        let digits = text.hasPrefix("$") ? String(text.dropFirst()).trimmingCharacters(in: .whitespaces) : text
+        let parts = digits.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2, parts.allSatisfy({ $0.allSatisfy { ("0"..."9").contains($0) } }),
+              parts.count == 1 || parts[1].count <= 2, let value = Double(digits), value > 0 else { return nil }
+        return value
+    }
+}
+
 /// Actions on tasks. Each throws the daemon's own words, for the sheet that asked.
 extension SidebarModel {
     private struct InWorkspace: Encodable, Sendable { var workspaceId: Int64; var archived: Bool? }
@@ -277,6 +315,30 @@ extension SidebarModel {
     public func create(_ task: RemoteTask) async throws {
         try await daemon().send("remote.write", task)
         reload()
+    }
+
+    /// Runs the workspace's setup script again. For a task from a fork this is the user's word that it may run at all.
+    public func runSetup(_ task: TaskItem) async throws {
+        struct Params: Encodable, Sendable { var id: Int64 }
+        let updated: TaskItem = try await daemon().call("task.retrySetup", Params(id: task.id))
+        add(updated)
+    }
+
+    /// Nil takes the limit away.
+    public func setBudget(_ amount: Double?, of task: TaskItem) async throws {
+        struct Params: Encodable, Sendable {
+            var taskId: Int64
+            var budgetUsd: Double?
+            enum CodingKeys: String, CodingKey { case taskId, budgetUsd }
+            // The daemon wants to see the null.
+            func encode(to encoder: any Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                try c.encode(taskId, forKey: .taskId)
+                try c.encode(budgetUsd, forKey: .budgetUsd)
+            }
+        }
+        let updated: TaskItem = try await daemon().call("task.setBudget", Params(taskId: task.id, budgetUsd: amount))
+        add(updated)
     }
 
     public func archivePreview(of task: TaskItem) async throws -> ArchivePreview {

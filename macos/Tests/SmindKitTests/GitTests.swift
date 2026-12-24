@@ -39,4 +39,18 @@ struct GitTests {
         bad.url = "file:///etc/passwd"
         #expect(bad.webURL == nil)
     }
+
+    @Test func aBudgetIsReadAsTyped() {
+        #expect(["5", "$5.50", " 0.99 ", "5,5"].map(Budget.amount) == [5, 5.5, 0.99, 5.5])
+        #expect(["", "0", "-1", "1.234", "1e3", "abc", "1.2.3", "$"].allSatisfy { Budget.amount($0) == nil })
+        var task = TaskItem(id: 1, workspaceID: 1, spaceID: nil, parentID: nil, title: "t", status: "")
+        #expect(Budget(task) == nil)
+        task.budgetUsd = 10
+        task.budgetSpentUsd = 8.004
+        #expect(Budget(task)?.isNear == true)
+        task.budgetUnknownRuns = 2
+        #expect(Budget(task)?.text == "$8.00+ / $10.00")
+        task.budgetSpentUsd = 9.996
+        #expect(Budget(task)?.text == "Over budget")
+    }
 }

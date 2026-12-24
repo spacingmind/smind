@@ -136,9 +136,13 @@ private struct TaskRow: View {
             Text(task.title)
                 .lineLimit(1)
                 .truncationMode(.tail)
+                .fontWeight(app.sidebar.unread.contains(task.id) ? .semibold : nil)
             Spacer(minLength: 4)
             switch activity {
-            case .idle: EmptyView()
+            case .idle:
+                if app.sidebar.unread.contains(task.id) {
+                    Circle().fill(.tint).frame(width: 7, height: 7).accessibilityLabel("Unread")
+                }
             case .running:
                 ProgressView()
                     .controlSize(.mini)
