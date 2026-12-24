@@ -59,6 +59,7 @@ struct FileTab: View {
                 Text("\(stat.mime.isEmpty ? "This kind of file" : stat.mime), \(stat.size.formatted(.byteCount(style: .file)))")
             } actions: {
                 Button("Open as Text") { Task { await file.load(asText: true) } }
+                if app.isDaemonHere, OpenWith.isDocument(file.path) { Button("Open in Default App") { app.openInDefaultApp(file.path, of: task) } }
             }
         case .preview(let stat, let data):
             if stat.kind == "pdf" { PDFPage(data: data) } else if let image = NSImage(data: data) { ImagePage(image: image, size: stat.size) } else {

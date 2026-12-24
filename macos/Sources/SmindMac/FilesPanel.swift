@@ -135,7 +135,7 @@ struct FileActions: View {
         Divider()
         if let root = task.worktreePath, app.isDaemonHere {
             let url = URL(fileURLWithPath: root).appendingPathComponent(path)
-            if status != "deleted" { Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) } }
+            if status != "deleted" { OpenInItems(path: path, task: task) }
             Button("Copy Path") { NSPasteboard.general.copy(url.path) }
         }
         Button("Copy Relative Path") { NSPasteboard.general.copy(path) }

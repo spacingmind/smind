@@ -9,6 +9,7 @@ enum TaskSheet: Identifiable {
     case archiveFinished(TaskItem)
     case stopTree(TaskItem)
     case budget(TaskItem)
+    case setup(TaskItem)
     case push(TaskItem)
     case update(TaskItem)
     case createPR(TaskItem)
@@ -28,6 +29,7 @@ enum TaskSheet: Identifiable {
         case .archiveFinished(let task): "finished-\(task.id)"
         case .stopTree(let task): "stop-\(task.id)"
         case .budget(let task): "budget-\(task.id)"
+        case .setup(let task): "setup-\(task.id)"
         case .push(let task): "push-\(task.id)"
         case .update(let task): "update-\(task.id)"
         case .createPR(let task): "createPR-\(task.id)"
@@ -74,6 +76,7 @@ struct TaskMenu: View {
                 }
             }
         }
+        if task.setupStatus.nonEmpty != nil { Button("Setup Output…") { app.sheet = .setup(task) } }
         if task.parentID == nil { Button("Budget…") { app.sheet = .budget(task) } }
         Divider()
         Button("Stop All in Tree…") { app.sheet = .stopTree(task) }
@@ -94,6 +97,7 @@ struct TaskSheetView: View {
         case .archiveFinished(let task): ArchiveFinishedSheet(task: task)
         case .stopTree(let task): StopTreeSheet(task: task)
         case .budget(let task): BudgetSheet(task: task)
+        case .setup(let task): SetupSheet(taskID: task.id)
         case .push(let task): PushSheet(task: task)
         case .update(let task): UpdateSheet(task: task)
         case .createPR(let task): CreatePRSheet(task: task)
@@ -105,6 +109,42 @@ struct TaskSheetView: View {
         case .readiness(let workspace): ReadinessSheet(workspace: workspace)
         case .deleteWorkspace(let workspace): DeleteWorkspaceSheet(workspace: workspace)
         }
+    }
+}
+
+/// What the workspace's setup script did in this task's worktree, live while it runs.
+struct SetupSheet: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    let taskID: Int64
+
+    var body: some View {
+        let task = app.sidebar.task(taskID)
+        let status = task?.setupStatus ?? ""
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("Setup of \(task?.title ?? "the task")").font(.headline).lineLimit(1)
+                Spacer()
+                if status == "running" { ProgressView().controlSize(.small) }
+                Text(["running": "Running", "ok": "Done", "failed": "Failed", "blocked": "Not run"][status] ?? "")
+                    .foregroundStyle(status == "failed" ? .red : .secondary)
+            }
+            if let error = task?.setupError.nonEmpty { ErrorText(error) }
+            ScrollView {
+                Text(task?.setupLog.nonEmpty ?? "No output.").font(.callout.monospaced()).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding(10)
+            }
+            .defaultScrollAnchor(.bottom)
+            .frame(height: 300)
+            .background(.background.secondary, in: .rect(cornerRadius: 8))
+            HStack {
+                if let port = task?.port { Text("SMIND_PORT is \(String(port))").font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+                Spacer()
+                if let task { Button("Run Again") { app.perform { try await app.sidebar.runSetup(task) } }.disabled(status == "running") }
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 620)
     }
 }
 

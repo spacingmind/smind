@@ -28,6 +28,9 @@ struct RootView: View {
             Text(app.alert ?? "")
         }
         .toolbar {
+            if let task = app.selectedTask, task.worktreePath != nil, app.isDaemonHere {
+                ToolbarItem(placement: .primaryAction) { OpenInButton(task: task) }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Toggle(isOn: Binding(get: { app.showsTerminal }, set: { _ in app.toggleTerminal() })) { Label("Terminal", systemImage: "terminal") }
                     .help("Show or hide the task's terminal")

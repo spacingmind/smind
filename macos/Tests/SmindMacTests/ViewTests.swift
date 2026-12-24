@@ -184,6 +184,7 @@ struct ViewTests {
             ("settings", AnyView(SettingsView())),
             ("files", AnyView(SidePanel(task: task))),
             ("a file", AnyView(FileTab(file: app.documents.document("a.md", in: 1), task: task))),
+            ("setup output", AnyView(SetupSheet(taskID: 1))),
             ("push", AnyView(PushSheet(task: task))),
             ("update", AnyView(UpdateSheet(task: task))),
             ("a new pull request", AnyView(CreatePRSheet(task: task))),

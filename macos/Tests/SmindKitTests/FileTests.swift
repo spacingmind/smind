@@ -100,6 +100,29 @@ struct FileDiffTests {
     }
 }
 
+struct OpenWithTests {
+    @Test func onlyDocumentsOfTheWorktreeOpenElsewhere() throws {
+        let base = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("tree")
+        try FileManager.default.createDirectory(at: root.appendingPathComponent("a.pdf"), withIntermediateDirectories: true)
+        for name in ["tree/ok.PDF", "tree/run.command", "tree/page.html", "out.pdf"] { try Data().write(to: base.appendingPathComponent(name)) }
+        for (link, target) in [("away.pdf", "../out.pdf"), ("same.pdf", "ok.PDF"), ("trick.pdf", "run.command")] {
+            try FileManager.default.createSymbolicLink(atPath: root.appendingPathComponent(link).path, withDestinationPath: target)
+        }
+        func refusal(_ path: String) -> OpenWith.Refusal? {
+            do { _ = try OpenWith.document(path, in: root.path) } catch { return error as? OpenWith.Refusal }
+            return nil
+        }
+        #expect(refusal("ok.PDF") == nil && refusal("same.pdf") == nil)
+        #expect(refusal("away.pdf") == .outside && refusal("../out.pdf") == .outside)
+        #expect(refusal("a.pdf") == .notAFile && refusal("gone.pdf") == .notAFile)
+        #expect(refusal("run.command") == .kind && refusal("page.html") == .kind && refusal("trick.pdf") == .kind)
+        #expect(try OpenWith.url("run.command", in: root.path).lastPathComponent == "run.command", "an editor only shows it")
+        #expect(throws: OpenWith.Refusal.outside) { try OpenWith.url("away.pdf", in: root.path) }
+    }
+}
+
 struct PullRequestTests {
     @Test func whatGitHubSaysReachesTheAgentQuoted() throws {
         let details = try Wire.decoder().decode(PRDetails.self, from: Data(#"""
