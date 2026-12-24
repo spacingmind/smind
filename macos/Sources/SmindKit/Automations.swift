@@ -40,6 +40,8 @@ public struct Automation: Decodable, Identifiable, Equatable, Sendable {
         public var rails = Rails()
         /// The chat that gets the prompt. Without one a new task starts.
         public var target: Target?
+
+        public init() {}
     }
 
     public enum State: Sendable { case active, paused, off }
